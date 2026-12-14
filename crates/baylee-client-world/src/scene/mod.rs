@@ -2,12 +2,15 @@
 //! Positions are metres. Positive z points south, the river runs
 //! east–west and north is the far side of the player's screen.
 
+pub(crate) mod drops;
 mod dungeon;
 pub(super) mod fire;
 mod garden;
 mod geometry;
 mod kit;
+mod magic;
 mod market;
+mod shore;
 mod terrain;
 mod town;
 mod wood;
@@ -170,6 +173,7 @@ impl<'a, 'w, 's> Painter<'a, 'w, 's> {
             Landmark::Portal => {
                 let arch = self.building(mesh, pose, 3.0, 5.2);
                 self.threshold(at);
+                magic::gate(self, arch);
                 crate::camera::portal_glow(self.commands, self.parent, at);
                 fire::gate(self, arch, at);
             }
@@ -211,33 +215,6 @@ impl<'a, 'w, 's> Painter<'a, 'w, 's> {
             inlay.band(dir * 1.744 + Vec3::Y * 0.003, 0.0, 0.053, 4, IVORY);
         }
         self.inlay(inlay, at + Vec3::Y * 0.016);
-        let mut motes = Patch::default();
-        let mut rng = Scatter(0xecef_3576);
-        for _ in 0..48 {
-            let v = Vec3::new(
-                rng.range(-1.78, 1.78),
-                rng.range(0.43, 3.8),
-                rng.range(-0.38, 0.38),
-            );
-            let r = rng.range(0.017, 0.042);
-            let hue = rng.pick(&[0x90_ff_f5, 0xc3_ff_fb, 0xff_d9_99]);
-            motes.quad(
-                v - Vec3::Y * r * 2.0,
-                v + Vec3::X * r,
-                v + Vec3::Y * r * 2.0,
-                v - Vec3::X * r,
-                hue,
-            );
-        }
-        self.sparkle(
-            motes,
-            Drift {
-                origin: at,
-                speed: 0.88,
-                swing: Vec3::new(0.04, 0.31, 0.08),
-                spin: 0.0,
-            },
-        );
     }
 
     fn sparkle(&mut self, patch: Patch, motion: Drift) {
@@ -301,6 +278,7 @@ pub(super) fn paint(
         View::Explore(zone, exit) => {
             let Some(snapshot) = snapshot else { return };
             terrain::paint(&mut draw, zone, terrain);
+            magic::weather(&mut draw, zone);
             match zone {
                 Zone::Town => town::paint(&mut draw),
                 Zone::Forest => wood::paint(&mut draw),
@@ -321,17 +299,18 @@ pub(super) fn animate(
     settings: Res<MotionSettings>,
     time: Res<Time>,
     mut motes: Query<(&Drift, &mut Transform)>,
-    current: Query<&MeshMaterial3d<Surface>, With<terrain::River>>,
-    surfaces: ResMut<Assets<Surface>>,
+    current: Query<&MeshMaterial3d<Surface>>,
+    mut surfaces: ResMut<Assets<Surface>>,
 ) {
-    if let Ok(material) = current.single() {
-        terrain::flow(surfaces, &material.0, settings.reduced);
-    }
-    if settings.reduced {
-        return;
+    for material in &current {
+        terrain::flow(&mut surfaces, &material.0, settings.reduced);
     }
     for (spec, mut pose) in &mut motes {
-        let t = time.elapsed_secs() * spec.speed;
+        if settings.reduced {
+            pose.set_if_neq(Transform::from_translation(spec.origin));
+            continue;
+        }
+        let t = time.elapsed_secs_wrapped() * spec.speed;
         pose.translation = spec.origin + spec.swing * t.sin();
         pose.rotation = Quat::from_rotation_y(t * spec.spin);
     }

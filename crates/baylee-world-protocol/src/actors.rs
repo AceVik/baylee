@@ -142,82 +142,8 @@ pub struct Words {
     pub en: String,
 }
 
-/// Equipment slots, shared by the paper doll and authoritative inventory.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
-pub enum Slot {
-    /// Head covering.
-    Head,
-    /// Mantle or pauldrons.
-    Shoulders,
-    /// Necklace.
-    Neck,
-    /// Boots.
-    Feet,
-    /// Ring.
-    Ring,
-}
-
-/// Stable item templates that can be rendered by every client.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
-pub enum Item {
-    /// Ring slot.
-    Band,
-    /// Neck slot.
-    Charm,
-    /// Feet slot.
-    Boots,
-    /// Shoulder wrap.
-    Mantle,
-    /// Reinforced shoulder armour.
-    Pauldrons,
-    /// Ceremonial headpiece.
-    Crown,
-    /// Cloth hood.
-    Hood,
-}
-
-impl Item {
-    /// Stable order for display and inventory limits.
-    pub const ALL: [Self; 7] = [
-        Self::Band,
-        Self::Charm,
-        Self::Boots,
-        Self::Mantle,
-        Self::Pauldrons,
-        Self::Crown,
-        Self::Hood,
-    ];
-
-    /// Equipping another piece in the same slot displaces this one.
-    #[must_use]
-    pub const fn slot(self) -> Slot {
-        match self {
-            Self::Band => Slot::Ring,
-            Self::Charm => Slot::Neck,
-            Self::Boots => Slot::Feet,
-            Self::Crown | Self::Hood => Slot::Head,
-            Self::Mantle | Self::Pauldrons => Slot::Shoulders,
-        }
-    }
-
-    /// Starting life added by this item at the encounter table.
-    #[must_use]
-    pub const fn bonus(self) -> u8 {
-        match self {
-            Self::Crown | Self::Pauldrons => 2,
-            Self::Band | Self::Charm | Self::Boots | Self::Mantle | Self::Hood => 1,
-        }
-    }
-}
-
-/// At most one installed template per visible equipment slot.
-pub fn valid_equipment(items: &[Item]) -> bool {
-    items.len() <= 5
-        && items
-            .iter()
-            .enumerate()
-            .all(|(i, item)| items[..i].iter().all(|prev| prev.slot() != item.slot()))
-}
+mod items;
+pub use items::*;
 
 /// A server-priced merchant item.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -244,6 +170,17 @@ pub enum NpcRole {
     Villager,
 }
 
+/// Only enemies can have an aggressive disposition. An older package always
+/// waits for a deliberate challenge, even when the enemy has a patrol.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Disposition {
+    /// Wait for a traveller to initiate an encounter.
+    #[default]
+    Neutral,
+    /// Pursue a visible traveller and initiate contact in melee range.
+    Aggressive,
+}
+
 /// Visible inhabitant in the player's zone.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -254,6 +191,9 @@ pub struct Npc {
     pub name: Words,
     /// Interaction category.
     pub role: NpcRole,
+    /// Server-defined encounter behaviour.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub disposition: Disposition,
     /// Model parameters.
     pub appearance: Appearance,
     /// NPC-exclusive body and wardrobe, never part of a character record.
@@ -327,8 +267,20 @@ pub struct Character {
     pub at: Point,
     /// Current funds.
     pub gold: u32,
-    /// One copy per owned item.
+    /// Unique template index over worn pieces and bag contents.
     pub inventory: Vec<Item>,
+    /// Ordered storage, excluding worn gear. Empty for legacy receipts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bag: Vec<Option<crate::Stack>>,
+    /// Additional, tradable copies in persistent catalogue order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cards: Vec<u8>,
+    /// Ground rewards waiting for pickup by their owner.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drops: Vec<crate::GroundDrop>,
+    /// One personal return journey after recalling to town.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portal: Option<crate::ReturnPortal>,
     /// Subset of inventory.
     pub equipped: Vec<Item>,
     /// Completed quest IDs, in order.
@@ -357,6 +309,14 @@ impl Character {
             && self.starter < 3
             && self.at.in_bounds()
             && self.inventory.len() <= Item::ALL.len()
+            && self.valid_bag()
+            && crate::valid_drops(&self.drops)
+            && self.portal.is_none_or(|p| {
+                self.zone == Zone::Town
+                    && p.origin != Zone::Town
+                    && p.at.in_bounds()
+                    && p.town.in_bounds()
+            })
             && valid_equipment(&self.equipped)
             && self.completed.len() <= 131
             && (self.tale.is_empty() || self.tale.len() == 3)

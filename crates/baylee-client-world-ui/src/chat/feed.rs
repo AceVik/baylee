@@ -134,6 +134,17 @@ fn describe(entry: &LogEntry, lang: Lang) -> (char, Color, String) {
             tokens::GOLD,
             Phrase::WorldLogLoot.fill(lang, &[item(*value)]),
         ),
+        E::FoundCard(name) => (
+            glyph::DIAMOND,
+            tokens::GAIN,
+            Phrase::WorldLogLoot.fill(lang, &[name]),
+        ),
+        E::SoldItem(value, count) => gear(format!(
+            "{}  ·  {count} × {}",
+            Phrase::EchoesSold.text(lang),
+            item(*value)
+        )),
+        E::SoldCard(name) => gear(format!("{}  ·  {name}", Phrase::EchoesSold.text(lang))),
         E::Equipped(value) => gear(Phrase::WorldLogEquipped.fill(lang, &[item(*value)])),
         E::Unequipped(value) => gear(Phrase::WorldLogUnequipped.fill(lang, &[item(*value)])),
         E::Exchanged { give, receive } => {

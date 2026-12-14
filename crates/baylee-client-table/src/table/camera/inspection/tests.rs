@@ -6,7 +6,7 @@ use bevy::input::touch::{TouchInput, TouchPhase, touch_screen_input_system};
 const WINDOW: Vec2 = Vec2::new(1560., 880.);
 
 #[test]
-fn only_a_confirmed_empty_hand_yields_the_row_until_the_next_draw() {
+fn an_empty_hand_folds_the_hud_without_zooming_on_the_last_cast_or_next_draw() {
     use crate::hud::{
         HAND_ZONE_H, LEDGE_H,
         hand_drawer::{hand_drop, slide_the_hand},
@@ -37,7 +37,7 @@ fn only_a_confirmed_empty_hand_yields_the_row_until_the_next_draw() {
         app.update();
         let duel = app.world().resource::<Duel>();
         let canvas = Canvas::hud(WINDOW).with_hand(duel);
-        assert!((canvas.bottom - bottom).abs() < 0.01);
+        assert_eq!(canvas, Canvas::hud(WINDOW));
         assert!((HAND_ZONE_H - hand_drop(duel, false) - bottom).abs() < 0.01);
     }
 }

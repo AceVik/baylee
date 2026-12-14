@@ -42,6 +42,12 @@ WorldDefeatEnemy = Defeat { $name }
 WorldEnemyReturns = Waiting for your opponent to return…
 WorldEncounter = Start duel
 WorldTown = Sonnenhain
+# Open a town portal and remember the current position.
+WorldTownPortal = Town portal
+# The hero's personal one-use gate.
+WorldReturnPortal = Return portal
+# Walk to the gate when outside interaction range.
+WorldApproachPortal = Walk to portal
 WorldForest = Whisperwood
 # Arguments: zone
 WorldTravel = Travel to { $zone }
@@ -78,7 +84,7 @@ WorldGive = You give
 WorldReceive = You get
 WorldOffer = Send offer
 WorldExpires = The offer expires after one minute.
-WorldTradeRule = Give an unequipped item you own for one you don’t have.
+WorldTradeRule = Trade one item from your bag for treasure or a piece of gear you don’t own.
 WorldExchanged = Trade complete
 WorldSent = Offer sent
 
@@ -182,3 +188,7 @@ WorldBuildSturdy = Sturdy
 WorldDungeon = Echo Vault
 WorldHeight = Height
 WorldFullness = Body fullness
+WorldNeutralEnemy = Neutral
+WorldAggressiveEnemy = Aggressive
+WorldNeutralTip = Click this opponent to challenge them to a duel.
+WorldAggressiveTip = Gives chase on sight. Contact starts a duel.

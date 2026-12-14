@@ -54,7 +54,7 @@ fn profile(world: &World, id: u16) -> Option<&Profile> {
     world.zone(zone).profiles.iter().find(|row| row.id == id)
 }
 
-fn plain(words: &Words, limit: usize) -> bool {
+pub(super) fn plain(words: &Words, limit: usize) -> bool {
     words.valid(limit)
         && [&words.de, &words.en].into_iter().all(|text| {
             valid_chat(text)

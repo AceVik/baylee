@@ -196,10 +196,12 @@ outputs must not be used to train AI models. The untouched downloads are in
 art/baylee/score/source/; docs/legal.md section 5 is authoritative. They are
 decoded by opus-decoder (MIT OR Apache-2.0).
 
-Adventure (13 December 2026). Created in collaboration with ElevenLabs
-(https://elevenlabs.io). The spoken lines and instrumental music are
-AI-generated. Higgsfield provided the music generation, terrain textures,
-ancestry portraits, the selection vista and equipment artwork.
+Adventure (13–14 December 2026). Created in collaboration with ElevenLabs
+(https://elevenlabs.io). The spoken lines, ambient effects and instrumental
+music are AI-generated. ElevenLabs provided the speech, effects and the
+music for Whisperwood and the Echo Vault. Higgsfield provided the town
+music generation, terrain textures, ancestry portraits, the selection
+vista and equipment artwork.
 See art/baylee/world/README.md
 and docs/legal.md for asset sources and terms. These assets are for use
 in the game. Keep them out of model training. The code licence grants no

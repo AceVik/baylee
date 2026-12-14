@@ -42,6 +42,9 @@ WorldDefeatEnemy = Besiege { $name }
 WorldEnemyReturns = Warte, bis dein Gegner zurückkehrt…
 WorldEncounter = Duell beginnen
 WorldTown = Sonnenhain
+WorldTownPortal = Stadtportal
+WorldReturnPortal = Rückkehrportal
+WorldApproachPortal = Zum Portal laufen
 WorldForest = Flüsterwald
 # Arguments: zone
 WorldTravel = Nach { $zone } reisen
@@ -78,7 +81,7 @@ WorldGive = Du gibst
 WorldReceive = Du erhältst
 WorldOffer = Tausch anbieten
 WorldExpires = Das Angebot gilt eine Minute.
-WorldTradeRule = Tausche einen abgelegten Gegenstand aus deinem Inventar gegen einen, der dir noch fehlt.
+WorldTradeRule = Tausche einen Gegenstand aus deinem Beutel gegen einen Schatz oder ein Ausrüstungsteil, das dir noch fehlt.
 WorldExchanged = Tausch abgeschlossen
 WorldSent = Angebot verschickt
 
@@ -182,3 +185,7 @@ WorldBuildSturdy = Kräftig
 WorldDungeon = Echogewölbe
 WorldHeight = Größe
 WorldFullness = Körperfülle
+WorldNeutralEnemy = Neutral
+WorldAggressiveEnemy = Aggressiv
+WorldNeutralTip = Klicke den Gegner an, um ihn zum Duell zu fordern.
+WorldAggressiveTip = Verfolgt dich auf Sicht. Bei Kontakt beginnt das Duell.

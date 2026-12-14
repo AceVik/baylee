@@ -2,7 +2,7 @@
 //! the table tears apart in the middle, then the targeted player's table
 //! rotates over, and then docks back again"*, and his refinements the same
 //! day: a natural jagged tear, a hole you see through, the cut's thickness
-//! with the veins spilling out of it, a shake, a molten weld that cools
+//! with the veins spilling out of it, a molten weld that cools
 //! away, the dial kept whole, and the old piece out of the way before the
 //! new one comes: *"separated in height and time; the incoming one docks
 //! only into an empty slot"*).
@@ -10,8 +10,8 @@
 //! A layout arrangement's change of seat of interest, as **pieces** of the
 //! table and **stages** of the layout:
 //!
-//! 1. **Split** — the table tears along a jagged line across the middle and
-//!    jolts; my piece slides toward me, the far piece away. The dial lifts
+//! 1. **Split** — the table tears along a jagged line across the middle.
+//!    My piece slides toward me, the far piece away. The dial lifts
 //!    clear of the tear. Under the table is a dark void.
 //! 2. **Swing** — the far piece sinks back into its own place and down into
 //!    the void, board and all, until nothing of it is left; only then the
@@ -130,27 +130,6 @@ pub fn tear_line(x: f32, seed: f32) -> f32 {
 /// The most [`tear_line`] strays from the middle: its four terms' bounds.
 pub const LINE_REACH: f32 = 0.5 + 0.25 + 0.18 + 0.04;
 
-/// The shake (the owner's of 07.10.2026: *the table wobbles a little while
-/// it moves and noticeably when it tears*): how far the pieces stand off
-/// their stage across the tear's line at `t`, table units. A sharp, damped
-/// jolt as the table tears, a smaller one as the pieces meet; nothing from
-/// the settle on, so the end is the instant layout exactly.
-#[must_use]
-pub fn shake(t: f32) -> f32 {
-    let jolt = |since: f32, size: f32, hz: f32, damp: f32| {
-        if since < 0.0 {
-            0.0
-        } else {
-            size * (-damp * since).exp() * (core::f32::consts::TAU * hz * since).sin()
-        }
-    };
-    match Phase::at(t) {
-        Phase::Split | Phase::Swing => jolt(t, 0.16, 9.0, 8.0),
-        Phase::Dock => jolt(t - CLOSING - 0.06, 0.07, 11.0, 14.0),
-        Phase::Settle | Phase::Done => 0.0,
-    }
-}
-
 /// How far the veins spill out of the torn edges at `t`, 0 to 1: running
 /// out as the table opens, the most while the pieces travel, drawn back in
 /// as they dock and sealed by the weld.
@@ -168,12 +147,11 @@ pub fn spill(t: f32) -> f32 {
     }
 }
 
-/// How high the dial floats at `t`: up as the table tears, wobbling with
-/// it, down as the new piece comes down, on the felt from the dock on.
+/// The dial lifts clear of the split and stays level until the new piece docks.
 #[must_use]
 pub fn dial_lift(t: f32) -> f32 {
     match Phase::at(t) {
-        Phase::Split | Phase::Swing => DIAL_LIFT + shake(t) * 0.5,
+        Phase::Split | Phase::Swing => DIAL_LIFT,
         Phase::Dock | Phase::Settle | Phase::Done => 0.0,
     }
 }
@@ -317,27 +295,15 @@ impl Tear {
             pivot: self.pivot,
             ..Pose::REST
         };
-        // Both pieces close together and shake together once they dock, so
-        // they never press into each other.
-        let closing = t >= CLOSING;
         match piece {
             Piece::Near => Pose {
-                shift: match phase {
-                    Phase::Split | Phase::Swing => -open - shake(t),
-                    Phase::Dock if !closing => -open,
-                    Phase::Dock => shake(t),
-                    Phase::Settle | Phase::Done => 0.0,
-                },
+                shift: if t < CLOSING { -open } else { 0.0 },
                 ..rest
             },
             // Away as the table tears, then back into its own place and down
             // into the void: gone before anything comes.
             Piece::Leaving => Pose {
-                shift: if phase == Phase::Split {
-                    open + shake(t)
-                } else {
-                    0.0
-                },
+                shift: if phase == Phase::Split { open } else { 0.0 },
                 lift: if phase == Phase::Split { 0.0 } else { -DEEP },
                 shown: t < EXIT_ENDS,
                 ..rest
@@ -360,13 +326,6 @@ impl Tear {
                     }
                 } else if t < SWING_ENDS {
                     Pose { lift: LIFT, ..rest }
-                } else if !closing {
-                    rest
-                } else if phase == Phase::Dock {
-                    Pose {
-                        shift: shake(t),
-                        ..rest
-                    }
                 } else {
                     rest
                 }

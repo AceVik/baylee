@@ -1,5 +1,6 @@
 //! Connection lifecycle, authority checks and durable player actions.
-mod memory;
+mod market;
+pub(crate) mod memory;
 mod roster;
 pub(super) use roster::Editor;
 use std::time::Duration;
@@ -76,7 +77,16 @@ impl Realm<'_> {
         Ok(())
     }
 
-    fn enter(&mut self, session: Uuid, identity: Identity, mut c: Character, now: Instant) {
+    async fn enter(
+        &mut self,
+        session: Uuid,
+        identity: Identity,
+        mut c: Character,
+        now: Instant,
+    ) -> Result<(), Error> {
+        if let Some(guild) = self.db.guild(&identity.owner, c.id).await? {
+            self.guilds.install(guild);
+        }
         let busy = self
             .pending
             .values()
@@ -87,6 +97,8 @@ impl Realm<'_> {
             c.at = area.spawn;
         }
         if !busy {
+            dirty |= progression::drops::restore(self.world, &mut c);
+            dirty |= progression::portal::restore(self.world, &mut c);
             dirty |= self.stories.restore(self.world, &mut c);
         }
         let zone = c.zone;
@@ -104,9 +116,12 @@ impl Realm<'_> {
             self.presence(session, true);
         }
         self.refresh_zone(zone);
+        Ok(())
     }
 
     pub async fn leave(&mut self, session: Uuid, now: Instant) -> Result<(), Error> {
+        self.stories.forget_session(session);
+        self.behaviour.forget(session);
         self.editors.remove(&session);
         if let Some(p) = self.players.get(&session) {
             if !p.busy {
@@ -114,7 +129,9 @@ impl Realm<'_> {
                 self.presence(session, false);
             }
             self.groups.leave(session);
-            self.players.remove(&session);
+            if let Some(player) = self.players.remove(&session) {
+                self.guilds.disconnect(session, player.c.id, &self.players);
+            }
             self.refresh_all();
         }
         Ok(())
@@ -166,8 +183,17 @@ impl Realm<'_> {
         if !self.players.contains_key(&session) && !self.editors.contains_key(&session) {
             return Ok(());
         }
+        let reconsider = match command {
+            Command::EndDialogue(id) => self.stories.talking(session, id),
+            Command::Talk(_) | Command::Challenge(_) | Command::Ready { .. } => true,
+            _ => false,
+        };
         match self.act(session, command, now).await {
-            Ok(()) => {}
+            Ok(()) => {
+                if reconsider && let Some(p) = self.players.get(&session) {
+                    self.react(p.c.zone, now).await?;
+                }
+            }
             Err(Refusal::Intent(reason)) => self.notify(session, reason),
             // Unknown commits require re-reading both the reservation and
             // character tables. Drop the link rather than guessing a result.
@@ -179,7 +205,14 @@ impl Realm<'_> {
     // Both a nearby interaction and crossing a trail on foot arrive here.
     // The destination is derived locally from the accepted position.
     pub(super) async fn travel(&mut self, session: Uuid, dest: Zone, now: Instant) -> ResultOf<()> {
-        let current = &self.players[&session].c;
+        let next = progression::portal::trail(self.world, &self.players[&session].c, dest)?;
+        self.transfer(session, next, now).await
+    }
+
+    // Both trails and private portals must acquire the same live lease and
+    // capacity. Commit the destination and the one-use return together.
+    async fn transfer(&mut self, session: Uuid, next: Character, now: Instant) -> ResultOf<()> {
+        let dest = next.zone;
         if !self
             .assignments
             .get(dest)
@@ -188,13 +221,9 @@ impl Realm<'_> {
         {
             return Err(Notice::Unavailable.into());
         }
-        let mut next = current.clone();
-        next.zone = dest;
-        next.at = self
-            .world
-            .landing(current.zone, dest)
-            .ok_or(Notice::Unavailable)?;
         self.presence(session, false);
+        self.behaviour.forget(session);
+        self.stories.interrupt_dialogue(session);
         self.commit(session, next, now).await?;
         self.presence(session, true);
         self.groups.cancel(session);
@@ -203,12 +232,15 @@ impl Realm<'_> {
     }
 
     async fn talk(&mut self, session: Uuid, id: u16, now: Instant) -> ResultOf<()> {
+        if self.groups.proposed(session).is_some() {
+            return Err(Notice::Busy.into());
+        }
         let p = self.players.get(&session).ok_or(Notice::Unavailable)?;
-        self.nearby(&p.c, id)?;
-        if p.c.met.contains(&id) {
-            let name = p.identity.character_name(&p.c);
-            let reply = memory::greet(self.world, &p.c, name, id);
-            self.send(session, reply);
+        if self.nearby(&p.c, id)?.role == baylee_world_protocol::NpcRole::Enemy {
+            return Err(Notice::Unavailable.into());
+        }
+        let meeting = if p.c.met.contains(&id) {
+            memory::Meeting::Return
         } else {
             let mut hero = p.c.clone();
             // Bound old IDs after a content pack change without retaining conversations.
@@ -217,9 +249,19 @@ impl Realm<'_> {
             hero.met.push(id);
             self.commit(session, hero, now).await?;
             self.refresh(session);
-            self.send(session, Event::Dialogue(id));
-        }
+            memory::Meeting::First
+        };
+        self.converse(session, id, meeting, now);
+        self.stop_walk(session);
         Ok(())
+    }
+
+    fn converse(&mut self, session: Uuid, id: u16, meeting: memory::Meeting, now: Instant) {
+        let hero = &self.players[&session].c;
+        let reply = self
+            .stories
+            .greet(self.world, hero, session, id, meeting, now);
+        self.send(session, reply);
     }
 
     fn leave_party(&mut self, session: Uuid) -> ResultOf<()> {
@@ -232,6 +274,10 @@ impl Realm<'_> {
     }
 
     async fn act(&mut self, session: Uuid, command: Command, now: Instant) -> ResultOf<()> {
+        if let Command::EndDialogue(id) = command {
+            self.stories.end_dialogue(session, id);
+            return Ok(());
+        }
         if self.editors.contains_key(&session) {
             return self.select_hero(session, command, now).await;
         }
@@ -243,6 +289,8 @@ impl Realm<'_> {
         let Lease { worker, epoch } = self.assignments.get(zone).ok_or(Notice::Interrupted)?;
         let area = self.world.zone(zone);
         match command {
+            Command::Guild(request) => self.guild_command(session, request, now).await?,
+            Command::Market(action) => self.market_command(session, action, now).await?,
             Command::Move(to) => {
                 let to = area.approach(p.c.at, to).ok_or(Notice::Unavailable)?;
                 self.out.push(RealmOut::Worker {
@@ -273,6 +321,10 @@ impl Realm<'_> {
             Command::Travel => {
                 let dest = area.gate(p.c.at).ok_or(Notice::TooFar)?;
                 self.travel(session, dest, now).await?;
+            }
+            Command::TownPortal => {
+                let next = progression::portal::use_portal(self.world, &p.c)?;
+                self.transfer(session, next, now).await?;
             }
             Command::Invite(id) | Command::Answer { leader: id, .. } => {
                 let other = self.session_for(id).ok_or(Notice::Party)?;
@@ -309,21 +361,36 @@ impl Realm<'_> {
             {
                 return Err(Notice::Busy.into());
             }
-            _ => {
-                let (next, notice) = self.edit(&p.c, &command)?;
-                let changed_outfit = next.equipped != p.c.equipped;
-                if next != p.c {
-                    self.commit(session, next, now).await?;
-                }
-                if changed_outfit {
-                    self.refresh_zone(zone);
-                } else {
-                    self.refresh(session);
-                }
-                if let Some(msg) = notice {
-                    self.notify(session, msg);
-                }
-            }
+            _ => self.apply_edit(session, &command, now).await?,
+        }
+        Ok(())
+    }
+
+    async fn apply_edit(&mut self, session: Uuid, command: &Command, now: Instant) -> ResultOf<()> {
+        let current = &self.players[&session].c;
+        let (next, notice) = self.edit(current, command)?;
+        let handover = if matches!(command, Command::Complete(_)) {
+            progression::quest(self.world, current).map(|q| q.to)
+        } else {
+            None
+        };
+        let zone = current.zone;
+        let changed_outfit = next.equipped != current.equipped;
+        if next != *current {
+            self.commit(session, next, now).await?;
+        }
+        if changed_outfit {
+            self.refresh_zone(zone);
+        } else {
+            self.refresh(session);
+        }
+        if let Some(msg) = notice {
+            self.notify(session, msg);
+        }
+        if let Some(id) = handover
+            && self.stories.talking(session, id)
+        {
+            self.converse(session, id, memory::Meeting::Handover, now);
         }
         Ok(())
     }
@@ -336,6 +403,10 @@ impl Realm<'_> {
         let mut next = c.clone();
         let mut notice = None;
         match *command {
+            Command::Pickup(id) => {
+                progression::drops::pickup(self.world, &mut next, id)?;
+                notice = Some(Notice::PickedUp);
+            }
             Command::Accept(id) | Command::Complete(id) => {
                 let q = progression::quest(self.world, c)
                     .filter(|q| q.id == id)
@@ -354,6 +425,34 @@ impl Realm<'_> {
                 progression::purchase(&mut next, self.nearby(c, npc)?, item)?;
                 notice = Some(Notice::Purchased);
             }
+            Command::Sell {
+                npc,
+                slot,
+                count,
+                item,
+            } => {
+                progression::commerce::sell(&mut next, self.nearby(c, npc)?, slot, item, count)?;
+                notice = Some(Notice::Sold);
+            }
+            Command::SellCard { npc, index } => {
+                progression::commerce::sell_card(&mut next, self.nearby(c, npc)?, index)?;
+                notice = Some(Notice::Sold);
+            }
+            Command::MoveItem {
+                from,
+                to,
+                count,
+                item,
+            } => {
+                if !next.move_item(from, to, count, item) {
+                    return Err(Notice::Unavailable);
+                }
+            }
+            Command::UnequipTo { item, slot } => {
+                if !next.set_worn(item, false, Some(slot)) {
+                    return Err(Notice::Unavailable);
+                }
+            }
             Command::Equip { item, equipped } => progression::equip(&mut next, item, equipped)?,
             Command::UseDeck(slot) => select_deck(&mut next, slot, None)?,
             Command::SaveDeck { slot, ref counts } => select_deck(&mut next, slot, Some(counts))?,
@@ -371,7 +470,8 @@ fn select_deck(c: &mut Character, slot: u8, replacement: Option<&[u8]>) -> Resul
         .get_mut(usize::from(slot))
         .ok_or(Notice::Unavailable)?;
     if let Some(counts) = replacement {
-        if !baylee_world_protocol::decks::valid_counts(counts, c.earned, c.victories) {
+        if !baylee_world_protocol::decks::valid_with_cards(counts, c.earned, c.victories, &c.cards)
+        {
             return Err(Notice::Unavailable);
         }
         counts.clone_into(deck);

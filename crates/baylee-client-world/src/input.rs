@@ -2,7 +2,7 @@
 //! and interaction. A route lives on the zone's marker and dies with it.
 
 use baylee_world_client_core::WorldClient;
-use baylee_world_protocol::{Command as Intent, Point, REACH, Snapshot};
+use baylee_world_protocol::{Command as Intent, NpcRole, Point, REACH, Snapshot};
 use bevy::{
     ecs::system::SystemParam,
     input::mouse::{MouseScrollUnit, MouseWheel},
@@ -18,8 +18,10 @@ use super::{
     camera,
 };
 
+mod collect;
 mod keyboard;
 mod mark;
+mod portal;
 use keyboard::Drive;
 
 // Sample the pointer every display frame. Leave half the gateway's sustained
@@ -31,6 +33,8 @@ const TIMEOUT: f64 = 15.0;
 #[derive(Default, Component)]
 pub(super) struct Route {
     follow: Option<Person>,
+    pickup: Option<uuid::Uuid>,
+    portal: Option<baylee_world_protocol::ReturnPortal>,
     last: Option<Point>,
     pending: Option<Point>,
     pressed: Option<(Vec2, f64)>,
@@ -201,10 +205,44 @@ impl Route {
         self.pending.or(self.last).filter(|_| now < self.turn_until)
     }
 
+    // Hover may pause an approach, but the HUD must never replay a
+    // steering sample on release. A click or new command cancels it.
+    fn suspend(&mut self, cancel: bool) {
+        if cancel {
+            *self = Self::default();
+        } else {
+            self.pressed = None;
+            self.pending = None;
+        }
+    }
+
     fn steering(&self, cursor: Vec2, now: f64) -> bool {
         self.pressed.is_some_and(|(start, since)| {
             now - since >= HOLD_DELAY || cursor.distance_squared(start) >= 25.0
         })
+    }
+
+    fn keyboard(
+        &mut self,
+        drive: &mut Drive,
+        pointer: &Pointer,
+        captured: bool,
+        at: Point,
+        now: f64,
+    ) -> Option<Point> {
+        let camera = pointer.camera.single().ok().map(|(_, pose)| pose);
+        let direction = drive.sample(pointer.keys.as_deref(), camera, captured, now)?;
+        *self = Self::default();
+        if direction != Point::default() {
+            // Preview the turn only. Never display a destination marker or
+            // translate the character before the server approves a step.
+            self.last = Some(Point {
+                x: at.x + direction.x,
+                z: at.z + direction.z,
+            });
+            self.turn_until = now + HOLD_DELAY;
+        }
+        Some(direction)
     }
 
     fn step(
@@ -246,8 +284,14 @@ impl Route {
                 if moving {
                     intents.push(Intent::Steer(Point::default()));
                 }
-                if let Person::Inhabitant(id) = person {
-                    intents.push(Intent::Talk(id));
+                if let Person::Inhabitant(id) = person
+                    && let Some(npc) = world.npcs.iter().find(|npc| npc.id == id)
+                {
+                    intents.push(if npc.role == NpcRole::Enemy {
+                        Intent::Challenge(id)
+                    } else {
+                        Intent::Talk(id)
+                    });
                 }
                 *self = Self::default();
             } else if self.last.is_none() || (now >= self.next && self.last != Some(at)) {
@@ -278,14 +322,53 @@ impl Route {
     }
 }
 
+/// The public enemy under the cursor. Hovering never creates a command.
+#[derive(Resource, Default, PartialEq, Eq)]
+pub struct EnemyHover(pub Option<u16>);
+
+pub(super) fn inspect(
+    pointer: Pointer,
+    client: Option<Res<WorldClient>>,
+    mut hover: ResMut<EnemyHover>,
+) {
+    let target = client.as_deref().and_then(|client| {
+        let world = client.view.as_deref()?;
+        if client.blocked || !world.npcs.iter().any(|n| n.role == NpcRole::Enemy) {
+            return None;
+        }
+        let (window, true) = pointer.primary()? else {
+            return None;
+        };
+        let cursor = window.cursor_position()?;
+        if pointer.drop_at(cursor, world).is_some() {
+            return None;
+        }
+        let (_, Some(Person::Inhabitant(id))) =
+            pointer.pick(cursor, window.scale_factor(), world, true)?
+        else {
+            return None;
+        };
+        world
+            .npcs
+            .iter()
+            .any(|n| n.id == id && n.role == NpcRole::Enemy)
+            .then_some(id)
+    });
+    hover.set_if_neq(EnemyHover(target));
+}
+
 pub(super) fn navigate(
     mut pointer: Pointer,
+    mut hover: Option<ResMut<baylee_world_client_core::GroundHover>>,
     mut stage: ResMut<Stage>,
     client: Option<ResMut<WorldClient>>,
     time: Res<Time>,
     mut markers: Query<(&mut Route, &mut Drive, &mut Visibility, &mut Transform)>,
 ) {
     let scroll = pointer.scroll();
+    if let Some(hover) = hover.as_deref_mut() {
+        hover.0 = None;
+    }
     let (Some(mut client), Ok((mut route, mut drive, mut visible, pose))) =
         (client, markers.single_mut())
     else {
@@ -305,38 +388,22 @@ pub(super) fn navigate(
     let now = time.elapsed_secs_f64();
     let inactive = client.exit || world.paused || world.battling;
     let locked = inactive || client.dialogue.is_some() || world.proposal.is_some();
+    // HUD input runs first. Mute held directions normally, but never let
+    // the corresponding key-up replace the route just requested with T.
+    let hud_route = client.keyboard_blocked
+        && matches!(
+            client.outbox.back(),
+            Some(Intent::Move(_) | Intent::TownPortal)
+        );
     let captured = locked || client.keyboard_blocked || !focused || click;
-    let camera = pointer.camera.single().ok().map(|(_, pose)| pose);
-    if let Some(direction) = drive.sample(pointer.keys.as_deref(), camera, captured, now) {
-        *route = Route::default();
+    if let Some(direction) = route.keyboard(&mut drive, &pointer, captured, world.me.at, now) {
         visible.set_if_neq(Visibility::Hidden);
-        if direction != Point::default() {
-            // Preview the turn only. Never display a destination marker or
-            // translate the character before the server approves a step.
-            route.last = Some(Point {
-                x: world.me.at.x + direction.x,
-                z: world.me.at.z + direction.z,
-            });
-            route.turn_until = now + HOLD_DELAY;
-        }
-        if !inactive {
+        if !inactive && !hud_route {
             client.send(Intent::Steer(direction));
         }
     }
-    if locked || (client.blocked && click) {
-        if route.until > 0.0 {
-            *route = Route::default();
-        }
-        visible.set_if_neq(Visibility::Hidden);
-        return;
-    }
-    if client.blocked {
-        // Briefly crossing the HUD pauses a pending conversation. Never
-        // replay a queued steering sample after a panel releases the pointer.
-        if route.pressed.is_some() || route.pending.is_some() {
-            route.pressed = None;
-            route.pending = None;
-        }
+    if locked || hud_route || client.blocked {
+        route.suspend(locked || hud_route || click);
         visible.set_if_neq(Visibility::Hidden);
         return;
     }
@@ -344,13 +411,31 @@ pub(super) fn navigate(
         stage.requested_zoom =
             (stage.requested_zoom * (-0.095 * scroll).exp()).clamp(camera::NEAR, camera::FAR);
     }
-    if !click && route.until <= 0.0 {
-        return;
-    }
     let Some(world) = client.view.as_deref() else {
         return;
     };
     let cursor = window.cursor_position();
+    let drop = cursor
+        .filter(|_| focused)
+        .and_then(|pos| pointer.drop_at(pos, world));
+    if let Some(mut hover) = hover {
+        hover.0 = drop.map(|d| d.prize);
+    }
+    if !click && route.until <= 0.0 {
+        return;
+    }
+    let clicked_portal =
+        click && focused && cursor.is_some_and(|pos| pointer.portal_at(pos, world));
+    if let Some(intents) = route
+        .collect(world, now, click, drop)
+        .or_else(|| route.through_portal(world, now, click, clicked_portal))
+    {
+        visible.set_if_neq(Visibility::Hidden);
+        for intent in intents {
+            client.send(intent);
+        }
+        return;
+    }
     let down = focused && pointer.mouse.pressed(MouseButton::Left);
     let release = focused && pointer.mouse.just_released(MouseButton::Left);
     let pick = cursor
@@ -443,6 +528,25 @@ mod tests {
         );
         assert!(route.step(&view, 0.25, false, None).is_empty());
         assert_eq!(route.preview(0.25), None);
+    }
+
+    #[test]
+    fn a_single_enemy_click_approaches_then_challenges_once_without_dialogue() {
+        let mut world = snapshot(Zone::Forest);
+        let mut route = Route::default();
+        let target = world.npcs.iter().find(|npc| npc.id == 7).unwrap().at;
+        let click = Some((target, Some(Person::Inhabitant(7))));
+        assert_eq!(route.step(&world, 0., true, click), [Intent::Move(target)]);
+        world.me.at = Point {
+            x: target.x,
+            z: target.z + 15,
+        };
+        assert_eq!(
+            route.step(&world, 1., false, None),
+            [Intent::Steer(Point::default()), Intent::Challenge(7)]
+        );
+        assert!(route.step(&world, 1.1, false, None).is_empty());
+        assert_eq!(route.step(&world, 2., true, click), [Intent::Challenge(7)]);
     }
 
     #[test]

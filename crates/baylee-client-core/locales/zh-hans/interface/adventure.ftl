@@ -39,6 +39,9 @@ WorldSpeak = 与 { $name } 交谈
 WorldDefeat = 在森林中赢得一场对决。
 WorldEncounter = 开始对决
 WorldTown = 日光林城
+WorldTownPortal = 回城传送门
+WorldReturnPortal = 返回传送门
+WorldApproachPortal = 前往传送门
 WorldForest = 低语森林
 # Arguments: zone
 WorldTravel = 前往{ $zone }
@@ -75,7 +78,7 @@ WorldGive = 你给出
 WorldReceive = 你获得
 WorldOffer = 发出提议
 WorldExpires = 提议在一分钟后失效。
-WorldTradeRule = 用背包中未装备的物品交换你尚未拥有的物品。
+WorldTradeRule = 用背包中的一件物品换取宝物或尚未拥有的装备。
 WorldExchanged = 交换成功
 WorldSent = 已发出提议
 
@@ -176,3 +179,7 @@ WorldBuildSturdy = 健壮
 WorldDungeon = 回声秘库
 WorldHeight = 身高
 WorldFullness = 胖瘦
+WorldNeutralEnemy = 中立
+WorldAggressiveEnemy = 敌对
+WorldNeutralTip = 点击对手即可发起决斗。
+WorldAggressiveTip = 发现你就会追赶，接触时开始决斗。

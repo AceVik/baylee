@@ -1,6 +1,7 @@
 import { test, expect, type Route } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { templates } from "../compiled/world.js";
 
 function offlineAsset(route: Route, path: string) {
   const assets = "../../crates/baylee-client/assets/world/icons/";
@@ -15,8 +16,7 @@ function offlineAsset(route: Route, path: string) {
   ])
     roots[module + ".js"] = "compiled/" + module + ".js";
   for (const file of [
-    "vista", "elf", "human", "catfolk", "dwarf", "band", "boots", "charm",
-    "hood", "mantle", "crown", "pauldrons",
+    "vista", "elf", "human", "catfolk", "dwarf", ...templates.map((item) => item.toLowerCase()),
   ])
     roots[file + ".png"] = assets + file + ".png";
   if (!Object.hasOwn(roots, path)) return route.abort();
@@ -157,7 +157,20 @@ test("author all three zones, review an AI diff, save and export", async ({ page
   await expect(page.locator("#details h2")).toHaveText("Mira");
   await page.screenshot({ path: info.outputPath("town.png") });
   await page.locator("#openArmory").click();
-  await expect(page.locator("#armory nav button")).toHaveCount(7);
+  await expect(page.locator("#armory nav button")).toHaveCount(39);
+  const search = page.locator("#armoryFind");
+  await search.fill("mythisch");
+  await expect(page.locator("#armory nav button")).toHaveCount(6);
+  await expect(page.locator("#item-Pearl")).toContainText("Zufallsbeute");
+  await page.locator("#item-Pearl").click();
+  await expect(page.locator("#armory")).toContainText("99 Stück");
+  await expect(page.locator("#drops input")).toHaveCount(0);
+  await search.fill("Karte");
+  await expect(page.locator("#armory nav button")).toHaveCount(4);
+  await page.locator("#item-TreetopVillage").click();
+  await expect(page.locator("#stock-4")).toBeChecked();
+  await expect(page.locator("#drops input")).toHaveCount(0);
+  await search.clear();
   await page.locator("#item-Crown").click();
   await page.locator("#stock-3").check();
   const cost = page.getByLabel("Gold · Fen");
@@ -165,7 +178,7 @@ test("author all three zones, review an AI diff, save and export", async ({ page
   await expect(page.locator("#armoryApply")).toBeDisabled();
   await cost.fill("23");
   await page.locator("#drop-7").check();
-  await expect(page.locator("#drops")).toContainText("Krone ersetzt Ring");
+  await expect(page.locator("#drops")).toContainText("Morgenkrone ersetzt Tauring");
   await page.locator("#item-Boots").click();
   await page.locator("#stock-3").uncheck();
   await page.locator("#item-Crown").click();
@@ -200,6 +213,8 @@ test("author all three zones, review an AI diff, save and export", async ({ page
   await expect(page.getByLabel("Name · DE")).toHaveValue("Mira");
   await page.locator("#redo").click();
   await page.getByRole("combobox", { name: "Kopf" }).selectOption("Hood");
+  await expect(page.getByRole("combobox", { name: "Kopf" }).locator("option[value='ThornDiadem']")).toHaveCount(1);
+  await expect(page.getByRole("combobox", { name: "Kopf" }).locator("option[value='Pearl']")).toHaveCount(0);
   await page.locator("#catalog .entry").filter({ hasText: "Fen" }).first().click();
   await page.getByLabel("Gold", { exact: true }).first().fill("11");
   await page.locator("#catalog .entry").filter({ hasText: "Mira" }).click();
@@ -253,6 +268,12 @@ test("author all three zones, review an AI diff, save and export", async ({ page
   await page.locator("#undo").click();
   await page.locator("#dungeon").click();
   await page.locator("#catalog .entry").filter({ hasText: "#21" }).click();
+  const disposition = page.getByLabel("Verhalten");
+  await expect(disposition).toHaveValue("Neutral");
+  await disposition.selectOption("Aggressive");
+  await expect(page.locator("#details")).toContainText("Sichtweite von 4 m");
+  await page.locator("#undo").click();
+  await expect(disposition).toHaveValue("Neutral");
   await page.getByLabel("Rückkehr · s").fill("100");
   await page.screenshot({ path: info.outputPath("dungeon.png") });
   await page.locator("#forest").click();

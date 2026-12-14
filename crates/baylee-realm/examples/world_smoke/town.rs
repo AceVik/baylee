@@ -20,7 +20,12 @@ pub(super) async fn reload(players: &mut [Player], guest: &Guest<'_>) -> Result<
     Ok(())
 }
 
-pub(super) async fn meet(players: &mut [Player], guest: &Guest<'_>) -> Result<()> {
+pub(super) async fn meet(
+    players: &mut [Player],
+    guest: &Guest<'_>,
+    args: &crate::TownArgs,
+    chat: bool,
+) -> Result<()> {
     let avatars: Vec<_> = players
         .iter()
         .map(|p| (p.view.me.id, p.view.me.appearance))
@@ -73,6 +78,16 @@ pub(super) async fn meet(players: &mut [Player], guest: &Guest<'_>) -> Result<()
     println!(
         "Distinct characters met, accepted a quest and observed movement. Gear survived reconnect."
     );
+    if args.market {
+        crate::market::check(players, guest)
+            .await
+            .context("town market")?;
+    }
+    if args.guild {
+        crate::guild::check(players, guest, chat)
+            .await
+            .context("town guild")?;
+    }
 
     let (leader, others) = players.split_first_mut().context("missing leader")?;
     try_join_all(others.iter_mut().map(|p| p.approach(3))).await?;

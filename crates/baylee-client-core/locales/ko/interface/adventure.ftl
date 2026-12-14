@@ -39,6 +39,9 @@ WorldSpeak = { $name } 님과 대화
 WorldDefeat = 숲에서 결투에 승리하세요.
 WorldEncounter = 결투 시작
 WorldTown = 존넨하인
+WorldTownPortal = 마을 차원문
+WorldReturnPortal = 복귀 차원문
+WorldApproachPortal = 차원문으로 이동
 WorldForest = 속삭임 숲
 # Arguments: zone
 WorldTravel = { $zone } 이동
@@ -75,7 +78,7 @@ WorldGive = 주는 아이템
 WorldReceive = 받는 아이템
 WorldOffer = 제안 보내기
 WorldExpires = 제안은 1분 후에 만료됩니다.
-WorldTradeRule = 장착하지 않은 아이템을 아직 없는 아이템과 교환하세요.
+WorldTradeRule = 가방 속 아이템 하나를 보물이나 아직 없는 장비와 교환하세요.
 WorldExchanged = 교환 완료
 WorldSent = 제안을 보냈습니다
 
@@ -176,3 +179,7 @@ WorldBuildSturdy = 튼튼함
 WorldDungeon = 메아리의 전당
 WorldHeight = 키
 WorldFullness = 체형
+WorldNeutralEnemy = 중립
+WorldAggressiveEnemy = 적대적
+WorldNeutralTip = 상대를 클릭하면 결투를 신청할 수 있습니다.
+WorldAggressiveTip = 발견하면 추격합니다. 닿으면 결투가 시작됩니다.

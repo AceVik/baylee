@@ -139,6 +139,7 @@ impl Peer {
         let (limit, refusal) = match channel {
             ChatChannel::Zone => (ZONE_LIMIT, Notice::Unavailable),
             ChatChannel::Party => (PARTY_LIMIT, Notice::Party),
+            ChatChannel::Guild => (baylee_world_protocol::GUILD_LIMIT, Notice::Unavailable),
         };
         if ids.len() > limit || !ids.contains(&self.id) {
             return Err(refusal);

@@ -73,7 +73,12 @@
           "de": "Ein Tropfen vom Morgentau, in Silber gefasst. Oder lieber trockene Füße für den langen Weg?",
           "en": "A drop of morning dew set in silver. Or would you prefer dry feet on the long road ahead?"
         },
-        "voice": "fen.dew", "offers": [{ "item": "Band", "price": 5 }, { "item": "Boots", "price": 12 }, { "item": "Mantle", "price": 5 }]
+        "voice": "fen.dew", "offers": [
+          { "item": "Band", "price": 5 }, { "item": "Boots", "price": 12 },
+          { "item": "Mantle", "price": 5 }, { "item": "MossCape", "price": 16 },
+          { "item": "BoarCap", "price": 17 }, { "item": "FrostSignet", "price": 15 },
+          { "item": "BriarBand", "price": 29 }
+        ]
       },
       {
         "id": 4, "role": "Merchant", "name": { "de": "Sol", "en": "Sol" },
@@ -84,7 +89,12 @@
           "de": "Der Glanz in diesen Amuletten stammt aus dem alten Wald. Ein Funke reicht für einen ganzen Winter.",
           "en": "The light in these charms comes from the old forest. One spark will last you all winter."
         },
-        "voice": "sol.charms", "offers": [{ "item": "Charm", "price": 9 }, { "item": "Hood", "price": 6 }]
+        "voice": "sol.charms", "offers": [
+          { "item": "Charm", "price": 9 }, { "item": "Hood", "price": 6 },
+          { "item": "Tideglass", "price": 32 }, { "item": "StarCirclet", "price": 33 },
+          { "item": "TreetopVillage", "price": 11 }, { "item": "FaerieConclave", "price": 11 },
+          { "item": "Hexdrinker", "price": 23 }, { "item": "HeroicIntervention", "price": 37 }
+        ]
       },
       {
         "id": 5, "role": "Villager", "name": { "de": "Arel", "en": "Arel" },
@@ -139,7 +149,10 @@
           "de": "Meine Stiefel quietschen ein bisschen. Dafür kosten sie weniger als die am Markt.",
           "en": "My boots squeak a little. That’s why they cost less than the ones at the market."
         },
-        "voice": "jan.boots", "offers": [{ "item": "Boots", "price": 8 }]
+        "voice": "jan.boots", "offers": [
+          { "item": "Boots", "price": 8 }, { "item": "Swiftsteps", "price": 15 },
+          { "item": "Irontreads", "price": 28 }, { "item": "Firewalkers", "price": 64 }
+        ]
       },
       {
         "id": 14, "role": "Guide", "name": { "de": "Tavi", "en": "Tavi" },
@@ -147,10 +160,10 @@
         "appearance": { "people": "Catfolk", "skin": 2, "hair": 0, "eyes": 4, "cloak": 3, "style": 1, "gender": "Neutral", "face": 0, "physique": 1 },
         "costume": { "species": "Fox", "coat": "Scale", "head": "Bare", "shoulders": "Lamellar", "arms": "Studded", "legs": "Greaves", "feet": "Highboots", "back": "Bare", "dye": "Lagoon", "trim": "Silver" },
         "dialogue": {
-          "de": "Zieh deine Ausrüstung vor dem Duell an. Jedes Stück gibt dir einen Lebenspunkt mehr.",
-          "en": "Put your gear on before you duel. Each piece gives you one extra life point."
+          "de": "Ich trug mal zwei linke Stiefel. Prüf vor dem Duell, was dir deine Ausrüstung an Leben und Gold bringt!",
+          "en": "Once I wore two left boots. Before you duel, check what your gear does for your life and the gold you earn!"
         },
-        "voice": "tavi.gear", "offers": []
+        "voice": "tavi.boots", "offers": []
       },
       {
         "id": 15, "role": "Villager", "name": { "de": "Ida", "en": "Ida" },
@@ -203,7 +216,8 @@
       { "id": 13, "route": [{ "x": 62, "z": 10 }, { "x": 133, "z": 10 }] },
       { "id": 14, "route": [{ "x": 74, "z": 98 }, { "x": 8, "z": 98 }, { "x": -8, "z": 143 }] },
       { "id": 28, "route": [{ "x": -157, "z": -79 }, { "x": -83, "z": -78 }] },
-      { "id": 29, "route": [{ "x": 155, "z": 100 }, { "x": 117, "z": 109 }] }
+      { "id": 29, "route": [{ "x": 155, "z": 100 }, { "x": 117, "z": 109 }] },
+      { "id": 15, "route": [{ "x": -101, "z": 103 }, { "x": -129, "z": 131 }, { "x": -75, "z": 146 }] }
     ]
   },
   "forest": {
@@ -329,10 +343,15 @@
           "de": "Ein Amulett für sieben Goldstücke! Die Kratzer? Ach, die siehst du im Dunkeln doch gar nicht.",
           "en": "A charm for seven gold coins! The scratches? Oh, you can’t see those in the dark."
         },
-        "voice": "kuno.charm", "offers": [{ "item": "Charm", "price": 7 }]
+        "voice": "kuno.charm", "offers": [
+          { "item": "Charm", "price": 7 }, { "item": "BoneTorc", "price": 14 },
+          { "item": "StormGuard", "price": 31 }, { "item": "SunSeal", "price": 68 },
+          { "item": "EmberHeart", "price": 74 }
+        ]
       },
       {
         "id": 19, "role": "Enemy", "name": { "de": "Moosläufer", "en": "Moss runner" },
+        "disposition": "Aggressive",
         "at": { "x": -55, "z": 33 },
         "appearance": { "people": "Elf", "skin": 5, "hair": 0, "eyes": 5, "cloak": 3, "style": 0, "gender": "Masculine", "face": 1, "physique": 1 },
         "costume": { "species": "Wolf", "coat": "Ranger", "head": "Bare", "shoulders": "Fur", "arms": "Wraps", "legs": "Chaps", "feet": "Highboots", "back": "Bare", "dye": "Umber", "trim": "Jade" },
@@ -358,7 +377,8 @@
       { "id": 7, "route": [{ "x": -24, "z": 120 }, { "x": 28, "z": 110 }] },
       { "id": 8, "route": [{ "x": 40, "z": -50 }, { "x": 0, "z": -70 }] },
       { "id": 16, "route": [{ "x": -29, "z": 151 }, { "x": -56, "z": 155 }] },
-      { "id": 19, "route": [{ "x": -26, "z": 60 }, { "x": -22, "z": 9 }, { "x": -52, "z": -11 }] }
+      { "id": 19, "route": [{ "x": -53, "z": 61 }, { "x": -61, "z": 17 }, { "x": -55, "z": -11 }] },
+      { "id": 30, "route": [{ "x": 48, "z": 125 }, { "x": 57, "z": 96 }] }
     ]
   },
   "dungeon": {
@@ -459,8 +479,9 @@
       },
       {
         "id": 23, "role": "Enemy", "name": { "de": "Kantor der Tiefe", "en": "Cantor of the Deep" },
+        "disposition": "Aggressive",
         "equipped": ["Pauldrons"],
-        "at": { "x": 113, "z": -51 },
+        "at": { "x": 176, "z": -25 },
         "appearance": { "people": "Human", "skin": 4, "hair": 0, "eyes": 5, "cloak": 5, "style": 0, "gender": "Masculine", "face": 3, "physique": 0 },
         "costume": { "species": "Satyr", "coat": "Astral", "head": "Bare", "arms": "Gilded", "legs": "Quilted", "feet": "Turnshoes", "back": "Cape", "dye": "Heather", "trim": "Silver" },
         "dialogue": {
@@ -507,7 +528,7 @@
     "patrols": [
       { "id": 21, "route": [{ "x": -94, "z": 175 }, { "x": -135, "z": 182 }] },
       { "id": 22, "route": [{ "x": 11, "z": 72 }, { "x": -16, "z": 30 }] },
-      { "id": 23, "route": [{ "x": 110, "z": -21 }, { "x": 141, "z": -51 }, { "x": 128, "z": -73 }] }
+      { "id": 23, "route": [{ "x": 197, "z": -61 }, { "x": 190, "z": -78 }, { "x": 184, "z": -49 }] }
     ]
   },
   "quests": [
@@ -515,120 +536,120 @@
       "id": 1, "from": 1, "to": 2, "win": false, "gold": 5, "card": false,
       "title": { "de": "Eine dunkle Brücke", "en": "A dark bridge" },
       "description": {
-        "de": "Überquere die Brücke im Norden. Sprich mit Juna am Tor zum Flüsterwald.",
-        "en": "Cross the northern bridge. Speak to Juna by the gate to Whisperwood."
+        "de": "Heute früh hab ich die Laternen zweimal angezündet. Beide Male gingen sie aus. Geh über die Nordbrücke und sprich mit Juna am Waldtor.",
+        "en": "I lit the lanterns twice this morning. Both times they went out. Cross the northern bridge and speak to Juna at the forest gate."
       }
     },
     {
       "id": 2, "from": 2, "to": 1, "win": true, "gold": 8, "card": true,
       "title": { "de": "Erster Funke", "en": "First spark" },
       "description": {
-        "de": "Besiege einen Gegner im Flüsterwald. Kehre zu Mira am Brunnen zurück.",
-        "en": "Defeat an opponent in Whisperwood. Return to Mira by the fountain."
+        "de": "Ich halte die Brücke! Besiege einen Gegner im Flüsterwald. Bring den ersten Funken zu Mira am Brunnen.",
+        "en": "I’ll hold the bridge! Defeat an opponent in Whisperwood. Take the first spark to Mira by the fountain."
       }
     },
     {
       "id": 3, "from": 1, "to": 3, "win": false, "gold": 4, "card": false,
       "title": { "de": "Tautropfen", "en": "Dewdrops" },
       "description": {
-        "de": "Frag Fen am westlichen Marktstand, wie sich das Licht bewahren lässt.",
-        "en": "Ask Fen at the western stall how to preserve the light."
+        "de": "Er leuchtet! Aber wie lange noch? Frag Fen am westlichen Marktstand, wie wir das Licht bewahren können.",
+        "en": "It’s glowing! But for how long? Ask Fen at the western stall how we can keep the light alive."
       }
     },
     {
       "id": 4, "from": 3, "to": 4, "win": true, "gold": 6, "card": false,
       "title": { "de": "Glut im Silber", "en": "Ember in silver" },
       "description": {
-        "de": "Gewinne ein Duell im Flüsterwald. Bring den zweiten Funken zu Sol am östlichen Marktstand.",
-        "en": "Win a duel in Whisperwood. Bring the second spark to Sol at the eastern stall."
+        "de": "Ein Tropfen Tau hält einen Funken frisch. Mein Geheimnis! Gewinne ein Duell im Flüsterwald und bring den zweiten Funken zu Sol am östlichen Marktstand.",
+        "en": "A drop of dew keeps a spark fresh. Trade secret! Win a duel in Whisperwood and take the second spark to Sol at the eastern stall."
       }
     },
     {
       "id": 5, "from": 4, "to": 5, "win": false, "gold": 4, "card": false,
       "title": { "de": "Der dritte Schlag", "en": "The third stroke" },
       "description": {
-        "de": "Besuche Arel im Südosten des Marktplatzes und frag nach dem Abendläuten.",
-        "en": "Visit Arel southeast of the market square and ask about the evening bells."
+        "de": "Silber hält die Glut. Aber hörst du, wie es summt? Frag Arel im Südosten des Marktplatzes nach dem Abendläuten.",
+        "en": "Silver holds the ember. But can you hear it humming? Ask Arel about the evening bells, southeast of the market square."
       }
     },
     {
       "id": 6, "from": 5, "to": 1, "win": true, "gold": 12, "card": false,
       "title": { "de": "Licht für Sonnenhain", "en": "Light for Sonnenhain" },
       "description": {
-        "de": "Gewinne im Flüsterwald ein letztes Duell. Kehre mit dem dritten Funken zu Mira zurück.",
-        "en": "Win one last duel in Whisperwood. Bring the third spark back to Mira."
+        "de": "Früher klang der dritte Schlag bis tief in den Wald. Gewinne noch ein Duell im Flüsterwald. Bring den dritten Funken zu Mira zurück.",
+        "en": "The third stroke used to carry deep into the woods. Win one more duel in Whisperwood. Take the third spark back to Mira."
       }
     },
     {
       "id": 7, "from": 1, "to": 11, "win": false, "gold": 3, "card": false,
       "title": { "de": "Ein seltsames Segel", "en": "A curious sail" },
       "description": {
-        "de": "Nela hat etwas aus dem Kanal gefischt. Folge dem Südufer östlich der Marktstände und sprich mit ihr.",
-        "en": "Nela fished something out of the canal. Follow the south bank east of the market stalls and talk to her."
+        "de": "Die Laternen brennen wieder! Was hat Nela da aus dem Kanal gefischt? Sprich mit ihr am Südufer, östlich der Marktstände.",
+        "en": "The lanterns are burning again! What’s that Nela fished out of the canal? Talk to her on the south bank, east of the stalls."
       }
     },
     {
       "id": 8, "from": 11, "to": 12, "win": false, "gold": 3, "card": false,
       "title": { "de": "Noten auf Papier", "en": "Notes on paper" },
       "description": {
-        "de": "Überquere die Brücke und wende dich nach Westen. Frag Fährmann Bork am Nordufer, ob er die Melodie kennt.",
-        "en": "Cross the bridge and turn west. Ask Bork the ferryman on the north bank if he knows the tune."
+        "de": "Ein Segel voller Noten! Wetten, Bork kennt das Lied? Überquere die Brücke und frag den Fährmann westlich am Nordufer.",
+        "en": "A sail covered in music! I bet Bork knows the tune. Cross the bridge and ask the ferryman to the west on the north bank."
       }
     },
     {
       "id": 9, "from": 12, "to": 16, "win": false, "gold": 4, "card": false,
       "title": { "de": "Die zweite Strophe", "en": "The second verse" },
       "description": {
-        "de": "Geh durch das Tor in den Flüsterwald. Frag Sela links vom Waldweg, wer das alte Fährlied pfeift.",
-        "en": "Enter Whisperwood through the gate. Ask Sela on the left of the forest path who’s whistling the old ferry song."
+        "de": "Bei der zweiten Strophe haben wir immer die Ruder eingezogen. Geh durch das Tor in den Flüsterwald. Frag Sela links vom Weg, wer das Fährlied pfeift.",
+        "en": "We always shipped our oars for the second verse. Go through the gate into Whisperwood. Ask Sela on the left of the path who’s whistling the ferry song."
       }
     },
     {
       "id": 10, "from": 16, "to": 17, "win": true, "gold": 9, "card": false,
       "title": { "de": "Hinter den Säulen", "en": "Beyond the pillars" },
       "description": {
-        "de": "Gewinne ein Duell im Flüsterwald, um den Weg frei zu machen. Sprich mit Jori hinter den Säulen ganz im Norden.",
-        "en": "Win a duel in Whisperwood to clear the path. Speak to Jori beyond the pillars at the far north end of the forest."
+        "de": "Jori pfeift, wenn er Angst hat. Gewinne ein Duell im Flüsterwald, damit der Weg frei wird. Sprich mit Jori hinter den Säulen ganz im Norden.",
+        "en": "Jori whistles when he’s scared. Win a duel in Whisperwood to clear the path. Talk to Jori beyond the pillars at the far north end."
       }
     },
     {
       "id": 11, "from": 17, "to": 15, "win": false, "gold": 5, "card": false,
       "title": { "de": "Ein Stück für Jori", "en": "A slice for Jori" },
       "description": {
-        "de": "Auf der Rückseite des Segels steht ein Kuchenrezept. Sag Ida bei den Blumen südwestlich des Brunnens in Sonnenhain, dass ihr Sohn heimkommt.",
-        "en": "There’s a cake recipe on the back of the sail. Tell Ida by the flowers southwest of the fountain in Sonnenhain that her son is coming home."
+        "de": "Das Segel war mal Mamas Kuchenrezept. Sag Ida bei den Blumen südwestlich vom Brunnen in Sonnenhain, dass ich heimkomme.",
+        "en": "That sail used to be Mum’s cake recipe. Tell Ida by the flowers southwest of the fountain in Sonnenhain that I’m coming home."
       }
     },
     {
       "id": 12, "from": 15, "to": 20, "win": false, "gold": 7, "card": false,
       "title": { "de": "Ein Schlag zu viel", "en": "One stroke too many" },
       "description": {
-        "de": "Ida hat beim Abendläuten vier Schläge gezählt. Folge dem Weg durch den Flüsterwald nach Norden ins Echogewölbe und frag Oda am Eingang.",
-        "en": "Ida counted four strokes of the evening bell. Follow the trail north through Whisperwood into the Echo Vault and ask Oda by the entrance."
+        "de": "Vier Schläge. Ich hab mitgezählt. Folg dem Weg durch den Flüsterwald nach Norden ins Echogewölbe. Frag Oda am Eingang, was da läutet.",
+        "en": "Four strokes. I counted them. Follow the path north through Whisperwood to the Echo Vault. Ask Oda at the entrance what’s ringing."
       }
     },
     {
       "id": 13, "from": 20, "to": 25, "win": true, "enemy": 21, "gold": 9, "card": false,
       "title": { "de": "Die kalte Esse", "en": "The cold forge" },
       "description": {
-        "de": "Besiege den Rußwächter im Westen der Eingangshalle. Sprich hinter dem ersten Durchgang mit Odas Lehrling Pim.",
-        "en": "Defeat the Soot Warden west of the entrance. Speak to Oda’s apprentice Pim just beyond the first archway."
+        "de": "Mein Lehrling ist noch da drin! Besiege den Rußwächter im Westen der Eingangshalle. Sprich hinter dem ersten Bogen mit Pim.",
+        "en": "My apprentice is still in there! Defeat the Soot Warden on the west side of the entrance hall. Speak to Pim beyond the first arch."
       }
     },
     {
       "id": 14, "from": 25, "to": 26, "win": true, "enemy": 23, "gold": 12, "card": false,
       "title": { "de": "Die letzte Stimme", "en": "The last voice" },
       "description": {
-        "de": "Durchquere den gläsernen Chor nach Osten und besiege den Kantor der Tiefe hinter dem nächsten Bogen. Suche Veitlin im Westen dieses Saals.",
-        "en": "Cross the glass choir to the east and defeat the Cantor of the Deep beyond the next arch. Find Veitlin at the west end of that hall."
+        "de": "Der Kantor hält Veitlin fest! Durchquere den gläsernen Chor nach Osten. Besiege den Kantor der Tiefe hinter dem nächsten Bogen. Such Veitlin im Westen dieses Saals.",
+        "en": "The Cantor’s holding Veitlin captive! Cross the glass choir to the east. Defeat the Cantor of the Deep beyond the next arch. Find Veitlin on the west side of that hall."
       }
     },
     {
       "id": 15, "from": 26, "to": 5, "win": true, "enemy": 24, "gold": 20, "card": true,
       "title": { "de": "Das vierte Echo", "en": "The fourth echo" },
       "description": {
-        "de": "Besiege den Glockenhüter im nördlichsten Saal des Echogewölbes. Kehre zu Arel in Sonnenhain zurück und zähle mit ihm die drei Schläge der Abendglocke.",
-        "en": "Defeat the Bellkeeper in the northernmost hall of the Echo Vault. Return to Arel in Sonnenhain and count the three strokes of the evening bell together."
+        "de": "Besiege den Glockenhüter im nördlichsten Saal des Echogewölbes. Dann zähl mit Arel in Sonnenhain die drei Schläge der Abendglocke. Beim dritten hörst du mich.",
+        "en": "Defeat the Bellkeeper in the northernmost hall of the Echo Vault. Then count the three strokes of the evening bell with Arel in Sonnenhain. On the third, you’ll hear me."
       }
     }
   ]

@@ -40,6 +40,15 @@ impl<'a> Hosting<'a> {
 
     pub(super) fn apply(&mut self, message: &WorkerDown) -> Result<(), InvalidOrder> {
         match *message {
+            WorkerDown::Orders {
+                zone,
+                epoch,
+                ref orders,
+            } => {
+                if let Some(assignment) = self.owner(zone, epoch) {
+                    assignment.orders(orders);
+                }
+            }
             WorkerDown::Assign { zone, epoch } => {
                 if !self.world.regions().contains(&zone) {
                     return Err(InvalidOrder::Admission);
@@ -235,6 +244,41 @@ mod tests {
             [WorkerUp::Frame { epoch: 2, actors, .. }] if actors[0].at == Point { x: 0, z: 45 }
         ));
         host.apply(&steer(2, 0)).unwrap();
+        assert!(host.tick().is_empty());
+    }
+
+    #[test]
+    fn npc_orders_apply_only_to_the_live_generation() {
+        let world = World::builtin().unwrap();
+        let mut host = Hosting::new(&world, 1);
+        let zone = Zone::Forest;
+        let id = Uuid::now_v7();
+        let pursue = |epoch| Orders {
+            zone,
+            epoch,
+            orders: vec![baylee_world_protocol::NpcOrder::Pursue {
+                enemy: 19,
+                target: id,
+            }],
+        };
+        for event in [
+            Assign { zone, epoch: 2 },
+            Enter {
+                zone,
+                epoch: 2,
+                id,
+                at: Point { x: -20, z: 33 },
+            },
+            pursue(1),
+        ] {
+            host.apply(&event).unwrap();
+        }
+        assert!(host.tick().is_empty());
+        host.apply(&pursue(2)).unwrap();
+        assert!(matches!(host.tick().as_slice(),
+            [WorkerUp::Frame { epoch: 2, npcs, .. }] if npcs[0].id == 19
+        ));
+        host.apply(&Assign { zone, epoch: 3 }).unwrap();
         assert!(host.tick().is_empty());
     }
 

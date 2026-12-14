@@ -189,6 +189,7 @@ impl Store {
         }
         let tx = self.transaction().await?;
         self.lock(&tx, &format!("roster/{owner}")).await?;
+        self.lock(&tx, "guilds").await?;
         let rows = tx
             .query_all_raw(self.statement(
                 "SELECT reserved_by IS NOT NULL AS busy
@@ -201,6 +202,7 @@ impl Store {
                 return Err(Error::Conflict);
             }
         }
+        self.erase_guilds(&tx, owner).await?;
         tx.execute_raw(self.statement(
             "DELETE FROM @realm.characters WHERE owner=$1 AND reserved_by IS NULL",
             vec![owner.into()],

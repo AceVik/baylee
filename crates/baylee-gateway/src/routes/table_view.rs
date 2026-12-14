@@ -153,7 +153,10 @@ pub(crate) async fn seat_names(state: &Shared, game_id: &str) -> Vec<String> {
                 .map(|s| {
                     (
                         s.account_id.clone(),
-                        s.delegate.as_ref().map(|d| d.name.clone()),
+                        game.world
+                            .as_ref()
+                            .and_then(|b| b.opponent(s.seat))
+                            .or_else(|| s.delegate.as_ref().map(|d| d.name.clone())),
                     )
                 })
                 .unzip(),

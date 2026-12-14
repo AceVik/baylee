@@ -10,13 +10,7 @@ use bevy::{
 
 #[derive(Resource)]
 pub(crate) struct ItemArt {
-    band: Handle<Image>,
-    charm: Handle<Image>,
-    boots: Handle<Image>,
-    mantle: Handle<Image>,
-    pauldrons: Handle<Image>,
-    crown: Handle<Image>,
-    hood: Handle<Image>,
+    items: [Handle<Image>; Item::ALL.len()],
     human: Handle<Image>,
     catfolk: Handle<Image>,
     elf: Handle<Image>,
@@ -59,13 +53,7 @@ impl FromWorld for ItemArt {
             };
         }
         Self {
-            band: icon!("band"),
-            charm: icon!("charm"),
-            boots: icon!("boots"),
-            mantle: icon!("mantle"),
-            pauldrons: icon!("pauldrons"),
-            crown: icon!("crown"),
-            hood: icon!("hood"),
+            items: Item::ALL.map(|item| load(item.key(), baylee_client_world::item_png(item))),
             human: icon!("human"),
             catfolk: icon!("catfolk"),
             elf: icon!("elf"),
@@ -76,15 +64,7 @@ impl FromWorld for ItemArt {
 
 impl ItemArt {
     pub(crate) fn item(&self, item: Item) -> Handle<Image> {
-        match item {
-            Item::Band => self.band.clone(),
-            Item::Charm => self.charm.clone(),
-            Item::Boots => self.boots.clone(),
-            Item::Mantle => self.mantle.clone(),
-            Item::Pauldrons => self.pauldrons.clone(),
-            Item::Crown => self.crown.clone(),
-            Item::Hood => self.hood.clone(),
-        }
+        self.items[item as usize].clone()
     }
 
     /// An ancestry illustration, independent of the player's cosmetic choices.

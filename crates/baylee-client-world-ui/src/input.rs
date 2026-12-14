@@ -22,9 +22,12 @@ use bevy::{
 use uuid::Uuid;
 
 use crate::creator::{self, NameFocus, Pick};
+use crate::hud::inventory::{BagGesture, Sale, Selection};
+use crate::hud::market::{MarketAction, MarketDraft};
 use crate::{ToggleMusic, chat::WorldChatFocus, projection::npc, shell::Surface};
 
 pub(crate) const DECK_SHORTCUT: &str = "B";
+pub(crate) const PORTAL_SHORTCUT: &str = "T";
 
 pub(crate) const ORDER: TabOrder = TabOrder {
     name: "adventure",
@@ -51,15 +54,34 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "zoom",
         "enter",
         "interact",
+        "town-portal",
         "journal",
         "character",
         "inventory",
         "party",
+        "guild",
+        "guild-name",
+        "guild-found",
+        "guild-answer",
+        "guild-decline",
+        "guild-invite",
+        "guild-leave",
+        "market",
+        "market-refresh",
+        "market-tab",
+        "market-collect",
+        "market-row",
+        "market-back",
+        "market-next",
+        "market-price",
+        "market-cancel",
+        "market-confirm",
         "map",
         "deck-pick",
         "decks",
         "chat-zone",
         "chat-party",
+        "chat-guild",
         "chat-log",
         "chat-minimize",
         "chat-write",
@@ -70,7 +92,15 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "quests",
         "offers",
         "equipment",
+        "bag-item",
+        "sell-card",
+        "sell-less",
+        "sell-more",
+        "sell-all",
+        "sell",
         "trade",
+        "gift-before",
+        "gift-after",
         "barter",
         "confirm",
         "reject",
@@ -90,6 +120,8 @@ pub(crate) enum Panel {
     Journal,
     Inventory,
     Party,
+    Guild,
+    Market,
     Map,
     Barter(Uuid),
 }
@@ -100,6 +132,8 @@ impl Panel {
             Self::Inventory => "I",
             Self::Journal => "J",
             Self::Party => "P",
+            Self::Guild => "G",
+            Self::Market => "H",
             Self::Map => "M",
             Self::None | Self::Barter(_) => "",
         }
@@ -109,15 +143,26 @@ impl Panel {
         let Key::Character(letter) = key else {
             return None;
         };
-        [Self::Journal, Self::Inventory, Self::Party, Self::Map]
-            .into_iter()
-            .find(|panel| letter.eq_ignore_ascii_case(panel.shortcut()))
+        [
+            Self::Journal,
+            Self::Inventory,
+            Self::Party,
+            Self::Guild,
+            Self::Market,
+            Self::Map,
+        ]
+        .into_iter()
+        .find(|panel| letter.eq_ignore_ascii_case(panel.shortcut()))
     }
 }
 
 #[derive(Resource, Default)]
 pub(crate) struct Draft {
+    pub(crate) market: MarketDraft,
+    pub(crate) guild_name: String,
+    pub(crate) guild_confirm: Option<Uuid>,
     pub(crate) panel: Panel,
+    pub(crate) selection: Selection,
     pub(crate) message: Option<Notice>,
     expires: f64,
     members: usize,
@@ -144,7 +189,12 @@ impl Dye {
 
 #[derive(Component, Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Action {
+    Market(MarketAction),
+    GuildName,
+    FoundGuild,
+    LeaveGuild(Uuid),
     DeckBuilder,
+    Portal,
     Creator(Pick),
     People(People),
     Dye(Dye, u8),
@@ -154,6 +204,8 @@ pub(crate) enum Action {
     Zoom,
     Enter,
     Open(Panel),
+    Sale(Sale),
+    Gift(baylee_world_protocol::Item),
     Close,
     Music,
     Exit,
@@ -188,7 +240,8 @@ impl Draft {
             .filter(|_| client.phase == Phase::Exploring)
         else {
             self.panel = Panel::None;
-            client.dialogue = None;
+            self.selection = Selection::default();
+            client.end_dialogue();
             return;
         };
         if self.members != view.party.len() {
@@ -206,38 +259,72 @@ impl Draft {
         {
             self.panel = Panel::Party;
         }
-        if view.battling || view.paused || view.proposal.is_some() {
+        let busy = view.battling || view.paused || view.proposal.is_some();
+        let close = busy || client.dialogue.is_some_and(|id| npc(view, id).is_none());
+        if busy || client.dialogue.is_some() {
             self.panel = Panel::None;
-            client.dialogue = None;
-        } else if let Some(id) = client.dialogue {
-            if npc(view, id).is_some() {
-                self.panel = Panel::None;
-            } else {
-                client.dialogue = None;
-            }
+        }
+        self.selection
+            .sync(view, self.panel, client.dialogue.filter(|_| !close));
+        if close {
+            client.end_dialogue();
         }
     }
 
     fn perform(&mut self, client: &mut WorldClient, action: Action) {
         match action {
+            Action::Market(action) if self.panel == Panel::Market => {
+                self.market.apply(client, action);
+            }
+            Action::FoundGuild if self.panel == Panel::Guild => {
+                client.send(Intent::Guild(baylee_world_protocol::GuildCommand::Found(
+                    self.guild_name.clone(),
+                )));
+            }
+            Action::LeaveGuild(id) if self.panel == Panel::Guild => {
+                if self.guild_confirm == Some(id) {
+                    self.guild_confirm = None;
+                    client.send(Intent::Guild(baylee_world_protocol::GuildCommand::Leave(
+                        id,
+                    )));
+                } else {
+                    self.guild_confirm = Some(id);
+                }
+                client.revision = client.revision.wrapping_add(1);
+            }
             Action::Exit => client.exit = true,
             Action::Close => {
-                client.dialogue = None;
+                client.end_dialogue();
                 self.panel = Panel::None;
+                self.selection = Selection::default();
             }
             action if client.phase == Phase::Editor => creator::edit(client, action),
             Action::Open(panel) if client.phase == Phase::Exploring => {
-                client.dialogue = None;
+                if panel == Panel::Market {
+                    self.market.open(client);
+                }
+                client.end_dialogue();
+                self.selection = Selection::default();
                 self.panel = panel;
             }
+            Action::Sale(sale) if client.dialogue == Some(sale.npc) => {
+                self.selection.sale = Some(sale);
+            }
+            Action::Gift(item) if matches!(self.panel, Panel::Barter(_)) => {
+                self.selection.gift = Some(item);
+            }
             Action::Send(intent) if client.phase == Phase::Exploring => {
-                if matches!(
-                    intent,
-                    Intent::Accept(_) | Intent::Complete(_) | Intent::Challenge(_)
-                ) {
-                    client.dialogue = None;
+                if matches!(intent, Intent::Sell { .. } | Intent::SellCard { .. }) {
+                    if !self.selection.confirms(client, &intent) {
+                        return;
+                    }
+                    self.selection.sale = None;
                 }
+                let close = matches!(intent, Intent::Accept(_) | Intent::Challenge(_));
                 client.send(intent);
+                if close {
+                    client.end_dialogue();
+                }
             }
             _ => {}
         }
@@ -250,6 +337,7 @@ pub(crate) struct Controls<'w, 's> {
     hover: Option<Res<'w, HoverMap>>,
     parents: Query<'w, 's, &'static ChildOf>,
     clicks: Clicks<'w, 's, Action>,
+    gestures: MessageReader<'w, 's, BagGesture>,
     stops: Query<'w, 's, &'static Action, Without<Disabled>>,
     activated: MessageReader<'w, 's, Activated>,
     keyboard: MessageReader<'w, 's, KeyboardInput>,
@@ -285,6 +373,7 @@ struct Shortcuts {
     panel: Option<Panel>,
     quick: Option<u8>,
     builder: bool,
+    portal: bool,
 }
 
 impl Controls<'_, '_> {
@@ -299,6 +388,7 @@ impl Controls<'_, '_> {
             keys.panel = keys.panel.or_else(|| Panel::for_key(&event.logical_key));
             if let Key::Character(key) = &event.logical_key {
                 keys.builder |= key.eq_ignore_ascii_case(DECK_SHORTCUT);
+                keys.portal |= key.eq_ignore_ascii_case(PORTAL_SHORTCUT);
                 keys.quick = keys.quick.or_else(|| match key.as_str() {
                     "1" => Some(0),
                     "2" => Some(1),
@@ -308,6 +398,11 @@ impl Controls<'_, '_> {
             }
         }
         let mut clicks = self.clicks.read();
+        clicks.extend(
+            self.gestures
+                .read()
+                .map(|event| Action::Send(event.0.clone())),
+        );
         let pressed = self
             .activated
             .read()
@@ -340,6 +435,10 @@ pub(crate) fn handle(
         return;
     }
     draft.sync(&mut client, time.elapsed_secs_f64());
+    if draft.panel != Panel::Guild {
+        draft.guild_name.clear();
+        draft.guild_confirm = None;
+    }
     let modal = client.dialogue.is_some() || draft.panel != Panel::None;
     let hovered = controls.roots.iter().any(|root| {
         controls::hovered_has_ancestor(root, controls.hover.as_deref(), &controls.parents)
@@ -378,6 +477,18 @@ pub(crate) fn handle(
         client.keyboard_blocked = true;
         return;
     }
+    if !client.keyboard_blocked
+        && (clicks.contains(&Action::Portal) || (keys.portal && !modifiers && clicks.is_empty()))
+        && let Some(intent) = client
+            .view
+            .as_deref()
+            .and_then(crate::projection::portal_action)
+    {
+        client.blocked = true;
+        client.keyboard_blocked = true;
+        client.send(intent);
+        return;
+    }
     if let Some(slot) = keys.quick
         && !busy
         && !modal
@@ -393,11 +504,12 @@ pub(crate) fn handle(
         && !modifiers
     {
         client.blocked = true;
-        draft.panel = if panel == draft.panel {
-            Panel::None
+        let action = if panel == draft.panel {
+            Action::Close
         } else {
-            panel
+            Action::Open(panel)
         };
+        draft.perform(&mut client, action);
     }
     for action in clicks {
         if action == Action::Music {

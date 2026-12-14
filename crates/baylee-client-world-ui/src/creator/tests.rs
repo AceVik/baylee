@@ -67,6 +67,63 @@ fn slider(game: &mut App, id: &str) -> Entity {
 }
 
 #[test]
+fn drag_rotates_creation_and_roster_without_editing_the_hero() {
+    use super::portrait::Stage;
+    use baylee_client_table::shellkit::KitHolds;
+    use bevy::{
+        camera::{ManualTextureViewHandle, NormalizedRenderTarget},
+        picking::{
+            events::Pointer,
+            pointer::{Location, PointerId},
+        },
+        window::PrimaryWindow,
+    };
+    let mut game = app();
+    let world = game.world_mut();
+    world
+        .query_filtered::<&mut Window, With<PrimaryWindow>>()
+        .single_mut(world)
+        .unwrap()
+        .focused = true;
+    for event in [UpdateEvent::Create, UpdateEvent::Roster(vec![hero("Ira")])] {
+        show(&mut game, event);
+        let appearance = client(&game).appearance;
+        let selection = client(&game).selected;
+        let world = game.world_mut();
+        let stage = world
+            .query_filtered::<Entity, With<Stage>>()
+            .single(world)
+            .unwrap();
+        let drag = |delta: Vec2| PointerDrag {
+            entity: stage,
+            pointer: Pointer::new(
+                PointerId::Mouse,
+                Location {
+                    target: NormalizedRenderTarget::TextureView(ManualTextureViewHandle(1)),
+                    position: vec2(710., 404.),
+                },
+            ),
+            button: PointerButton::Primary,
+            distance: delta,
+            delta,
+        };
+        let before = client(&game).preview_yaw;
+        game.world_mut().resource_mut::<KitHolds>().0 = true;
+        game.world_mut().trigger(drag(vec2(90., 0.)));
+        game.world_mut().resource_mut::<KitHolds>().0 = false;
+        game.world_mut().trigger(drag(vec2(0., 60.)));
+        assert!((client(&game).preview_yaw - before).abs() < f32::EPSILON);
+        game.world_mut().trigger(drag(vec2(70., 0.)));
+        assert!(client(&game).preview_yaw > before + 0.1);
+        game.world_mut().trigger(drag(vec2(-70., 0.)));
+        assert!((client(&game).preview_yaw - before).abs() < 0.001);
+        assert_eq!(client(&game).appearance, appearance);
+        assert_eq!(client(&game).selected, selection);
+        assert!(client(&game).outbox.is_empty());
+    }
+}
+
+#[test]
 fn drag_and_keyboard_shape_only_the_draft_until_entering() {
     use bevy::{
         camera::{ManualTextureViewHandle, NormalizedRenderTarget},
@@ -120,10 +177,13 @@ fn drag_and_keyboard_shape_only_the_draft_until_entering() {
     };
     assert_eq!(client(&game).appearance, appearance);
     assert!(client(&game).outbox.is_empty());
+    press(&mut game, "hero-name", 0);
+    key(&mut game, Key::Character("Bryn".into()));
     press(&mut game, "enter", 0);
     assert_eq!(
         client(&game).outbox,
-        [Intent::Create {
+        [Intent::CreateNamed {
+            name: "Bryn".into(),
             appearance,
             starter: 0
         }]
@@ -134,6 +194,9 @@ fn drag_and_keyboard_shape_only_the_draft_until_entering() {
 fn edit_unicode_after_validation_redraw_then_confirm_the_preview() {
     let mut game = app();
     show(&mut game, UpdateEvent::Create);
+    assert!(disabled(&mut game));
+    press(&mut game, "enter", 0);
+    assert!(client(&game).outbox.is_empty());
     press(&mut game, "hero-name", 0);
     key(&mut game, Key::Character("É".into()));
     assert!(disabled(&mut game));
@@ -200,7 +263,7 @@ fn new_slots_require_distinct_names_and_escape_returns_to_the_roster() {
 }
 
 #[test]
-fn identity_panel_keeps_the_name_text_and_both_selectors_visible() {
+fn name_stays_below_the_preview_and_both_selectors_remain_visible() {
     use bevy::text::TextLayoutInfo;
     for size in [UVec2::new(1280, 720), UVec2::new(1920, 1080)] {
         let mut game = layout(size);
@@ -209,13 +272,20 @@ fn identity_panel_keeps_the_name_text_and_both_selectors_visible() {
         game.update();
         let field = control(&mut game, "hero-name", 0).unwrap();
         let start = bounds(game.world(), field);
-        assert!(start.min.x > size.as_vec2().x * 0.75);
+        let screen = size.as_vec2();
+        assert!(
+            (0.45..0.61).contains(&(start.center().x / screen.x)),
+            "{start:?}"
+        );
+        assert!(start.min.y > screen.y * 0.82 && start.max.y < screen.y);
+        let enter = control(&mut game, "enter", 0).unwrap();
+        assert!(bounds(game.world(), enter).max.x < start.min.x);
         let world = game.world_mut();
         let mut text = world.query::<(Entity, &Text, &TextLayoutInfo)>();
         let (hint, _, glyphs) = text
             .iter(world)
-            .find(|(_, label, _)| label.0 == "Kontonamen verwenden")
-            .expect("account-name hint");
+            .find(|(_, label, layout)| label.0 == "Namen wählen" && !layout.glyphs.is_empty())
+            .expect("required-name hint");
         let rect = bounds(world, hint);
         assert!(
             !glyphs.glyphs.is_empty()
@@ -232,8 +302,8 @@ fn identity_panel_keeps_the_name_text_and_both_selectors_visible() {
             assert!(
                 !glyphs.glyphs.is_empty()
                     && rect.height() < 34.
-                    && rect.min.x > start.min.x
-                    && rect.max.x < start.max.x,
+                    && rect.min.x > start.max.x
+                    && rect.max.x < screen.x,
                 "{rect:?}"
             );
             selectors += 1;

@@ -2,7 +2,9 @@
 //! infer a purchase from a click, duplicate a reward on a refresh or quote
 //! text from another player's chat in the system log.
 use crate::WorldClient;
-use baylee_world_protocol::{ChatChannel, ChatMessage, Item, Notice, Snapshot, Words, Zone};
+use baylee_world_protocol::{
+    Character, ChatChannel, ChatMessage, Item, Notice, Prize, Snapshot, Words, Zone, decks,
+};
 use std::collections::VecDeque;
 
 const HISTORY_LIMIT: usize = 100;
@@ -25,8 +27,14 @@ pub enum LogEntry {
         /// Amount spent.
         gold: u32,
     },
-    /// An encounter awarded a previously unowned item.
+    /// Item received from a victorious encounter.
     Loot(Item),
+    /// One copy added to the shared Adventure collection.
+    FoundCard(&'static str),
+    /// Gear or materials sold to a merchant, followed by the gold entry.
+    SoldItem(Item, u16),
+    /// One spare copy removed from the collection in return for gold.
+    SoldCard(&'static str),
     /// Put on an owned item.
     Equipped(Item),
     /// Returned an item to inventory.
@@ -71,10 +79,14 @@ impl WorldClient {
     }
 
     pub(super) fn record_notice(&mut self, notice: Notice) {
-        // These three acknowledgements precede a richer owner projection.
+        // These acknowledgements precede a richer owner projection.
         if !matches!(
             notice,
-            Notice::Completed | Notice::Purchased | Notice::Exchanged
+            Notice::Completed
+                | Notice::Purchased
+                | Notice::Exchanged
+                | Notice::PickedUp
+                | Notice::Sold
         ) {
             self.record(LogEntry::Notice(notice));
         }
@@ -88,6 +100,11 @@ impl WorldClient {
         // The gateway authenticates the account handle. Only the public
         // avatar ID joins that handle to a possibly different hero name.
         let visible = match message.channel {
+            ChatChannel::Guild => self
+                .guild
+                .as_ref()
+                .and_then(|v| v.guild.as_ref())
+                .is_some_and(|group| group.contains(view.me.id) && group.contains(message.author)),
             ChatChannel::Zone => view.actors.iter().any(|a| a.id == message.author),
             ChatChannel::Party => {
                 view.party.iter().any(|m| m.id == view.me.id)
@@ -111,6 +128,7 @@ impl WorldClient {
     }
 
     pub(super) fn clear_history(&mut self) {
+        self.guild = None;
         self.chat.clear();
         self.log.clear();
         self.chat_revision = self.chat_revision.wrapping_add(1);
@@ -138,6 +156,7 @@ impl WorldClient {
             self.retain_chat(|line| match line.channel {
                 ChatChannel::Zone => !moved,
                 ChatChannel::Party => !disbanded,
+                ChatChannel::Guild => true,
             });
         }
         for entry in changes {
@@ -166,18 +185,7 @@ fn progress(old: &Snapshot, next: &Snapshot, changes: &mut Vec<LogEntry>) {
     {
         changes.push(LogEntry::QuestObjective(q.title.clone()));
     }
-    if let Some(&receive) = b.inventory.iter().find(|i| !a.inventory.contains(i)) {
-        if let Some(&give) = a.inventory.iter().find(|i| !b.inventory.contains(i)) {
-            changes.push(LogEntry::Exchanged { give, receive });
-        } else if a.gold > b.gold {
-            changes.push(LogEntry::Purchased {
-                item: receive,
-                gold: a.gold - b.gold,
-            });
-        } else if b.victories > a.victories {
-            changes.push(LogEntry::Loot(receive));
-        }
-    }
+    inventory(a, b, changes);
     // A replacement is committed in one snapshot. List the displaced gear
     // first so the final line describes what the character now wears.
     for &item in &a.equipped {
@@ -195,6 +203,73 @@ fn progress(old: &Snapshot, next: &Snapshot, changes: &mut Vec<LogEntry>) {
     }
     if b.earned && !a.earned {
         changes.push(LogEntry::Card);
+    }
+}
+
+fn inventory(a: &Character, b: &Character, changes: &mut Vec<LogEntry>) {
+    if a.cards != b.cards {
+        for (index, name) in decks::CARDS.into_iter().enumerate() {
+            let before = a.cards.get(index).copied().unwrap_or_default();
+            let after = b.cards.get(index).copied().unwrap_or_default();
+            if after > before {
+                changes.push(LogEntry::FoundCard(name));
+            } else if after < before && b.gold > a.gold {
+                changes.push(LogEntry::SoldCard(name));
+            }
+        }
+    }
+    // A pickup can also increase an existing stack. Resolve its name from
+    // the consumed drop, once, only when that owner projection is confirmed.
+    if b.drops.len() < a.drops.len() {
+        for drop in &a.drops {
+            if let Prize::Gear(item) = drop.prize
+                && !b.drops.iter().any(|other| other.id == drop.id)
+            {
+                changes.push(LogEntry::Loot(item));
+            }
+        }
+        return;
+    }
+    if a.bag == b.bag && a.inventory == b.inventory {
+        return;
+    }
+    // Count loose copies rather than comparing slot positions. Equipping,
+    // rearranging and splitting stacks never credits a sale.
+    let before = a.bag_slots();
+    let after = b.bag_slots();
+    let count = |bag: &[Option<baylee_world_protocol::Stack>], item| {
+        bag.iter()
+            .flatten()
+            .filter(|s| s.item == item)
+            .map(|s| u16::from(s.count))
+            .sum::<u16>()
+    };
+    let mut added = None;
+    let mut removed = None;
+    for item in Item::ALL {
+        let old = count(&before, item);
+        let new = count(&after, item);
+        if old > new {
+            removed = Some((item, old - new));
+        } else if new > old {
+            added = Some(item);
+        }
+    }
+    match (added, removed) {
+        (Some(receive), Some((give, _))) if a.equipped == b.equipped => {
+            changes.push(LogEntry::Exchanged { give, receive });
+        }
+        (Some(item), _) if a.gold > b.gold => {
+            changes.push(LogEntry::Purchased {
+                item,
+                gold: a.gold - b.gold,
+            });
+        }
+        (Some(item), _) if b.victories > a.victories => changes.push(LogEntry::Loot(item)),
+        (_, Some((item, count))) if b.gold > a.gold => {
+            changes.push(LogEntry::SoldItem(item, count));
+        }
+        _ => {}
     }
 }
 

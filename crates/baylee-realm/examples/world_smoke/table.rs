@@ -11,7 +11,7 @@ use baylee_engine::{
 };
 use baylee_protocol::v1::{self, Envelope, envelope::Msg};
 use baylee_view::{GameStatic, ViewReader};
-use baylee_world_protocol::{BASE_LIFE, Notice};
+use baylee_world_protocol::{BASE_LIFE, Notice, Rival};
 use futures_util::{SinkExt, StreamExt};
 use prost::Message as _;
 use tokio_tungstenite::tungstenite::Message;
@@ -29,6 +29,7 @@ pub(super) struct Seat {
     pub game: String,
     pub token: String,
     pub number: u8,
+    pub rival: Rival,
 }
 
 pub(super) fn check_grants(seats: &[Seat]) -> Result<()> {
@@ -36,6 +37,7 @@ pub(super) fn check_grants(seats: &[Seat]) -> Result<()> {
     for (i, seat) in seats.iter().enumerate() {
         ensure!(
             seat.game == first.game
+                && seat.rival == first.rival
                 && usize::from(seat.number) == i
                 && seats[..i].iter().all(|other| other.token != seat.token),
             "private seats do not match the party"
@@ -81,6 +83,15 @@ fn agent_for(seat: &Seat, statics: &[u8], size: usize) -> Result<HeuristicAgent>
                 .all(|(i, identity)| identity.team == Some(u8::from(i >= size))
                     && identity.is_ai == (i >= size)),
         "expected the party allied against an equal number of house seats"
+    );
+    ensure!(
+        roster
+            .seats
+            .iter()
+            .skip(size)
+            .enumerate()
+            .all(|(i, foe)| foe.display_name == seat.rival.label(false, i)),
+        "host did not label the opposing seats with the challenged NPC"
     );
     Ok(HeuristicAgent::new(AIProfile::SHARP)
         .with_teams(roster.seats.iter().map(|s| s.team).collect())
@@ -241,9 +252,19 @@ mod tests {
                 number,
                 game: "same".to_owned(),
                 token: format!("mock-{number}"),
+                rival: Rival {
+                    zone: baylee_world_protocol::Zone::Forest,
+                    name: baylee_world_protocol::Words {
+                        de: "Wächter".into(),
+                        en: "Keeper".into(),
+                    },
+                },
             })
             .collect();
         assert!(check_grants(&seats).is_ok());
+        seats[3].rival.zone = baylee_world_protocol::Zone::Dungeon;
+        assert!(check_grants(&seats).is_err());
+        seats[3].rival.zone = baylee_world_protocol::Zone::Forest;
         seats[3].token = seats[1].token.clone();
         assert!(check_grants(&seats).is_err());
         seats.pop();

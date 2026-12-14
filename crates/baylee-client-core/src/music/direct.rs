@@ -34,8 +34,12 @@ pub enum Place {
     Build,
     /// A Tower run's screens outside a duel: its overview, shop and reward.
     Tower,
-    /// Creating a character or exploring the Adventure world.
+    /// Creating a character or exploring Sonnenhain.
     Adventure,
+    /// Following the northern trail in Whisperwood.
+    Whisperwood,
+    /// Below the ruins, in the Echo Vault.
+    EchoVault,
     /// A table being prepared beneath its loading cover (hushed bridge; table music waits).
     Opening,
     /// A game on screen after the loading screen has cleared.
@@ -94,6 +98,10 @@ pub enum Scene {
     Tower = 8,
     /// Sonnenhain, with the lobby movement for synthesised themes.
     Adventure = 9,
+    /// Whisperwood, with the lobby movement for synthesised themes.
+    Whisperwood = 10,
+    /// Echo Vault, with the lobby movement for synthesised themes.
+    EchoVault = 11,
 }
 
 impl Scene {
@@ -108,6 +116,8 @@ impl Scene {
             7 => Self::Defeat,
             8 => Self::Tower,
             9 => Self::Adventure,
+            10 => Self::Whisperwood,
+            11 => Self::EchoVault,
             _ => Self::FrontDoor,
         }
     }
@@ -556,6 +566,8 @@ pub fn direct(
         Place::Build => Scene::Build,
         Place::Tower => Scene::Tower,
         Place::Adventure => Scene::Adventure,
+        Place::Whisperwood => Scene::Whisperwood,
+        Place::EchoVault => Scene::EchoVault,
         Place::Opening => Scene::Opening,
         Place::Table | Place::Finished => Scene::Table,
     };

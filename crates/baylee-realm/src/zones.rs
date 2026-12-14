@@ -48,6 +48,7 @@ impl Realm<'_> {
                             Err(Refusal::Storage(error)) => return Err(error),
                         }
                     }
+                    self.react(zone, now).await?;
                 }
             }
         }
@@ -122,6 +123,23 @@ impl Realm<'_> {
         }
     }
 
+    /// Cancel an already queued destination on the worker before a modal
+    /// conversation or ready check takes over the player's controls.
+    pub(super) fn stop_walk(&mut self, session: Uuid) {
+        let c = &self.players[&session].c;
+        if let Some(Lease { worker, epoch }) = self.assignments.get(c.zone) {
+            self.out.push(RealmOut::Worker {
+                worker,
+                message: WorkerDown::Steer {
+                    zone: c.zone,
+                    epoch,
+                    id: c.id,
+                    direction: Default::default(),
+                },
+            });
+        }
+    }
+
     fn motion(
         &mut self,
         zone: Zone,
@@ -162,16 +180,24 @@ impl Realm<'_> {
         let mut moved = Vec::new();
         let mut seen_npcs = std::collections::BTreeSet::new();
         for pos in npcs {
-            if !seen_npcs.insert(pos.id) || !area.patrols(pos.id) {
+            if !seen_npcs.insert(pos.id) {
                 continue;
             }
             let Some(npc) = area.npcs.iter().find(|n| n.id == pos.id) else {
                 continue;
             };
             let before = self.positions.get(&pos.id).copied().unwrap_or(npc.at);
+            // A final pursuit frame may already be in flight when an enemy
+            // returns to patrol. Only aggressive templates may move this fast.
+            let speed = if npc.disposition == baylee_world_protocol::Disposition::Aggressive {
+                WALK_STEP
+            } else if area.patrols(pos.id) {
+                baylee_world_engine::PATROL_STEP
+            } else {
+                continue;
+            };
             if before == pos.at
-                || before.distance_squared(pos.at)
-                    > i64::from(baylee_world_engine::PATROL_STEP).pow(2)
+                || before.distance_squared(pos.at) > i64::from(speed).pow(2)
                 || !valid_step(area, before, pos.at)
             {
                 continue;

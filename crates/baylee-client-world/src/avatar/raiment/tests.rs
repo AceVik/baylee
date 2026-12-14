@@ -77,7 +77,11 @@ fn explicit_pieces_override_equipment_in_their_own_slots() {
     for shoulders in [Item::Pauldrons, Item::Mantle] {
         let worn = garments(avatar.equipped(&[shoulders, Item::Boots, Item::Band]));
         assert_eq!(worn.len(), 12);
-        for ((_, left), (_, right)) in worn.into_iter().zip(garments(avatar)) {
+        // A finger ring remains visible past a fitted cuff.
+        for ((_, left), (_, right)) in worn
+            .into_iter()
+            .zip(garments(avatar.equipped(&[Item::Band])))
+        {
             same_piece(left, right);
         }
     }

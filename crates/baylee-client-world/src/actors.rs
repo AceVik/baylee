@@ -11,6 +11,7 @@ use baylee_client_kit::{
 };
 use baylee_world_client_core::{Phase, WorldClient};
 use baylee_world_protocol::{Point, Snapshot};
+use bevy::ecs::system::SystemParam;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use uuid::Uuid;
@@ -20,6 +21,7 @@ use crate::{ActorMotion, Stage, View, WorldCamera, avatar::Avatar, input::Route}
 mod plates;
 mod travel;
 use plates::Badge;
+pub(super) use travel::{CORRECTION, follow_segment};
 use travel::{Travel, facing};
 
 #[derive(Component)]
@@ -91,6 +93,8 @@ impl Plate {
                 Label(owner),
                 Node {
                     position_type: PositionType::Absolute,
+                    left: px(0.),
+                    top: px(0.),
                     padding: UiRect::axes(px(9.0), px(3.0)),
                     align_items: AlignItems::Center,
                     column_gap: px(7.0),
@@ -100,7 +104,7 @@ impl Plate {
                     overflow: Overflow::clip(),
                     ..default()
                 },
-                UiTransform::from_translation(Val2::percent(-50.0, -100.0)),
+                UiTransform::default(),
                 BackgroundColor(tokens::OPAQUE.with_alpha(0.86)),
                 BorderColor::all(
                     self.badge
@@ -136,9 +140,40 @@ struct Entry {
 /// A non-node 3D hierarchy cannot parent Bevy UI roots. This map explicitly
 /// owns both halves and frees the world-space labels on each zone exit.
 #[derive(Resource, Default)]
-pub(super) struct Cast {
+pub struct Cast {
     drawn: BTreeMap<Person, Entry>,
     version: Option<(Entity, u64, bool)>,
+}
+
+/// The current displayed positions in metres, after movement interpolation.
+/// Intended for overlays in `PostUpdate`. Interactions and range checks still
+/// resolve IDs against the server snapshot.
+#[derive(SystemParam)]
+pub struct WorldPositions<'w, 's> {
+    cast: Option<Res<'w, Cast>>,
+    roots: Query<'w, 's, &'static Transform>,
+}
+
+impl WorldPositions<'_, '_> {
+    fn at(&self, who: Person) -> Option<Vec3> {
+        let entity = self.cast.as_ref()?.drawn.get(&who)?.entity;
+        Some(self.roots.get(entity).ok()?.translation)
+    }
+
+    /// The local player.
+    pub fn hero(&self) -> Option<Vec3> {
+        self.at(Person::Me)
+    }
+
+    /// Another player, including the visual separation at shared spawns.
+    pub fn guest(&self, id: Uuid) -> Option<Vec3> {
+        self.at(Person::Guest(id))
+    }
+
+    /// A visible inhabitant or patrolling enemy.
+    pub fn resident(&self, id: u16) -> Option<Vec3> {
+        self.at(Person::Inhabitant(id))
+    }
 }
 
 struct Actor {
@@ -466,7 +501,7 @@ pub(super) fn labels(
     actors: Query<(&Transform, &Avatar), With<Person>>,
     overlays: Query<(&UiTargetCamera, &GlobalZIndex, &Children)>,
     panels: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility)>,
-    mut tags: Query<(&Label, &ComputedNode, &mut Node, &mut Visibility)>,
+    mut tags: Query<(&Label, &ComputedNode, &mut UiTransform, &mut Visibility)>,
     mut occupied: Local<Vec<Rect>>,
     ui: Option<Res<UiScale>>,
 ) {
@@ -498,7 +533,7 @@ pub(super) fn labels(
             }
         }
     }
-    for (label, measured, mut node, mut show) in &mut tags {
+    for (label, measured, mut pose, mut show) in &mut tags {
         let Some(p) = actors
             .get(label.0)
             .ok()
@@ -518,12 +553,12 @@ pub(super) fn labels(
             continue;
         };
         show.set_if_neq(Visibility::Visible);
-        let left = px(anchor.x);
-        let top = px(anchor.y);
-        if node.left != left || node.top != top {
-            node.left = left;
-            node.top = top;
-        }
+        // Move at subpixel precision without dirtying the layout of every
+        // label on every camera frame. The anchor is bottom-centre.
+        pose.set_if_neq(UiTransform::from_translation(Val2::px(
+            anchor.x - extent.x * 0.5,
+            anchor.y - extent.y,
+        )));
     }
 }
 
@@ -544,6 +579,76 @@ mod tests {
         .init_resource::<WorldClient>()
         .add_systems(Update, reconcile);
         app
+    }
+
+    #[test]
+    fn charts_can_read_each_rendered_position_between_worker_updates() {
+        use baylee_world_protocol::{NpcPosition, Position};
+        use bevy::ecs::system::RunSystemOnce;
+
+        let mut town = crate::tests::snapshot(Zone::Town);
+        let hero = town.me.id;
+        let guest = Uuid::now_v7();
+        let npc = town.npcs[0].id;
+        let origin = Point::default();
+        let remote = Point { x: 50, z: 0 };
+        town.me.at = origin;
+        town.actors.push(baylee_world_protocol::Actor {
+            id: guest,
+            appearance: default(),
+            name: "Romy".into(),
+            equipped: vec![],
+            at: remote,
+            busy: false,
+        });
+        town.npcs[0].at = origin;
+        let mut app = stage(&town);
+        app.insert_resource(Time::<()>::default())
+            .add_systems(Update, glide.after(reconcile));
+        app.world_mut()
+            .resource_mut::<WorldClient>()
+            .apply(Event::View(Box::new(town)));
+        app.update();
+        app.world_mut()
+            .resource_mut::<WorldClient>()
+            .apply(Event::Motion {
+                zone: Zone::Town,
+                actors: vec![
+                    Position {
+                        id: hero,
+                        at: Point { x: 5, z: 0 },
+                    },
+                    Position {
+                        id: guest,
+                        at: Point { x: 55, z: 0 },
+                    },
+                ],
+                npcs: vec![NpcPosition {
+                    id: npc,
+                    at: Point { x: 2, z: 0 },
+                }],
+            });
+        let mut previous = [0., 5., 0.];
+        for _ in 0..5 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_millis(16));
+            app.update();
+            let next = app
+                .world_mut()
+                .run_system_once(move |positions: WorldPositions| {
+                    [
+                        positions.hero().unwrap().x,
+                        positions.guest(guest).unwrap().x,
+                        positions.resident(npc).unwrap().x,
+                    ]
+                })
+                .unwrap();
+            for i in 0..3 {
+                assert!(previous[i] < next[i] && next[i] < [0.5, 5.5, 0.2][i]);
+            }
+            previous = next;
+        }
     }
 
     #[test]

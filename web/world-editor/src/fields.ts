@@ -2,7 +2,9 @@ import {
   allNpcs,
   blocker,
   bytes,
+  catalogue,
   footprint,
+  gear,
   items,
   models,
   move,
@@ -190,7 +192,7 @@ export function inspector(
         select(
           "Ausrüstung",
           loot.gear ?? "",
-          { "": "Keine", ...items },
+          { "": "Keine", ...Object.fromEntries(gear.map((key) => [key, items[key]])) },
           (s) => (loot.gear = (s as Item) || null),
         ),
         checkbox("Starterkarte", loot.card, (b) => (loot.card = b)),
@@ -223,6 +225,7 @@ export function inspector(
         n.role = s as Npc["role"];
         n.offers = s === "Merchant" ? [{ item: "Band", price: 5 }] : [];
         if (s !== "Enemy") {
+          delete n.disposition;
           region.tiers = region.tiers?.filter((t) => t.id !== id);
           region.loot = region.loot?.filter((t) => t.id !== id);
         }
@@ -230,7 +233,22 @@ export function inspector(
       coords(n.at),
     );
     if (n.role === "Merchant") stock(n);
-    if (n.role === "Enemy") drops(n);
+    if (n.role === "Enemy") {
+      root.append(
+        select(
+          "Verhalten",
+          n.disposition ?? "Neutral",
+          { Neutral: "Neutral · Gelb", Aggressive: "Aggressiv · Rot" },
+          (s) => {
+            n.disposition = s as Npc["disposition"];
+          },
+        ),
+        hint(n.disposition === "Aggressive"
+          ? "Verfolgt Spieler auf Sicht bis zum Duell. Der Kreis zeigt die Sichtweite von 4 m am Startpunkt."
+          : "Wartet auf eine Herausforderung. Ein Klick startet das Duell."),
+      );
+      drops(n);
+    }
     root.append(
       title("Stimme und Geschichte"),
       words("Dialog", n.dialogue, 512, 4, () => {
@@ -315,7 +333,8 @@ export function inspector(
       ),
       number("Umhang", look.cloak, (s) => (look.cloak = s), 0, 5),
     );
-    const slot = (label: string, ...group: Item[]) => {
+    const slot = (label: string) => {
+      const group = gear.filter((id) => catalogue[id][1] === label);
       const current = n.equipped?.find((item) => group.includes(item));
       const choices = Object.fromEntries(group.map((item) => [item, items[item]]));
       return select(label, current ?? "", { "": "Ohne", ...choices }, (s) => {
@@ -327,8 +346,8 @@ export function inspector(
     };
     root.append(
       title("Getragene Ausrüstung"),
-      row(slot("Kopf", "Crown", "Hood"), slot("Schultern", "Pauldrons", "Mantle")),
-      row(slot("Hals", "Charm"), slot("Hand", "Band"), slot("Füße", "Boots")),
+      row(slot("Kopf"), slot("Schultern")),
+      row(slot("Hals"), slot("Hand"), slot("Füße")),
       hint("Teile aus der Garderobe haben Vorrang. Die Gegnerbeute wird getrennt festgelegt."),
     );
   }

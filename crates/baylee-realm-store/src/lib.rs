@@ -12,6 +12,8 @@ mod character;
 mod encounter;
 mod enemy;
 mod exchange;
+mod guild;
+mod market;
 mod schema;
 
 #[cfg(test)]
@@ -39,8 +41,8 @@ pub enum Error {
     /// Another revision, reservation or settlement owns this write.
     #[error("realm revision or encounter conflict")]
     Conflict,
-    /// All active reservation slots are in use.
-    #[error("realm encounter limit reached")]
+    /// All available slots for this request are in use.
+    #[error("realm capacity limit reached")]
     Capacity,
     /// Stored data fails validation. Do not silently substitute a new character.
     #[error("invalid stored realm state")]

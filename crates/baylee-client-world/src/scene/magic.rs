@@ -1,0 +1,283 @@
+//! Depth-tested portal light and airborne flecks. One draw per opening
+//! includes its seal and orbiting sparks. One more covers the whole region.
+use baylee_world_client_core::WorldClient;
+use baylee_world_protocol::{Point, Zone};
+use bevy::{
+    asset::{RenderAssetUsages, embedded_asset},
+    light::NotShadowCaster,
+    mesh::{Indices, PrimitiveTopology},
+    prelude::*,
+    render::render_resource::AsBindGroup,
+    shader::ShaderRef,
+};
+
+use super::{Cover, MotionSettings, Painter, Scatter, View, geometry::rgb, shore};
+use crate::Stage;
+
+pub(super) fn install(app: &mut App) {
+    if app.is_plugin_added::<AssetPlugin>() {
+        embedded_asset!(app, "magic.wesl");
+        app.add_plugins(MaterialPlugin::<Light>::default());
+    } else {
+        app.init_resource::<Assets<Light>>();
+    }
+    app.add_systems(
+        Update,
+        (arrival, illuminate)
+            .chain()
+            .after(super::occlusion)
+            .run_if(crate::active),
+    );
+}
+
+#[derive(Asset, AsBindGroup, Reflect, Clone, Debug)]
+struct Light {
+    // Speed, visibility through an occluding arch, opening time, gold variant.
+    #[uniform(0)]
+    clock: Vec4,
+}
+
+impl Material for Light {
+    fn vertex_shader() -> ShaderRef {
+        "embedded://baylee_client_world/scene/magic.wesl".into()
+    }
+    fn fragment_shader() -> ShaderRef {
+        Self::vertex_shader()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+    fn enable_oit() -> bool {
+        false
+    }
+}
+
+#[derive(Component)]
+struct TownPortal(Point);
+
+#[derive(Component)]
+struct Glow {
+    gold: bool,
+}
+
+fn illuminate(
+    settings: Res<MotionSettings>,
+    time: Res<Time>,
+    mut assets: ResMut<Assets<Light>>,
+    mut effects: Query<(&Glow, &ChildOf, &mut MeshMaterial3d<Light>)>,
+    blockers: Query<&Cover>,
+) {
+    let speed = if settings.reduced { 0. } else { 1. };
+    for (glow, owner, mut handle) in &mut effects {
+        let obscured = blockers.get(owner.parent()).is_ok_and(|c| c.transparent);
+        let visibility = if obscured { 0.11 } else { 1. };
+        if let Some(light) = assets.get(&handle.0) {
+            if light.clock.xy() != Vec2::new(speed, visibility)
+                && let Some(mut light) = assets.get_mut(&handle.0)
+            {
+                light.clock.x = speed;
+                light.clock.y = visibility;
+            }
+        } else {
+            let gold = if glow.gold { 1. } else { 0. };
+            handle.0 = assets.add(Light {
+                clock: Vec4::new(speed, visibility, time.elapsed_secs_wrapped(), gold),
+            });
+        }
+    }
+}
+
+/// A player's own return path may appear or expire while a town is already
+/// mounted. Its pedestal owns both the light and the visible opening.
+fn arrival(
+    mut commands: Commands,
+    stage: Res<Stage>,
+    client: Option<Res<WorldClient>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    previous: Query<(Entity, &TownPortal, &ChildOf)>,
+) {
+    let target = client
+        .and_then(|c| c.view.as_ref()?.me.portal.as_ref().map(|p| p.town))
+        .filter(|_| matches!(stage.view, View::Explore(Zone::Town, _)));
+    let mut found = false;
+    for (id, portal, owner) in &previous {
+        if target == Some(portal.0) && Some(owner.parent()) == stage.root && !found {
+            found = true;
+        } else {
+            commands.entity(id).try_despawn();
+        }
+    }
+    let (Some(at), Some(parent), false) = (target, stage.root, found) else {
+        return;
+    };
+    let base = commands
+        .spawn((
+            Name::new("Adventure · return portal"),
+            TownPortal(at),
+            ChildOf(parent),
+            Transform::from_translation(crate::ground(at))
+                .with_rotation(Quat::from_rotation_y(0.35)),
+            Visibility::default(),
+            Cover {
+                radius: 1.13,
+                height: 2.89,
+                transparent: false,
+            },
+        ))
+        .id();
+    commands.spawn((
+        ChildOf(base),
+        PointLight {
+            color: Color::srgb(1., 0.64, 0.23),
+            intensity: 37_000.,
+            range: 3.9,
+            radius: 0.52,
+            ..default()
+        },
+        Transform::from_xyz(0., 1.12, 0.12),
+    ));
+    spawn(&mut commands, base, &mut meshes, opening(true), true);
+}
+
+pub(super) fn gate(draw: &mut Painter, arch: Entity) {
+    spawn(draw.commands, arch, draw.meshes, opening(false), false);
+}
+
+fn spawn(
+    commands: &mut Commands,
+    parent: Entity,
+    meshes: &mut Assets<Mesh>,
+    mesh: Mesh,
+    gold: bool,
+) {
+    commands.spawn((
+        ChildOf(parent),
+        Glow { gold },
+        Mesh3d(meshes.add(mesh)),
+        MeshMaterial3d::<Light>::default(),
+        Transform::IDENTITY,
+        Pickable::IGNORE,
+        NotShadowCaster,
+    ));
+}
+
+// Each corner carries the particle's common anchor. The vertex shader
+// expands in camera space after animating its centre in world space.
+#[derive(Default)]
+struct Batch {
+    positions: Vec<[f32; 3]>,
+    tones: Vec<[f32; 4]>,
+    corners: Vec<[f32; 2]>,
+    indices: Vec<u16>,
+}
+
+const CORNERS: [[f32; 2]; 4] = [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]];
+
+/// Six equally spaced values in the fourth colour channel. The shader
+/// separates them at the half steps, even with packed vertex colours.
+#[derive(Clone, Copy)]
+enum Layer {
+    Mote,
+    Leaf,
+    Droplet,
+    Spark,
+    Seal,
+    Vortex,
+}
+
+impl Batch {
+    fn push(&mut self, positions: [Vec3; 4], paint: u32, kind: Layer) {
+        let first = self.positions.len() as u16;
+        self.positions.extend(positions.map(|v| v.to_array()));
+        let mut tone = rgb(paint);
+        tone[3] = f32::from(kind as u8) / 5.;
+        self.tones.extend([tone; 4]);
+        self.corners.extend(CORNERS);
+        self.indices.extend([0, 1, 2, 2, 3, 0].map(|i| first + i));
+    }
+
+    fn mesh(self) -> Mesh {
+        Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::RENDER_WORLD,
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.tones)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.corners)
+        .with_inserted_indices(Indices::U16(self.indices))
+    }
+}
+
+fn opening(gold: bool) -> Mesh {
+    let mut batch = Batch::default();
+    let mut rng = Scatter(0xecef_3576);
+    let scale = if gold { 0.69 } else { 1. };
+    // The veil leans slightly away from the viewer, behind the traveller
+    // and the suspended quartz in the arch.
+    batch.push(
+        CORNERS.map(|[x, y]| Vec3::new(2.13 * x, 2.05 + 2.67 * y, -0.26 - 0.21 * y) * scale),
+        0xff_ff_ff,
+        Layer::Vortex,
+    );
+    batch.push(
+        CORNERS.map(|[x, z]| Vec3::new(x * 2.35 * scale, 0.023, -z * 2.35 * scale)),
+        0xff_ff_ff,
+        Layer::Seal,
+    );
+    for _ in 0..104 {
+        let p = Vec3::new(
+            rng.range(-1.6, 1.6),
+            rng.range(0.1, 4.0),
+            rng.range(-0.19, 0.44),
+        );
+        let paint = if gold {
+            rng.pick(&[0xff_be_55, 0xff_e8_92, 0xff_f9_ca])
+        } else {
+            rng.pick(&[0x79_ff_ec, 0xad_ff_ff, 0xff_d9_99])
+        };
+        batch.push([p * scale; 4], paint, Layer::Spark);
+    }
+    batch.mesh()
+}
+
+pub(super) fn weather(draw: &mut Painter, zone: Zone) {
+    let mut batch = Batch::default();
+    let mut rng = Scatter(0xebe1_537b);
+    let (width, count, palette) = match zone {
+        Zone::Town => (25., 340, [0xff_cb_6a, 0xff_f2_8c, 0xff_ec_d0]),
+        Zone::Forest => (11., 310, [0xc1_ff_63, 0xff_e9_8c, 0x71_ff_f7]),
+        Zone::Dungeon => (23., 410, [0xb1_cd_ff, 0x72_e6_ff, 0xb7_ae_ff]),
+    };
+    for i in 0..count {
+        let at = Vec3::new(
+            rng.range(-width, width),
+            rng.range(0.22, 3.8),
+            rng.range(-25., 25.),
+        );
+        let leaf = i % 4 == 0 && zone != Zone::Dungeon;
+        let paint = if leaf {
+            rng.pick(&[0xc0_71_24, 0xff_ad_32, 0xc0_b3_44])
+        } else {
+            rng.pick(&palette)
+        };
+        batch.push([at; 4], paint, if leaf { Layer::Leaf } else { Layer::Mote });
+    }
+    if zone == Zone::Town {
+        for impact in shore::impacts() {
+            for _ in 0..18 {
+                let at = impact + Vec3::new(rng.range(-0.08, 0.08), 0., rng.range(-0.054, 0.054));
+                batch.push([at; 4], 0xbe_fa_ff, Layer::Droplet);
+            }
+        }
+    }
+    spawn(draw.commands, draw.parent, draw.meshes, batch.mesh(), false);
+}
+
+#[cfg(test)]
+mod tests;

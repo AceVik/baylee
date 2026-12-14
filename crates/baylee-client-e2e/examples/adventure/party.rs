@@ -18,6 +18,7 @@ pub(super) fn run(binary: &Path, launch: &Launch, dir: &Path) -> Result<()> {
     visit(binary, &warmup, &dir.join("leader"), |host| {
         visit(binary, &warmup, &dir.join("friend"), |friend| {
             guest(host, LEADER)?;
+            ui::name_hero(host, LEADER)?;
             click(host, "people", 2)?;
             click(host, "cloak", 1)?;
             let town = enter(host)?;
@@ -28,6 +29,7 @@ pub(super) fn run(binary: &Path, launch: &Launch, dir: &Path) -> Result<()> {
             walk(host, -7, 24)?;
             walk(host, -5, 35)?;
             guest(friend, FRIEND)?;
+            ui::name_hero(friend, FRIEND)?;
             click(friend, "people", 3)?;
             let town = enter(friend)?;
             ensure!(

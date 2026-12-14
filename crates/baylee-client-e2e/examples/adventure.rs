@@ -197,7 +197,8 @@ fn guest(client: &mut Client, name: &str) -> Result<()> {
 fn open_adventure(client: &Client) -> Result<()> {
     client.click(press("Hub(Adventure)"))?;
     client.wait_for("character selection", Duration::from_secs(60), |s| {
-        s.at("/adventure/phase") == "Editor" && ui::visible(s, "enter", 0)
+        s.at("/adventure/phase") == "Editor"
+            && (ui::visible(s, "hero-name", 0) || ui::visible(s, "hero", 0))
     })?;
     Ok(())
 }
@@ -210,6 +211,7 @@ fn enter(client: &Client) -> Result<Screen> {
 }
 
 fn create(client: &mut Client) -> Result<()> {
+    ui::name_hero(client, "Liora")?;
     photograph(client, "mensch")?;
     for (index, people, picture) in [(2, "Elf", "elf"), (3, "Dwarf", "zwerg")] {
         click(client, "people", index)?;
@@ -232,6 +234,7 @@ fn create(client: &mut Client) -> Result<()> {
         s.at("/adventure/draft") == &selected && s.at("/adventure/starter") == 1
     })?;
     photograph(client, "katzenvolk")?;
+    ui::turn_preview(client)?;
     click(client, "zoom", 0)?;
     client.wait_until("portrait zoom", |s| s.at("/adventure/zoom") == 2.0)?;
     photograph(client, "portraet")?;
@@ -242,6 +245,35 @@ fn create(client: &mut Client) -> Result<()> {
         "the created character differs from the preview"
     );
     photograph(client, "sonnenhain")
+}
+
+// Exercise the real listing transaction and restore the ring for the duel.
+fn town_services(client: &mut Client) -> Result<()> {
+    client.press("G")?;
+    client.wait_until("guild founding and reputation", |s| {
+        s.shows("Gilde gründen") && s.shows("Waldläufer")
+    })?;
+    photograph(client, "gilde")?;
+    click(client, "close", 0)?;
+    client.press("H")?;
+    client.wait_until("market data received", |s| {
+        s.shows("Auktionshaus") && ui::visible(s, "market-tab", 1)
+    })?;
+    click(client, "market-tab", 1)?;
+    click(client, "market-row", 0)?;
+    click(client, "market-price", 5)?;
+    client.wait_until("adjusted buyout price", |s| s.shows("12 Gold"))?;
+    photograph(client, "auktionshaus")?;
+    click(client, "market-confirm", 0)?;
+    client.wait_until("ring held in escrow", |s| {
+        s.at("/adventure/player/inventory/0").is_null() && ui::legible(s, "Zurücknehmen")
+    })?;
+    click(client, "market-row", 0)?;
+    click(client, "market-confirm", 0)?;
+    client.wait_until("withdrawn listing returned to the bag", |s| {
+        s.at("/adventure/player/inventory/0") == "Band" && s.at("/adventure/player/gold") == 7
+    })?;
+    click(client, "close", 0)
 }
 
 fn market(client: &mut Client) -> Result<()> {
@@ -261,20 +293,55 @@ fn market(client: &mut Client) -> Result<()> {
     // Click a clear path to the west of the fountain before targeting Fen.
     walk(client, -32, 18)?;
     talk(client, 3, "Fen")?;
+    client.wait_until("Fen’s stock and both empty bags", |s| {
+        ui::visible(s, "offers", 0)
+            && ["Tauring", "Pfadstiefel", "Beutel 1", "Beutel 2", "0 / 32"]
+                .into_iter()
+                .all(|label| ui::legible(s, label))
+    })?;
     photograph(client, "markt")?;
     click(client, "offers", 0)?;
     client.wait_until("ring purchased", |s| {
-        s.at("/adventure/player/inventory/0") == "Band" && s.at("/adventure/player/gold") == 7
+        s.at("/adventure/player/inventory/0") == "Band"
+            && s.at("/adventure/player/gold") == 7
+            && ui::visible(s, "bag-item", 0)
+            && ui::legible(s, "1 / 32")
     })?;
     click(client, "close", 0)?;
+    town_services(client)?;
     click(client, "inventory", 0)?;
-    click(client, "equipment", 0)?;
-    client.wait_until("ring equipped", |s| {
-        s.at("/adventure/player/equipped/0") == "Band"
-            && ui::legible(s, "Laternenamulett")
-            && ui::legible(s, "Pfadstiefel")
+    // The same stop follows the ring from the first bag to the worn
+    // socket. Resolve its new position after the realm confirms the swap.
+    let ring = |client: &Client| -> Result<_> {
+        let screen = client.wait_until("one visible ring", |s| ui::visible(s, "equipment", 0))?;
+        let (x, y) = ui::matches(&screen, "equipment", 0)[0].centre();
+        client.hover(at(x, y))?;
+        Ok((x, y))
+    };
+    let (x, y) = ring(client)?;
+    client.wait_until("ring details in the bag", |s| {
+        [
+            "Tauring",
+            "Normal",
+            "+1 Startleben",
+            "Rechtsklick zum Anlegen",
+        ]
+        .into_iter()
+        .all(|label| ui::legible(s, label))
     })?;
-    photograph(client, "ausruestung")?;
+    client.right_click(at(x, y))?;
+    client.wait_until("ring worn and bag slot released", |s| {
+        s.at("/adventure/player/equipped/0") == "Band"
+            && ui::legible(s, "Angelegt")
+            && ui::legible(s, "0 / 32")
+    })?;
+    ring(client)?;
+    client.wait_until("worn ring details", |s| {
+        ui::legible(s, "Tauring") && ui::legible(s, "Rechtsklick zum Ablegen")
+    })?;
+    // Keep the pointer over the socket so the photo includes its details.
+    client.settled()?;
+    ui::capture(client, "ausruestung")?;
     click(client, "close", 0)?;
     click(client, "chat-log", 0)?;
     client.wait_until("purchase and equipment in the log", |s| {
@@ -303,13 +370,18 @@ fn to_forest(client: &mut Client) -> Result<()> {
     talk(client, 2, "Juna")?;
     photograph(client, "juna")?;
     click(client, "quests", 0)?;
-    client.wait_until("quest completed and reward received", |s| {
-        s.at("/adventure/player/completed/0") == 1 && s.at("/adventure/player/gold") == 12
+    client.wait_until("Juna pays the reward and offers the next quest", |s| {
+        s.at("/adventure/player/completed/0") == 1
+            && s.at("/adventure/player/gold") == 12
+            && s.at("/adventure/player/active").is_null()
+            && s.at("/adventure/dialogue") == 2
+            && ui::visible(s, "quests", 0)
+            && ui::legible(s, "Auftrag annehmen")
     })?;
-    talk(client, 2, "Juna")?;
+    photograph(client, "folgeauftrag")?;
     click(client, "quests", 0)?;
     client.wait_until("forest quest accepted", |s| {
-        s.at("/adventure/player/active") == 2
+        s.at("/adventure/player/active") == 2 && s.at("/adventure/dialogue").is_null()
     })?;
     walk(client, 0, -210)?;
     client.wait_until("at the forest gate", |s| {
@@ -319,7 +391,38 @@ fn to_forest(client: &mut Client) -> Result<()> {
     client.wait_until("Whisperwood", |s| {
         s.at("/adventure/player/zone") == "Forest" && !s.flag("/adventure/player/paused")
     })?;
-    photograph(client, "fluesterwald")
+    photograph(client, "fluesterwald")?;
+    town_portal(client).context("private return portal")
+}
+
+fn town_portal(client: &mut Client) -> Result<()> {
+    let before = client.wait_until("recall available outside town", |s| {
+        ui::visible(s, "town-portal", 0) && ui::legible(s, "Stadtportal")
+    })?;
+    let away = before.at("/adventure/player");
+    client.press("T")?;
+    client.wait_until("the town portal opens beside the traveller", |s| {
+        s.at("/adventure/player/zone") == "Town"
+            && !s.flag("/adventure/player/paused")
+            && ui::visible(s, "town-portal", 0)
+            && ui::legible(s, "Rückkehrportal")
+    })?;
+    photograph(client, "stadtportal")?;
+    client.press("T")?;
+    let after = client.wait_until("return through the portal to Whisperwood", |s| {
+        s.at("/adventure/player/zone") == "Forest"
+            && !s.flag("/adventure/player/paused")
+            && ui::visible(s, "town-portal", 0)
+            && ui::legible(s, "Stadtportal")
+    })?;
+    let returned = after.at("/adventure/player");
+    for field in ["at", "active", "completed", "equipped", "gold"] {
+        ensure!(
+            away[field] == returned[field],
+            "portal round trip changed {field}"
+        );
+    }
+    Ok(())
 }
 
 fn return_to_hub(client: &Client) -> Result<()> {
@@ -331,17 +434,9 @@ fn return_to_hub(client: &Client) -> Result<()> {
 }
 
 fn encounter(client: &mut Client) -> Result<()> {
-    // Both endpoints of the scout's patrol are within interaction range
-    // here, even if it moves while the player studies the dialogue.
-    // Click beyond the portal's raised silhouette on the way out.
+    // Click the neutral scout once, even if still outside interaction range.
     walk(client, 0, 145)?;
-    walk(client, 2, 121)?;
-    click(client, "interact", 0)?;
-    client.wait_until("challenge the shadow scout", |s| {
-        s.at("/adventure/dialogue") == 7 && s.shows("Duell beginnen")
-    })?;
-    photograph(client, "schattenspaeher")?;
-    click(client, "interact", 0)?;
+    ui::inspect_enemy(client, 7, "Schattenspäher", "schattenspaeher", true)?;
     let table = client.wait_for("hosted opening hand", Duration::from_secs(90), |s| {
         s.at("/adventure/phase") == "Duel"
             && s.at("/phase") == "Playing"

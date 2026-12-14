@@ -95,8 +95,7 @@ fn rapid_changes_and_taps_stay_under_the_gateway_rate_limit() {
     }
 }
 
-#[test]
-fn the_scene_stops_on_capture_or_focus_loss_and_never_resumes_a_key_typed_in_chat() {
+fn scene() -> (App, Entity, Entity) {
     let town = snapshot(Zone::Town);
     let mut app = App::new();
     app.init_resource::<Time>()
@@ -133,19 +132,46 @@ fn the_scene_stops_on_capture_or_focus_loss_and_never_resumes_a_key_typed_in_cha
             Transform::default(),
         ))
         .id();
-    let tick = |app: &mut App| {
-        app.world_mut()
-            .resource_mut::<Time>()
-            .advance_by(std::time::Duration::from_millis(100));
-        app.update();
-        app.world_mut()
-            .resource_mut::<WorldClient>()
-            .outbox
-            .pop_front()
-    };
+    (app, window, marker)
+}
+
+fn tick(app: &mut App) -> Option<Command> {
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_millis(100));
+    app.update();
+    app.world_mut()
+        .resource_mut::<WorldClient>()
+        .outbox
+        .pop_front()
+}
+
+#[test]
+fn portal_command_supersedes_held_steering_until_key_up() {
+    let (mut app, _, _) = scene();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyW);
+    assert!(matches!(tick(&mut app), Some(Command::Steer(_))));
+    let approach = Command::Move(Point { x: 18, z: 40 });
+    {
+        let mut client = app.world_mut().resource_mut::<WorldClient>();
+        client.keyboard_blocked = true;
+        client.send(approach.clone());
+    }
+    assert_eq!(tick(&mut app), Some(approach));
+    app.world_mut()
+        .resource_mut::<WorldClient>()
+        .keyboard_blocked = false;
+    assert_eq!(tick(&mut app), None);
+}
+
+#[test]
+fn the_scene_stops_on_capture_or_focus_loss_and_never_resumes_a_key_typed_in_chat() {
+    let (mut app, window, marker) = scene();
     let stop = Command::Steer(Point::default());
     let forward = Command::Steer(Point { x: 0, z: -100 });
-    world
+    app.world_mut()
         .resource_mut::<ButtonInput<KeyCode>>()
         .press(KeyCode::KeyW);
     assert_eq!(tick(&mut app), Some(forward.clone()));

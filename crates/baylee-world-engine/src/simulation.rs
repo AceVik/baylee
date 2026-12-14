@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use baylee_world_protocol::{NpcPosition, Point, Position, ZONE_LIMIT, Zone};
+use baylee_world_protocol::{
+    Disposition, NpcOrder, NpcPosition, Point, Position, ZONE_LIMIT, Zone,
+};
 use uuid::Uuid;
 
 use crate::geometry::Line;
@@ -18,7 +20,8 @@ pub const TICK_MILLIS: u64 = 100;
 pub const WALK_STEP: u16 = 5;
 /// At most two decimetres per patrol step.
 pub const PATROL_STEP: u16 = 2;
-const REST_TICKS: u8 = 32;
+const REST_TICKS: u16 = 32;
+const DEPARTURE_WINDOW: u16 = 23;
 // Clients refresh once per tick. Losing focus, a connection or a key-up
 // cannot produce an unbounded walk, even before the lease is revoked.
 const STEERING_TICKS: u8 = 3;
@@ -45,7 +48,61 @@ struct Roamer {
     id: u16,
     walker: Walker,
     stops: VecDeque<Point>,
-    wait: u8,
+    wait: u16,
+    aggressive: bool,
+    held: bool,
+    target: Option<Uuid>,
+    /// A pursuit suspends the original patrol at its current sample. The
+    /// second walker returns there by a legal route when the target escapes.
+    pursuit: Option<Walker>,
+}
+
+impl Roamer {
+    fn advance(
+        &mut self,
+        zone: &ZoneSpec,
+        nav: &Navigation,
+        actors: &BTreeMap<Uuid, Walker>,
+    ) -> Option<Point> {
+        if self.held {
+            return None;
+        }
+        let target = self.target.and_then(|id| actors.get(&id)).map(Walker::at);
+        let origin = self.walker.at();
+        if target.is_some() {
+            self.pursuit.get_or_insert_with(|| Walker::new(origin));
+        }
+        if let Some(chase) = self.pursuit.as_mut() {
+            let destination = target.unwrap_or(origin);
+            chase.request = Some(destination);
+            let step = chase.advance(
+                zone,
+                nav,
+                if target.is_some() {
+                    WALK_STEP
+                } else {
+                    PATROL_STEP
+                },
+            );
+            if target.is_none() && chase.at() == origin {
+                self.pursuit = None;
+            }
+            return step;
+        }
+        if self.wait > 0 {
+            self.wait -= 1;
+            return None;
+        }
+        if self.walker.idle() {
+            self.walker.request = Some(*self.stops.front()?);
+            self.stops.rotate_left(1);
+        }
+        let step = self.walker.advance(zone, nav, PATROL_STEP);
+        if self.walker.idle() {
+            self.wait = REST_TICKS;
+        }
+        step
+    }
 }
 
 struct Walker {
@@ -185,14 +242,24 @@ impl<'a> Simulation<'a> {
             .npcs
             .iter()
             .filter_map(|npc| {
-                let route = zone.patrols.iter().find(|route| route.id == npc.id)?;
-                let mut stops = VecDeque::from(route.route.clone());
-                stops.push_back(npc.at);
+                let aggressive = npc.disposition == Disposition::Aggressive;
+                let mut stops = VecDeque::new();
+                if let Some(route) = zone.patrols.iter().find(|route| route.id == npc.id) {
+                    stops.extend(&route.route);
+                    stops.push_back(npc.at);
+                } else if !aggressive {
+                    return None;
+                }
                 Some(Roamer {
-                    id: route.id,
+                    id: npc.id,
                     walker: Walker::new(npc.at),
                     stops,
-                    wait: REST_TICKS,
+                    // Stagger initial departures reproducibly after a handoff.
+                    wait: REST_TICKS + npc.id % DEPARTURE_WINDOW,
+                    aggressive,
+                    held: false,
+                    target: None,
+                    pursuit: None,
                 })
             })
             .collect();
@@ -223,6 +290,30 @@ impl<'a> Simulation<'a> {
     /// Forget the actor and every pending command issued in this assignment.
     pub fn leave(&mut self, id: Uuid) {
         self.actors.remove(&id);
+        for npc in &mut self.patrols {
+            if npc.target == Some(id) {
+                npc.target = None;
+            }
+        }
+    }
+
+    /// Replace the assignment's conversation holds and pursuits. A worker
+    /// cannot target another zone or send neutral residents after a player.
+    pub fn orders(&mut self, orders: &[NpcOrder]) {
+        if orders.len() > self.zone.npcs.len() {
+            return;
+        }
+        for npc in &mut self.patrols {
+            npc.held = orders.contains(&NpcOrder::Hold(npc.id));
+            npc.target = orders.iter().find_map(|order| match *order {
+                NpcOrder::Pursue { enemy, target }
+                    if npc.aggressive && npc.id == enemy && self.actors.contains_key(&target) =>
+                {
+                    Some(target)
+                }
+                _ => None,
+            });
+        }
     }
 
     /// Coalesce movement intent without computing routes on the socket path.
@@ -272,19 +363,8 @@ impl<'a> Simulation<'a> {
             }
         }
         for npc in &mut self.patrols {
-            if npc.wait > 0 {
-                npc.wait -= 1;
-                continue;
-            }
-            if npc.walker.idle() {
-                npc.walker.request = npc.stops.front().copied();
-                npc.stops.rotate_left(1);
-            }
-            if let Some(at) = npc.walker.advance(self.zone, self.nav, PATROL_STEP) {
+            if let Some(at) = npc.advance(self.zone, self.nav, &self.actors) {
                 frame.npcs.push(NpcPosition { id: npc.id, at });
-            }
-            if npc.walker.idle() {
-                npc.wait = REST_TICKS;
             }
         }
         frame

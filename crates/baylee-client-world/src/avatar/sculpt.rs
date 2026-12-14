@@ -5,7 +5,7 @@
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use bevy::asset::RenderAssetUsages;
-use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues::Float32x3};
 use bevy::prelude::*;
 
 use super::palette::Paint;
@@ -15,6 +15,45 @@ pub(super) struct Sculpt {
     positions: Vec<[f32; 3]>,
     colors: Vec<[f32; 4]>,
     triangles: Vec<u32>,
+    surfaces: Vec<Surface>,
+}
+
+/// Ranges of broad, continuous quad grids, excluding their end caps.
+/// Keep the topology until the waist has been fitted to the final body.
+struct Surface {
+    start: usize,
+    sides: usize,
+    rows: usize,
+}
+
+impl Surface {
+    /// Shade a complete ring from its circumferential and longitudinal
+    /// tangents. The diagonal of the triangulated quad and the much larger
+    /// hidden end cap must not tilt the cuff or produce a sawtooth highlight.
+    fn smooth(&self, points: &[[f32; 3]], normals: &mut [[f32; 3]]) {
+        let Self { start, sides, rows } = *self;
+        let point = |index: usize| Vec3::from_array(points[index]);
+        for row in 0..rows {
+            let first = start + sides * row;
+            for col in 0..sides {
+                let index = first + col;
+                let left = first + (col + sides - 1) % sides;
+                let right = first + (col + 1) % sides;
+                let around = point(right) - point(left);
+                let current = point(index);
+                let mut along = Vec3::ZERO;
+                if row > 0 {
+                    along += (current - point(index - sides)).normalize_or_zero();
+                }
+                if row + 1 < rows {
+                    along += (point(index + sides) - current).normalize_or_zero();
+                }
+                if let Some(normal) = around.cross(along).try_normalize() {
+                    normals[index] = normal.to_array();
+                }
+            }
+        }
+    }
 }
 
 impl Sculpt {
@@ -40,7 +79,7 @@ impl Sculpt {
             .iter()
             .map(|&[x, y, z]| [3.8 * x + 1.9 * z, 3.8 * y - 1.32 * z + 0.33 * x])
             .collect::<Vec<_>>();
-        Mesh::new(
+        let mut mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
         )
@@ -50,7 +89,20 @@ impl Sculpt {
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
         // Angle weighting discards corners below a size threshold. The
         // small iris and filigree meshes would end up with zero normals.
-        .with_computed_area_weighted_normals()
+        .with_computed_area_weighted_normals();
+        if !self.surfaces.is_empty() {
+            let Some(Float32x3(mut normals)) = mesh.remove_attribute(Mesh::ATTRIBUTE_NORMAL) else {
+                unreachable!("the triangle mesh just received normals");
+            };
+            let Some(Float32x3(points)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+                unreachable!("the painted mesh contains positions");
+            };
+            for surface in self.surfaces {
+                surface.smooth(points, &mut normals);
+            }
+            mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
+        }
+        mesh
     }
 
     fn vertex(&mut self, p: Vec3, color: Paint) -> u32 {
@@ -111,24 +163,49 @@ impl Sculpt {
         color: Paint,
         sample: impl Fn(usize, f32) -> (Vec3, Paint),
     ) {
+        self.shell(sides, rows, Some((bottom, top, color)), sample);
+    }
+
+    fn shell(
+        &mut self,
+        sides: u8,
+        rows: usize,
+        caps: Option<(Vec3, Vec3, Paint)>,
+        sample: impl Fn(usize, f32) -> (Vec3, Paint),
+    ) {
         debug_assert!(sides >= 3 && rows >= 2);
         let width = u32::from(sides);
-        let start = self.vertex(bottom, color.tone(0.75));
-        let end = self.vertex(top, color);
-        let mut row = start + 2;
+        let caps = caps.map(|(bottom, top, color)| {
+            (
+                self.vertex(bottom, color.tone(0.75)),
+                self.vertex(top, color),
+            )
+        });
+        let mut row = self.positions.len() as u32;
+        if sides >= 12 {
+            self.surfaces.push(Surface {
+                start: row as usize,
+                sides: usize::from(sides),
+                rows,
+            });
+        }
         for i in 0..rows {
             for j in 0..sides {
                 let angle = f32::from(j) * TAU / f32::from(sides);
                 let (point, paint) = sample(i, angle);
                 let a = self.vertex(point, paint);
                 let b = row + (u32::from(j) + 1) % width;
-                if i == 0 {
+                if i == 0
+                    && let Some((start, _)) = caps
+                {
                     self.triangles.extend([start, b, a]);
-                } else {
+                } else if i > 0 {
                     self.triangles
                         .extend([a - width, b - width, b, a - width, b, a]);
                 }
-                if i + 1 == rows {
+                if i + 1 == rows
+                    && let Some((_, end)) = caps
+                {
                     self.triangles.extend([end, a, b]);
                 }
             }
@@ -140,8 +217,9 @@ impl Sculpt {
     /// half-depth and forward offset, ordered from bottom to top.
     pub fn profile(&mut self, color: Paint, rows: &[[f32; 4]]) {
         let center = |[y, _, _, z]: [f32; 4]| vec3(0., y, z);
+        let broad = rows.iter().any(|&[_, w, d, _]| w.max(d) >= 9.);
         self.rings(
-            16,
+            if broad { 20 } else { 14 },
             rows.len(),
             center(rows[0]),
             center(rows[rows.len() - 1]),
@@ -153,15 +231,40 @@ impl Sculpt {
         );
     }
 
+    /// Trim sits on another garment. It needs a curved outer wall but no
+    /// discs crossing through the sleeve, glove or boot on the inside.
+    pub fn trim(&mut self, color: Paint, rows: &[[f32; 4]]) {
+        self.shell(18, rows.len(), None, |i, a| {
+            let [y, w, d, z] = rows[i];
+            let rim = if i == 0 { 0.72 } else { 1.06 };
+            (
+                vec3(w * a.sin(), y, z + d * a.cos()),
+                color.tone(rim + 0.09 * (3. * a + 0.7).cos()),
+            )
+        });
+    }
+
     pub fn oval(&mut self, color: Paint, at: Vec3, size: Vec3, rotation: Quat) {
-        let (sides, latitudes) = if size.max_element() < 1.65 {
-            (7, 3_u8)
-        } else if size.max_element() < 3.5 {
-            (8, 4)
+        // Tiny studs and highlights take under two pixels at the normal
+        // world zoom. Reserve extra silhouette samples for shoulders, folds
+        // and boots by giving these details twenty equal-area faces.
+        if size.max_element() < 1.65 {
+            let pole = rotation * Vec3::Y * size.y;
+            self.rings(5, 2, at - pole, at + pole, color, |row, angle| {
+                let offset = if row == 0 { 0. } else { -PI / 5. };
+                let (lateral, front) = (angle + offset).sin_cos();
+                let height = if row == 0 { -1. } else { 1. };
+                let unit = vec3(2. * lateral, height, 2. * front) / 5_f32.sqrt();
+                at + rotation * (unit * size)
+            });
+            return;
+        }
+        let (sides, latitudes) = if size.max_element() < 3.5 {
+            (8, 3_u8)
         } else if size.max_element() < 7.5 {
             (10, 5)
         } else {
-            (12, 6)
+            (14, 6)
         };
         let pole = rotation * Vec3::Y * size.y;
         let step = PI / f32::from(latitudes + 1);
@@ -208,19 +311,27 @@ impl Sculpt {
                 (across, facing * depth)
             })
             .collect();
+        // A tapered tip ends at a single pole instead of a subpixel ring.
+        // Dense braids already have many samples along their length.
+        let slim = points.iter().all(|&(_, radius)| radius <= 1.5);
+        let sides = match (hair, slim, points.len()) {
+            (true, _, 10..) => 8,
+            (true, _, _) => 12,
+            (false, true, 2) => 4,
+            (false, _, 2) => 5,
+            (false, true, _) => 6,
+            _ => 8,
+        };
+        let pointed = last > 1 && points[last].1 < 0.46 && points[last - 1].1 > points[last].1 * 2.;
+        let start = usize::from(last > 2 && points[0].1 < 0.37 && points[1].1 > points[0].1 * 2.);
         self.painted_rings(
-            if hair {
-                12
-            } else if points.len() == 2 {
-                5
-            } else {
-                8
-            },
-            points.len(),
+            sides,
+            points.len() - start - usize::from(pointed),
             points[0].0,
             points[last].0,
             color,
             |i, a| {
+                let i = i + start;
                 let (centre, radius) = points[i];
                 let (u, v) = frames[i];
                 let value = if hair {

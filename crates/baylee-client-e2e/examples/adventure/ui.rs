@@ -5,7 +5,7 @@ use baylee_client_e2e::prelude::*;
 use serde_json::Value;
 use std::time::Duration;
 
-fn matches(screen: &Screen, id: &str, item: u8) -> Vec<Rect> {
+pub(super) fn matches(screen: &Screen, id: &str, item: u8) -> Vec<Rect> {
     screen
         .at("/ui_nodes")
         .as_array()
@@ -53,6 +53,38 @@ pub(super) fn click(client: &Client, id: &str, item: u8) -> Result<()> {
     client
         .click(at(x, y))
         .with_context(|| format!("click {target}"))
+}
+
+pub(super) fn name_hero(client: &Client, name: &str) -> Result<()> {
+    click(client, "hero-name", 0)?;
+    client.type_text(name)?;
+    client.press("Enter")?;
+    client.wait_until("character name visible", |s| legible(s, name))?;
+    Ok(())
+}
+
+pub(super) fn turn_preview(client: &Client) -> Result<()> {
+    let before = client.screen()?;
+    let angle = before
+        .at("/adventure/yaw")
+        .as_f64()
+        .context("missing preview angle")?;
+    let window = before.window();
+    let x = window.w
+        * if visible(&before, "hero-name", 0) {
+            0.56
+        } else {
+            0.65
+        };
+    let y = window.h * 0.46;
+    client.drag(at(x, y), at(x + 54., y))?;
+    client.wait_until("drag changed only preview facing", |s| {
+        s.at("/adventure/draft") == before.at("/adventure/draft")
+            && s.at("/adventure/yaw")
+                .as_f64()
+                .is_some_and(|yaw| (yaw - angle).abs() > 0.01)
+    })?;
+    Ok(())
 }
 
 fn point(value: &Value) -> Result<[f32; 2]> {
@@ -124,8 +156,7 @@ pub(super) fn walk(client: &Client, x: i16, z: i16) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn talk(client: &Client, speaker: u16, name: &str) -> Result<()> {
-    let screen = still(client)?;
+fn resident(screen: &Screen, speaker: u16, name: &str) -> Result<[f32; 2]> {
     let npc = screen
         .at("/adventure/npcs")
         .as_array()
@@ -133,7 +164,36 @@ pub(super) fn talk(client: &Client, speaker: u16, name: &str) -> Result<()> {
         .flatten()
         .find(|row| row["id"] == speaker)
         .with_context(|| format!("{name} absent from this area"))?;
-    aim(client, &screen, point(&npc["screen"])?)?;
+    point(&npc["screen"])
+}
+
+pub(super) fn inspect_enemy(
+    client: &mut Client,
+    id: u16,
+    name: &str,
+    photo: &str,
+    challenge: bool,
+) -> Result<()> {
+    let screen = still(client)?;
+    let [x, y] = resident(&screen, id, name)?;
+    client.hover(at(x, y))?;
+    client.wait_until("neutral enemy card without dialogue", |s| {
+        s.at("/adventure/dialogue").is_null() && s.shows("Neutral") && s.shows(name)
+    })?;
+    capture(client, photo)?;
+    if challenge {
+        // A patrol keeps moving while inspected. Pick its new location.
+        let screen = client.screen()?;
+        aim(client, &screen, resident(&screen, id, name)?)?;
+    } else {
+        client.hover(at(4., 4.))?;
+    }
+    Ok(())
+}
+
+pub(super) fn talk(client: &Client, speaker: u16, name: &str) -> Result<()> {
+    let screen = still(client)?;
+    aim(client, &screen, resident(&screen, speaker, name)?)?;
     client
         .wait_until(&format!("{name}'s conversation"), |s| {
             s.at("/adventure/dialogue") == speaker && visible(s, "close", 0)
@@ -146,6 +206,10 @@ pub(super) fn photograph(client: &mut Client, name: &str) -> Result<()> {
     client.hover(at(4., 4.))?;
     client.settled()?;
     std::thread::sleep(Duration::from_millis(500));
+    capture(client, name)
+}
+
+pub(super) fn capture(client: &mut Client, name: &str) -> Result<()> {
     let path = client.screenshot(name)?;
     let image = image::open(&path)?.into_luma8();
     let viewport = client.viewport();

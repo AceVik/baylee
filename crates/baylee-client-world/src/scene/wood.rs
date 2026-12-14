@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 
-use super::{Drift, IVORY, Landmark, Painter, Patch, Scatter, garden, geometry::rgb, radial};
+use super::{Landmark, Painter, Patch, Scatter, garden, geometry::rgb, radial};
 
 const COPSE_X: f32 = 14.0;
 const ROWS: [f32; 3] = [-13.0, 0.0, 13.0];
@@ -115,29 +115,6 @@ fn clearing(draw: &mut Painter, rng: &mut Scatter) {
     }
     garden::bed(draw, herbs, Vec3::ZERO);
     draw.detail(rocks, Vec3::ZERO);
-    let mut motes = Patch::default();
-    for _ in 0..185 {
-        let p = Vec3::new(
-            rng.range(-8.2, 8.2),
-            rng.range(0.18, 3.92),
-            rng.range(-24.0, 24.0),
-        );
-        let r = rng.range(0.011, 0.035);
-        motes.bud(
-            p,
-            Vec3::splat(r),
-            rng.pick(&[0x9f_ff_f6, 0xed_ff_8c, IVORY]),
-        );
-    }
-    draw.sparkle(
-        motes,
-        Drift {
-            speed: 0.74,
-            swing: Vec3::new(0.09, 0.3, 0.21),
-            spin: 0.0,
-            origin: Vec3::ZERO,
-        },
-    );
 }
 
 fn sanctuary(draw: &mut Painter, rng: &mut Scatter) {

@@ -132,6 +132,159 @@ fn key(game: &mut App, logical_key: Key) {
 }
 
 #[test]
+fn guild_sheet_submits_a_name_and_requires_a_second_press_to_leave() {
+    use crate::tests::press as choose;
+    use baylee_world_protocol::{Guild, GuildCommand, GuildMember, GuildView};
+    let mut game = app();
+    let view = snapshot();
+    let me = view.me.id;
+    let other = view.actors[0].id;
+    let id = uuid::Uuid::now_v7();
+    show(&mut game, UpdateEvent::View(view));
+    key(&mut game, Key::Character("g".into()));
+    assert_eq!(game.world().resource::<Draft>().panel, Panel::Guild);
+    choose(&mut game, "guild-name", 0);
+    for letter in ["G", "i", "l", "d", "e"] {
+        key(&mut game, Key::Character(letter.into()));
+    }
+    key(&mut game, Key::Enter);
+    choose(&mut game, "guild-found", 0);
+    assert_eq!(
+        game.world_mut()
+            .resource_mut::<WorldClient>()
+            .outbox
+            .pop_front(),
+        Some(Intent::Guild(GuildCommand::Found("Gilde".into())))
+    );
+    show(
+        &mut game,
+        UpdateEvent::Guild(GuildView {
+            me,
+            guild: Some(Guild {
+                id,
+                name: "Gilde".into(),
+                members: vec![GuildMember {
+                    id: me,
+                    name: "Sol".into(),
+                    online: true,
+                }],
+            }),
+            ..default()
+        }),
+    );
+    choose(&mut game, "guild-invite", 0);
+    assert_eq!(
+        game.world_mut()
+            .resource_mut::<WorldClient>()
+            .outbox
+            .pop_front(),
+        Some(Intent::Guild(GuildCommand::Invite(other)))
+    );
+    choose(&mut game, "guild-leave", 0);
+    assert!(game.world().resource::<WorldClient>().outbox.is_empty());
+    choose(&mut game, "guild-leave", 0);
+    assert_eq!(
+        game.world_mut()
+            .resource_mut::<WorldClient>()
+            .outbox
+            .pop_front(),
+        Some(Intent::Guild(GuildCommand::Leave(id)))
+    );
+}
+
+#[test]
+fn guild_chat_keeps_the_audience_private_across_regions_and_leaving() {
+    use baylee_world_protocol::{Guild, GuildCommand, GuildInvitation, GuildMember, GuildView};
+    let mut game = app();
+    let mut view = snapshot();
+    let me = view.me.id;
+    let author = view.actors[0].id;
+    show(&mut game, UpdateEvent::View(view.clone()));
+    let id = uuid::Uuid::now_v7();
+    show(
+        &mut game,
+        UpdateEvent::Guild(GuildView {
+            me,
+            invitation: Some(GuildInvitation {
+                id,
+                keeper: "Rae".into(),
+                name: "Rosen".into(),
+            }),
+            ..default()
+        }),
+    );
+    crate::tests::press(&mut game, "guild-answer", 0);
+    assert_eq!(
+        game.world_mut()
+            .resource_mut::<WorldClient>()
+            .outbox
+            .pop_front(),
+        Some(Intent::Guild(GuildCommand::Answer {
+            invitation: id,
+            accept: true
+        }))
+    );
+    press(&mut game, "chat-guild");
+    assert!(control(&mut game, "chat-write").is_none());
+    let message = || {
+        UpdateEvent::Chat(ChatMessage {
+            channel: ChatChannel::Guild,
+            author,
+            name: "Rae".into(),
+            tag: "00a1".into(),
+            text: "Hello".into(),
+        })
+    };
+    show(&mut game, message());
+    assert!(game.world().resource::<WorldClient>().chat.is_empty());
+    show(
+        &mut game,
+        UpdateEvent::Guild(GuildView {
+            me,
+            guild: Some(Guild {
+                id: uuid::Uuid::now_v7(),
+                name: "Rosen".into(),
+                members: vec![
+                    GuildMember {
+                        id: author,
+                        name: "Rae".into(),
+                        online: true,
+                    },
+                    GuildMember {
+                        id: me,
+                        name: "Sol".into(),
+                        online: true,
+                    },
+                ],
+            }),
+            ..default()
+        }),
+    );
+    assert!(control(&mut game, "chat-write").is_some());
+    view.me.zone = Zone::Forest;
+    view.actors.clear();
+    show(&mut game, UpdateEvent::View(view));
+    show(&mut game, message());
+    assert_eq!(game.world().resource::<WorldClient>().chat.len(), 1);
+    key(&mut game, Key::Enter);
+    key(&mut game, Key::Character("private".into()));
+    press(&mut game, "chat-send");
+    assert_eq!(
+        game.world_mut()
+            .resource_mut::<WorldClient>()
+            .outbox
+            .pop_front(),
+        Some(Intent::Chat {
+            channel: ChatChannel::Guild,
+            text: "private".into()
+        })
+    );
+    show(&mut game, UpdateEvent::Guild(GuildView { me, ..default() }));
+    assert!(control(&mut game, "chat-write").is_none());
+    assert!(game.world().resource::<WorldClient>().chat.is_empty());
+}
+
+#[test]
 fn the_caret_owns_shortcuts_and_escape_and_sends_only_one_intent() {
     let mut game = app();
     show(&mut game, UpdateEvent::View(snapshot()));

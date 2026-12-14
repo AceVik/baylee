@@ -69,7 +69,7 @@ pub(super) fn coat(m: &mut Sculpt, dye: Paint) {
         (49., 10., 9.),
     ];
     m.painted_rings(
-        28,
+        36,
         rows.len(),
         Vec3::NEG_Y * 3.,
         Vec3::Y * 49.,
@@ -79,8 +79,8 @@ pub(super) fn coat(m: &mut Sculpt, dye: Paint) {
             let (u, v) = a.sin_cos();
             let pleat = (a * 9. + (y * 0.21_f32).sin()).cos();
             let pull = (y * 0.52 + u.abs() * 3.).sin();
-            let edge = 0.8 * pleat + 0.55 * pull;
-            let shade = 0.79 + 0.34 * pleat + 0.32 * pull;
+            let edge = 0.61 * pleat + 0.46 * pull;
+            let shade = 0.86 + 0.27 * pleat + 0.26 * pull;
             (
                 vec3(u * (width + edge), y + 0.3 * pull, v * (depth + edge)),
                 dye.tone(shade),
@@ -102,7 +102,7 @@ pub(super) fn skirt(m: &mut Sculpt, p: &Palette, dye: Paint) {
         (3., 16., 10., p.hem),
     ];
     m.painted_rings(
-        32,
+        44,
         rows.len(),
         Vec3::NEG_Y * 17.,
         Vec3::Y * 3.,
@@ -114,7 +114,7 @@ pub(super) fn skirt(m: &mut Sculpt, p: &Palette, dye: Paint) {
             let split = front.max(0.).powi(32) * 6.;
             let fall = (3. - y) / 20.;
             let hem = fall * (split - lateral * 2.4 + (a * 5.).sin() * 1.6);
-            let edge = 1.7 * fall * pleat;
+            let edge = 1.43 * fall * pleat;
             (
                 vec3(
                     lateral * (width + edge),
@@ -145,7 +145,7 @@ pub(super) fn scarf(m: &mut Sculpt, p: &Palette, dye: Paint) {
         (54., 11., 10.6, dye.tone(0.37)),
         (55., 10., 9., dye.tone(1.38)),
     ];
-    m.painted_rings(28, rows.len(), Vec3::Y * 32., Vec3::Y * 55., dye, |i, a| {
+    m.painted_rings(40, rows.len(), Vec3::Y * 32., Vec3::Y * 55., dye, |i, a| {
         let (y, width, depth, colour) = rows[i];
         let (lateral, facing) = a.sin_cos();
         let front = facing.max(0.).powi(2);

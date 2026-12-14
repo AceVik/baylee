@@ -10,6 +10,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema.sql"),
     include_str!("schema_roster.sql"),
     include_str!("schema_loot.sql"),
+    include_str!("schema_guild.sql"),
+    include_str!("schema_market.sql"),
 ];
 const SCHEMA: &str = "baylee_realm";
 
@@ -189,7 +191,9 @@ mod tests {
             // command must leave it untouched, even if migrations would succeed.
             db.db
                 .execute_unprepared(&db.sql(
-                    "DROP TABLE @realm.enemy_claims, @realm.characters, @realm.encounters;
+                    "DROP TABLE @realm.market_listings, @realm.market_purses;
+                     DROP TABLE @realm.guild_members, @realm.guilds;
+                     DROP TABLE @realm.enemy_claims, @realm.characters, @realm.encounters;
                      DELETE FROM @realm.schema_version",
                 ))
                 .await

@@ -44,7 +44,7 @@ fn each_joint_scales_about_the_soles_including_equipment_and_flight_feathers() {
             let rest = Pose::sample(look, &ActorMotion::default(), 0., true);
             let mut scaled = look;
             scaled.appearance.height = if fullness > 0 { HEIGHT } else { -HEIGHT };
-            let scale = scaled.stature();
+            let scale = scaled.appearance.stature();
             let fitted = Pose::sample(scaled, &ActorMotion::default(), 0., true);
             assert!((scaled.label_height() - scale * look.label_height()).abs() < 1e-5);
             for (joint, part) in look.parts() {
@@ -101,9 +101,34 @@ fn fullness_changes_waist_and_limbs_without_stretching_the_skeleton() {
             }
             let coat = next.at(Joint::Body);
             let hem = next.at(Joint::Hem);
-            assert_eq!(coat.transform_point(Vec3::Y * 0.07), hem.translation);
+            assert!(
+                coat.transform_point(Vec3::Y * 0.07)
+                    .distance(hem.translation)
+                    < 1e-6
+            );
             assert_eq!(next.at(Joint::Eyes), next.at(Joint::Head));
             previous = next;
+        }
+    }
+}
+
+#[test]
+fn wide_hips_leave_room_for_the_hanging_bracers() {
+    for mut avatar in models() {
+        avatar.appearance.gender = Gender::Feminine;
+        avatar.appearance.physique = 2;
+        avatar.appearance.fullness = MAX;
+        let pose = Pose::sample(avatar, &ActorMotion::default(), 0., true);
+        let skirt = pose.at(Joint::Hem);
+        let belt_radius = 0.18 * skirt.scale.x;
+        for side in 0..2 {
+            let wrist = pose.at(Joint::Wrist(side));
+            let bracer = wrist.transform_point(Vec3::NEG_Y * 0.14);
+            assert!(
+                bracer.x.abs() - 0.06 * wrist.scale.x > belt_radius,
+                "{:?}",
+                avatar.costume
+            );
         }
     }
 }

@@ -25,6 +25,7 @@ pub(super) fn run(client: &mut Client) -> Result<()> {
     client.wait_until("saved elf on the roster", |s| {
         visible(s, "hero", 0) && legible(s, ELF)
     })?;
+    ui::turn_preview(client)?;
     photograph(client, "heldenauswahl")?;
     click(client, "hero-new", 0)?;
     create(client, DWARF).context("second named hero")?;
@@ -59,9 +60,7 @@ pub(super) fn run(client: &mut Client) -> Result<()> {
 }
 
 fn create(client: &mut Client, name: &str) -> Result<()> {
-    click(client, "hero-name", 0)?;
-    client.type_text(name)?;
-    client.press("Enter")?;
+    ui::name_hero(client, name)?;
     let (people, direction, expected, portrait, scene) = match name {
         ELF => (
             2,
@@ -305,7 +304,7 @@ fn mantle(client: &mut Client) -> Result<()> {
     click(client, "inventory", 0)?;
     click(client, "equipment", 3)?;
     client.wait_until("mantle worn on the shoulder slot", |s| {
-        s.at("/adventure/player/equipped/0") == "Mantle" && legible(s, "Ablegen")
+        s.at("/adventure/player/equipped/0") == "Mantle" && legible(s, "Angelegt")
     })?;
     photograph(client, "bernsteinmantel")?;
     click(client, "close", 0)?;
@@ -355,9 +354,7 @@ fn dungeon(client: &mut Client) -> Result<()> {
         }
         photograph(client, photo)?;
     }
-    talk(client, 24, "Glockenhüter")?;
-    photograph(client, "glockenhueter")?;
-    click(client, "close", 0)
+    ui::inspect_enemy(client, 24, "Der Glockenhüter", "glockenhueter", false)
 }
 
 #[cfg(test)]

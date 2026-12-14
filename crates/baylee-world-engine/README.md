@@ -130,16 +130,19 @@ then set `version` to 2. Migrate saved characters before removing a region.
 * A `profiles` entry supplies one local NPC's `id`, `personality` and
   `history`. Give the latter two in both languages and keep each translation
   within 160 and 384 bytes respectively.
-* Only `Merchant` can offer goods. Give each merchant one to seven distinct
-  items chosen from `Band`, `Charm`, `Boots`, `Mantle`, `Pauldrons`, `Hood`
-  and `Crown` with positive gold prices.
+* Only `Merchant` can offer goods. Give each merchant at least one
+  distinct [item](../baylee-world-protocol/src/actors/items.rs) with a
+  positive gold price. Each template can appear once per merchant.
   Optional `tiers` entries select local `Enemy` difficulty from 0 (default)
   through 1 (elite) and 2 (boss).
 * Each optional `loot` row names a local enemy `id`, positive `gold`,
-  optional `gear`, a `card` unlock flag and `respawn_secs` from 1 to 3600.
-  Without a row a victory pays six gold, with a 30 second respawn.
-* A patrol has 1–16 waypoints. The worker pauses 32 ticks at home and at
-  each stop. Omit the patrol to keep an inhabitant stationary.
+  optional wearable `gear`, a `card` unlock flag and `respawn_secs` from
+  1 to 3600. The realm fills `site` and `tier` when combat starts. Leave
+  both out of authored rows. Without a row a victory pays six base gold,
+  with a 30 second respawn.
+* A patrol has 1–16 waypoints. The worker staggers initial departures
+  over 32–54 ticks and pauses 32 ticks at subsequent stops. Omit the
+  patrol to keep an inhabitant stationary between encounters.
 * Quest order follows the array, with 1–128 entries and unique IDs from 1
   through 64999. The realm reserves 65000–65535 for personal stories.
   Give `from` and `to` the IDs of friendly NPCs. A `win` objective requires a
@@ -149,11 +152,57 @@ then set `version` to 2. Migrate saved characters before removing a region.
   unlocks the existing card reward. Preserve active and completed quest IDs
   when updating a live package. Removing one requires migrating saves.
 
+## Shops and victory rewards
+
+The starter pack has four merchants. Fen carries budget equipment,
+Jan specializes in boots, Kuno sells forest treasures and Sol offers
+four selected cards alongside jewelry and headwear. A card purchase
+goes straight into the hero's collection. The four stock identifiers
+are `TreetopVillage`, `FaerieConclave`, `Hexdrinker` and
+`HeroicIntervention`. The client and the world editor show their deck
+names. Reputation discounts stop at the resale price.
+
+The 28 pieces fit five equipment slots. Each worn piece adds starting
+life, gold per victory or both. A full set gives at most seven extra
+life. The Frost Signet, for example, trades the Ring of Dew's one life
+for two extra gold per victory. Each loose piece needs its own bag cell.
+The seven sellable treasures stack to 99 copies per cell.
+
+Each win can yield a bonus item in addition to the enemy's guaranteed
+gear and the separate card reward. Every player rolls independently.
+The normal pool contains treasures only. Other pools contain both
+treasures and equipment, excluding the enemy's guaranteed item.
+
+| Enemy tier | Normal · white | Magic · blue | Rare · gold | Legendary · orange | Mythic · violet | No bonus |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 40% | 24% | 9% | 1.8% | 0.2% | 25% |
+| 1 | 24% | 33% | 23% | 7.5% | 1.5% | 11% |
+| 2 | 10% | 29% | 35% | 21.5% | 4.5% | 0% |
+
+## Conversations and encounters
+
+A conversation pauses that resident's patrol. The last listener closing
+the dialogue or walking away releases the hold. A disconnected listener
+also releases the hold. Entering a party ready check ends a conversation too.
+The next step resumes the same route, including any interrupted rest.
+
+An `Enemy` with omitted or `"Neutral"` disposition is yellow. One click
+approaches and challenges it. Add `"disposition": "Aggressive"` to mark
+an enemy red. It pursues a visible player within 4 m. It breaks pursuit
+on losing sight, beyond 7.5 m from the player or when the player moves
+more than 9.5 m from the patrol's departure point. The worker walks it
+back to that point before resuming the route.
+
+Within 1.4 m, the realm initiates an encounter. A gathered party receives
+the usual ready check. A member separated from their party fights alone.
+Returning players have 12 seconds to leave safely after an encounter.
+
 ## Movement contract
 
 The worker coalesces destinations per actor. Each 100 ms tick can move a
-player by at most 5 dm and a patrolling NPC by at most 2 dm. The graph
-uses fixed obstacle detours, integer distances and stable tie-breaking.
+player or pursuing enemy by at most 5 dm and a patrolling NPC by at most
+2 dm. The graph uses fixed obstacle detours, integer distances and
+stable tie-breaking.
 Each step checks the swept segment, including near corners and tangents.
 Realm and worker use the same collision predicates. Players can overlap
 one another and can walk directly to an NPC's position.

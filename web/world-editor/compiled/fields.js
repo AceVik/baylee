@@ -1,4 +1,4 @@
-import { allNpcs, blocker, bytes, footprint, items, models, move, roles, zones, } from "./world.js";
+import { allNpcs, blocker, bytes, catalogue, footprint, gear, items, models, move, roles, zones, } from "./world.js";
 import { origin, ancestry, assignOrigin } from "./costume.js";
 import { portrait } from "./emblem.js";
 export function el(tag, cls = "", text) {
@@ -120,7 +120,7 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
                 (region.tiers ??= []).push({ id, tier: Number(s) });
         }), title("Beute und Rückkehr"));
         if (loot) {
-            root.append(row(number("Gold", loot.gold, (n) => (loot.gold = n), 1), number("Rückkehr · s", loot.respawn_secs, (n) => (loot.respawn_secs = n), 1, 3600)), select("Ausrüstung", loot.gear ?? "", { "": "Keine", ...items }, (s) => (loot.gear = s || null)), checkbox("Starterkarte", loot.card, (b) => (loot.card = b)), action("Standard verwenden", () => {
+            root.append(row(number("Gold", loot.gold, (n) => (loot.gold = n), 1), number("Rückkehr · s", loot.respawn_secs, (n) => (loot.respawn_secs = n), 1, 3600)), select("Ausrüstung", loot.gear ?? "", { "": "Keine", ...Object.fromEntries(gear.map((key) => [key, items[key]])) }, (s) => (loot.gear = s || null)), checkbox("Starterkarte", loot.card, (b) => (loot.card = b)), action("Standard verwenden", () => {
                 region.loot = region.loot.filter((p) => p.id !== id);
             }));
         }
@@ -142,14 +142,21 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
             n.role = s;
             n.offers = s === "Merchant" ? [{ item: "Band", price: 5 }] : [];
             if (s !== "Enemy") {
+                delete n.disposition;
                 region.tiers = region.tiers?.filter((t) => t.id !== id);
                 region.loot = region.loot?.filter((t) => t.id !== id);
             }
         }), coords(n.at));
         if (n.role === "Merchant")
             stock(n);
-        if (n.role === "Enemy")
+        if (n.role === "Enemy") {
+            root.append(select("Verhalten", n.disposition ?? "Neutral", { Neutral: "Neutral · Gelb", Aggressive: "Aggressiv · Rot" }, (s) => {
+                n.disposition = s;
+            }), hint(n.disposition === "Aggressive"
+                ? "Verfolgt Spieler auf Sicht bis zum Duell. Der Kreis zeigt die Sichtweite von 4 m am Startpunkt."
+                : "Wartet auf eine Herausforderung. Ein Klick startet das Duell."));
             drops(n);
+        }
         root.append(title("Stimme und Geschichte"), words("Dialog", n.dialogue, 512, 4, () => {
             n.voice = null;
             const key = root.querySelector("[data-voice]");
@@ -193,7 +200,8 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
         if ((patrol?.route.length ?? 0) < 16)
             root.append(button("+ Wegpunkt auf Karte", () => tool("waypoint")));
         root.append(hint("Der letzte Wegpunkt führt zurück zum Start der Figur."), title("Aussehen"), row(select("Volk", origin(n), ancestry, (s) => assignOrigin(n, s)), select("Gestalt", look.gender ?? "Neutral", { Neutral: "Neutral", Masculine: "Männlich", Feminine: "Weiblich" }, (s) => (look.gender = s))), row(number("Größe in %", 100 + (look.height ?? 0), (s) => (look.height = s - 100), 75, 125), number("Körperfülle", look.fullness ?? 0, (s) => (look.fullness = s), -50, 50)), row(number("Körperbau", look.physique ?? 0, (s) => (look.physique = s), 0, 2), number("Gesicht", look.face ?? 0, (s) => (look.face = s), 0, 3)), row(number("Haut", look.skin, (s) => (look.skin = s), 0, 5), number("Augen", look.eyes, (s) => (look.eyes = s), 0, 5)), row(number("Haarfarbe", look.hair, (s) => (look.hair = s), 0, 5), number("Frisur", look.style, (s) => (look.style = s), 0, 3)), number("Umhang", look.cloak, (s) => (look.cloak = s), 0, 5));
-        const slot = (label, ...group) => {
+        const slot = (label) => {
+            const group = gear.filter((id) => catalogue[id][1] === label);
             const current = n.equipped?.find((item) => group.includes(item));
             const choices = Object.fromEntries(group.map((item) => [item, items[item]]));
             return select(label, current ?? "", { "": "Ohne", ...choices }, (s) => {
@@ -206,7 +214,7 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
                     delete n.equipped;
             });
         };
-        root.append(title("Getragene Ausrüstung"), row(slot("Kopf", "Crown", "Hood"), slot("Schultern", "Pauldrons", "Mantle")), row(slot("Hals", "Charm"), slot("Hand", "Band"), slot("Füße", "Boots")), hint("Teile aus der Garderobe haben Vorrang. Die Gegnerbeute wird getrennt festgelegt."));
+        root.append(title("Getragene Ausrüstung"), row(slot("Kopf"), slot("Schultern")), row(slot("Hals"), slot("Hand"), slot("Füße")), hint("Teile aus der Garderobe haben Vorrang. Die Gegnerbeute wird getrennt festgelegt."));
     }
     function quest(q) {
         const choices = (enemy) => Object.fromEntries(allNpcs(world)

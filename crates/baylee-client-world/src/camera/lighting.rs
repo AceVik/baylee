@@ -20,8 +20,8 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
     let portrait = view == View::Create;
     let underground = matches!(view, View::Explore(Zone::Dungeon, _));
     let (color, illuminance, ambient) = match view {
-        View::Explore(Zone::Town, _) => (Color::srgb(1.0, 0.835, 0.625), 8_350.0, 445.0),
-        View::Explore(Zone::Forest, _) => (Color::srgb(1.0, 0.86, 0.67), 5_950.0, 330.0),
+        View::Explore(Zone::Town, _) => (Color::srgb(1.0, 0.845, 0.65), 8_450.0, 462.0),
+        View::Explore(Zone::Forest, _) => (Color::srgb(1.0, 0.86, 0.67), 6_440.0, 375.0),
         View::Explore(Zone::Dungeon, _) => (Color::srgb(0.52, 0.745, 1.0), 2_720.0, 295.0),
         View::Create => (Color::srgb(1.0, 0.924, 0.81), 6_200.0, 890.0),
         View::Away => return,
@@ -154,9 +154,9 @@ pub(crate) fn portal_glow(commands: &mut Commands, parent: Entity, at: Vec3) {
         commands,
         parent,
         at + Vec3::Y * 1.45,
-        Color::srgb(0.27, 0.93, 1.0),
-        56_000.0,
-        4.8,
+        Color::srgb(0.32, 1.0, 0.94),
+        72_000.0,
+        5.2,
     );
 }
 

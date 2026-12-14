@@ -1,12 +1,16 @@
 //! Exercise the built-in Sonnenhain campaign through the public guest,
 //! world and game sockets of an explicitly selected local development stack.
 //! Run with `cargo run -p baylee-realm --example world_smoke -- --port PORT`.
-//! Add `--players 4 --trade --chat` to exercise a full party, gear and chat.
+//! Add `--players 4 --trade --market --guild --chat` for the town and social checks.
 //! Add `--dungeon` to cross the forest on foot and reach the Bellkeeper.
+//! Add `--ambush` to attract a patrol and decline its automatic party check.
 //! Creates guest characters in the selected database. Use disposable data.
 //! No server process is started or stopped by this example.
+mod ambush;
 mod dungeon;
+mod guild;
 mod local;
+mod market;
 mod player;
 mod table;
 mod town;
@@ -32,17 +36,32 @@ struct Args {
     /// Number of guest seats. The opposing team has the same size.
     #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(2..=4))]
     players: u8,
-    /// Exchange gear between two members before leaving town.
-    #[arg(long)]
-    trade: bool,
+    #[command(flatten)]
+    town: TownArgs,
     /// Check chat delivery across the region boundary with social features enabled.
     #[arg(long)]
     chat: bool,
     /// Wait with guests in each region while the operator removes one of two workers.
     #[arg(long)]
     wait_for_failover: bool,
+    /// Walk into the Moss runner's sight and verify an unsolicited challenge.
+    #[arg(long)]
+    ambush: bool,
     #[command(flatten)]
     table: TableArgs,
+}
+
+#[derive(clap::Args)]
+struct TownArgs {
+    /// Exchange gear between two members before leaving town.
+    #[arg(long)]
+    trade: bool,
+    /// Cancel an offer, buy from an offline seller and collect both payments.
+    #[arg(long)]
+    market: bool,
+    /// Found a guild, invite a member and pass on the seal.
+    #[arg(long)]
+    guild: bool,
 }
 
 #[derive(clap::Args)]
@@ -115,6 +134,14 @@ async fn explore(local: &Local, players: &mut [Player], args: &Args) -> Result<(
         "saw an avatar from another zone"
     );
     println!("Party earned the first quest reward. Both regions now occupied.");
+    if args.town.market {
+        leader
+            .reject(
+                Command::Market(baylee_world_protocol::MarketCommand::Browse),
+                Notice::TooFar,
+            )
+            .await?;
+    }
     if args.chat {
         cross_zone_chat(leader, others).await?;
     }
@@ -170,6 +197,14 @@ async fn claim(player: &mut Player) -> Result<()> {
 
 async fn encounter(local: &Local, players: &mut [Player], concede: bool) -> Result<()> {
     let size = players.len();
+    let boss = players[0]
+        .view
+        .npcs
+        .iter()
+        .find(|npc| npc.id == 9)
+        .context("missing forest opponent")?
+        .name
+        .clone();
     players[1]
         .reject(Command::Challenge(9), Notice::Party)
         .await?;
@@ -205,6 +240,10 @@ async fn encounter(local: &Local, players: &mut [Player], concede: bool) -> Resu
     .await?;
     let seats = try_join_all(players.iter_mut().map(Player::seat)).await?;
     table::check_grants(&seats)?;
+    ensure!(
+        seats[0].rival.zone == Zone::Forest && seats[0].rival.name == boss,
+        "seat does not belong to the challenged opponent"
+    );
     try_join_all(
         players
             .iter_mut()
@@ -256,13 +295,13 @@ async fn run(args: &Args) -> Result<()> {
         guests
             .iter()
             .zip(profiles)
-            .map(|(guest, (_, starter, people))| Player::enter(guest, starter, people)),
+            .map(|(guest, (name, starter, people))| Player::enter(guest, name, starter, people)),
     )
     .await?;
-    town::meet(&mut players, &guests[0])
+    town::meet(&mut players, &guests[0], &args.town, args.chat)
         .await
         .context("meeting in town")?;
-    if args.trade {
+    if args.town.trade {
         town::exchange(&mut players)
             .await
             .context("gear exchange")?;
@@ -274,6 +313,11 @@ async fn run(args: &Args) -> Result<()> {
         dungeon::visit(&mut players)
             .await
             .context("exploring the Echo Vault")?;
+    }
+    if args.ambush {
+        ambush::visit(&mut players)
+            .await
+            .context("attracting the Moss runner")?;
     }
     if !args.table.exploration_only {
         encounter(&local, &mut players, args.table.concede)
@@ -305,9 +349,19 @@ mod tests {
         let pair =
             Args::try_parse_from(["smoke", "--port", "12345", "--wait-for-failover"]).unwrap();
         assert_eq!(pair.players, 2);
-        assert!(
-            Args::try_parse_from(["smoke", "--port", "12345", "--players", "4", "--trade"]).is_ok()
-        );
+        assert!(!pair.town.market && !pair.town.guild && !pair.town.trade);
+        let all = Args::try_parse_from([
+            "smoke",
+            "--port",
+            "12345",
+            "--players",
+            "4",
+            "--trade",
+            "--market",
+            "--guild",
+        ])
+        .unwrap();
+        assert!(all.town.market && all.town.guild && all.town.trade);
         for n in ["1", "5"] {
             assert!(Args::try_parse_from(["smoke", "--port", "12345", "--players", n]).is_err());
         }

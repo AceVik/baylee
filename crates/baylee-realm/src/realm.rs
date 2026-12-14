@@ -54,7 +54,9 @@ pub(super) struct Realm<'a> {
     pub players: BTreeMap<Uuid, Player>,
     pub editors: BTreeMap<Uuid, crate::player::Editor>,
     pub positions: BTreeMap<u16, Point>,
+    pub behaviour: crate::behaviour::Behaviour,
     pub groups: Groups,
+    pub guilds: crate::guild::Guilds,
     pub trades: crate::trades::Trades,
     pub pending: BTreeMap<Uuid, Reservation>,
     pub spawns: Spawns,
@@ -95,7 +97,9 @@ impl<'a> Realm<'a> {
             players: BTreeMap::new(),
             editors: BTreeMap::new(),
             positions: BTreeMap::new(),
+            behaviour: crate::behaviour::Behaviour::default(),
             groups: Groups::default(),
+            guilds: crate::guild::Guilds::default(),
             trades: crate::trades::Trades::default(),
             pending,
             spawns,
@@ -122,6 +126,7 @@ impl<'a> Realm<'a> {
                 self.out.push(crate::chat::audience(
                     &self.players,
                     &self.groups,
+                    &self.guilds,
                     session,
                     request,
                     channel,
@@ -148,6 +153,9 @@ impl<'a> Realm<'a> {
         }
         if self.groups.expire(now) {
             self.refresh_all();
+        }
+        for &zone in self.world.regions() {
+            self.react(zone, now).await?;
         }
         // Bound recovery traffic after an outage. A result always refers to
         // the immutable reservation even if all its people have gone away.
@@ -217,6 +225,7 @@ impl<'a> Realm<'a> {
                 );
             }
         }
+        self.guilds.publish(&self.players, now, &mut self.out);
     }
 
     pub fn session_for(&self, avatar: Uuid) -> Option<Uuid> {

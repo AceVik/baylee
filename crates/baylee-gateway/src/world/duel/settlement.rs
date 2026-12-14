@@ -11,19 +11,33 @@ use uuid::Uuid;
 
 pub(crate) struct Binding {
     party: u8,
+    rival: baylee_world_protocol::Rival,
     done: Option<oneshot::Sender<()>>,
 }
 
 impl Binding {
-    pub(super) fn new(party: u8) -> (Self, oneshot::Receiver<()>) {
+    pub(super) fn new(
+        party: u8,
+        rival: baylee_world_protocol::Rival,
+    ) -> (Self, oneshot::Receiver<()>) {
         let (done, finished) = oneshot::channel();
         (
             Self {
                 party,
+                rival,
                 done: Some(done),
             },
             finished,
         )
+    }
+
+    // The host carries the public English fallback even when recovering a
+    // seat via the ordinary lobby, without a new localized Adventure ticket.
+    pub(crate) fn opponent(&self, seat: usize) -> Option<String> {
+        let party = usize::from(self.party);
+        (party..2 * party)
+            .contains(&seat)
+            .then(|| self.rival.label(false, seat - party))
     }
 
     pub(crate) fn notify(&mut self) {

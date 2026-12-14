@@ -34,7 +34,7 @@ fn builder(state: &LobbyState, me: &Character) -> Option<DeckBuilder> {
     let title = [Phrase::WorldGreen, Phrase::WorldWhite, Phrase::WorldBlue]
         .get(slot)?
         .text(lang);
-    let stock = decks::collection(me.earned, me.victories);
+    let stock = decks::playable(me);
     let initial = decks::starter(me.starter, me.earned)?;
     let saved = me.decks.get(slot)?;
     let counts = if saved.is_empty() {
@@ -201,7 +201,7 @@ fn save(state: &mut LobbyState, client: &mut WorldClient, now: Duration) {
     } else if !view.paused
         && view.proposal.is_none()
         && let Some(counts) = composition(deck)
-        && decks::valid_counts(&counts, me.earned, me.victories)
+        && decks::valid_with_cards(&counts, me.earned, me.victories, &me.cards)
     {
         let counts = requested(&counts, me, slot);
         session.pending = Some((counts.clone(), now + Duration::from_secs(10)));

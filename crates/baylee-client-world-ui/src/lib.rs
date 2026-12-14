@@ -33,6 +33,7 @@ impl Plugin for WorldUiPlugin {
         focus::register(app, &[&input::ORDER]);
         app.init_resource::<input::Draft>()
             .init_resource::<icons::ItemArt>()
+            .add_plugins(hud::inventory::BagPlugin)
             .add_plugins((chat::WorldChatPlugin, map::MapPlugin, creator::NamePlugin))
             .add_message::<ToggleMusic>()
             .add_systems(

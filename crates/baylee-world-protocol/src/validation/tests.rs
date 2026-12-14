@@ -70,15 +70,16 @@ fn costumes_round_trip_on_residents_but_cannot_be_requested_by_a_player() {
         old["costume"] = invalid;
         assert!(from_value::<Npc>(old.clone()).is_err());
     }
-    let mut create = to_value(Command::Create {
+    let mut create = to_value(Command::CreateNamed {
+        name: "Runa".into(),
         appearance: Appearance::default(),
         starter: 0,
     })
     .unwrap();
-    create["Create"]["appearance"]["people"] = json!("Goblin");
+    create["CreateNamed"]["appearance"]["people"] = json!("Goblin");
     assert!(from_value::<Command>(create.clone()).is_err());
-    create["Create"]["appearance"]["people"] = json!("Human");
-    create["Create"]["appearance"]["costume"] = json!({"species":"Angel"});
+    create["CreateNamed"]["appearance"]["people"] = json!("Human");
+    create["CreateNamed"]["appearance"]["costume"] = json!({"species":"Angel"});
     assert!(from_value::<Command>(create).is_err());
 }
 
@@ -113,6 +114,10 @@ fn snapshot() -> Snapshot {
         won: false,
         earned: false,
         victories: 0,
+        cards: vec![],
+        bag: vec![],
+        drops: vec![],
+        portal: None,
     };
     Snapshot {
         exits: vec![crate::Exit {
@@ -139,6 +144,7 @@ fn snapshot() -> Snapshot {
                 de: "Späher".into(),
             },
             role: NpcRole::Guide,
+            disposition: crate::Disposition::Neutral,
             appearance: Appearance::default(),
             costume: crate::NpcCostume::default(),
             equipped: vec![],
@@ -158,6 +164,22 @@ fn snapshot() -> Snapshot {
         trade: None,
         battling: false,
         paused: false,
+    }
+}
+
+#[test]
+fn async_greetings_are_short_bilingual_and_bound_to_a_speaker() {
+    let update = |id, line: &str| Event::Greeting {
+        id,
+        greeting: Words {
+            de: line.into(),
+            en: "Welcome back!".into(),
+        },
+    };
+    assert!(update(3, "Willkommen zurück!").valid());
+    assert!(!update(0, "Hallo!").valid());
+    for invalid in ["", "Hallo\n", "Hallo\u{202e}", &"a".repeat(181)] {
+        assert!(!update(3, invalid).valid());
     }
 }
 

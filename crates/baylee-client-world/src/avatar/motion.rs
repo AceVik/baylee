@@ -33,7 +33,7 @@ pub(super) struct Build {
     pub limb: Vec3,
     /// Additional taper at the belt, shared by the coat and hanging cloth.
     pub waist: f32,
-    /// Blend from the original arm swing to the wide stance.
+    /// Extra space for fingers around a full lower torso.
     spread: f32,
     head: Vec3,
 }
@@ -92,7 +92,7 @@ impl Build {
     /// and cancel it at the elbow so the forearm still hangs vertically.
     fn arm_room(self) -> f32 {
         let room = 0.198 * self.hips + 0.075 * self.limb.x - 0.218 * self.torso.x;
-        (room / (0.246 * self.limb.y) - 0.15).clamp(0.06, 0.31) * self.spread
+        (room / (0.246 * self.limb.y) - 0.16 + 0.056 * self.spread).clamp(0., 0.31)
     }
 
     /// Differences in limb length and chest depth apply on top of the selected
@@ -140,6 +140,54 @@ struct Arm {
     wrist: Transform,
 }
 
+impl Arm {
+    /// Delay the forearm behind the shoulder as the opposite knee drives
+    /// forward. At rest the thumb faces forward, with the palm turned inward
+    /// towards the thigh. Keep the elbow attachment fixed through every bend.
+    fn pair(
+        body: Transform,
+        build: Build,
+        gait: &Gait,
+        gesture: &Gesture,
+        breath: f32,
+    ) -> [Self; 2] {
+        let extra = build.arm_room();
+        let run = gait.run;
+        SIDES.map(|side| {
+            let drive = side * (0.96 * gait.lead + 0.18 * gait.sway);
+            let follow = side * (0.81 * gait.lead + 0.42 * gait.sway);
+            let (raise, spread, bend, turn) = gesture.arm(side);
+            let swing = 0.104 + 0.19 * run + drive * (0.34 + 0.31 * run) - raise;
+            let elbow =
+                -0.256 - 0.21 * gait.stride - 0.69 * run + 0.17 * follow - bend - 0.024 * breath;
+            let elevation = 0.184 + 0.016 * breath + 0.031 * drive.abs() + spread + extra;
+            let shoulder = vec3(
+                side * 0.218,
+                0.402 + 0.004 * breath + 0.005 * drive,
+                -0.008 * drive,
+            );
+            let sleeve = Transform::from_translation(body.transform_point(shoulder))
+                .with_rotation(
+                    body.rotation
+                        * Quat::from_rotation_y(side * (turn + 0.093 * drive))
+                        * Quat::from_rotation_z(side * elevation)
+                        * Quat::from_rotation_x(swing),
+                )
+                .with_scale(build.limb);
+            let roll = -0.27 - 0.13 * run + 0.15 * follow + 0.035 * breath;
+            let wrist = Transform::from_translation(sleeve.transform_point(vec3(0., -0.246, 0.)))
+                .with_rotation(
+                    sleeve.rotation
+                        * Quat::from_rotation_x(elbow)
+                        * Quat::from_rotation_z(-side * (0.163 + 0.088 * run + extra))
+                        * Quat::from_rotation_y(side * roll),
+                )
+                .with_scale(build.limb);
+            Self { sleeve, wrist }
+        })
+    }
+}
+
 pub(super) struct Pose {
     stature: f32,
     body: Transform,
@@ -173,7 +221,7 @@ impl Pose {
     pub fn sample(avatar: Avatar, motion: &ActorMotion, seconds: f32, reduced: bool) -> Self {
         let t = if reduced { 0. } else { seconds };
         let build = Build::for_avatar(avatar);
-        let gait = Gait::sample(build, motion, reduced);
+        let gait = Gait::sample(build, motion, reduced, t);
         let Gait {
             stride,
             run,
@@ -185,29 +233,32 @@ impl Pose {
         } = gait;
         let idle = 1. - stride;
         let gesture = Gesture::sample(avatar.role, t, idle);
-        let breath = (2.03 * t).sin() * idle;
-        let shift = (t * 0.86).sin() * idle;
+        let breath = (1.81 * t + 0.24 * (0.73 * t).sin()).sin() * idle;
+        let shift = (t * 0.87).sin() * idle;
         let species = avatar.costume.species;
         let (stoop, tilt) = posture(species, t, idle);
         let body = Transform::from_translation(pelvis)
             .with_rotation(
-                Quat::from_rotation_y(lead * (0.095 + 0.12 * run) + 0.042 * shift + gesture.twist)
+                Quat::from_rotation_y(lead * (0.087 + 0.069 * run) + 0.046 * shift + gesture.twist)
                     * Quat::from_rotation_x(
-                        0.06 * stride + 0.16 * run - 0.018 * breath + gesture.lean + stoop,
+                        0.055 * stride + 0.145 * run + 0.012 * rebound - 0.016 * breath
+                            + gesture.lean
+                            + stoop,
                     )
-                    * Quat::from_rotation_z(-0.039 * sway + 0.02 * shift),
+                    * Quat::from_rotation_z(-0.026 * sway + 0.021 * shift),
             )
             .with_scale(build.torso * vec3(1., 1. + breath * 0.008, 1. + breath * 0.023));
         let head = Transform::from_translation(body.transform_point(vec3(0., 0.637, 0.032)))
             .with_rotation(
                 Quat::from_rotation_y(
-                    0.145 * (t * 0.93).sin() * idle + gesture.look - 0.044 * lead,
-                ) * Quat::from_rotation_x(-0.07 + 0.022 * breath + gesture.nod + 0.04 * run)
-                    * Quat::from_rotation_z(0.028 * shift - 0.023 * sway + tilt),
+                    0.109 * (t * 0.71).sin() * idle + gesture.look - 0.025 * lead,
+                ) * Quat::from_rotation_x(
+                    -0.07 + 0.019 * breath + gesture.nod + 0.043 * run + 0.018 * rebound,
+                ) * Quat::from_rotation_z(0.021 * shift - 0.014 * sway + tilt),
             )
             .with_scale(build.head);
         let mut eyes = head;
-        eyes.scale.y *= ((t.rem_euclid(4.72) - 3.51).abs() * 10.1).clamp(0.086, 1.);
+        eyes.scale.y *= blink(t);
         let mantle = body.mul_transform(Transform::from_xyz(0., 0.46, -0.1).with_rotation(
             Quat::from_rotation_x(
                 0.058 + 0.17 * stride + 0.19 * run - 0.082 * rebound + 0.024 * (t * 2.85).sin(),
@@ -218,44 +269,22 @@ impl Pose {
                 Quat::from_rotation_y((t * 1.54).sin() * 0.38 + lead * 0.28)
                     * Quat::from_rotation_x((t * 1.89).sin() * 0.18 + 0.26 * stride),
             );
-        let extra = build.arm_room();
-        let arms = SIDES.map(|s| {
-            let sign = s * lead;
-            let (raise, spread, bend, turn) = gesture.arm(s);
-            let swing = 0.078 + 0.19 * run + sign * (0.39 + 0.38 * run) - raise;
-            let elbow = -0.28 - 0.23 * stride - 0.66 * run + 0.12 * sign - bend;
-            let sleeve =
-                Transform::from_translation(body.transform_point(vec3(0.218 * s, 0.402, 0.)))
-                    .with_rotation(
-                        body.rotation
-                            * Quat::from_rotation_y(s * turn)
-                            * Quat::from_rotation_z(s * (0.182 + 0.017 * breath + spread + extra))
-                            * Quat::from_rotation_x(swing),
-                    )
-                    .with_scale(build.limb);
-            let wrist = Transform::from_translation(sleeve.transform_point(vec3(0., -0.246, 0.)))
-                .with_rotation(
-                    sleeve.rotation
-                        * Quat::from_rotation_x(elbow)
-                        * Quat::from_rotation_z(-s * (0.178 + 0.075 * run + extra))
-                        * Quat::from_rotation_y(s * (0.41 - 0.21 * run)),
-                )
-                .with_scale(build.limb);
-            Arm { sleeve, wrist }
-        });
+        let arms = Arm::pair(body, build, &gait, &gesture, breath);
         let forward = gait.legs[0]
             .shin
             .translation
             .z
             .max(gait.legs[1].shin.translation.z);
-        let lift = ((forward - 0.125) * 4.9).clamp(0., 1.);
+        let lift = ((forward - 0.125) * 4.9).clamp(0., 1.) * stride;
         let hem = Transform::from_translation(body.transform_point(vec3(0., 0.07, -0.022 * lift)))
             .with_rotation(
-                Quat::from_rotation_y(-0.08 * lead) * Quat::from_rotation_x(-0.22 * lift),
+                Quat::from_rotation_y(-0.105 * lead)
+                    * Quat::from_rotation_x(-0.29 * lift)
+                    * Quat::from_rotation_z(0.047 * sway),
             )
             .with_scale(vec3(
                 build.hips,
-                build.torso.y * (1. - 0.44 * lift),
+                build.torso.y * (1. - 0.24 * lift),
                 build.torso.z * build.waist,
             ));
         Self {
@@ -293,6 +322,19 @@ impl Pose {
         part.scale *= self.stature;
         part
     }
+}
+
+/// Lids fall faster than they reopen. Uneven spacing and an occasional
+/// second blink keep a long conversation from feeling metronomic.
+fn blink(seconds: f32) -> f32 {
+    let cycle = seconds.rem_euclid(14.86);
+    let mut aperture: f32 = 1.;
+    for beat in [3.51, 7.72, 8.04, 12.97] {
+        let dt = cycle - beat;
+        let opening = (dt.abs() / if dt < 0. { 0.073 } else { 0.125 }).min(1.);
+        aperture = aperture.min(opening * opening * (3. - 2. * opening));
+    }
+    aperture.max(0.074)
 }
 
 /// A brief action between stretches of ordinary breathing. The cue and

@@ -16,6 +16,44 @@ use bevy::render::{
 };
 
 use super::{VIEW_DIRECTION, View, lighting::shaft_axis};
+use crate::MotionSettings;
+
+/// Keep the radiance mesh and its density volume in the same frame. Only
+/// the canopy opening shifts, so the sun still agrees with shadow maps.
+#[derive(Component)]
+pub(crate) struct Shaft {
+    rest: Transform,
+    phase: f32,
+    strength: f32,
+}
+
+impl Shaft {
+    fn pose(&self, elapsed: f32) -> Transform {
+        let mut pose = self.rest;
+        let sweep = (0.32 * elapsed + self.phase).sin();
+        let rustle = (0.93 * elapsed + self.phase * 2.7).sin();
+        let depth = (0.21 * elapsed - self.phase).sin();
+        pose.translation +=
+            pose.right().as_vec3() * (0.19 * sweep + 0.037 * rustle) * self.strength;
+        pose.scale.x *= 1. + (0.13 * depth + 0.04 * rustle) * self.strength;
+        pose
+    }
+}
+
+pub(crate) fn breeze(
+    time: Res<Time>,
+    settings: Res<MotionSettings>,
+    mut shafts: Query<(&Shaft, &mut Transform)>,
+) {
+    for (beam, mut pose) in &mut shafts {
+        let target = if settings.reduced {
+            beam.rest
+        } else {
+            beam.pose(time.elapsed_secs_wrapped())
+        };
+        pose.set_if_neq(target);
+    }
+}
 
 pub(super) fn install(
     commands: &mut Commands,
@@ -57,8 +95,8 @@ pub(super) fn install(
     ));
     let View::Explore(zone, _) = view else { return };
     let (haze, distance) = match zone {
-        Zone::Town => (Color::srgb_u8(91, 125, 146), 55.0),
-        Zone::Forest => (Color::srgb_u8(63, 107, 116), 48.0),
+        Zone::Town => (Color::srgb_u8(91, 124, 146), 57.0),
+        Zone::Forest => (Color::srgb_u8(56, 103, 113), 49.0),
         Zone::Dungeon => (Color::srgb_u8(39, 67, 96), 43.0),
     };
     commands.entity(camera).insert((
@@ -106,7 +144,7 @@ pub(super) fn install(
         base_color: if underground {
             Color::linear_rgba(0.16, 0.7, 3.8, 0.82)
         } else {
-            Color::WHITE
+            Color::linear_rgba(1.0, 0.96, 0.97, 0.90)
         },
         ..default()
     });
@@ -162,6 +200,11 @@ fn shafts(
     let across = up.cross(VIEW_DIRECTION).normalize();
     let rotation = Quat::from_mat3(&Mat3::from_cols(across, up, across.cross(up)));
     for &(x, z, width, length) in openings {
+        let rest = Transform {
+            translation: Vec3::new(x, 0.0, z) + up * (length * 0.5 - 0.7),
+            rotation,
+            scale: Vec3::new(width, length, 2.2),
+        };
         commands.spawn((
             Name::new("Adventure · suspended dust"),
             ChildOf(parent),
@@ -169,10 +212,15 @@ fn shafts(
             MeshMaterial3d(dust.clone()),
             NotShadowCaster,
             Pickable::IGNORE,
-            Transform {
-                translation: Vec3::new(x, 0.0, z) + up * (length * 0.5 - 0.7),
-                rotation,
-                scale: Vec3::new(width, length, 2.2),
+            rest,
+            Shaft {
+                rest,
+                phase: x * 0.52 + z * 0.18,
+                strength: match zone {
+                    Zone::Dungeon => 0.19,
+                    Zone::Town => 0.75,
+                    Zone::Forest => 1.32,
+                },
             },
             FogVolume {
                 density_texture: Some(mist.clone()),
@@ -309,6 +357,33 @@ fn mist() -> Image {
 mod tests {
     use super::*;
     use bevy::mesh::VertexAttributeValues::{Float32x3, Float32x4};
+
+    #[test]
+    fn wind_only_moves_the_opening_across_the_ray_and_resets_in_reduced_motion() {
+        let rest = Transform::from_rotation(Quat::from_rotation_z(0.85));
+        let shaft = Shaft {
+            rest,
+            phase: 0.57,
+            strength: 1.32,
+        };
+        for i in 0..150 {
+            let pose = shaft.pose(i as f32 * 0.51);
+            assert!(pose.translation.dot(rest.up().as_vec3()).abs() < 0.001);
+            assert!(pose.translation.length() < 0.31);
+            assert!((0.76..1.24).contains(&pose.scale.x));
+            assert_eq!(pose.rotation, rest.rotation);
+        }
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .init_resource::<MotionSettings>()
+            .add_systems(Update, breeze);
+        let id = app.world_mut().spawn((shaft, rest)).id();
+        app.update();
+        assert_ne!(*app.world().get::<Transform>(id).unwrap(), rest);
+        app.world_mut().resource_mut::<MotionSettings>().reduced = true;
+        app.update();
+        assert_eq!(*app.world().get::<Transform>(id).unwrap(), rest);
+    }
 
     #[test]
     fn both_scattering_layers_face_the_lens_and_fade_out_at_the_edges() {

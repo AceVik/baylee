@@ -1,5 +1,8 @@
 use super::*;
-use crate::table::{CameraPose, CameraRig, Lens, frame_table};
+use crate::hud::{DrawerRoot, LogPanel, MenuPanel, StackPanel, TrayPanel};
+use crate::table::{
+    CameraPose, CameraRig, Lens, ShownRig, TableCamera, apply_camera_rig, frame_table,
+};
 use baylee_core::ids::PlayerId;
 
 #[test]
@@ -47,23 +50,124 @@ fn neither_selecting_a_whole_pile_nor_splitting_one_moves_any_seat() {
     }
 }
 
+const WINDOW: Vec2 = Vec2::new(1440., 900.);
+
+fn camera_app(duel: Duel) -> (App, Entity) {
+    let mut app = App::new();
+    let mut time = Time::<()>::default();
+    time.advance_by(std::time::Duration::from_secs_f32(1. / 60.));
+    app.insert_resource(time)
+        .insert_resource(duel)
+        .init_resource::<CameraPose>()
+        .init_resource::<CameraRig>()
+        .init_resource::<ShownRig>()
+        .init_resource::<crate::prefs::Prefs>()
+        .add_systems(Update, (frame_table, apply_camera_rig).chain());
+    let mut surface = Window::default();
+    surface.resolution.set(WINDOW.x, WINDOW.y);
+    app.world_mut().spawn(surface);
+    let camera = app
+        .world_mut()
+        .spawn((TableCamera, Transform::default()))
+        .id();
+    app.update();
+    (app, camera)
+}
+
+fn stationary_frame(app: &mut App, camera: Entity, before: CameraRig) {
+    app.update();
+    assert_eq!(*app.world().resource::<CameraRig>(), before);
+    assert_eq!(app.world().resource::<ShownRig>().rig(), Some(before));
+    assert_eq!(app.world().get::<Transform>(camera), Some(&before.eye()));
+}
+
 #[test]
-fn brief_stack_entries_and_gaps_leave_the_framing_stationary() {
-    let mut panel = StackSpace::default();
-    for (width, dt, expected) in [
-        (340., 0.1, 0.),
-        (0., 0.1, 0.),
-        (340., 0.2, 340.),
-        (0., 0.1, 340.),
-        (340., 0.1, 340.),
-        (0., 0.2, 0.),
-    ] {
-        assert!((panel.update(width, dt) - expected).abs() < 0.01);
+fn opening_folding_and_resolving_the_stack_never_moves_the_table() {
+    for n in [2, 4, 7] {
+        let seats = (0..n)
+            .map(|p| Seat::alone(PlayerId::new(p)))
+            .collect::<Vec<_>>();
+        for arrangement in Arrangement::ALL {
+            if arrangement != Arrangement::Ring
+                && arrangement.offered(seats.len(), TableFrame::Wide).is_err()
+            {
+                continue;
+            }
+            let canvas = Canvas::for_table(WINDOW, arrangement);
+            let (mut app, camera) = camera_app(Duel {
+                arrangement,
+                layout: Some(TableLayout::arranged(
+                    &seats,
+                    canvas.aspect(),
+                    arrangement,
+                    None,
+                )),
+                ..default()
+            });
+            let before = *app.world().resource::<CameraRig>();
+            let panel = |height| {
+                (
+                    ComputedNode {
+                        size: Vec2::new(352., height),
+                        inverse_scale_factor: 1.,
+                        ..default()
+                    },
+                    UiGlobalTransform::from_translation(Vec2::new(WINDOW.x - 176., 268.)),
+                    Visibility::Inherited,
+                )
+            };
+            let stack = app.world_mut().spawn((StackPanel, panel(256.))).id();
+            for height in [256., 482., 40., 256.] {
+                app.world_mut().entity_mut(stack).insert(panel(height));
+                // Long enough to cross the old stack debounce in either direction.
+                for _ in 0..15 {
+                    stationary_frame(&mut app, camera, before);
+                }
+            }
+            app.world_mut().despawn(stack);
+            stationary_frame(&mut app, camera, before);
+            app.world_mut().spawn((DrawerRoot, panel(112.)));
+            app.world_mut().spawn((LogPanel, panel(300.)));
+            app.world_mut().spawn((MenuPanel, panel(280.)));
+            app.world_mut().spawn((TrayPanel, panel(260.)));
+            stationary_frame(&mut app, camera, before);
+        }
     }
 }
 
 #[test]
-fn following_the_turn_keeps_each_board_clear_of_the_hand_and_stack() {
+fn spotlight_exchanges_seats_beneath_a_stationary_camera() {
+    let seats = (0..4)
+        .map(|p| Seat::alone(PlayerId::new(p)))
+        .collect::<Vec<_>>();
+    let arrangement = Arrangement::Spotlight;
+    let aspect = Canvas::hud(WINDOW).aspect();
+    let from = TableLayout::arranged(&seats, aspect, arrangement, None);
+    let visiting = Some(PlayerId::new(1));
+    let to = TableLayout::arranged(&seats, aspect, arrangement, visiting);
+    let plan = baylee_client_core::layout::transition::Tear::new(from, to.clone());
+    let (mut app, camera) = camera_app(Duel {
+        arrangement,
+        visiting,
+        layout: Some(to),
+        ..default()
+    });
+    let before = *app.world().resource::<CameraRig>();
+    for tick in 0..=66u8 {
+        let t = f32::from(tick) / 60.;
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.layout = Some(plan.staged(t));
+        duel.tear = Some(crate::Tear {
+            plan: plan.clone(),
+            t,
+            seed: 1.,
+        });
+        stationary_frame(&mut app, camera, before);
+    }
+}
+
+#[test]
+fn following_the_turn_keeps_the_same_overview_above_the_hand_and_players() {
     for (size, scale) in [
         (Vec2::new(844., 390.), 390. / 720.),
         (Vec2::new(1440., 900.), 1.),
@@ -78,16 +182,6 @@ fn following_the_turn_keeps_each_board_clear_of_the_hand_and_stack() {
         surface.resolution.set(size.x, size.y);
         app.world_mut().spawn(surface);
         app.world_mut().spawn((
-            StackPanel,
-            ComputedNode {
-                size: Vec2::new(352., 240.) * scale,
-                inverse_scale_factor: scale.recip(),
-                ..default()
-            },
-            UiGlobalTransform::default(),
-            Visibility::Inherited,
-        ));
-        app.world_mut().spawn((
             PlayersStrip,
             ComputedNode {
                 size: Vec2::new(900., crate::hud::STRIPS_H) * scale,
@@ -100,7 +194,7 @@ fn following_the_turn_keeps_each_board_clear_of_the_hand_and_stack() {
         let free = Rect::new(
             0.,
             0.,
-            window.x - 370.,
+            window.x,
             window.y - crate::hud::HAND_ZONE_H - crate::hud::STRIPS_H,
         );
         for n in 3..=8u8 {
@@ -115,6 +209,8 @@ fn following_the_turn_keeps_each_board_clear_of_the_hand_and_stack() {
                     layout: Some(layout),
                     ..default()
                 });
+                app.update();
+                let home = *app.world().resource::<CameraRig>();
                 for seat in &seats {
                     app.world_mut()
                         .resource_mut::<Duel>()
@@ -123,7 +219,8 @@ fn following_the_turn_keeps_each_board_clear_of_the_hand_and_stack() {
                     let duel = app.world().resource::<Duel>();
                     assert_eq!(duel.visiting, Some(seat.player));
                     assert_eq!(duel.camera_visit(), None);
-                    let lens = Lens::new(*app.world().resource::<CameraRig>(), window);
+                    assert_eq!(*app.world().resource::<CameraRig>(), home);
+                    let lens = Lens::new(home, window);
                     for &corner in &corners {
                         let at = lens.project(corner).expect("above the felt");
                         assert!(

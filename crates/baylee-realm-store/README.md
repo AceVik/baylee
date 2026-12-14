@@ -12,12 +12,27 @@ store checks its digest on each boot. A remote connection requires
 
 * A character starts at revision 1. Each edit advances it once. After a lost
   response reload the character and compare the entire state before editing.
+* Migration 4 records one guild membership per character. Admission order
+  determines succession. Membership changes serialize with erasure under
+  the guilds advisory lock and check the owner and active reservation.
+  Reload the directory on each selection. Presence and invitations live
+  only in coordinator memory.
 * For an exchange the coordinator checks party membership and both players'
   consent, then checkpoints their positions. The store locks both characters
   in owner order and matches the exact snapshots before swapping one
   unequipped item per side. Both revisions advance together. An active
   reservation, missing item or duplicate blocks the trade. After an uncertain
   commit reload both characters and discard the offer. Offers are transient.
+* Migration 5 persists up to five Auction House listings per character.
+  Listing removes one copy from the exact bag slot or from transferable
+  card stock. Cancellation needs room to return that copy. A buyout
+  consumes the listing, debits the buyer, transfers the copy and credits
+  the seller's separate balance in one transaction. An offline seller or
+  one in combat can receive payment without changing the saved character.
+  Collecting moves the entire balance to the seller's character. Each
+  mutation compares the acting character's exact checkpoint and advances
+  it once. After an uncertain commit reload the character and browse again
+  before deciding whether to submit another offer.
 * Flush position checkpoints before `reserve_enemy_at`. Each reservation
   freezes one to four characters in seat order, the enemy ID and the
   authored reward. Only one party can claim an enemy. On reconnect, load
@@ -52,6 +67,8 @@ in mind before enabling Adventure beyond the development cohort.
    authenticated encounter flow and retry. A successful command confirms
    absence, including when a previous run already erased the character.
 
-The command checks the schema without migrating it. It removes one live
-character row. Apply the operator's backup retention and restore procedures
+The command checks the schema without migrating it. It removes all the
+owner's characters, their memberships and any guilds left empty by erasure.
+Their active listings and uncollected proceeds disappear with the characters.
+Apply the operator's backup retention and restore procedures
 separately. Closed encounter receipts remain without a roster.

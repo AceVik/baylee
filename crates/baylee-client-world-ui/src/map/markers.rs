@@ -3,7 +3,7 @@
 
 use baylee_client_core::Phrase;
 use baylee_client_kit::{controls, fonts::tf_bold, glyph, px_fixed, tokens};
-use baylee_world_protocol::{NpcRole, Snapshot, Zone};
+use baylee_world_protocol::{Disposition, Npc, NpcRole, Snapshot, Zone};
 use bevy::prelude::*;
 
 use super::track::{Chart, Subject};
@@ -26,13 +26,16 @@ enum Symbol {
     Local,
     Merchant,
     Enemy,
+    Aggressive,
     Gate,
-    Objective(Goal),
+    Portal,
+    Objective(Goal, Disposition),
 }
 
 impl Symbol {
-    fn inhabitant(role: NpcRole) -> Self {
-        match role {
+    fn inhabitant(npc: &Npc) -> Self {
+        match npc.role {
+            NpcRole::Enemy if npc.disposition == Disposition::Aggressive => Self::Aggressive,
             NpcRole::Enemy => Self::Enemy,
             NpcRole::Merchant => Self::Merchant,
             NpcRole::Guide | NpcRole::Warden | NpcRole::Villager => Self::Local,
@@ -46,9 +49,11 @@ impl Symbol {
             Self::Party => Phrase::WorldParty,
             Self::Local => Phrase::WorldMapLocal,
             Self::Merchant => Phrase::WorldMapMerchant,
-            Self::Enemy => Phrase::WorldMapEnemy,
+            Self::Enemy => Phrase::WorldNeutralEnemy,
+            Self::Aggressive => Phrase::WorldAggressiveEnemy,
             Self::Gate => Phrase::WorldMapGate,
-            Self::Objective(_) => Phrase::WorldMapTarget,
+            Self::Portal => Phrase::WorldReturnPortal,
+            Self::Objective(..) => Phrase::WorldMapTarget,
         }
     }
 
@@ -59,22 +64,32 @@ impl Symbol {
             Self::Party => (glyph::FRIENDS, JADE),
             Self::Local => (glyph::PERSON, IVORY),
             Self::Merchant => (glyph::COINS, JADE),
-            Self::Enemy => (glyph::SKULL, Color::srgb(1., 0.51, 0.45)),
+            Self::Enemy | Self::Objective(Goal::Win(_), Disposition::Neutral) => {
+                (glyph::SKULL, GOLD)
+            }
+            Self::Aggressive | Self::Objective(Goal::Win(_), Disposition::Aggressive) => {
+                (glyph::SKULL, Color::srgb_u8(255, 99, 86))
+            }
             Self::Gate => (glyph::COMPASS, Color::srgb(0.82, 0.71, 1.)),
-            Self::Objective(Goal::Travel(_)) => (glyph::COMPASS, GOLD),
-            Self::Objective(Goal::Accept(_)) => ('!', GOLD),
-            Self::Objective(Goal::Complete(_)) => (glyph::CHECK, GOLD),
-            Self::Objective(Goal::Win(_)) => (glyph::SKULL, GOLD),
+            Self::Portal => (glyph::COMPASS, Color::srgb(1., 0.58, 0.22)),
+            Self::Objective(Goal::Travel(_), _) => (glyph::COMPASS, GOLD),
+            Self::Objective(Goal::Accept(_), _) => ('!', GOLD),
+            Self::Objective(Goal::Complete(_), _) => (glyph::CHECK, GOLD),
         }
     }
 
     fn objective(self) -> bool {
-        matches!(self, Self::Objective(_))
+        matches!(self, Self::Objective(..))
     }
 
     fn goal(view: &Snapshot) -> Option<Self> {
         let step = Goal::for_quest(view, view.quest.as_ref()?);
-        Some(Self::Objective(step))
+        let disposition = view
+            .npcs
+            .iter()
+            .find(|npc| step.targets(npc))
+            .map_or(Disposition::Neutral, |npc| npc.disposition);
+        Some(Self::Objective(step, disposition))
     }
 }
 
@@ -106,23 +121,27 @@ impl Canvas<'_, '_, '_> {
             Symbol::Local,
             Symbol::Merchant,
             Symbol::Enemy,
+            Symbol::Aggressive,
             Symbol::Gate,
+            Symbol::Portal,
         ];
         for symbol in goal.into_iter().chain(symbols) {
             let present = match symbol {
-                Symbol::Gate => view
-                    .exits
-                    .iter()
-                    .any(|exit| goal != Some(Symbol::Objective(Goal::Travel(exit.to)))),
+                Symbol::Portal => view.me.portal.is_some(),
+                Symbol::Gate => view.exits.iter().any(|exit| {
+                    goal != Some(Symbol::Objective(
+                        Goal::Travel(exit.to),
+                        Disposition::Neutral,
+                    ))
+                }),
                 Symbol::Party => view.party.iter().any(|m| m.id != view.me.id),
                 Symbol::Player => view
                     .actors
                     .iter()
                     .any(|a| a.id != view.me.id && !view.party.iter().any(|m| m.id == a.id)),
-                Symbol::Enemy | Symbol::Merchant | Symbol::Local => view
-                    .npcs
-                    .iter()
-                    .any(|n| Symbol::inhabitant(n.role) == symbol),
+                Symbol::Enemy | Symbol::Aggressive | Symbol::Merchant | Symbol::Local => {
+                    view.npcs.iter().any(|n| Symbol::inhabitant(n) == symbol)
+                }
                 _ => true,
             };
             if present {
@@ -130,7 +149,15 @@ impl Canvas<'_, '_, '_> {
                 let size = self.kit.m.scaled(21.);
                 let box_id = self.node(row, centred(size));
                 self.symbol(box_id, symbol, size);
-                self.body(row, self.tr(symbol.key()));
+                let label = self.tr(symbol.key());
+                if matches!(symbol, Symbol::Enemy | Symbol::Aggressive) {
+                    self.body(
+                        row,
+                        &format!("{} · {label}", self.tr(Phrase::WorldMapEnemy)),
+                    );
+                } else {
+                    self.body(row, label);
+                }
             }
         }
     }
@@ -149,25 +176,18 @@ impl Canvas<'_, '_, '_> {
             }
         }
         for (i, npc) in view.npcs.iter().enumerate() {
-            let symbol = if let Some(Symbol::Objective(step)) = goal
+            let symbol = if let Some(Symbol::Objective(step, _)) = goal
                 && step.targets(npc)
             {
-                Symbol::Objective(step)
+                Symbol::Objective(step, npc.disposition)
             } else {
-                Symbol::inhabitant(npc.role)
+                Symbol::inhabitant(npc)
             };
-            // Face away from the central path, but turn inscriptions back
-            // into the chart in the outer chambers.
-            let left = if npc.at.x.unsigned_abs() >= 110 {
-                npc.at.x > 0
-            } else {
-                npc.at.x < 0
-            };
-            let label = (words(&npc.name, self.lang()), left);
+            let label = (words(&npc.name, self.lang()), label_on_left(npc.at.x));
             self.pin(plot, chart, Subject::Inhabitant(i), symbol, Some(label));
         }
         for (i, exit) in view.exits.iter().enumerate() {
-            let route = Symbol::Objective(Goal::Travel(exit.to));
+            let route = Symbol::Objective(Goal::Travel(exit.to), Disposition::Neutral);
             let symbol = if goal == Some(route) {
                 route
             } else {
@@ -175,6 +195,13 @@ impl Canvas<'_, '_, '_> {
             };
             let label = (self.tr(zone_name(exit.to)), exit.at.x > 0);
             self.pin(plot, chart, Subject::Exit(i), symbol, Some(label));
+        }
+        if let Some(place) = view.me.portal {
+            let label = (
+                self.tr(Phrase::WorldReturnPortal),
+                label_on_left(place.town.x),
+            );
+            self.pin(plot, chart, Subject::Portal, Symbol::Portal, Some(label));
         }
         self.pin(plot, chart, Subject::Me, Symbol::Hero, None);
     }
@@ -191,7 +218,7 @@ impl Canvas<'_, '_, '_> {
         let diameter = match symbol {
             Symbol::Hero => 19.,
             Symbol::Player => 14.,
-            Symbol::Objective(_) => 22.,
+            Symbol::Objective(..) => 22.,
             _ => 20.,
         };
         let size = m.scaled(diameter) * if chart.mini { 0.8 } else { 1. };
@@ -204,7 +231,7 @@ impl Canvas<'_, '_, '_> {
         );
         let order = match symbol {
             Symbol::Hero => 3,
-            Symbol::Objective(_) => 2,
+            Symbol::Objective(..) => 2,
             Symbol::Party => 1,
             _ => 0,
         };
@@ -254,7 +281,7 @@ impl Canvas<'_, '_, '_> {
             },
         );
         let fill = match symbol {
-            Symbol::Objective(_) => GOLD,
+            Symbol::Objective(..) => ink,
             _ => tokens::OPAQUE,
         };
         let edge = if fill == tokens::OPAQUE {
@@ -271,7 +298,7 @@ impl Canvas<'_, '_, '_> {
                 .insert(UiTransform::from_rotation(Rot2::degrees(45.)));
         }
         let color = match symbol {
-            Symbol::Objective(_) => tokens::INK_ON_LIGHT,
+            Symbol::Objective(..) => tokens::INK_ON_LIGHT,
             _ => ink,
         };
         if symbol == Symbol::Hero {
@@ -334,6 +361,16 @@ impl Canvas<'_, '_, '_> {
         );
         self.cmd.entity(label).insert(BackgroundColor(tokens::MIST));
         self.badge(label, self.tr(Phrase::WorldMapNorth), IVORY);
+    }
+}
+
+// Face away from the central path and the hero's arrival point, but
+// turn inscriptions back into the chart in the outer chambers.
+fn label_on_left(x: i16) -> bool {
+    if x.unsigned_abs() >= 110 {
+        x > 0
+    } else {
+        x < 0
     }
 }
 

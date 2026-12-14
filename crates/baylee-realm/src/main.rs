@@ -3,9 +3,11 @@
 //! Deliberately single-writer: state transitions cannot interleave across awaits.
 #![forbid(unsafe_code)]
 mod assignment;
+mod behaviour;
 mod chat;
 mod encounters;
 mod groups;
+mod guild;
 mod player;
 mod progression;
 mod realm;

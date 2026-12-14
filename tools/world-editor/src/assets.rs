@@ -54,14 +54,58 @@ pub(super) async fn file(Path(name): Path<String>) -> Response {
         "dwarf.png" => icon!("dwarf.png"),
         "catfolk.png" => icon!("catfolk.png"),
         "vista.png" => icon!("vista.png"),
-        "band.png" => icon!("band.png"),
-        "boots.png" => icon!("boots.png"),
-        "charm.png" => icon!("charm.png"),
-        "hood.png" => icon!("hood.png"),
-        "mantle.png" => icon!("mantle.png"),
-        "crown.png" => icon!("crown.png"),
-        "pauldrons.png" => icon!("pauldrons.png"),
-        _ => return StatusCode::NOT_FOUND.into_response(),
+        _ => {
+            let Some(key) = name.strip_suffix(".png") else {
+                return StatusCode::NOT_FOUND.into_response();
+            };
+            let Some(item) = baylee_world_protocol::Item::ALL
+                .into_iter()
+                .find(|i| key.eq_ignore_ascii_case(i.key()))
+            else {
+                return StatusCode::NOT_FOUND.into_response();
+            };
+            ("image/png", baylee_client_world::item_png(item))
+        }
     };
     ([(header::CONTENT_TYPE, kind)], body).into_response()
+}
+
+#[test]
+fn offline_item_catalogue_matches_wearable_slots_and_server_stats() {
+    use baylee_world_protocol::{Item, Slot};
+
+    // The local editor must also work offline. Read the tuples it ships
+    // and compare them to the authority rather than copying the stats here.
+    let js = include_str!("../../../web/world-editor/compiled/world.js");
+    let catalogue = js.split_once("export const catalogue = {").unwrap().1;
+    let catalogue = catalogue.split_once("};").unwrap().0;
+    let entries: Vec<_> = catalogue
+        .lines()
+        .filter_map(|row| row.trim().split_once(": "))
+        .collect();
+    assert_eq!(entries.len(), Item::ALL.len());
+    for (item, (id, fields)) in Item::ALL.into_iter().zip(entries) {
+        assert_eq!(id, item.key());
+        let (_, slot, grade, value, life, gold): (&str, &str, &str, u16, u8, u16) =
+            serde_json::from_str(fields.trim_end_matches(',')).unwrap();
+        let expected = match item.slot() {
+            Slot::Head => "Kopf",
+            Slot::Shoulders => "Schultern",
+            Slot::Neck => "Hals",
+            Slot::Ring => "Hand",
+            Slot::Feet => "Füße",
+            Slot::Cargo if item.stackable() => "Schatz",
+            Slot::Cargo => "Karte",
+        };
+        assert_eq!(slot, expected, "{item:?}");
+        assert!(
+            js.contains(&format!("{grade}: \"{}\"", item.rarity().hex())),
+            "{item:?}"
+        );
+        assert_eq!(
+            (value, life, gold),
+            (item.value(), item.bonus(), item.gold_bonus()),
+            "{item:?}"
+        );
+    }
 }

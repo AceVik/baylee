@@ -77,6 +77,8 @@ pub(crate) enum Track {
     Combat,
     Tower,
     Adventure,
+    Whisperwood,
+    EchoVault,
     Victory,
     Defeat,
     Draw,
@@ -85,12 +87,14 @@ pub(crate) enum Track {
 }
 
 impl Track {
-    pub(crate) const ALL: [Self; 10] = [
+    pub(crate) const ALL: [Self; 12] = [
         Self::Title,
         Self::Lobby,
         Self::Combat,
         Self::Tower,
         Self::Adventure,
+        Self::Whisperwood,
+        Self::EchoVault,
         Self::Victory,
         Self::Defeat,
         Self::Draw,
@@ -105,6 +109,10 @@ impl Track {
             Self::Combat => include_bytes!("../../../../art/baylee/score/out/combat.opus"),
             Self::Tower => include_bytes!("../../../../art/baylee/score/out/tower.opus"),
             Self::Adventure => include_bytes!("../../../../art/baylee/world/audio/sonnenhain.opus"),
+            Self::Whisperwood => {
+                include_bytes!("../../../../art/baylee/world/audio/whisperwood.opus")
+            }
+            Self::EchoVault => include_bytes!("../../../../art/baylee/world/audio/vault.opus"),
             Self::Victory => include_bytes!("../../../../art/baylee/score/out/victory.opus"),
             Self::Defeat => include_bytes!("../../../../art/baylee/score/out/defeat.opus"),
             Self::Draw => include_bytes!("../../../../art/baylee/score/out/draw.opus"),
@@ -124,7 +132,7 @@ impl Track {
             Self::Title => Some(6.0),
             Self::Lobby | Self::Combat => Some(4.0),
             Self::Tower => Some(5.0),
-            Self::Adventure => Some(3.5),
+            Self::Adventure | Self::Whisperwood | Self::EchoVault => Some(3.5),
             _ => None,
         }
     }
@@ -136,6 +144,8 @@ impl Track {
             Scene::Lobby | Scene::Build => Some(Self::Lobby),
             Scene::Tower => Some(Self::Tower),
             Scene::Adventure => Some(Self::Adventure),
+            Scene::Whisperwood => Some(Self::Whisperwood),
+            Scene::EchoVault => Some(Self::EchoVault),
             Scene::Table => Some(Self::Combat),
             Scene::Victory => Some(Self::Victory),
             Scene::Defeat => Some(Self::Defeat),

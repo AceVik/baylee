@@ -1,8 +1,9 @@
 # Sonnenhain equipment, portraits and vista
 
 The [client artwork](../../../../crates/baylee-client/assets/world/icons)
-comes from four text-only Higgsfield generations on 13 and 14 December 2026.
-All produced 1024 × 1024 PNGs. No reference images, card data, real
+comes from six text-only Higgsfield generations on 13 and 14 December 2026.
+The first four produced 1024 × 1024 PNGs and the last two produced
+2048 × 2048 PNGs. No reference images, card data, real
 people or other games' artwork were supplied. The portraits illustrate
 ancestries. The 3D character preview shows the player's own choices.
 
@@ -27,6 +28,41 @@ oak leaves, a pauldron made of blue steel owl feathers, a sunburst crown
 set with amber and a star-embroidered indigo hood with a teal clasp.
 The surrounding charcoal shadows and ivory edge light match the first
 sheet.
+
+## Expanded inventory
+
+Higgsfield GPT Image 2.6, high quality, 14 December 2026. Each sheet
+contains sixteen square oil-painted still lifes with clear silhouettes,
+smoky backgrounds and an ivory highlight from the upper left. Both
+prompts specified the items in row order, with no text or borders. Each
+tile was cropped using `sips -c 508 508 --cropOffset Y X`, then resized
+separately using `sips -Z 256`. For both axes the offsets in sheet order
+are 2, 514, 1026 and 1538 pixels. The filenames use each template's
+lowercase spelling.
+
+Equipment sheet, job `9bb02a2f-0165-4044-bea4-48ddb04d9ab7`, source SHA-256
+`3a099cd3659364f7039411ee6fc537cacd7ec5ea5ee0cad73542afefabf69e57`.
+
+| Row | First | Second | Third | Fourth |
+| --- | --- | --- | --- | --- |
+| Rings | FrostSignet | BriarBand | SunSeal | Eclipse |
+| Necklaces | BoneTorc | Tideglass | EmberHeart | OracleEye |
+| Boots | Swiftsteps | Irontreads | Firewalkers | Voidsteps |
+| Headwear | BoarCap | StarCirclet | SunMask | ThornDiadem |
+
+Shoulders, treasure and shop sheet, job
+`4d118540-9130-4b71-858e-ee249a889a1a`, source SHA-256
+`b5e85b85cd59e58570949e908e16a63dea338d9dd1d985583db173470b759a75`.
+The shop illustrations are original leather card backs with a tree,
+sun, snake and butterfly. The generator received only those motifs and
+the decorative treatment.
+
+| Row | First | Second | Third | Fourth |
+| --- | --- | --- | --- | --- |
+| 1 | MossCape | StormGuard | GriffinGuard | PhoenixCloak |
+| 2 | Nightveil | Beeswax | MoonPetal | Shard |
+| 3 | Amber | FirePlume | Emberstone | Pearl |
+| 4 | TreetopVillage | HeroicIntervention | Hexdrinker | FaerieConclave |
 
 ## Portraits
 

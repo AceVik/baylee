@@ -1,5 +1,5 @@
-//! Forearm, palm and relaxed fingers all pivot together at the elbow.
-use super::{Cuffs, Palette, SIDES, Sculpt, glint, jewel};
+//! The forearm attaches to the same hand pattern as the basic wrist.
+use super::{Palette, SIDES, Sculpt, glint, jewel};
 use bevy::prelude::*;
 
 pub(super) fn wraps(mesh: &mut Sculpt, palette: &Palette, side: f32) {
@@ -177,70 +177,4 @@ pub(super) fn plate(mesh: &mut Sculpt, palette: &Palette, side: f32, gilded: boo
     } else {
         mesh.cord(edge, 0.77, vec3(0., -16., 7.18), vec3(0., -4., 9.94));
     }
-}
-
-pub(super) fn hand(mesh: &mut Sculpt, palette: &Palette, side: f32, kind: Cuffs) {
-    let armored = matches!(kind, Cuffs::Gauntlets | Cuffs::Gilded);
-    let palm = if kind == Cuffs::Wraps {
-        palette.ivory.mix(palette.cloth, 0.21)
-    } else {
-        palette.leather.tone(0.54)
-    };
-    let plate = if kind == Cuffs::Gilded {
-        palette.gold
-    } else {
-        palette.steel
-    };
-    let fingers = if armored {
-        plate.tone(0.8)
-    } else {
-        palette.skin
-    };
-    mesh.profile(
-        palm,
-        &[
-            [-24., 3.52, 4.6, 0.84],
-            [-22., 4.12, 5.4, 0.33],
-            [-18., 4.5, 4.97, 0.],
-            [-15., 4.6, 5.1, 0.],
-        ],
-    );
-    if armored {
-        mesh.oval(
-            plate,
-            vec3(3.34 * side, -20.4, 0.54),
-            vec3(2.04, 4.63, 5.36),
-            Quat::from_rotation_z(-0.12 * side),
-        );
-    }
-    // Stagger the fingertips along the curled palm. Narrower widths
-    // at each joint pick out the articulated plates on metal gloves.
-    for i in 0..4_u8 {
-        let z = f32::from(i) * 2.36 - 3.;
-        let tip = -29.42 + (z - 1.12).powi(2) * 0.143;
-        mesh.sweep(
-            fingers,
-            0.84,
-            &[
-                (vec3(1.55 * side, -22.3, z), 1.51),
-                (vec3(1.21 * side, tip + 2.42, z), 1.41),
-                (vec3(-0.86 * side, tip + 0.61, z + 0.16), 1.28),
-                (vec3(-2.51 * side, tip + 0.42, z + 0.19), 1.08),
-                (vec3(-3.09 * side, tip + 2.02, z + 0.25), 0.67),
-            ],
-        );
-        if armored {
-            mesh.bead(
-                plate.tone(1.72),
-                vec3(3.09 * side, -23.4, z),
-                vec3(1.93, 2.18, 1.3),
-            );
-        }
-    }
-    mesh.oval(
-        fingers,
-        vec3(-2.84 * side, -22.3, 4.72),
-        vec3(1.94, 4.3, 1.76),
-        Quat::from_rotation_z(-0.43 * side) * Quat::from_rotation_x(-0.26),
-    );
 }

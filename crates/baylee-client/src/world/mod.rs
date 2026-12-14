@@ -65,6 +65,10 @@ fn install_bridge(app: &mut App) {
             leave,
         )
         .add_systems(
+            OnEnter(DuelPhase::Opening),
+            encounter_table.run_if(in_state(Destination::Adventure)),
+        )
+        .add_systems(
             OnEnter(DuelPhase::Closed),
             return_from_table.run_if(in_state(Destination::Adventure)),
         )
@@ -90,6 +94,8 @@ struct Visit {
     /// Do not force the player back into a game they just left, even if a
     /// reconnect to the realm and the game's settlement crossed in flight.
     last_game: Option<String>,
+    /// Consumed once after the table plugin has initialized the fresh duel.
+    rival: Option<baylee_world_protocol::Rival>,
     /// Survives an interruption until the server confirms settlement.
     battling: bool,
 }
@@ -129,6 +135,36 @@ fn leave(
     *discovery = discovery::Discovery::default();
     lobby.adventure = crate::lobby::destination::Entry::default();
     debug!("Adventure: returned to the lobby");
+}
+
+fn encounter_table(
+    mut visit: ResMut<Visit>,
+    client: Res<WorldClient>,
+    mut duel: ResMut<crate::Duel>,
+    mut theme: ResMut<crate::feltmat::ActiveTableTheme>,
+) {
+    use crate::feltmat::{Landscape, TableTheme};
+    use baylee_world_protocol::Zone;
+    if client.phase != Phase::Duel {
+        return;
+    }
+    let Some(rival) = visit.rival.take() else {
+        return;
+    };
+    let Some(game) = visit.last_game.clone() else {
+        return;
+    };
+    duel.adventure_opponents(
+        game,
+        (0..baylee_world_protocol::PARTY_LIMIT)
+            .map(|i| rival.label(client.german, i))
+            .collect(),
+    );
+    theme.0 = TableTheme::Adventure(match rival.zone {
+        Zone::Town => Landscape::Town,
+        Zone::Forest => Landscape::Forest,
+        Zone::Dungeon => Landscape::Vault,
+    });
 }
 
 fn return_from_table(mut client: ResMut<WorldClient>) {
@@ -193,7 +229,12 @@ impl Visit {
         event: Event,
     ) {
         match event {
-            Event::Seat { game, token, seat } => {
+            Event::Seat {
+                game,
+                token,
+                seat,
+                rival,
+            } => {
                 if client.phase != Phase::Exploring || self.last_game.as_ref() == Some(&game) {
                     return;
                 }
@@ -211,6 +252,7 @@ impl Visit {
                     return;
                 };
                 self.last_game = Some(game);
+                self.rival = Some(rival);
                 client.phase = Phase::Duel;
                 client.outbox.clear();
                 client.dialogue = None;

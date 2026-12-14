@@ -16,6 +16,10 @@ pub struct Status {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Command {
+    /// Request or change a fixed-price listing in town.
+    Market(crate::MarketCommand),
+    /// Persistent fellowship and one-use invitations.
+    Guild(crate::GuildCommand),
     /// Activate a loadout outside combat.
     UseDeck(u8),
     /// Replace a private loadout with checked collection counts.
@@ -36,7 +40,8 @@ pub enum Command {
     },
     /// Enter with an existing owned character.
     Select(Uuid),
-    /// First character for the authenticated account.
+    /// Old unnamed creation request. Kept decodable so the realm can refuse
+    /// it without dropping the player's connection. Use `CreateNamed`.
     Create {
         /// Appearance selected in the editor.
         appearance: Appearance,
@@ -45,10 +50,14 @@ pub enum Command {
     },
     /// Walk to a point within the current zone.
     Move(Point),
+    /// Collect a nearby reward from the character's own ground drops.
+    Pickup(Uuid),
     /// Use the local exit.
     Travel,
     /// Speak to a nearby inhabitant.
     Talk(u16),
+    /// Release only this session's active conversation with this speaker.
+    EndDialogue(u16),
     /// Accept the quest from its giver.
     Accept(u16),
     /// Turn in the quest to its recipient.
@@ -59,6 +68,44 @@ pub enum Command {
         npc: u16,
         /// Stock key.
         item: Item,
+    },
+    /// Recall to town or use the personal portal at the landing site.
+    TownPortal,
+    /// Move, merge, split or swap an owned stack.
+    MoveItem {
+        /// Source slot.
+        from: u8,
+        /// Destination slot.
+        to: u8,
+        /// Amount to move.
+        count: u8,
+        /// Expected source item.
+        item: Item,
+    },
+    /// Store worn gear in the selected slot.
+    UnequipTo {
+        /// Expected worn item.
+        item: Item,
+        /// Empty destination.
+        slot: u8,
+    },
+    /// Sell bag contents to a nearby trader.
+    Sell {
+        /// Trader.
+        npc: u16,
+        /// Source slot.
+        slot: u8,
+        /// Quantity.
+        count: u8,
+        /// Expected item.
+        item: Item,
+    },
+    /// Sell one spare card.
+    SellCard {
+        /// Trader.
+        npc: u16,
+        /// Catalogue index.
+        index: u16,
     },
     /// Set an item slot. Repeating the same intent never toggles twice.
     Equip {
@@ -245,6 +292,12 @@ pub enum Notice {
     Draw,
     /// Purchase confirmed.
     Purchased,
+    /// Merchant paid the character.
+    Sold,
+    /// No available bag slot or space in a stack.
+    BagFull,
+    /// The gear or card has been collected and saved.
+    PickedUp,
     /// Quest turned in.
     Completed,
     /// Party invitation sent to another player.
@@ -278,6 +331,10 @@ pub struct NpcPosition {
 /// Server-to-client updates. This can carry a credential, so never log it.
 #[derive(Clone, Serialize, Deserialize)]
 pub enum Event {
+    /// Town listings with private ownership markers and unclaimed proceeds.
+    Market(crate::MarketView),
+    /// Guild projection private to this character.
+    Guild(crate::GuildView),
     /// Private choice of avatars on subsequent visits.
     Roster(Vec<crate::Hero>),
     /// No character yet.
@@ -314,5 +371,14 @@ pub enum Event {
         token: String,
         /// Seat number.
         seat: u8,
+        /// Public display information for this particular encounter.
+        rival: crate::Rival,
+    },
+    /// Replace the line of an open conversation without opening a new one.
+    Greeting {
+        /// Speaker currently addressing this player.
+        id: u16,
+        /// Validated bilingual speech. Never a URL or voice asset selector.
+        greeting: crate::Words,
     },
 }

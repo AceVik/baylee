@@ -39,6 +39,9 @@ WorldSpeak = Habla con { $name }
 WorldDefeat = Gana un duelo en el bosque.
 WorldEncounter = Iniciar duelo
 WorldTown = Sonnenhain
+WorldTownPortal = Portal a la ciudad
+WorldReturnPortal = Portal de regreso
+WorldApproachPortal = Ir al portal
 WorldForest = Bosque de los Susurros
 # Arguments: zone
 WorldTravel = Viajar a { $zone }
@@ -75,7 +78,7 @@ WorldGive = Das
 WorldReceive = Recibes
 WorldOffer = Enviar oferta
 WorldExpires = La oferta caduca al cabo de un minuto.
-WorldTradeRule = Cambia un objeto tuyo sin equipar por uno que no tengas.
+WorldTradeRule = Cambia un objeto de tu bolsa por un tesoro o una pieza de equipo que no tengas.
 WorldExchanged = Intercambio completado
 WorldSent = Oferta enviada
 
@@ -176,3 +179,7 @@ WorldBuildSturdy = Robusta
 WorldDungeon = Bóveda de los Ecos
 WorldHeight = Estatura
 WorldFullness = Volumen corporal
+WorldNeutralEnemy = Neutral
+WorldAggressiveEnemy = Agresivo
+WorldNeutralTip = Haz clic en este rival para retarlo a un duelo.
+WorldAggressiveTip = Te persigue al verte. El duelo comienza al alcanzarte.

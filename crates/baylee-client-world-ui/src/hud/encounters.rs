@@ -1,9 +1,6 @@
 //! Dialogue, quest actions, merchant stock and the confirmed loadout.
 use baylee_client_core::Phrase;
-use baylee_client_kit::{
-    controls::{self, Live, Weight},
-    glyph, tokens,
-};
+use baylee_client_kit::{glyph, tokens};
 use baylee_world_protocol::{
     BASE_LIFE, Command as Intent, Npc, NpcRole, Quest, Snapshot, bonus_life,
 };
@@ -11,8 +8,8 @@ use bevy::prelude::*;
 
 use crate::{
     creator::starter,
-    input::{Action, button, choice},
-    projection::{Goal, item_name, leader, words},
+    input::{Action, button},
+    projection::{Goal, leader, words},
     shell::Canvas,
 };
 
@@ -40,12 +37,14 @@ impl Canvas<'_, '_, '_> {
             NpcRole::Warden => glyph::SHIELD,
             NpcRole::Villager => glyph::CHAT,
         };
-        let body = self.detail(icon, words(&speaker.name, self.lang()));
+        let body = if speaker.offers.is_empty() {
+            self.detail(icon, words(&speaker.name, self.lang()))
+        } else {
+            self.merchant(view, speaker)
+        };
         let speech = self.speaker_text(body, speaker.id);
-        if let Some(personal) = self.greeting {
-            self.note(speech, words(personal, self.lang()), tokens::GOLD);
-        }
-        self.body(speech, words(&speaker.dialogue, self.lang()));
+        let line = self.greeting.unwrap_or(&speaker.dialogue);
+        self.body(speech, words(line, self.lang()));
         if let Some(quest) = &view.quest {
             let goal = Goal::for_quest(view, quest);
             let request = match goal {
@@ -63,9 +62,13 @@ impl Canvas<'_, '_, '_> {
                 self.body(body, words(&quest.description, self.lang()));
                 self.rewards(body, view, quest);
                 self.submit(body, self.tr(label), button("quests", Action::Send(intent)));
-            } else if speaker.id == quest.from || speaker.id == quest.to {
+            } else if speaker.id == quest.from
+                || speaker.id == quest.to
+                || self.follow_up == Some(quest.id)
+            {
                 self.rule(body);
                 self.bold(body, words(&quest.title, self.lang()), tokens::GOLD);
+                self.body(body, words(&quest.description, self.lang()));
                 self.body(body, &goal.instruction(view, self.lang()));
             }
         }
@@ -83,58 +86,6 @@ impl Canvas<'_, '_, '_> {
                 );
             } else {
                 self.note(body, self.tr(Phrase::WorldLead), tokens::GOLD);
-            }
-        }
-        self.stock(body, view, speaker);
-    }
-
-    fn stock(&mut self, parent: Entity, view: &Snapshot, speaker: &Npc) {
-        if speaker.offers.is_empty() {
-            return;
-        }
-        self.section(parent, self.tr(Phrase::WorldStock), "");
-        for (index, offer) in (0u8..).zip(&speaker.offers) {
-            if index > 0 {
-                self.rule(parent);
-            }
-            let row = self.row(parent, 10.);
-            self.item_art(row, offer.item, 64., true);
-            let names = self.column(row, 2.);
-            self.bold(names, self.tr(item_name(offer.item)), tokens::INK);
-            self.note(names, &self.gear_detail(offer.item), tokens::MUTED);
-            if let Some((comparison, ink)) = self.comparison(&view.me, offer.item) {
-                self.note(names, &comparison, ink);
-            }
-            let price = format!("{} {}", offer.price, self.tr(Phrase::EchoesGold));
-            self.icon(row, glyph::COINS, self.kit.m.small, tokens::GOLD);
-            self.badge(row, &price, tokens::GOLD);
-            if view.me.inventory.contains(&offer.item) {
-                self.icon(row, glyph::CHECK, self.kit.m.text, tokens::GAIN);
-                self.badge(row, self.tr(Phrase::WorldOwned), tokens::GAIN);
-                continue;
-            }
-            let live = if view.me.gold >= u32::from(offer.price) {
-                Live::Yes
-            } else {
-                Live::No(self.tr(Phrase::WorldInsufficient))
-            };
-            let text = self.tr(Phrase::WorldBuy);
-            let request = Intent::Buy {
-                npc: speaker.id,
-                item: offer.item,
-            };
-            let buy = controls::button_compact_squared(
-                self.cmd,
-                self.kit,
-                Some(glyph::PLUS),
-                text,
-                Weight::Primary,
-                live,
-                choice("offers", index, false, Action::Send(request)),
-            );
-            self.cmd.entity(row).add_child(buy);
-            if let Live::No(why) = live {
-                self.note(names, why, tokens::GOLD);
             }
         }
     }

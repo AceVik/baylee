@@ -27,6 +27,10 @@ fn projection(zone: Zone) -> Box<Snapshot> {
         won: false,
         earned: false,
         victories: 0,
+        cards: vec![],
+        bag: vec![],
+        drops: vec![],
+        portal: None,
     };
     Box::new(Snapshot {
         exits: vec![baylee_world_protocol::Exit {
@@ -60,6 +64,70 @@ fn projection(zone: Zone) -> Box<Snapshot> {
         battling: false,
         paused: false,
     })
+}
+
+#[test]
+fn ground_rewards_enter_the_log_on_pickup_and_only_once() {
+    use baylee_world_protocol::{GroundDrop, Prize};
+    let mut c = WorldClient::default();
+    let mut view = projection(Zone::Forest);
+    assert!(view.me.grant(Item::Beeswax));
+    for prize in [Prize::Gear(Item::Beeswax), Prize::Card(1)] {
+        view.me.drops.push(GroundDrop {
+            id: Uuid::now_v7(),
+            zone: view.me.zone,
+            at: view.me.at,
+            prize,
+        });
+    }
+    c.apply(Event::View(view.clone()));
+    c.apply(Event::Notice(Notice::PickedUp));
+    assert_eq!(c.log.len(), 1);
+    assert!(view.me.grant(Item::Beeswax));
+    view.me.drops.remove(0);
+    c.apply(Event::View(view.clone()));
+    assert!(view.me.grant_card(1));
+    view.me.drops.clear();
+    c.apply(Event::View(view.clone()));
+    c.apply(Event::View(view));
+    assert_eq!(
+        c.log,
+        VecDeque::from([
+            LogEntry::Entered(Zone::Forest),
+            LogEntry::Loot(Item::Beeswax),
+            LogEntry::FoundCard("Treetop Village")
+        ])
+    );
+}
+
+#[test]
+fn selling_partial_stacks_and_the_last_spare_card_records_each_sale_once() {
+    let mut c = WorldClient::default();
+    let mut view = projection(Zone::Town);
+    for _ in 0..3 {
+        assert!(view.me.grant(Item::Beeswax));
+    }
+    assert!(view.me.grant_card(1));
+    c.apply(Event::View(view.clone()));
+    assert!(view.me.withdraw(0, Item::Beeswax, 2));
+    view.me.gold += 2;
+    c.apply(Event::Notice(Notice::Sold));
+    c.apply(Event::View(view.clone()));
+    assert!(view.me.sell_card(1));
+    view.me.gold += 2;
+    c.apply(Event::Notice(Notice::Sold));
+    c.apply(Event::View(view.clone()));
+    c.apply(Event::View(view));
+    assert_eq!(
+        c.log,
+        VecDeque::from([
+            LogEntry::Entered(Zone::Town),
+            LogEntry::SoldItem(Item::Beeswax, 2),
+            LogEntry::Gold(2),
+            LogEntry::SoldCard("Treetop Village"),
+            LogEntry::Gold(2)
+        ])
+    );
 }
 
 #[test]

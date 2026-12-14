@@ -67,14 +67,6 @@ impl Editor {
             return Err(Notice::Unavailable);
         }
         let (name, appearance, starter) = match command {
-            Command::Create {
-                appearance,
-                starter,
-            } if self.characters.is_empty() => {
-                // Legacy callers supplied no nickname. Retain the old wire
-                // shape without persisting an account display name.
-                return progression::create(appearance, starter, spawn);
-            }
             Command::CreateNamed {
                 name,
                 appearance,
@@ -129,8 +121,7 @@ impl Realm<'_> {
                 let roster = self.db.roster(&identity.owner).await?;
                 identity.legacy_name(&roster);
             }
-            self.enter(session, identity, c, now);
-            return Ok(());
+            return self.enter(session, identity, c, now).await;
         }
         if self.editors.len() >= ZONE_LIMIT {
             return Err(Error::Capacity);
@@ -168,7 +159,7 @@ impl Realm<'_> {
             c
         };
         let editor = self.editors.remove(&session).ok_or(Notice::Unavailable)?;
-        self.enter(session, editor.identity, c, now);
+        self.enter(session, editor.identity, c, now).await?;
         Ok(())
     }
 }
@@ -207,11 +198,18 @@ mod tests {
             starter: 0,
         };
         assert!(matches!(e.project(), Event::Create));
-        let first = e.create(legacy.clone(), spawn).unwrap();
+        assert_eq!(e.create(legacy.clone(), spawn), Err(Notice::Unavailable));
+        for name in ["", " ", "A", " Kai ", "Bad#42"] {
+            assert_eq!(e.create(named(name), spawn), Err(Notice::Unavailable));
+        }
+        assert_eq!(e.create(named("Mara"), spawn).unwrap().name, "Mara");
+        // Previously stored characters without a name must remain selectable.
+        let first = progression::create(Appearance::default(), 0, spawn).unwrap();
         assert!(first.name.is_empty());
         assert!(valid_name(e.identity.character_name(&first)));
-        assert_eq!(e.create(named("Bad#42"), spawn), Err(Notice::Unavailable));
-        e.characters.push(first);
+        e.characters.push(first.clone());
+        assert_eq!(e.select(first.id), Ok(&first));
+        assert!(matches!(e.project(), Event::Roster(heroes) if heroes[0].name == "Hero 1"));
         assert_eq!(e.create(legacy, spawn), Err(Notice::Unavailable));
         assert_eq!(e.create(named("Hero 1"), spawn), Err(Notice::Owned));
         let mine = e.create(named("Lyra"), spawn).unwrap();

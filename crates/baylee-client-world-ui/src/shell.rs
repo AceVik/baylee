@@ -15,6 +15,7 @@ use baylee_world_protocol::{Appearance, Notice};
 use bevy::{ecs::system::SystemParam, prelude::*, window::PrimaryWindow};
 
 use crate::{
+    hud::inventory::{self, Selection},
     icons::ItemArt,
     input::{Action, Draft, Panel, button},
     map::MapArt,
@@ -36,7 +37,11 @@ pub(crate) struct Paint {
     appearance: Appearance,
     starter: u8,
     panel: Panel,
+    selection: Selection,
+    market: crate::hud::market::MarketDraft,
     dialogue: Option<u16>,
+    conversation: u64,
+    enemy: Option<u16>,
     prompt: Option<Prompt>,
     message: Option<Notice>,
     music: bool,
@@ -63,6 +68,7 @@ pub(crate) struct Screen<'w, 's> {
     art: Res<'w, ItemArt>,
     portrait: Option<Res<'w, CharacterPortrait>>,
     speaker: Option<Res<'w, SpeakerPortrait>>,
+    hover: Option<Res<'w, baylee_client_world::EnemyHover>>,
 }
 
 impl Screen<'_, '_> {
@@ -87,7 +93,11 @@ impl Screen<'_, '_> {
             },
             starter: client.starter,
             panel: draft.panel,
+            selection: draft.selection,
+            market: draft.market,
             dialogue: client.dialogue,
+            conversation: client.conversation,
+            enemy: self.hover.as_deref().and_then(|h| h.0),
             prompt,
             message: draft.message,
             music: self.settings.music.gain() > 0.0,
@@ -125,7 +135,11 @@ pub(crate) fn draw(
         return;
     }
     let scroll = if last.is_some_and(|old| {
-        old.phase == paint.phase && old.panel == paint.panel && old.dialogue == paint.dialogue
+        old.phase == paint.phase
+            && old.panel == paint.panel
+            && old.market == paint.market
+            && old.dialogue == paint.dialogue
+            && old.conversation == paint.conversation
     }) {
         screen.scroll.single().cloned().unwrap_or_default()
     } else {
@@ -154,6 +168,8 @@ pub(crate) fn draw(
     }
     let id = root.id();
     let mut ui = Canvas {
+        guild_info: client.guild.as_ref(),
+        guild_confirm: draft.guild_confirm,
         root: id,
         cmd: &mut commands,
         kit: Kit {
@@ -162,10 +178,14 @@ pub(crate) fn draw(
             language: paint.lang,
         },
         size: paint.size,
+        selection: paint.selection,
+        market_draft: paint.market,
+        market_view: client.market.as_ref(),
         scroll,
         map_art: screen.map_art.as_deref(),
         art: &screen.art,
         greeting: client.greeting.as_ref(),
+        follow_up: client.follow_up,
         character_portrait: screen.portrait.as_ref().map(|portrait| &portrait.0),
         speaker: screen.speaker.as_deref(),
     };
@@ -175,8 +195,17 @@ pub(crate) fn draw(
             ui.menu(paint.music);
         }
         (Phase::Exploring, Some(view)) => {
-            ui.hud(view, draft.panel, client.dialogue, paint.prompt);
-            if !matches!(draft.panel, Panel::Map | Panel::Inventory) {
+            ui.hover_host();
+            ui.hud(
+                view,
+                draft.panel,
+                client.dialogue,
+                paint.prompt,
+                paint.enemy,
+            );
+            if !matches!(draft.panel, Panel::Map | Panel::Inventory | Panel::Market)
+                && !inventory::shopping(view, client.dialogue)
+            {
                 ui.menu(paint.music);
             }
         }
@@ -193,16 +222,22 @@ pub(crate) fn draw(
 }
 
 pub(crate) struct Canvas<'a, 'w, 's> {
+    pub(crate) guild_info: Option<&'a baylee_world_protocol::GuildView>,
+    pub(crate) guild_confirm: Option<uuid::Uuid>,
     pub(crate) root: Entity,
     pub(crate) cmd: &'a mut Commands<'w, 's>,
     pub(crate) kit: Kit<'a>,
     pub(crate) size: Vec2,
+    pub(crate) selection: Selection,
+    pub(crate) market_draft: crate::hud::market::MarketDraft,
+    pub(crate) market_view: Option<&'a baylee_world_protocol::MarketView>,
     pub(crate) map_art: Option<&'a MapArt>,
     pub(crate) character_portrait: Option<&'a Handle<Image>>,
     pub(crate) speaker: Option<&'a SpeakerPortrait>,
-    art: &'a ItemArt,
+    pub(crate) art: &'a ItemArt,
     pub(crate) greeting: Option<&'a baylee_world_protocol::Words>,
-    scroll: ScrollPosition,
+    pub(crate) follow_up: Option<u16>,
+    pub(crate) scroll: ScrollPosition,
 }
 
 impl Canvas<'_, '_, '_> {
@@ -262,6 +297,8 @@ impl Canvas<'_, '_, '_> {
         );
         let (icon, color) = match message {
             Notice::Purchased
+            | Notice::Sold
+            | Notice::PickedUp
             | Notice::Completed
             | Notice::Victory
             | Notice::Invited

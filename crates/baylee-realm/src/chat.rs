@@ -8,6 +8,7 @@ use uuid::Uuid;
 pub(super) fn audience(
     players: &BTreeMap<Uuid, Player>,
     groups: &Groups,
+    guilds: &crate::guild::Guilds,
     session: Uuid,
     request: Uuid,
     channel: ChatChannel,
@@ -16,10 +17,12 @@ pub(super) fn audience(
     let mut recipients = Vec::new();
     if let Some(from) = sender {
         let party = groups.roster(session);
+        let guild = guilds.of(from.c.id);
         for (&id, player) in players {
             let member = match channel {
                 ChatChannel::Zone => player.c.zone == from.c.zone,
                 ChatChannel::Party => party.contains(&id),
+                ChatChannel::Guild => guild.is_some_and(|group| group.contains(player.c.id)),
             };
             if member && !player.busy {
                 recipients.push(id);
@@ -75,7 +78,14 @@ mod tests {
                 request: echoed,
                 author,
                 recipients,
-            } = audience(&players, groups, from, request, channel)
+            } = audience(
+                &players,
+                groups,
+                &crate::guild::Guilds::default(),
+                from,
+                request,
+                channel,
+            )
             else {
                 panic!("expected audience")
             };

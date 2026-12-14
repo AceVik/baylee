@@ -9,14 +9,14 @@ use baylee_client_table::{
     ui_button::UiButtonPlugin,
 };
 use baylee_world_client_core::WorldClient;
-use baylee_world_protocol::{Event as UpdateEvent, Item, Notice, Offer, People};
+use baylee_world_protocol::{BAG_SIZE, Event as UpdateEvent, Item, Notice, People};
 use bevy::{
     camera::{ComputedCameraValues, RenderTargetInfo},
     prelude::*,
     window::{PrimaryWindow, WindowResolution},
 };
 
-use super::{control, press, show, snapshot, words};
+use super::{control, press, show, snapshot};
 use crate::WorldUiPlugin;
 
 pub(crate) fn layout(size: UVec2) -> App {
@@ -232,26 +232,24 @@ fn check_layout(size: UVec2) {
         "Siege  0",
         "Erledigte Aufträge  0",
         "Ausrüstung",
-        "Laternenamulett",
         "Angelegt",
-        "Ablegen",
-        "Anlegen",
+        "Beutel 1",
+        "Beutel 2",
+        "1 / 32",
         "Freier Platz",
-        "Nera",
-        "16 Gold",
     ] {
         one_line(&mut game, label);
     }
     let band = control(&mut game, "equipment", 0).unwrap();
     let charm = control(&mut game, "equipment", 1).unwrap();
-    assert!(bounds(game.world(), band).max.x < bounds(game.world(), charm).min.x);
+    assert!(bounds(game.world(), charm).max.x < bounds(game.world(), band).min.x);
     assert!(control(&mut game, "equipment", 2).is_none());
     check_first_purchase(&mut game);
     check_full_bag(&mut game);
 }
 
-// The first purchase leaves one equipped item beside two local offers.
-// Check the labels in their own tiles, not copies in the log or a tooltip.
+// One worn piece leaves every bag slot free. Empty sockets remain
+// drop targets and no longer contain silhouettes of unowned gear.
 fn check_first_purchase(game: &mut App) {
     let mut view = snapshot();
     view.me.appearance.people = People::Catfolk;
@@ -259,75 +257,39 @@ fn check_first_purchase(game: &mut App) {
     view.me.starter = 1;
     view.me.inventory = vec![Item::Band];
     view.me.equipped = vec![Item::Band];
-    view.actors[0].id = view.me.id;
-    view.actors[0].name = "Liora".into();
-    view.npcs[0].name = words("Fen");
-    view.npcs[0].offers[1].price = 12;
-    for (id, name, item, price) in [
-        (4, "Sol", Item::Charm, 9),
-        (13, "Schuster Jan", Item::Boots, 8),
-    ] {
-        let mut merchant = view.npcs[0].clone();
-        merchant.id = id;
-        merchant.name = words(name);
-        merchant.offers = vec![Offer { item, price }];
-        view.npcs.push(merchant);
-    }
     show(game, UpdateEvent::View(view));
     check_bounds(game);
-    for label in [
-        "Tauring",
-        "Laternenamulett",
-        "Pfadstiefel",
-        "Bernsteinmantel",
-        "Nachtfederplatten",
-        "Morgenkrone",
-        "Sternenkapuze",
-        "+1 Startleben",
-        "+2 Startleben",
-        "Kampfbeute",
-        "Sol",
-        "9 Gold",
-        "Schuster Jan",
-        "8 Gold",
-    ] {
-        one_line(game, label);
-        let world = game.world_mut();
-        let mut labels = world.query::<(Entity, &Text, &ChildOf)>();
-        let mut count = 0;
-        for (entity, text, parent) in labels.iter(world) {
-            if text.0 != label || world.get::<Role>(parent.parent()) != Some(&Role::Tile) {
-                continue;
-            }
-            count += 1;
-            let rect = bounds(world, entity);
-            assert!(
-                rect.width() > 100. && rect.height() > 12.,
-                "{label} collapsed to {rect:?}"
-            );
-            let mut cursor = entity;
-            while let Some(ancestor) = world.get::<ChildOf>(cursor) {
-                cursor = ancestor.parent();
-                if matches!(world.get::<Role>(cursor), Some(Role::Scroll | Role::Tile)) {
-                    let clip = bounds(world, cursor);
-                    assert!(
-                        clip.contains(rect.min + Vec2::ONE) && clip.contains(rect.max - Vec2::ONE),
-                        "{label} is clipped at {rect:?} in {clip:?}"
-                    );
-                }
+    one_line(game, "0 / 32");
+    one_line(game, "Angelegt");
+    let world = game.world_mut();
+    let mut tiles = world.query::<(Entity, &Role)>();
+    let mut slots = Vec::new();
+    for (entity, role) in tiles.iter(world) {
+        if *role != Role::Tile {
+            continue;
+        }
+        let rect = bounds(world, entity);
+        assert!(rect.width() >= 40. && rect.height() >= 40., "slot {rect:?}");
+        assert!(
+            slots
+                .iter()
+                .all(|other: &Rect| !other.contains(rect.center())),
+            "overlap {rect:?}"
+        );
+        let mut cursor = entity;
+        while let Some(ancestor) = world.get::<ChildOf>(cursor) {
+            cursor = ancestor.parent();
+            if world.get::<Role>(cursor) == Some(&Role::Scroll) {
+                let clip = bounds(world, cursor);
+                assert!(
+                    clip.contains(rect.min + Vec2::ONE) && clip.contains(rect.max - Vec2::ONE),
+                    "slot {rect:?} clipped by {clip:?}"
+                );
             }
         }
-        assert_eq!(
-            count,
-            match label {
-                "+1 Startleben" => 5,
-                "+2 Startleben" => 2,
-                "Kampfbeute" => 4,
-                _ => 1,
-            },
-            "pack label {label}"
-        );
+        slots.push(rect);
     }
+    assert_eq!(slots.len(), BAG_SIZE);
 }
 
 // The offscreen camera can arrive a frame after opening the panel. Its
@@ -335,7 +297,10 @@ fn check_first_purchase(game: &mut App) {
 fn check_full_bag(game: &mut App) {
     let mut view = snapshot();
     view.me.name = "Liora".into();
-    view.me.inventory = Item::ALL.into();
+    view.me.inventory = Item::ALL
+        .into_iter()
+        .filter(|item| item.card().is_none())
+        .collect();
     view.me.equipped = vec![
         Item::Band,
         Item::Charm,
@@ -343,6 +308,8 @@ fn check_full_bag(game: &mut App) {
         Item::Crown,
         Item::Mantle,
     ];
+    assert!(view.me.grant(Item::Band));
+    assert!(view.me.grant(Item::Charm));
     show(game, UpdateEvent::View(view));
     let portrait = game
         .world_mut()
@@ -365,20 +332,14 @@ fn check_full_bag(game: &mut App) {
         (rect.width() / rect.height() - 360. / 620.).abs() < 0.01,
         "stretched portrait {rect:?}"
     );
-    for label in [
-        "Liora",
-        "Start-LeP  18",
-        "Start-LeP  18 → 19",
-        "Start-LeP  18 → 17",
-        "Wechseln",
-    ] {
+    for label in ["Liora", "Start-LeP  18", "32 / 32"] {
         one_line(game, label);
     }
     for index in 0..7 {
         let button = control(game, "equipment", index).expect("equipment control");
         let action = bounds(game.world(), button);
         assert!(
-            rect.max.x < action.min.x,
+            rect.max.x <= action.min.x || rect.min.x >= action.max.x,
             "button {action:?} covers portrait {rect:?}"
         );
     }

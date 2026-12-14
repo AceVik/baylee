@@ -195,8 +195,10 @@ cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATA
     Adventure stack's address in the gateway picker after sign-in. Use
     the [same state directory](../adventure.md#diagnose-and-exercise)
     for an extra client. The launcher never chooses a gateway for you.
-  - [Optional story writing](../adventure-stories.md) is off by default.
-    For DeepSeek in a macOS stack, use the Keychain option. Launching
+  - [NPC dialogue and story writing](../adventure-stories.md) use authored
+    text by default. To enable DeepSeek, supply the absolute path to a
+    [private Adventure.env on Unix](../adventure-stories.md#local-adventureenv-on-unix)
+    or select Keychain on macOS, and explicitly choose the model. Launching
     the stack or another client with a raw Adventure API key in the
     supervisor's environment is refused.
   - The [desktop Adventure check](e2e.md#a-guests-first-adventure) uses

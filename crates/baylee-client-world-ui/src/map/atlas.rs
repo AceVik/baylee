@@ -29,7 +29,39 @@ struct Page {
     plates: [Handle<Image>; 2],
 }
 
-type Jobs = BTreeMap<Zone, Task<[Image; 2]>>;
+#[derive(Default)]
+pub(super) struct Jobs {
+    pages: BTreeMap<Zone, Task<[Image; 2]>>,
+    landscapes: Option<Task<[Image; Zone::ALL.len()]>>,
+}
+
+impl Jobs {
+    fn pending(&self) -> bool {
+        self.landscapes.is_some() || !self.pages.is_empty()
+    }
+
+    fn upload(&mut self, atlas: &MapArt, images: &mut Assets<Image>) {
+        if let Some(task) = self.landscapes.as_mut()
+            && let Some(backdrops) = block_on(poll_once(task))
+        {
+            for (zone, image) in Zone::ALL.into_iter().zip(backdrops) {
+                images
+                    .insert(atlas.landscapes[&zone].id(), image)
+                    .expect("reserved landscape");
+            }
+            self.landscapes = None;
+        }
+        self.pages.retain(|zone, job| {
+            let Some(plates) = block_on(poll_once(job)) else {
+                return true;
+            };
+            for (handle, image) in atlas.pages[zone].plates.iter().zip(plates) {
+                images.insert(handle.id(), image).expect("reserved chart");
+            }
+            false
+        });
+    }
+}
 
 impl MapArt {
     pub(super) fn plate(&self, zone: Zone, mini: bool) -> Option<Handle<Image>> {
@@ -61,7 +93,7 @@ impl MapArt {
         let solids = page.solids.clone();
         let exits = page.exits.clone();
         self.pages.insert(zone, page);
-        jobs.insert(
+        jobs.pages.insert(
             zone,
             pool.spawn(async move {
                 let full = ink::landscape(zone, &solids, &props, &exits);
@@ -99,10 +131,12 @@ pub(super) fn prepare(
         if art.is_some() {
             commands.remove_resource::<MapArt>();
         }
-        jobs.clear();
+        if jobs.pending() {
+            *jobs = Jobs::default();
+        }
         return;
     };
-    if jobs.is_empty()
+    if !jobs.pending()
         && art
             .as_ref()
             .is_some_and(|a| a.revision == Some(client.revision))
@@ -119,24 +153,20 @@ pub(super) fn prepare(
     let mut new = MapArt::default();
     let atlas = art.as_deref_mut().unwrap_or(&mut new);
     if atlas.landscapes.is_empty() {
+        // The three painted regional backdrops used to monopolise the
+        // first frame of the walk. Bake them beside the static charts.
         for zone in Zone::ALL {
-            let image = texture(ink::SIZE, ink::panorama(zone));
-            atlas.landscapes.insert(zone, images.add(image));
+            atlas.landscapes.insert(zone, images.reserve_handle());
         }
+        jobs.landscapes = Some(
+            pool.spawn(async { Zone::ALL.map(|zone| texture(ink::SIZE, ink::panorama(zone))) }),
+        );
     }
     if atlas.revision != Some(client.revision) {
         atlas.revision = Some(client.revision);
         atlas.request(view, &images, pool, &mut jobs);
     }
-    jobs.retain(|zone, job| {
-        let Some(plates) = block_on(poll_once(job)) else {
-            return true;
-        };
-        for (handle, image) in atlas.pages[zone].plates.iter().zip(plates) {
-            images.insert(handle.id(), image).expect("reserved chart");
-        }
-        false
-    });
+    jobs.upload(atlas, &mut images);
     if art.is_none() {
         commands.insert_resource(new);
     }

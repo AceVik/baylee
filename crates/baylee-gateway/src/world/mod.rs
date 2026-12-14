@@ -125,8 +125,12 @@ impl Hub {
                 encounter,
                 players,
                 tier,
+                rival,
             } => {
-                if tier > 2 || !(1..=baylee_world_protocol::PARTY_LIMIT).contains(&players.len()) {
+                if tier > 2
+                    || !rival.name.valid(64)
+                    || !(1..=baylee_world_protocol::PARTY_LIMIT).contains(&players.len())
+                {
                     return false;
                 }
                 return self.order(
@@ -136,6 +140,7 @@ impl Hub {
                         encounter,
                         players,
                         tier,
+                        rival,
                     },
                 );
             }

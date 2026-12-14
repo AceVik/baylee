@@ -8,6 +8,16 @@ use baylee_world_protocol::{Command, Entrant, MAX_CLIENT, MAX_FRAME, WorkerDown,
 use std::sync::Arc;
 use uuid::Uuid;
 
+pub(super) fn rival() -> baylee_world_protocol::Rival {
+    baylee_world_protocol::Rival {
+        zone: baylee_world_protocol::Zone::Dungeon,
+        name: baylee_world_protocol::Words {
+            de: "Glockenhüter".into(),
+            en: "Bellkeeper".into(),
+        },
+    }
+}
+
 fn player() -> Principal {
     let live = sessions::Book::default()
         .open_local(vec![1; 32], &Uuid::now_v7().to_string(), sessions::now())
@@ -73,6 +83,7 @@ fn gateway_binds_identity_and_rejects_role_confusion() {
     assert!(!link.send_worker(peer.id, &WorkerDown::Heartbeat));
     let seat = Event::Seat {
         game: String::new(),
+        rival: rival(),
         token: String::new(),
         seat: 0,
     };
@@ -285,6 +296,7 @@ fn congested_admission_never_reports_an_unconfirmed_abort() {
         RealmOut::Launch {
             encounter,
             tier: 0,
+            rival: rival(),
             players: Vec::new()
         }
     ));
@@ -294,6 +306,7 @@ fn congested_admission_never_reports_an_unconfirmed_abort() {
         bonus_life: 0,
         earned: false,
         victories: 0,
+        cards: vec![],
         deck: Vec::new(),
     }];
     assert!(!hub.dispatch(
@@ -301,13 +314,26 @@ fn congested_admission_never_reports_an_unconfirmed_abort() {
         RealmOut::Launch {
             encounter,
             players: players.clone(),
+            rival: rival(),
             tier: 3
+        }
+    ));
+    let mut invalid = rival();
+    invalid.name.en = "x".repeat(65);
+    assert!(!hub.dispatch(
+        &link,
+        RealmOut::Launch {
+            encounter,
+            players: players.clone(),
+            tier: 0,
+            rival: invalid,
         }
     ));
     assert!(hub.dispatch(
         &link,
         RealmOut::Launch {
             encounter,
+            rival: rival(),
             players,
             tier: 2
         }

@@ -14,13 +14,16 @@ mod actors;
 mod avatar;
 mod camera;
 mod input;
+mod item_art;
 mod scene;
 #[cfg(test)]
 mod tests;
 
-pub use actors::ground;
+pub use actors::{WorldPositions, ground};
 pub use avatar::{CLOTH, EYES, FUR, HAIR, SKIN};
 pub use avatar::{CharacterPortrait, SpeakerPortrait, npc_mesh};
+pub use input::EnemyHover;
+pub use item_art::item_png;
 pub use scene::fire::sconces;
 
 /// Injected presses target a passive harness window even without OS focus.
@@ -50,6 +53,8 @@ impl Plugin for WorldScenePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<MotionSettings>()
             .init_resource::<Stage>()
+            .init_resource::<baylee_world_client_core::GroundHover>()
+            .init_resource::<EnemyHover>()
             .init_resource::<actors::Cast>()
             .add_plugins((
                 avatar::AvatarPlugin,
@@ -63,7 +68,9 @@ impl Plugin for WorldScenePlugin {
                     actors::reconcile,
                     actors::ground_marks,
                     actors::glide,
+                    scene::drops::sync,
                     input::navigate,
+                    input::inspect,
                     camera::follow,
                     (
                         actors::labels,
@@ -108,6 +115,7 @@ struct Stage {
     view: View,
     root: Option<Entity>,
     focus: Vec3,
+    last_hero: Vec3,
     zoom: f32,
     requested_zoom: f32,
 }
@@ -145,6 +153,7 @@ fn mount(
         .as_deref()
         .and_then(|c| c.view.as_ref().map(|world| ground(world.me.at)))
         .unwrap_or_default();
+    stage.last_hero = stage.focus;
     stage.zoom = camera::DEFAULT_HEIGHT;
     stage.requested_zoom = stage.zoom;
     let root = commands

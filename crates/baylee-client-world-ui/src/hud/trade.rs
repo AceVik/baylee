@@ -10,21 +10,22 @@ use bevy::prelude::*;
 use uuid::Uuid;
 
 use crate::{
+    hud::inventory::details::Preview,
     input::{Action, Panel, button, choice},
     projection::item_name,
     shell::Canvas,
 };
 
-fn pairs(me: &Character) -> impl Iterator<Item = (Item, Item)> + '_ {
+fn payments(me: &Character) -> impl Iterator<Item = Item> + '_ {
     Item::ALL
         .into_iter()
-        .filter(move |item| me.inventory.contains(item) && !me.equipped.contains(item))
-        .flat_map(move |give| {
-            Item::ALL
-                .into_iter()
-                .filter(move |item| !me.inventory.contains(item))
-                .map(move |receive| (give, receive))
-        })
+        .filter(move |&give| me.can_give(give) && requests(me, give).next().is_some())
+}
+
+fn requests(me: &Character, give: Item) -> impl Iterator<Item = Item> + '_ {
+    Item::ALL
+        .into_iter()
+        .filter(move |&receive| me.barter(give, receive).is_some())
 }
 
 fn peer(view: &Snapshot, other: Uuid) -> Option<&Member> {
@@ -38,7 +39,7 @@ impl Canvas<'_, '_, '_> {
         if view.trade.is_some() || view.proposal.is_some() || peer(view, member.id).is_none() {
             return;
         }
-        let live = if pairs(&view.me).next().is_some() {
+        let live = if payments(&view.me).next().is_some() {
             Live::Yes
         } else {
             Live::No(self.tr(Phrase::WorldTradeRule))
@@ -69,6 +70,9 @@ impl Canvas<'_, '_, '_> {
             (Phrase::WorldReceive, tokens::GAIN)
         };
         let row = self.row(parent, 8.);
+        self.cmd
+            .entity(row)
+            .insert((Preview::Trade(item), Pickable::default()));
         self.item_art(row, item, 44., true);
         self.badge(row, self.tr(caption), tokens::INK);
         let name = self.column(row, 0.);
@@ -85,15 +89,36 @@ impl Canvas<'_, '_, '_> {
         let body = self.detail(glyph::REFRESH, &title);
         self.body(body, self.tr(Phrase::WorldTradeRule));
         self.note(body, self.tr(Phrase::WorldExpires), tokens::MUTED);
-        // All seven templates can be traded. Keep each request beside its
-        // button and repeat the payment item only when it changes.
-        let mut payment = None;
-        for (index, (give, receive)) in (0u8..).zip(pairs(&view.me)) {
-            if payment != Some(give) {
-                payment = Some(give);
-                self.rule(body);
-                self.trade_item(body, give, true);
-            }
+        // Show one payment at a time. Enumerating the Cartesian product
+        // would exhaust the focus index and bury later payments offscreen.
+        let gifts = payments(&view.me).collect::<Vec<_>>();
+        let position = gifts
+            .iter()
+            .position(|&gift| Some(gift) == self.selection.gift)
+            .unwrap_or_default();
+        let Some(&give) = gifts.get(position) else {
+            return;
+        };
+        self.rule(body);
+        let row = self.trade_item(body, give, true);
+        if gifts.len() > 1 {
+            let prev = gifts[(position + gifts.len() - 1) % gifts.len()];
+            let next = gifts[(position + 1) % gifts.len()];
+            self.compact(
+                row,
+                glyph::ARROW_LEFT,
+                "",
+                button("gift-before", Action::Gift(prev)),
+            );
+            self.compact(
+                row,
+                glyph::ARROW_RIGHT,
+                "",
+                button("gift-after", Action::Gift(next)),
+            );
+        }
+        self.rule(body);
+        for (index, receive) in (0u8..).zip(requests(&view.me, give)) {
             let row = self.trade_item(body, receive, false);
             let request = Intent::Barter {
                 with,
@@ -141,8 +166,7 @@ impl Canvas<'_, '_, '_> {
             Phrase::PlaceDecline
         };
         if !trade.outgoing {
-            let can_swap =
-                other.is_some() && pairs(&view.me).any(|p| p == (trade.give, trade.receive));
+            let can_swap = other.is_some() && view.me.barter(trade.give, trade.receive).is_some();
             let live = if can_swap {
                 Live::Yes
             } else {

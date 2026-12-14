@@ -1,6 +1,7 @@
 //! Personal epilogue. Only the single-writer coordinator touches a character.
 //! A model may suggest a route and prose, never a character edit.
 mod arc;
+mod dialogue;
 mod local;
 #[cfg(test)]
 mod tests;
@@ -103,7 +104,10 @@ impl Writer {
             .as_deref()
             .map(|value| value.to_str().unwrap_or_default());
         Self::configure(name, limit, Model::configured).unwrap_or_else(|reason| {
-            tracing::warn!(reason, "story model disabled, using authored epilogues");
+            tracing::warn!(
+                reason,
+                "story model disabled, using authored dialogue and epilogues"
+            );
             Self::default()
         })
     }
@@ -127,7 +131,10 @@ impl Writer {
         };
         let model = load(name)?;
         if let Some(requests) = remaining {
-            tracing::info!(requests, "DeepSeek epilogues enabled for this process");
+            tracing::info!(
+                requests,
+                "DeepSeek dialogue and epilogues enabled for this process"
+            );
         }
         Ok(Self {
             model: Some(model),
@@ -152,6 +159,7 @@ impl Writer {
 
 pub(super) struct Planner<'a> {
     writer: &'a mut Writer,
+    lines: dialogue::Lines,
     tasks: JoinSet<Option<Draft>>,
     pending: BTreeMap<Id, Ticket>,
 }
@@ -160,6 +168,7 @@ impl<'a> Planner<'a> {
     pub(super) fn new(writer: &'a mut Writer) -> Self {
         Self {
             writer,
+            lines: dialogue::Lines::default(),
             tasks: JoinSet::new(),
             pending: BTreeMap::new(),
         }
@@ -201,7 +210,7 @@ impl<'a> Planner<'a> {
         let c = &player.c;
         if player.busy
             || !c.tale.is_empty()
-            || self.tasks.len() >= CAPACITY
+            || self.full()
             || (c.met.is_empty() && !finished(world, c))
             || self.pending.values().any(|ticket| ticket.character == c.id)
         {
@@ -238,6 +247,7 @@ impl<'a> Planner<'a> {
 
 impl Realm<'_> {
     pub(super) async fn plan_stories(&mut self, now: Instant) -> Result<(), Error> {
+        self.deliver_greetings();
         // Even the last allowed request must still be collected.
         while let Some((ticket, draft)) = self.stories.poll() {
             let session = ticket.session;
@@ -249,7 +259,7 @@ impl Realm<'_> {
             }
         }
         for (&session, player) in &self.players {
-            if self.stories.writer.model.is_none() || self.stories.tasks.len() >= CAPACITY {
+            if self.stories.writer.model.is_none() || self.stories.full() {
                 break;
             }
             self.stories

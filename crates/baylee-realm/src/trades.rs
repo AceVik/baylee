@@ -64,7 +64,7 @@ impl Terms {
 }
 
 fn can_swap(c: &Character, give: Item, receive: Item) -> bool {
-    c.inventory.contains(&give) && !c.equipped.contains(&give) && !c.inventory.contains(&receive)
+    c.barter(give, receive).is_some()
 }
 
 impl Realm<'_> {

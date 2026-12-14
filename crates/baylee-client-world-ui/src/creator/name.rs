@@ -1,4 +1,4 @@
-//! The shell owns focus. Keep the text cursor across preview redraws, and
+//! The shell owns focus for hero and guild names. Keep the text cursor across redraws, and
 //! only redraw the whole sheet when a validation message actually changes.
 use baylee_client_core::{Lang, Phrase, textbuf::TextBuffer};
 use baylee_client_kit::{
@@ -62,13 +62,26 @@ struct Field {
 }
 
 impl Canvas<'_, '_, '_> {
-    pub(super) fn name_field(&mut self, parent: Entity, client: &WorldClient) {
+    pub(super) fn name_field(&mut self, parent: Entity) {
+        self.edit_name(
+            parent,
+            "hero-name",
+            Action::Creator(Pick::Name),
+            Phrase::WorldHeroRequired,
+        );
+    }
+
+    pub(crate) fn guild_name_field(&mut self, parent: Entity) {
+        self.edit_name(parent, "guild-name", Action::GuildName, Phrase::GuildName);
+    }
+
+    fn edit_name(&mut self, parent: Entity, stop: &'static str, action: Action, hint: Phrase) {
         let m = self.kit.m;
         let field = self
             .cmd
             .spawn((
                 Role::Field,
-                button("hero-name", Action::Creator(Pick::Name)),
+                button(stop, action),
                 Node {
                     height: px_fixed(m.hit),
                     flex_shrink: 0.,
@@ -85,11 +98,6 @@ impl Canvas<'_, '_, '_> {
             ))
             .id();
         self.icon(field, glyph::PERSON, m.small, tokens::GOLD);
-        let hint = if client.roster.is_empty() {
-            Phrase::WorldHeroDefault
-        } else {
-            Phrase::WorldHeroRequired
-        };
         let widget = Field {
             track: TrackView::mount(self.cmd, field),
             hint: self.tr(hint),
@@ -115,9 +123,20 @@ struct Controls<'w, 's> {
     holds: Res<'w, KitHolds>,
 }
 
-fn handle(client: Option<ResMut<WorldClient>>, mut state: ResMut<NameFocus>, mut ui: Controls) {
-    let Some(mut client) = client.filter(|c| c.phase == Phase::Editor && c.selected.is_none())
-    else {
+fn handle(
+    client: Option<ResMut<WorldClient>>,
+    mut draft: ResMut<input::Draft>,
+    mut state: ResMut<NameFocus>,
+    mut ui: Controls,
+) {
+    let guild = draft.panel == input::Panel::Guild;
+    let Some(mut client) = client.filter(|c| {
+        if guild {
+            c.phase == Phase::Exploring && c.guild.as_ref().is_none_or(|v| v.guild.is_none())
+        } else {
+            c.phase == Phase::Editor && c.selected.is_none()
+        }
+    }) else {
         ui.keyboard.clear();
         ui.activated.clear();
         if state.active || state.typing || !state.buffer.is_empty() {
@@ -125,8 +144,13 @@ fn handle(client: Option<ResMut<WorldClient>>, mut state: ResMut<NameFocus>, mut
         }
         return;
     };
-    if state.buffer.text() != client.name {
-        state.buffer = TextBuffer::new(&client.name);
+    let displayed = if guild {
+        &draft.guild_name
+    } else {
+        &client.name
+    };
+    if state.buffer.text() != displayed.as_str() {
+        state.buffer = TextBuffer::new(displayed);
         state.paste = None;
     }
     let field = ui.fields.single().ok();
@@ -172,7 +196,11 @@ fn handle(client: Option<ResMut<WorldClient>>, mut state: ResMut<NameFocus>, mut
         }
         line.edit(key, codes, ui.clipboard.as_deref_mut());
     }
-    if client.name != state.buffer.text() {
+    if guild {
+        if draft.guild_name != state.buffer.text() {
+            state.buffer.text().clone_into(&mut draft.guild_name);
+        }
+    } else if client.name != state.buffer.text() {
         let before = actions::name_error(&client);
         state.buffer.text().clone_into(&mut client.name);
         if before != actions::name_error(&client) {

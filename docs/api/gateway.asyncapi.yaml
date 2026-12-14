@@ -47174,7 +47174,8 @@ components:
             - Leave
             - Move
             - Steer
-      description: Region assignments, movement, or liveness probe.
+            - Orders
+      description: Region assignments, movement, temporary NPC orders, or liveness probe.
     WorkerUp:
       name: WorkerUp
       contentType: application/json
@@ -47199,6 +47200,7 @@ components:
         - type: string
           enum:
           - Travel
+          - TownPortal
           - LeaveParty
         - type: object
           minProperties: 1
@@ -47213,9 +47215,15 @@ components:
             - Move
             - Steer
             - Talk
+            - EndDialogue
             - Accept
             - Complete
             - Buy
+            - Pickup
+            - MoveItem
+            - UnequipTo
+            - Sell
+            - SellCard
             - Equip
             - Invite
             - Answer
@@ -47224,9 +47232,11 @@ components:
             - Barter
             - Respond
             - Chat
+            - Market
+            - Guild
       description: >-
-        No owner, session, reward, seat or outcome can be supplied. Chat takes a Zone
-        or Party channel and up to 240 characters of plain text.
+        No owner, session, reward, seat or outcome can be supplied. Chat takes a Zone,
+        Party or Guild channel and up to 240 characters of plain text.
     WorldEvent:
       name: WorldEvent
       contentType: application/json
@@ -47245,9 +47255,12 @@ components:
             - Motion
             - Dialogue
             - Reunion
+            - Greeting
             - Notice
             - Seat
             - Chat
+            - Market
+            - Guild
       description: >-
         Updates for this player. Keep private seat credentials, conversations and chat
         out of logs.

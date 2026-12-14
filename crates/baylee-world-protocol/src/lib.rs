@@ -2,10 +2,14 @@
 //! inventory, seat credential, party invitation or personal progress.
 #![forbid(unsafe_code)]
 mod actors;
+mod bags;
 mod chat;
 mod costume;
 /// Adventure-owned decks and checked card counts.
 pub mod decks;
+mod drops;
+mod guild;
+mod market;
 mod messages;
 pub mod owner;
 mod relay;
@@ -13,15 +17,19 @@ mod roster;
 mod scenery;
 mod validation;
 pub use actors::*;
+pub use bags::*;
 pub use chat::*;
 pub use costume::*;
+pub use drops::*;
+pub use guild::*;
+pub use market::*;
 pub use messages::*;
 pub use relay::*;
 pub use roster::*;
 pub use scenery::*;
 
 /// The three gateway links negotiate this version independently of table rules.
-pub const VERSION: u16 = 5;
+pub const VERSION: u16 = 6;
 /// Maximum encoded player intent in bytes.
 pub const MAX_CLIENT: usize = 4096;
 /// Maximum encoded relay packet in bytes, including routing.

@@ -5,6 +5,10 @@ use baylee_world_protocol::{
 };
 use uuid::Uuid;
 
+pub(super) mod commerce;
+pub(super) mod drops;
+pub(super) mod portal;
+
 pub(super) fn create(appearance: Appearance, starter: u8, at: Point) -> Result<Character, Notice> {
     let c = Character {
         name: String::new(),
@@ -25,6 +29,10 @@ pub(super) fn create(appearance: Appearance, starter: u8, at: Point) -> Result<C
         won: false,
         earned: false,
         victories: 0,
+        cards: vec![],
+        bag: vec![],
+        drops: vec![],
+        portal: None,
     };
     c.valid().then_some(c).ok_or(Notice::Unavailable)
 }
@@ -73,29 +81,36 @@ pub(super) fn purchase(c: &mut Character, npc: &Npc, item: Item) -> Result<(), N
         .iter()
         .find(|o| o.item == item)
         .ok_or(Notice::Unavailable)?;
-    if c.inventory.contains(&item) {
+    if !item.stackable() && c.inventory.contains(&item) {
         return Err(Notice::Owned);
     }
-    c.gold = c
+    let remaining = c
         .gold
-        .checked_sub(u32::from(offer.price))
+        .checked_sub(u32::from(baylee_world_protocol::offer_price(
+            c,
+            item,
+            offer.price,
+        )))
         .ok_or(Notice::Poor)?;
-    c.inventory.push(item);
+    if let Some(index) = item.card() {
+        if !c.grant_card(u16::from(index)) {
+            return Err(Notice::Owned);
+        }
+    } else if !c.grant(item) {
+        return Err(Notice::BagFull);
+    }
+    c.gold = remaining;
     Ok(())
 }
 
 pub(super) fn equip(c: &mut Character, item: Item, wear: bool) -> Result<(), Notice> {
-    if !c.inventory.contains(&item) {
-        return Err(Notice::Unavailable);
+    if c.set_worn(item, wear, None) {
+        Ok(())
+    } else if !wear && c.equipped.contains(&item) {
+        Err(Notice::BagFull)
+    } else {
+        Err(Notice::Unavailable)
     }
-    if wear && !c.equipped.contains(&item) {
-        c.equipped.retain(|i| i.slot() != item.slot());
-        c.equipped.push(item);
-    }
-    if !wear {
-        c.equipped.retain(|i| *i != item);
-    }
-    Ok(())
 }
 
 pub(super) fn reward(
@@ -103,22 +118,25 @@ pub(super) fn reward(
     c: &mut Character,
     result: Outcome,
     loot: Option<Loot>,
+    encounter: Uuid,
 ) -> Notice {
     match result {
         Outcome::Victory => {
             c.victories = c.victories.saturating_add(1);
             // Before the per-enemy reservation migration every victory paid
             // six gold. It cannot prove a kill against a named target.
+            let bonus = c
+                .equipped
+                .iter()
+                .map(|item| u32::from(item.gold_bonus()))
+                .sum::<u32>();
             c.gold = c
                 .gold
-                .saturating_add(loot.map_or(6, |row| u32::from(row.gold)));
+                .saturating_add(loot.map_or(6, |row| u32::from(row.gold)))
+                .saturating_add(bonus);
             if let Some(row) = loot {
                 c.earned |= row.card;
-                if let Some(item) = row.gear
-                    && !c.inventory.contains(&item)
-                {
-                    c.inventory.push(item);
-                }
+                drops::scatter(world, c, row, encounter);
             }
             if quest(world, c).is_some_and(|q| {
                 q.win
@@ -173,7 +191,7 @@ mod tests {
         assert!(hunt.win);
         let scout = w.loot(7);
         c.zone = Zone::Forest;
-        reward(&w, &mut c, Outcome::Victory, scout);
+        reward(&w, &mut c, Outcome::Victory, scout, Uuid::now_v7());
         accept(&mut c, hunt).unwrap();
         let before = c.clone();
         for outcome in [
@@ -182,11 +200,11 @@ mod tests {
             Outcome::Draw,
             Outcome::Active,
         ] {
-            reward(&w, &mut c, outcome, w.loot(9));
+            reward(&w, &mut c, outcome, w.loot(9), Uuid::now_v7());
             assert_eq!(complete(&mut c, hunt), Err(Notice::Objective));
             assert_eq!(c, before);
         }
-        reward(&w, &mut c, Outcome::Victory, scout);
+        reward(&w, &mut c, Outcome::Victory, scout, Uuid::now_v7());
         complete(&mut c, hunt).unwrap();
         assert!(c.earned && !c.won && c.active.is_none());
         assert_eq!(c.gold, before.gold + 6 + u32::from(hunt.gold));
@@ -204,7 +222,7 @@ mod tests {
         let mut c = create(Appearance::default(), 2, Point::default()).unwrap();
         c.zone = Zone::Dungeon;
         accept(&mut c, hunt).unwrap();
-        reward(&w, &mut c, Outcome::Victory, w.loot(23));
+        reward(&w, &mut c, Outcome::Victory, w.loot(23), Uuid::now_v7());
         assert!(!c.won && !c.earned);
         assert_eq!(complete(&mut c, hunt), Err(Notice::Objective));
         let before = c.clone();
@@ -214,17 +232,24 @@ mod tests {
             Outcome::Draw,
             Outcome::Active,
         ] {
-            reward(&w, &mut c, outcome, Some(boss));
+            reward(&w, &mut c, outcome, Some(boss), Uuid::now_v7());
             assert_eq!(c, before);
         }
-        reward(&w, &mut c, Outcome::Victory, Some(boss));
+        reward(&w, &mut c, Outcome::Victory, Some(boss), Uuid::now_v7());
         assert!(c.won && c.earned && c.valid());
         assert_eq!(c.gold, before.gold + u32::from(boss.gold));
-        assert_eq!(c.inventory, [Item::Pauldrons, Item::Crown]);
+        assert!(c.inventory.is_empty());
         assert_eq!(c.equipped, before.equipped);
-        let inventory = c.inventory.clone();
-        reward(&w, &mut c, Outcome::Victory, Some(boss));
-        assert_eq!(c.inventory, inventory);
+        reward(&w, &mut c, Outcome::Victory, Some(boss), Uuid::now_v7());
+        for item in [Item::Pauldrons, Item::Crown] {
+            assert_eq!(
+                c.drops
+                    .iter()
+                    .filter(|d| d.prize == baylee_world_protocol::Prize::Gear(item))
+                    .count(),
+                1
+            );
+        }
         assert_eq!(c.victories, before.victories + 2);
         complete(&mut c, hunt).unwrap();
     }
@@ -240,11 +265,11 @@ mod tests {
             .find(|q| q.win && q.enemy.is_none())
             .unwrap();
         accept(&mut c, quest).unwrap();
-        reward(&w, &mut c, Outcome::Victory, w.loot(21));
+        reward(&w, &mut c, Outcome::Victory, w.loot(21), Uuid::now_v7());
         assert!(!c.won);
         c.zone = Zone::Forest;
         let before = c.gold;
-        reward(&w, &mut c, Outcome::Victory, None);
+        reward(&w, &mut c, Outcome::Victory, None, Uuid::now_v7());
         assert_eq!(c.gold, before + 6);
         assert!(c.won);
     }

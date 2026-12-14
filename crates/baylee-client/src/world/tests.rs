@@ -165,7 +165,8 @@ fn discovered_gateway_handles_editor_then_logout_revokes_the_socket() {
     step_until(&mut app, |world| {
         world.resource::<WorldClient>().phase == Phase::Editor
     });
-    let create = Command::Create {
+    let create = Command::CreateNamed {
+        name: "Runa".into(),
         appearance: Appearance::default(),
         starter: 1,
     };
@@ -269,7 +270,8 @@ fn malformed_events_and_untrusted_route_ids_are_rejected_before_handoff() {
     assert!(link::decode(r#"{"Roster":[]}"#).is_err());
     assert!(link::decode(&" ".repeat(MAX_FRAME + 1)).is_err());
     let ticket = |game: &str, token: &str, seat: u8| {
-        let value = serde_json::json!({"Seat":{"game":game,"token":token,"seat":seat}});
+        let value = serde_json::json!({"Seat":{"game":game,"token":token,"seat":seat,
+            "rival": {"zone":"Dungeon","name":{"de":"Glockenhüter","en":"Bellkeeper"}}}});
         link::decode(&value.to_string())
     };
     let game = uuid::Uuid::now_v7().to_string();
@@ -398,6 +400,48 @@ fn roster_on_reconnect_waits_for_the_open_table_to_close() {
 }
 
 #[test]
+fn each_encounter_opens_its_local_stage_only_once() {
+    use crate::feltmat::{ActiveTableTheme, Landscape, TableTheme};
+    use bevy::ecs::system::RunSystemOnce as _;
+    for (zone, place) in [
+        (Zone::Town, Landscape::Town),
+        (Zone::Forest, Landscape::Forest),
+        (Zone::Dungeon, Landscape::Vault),
+    ] {
+        let mut world = World::new();
+        world.insert_resource(Visit {
+            last_game: Some(uuid::Uuid::now_v7().to_string()),
+            rival: Some(baylee_world_protocol::Rival {
+                zone,
+                name: baylee_world_protocol::Words {
+                    de: "Eule".into(),
+                    en: "Owl".into(),
+                },
+            }),
+            ..default()
+        });
+        world.insert_resource(WorldClient {
+            phase: Phase::Duel,
+            german: true,
+            ..default()
+        });
+        world.init_resource::<crate::Duel>();
+        world.init_resource::<ActiveTableTheme>();
+        world.run_system_once(super::encounter_table).unwrap();
+        assert_eq!(
+            world.resource::<ActiveTableTheme>().0,
+            TableTheme::Adventure(place)
+        );
+        assert!(world.resource::<Visit>().rival.is_none());
+        world
+            .run_system_once(crate::feltmat::reset_table_theme)
+            .unwrap();
+        world.run_system_once(super::encounter_table).unwrap();
+        assert_eq!(world.resource::<ActiveTableTheme>().0, TableTheme::Standard);
+    }
+}
+
+#[test]
 fn a_seat_opens_the_real_table_host_only_once_and_uses_its_own_credential() {
     use bevy::ecs::system::RunSystemOnce as _;
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -412,6 +456,13 @@ fn a_seat_opens_the_real_table_host_only_once_and_uses_its_own_credential() {
     let token = "b".repeat(64);
     let ticket = Event::Seat {
         game: uuid::Uuid::now_v7().to_string(),
+        rival: baylee_world_protocol::Rival {
+            zone: baylee_world_protocol::Zone::Dungeon,
+            name: baylee_world_protocol::Words {
+                de: "Glockenhüter".into(),
+                en: "Bellkeeper".into(),
+            },
+        },
         token: token.clone(),
         seat: 1,
     };
@@ -424,6 +475,7 @@ fn a_seat_opens_the_real_table_host_only_once_and_uses_its_own_credential() {
     app.world_mut().flush();
     assert_eq!(client.phase, Phase::Duel);
     assert!(app.world().contains_resource::<InstalledHost>());
+    assert_eq!(visit.rival.as_ref().unwrap().zone, Zone::Dungeon);
     response(
         &listener,
         &format!("POST {} HTTP/", baylee_protocol::WS_TICKET_PATH),

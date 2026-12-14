@@ -43,6 +43,7 @@ impl Tab {
         match self {
             Self::Zone => tokens::GOLD,
             Self::Party => tokens::ACCENT,
+            Self::Guild => tokens::GOLD,
             Self::Log => tokens::SILVER,
         }
     }
@@ -51,6 +52,7 @@ impl Tab {
         match self {
             Self::Zone => (glyph::COMPASS, Phrase::WorldChatZone),
             Self::Party => (glyph::FRIENDS, Phrase::WorldParty),
+            Self::Guild => (glyph::SHIELD, Phrase::GuildChat),
             Self::Log => (glyph::LOG, Phrase::WorldChatLog),
         }
     }
@@ -60,6 +62,7 @@ pub(super) fn button(action: Action) -> impl Bundle {
     let stop = match action {
         Action::Open(Tab::Zone) => "chat-zone",
         Action::Open(Tab::Party) => "chat-party",
+        Action::Open(Tab::Guild) => "chat-guild",
         Action::Open(Tab::Log) => "chat-log",
         Action::Fold => "chat-minimize",
         Action::Write => "chat-write",
@@ -232,7 +235,7 @@ impl Shape {
         root.id()
     }
 
-    fn tabs(self, commands: &mut Commands, kit: Kit, root: Entity) -> [Entity; 3] {
+    fn tabs(self, commands: &mut Commands, kit: Kit, root: Entity) -> [Entity; 4] {
         let row = commands
             .spawn((
                 Node {
@@ -244,8 +247,8 @@ impl Shape {
                 ChildOf(root),
             ))
             .id();
-        let wide = self.width() >= self.m.scaled(337.);
-        let dots = [Tab::Zone, Tab::Party, Tab::Log]
+        let wide = self.width() >= self.m.scaled(430.);
+        let dots = [Tab::Zone, Tab::Party, Tab::Guild, Tab::Log]
             .map(|tab| tab_button(commands, kit, row, tab, self.tab == tab, wide));
         let fold = square(commands, kit, row, Action::Fold);
         icon(
@@ -266,8 +269,8 @@ impl Shape {
 pub(super) struct Mounted {
     root: Entity,
     shape: Shape,
-    dots: [Entity; 3],
-    unread: [bool; 3],
+    dots: [Entity; 4],
+    unread: [bool; 4],
     feed: Feed,
     editor: Option<Editor>,
     latest: Option<Entity>,
@@ -296,7 +299,14 @@ impl Mounted {
                     editor = Some(Editor::mount(commands, kit, root, chat));
                 } else {
                     commands.spawn((
-                        Text::new(Phrase::WorldChatPartyOnly.text(kit.lang())),
+                        Text::new(
+                            if chat.tab == Tab::Guild {
+                                Phrase::GuildChatEmpty
+                            } else {
+                                Phrase::WorldChatPartyOnly
+                            }
+                            .text(kit.lang()),
+                        ),
                         tf(kit.fonts, kit.m.small),
                         TextColor(tokens::MUTED),
                         Node {
@@ -313,7 +323,7 @@ impl Mounted {
             root,
             shape,
             dots,
-            unread: [false; 3],
+            unread: [false; 4],
             editor,
             feed,
             latest: None,

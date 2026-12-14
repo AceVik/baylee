@@ -1,5 +1,6 @@
 //! Exercise the same native Bevy tree and focus-activation path as the
 //! desktop. No gateway, GPU or running shell is required here.
+mod dialogue;
 pub(crate) mod layout;
 mod trade;
 use baylee_client_kit::{InputClass, fonts::UiFonts};
@@ -118,6 +119,10 @@ pub(crate) fn snapshot() -> Box<Snapshot> {
             won: false,
             earned: false,
             victories: 0,
+            cards: vec![],
+            bag: vec![],
+            drops: vec![],
+            portal: None,
         },
         actors: vec![Actor {
             equipped: vec![],
@@ -131,6 +136,7 @@ pub(crate) fn snapshot() -> Box<Snapshot> {
             id: 18,
             name: words("Nera"),
             role: NpcRole::Merchant,
+            disposition: default(),
             appearance: default(),
             costume: default(),
             equipped: vec![],
@@ -174,6 +180,9 @@ fn editor_projects_the_selected_preview_then_sends_a_single_create() {
     let mut game = app();
     game.world_mut().resource_mut::<ClientSettings>().lang = "de".into();
     show(&mut game, UpdateEvent::Create);
+    press(&mut game, "enter", 0);
+    assert!(client(&game).outbox.is_empty());
+    game.world_mut().resource_mut::<WorldClient>().name = "Lina".into();
     for (index, people) in [
         (0, People::Human),
         (2, People::Elf),
@@ -206,7 +215,8 @@ fn editor_projects_the_selected_preview_then_sends_a_single_create() {
     press(&mut game, "enter", 0);
     assert_eq!(
         sent(&mut game),
-        Intent::Create {
+        Intent::CreateNamed {
+            name: "Lina".into(),
             appearance: preview,
             starter: 2
         }
@@ -303,6 +313,7 @@ fn movement_uses_live_reach_without_replacing_unaffected_controls() {
 fn shop_and_quest_respect_authority_even_after_keyboard_activation() {
     let mut game = app();
     let mut view = snapshot();
+    view.me.at = view.npcs[0].at;
     show(&mut game, UpdateEvent::View(view.clone()));
     show(&mut game, UpdateEvent::Dialogue(18));
     assert!(client(&game).blocked);
@@ -319,6 +330,7 @@ fn shop_and_quest_respect_authority_even_after_keyboard_activation() {
     assert_eq!(client(&game).view.as_ref().unwrap().me, view.me);
     press(&mut game, "quests", 0);
     assert_eq!(sent(&mut game), Intent::Accept(21));
+    assert_eq!(sent(&mut game), Intent::EndDialogue(18));
     assert!(client(&game).dialogue.is_none());
     view.me.active = Some(21);
     view.me.inventory.push(Item::Band);
@@ -415,6 +427,7 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
     });
     show(&mut game, UpdateEvent::View(view));
     assert_eq!(client(&game).dialogue, None);
+    assert_eq!(sent(&mut game), Intent::EndDialogue(18));
     assert!(client(&game).outbox.is_empty());
     press(&mut game, "answer", 0);
     assert_eq!(

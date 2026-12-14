@@ -3,6 +3,7 @@ use super::settlement::outcome;
 use super::{Binding, Entrant, LobbyGame, Outcome, Uuid, ending};
 use crate::blocks::Blocks;
 use crate::lobby::SeatKind;
+use crate::world::tests::rival;
 use crate::world::{Hub, Relay, relay::Principal};
 use crate::{auth, sessions};
 use baylee_core::ids::PlayerId;
@@ -18,6 +19,7 @@ fn player(starter: u8) -> Entrant {
         bonus_life: 0,
         earned: false,
         victories: 0,
+        cards: vec![],
         deck: Vec::new(),
     }
 }
@@ -30,7 +32,7 @@ fn private_table(party: u8) -> (LobbyGame, tokio::sync::oneshot::Receiver<()>) {
         seat.seat_token_hash = Some(auth::token_hash(&auth::new_token()));
     }
     let mut game = LobbyGame::playing(Uuid::now_v7().to_string(), seats, preset, 0);
-    let (binding, rx) = Binding::new(party);
+    let (binding, rx) = Binding::new(party, rival());
     game.world = Some(binding);
     (game, rx)
 }
@@ -88,6 +90,28 @@ fn all_party_sizes_start_real_games_and_the_house_wins_when_every_player_concede
             .collect();
         assert_eq!(outcome(i16::from(n), &winners), Outcome::Defeat);
     }
+}
+
+#[test]
+fn validate_tradable_copies_even_when_a_starter_is_selected() {
+    use baylee_world_protocol::decks;
+    let mut hero = player(0);
+    let can_launch =
+        |p: &Entrant| table(std::slice::from_ref(p), 0, 9, 60, &Blocks::default()).is_ok();
+    hero.cards = vec![1];
+    assert!(!can_launch(&hero));
+    hero.cards = vec![0; decks::CARDS.len()];
+    let index = decks::CARDS
+        .iter()
+        .position(|&n| n == "Heroic Intervention")
+        .unwrap();
+    hero.deck = decks::starter(0, false).unwrap().to_vec();
+    hero.deck[index] += 1;
+    assert!(!can_launch(&hero));
+    hero.cards[index] = 2;
+    assert!(can_launch(&hero));
+    hero.deck[index] += 1;
+    assert!(!can_launch(&hero));
 }
 
 #[test]
@@ -230,13 +254,29 @@ fn each_grant_matches_one_live_player_and_only_its_hash_enters_the_lobby() {
     });
     let (_, mut seats) = table(&roster, 0, 1, 60, &Blocks::default()).unwrap();
     let game_id = Uuid::now_v7().to_string();
-    let tickets = super::bind(&hub, &sessions, &limiter, &game_id, &mut seats, &roster).unwrap();
+    let tickets = super::bind(
+        &hub,
+        &sessions,
+        &limiter,
+        &game_id,
+        &mut seats,
+        &roster,
+        &rival(),
+    )
+    .unwrap();
     assert_eq!(tickets.len(), 2);
     for (i, (peer, _inbox, _cancelled)) in peers.iter().enumerate() {
         let (recipient, event) = &tickets[i];
-        let super::Event::Seat { game, token, seat } = event else {
+        let super::Event::Seat {
+            game,
+            token,
+            seat,
+            rival: shown,
+        } = event
+        else {
             panic!("missing grant")
         };
+        assert_eq!(shown, &rival());
         assert_eq!(recipient, &peer.id);
         assert_eq!(game, &game_id);
         assert_eq!(usize::from(*seat), i);
@@ -258,20 +298,73 @@ fn each_grant_matches_one_live_player_and_only_its_hash_enters_the_lobby() {
         );
     }
     let duplicate = [roster[0].clone(), roster[0].clone()];
-    assert!(super::bind(&hub, &sessions, &limiter, &game_id, &mut seats, &duplicate).is_err());
+    assert!(
+        super::bind(
+            &hub,
+            &sessions,
+            &limiter,
+            &game_id,
+            &mut seats,
+            &duplicate,
+            &rival()
+        )
+        .is_err()
+    );
     sessions.end(&[2; 32], sessions::Ended::SignedOut);
-    assert!(super::bind(&hub, &sessions, &limiter, &game_id, &mut seats, &roster).is_err());
+    assert!(
+        super::bind(
+            &hub,
+            &sessions,
+            &limiter,
+            &game_id,
+            &mut seats,
+            &roster,
+            &rival()
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn every_party_size_names_only_the_opposing_chairs() {
+    for party in 1..=4 {
+        let (binding, _) = Binding::new(party, rival());
+        let humans = usize::from(party);
+        assert!((0..humans).all(|seat| binding.opponent(seat).is_none()));
+        for i in 0..humans {
+            let label = binding.opponent(humans + i).unwrap();
+            assert_eq!(
+                label,
+                [
+                    "Bellkeeper",
+                    "Bellkeeper II",
+                    "Bellkeeper III",
+                    "Bellkeeper IV"
+                ][i]
+            );
+        }
+        assert_eq!(binding.opponent(2 * humans), None);
+    }
 }
 
 #[test]
 fn each_starter_faces_a_different_house_deck_at_each_tier() {
     for starter in 0..3 {
         let mut opponents = std::collections::BTreeSet::new();
-        for (tier, life, profile) in [(0, 8, "novice"), (1, 10, "casual"), (2, 13, "steady")] {
+        for (tier, life, profile) in [(0, 8, "novice"), (1, 10, "sharp"), (2, 13, "expert")] {
             let (preset, seats) =
                 table(&[player(starter)], tier, 1, 60, &Blocks::default()).unwrap();
             assert_eq!(preset.seats[1].starting_life, Some(life));
             assert_eq!(seats[1].ai.as_deref(), Some(profile));
+            let house = baylee_world_protocol::decks::enemy_starter(tier, starter).unwrap();
+            assert_eq!(
+                seats[1].deck_name,
+                baylee_world_protocol::decks::STARTERS[usize::from(house)].0
+            );
+            assert_eq!(
+                preset.seats[1].controller,
+                SeatController::Ai(baylee_core::preset::AIProfile::named(profile).unwrap())
+            );
             assert!(opponents.insert(seats[1].deck_name.clone()));
         }
     }

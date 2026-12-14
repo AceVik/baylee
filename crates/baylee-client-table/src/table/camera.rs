@@ -1004,14 +1004,12 @@ impl Canvas {
         }
     }
 
-    /// Give an empty hand's space to the camera. Keep the table's
-    /// geometry stable in `track_canvas` through draws and discards.
+    /// Keep a player's hand space reserved through the last cast and the
+    /// next draw. Folded phone, spectator and replay controls really do
+    /// change the available viewport, for both layout and camera.
     fn with_hand(self, duel: &Duel) -> Self {
-        let folded = !duel.hand_drawn_open
-            && duel.replay.is_none()
-            && (duel.watching || crate::hud::hand_drawer::empty_hand(duel));
         self.with_drawer(duel.hand_drawn_open)
-            .with_spectator(folded)
+            .with_spectator(duel.watching && duel.replay.is_none() && !duel.hand_drawn_open)
             .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open)
     }
 
@@ -1077,9 +1075,7 @@ pub fn track_canvas(
     };
     let space = crate::hud::scale::space(window, ui.as_deref());
     let aspect = Canvas::for_table(space, duel.arrangement)
-        .with_drawer(duel.hand_drawn_open)
-        .with_spectator(duel.watching && duel.replay.is_none() && !duel.hand_drawn_open)
-        .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open)
+        .with_hand(&duel)
         .with_clearance(edges.as_deref(), window, ui.as_deref())
         .aspect();
     let frame = baylee_client_core::tableview::TableFrame::of(space.x, space.y);
@@ -1145,12 +1141,11 @@ pub fn frame_table(
     (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
     settings: Option<Res<crate::settings::ClientSettings>>,
     mut rig: ResMut<CameraRig>,
-    (mut pose, prefs): (ResMut<CameraPose>, Option<Res<crate::prefs::Prefs>>),
-    mut panels: TableSpace,
+    mut pose: ResMut<CameraPose>,
+    panels: TableSpace,
 ) {
-    // The table a tear ends on, not the stage it is in: the camera stands
-    // still while the table tears and docks under it — but for a subtle
-    // shake with it (the owner's of 07.10.2026), none under reduced motion.
+    // Fit the final layout once. The camera stands still while Spotlight
+    // exchanges the far seat underneath it.
     let Some(layout) = duel.settled_layout() else {
         return;
     };
@@ -1164,7 +1159,7 @@ pub fn frame_table(
     )
     .with_hand(&duel)
     .with_clearance(edges.as_deref(), window, ui.as_deref());
-    let canvas = panels.available(canvas, &duel, layout);
+    let canvas = panels.available(canvas, layout);
     // The device's lean and visit camera, and the arrangement in effect at
     // this table — not the device's default, which this game's switch, the
     // per-count memory and the offer may all have overruled.
@@ -1195,11 +1190,6 @@ pub fn frame_table(
     if applies && let Some(close) = inspection.pose(next) {
         next = close;
     }
-    if let Some(tear) = duel.tear.as_ref()
-        && !prefs.is_some_and(|p| p.all().reduce_motion)
-    {
-        next.target.y -= baylee_client_core::layout::transition::shake(tear.t) * CAMERA_SHAKE;
-    }
     // A seat no longer at the table is home again — for a layout
     // arrangement too, whose interest is a seat it brings across.
     if duel
@@ -1225,10 +1215,6 @@ pub fn frame_table(
         };
     }
 }
-
-/// How much of the tear's shake the camera takes: a third, so the table is
-/// what shakes and the eye only feels it.
-const CAMERA_SHAKE: f32 = 0.35;
 
 /// What the camera is doing, for `/state.camera` and the dial: the pose it
 /// was asked for and what that shot took in.

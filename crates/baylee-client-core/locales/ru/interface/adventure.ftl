@@ -39,6 +39,9 @@ WorldSpeak = Поговорите с { $name }
 WorldDefeat = Победите в дуэли в лесу.
 WorldEncounter = Начать дуэль
 WorldTown = Зонненхайн
+WorldTownPortal = Портал в город
+WorldReturnPortal = Обратный портал
+WorldApproachPortal = Подойти к порталу
 WorldForest = Шепчущий лес
 # Arguments: zone
 WorldTravel = Перейти в { $zone }
@@ -75,7 +78,7 @@ WorldGive = Вы отдаёте
 WorldReceive = Вы получаете
 WorldOffer = Предложить
 WorldExpires = Предложение действует одну минуту.
-WorldTradeRule = Отдайте предмет из инвентаря, который не надет, за предмет, которого у вас нет.
+WorldTradeRule = Обменяйте предмет из сумки на сокровище или снаряжение, которого у вас ещё нет.
 WorldExchanged = Обмен завершён
 WorldSent = Предложение отправлено
 
@@ -176,3 +179,7 @@ WorldBuildSturdy = Крепкое
 WorldDungeon = Свод эха
 WorldHeight = Рост
 WorldFullness = Полнота
+WorldNeutralEnemy = Нейтральный
+WorldAggressiveEnemy = Агрессивный
+WorldNeutralTip = Нажми на соперника, чтобы вызвать его на дуэль.
+WorldAggressiveTip = Заметив тебя, бросится в погоню. Когда догонит, начнётся дуэль.

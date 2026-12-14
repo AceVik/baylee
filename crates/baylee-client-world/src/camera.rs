@@ -11,7 +11,12 @@ use bevy::light::ShadowFilteringMethod;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use super::{Stage, View, WorldCamera, actors::Hero};
+use super::{
+    Stage, View, WorldCamera,
+    actors::{CORRECTION, Hero, follow_segment},
+    avatar::Avatar,
+};
+pub(super) use atmosphere::breeze;
 pub(super) use lighting::{lantern, portal_glow, window_glow};
 
 const VIEW_DIRECTION: Vec3 = Vec3::new(8.7, 19.5, 20.0);
@@ -61,10 +66,32 @@ pub(super) fn spawn(
 
 fn field_camera(focus: Vec3) -> Transform {
     let target = focus + Vec3::new(-0.15, 0.91, -0.5);
-    Transform::from_translation(target + VIEW_DIRECTION).looking_at(target, Vec3::Y)
+    // Keep an identical orientation at every position. Subtracting two
+    // translated points can otherwise rotate the map by a few ULPs.
+    Transform::from_translation(VIEW_DIRECTION)
+        .looking_at(Vec3::ZERO, Vec3::Y)
+        .with_translation(target + VIEW_DIRECTION)
 }
 
-fn portrait_camera(size: Vec2, zoom: f32, stature: f32) -> (Transform, f32) {
+fn track(stage: &mut Stage, target: Vec3, dt: f32, still: bool) {
+    let start = stage.last_hero;
+    stage.last_hero = target;
+    let jump = start.distance_squared(target) > CORRECTION * CORRECTION;
+    let focus = follow_segment(stage.focus, start, target, dt, 0.07);
+    stage.focus = if still || jump || focus.distance_squared(target) < 0.000_001 {
+        target
+    } else {
+        focus
+    };
+    let remaining = (stage.requested_zoom - stage.zoom) * (-dt * 12.).exp();
+    stage.zoom = if still || remaining.abs() < 0.001 {
+        stage.requested_zoom
+    } else {
+        stage.requested_zoom - remaining
+    };
+}
+
+fn portrait_camera(size: Vec2, zoom: f32, stature: f32, roster: bool) -> (Transform, f32) {
     let zoom = if zoom > 0.0 {
         zoom.clamp(0.83, 2.5)
     } else {
@@ -73,12 +100,20 @@ fn portrait_camera(size: Vec2, zoom: f32, stature: f32) -> (Transform, f32) {
     // Keep a fixed yardstick when fitting the whole figure. As we zoom
     // in, track the actual height of the face even at the slider limits.
     let close = (zoom - 1.).clamp(0., 1.);
-    let height = (3.04 / zoom) * (1. + close * (stature - 1.));
+    let height = (3.18 / zoom) * (1. + close * (stature - 1.));
     let aspect = size.x / size.y.max(1.0);
-    let offset = if size.x < 900.0 { 0.22 } else { 0.15 };
+    // The creation screen has a right-hand details pane, the roster
+    // only a list on the left. Keep the model over the drag surface.
+    let offset = if roster {
+        if size.x < 900.0 { 0.22 } else { 0.15 }
+    } else if size.x < 1000.0 {
+        0.12
+    } else {
+        0.06
+    };
     let target = Vec3::new(
         -height * aspect * offset,
-        (0.93 + (1.0 - 1.0 / zoom) * 0.91) * stature,
+        (1.88 - 1.0 / zoom) * stature,
         0.0,
     );
     let pose =
@@ -103,32 +138,22 @@ pub(super) fn follow(
             portrait_camera(
                 Vec2::new(window.width(), window.height()),
                 client.preview_zoom,
-                client.appearance.stature(),
+                Avatar::player(client.appearance).stature(),
+                client.selected.is_some(),
             )
         }
         View::Explore(..) => {
             let Ok(player) = player.single() else { return };
-            let blend = if client.reduce_motion {
-                1.0
-            } else {
-                1.0 - (-time.delta_secs() * 12.0).exp()
-            };
-            let target = player.translation;
-            let position = stage.focus.lerp(target, blend);
-            let scale = stage.zoom + (stage.requested_zoom - stage.zoom) * blend;
-            let focus = if position.distance_squared(target) < 0.000_001 {
-                target
-            } else {
-                position
-            };
-            let zoom = if (stage.requested_zoom - scale).abs() < 0.001 {
-                stage.requested_zoom
-            } else {
-                scale
-            };
-            if stage.focus != focus || (stage.zoom - zoom).abs() > f32::EPSILON {
-                stage.focus = focus;
-                stage.zoom = zoom;
+            if stage.focus != player.translation
+                || stage.last_hero != player.translation
+                || (stage.requested_zoom - stage.zoom).abs() > f32::EPSILON
+            {
+                track(
+                    &mut stage,
+                    player.translation,
+                    time.delta_secs(),
+                    client.reduce_motion,
+                );
             }
             (field_camera(stage.focus), stage.zoom)
         }
@@ -148,6 +173,38 @@ mod tests {
     use super::*;
     use baylee_world_protocol::Zone;
     use bevy::light::{CascadeShadowConfig, FogVolume, VolumetricFog, VolumetricLight};
+
+    #[test]
+    fn camera_tracks_distance_and_zoom_independently_of_display_cadence() {
+        let end = Vec3::new(1.2, 0., 1.6);
+        let advance = |frames: u16| {
+            let mut stage = Stage {
+                zoom: DEFAULT_HEIGHT,
+                requested_zoom: NEAR,
+                ..default()
+            };
+            for i in 1..=frames {
+                let t = f32::from(i) / f32::from(frames);
+                track(&mut stage, end * t, 0.4 / f32::from(frames), false);
+            }
+            stage
+        };
+        let slow = advance(12);
+        let mut fast = advance(58);
+        assert!(slow.focus.distance(fast.focus) < 0.0001);
+        assert!((slow.zoom - fast.zoom).abs() < 0.0001);
+        assert!(fast.focus.distance(end) < 0.36);
+        track(&mut fast, end, 0.01, true);
+        assert_eq!(fast.focus, end);
+        assert!((fast.zoom - NEAR).abs() < f32::EPSILON);
+        let checkpoint = Vec3::X * 16.;
+        track(&mut fast, checkpoint, 0.01, false);
+        assert_eq!(fast.focus, checkpoint);
+        assert_eq!(
+            field_camera(end).rotation,
+            field_camera(checkpoint).rotation
+        );
+    }
 
     #[test]
     fn fill_follows_the_traveller_and_stays_below_sunlight_at_face_height() {
@@ -248,13 +305,18 @@ mod tests {
 
     #[test]
     fn creator_keeps_the_tallest_elf_in_frame_and_tracks_the_face_on_zoom() {
-        for scale in [0.75, 1., 1.25] {
+        for height in [-25, 0, 25] {
+            let scale = Avatar::player(baylee_world_protocol::Appearance {
+                height,
+                ..default()
+            })
+            .stature();
             let project = |zoom: f32, y: f32| {
-                let (camera, h) = portrait_camera(Vec2::new(1280., 720.), zoom, scale);
+                let (camera, h) = portrait_camera(Vec2::new(1280., 720.), zoom, scale, false);
                 let point = Vec3::Y * (y * scale);
                 0.5 - (camera.rotation.inverse() * (point - camera.translation)).y / h
             };
-            assert!(project(1., 2.08) > 0.01 && project(1., 0.) < 0.96);
+            assert!(project(1., 2.08) > 0.05 && project(1., 0.) < 0.83);
             assert!((0.18..0.73).contains(&project(2.5, 1.72)));
         }
     }
@@ -266,16 +328,20 @@ mod tests {
             Vec2::new(800.0, 600.0),
             Vec2::new(3440.0, 1440.0),
         ] {
-            let (camera, h) = portrait_camera(size, 0.0, 1.);
+            let (camera, h) = portrait_camera(size, 0.0, 1., false);
             let screen = |point: Vec3| {
                 let p = camera.rotation.inverse() * (point - camera.translation);
                 Vec2::new(0.5 + p.x / h * size.y / size.x, 0.5 - p.y / h)
             };
             let head = screen(Vec3::Y * 1.95);
             let feet = screen(Vec3::ZERO);
-            assert!((0.63..0.74).contains(&head.x) && (0.12..0.22).contains(&head.y));
+            let expected = if size.x < 1000. { 0.62 } else { 0.56 };
+            assert!((head.x - expected).abs() < 0.001 && (0.12..0.22).contains(&head.y));
             assert!((0.76..0.85).contains(&feet.y));
             assert!((head.x - feet.x).abs() < 0.001);
+            let (roster, h) = portrait_camera(size, 0., 1., true);
+            let p = roster.rotation.inverse() * -roster.translation;
+            assert!((0.63..0.74).contains(&(0.5 + p.x / h * size.y / size.x)));
         }
     }
 }

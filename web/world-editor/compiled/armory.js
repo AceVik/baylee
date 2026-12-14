@@ -1,14 +1,10 @@
 import { button, el } from "./fields.js";
-import { allNpcs, available, encode, items, zones } from "./world.js";
-const templates = Object.keys(items);
-const slot = {
-    Band: "Hand", Charm: "Hals", Boots: "Füße", Mantle: "Schultern",
-    Pauldrons: "Schultern", Crown: "Kopf", Hood: "Kopf",
-};
+import { allNpcs, available, catalogue, encode, grade, items, templates, zones } from "./world.js";
 function icon(item) {
     const image = el("img");
     image.src = "/" + item.toLowerCase() + ".png";
     image.alt = "";
+    image.style.borderColor = grade[catalogue[item][2]];
     return image;
 }
 // Keep a working stock list per merchant. Disabled entries remember their price
@@ -54,6 +50,7 @@ function name(npc) {
 export function armory(current, validate, accept) {
     const dialog = document.querySelector("#armory");
     const list = dialog.querySelector("nav");
+    const search = dialog.querySelector("#armoryFind");
     const summary = dialog.querySelector(".armory-summary");
     const shops = dialog.querySelector("#shops");
     const drops = dialog.querySelector("#drops");
@@ -96,7 +93,7 @@ export function armory(current, validate, accept) {
             if (offer)
                 offer.enabled = toggle.checked;
             else
-                stock.push({ item, price: 5, enabled: true });
+                stock.push({ item, price: Math.max(5, catalogue[item][3] * 2), enabled: true });
             render(toggle.id);
         };
         toggle.id = "stock-" + npc.id;
@@ -147,8 +144,13 @@ export function armory(current, validate, accept) {
         return row;
     }
     function render(focus) {
+        const scroll = list.scrollTop;
         list.replaceChildren();
+        const filter = search.value.toLowerCase().trim();
         for (const key of templates) {
+            const [title, type, rarity] = catalogue[key];
+            if (![title, type, rarity].some((text) => text.toLowerCase().includes(filter)))
+                continue;
             const count = rows.filter((s) => s.gear === key || s.stock.some((o) => o.item === key && o.enabled)).length;
             const select = button("", () => {
                 item = key;
@@ -157,19 +159,44 @@ export function armory(current, validate, accept) {
             select.id = "item-" + key;
             select.setAttribute("aria-pressed", String(key === item));
             const caption = el("div", "", items[key]);
-            caption.append(el("span", "", count === 1 ? "1 Quelle" : count + " Quellen"));
+            caption.style.color = grade[rarity];
+            const random = type === "Schatz" || (type !== "Karte" && rarity !== "Normal");
+            const sources = count === 0 && random ? "Zufallsbeute"
+                : count === 1 ? "1 Quelle" : count + " Quellen";
+            caption.append(el("span", "", type + " · " + sources));
             select.append(icon(key), caption);
             list.append(select);
         }
+        if (!list.childElementCount)
+            list.append(el("p", "", "Keine Treffer"));
+        list.scrollTop = scroll;
         const info = el("div");
-        const bonus = item === "Crown" || item === "Pauldrons" ? 2 : 1;
-        info.append(el("small", "", slot[item] + " · +" + bonus + " Startleben"), el("h2", "", items[item]));
+        const [title, type, rarity, value, life, gold] = catalogue[item];
+        const stats = [type, rarity];
+        if (life)
+            stats.push("+" + life + " Startleben");
+        if (gold)
+            stats.push("+" + gold + " Gold pro Sieg");
+        if (value)
+            stats.push("Wert " + value + " Gold");
+        const heading = el("h2", "", title);
+        heading.style.color = grade[rarity];
+        info.append(el("small", "", stats.join(" · ")), heading);
         const wearers = allNpcs(original).filter((n) => n.equipped?.includes(item)).map(name);
-        info.append(el("p", "", wearers.length ? "Träger · " + wearers.join(", ") : "Von keiner Figur getragen"));
+        const note = type === "Karte" ? "Der Kauf fügt der Sammlung ein Exemplar hinzu."
+            : type === "Schatz" ? "Bis zu 99 Stück pro Stapel. Bei Händlern verkäuflich."
+                : wearers.length ? "Träger · " + wearers.join(", ") : "Von keiner Figur getragen";
+        info.append(el("p", "", note));
         summary.replaceChildren(icon(item), info);
         for (const panel of [shops, drops]) {
             const top = panel.scrollTop;
             panel.replaceChildren();
+            if (panel === drops && (type === "Karte" || type === "Schatz")) {
+                panel.append(el("p", "", type === "Karte"
+                    ? "Hier lässt sich nur der Verkauf festlegen. Kartenbeute hängt vom gegnerischen Deck ab."
+                    : "Schätze sind zusätzliche Zufallsbeute. Die Chance richtet sich nach der Gegnerstufe."));
+                continue;
+            }
             const role = panel === shops ? "Merchant" : "Enemy";
             for (const zone of available(original)) {
                 const group = rows.filter((s) => s.zone === zone && s.npc.role === role);
@@ -187,11 +214,17 @@ export function armory(current, validate, accept) {
         if (focus)
             document.getElementById(focus)?.focus({ preventScroll: true });
     }
+    search.oninput = () => {
+        list.scrollTop = 0;
+        render();
+    };
     document.getElementById("openArmory").onclick = () => {
+        search.value = "";
         original = structuredClone(current());
         rows = sources(original);
         render();
         dialog.showModal();
+        list.querySelector(".active")?.scrollIntoView({ block: "nearest" });
     };
     for (const id of ["armoryCancel", "armoryClose"])
         document.getElementById(id).onclick = () => dialog.close();

@@ -2,7 +2,9 @@
 //! Dropping the resource on logout also drops every outstanding intent.
 #![forbid(unsafe_code)]
 mod journal;
-use baylee_world_protocol::{Appearance, ChatMessage, Command, Event, Notice, Snapshot};
+use baylee_world_protocol::{
+    Appearance, ChatMessage, Command, Event, Notice, NpcPosition, Position, Snapshot, Words,
+};
 use bevy::prelude::*;
 pub use journal::LogEntry;
 use std::collections::VecDeque;
@@ -10,6 +12,10 @@ use std::collections::VecDeque;
 /// Run HUD input before any world picking.
 #[derive(SystemSet, Debug, Clone, Copy, Hash, Eq, PartialEq)]
 pub struct WorldUiSet;
+
+/// Prize under the cursor in the active region, cleared on capture or exit.
+#[derive(Resource, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GroundHover(pub Option<baylee_world_protocol::Prize>);
 
 /// Phase of the world presentation within Baylee.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
@@ -33,6 +39,8 @@ pub enum Phase {
 #[derive(Resource, Default)]
 #[allow(clippy::struct_excessive_bools)] // Independent preferences, input capture and navigation.
 pub struct WorldClient {
+    /// Private guild directory and invitation for the selected character.
+    pub guild: Option<baylee_world_protocol::GuildView>,
     /// Which presentation owns the screen.
     pub phase: Phase,
     /// True if the interface language is German.
@@ -41,6 +49,8 @@ pub struct WorldClient {
     pub reduce_motion: bool,
     /// Last confirmed projection.
     pub view: Option<Box<Snapshot>>,
+    /// Town market projection for the current character only.
+    pub market: Option<baylee_world_protocol::MarketView>,
     /// Live editor preview.
     pub appearance: Appearance,
     /// Owner-private summaries, present only in selection mode.
@@ -66,8 +76,10 @@ pub struct WorldClient {
     pub deck_builder: bool,
     /// Active server-authorized conversation.
     pub dialogue: Option<u16>,
-    /// A returning speaker's unvoiced, personal line.
-    pub greeting: Option<baylee_world_protocol::Words>,
+    /// The current speaker's contextual line, replacing their usual opener.
+    pub greeting: Option<Words>,
+    /// Quest to show directly after a confirmed handover in this conversation.
+    pub follow_up: Option<u16>,
     /// Incremented on each approved conversation, even with the same speaker.
     pub conversation: u64,
     /// Most recent server status. UI may clear after displaying.
@@ -91,6 +103,60 @@ pub struct WorldClient {
 }
 
 impl WorldClient {
+    fn enter_editor(&mut self) {
+        self.market = None;
+        self.name.clear();
+        self.clear_history();
+        self.view = None;
+        self.dialogue = None;
+        self.greeting = None;
+        self.follow_up = None;
+        self.phase = Phase::Editor;
+    }
+
+    fn open_dialogue(&mut self, id: u16, greeting: Option<Words>) {
+        self.follow_up = None;
+        self.greeting = greeting;
+        self.dialogue = Some(id);
+        self.conversation = self.conversation.wrapping_add(1);
+    }
+
+    /// Release a conversation exactly once, including a walking NPC's hold.
+    pub fn end_dialogue(&mut self) {
+        if let Some(id) = self.dialogue.take() {
+            self.greeting = None;
+            self.follow_up = None;
+            self.send(Command::EndDialogue(id));
+        }
+    }
+
+    fn update_dialogue(&mut self, view: &Snapshot) {
+        let Some(id) = self.dialogue else { return };
+        if view.battling
+            || view.proposal.is_some()
+            || view.paused
+            || self
+                .view
+                .as_ref()
+                .is_none_or(|v| v.me.zone != view.me.zone || v.me.id != view.me.id)
+            || !in_reach(view, id)
+        {
+            self.end_dialogue();
+            return;
+        }
+        // The server can decline a handover. Only its committed snapshot
+        // advances the quest and starts the next voice line.
+        if let Some(old) = &self.view
+            && let Some(previous) = &old.quest
+            && previous.to == id
+            && old.me.active == Some(previous.id)
+            && view.me.completed.contains(&previous.id)
+        {
+            self.follow_up = view.quest.as_ref().map(|q| q.id);
+            self.conversation = self.conversation.wrapping_add(1);
+        }
+    }
+
     /// Queue intent without letting a path drag starve interaction commands.
     pub fn send(&mut self, command: Command) {
         if matches!(command, Command::Move(_) | Command::Steer(_))
@@ -112,55 +178,52 @@ impl WorldClient {
     /// Apply a projection. The transport handles seat tickets directly.
     pub fn apply(&mut self, event: Event) {
         match event {
+            Event::Market(market) => {
+                if self
+                    .view
+                    .as_ref()
+                    .is_none_or(|v| v.me.zone != baylee_world_protocol::Zone::Town)
+                {
+                    return;
+                }
+                self.market = Some(market);
+            }
             Event::Create => {
+                self.enter_editor();
                 self.roster.clear();
                 self.selected = None;
-                self.name.clear();
-                self.clear_history();
-                self.view = None;
-                self.dialogue = None;
-                self.phase = Phase::Editor;
             }
             Event::Roster(heroes) => {
                 let Some(first) = heroes.first() else { return };
-                self.clear_history();
-                self.name.clear();
-                self.view = None;
-                self.dialogue = None;
+                self.enter_editor();
                 self.selected = Some(first.id);
                 self.appearance = first.appearance;
                 self.starter = first.starter;
                 self.roster = heroes;
-                self.phase = Phase::Editor;
             }
             Event::View(view) => {
+                if view.me.zone != baylee_world_protocol::Zone::Town
+                    || self.view.as_ref().is_none_or(|old| old.me.id != view.me.id)
+                {
+                    self.market = None;
+                }
                 self.roster.clear();
                 self.name.clear();
                 self.selected = None;
-                if self
-                    .dialogue
-                    .is_some_and(|id| !view.npcs.iter().any(|npc| npc.id == id))
-                {
-                    self.dialogue = None;
-                }
+                self.update_dialogue(&view);
                 self.record_view(&view);
                 if self.phase != Phase::Duel {
                     self.phase = Phase::Exploring;
                 }
-                if self.view.as_ref().is_none_or(|v| v.me.zone != view.me.zone) || view.battling {
-                    self.dialogue = None;
-                }
                 self.view = Some(view);
             }
-            Event::Dialogue(id) => {
-                self.greeting = None;
-                self.dialogue = Some(id);
-                self.conversation = self.conversation.wrapping_add(1);
-            }
-            Event::Reunion { id, greeting } => {
+            Event::Dialogue(id) => self.open_dialogue(id, None),
+            Event::Reunion { id, greeting } => self.open_dialogue(id, Some(greeting)),
+            Event::Greeting { id, greeting } => {
+                if self.dialogue != Some(id) {
+                    return;
+                }
                 self.greeting = Some(greeting);
-                self.dialogue = Some(id);
-                self.conversation = self.conversation.wrapping_add(1);
             }
             Event::Notice(notice) => {
                 self.record_notice(notice);
@@ -170,28 +233,58 @@ impl WorldClient {
                 self.record_message(message);
                 return;
             }
+            Event::Guild(view) => {
+                if self.view.as_ref().is_none_or(|v| v.me.id != view.me) || !view.valid() {
+                    return;
+                }
+                let old = self
+                    .guild
+                    .as_ref()
+                    .and_then(|v| v.guild.as_ref())
+                    .map(|g| g.id);
+                if old != view.guild.as_ref().map(|g| g.id) {
+                    self.retain_chat(|line| {
+                        line.channel != baylee_world_protocol::ChatChannel::Guild
+                    });
+                }
+                self.guild = Some(view);
+            }
             Event::Seat { .. } => return,
             Event::Motion { zone, actors, npcs } => {
                 let Some(view) = self.view.as_mut().filter(|v| v.me.zone == zone) else {
                     return;
                 };
-                for pos in actors {
-                    if pos.id == view.me.id {
-                        view.me.at = pos.at;
-                    }
-                    if let Some(actor) = view.actors.iter_mut().find(|a| a.id == pos.id) {
-                        actor.at = pos.at;
-                    }
+                update_positions(view, &actors, &npcs);
+                if self.dialogue.is_some_and(|id| !in_reach(view, id)) {
+                    self.end_dialogue();
+                } else {
+                    return;
                 }
-                for pos in npcs {
-                    if let Some(npc) = view.npcs.iter_mut().find(|a| a.id == pos.id) {
-                        npc.at = pos.at;
-                    }
-                }
-                return;
             }
         }
         self.revision = self.revision.wrapping_add(1);
+    }
+}
+
+fn in_reach(view: &Snapshot, id: u16) -> bool {
+    view.npcs
+        .iter()
+        .any(|npc| npc.id == id && baylee_world_protocol::near(view.me.at, npc.at))
+}
+
+fn update_positions(view: &mut Snapshot, actors: &[Position], npcs: &[NpcPosition]) {
+    for pos in actors {
+        if pos.id == view.me.id {
+            view.me.at = pos.at;
+        }
+        if let Some(actor) = view.actors.iter_mut().find(|a| a.id == pos.id) {
+            actor.at = pos.at;
+        }
+    }
+    for pos in npcs {
+        if let Some(npc) = view.npcs.iter_mut().find(|a| a.id == pos.id) {
+            npc.at = pos.at;
+        }
     }
 }
 

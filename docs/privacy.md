@@ -142,7 +142,7 @@ from sync and normal history pruning and remain until removed locally.
 | Lobby tables | gateway memory | ≤ 2 h waiting, 1 h after a game ends | the lobby sweep, a restart |
 | Who has a lobby socket open (account ids, for a count) | gateway memory | while the socket is open | the socket closing, a restart |
 | Adventure routing (opt-in development only) | gateway memory, bound to the session and a per-connection UUID | while the socket is open | departure, sign-out, session revocation, realm disconnect or restart |
-| Adventure character, inventory, equipment, quest and encounter progress | separate realm database, indexed by owner pseudonym | until manually erased | [realm operator procedure](#adventure-development-realm) |
+| Adventure character, guild membership, inventory, equipment, quest and encounter progress | separate realm database, indexed by owner pseudonym | until manually erased or membership ends | [realm operator procedure](#adventure-development-realm) |
 | Adventure encounter correlation | gateway `world_encounter` (encounter UUID, game UUID, party size), realm encounter UUID and roster until settlement, then a receipt digest in place of the roster | retained to prevent duplicate launches and rewards | settlement removes the roster, no automatic expiry for the identifiers and receipt |
 | Socket ticket (hash only) | gateway memory | ≤ 45 s (`BAYLEE_WS_TICKET_SECS`), or until used | use, the ticket sweep, a restart |
 | Chair ticket (hash only), with the room, chair and host account it is for | gateway memory | ≤ 120 s (`BAYLEE_CHAIR_TICKET_SECS`), or until used | use, its host leaving the room or being deleted, the ticket sweep, a restart |
@@ -244,16 +244,32 @@ Other players can see a character ID, character name, appearance,
 equipped items and position. The authenticated chat identity remains
 separate. Only an owner receives their list of characters.
 With social features enabled, a traveller can send a line of text with
-their public name and tag to their current zone or party. Adventure chat
+their public name and tag to their current zone, party or guild. Adventure chat
 does not use the store-and-forward mailbox. The gateway holds pending
 messages in memory and requests an audience from the coordinator without
 sending it the message body. World workers receive no chat. The desktop
 keeps up to 100 chat lines and 100 personal events in memory. It clears
-zone messages on travel, party messages on leaving the group, and chat on
-disconnect. Leaving Adventure discards both histories.
+zone messages on travel, party or guild messages on leaving that group, and
+chat on disconnect. Leaving Adventure discards both histories.
+
+The realm stores a guild name and its lowercase lookup key until the last
+member leaves. Each membership saves the hero ID, the hero's name on joining
+and admission order. Only members receive the roster and online status.
+An invitation shows the guild and keeper names to its recipient for up to
+one minute. Invitations and online status stay in memory. Erasing an owner
+removes the memberships of all their characters.
 Only the two participants see a pending trade and its terms. The coordinator
 holds the one-use offer in memory for up to 60 seconds. A completed exchange
 updates the characters' inventories together.
+
+The Auction House saves up to five listings per character and a separate
+balance for uncollected gold. A listing records its UUID, seller character
+ID, slot, order, item or card and price. Town visitors see the UUID, goods
+and price. They can identify their own listings and see their own balance.
+A purchase or cancellation removes the listing. The market keeps no buyer
+identity or transaction history. Erasing a character also deletes their
+listings and balance.
+
 Simulation workers receive region assignments, character IDs, positions and
 movement targets. They receive no account identifiers, display names or
 session keys. For each of up to five characters the realm saves a name,
@@ -263,7 +279,11 @@ not save a transcript of conversations. See [personal stories](adventure-stories
 for the optional local model, the separately enabled DeepSeek service and
 the offline fallback. Remote writing sends the final recipient ID, up to
 six fictional NPC profiles and IDs, per-NPC meeting flags, gold and the
-number of quests finished to DeepSeek. The prompt excludes player and
+number of quests finished to DeepSeek for an epilogue. A greeting uses
+the fictional speaker's name, role and authored profile, the current
+meeting and quest context, a small variation number and relevant authored
+quest titles. The realm keeps speaker rotation counters in memory for
+this visit and discards them on departure. Both prompts exclude player and
 character names, owner and session identifiers, chat and inventory.
 The [development editor](../web/world-editor/README.md#optional-deepseek-drafts)
 has a separate review step for author-supplied text and world content.

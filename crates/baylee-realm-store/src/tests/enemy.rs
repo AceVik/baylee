@@ -16,6 +16,8 @@ async fn two_parties_cannot_claim_the_same_enemy_or_change_the_frozen_reward() {
         let loot = Loot {
             gear: Some(Item::Hood),
             card: true,
+            site: Some(a[0].1.at),
+            tier: Some(2),
             ..Loot::standard(9)
         };
         let left = Uuid::now_v7();
@@ -38,7 +40,15 @@ async fn two_parties_cannot_claim_the_same_enemy_or_change_the_frozen_reward() {
             .reserve_enemy_at(encounter, &winner, loot)
             .await
             .unwrap();
-        for changed in [Loot { id: 8, ..loot }, Loot { gold: 500, ..loot }] {
+        for changed in [
+            Loot { id: 8, ..loot },
+            Loot { gold: 500, ..loot },
+            Loot { site: None, ..loot },
+            Loot {
+                tier: Some(1),
+                ..loot
+            },
+        ] {
             assert_eq!(
                 fresh.reserve_enemy_at(encounter, &winner, changed).await,
                 Err(Error::Conflict)
@@ -84,7 +94,7 @@ async fn a_victory_survives_restart_and_a_replayed_receipt_cannot_delay_or_relea
             gold: 25,
             card: true,
             respawn_secs: 120,
-            id: 24,
+            ..Loot::standard(24)
         };
         let mut stale = seats.clone();
         stale[1].1.gold += 1;
@@ -99,7 +109,12 @@ async fn a_victory_survives_restart_and_a_replayed_receipt_cannot_delay_or_relea
             updated.gold += u32::from(loot.gold);
             updated.victories += 1;
             updated.earned = true;
-            updated.inventory.push(Item::Crown);
+            updated.drops.push(baylee_world_protocol::GroundDrop {
+                id: Uuid::now_v7(),
+                zone: c.zone,
+                at: c.at,
+                prize: baylee_world_protocol::Prize::Gear(Item::Crown),
+            });
             (owner, updated)
         });
         db.settle(first, Outcome::Victory, &paid).await.unwrap();

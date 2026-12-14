@@ -99,12 +99,20 @@ async fn one_launch_one_private_ticket_and_one_engine_verdict() {
     let encounter = Uuid::now_v7();
     let launch = |encounter| RealmOut::Launch {
         encounter,
+        rival: baylee_world_protocol::Rival {
+            zone: baylee_world_protocol::Zone::Forest,
+            name: baylee_world_protocol::Words {
+                de: "Wölfin".into(),
+                en: "She-wolf".into(),
+            },
+        },
         players: vec![Entrant {
             session,
             starter: 0,
             bonus_life: 0,
             earned: false,
             victories: 0,
+            cards: vec![],
             deck: Vec::new(),
         }],
         tier: 0,
@@ -121,10 +129,13 @@ async fn one_launch_one_private_ticket_and_one_engine_verdict() {
         game,
         token,
         seat: 0,
+        rival,
     } = seat
     else {
         panic!("missing private seat")
     };
+    assert_eq!(rival.label(true, 0), "Wölfin");
+    assert_eq!(rival.zone, baylee_world_protocol::Zone::Forest);
 
     // An in-flight duplicate must neither fork a game nor mint a new ticket.
     send(&mut realm, &launch(encounter)).await;

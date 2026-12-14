@@ -33,12 +33,11 @@ fn gender(current: Gender, next: bool) -> Gender {
     }
 }
 
-/// A first adventurer may take the account name. Additional slots always
-/// require a unique name, using the same comparison as the realm.
+/// Every adventurer needs a name, using the same comparison as the realm.
 pub(super) fn name_error(client: &WorldClient) -> Option<Phrase> {
     let name = client.name.trim();
     if name.is_empty() {
-        return (!client.roster.is_empty()).then_some(Phrase::WorldHeroRequired);
+        return Some(Phrase::WorldHeroRequired);
     }
     if !valid_name(name) {
         return Some(Phrase::WorldHeroInvalid);
@@ -61,22 +60,11 @@ fn enter(client: &mut WorldClient) {
     if client.roster.len() >= HERO_LIMIT || name_error(client).is_some() {
         return;
     }
-    let appearance = client.appearance;
-    let starter = client.starter;
-    let name = client.name.trim();
-    let command = if name.is_empty() {
-        Intent::Create {
-            appearance,
-            starter,
-        }
-    } else {
-        Intent::CreateNamed {
-            name: name.to_owned(),
-            appearance,
-            starter,
-        }
-    };
-    client.send(command);
+    client.send(Intent::CreateNamed {
+        name: client.name.trim().to_owned(),
+        appearance: client.appearance,
+        starter: client.starter,
+    });
 }
 
 fn preview(client: &mut WorldClient, id: Uuid) {

@@ -3,7 +3,7 @@
 
 use baylee_client_core::{Lang, i18n::Phrase};
 use baylee_world_protocol::{
-    Item, Notice, Npc, NpcRole, People, Quest, Slot, Snapshot, Words, Zone,
+    Item, Notice, Npc, NpcRole, People, Quest, Rarity, Slot, Snapshot, Words, Zone,
 };
 
 pub(crate) const SLOTS: [Slot; 5] = [
@@ -39,7 +39,54 @@ pub(crate) fn item_name(item: Item) -> Phrase {
         Item::Pauldrons => Phrase::WorldPauldrons,
         Item::Crown => Phrase::WorldCrown,
         Item::Hood => Phrase::WorldHood,
+        Item::FrostSignet => Phrase::WorldFrostSignet,
+        Item::BriarBand => Phrase::WorldBriarBand,
+        Item::SunSeal => Phrase::WorldSunSeal,
+        Item::Eclipse => Phrase::WorldEclipse,
+        Item::BoneTorc => Phrase::WorldBoneTorc,
+        Item::Tideglass => Phrase::WorldTideglass,
+        Item::EmberHeart => Phrase::WorldEmberHeart,
+        Item::OracleEye => Phrase::WorldOracleEye,
+        Item::Swiftsteps => Phrase::WorldSwiftsteps,
+        Item::Irontreads => Phrase::WorldIrontreads,
+        Item::Firewalkers => Phrase::WorldFirewalkers,
+        Item::Voidsteps => Phrase::WorldVoidsteps,
+        Item::BoarCap => Phrase::WorldBoarCap,
+        Item::StarCirclet => Phrase::WorldStarCirclet,
+        Item::SunMask => Phrase::WorldSunMask,
+        Item::ThornDiadem => Phrase::WorldThornDiadem,
+        Item::MossCape => Phrase::WorldMossCape,
+        Item::StormGuard => Phrase::WorldStormGuard,
+        Item::GriffinGuard => Phrase::WorldGriffinGuard,
+        Item::PhoenixCloak => Phrase::WorldPhoenixCloak,
+        Item::Nightveil => Phrase::WorldNightveil,
+        Item::Beeswax => Phrase::WorldBeeswax,
+        Item::MoonPetal => Phrase::WorldMoonPetal,
+        Item::Shard => Phrase::WorldShard,
+        Item::Amber => Phrase::WorldAmber,
+        Item::FirePlume => Phrase::WorldFirePlume,
+        Item::Emberstone => Phrase::WorldEmberstone,
+        Item::Pearl => Phrase::WorldPearl,
+        Item::TreetopVillage => Phrase::WorldTreetopVillage,
+        Item::HeroicIntervention => Phrase::WorldHeroicIntervention,
+        Item::Hexdrinker => Phrase::WorldHexdrinker,
+        Item::FaerieConclave => Phrase::WorldFaerieConclave,
     }
+}
+
+pub(crate) fn rarity_name(rarity: Rarity) -> Phrase {
+    match rarity {
+        Rarity::Normal => Phrase::WorldRarityNormal,
+        Rarity::Magic => Phrase::WorldRarityMagic,
+        Rarity::Rare => Phrase::WorldRarityRare,
+        Rarity::Legendary => Phrase::WorldRarityLegendary,
+        Rarity::Mythic => Phrase::WorldRarityMythic,
+    }
+}
+
+pub(crate) fn rarity_color(rarity: Rarity) -> bevy::prelude::Color {
+    let [red, green, blue] = rarity.rgb();
+    bevy::prelude::Color::srgb_u8(red, green, blue)
 }
 
 pub(crate) fn slot_name(slot: Slot) -> Phrase {
@@ -49,6 +96,7 @@ pub(crate) fn slot_name(slot: Slot) -> Phrase {
         Slot::Feet => Phrase::WorldSlotFeet,
         Slot::Head => Phrase::WorldSlotHead,
         Slot::Shoulders => Phrase::WorldSlotShoulders,
+        Slot::Cargo => Phrase::WorldSlotCargo,
     }
 }
 
@@ -75,6 +123,9 @@ pub(crate) fn notice(message: Notice) -> Phrase {
         Notice::Defeat => Phrase::EchoesLost,
         Notice::Draw => Phrase::EchoesDraw,
         Notice::Purchased => Phrase::WorldPurchased,
+        Notice::Sold => Phrase::EchoesSold,
+        Notice::BagFull => Phrase::WorldBagFull,
+        Notice::PickedUp => Phrase::AdventClaimed,
         Notice::Completed => Phrase::WorldCompleted,
         Notice::Invited => Phrase::WorldInvited,
         Notice::Exchanged => Phrase::WorldExchanged,
@@ -162,10 +213,26 @@ pub(crate) fn travel(to: Zone, lang: Lang) -> String {
     Phrase::WorldTravel.fill(lang, &[zone_name(to).text(lang)])
 }
 
+/// A shortcut used from across town first approaches the private gate.
+/// The return itself carries no coordinates and requires a second press.
+pub(crate) fn portal_action(view: &Snapshot) -> Option<baylee_world_protocol::Command> {
+    use baylee_world_protocol::Command;
+    if view.me.zone != Zone::Town {
+        return Some(Command::TownPortal);
+    }
+    let place = view.me.portal?;
+    Some(if view.can_reach(place.town) {
+        Command::TownPortal
+    } else {
+        Command::Move(place.town)
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Prompt {
     Talk(u16),
     Travel(Zone),
+    Portal(Zone),
 }
 
 impl Prompt {
@@ -184,9 +251,21 @@ impl Prompt {
             .iter()
             .filter(|target| view.can_reach(target.at))
             .map(|npc| (here.distance_squared(npc.at), npc.id, Self::Talk(npc.id)));
+        let portal = view
+            .me
+            .portal
+            .filter(|place| view.can_reach(place.town))
+            .map(|place| {
+                (
+                    here.distance_squared(place.town),
+                    0,
+                    Self::Portal(place.origin),
+                )
+            });
         // A guide can stand inside a gate's interaction radius. Walking
         // right up to either one must offer the corresponding action.
         gates
+            .chain(portal)
             .chain(locals)
             .min_by_key(|&(distance, id, _)| (distance, id))
             .map(|(_, _, prompt)| prompt)

@@ -10,6 +10,8 @@ const LENGTHS: [(Track, f64, usize); Track::ALL.len()] = [
     (Track::Combat, 174.61, 8_380_918),
     (Track::Tower, 154.47, 7_414_178),
     (Track::Adventure, 60.01, 2_880_000),
+    (Track::Whisperwood, 60.01, 2_880_000),
+    (Track::EchoVault, 60.01, 2_880_000),
     (Track::Victory, 43.97, 2_110_443),
     (Track::Defeat, 61.24, 2_939_089),
     (Track::Draw, 19.92, 956_043),
@@ -232,6 +234,8 @@ fn a_malformed_buffer_is_an_error() {
 fn a_looping_bed_wraps_without_a_gap_or_a_step() {
     assert_loop(Scene::FrontDoor, Track::Title);
     assert_loop(Scene::Adventure, Track::Adventure);
+    assert_loop(Scene::Whisperwood, Track::Whisperwood);
+    assert_loop(Scene::EchoVault, Track::EchoVault);
 }
 
 fn assert_loop(scene: Scene, track: Track) {

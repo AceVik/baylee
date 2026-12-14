@@ -1,5 +1,4 @@
-//! Procedural 3D tabletop decorations for Ranked tiers (`Paper`..`Champion`)
-//! and the festive Christmas `Advent` table.
+//! Procedural 3D tabletop decorations for Ranked, Advent and Adventure.
 //!
 //! Everything here is strictly unlit (`unlit: true`) with analytically baked
 //! vertex shading so it respects the table stage's zero-light contract
@@ -12,6 +11,8 @@
 use super::*;
 use crate::feltmat::{ActiveTableTheme, TableTheme};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
+
+mod adventure;
 
 /// Marks every 3D decoration entity owned by this module.
 #[derive(Component)]
@@ -106,6 +107,15 @@ pub fn sync_table_deco(
     let mut roots = Vec::new();
     match active {
         TableTheme::Standard => {}
+        TableTheme::Adventure(place) => adventure::spawn(
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            &glow_image,
+            span,
+            place,
+            &mut roots,
+        ),
         TableTheme::Ranked { tier } => {
             spawn_ranked_deco(
                 &mut commands,
@@ -2247,6 +2257,46 @@ mod tests {
             .insert_resource(duel)
             .add_systems(Update, (sync_table_deco, animate_table_deco).chain());
         app
+    }
+
+    #[test]
+    fn adventure_landmarks_stay_on_the_rails_and_leave_with_the_duel() {
+        use crate::feltmat::Landscape;
+        for (seats, place) in [
+            (2, Landscape::Town),
+            (4, Landscape::Forest),
+            (8, Landscape::Vault),
+        ] {
+            let mut app = test_app(seats, TableTheme::Adventure(place));
+            app.update();
+            let state = app.world().resource::<TableDecoState>();
+            assert_eq!(state.roots.len(), 6);
+            let previous = state.roots.clone();
+            for root in &previous {
+                let entity = app.world().entity(*root);
+                assert!(entity.contains::<DuelStage>());
+                assert!(!entity.get::<Pickable>().unwrap().should_block_lower);
+                let material = entity.get::<MeshMaterial3d<StandardMaterial>>().unwrap();
+                assert!(
+                    app.world()
+                        .resource::<Assets<StandardMaterial>>()
+                        .get(&material.0)
+                        .unwrap()
+                        .unlit
+                );
+            }
+            app.update();
+            assert_eq!(app.world().resource::<TableDecoState>().roots, previous);
+            app.world_mut().resource_mut::<ActiveTableTheme>().0 = TableTheme::Standard;
+            app.update();
+            assert!(
+                app.world_mut()
+                    .query_filtered::<Entity, With<TableDeco>>()
+                    .iter(app.world())
+                    .next()
+                    .is_none()
+            );
+        }
     }
 
     #[test]

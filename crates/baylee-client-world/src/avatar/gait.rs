@@ -9,6 +9,10 @@ use super::motion::Build;
 use super::{SIDES, cycle_metres};
 use crate::ActorMotion;
 
+/// Heel and toe offsets of the sole, after the shoe's local depth scale.
+const HEEL: f32 = -0.10 * 0.91;
+const TOE: f32 = 0.22 * 0.91;
+
 pub(super) struct Leg {
     pub thigh: Transform,
     pub shin: Transform,
@@ -26,41 +30,64 @@ pub(super) struct Gait {
 }
 
 impl Gait {
-    pub fn sample(build: Build, motion: &ActorMotion, reduced: bool) -> Self {
+    /// Fraction of a cycle from heel contact to toe lift. A shorter
+    /// leg leaves the ground earlier at the same world-space speed.
+    pub fn support_fraction(build: Build, speed: f32) -> f32 {
+        (0.56 - 0.285 * run_weight(speed)) * (build.bone / 0.425).min(1.)
+    }
+
+    pub fn sample(build: Build, motion: &ActorMotion, reduced: bool, seconds: f32) -> Self {
         let speed = if reduced { 0. } else { motion.speed };
         let phase = if reduced { 0. } else { motion.phase };
-        let stride = (speed / 1.05).clamp(0., 1.);
-        let run = ((speed - 1.6) / 3.4).clamp(0., 1.);
-        // A shorter leg leaves the ground earlier, preserving both the
-        // world-space speed of the planted shoe and a natural hip height.
-        let stance = (0.51 - 0.21 * run) * (build.bone / 0.425).min(1.);
+        let stride = ease(speed / 0.92);
+        let run = run_weight(speed);
+        let stance = Self::support_fraction(build, speed);
         let arc = phase - PI * stance;
         let lead = -arc.sin() * stride;
         let sway = arc.cos() * stride;
         let rebound = (2. * arc).cos() * stride;
+        // Settle onto one hip between steps. Move the hips before solving
+        // knees, so that a shift of weight never drags a planted sole.
+        let rest = (seconds * 0.87).sin() * (1. - stride);
         let mut pelvis = vec3(
-            sway * (0.036 - 0.02 * run),
-            0.1 + build.bone * 2. - 0.015 - stride * (0.044 + 0.036 * run)
-                + rebound * (0.033 - 0.066 * run),
-            -0.02 - 0.018 * run,
+            sway * (0.037 - 0.022 * run) + 0.023 * rest,
+            0.1 + build.bone * 2. - 0.019 - stride * (0.041 + 0.039 * run)
+                + rebound * (0.026 - 0.057 * run)
+                - 0.004 * rest.powi(2),
+            -0.02 - 0.018 * run + 0.005 * rest,
         );
-        let hips = SIDES.map(|s| vec3(0.096 * build.hips * s, 0., 0.019 * lead * s));
+        let hips = SIDES.map(|s| {
+            vec3(
+                0.096 * build.hips * s,
+                (0.009 * sway + 0.004 * rest) * s,
+                (0.013 + 0.012 * run) * lead * s,
+            )
+        });
         let shoes = SIDES.map(|s| {
             let time = (phase / TAU + if s < 0. { 0.5 } else { 0. }).rem_euclid(1.);
-            let mut foot = foot_path(time, stance, cycle_metres(speed), run);
-            foot.translation.x = s * build.hips * (0.127 - 0.063 * stride);
-            foot.translation.z = foot.translation.z * stride + 0.062 * s * (1. - stride);
-            foot.translation.y = 0.1 + foot.translation.y * stride;
-            foot.rotation = Quat::from_rotation_y(s * (0.14 - 0.11 * stride))
-                * Quat::IDENTITY.slerp(foot.rotation, stride);
-            foot.scale = vec3(build.limb.x, 1., 0.91);
-            foot
+            let turn = Quat::from_rotation_y(s * (0.14 - 0.094 * stride));
+            let path = foot_path(time, stance, cycle_metres(speed), run);
+            let pitch = Quat::from_rotation_x(path.pitch * stride);
+            // The heel receives the load, then the ball of the foot drives
+            // off the ground. Rotate around the contact instead of the ankle.
+            let pivot = vec3(0., -0.1, if path.pitch > 0. { TOE } else { HEEL });
+            let ankle = vec3(
+                s * build.hips * (0.124 - 0.058 * stride),
+                0.1 + path.lift * stride,
+                path.forward * ease(speed / 0.32) + 0.056 * s * (1. - stride),
+            );
+            Transform::from_translation(ankle + turn * (pivot - pitch * pivot))
+                .with_rotation(turn * pitch)
+                .with_scale(vec3(build.limb.x, 1., 0.91))
         });
         for (hip, shoe) in hips.into_iter().zip(shoes) {
             let reach = 2. * build.bone - 0.003;
             let horizontal = (pelvis + hip - shoe.translation).xz().length_squared();
-            let limit = shoe.translation.y + (reach * reach - horizontal).max(0.).sqrt();
-            pelvis.y = pelvis.y.min(limit);
+            let limit = shoe.translation.y - hip.y + (reach * reach - horizontal).max(0.).sqrt();
+            // Round the last two centimetres of extension to avoid an
+            // abrupt change in vertical velocity when the planted leg locks.
+            let blend = (0.02 - (pelvis.y - limit).abs()).max(0.);
+            pelvis.y = pelvis.y.min(limit) - blend.powi(2) / 0.08;
         }
         let legs = std::array::from_fn(|i| {
             let hip = pelvis + hips[i];
@@ -84,18 +111,44 @@ impl Gait {
     }
 }
 
-/// During stance the sole moves backwards at exactly the actor's speed.
-/// A cubic Hermite return matches both the position and the velocity at
-/// toe-off and heel strike, including the brief backswing before recovery.
-fn foot_path(t: f32, stance: f32, cycle: f32, run: f32) -> Transform {
+fn run_weight(speed: f32) -> f32 {
+    ease((speed - 1.55) / 3.45)
+}
+
+fn ease(t: f32) -> f32 {
+    let progress = t.clamp(0., 1.);
+    progress * progress * (3. - 2. * progress)
+}
+
+struct FootPath {
+    forward: f32,
+    lift: f32,
+    pitch: f32,
+}
+
+/// During stance the contact moves backwards at the actor's speed. A cubic
+/// return preserves velocity at both ends, with an earlier peak in lift
+/// during the run to fold the shin under the thigh before reaching forward.
+fn foot_path(t: f32, stance: f32, cycle: f32, run: f32) -> FootPath {
     let flight = ((t - stance) / (1. - stance)).max(0.);
-    let smooth = flight * flight * (3. - 2. * flight);
-    let z = cycle * (0.5 * stance - t + smooth);
-    let arc = flight * PI;
-    let pitch = (2. * arc).sin() * (0.22 + 0.53 * run) * (1. - 0.56 * flight);
-    let clear = (0.22 * pitch).max(-0.1 * pitch);
-    let lift = clear + arc.sin().powi(2) * (0.092 + 0.16 * run);
-    Transform::from_xyz(0., lift, z).with_rotation(Quat::from_rotation_x(pitch))
+    let forward = cycle * (0.5 * stance - t + ease(flight));
+    let landing = 0.19 - 0.065 * run;
+    let launch = 0.32 + 0.25 * run;
+    let pitch = if t < stance {
+        let support = t / stance;
+        launch * ease((support - 0.64) / 0.36) - landing * ease(1. - support / 0.22)
+    } else {
+        let fold = ease(flight / 0.67);
+        let flex = (0.15 + 0.42 * run) * (PI * fold).sin().powi(2);
+        launch * (1. - fold) + flex - landing * ease((flight - 0.67) / 0.33)
+    };
+    let rise = (flight * PI).sin().powi(2);
+    let lift = rise * (0.066 + 0.17 * run) * (1. + run * (0.34 - 0.68 * flight));
+    FootPath {
+        forward,
+        lift,
+        pitch,
+    }
 }
 
 fn knee(hip: Vec3, ankle: Vec3, bone: f32, side: f32) -> Vec3 {

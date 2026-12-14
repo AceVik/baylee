@@ -71,16 +71,7 @@ impl Store {
 }
 
 fn replace(current: &Character, give: Item, receive: Item) -> Result<Character, Error> {
-    if current.equipped.contains(&give) || current.inventory.contains(&receive) {
-        return Err(Error::Invalid);
-    }
-    let index = current
-        .inventory
-        .iter()
-        .position(|&i| i == give)
-        .ok_or(Error::Invalid)?;
-    let mut next = current.clone();
-    next.inventory[index] = receive;
+    let mut next = current.barter(give, receive).ok_or(Error::Invalid)?;
     next.revision = current.revision.checked_add(1).ok_or(Error::Invalid)?;
     Ok(next)
 }

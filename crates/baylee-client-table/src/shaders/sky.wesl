@@ -124,6 +124,63 @@ fn halo(d: f32, radius: f32, reach: f32) -> f32 {
     return t * t * t;
 }
 
+// Landscapes in the visible wedges beside and above the table. These
+// silhouettes use height-relative units, independent of the seat count.
+// The same sky clock and reduced motion setting still drive the scene.
+fn adventure_sky(
+    sky: vec3<f32>, p: vec2<f32>, aspect: f32, region: f32, t: f32,
+) -> vec3<f32> {
+    let rim = min(p.x, aspect - p.x);
+    let dawn = params.day;
+    if (region > 1.5) {
+        // Ribbed arches, recessed piers and a thin band of amethyst light
+        // behind them. Keep the distinction between rules day and night.
+        let bay = abs(fract((rim + 0.035) * 4.7) - 0.5);
+        let curve = 0.035 + 0.235 * (0.25 * bay + 1.96 * bay * bay);
+        let edge = min((0.39 - bay) * 0.213, p.y - curve);
+        let opening = smoothstep(0.0, 0.003, edge);
+        let ridge = 1.0 - smoothstep(0.001, 0.004, abs(edge + 0.009));
+        let blockwork = abs(fract(p.y * 22.0) - 0.5);
+        let stone = vec3<f32>(0.12, 0.11, 0.18) * (0.65 + 0.40 * dawn + 0.35 * blockwork)
+            + vec3<f32>(0.31, 0.24, 0.40) * ridge;
+        let mist = vec3<f32>(0.29, 0.18, 0.47) * (0.58 + dawn * 0.52)
+            + vec3<f32>(0.26, 0.41, 0.64) * exp(-edge * edge * 455.0) * 0.52;
+        return mix(stone, sky * 0.27 + mist, opening);
+    }
+    if (region < 0.5) {
+        // Cross-gabled slate roofs and little warm mullioned windows.
+        let lane = p.x * 10.2;
+        let lot = hash_cell(vec2<i32>(i32(floor(lane)), 37));
+        let u = abs(fract(lane) - 0.5);
+        let top = 0.039 + lot * 0.117;
+        let roof = smoothstep(-0.002, 0.002, p.y - top - u * 0.138);
+        let wall = smoothstep(0.060, 0.066, p.y - top);
+        let dusk = mix(sky, vec3<f32>(0.84, 0.50, 0.24), 0.16 + 0.18 * dawn);
+        var house = mix(vec3<f32>(0.11, 0.136, 0.188), vec3<f32>(0.245, 0.162, 0.132), wall)
+            * (0.66 + 0.34 * dawn + 0.29 * lot);
+        let panes = abs(fract(vec2<f32>(u * 4.0, (p.y - top) * 21.0)) - 0.5);
+        let window = 1.0 - smoothstep(0.19, 0.24, max(panes.x, panes.y * 0.76));
+        house += vec3<f32>(0.75, 0.42, 0.18) * window * wall * (0.64 + lot * 0.26);
+        return mix(dusk, house, max(roof, wall));
+    }
+    // Two rows of firs with staggered branches and golden forest motes.
+    var wood = mix(sky, vec3<f32>(0.15, 0.38, 0.33), 0.28);
+    for (var layer = 0; layer < 2; layer += 1) {
+        let depth = f32(layer);
+        let cell = p.x * (19.0 - 8.0 * depth) + 7.42 * depth;
+        let seed = hash_cell(vec2<i32>(i32(floor(cell)), 55 + layer));
+        let height = p.y - 0.026 - seed * 0.091 - depth * 0.051;
+        let branch = fract(height * (35.0 - depth * 14.0));
+        let ext = max(0.0, height) * (5.0 - 2.1 * depth) * (0.52 + branch * 0.48);
+        let silhouette = smoothstep(-0.018, 0.018, ext - abs(fract(cell) - 0.5)) * step(0.0, height);
+        let bark = mix(vec3<f32>(0.12, 0.25, 0.24), vec3<f32>(0.029, 0.115, 0.103), depth);
+        wood = mix(wood, bark * (0.58 + 0.53 * dawn + seed * 0.18), silhouette * (0.70 + 0.30 * depth));
+    }
+    let pollen = p * 35.0 + vec2<f32>(sin(t * 0.3) * 0.22, t * 0.16);
+    let speck = 1.0 - smoothstep(0.019, 0.094, length(fract(pollen) - 0.5));
+    return wood + vec3<f32>(0.86, 0.76, 0.29) * speck * step(0.923, hash2(floor(pollen))) * params.budget;
+}
+
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // Framebuffer position over the viewport's size: screen space, whatever
@@ -283,7 +340,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     }
     // Ranked arena sky accent: escalating tier atmosphere behind the racetrack
     // table; Standard (`theme.x <= 0.5`) skips both branches completely.
-    if (params.theme.x > 1.5 && params.theme.x < 2.5) {
+    if (params.theme.x > 2.5) {
+        sky = adventure_sky(sky, p, aspect, params.theme.z, t);
+    } else if (params.theme.x > 1.5 && params.theme.x < 2.5) {
         sky = ranked_sky(sky, uv, p, params.theme.z, params.day, globals.time * params.motion);
     } else if (params.theme.x > 0.5 && params.theme.x < 1.5 && params.theme.y > 0.001) {
         sky = advent_winter_sky(sky, uv, p, aspect, params.theme.z, clamp(params.theme.y, 0.0, 1.0), t);

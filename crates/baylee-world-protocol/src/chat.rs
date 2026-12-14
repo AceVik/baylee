@@ -6,7 +6,7 @@ use uuid::Uuid;
 /// Maximum number of Unicode scalar values in one single-line message.
 pub const CHAT_LIMIT: usize = 240;
 
-/// Both audiences are evaluated at send time. Neither has a history service.
+/// Audiences are evaluated at send time. There is no history service.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ChatChannel {
     /// Currently exploring the sender's region.
@@ -14,6 +14,8 @@ pub enum ChatChannel {
     Zone,
     /// Current party, even across a region boundary.
     Party,
+    /// Online members of this character's persistent guild.
+    Guild,
 }
 
 /// Plain text only. Reject hard line breaks, directional overrides, invisible

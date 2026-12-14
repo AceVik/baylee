@@ -11,6 +11,7 @@ pub(super) enum Order {
         encounter: Uuid,
         players: Vec<Entrant>,
         tier: u8,
+        rival: baylee_world_protocol::Rival,
     },
     Reconcile {
         encounter: Uuid,
@@ -35,8 +36,9 @@ impl Orders {
                         encounter,
                         players,
                         tier,
+                        rival,
                     } => {
-                        super::duel::launch(state, encounter, players, tier).await;
+                        super::duel::launch(state, encounter, players, tier, rival).await;
                     }
                     Order::Reconcile { encounter } => {
                         super::duel::reconcile(state, encounter).await;

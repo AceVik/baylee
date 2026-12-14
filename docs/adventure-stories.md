@@ -1,10 +1,29 @@
-# Personal Adventure epilogues
+# Personal Adventure epilogues and NPC dialogue
 
 Finish every authored quest in the [active campaign](adventure.md). The last
 person to receive a handover offers three more journeys. Talk to that person
 to accept, follow the current objective and speak to its recipient. Each
 recipient becomes the giver of the next task. The steps pay 2, 3 and 5 gold
 once each. They require no fight, purchase, item or card.
+
+## Conversations
+
+The character remembers which people they have met. Each speaker remembers
+only quests they gave or received. Returning speakers vary their lines and
+react to the current objective, a pending handover or a completed delivery.
+The realm keeps a small rotation counter per speaker for this visit. It
+discards the counters when the player leaves and saves no conversation text.
+
+Handing in a quest keeps the conversation open. The next objective appears
+as soon as the coordinator confirms the reward. You can accept it immediately
+if the current speaker offers it. Otherwise the panel shows directions to
+the next giver. Accepting still takes a separate click.
+
+The first line appears immediately, even when a writer is enabled. A model
+may replace that line while the same conversation and objective are current.
+The update never restarts a recorded line, opens a closed conversation or
+changes a quest. Closing, changing the speaker or leaving cancels pending
+speech. A failed or invalid response leaves the authored line in place.
 
 ## Default story
 
@@ -52,27 +71,53 @@ Remote requests send the content described below to DeepSeek and may incur
 charges. Use fictional material and tell players before enabling this on
 a shared realm.
 
-On macOS open Keychain Access and create a generic password in the login
-keychain. Set the item name to **Baylee Adventure**, the account to
-**DeepSeek** and put the API key only in the password field. Select
-`BAYLEE_ADVENTURE_KEYCHAIN=1` for the process that needs it. A failed
-Keychain lookup cannot fall back to another credential. For a standalone
-coordinator or editor a process supervisor can instead inject
-`BAYLEE_ADVENTURE_DEEPSEEK_KEY` into that process alone. Keep keys out of
-files, command lines, logs, the browser and the stack supervisor.
+### Local Adventure.env on Unix
 
-For example, to start a new macOS development realm with at most five
-remote attempts and separately open an editor with per-request review,
-run the two commands in separate terminals after building the editor.
-Use your usual stack options and the same project file on both sides.
+For this local DeepSeek setup only, the operator may supply a private
+credential file outside the checkout. Use a regular file owned by the
+current user with mode `0600` and at most 4096 bytes. Do not use a symbolic
+link or a file with multiple hard links. In a private editor, enter exactly
+one assignment beginning with
+`BAYLEE_ADVENTURE_DEEPSEEK_KEY=` followed immediately by the key. Use
+the raw value without quotes. Optional comment lines begin with `#`.
+Keep every other setting out of this file, including the model selection.
+
+Set `BAYLEE_ADVENTURE_ENV_FILE` to the absolute path for each process
+that should use it. The launcher receives just the path. Do not source
+the file or place its contents in a command, prompt, world pack, browser
+or log. An absent, unreadable or invalid selected file never triggers
+a lookup in Keychain or the process environment.
+
+For example, start the development realm with at most five remote attempts.
+Use your usual stack options and world project.
 
 ```sh
-BAYLEE_ADVENTURE_KEYCHAIN=1 BAYLEE_REALM_STORY_MODEL=deepseek:deepseek-flash BAYLEE_REALM_STORY_REMOTE_LIMIT=5 cargo dev stack up --world
-BAYLEE_ADVENTURE_KEYCHAIN=1 target/debug/baylee-world-editor --model deepseek:deepseek-flash
+BAYLEE_ADVENTURE_ENV_FILE="$HOME/.config/baylee/adventure/Adventure.env" \
+  BAYLEE_REALM_STORY_MODEL=deepseek:deepseek-v4-pro \
+  BAYLEE_REALM_STORY_REMOTE_LIMIT=5 cargo dev stack up --world
 ```
 
-The **coordinator** automatically drafts for eligible heroes after a
-conversation. The default allowance is 10 attempts per coordinator
+To enable drafts in the separately built editor, open another terminal.
+
+```sh
+BAYLEE_ADVENTURE_ENV_FILE="$HOME/.config/baylee/adventure/Adventure.env" \
+  target/debug/baylee-world-editor --model deepseek:deepseek-v4-pro
+```
+
+### Other credential sources
+
+Choose a single source. On macOS, Keychain Access can store a generic
+password with item name **Baylee Adventure** and account **DeepSeek**.
+Set `BAYLEE_ADVENTURE_KEYCHAIN=1` only for that mode. A failed lookup
+cannot fall back to another credential. Alternatively a supervisor can
+inject `BAYLEE_ADVENTURE_DEEPSEEK_KEY` directly into a standalone
+coordinator or editor. Keep the key itself out of the stack supervisor.
+
+### Limits and review
+
+The **coordinator** can request a greeting during a conversation and draft
+an epilogue for eligible heroes. Both share the same two concurrent slots
+and the same remote allowance. The default is 10 attempts per coordinator
 process across all characters. `BAYLEE_REALM_STORY_REMOTE_LIMIT` is an
 unsigned 32-bit count. Zero disables requests before any key lookup. Bad
 values and missing credentials leave authored stories available. A failed,
@@ -102,7 +147,17 @@ requests at most 1280 tokens from Ollama or 3072 tokens from LM Studio,
 including reasoning. Request and response bodies are each
 limited to 32 KiB and the draft to 8 KiB.
 
-The prompt contains fixed writing instructions, the ID of the last quest's
+For a greeting the coordinator supplies the fictional speaker's name,
+role, personality, history, first or return visit, conversation context,
+a variation number and relevant authored quest titles. It excludes
+personally generated quest text and previous dialogue. The writer may
+return a single line of up to 115 characters in each of German and English.
+It uses “Abenteurer” or “adventurer” to address the player. A session can
+request one greeting every eight seconds. A confirmed quest handover can
+also request one immediately. If both slots are occupied, the current
+conversation keeps its authored line.
+
+The epilogue prompt contains fixed writing instructions, the ID of the last quest's
 recipient, up to six friendly NPC IDs with their authored personalities
 and histories, a met flag per NPC, gold and the number of completed quests.
 Player names, account and avatar identifiers, session credentials,
@@ -135,10 +190,16 @@ after a pending encounter settles. Already completed IDs stay paid. New
 campaign quests take priority. A pack with fewer than two friendly speakers
 can still run its own campaign and offers no personal deliveries.
 
-Run `cargo test -p baylee-realm story::` for the deterministic route,
+Run `cargo test -p baylee-realm story::` for dialogue validation, the
+shared allowance, cancellation of stale responses, the deterministic route,
 reconnect, payout, stale pack and privacy checks. Run
 `cargo test -p baylee-world-model` for provider protocols with offline
 fixtures. Neither suite requires credentials or an installed model.
+
+The separately ignored `live_deepseek_greeting` test sends one paid V4 Pro
+request with a synthetic hero and an authored speaker. It requires both
+explicit test selection and `BAYLEE_TEST_LIVE_DIALOGUE=1`. Its request
+runs outside the coordinator's process budget.
 
 With the optional model setting in place and the corresponding service
 already running, use

@@ -8,6 +8,7 @@ mod finery;
 mod gait;
 mod grain;
 mod hair;
+mod hands;
 mod headwear;
 mod limbs;
 mod lineage;
@@ -40,12 +41,18 @@ pub use preview::npc_mesh;
 use sculpt::Sculpt;
 
 const SIDES: [f32; 2] = [-1., 1.];
+/// Keep the actor and all attachments in proportion with the doors and
+/// market stalls. A neutral human now stands about 1.69 m to the crown.
+const WORLD_STATURE: f32 = 0.93;
 
 /// Distance between two landings of the same foot in metres. Shared by
 /// the renderer and the movement interpolator so cadence follows travel.
 pub(crate) fn cycle_metres(speed: f32) -> f32 {
-    let run = ((speed - 1.6) / 3.4).clamp(0., 1.);
-    1.5 + 1.35 * run
+    // Small settling steps become a walk and then a longer running stride.
+    // Travel and the sole solver must use the same distance at every speed.
+    let walking = (speed / 1.55).clamp(0., 1.);
+    let running = ((speed - 1.55) / 3.45).clamp(0., 1.);
+    0.51 + 0.96 * walking + 1.63 * running
 }
 
 pub(crate) struct AvatarPlugin;
@@ -81,7 +88,7 @@ pub(crate) struct Avatar {
 
 impl Avatar {
     pub(crate) fn stature(self) -> f32 {
-        self.appearance.stature()
+        WORLD_STATURE * self.appearance.stature()
     }
 
     pub(crate) fn label_height(self) -> f32 {
@@ -125,11 +132,17 @@ impl Avatar {
     }
 
     pub(crate) fn equipped(mut self, items: &[Item]) -> Self {
-        let worn = |slot| items.iter().copied().find(|item| item.slot() == slot);
+        let worn = |slot| {
+            items
+                .iter()
+                .copied()
+                .filter_map(Item::model)
+                .find(|item| item.slot() == slot)
+        };
         self.worn = Equipment {
-            band: items.contains(&Item::Band),
-            charm: items.contains(&Item::Charm),
-            boots: items.contains(&Item::Boots),
+            band: worn(Slot::Ring).is_some(),
+            charm: worn(Slot::Neck).is_some(),
+            boots: worn(Slot::Feet).is_some(),
             head: worn(Slot::Head),
             shoulders: worn(Slot::Shoulders),
         };

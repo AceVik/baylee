@@ -18,6 +18,31 @@ pub enum Outcome {
     Active,
 }
 
+/// Public encounter presentation, frozen when the realm accepts a challenge.
+/// Only one inhabitant is challenged, even if a party faces multiple seats.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rival {
+    /// Arena of the actual encounter, independent of difficulty.
+    pub zone: Zone,
+    /// Both authored translations for every participant.
+    pub name: crate::Words,
+}
+
+impl Rival {
+    /// Name the first seat as the NPC and distinguish the remaining copies.
+    #[must_use]
+    pub fn label(&self, german: bool, offset: usize) -> String {
+        let name = if german { &self.name.de } else { &self.name.en };
+        match offset {
+            1 => format!("{name} II"),
+            2 => format!("{name} III"),
+            3 => format!("{name} IV"),
+            _ => name.clone(),
+        }
+    }
+}
+
 /// Frozen gameplay inputs for a single seated participant.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entrant {
@@ -32,6 +57,9 @@ pub struct Entrant {
     /// Confirmed wins determine which extra copies are available.
     #[serde(default)]
     pub victories: u32,
+    /// Tradable copies frozen with the rest of the loadout.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cards: Vec<u8>,
     /// Frozen card counts of the active slot. Empty selects its starter.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deck: Vec<u8>,
@@ -132,6 +160,8 @@ pub enum RealmOut {
         players: Vec<Entrant>,
         /// Scenario difficulty picked from the server content pack.
         tier: u8,
+        /// Public name and region from the same world reservation.
+        rival: Rival,
     },
     /// Query the authenticated result after interruption.
     Reconcile {
@@ -167,9 +197,33 @@ pub enum WorkerUp {
     Heartbeat,
 }
 
+/// Temporary orders superseding one NPC's patrol for the current lease.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NpcOrder {
+    /// Pause a speaker at their current location.
+    Hold(u16),
+    /// Follow the public character until the realm releases the target.
+    Pursue {
+        /// Local enemy identifier.
+        enemy: u16,
+        /// Public character identifier, never an account or session.
+        target: Uuid,
+    },
+}
+
 /// Zone control channel. The worker starts with an empty roster on assignment.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WorkerDown {
+    /// Replace all temporary NPC orders in this assignment. Omitted
+    /// inhabitants resume their own route.
+    Orders {
+        /// Region key.
+        zone: Zone,
+        /// Assignment generation.
+        epoch: u64,
+        /// At most one order per local NPC.
+        orders: Vec<NpcOrder>,
+    },
     /// Start a region.
     Assign {
         /// Region key.

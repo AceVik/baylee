@@ -1,4 +1,5 @@
 mod proportions;
+mod stride;
 
 use std::f32::consts::TAU;
 
@@ -6,6 +7,32 @@ use baylee_world_protocol::People;
 use bevy::mesh::VertexAttributeValues::Float32x3;
 
 use super::*;
+
+#[test]
+fn narrow_trim_reflects_radially_without_pull_from_the_end_caps() {
+    let mut cuff = Sculpt::default();
+    cuff.profile(
+        Palette::new(default()).gold,
+        &[
+            [0., 11., 11., 0.],
+            [0.07, 11., 11., 0.],
+            [1.32, 11., 11., 0.],
+        ],
+    );
+    let mesh = cuff.mesh();
+    let Some(Float32x3(points)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+        panic!()
+    };
+    let Some(Float32x3(normals)) = mesh.attribute(Mesh::ATTRIBUTE_NORMAL) else {
+        panic!()
+    };
+    for (&point, &normal) in points.iter().zip(normals) {
+        let outward = Vec3::from(point).with_y(0.);
+        if outward.length_squared() > 0. {
+            assert!(outward.normalize().dot(Vec3::from(normal)) > 0.999);
+        }
+    }
+}
 
 #[test]
 fn every_cut_has_indexed_finite_geometry_within_the_editor_frame() {
@@ -57,8 +84,8 @@ fn every_cut_has_indexed_finite_geometry_within_the_editor_frame() {
                     "{triangles} triangles in {role:?} {people:?}"
                 );
                 let height = match people {
-                    People::Dwarf => 1.46..1.7,
-                    People::Human | People::Elf | People::Catfolk => 1.76..2.1,
+                    People::Dwarf => 1.35..1.59,
+                    People::Human | People::Elf | People::Catfolk => 1.63..1.96,
                 };
                 assert!(
                     lowest.abs() < 0.001 && height.contains(&highest),
@@ -122,22 +149,27 @@ fn each_planted_boot_holds_its_world_position_in_walk_and_run() {
             people,
             ..default()
         });
-        for speed in [1.4, 3.2, 5.] {
-            let cycle = cycle_metres(speed);
+        for speed in [0.55, 1.4, 3.2, 5.] {
+            let cycle = cycle_metres(speed) * look.stature();
+            let stance = gait::Gait::support_fraction(motion::Build::for_avatar(look), speed);
             for (foot, offset) in [(0, 0.5), (1, 0.)] {
-                let world_foot = |time| {
+                let contact = |progress, z| {
+                    let time = stance * progress;
                     let frame = ActorMotion {
                         speed,
                         phase: (time + offset) * TAU,
                     };
                     let pose = Pose::sample(look, &frame, time, false);
-                    pose.at(Joint::Shoe(foot)).translation + Vec3::Z * cycle * time
+                    pose.at(Joint::Shoe(foot))
+                        .transform_point(vec3(0., -0.10, z))
+                        + Vec3::Z * cycle * time
                 };
-                let origin = world_foot(0.);
-                for t in [0.05, 0.1, 0.15, 0.2] {
+                for t in [0., 0.05, 0.2, 0.35, 0.63, 0.77, 0.91, 1.] {
+                    let z = if t < 0.5 { -0.10 } else { 0.22 };
+                    let at = contact(t, z);
                     assert!(
-                        world_foot(t).distance(origin) < 0.0001,
-                        "{people:?} at {speed}"
+                        at.y.abs() < 0.0001 && at.distance(contact(0.5, z)) < 0.0001,
+                        "{people:?} at {speed} m/s, stance {t}, contact {at}"
                     );
                 }
             }
@@ -250,7 +282,11 @@ fn appearance_controls_and_equipment_change_the_rendered_model() {
         assert!(model(Appearance { face, ..base }, &[]).0 != initial.0);
     }
     for extra in Item::ALL {
-        assert!(model(base, &[extra]).0 != initial.0);
+        assert_eq!(
+            model(base, &[extra]).0 != initial.0,
+            extra.equippable(),
+            "{extra:?}"
+        );
     }
 }
 
@@ -472,7 +508,7 @@ fn editor_replaces_only_the_rig_and_releases_an_unworn_look() {
             .unwrap();
         app.world().get::<Transform>(*skull).unwrap().scale
     };
-    assert!(head(a).distance(head(b) * tall.stature()) < 1e-5);
+    assert!(head(a).distance(head(b) * tall.appearance.stature()) < 1e-5);
     app.world_mut()
         .entity_mut(a)
         .insert(Avatar::player(Appearance {

@@ -64,7 +64,10 @@ gates, even where they overlap. Verify the final appearance in the game.
    Use **DE** and **EN** to edit both translations of authored text.
    Changing dialogue clears the recording key. Edit appearance, clothing,
    personality, history and patrols in the same inspector. Merchants have
-   a stock list. Enemies have a tier, loot, and respawn delay. Use **+
+   a stock list. Enemies have a tier, loot, and respawn delay. Choose
+   **Verhalten** to make enemies neutral (yellow) or aggressive (red).
+   Selecting an aggressive enemy shows its four-metre sight radius at
+   home. Obstacles block sight in play. Use **+
    Wegpunkt auf Karte** for up to 16 stops. The path closes at home.
    Dashed lines link stops. The game calculates actual routes around walls.
 4. In **Quests**, append, edit and reorder steps. Select friendly senders
@@ -115,12 +118,17 @@ step to the main history. Use **Speichern** to write them to disk.
 
 ## Manage equipment
 
-Open **Gegenstände** below the library to browse all seven item templates
-across the project. Tick a merchant to add stock, edit its price in gold
+Open **Gegenstände** below the library to browse all 39 item templates.
+Search by name, slot or rarity. For example, **Mythisch** shows the
+violet pieces, **Schatz** the seven stackable treasures and **Karte**
+the four available shop cards. Tick a merchant to add stock, edit its price in gold
 or untick it to remove the offer. Each merchant needs at least one item.
 The enemy list shows the current reward. Selecting a different piece
 replaces that reward and preserves gold, card and respawn settings.
-Clothing worn by a character is independent of loot.
+Only wearable equipment can be a guaranteed reward. Treasures come from
+the [bonus roll](../../crates/baylee-world-engine/README.md#shops-and-victory-rewards)
+and card drops come from the opposing deck. Clothing worn by a
+character is independent of loot.
 
 Switch templates to stage several edits. **Prüfen & übernehmen** validates
 the whole package before applying the changes in one undo step. Escape or
@@ -195,7 +203,28 @@ with a two-minute deadline.
 The editor defaults to manual review. A key alone enables nothing.
 Choose a model explicitly when starting the editor. Configure the key
 locally for the editor process only. Keep it out of the browser, world
-pack, prompts, files, shell history and command arguments.
+pack, prompts, shell history and command arguments.
+
+For a local Unix setup, set `BAYLEE_ADVENTURE_ENV_FILE` to the absolute
+path to a private [Adventure.env](../../docs/adventure-stories.md#local-adventureenv-on-unix)
+outside the project. It must be a regular file owned by the current user,
+mode `0600`, at most 4096 bytes, with no symlink. In a private editor,
+enter a single line beginning with `BAYLEE_ADVENTURE_DEEPSEEK_KEY=`
+followed by the key without quotes. You can include blank lines and
+`#` comment lines. An invalid file stops the selected writer from starting.
+The editor never tries another source on failure.
+
+Build the executable first. To use V4 Pro, pass the file path only to
+the editor invocation.
+
+```sh
+cargo build -p baylee-world-editor
+BAYLEE_ADVENTURE_ENV_FILE="$HOME/.config/baylee/adventure/Adventure.env" \
+  target/debug/baylee-world-editor --model deepseek:deepseek-v4-pro
+```
+
+The other supported alias is `deepseek:deepseek-flash`. If you omit the
+file path, choose one of the following sources.
 
 * On macOS, use a generic password in Keychain with service
   `Baylee Adventure` and account `DeepSeek`. Set `BAYLEE_ADVENTURE_KEYCHAIN=1`
@@ -203,14 +232,6 @@ pack, prompts, files, shell history and command arguments.
   Keychain entry stops startup. The editor will not try an environment key.
 * Otherwise supply `BAYLEE_ADVENTURE_DEEPSEEK_KEY` through the process
   environment from a secret manager.
-
-After building the executable, start it with one of these model aliases.
-
-```console
-cargo build -p baylee-world-editor
-target/debug/baylee-world-editor --model deepseek:deepseek-flash
-target/debug/baylee-world-editor --model deepseek:deepseek-v4-pro
-```
 
 In **Quest-KI**, click **DeepSeek-Auftrag prüfen** to inspect the data
 locally. The preview includes your idea, active region, cast names, IDs,

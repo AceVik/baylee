@@ -133,7 +133,9 @@ async fn migration_preserves_a_legacy_snapshot_even_during_an_encounter() {
     isolated(|db| async move {
         // Recreate version one in this test's private schema, leaving the
         // original digest installed. Seed an old snapshot with no name field.
-        let reset = "DROP TABLE @realm.enemy_claims, @realm.characters, @realm.encounters;
+        let reset = "DROP TABLE @realm.market_listings, @realm.market_purses;
+                     DROP TABLE @realm.guild_members, @realm.guilds;
+                     DROP TABLE @realm.enemy_claims, @realm.characters, @realm.encounters;
                      DELETE FROM @realm.schema_version WHERE version>1;";
         db.db
             .execute_unprepared(&db.sql(reset))

@@ -2,10 +2,10 @@
 use baylee_client_core::Phrase;
 use baylee_client_kit::{Role, glyph, px_fixed, scroll::WheelScrolls, tokens};
 use baylee_world_client_core::WorldClient;
-use baylee_world_protocol::{Gender, NAME_LIMIT};
+use baylee_world_protocol::Gender;
 use bevy::prelude::*;
 
-use super::{Pick, actions};
+use super::Pick;
 use crate::{
     input::{Action, button, choice},
     shell::Canvas,
@@ -14,9 +14,13 @@ use crate::{
 impl Canvas<'_, '_, '_> {
     pub(super) fn identity(&mut self, client: &WorldClient) {
         let m = self.kit.m;
-        // Anchor the name field even if an error appears beneath it.
         let clearance = m.hit + m.scaled(44.);
-        let top = (self.size.y * 0.5 - m.scaled(262.)).max(clearance);
+        let top = (self.size.y * 0.5 - m.scaled(216.)).max(clearance);
+        let bottom = if self.size.x < m.scaled(1100.) {
+            2. * m.hit + m.scaled(48.)
+        } else {
+            clearance
+        };
         let pane = self.glass(
             self.root,
             Node {
@@ -25,7 +29,7 @@ impl Canvas<'_, '_, '_> {
                 top: px_fixed(top),
                 width: m.px(294.),
                 max_width: Val::Percent(23.),
-                max_height: px_fixed((self.size.y - top - clearance).max(2. * m.hit)),
+                max_height: px_fixed((self.size.y - top - bottom).max(2. * m.hit)),
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(px_fixed(m.pad)),
                 ..default()
@@ -58,16 +62,6 @@ impl Canvas<'_, '_, '_> {
                 ..default()
             },
         );
-        self.section(
-            body,
-            self.tr(Phrase::WorldHeroName),
-            &format!("2–{NAME_LIMIT}"),
-        );
-        self.name_field(body, client);
-        if let Some(reason) = actions::name_error(client).filter(|_| !client.name.trim().is_empty())
-        {
-            self.note(body, self.tr(reason), tokens::DANGER);
-        }
         let avatar = client.appearance;
         let gender = match avatar.gender {
             Gender::Neutral => Phrase::WorldGenderNeutral,

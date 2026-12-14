@@ -2639,7 +2639,7 @@ a region. Give access only to trusted operators. Account deletion currently
 requires [a separate realm erasure](privacy.md).
 
 `GET /world/status` expects the regular session bearer, including a guest's
-where enabled. It answers `{"version":4,"online":false}` with `no-store`
+where enabled. It answers `{"version":6,"online":false}` with `no-store`
 when the relay is disabled, absent or recovering. `Ready(true)` opens player
 admission and `Ready(false)` pauses it. New sessions and connections remain
 subject to bans, terms and the ordinary account authorization checks.
@@ -2653,9 +2653,9 @@ messages, invalid envelopes and excess input close the offending socket.
 
 | Upgrade (GET) | Credential | To gateway → from gateway | Input rate/s and burst |
 |---|---|---|---|
-| `/world/realm?version=4` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
-| `/world/worker?version=4` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
-| `/world/ws?version=4` | player session | `Command` → `Event` | 30, 60 |
+| `/world/realm?version=6` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
+| `/world/worker?version=6` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
+| `/world/ws?version=6` | player session | `Command` → `Event` | 30, 60 |
 
 - Operator credentials are disjoint, with no default or fallback to an agent
   token. A missing or wrong credential returns 401. A second coordinator gets
@@ -2683,9 +2683,60 @@ messages, invalid envelopes and excess input close the offending socket.
   `Launch` and `Reconcile` share a serial queue across reconnects. A full
   queue reports `Active` to trigger a later check. Only a confirmed result
   can settle a pending encounter.
+- Both `Launch` and the resulting `Seat` carry the challenged NPC's
+  `rival` with its zone and German and English name (64 bytes per language).
+  The realm supplies these from the active pack. The gateway labels the
+  opposing seats with the English name for ordinary roster consumers.
+  The Adventure client localizes that name and selects the arena by zone.
+  The enemy tier and each traveller's starter determine the opposing
+  decks independently of these display fields.
 
-**World version 5.** Update the gateway, coordinator, workers and clients
-together. All appearances share two optional signed integers. `height`
+**World version 6.** Update the gateway, coordinator, workers and clients
+together. A private character includes ordered bag slots, additional card
+counts, unclaimed drops and an optional return portal. Old receipts omit
+these fields. Load a legacy inventory as one copy of each unworn item in
+acquisition order. The first bag edit persists all 32 slots. `MoveItem`
+checks source, item, count and destination. `UnequipTo` requires a vacant
+slot. `Sell` and `SellCard` require a reachable merchant. The coordinator
+derives every price, using the resale value as the minimum purchase price.
+Only additional copies can be transferred, and each saved deck must still
+fit afterwards. The gateway checks the frozen counts and four-copy limit
+for nonbasic cards on launch.
+`TownPortal` carries no coordinates. The coordinator chooses both endpoints.
+
+`Market` commands are scoped to the current character in town. `Browse`
+returns a private `MarketView` with the latest 100 offers, the character's
+own additional offers and unclaimed gold. A listing carries its UUIDv7,
+one `Prize`, fixed price and a viewer-relative `mine` flag. `ListGear`
+names an exact bag slot and expected item. `ListCard` names a transferable
+catalogue copy. The store escrows one copy per listing at 1–9,999 gold
+and limits each character to five listings. `Buy` and `Cancel` target
+one immutable listing ID. A sale credits the seller's separate balance
+even while offline. `Collect` moves the proceeds into the seller's purse.
+The client reviews the exact offer and waits for a new projection after
+submission. A stale selection cannot automatically buy another listing.
+
+The coordinator freezes the enemy's position and tier in the reservation
+alongside the authored reward. A confirmed victory credits gold and worn
+bonuses automatically. It saves [personal drops](adventure.md#collecting-loot)
+in each winning character's revision, together with the settlement receipt.
+The encounter UUID, character UUID and reward slot determine each roll and
+drop ID so a retry cannot reroll the prizes. The card pool uses the same
+enemy tier and player starter slot as the gateway's house seat. Each
+eligible nonbasic copy in that list has equal weight within its pool.
+
+`Character.drops` holds up to 24 private `GroundDrop` records. Each has a
+distinct UUIDv7, zone, position in decimetres and either a bag item or a
+card catalogue index. `Pickup` carries just the UUID. The coordinator
+looks it up on the active hero, checks the same zone, three-metre reach
+and an unobstructed path, then grants the reward and removes its ID in one
+revision. Success returns `PickedUp`. A stale or foreign ID is
+`Unavailable`. An inaccessible position returns `TooFar`. A full bag
+(`BagFull`) or a card at the extra-copy limit (`Owned`) leaves the drop
+intact. If a pack change removes the region or blocks the saved point,
+the coordinator moves the reward to the hero on restoration.
+
+Since version 5 all appearances share two optional signed integers. `height`
 is a percentage change from −25 to +25 relative to the chosen ancestry
 and build. `fullness` runs from −50 to +50. Zero is omitted and is the
 default for older characters and packs. Both are cosmetic. Interaction
@@ -2702,8 +2753,11 @@ versions and content schema versions are independent of table rules.
 * An empty account receives `Create`. A returning account receives a
   private `Roster` of up to five heroes or resumes its reserved seat.
   `CreateNamed` submits a 2–20 character name, an appearance and a deck
-  slot. `Select` is scoped to the authenticated roster. Old `Create`
-  uses the first hero's account-based display name. Changing heroes
+  slot. Every new character requires a name unique within its owner's
+  roster, including the first character. The realm rejects the old
+  unnamed `Create` command. Previously saved unnamed heroes retain a
+  display name derived from the account and remain selectable.
+  `Select` is scoped to the authenticated roster. Changing heroes
   requires returning to the lobby. Chat keeps the signed account identity.
 * `Actor.equipped` and `Npc.equipped` hold just the visible pieces. Each
   slot contributes once. Equipping another item in that slot replaces it.
@@ -2719,15 +2773,53 @@ versions and content schema versions are independent of table rules.
 * The snapshot carries exits, public collision footprints, a bounded list
   of local model instances, and the region of the current objective.
   Out-of-region actors, unavailable enemies and unrevealed personal story
-  steps are omitted. Only the interlocutor receives `Dialogue` or
-  `Reunion`. The latter includes a plain-text greeting for a known speaker.
+  steps are omitted. Only the interlocutor receives `Dialogue`, `Reunion`
+  or `Greeting`. The first two open the conversation. A `Greeting` updates
+  the plain-text line for the current speaker only. A successful handover
+  leaves the conversation open and advances the quest in the next snapshot.
+  The client releases the speaker with `EndDialogue(id)` on close.
 
-**Adventure chat.** A player sends `Chat {channel, text}` for `Zone` or
-`Party`. A message is a single trimmed line of 1–240 Unicode scalars.
+**NPC movement and encounters.** An omitted `Npc.disposition` means
+`Neutral`. Only an `Enemy` accepts `Aggressive`. A client sends `Talk(id)`
+to a friendly resident and `Challenge(id)` directly to an enemy. Hover
+needs no command. A speaker pauses until the last listener closes, leaves
+range, disconnects or enters a ready check or duel. A close for a
+different resident cannot cancel the current conversation.
+
+For each assignment the coordinator sends `WorkerDown::Orders {zone,
+epoch, orders}` when the set changes. This replaces all previous orders
+for that generation. Each resident receives at most one `Hold(id)` or
+`Pursue {enemy, target}` with a public character ID. A new assignment
+starts with no orders. The worker suspends a patrol during a hold, pursues
+at up to five decimetres per tick and returns to the interrupted patrol
+at up to two. The worker only reports positions through `Frame`.
+
+The coordinator chooses a visible target within four metres from accepted
+positions. Losing sight, exceeding 7.5 metres of separation or passing
+9.5 metres from the patrol departure breaks pursuit. Within 1.4 metres
+the coordinator initiates a challenge for a gathered party or reserves
+a solo encounter for the exposed player. Settled players receive 12
+seconds of protection from automatic encounters.
+
+**Guilds.** `Guild(Found(name))` signs the selected hero into a new guild.
+The name follows the character rules with a minimum of three characters
+and a realm-wide lowercase uniqueness key. Only the longest-serving member
+can send `Guild(Invite(character))`. The hero must be active in the same
+region. A session can receive one pending invitation and issue up to five.
+The recipient answers `Guild(Answer {invitation, accept})` with that exact
+UUIDv7. A reply is single-use, expires after 60 seconds and cannot survive
+either session or a change of keeper. At most 24 heroes can join.
+`Guild(Leave(guild))` relinquishes only that membership. The next oldest
+member succeeds automatically. `Event::Guild` addresses a single character
+and carries either a private directory with online status, an invitation
+or an empty membership, plus an optional response.
+
+**Adventure chat.** A player sends `Chat {channel, text}` for `Zone`,
+`Party` or `Guild`. A message is a single trimmed line of 1–240 Unicode scalars.
 The gateway keeps the text while asking the coordinator for the current
 recipients of a single-use request. The coordinator receives the channel
 and connection identifier. It resolves the speaker's public character and
-the active sessions in the same zone or party. The gateway applies blocks
+the active sessions in the same zone, party or guild. The gateway applies blocks
 and supplies the authenticated display name and tag. Only players receive
 `Event::Chat`. The client checks the sender against its current roster.
 See [privacy](privacy.md#adventure-development-realm) for retention.

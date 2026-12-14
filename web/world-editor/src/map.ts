@@ -740,13 +740,22 @@ export class Atlas {
         y = n.at.z * unit;
       const highlighted = active || (quest && [quest.from, quest.to, quest.enemy].includes(n.id));
       const radius = highlighted ? 16 : 12;
-      const color = n.role === "Enemy" ? coral : n.role === "Merchant" ? "#f1bb70" : "#89cbb4";
+      const aggressive = n.role === "Enemy" && n.disposition === "Aggressive";
+      const color = aggressive ? coral : n.role === "Enemy" ? gold : n.role === "Merchant" ? "#f1bb70" : "#89cbb4";
+      if (active && aggressive) {
+        // The realm checks line of sight against solids inside this radius.
+        c.save();
+        c.lineWidth = 1.5;
+        c.setLineDash([6, 4]);
+        circle(c, x, y, 40 * unit, "#ff674c14", "#ff9479c9");
+        c.restore();
+      }
       if (highlighted) {
         c.lineWidth = 2;
         circle(c, x, y, radius + 4, "#201e10df", gold);
       }
       c.lineWidth = 1.5;
-      circle(c, x, y, radius, ink, highlighted ? gold : color);
+      circle(c, x, y, radius, ink, color);
       const src = origin(n);
       let portrait = this.portraits.get(src);
       if (!portrait) {

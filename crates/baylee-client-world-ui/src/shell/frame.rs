@@ -102,6 +102,11 @@ impl Canvas<'_, '_, '_> {
             image.color = Color::srgba(0.81, 0.84, 0.88, 0.62);
         }
         let frame = self.mount(parent, side, 5., image);
+        let grade = crate::projection::rarity_color(item.rarity());
+        self.cmd.entity(frame).insert((
+            BorderColor::all(grade.with_alpha(if available { 0.96 } else { 0.51 })),
+            BackgroundColor(grade.with_alpha(if available { 0.28 } else { 0.09 })),
+        ));
         if !available {
             let m = self.kit.m;
             let seal = self.node(
@@ -128,7 +133,7 @@ impl Canvas<'_, '_, '_> {
 
     pub(crate) fn empty_slot(&mut self, parent: Entity, slot: Slot, side: f32) {
         let symbol = match slot {
-            Slot::Ring => glyph::DIAMOND,
+            Slot::Ring | Slot::Cargo => glyph::DIAMOND,
             Slot::Neck => glyph::SUN,
             Slot::Feet => glyph::AWAY,
             Slot::Head => glyph::CROWN,

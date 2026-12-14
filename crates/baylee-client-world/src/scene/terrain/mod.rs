@@ -16,7 +16,7 @@ use bevy::{
     shader::ShaderRef,
 };
 
-use super::{Painter, Patch};
+use super::{Painter, Patch, shore};
 
 pub(crate) struct TerrainPlugin;
 pub(crate) type Surface = ExtendedMaterial<StandardMaterial, Terrain>;
@@ -28,11 +28,13 @@ pub(crate) struct TerrainAssets<'w, 's> {
     pub(crate) images: ResMut<'w, Assets<Image>>,
     materials: ResMut<'w, Assets<Surface>>,
     tiles: Local<'s, Option<[Handle<Image>; 3]>>,
+    waves: Local<'s, Option<Handle<Image>>>,
 }
 
 impl TerrainAssets<'_, '_> {
     pub(crate) fn clear(&mut self) {
         *self.tiles = None;
+        *self.waves = None;
     }
 
     fn tiles(&mut self) -> [Handle<Image>; 3] {
@@ -42,10 +44,23 @@ impl TerrainAssets<'_, '_> {
             })
             .clone()
     }
+
+    fn ripple_tile(&mut self) -> Handle<Image> {
+        self.waves
+            .get_or_insert_with(|| self.images.add(textures::ripples()))
+            .clone()
+    }
 }
 
 impl Plugin for TerrainPlugin {
     fn build(&self, app: &mut App) {
+        super::magic::install(app);
+        app.add_systems(
+            Update,
+            crate::camera::breeze
+                .after(crate::mount)
+                .run_if(crate::active),
+        );
         if app.is_plugin_added::<AssetPlugin>() {
             embedded_asset!(app, "surface.wesl");
             app.add_plugins(MaterialPlugin::<Surface>::default());
@@ -56,21 +71,24 @@ impl Plugin for TerrainPlugin {
     }
 }
 
-#[derive(Component)]
-pub(crate) struct River;
-
 #[derive(Asset, AsBindGroup, Reflect, Clone, Debug)]
 pub(crate) struct Terrain {
     #[texture(100)]
     #[sampler(101)]
-    grass: Handle<Image>,
+    // Grass on land. The water material reuses this binding for its
+    // shorter linear tile with wave heights and slopes.
+    detail: Handle<Image>,
     #[texture(102)]
     stone: Handle<Image>,
     #[texture(103)]
     soil: Handle<Image>,
-    // x selects the river, y scales its clock.
+    // Surface (-1 vault, 0 outdoor, 1 water), clock and outfall spacing.
     #[uniform(104)]
     water: Vec4,
+    #[uniform(104)]
+    boat: Vec4,
+    #[uniform(104)]
+    wake: Vec4,
 }
 
 impl MaterialExtension for Terrain {
@@ -79,7 +97,7 @@ impl MaterialExtension for Terrain {
     }
 }
 
-pub(super) fn flow(mut store: ResMut<Assets<Surface>>, handle: &Handle<Surface>, reduced: bool) {
+pub(super) fn flow(store: &mut Assets<Surface>, handle: &Handle<Surface>, reduced: bool) {
     let speed = if reduced { 0.0 } else { 1.0 };
     if store
         .get(handle)
@@ -90,7 +108,7 @@ pub(super) fn flow(mut store: ResMut<Assets<Surface>>, handle: &Handle<Surface>,
     }
 }
 
-fn surface(draw: &mut Painter, assets: &mut TerrainAssets, mesh: Mesh, terrain: Terrain) -> Entity {
+fn surface(draw: &mut Painter, assets: &mut TerrainAssets, mesh: Mesh, terrain: Terrain) {
     let material = assets.materials.add(Surface {
         base: StandardMaterial {
             reflectance: if terrain.water.x > 0.0 { 0.34 } else { 0.27 },
@@ -98,16 +116,14 @@ fn surface(draw: &mut Painter, assets: &mut TerrainAssets, mesh: Mesh, terrain: 
         },
         extension: terrain,
     });
-    draw.commands
-        .spawn((
-            Mesh3d(draw.meshes.add(mesh)),
-            MeshMaterial3d(material),
-            ChildOf(draw.parent),
-            Transform::IDENTITY,
-            NotShadowCaster,
-            Pickable::IGNORE,
-        ))
-        .id()
+    draw.commands.spawn((
+        Mesh3d(draw.meshes.add(mesh)),
+        MeshMaterial3d(material),
+        ChildOf(draw.parent),
+        Transform::IDENTITY,
+        NotShadowCaster,
+        Pickable::IGNORE,
+    ));
 }
 
 pub(super) fn paint(draw: &mut Painter, zone: Zone, assets: &mut TerrainAssets) {
@@ -121,25 +137,34 @@ pub(super) fn paint(draw: &mut Painter, zone: Zone, assets: &mut TerrainAssets) 
         ..super::matte()
     }));
     let mut terrain = Terrain {
-        grass,
+        detail: grass,
         stone,
         soil,
-        water: Vec4::ZERO,
+        water: if zone == Zone::Dungeon {
+            -Vec4::X
+        } else {
+            Vec4::ZERO
+        },
+        boat: Vec4::ZERO,
+        wake: Vec4::ZERO,
     };
     surface(draw, assets, ground::mesh(zone), terrain.clone());
     if zone == Zone::Town {
         let mut channel = Patch::default();
         channel.floor(
-            Vec3::new(0.0, -0.52, -11.0),
+            Vec3::new(0.0, shore::LEVEL, -11.0),
             Vec2::new(140.0, 4.0),
             0xff_ff_ff,
         );
         // The two bowls sit just above the water faces in the fountain
         // sculpture. They share the channel's clock and polished material.
-        channel.band(Vec3::Y * 0.422, 0.0, 1.31, 80, 0xff_ff_ff);
+        channel.band(Vec3::Y * shore::POOL, 0.0, 1.31, 80, 0xff_ff_ff);
         channel.band(Vec3::Y * 1.292, 0.0, 0.77, 64, 0xff_ff_ff);
-        terrain.water = Vec4::X;
-        let id = surface(draw, assets, channel.mesh(), terrain);
-        draw.commands.entity(id).insert(River);
+        shore::streams(&mut channel);
+        terrain.water = Vec4::new(1., 0., shore::FIRST, shore::SPACING);
+        terrain.boat = shore::BOAT.origin.extend(shore::BOAT.speed);
+        terrain.wake = shore::BOAT.swing.extend(0.);
+        terrain.detail = assets.ripple_tile();
+        surface(draw, assets, channel.mesh(), terrain);
     }
 }

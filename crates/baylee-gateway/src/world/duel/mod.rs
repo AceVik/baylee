@@ -10,7 +10,7 @@ mod tests;
 use crate::lobby::{LobbyGame, LobbySeat};
 use crate::{Shared, auth, engine, sessions};
 use baylee_db::world_encounter as store;
-use baylee_world_protocol::{Entrant, Event, GatewayIn, Outcome, PARTY_LIMIT};
+use baylee_world_protocol::{Entrant, Event, GatewayIn, Outcome, PARTY_LIMIT, Rival};
 use std::time::Duration;
 use tokio::sync::oneshot;
 use tokio::time::timeout;
@@ -29,7 +29,13 @@ fn reply(state: &Shared, encounter: Uuid, result: Outcome) {
     tracing::debug!(%encounter, ?result, delivered, "world encounter status");
 }
 
-pub(super) async fn launch(state: Shared, encounter: Uuid, players: Vec<Entrant>, tier: u8) {
+pub(super) async fn launch(
+    state: Shared,
+    encounter: Uuid,
+    players: Vec<Entrant>,
+    tier: u8,
+    rival: Rival,
+) {
     let Ok(party) = u8::try_from(players.len()) else {
         return reply(&state, encounter, Outcome::Aborted);
     };
@@ -49,7 +55,7 @@ pub(super) async fn launch(state: Shared, encounter: Uuid, players: Vec<Entrant>
             return reply(&state, encounter, Outcome::Active);
         }
     };
-    match start(&state, &game, party, &players, tier) {
+    match start(&state, &game, party, &players, tier, rival) {
         Ok(finished) => {
             tracing::info!(%encounter, game_id = game, party, tier, "world encounter started");
             reply(&state, encounter, Outcome::Active);
@@ -80,6 +86,7 @@ fn bind(
     game: &str,
     seats: &mut [LobbySeat],
     players: &[Entrant],
+    rival: &Rival,
 ) -> Result<Vec<(Uuid, Event)>, &'static str> {
     let mut tickets = Vec::with_capacity(players.len());
     let mut accounts = std::collections::BTreeSet::new();
@@ -107,6 +114,7 @@ fn bind(
             player.session,
             Event::Seat {
                 game: game.to_owned(),
+                rival: rival.clone(),
                 token,
                 seat: u8::try_from(seat.seat).map_err(|_| "invalid seat")?,
             },
@@ -121,6 +129,7 @@ fn start(
     party: u8,
     players: &[Entrant],
     tier: u8,
+    rival: Rival,
 ) -> Result<oneshot::Receiver<()>, &'static str> {
     let (preset, mut seats) = scenario::table(
         players,
@@ -136,10 +145,11 @@ fn start(
         id,
         &mut seats,
         players,
+        &rival,
     )?;
     let rules = preset.house_rules.clone();
     let prints = crate::table_prints(&preset);
-    let (binding, finished) = Binding::new(party);
+    let (binding, finished) = Binding::new(party, rival);
     let mut game = LobbyGame::playing(id.to_owned(), seats, preset, auth::now_secs());
     game.world = Some(binding);
     game.allow_spectators = false;

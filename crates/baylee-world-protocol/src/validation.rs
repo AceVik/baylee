@@ -40,6 +40,7 @@ impl Npc {
         self.id != 0
             && self.at.in_bounds()
             && self.appearance.valid()
+            && (self.role == NpcRole::Enemy || self.disposition == crate::Disposition::Neutral)
             && crate::valid_equipment(&self.equipped)
             && self.name.valid(64)
             && self.dialogue.valid(512)
@@ -153,8 +154,16 @@ impl Event {
             }
             Self::Dialogue(id) => *id != 0,
             Self::Reunion { id, greeting } => *id != 0 && greeting.valid(640),
+            Self::Greeting { id, greeting } => {
+                *id != 0
+                    && greeting.valid(180)
+                    && crate::valid_chat(&greeting.de)
+                    && crate::valid_chat(&greeting.en)
+            }
             Self::View(snapshot) => snapshot.valid() && snapshot.me.tale.is_empty(),
             Self::Chat(message) => message.valid(),
+            Self::Guild(view) => view.valid(),
+            Self::Market(view) => view.valid(),
             Self::Motion { actors, npcs, .. } => {
                 actors.len() <= ZONE_LIMIT
                     && npcs.len() <= NPC_LIMIT
@@ -165,8 +174,14 @@ impl Event {
                     && distinct(actors.iter().map(|p| p.id))
                     && distinct(npcs.iter().map(|p| p.id))
             }
-            Self::Seat { game, token, seat } => {
+            Self::Seat {
+                game,
+                token,
+                seat,
+                rival,
+            } => {
                 usize::from(*seat) < PARTY_LIMIT
+                    && rival.name.valid(64)
                     && game.len() == 36
                     && Uuid::try_parse(game)
                         .is_ok_and(|id| id.get_version_num() == 7 && id.to_string() == *game)

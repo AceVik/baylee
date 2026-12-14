@@ -108,6 +108,14 @@ fn a_request_packs_into_one_word() {
             ..ScoreRequest::default()
         },
         ScoreRequest {
+            scene: Scene::Whisperwood,
+            ..ScoreRequest::default()
+        },
+        ScoreRequest {
+            scene: Scene::EchoVault,
+            ..ScoreRequest::default()
+        },
+        ScoreRequest {
             recorded: true,
             ..ScoreRequest::default()
         },
@@ -129,7 +137,7 @@ fn a_request_packs_into_one_word() {
     }
     // Every field at its widest still fits the word.
     let full = ScoreRequest {
-        scene: Scene::Adventure,
+        scene: Scene::EchoVault,
         tension: 1.0,
         hunts: 15,
         monarchs: 15,
@@ -188,6 +196,8 @@ fn every_place_has_its_scene() {
         (Place::Build, Scene::Build),
         (Place::Tower, Scene::Tower),
         (Place::Adventure, Scene::Adventure),
+        (Place::Whisperwood, Scene::Whisperwood),
+        (Place::EchoVault, Scene::EchoVault),
         (Place::Opening, Scene::Opening),
     ] {
         assert_eq!(

@@ -24,6 +24,7 @@ impl Probe<'_, '_> {
             "draft": client.appearance,
             "starter": client.starter,
             "zoom": client.preview_zoom,
+            "yaw": client.preview_yaw,
             "dialogue": client.dialogue,
             "conversation": client.conversation,
             "greeting": client.greeting.as_ref().map(|line| &line.de),

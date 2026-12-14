@@ -1,6 +1,8 @@
 //! Every test owns a fresh schema on the local gate's PostgreSQL 18 instance.
 mod enemy;
 mod exchange;
+mod guild;
+mod market;
 mod roster;
 
 use super::{ConnectionTrait, Error, MAX_PENDING, Store, Uuid, schema::loopback};
@@ -59,6 +61,10 @@ fn character() -> Character {
         won: false,
         earned: false,
         victories: 0,
+        cards: vec![],
+        bag: vec![],
+        drops: vec![],
+        portal: None,
     }
 }
 

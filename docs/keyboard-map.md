@@ -107,6 +107,10 @@ to say "X is my whole hand of lands".
 
 ## Adventure exploration
 
+In character creation and selection, drag horizontally on the preview
+to turn the model. The rotation and zoom buttons remain keyboard accessible.
+Choose a name for each new hero in the field below the model.
+
 The world uses the physical `W`, `A`, `S` and `D` keys while exploring.
 The table's configurable card cursor takes over during encounters.
 
@@ -117,6 +121,9 @@ The table's configurable card cursor takes over during encounters.
 | Two directions | Move diagonally at the same speed limit. Opposite directions cancel. |
 | Release the movement keys | Stop at the worker's current position. |
 | `1` / `2` / `3` | Select a deck for the next encounter. |
+| `H` | Open or close the fixed-price Auction House. Trade in Sonnenhain. |
+| `T` | Recall to Sonnenhain. In town, walk to your portal, then press again within reach to return. Taking a normal exit closes the portal. |
+| Click the return portal | Walk to your private portal and return automatically on arrival. Choose another destination to cancel the approach. |
 | `B` | Open the existing deck builder for the active slot. Save with `Ctrl`/`Cmd`+`S` and return to Adventure with Back. |
 | Click the ground or an inhabitant | Replace keyboard steering with a destination or an approach for conversation. Hold on the ground to steer with the pointer. |
 

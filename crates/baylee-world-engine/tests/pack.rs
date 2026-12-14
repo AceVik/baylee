@@ -13,6 +13,12 @@ fn change(change: impl FnOnce(&mut Value)) -> Result<World, ContentError> {
 }
 
 #[test]
+fn only_enemies_can_be_authored_as_aggressive() {
+    assert!(change(|file| file["town"]["npcs"][0]["disposition"] = json!("Aggressive")).is_err());
+    assert!(change(|file| file["forest"]["npcs"][0]["disposition"] = json!("Unknown")).is_err());
+}
+
+#[test]
 fn authored_quests_cannot_overlap_personal_story_ids() {
     assert!(change(|pack| pack["quests"][0]["id"] = json!(64_999)).is_ok());
     for id in [65_000, 65_001, 65_003, u16::MAX] {

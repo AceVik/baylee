@@ -2,7 +2,10 @@
 //! The journal, pack, party and conversation share one scrollable sheet.
 mod decks;
 mod encounters;
-mod inventory;
+mod enemy;
+pub(crate) mod guild;
+pub(crate) mod inventory;
+pub(crate) mod market;
 mod party;
 mod trade;
 
@@ -29,8 +32,11 @@ impl Canvas<'_, '_, '_> {
         panel: Panel,
         dialogue: Option<u16>,
         prompt: Option<Prompt>,
+        hover: Option<u16>,
     ) {
-        if !matches!(panel, Panel::Map | Panel::Inventory) {
+        if !matches!(panel, Panel::Map | Panel::Inventory | Panel::Market)
+            && !inventory::shopping(view, dialogue)
+        {
             let exploring = panel == Panel::None
                 && dialogue.is_none()
                 && !view.paused
@@ -39,6 +45,7 @@ impl Canvas<'_, '_, '_> {
             let stack = self.location(view, exploring);
             if exploring {
                 self.tracker(stack, view);
+                self.portal_shortcut(stack, view);
             }
         }
         if view.paused || view.battling {
@@ -66,6 +73,8 @@ impl Canvas<'_, '_, '_> {
             match panel {
                 Panel::Journal => self.journal(view),
                 Panel::Inventory => self.inventory(view),
+                Panel::Market => self.market(view),
+                Panel::Guild => self.guild(view),
                 Panel::Party => self.party(view),
                 Panel::Barter(with) => self.barter(view, with),
                 Panel::Map => self.map(view),
@@ -78,10 +87,18 @@ impl Canvas<'_, '_, '_> {
                     } else if let Some(leader) = &view.invitation {
                         let pane = self.pending_pane();
                         self.answer_invitation(pane, leader);
+                    } else if let Some(invite) =
+                        self.guild_info.and_then(|state| state.invitation.as_ref())
+                    {
+                        let pane = self.pending_pane();
+                        self.guild_invitation(pane, invite);
                     } else {
                         self.minimap(view);
                     }
                     self.interact(view, prompt);
+                    if let Some(id) = hover {
+                        self.enemy_card(view, id);
+                    }
                 }
             }
         }
@@ -171,6 +188,23 @@ impl Canvas<'_, '_, '_> {
             )
     }
 
+    fn inventory_portals(&mut self, row: Entity) {
+        self.spacer(row);
+        self.compact(
+            row,
+            glyph::FRIENDS,
+            self.tr(Phrase::GuildTitle),
+            button("guild", Action::Open(Panel::Guild)),
+        );
+        self.compact(
+            row,
+            glyph::COINS,
+            self.tr(Phrase::WorldMarket),
+            button("market", Action::Open(Panel::Market)),
+        );
+        self.spacer(row);
+    }
+
     fn shortcut(
         &mut self,
         parent: Entity,
@@ -249,21 +283,62 @@ impl Canvas<'_, '_, '_> {
         }
     }
 
+    fn portal_shortcut(&mut self, stack: Entity, view: &Snapshot) {
+        let (label, hint) = if view.me.zone != Zone::Town {
+            (Phrase::WorldTownPortal, travel(Zone::Town, self.lang()))
+        } else if let Some(place) = view.me.portal {
+            (
+                Phrase::WorldReturnPortal,
+                format!(
+                    "{} · {}",
+                    self.tr(Phrase::WorldApproachPortal),
+                    travel(place.origin, self.lang())
+                ),
+            )
+        } else {
+            return;
+        };
+        let row = self.row(stack, 0.);
+        let title = self.tr(label);
+        let portal = controls::button_with_icon(
+            self.cmd,
+            self.kit,
+            glyph::COMPASS,
+            title,
+            Weight::Secondary,
+            Live::Yes,
+            Some(crate::input::PORTAL_SHORTCUT),
+            button("town-portal", Action::Portal),
+        );
+        self.cmd.entity(portal).insert(controls::FocusTooltip);
+        controls::attach_tooltip(self.cmd, portal, self.kit, &hint);
+        self.cmd.entity(row).add_child(portal);
+    }
+
     fn interact(&mut self, view: &Snapshot, prompt: Option<Prompt>) {
         let m = self.kit.m;
         let (icon, text, intent) = match prompt {
             Some(Prompt::Talk(id)) => {
                 let Some(target) = npc(view, id) else { return };
-                let icon = if target.role == NpcRole::Enemy {
-                    glyph::SKULL
+                if target.role == NpcRole::Enemy {
+                    if !crate::projection::leader(view) {
+                        return;
+                    }
+                    (
+                        glyph::SKULL,
+                        self.tr(Phrase::WorldEncounter).to_owned(),
+                        Intent::Challenge(id),
+                    )
                 } else {
-                    glyph::CHAT
-                };
-                let title =
-                    Phrase::WorldSpeak.fill(self.lang(), &[words(&target.name, self.lang())]);
-                (icon, title, Intent::Talk(id))
+                    let title =
+                        Phrase::WorldSpeak.fill(self.lang(), &[words(&target.name, self.lang())]);
+                    (glyph::CHAT, title, Intent::Talk(id))
+                }
             }
             Some(Prompt::Travel(to)) => (glyph::COMPASS, travel(to, self.lang()), Intent::Travel),
+            Some(Prompt::Portal(to)) => {
+                (glyph::COMPASS, travel(to, self.lang()), Intent::TownPortal)
+            }
             None => {
                 if view.me.completed.is_empty()
                     && view.me.active.is_none()

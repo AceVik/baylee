@@ -6,7 +6,7 @@ use std::f32::consts::FRAC_PI_2;
 use bevy::prelude::*;
 
 use super::{
-    BRONZE, Drift, GOLD, INK, Landmark, Painter, Patch, Scatter, TEAL, garden, market, radial,
+    BRONZE, GOLD, INK, Landmark, Painter, Patch, Scatter, TEAL, garden, market, radial, shore,
 };
 
 const HOUSES: [(f32, f32); 6] = [
@@ -191,26 +191,9 @@ fn bridge(draw: &mut Painter, rng: &mut Scatter) {
         }
         canal.block(edge + Vec3::Y * 0.846, Vec3::new(0.124, 0.027, 3.98), brass);
     }
+    shore::dress(&mut canal);
     draw.detail(canal, Vec3::ZERO);
     garden::bed(draw, plants, Vec3::ZERO);
-    let mut spray = Patch::default();
-    for i in 0..8 {
-        for _ in 0..7 {
-            let drop = radial(i, 8) * rng.range(1.05, 1.29)
-                + Vec3::Y * rng.range(0.45, 0.58)
-                + Vec3::X * rng.range(-0.09, 0.09);
-            spray.bud(drop, Vec3::splat(rng.range(0.008, 0.027)), 0xca_ff_fc);
-        }
-    }
-    draw.sparkle(
-        spray,
-        Drift {
-            speed: 4.4,
-            swing: Vec3::Y * 0.046,
-            spin: 0.0,
-            origin: Vec3::ZERO,
-        },
-    );
 }
 
 /// Nela's folded score bobs just off the towpath she patrols.
@@ -269,14 +252,8 @@ fn paper_boat(draw: &mut Painter) {
             ink,
         );
     }
-    let origin = Vec3::new(10.47, -0.52, -10.65);
-    let boat = draw.detail(hull, origin);
-    draw.commands.entity(boat).insert(Drift {
-        origin,
-        speed: 0.72,
-        swing: Vec3::new(0.45, 0.019, 0.09),
-        spin: 0.0,
-    });
+    let boat = draw.detail(hull, shore::BOAT.origin);
+    draw.commands.entity(boat).insert(shore::BOAT);
 }
 
 fn houses(draw: &mut Painter, rng: &mut Scatter) {

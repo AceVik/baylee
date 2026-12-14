@@ -6,7 +6,8 @@ use crate::{
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use baylee_world_protocol::{
-    Appearance, ChatChannel, Command, Event, Item, Notice, People, Point, Snapshot, Zone, near,
+    Appearance, ChatChannel, Command, Event, Item, Notice, People, Point, Prize, Snapshot, Zone,
+    near,
 };
 use futures_util::{SinkExt, StreamExt};
 use std::time::Duration;
@@ -42,7 +43,7 @@ async fn receive(socket: &mut Socket) -> Result<Event> {
 }
 
 impl Player {
-    pub async fn enter(guest: &Guest<'_>, starter: u8, people: People) -> Result<Self> {
+    pub async fn enter(guest: &Guest<'_>, name: &str, starter: u8, people: People) -> Result<Self> {
         let mut socket = guest.world().await?;
         ensure!(
             matches!(timeout(WAIT, receive(&mut socket)).await??, Event::Create),
@@ -59,7 +60,8 @@ impl Player {
         };
         send(
             &mut socket,
-            &Command::Create {
+            &Command::CreateNamed {
+                name: name.to_owned(),
                 appearance,
                 starter,
             },
@@ -70,6 +72,7 @@ impl Player {
         };
         ensure!(
             view.me.valid()
+                && view.me.name == name
                 && view.me.zone == Zone::Town
                 && view.me.appearance == appearance
                 && view.me.starter == starter
@@ -241,7 +244,7 @@ impl Player {
         Ok(())
     }
 
-    async fn wait<T>(
+    pub(super) async fn wait<T>(
         &mut self,
         description: &str,
         mut take: impl FnMut(&Snapshot, Event) -> Option<T>,
@@ -250,7 +253,9 @@ impl Player {
             loop {
                 let event = self.event().await?;
                 let rejection = match event {
-                    Event::Notice(Notice::Purchased | Notice::Completed | Notice::Invited) => None,
+                    Event::Notice(
+                        Notice::Purchased | Notice::Completed | Notice::Invited | Notice::PickedUp,
+                    ) => None,
                     Event::Notice(n) => Some(n),
                     _ => None,
                 };
@@ -417,10 +422,12 @@ impl Player {
                 game,
                 token,
                 seat: number,
+                rival,
             } => Some(Seat {
                 game,
                 token,
                 number,
+                rival,
             }),
             _ => None,
         })
@@ -449,11 +456,28 @@ impl Player {
         expected.revision += 1;
         if notice == Notice::Victory {
             expected.victories += 1;
-            expected.gold += 14;
+            expected.gold += 14
+                + expected
+                    .equipped
+                    .iter()
+                    .map(|item| u32::from(item.gold_bonus()))
+                    .sum::<u32>();
             expected.earned = true;
-            if !expected.inventory.contains(&Item::Hood) {
-                expected.inventory.push(Item::Hood);
-            }
+            expected.drops.clone_from(&self.view.me.drops);
+            ensure!(
+                expected
+                    .drops
+                    .iter()
+                    .any(|d| d.prize == Prize::Gear(Item::Hood)),
+                "missing hood drop"
+            );
+            ensure!(
+                expected
+                    .drops
+                    .iter()
+                    .any(|d| matches!(d.prize, Prize::Card(_))),
+                "missing card drop"
+            );
             expected.won = true;
         }
         ensure!(
@@ -461,6 +485,30 @@ impl Player {
             "incorrect boss availability after settlement"
         );
         ensure!(self.view.me == expected, "incorrect settlement");
+        if notice == Notice::Victory {
+            for drop in expected.drops.clone() {
+                ensure!(self.view.can_reach(drop.at), "drop out of reach");
+                let granted = match drop.prize {
+                    Prize::Gear(item) => expected.grant(item),
+                    Prize::Card(index) => expected.grant_card(index),
+                };
+                ensure!(granted, "unexpected capacity limit on fresh hero");
+                expected.drops.retain(|d| d.id != drop.id);
+                expected.revision += 1;
+                self.command(Command::Pickup(drop.id)).await?;
+                self.until("drop consumed", |s| {
+                    s.me.drops.iter().all(|d| d.id != drop.id)
+                })
+                .await?;
+                self.reject(Command::Pickup(drop.id), Notice::Unavailable)
+                    .await?;
+                ensure!(self.view.me == expected, "pickup changed unexpected fields");
+            }
+            ensure!(
+                self.view.me.inventory.contains(&Item::Hood) && !self.view.me.cards.is_empty(),
+                "missing collected prize"
+            );
+        }
         Ok(notice)
     }
 }

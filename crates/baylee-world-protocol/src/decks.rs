@@ -5,6 +5,16 @@
 use crate::Character;
 use std::sync::LazyLock;
 
+/// House list opposite a particular traveller. The gateway seats one foe
+/// per player. The realm uses that same list to offer cards after victory.
+pub fn enemy_starter(tier: u8, starter: u8) -> Option<u8> {
+    const OPPONENTS: [[u8; 3]; 3] = [[0, 2, 1], [1, 0, 2], [2, 1, 0]];
+    OPPONENTS
+        .get(usize::from(tier))?
+        .get(usize::from(starter))
+        .copied()
+}
+
 /// Name, embedded house list and extra copy awarded by the quest.
 pub const STARTERS: [(&str, &str, &str); 3] = [
     (
@@ -122,20 +132,114 @@ pub fn collection(earned: bool, victories: u32) -> Counts {
 /// Empty means restore the stock list. A custom list must name every
 /// catalogue key once, including zero counts, and fit the owner's pool.
 pub fn valid_counts(counts: &[u8], earned: bool, victories: u32) -> bool {
-    counts.is_empty()
-        || (counts.len() == CARDS.len()
-            && SIZE.contains(&counts.iter().map(|&n| usize::from(n)).sum())
-            && counts
-                .iter()
-                .zip(collection(earned, victories))
-                .all(|(&n, owned)| n <= owned))
+    valid_with_cards(counts, earned, victories, &[])
+}
+
+const EXTRA_LIMIT: u8 = 99;
+
+fn valid_extras(cards: &[u8]) -> bool {
+    cards.is_empty() || (cards.len() == CARDS.len() && cards.iter().all(|&n| n <= EXTRA_LIMIT))
+}
+
+fn pool(earned: bool, victories: u32, cards: &[u8]) -> Counts {
+    let mut pool = collection(earned, victories);
+    for (count, &extra) in pool.iter_mut().zip(cards) {
+        *count = count.saturating_add(extra);
+    }
+    pool
+}
+
+/// All copies, including those reserved by one or more deck slots.
+pub fn owned(c: &Character) -> Counts {
+    pool(c.earned, c.victories, &c.cards)
+}
+
+fn constructed(mut pool: Counts) -> Counts {
+    for (n, name) in pool.iter_mut().zip(CARDS) {
+        if !matches!(name, "Forest" | "Plains" | "Island") {
+            *n = (*n).min(4);
+        }
+    }
+    pool
+}
+
+/// Show the editor exactly the copies that may enter one main deck.
+pub fn playable(c: &Character) -> Counts {
+    constructed(owned(c))
+}
+
+/// Tradable duplicates need not fit in a single constructed deck.
+pub fn can_grant(c: &Character, index: u16) -> bool {
+    let i = usize::from(index);
+    i < CARDS.len() && (c.cards.is_empty() || c.cards.get(i).is_some_and(|&n| n < EXTRA_LIMIT))
+}
+
+/// Stock and quest unlocks stay with the hero. Saved slots share copies.
+pub fn can_sell(c: &Character, index: u16) -> bool {
+    let i = usize::from(index);
+    i < CARDS.len() && c.cards.get(i).is_some_and(|&n| n > 0) && {
+        let total = owned(c)[i];
+        c.decks
+            .iter()
+            .all(|deck| deck.get(i).is_none_or(|&n| n < total))
+    }
+}
+
+/// Gold received for a spare card at an ordinary merchant.
+pub fn sale_price(index: u16) -> u16 {
+    match CARDS.get(usize::from(index)) {
+        None => 0,
+        Some(&("Forest" | "Plains" | "Island")) => 1,
+        Some(
+            &("Thrun, the Last Troll" | "Serra Angel" | "Vendilion Clique" | "Heroic Intervention"),
+        ) => 5,
+        Some(_) => 2,
+    }
+}
+
+impl Character {
+    /// Add one purchased, traded or recovered copy.
+    pub fn grant_card(&mut self, index: u16) -> bool {
+        if !can_grant(self, index) {
+            return false;
+        }
+        if self.cards.is_empty() {
+            self.cards.resize(CARDS.len(), 0);
+        }
+        self.cards[usize::from(index)] += 1;
+        true
+    }
+
+    /// Remove one spare copy without changing any saved deck.
+    pub fn sell_card(&mut self, index: u16) -> bool {
+        if !can_sell(self, index) {
+            return false;
+        }
+        self.cards[usize::from(index)] -= 1;
+        if self.cards.iter().all(|&n| n == 0) {
+            self.cards.clear();
+        }
+        true
+    }
+}
+
+/// Same limits for the editor, character store and frozen encounter.
+pub fn valid_with_cards(counts: &[u8], earned: bool, victories: u32, cards: &[u8]) -> bool {
+    valid_extras(cards)
+        && (counts.is_empty()
+            || (counts.len() == CARDS.len()
+                && SIZE.contains(&counts.iter().map(|&n| usize::from(n)).sum())
+                && counts
+                    .iter()
+                    .zip(constructed(pool(earned, victories, cards)))
+                    .all(|(&n, owned)| n <= owned)))
 }
 
 /// The store and client check every slot, even ones that are inactive.
 pub fn valid(c: &Character) -> bool {
     c.decks
         .iter()
-        .all(|d| valid_counts(d, c.earned, c.victories))
+        .all(|d| valid_with_cards(d, c.earned, c.victories, &c.cards))
 }
 
 /// Keep unedited character serializations byte-identical to old receipts.

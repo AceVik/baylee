@@ -6,6 +6,10 @@ text prompts. No reference recording, artist imitation, third-party music
 or Wizards media went into the prompts. The game embeds the edited audio.
 There is no service call or voice model on the player's machine.
 
+The [campaign recordings](campaign.md) add two regional scores, five
+environmental loops and 15 bilingual quest offers. That register also
+documents Tavi's revised introduction.
+
 ## Town music
 
 `sonnenhain.opus` is the Adventure scene of the existing Saga score.
@@ -69,7 +73,7 @@ into two words. All 40 takes were reviewed by ear before inclusion.
 | Nela | Laura | `FGY2WhTYpPnrIDTdsKH5` | `[excited]` |
 | Bork | George | `JBFqnCBsd6RMkjVDRZzb` | `[wistful]` |
 | Jan | Roger | `CwhRBWXzGAHq8TQ4Fs17` | `[amused]` |
-| Tavi | River | `SAz9YHcvj6GT2YYXdXww` | `[encouraging]` |
+| Tavi | River | `SAz9YHcvj6GT2YYXdXww` | `[playful]`, then `[warmly]` |
 | Ida | Sarah | `EXAVITQu4vr4xnSDxMaL` | `[warmly]` |
 | Sela | Bella | `hpp4J3VqNfWAUOO0d1Us` | `[quietly]` |
 | Jori | Charlie | `IKne3meq5aSn9XLyUdCD` | `[relieved]` |
@@ -118,8 +122,8 @@ publishing links to private generation history.
 | `bork.verse` | `bork-en.wav` | `FEoyuQ0GMBrPKGPZHFf2` | `602b73e47321171070c6b9c3bd060d17d7e18e1fec38e15931ed7467033d01f6` |
 | `jan.boots` | `jan-de.wav` | `8PaYXwelKkJCwdEKFGfr` | `d563a98b711d5a219702d7f378d4cae550c496c8d09e568023ef21b8bdd0dd3b` |
 | `jan.boots` | `jan-en.wav` | `yYgfPYkSvyodkthm4nm8` | `02538fd5052636aa49a65415d784a1ac98910bda5d799a30ec5a36a4e95b4b93` |
-| `tavi.gear` | `tavi-de.wav` | `5QKmV7rivAa3Vqa2XFnU` | `34d1dcb525545cac8002c68be10bbad5fde3ae27d4a2a6f63637ea10cd9c75a2` |
-| `tavi.gear` | `tavi-en.wav` | `0uq9yrLJKAXc40y0LuQO` | `ecfd66e027422ebb949781e48baa95a1993fa7c3dece7d36c243ff18d3b7a04b` |
+| `tavi.boots` | `tavi-de.wav` | `BsizkbfNaU1x57QU0F98` | `1d1f88dfb43121318bd04cfc3501ba99d45bf6c89a6b8d173950ab2822d60fec` |
+| `tavi.boots` | `tavi-en.wav` | `iXkEoFIIWnG8W5yZauRC` | `2ad4ed261fa2e301e32f16d8cbf7518040b3233c95d7285ed6e9b9b84b333c4c` |
 | `ida.cake` | `ida-de.wav` | `DkI5Y1Vn70E6BCHMIGf9` | `ecf340423f8902e76db3e6f0b29c9c13e424db7f3085b37533e44da1f84d206b` |
 | `ida.cake` | `ida-en.wav` | `hFAYW7ka0Efx7f3CanOs` | `312b4ed8bfd9f75d02d973216857fdac12ed90af683f4ce8138a63d4e586bcf1` |
 | `sela.whistle` | `sela-de.wav` | `Ndovq5a5u10fPwusEdOn` | `f4a2385bd8b176cb3f53814e2ff60a5b6e41dfa008914355e779fce89cc2fa0c` |
@@ -174,7 +178,7 @@ Scryfall access or unofficial notices changed with these lines.
 These are game assets for the non-commercial project. No exclusive rights
 are claimed. Keep the recordings and derived data out of model training.
 Do not offer the score as a music library. Commercial rights vary by plan.
-The music was generated through Higgsfield, whose provider agreement was
+The town music was generated through Higgsfield, whose provider agreement was
 not available for review. See the [asset review](../../../../docs/legal.md),
 [Higgsfield terms](https://higgsfield.ai/terms-of-use-agreement) §§4.4 and
 5.2(iv), [ElevenLabs EEA terms](https://elevenlabs.io/terms-of-use-eu) §4,

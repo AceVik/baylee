@@ -1,10 +1,10 @@
-//! A motion delta moves the marks in place. Only a new snapshot replaces the
-//! roster, so indices live exactly as long as their nodes, like the HUD.
+//! The 3D actors move the marks every display frame. Only a new snapshot
+//! replaces the roster, so indices live as long as their nodes, like the HUD.
 
 use baylee_client_kit::px_fixed;
-use baylee_client_world::{WorldCamera, ground};
+use baylee_client_world::{WorldCamera, WorldPositions, ground};
 use baylee_world_client_core::WorldClient;
-use baylee_world_protocol::{NpcRole, Point};
+use baylee_world_protocol::NpcRole;
 use bevy::prelude::*;
 
 use super::ink;
@@ -79,6 +79,7 @@ pub(super) enum Subject {
     Slope,
     North,
     Me,
+    Portal,
     Player(usize),
     Inhabitant(usize),
     Exit(usize),
@@ -122,13 +123,13 @@ impl Anchor {
     fn pose(
         &self,
         camera: Bearings,
-        here: Point,
-        at: Point,
+        here: Vec2,
+        at: Vec2,
         pin_to_edge: bool,
     ) -> Option<UiTransform> {
         let chart = self.chart;
         let (orientation, centre) = if chart.mini {
-            (camera, ground(here).xz())
+            (camera, here)
         } else {
             (Bearings::NORTH_UP, Vec2::ZERO)
         };
@@ -141,7 +142,7 @@ impl Anchor {
                 north.x.atan2(-north.y),
             )));
         }
-        let offset = (ground(at).xz() - centre) * chart.pixels;
+        let offset = (at - centre) * chart.pixels;
         if self.subject == Subject::Ground {
             let origin = orientation.yaw * offset;
             return Some(UiTransform {
@@ -151,7 +152,7 @@ impl Anchor {
             });
         }
         let delta = orientation.screen(offset);
-        if self.objective && chart.mini {
+        if chart.mini && (self.objective || self.subject == Subject::Portal) {
             // Intersect the ray with the inset frame. Clamping x and y
             // independently would send distant objectives into the corners.
             let rim = chart.size * 0.5 - Vec2::splat(chart.pixels * 1.9);
@@ -160,7 +161,9 @@ impl Anchor {
                 let edge = delta / outside;
                 return pin_to_edge.then(|| UiTransform {
                     translation: Val2::px(edge.x, edge.y),
-                    scale: Vec2::splat(1.23),
+                    // Grow gradually over the last few map pixels. A
+                    // patrolling target can cross this rim repeatedly.
+                    scale: Vec2::splat(1. + 0.23 * ((outside - 1.) * 6.).min(1.)),
                     ..default()
                 });
             }
@@ -177,6 +180,7 @@ impl Anchor {
 
 pub(super) fn follow(
     client: Option<Res<WorldClient>>,
+    positions: WorldPositions,
     cameras: Query<&Transform, With<WorldCamera>>,
     mut anchors: Query<(&Anchor, &mut UiTransform, &mut Visibility)>,
 ) {
@@ -189,6 +193,16 @@ pub(super) fn follow(
     let bearings = cameras
         .single()
         .map_or(Bearings::NORTH_UP, Bearings::camera);
+    // Sample the very same pose used for the scene, once the actor systems
+    // have advanced this frame. Keep the snapshot as a fallback for the
+    // frame a new region or actor arrives before its model.
+    let here = positions.hero().unwrap_or_else(|| ground(view.me.at)).xz();
+    let inhabitant = |npc: &baylee_world_protocol::Npc| {
+        positions
+            .resident(npc.id)
+            .unwrap_or_else(|| ground(npc.at))
+            .xz()
+    };
     // All eligible patrols on the chart keep their gold marks. If they
     // are beyond its edge one pointer to the nearest opponent is enough.
     let quarry = view.quest.as_ref().and_then(|quest| quest.enemy);
@@ -196,33 +210,45 @@ pub(super) fn follow(
         .npcs
         .iter()
         .filter(|n| n.role == NpcRole::Enemy && quarry.is_none_or(|id| n.id == id))
-        .min_by_key(|n| (n.at.distance_squared(view.me.at), n.id));
+        .map(|npc| (inhabitant(npc).distance_squared(here), npc.id))
+        .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+        .map(|(_, id)| id);
     for (anchor, mut transform, mut visible) in &mut anchors {
         let mut pin_to_edge = true;
         let at = match anchor.subject {
-            Subject::Me => view.me.at,
+            Subject::Me => here,
+            Subject::Portal => {
+                let Some(place) = view.me.portal else {
+                    visible.set_if_neq(Visibility::Hidden);
+                    continue;
+                };
+                ground(place.town).xz()
+            }
             Subject::Exit(index) => {
                 let Some(exit) = view.exits.get(index) else {
                     continue;
                 };
-                exit.at
+                ground(exit.at).xz()
             }
             Subject::Player(index) => {
                 let Some(actor) = view.actors.get(index) else {
                     continue;
                 };
-                actor.at
+                positions
+                    .guest(actor.id)
+                    .unwrap_or_else(|| ground(actor.at))
+                    .xz()
             }
             Subject::Inhabitant(index) => {
                 let Some(npc) = view.npcs.get(index) else {
                     continue;
                 };
-                pin_to_edge = npc.role != NpcRole::Enemy || closest.is_some_and(|n| n.id == npc.id);
-                npc.at
+                pin_to_edge = npc.role != NpcRole::Enemy || closest == Some(npc.id);
+                inhabitant(npc)
             }
-            Subject::Slope | Subject::Ground | Subject::North => Point::default(),
+            Subject::Slope | Subject::Ground | Subject::North => Vec2::ZERO,
         };
-        if let Some(pose) = anchor.pose(bearings, view.me.at, at, pin_to_edge) {
+        if let Some(pose) = anchor.pose(bearings, here, at, pin_to_edge) {
             visible.set_if_neq(Visibility::Inherited);
             transform.set_if_neq(pose);
         } else {
@@ -251,9 +277,10 @@ mod tests {
         let pose = Transform::from_xyz(8.7, 19.5, 20.).looking_at(Vec3::ZERO, Vec3::Y);
         let bearings = Bearings::camera(&pose);
         let chart = Chart::travelling(1.);
-        let here = Point { x: -40, z: 12 };
-        let landmark = Point { x: 10, z: -30 };
-        let offset = pose.rotation.inverse() * (ground(landmark) - ground(here));
+        let here = Vec2::new(-4.023, 1.283);
+        let landmark = Vec2::new(1.055, -3.012);
+        let relative = landmark - here;
+        let offset = pose.rotation.inverse() * Vec3::new(relative.x, 0., relative.y);
         let expected = Vec2::new(offset.x, -offset.y) * chart.pixels;
         let actor = chart.anchor(Subject::Player(0), false);
         assert!(
@@ -262,13 +289,13 @@ mod tests {
         );
         let map = chart
             .anchor(Subject::Ground, false)
-            .pose(bearings, here, Point::default(), true)
+            .pose(bearings, here, Vec2::ZERO, true)
             .unwrap();
         let tilt = chart
             .anchor(Subject::Slope, false)
-            .pose(bearings, here, Point::default(), true)
+            .pose(bearings, here, Vec2::ZERO, true)
             .unwrap();
-        let feature = map.rotation * ground(landmark).xz() * chart.pixels + translation(map);
+        let feature = map.rotation * landmark * chart.pixels + translation(map);
         assert!((feature * tilt.scale).distance(expected) < 0.001);
         assert_eq!(
             translation(actor.pose(bearings, here, here, true).unwrap()),
@@ -277,11 +304,39 @@ mod tests {
     }
 
     #[test]
+    fn both_charts_track_subpixel_motion_without_shifting_the_centre() {
+        let camera = Bearings::NORTH_UP;
+        let start = Vec2::new(1.22, 1.77);
+        let goal = Vec2::new(2., 2.);
+        let step = Vec2::new(0.012, -0.003);
+        for chart in [Chart::travelling(1.), Chart::region(560.)] {
+            let pin = |subject, here, at| {
+                let anchor = chart.anchor(subject, false);
+                translation(anchor.pose(camera, here, at, true).unwrap())
+            };
+            let travelled = step * chart.pixels;
+            let hero = |here| pin(Subject::Me, here, here);
+            let npc = |here| pin(Subject::Inhabitant(0), here, goal);
+            let ground = |here| pin(Subject::Ground, here, Vec2::ZERO);
+            let displacement = |at: &dyn Fn(Vec2) -> Vec2| at(start + step) - at(start);
+            if chart.mini {
+                assert_eq!(displacement(&hero), Vec2::ZERO);
+                assert!(displacement(&ground).distance(-travelled) < 1e-5);
+                assert!(displacement(&npc).distance(-travelled) < 1e-5);
+            } else {
+                assert_eq!(displacement(&ground), Vec2::ZERO);
+                assert_eq!(displacement(&npc), Vec2::ZERO);
+                assert!(displacement(&hero).distance(travelled) < 1e-5);
+            }
+        }
+    }
+
+    #[test]
     fn an_offscreen_objective_preserves_direction_while_the_atlas_stays_north_up() {
         let chart = Chart::travelling(1.);
         let edge = chart.anchor(Subject::Exit(0), true);
-        let here = Point { x: 240, z: 240 };
-        let gate = Point { x: 0, z: -210 };
+        let here = Vec2::new(24., 24.);
+        let gate = Vec2::new(0., -21.);
         let marker = edge.pose(Bearings::NORTH_UP, here, gate, true).unwrap();
         assert!(marker.scale.x > 1.);
         assert!(edge.pose(Bearings::NORTH_UP, here, gate, false).is_none());

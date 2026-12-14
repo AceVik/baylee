@@ -39,6 +39,9 @@ WorldSpeak = { $name } と話す
 WorldDefeat = 森で決闘に勝とう。
 WorldEncounter = 決闘を開始
 WorldTown = ゾンネンハイン
+WorldTownPortal = 街へのポータル
+WorldReturnPortal = 帰還ポータル
+WorldApproachPortal = ポータルへ向かう
 WorldForest = ささやきの森
 # Arguments: zone
 WorldTravel = { $zone } へ
@@ -75,7 +78,7 @@ WorldGive = 渡す物
 WorldReceive = 受け取る物
 WorldOffer = 提案を送る
 WorldExpires = 提案は1分後に期限切れになります。
-WorldTradeRule = 装備していない持ち物を、持っていない物と交換できます。
+WorldTradeRule = バッグ内のアイテムを1つ、宝物または未所持の装備品と交換できます。
 WorldExchanged = 交換完了
 WorldSent = 提案を送信しました
 
@@ -176,3 +179,7 @@ WorldBuildSturdy = がっしり
 WorldDungeon = こだまの宝物庫
 WorldHeight = 身長
 WorldFullness = 体の厚み
+WorldNeutralEnemy = 中立
+WorldAggressiveEnemy = 敵対的
+WorldNeutralTip = クリックすると決闘を挑めます。
+WorldAggressiveTip = 見つかると追いかけてきます。接触すると決闘が始まります。

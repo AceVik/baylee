@@ -7,21 +7,21 @@ use baylee_client_kit::{
     fonts::{UiFonts, icon_tf, tf_bold},
     glyph, tokens,
 };
-use baylee_world_protocol::{Npc, NpcRole, Snapshot, Zone};
+use baylee_world_protocol::{Disposition, Npc, NpcRole, Snapshot, Zone};
 use bevy::prelude::*;
 
 pub(super) const IVORY: Color = Color::srgb_u8(232, 222, 190);
 const GOLD: Color = Color::srgb_u8(255, 204, 84);
 const MINT: Color = Color::srgb_u8(136, 229, 197);
-const CORAL: Color = Color::srgb_u8(255, 131, 114);
+const RED: Color = Color::srgb_u8(255, 99, 86);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Badge {
     Offer,
     Complete,
-    Hunt,
+    Hunt(Disposition),
     Shop,
-    Enemy,
+    Enemy(Disposition),
 }
 
 impl Badge {
@@ -32,15 +32,18 @@ impl Badge {
                     return Some(Self::Offer);
                 }
             } else if q.win && !world.me.won {
-                if world.me.zone == Zone::Forest && npc.role == NpcRole::Enemy {
-                    return Some(Self::Hunt);
+                if npc.role == NpcRole::Enemy
+                    && q.enemy
+                        .map_or(world.me.zone == Zone::Forest, |id| id == npc.id)
+                {
+                    return Some(Self::Hunt(npc.disposition));
                 }
             } else if q.to == npc.id {
                 return Some(Self::Complete);
             }
         }
         match npc.role {
-            NpcRole::Enemy => Some(Self::Enemy),
+            NpcRole::Enemy => Some(Self::Enemy(npc.disposition)),
             NpcRole::Merchant => Some(Self::Shop),
             _ => None,
         }
@@ -49,7 +52,7 @@ impl Badge {
     pub(super) fn ink(self) -> Color {
         match self {
             Self::Shop => MINT,
-            Self::Enemy => CORAL,
+            Self::Enemy(Disposition::Aggressive) | Self::Hunt(Disposition::Aggressive) => RED,
             _ => GOLD,
         }
     }
@@ -58,17 +61,17 @@ impl Badge {
         let symbol = match self {
             Self::Offer => '!',
             Self::Complete => glyph::CHECK,
-            Self::Hunt | Self::Enemy => glyph::SKULL,
+            Self::Hunt(_) | Self::Enemy(_) => glyph::SKULL,
             Self::Shop => glyph::COINS,
         };
-        let objective = matches!(self, Self::Offer | Self::Complete | Self::Hunt);
+        let objective = matches!(self, Self::Offer | Self::Complete | Self::Hunt(_));
         let turn = if objective { FRAC_PI_4 } else { 0.0 };
         let ink = if objective {
             tokens::OPAQUE
         } else {
             self.ink()
         };
-        let ground = if objective { GOLD } else { Color::NONE };
+        let ground = if objective { self.ink() } else { Color::NONE };
         let marker = commands
             .spawn((
                 ChildOf(plate),
@@ -117,7 +120,7 @@ pub(super) fn place(
     if extent.min_element() <= 0.0 || low.cmpgt(high).any() {
         return None;
     }
-    let base = requested.round().clamp(low, high);
+    let base = requested.clamp(low, high);
     for shift in [0.0, -1.0, 1.0] {
         let mut anchor = base;
         anchor.x = (anchor.x + shift * (extent.x + 4.0)).clamp(low.x, high.x);
@@ -146,6 +149,21 @@ mod tests {
         world.me.active = Some(q.id);
         let receiver = world.npcs.iter().find(|n| n.id == q.to).unwrap();
         assert_eq!(Badge::for_npc(&world, receiver), Some(Badge::Complete));
+    }
+
+    #[test]
+    fn a_quest_marker_keeps_the_enemys_disposition_colour() {
+        let mut world = crate::tests::snapshot(Zone::Forest);
+        let quest = world.quest.as_mut().unwrap();
+        quest.win = true;
+        quest.enemy = None;
+        world.me.active = Some(quest.id);
+        for (id, colour) in [(7, GOLD), (19, RED)] {
+            let npc = world.npcs.iter().find(|npc| npc.id == id).unwrap();
+            let badge = Badge::for_npc(&world, npc).unwrap();
+            assert_eq!(badge, Badge::Hunt(npc.disposition));
+            assert_eq!(badge.ink(), colour);
+        }
     }
 
     #[test]

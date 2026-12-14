@@ -2,6 +2,9 @@ use super::*;
 use baylee_world_protocol::{Actor, Character, Event, Exit, Npc, NpcRole, Snapshot, Words, Zone};
 use bevy::audio::{Decodable, Source};
 
+mod offers;
+mod scenery;
+
 #[test]
 fn only_installed_lines_decode_in_the_requested_language() {
     let mut keys = std::collections::BTreeSet::new();
@@ -44,9 +47,11 @@ fn default_world_voice_keys_are_installed() {
     ))
     .unwrap();
     let mut used = std::collections::BTreeSet::new();
+    let mut cast = std::collections::BTreeMap::new();
     for zone in ["town", "forest", "dungeon"] {
         for npc in content[zone]["npcs"].as_array().unwrap() {
             let cue = npc["voice"].as_str().expect("every shipped NPC speaks");
+            cast.insert(npc["id"].as_u64().unwrap(), cue);
             assert!(Line::for_cue(cue, true).is_some(), "{zone} cue {cue}");
             assert!(
                 used.insert(cue),
@@ -55,6 +60,16 @@ fn default_world_voice_keys_are_installed() {
         }
     }
     assert_eq!(used.len(), RECORDINGS.len(), "unreferenced dialogue");
+    for quest in content["quests"].as_array().unwrap() {
+        let speaker = quest["from"].as_u64().unwrap();
+        let id = quest["id"].as_u64().unwrap();
+        let offer = OFFERS.iter().find(|line| u64::from(line.id) == id).unwrap();
+        assert_eq!(
+            offer.recording.cue, cast[&speaker],
+            "wrong storyteller for {id}"
+        );
+        assert!(offer.recording.de != offer.recording.en);
+    }
 }
 
 fn village() -> Box<Snapshot> {
@@ -83,6 +98,10 @@ fn village() -> Box<Snapshot> {
             won: false,
             earned: false,
             victories: 0,
+            cards: vec![],
+            bag: vec![],
+            drops: vec![],
+            portal: None,
         },
         actors: vec![Actor {
             id,
@@ -96,6 +115,7 @@ fn village() -> Box<Snapshot> {
             id: 21,
             name: words.clone(),
             role: NpcRole::Guide,
+            disposition: default(),
             appearance: default(),
             costume: default(),
             equipped: vec![],
@@ -151,31 +171,37 @@ fn approve(app: &mut App) {
 }
 
 #[test]
-fn only_a_new_approval_replays_and_leaving_the_world_cancels_the_speaker() {
+fn introductions_play_once_per_hero_and_leaving_the_world_cancels_the_speaker() {
     let mut app = setup();
     app.init_resource::<Assets<AudioSource>>();
     assert!(speakers(&mut app).is_empty());
-    assert!(app.world().resource::<AdventureMix>().active);
+    assert_eq!(
+        app.world().resource::<AdventureMix>().place,
+        Some(Place::Adventure)
+    );
     approve(&mut app);
     let first = speakers(&mut app);
     assert_eq!(first.len(), 1);
+    let refreshed = app.world().resource::<WorldClient>().view.clone().unwrap();
     app.world_mut()
         .resource_mut::<WorldClient>()
-        .apply(Event::View(village()));
+        .apply(Event::View(refreshed));
     assert_eq!(speakers(&mut app), first);
     // Simulate Bevy expiring the one-shot once its sink finishes.
     app.world_mut().despawn(first[0]);
     assert!(speakers(&mut app).is_empty());
     approve(&mut app);
-    assert_eq!(speakers(&mut app).len(), 1);
-    assert_eq!(app.world().resource::<Assets<AudioSource>>().len(), 1);
+    assert!(speakers(&mut app).is_empty());
     app.world_mut().resource_mut::<WorldClient>().dialogue = None;
     assert!(speakers(&mut app).is_empty());
+    app.world_mut()
+        .resource_mut::<WorldClient>()
+        .apply(Event::View(village()));
     approve(&mut app);
     assert_eq!(speakers(&mut app).len(), 1);
     app.world_mut().remove_resource::<WorldClient>();
     assert!(speakers(&mut app).is_empty());
-    assert!(!app.world().resource::<AdventureMix>().active);
+    assert_eq!(app.world().resource::<AdventureMix>().place, None);
 }
 
 #[test]
@@ -230,5 +256,5 @@ fn headless_or_muted_lines_stay_silent_and_do_not_duck_music() {
     assert!(app.world().resource::<ClientSettings>().music.muted());
     app.world_mut().resource_mut::<WorldClient>().phase = Phase::Duel;
     assert!(speakers(&mut app).is_empty());
-    assert!(!app.world().resource::<AdventureMix>().active);
+    assert_eq!(app.world().resource::<AdventureMix>().place, None);
 }

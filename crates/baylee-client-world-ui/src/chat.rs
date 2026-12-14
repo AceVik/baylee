@@ -68,6 +68,7 @@ enum Tab {
     #[default]
     Zone,
     Party,
+    Guild,
     Log,
 }
 
@@ -76,6 +77,7 @@ impl From<ChatChannel> for Tab {
         match channel {
             ChatChannel::Zone => Self::Zone,
             ChatChannel::Party => Self::Party,
+            ChatChannel::Guild => Self::Guild,
         }
     }
 }
@@ -94,13 +96,14 @@ struct Chat {
     owner: Option<Uuid>,
     zone: Option<Zone>,
     party: Vec<Uuid>,
+    guild: Vec<Uuid>,
     tab: Tab,
     channel: ChatChannel,
     folded: bool,
     typing: bool,
-    drafts: [TextBuffer; 2],
+    drafts: [TextBuffer; 3],
     paste: Option<bevy::clipboard::ClipboardRead>,
-    unread: [bool; 3],
+    unread: [bool; 4],
     received: u64,
     logged: u64,
 }
@@ -115,7 +118,11 @@ impl Chat {
     }
 
     fn can_write(&self) -> bool {
-        self.channel == ChatChannel::Zone || !self.party.is_empty()
+        match self.channel {
+            ChatChannel::Zone => true,
+            ChatChannel::Party => !self.party.is_empty(),
+            ChatChannel::Guild => !self.guild.is_empty(),
+        }
     }
 
     fn select(&mut self, tab: Tab) {
@@ -126,6 +133,7 @@ impl Chat {
         match tab {
             Tab::Zone => self.channel = ChatChannel::Zone,
             Tab::Party => self.channel = ChatChannel::Party,
+            Tab::Guild => self.channel = ChatChannel::Guild,
             Tab::Log => {}
         }
     }
@@ -152,6 +160,17 @@ impl Chat {
             self.party.clear();
             self.party.extend(view.party.iter().map(|m| m.id));
             self.reset_channel(ChatChannel::Party);
+        }
+        let guild = client.guild.as_ref().and_then(|state| state.guild.as_ref());
+        let audience = || {
+            guild
+                .into_iter()
+                .flat_map(|g| std::iter::once(g.id).chain(g.members.iter().map(|member| member.id)))
+        };
+        if self.guild.iter().copied().ne(audience()) {
+            self.guild.clear();
+            self.guild.extend(audience());
+            self.reset_channel(ChatChannel::Guild);
         }
         let count = client.chat_received.saturating_sub(self.received) as usize;
         for line in client.chat.iter().rev().take(count) {

@@ -1,6 +1,6 @@
-//! Reconstruct continuous motion from the worker's ten positions per second.
-//! The guide traces a segment between accepted positions. A short damping
-//! pass removes the remaining quantisation without predicting through walls.
+//! Play confirmed segments at the simulation's cadence. Buffer only the next
+//! corner and never extrapolate past an accepted position. The visible actor
+//! follows the guide continuously, even as the guide changes direction.
 
 use std::f32::consts::TAU;
 
@@ -9,13 +9,35 @@ use bevy::prelude::*;
 use crate::{ActorMotion, avatar::cycle_metres};
 
 const TICK: f32 = 0.1;
+// Spend this once per start, in seconds rather than display frames. A
+// packet can land one 30 Hz frame late without slowing the next stride.
+const RESERVE: f32 = 0.035;
 const RESPONSE: f32 = 0.048;
-const CORRECTION: f32 = 3.0;
+pub(crate) const CORRECTION: f32 = 3.0;
+
+/// Exact first-order response to a target that moves from start to end
+/// during this frame. Sampling just its endpoint makes both the actor and
+/// its tracking camera pull ahead on a long frame.
+pub(crate) fn follow_segment(
+    position: Vec3,
+    start: Vec3,
+    end: Vec3,
+    dt: f32,
+    response: f32,
+) -> Vec3 {
+    if dt <= 0. {
+        return position;
+    }
+    let time = dt / response;
+    let weight = -(-time).exp_m1();
+    position + (start - position) * weight + (end - start) * (1. - weight / time)
+}
 
 #[derive(Component)]
 pub(crate) struct Travel {
     guide: Vec3,
     target: Vec3,
+    next: Option<Vec3>,
     remaining: f32,
 }
 
@@ -24,12 +46,24 @@ impl Travel {
         Self {
             guide: at,
             target: at,
+            next: None,
             remaining: 0.0,
         }
     }
 
     pub(super) fn is_pending(&self, target: Vec3) -> bool {
-        self.target != target || self.remaining > 0.0
+        self.destination() != target || self.remaining > 0.0
+    }
+
+    fn destination(&self) -> Vec3 {
+        self.next.unwrap_or(self.target)
+    }
+
+    fn start(&mut self, to: Vec3, reserve: f32) {
+        self.target = to;
+        // A missed update can make a single segment longer. Bound catch-up
+        // both in speed on an ordinary gap and in time on a large correction.
+        self.remaining = (self.guide.distance(to) / 6.5).clamp(TICK + reserve, 3. * TICK);
     }
 
     pub(super) fn walk(
@@ -40,27 +74,21 @@ impl Travel {
         dt: f32,
         stature: f32,
     ) {
-        if self.target != target {
-            let distance = self.guide.distance(target);
-            if distance > CORRECTION {
+        if self.destination() != target {
+            if self.guide.distance_squared(target) > CORRECTION * CORRECTION {
                 // A new checkpoint can be on the other side of a building.
                 *self = Self::new(target);
                 pose.translation = target;
                 gait.speed = 0.0;
                 return;
             }
-            self.target = target;
-            // Keep the unspent time on an early packet. Once under way,
-            // one display frame of headroom absorbs ordinary 60 Hz jitter.
-            // Cap the backlog so a burst still catches up promptly.
-            let margin = if self.remaining > f32::EPSILON {
-                self.remaining.min(0.06)
-            } else if gait.speed > 0.18 {
-                1.0 / 60.0
+            if self.remaining > 0. {
+                // Preserve the approved corner instead of aiming diagonally
+                // across it. Coalesce bursts rather than accumulating lag.
+                self.next = Some(target);
             } else {
-                0.0
-            };
-            self.remaining = (distance / 6.5).clamp(TICK + margin, 3.0 * TICK);
+                self.start(target, RESERVE);
+            }
         }
 
         // Bound phase integration error at low frame rates and split exactly
@@ -87,25 +115,35 @@ impl Travel {
                 start.lerp(self.target, dt / self.remaining)
             };
             self.remaining -= dt;
+            if self.remaining <= f32::EPSILON {
+                self.guide = self.target;
+                self.remaining = 0.;
+                if let Some(next) = self.next.take() {
+                    self.start(next, 0.);
+                }
+            }
         }
         let previous = pose.translation;
-        // Exact solution of p' = (guide - p) / response for a linearly
-        // moving guide. The body keeps a continuous velocity at packet edges.
-        let delta = self.guide - start;
-        let weight = -(-dt / RESPONSE).exp_m1();
-        let displacement = (start - previous) * weight + delta * (1.0 - RESPONSE * weight / dt);
-        pose.translation += displacement;
+        pose.translation = follow_segment(previous, start, self.guide, dt, RESPONSE);
         let velocity = (self.guide - pose.translation) / RESPONSE;
         if self.remaining <= 0.0 && velocity.length_squared() < 0.0004 {
             pose.translation = self.target;
             gait.speed = 0.0;
             return;
         }
-        gait.speed = velocity.length().min(6.5);
+        let speed = velocity.length().min(6.5);
+        // Rounded diagonal steps vary slightly in length. Keep that 10 Hz
+        // variation out of stride length and upper-body lean. Acceleration
+        // from rest and braking still follow actual ground speed.
+        gait.speed = if speed > 1.05 && gait.speed > 1.05 {
+            gait.speed + (speed - gait.speed) * -(-dt / 0.035).exp_m1()
+        } else {
+            speed
+        };
         // A taller actor travels further per stride. Only cadence changes,
         // never the position or the speed reported by the world.
         let cycle = cycle_metres(gait.speed) * stature;
-        gait.phase = (gait.phase + displacement.length() * TAU / cycle) % TAU;
+        gait.phase = (gait.phase + previous.distance(pose.translation) * TAU / cycle) % TAU;
         if gait.speed > 0.18 {
             pose.rotation = facing(pose.rotation, velocity, dt);
         }
@@ -127,6 +165,63 @@ pub(super) fn facing(previous: Quat, direction: Vec3, dt: f32) -> Quat {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_early_packet_does_not_cut_the_confirmed_corner() {
+        let mut track = Travel::new(Vec3::ZERO);
+        let mut pose = Transform::default();
+        let mut gait = ActorMotion::default();
+        let corner = Vec3::X * 0.5;
+        let beyond = corner + Vec3::Z * 0.5;
+        track.walk(&mut pose, &mut gait, corner, 0.07, 1.);
+        track.walk(&mut pose, &mut gait, beyond, TICK + RESERVE - 0.07, 1.);
+        assert!(track.guide.distance(corner) < 1e-5);
+        assert!(pose.translation.z.abs() < 1e-5);
+        track.walk(&mut pose, &mut gait, beyond, 0.45, 1.);
+        assert_eq!(pose.translation, beyond);
+        assert!(!track.is_pending(beyond));
+    }
+
+    #[test]
+    fn irregular_display_intervals_keep_the_same_player_and_patrol_stride() {
+        for step in [0.2, 0.5] {
+            let mut irregular = Travel::new(Vec3::ZERO);
+            let mut steady = Travel::new(Vec3::ZERO);
+            let (mut a, mut b) = (Transform::default(), Transform::default());
+            let (mut left, mut right) = (ActorMotion::default(), ActorMotion::default());
+            for tick in 1..=16 {
+                let target = Vec3::X * (tick as f32 * step);
+                for dt in [0.013, 0.005, 0.037, 0.019, 0.026] {
+                    irregular.walk(&mut a, &mut left, target, dt, 1.);
+                }
+                for _ in 0..3 {
+                    steady.walk(&mut b, &mut right, target, 1. / 30., 1.);
+                }
+                assert!(a.translation.distance(b.translation) < 0.0001);
+                assert!(a.rotation.dot(b.rotation).abs() > 0.999);
+                assert!((left.speed - right.speed).abs() < 0.05);
+                assert!((left.phase - right.phase).cos() > 0.999);
+            }
+        }
+    }
+
+    #[test]
+    fn a_late_30_hz_frame_never_interrupts_a_running_stride() {
+        let mut track = Travel::new(Vec3::ZERO);
+        let mut pose = Transform::default();
+        let mut gait = ActorMotion::default();
+        for tick in 1..=14 {
+            let target = Vec3::X * (tick as f32 * 0.5);
+            for _ in 0..if tick % 2 == 0 { 2 } else { 4 } {
+                let previous = pose.translation.x;
+                track.walk(&mut pose, &mut gait, target, 1. / 30., 1.);
+                if tick >= 6 {
+                    let speed = (pose.translation.x - previous) * 30.;
+                    assert!((speed - 5.).abs() < 0.02, "speed {speed}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn stature_changes_cadence_without_changing_travel() {

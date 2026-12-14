@@ -2,14 +2,14 @@
 //! Portrait and inventory read the same authoritative equipment list.
 
 use baylee_client_core::Phrase;
-use baylee_client_kit::{px_fixed, tokens};
+use baylee_client_kit::{fonts::tf, px_fixed, tokens};
 use baylee_world_protocol::{Character, Slot};
 use bevy::{
     prelude::*,
     ui::{ColorStop, RadialGradient, RadialGradientShape, UiPosition},
 };
 
-use super::worn;
+use super::{details::Preview, gestures::Cell, worn};
 use crate::{
     projection::{SLOTS, slot_name},
     shell::Canvas,
@@ -56,6 +56,9 @@ impl Canvas<'_, '_, '_> {
                 ..default()
             },
         );
+        self.cmd
+            .entity(figure)
+            .insert((Cell::Portrait, Pickable::default()));
         if let Some(image) = self.character_portrait {
             self.cmd.spawn((
                 ImageNode::new(image.clone()),
@@ -98,15 +101,35 @@ impl Canvas<'_, '_, '_> {
                     ..default()
                 },
             );
-            let (label, ink) = if let Some(gear) = worn(me, slot) {
+            let item = worn(me, slot);
+            let cell = Cell::Worn { slot, item };
+            self.cmd
+                .entity(mount)
+                .insert((cell, Pickable::default(), Preview::Worn(slot, item)));
+            let (label, ink) = if let Some(gear) = item {
                 self.item_art(mount, gear, 58., true);
+                self.equipment_button(mount, gear, cell);
                 (Phrase::WorldEquipped, tokens::GAIN)
             } else {
                 self.empty_slot(mount, slot, 58.);
                 (Phrase::WorldEmpty, tokens::MUTED)
             };
-            self.centered(mount, self.tr(slot_name(slot)), tokens::INK, false);
-            self.centered(mount, self.tr(label), ink, false);
+            for (phrase, color) in [(slot_name(slot), tokens::INK), (label, ink)] {
+                self.cmd.spawn((
+                    Text::new(self.tr(phrase)),
+                    tf(self.kit.fonts, m.small),
+                    TextColor(color),
+                    TextLayout::new(Justify::Center, bevy::text::LineBreak::WordOrCharacter),
+                    Node {
+                        align_self: AlignSelf::Stretch,
+                        flex_shrink: 0.,
+                        min_width: px_fixed(0.),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                    ChildOf(mount),
+                ));
+            }
         }
     }
 }

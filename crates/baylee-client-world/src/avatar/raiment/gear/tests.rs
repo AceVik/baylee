@@ -77,6 +77,42 @@ fn each_option_changes_the_shape_and_retains_lit_geometry() {
 }
 
 #[test]
+fn equipped_band_encircles_only_the_fourth_finger_with_every_cuff() {
+    let mut actor = Avatar::player(default());
+    let p = Palette::new(actor.appearance);
+    for kind in Cuffs::ALL {
+        actor.costume.arms = kind;
+        let equipped = actor.equipped(&[baylee_world_protocol::Item::Band]);
+        assert_eq!(
+            checked(wrist(&p, actor, -1.)),
+            checked(wrist(&p, equipped, -1.))
+        );
+        let plain = checked(wrist(&p, actor, 1.));
+        let worn = checked(wrist(&p, equipped, 1.));
+        // The entire bracer, glove, thumb and all four fingers are
+        // unchanged. Jewellery is inserted at the ring finger's knuckle.
+        let start = plain.iter().zip(&worn).take_while(|(a, b)| a == b).count();
+        let end = start + worn.len() - plain.len();
+        assert!(end > start);
+        assert_eq!(&plain[start..], &worn[end..]);
+        let band = &worn[start..end];
+        assert!(
+            band.iter()
+                .all(|&[_, y, z]| (-0.27..-0.234).contains(&y) && (-0.026..0.008).contains(&z)),
+            "{kind:?}"
+        );
+        let axis = vec3(0.0089, -0.2536, -0.0089);
+        // Check the shank extends on both sides of the digit in X and Z.
+        for direction in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+            assert!(
+                band.iter()
+                    .any(|&v| (Vec3::from(v) - axis).dot(direction) > 0.013)
+            );
+        }
+    }
+}
+
+#[test]
 fn ankle_pairs_keep_the_planted_sole_even_with_greaves() {
     let mut actor = Avatar::player(default());
     let p = Palette::new(actor.appearance);

@@ -8,17 +8,12 @@ use baylee_cards::formats::{self, Shape};
 use baylee_core::preset::{AIProfile, GamePreset, HouseRules, SeatController};
 use baylee_world_protocol::{
     BASE_LIFE, Entrant, MAX_BONUS, PARTY_LIMIT,
-    decks::{CARDS, STARTERS, valid_counts},
+    decks::{CARDS, STARTERS, valid_with_cards},
 };
 use time::OffsetDateTime;
 
-// Difficulty, starting life and opposing starter for each player starter.
-// Each starter faces all three deck types over the three encounter tiers.
-const TIERS: [(&str, i32, [u8; 3]); 3] = [
-    ("novice", 8, [0, 2, 1]),
-    ("casual", 10, [1, 0, 2]),
-    ("steady", 13, [2, 1, 0]),
-];
+// Bosses use the strongest fair profile. Only Seer would see hidden cards.
+const TIERS: [(&str, i32); 3] = [("novice", 8), ("sharp", 10), ("expert", 13)];
 
 fn starter(index: u8, earned: bool) -> Result<LoadedDeck, &'static str> {
     let &(name, list, reward) = STARTERS.get(usize::from(index)).ok_or("unknown starter")?;
@@ -49,15 +44,15 @@ fn starter(index: u8, earned: bool) -> Result<LoadedDeck, &'static str> {
 }
 
 fn player_deck(player: &Entrant) -> Result<LoadedDeck, &'static str> {
+    if !valid_with_cards(&player.deck, player.earned, player.victories, &player.cards) {
+        return Err("invalid Adventure collection");
+    }
     if player.deck.is_empty() {
         return starter(player.starter, player.earned);
     }
     let &(name, _, _) = STARTERS
         .get(usize::from(player.starter))
         .ok_or("unknown starter")?;
-    if !valid_counts(&player.deck, player.earned, player.victories) {
-        return Err("invalid Adventure collection");
-    }
     let rows: Vec<_> = CARDS
         .iter()
         .zip(&player.deck)
@@ -82,7 +77,7 @@ pub(super) fn table(
     if !(1..=PARTY_LIMIT).contains(&players.len()) {
         return Err("invalid party size");
     }
-    let &(house, life, opposing) = TIERS.get(usize::from(tier)).ok_or("unknown enemy tier")?;
+    let &(house, life) = TIERS.get(usize::from(tier)).ok_or("unknown enemy tier")?;
     let mut decks = Vec::with_capacity(players.len() * 2);
     for player in players {
         if player.bonus_life > MAX_BONUS {
@@ -91,10 +86,9 @@ pub(super) fn table(
         decks.push(player_deck(player)?);
     }
     for player in players {
-        let foe = opposing
-            .get(usize::from(player.starter))
+        let foe = baylee_world_protocol::decks::enemy_starter(tier, player.starter)
             .ok_or("missing house deck")?;
-        decks.push(starter(*foe, false)?);
+        decks.push(starter(foe, false)?);
     }
     let now = OffsetDateTime::now_utc();
     for deck in &decks {

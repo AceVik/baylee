@@ -55,7 +55,15 @@ fn own_inventory_alone_determines_possible_offers_and_no_exchange_is_optimistic(
             "only unequipped gear may be offered"
         );
     }
-    assert!(control(&mut game, "barter", 5).is_none());
+    // Expanded shop stock includes more equipment and materials. Cards
+    // are never bag goods, including when a player has spare copies.
+    let gifts = Item::ALL
+        .into_iter()
+        .filter(|&item| view.me.barter(Item::Band, item).is_some());
+    for (index, item) in (0u8..).zip(gifts) {
+        assert!(item.card().is_none());
+        assert!(control(&mut game, "barter", index).is_some());
+    }
     assert!(client(&game).outbox.is_empty());
     press(&mut game, "barter", 0);
     assert_eq!(

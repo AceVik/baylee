@@ -350,6 +350,7 @@ aside {
   border-bottom: none;
 }
 #armory output { flex: 1; }
+#armoryFind { margin-left: auto; width: min(275px, 42%); }
 #armory .armory-body {
   display: grid;
   grid-template-columns: minmax(196px, 24%) 1fr;
@@ -361,7 +362,8 @@ aside {
   border-right: 1px solid var(--rim);
   display: grid;
   align-items: stretch;
-  grid-template-rows: repeat(7, minmax(68px, 1fr));
+  align-content: start;
+  grid-auto-rows: minmax(68px, auto);
   gap: 5px;
 }
 #armory nav,
@@ -376,6 +378,7 @@ aside {
   justify-content: start;
   gap: 13px;
   padding: 6px 10px;
+  overflow-wrap: anywhere;
 }
 #armory nav button:not(.active):not(:hover) {
   background: transparent;
@@ -383,6 +386,7 @@ aside {
 }
 #armory img {
   width: 48px;
+  flex-shrink: 0;
   aspect-ratio: 1;
   border-radius: 7px;
   border: 1px solid #756442;

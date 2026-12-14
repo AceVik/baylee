@@ -11,8 +11,9 @@ versioned local assets. The realm sends identifiers, never media URLs.
   third-party models, textures or character art.
 * [Town and forest kit](models/README.md) covers Blender sources, exports
   and how to rebuild the client meshes.
-* [Score and voices](audio/README.md) records the ElevenLabs dialogue and
-  the instrumental track generated through Higgsfield.
+* [Score and voices](audio/README.md) records the ElevenLabs dialogue,
+  environmental sounds and three regional scores, including the town
+  music generated through Higgsfield.
 * [Equipment, portraits and vista](icons/README.md) covers the four ancestry
   paintings, the view through the character selection dial and seven item
   illustrations.

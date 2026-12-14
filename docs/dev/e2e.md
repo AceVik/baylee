@@ -92,18 +92,28 @@ silent German client at 1920 × 1080. `BAYLEE_E2E_MONITOR` chooses the
 display. `BAYLEE_E2E_CLIENT` can supply another matching dev-control build.
 
 The driver checks the stack's loopback shortcut, captures the gateway
-picker and enters through that shortcut. It clicks the Adventure tile, previews
-four ancestries and checks the appearance and starter the server returns.
-It accepts Mira's quest, opens the objective map, buys and equips a ring,
-checks the personal log for both changes, crosses the bridge, collects
-Juna's reward and travels to the forest. Pointer targets come from the
+picker and enters through that shortcut. It clicks the Adventure tile, names
+the hero, previews four ancestries, turns the model with the mouse and
+checks the appearance and starter the server returns.
+It accepts Mira's quest, opens the objective map, buys a ring and checks
+the guild and reputation panel. The buyer lists the ring at a chosen
+buyout, withdraws it and verifies the returned item and unchanged purse.
+The driver checks the bag tooltip, equips the ring with a right-click,
+reads its worn tooltip and the personal log, crosses the bridge, collects
+Juna's reward, accepts her follow-up in the same conversation and travels
+to the forest. Pressing T brings the hero home and opens a private portal.
+The driver photographs it, presses T again and checks the exact forest
+position, quests, equipment and gold on return. Pointer targets come from the
 HUD's focus stops and the camera projections in `/state.adventure`. Server
 responses confirm movement, gold, inventory, equipment and quest changes.
-Append `--duel` after the port to challenge the forest scout. This also
-checks the ring's bonus life at a real two-seat table, concedes through
+Append `--duel` after the port to inspect the neutral forest scout. The
+driver checks that hovering shows the enemy card without opening a
+conversation and starts the duel with one click. It also checks the
+ring's bonus life at a real two-seat table, concedes through
 the game menu and verifies the return to the forest with progress intact.
 
-Use `--expedition` to follow two named heroes on the same guest account.
+Use `--expedition` to follow two named heroes on the same guest account
+and check mouse rotation in the saved roster.
 The driver drags the height and fullness sliders in opposite directions
 for the two heroes. It checks each resulting appearance on arrival and
 the first hero's measurements again after rejoining. The first hero
@@ -114,7 +124,8 @@ deck builder, checks that unowned cards are absent and saves a change.
 It checks the ordinary library is intact, switches decks with the bar
 and keyboard, buys Fen's mantle and
 equips it in the inventory. It travels through the forest into the vault
-and photographs the forge, gallery, cantor and bellkeeper. Back in the
+and photographs the forge, gallery, cantor and Bellkeeper. It inspects
+the Bellkeeper's enemy card without starting a duel. Back in the
 hub, the driver creates a second hero with fresh gear and decks, checks
 both names on the roster and resumes the first hero in the vault with
 the saved deck, equipment and memories.

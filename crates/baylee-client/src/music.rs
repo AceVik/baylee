@@ -77,7 +77,7 @@ pub struct Heard(pub ScoreRequest);
 /// The desktop world supplies the relative level of audible speech (0 to 1).
 #[derive(Resource, Clone, Copy, Default, PartialEq)]
 pub(crate) struct AdventureMix {
-    pub active: bool,
+    pub place: Option<Place>,
     pub speech: f32,
 }
 
@@ -268,11 +268,10 @@ fn perform(
         .is_some_and(crate::arrival::Journey::active);
     let phase = phase.map_or(DuelPhase::Closed, |p| *p.get());
     let screen = lobby.as_deref().map(|lobby| lobby.lobby.screen());
-    let adventure = adventure.filter(|mix| {
-        mix.active && phase == DuelPhase::Closed && !matches!(screen, Some(Screen::Seated(_)))
-    });
-    let mut request = if adventure.is_some() {
-        music::direct(Place::Adventure, None, None, theme, memory, dt)
+    let adventure = adventure
+        .filter(|_| phase == DuelPhase::Closed && !matches!(screen, Some(Screen::Seated(_))));
+    let mut request = if let Some(place) = adventure.as_ref().and_then(|mix| mix.place) {
+        music::direct(place, None, None, theme, memory, dt)
     } else {
         direction(
             phase,
@@ -896,15 +895,23 @@ mod tests {
             .lobby
             .play_offline();
         app.insert_resource(AdventureMix {
-            active: true,
+            place: Some(Place::Adventure),
             speech: 0.0,
         });
         app.update();
         assert_eq!(app.world().resource::<Heard>().0.scene, Scene::Adventure);
+        for (place, scene) in [
+            (Place::Whisperwood, Scene::Whisperwood),
+            (Place::EchoVault, Scene::EchoVault),
+        ] {
+            app.world_mut().resource_mut::<AdventureMix>().place = Some(place);
+            app.update();
+            assert_eq!(app.world().resource::<Heard>().0.scene, scene);
+        }
         for (phase, scene) in [
             (DuelPhase::Opening, Scene::Opening),
             (DuelPhase::Playing, Scene::Table),
-            (DuelPhase::Closed, Scene::Adventure),
+            (DuelPhase::Closed, Scene::EchoVault),
         ] {
             app.world_mut()
                 .resource_mut::<NextState<DuelPhase>>()

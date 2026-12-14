@@ -2,6 +2,7 @@
 mod actions;
 mod identity;
 mod name;
+mod portrait;
 mod proportions;
 mod roster;
 #[cfg(test)]
@@ -56,7 +57,7 @@ pub(crate) fn starter(index: u8) -> Starter {
 
 impl Canvas<'_, '_, '_> {
     pub(crate) fn editor(&mut self, client: &WorldClient) {
-        self.portrait_controls();
+        self.portrait_controls(client);
         if client.selected.is_some() {
             self.hero_roster(client);
             return;
@@ -214,41 +215,6 @@ impl Canvas<'_, '_, '_> {
                     node.flex_grow = 1.;
                 });
         }
-    }
-
-    fn portrait_controls(&mut self) {
-        // The scene composes the model on the right, at 65% of the viewport.
-        let tools = self.node(
-            self.root,
-            Node {
-                position_type: PositionType::Absolute,
-                bottom: self.kit.m.px(26.),
-                left: Val::Percent(40.),
-                width: Val::Percent(50.),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-        );
-        let dock = self.glass(
-            tools,
-            Node {
-                padding: UiRect::horizontal(self.kit.m.px(8.)),
-                column_gap: self.kit.m.px(6.),
-                ..default()
-            },
-        );
-        self.compact(
-            dock,
-            glyph::REFRESH,
-            self.tr(Phrase::WorldRotate),
-            button("rotate", Action::Rotate),
-        );
-        self.compact(
-            dock,
-            glyph::MAGNIFIER,
-            self.tr(Phrase::ShelfZoom),
-            button("zoom", Action::Zoom),
-        );
     }
 
     fn swatches(

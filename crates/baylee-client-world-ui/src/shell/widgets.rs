@@ -98,20 +98,28 @@ impl Canvas<'_, '_, '_> {
             },
         )
     }
+    /// Outer margin and width. The creator keeps its name field clear of this sheet.
+    pub(crate) fn sheet_extent(&self, left: bool) -> (f32, f32) {
+        let m = self.kit.m;
+        let edge = (self.size.x * 0.036).min(m.scaled(64.));
+        let width = m
+            .scaled(if left { 462. } else { 534. })
+            .max(m.hit * 6. + m.scaled(152.))
+            .min(self.size.x * 0.48);
+        (edge, width)
+    }
+
     /// One vertically scrolling story or editor, with its dismiss/submit
     /// control pinned outside the scroll viewport.
     pub(crate) fn sheet(&mut self, left: bool) -> Entity {
         let m = self.kit.m;
-        let edge = px_fixed((self.size.x * 0.036).min(m.scaled(64.)));
+        let (edge, width) = self.sheet_extent(left);
+        let edge = px_fixed(edge);
         let gap = if left {
             m.scaled(20.)
         } else {
             m.hit + m.scaled(36.)
         };
-        let width = m
-            .scaled(if left { 462. } else { 534. })
-            .max(m.hit * 6. + m.scaled(152.))
-            .min(self.size.x * 0.48);
         let pane = self.glass(
             self.root,
             Node {

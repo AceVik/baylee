@@ -9,6 +9,24 @@ avatars, and `baylee-client-world-ui` produces player intents. A private
 encounter uses the ordinary duel client. Keep rules, prices, quest gates,
 movement authority and encounter settlement on the server.
 
+The recorded Adventure score crossfades between Sonnenhain, Whisperwood and
+the Echo Vault. The regular Music control also applies here. Atmosphere
+controls the market, woods, vault, running water and nearby fires. Interface
+controls the spoken dialogue. Each hero hears a recording once per visit
+in the selected language. A quest offer takes priority over an introduction
+when its speaker cue and visible objective match the local recording.
+Personalised reunions stay in text. The [audio register](../art/baylee/world/audio/README.md)
+lists the cast, takes and source terms.
+
+An Adventure seat supplies a game ID, the opponent's name in both
+languages and the encounter zone. On opening the table, the client
+applies `TableTheme::Adventure` for the town, forest or vault to the
+playing surface, sky and rail decorations. Only the matching game's
+opposing house seats get the localized NPC name. Further copies in a
+party encounter carry II, III and IV in seat order. A seat reclaimed
+through the ordinary lobby without the Adventure ticket retains the
+host's English labels and standard table.
+
 The Adventure camera has its own HDR, shadow, fog and bloom settings.
 They belong to the region hierarchy and disappear on a switch to the
 table. Terrain texture handles live for a visit. The ground projection
@@ -32,8 +50,11 @@ confirmed possessions and the cheapest local offer for a missing piece.
 An ancestry painting illustrates the choice while the 3D preview
 reflects the player's individual appearance.
 
-The character chooser can open a saved hero or create another. Its name
-field and chat own keyboard focus before steering or deck shortcuts.
+The character chooser can open a saved hero or create another. Character
+and guild name fields and chat own keyboard focus before steering or deck
+shortcuts. The guild sheet (**G**) shows the private member list, invitations
+and merchant reputation. A guild change clears the old guild's transcript.
+Membership changes clear the guild draft before a new audience can read it.
 The equipment sheet uses an isolated offscreen camera and the same avatar
 rig as the scene. The quick bar selects one of three Adventure loadouts.
 The existing lobby deck builder opens an isolated collection for the active
@@ -679,26 +700,24 @@ hard-coded twenty units aimed at the middle of the felt, and the result was
 that the local seat's own mat projected *below* the hand bar — a player could
 not see their own creatures, which makes every other piece of board legibility
 moot. `CameraRig::home` computes the shot from `TableLayout::extent` and a
-`Canvas` that names what the HUD covers, and `table::frame_table` reapplies it
-when the seats, the focus or the window change — stopping only while the
-player is looking at one seat.
+`Canvas` that reserves room for the permanent HUD. `table::frame_table`
+refits the current view when the seats, focus or window change.
 
-**A hand no longer moves this camera at all**, and that is three owner reports
-in a row rather than one decision. The orbit went first, because the left
-button is also the button that plays cards and every click that travelled a
-pixel turned the table. The zoom went next, because the wheel argued with
-every scrolling panel in the interface and the referee between them never
-held. The pan went on 14.09.2026 with the rest — *„Generelles Camera Movement
-kann weg (also nicht nur die Maus Controls, sondern auch die Keyboard
-Controls)"* — and the report under it is the one that names the cost of a
-keyboard route outside the keymap: the arrows drove the table while a text
-field had the keyboard, because `input::camera_controls` read `KeyCode`
-directly and every other duel key goes through `Fired::of` and stops at
-`browser_keys`. So `input::camera_controls` is gone, and what is left is a rig
-only `frame_table` and `navigate_to_player`/`navigate_home` ever write —
-`table::framing_tests::nothing_a_hand_does_moves_the_table` writes every
-gesture of all three generations into one frame and
-`looking_at_one_seat_holds_the_camera` is its counter-test.
+**A steady table** (owner, 14.12.2026). Opening, growing or folding the
+stack leaves the cards under the same screen pixels, however long a spell
+waits. The answer drawer, menu, tray and log also open over the table.
+The desktop hand row may slide away when empty, but keeps its reservation
+through the last cast and the next draw. The phone drawer, spectator and
+replay controls still determine the available space. `TableSpace` measures
+the players' strip on compact rings. The framing tests in
+`table::camera::space` check both the target and the rendered camera.
+
+**Inspecting the board.** A two-finger gesture over the felt pans and
+zooms about its centre. On desktop, drag with the middle button to pan or
+hold Ctrl and drag vertically with that button to zoom. The wheel stays
+with scrollable panels and the arrow keys stay with the focused control.
+Home restores the fitted view. An explicit seat visit, arrangement change
+or resize also clears the close-up (`table::camera::inspection`).
 
 **The lean is not one number any more.** A **duel on a wide window** blends
 from `CAMERA_LEAN` (0.36) towards `DUEL_LEAN` (0.62) as the window grows past
@@ -817,7 +836,7 @@ with it is the whole sliding layer (`OwnBoardOverlay`, its knob, the `X`
 action and `Duel::overlay_open`/`overlay_t`); `hud/overlay.rs` keeps its name
 and its job, which is the retained HUD tree — tabs, prompt slip, stack.
 `input::camera_controls` no longer had anything to refuse to run under, and
-has since been deleted outright — see "A hand no longer moves this camera"
+has since been deleted outright — see "Inspecting the board"
 above.
 
 The felt was too dark as well, and that was real: it was authored at about a
@@ -1324,7 +1343,7 @@ nothing else (`layout::tests::arrangements::arranged_reads_only_the_roster`).
   and only then the new seat's piece rises out of it in the same place and
   docks with a weld. `layout::transition::Tear` plans it as keyframes — my
   piece, the leaving far piece and the arriving one, each with a pose per
-  stage: split to 0.18 s (the pieces part and jolt), the leaving piece back
+  stage: split to 0.18 s (the pieces part), the leaving piece back
   into its place and down `DEEP` under the void (gone at 0.40), the
   arriving one shown only then, rising from under the void turned by
   `TURN` (0.08 rad) and straight once `CLEAR` of my piece's underside
@@ -1370,15 +1389,14 @@ nothing else (`layout::tests::arrangements::arranged_reads_only_the_roster`).
   the pieces dock. **The void** (`void_mesh`) floors the gap and the far
   half: dark, a slow mist, the spill's ember glow under the cut — the hole
   reads as a hole. **The dial** is lifted whole off the tear
-  (`dial_mesh`, `transition::dial_lift`, 0.9 over the table, wobbling with
-  the shake, set down as the new piece comes down); the pieces draw its
+  (`dial_mesh`, `transition::dial_lift`, level at 0.9 over the table,
+  set down as the new piece comes down); the pieces draw its
   empty bed. **The seam** is a strip on my piece over exactly the line
   (`SEAM_HALF` 0.05 each side), emitted, white-hot at contact through orange
   and dark red to nothing (`rift.z`, `transition::seam(weld(t))`), and
-  discarded once cold. **The shake**: a damped jolt as the table tears and a
-  smaller one as the pieces meet (`transition::shake`, on the poses, so the
-  cards shake with them), a third of it on the camera, none under reduced
-  motion, nothing from the settle on. Over, the parts stand exactly where
+  discarded once cold. The camera holds its view throughout. Each half
+  slides once to open the seam and the near half slides back to close it.
+  At the end, the parts stand exactly where
   the slab does and are despawned; the slab's own `rift` is never written,
   so a table not tearing pays one uniform compare. A zone part's place is
   kept in its seat's own frame (`table::Seated`) and every move targets
@@ -1393,8 +1411,10 @@ nothing else (`layout::tests::arrangements::arranged_reads_only_the_roster`).
   Frames at 1/20 speed and the GIF: `.claude/ux-table/after/v8/spotlight-transition/`.
 - **Tisch folgt dem Zug** (`tableview::follow`, `Duel::follow_the_turn`):
   **on** by default (the owner's of 07.10.2026 overruled D25's off; a
-  settings file without the field reads as on), another player's turn shows that seat (a camera
-  arrangement visits, a layout one brings it across) once it has lasted
+  settings file without the field reads as on). The ring, upright ring and
+  pods hold the overview as the active seat changes. A manual visit still
+  frames the selected seat. The arc rail can bring an offscreen board into
+  view and layout arrangements move the seats. Follow applies once the turn has lasted
   `FOLLOW_DWELL` (1 s; a new turn restarts the wait for its seat, so the
   house's blink-fast turns are skipped — the owner, 08.10.2026; ticked by
   `arrangement::follow_after_the_dwell`), held while a decision of mine is

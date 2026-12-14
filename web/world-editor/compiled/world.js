@@ -8,15 +8,54 @@ export const roles = {
     Enemy: "Gegner",
 };
 export const people = { Human: "Mensch", Catfolk: "Katzenvolk", Elf: "Elf", Dwarf: "Zwerg" };
-export const items = {
-    Band: "Ring",
-    Charm: "Amulett",
-    Boots: "Stiefel",
-    Mantle: "Mantel",
-    Pauldrons: "Schulterplatten",
-    Crown: "Krone",
-    Hood: "Kapuze",
+export const grade = {
+    Normal: "#FFFFFF", Magisch: "#66B8FF", Selten: "#FFD058", Legendär: "#FF8F40", Mythisch: "#CD8CFF",
 };
+// Name, slot, rarity, sale value, starting life, gold per victory.
+export const catalogue = {
+    Band: ["Tauring", "Hand", "Normal", 2, 1, 0],
+    Charm: ["Laternenamulett", "Hals", "Normal", 3, 1, 0],
+    Boots: ["Pfadstiefel", "Füße", "Normal", 3, 1, 0],
+    Mantle: ["Bernsteinmantel", "Schultern", "Normal", 2, 1, 0],
+    Pauldrons: ["Nachtfederplatten", "Schultern", "Selten", 10, 2, 0],
+    Crown: ["Morgenkrone", "Kopf", "Selten", 12, 2, 0],
+    Hood: ["Sternenkapuze", "Kopf", "Normal", 2, 1, 0],
+    FrostSignet: ["Frostsiegelring", "Hand", "Magisch", 5, 0, 2],
+    BriarBand: ["Dornenrosenring", "Hand", "Selten", 9, 1, 1],
+    SunSeal: ["Sonnensiegel", "Hand", "Legendär", 18, 0, 4],
+    Eclipse: ["Ring der Finsternis", "Hand", "Mythisch", 34, 1, 3],
+    BoneTorc: ["Geweihanhänger", "Hals", "Magisch", 6, 0, 2],
+    Tideglass: ["Gezeitenglas", "Hals", "Selten", 11, 1, 1],
+    EmberHeart: ["Glutherz", "Hals", "Legendär", 20, 1, 2],
+    OracleEye: ["Orakelauge", "Hals", "Mythisch", 36, 1, 3],
+    Swiftsteps: ["Windlaubstiefel", "Füße", "Magisch", 6, 0, 2],
+    Irontreads: ["Eisenstiefel", "Füße", "Selten", 10, 1, 1],
+    Firewalkers: ["Feuerläufer", "Füße", "Legendär", 18, 1, 2],
+    Voidsteps: ["Leerenschreiter", "Füße", "Mythisch", 35, 1, 3],
+    BoarCap: ["Keilerkappe", "Kopf", "Magisch", 6, 1, 1],
+    StarCirclet: ["Silberner Sternreif", "Kopf", "Selten", 10, 1, 2],
+    SunMask: ["Sonnenmaske", "Kopf", "Legendär", 21, 2, 1],
+    ThornDiadem: ["Dornendiadem", "Kopf", "Mythisch", 40, 2, 2],
+    MossCape: ["Moosumhang", "Schultern", "Magisch", 6, 1, 1],
+    StormGuard: ["Sturmschultern", "Schultern", "Selten", 10, 1, 2],
+    GriffinGuard: ["Greifenplatten", "Schultern", "Legendär", 20, 2, 1],
+    PhoenixCloak: ["Phönixmantel", "Schultern", "Legendär", 19, 1, 3],
+    Nightveil: ["Nachtschleier", "Schultern", "Mythisch", 40, 2, 2],
+    Beeswax: ["Bienenwachs", "Schatz", "Normal", 1, 0, 0],
+    MoonPetal: ["Mondblüte", "Schatz", "Normal", 2, 0, 0],
+    Shard: ["Kristallsplitter", "Schatz", "Magisch", 3, 0, 0],
+    Amber: ["Bernstein", "Schatz", "Magisch", 4, 0, 0],
+    FirePlume: ["Feuervogelfeder", "Schatz", "Selten", 7, 0, 0],
+    Emberstone: ["Glutstein", "Schatz", "Legendär", 14, 0, 0],
+    Pearl: ["Dämmerperle", "Schatz", "Mythisch", 28, 0, 0],
+    TreetopVillage: ["Treetop Village", "Karte", "Magisch", 0, 0, 0],
+    HeroicIntervention: ["Heroic Intervention", "Karte", "Legendär", 0, 0, 0],
+    Hexdrinker: ["Hexdrinker", "Karte", "Selten", 0, 0, 0],
+    FaerieConclave: ["Faerie Conclave", "Karte", "Magisch", 0, 0, 0],
+};
+export const templates = Object.keys(catalogue);
+export const items = Object.fromEntries(templates.map((id) => [id, catalogue[id][0]]));
+export const gear = templates.filter((id) => !["Schatz", "Karte"].includes(catalogue[id][1]));
 export const models = {
     House: "Haus",
     Wall: "Mauer",

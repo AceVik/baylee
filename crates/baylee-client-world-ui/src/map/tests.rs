@@ -146,6 +146,72 @@ fn pin(game: &mut App, subject: Subject) -> (Entity, UiTransform) {
 }
 
 #[test]
+fn private_portal_shortcut_respects_reach_and_modal_panels() {
+    use baylee_world_protocol::{Command as Intent, ReturnPortal};
+    use bevy::input::{
+        ButtonState,
+        keyboard::{Key, KeyboardInput},
+    };
+
+    let mut game = app();
+    let mut view = snapshot();
+    let shortcut = |game: &mut App| {
+        game.world_mut().write_message(KeyboardInput {
+            key_code: KeyCode::KeyT,
+            logical_key: Key::Character("t".into()),
+            state: ButtonState::Pressed,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        game.update();
+    };
+    let intent = |game: &mut App| {
+        game.world_mut()
+            .resource_mut::<WorldClient>()
+            .outbox
+            .pop_front()
+    };
+    show(&mut game, Event::View(view.clone()));
+    assert!(control(&mut game, "town-portal", 0).is_none());
+    shortcut(&mut game);
+    assert!(intent(&mut game).is_none());
+    view.me.zone = Zone::Forest;
+    show(&mut game, Event::View(view.clone()));
+    shortcut(&mut game);
+    assert_eq!(intent(&mut game), Some(Intent::TownPortal));
+    press(&mut game, "town-portal", 0);
+    assert_eq!(intent(&mut game), Some(Intent::TownPortal));
+    view.me.zone = Zone::Town;
+    let town = Point { x: 180, z: 95 };
+    view.me.portal = Some(ReturnPortal {
+        origin: Zone::Forest,
+        at: Point::default(),
+        town,
+    });
+    show(&mut game, Event::View(view.clone()));
+    let distant = pin(&mut game, Subject::Portal).0;
+    assert_eq!(
+        game.world().entity(distant).get::<Visibility>(),
+        Some(&Visibility::Inherited)
+    );
+    shortcut(&mut game);
+    assert_eq!(intent(&mut game), Some(Intent::Move(town)));
+    press(&mut game, "map", 0);
+    pin(&mut game, Subject::Portal);
+    shortcut(&mut game);
+    assert!(intent(&mut game).is_none());
+    press(&mut game, "close", 0);
+    view.me.at = town;
+    assert_eq!(Prompt::nearby(&view), Some(Prompt::Portal(Zone::Forest)));
+    show(&mut game, Event::View(view));
+    press(&mut game, "interact", 0);
+    assert_eq!(intent(&mut game), Some(Intent::TownPortal));
+    shortcut(&mut game);
+    assert_eq!(intent(&mut game), Some(Intent::TownPortal));
+}
+
+#[test]
 fn opening_and_closing_consume_input_and_motion_moves_the_same_pins() {
     let mut game = app();
     let view = snapshot();

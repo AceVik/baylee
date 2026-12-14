@@ -55,7 +55,7 @@ pub(super) fn wrist(p: &Palette, avatar: Avatar, side: f32) -> Sculpt {
         Cuffs::Leather | Cuffs::Studded => gloves::hide(&mut m, p, side, kind == Cuffs::Studded),
         Cuffs::Gauntlets | Cuffs::Gilded => gloves::plate(&mut m, p, side, kind == Cuffs::Gilded),
     }
-    gloves::hand(&mut m, p, side, kind);
+    super::super::hands::add(&mut m, p, side, kind, avatar.worn.band);
     m
 }
 
