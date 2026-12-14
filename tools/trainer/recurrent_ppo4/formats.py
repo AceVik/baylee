@@ -7,6 +7,7 @@ The format is the one the game's source run was started with (`--shape`, read by
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import numpy as np
 
@@ -46,7 +47,20 @@ def game_formats_by_run(dataset, split='train'):
     result = json.loads(_native(['diagnostic-provenance'], json.dumps(dict(
         root=str(dataset.data_dir), meta=dataset.meta, split=split,
         structure_digest=dataset.structure.digest), allow_nan=False).encode()))
-    return {int(game): format_of_run(label) for game, label in result['formats'].items()}
+    return {int(game): _format_of(label, result['sources'].get(game)) for game, label in result['formats'].items()}
+
+
+def _format_of(label, source):
+    """The shape of the source run; for an eval4 run, whose run.json has no shape or teams (the native op says `unknown`), the format of the
+    pool manifest the run was played from (`pool/<constructed|highlander|commander>.manifest.json`, which `k2-collect` writes per format)."""
+    if label != 'unknown' or not source:
+        return format_of_run(label)
+    run = Path(source['source_shard']).parent.parent
+    manifest = Path(json.loads((run / 'run.json').read_text())['decks_manifest']).name
+    shape = manifest.split('.', 1)[0]
+    if not manifest.endswith('.manifest.json') or shape not in SHAPES:
+        raise ValueError(f'The source run {run} names no known format: its deck manifest is {manifest!r}')
+    return SHAPES[shape]
 
 
 def segment_betas(dataset, betas, formats=None):

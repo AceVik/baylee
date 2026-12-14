@@ -79,6 +79,21 @@ class BetaByFormat(unittest.TestCase):
             with self.assertRaises(ValueError):
                 F.format_of_run(bad)
 
+    def test_an_eval4_run_without_a_shape_takes_its_formats_from_its_pool_manifest(self):
+        import json, tempfile
+        from pathlib import Path
+        from recurrent_ppo4.formats import _format_of
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / 'run'
+            (run / 'ready').mkdir(parents=True)
+            for manifest, want in (('pool/highlander.manifest.json', 'highlander'), ('pool/constructed.manifest.json', 'standard')):
+                (run / 'run.json').write_text(json.dumps({'seats': 2, 'decks_manifest': f'/x/{manifest}'}))
+                self.assertEqual(_format_of('unknown', {'source_shard': str(run / 'ready' / 's.bin')}), want)
+            (run / 'run.json').write_text(json.dumps({'seats': 2, 'decks_manifest': '/x/other.json'}))
+            with self.assertRaises(ValueError):
+                _format_of('unknown', {'source_shard': str(run / 'ready' / 's.bin')})
+        self.assertEqual(_format_of('commander/seats=2/teams=ffa', None), 'commander')
+
     def test_a_history_without_a_format_is_an_error_and_betas_follow_the_histories(self):
         data = CachedEpisodes(M5.PlayerNet5(M5.Config5(d_model=32, n_heads=4, n_layers=1, d_ff=64, relational_revision=2,
                                                        candidate_context_revision=2)).eval())
