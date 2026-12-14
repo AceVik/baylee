@@ -260,6 +260,20 @@ impl Pilots {
         self.kill_all();
     }
 
+    /// The chairs of children that have exited, with the exit code (`None`
+    /// for a signal), one entry per child. Looks without waiting; a child
+    /// seen here is still reaped by [`Pilots::finish`] and
+    /// [`Pilots::kill_all`], and shows again on the next call.
+    pub fn exited(&mut self) -> Vec<(usize, Option<i32>)> {
+        self.children
+            .iter_mut()
+            .filter_map(|(seat, child, _)| match child.try_wait() {
+                Ok(Some(status)) => Some((*seat, status.code())),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Kill every pilot still running and reap all.
     pub fn kill_all(&mut self) {
         for (_, child, stdin) in &mut self.children {
@@ -419,6 +433,45 @@ mod tests {
             .unwrap_err();
         assert!(err.to_string().contains("not ready"));
         pilots.kill_all();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_child_that_exits_is_seen_and_still_reaped() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut pilots = Pilots::default();
+        let quick = ["-c".to_owned(), "exit 7".to_owned()];
+        let slow = ["-c".to_owned(), "sleep 30".to_owned()];
+        let spawn = |pilots: &mut Pilots, seat: usize, args: &[String]| {
+            pilots
+                .spawn(
+                    Path::new("/bin/sh"),
+                    args,
+                    &BTreeMap::new(),
+                    &Vars {
+                        game: "g",
+                        seat,
+                        gateway: "x",
+                    },
+                    "t",
+                    &dir.path().join(format!("{seat}.log")),
+                )
+                .unwrap();
+        };
+        spawn(&mut pilots, 1, &quick);
+        spawn(&mut pilots, 2, &slow);
+        let begun = Instant::now();
+        let seen = loop {
+            let seen = pilots.exited();
+            if !seen.is_empty() || begun.elapsed() > Duration::from_secs(10) {
+                break seen;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        assert_eq!(seen, [(1, Some(7))]);
+        assert_eq!(pilots.exited(), [(1, Some(7))]);
+        pilots.finish(Duration::from_millis(300));
+        assert!(pilots.children.is_empty());
     }
 
     #[cfg(unix)]

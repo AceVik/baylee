@@ -4,7 +4,9 @@
 //! A table that ended (`over`) is a game for every chair: a win for a
 //! winner, a draw when nobody won, a loss otherwise. A table the gateway
 //! closed without an end (`gone`) or this tool gave up on (`aborted`) is
-//! counted apart and decides nothing.
+//! counted apart and decides nothing; so is a void table, one on which a
+//! pilot's child exited before the table ended (the house then answers for
+//! its chair, or the gateway concedes for it), counted in `void`.
 //!
 //! The pair rule (owner, 14.12.2026): a deal is played twice with the pilots
 //! swapped, and a pilot that won both tables wins the pair (2:0), one that
@@ -30,6 +32,8 @@ pub struct TableResult {
     pub state: String,
     /// The winning chairs of an `over` table.
     pub winners: Vec<u32>,
+    /// A pilot exited before the table ended: it decides nothing.
+    pub void: bool,
 }
 
 /// One pilot's games.
@@ -47,6 +51,8 @@ pub struct PilotStats {
     pub gone: u32,
     /// Chairs of tables this tool gave up on.
     pub aborted: u32,
+    /// Chairs of tables void because a pilot exited early.
+    pub void: u32,
 }
 
 /// A pilot's pairs.
@@ -113,6 +119,7 @@ pub fn summarize(tag: &str, results: &[TableResult], pairs: bool) -> Summary {
         for (chair, pilot) in table.pilots.iter().enumerate() {
             let stats = pilots.entry(pilot.clone()).or_default();
             match table.state.as_str() {
+                _ if table.void => stats.void += 1,
                 "over" => {
                     stats.games += 1;
                     match points(&table.winners, chair) {
@@ -142,7 +149,7 @@ fn pair_rule(results: &[TableResult]) -> Pairs {
     let mut out = Pairs::default();
     for (deal, tables) in by_deal {
         let scored = tables.len() == 2
-            && tables.iter().all(|t| t.state == "over")
+            && tables.iter().all(|t| t.state == "over" && !t.void)
             && tables[0].pilots.len() == 2
             && tables[0].pilots[0] != tables[0].pilots[1];
         if !scored {
@@ -190,8 +197,8 @@ impl Summary {
         for (name, s) in &self.pilots {
             let _ = writeln!(
                 out,
-                "  {name}: {} games, {} won, {} lost, {} drawn, {} gone, {} aborted",
-                s.games, s.wins, s.losses, s.draws, s.gone, s.aborted
+                "  {name}: {} games, {} won, {} lost, {} drawn, {} gone, {} aborted, {} void",
+                s.games, s.wins, s.losses, s.draws, s.gone, s.aborted, s.void
             );
         }
         if let Some(pairs) = &self.pairs {
@@ -224,6 +231,7 @@ mod tests {
             pilots: pilots.iter().map(|p| (*p).to_owned()).collect(),
             state: state.to_owned(),
             winners: winners.to_vec(),
+            void: false,
         }
     }
 
@@ -246,7 +254,8 @@ mod tests {
                 draws: 1,
                 losses: 0,
                 gone: 1,
-                aborted: 1
+                aborted: 1,
+                void: 0
             }
         );
         assert_eq!(s.pilots["b"].losses, 1);
@@ -296,6 +305,23 @@ mod tests {
                 losses: 2
             }
         );
+    }
+
+    #[test]
+    fn a_void_table_counts_apart_and_skips_its_deal() {
+        let mut dead = table(0, 1, ["b", "a"], "over", &[1]);
+        dead.void = true;
+        let results = [table(0, 0, ["a", "b"], "over", &[0]), dead];
+        let s = summarize("t", &results, true);
+        assert_eq!(s.pilots["a"].games, 1);
+        assert_eq!(s.pilots["a"].wins, 1);
+        assert_eq!(s.pilots["a"].void, 1);
+        assert_eq!(s.pilots["b"].losses, 1);
+        assert_eq!(s.pilots["b"].void, 1);
+        assert_eq!(s.pilots["b"].wins, 0);
+        let pairs = s.pairs.unwrap();
+        assert_eq!(pairs.skipped, [0]);
+        assert!(pairs.totals.is_empty());
     }
 
     #[test]

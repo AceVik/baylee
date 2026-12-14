@@ -80,6 +80,8 @@ struct SeatLine<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     tool: Option<&'a str>,
     deck: &'a str,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    exited_early: bool,
 }
 
 #[derive(Serialize)]
@@ -99,6 +101,8 @@ struct Line<'a> {
     reason: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     abort: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    void: Option<&'a str>,
 }
 
 /// A table as played, before the deal's seeds are known.
@@ -108,6 +112,8 @@ struct Played {
     mirror_of: Option<String>,
     status: Option<Status>,
     abort: Option<String>,
+    /// Pilot children that exited before the table ended: chair, code.
+    early: Vec<(usize, Option<i32>)>,
     /// The session itself was refused.
     fatal: bool,
 }
@@ -195,6 +201,7 @@ fn play_deal(ctx: &Ctx<'_>, deal: u32) -> Result<()> {
                 mirror_of: None,
                 status: None,
                 abort: Some("the deal's first table did not end".to_owned()),
+                early: Vec::new(),
                 fatal: false,
             }
         } else {
@@ -255,6 +262,9 @@ fn table_body(ctx: &Ctx<'_>, plan: &TablePlan, mirror_of: Option<&str>) -> Value
     let map = body.as_object_mut().expect("an object");
     if let Some(first) = mirror_of {
         map.insert("mirror_of".into(), json!(first));
+    } else if job.mirror && plan.table == 0 {
+        // The first table says how many tables will be dealt from its seed.
+        map.insert("mirrors".into(), json!(job.seats.len() - 1));
     }
     if let Some(n) = job.free_mulligans {
         map.insert("free_mulligans".into(), json!(n));
@@ -271,6 +281,7 @@ fn table_body(ctx: &Ctx<'_>, plan: &TablePlan, mirror_of: Option<&str>) -> Value
 fn play_table(ctx: &Ctx<'_>, plan: TablePlan, mirror_of: Option<String>) -> Played {
     let mut game_id = None;
     let mut status = None;
+    let mut early = Vec::new();
     let mut pilots = Pilots::default();
     let result = drive(
         ctx,
@@ -279,6 +290,7 @@ fn play_table(ctx: &Ctx<'_>, plan: TablePlan, mirror_of: Option<String>) -> Play
         &mut game_id,
         &mut status,
         &mut pilots,
+        &mut early,
     );
     match &result {
         Ok(()) => pilots.finish(GRACE),
@@ -294,6 +306,7 @@ fn play_table(ctx: &Ctx<'_>, plan: TablePlan, mirror_of: Option<String>) -> Play
         mirror_of,
         status,
         abort: result.err().map(|e| format!("{e:#}")),
+        early,
         fatal,
     }
 }
@@ -306,6 +319,7 @@ fn drive(
     game_id: &mut Option<String>,
     status: &mut Option<Status>,
     pilots: &mut Pilots,
+    early: &mut Vec<(usize, Option<i32>)>,
 ) -> Result<()> {
     let gw = ctx.gateway;
     let reply = gw.post_json("/lab/tables", &table_body(ctx, plan, mirror_of))?;
@@ -367,7 +381,7 @@ fn drive(
             .with_context(|| format!("pilot `{}` in chair {}", seat.pilot, seat.seat))?;
     }
     start(gw, &id)?;
-    *status = Some(watch(gw, &id)?);
+    *status = Some(watch(gw, &id, pilots, early)?);
     Ok(())
 }
 
@@ -456,12 +470,21 @@ fn start(gw: &Gateway, id: &str) -> Result<()> {
     }
 }
 
-/// Look at the table until it is over or gone.
-fn watch(gw: &Gateway, id: &str) -> Result<Status> {
+/// Look at the table until it is over or gone, and at its pilots' children
+/// on every look. A child seen gone is counted only when the table was still
+/// running at the next look of the gateway: a bridge that leaves after the
+/// end is no early exit. The others are not killed; the table is played out.
+fn watch(
+    gw: &Gateway,
+    id: &str,
+    pilots: &mut Pilots,
+    early: &mut Vec<(usize, Option<i32>)>,
+) -> Result<Status> {
     let begun = Instant::now();
     let mut failures = 0;
     let mut looked_again = false;
     loop {
+        let suspects = pilots.exited();
         match gw.get(&format!("/lab/tables/{id}")) {
             Ok(reply) if reply.status == 404 => bail!("the gateway forgot the table"),
             Ok(reply) => match reply.json::<Status>() {
@@ -472,7 +495,14 @@ fn watch(gw: &Gateway, id: &str) -> Result<Status> {
                     continue;
                 }
                 Ok(status) if status.finished() => return Ok(status),
-                Ok(_) => failures = 0,
+                Ok(_) => {
+                    failures = 0;
+                    for suspect in suspects {
+                        if !early.iter().any(|(seat, _)| *seat == suspect.0) {
+                            early.push(suspect);
+                        }
+                    }
+                }
                 Err(e) => {
                     failures += 1;
                     if failures >= POLL_FAILURES {
@@ -492,6 +522,25 @@ fn watch(gw: &Gateway, id: &str) -> Result<Status> {
         }
         std::thread::sleep(POLL_EVERY);
     }
+}
+
+/// Why `table` is void: a pilot's child exited before the table ended. An
+/// aborted table is not void, it is aborted.
+fn void_text(table: &Played) -> Option<String> {
+    if table.abort.is_some() {
+        return None;
+    }
+    let (seat, code) = table.early.first()?;
+    let pilot = table
+        .plan
+        .seats
+        .iter()
+        .find(|s| s.seat == *seat)
+        .map_or("?", |s| s.pilot.as_str());
+    let code = code.map_or_else(|| "signal".to_owned(), |c| c.to_string());
+    Some(format!(
+        "seat {seat} pilot `{pilot}` exited early (code {code})"
+    ))
 }
 
 /// The manifest line of `table`, and its place in the results.
@@ -526,10 +575,12 @@ fn record(ctx: &Ctx<'_>, table: &Played) -> Result<()> {
                     _ => None,
                 },
                 deck: &seat.deck,
+                exited_early: table.early.iter().any(|(s, _)| *s == seat.seat),
             }
         })
         .collect();
     let status = table.status.as_ref();
+    let void = void_text(table);
     let line = Line {
         job: &ctx.run_id,
         tag: &job.tag,
@@ -545,6 +596,7 @@ fn record(ctx: &Ctx<'_>, table: &Played) -> Result<()> {
         turn: status.and_then(|s| s.turn),
         reason: status.and_then(|s| s.reason.as_deref()),
         abort: table.abort.as_deref(),
+        void: void.as_deref(),
     };
     let mut text = serde_json::to_string(&line).context("writing a manifest line")?;
     text.push('\n');
@@ -576,6 +628,7 @@ fn record(ctx: &Ctx<'_>, table: &Played) -> Result<()> {
             pilots: table.plan.seats.iter().map(|s| s.pilot.clone()).collect(),
             state: state.to_owned(),
             winners: status.and_then(|s| s.winners.clone()).unwrap_or_default(),
+            void: void.is_some(),
         });
     Ok(())
 }

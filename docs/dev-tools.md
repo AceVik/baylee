@@ -288,12 +288,21 @@ table. With it a deal is one table per seat: table *r* seats the pilot of seat
 `(s + r) % n` in seat *s* (for two seats, the pilots swapped); table 0 is
 opened plain and the others with `mirror_of` its game id, so the gateway
 deals them from its seed, which the tool never sees before the deal ended.
+Table 0 of a mirrored deal also declares `"mirrors": n - 1` (n seats), so the
+gateway withholds the seed until all of them ended and takes no more.
 
 **The manifest** line: `job` (a v7 id of the run), `tag`, `deal`, `table`,
 `game_id`, `mirror_of`, `format`, `seed` (a decimal string, read once the
 deal ended), `seats` (`seat`, `pilot`, `label`, `model`, `effort`, `level`,
-`deck`), `state` (`over`, `gone`, or `aborted`), `winners`, `turn`, `reason`
-and, for an aborted table, `abort`. A table is aborted when chairs are not
+`deck`, and `exited_early` when its child left early), `state` (`over`, `gone`, or `aborted`), `winners`, `turn`, `reason`,
+`abort` for an aborted table and `void` for a void one.
+A table is **void** when any pilot child (worker, controller or program) exits
+before the gateway says `over` or `gone`: the house or a concession would then
+answer for that chair, so the result says nothing about the pilot. The table is
+played out (the other pilots are not killed), `void` reads `seat N pilot `name`
+exited early (code X)`, and the summary counts it in its own `void` column, not
+as a win, loss or draw, and skips its deal in the pair score. A child that
+leaves after the end is no early exit; house pilots have no child. A table is aborted when chairs are not
 ready after 180 s, when it runs longer than 6 hours, or when a request is
 refused; its pilots are killed, and a refusal's body is in `abort`.
 
