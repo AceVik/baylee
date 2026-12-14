@@ -13,7 +13,9 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
+baylee-client-world.workspace = true
 baylee-world-engine.workspace = true
+baylee-world-protocol.workspace = true
 baylee-world-model.workspace = true
 clap.workspace = true
 serde.workspace = true

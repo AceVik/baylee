@@ -1,0 +1,174 @@
+import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+
+// A single asymmetric, coloured triangle makes rotation and camera changes
+// measurable. The bundled engine serves the full character in the real UI.
+function triangle() {
+  const bytes = Buffer.alloc(8 + 3 * 9 * 4 + 12);
+  bytes.writeUInt32LE(3, 0);
+  bytes.writeUInt32LE(3, 4);
+  const data = [
+    -0.7, 0, 0, 0, 0, 1, 0.1, 0.7, 0.5, 0.54, 0, 0, 0, 0, 1, 0.4, 0.2, 0.9, -0.23, 1.9, 0, 0, 0, 1,
+    0.9, 0.4, 0.1,
+  ];
+  data.forEach((v, i) => bytes.writeFloatLE(v, 8 + i * 4));
+  for (let i = 0; i < 3; i++) bytes.writeUInt32LE(i, 116 + i * 4);
+  return bytes;
+}
+
+test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, info) => {
+  test.skip(info.project.name !== "offline", "This test supplies only local UI fixtures.");
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const starter = await readFile(
+    resolve("../../crates/baylee-world-engine/content/sonnenhain.json"),
+    "utf8",
+  );
+  const original = JSON.parse(starter);
+  let stored = starter,
+    rendered = 0;
+  const source = original.town.npcs[0];
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    const name = new URL(request.url()).pathname.slice(1);
+    if (name === "api/pack") {
+      if (request.method() === "POST") {
+        stored = request.postData()!;
+        return route.fulfill({ body: "stored" });
+      }
+      return route.fulfill({
+        json: { source: starter, revision: "original", model: null, name: "tailor.json" },
+      });
+    }
+    if (name === "api/check") return route.fulfill({ body: "checked" });
+    if (name === "api/figure") {
+      const body = request.postDataJSON();
+      expect(request.headers()["x-baylee-editor"]).toBe("1");
+      expect(
+        Object.keys(body).filter((k) => !["appearance", "costume", "role", "equipped"].includes(k)),
+      ).toEqual([]);
+      expect(body.role).toBeTruthy();
+      expect(body.appearance).toBeTruthy();
+      if (body.costume?.species && body.costume.species !== "Base")
+        expect(body.appearance.people).toBe("Human");
+      rendered++;
+      return route.fulfill({ contentType: "application/octet-stream", body: triangle() });
+    }
+    const roots: Record<string, string> = {
+      "": "index.html",
+      "editor.css": "editor.css",
+      "wardrobe.css": "wardrobe.css",
+    };
+    for (const module of [
+      "app",
+      "draft",
+      "fields",
+      "world",
+      "map",
+      "armory",
+      "construction",
+      "wardrobe",
+      "emblem",
+      "costume",
+      "preview",
+    ])
+      roots[module + ".js"] = "compiled/" + module + ".js";
+    for (const asset of ["vista", "elf", "human", "catfolk", "dwarf"])
+      roots[asset + ".png"] = "../../crates/baylee-client/assets/world/icons/" + asset + ".png";
+    if (!Object.hasOwn(roots, name)) return route.abort();
+    return route.fulfill({
+      path: resolve(roots[name]),
+      headers: {
+        "Content-Security-Policy":
+          "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
+      },
+    });
+  });
+  await page.goto("http://127.0.0.1:28796/");
+  const click = (id: string) => page.locator("#" + id).click();
+  const canvas = page.locator("#figure");
+  const ready = async () => expect(canvas).toHaveAttribute("data-preview", /^(ready|fallback)$/);
+  await click("fitActor");
+  await expect(page.locator("#wardName")).toHaveText(source.name.de);
+  await ready();
+  console.log("Preview mode", await canvas.getAttribute("data-preview"));
+  const before = await canvas.screenshot();
+  expect(before.length).toBeGreaterThan(2000);
+  await click("wardRight");
+  expect(await canvas.screenshot()).not.toEqual(before);
+  await page.screenshot({ path: info.outputPath("wardrobe.png") });
+  await expect(page.locator(".look-grid button")).toHaveCount(12);
+  await click("wardStyle-Cathedral");
+  await click("wardTab-species");
+  await expect(page.locator(".species-grid button")).toHaveCount(23);
+  await click("wardSpecies-Angel");
+  await ready();
+  await page.screenshot({ path: info.outputPath("species.png") });
+  await click("wardTab-colors");
+  await click("ward-dye-Heather");
+  await click("ward-trim-Jade");
+  await ready();
+  await page.screenshot({ path: info.outputPath("dyes.png") });
+  await click("wardTab-clothing");
+  await page.locator("#wardSlot-head").selectOption("Cowl");
+  await click("wardTab-body");
+  await page.locator("#wardBody-face").selectOption({ value: "3" });
+  await click("ward-hair-4");
+  await click("wardCopy");
+  await page.locator("#wardSearch").fill("#24");
+  await click("wardActor-24");
+  await click("wardPaste");
+  await click("wardTab-clothing");
+  await expect(page.locator("#wardSlot-head")).toHaveValue("Cowl");
+  await expect(page.locator("#wardStatus")).toContainText("2 Figuren");
+  await click("wardReset");
+  await expect(page.locator("#wardStatus")).toContainText("1 Figur");
+  await click("wardUndo");
+  await expect(page.locator("#wardStatus")).toContainText("2 Figuren");
+  await click("wardRedo");
+  await click("wardUndo");
+  await click("wardCompare");
+  await expect(page.locator("#wardCompare")).toHaveText("Zum Entwurf");
+  await click("wardCompare");
+  await page.setViewportSize({ width: 1024, height: 690 });
+  await ready();
+  await page.screenshot({ path: info.outputPath("tailor-compact.png") });
+  await page.route("**/api/check", (route) => route.fulfill({ status: 422, body: "Testfehler" }), {
+    times: 1,
+  });
+  await click("wardApply");
+  await expect(page.locator("#wardStatus")).toContainText("Keine Übernahme");
+  await expect(page.locator("#undo")).toBeDisabled();
+  await click("wardApply");
+  await expect(page.locator("#wardrobe")).toBeHidden();
+  await expect(page.locator("#details .identity")).toContainText("Engel");
+  await click("undo");
+  await expect(page.locator("#details .identity")).not.toContainText("Engel");
+  await click("redo");
+  await click("save");
+  await expect(page.locator("#message")).toContainText("Gespeichert");
+  const changed = JSON.parse(stored);
+  const bell = original.dungeon.npcs.find((n) => n.id === 24);
+  const next = changed.dungeon.npcs.find((n) => n.id === 24);
+  expect(next.costume).toEqual({ ...changed.town.npcs[0].costume, species: bell.costume.species });
+  expect(next.appearance).toEqual(bell.appearance);
+  expect(next.equipped).toEqual(bell.equipped);
+  expect(changed.town.npcs[0].costume).toMatchObject({
+    species: "Angel",
+    coat: "Cathedral",
+    head: "Cowl",
+    dye: "Heather",
+    trim: "Jade",
+  });
+  expect(changed.town.npcs[0].appearance).toMatchObject({ face: 3, hair: 4 });
+  expect(changed.forest).toEqual(original.forest);
+  expect(changed.quests).toEqual(original.quests);
+  await click("openWardrobe");
+  await click("wardStyle-Hide");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#wardrobe")).toBeHidden();
+  await expect(page.locator("#filename")).toHaveText("tailor.json");
+  expect(rendered).toBeGreaterThan(2);
+  expect(errors).toEqual([]);
+});

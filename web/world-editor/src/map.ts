@@ -12,6 +12,8 @@ import {
 } from "./world.js";
 import type { Handle, Model, Point, Region, Scene, Scenery, Tool, Zone } from "./world.js";
 import type { Layout } from "./construction.js";
+import { origin } from "./costume.js";
+import { portrait as thumbnail } from "./emblem.js";
 
 type Ctx = CanvasRenderingContext2D;
 const gold = "#ffd888";
@@ -402,7 +404,7 @@ export class Atlas {
   canvas: HTMLCanvasElement;
   controls: Controls;
   backgrounds = new Map<Zone, HTMLCanvasElement>();
-  portraits = new Map<string, HTMLImageElement>();
+  portraits = new Map<string, HTMLImageElement | HTMLCanvasElement>();
   zoom = 1;
   offset = point(0, 0);
   drag?: Drag;
@@ -745,15 +747,14 @@ export class Atlas {
       }
       c.lineWidth = 1.5;
       circle(c, x, y, radius, ink, highlighted ? gold : color);
-      const src = n.appearance.people.toLowerCase() + ".png";
+      const src = origin(n);
       let portrait = this.portraits.get(src);
       if (!portrait) {
-        portrait = new Image();
-        portrait.onload = () => this.draw();
-        portrait.src = "/" + src;
+        portrait = thumbnail(src);
+        if (portrait instanceof HTMLImageElement) portrait.onload = () => this.draw();
         this.portraits.set(src, portrait);
       }
-      if (portrait.naturalWidth) {
+      if (portrait instanceof HTMLCanvasElement || portrait.naturalWidth) {
         c.save();
         c.beginPath();
         c.arc(x, y, radius - 1, 0, Math.PI * 2);

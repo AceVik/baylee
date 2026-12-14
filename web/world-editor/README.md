@@ -79,6 +79,35 @@ Arrow keys move a selection by the snap interval. Delete removes a
 selection. Use Command or Control with S to save, Z to undo and Shift-Z
 to redo. The 50-step history includes whole imports and accepted proposals.
 
+## Dress a cast of characters
+
+Open **Garderobe** in the top bar or start from a selected NPC in the
+inspector. Find characters across all regions by name, number or people.
+Drag to turn the figure, use the wheel to zoom and frame the head, chest
+or entire body. **Original ansehen** compares the current draft with the
+figure as it looked when the wardrobe opened.
+
+* **Stile** offers twelve full outfits. Use **Kleidung kopieren** and
+  **Einfügen** to dress several characters alike. Only garments and
+  colours transfer. Each character keeps their body, people and equipment.
+* **Völker** offers the four original peoples and nineteen NPC-only options.
+  The latter store a species in `costume` with `Human` as the base.
+  **Körper** adjusts build, face, hairstyle and individual colours.
+  Skin, fur and scale swatches follow the selected people.
+* **Kleidung** controls seven independent slots. Explicit choices override
+  the appearance of equipped items. **Automatisch** uses the role and
+  equipment again. **Farben** changes the cloth dye and trim.
+
+The browser sends only role, appearance, costume and equipped items to
+the editor's local `/api/figure` endpoint. The game’s Rust mesh builder
+provides the geometry. The browser renders it with WebGL 2 or a software
+fallback, so the preview lighting can differ from the game scene.
+
+Undo and redo work across the cast within the dialog. **Figur zurücksetzen**
+restores one character. **Abbrechen** discards every staged change.
+**Prüfen & übernehmen** validates the package and adds all changes as one
+step to the main history. Use **Speichern** to write them to disk.
+
 ## Manage equipment
 
 Open **Gegenstände** below the library to browse all seven item templates
@@ -189,7 +218,10 @@ Two opt-in browser checks use a separately started binary.
 * With a fresh disposable file named `editor-qa.json` and port 28797,
   `npm --prefix web/world-editor run live` edits and **saves** that
   package, reads it back and compares its bytes with an export. The test
-  checks the filename and requires an unsaved starter copy.
+  checks the filename and requires an unsaved starter copy. The same
+  run exercises every species and outfit on the live geometry endpoint,
+  checks an exported costume and opens the software preview with WebGL
+  disabled. The wardrobe tests only edit the browser draft.
 * With the starter world, port 28796 and a configured local model,
   `npm --prefix web/world-editor run story` requests a draft, captures its
   preview and closes the dialog. The test blocks requests to save a file.

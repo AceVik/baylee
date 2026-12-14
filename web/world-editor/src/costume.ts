@@ -1,0 +1,447 @@
+// Stable wire keys in protocol order. Translations are only used in the editor.
+import { allNpcs, people } from "./world.js";
+import type { Npc, World } from "./world.js";
+
+export const species = {
+  Orc: "Ork",
+  Goblin: "Goblin",
+  Troll: "Troll",
+  Ogre: "Oger",
+  Angel: "Engel",
+  Demon: "Dämon",
+  Raven: "Rabe",
+  Owl: "Eule",
+  Hawk: "Falke",
+  Lizard: "Echse",
+  Drake: "Drache",
+  Wolf: "Wolf",
+  Fox: "Fuchs",
+  Minotaur: "Minotaurus",
+  Stag: "Hirsch",
+  Hare: "Hase",
+  Boar: "Keiler",
+  Satyr: "Satyr",
+  Dryad: "Dryade",
+};
+export const ancestry = { ...people, ...species };
+export type Ancestry = keyof typeof ancestry;
+
+// Keep the six browser swatches aligned with avatar/palette.rs and
+// avatar/lineage.rs. Paint mixes in linear light before display conversion.
+const pigments: Record<Exclude<keyof typeof species, "Angel" | "Satyr">, number[]> = {
+  Orc: [102, 139, 94],
+  Goblin: [141, 171, 75],
+  Troll: [70, 145, 159],
+  Ogre: [186, 128, 99],
+  Demon: [169, 54, 59],
+  Raven: [46, 52, 81],
+  Owl: [164, 120, 87],
+  Hawk: [159, 78, 42],
+  Lizard: [62, 163, 135],
+  Drake: [105, 88, 161],
+  Wolf: [133, 147, 161],
+  Fox: [216, 99, 32],
+  Minotaur: [131, 76, 49],
+  Stag: [191, 131, 73],
+  Hare: [175, 140, 113],
+  Boar: [104, 73, 65],
+  Dryad: [131, 153, 85],
+};
+export const bodyColors = {
+  skin: ["#e6a06f", "#ffcfa5", "#ce8557", "#a96140", "#7e432f", "#562f2a"],
+  fur: ["#da7d35", "#f0dab7", "#8392a1", "#905c3f", "#56424b", "#313441"],
+  hair: ["#5f2c24", "#261f2d", "#b84321", "#e8ad4e", "#dae1ee", "#5e468b"],
+  eyes: ["#25ad9a", "#4d9dd4", "#8563c8", "#e59937", "#7d4c34", "#87ae4d"],
+  cloak: ["#237377", "#a12934", "#593d7f", "#31588c", "#4c6e43", "#b85a25"],
+};
+export function skinPalette(lineage: Ancestry) {
+  if (lineage === "Catfolk") return bodyColors.fur;
+  if (!Object.hasOwn(pigments, lineage)) return bodyColors.skin;
+  const linear = (byte: number) => {
+    const s = byte / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  const display = (v: number) => {
+    const s = v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055;
+    return Math.round(Math.min(1, s) * 255)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  const base = pigments[lineage as keyof typeof pigments].map(linear);
+  const tone = (scale: number, other: number[], mix: number, gain = 1) =>
+    "#" +
+    base.map((v, i) => display((v * scale * (1 - mix) + linear(other[i]) * mix) * gain)).join("");
+  return [
+    "#" + base.map(display).join(""),
+    tone(1, [241, 233, 206], 0.45),
+    tone(1.34, [238, 148, 57], 0.09),
+    tone(1, [124, 68, 51], 0.26, 0.82),
+    tone(1, [51, 72, 117], 0.41, 0.65),
+    tone(0.27, [25, 22, 32], 0.24),
+  ];
+}
+export const parts = {
+  coat: {
+    Auto: "Automatisch",
+    Linen: "Leinenweste",
+    Pilgrim: "Pilgerkutte",
+    Oracle: "Sonnenornat",
+    Astral: "Sternenrobe",
+    Ranger: "Waldläuferrock",
+    Brigand: "Nietenwams",
+    Falconer: "Falknerweste",
+    Hide: "Fellweste",
+    Mail: "Kettenhemd",
+    Scale: "Schuppenpanzer",
+    Sentinel: "Wachpanzer",
+    Cathedral: "Prunkharnisch",
+  },
+  head: {
+    Auto: "Automatisch",
+    Bare: "Unbedeckt",
+    Cowl: "Gugel",
+    Turban: "Turban",
+    Circlet: "Stirnreif",
+    RangerCap: "Jägerkappe",
+    Sallet: "Schaller",
+    GreatHelm: "Topfhelm",
+  },
+  shoulders: {
+    Auto: "Automatisch",
+    Bare: "Frei",
+    Scarf: "Schal",
+    Fur: "Fellkragen",
+    Leather: "Leder",
+    Lamellar: "Lamellen",
+    Spaulders: "Schulterplatten",
+    Sunburst: "Sonnenkranz",
+  },
+  arms: {
+    Auto: "Automatisch",
+    Wraps: "Bandagen",
+    Leather: "Lederstulpen",
+    Studded: "Nietenstulpen",
+    Gauntlets: "Panzerhandschuhe",
+    Gilded: "Goldmanschetten",
+  },
+  legs: {
+    Auto: "Automatisch",
+    Breeches: "Kniehose",
+    Chaps: "Lederbesatz",
+    Quilted: "Stepphose",
+    Greaves: "Beinschienen",
+    Tassets: "Beintaschen",
+  },
+  feet: {
+    Auto: "Automatisch",
+    Sandals: "Sandalen",
+    Turnshoes: "Wendeschuhe",
+    Highboots: "Schaftstiefel",
+    Sabatons: "Eisenschuhe",
+  },
+  back: { Auto: "Automatisch", Bare: "Frei", Cape: "Umhang", Pelt: "Tierfell", Pennant: "Wimpel" },
+  dye: {
+    Auto: "Automatisch",
+    Pearl: "Perlmutt",
+    Amber: "Bernstein",
+    Oxblood: "Burgunder",
+    Rose: "Rose",
+    Heather: "Heide",
+    Indigo: "Indigo",
+    Azure: "Azur",
+    Lagoon: "Lagune",
+    Moss: "Moos",
+    Umber: "Umbra",
+    Graphite: "Graphit",
+  },
+  trim: {
+    Auto: "Automatisch",
+    Brass: "Messing",
+    Silver: "Silber",
+    Copper: "Kupfer",
+    Obsidian: "Obsidian",
+    Jade: "Jade",
+  },
+};
+export const slots = {
+  coat: "Gewand",
+  head: "Kopf",
+  shoulders: "Schultern",
+  arms: "Arme",
+  legs: "Beine",
+  feet: "Füße",
+  back: "Rücken",
+  dye: "Stoff",
+  trim: "Besatz",
+};
+export type Slot = keyof typeof parts;
+export type Outfit = { [S in Slot]?: keyof (typeof parts)[S] };
+export type Costume = Outfit & { species?: keyof typeof species | "Base" };
+
+export const colors = {
+  dye: {
+    Auto: "#498786",
+    Pearl: "#e8ddc1",
+    Amber: "#dd8930",
+    Oxblood: "#8b2033",
+    Rose: "#cc5370",
+    Heather: "#915794",
+    Indigo: "#42478c",
+    Azure: "#227fbc",
+    Lagoon: "#208788",
+    Moss: "#59834c",
+    Umber: "#83513b",
+    Graphite: "#373d49",
+  },
+  trim: {
+    Auto: "#d29d55",
+    Brass: "#d6a64c",
+    Silver: "#cad6db",
+    Copper: "#c87348",
+    Obsidian: "#3a384d",
+    Jade: "#48b296",
+  },
+} satisfies { [S in "dye" | "trim"]: Record<keyof (typeof parts)[S], string> };
+
+export const presets: Record<string, Required<Outfit>> = {
+  Sonnenwache: {
+    coat: "Cathedral",
+    head: "Circlet",
+    shoulders: "Sunburst",
+    arms: "Gilded",
+    legs: "Tassets",
+    feet: "Sabatons",
+    back: "Pennant",
+    dye: "Oxblood",
+    trim: "Brass",
+  },
+  Moospfad: {
+    coat: "Ranger",
+    head: "RangerCap",
+    shoulders: "Leather",
+    arms: "Studded",
+    legs: "Chaps",
+    feet: "Highboots",
+    back: "Cape",
+    dye: "Moss",
+    trim: "Copper",
+  },
+  Sternenkreis: {
+    coat: "Astral",
+    head: "Cowl",
+    shoulders: "Scarf",
+    arms: "Gilded",
+    legs: "Quilted",
+    feet: "Turnshoes",
+    back: "Cape",
+    dye: "Indigo",
+    trim: "Silver",
+  },
+  Salzkarawane: {
+    coat: "Linen",
+    head: "Turban",
+    shoulders: "Scarf",
+    arms: "Wraps",
+    legs: "Breeches",
+    feet: "Sandals",
+    back: "Bare",
+    dye: "Lagoon",
+    trim: "Brass",
+  },
+  Winterfell: {
+    coat: "Hide",
+    head: "Bare",
+    shoulders: "Fur",
+    arms: "Leather",
+    legs: "Chaps",
+    feet: "Highboots",
+    back: "Pelt",
+    dye: "Umber",
+    trim: "Silver",
+  },
+  Abendchor: {
+    coat: "Oracle",
+    head: "Circlet",
+    shoulders: "Sunburst",
+    arms: "Gilded",
+    legs: "Breeches",
+    feet: "Sandals",
+    back: "Cape",
+    dye: "Pearl",
+    trim: "Jade",
+  },
+  Hochburg: {
+    coat: "Sentinel",
+    head: "GreatHelm",
+    shoulders: "Spaulders",
+    arms: "Gauntlets",
+    legs: "Greaves",
+    feet: "Sabatons",
+    back: "Pennant",
+    dye: "Azure",
+    trim: "Silver",
+  },
+  Falkenflug: {
+    coat: "Falconer",
+    head: "RangerCap",
+    shoulders: "Fur",
+    arms: "Studded",
+    legs: "Quilted",
+    feet: "Highboots",
+    back: "Bare",
+    dye: "Amber",
+    trim: "Obsidian",
+  },
+  Wegschrein: {
+    coat: "Pilgrim",
+    head: "Cowl",
+    shoulders: "Bare",
+    arms: "Wraps",
+    legs: "Breeches",
+    feet: "Sandals",
+    back: "Bare",
+    dye: "Heather",
+    trim: "Brass",
+  },
+  Dornengilde: {
+    coat: "Brigand",
+    head: "Bare",
+    shoulders: "Leather",
+    arms: "Studded",
+    legs: "Chaps",
+    feet: "Highboots",
+    back: "Cape",
+    dye: "Rose",
+    trim: "Obsidian",
+  },
+  Nachtflut: {
+    coat: "Scale",
+    head: "Sallet",
+    shoulders: "Lamellar",
+    arms: "Gauntlets",
+    legs: "Greaves",
+    feet: "Sabatons",
+    back: "Pelt",
+    dye: "Graphite",
+    trim: "Jade",
+  },
+  Kupferbund: {
+    coat: "Mail",
+    head: "Sallet",
+    shoulders: "Spaulders",
+    arms: "Leather",
+    legs: "Tassets",
+    feet: "Highboots",
+    back: "Pennant",
+    dye: "Oxblood",
+    trim: "Copper",
+  },
+};
+
+export function origin(n: Npc): Ancestry {
+  const lineage = n.costume?.species;
+  return lineage && lineage !== "Base" ? lineage : n.appearance.people;
+}
+
+export function assignOrigin(n: Npc, key: Ancestry) {
+  if (Object.hasOwn(people, key)) {
+    n.appearance.people = key as keyof typeof people;
+    if (n.costume) delete n.costume.species;
+  } else {
+    n.appearance.people = "Human";
+    (n.costume ??= {}).species = key as keyof typeof species;
+  }
+  if (n.costume && !Object.keys(n.costume).length) delete n.costume;
+}
+export function outfit(n: Npc): Outfit {
+  const copy = { ...n.costume };
+  delete copy.species;
+  return copy;
+}
+export function dress(n: Npc, clothing: Outfit) {
+  const selected = n.costume?.species;
+  const next: Costume = { ...clothing };
+  if (selected && selected !== "Base") next.species = selected;
+  for (const slot of Object.keys(parts) as Slot[])
+    if (next[slot] === "Auto" || next[slot] === undefined) delete next[slot];
+  if (Object.keys(next).length) n.costume = next;
+  else delete n.costume;
+}
+export function matches(n: Npc, clothing: Outfit) {
+  return (Object.keys(parts) as Slot[]).every(
+    (k) => (n.costume?.[k] ?? "Auto") === (clothing[k] ?? "Auto"),
+  );
+}
+
+// Keep history local to the fitting room. Only one candidate reaches
+// the parent editor and only after server validation.
+type State = { id: number; appearance: Npc["appearance"]; costume?: Costume };
+function snapshot(n: Npc): State {
+  return structuredClone({ id: n.id, appearance: n.appearance, costume: n.costume });
+}
+function restore(n: Npc, state: State) {
+  n.appearance = structuredClone(state.appearance);
+  if (state.costume) n.costume = structuredClone(state.costume);
+  else delete n.costume;
+}
+function identity(n: Npc) {
+  const a = n.appearance;
+  return JSON.stringify([
+    origin(n),
+    a.skin,
+    a.eyes,
+    a.hair,
+    a.cloak,
+    a.style,
+    a.gender ?? "Neutral",
+    a.face ?? 0,
+    a.physique ?? 0,
+    ...(Object.keys(parts) as Slot[]).map((k) => n.costume?.[k] ?? "Auto"),
+  ]);
+}
+export class DressingRoom {
+  world: World;
+  actors: Map<number, Npc>;
+  originals: Map<number, Npc>;
+  changed = new Set<number>();
+  past: State[] = [];
+  future: State[] = [];
+  constructor(source: World) {
+    this.world = structuredClone(source);
+    this.actors = new Map(allNpcs(this.world).map((n) => [n.id, n]));
+    this.originals = new Map(allNpcs(source).map((n) => [n.id, structuredClone(n)]));
+  }
+  private mark(n: Npc) {
+    if (identity(n) === identity(this.originals.get(n.id)!)) {
+      this.changed.delete(n.id);
+      restore(n, this.originals.get(n.id)!);
+    } else this.changed.add(n.id);
+  }
+  edit(id: number, fn: (npc: Npc) => void) {
+    const n = this.actors.get(id)!;
+    const before = snapshot(n),
+      start = identity(n);
+    fn(n);
+    if (start === identity(n)) {
+      restore(n, before);
+      return;
+    }
+    this.past.push(before);
+    if (this.past.length > 100) this.past.shift();
+    this.future = [];
+    this.mark(n);
+  }
+  reset(id: number) {
+    this.edit(id, (n) => restore(n, this.originals.get(id)!));
+  }
+  travel(redo = false) {
+    const [from, to] = redo ? [this.future, this.past] : [this.past, this.future];
+    const state = from.pop();
+    if (!state) return;
+    const npc = this.actors.get(state.id)!;
+    to.push(snapshot(npc));
+    restore(npc, state);
+    this.mark(npc);
+    return npc.id;
+  }
+}

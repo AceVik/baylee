@@ -63,8 +63,15 @@ test("author all three zones, review an AI diff, save and export", async ({ page
         });
       }
       const assets = "../../crates/baylee-client/assets/world/icons/";
-      const roots: Record<string, string> = { "": "index.html", "editor.css": "editor.css" };
-      for (const module of ["app", "draft", "fields", "world", "map", "armory", "construction"])
+      const roots: Record<string, string> = {
+        "": "index.html",
+        "editor.css": "editor.css",
+        "wardrobe.css": "wardrobe.css",
+      };
+      for (const module of [
+        "app", "draft", "fields", "world", "map", "armory", "construction",
+        "wardrobe", "emblem", "costume", "preview",
+      ])
         roots[module + ".js"] = "compiled/" + module + ".js";
       for (const file of ["vista", "elf", "human", "catfolk", "dwarf","band","boots","charm","hood","mantle","crown","pauldrons"])
         roots[file + ".png"] = assets + file + ".png";

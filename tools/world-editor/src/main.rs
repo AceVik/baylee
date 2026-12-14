@@ -5,6 +5,7 @@
 
 mod assets;
 mod draft;
+mod figure;
 mod pack;
 
 use std::net::Ipv4Addr;
@@ -47,6 +48,7 @@ struct Editor {
     host: String,
     writing: Arc<Mutex<()>>,
     drafting: Arc<Mutex<()>>,
+    previews: Arc<tokio::sync::Semaphore>,
 }
 
 type Failure = (StatusCode, String);
@@ -71,12 +73,17 @@ async fn main() -> Result<()> {
         host,
         writing: Arc::default(),
         drafting: Arc::default(),
+        previews: Arc::new(tokio::sync::Semaphore::new(2)),
     });
     let app = Router::new()
         .route("/", get(assets::index))
         .route("/{name}", get(assets::file))
         .route("/api/pack", get(open).post(save))
         .route("/api/check", post(validate))
+        .route(
+            "/api/figure",
+            post(figure::preview).layer(DefaultBodyLimit::max(2048)),
+        )
         .route("/api/draft", post(draft::request))
         .layer(DefaultBodyLimit::max(pack::LIMIT))
         .layer(middleware::from_fn_with_state(editor.clone(), local))

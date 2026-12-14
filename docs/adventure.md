@@ -101,7 +101,7 @@ See the [versioned routes](protocol.md#adventure-relay) and
   The server supplies a curated snapshot and movement deltas. Only local
   asset identifiers are resolved. See the [art register](../art/baylee/world/README.md).
 * **Content.** [The JSON pack](../crates/baylee-world-engine/content/sonnenhain.json)
-  holds three regions, 26 inhabitants, patrols, merchants, modular props,
+  holds three regions, 30 inhabitants, patrols, merchants, modular props,
   enemy drops, bilingual dialogue, voice cues and 15 ordered quests.
   Each character remembers the people they have met. The closing chapter
   adds a [personal three-step story](adventure-stories.md). Read
@@ -116,6 +116,15 @@ the game. Run `cargo run -p baylee-world-editor` and open
 to `target/world-editor/sonnenhain.json`. Keep an exported copy outside
 the build directory. Use `--file` for a named project. Its validator uses
 the same content loader as the workers and coordinator.
+
+Open **Garderobe** to outfit a resident. Choose a figure on the left,
+try a full style and adjust individual pieces. Rotate the model or use a
+head or chest close-up to check horns, armour and wings. The editor asks
+the local Rust process for the same posed mesh used in the desktop
+client. Compare with the original, then apply the changes and save the
+project. The old four player ancestries are unchanged. NPCs have another
+19 body plans and a separate wardrobe. Cosmetic pieces do not add items
+to the merchant, the loot table or a player's inventory.
 
 Use `cargo run -p baylee-world-editor -- --check --file <project.json>`
 before deploying a pack. Set `BAYLEE_WORLD_CONTENT` to its absolute path

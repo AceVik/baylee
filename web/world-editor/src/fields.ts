@@ -6,11 +6,12 @@ import {
   items,
   models,
   move,
-  people,
   roles,
   zones,
 } from "./world.js";
 import type { Item, Npc, Point, Profile, Quest, Scene, Tool, Words, Zone } from "./world.js";
+import { origin, ancestry, assignOrigin, type Ancestry } from "./costume.js";
+import { portrait } from "./emblem.js";
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text?: string) {
   const node = document.createElement(tag);
@@ -38,20 +39,16 @@ export function inspector(
   tool: (t: Tool) => void,
   trash: () => void,
   showSolids: () => void,
+  fitActor: (id: number) => void,
 ) {
   const world = scene.world;
   const region = world[scene.zone];
   const selection = scene.selected;
   root.replaceChildren();
-  const heading = (name: string, subtitle: string, image?: string) => {
+  const heading = (name: string, subtitle: string, image?: Ancestry) => {
     const info = el("div", "identity"),
       text = el("div");
-    if (image) {
-      const pic = el("img");
-      pic.alt = "";
-      pic.src = "/" + image.toLowerCase() + ".png";
-      info.append(pic);
-    }
+    if (image) info.append(portrait(image));
     text.append(el("small", "", subtitle), el("h2", "", name));
     info.append(text);
     root.append(info);
@@ -213,8 +210,12 @@ export function inspector(
   function actor(n: Npc) {
     const id = n.id,
       look = n.appearance;
-    heading(n.name[lang], "Figur #" + id + " · " + roles[n.role], look.people);
+    heading(n.name[lang], "#" + id + " · " + ancestry[origin(n)] + " · " + roles[n.role], origin(n));
+    const costume = button("Garderobe öffnen", () => fitActor(id), "magic wide");
+    costume.id = "fitActor";
+    costume.prepend(document.querySelector("#openWardrobe svg")!.cloneNode(true));
     root.append(
+      costume,
       words("Name", n.name, 64, 1, () => {
         root.querySelector("h2")!.textContent = n.name[lang];
       }),
@@ -285,9 +286,9 @@ export function inspector(
       row(
         select(
           "Volk",
-          look.people,
-          people,
-          (s) => (look.people = s as Npc["appearance"]["people"]),
+          origin(n),
+          ancestry,
+          (s) => assignOrigin(n, s as Ancestry),
         ),
         select(
           "Gestalt",
@@ -324,7 +325,7 @@ export function inspector(
       title("Getragene Ausrüstung"),
       row(slot("Kopf", "Crown", "Hood"), slot("Schultern", "Pauldrons", "Mantle")),
       row(slot("Hals", "Charm"), slot("Hand", "Band"), slot("Füße", "Boots")),
-      hint("Die Kleidung bestimmt das Aussehen. Gegnerbeute wird getrennt festgelegt."),
+      hint("Teile aus der Garderobe haben Vorrang. Die Gegnerbeute wird getrennt festgelegt."),
     );
   }
   function quest(q: Quest) {

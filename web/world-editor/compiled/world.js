@@ -1,4 +1,3 @@
-// The server validates exact pack bytes. Keep optional sections absent until authored.
 export const zones = { town: "Sonnenhain", forest: "Flüsterwald", dungeon: "Echogewölbe" };
 export const keys = Object.keys(zones);
 export const roles = {

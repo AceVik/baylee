@@ -1,0 +1,599 @@
+// The editor receives the same posed mesh the desktop client draws. Only
+// the camera, light rig and studio floor are local to the browser.
+import type { Npc } from "./world.js";
+
+type Figure = {
+  vertices: Float32Array;
+  indices: Uint32Array;
+  floor: number;
+  height: number;
+  radius: number;
+};
+type Frame = {
+  angle: number;
+  pitch: number;
+  center: number;
+  span: number;
+};
+type Stage = {
+  upload(figure: Figure): void;
+  draw(figure: Figure, frame: Frame): void;
+  dispose(): void;
+};
+
+const limit = 8 * 1024 * 1024;
+const stride = 9;
+const rad = Math.PI / 180;
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(x, lo));
+
+// Two little-endian u32 counts, interleaved position / normal / linear RGB,
+// then u32 triangle indices. Check the complete envelope before any GPU work.
+function decode(data: ArrayBuffer): Figure {
+  const invalid = Error("Ungültige Modelldaten.");
+  if (data.byteLength < 8 || data.byteLength > limit) throw invalid;
+  const view = new DataView(data);
+  const count = view.getUint32(0, true), size = view.getUint32(4, true);
+  const offset = 8 + count * stride * 4;
+  if (count < 3 || size < 3 || size % 3 || offset + size * 4 !== data.byteLength) throw invalid;
+  const vertices = new Float32Array(data, 8, count * stride);
+  const indices = new Uint32Array(data, offset, size);
+  if (new Uint8Array(new Uint16Array([1]).buffer)[0] !== 1) {
+    for (let i = 0; i < vertices.length; i++) vertices[i] = view.getFloat32(8 + i * 4, true);
+    for (let i = 0; i < indices.length; i++) indices[i] = view.getUint32(offset + i * 4, true);
+  }
+  if (!vertices.every(Number.isFinite) || indices.some((i) => i >= count)) throw invalid;
+  let floor = Infinity, top = -Infinity, r2 = 0;
+  for (let i = 0; i < vertices.length; i += stride) {
+    const x = vertices[i], y = vertices[i + 1], z = vertices[i + 2];
+    floor = Math.min(floor, y);
+    top = Math.max(top, y);
+    r2 = Math.max(r2, x * x + z * z);
+  }
+  const height = top - floor, radius = Math.sqrt(r2);
+  if (height < 0.001 || height > 12 || radius > 12 || Math.abs(floor) > 12) throw invalid;
+  return { vertices, indices, floor, height, radius };
+}
+
+// The light stays on the camera's left as the turntable rotates. Its
+// orthographic depth map shades the clothes and casts onto the same plane
+// used for the brass inlay, even when the figure has asymmetric wings.
+const light = `
+const vec3 sun = vec3(-0.541, 0.717, 0.439);
+uniform vec2 bounds; // floor level, stature
+uniform float reach;
+vec3 lightSpace(vec3 p) {
+  vec3 right = normalize(cross(vec3(0,1,0), sun));
+  p.y -= bounds.x + 0.5 * bounds.y;
+  return vec3(dot(right,p), dot(cross(sun,right),p), -dot(sun,p)) / reach;
+}
+`;
+
+const vertex = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 normal;
+layout(location=2) in vec3 color;
+uniform vec2 turn;
+uniform vec2 tilt;
+uniform vec2 scale;
+uniform float center;
+uniform bool fromLight;
+out vec3 world;
+out vec3 surface;
+out vec3 paint;
+${light}
+vec3 rotateY(vec3 p) {
+  return vec3(turn.x*p.x + turn.y*p.z, p.y, turn.x*p.z - turn.y*p.x);
+}
+void main() {
+  world = rotateY(position);
+  surface = rotateY(normal);
+  paint = color;
+  vec2 yz = world.yz - vec2(center,0);
+  float height = dot(yz, vec2(tilt.x, -tilt.y));
+  float depth = dot(yz, tilt.yx);
+  vec3 portrait = vec3(vec2(world.x, height) / scale, -depth / (reach * 2.0));
+  gl_Position = vec4(fromLight ? lightSpace(world) : portrait, 1);
+}
+`;
+
+const screen = `#version 300 es
+out vec2 uv;
+void main() {
+  uv = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+  gl_Position = vec4(uv, 0, 1);
+}
+`;
+
+const lighting = `#version 300 es
+precision highp float;
+uniform highp sampler2DShadow depthMap;
+uniform vec2 tilt;
+out vec4 result;
+${light}
+float noise(vec2 p) {
+  return fract(52.982 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+}
+float visibility(vec3 p, float radius) {
+  vec3 s = lightSpace(p) * 0.5 + 0.5;
+  if (max(abs(s.x-0.5), abs(s.y-0.5)) > 0.49 || s.z >= 1.0) return 1.0;
+  float sum = 0.0;
+  vec2 texel = radius / vec2(textureSize(depthMap, 0));
+  // Four bilinear depth comparisons soften seams without filtering colour.
+  sum += texture(depthMap, s + vec3(vec2( 0.3, 0.9) * texel, 0));
+  sum += texture(depthMap, s + vec3(vec2(-0.9, 0.3) * texel, 0));
+  sum += texture(depthMap, s + vec3(vec2( 0.9,-0.3) * texel, 0));
+  sum += texture(depthMap, s + vec3(vec2(-0.3,-0.9) * texel, 0));
+  return sum * 0.25;
+}
+`;
+
+const portrait = lighting + `
+in vec3 world;
+in vec3 surface;
+in vec3 paint;
+void main() {
+  vec3 view = vec3(0, tilt.y, tilt.x);
+  vec3 n = normalize(surface + vec3(0,0,1e-6));
+  if (dot(n,view) < 0.0) n = -n; // two-sided hems and vanes
+  float lit = visibility(world + reach*(0.0026*n + 0.0012*sun), 0.9);
+  vec3 sky = mix(vec3(0.31,0.225,0.205), vec3(0.52,0.66,0.83), n.y*0.5+0.5);
+  vec3 key = vec3(1.51,1.28,1.00) * lit * max(dot(n,sun),0.0);
+  vec3 fill = vec3(0.18,0.23,0.26) * max(dot(n,vec3(0.64,0.08,0.76)),0.0);
+  float rim = max(dot(n, normalize(vec3(0.9,0.65,-0.48))), 0.0);
+  float edge = pow(1.0 - clamp(dot(view,n),0.0,1.0), 2.8);
+  float glint = pow(max(dot(n, normalize(view+sun)),0.0), 46.0);
+  vec3 gloss = vec3(1.0,0.85,0.6) * glint * lit * (0.024 + 0.18 * paint.r);
+  vec3 back = vec3(0.37,0.75,0.95) * rim * rim;
+  float contact = smoothstep(0.0, 0.09, (world.y-bounds.x)/bounds.y);
+  vec3 linear = paint * (sky*(0.73+0.27*lit) + key + fill + back) + gloss;
+  linear += edge * (back*0.36 + vec3(0.23,0.16,0.08)*lit*max(-n.x,0.0));
+  linear *= mix(0.56,1.0,contact);
+  vec3 display = pow(max(linear/(1.0+0.43*linear), vec3(0)), vec3(1.0/2.2));
+  result = vec4(display + (noise(gl_FragCoord.xy)-0.5)/255.0, 1);
+}
+`;
+
+const studio = lighting + `
+in vec2 uv;
+uniform vec2 scale;
+uniform float center;
+uniform vec2 turn;
+float stroke(float d, float width) {
+  float fuzz = max(fwidth(d)*0.7, 0.0001);
+  return 1.0 - smoothstep(max(0.0,width-fuzz), width+fuzz, abs(d));
+}
+void main() {
+  vec2 q = uv * scale;
+  vec2 halo = uv*vec2(0.84,0.72) - vec2(0.1,0.17);
+  float haze = exp(-2.2*dot(halo,halo));
+  vec3 bg = mix(vec3(0.028,0.058,0.078),vec3(0.23,0.365,0.38),haze);
+  vec2 amber = uv + vec2(0.54,-0.6);
+  bg += vec3(0.125,0.079,0.025) * exp(-2.4*dot(amber,amber));
+  // Inverse projection onto the floor. All distances below use stature units.
+  float z = ((bounds.x-center)*tilt.x - q.y) / tilt.y;
+  vec2 floorUV = vec2(q.x,z) / bounds.y;
+  float r = length(floorUV);
+  float angle = atan(floorUV.x, floorUV.y) - atan(turn.y, turn.x);
+  float ticks = smoothstep(0.973,1.0,cos(angle*48.0));
+  float cuts = smoothstep(0.986,1.0,cos(angle*8.0));
+  float band = stroke(r-0.315,0.006);
+  float gold = stroke(r-0.303,0.0012) + stroke(r-0.326,0.0018)
+             + band*(ticks*0.55 + cuts);
+  vec3 ground = mix(vec3(0.045,0.081,0.10), vec3(0.22,0.29,0.28), exp(-7.0*r*r));
+  ground += vec3(0.47,0.32,0.12) * min(1.0,gold) * smoothstep(0.0,0.18,tilt.y);
+  float floorLight = visibility(vec3(q.x,bounds.x,z), 1.9);
+  ground *= 1.0 - (1.0-floorLight)*0.46*exp(-3.1*r*r);
+  ground *= 1.0 - 0.68*exp(-60.0*r*r);
+  float fade = 1.0 - smoothstep(0.1,0.8,-floorUV.y);
+  vec3 color = mix(bg, ground, fade);
+  result = vec4(color + (noise(gl_FragCoord.xy)-0.5)*0.016,1);
+}
+`;
+
+function shader(gl: WebGL2RenderingContext, vs: string, fs: string) {
+  const program = gl.createProgram()!;
+  try {
+    for (const [kind, code] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
+      const part = gl.createShader(kind)!;
+      gl.shaderSource(part, code);
+      gl.compileShader(part);
+      gl.attachShader(program, part);
+      gl.deleteShader(part);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw Error(gl.getProgramInfoLog(program) || "Shader");
+    }
+  } catch (e) {
+    gl.deleteProgram(program);
+    throw e;
+  }
+  return program;
+}
+
+function hardware(gl: WebGL2RenderingContext): Stage {
+  const resolution = 1024;
+  const vertices = gl.createBuffer(), triangles = gl.createBuffer();
+  const mesh = gl.createVertexArray();
+  const shadow = gl.createTexture(), target = gl.createFramebuffer();
+  const programs: WebGLProgram[] = [];
+  function dispose() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindVertexArray(null);
+    gl.useProgram(null);
+    gl.deleteVertexArray(mesh);
+    gl.deleteBuffer(vertices);
+    gl.deleteBuffer(triangles);
+    gl.deleteFramebuffer(target);
+    gl.deleteTexture(shadow);
+    for (const program of programs) gl.deleteProgram(program);
+  }
+  try {
+    programs.push(shader(gl, vertex, "#version 300 es\nvoid main() {}"));
+    programs.push(shader(gl, screen, studio));
+    programs.push(shader(gl, vertex, portrait));
+    gl.bindVertexArray(mesh);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, triangles);
+    for (let i = 0; i < 3; i++) {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 4 * stride, 12 * i);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, shadow);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, resolution, resolution);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadow, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+      throw Error("Tiefenpuffer");
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  } catch (e) {
+    dispose();
+    throw e;
+  }
+  const [depth, backdrop, model] = programs.map((program) => {
+    const loc = (key: string) => gl.getUniformLocation(program, key);
+    const positions = {
+      turn: loc("turn"), tilt: loc("tilt"), scale: loc("scale"), center: loc("center"),
+      reach: loc("reach"), bounds: loc("bounds"), fromLight: loc("fromLight"),
+    };
+    return (figure: Figure, frame: Frame, fromLight = false) => {
+      const { floor, height, radius } = figure;
+      gl.useProgram(program);
+      gl.uniform2f(positions.turn, Math.cos(frame.angle), Math.sin(frame.angle));
+      gl.uniform2f(positions.tilt, Math.cos(frame.pitch), Math.sin(frame.pitch));
+      gl.uniform2f(positions.scale, 0.5 * frame.span * gl.drawingBufferWidth / gl.drawingBufferHeight,
+        0.5 * frame.span);
+      gl.uniform1f(positions.center, frame.center);
+      gl.uniform1f(positions.reach, Math.hypot(radius, height * 0.5) * 1.05);
+      gl.uniform2f(positions.bounds, floor, height);
+      gl.uniform1i(positions.fromLight, Number(fromLight));
+    };
+  });
+  let shadowAngle = NaN;
+  return {
+    dispose,
+    upload(figure) {
+      gl.bindVertexArray(mesh);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
+      gl.bufferData(gl.ARRAY_BUFFER, figure.vertices, gl.STATIC_DRAW);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, figure.indices, gl.STATIC_DRAW);
+      shadowAngle = NaN;
+    },
+    draw(figure, frame) {
+      // Only a new costume or horizontal turn changes the depth seen by the sun.
+      if (frame.angle !== shadowAngle) {
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+        gl.viewport(0, 0, resolution, resolution);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.DEPTH_TEST);
+        gl.enable(gl.POLYGON_OFFSET_FILL);
+        gl.polygonOffset(1.25, 2);
+        depth(figure, frame, true);
+        gl.bindVertexArray(mesh);
+        gl.drawElements(gl.TRIANGLES, figure.indices.length, gl.UNSIGNED_INT, 0);
+        gl.disable(gl.POLYGON_OFFSET_FILL);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.bindTexture(gl.TEXTURE_2D, shadow);
+        shadowAngle = frame.angle;
+      }
+      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.disable(gl.DEPTH_TEST);
+      gl.bindVertexArray(null);
+      backdrop(figure, frame);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.DEPTH_TEST);
+      model(figure, frame);
+      gl.bindVertexArray(mesh);
+      gl.drawElements(gl.TRIANGLES, figure.indices.length, gl.UNSIGNED_INT, 0);
+    },
+  };
+}
+
+// Some managed browsers disable WebGL. Rasterize the same indexed geometry
+// at a bounded resolution there, with simple vertex lighting and a Z buffer.
+function software(ctx: CanvasRenderingContext2D): Stage {
+  return {
+    upload() {},
+    dispose() {},
+    draw({ vertices, indices }, { angle, pitch, span, center }) {
+      const { width, height } = ctx.canvas;
+      const bg = ctx.createRadialGradient(width/2, height/2, 0, width/2, height/2, height*0.68);
+      bg.addColorStop(0, "#395758");
+      bg.addColorStop(1, "#0b151a");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, width, height);
+      const frame = ctx.getImageData(0, 0, width, height);
+      const depth = new Float32Array(width * height).fill(-Infinity);
+      const xy = new Float32Array(vertices.length / stride * 6);
+      const c = Math.cos(angle), s = Math.sin(angle), u = Math.cos(pitch), v = Math.sin(pitch);
+      const pixels = height / span;
+      for (let i = 0, j = 0; i < vertices.length; i += stride, j += 6) {
+        const x = vertices[i], y = vertices[i+1] - center, z = vertices[i+2];
+        const front = z*c - x*s;
+        xy[j] = width*0.5 + pixels * (x*c + z*s);
+        xy[j+1] = height*0.5 - pixels * (y*u - front*v);
+        xy[j+2] = y*v + front*u;
+        const nx = vertices[i+3]*c + vertices[i+5]*s;
+        const nz = vertices[i+5]*c - vertices[i+3]*s;
+        const light = 0.43 + 1.15 * Math.max(0, -nx*0.54 + vertices[i+4]*0.72 + nz*0.44);
+        for (let k = 0; k < 3; k++) {
+          const value = vertices[i+6+k] * light;
+          xy[j+3+k] = 255 * Math.pow(value / (1 + value*0.43), 1 / 2.2);
+        }
+      }
+      for (let i = 0; i < indices.length; i += 3) {
+        const a = indices[i]*6, b = indices[i+1]*6, d = indices[i+2]*6;
+        const ax = xy[a], ay = xy[a+1], bx = xy[b], by = xy[b+1], dx = xy[d], dy = xy[d+1];
+        const area = (by-dy)*(ax-dx) + (dx-bx)*(ay-dy);
+        if (Math.abs(area) < 1e-6) continue;
+        const x0 = Math.max(0, Math.ceil(Math.min(ax,bx,dx))), x1 = Math.min(width-1, Math.max(ax,bx,dx));
+        const y0 = Math.max(0, Math.ceil(Math.min(ay,by,dy))), y1 = Math.min(height-1, Math.max(ay,by,dy));
+        for (let y = y0; y <= y1; y++) {
+          for (let x = x0; x <= x1; x++) {
+            const wa = ((by-dy)*(x-dx) + (dx-bx)*(y-dy)) / area;
+            const wb = ((dy-ay)*(x-dx) + (ax-dx)*(y-dy)) / area;
+            const wd = 1 - wa - wb;
+            if (wa < 0 || wb < 0 || wd < 0) continue;
+            const p = y*width+x, z = wa*xy[a+2] + wb*xy[b+2] + wd*xy[d+2];
+            if (z <= depth[p]) continue;
+            depth[p] = z;
+            for (let k = 0; k < 3; k++) {
+              frame.data[p*4+k] = wa*xy[a+3+k] + wb*xy[b+3+k] + wd*xy[d+3+k];
+            }
+          }
+        }
+      }
+      ctx.putImageData(frame, 0, 0);
+    },
+  };
+}
+
+type Focus = "full" | "head" | "chest";
+
+/** One instance per open wardrobe. Local turns, focus and zoom never send a request. */
+export class Preview {
+  private readonly events = new AbortController();
+  private readonly observer: ResizeObserver;
+  private readonly pointers = new Map<number, PointerEvent>();
+  private stage?: Stage;
+  private fallback = false;
+  private figure?: Figure;
+  private displayed = "";
+  private request?: AbortController;
+  private payload = "";
+  private timer = 0;
+  private frame = 0;
+  private angle = -15 * rad;
+  private pitch = 9 * rad;
+  private scale = 1;
+  private shift = 0;
+  private target: Focus = "full";
+  private tall = false;
+
+  constructor(private canvas: HTMLCanvasElement, private report: (text: string) => void) {
+    const { signal } = this.events;
+    this.observer = new ResizeObserver(() => this.draw());
+    this.observer.observe(canvas);
+    canvas.addEventListener("webglcontextlost", (event) => {
+      event.preventDefault();
+      this.stage = undefined;
+      this.status("error", "3D-Ansicht wird wiederhergestellt …");
+    }, { signal });
+    canvas.addEventListener("webglcontextrestored", () => {
+      this.setup();
+      if (this.figure && this.stage) {
+        this.stage.upload(this.figure);
+        this.draw();
+      }
+    }, { signal });
+    canvas.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
+      const cursor = 0.5 - (event.clientY - canvas.getBoundingClientRect().top) / canvas.clientHeight;
+      this.zoom(Math.exp(clamp(-event.deltaY * scale * 0.0016, -0.5, 0.5)), cursor);
+    }, { signal, passive: false });
+    canvas.addEventListener("pointerdown", (e) => {
+      if (e.button || this.pointers.size >= 2) return;
+      canvas.setPointerCapture(e.pointerId);
+      this.pointers.set(e.pointerId, e);
+    }, { signal });
+    canvas.addEventListener("pointermove", (e) => this.drag(e), { signal });
+    canvas.addEventListener("lostpointercapture", (e) => this.pointers.delete(e.pointerId), { signal });
+    this.setup();
+  }
+
+  private setup() {
+    try {
+      const gl = this.canvas.getContext("webgl2", {
+        antialias: true, alpha: false, preserveDrawingBuffer: true,
+      });
+      if (gl) this.stage = hardware(gl);
+      else {
+        const ctx = this.canvas.getContext("2d", { alpha: false, willReadFrequently: true });
+        if (ctx) {
+          this.stage = software(ctx);
+          this.fallback = true;
+        }
+      }
+    } catch (e) {
+      console.warn("3D-Vorschau", e);
+    }
+    if (!this.stage) this.status("error", "Vorschau in diesem Browser nicht verfügbar.");
+  }
+
+  private status(state: string, text = "") {
+    if (this.canvas.dataset.preview === state && !text) return;
+    this.canvas.dataset.preview = state;
+    this.report(text);
+  }
+
+  update({ role, appearance, equipped, costume }: Npc) {
+    if (this.events.signal.aborted || (!this.stage && !this.figure)) return;
+    const body = JSON.stringify({ role, appearance, equipped, costume });
+    if (this.payload === body) return;
+    this.payload = body;
+    this.request?.abort();
+    window.clearTimeout(this.timer);
+    if (this.displayed === body) {
+      this.draw();
+      return;
+    }
+    const request = new AbortController();
+    this.request = request;
+    const tall = ["Angel", "Demon", "Hare", "Stag", "Drake"].includes(costume?.species ?? "");
+    this.status("loading", "Vorschau wird geladen …");
+    this.timer = window.setTimeout(() => void this.load(body, tall, request.signal), this.figure ? 80 : 0);
+  }
+
+  private async load(body: string, tall: boolean, signal: AbortSignal, retries = 2) {
+    try {
+      const response = await fetch("/api/figure", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Baylee-Editor": "1" },
+        body,
+        signal,
+      });
+      if (signal.aborted) return;
+      // Aborting a previous fetch cannot interrupt a model already baking.
+      if (response.status === 429 && retries > 0) {
+        this.timer = window.setTimeout(
+          () => void this.load(body, tall, signal, retries - 1), retries === 2 ? 150 : 400,
+        );
+        return;
+      }
+      if (!response.ok || Number(response.headers.get("Content-Length")) > limit)
+        throw Error("Vorschau nicht verfügbar.");
+      const data = await response.arrayBuffer();
+      if (signal.aborted) return;
+      const figure = decode(data);
+      this.figure = figure;
+      this.tall = tall;
+      this.stage?.upload(figure);
+      this.displayed = body;
+      this.draw();
+    } catch {
+      if (signal.aborted) return;
+      this.payload = "";
+      this.displayed = "";
+      this.figure = undefined;
+      this.canvas.width = 1;
+      this.status("error", "Vorschau nicht verfügbar. Zum erneuten Laden eine Option ändern.");
+    }
+  }
+
+  private drag(e: PointerEvent) {
+    const last = this.pointers.get(e.pointerId);
+    if (!last) return;
+    this.pointers.set(e.pointerId, e);
+    for (const [id, other] of this.pointers) {
+      if (id === e.pointerId) continue;
+      const distance = (p: PointerEvent) => Math.hypot(p.clientX-other.clientX, p.clientY-other.clientY);
+      this.zoom(distance(e) / Math.max(distance(last), 1));
+      return;
+    }
+    const dy = (e.clientY-last.clientY) / this.canvas.clientHeight;
+    this.angle += (e.clientX-last.clientX) * Math.PI * 1.7 / this.canvas.clientWidth;
+    if (e.shiftKey) this.shift = clamp(this.shift + dy / this.scale, -0.9, 0.9);
+    else this.pitch = clamp(this.pitch + dy * 1.4, 3 * rad, 36 * rad);
+    this.draw();
+  }
+
+  rotate(degrees: number) {
+    this.angle += degrees * rad;
+    this.draw();
+  }
+
+  zoom(factor: number, anchor = 0) {
+    const old = this.scale;
+    this.scale = clamp(old * factor, 0.6, 3.2);
+    this.shift = clamp(this.shift + anchor * (1 / old - 1 / this.scale), -0.9, 0.9);
+    this.draw();
+  }
+
+  focus(target: Focus) {
+    this.target = target;
+    this.scale = 1;
+    this.shift = 0;
+    this.pitch = (target === "full" ? 9 : 5) * rad;
+    this.draw();
+  }
+
+  reset() {
+    this.angle = -15 * rad;
+    this.focus("full");
+  }
+
+  private draw() {
+    if (this.frame || !this.figure || !this.stage) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0;
+      const { canvas, figure, stage } = this;
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!stage || !figure || w < 1 || h < 1) return;
+      const ratio = Math.min(devicePixelRatio, 2, (this.fallback ? 800 : 2048) / Math.max(w, h));
+      if (canvas.width !== Math.round(w * ratio)) canvas.width = Math.round(w * ratio);
+      if (canvas.height !== Math.round(h * ratio)) canvas.height = Math.round(h * ratio);
+      const { floor, height, radius } = figure;
+      // Use the radial envelope so a wing never clips halfway through a turn.
+      let span = Math.max(1.18 * height, radius * 2.18 * h / w);
+      let pivot = 0.49;
+      if (this.target === "head") {
+        span = height * Math.max(this.tall ? 0.58 : 0.46, 0.35 * h / w);
+        pivot = this.tall ? 0.80 : 0.855;
+      } else if (this.target === "chest") {
+        span = height * Math.max(0.7, 0.57 * h / w);
+        pivot = this.tall ? 0.60 : 0.65;
+      }
+      stage.draw(figure, {
+        angle: this.angle, pitch: this.pitch, span: span / this.scale,
+        center: floor + height * pivot + span * this.shift,
+      });
+      if (this.displayed === this.payload) this.status(this.fallback ? "fallback" : "ready");
+    });
+  }
+
+  dispose() {
+    this.events.abort();
+    this.request?.abort();
+    this.observer.disconnect();
+    this.pointers.clear();
+    window.clearTimeout(this.timer);
+    cancelAnimationFrame(this.frame);
+    this.stage?.dispose();
+    this.stage = undefined;
+    this.figure = undefined;
+    this.canvas.width = 1;
+    this.canvas.height = 1;
+    delete this.canvas.dataset.preview;
+  }
+}

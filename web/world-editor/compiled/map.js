@@ -1,4 +1,6 @@
 import { center, clamp, coord, equal, footprint, models, move, point, position, zones, } from "./world.js";
+import { origin } from "./costume.js";
+import { portrait as thumbnail } from "./emblem.js";
 const gold = "#ffd888";
 const mint = "#8ee4c8";
 const coral = "#ff9479";
@@ -698,15 +700,15 @@ export class Atlas {
             }
             c.lineWidth = 1.5;
             circle(c, x, y, radius, ink, highlighted ? gold : color);
-            const src = n.appearance.people.toLowerCase() + ".png";
+            const src = origin(n);
             let portrait = this.portraits.get(src);
             if (!portrait) {
-                portrait = new Image();
-                portrait.onload = () => this.draw();
-                portrait.src = "/" + src;
+                portrait = thumbnail(src);
+                if (portrait instanceof HTMLImageElement)
+                    portrait.onload = () => this.draw();
                 this.portraits.set(src, portrait);
             }
-            if (portrait.naturalWidth) {
+            if (portrait instanceof HTMLCanvasElement || portrait.naturalWidth) {
                 c.save();
                 c.beginPath();
                 c.arc(x, y, radius - 1, 0, Math.PI * 2);

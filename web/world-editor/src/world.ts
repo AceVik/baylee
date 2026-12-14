@@ -1,4 +1,5 @@
 // The server validates exact pack bytes. Keep optional sections absent until authored.
+import type { Costume } from "./costume.js";
 export const zones = { town: "Sonnenhain", forest: "Flüsterwald", dungeon: "Echogewölbe" };
 export type Zone = keyof typeof zones;
 export const keys = Object.keys(zones) as Zone[];
@@ -58,6 +59,7 @@ export type Npc = {
   dialogue: Words;
   voice?: string | null;
   equipped?: Item[];
+  costume?: Costume;
   offers: { item: Item; price: number }[];
   appearance: {
     people: keyof typeof people;

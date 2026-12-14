@@ -8,7 +8,7 @@ export default defineConfig({
   testMatch: "**/*.spec.ts",
   workers: 1,
   projects: [
-    { name: "offline" },
+    { name: "offline", outputDir: "./test-results/offline" },
     { name: "local" },
     { name: "story", testMatch: "**/proposal.live.ts" },
   ],

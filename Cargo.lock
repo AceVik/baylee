@@ -3018,8 +3018,10 @@ version = "0.3.4-beta.o2"
 dependencies = [
  "anyhow",
  "axum",
+ "baylee-client-world",
  "baylee-world-engine",
  "baylee-world-model",
+ "baylee-world-protocol",
  "clap",
  "serde",
  "serde_json",

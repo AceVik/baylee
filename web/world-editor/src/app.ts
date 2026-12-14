@@ -1,5 +1,8 @@
 import { Atlas, icon } from "./map.js";
 import { armory } from "./armory.js";
+import { wardrobe } from "./wardrobe.js";
+import { origin, type Ancestry } from "./costume.js";
+import { portrait as thumbnail } from "./emblem.js";
 import { planner, planFor } from "./construction.js";
 import { inspector, button, el } from "./fields.js";
 import { localPrompt, promptFor, propose } from "./draft.js";
@@ -33,6 +36,7 @@ const pages = { build: "Bauen", actors: "Figuren", quests: "Quests", objects: "O
 const stack = new History();
 let plan = planFor();
 let scene: Scene;
+let fitActor: (id?: number) => void;
 let map: Atlas;
 let revision = "",
   saved = "",
@@ -242,14 +246,9 @@ function catalog() {
   const scroll = box.scrollTop;
   box.replaceChildren();
   const heading = (s: string) => box.append(el("h3", "", s));
-  const entry = (target: Target, title: string, tag: string, portrait?: string) => {
+  const entry = (target: Target, title: string, tag: string, portrait?: Ancestry) => {
     const node = button("", () => select(target), "entry");
-    if (portrait) {
-      const img = el("img");
-      img.alt = "";
-      img.src = "/" + portrait.toLowerCase() + ".png";
-      node.append(img);
-    }
+    if (portrait) node.append(thumbnail(portrait));
     node.append(el("span", "", title), el("small", "", tag));
     node.classList.toggle("active", equal(scene.selected, target));
     box.append(node);
@@ -315,7 +314,7 @@ function catalog() {
     box.append(add);
     heading("Figuren · " + region.npcs.length + " / 64");
     region.npcs.forEach((npc, index) =>
-      entry({ kind: "npc", index }, npc.name[lang], "#" + npc.id, npc.appearance.people),
+      entry({ kind: "npc", index }, npc.name[lang], "#" + npc.id, origin(npc)),
     );
   } else if (scene.page === "quests") {
     box.append(
@@ -402,7 +401,9 @@ function render() {
       cancel: () => choose("select"),
       download: (prompt) => download(prompt, "bau-auftrag.txt", "text/plain"),
     });
-  } else inspector(details, scene, lang, edit, choose, trash, () => (input("solids").checked = true));
+  } else {
+    inspector(details, scene, lang, edit, choose, trash, () => (input("solids").checked = true), fitActor);
+  }
   details.scrollTop = scroll;
   map.draw();
 }
@@ -659,6 +660,18 @@ async function start() {
   window.onkeydown = keysDown;
   setupFiles();
   assistant();
+  fitActor = wardrobe(
+    () => scene.world,
+    (source) => post("check", source),
+    (world) =>
+      edit(() => {
+        scene.world = world;
+      }),
+  );
+  click("openWardrobe", () => {
+    const region = scene.world[scene.zone];
+    fitActor(region.npcs[scene.selected?.kind === "npc" ? scene.selected.index : 0]?.id);
+  });
   armory(
     () => scene.world,
     (source) => post("check", source),

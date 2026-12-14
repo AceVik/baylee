@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Welteditor · Baylee</title>
     <link rel="stylesheet" href="/editor.css" />
+    <link rel="stylesheet" href="/wardrobe.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
@@ -28,6 +29,10 @@
         </button>
         <button id="redo" title="Wiederholen (⌘/Strg ⇧ Z)" aria-label="Wiederholen" disabled>
           <svg viewBox="0 0 24 24"><path d="m15 5 6 6-6 6m5-6H10a6 6 0 0 0-6 6v2" /></svg>
+        </button>
+        <button id="openWardrobe" title="Kleidung und Völker aller Figuren">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3 2 7l2 5 3-2-2 10h14l-2-10 3 2 2-5-5-4-5 5zM7 12l5 2 5-2M12 14v6"/></svg>
+          Garderobe
         </button>
         <button id="ai" class="magic">
           <svg viewBox="0 0 24 24">
@@ -108,6 +113,64 @@
         <div id="details"></div>
       </aside>
     </main>
+    <dialog id="wardrobe" aria-labelledby="wardrobeTitle">
+      <header>
+        <h2 id="wardrobeTitle">Garderobe</h2>
+        <button id="wardUndo" aria-label="In der Garderobe rückgängig" title="Rückgängig (⌘/Strg Z)">
+          <svg viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M4 11h10a6 6 0 0 1 6 6v2" /></svg>
+        </button>
+        <button id="wardRedo" aria-label="In der Garderobe wiederholen" title="Wiederholen (⌘/Strg ⇧ Z)">
+          <svg viewBox="0 0 24 24"><path d="m15 5 6 6-6 6m5-6H10a6 6 0 0 0-6 6v2" /></svg>
+        </button>
+        <button id="wardReset" title="Zurück zum Stand beim Öffnen der Garderobe">Figur zurücksetzen</button>
+        <button id="wardClose" aria-label="Garderobe schließen">×</button>
+      </header>
+      <div class="ward-workspace">
+        <section class="ward-library" aria-label="Alle Figuren">
+          <input type="search" id="wardSearch" aria-label="Figuren suchen" placeholder="Name, Volk oder Nummer">
+          <div id="wardRoster"></div>
+        </section>
+        <section class="fitting" aria-label="Figurenvorschau">
+          <div class="fitting-heading">
+            <div><small id="wardOrigin"></small><h2 id="wardName"></h2></div>
+            <button id="wardCompare" aria-pressed="false">Original ansehen</button>
+          </div>
+          <div class="fitting-body">
+            <canvas id="figure" aria-label="3D-Vorschau. Ziehen zum Drehen, Mausrad zum Zoomen."></canvas>
+            <output id="figureStatus" aria-live="polite"></output>
+          </div>
+          <div class="fitting-controls">
+            <div role="group" aria-label="Bildausschnitt">
+              <button data-frame="full">Ganzkörper</button>
+              <button data-frame="chest">Oberkörper</button>
+              <button data-frame="head">Kopf</button>
+            </div>
+            <div role="group" aria-label="Kamera">
+              <button id="wardLeft" title="Nach links drehen" aria-label="Nach links drehen">↶</button>
+              <button id="wardRight" title="Nach rechts drehen" aria-label="Nach rechts drehen">↷</button>
+              <button id="wardOut" aria-label="Verkleinern">−</button>
+              <button id="wardIn" aria-label="Vergrößern">+</button>
+              <button id="wardCamera" title="Ansicht zurücksetzen" aria-label="Ansicht zurücksetzen">
+                <svg viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M4 15v5h5m6 0h5v-5M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>
+              </button>
+            </div>
+          </div>
+        </section>
+        <section class="ward-catalog" aria-label="Gestaltung">
+          <nav id="wardTabs" aria-label="Garderobenauswahl"></nav>
+          <div id="wardChoices"></div>
+          <div class="ward-copy">
+            <button id="wardCopy">Kleidung kopieren</button>
+            <button id="wardPaste">Einfügen</button>
+          </div>
+        </section>
+      </div>
+      <footer>
+        <output id="wardStatus" aria-live="polite"></output>
+        <button id="wardCancel">Abbrechen</button>
+        <button class="primary" id="wardApply">Prüfen &amp; übernehmen</button>
+      </footer>
+    </dialog>
     <dialog id="armory" aria-labelledby="armoryTitle">
       <div class="row">
         <h2 id="armoryTitle">Gegenstände</h2>

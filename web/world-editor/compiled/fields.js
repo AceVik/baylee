@@ -1,4 +1,6 @@
-import { allNpcs, blocker, bytes, footprint, items, models, move, people, roles, zones, } from "./world.js";
+import { allNpcs, blocker, bytes, footprint, items, models, move, roles, zones, } from "./world.js";
+import { origin, ancestry, assignOrigin } from "./costume.js";
+import { portrait } from "./emblem.js";
 export function el(tag, cls = "", text) {
     const node = document.createElement(tag);
     node.className = cls;
@@ -16,19 +18,15 @@ function row(...children) {
     box.append(...children);
     return box;
 }
-export function inspector(root, scene, lang, change, tool, trash, showSolids) {
+export function inspector(root, scene, lang, change, tool, trash, showSolids, fitActor) {
     const world = scene.world;
     const region = world[scene.zone];
     const selection = scene.selected;
     root.replaceChildren();
     const heading = (name, subtitle, image) => {
         const info = el("div", "identity"), text = el("div");
-        if (image) {
-            const pic = el("img");
-            pic.alt = "";
-            pic.src = "/" + image.toLowerCase() + ".png";
-            info.append(pic);
-        }
+        if (image)
+            info.append(portrait(image));
         text.append(el("small", "", subtitle), el("h2", "", name));
         info.append(text);
         root.append(info);
@@ -134,8 +132,11 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids) {
     }
     function actor(n) {
         const id = n.id, look = n.appearance;
-        heading(n.name[lang], "Figur #" + id + " · " + roles[n.role], look.people);
-        root.append(words("Name", n.name, 64, 1, () => {
+        heading(n.name[lang], "#" + id + " · " + ancestry[origin(n)] + " · " + roles[n.role], origin(n));
+        const costume = button("Garderobe öffnen", () => fitActor(id), "magic wide");
+        costume.id = "fitActor";
+        costume.prepend(document.querySelector("#openWardrobe svg").cloneNode(true));
+        root.append(costume, words("Name", n.name, 64, 1, () => {
             root.querySelector("h2").textContent = n.name[lang];
         }), select("Rolle", n.role, roles, (s) => {
             n.role = s;
@@ -191,7 +192,7 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids) {
         });
         if ((patrol?.route.length ?? 0) < 16)
             root.append(button("+ Wegpunkt auf Karte", () => tool("waypoint")));
-        root.append(hint("Der letzte Wegpunkt führt zurück zum Start der Figur."), title("Aussehen"), row(select("Volk", look.people, people, (s) => (look.people = s)), select("Gestalt", look.gender ?? "Neutral", { Neutral: "Neutral", Masculine: "Männlich", Feminine: "Weiblich" }, (s) => (look.gender = s))), row(number("Körper", look.physique ?? 0, (s) => (look.physique = s), 0, 2), number("Gesicht", look.face ?? 0, (s) => (look.face = s), 0, 3)), row(number("Haut", look.skin, (s) => (look.skin = s), 0, 5), number("Augen", look.eyes, (s) => (look.eyes = s), 0, 5)), row(number("Haarfarbe", look.hair, (s) => (look.hair = s), 0, 5), number("Frisur", look.style, (s) => (look.style = s), 0, 3)), number("Umhang", look.cloak, (s) => (look.cloak = s), 0, 5));
+        root.append(hint("Der letzte Wegpunkt führt zurück zum Start der Figur."), title("Aussehen"), row(select("Volk", origin(n), ancestry, (s) => assignOrigin(n, s)), select("Gestalt", look.gender ?? "Neutral", { Neutral: "Neutral", Masculine: "Männlich", Feminine: "Weiblich" }, (s) => (look.gender = s))), row(number("Körper", look.physique ?? 0, (s) => (look.physique = s), 0, 2), number("Gesicht", look.face ?? 0, (s) => (look.face = s), 0, 3)), row(number("Haut", look.skin, (s) => (look.skin = s), 0, 5), number("Augen", look.eyes, (s) => (look.eyes = s), 0, 5)), row(number("Haarfarbe", look.hair, (s) => (look.hair = s), 0, 5), number("Frisur", look.style, (s) => (look.style = s), 0, 3)), number("Umhang", look.cloak, (s) => (look.cloak = s), 0, 5));
         const slot = (label, ...group) => {
             const current = n.equipped?.find((item) => group.includes(item));
             const choices = Object.fromEntries(group.map((item) => [item, items[item]]));
@@ -205,7 +206,7 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids) {
                     delete n.equipped;
             });
         };
-        root.append(title("Getragene Ausrüstung"), row(slot("Kopf", "Crown", "Hood"), slot("Schultern", "Pauldrons", "Mantle")), row(slot("Hals", "Charm"), slot("Hand", "Band"), slot("Füße", "Boots")), hint("Die Kleidung bestimmt das Aussehen. Gegnerbeute wird getrennt festgelegt."));
+        root.append(title("Getragene Ausrüstung"), row(slot("Kopf", "Crown", "Hood"), slot("Schultern", "Pauldrons", "Mantle")), row(slot("Hals", "Charm"), slot("Hand", "Band"), slot("Füße", "Boots")), hint("Teile aus der Garderobe haben Vorrang. Die Gegnerbeute wird getrennt festgelegt."));
     }
     function quest(q) {
         const choices = (enemy) => Object.fromEntries(allNpcs(world)
