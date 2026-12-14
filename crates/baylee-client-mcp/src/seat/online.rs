@@ -164,7 +164,7 @@ fn run(
             let result = tokio::select! {
                 biased;
                 _ = cancelled.changed() => OnlinePhase::Retired,
-                result = drive(&lobby, &chair, seat, &table, |phase| {
+                result = drive(&lobby, &chair, seat, &table, None, |phase| {
                     progress.send_modify(|current| current.phase = phase);
                 }) => result,
             };
@@ -197,6 +197,7 @@ pub(super) async fn drive(
     chair: &Chair,
     seat: u8,
     table: &Table,
+    declared: Option<baylee_protocol::v1::SeatMind>,
     phase: impl Fn(OnlinePhase),
 ) -> OnlinePhase {
     let Some(binding) = wait_for_start(lobby, chair, seat, table, &phase).await else {
@@ -204,7 +205,9 @@ pub(super) async fn drive(
     };
     phase(OnlinePhase::Playing);
     let mut link = SeatLink::new(lobby.clone(), chair.clone(), None);
-    socket::play(&mut link, table, binding).await
+    let mut counts = socket::PlayCounts::default();
+    counts.declared = declared;
+    socket::play_counted(&mut link, table, binding, &mut counts).await
 }
 
 async fn wait_for_start(

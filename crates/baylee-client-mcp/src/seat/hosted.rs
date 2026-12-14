@@ -60,6 +60,11 @@ struct Bootstrap {
     report_directory: Option<PathBuf>,
     #[serde(default)]
     forward_reports: bool,
+    /// What the operator declares plays the seat (issue #596), as the
+    /// ranked worker takes it: the record then names the model; without it
+    /// the seat declares `mcp`.
+    #[serde(default)]
+    declared: Option<baylee_seat::ranked::mcp::Declared>,
 }
 
 impl Bootstrap {
@@ -80,7 +85,9 @@ impl Bootstrap {
         {
             return Err("The seat worker needs a numeric loopback listener and Gateway origin.");
         }
-        if !(1..8).contains(&self.seat)
+        // Chair 0 too: the gateway says which chairs an MCP companion may
+        // take (a lab table's host sits in none of its chairs).
+        if self.seat >= 8
             || self.game_id.get_version_num() != 7
             || !BearerDigest::valid_token(&self.chair_token)
         {
@@ -99,6 +106,11 @@ impl Bootstrap {
         let digest = BearerDigest::from_hex(&self.enrollment_sha256)
             .filter(|digest| !digest.matches(&self.chair_token))
             .ok_or("The seat worker needs a separate enrollment digest.")?;
+        if let Some(declared) = &self.declared
+            && declared.clone().checked().is_err()
+        {
+            return Err("The declared MCP model is refused.");
+        }
         let lifetime = lifetime(self.expires_unix, now)?;
         Ok((lifetime, digest))
     }
@@ -336,6 +348,10 @@ async fn serve(config: Bootstrap, supervised: bool) -> Result<(), &'static str> 
         .duration_since(UNIX_EPOCH)
         .map_err(|_| "The clock is not available for seat expiry.")?;
     let (lifetime, enrollment) = config.validate(now)?;
+    let declared = config
+        .declared
+        .as_ref()
+        .map(baylee_seat::ranked::mcp::Declared::mind);
     let since = Instant::now();
     let until = since + lifetime;
     let listener = tokio::net::TcpListener::bind(config.bind)
@@ -397,7 +413,7 @@ async fn serve(config: Bootstrap, supervised: bool) -> Result<(), &'static str> 
         () = &mut shutdown => Exit::ReleaseChair,
         () = &mut supervisor => Exit::ReleaseChair,
         _ = &mut server => Exit::ListenerFailed,
-        outcome = online::drive(&lobby, &chair, seat, &table, |_| {}) => Exit::Game(outcome),
+        outcome = online::drive(&lobby, &chair, seat, &table, declared, |_| {}) => Exit::Game(outcome),
     };
     if result == Exit::Game(OnlinePhase::Ended) {
         tokio::select! {
