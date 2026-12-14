@@ -44,6 +44,7 @@ mod e2e_hosted_llm;
 mod e2e_house_difficulty;
 mod e2e_hvh;
 mod e2e_images;
+mod e2e_lab;
 mod e2e_late_socket;
 mod e2e_lobby_feed;
 mod e2e_lobby_running;

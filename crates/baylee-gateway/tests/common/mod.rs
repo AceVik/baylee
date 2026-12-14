@@ -659,6 +659,12 @@ pub fn json_field<'a>(body: &'a str, field: &str) -> &'a str {
 /// session. The gateway keeps no password for it. Names are the test's own,
 /// letters, digits and `_-.` only.
 pub fn login(port: u16, username: &str, name: &str) -> String {
+    login_with_id(port, uuid::Uuid::now_v7(), username, name)
+}
+
+/// [`login`] for an account whose id the test chose, as one an operator
+/// names in the gateway's environment (`BAYLEE_LAB_ACCOUNTS`).
+pub fn login_with_id(port: u16, id: uuid::Uuid, username: &str, name: &str) -> String {
     let plain = |text: &str| {
         text.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
@@ -687,7 +693,6 @@ pub fn login(port: u16, username: &str, name: &str) -> String {
         use sha2::Digest as _;
         hex(&sha2::Sha256::digest(token.as_bytes()))
     };
-    let id = uuid::Uuid::now_v7();
     let key = username.to_ascii_lowercase();
     // Made in whole seconds, as the gateway makes every account it writes
     // (`store::Account::created_at` is unix seconds): a fixture a guest made
