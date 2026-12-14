@@ -2639,7 +2639,7 @@ a region. Give access only to trusted operators. Account deletion currently
 requires [a separate realm erasure](privacy.md).
 
 `GET /world/status` expects the regular session bearer, including a guest's
-where enabled. It answers `{"version":2,"online":false}` with `no-store`
+where enabled. It answers `{"version":3,"online":false}` with `no-store`
 when the relay is disabled, absent or recovering. `Ready(true)` opens player
 admission and `Ready(false)` pauses it. New sessions and connections remain
 subject to bans, terms and the ordinary account authorization checks.
@@ -2653,9 +2653,9 @@ messages, invalid envelopes and excess input close the offending socket.
 
 | Upgrade (GET) | Credential | To gateway → from gateway | Input rate/s and burst |
 |---|---|---|---|
-| `/world/realm?version=2` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
-| `/world/worker?version=2` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
-| `/world/ws?version=2` | player session | `Command` → `Event` | 30, 60 |
+| `/world/realm?version=3` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
+| `/world/worker?version=3` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
+| `/world/ws?version=3` | player session | `Command` → `Event` | 30, 60 |
 
 - Operator credentials are disjoint, with no default or fallback to an agent
   token. A missing or wrong credential returns 401. A second coordinator gets
@@ -2684,9 +2684,34 @@ messages, invalid envelopes and excess input close the offending socket.
   queue reports `Active` to trigger a later check. Only a confirmed result
   can settle a pending encounter.
 
-**World version 2.** Update the gateway, coordinator, workers and clients
-together. The public appearance gains `Elf` and `Dwarf`. Existing `Human` and
-`Catfolk` records keep their serialized names. No table rules change.
+**World version 3.** Update the gateway, coordinator, workers and clients
+together. The saved appearance adds defaulted face, gender and build
+fields. Empty additions are omitted to preserve historical checkpoints.
+The [development realm](adventure.md) uses content schema 2. World wire
+versions and content schema versions are independent of table rules.
+
+* An empty account receives `Create`. A returning account receives a
+  private `Roster` of up to five heroes or resumes its reserved seat.
+  `CreateNamed` submits a 2–20 character name, an appearance and a deck
+  slot. `Select` is scoped to the authenticated roster. Old `Create`
+  uses the first hero's account-based display name. Changing heroes
+  requires returning to the lobby. Chat keeps the signed account identity.
+* `Actor.equipped` and `Npc.equipped` hold just the visible pieces. Each
+  slot contributes once. Equipping another item in that slot replaces it.
+  `UseDeck` and `SaveDeck` select one of three decks outside a challenge.
+  Nonempty counts are indexed by the Adventure catalogue and validated
+  against the character's own collection. Empty counts restore that starter.
+* `Steer(Point)` is a heading scaled to 100. Its squared length is
+  9801–10201, or zero to stop. Steering and click destinations supersede
+  one another. Each movement tick covers at most five decimetres and a
+  heading expires after three ticks without a refresh. Both use the same
+  swept collision geometry. Movement to an exit's edge may change zones.
+  `Travel` is still available at a nearby gate.
+* The snapshot carries exits, public collision footprints, a bounded list
+  of local model instances, and the region of the current objective.
+  Out-of-region actors, unavailable enemies and unrevealed personal story
+  steps are omitted. Only the interlocutor receives `Dialogue` or
+  `Reunion`. The latter includes a plain-text greeting for a known speaker.
 
 **Adventure chat.** A player sends `Chat {channel, text}` for `Zone` or
 `Party`. A message is a single trimmed line of 1–240 Unicode scalars.

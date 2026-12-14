@@ -2,6 +2,7 @@
 //! velocities. Diffuse the sideways rounding error over future ticks so a
 //! shallow bearing survives steering, even with a new target every tick.
 
+use crate::ZoneSpec;
 use baylee_world_protocol::Point;
 
 const UNIT: i64 = 1024;
@@ -13,6 +14,47 @@ pub(super) struct Remainder {
 }
 
 impl Remainder {
+    /// A held direction never queues a path around the far side of a wall.
+    /// Try the requested step first, then slide along the collision boundary
+    /// by minimizing velocity error over the small legal disk. Staying put
+    /// wins ties, so a head-on collision cannot produce sideways drift.
+    pub(super) fn steer(
+        self,
+        zone: &ZoneSpec,
+        from: Point,
+        heading: Point,
+        speed: u16,
+    ) -> (Point, Self) {
+        let goal = Point {
+            x: from.x + heading.x,
+            z: from.z + heading.z,
+        };
+        let (desired, remainder) = self.step(from, goal, speed);
+        if zone.traversable(from, desired) {
+            return (desired, remainder);
+        }
+        let radius = speed as i16;
+        let mut best = from;
+        let mut error = from.distance_squared(desired);
+        for dx in -radius..=radius {
+            for dz in -radius..=radius {
+                let candidate = Point {
+                    x: from.x + dx,
+                    z: from.z + dz,
+                };
+                let score = candidate.distance_squared(desired);
+                if score < error
+                    && from.distance_squared(candidate) <= i64::from(speed).pow(2)
+                    && zone.traversable(from, candidate)
+                {
+                    best = candidate;
+                    error = score;
+                }
+            }
+        }
+        (best, remainder)
+    }
+
     /// Carry only the component normal to the current course. Speed lost to
     /// integer rounding must never accumulate into a burst of forward speed.
     fn across(self, x: i64, z: i64) -> Self {

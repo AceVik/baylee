@@ -1,0 +1,334 @@
+//! Two adventurers on one guest profile. Only the first edits a deck,
+//! meets the townsfolk and wears the merchant's mantle.
+use super::{enter, guest, open_adventure, return_to_hub, to_forest, ui};
+use anyhow::Context as _;
+use baylee_client_e2e::prelude::*;
+use serde_json::{Value, json};
+use std::time::Duration;
+use ui::{click, legible, photograph, talk, visible, walk};
+
+const ELF: &str = "Sivra";
+const DWARF: &str = "Torven";
+
+pub(super) fn run(client: &mut Client) -> Result<()> {
+    guest(client, "Liora").context("guest entry")?;
+    create(client, ELF).context("first named hero")?;
+    steer(client).context("keyboard steering")?;
+    revisit(client).context("Mira's return greeting")?;
+    decks(client).context("deck editor and bar")?;
+    mantle(client).context("merchant and paper doll")?;
+    to_forest(client).context("town gate")?;
+    dungeon(client).context("expedition into the vault")?;
+    return_to_hub(client)?;
+    open_adventure(client)?;
+    client.wait_until("saved elf on the roster", |s| {
+        visible(s, "hero", 0) && legible(s, ELF)
+    })?;
+    photograph(client, "heldenauswahl")?;
+    click(client, "hero-new", 0)?;
+    create(client, DWARF).context("second named hero")?;
+    return_to_hub(client)?;
+    open_adventure(client)?;
+    client.wait_until("both names on one roster", |s| {
+        visible(s, "hero", 1) && legible(s, ELF) && legible(s, DWARF)
+    })?;
+    photograph(client, "beide-helden")?;
+    // The order can depend on the last visit. Select by the rendered name.
+    client.click(text(ELF))?;
+    client.wait_until("the elf's preview", |s| {
+        s.at("/adventure/draft/people") == "Elf"
+    })?;
+    click(client, "enter", 0)?;
+    client.wait_for(
+        "the first hero's saved progress",
+        Duration::from_secs(60),
+        |s| {
+            let player = s.at("/adventure/player");
+            player["zone"] == "Dungeon"
+                && player["equipped"][0] == "Mantle"
+                && player["met"][0] == 1
+                && edited_deck(player)
+                && legible(s, ELF)
+                && visible(s, "journal", 0)
+        },
+    )?;
+    photograph(client, "wiederkehr")?;
+    return_to_hub(client)
+}
+
+fn create(client: &mut Client, name: &str) -> Result<()> {
+    click(client, "hero-name", 0)?;
+    client.type_text(name)?;
+    client.press("Enter")?;
+    let (people, direction, expected, portrait, scene) = match name {
+        ELF => (
+            2,
+            0,
+            json!({"people":"Elf","gender":"Feminine","face":3,"physique":1}),
+            "sivra",
+            "brunnen",
+        ),
+        DWARF => (
+            3,
+            1,
+            json!({"people":"Dwarf","gender":"Masculine","face":1,"physique":2}),
+            "torven",
+            "neuanfang",
+        ),
+        _ => bail!("unknown adventurer"),
+    };
+    for (stop, index) in [
+        ("people", people),
+        ("gender", direction),
+        ("face", direction),
+        ("build", 1 - direction),
+        ("cut-after", 0),
+        ("eyes", 3),
+        ("cloak", 2),
+    ] {
+        click(client, stop, index)?;
+    }
+    let editor = client.wait_until("named preview with the chosen face and build", |s| {
+        let preview = s.at("/adventure/draft");
+        legible(s, name)
+            && ["people", "gender", "face", "physique"]
+                .iter()
+                .all(|&key| preview[key] == expected[key])
+            && preview["style"] == 1
+            && preview["eyes"] == 3
+            && preview["cloak"] == 2
+    })?;
+    photograph(client, portrait)?;
+    let town = enter(client)?;
+    let player = town.at("/adventure/player");
+    ensure!(
+        player["appearance"] == *editor.at("/adventure/draft")
+            && player["starter"] == 0
+            && player["gold"] == 12
+            && player["met"] == json!([])
+            && player["equipped"] == json!([])
+            && player["inventory"] == json!([])
+            && player["decks"] == json!([[], [], []]),
+        "expected the chosen appearance and an independent new character"
+    );
+    client.wait_until("hero name on the plaza", |s| legible(s, name))?;
+    photograph(client, scene)
+}
+
+/// A tap may begin and end between two realm ticks. Hold until the
+/// server confirms movement, releasing even if the check failed.
+fn hold(client: &Client, key: &str, arrived: impl Fn(&Screen) -> bool) -> Result<()> {
+    client
+        .devctl()
+        .post("key", &json!({"name":key,"hold":true}))?;
+    let moved = client.wait_for(key, Duration::from_secs(8), arrived);
+    client
+        .devctl()
+        .post("key", &json!({"name":key,"release":true}))?;
+    moved?;
+    Ok(())
+}
+
+fn steer(client: &Client) -> Result<()> {
+    // The camera is oblique. Check the dominant ground axis for each
+    // screen-relative heading, walking away from the fountain first.
+    const EAST: &str = "/adventure/player/at/x";
+    const SOUTH: &str = "/adventure/player/at/z";
+    for (key, path, direction) in [
+        ("KeyS", SOUTH, 1),
+        ("KeyD", EAST, 1),
+        ("KeyA", EAST, -1),
+        ("KeyW", SOUTH, -1),
+    ] {
+        let screen = client.settled()?;
+        let start = screen.at(path).as_i64().context("missing hero position")?;
+        hold(client, key, |s| {
+            s.at(path)
+                .as_i64()
+                .is_some_and(|position| (position - start) * direction >= 6)
+        })?;
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    Ok(())
+}
+
+fn revisit(client: &mut Client) -> Result<()> {
+    talk(client, 1, "Mira")?;
+    let first = client.wait_until("first introduction", |s| {
+        s.at("/adventure/player/met/0") == 1
+            && s.at("/adventure/greeting").is_null()
+            && legible(s, "Willkommen in Sonnenhain")
+    })?;
+    photograph(client, "begegnung")?;
+    click(client, "close", 0)?;
+    client.wait_until("back on the plaza", |s| visible(s, "journal", 0))?;
+    talk(client, 1, "Mira")?;
+    client.wait_until("Mira remembers this hero", |s| reunion(&first, s))?;
+    photograph(client, "wiedersehen")?;
+    click(client, "quests", 0)?;
+    client.wait_until("bridge quest accepted", |s| {
+        s.at("/adventure/player/active") == 1 && visible(s, "decks", 0)
+    })?;
+    Ok(())
+}
+
+fn reunion(first: &Screen, current: &Screen) -> bool {
+    let conversation = "/adventure/conversation";
+    current.at("/adventure/dialogue") == 1
+        && current.at(conversation) != first.at(conversation)
+        && current
+            .at("/adventure/greeting")
+            .as_str()
+            .is_some_and(|line| line.contains(ELF) && legible(current, line))
+        && current.at("/adventure/player/met") == &json!([1])
+}
+
+// The first slot starts with 60 green cards. The first card in the
+// white collection column is Plains, at catalogue index 13.
+fn edited_deck(player: &Value) -> bool {
+    player["starter"] == 0
+        && player["decks"][0].as_array().is_some_and(|list| {
+            list.get(13).is_some_and(|n| n == 1)
+                && list.iter().map(Value::as_u64).sum::<Option<u64>>() == Some(61)
+        })
+}
+
+fn decks(client: &mut Client) -> Result<()> {
+    click(client, "decks", 0)?;
+    click(client, "deck-add", 13)?;
+    client.wait_until("unsaved 61-card list", |s| {
+        visible(s, "deck-cut", 13) && legible(s, "Speichern und nutzen")
+    })?;
+    photograph(client, "deckbau")?;
+    click(client, "deck-save", 0)?;
+    client.wait_until("edited list confirmed by the realm", |s| {
+        edited_deck(s.at("/adventure/player")) && legible(s, "Deck nutzen")
+    })?;
+    click(client, "close", 0)?;
+    click(client, "deck-pick", 1)?;
+    client.wait_until("second deck from the bar", |s| {
+        s.at("/adventure/player/starter") == 1
+    })?;
+    photograph(client, "deckleiste")?;
+    client.press("Digit1")?;
+    client.wait_until("first custom deck from the keyboard", |s| {
+        edited_deck(s.at("/adventure/player"))
+    })?;
+    Ok(())
+}
+
+fn mantle(client: &mut Client) -> Result<()> {
+    walk(client, -32, 18)?;
+    talk(client, 3, "Fen")?;
+    client.wait_until("Fen's shoulder stock", |s| {
+        visible(s, "offers", 2) && legible(s, "Bernsteinmantel")
+    })?;
+    photograph(client, "haendler")?;
+    click(client, "offers", 2)?;
+    client.wait_until("mantle purchased for five gold", |s| {
+        s.at("/adventure/player/inventory/0") == "Mantle" && s.at("/adventure/player/gold") == 7
+    })?;
+    click(client, "close", 0)?;
+    click(client, "inventory", 0)?;
+    click(client, "equipment", 3)?;
+    client.wait_until("mantle worn on the shoulder slot", |s| {
+        s.at("/adventure/player/equipped/0") == "Mantle" && legible(s, "Ablegen")
+    })?;
+    photograph(client, "bernsteinmantel")?;
+    click(client, "close", 0)?;
+    client.wait_until("back at the market", |s| visible(s, "journal", 0))?;
+    photograph(client, "am-markt")
+}
+
+fn dungeon(client: &mut Client) -> Result<()> {
+    // Stay clear of patrols when clicking through the forest.
+    for (x, z) in [
+        (0, 145),
+        (32, 90),
+        (9, 35),
+        (9, -12),
+        (-11, -43),
+        (32, -100),
+        (26, -149),
+        (21, -192),
+    ] {
+        walk(client, x, z)?;
+    }
+    photograph(client, "waldtor")?;
+    // The arch catches clicks beyond its raised silhouette. Walk to its
+    // centre and hold W through the crossing until the handoff arrives.
+    walk(client, 0, -210)?;
+    hold(client, "KeyW", |s| {
+        s.at("/adventure/player/zone") == "Dungeon"
+    })?;
+    client.wait_for("vault entrance", Duration::from_secs(60), |s| {
+        s.at("/adventure/player/zone") == "Dungeon" && !s.flag("/adventure/player/paused")
+    })?;
+    // Clear the tall arrival arch before turning toward the first hall.
+    walk(client, 0, 145)?;
+    photograph(client, "echogewoelbe")?;
+    // The three stone partitions open on the left, right and centre.
+    for (route, photo) in [
+        (&[(-53, 165), (-80, 127), (-116, 115)][..], "esse"),
+        (
+            &[(-85, 74), (-28, 69), (29, 48), (86, 45), (120, 18)],
+            "glasgang",
+        ),
+        (&[(92, -32), (86, -65)], "kantor"),
+        (&[(42, -65), (0, -85), (0, -125), (0, -151)], "abendglocke"),
+    ] {
+        for &(x, z) in route {
+            walk(client, x, z)?;
+        }
+        photograph(client, photo)?;
+    }
+    talk(client, 24, "Glockenhüter")?;
+    photograph(client, "glockenhueter")?;
+    click(client, "close", 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reunion_requires_a_new_visible_personal_reply() {
+        let screen = |number: u64, name: &str, hidden: bool| {
+            let line = format!("Willkommen zurück, {name}!");
+            Screen::new(
+                json!({
+                    "adventure": {
+                        "conversation":number, "dialogue":1, "greeting":line,
+                        "player":{"met":[1]}
+                    },
+                    "ui_nodes":[{"x":32,"y":70,"w":300,"h":30,"t":line,"hid":hidden}]
+                }),
+                (800., 600.),
+            )
+        };
+        let first = screen(1, ELF, false);
+        assert!(!reunion(&first, &first));
+        assert!(!reunion(&first, &screen(2, DWARF, false)));
+        assert!(!reunion(&first, &screen(2, ELF, true)));
+        assert!(reunion(&first, &screen(2, ELF, false)));
+    }
+
+    #[test]
+    fn require_the_added_card_and_the_active_slot() {
+        let mut player = json!({"starter":0, "decks":[[],[],[]]});
+        assert!(!edited_deck(&player));
+        let mut counts = vec![0_u8; 35];
+        counts[0] = 60;
+        counts[13] = 1;
+        player["decks"][0] = json!(counts);
+        assert!(edited_deck(&player));
+        player["starter"] = 1.into();
+        assert!(!edited_deck(&player));
+        player["starter"] = 0.into();
+        player["decks"][0][0] = 59.into();
+        assert!(!edited_deck(&player));
+        player["decks"][0][0] = 61.into();
+        player["decks"][0][13] = 0.into();
+        assert!(!edited_deck(&player));
+    }
+}

@@ -3,7 +3,7 @@
 
 use super::Canvas;
 use baylee_client_kit::{glyph, px_fixed, tokens};
-use baylee_world_protocol::{Item, People};
+use baylee_world_protocol::{Item, People, Slot};
 use bevy::{
     prelude::*,
     ui::{ColorStop, LinearGradient, UiTransform},
@@ -32,7 +32,7 @@ pub(crate) fn hairline() -> BackgroundGradient {
 }
 
 impl Canvas<'_, '_, '_> {
-    pub(super) fn engrave(&mut self, pane: Entity) {
+    pub(crate) fn engrave(&mut self, pane: Entity) {
         let m = self.kit.m;
         let trim = m.px(5.);
         let frame = self.node(
@@ -106,11 +106,13 @@ impl Canvas<'_, '_, '_> {
         }
     }
 
-    pub(crate) fn empty_slot(&mut self, parent: Entity, item: Item, side: f32) {
-        let symbol = match item {
-            Item::Band => glyph::DIAMOND,
-            Item::Charm => glyph::SUN,
-            Item::Boots => glyph::AWAY,
+    pub(crate) fn empty_slot(&mut self, parent: Entity, slot: Slot, side: f32) {
+        let symbol = match slot {
+            Slot::Ring => glyph::DIAMOND,
+            Slot::Neck => glyph::SUN,
+            Slot::Feet => glyph::AWAY,
+            Slot::Head => glyph::CROWN,
+            Slot::Shoulders => glyph::SHIELD,
         };
         let frame = self.setting(parent, side, BorderRadius::all(self.kit.m.px(5.)));
         self.icon(frame, symbol, self.kit.m.scaled(side * 0.37), BRASS);

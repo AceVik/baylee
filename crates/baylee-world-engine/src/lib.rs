@@ -7,10 +7,12 @@
 #![forbid(unsafe_code)]
 
 mod content;
+mod details;
+pub use details::Profile;
 mod geometry;
 mod navigation;
 mod simulation;
 
-pub use content::{ContentError, World, ZoneSpec};
+pub use content::{ContentError, Loot, World, ZoneSpec};
 pub use geometry::Obstacle;
 pub use simulation::{Motion, PATROL_STEP, Simulation, TICK_MILLIS, WALK_STEP};

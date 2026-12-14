@@ -1,0 +1,194 @@
+use crate::tests::{
+    app, control,
+    layout::{bounds, layout},
+    press, show,
+};
+use baylee_client_kit::controls::Disabled;
+use baylee_world_client_core::WorldClient;
+use baylee_world_protocol::{
+    Appearance, Command as Intent, Event as UpdateEvent, Gender, HERO_LIMIT, Hero, People, Zone,
+};
+use bevy::{
+    input::{
+        ButtonState,
+        keyboard::{Key, KeyboardInput},
+    },
+    prelude::*,
+};
+use uuid::Uuid;
+
+fn hero(name: &str) -> Hero {
+    Hero {
+        id: Uuid::now_v7(),
+        name: name.into(),
+        appearance: Appearance {
+            people: People::Elf,
+            ..default()
+        },
+        starter: 1,
+        zone: Zone::Forest,
+    }
+}
+
+fn key(game: &mut App, logical_key: Key) {
+    let text = match &logical_key {
+        Key::Character(s) => Some(s.clone()),
+        _ => None,
+    };
+    game.world_mut().write_message(KeyboardInput {
+        key_code: KeyCode::KeyX,
+        logical_key,
+        state: ButtonState::Pressed,
+        text,
+        repeat: false,
+        window: Entity::PLACEHOLDER,
+    });
+    game.update();
+}
+
+fn client(game: &App) -> &WorldClient {
+    game.world().resource()
+}
+
+fn disabled(game: &mut App) -> bool {
+    let enter = control(game, "enter", 0).unwrap();
+    game.world().get::<Disabled>(enter).is_some()
+}
+
+#[test]
+fn edit_unicode_after_validation_redraw_then_confirm_the_preview() {
+    let mut game = app();
+    show(&mut game, UpdateEvent::Create);
+    press(&mut game, "hero-name", 0);
+    key(&mut game, Key::Character("É".into()));
+    assert!(disabled(&mut game));
+    key(&mut game, Key::Character("la".into()));
+    assert!(!disabled(&mut game));
+    key(&mut game, Key::ArrowLeft);
+    key(&mut game, Key::Character("i".into()));
+    key(&mut game, Key::Escape);
+    assert!(!client(&game).exit);
+    assert_eq!(client(&game).name, "Élia");
+    press(&mut game, "gender", 0);
+    press(&mut game, "face", 0);
+    press(&mut game, "build", 1);
+    let appearance = Appearance {
+        gender: Gender::Feminine,
+        face: 3,
+        physique: 1,
+        ..default()
+    };
+    assert_eq!(client(&game).appearance, appearance);
+    assert!(client(&game).outbox.is_empty());
+    press(&mut game, "enter", 0);
+    assert_eq!(
+        client(&game).outbox,
+        [Intent::CreateNamed {
+            name: "Élia".into(),
+            appearance,
+            starter: 0,
+        }]
+    );
+}
+
+#[test]
+fn new_slots_require_distinct_names_and_escape_returns_to_the_roster() {
+    let mut game = app();
+    let first = hero("Éva");
+    let id = first.id;
+    show(&mut game, UpdateEvent::Roster(vec![first]));
+    assert_eq!(client(&game).selected, Some(id));
+    press(&mut game, "hero-new", 0);
+    assert!(disabled(&mut game));
+    press(&mut game, "hero-name", 0);
+    key(&mut game, Key::Character("éVA".into()));
+    key(&mut game, Key::Enter);
+    assert!(disabled(&mut game));
+    press(&mut game, "enter", 0);
+    assert!(client(&game).outbox.is_empty());
+    key(&mut game, Key::Escape);
+    assert!(!client(&game).exit);
+    assert_eq!(client(&game).selected, Some(id));
+    assert!(client(&game).name.is_empty());
+    press(&mut game, "hero-new", 0);
+    press(&mut game, "hero-name", 0);
+    key(&mut game, Key::Character("Anne-Marie".into()));
+    press(&mut game, "enter", 0);
+    assert_eq!(
+        client(&game).outbox,
+        [Intent::CreateNamed {
+            name: "Anne-Marie".into(),
+            appearance: default(),
+            starter: 0,
+        }]
+    );
+}
+
+#[test]
+fn identity_panel_keeps_the_name_text_and_both_selectors_visible() {
+    use bevy::text::TextLayoutInfo;
+    for size in [UVec2::new(1280, 720), UVec2::new(1920, 1080)] {
+        let mut game = layout(size);
+        show(&mut game, UpdateEvent::Create);
+        game.update();
+        game.update();
+        let field = control(&mut game, "hero-name", 0).unwrap();
+        let start = bounds(game.world(), field);
+        assert!(start.min.x > size.as_vec2().x * 0.75);
+        let world = game.world_mut();
+        let mut text = world.query::<(Entity, &Text, &TextLayoutInfo)>();
+        let (hint, _, glyphs) = text
+            .iter(world)
+            .find(|(_, label, _)| label.0 == "Kontonamen verwenden")
+            .expect("account-name hint");
+        let rect = bounds(world, hint);
+        assert!(
+            !glyphs.glyphs.is_empty()
+                && rect.min.cmpge(start.min).all()
+                && rect.max.cmple(start.max).all(),
+            "hint {rect:?} in {start:?}"
+        );
+        let mut selectors = 0;
+        for (entity, _, glyphs) in text
+            .iter(world)
+            .filter(|(_, label, _)| label.0 == "Ausgewogen")
+        {
+            let rect = bounds(world, entity);
+            assert!(
+                !glyphs.glyphs.is_empty()
+                    && rect.height() < 34.
+                    && rect.min.x > start.min.x
+                    && rect.max.x < start.max.x,
+                "{rect:?}"
+            );
+            selectors += 1;
+        }
+        assert_eq!(selectors, 2);
+    }
+}
+
+#[test]
+fn a_full_roster_previews_before_confirming_even_for_the_same_appearance() {
+    let mut game = layout(UVec2::new(1280, 720));
+    let heroes: Vec<_> = (0..HERO_LIMIT).map(|i| hero(&format!("Lia {i}"))).collect();
+    let second = heroes[1].clone();
+    show(&mut game, UpdateEvent::Roster(heroes));
+    game.update();
+    assert!(control(&mut game, "hero-new", 0).is_none());
+    assert!(control(&mut game, "hero-name", 0).is_none());
+    let last = control(&mut game, "hero", 4).unwrap();
+    let enter = control(&mut game, "enter", 0).unwrap();
+    let slot = bounds(game.world(), last);
+    let submit = bounds(game.world(), enter);
+    assert!(
+        slot.max.y <= submit.min.y,
+        "last {slot:?}, submit {submit:?}"
+    );
+    press(&mut game, "hero", 1);
+    assert_eq!(client(&game).selected, Some(second.id));
+    assert_eq!(client(&game).appearance, second.appearance);
+    assert_eq!(client(&game).starter, second.starter);
+    assert!(client(&game).outbox.is_empty());
+    press(&mut game, "enter", 0);
+    assert_eq!(client(&game).outbox, [Intent::Select(second.id)]);
+}

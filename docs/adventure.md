@@ -1,7 +1,8 @@
 # Adventure
 
 Adventure is an opt-in mode of the Baylee desktop client. A gateway serves
-one shared development realm. The realm owns one character per identity.
+one shared development realm. Up to five named characters share an owner.
+Only one of them can be in the world at a time.
 Classic decks, ranked play, Tower accounts and Adventure progress stay
 separate. A player enters from [Play](client-lobby.md#adventure) after
 selecting a gateway and signing in.
@@ -12,14 +13,17 @@ selecting a gateway and signing in.
    the local PostgreSQL 18 instance, gateway, game services, coordinator,
    two workers and the interactive desktop client. Wait for `STACK_READY`.
    Use `cargo dev stack client` for another player. Pick distinct guests.
-2. Open **Adventure**. Choose a Human, Catfolk, Elf or Dwarf, adjust the hair,
-   colours and eyes, and choose one of the three starter decks. A new
+2. Open **Adventure**. Choose a Human, Catfolk, Elf or Dwarf, name the
+   character, adjust the face, build, gender, hair, colours and eyes,
+   and choose one of three decks. The first hero may use the account name.
+   Return to the lobby and reopen Adventure to switch or add a hero. A new
    traveller has 12 gold and starts beside the town fountain.
-3. Click the ground to walk, hold to steer and scroll to zoom. Talk to
+3. Use **WASD** or click the ground to walk, hold to steer and scroll to zoom. Talk to
    Mira, visit Fen and Sol before the bridge, and equip a purchase in the
    inventory. Cross the bridge to Juna, turn in the first quest, accept
-   the hunt and take the gate to Whisperwood. NPCs and exits need to be
-   within three metres for the server to accept an interaction.
+   the hunt and take the gate to Whisperwood. Walk through to the far edge
+   of a marked path to transfer on foot. An NPC must be within three
+   metres and reachable without crossing a barrier.
 4. Invite a player in the same area through the party panel. Invitations
    expire after a minute. A party member can offer another member one
    unequipped item for one missing item. Review the terms before accepting.
@@ -28,7 +32,9 @@ selecting a gateway and signing in.
 5. The leader challenges an enemy. Everyone else has 30 seconds to agree.
    A solo player can challenge directly. The existing table takes over.
    Return to town after a victory on Juna's quest and speak to Mira for
-   gold and an extra copy of a card specific to the starter.
+   gold and a signature card. The trail north through Whisperwood leads
+   to the Echo Vault. Follow the braziers through four halls to find the
+   Bellkeeper. The dungeon is shared with the other players in this realm.
 6. Close the clients and run `cargo dev stack down`. The development stack
    discards its temporary databases. Use a dedicated persistent realm
    database for a lasting development world.
@@ -42,8 +48,16 @@ The minimap follows the player. Open the region map with **M** to check
 the current quest destination. If the destination is in the other region,
 head for the gate. Use **J** for the journal, **I** for your character and
 equipment, and **P** for your party. The server confirms a purchase before
-an item appears in your bag. A ring, a charm and a pair of boots each grant
-one extra starting life when equipped. Ancestry is cosmetic.
+an item appears in your bag. Head, shoulders, neck, ring and feet each accept
+one item. The crown and pauldrons give two starting life each, other pieces
+one. Switching a slot puts the previous piece back in the bag. Nearby players
+see equipment changes. Ancestry, gender and build are cosmetic.
+
+Use **1**, **2** or **3** to switch decks, or **B** to edit them. A hero
+can build with the three supplied lists and their own rewards. Counts are
+checked by the realm and checked again at table creation. Classic collections
+and decks are separate. The first three wins add copies to the pool.
+Restore a slot to use its original list and applicable signature upgrade.
 
 Select **Zone** or **Party** in the chat panel. Press **Enter** to write
 and again to send. **Escape** dismisses the input and keeps the draft.
@@ -85,10 +99,26 @@ See the [versioned routes](protocol.md#adventure-relay) and
   The server supplies a curated snapshot and movement deltas. Only local
   asset identifiers are resolved. See the [art register](../art/baylee/world/README.md).
 * **Content.** [The JSON pack](../crates/baylee-world-engine/content/sonnenhain.json)
-  holds both maps' collision data, 19 inhabitants, patrols, merchants,
-  enemies, bilingual dialogue, voice cues and 11 ordered quests. Read
+  holds three regions, 26 inhabitants, patrols, merchants, modular props,
+  enemy drops, bilingual dialogue, voice cues and 15 ordered quests.
+  Each character remembers the people they have met. The closing chapter
+  adds a [personal three-step story](adventure-stories.md). Read
   the [authoring guide](../crates/baylee-world-engine/README.md) to add
   encounters or quest steps. Keep the same pack digest on all hosts.
+
+## Authoring worlds
+
+The [world editor](../web/world-editor/README.md) runs separately from
+the game. Run `cargo run -p baylee-world-editor` and open
+[the local editor](http://127.0.0.1:28796/). The default workspace saves
+to `target/world-editor/sonnenhain.json`. Keep an exported copy outside
+the build directory. Use `--file` for a named project. Its validator uses
+the same content loader as the workers and coordinator.
+
+Use `cargo run -p baylee-world-editor -- --check --file <project.json>`
+before deploying a pack. Set `BAYLEE_WORLD_CONTENT` to its absolute path
+for all world services at startup. Saving a project leaves the current
+realm alone. A running player can never edit its terrain or payouts.
 
 ## Transactions and failure modes
 
@@ -108,9 +138,11 @@ equipped items and reservations, and writes both revisions in one transaction.
 A challenge freezes one to four exact character snapshots under a new
 encounter ID. The gateway correlates that ID with one private game. Each
 traveller faces one house seat. Adventurers start with 12 life and gain
-one per equipped slot. Opponents start with 8, 10 or 13 depending on tier.
-Victory pays each participant six gold and advances an active victory
-objective. Turn-in rewards are separate. Defeat, draw and technical abort
+at most seven more from gear. Opponents start with 8, 10 or 13 depending on tier.
+Victory grants each participant the authored gold and applicable equipment
+and card rewards. The enemy disappears until its database-clock deadline.
+The Bellkeeper drops a crown, 25 gold and a signature upgrade and returns
+after two minutes. Turn-in rewards are separate. Defeat, draw and technical abort
 pay nothing. A client cannot submit a result.
 
 After a lost acknowledgement the coordinator reads pending reservations
@@ -138,7 +170,8 @@ before accepting further commands.
   `cargo dev stack fail-worker --slot 1` in another terminal. The test
   uses two guest accounts and checks presence, movement, party state,
   shopping, private seats, a game result and reloaded progress. Use
-  `--players 4 --trade --chat` to check a gear swap, chat across the gate
+  `--players 4 --trade --chat --dungeon` to check a gear swap, chat across the gate,
+  the dungeon route,
   and all eight seats with social features enabled,
   `--concede` to exercise a defeat or `--exploration-only` to skip the table.
   The [desktop check](dev/e2e.md#a-guests-first-adventure) separately drives
@@ -155,9 +188,10 @@ protocol caps each zone at 64 players. Capacity under load is unmeasured.
 There is no federation between independent gateways or subdivision of
 one crowded zone.
 
-The initial campaign has a fixed starter and one card upgrade per
-character. General card trading and deck construction from a collection
-require further work. New asset types need client support.
+The map uses three fixed region identities with explicit handoffs. Terrain
+themes and the original settlement are built into the renderer. The editor
+can add modular props and geometry. New mesh types, arbitrary new regions,
+instanced dungeons and trading individual cards require further development.
 World text and recorded dialogue currently use German and English.
 Account and guest erasure still need a separate
 [operator procedure](privacy.md#adventure-development-realm). Keep this

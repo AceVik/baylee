@@ -37,6 +37,9 @@ WorldComplete = Alle Aufträge erfüllt
 # Arguments: name
 WorldSpeak = Sprich mit { $name }
 WorldDefeat = Gewinne ein Duell im Wald.
+# Arguments: name
+WorldDefeatEnemy = Besiege { $name }
+WorldEnemyReturns = Warte, bis dein Gegner zurückkehrt…
 WorldEncounter = Duell beginnen
 WorldTown = Sonnenhain
 WorldForest = Flüsterwald
@@ -98,6 +101,8 @@ WorldMapMerchant = Händler
 WorldMapEnemy = Gegner
 WorldMapLocal = Bewohner
 WorldMapGate = Tor
+WorldMapRegions = Regionen
+WorldMapNorth = N
 WorldChatZone = Gebiet
 WorldChatLog = Log
 WorldChatPrompt = Mit Enter chatten
@@ -132,3 +137,50 @@ WorldLogLeft = { $name } hat die Gruppe verlassen.
 WorldLogEnded = Gruppe aufgelöst
 # Arguments: enemy
 WorldLogChallenge = { $enemy } herausgefordert
+
+### Abenteuer · Deckbau und Schnellwahl
+
+WorldDeckActive = Aktiv
+WorldDeckSave = Speichern und nutzen
+WorldDeckUse = Deck nutzen
+WorldDeckRestore = Startdeck wiederherstellen
+WorldDeckGuide = Baue ein Deck mit 60–80 Karten aus deinen drei Startdecks und deinen Belohnungen.
+WorldDeckCopies = Im Deck / Besitz
+WorldDeckNext = Nächster Sieg
+WorldDeckLimit = Alle verfügbaren Exemplare sind in diesem Deck.
+
+# Equipment and encounter loot
+WorldMantle = Bernsteinmantel
+WorldPauldrons = Nachtfederplatten
+WorldCrown = Morgenkrone
+WorldHood = Sternenkapuze
+WorldSlotHead = Kopf
+WorldSlotShoulders = Schultern
+WorldSwitchGear = Wechseln
+WorldGearLoot = Kampfbeute
+# Arguments: life
+WorldGearBonus = +{ $life } Startleben
+# Arguments: item
+WorldLogLoot = { $item } erbeutet
+
+## Figurenauswahl und Erstellung
+WorldRoster = Deine Figuren
+WorldHeroNew = Neue Figur
+WorldHeroName = Name
+WorldHeroDefault = Kontonamen verwenden
+WorldHeroRequired = Namen wählen
+WorldHeroInvalid = Beginne mit einem Buchstaben und nutze 2–20 Zeichen. Trenne Wörter mit Leerzeichen, Bindestrich oder Apostroph.
+WorldHeroTaken = Eine deiner Figuren trägt diesen Namen bereits.
+WorldGender = Geschlecht
+WorldGenderMasculine = Männlich
+WorldGenderFeminine = Weiblich
+WorldGenderNeutral = Neutral
+WorldFace = Gesicht
+WorldBalanced = Ausgewogen
+WorldFaceAngular = Kantig
+WorldFaceSoft = Sanft
+WorldFaceWeathered = Gezeichnet
+WorldBuild = Körperbau
+WorldBuildSlim = Schlank
+WorldBuildSturdy = Kräftig
+WorldDungeon = Echogewölbe

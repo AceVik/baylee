@@ -4,6 +4,7 @@ use super::{
     character::{Snapshot, decode},
     column, valid_owner, valid_uuid,
 };
+use baylee_world_engine::Loot;
 use baylee_world_protocol::{Character, Outcome, PARTY_LIMIT};
 use sha2::{Digest, Sha256};
 
@@ -24,7 +25,10 @@ impl Store {
     /// Invalid input, unavailable character, competing duel, reused encounter,
     /// exhausted recovery capacity or database failure.
     pub async fn reserve(&self, encounter: Uuid, members: &[String]) -> Result<(), Error> {
-        self.claim(encounter, members).await?.commit().await?;
+        self.claim(encounter, members, vec![], None)
+            .await?
+            .commit()
+            .await?;
         Ok(())
     }
 
@@ -40,16 +44,43 @@ impl Store {
         encounter: Uuid,
         snapshots: &[(String, Character)],
     ) -> Result<(), Error> {
+        self.freeze(encounter, snapshots, None).await
+    }
+
+    /// Reserve an enemy, the reward offered at launch and every seat atomically.
+    /// A retry must match all three, even after the world pack is replaced.
+    ///
+    /// # Errors
+    /// All [`Self::reserve_at`] failures, invalid reward or unavailable enemy.
+    pub async fn reserve_enemy_at(
+        &self,
+        encounter: Uuid,
+        snapshots: &[(String, Character)],
+        loot: Loot,
+    ) -> Result<(), Error> {
+        if !loot.valid() {
+            return Err(Error::Invalid);
+        }
+        self.freeze(encounter, snapshots, Some(loot)).await
+    }
+
+    async fn freeze(
+        &self,
+        encounter: Uuid,
+        snapshots: &[(String, Character)],
+        loot: Option<Loot>,
+    ) -> Result<(), Error> {
         if !(1..=PARTY_LIMIT).contains(&snapshots.len()) {
             return Err(Error::Invalid);
         }
         let members: Vec<_> = snapshots.iter().map(|(owner, _)| owner.clone()).collect();
-        let tx = self.claim(encounter, &members).await?;
+        let ids = snapshots.iter().map(|(_, c)| c.id).collect();
+        let tx = self.claim(encounter, &members, ids, loot).await?;
         // The claim has locked the characters, or the existing reservation
         // whose row lock excludes settlement. A mismatch rolls back all seats.
         let rows = tx
             .query_all_raw(self.statement(
-                "SELECT owner, id, revision, snapshot FROM @realm.characters
+                "SELECT owner, id, revision, snapshot, name_key FROM @realm.characters
                  WHERE owner=ANY($1::text[]) AND reserved_by=$2
                  ORDER BY array_position($1::text[],owner)",
                 vec![members.into(), encounter.into()],
@@ -71,6 +102,8 @@ impl Store {
         &self,
         encounter: Uuid,
         members: &[String],
+        ids: Vec<Uuid>,
+        loot: Option<Loot>,
     ) -> Result<DatabaseTransaction, Error> {
         if !valid_uuid(encounter) || !valid_party(members) {
             return Err(Error::Invalid);
@@ -86,7 +119,9 @@ impl Store {
             ))
             .await?
         {
-            if column::<Option<Vec<String>>>(&row, "members")?.as_deref() != Some(members) {
+            if column::<Option<Vec<String>>>(&row, "members")?.as_deref() != Some(members)
+                || self.reserved_loot(&tx, encounter).await? != loot
+            {
                 return Err(Error::Conflict);
             }
             return Ok(tx);
@@ -104,17 +139,29 @@ impl Store {
         if admitted.rows_affected() != 1 {
             return Err(Error::Capacity);
         }
+        if let Some(loot) = loot {
+            self.claim_enemy(&tx, encounter, loot).await?;
+        }
         // Lock in the same order as exchanges, independent of seat order.
+        // Match the exact UUID at the owner's seat. The legacy owner-only
+        // API is safe only when each owner has exactly one character.
         let claimed = tx
             .execute_raw(self.statement(
                 "WITH available AS (
-                     SELECT owner FROM @realm.characters
-                     WHERE owner=ANY($2) AND reserved_by IS NULL
-                     ORDER BY owner FOR UPDATE
+                     SELECT c.id FROM @realm.characters c
+                     WHERE c.owner=ANY($2::text[]) AND c.reserved_by IS NULL
+                       AND NOT EXISTS (
+                           SELECT FROM @realm.characters other
+                           WHERE other.owner=c.owner AND other.id<>c.id
+                             AND (other.reserved_by IS NOT NULL OR cardinality($3::uuid[])=0)
+                       )
+                       AND (cardinality($3::uuid[])=0 OR
+                            c.id=($3::uuid[])[array_position($2::text[], c.owner)])
+                     ORDER BY c.owner FOR UPDATE
                  )
                  UPDATE @realm.characters c SET reserved_by=$1
-                 FROM available a WHERE c.owner=a.owner",
-                vec![encounter.into(), members.to_vec().into()],
+                 FROM available a WHERE c.id=a.id",
+                vec![encounter.into(), members.to_vec().into(), ids.into()],
             ))
             .await?;
         if claimed.rows_affected() != members.len() as u64 {
@@ -205,6 +252,7 @@ impl Store {
         for snapshot in snapshots {
             snapshot.persist(self, &tx, Some(encounter)).await?;
         }
+        self.release_enemy(&tx, encounter, result).await?;
         tx.execute_raw(self.statement(
             "UPDATE @realm.encounters SET receipt=$2, members=NULL WHERE id=$1",
             vec![encounter.into(), receipt.into()],

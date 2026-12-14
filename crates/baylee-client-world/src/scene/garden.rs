@@ -1,9 +1,11 @@
 //! Planting along the walls of Sonnenhain and the editor's moon dial.
 
+mod atlas;
 mod dial;
 mod foliage;
 mod trees;
 mod understory;
+mod wind;
 
 use std::f32::consts::TAU;
 
@@ -12,9 +14,13 @@ use bevy::prelude::*;
 use super::{
     BRONZE, Drift, GOLD, INK, IVORY, Painter, Patch, Scatter, TEAL, geometry::rgb, radial,
 };
-use foliage::{heading, leaf, pigment};
+use atlas::Print;
+pub(super) use foliage::Planting;
+use foliage::{heading, pigment};
 pub(super) use trees::{pine, tree};
 pub(super) use understory::{flowering_bush, shrub, tuft};
+pub(crate) use wind::GardenPlugin;
+pub(super) use wind::{bed, canopy};
 
 /// Thin limestone copings over dark mortar and courses of worn stone.
 fn trough(patch: &mut Patch, at: Vec3, seed: &mut Scatter) {
@@ -40,20 +46,28 @@ fn trough(patch: &mut Patch, at: Vec3, seed: &mut Scatter) {
     }
 }
 
-fn leaf_litter(patch: &mut Patch, at: Vec3, seed: &mut Scatter) {
+fn leaf_litter(patch: &mut Planting, at: Vec3, seed: &mut Scatter) {
     for _ in 0..49 {
         let dir = heading(seed.range(0.0, TAU));
         let p = at + dir * seed.range(0.45, 2.04) + Vec3::Y * seed.range(0.022, 0.032);
         let tint = pigment(seed.pick(&[0xb2_69_35, 0x7d_3b_24, 0xb9_93_42, 0x95_51_32u32]));
         let span = heading(seed.range(0.0, TAU)) * seed.range(0.068, 0.152);
-        leaf(patch, p, span, 0.032, tint * 0.47, tint);
+        patch.leaf(
+            Print::Ivy,
+            p,
+            span,
+            0.051,
+            [tint * 0.47, tint, tint * 1.15],
+            [0.0; 2],
+        );
     }
 }
 
 /// Keep each crown independently fadeable while batching the two borders.
 pub(super) fn planters(draw: &mut Painter, rng: &mut Scatter) {
     for x in [-1.0, 1.0] {
-        let mut border = Patch::default();
+        let mut border = Planting::default();
+        let mut masonry = Patch::default();
         for z in [-4.5, 4.55, 7.85] {
             let at = Vec3::new(x * 6.04, 0.0, z);
             let russet = (z > 7.0) == (x > 0.0);
@@ -67,27 +81,22 @@ pub(super) fn planters(draw: &mut Painter, rng: &mut Scatter) {
             } else {
                 rng.range(0.89, 1.09)
             };
-            let mut sapling = Patch::default();
+            let mut sapling = Planting::default();
             tree(&mut sapling, Vec3::ZERO, size, foliage, rng);
-            let mesh = draw.meshes.add(sapling.mesh());
-            draw.building(
-                mesh,
-                Transform::from_translation(at),
-                1.72 * size,
-                4.3 * size,
-            );
+            canopy(draw, sapling, at, 1.86 * size, 4.3 * size);
             leaf_litter(&mut border, at, rng);
         }
 
         for z in [-4.0, 6.0] {
             let at = Vec3::new(x * 6.1, 0.0, z);
-            trough(&mut border, at, rng);
+            trough(&mut masonry, at, rng);
             for j in 0..13 {
                 let centre = at + Vec3::new(rng.range(-0.15, 0.15), 0.19, -2.13 + j as f32 * 0.35);
                 flowering_bush(&mut border, centre, rng.range(0.44, 0.81), rng);
             }
         }
-        draw.detail(border, Vec3::ZERO);
+        bed(draw, border, Vec3::ZERO);
+        draw.detail(masonry, Vec3::ZERO);
     }
 }
 
@@ -105,7 +114,7 @@ fn on_street_or_water(x: f32, z: f32) -> bool {
 /// Local batches let the renderer cull the meadows beyond the camera.
 pub(super) fn lawns(draw: &mut Painter, rng: &mut Scatter) {
     for s in [-1.0, 1.0] {
-        let mut garden = Patch::default();
+        let mut garden = Planting::default();
         for i in 0..27 {
             let x = s * (3.25 + 0.44 * i as f32);
             let at = Vec3::new(x, -0.047, 11.44 + rng.range(-0.2, 0.3));
@@ -120,10 +129,10 @@ pub(super) fn lawns(draw: &mut Painter, rng: &mut Scatter) {
                 flowering_bush(&mut garden, at, rng.range(0.45, 0.69), rng);
             }
         }
-        draw.detail(garden, Vec3::ZERO);
+        bed(draw, garden, Vec3::ZERO);
 
         for row in [-19.0, 0.0, 19.0] {
-            let mut verge = Patch::default();
+            let mut verge = Planting::default();
             for _ in 0..267 {
                 let x = s * rng.range(0.0, 28.5);
                 let z = row + rng.range(-9.5, 9.5);
@@ -136,7 +145,7 @@ pub(super) fn lawns(draw: &mut Painter, rng: &mut Scatter) {
                     }
                 }
             }
-            draw.detail(verge, Vec3::ZERO);
+            bed(draw, verge, Vec3::ZERO);
         }
     }
 }
@@ -217,7 +226,7 @@ fn backdrop(p: &mut Patch) {
     }
 }
 
-fn cloister(patch: &mut Patch, side: f32, seed: &mut Scatter) {
+fn cloister(patch: &mut Patch, planting: &mut Planting, side: f32, seed: &mut Scatter) {
     let foot = Vec3::new(side * 1.85, -0.3, -0.84);
     patch.column(foot, 4.4, 0.23, 24, 0x37_4d_51);
     for i in 0..14 {
@@ -235,11 +244,16 @@ fn cloister(patch: &mut Patch, side: f32, seed: &mut Scatter) {
             0.031,
             seed.range(-0.1, 1.25),
         );
-        flowering_bush(patch, foot + offset, seed.range(0.52, 0.89), seed);
+        flowering_bush(planting, foot + offset, seed.range(0.52, 0.89), seed);
         let x = i as f32 * 0.085;
         let top = foot + Vec3::new(side * (0.46 - x), 2.75, seed.range(0.16, 0.42));
-        shrub(patch, top - Vec3::Y * 0.18, seed.range(0.53, 1.03), seed);
-        understory::ivy(patch, top, seed.range(0.38, 1.68) * (1.25 - x * 0.78), seed);
+        shrub(planting, top - Vec3::Y * 0.18, seed.range(0.53, 1.03), seed);
+        understory::ivy(
+            planting,
+            top,
+            seed.range(0.38, 1.68) * (1.25 - x * 0.78),
+            seed,
+        );
     }
 }
 
@@ -272,8 +286,10 @@ pub(super) fn portrait(draw: &mut Painter, images: &mut Assets<Image>) {
         scene.tri(b, c, a + 0.18 * v, GOLD);
         scene.tri(c, b, a - 0.11 * v, IVORY);
     }
-    cloister(&mut scene, -1.0, &mut seed);
-    cloister(&mut scene, 1.0, &mut seed);
+    let mut vines = Planting::default();
+    cloister(&mut scene, &mut vines, -1.0, &mut seed);
+    cloister(&mut scene, &mut vines, 1.0, &mut seed);
+    bed(draw, vines, Vec3::ZERO);
     draw.detail(scene, Vec3::ZERO);
     let mut dust = Patch::default();
     for _ in 0..56 {

@@ -2,13 +2,23 @@
 //! part reaches the scene, audio or HUD. The authority still checks game rules.
 
 use crate::{
-    Actor, Event, Member, NPC_LIMIT, Npc, NpcRole, PARTY_LIMIT, Quest, Snapshot, Words, ZONE_LIMIT,
+    Actor, Event, Member, NPC_LIMIT, Npc, NpcRole, PARTY_LIMIT, Point, Quest, Snapshot, Words,
+    ZONE_LIMIT,
 };
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
 #[cfg(test)]
 mod tests;
+
+impl Point {
+    /// A stop, or a unit heading scaled by 100. Rounding each component
+    /// to the nearest integer can change length by less than one unit.
+    #[must_use]
+    pub fn valid_steering(self) -> bool {
+        matches!(self.distance_squared(Self::default()), 0 | 9_801..=10_201)
+    }
+}
 
 fn text(value: &str, max: usize) -> bool {
     value.len() <= max && !value.trim().is_empty() && !value.chars().any(char::is_control)
@@ -30,6 +40,7 @@ impl Npc {
         self.id != 0
             && self.at.in_bounds()
             && self.appearance.valid()
+            && crate::actors::outfit(&self.equipped)
             && self.name.valid(64)
             && self.dialogue.valid(512)
             && self.voice.as_deref().is_none_or(|key| {
@@ -39,7 +50,7 @@ impl Npc {
                         b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.')
                     })
             })
-            && self.offers.len() <= 3
+            && self.offers.len() <= crate::Item::ALL.len()
             && (self.role == NpcRole::Merchant) != self.offers.is_empty()
             && self.offers.iter().all(|offer| offer.price > 0)
             && distinct(self.offers.iter().map(|offer| offer.item))
@@ -52,6 +63,7 @@ impl Quest {
     pub fn valid(&self) -> bool {
         self.id != 0
             && self.from != 0
+            && self.enemy.is_none_or(|id| self.win && id != 0)
             && self.to != 0
             && self.title.valid(96)
             && self.description.valid(512)
@@ -65,6 +77,7 @@ impl Actor {
         self.id.get_version_num() == 7
             && self.at.in_bounds()
             && self.appearance.valid()
+            && crate::actors::outfit(&self.equipped)
             && text(&self.name, 128)
     }
 }
@@ -87,6 +100,16 @@ impl Snapshot {
     #[must_use]
     pub fn valid(&self) -> bool {
         self.actors.len() <= ZONE_LIMIT
+            && crate::valid_scenery(&self.scenery)
+            && self.obstacles.len() <= 32
+            && self.obstacles.iter().copied().all(crate::Footprint::valid)
+            && (1..crate::Zone::ALL.len()).contains(&self.exits.len())
+            && self.exits.first().is_some_and(|gate| gate.at == self.exit)
+            && distinct(self.exits.iter().map(|gate| gate.to))
+            && self
+                .exits
+                .iter()
+                .all(|gate| gate.to != self.me.zone && gate.at.in_bounds() && gate.edge.in_bounds())
             && self.npcs.len() <= NPC_LIMIT
             && self.party.len() <= PARTY_LIMIT
             && self.me.valid()
@@ -122,8 +145,15 @@ impl Event {
     pub fn valid(&self) -> bool {
         match self {
             Self::Create | Self::Notice(_) => true,
+            Self::Roster(heroes) => {
+                (1..=crate::HERO_LIMIT).contains(&heroes.len())
+                    && heroes.iter().all(crate::Hero::valid)
+                    && distinct(heroes.iter().map(|hero| hero.id))
+                    && distinct(heroes.iter().map(|hero| hero.name.to_lowercase()))
+            }
             Self::Dialogue(id) => *id != 0,
-            Self::View(snapshot) => snapshot.valid(),
+            Self::Reunion { id, greeting } => *id != 0 && greeting.valid(640),
+            Self::View(snapshot) => snapshot.valid() && snapshot.me.tale.is_empty(),
             Self::Chat(message) => message.valid(),
             Self::Motion { actors, npcs, .. } => {
                 actors.len() <= ZONE_LIMIT

@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use baylee_realm_store::{Error, Store};
-use baylee_world_engine::World;
+use baylee_realm_store::{EnemyClaim, Error, Store};
+use baylee_world_engine::{Loot, World};
 use baylee_world_protocol::{
     Actor, Character, Event, GatewayIn, Member, Notice, Point, RealmOut, Snapshot, Zone,
 };
@@ -12,7 +12,7 @@ use tokio::time::Instant;
 use tracing::info;
 use uuid::Uuid;
 
-use crate::{assignment::Assignments, groups::Groups, progression};
+use crate::{assignment::Assignments, encounters::Spawns, groups::Groups, progression};
 
 pub(super) struct Identity {
     pub owner: String,
@@ -27,9 +27,24 @@ pub(super) struct Player {
     pub checkpoint: Instant,
 }
 
+impl Player {
+    pub(super) fn projection(&self) -> Character {
+        let mut me = self.c.clone();
+        me.tale.clear();
+        if me.name.is_empty() {
+            self.identity
+                .character_name(&self.c)
+                .clone_into(&mut me.name);
+        }
+        me
+    }
+}
+
 pub(super) struct Reservation {
     pub owners: Vec<String>,
     pub check_at: Instant,
+    /// Old reservations predate per-enemy payouts.
+    pub loot: Option<Loot>,
 }
 
 pub(super) struct Realm<'a> {
@@ -37,45 +52,57 @@ pub(super) struct Realm<'a> {
     pub db: &'a Store,
     pub assignments: Assignments,
     pub players: BTreeMap<Uuid, Player>,
-    pub editors: BTreeMap<Uuid, Identity>,
+    pub editors: BTreeMap<Uuid, crate::player::Editor>,
     pub positions: BTreeMap<u16, Point>,
     pub groups: Groups,
     pub trades: crate::trades::Trades,
     pub pending: BTreeMap<Uuid, Reservation>,
+    pub spawns: Spawns,
+    pub stories: crate::story::Planner,
     pub out: Vec<RealmOut>,
     refresh: BTreeSet<Uuid>,
     published: bool,
 }
 
 impl<'a> Realm<'a> {
-    pub fn new(world: &'a World, db: &'a Store, recovered: Vec<(Uuid, Vec<String>)>) -> Self {
+    pub fn new(
+        world: &'a World,
+        db: &'a Store,
+        recovered: Vec<(Uuid, Vec<String>)>,
+        claims: Vec<EnemyClaim>,
+    ) -> Result<Self, Error> {
         info!(pending = recovered.len(), "rehydrating reservations");
         let now = Instant::now();
-        Self {
+        let mut pending = recovered
+            .into_iter()
+            .map(|(id, owners)| {
+                (
+                    id,
+                    Reservation {
+                        owners,
+                        check_at: now,
+                        loot: None,
+                    },
+                )
+            })
+            .collect();
+        let spawns = Spawns::recover(&mut pending, claims, now)?;
+        Ok(Self {
             world,
             db,
-            assignments: Assignments::default(),
+            assignments: Assignments::new(world.regions()),
             players: BTreeMap::new(),
             editors: BTreeMap::new(),
             positions: BTreeMap::new(),
             groups: Groups::default(),
             trades: crate::trades::Trades::default(),
-            pending: recovered
-                .into_iter()
-                .map(|(id, owners)| {
-                    (
-                        id,
-                        Reservation {
-                            owners,
-                            check_at: now,
-                        },
-                    )
-                })
-                .collect(),
+            pending,
+            spawns,
+            stories: crate::story::Planner::configured(),
             out: vec![],
             refresh: BTreeSet::new(),
             published: false,
-        }
+        })
     }
 
     pub async fn receive(&mut self, packet: GatewayIn, now: Instant) -> Result<(), Error> {
@@ -100,7 +127,7 @@ impl<'a> Realm<'a> {
                 ));
             }
             GatewayIn::Leave { session } => self.leave(session, now).await?,
-            GatewayIn::Worker { worker, message } => self.worker(worker, message, now),
+            GatewayIn::Worker { worker, message } => self.worker(worker, message, now).await?,
             GatewayIn::Lost { worker } => {
                 self.assignments.lost(worker);
                 self.redistribute(now);
@@ -113,6 +140,11 @@ impl<'a> Realm<'a> {
 
     pub async fn tick(&mut self, now: Instant) -> Result<(), Error> {
         self.redistribute(now);
+        for id in self.spawns.respawn(now) {
+            if let Some((zone, _)) = self.world.npc(id) {
+                self.refresh_zone(zone);
+            }
+        }
         if self.groups.expire(now) {
             self.refresh_all();
         }
@@ -138,6 +170,7 @@ impl<'a> Realm<'a> {
         for (_, id) in due.into_iter().take(8) {
             self.checkpoint(id, now).await?;
         }
+        self.plan_stories(now).await?;
         self.publish(now);
         Ok(())
     }
@@ -196,7 +229,7 @@ impl<'a> Realm<'a> {
         let p = self.players.get(&session)?;
         Some(Member {
             id: p.c.id,
-            name: p.identity.name.clone(),
+            name: p.identity.character_name(&p.c).to_owned(),
             zone: p.c.zone,
             ready: self.groups.ready(session),
         })
@@ -205,7 +238,12 @@ impl<'a> Realm<'a> {
     fn snapshot(&self, session: Uuid, player: &Player) -> Snapshot {
         let zone = player.c.zone;
         let area = self.world.zone(zone);
-        let mut npcs = area.npcs.clone();
+        let mut npcs: Vec<_> = area
+            .npcs
+            .iter()
+            .filter(|npc| self.available(npc.id))
+            .cloned()
+            .collect();
         for npc in &mut npcs {
             if let Some(&at) = self.positions.get(&npc.id) {
                 npc.at = at;
@@ -217,18 +255,38 @@ impl<'a> Realm<'a> {
             .filter(|p| p.c.zone == zone)
             .map(|p| Actor {
                 id: p.c.id,
-                name: p.identity.name.clone(),
+                name: p.identity.character_name(&p.c).to_owned(),
                 appearance: p.c.appearance,
+                equipped: p.c.equipped.clone(),
                 at: p.c.at,
                 busy: p.busy,
             })
             .collect();
+        let me = player.projection();
+        let quest = progression::quest(self.world, &player.c);
+        let quest_zone = quest.and_then(|q| {
+            let target = if me.active != Some(q.id) {
+                q.from
+            } else if q.win && !me.won {
+                let Some(enemy) = q.enemy else {
+                    return Some(Zone::Forest);
+                };
+                enemy
+            } else {
+                q.to
+            };
+            self.world.npc(target).map(|(zone, _)| zone)
+        });
         Snapshot {
-            me: player.c.clone(),
+            me,
             actors,
             npcs,
             exit: area.exit,
-            quest: progression::quest(self.world, &player.c).cloned(),
+            exits: area.exits.clone(),
+            scenery: area.scenery.clone(),
+            obstacles: area.obstacles.clone(),
+            quest: quest.cloned(),
+            quest_zone,
             party: self
                 .groups
                 .roster(session)

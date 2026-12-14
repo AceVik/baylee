@@ -70,34 +70,43 @@ fn every_cut_has_indexed_finite_geometry_within_the_editor_frame() {
 #[test]
 fn gait_keeps_ankles_and_knees_connected_and_boot_soles_above_ground() {
     for people in [People::Human, People::Catfolk, People::Dwarf, People::Elf] {
-        let look = Avatar::player(Appearance {
-            people,
-            ..default()
-        });
-        for tick in 0_u16..=120 {
-            for speed in [0., 1., 3., 6.] {
-                let frame = ActorMotion {
-                    speed,
-                    phase: f32::from(tick) * TAU / 120.,
-                };
-                let pose = Pose::sample(look, &frame, 1.3, false);
-                for i in 0..2 {
-                    let foot = pose.at(Joint::Shoe(i));
-                    let calf = pose.at(Joint::Shin(i));
-                    let thigh = pose.at(Joint::Thigh(i));
-                    for (from, to) in [(thigh, calf), (calf, foot)] {
-                        let error = from
-                            .transform_point(Vec3::NEG_Y * 0.366)
-                            .distance(to.translation);
-                        assert!(
-                            error < 0.004,
-                            "gait phase {} disjoint by {error} m",
-                            frame.phase
-                        );
-                    }
-                    for z in [-0.1, 0.22] {
-                        assert!(foot.transform_point(vec3(0., -0.1, z)).y > -0.001);
-                    }
+        for gender in [Gender::Masculine, Gender::Feminine, Gender::Neutral] {
+            for physique in 0..3 {
+                check_stride(Avatar::player(Appearance {
+                    people,
+                    gender,
+                    physique,
+                    ..default()
+                }));
+            }
+        }
+    }
+}
+
+fn check_stride(look: Avatar) {
+    for tick in 0_u16..=120 {
+        for speed in [0., 1., 3., 6.] {
+            let frame = ActorMotion {
+                speed,
+                phase: f32::from(tick) * TAU / 120.,
+            };
+            let pose = Pose::sample(look, &frame, 1.3, false);
+            for i in 0..2 {
+                let foot = pose.at(Joint::Shoe(i));
+                let calf = pose.at(Joint::Shin(i));
+                let thigh = pose.at(Joint::Thigh(i));
+                for (from, to) in [(thigh, calf), (calf, foot)] {
+                    let error = from
+                        .transform_point(Vec3::NEG_Y * 0.366)
+                        .distance(to.translation);
+                    assert!(
+                        error < 0.004,
+                        "gait phase {} disjoint by {error} m",
+                        frame.phase
+                    );
+                }
+                for z in [-0.1, 0.22] {
+                    assert!(foot.transform_point(vec3(0., -0.1, z)).y > -0.001);
                 }
             }
         }
@@ -232,9 +241,145 @@ fn appearance_controls_and_equipment_change_the_rendered_model() {
     for style in 1..4 {
         assert!(model(Appearance { style, ..base }, &[]).0 != initial.0);
     }
-    for extra in [Item::Boots, Item::Charm, Item::Band] {
+    for gender in [Gender::Masculine, Gender::Feminine] {
+        assert!(model(Appearance { gender, ..base }, &[]).0 != initial.0);
+    }
+    for face in 1..4 {
+        assert!(model(Appearance { face, ..base }, &[]).0 != initial.0);
+    }
+    for extra in Item::ALL {
         assert!(model(base, &[extra]).0 != initial.0);
     }
+}
+
+#[test]
+fn each_build_has_distinct_shoulders_and_fits_the_portrait_wearing_a_full_set() {
+    for people in [People::Human, People::Catfolk, People::Dwarf, People::Elf] {
+        for gender in [Gender::Masculine, Gender::Feminine, Gender::Neutral] {
+            let shoulder = |physique| {
+                let look = Avatar::player(Appearance {
+                    people,
+                    gender,
+                    physique,
+                    ..default()
+                });
+                Pose::sample(look, &ActorMotion::default(), 0., true)
+                    .at(Joint::Sleeve(1))
+                    .translation
+                    .x
+            };
+            assert!(shoulder(1) < shoulder(0) && shoulder(0) < shoulder(2));
+            for (head, shoulders) in [
+                (Item::Crown, Item::Mantle),
+                (Item::Hood, Item::Pauldrons),
+                (Item::Crown, Item::Pauldrons),
+                (Item::Hood, Item::Mantle),
+            ] {
+                let avatar = Avatar::player(Appearance {
+                    gender,
+                    people,
+                    physique: 2,
+                    face: 3,
+                    style: 3,
+                    ..default()
+                })
+                .equipped(&[
+                    head,
+                    shoulders,
+                    Item::Band,
+                    Item::Charm,
+                    Item::Boots,
+                ]);
+                check_costume(avatar);
+            }
+        }
+    }
+}
+
+fn check_costume(look: Avatar) {
+    let pose = Pose::sample(look, &ActorMotion::default(), 0., true);
+    let mut triangles = 0;
+    for (joint, surface) in look.parts() {
+        let mesh = surface.mesh();
+        triangles += mesh.indices().unwrap().len() / 3;
+        let Some(Float32x3(vertices)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+            panic!()
+        };
+        let Some(Float32x3(normals)) = mesh.attribute(Mesh::ATTRIBUTE_NORMAL) else {
+            panic!()
+        };
+        for (&point, &normal) in vertices.iter().zip(normals) {
+            let at = pose.at(joint).transform_point(Vec3::from(point));
+            assert!(at.x.abs() < 0.63 && (-0.001..2.055).contains(&at.y), "{at}");
+            assert!(Vec3::from(normal).is_normalized(), "{normal:?}");
+        }
+    }
+    assert!(triangles < 28_000, "{triangles} triangles in full costume");
+}
+
+#[test]
+fn inventory_uses_the_hero_costume_and_releases_the_private_camera_on_close() {
+    use baylee_world_client_core::{Phase, WorldClient};
+    use baylee_world_protocol::Zone;
+    use bevy::camera::visibility::RenderLayers;
+
+    let mut app = App::new();
+    app.init_resource::<Time>()
+        .init_resource::<MotionSettings>()
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .add_plugins(AvatarPlugin);
+    let mut snapshot = crate::tests::snapshot(Zone::Town);
+    snapshot.me.inventory = vec![Item::Hood, Item::Crown];
+    snapshot.me.equipped = vec![Item::Hood];
+    let hero = Avatar::player(snapshot.me.appearance);
+    let traveller = app
+        .world_mut()
+        .spawn((hero.equipped(&[Item::Hood]), ActorMotion::default()))
+        .id();
+    app.insert_resource(WorldClient {
+        phase: Phase::Exploring,
+        view: Some(Box::new(snapshot)),
+        bag_open: true,
+        ..default()
+    });
+    app.update();
+    let world = app.world_mut();
+    let doll = world
+        .query_filtered::<Entity, With<portrait::Doll>>()
+        .single(world)
+        .unwrap();
+    let camera = world
+        .query_filtered::<Entity, With<Camera3d>>()
+        .single(world)
+        .unwrap();
+    let image = world.resource::<CharacterPortrait>().0.clone();
+    let costume = world.get::<Rig>(doll).unwrap();
+    assert!(Arc::ptr_eq(
+        &costume.costume,
+        &world.get::<Rig>(traveller).unwrap().costume
+    ));
+    for &(_, mesh) in &costume.joints {
+        assert_eq!(world.get::<RenderLayers>(mesh), Some(&portrait::layer()));
+    }
+    world
+        .resource_mut::<WorldClient>()
+        .view
+        .as_mut()
+        .unwrap()
+        .me
+        .equipped = vec![Item::Crown];
+    app.update();
+    let world = app.world_mut();
+    assert_eq!(world.resource::<CharacterPortrait>().0, image);
+    assert!(world.get::<Rig>(doll).unwrap().costume.avatar == hero.equipped(&[Item::Crown]));
+    world.resource_mut::<WorldClient>().bag_open = false;
+    app.update();
+    assert!(!app.world().contains_resource::<CharacterPortrait>());
+    assert!(!app.world().entities().contains(doll));
+    assert!(!app.world().entities().contains(camera));
+    assert!(app.world().entities().contains(traveller));
 }
 
 #[test]

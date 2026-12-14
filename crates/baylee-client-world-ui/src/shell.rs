@@ -9,8 +9,8 @@ use baylee_client_kit::{
     tokens,
 };
 use baylee_client_table::settings::ClientSettings;
-use baylee_client_world::WorldCamera;
-use baylee_world_client_core::{Phase, WorldClient};
+use baylee_client_world::{CharacterPortrait, WorldCamera};
+use baylee_world_client_core::{LogEntry, Phase, WorldClient};
 use baylee_world_protocol::{Appearance, Notice};
 use bevy::{ecs::system::SystemParam, prelude::*, window::PrimaryWindow};
 
@@ -18,7 +18,7 @@ use crate::{
     icons::ItemArt,
     input::{Action, Draft, Panel, button},
     map::MapArt,
-    projection::{Prompt, notice},
+    projection::{Prompt, item_name, notice},
 };
 
 #[derive(Component)]
@@ -33,6 +33,7 @@ struct SheetScroll;
 pub(crate) struct Paint {
     phase: Phase,
     revision: u64,
+    deck_revision: u64,
     appearance: Appearance,
     starter: u8,
     panel: Panel,
@@ -45,6 +46,7 @@ pub(crate) struct Paint {
     size: Vec2,
     metrics: ShellMetrics,
     map_ready: bool,
+    portrait: Option<AssetId<Image>>,
 }
 
 #[derive(SystemParam)]
@@ -59,6 +61,7 @@ pub(crate) struct Screen<'w, 's> {
     settings: Res<'w, ClientSettings>,
     map_art: Option<Res<'w, MapArt>>,
     art: Res<'w, ItemArt>,
+    portrait: Option<Res<'w, CharacterPortrait>>,
 }
 
 impl Screen<'_, '_> {
@@ -74,6 +77,7 @@ impl Screen<'_, '_> {
         Some(Paint {
             phase: client.phase,
             revision: client.revision,
+            deck_revision: draft.deck.revision,
             appearance: client.appearance,
             starter: client.starter,
             panel: draft.panel,
@@ -86,6 +90,7 @@ impl Screen<'_, '_> {
             size: scale::space(window, Some(&self.ui)),
             metrics: ShellMetrics::under(viewport, self.settings.text_size, self.ui.0),
             map_ready: client.phase == Phase::Exploring && self.map_art.is_some(),
+            portrait: self.portrait.as_ref().map(|portrait| portrait.0.id()),
         })
     }
 }
@@ -151,6 +156,8 @@ pub(crate) fn draw(
         scroll,
         map_art: screen.map_art.as_deref(),
         art: &screen.art,
+        greeting: client.greeting.as_ref(),
+        character_portrait: screen.portrait.as_ref().map(|portrait| &portrait.0),
     };
     match (client.phase, client.view.as_deref()) {
         (Phase::Editor, _) => {
@@ -158,8 +165,14 @@ pub(crate) fn draw(
             ui.menu(paint.music);
         }
         (Phase::Exploring, Some(view)) => {
-            ui.hud(view, draft.panel, client.dialogue, paint.prompt);
-            if draft.panel != Panel::Map {
+            ui.hud(
+                view,
+                draft.panel,
+                client.dialogue,
+                paint.prompt,
+                &draft.deck,
+            );
+            if !matches!(draft.panel, Panel::Map | Panel::Inventory | Panel::Decks) {
                 ui.menu(paint.music);
             }
         }
@@ -171,7 +184,7 @@ pub(crate) fn draw(
         .message
         .filter(|_| matches!(client.phase, Phase::Exploring | Phase::Editor))
     {
-        ui.toast(message);
+        ui.toast(message, &client);
     }
 }
 
@@ -181,7 +194,9 @@ pub(crate) struct Canvas<'a, 'w, 's> {
     pub(crate) kit: Kit<'a>,
     pub(crate) size: Vec2,
     pub(crate) map_art: Option<&'a MapArt>,
+    pub(crate) character_portrait: Option<&'a Handle<Image>>,
     art: &'a ItemArt,
+    pub(crate) greeting: Option<&'a baylee_world_protocol::Words>,
     scroll: ScrollPosition,
 }
 
@@ -229,7 +244,7 @@ impl Canvas<'_, '_, '_> {
             button("exit", Action::Exit),
         );
     }
-    fn toast(&mut self, message: Notice) {
+    fn toast(&mut self, message: Notice, client: &WorldClient) {
         let m = self.kit.m;
         let slot = self.dock(
             self.root,
@@ -248,6 +263,26 @@ impl Canvas<'_, '_, '_> {
             | Notice::Exchanged => (glyph::CHECK, tokens::GAIN),
             _ => (glyph::INFO, tokens::GOLD),
         };
+        // The victory acknowledgement precedes the updated inventory.
+        // Only show loot in the interval after that acknowledgement.
+        if message == Notice::Victory
+            && let Some(item) = client
+                .log
+                .iter()
+                .rev()
+                .take_while(|entry| !matches!(entry, LogEntry::Notice(_)))
+                .find_map(|entry| match entry {
+                    LogEntry::Loot(item) => Some(*item),
+                    _ => None,
+                })
+        {
+            self.item_art(slot, item, 52., true);
+            let text = self.column(slot, 1.);
+            self.bold(text, self.tr(notice(message)), color);
+            let found = Phrase::WorldLogLoot.fill(self.lang(), &[self.tr(item_name(item))]);
+            self.body(text, &found);
+            return;
+        }
         self.icon(slot, icon, m.text, color);
         let text = self.column(slot, 0.);
         self.body(text, self.tr(notice(message)));

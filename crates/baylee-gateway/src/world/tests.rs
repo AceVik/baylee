@@ -293,6 +293,8 @@ fn congested_admission_never_reports_an_unconfirmed_abort() {
         starter: 0,
         bonus_life: 0,
         earned: false,
+        victories: 0,
+        deck: Vec::new(),
     }];
     assert!(!hub.dispatch(
         &link,

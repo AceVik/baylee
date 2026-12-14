@@ -105,6 +105,25 @@ then `2` reads 12), falls back to the digit alone when appending would leave
 the offered range, and `⌫` takes one off. Twelve presses of `↑` is not a way
 to say "X is my whole hand of lands".
 
+## Adventure exploration
+
+The world uses the physical `W`, `A`, `S` and `D` keys while exploring.
+The table's configurable card cursor takes over during encounters.
+
+| Input | Effect in the region |
+|---|---|
+| Hold `W` / `S` | Walk towards the top / bottom of the view. |
+| Hold `A` / `D` | Walk towards the left / right of the view. |
+| Two directions | Move diagonally at the same speed limit. Opposite directions cancel. |
+| Release the movement keys | Stop at the worker's current position. |
+| Click the ground or an inhabitant | Replace keyboard steering with a destination or an approach for conversation. Hold on the ground to steer with the pointer. |
+
+Pressing a movement key replaces a pending mouse route. The worker checks
+every step and lets a traveller slide along walls. Chat, text entry, open
+panels, conversations and loss of window focus suspend steering. Release
+the held movement keys before starting again. Hovering over the HUD alone
+leaves the keyboard available.
+
 ## Combat
 
 Combat is the one choice where clicking a creature is not enough — the engine

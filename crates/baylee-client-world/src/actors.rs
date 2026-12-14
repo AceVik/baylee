@@ -1,5 +1,6 @@
 //! Reconcile public actors by ID, then interpolate authoritative positions.
-//! Only the owner's projection supplies equipment and quest progress.
+//! Other travellers show only their public outfit. The bag and quest
+//! progress never leave the owner's projection.
 
 use std::collections::BTreeMap;
 use std::f32::consts::TAU;
@@ -290,7 +291,7 @@ pub(super) fn reconcile(
             root,
             Person::Guest(guest.id),
             Actor {
-                avatar: Avatar::player(guest.appearance),
+                avatar: Avatar::player(guest.appearance).equipped(&guest.equipped),
                 at: guest_position(world, guest.id, guest.at),
                 yaw: 0.0,
                 plate: Some(Plate {
@@ -308,7 +309,7 @@ pub(super) fn reconcile(
             root,
             Person::Inhabitant(npc.id),
             Actor {
-                avatar: Avatar::npc(npc.appearance, npc.role),
+                avatar: Avatar::npc(npc.appearance, npc.role).equipped(&npc.equipped),
                 at: ground(npc.at),
                 yaw: if npc.at.x < 0 { 0.86 } else { -0.5 },
                 plate: Some(label(world, npc, client.german)),
@@ -482,6 +483,77 @@ pub(super) fn labels(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use baylee_world_protocol::{Appearance, Event, Gender, Item, Zone};
+
+    fn stage(view: &Snapshot) -> App {
+        let mut app = App::new();
+        let root = app.world_mut().spawn_empty().id();
+        app.insert_resource(Stage {
+            root: Some(root),
+            view: View::Explore(view.me.zone, view.exit),
+            ..default()
+        })
+        .init_resource::<Cast>()
+        .init_resource::<WorldClient>()
+        .add_systems(Update, reconcile);
+        app
+    }
+
+    #[test]
+    fn dungeon_foes_wear_their_authored_costumes() {
+        let view = crate::tests::snapshot(Zone::Dungeon);
+        let mut app = stage(&view);
+        app.world_mut()
+            .resource_mut::<WorldClient>()
+            .apply(Event::View(Box::new(view.clone())));
+        app.update();
+        for (id, item) in [(23, Item::Pauldrons), (24, Item::Crown)] {
+            let npc = view.npcs.iter().find(|npc| npc.id == id).unwrap();
+            let cast = app.world().resource::<Cast>();
+            let entity = cast.drawn[&Person::Inhabitant(id)].entity;
+            let rendered = *app.world().get::<Avatar>(entity).unwrap();
+            assert!(rendered == Avatar::npc(npc.appearance, npc.role).equipped(&[item]));
+        }
+    }
+
+    #[test]
+    fn public_equipment_changes_redress_the_same_guest() {
+        let mut view = crate::tests::snapshot(Zone::Town);
+        view.npcs.clear();
+        let id = Uuid::now_v7();
+        let appearance = Appearance {
+            gender: Gender::Feminine,
+            physique: 2,
+            face: 3,
+            ..default()
+        };
+        view.actors.push(baylee_world_protocol::Actor {
+            id,
+            appearance,
+            name: "Romy".into(),
+            equipped: vec![Item::Hood, Item::Pauldrons],
+            at: view.me.at,
+            busy: false,
+        });
+        let mut app = stage(&view);
+        let mut first = None;
+        for equipped in [
+            vec![Item::Hood, Item::Pauldrons],
+            vec![Item::Crown, Item::Mantle],
+            vec![],
+        ] {
+            view.actors[0].equipped.clone_from(&equipped);
+            app.world_mut()
+                .resource_mut::<WorldClient>()
+                .apply(Event::View(Box::new(view.clone())));
+            app.update();
+            let current = &app.world().resource::<Cast>().drawn[&Person::Guest(id)];
+            assert_eq!(current.entity, *first.get_or_insert(current.entity));
+            let rendered = *app.world().get::<Avatar>(current.entity).unwrap();
+            assert!(rendered == Avatar::player(appearance).equipped(&equipped));
+        }
+    }
+
     #[test]
     fn a_party_arriving_at_spawn_is_visible_regardless_of_roster_order() {
         let mut world = crate::tests::snapshot(baylee_world_protocol::Zone::Town);
@@ -493,6 +565,7 @@ mod tests {
                 at,
                 busy: false,
                 appearance: default(),
+                equipped: vec![],
             });
         }
         let mut places = vec![ground(at)];

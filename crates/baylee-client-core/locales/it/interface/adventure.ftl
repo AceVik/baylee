@@ -132,3 +132,49 @@ WorldLogLeft = { $name } lascia il gruppo.
 WorldLogEnded = Gruppo sciolto
 # Arguments: enemy
 WorldLogChallenge = Sfida a { $enemy }
+
+# Arguments: name
+WorldDefeatEnemy = Sconfiggi { $name }
+WorldEnemyReturns = In attesa del ritorno dell’avversario…
+WorldMapRegions = Regioni
+WorldMapNorth = N
+WorldDeckActive = Attivo
+WorldDeckSave = Salva e usa
+WorldDeckUse = Usa mazzo
+WorldDeckRestore = Ripristina mazzo iniziale
+WorldDeckGuide = Crea un mazzo da 60 a 80 carte con i tuoi tre mazzi iniziali e le ricompense.
+WorldDeckCopies = Nel mazzo / possedute
+WorldDeckNext = Prossima vittoria
+WorldDeckLimit = Tutte le copie disponibili sono in questo mazzo.
+WorldMantle = Manto di foglie d’ambra
+WorldPauldrons = Spallacci del crepuscolo
+WorldCrown = Corona dell’alba
+WorldHood = Cappuccio delle stelle cadenti
+WorldSlotHead = Testa
+WorldSlotShoulders = Spalle
+WorldSwitchGear = Cambia
+WorldGearLoot = Bottino di battaglia
+# Arguments: life
+WorldGearBonus = Vita iniziale +{ $life }
+# Arguments: item
+WorldLogLoot = Hai ottenuto { $item }
+WorldRoster = I tuoi personaggi
+WorldHeroNew = Nuovo personaggio
+WorldHeroName = Nome
+WorldHeroDefault = Usa il nome dell’account
+WorldHeroRequired = Scegli un nome
+WorldHeroInvalid = Usa da 2 a 20 caratteri e inizia con una lettera. Separa le parole con uno spazio, un trattino o un apostrofo.
+WorldHeroTaken = Un altro tuo personaggio ha già questo nome.
+WorldGender = Genere
+WorldGenderMasculine = Maschile
+WorldGenderFeminine = Femminile
+WorldGenderNeutral = Neutro
+WorldFace = Viso
+WorldBalanced = Equilibrato
+WorldFaceAngular = Spigoloso
+WorldFaceSoft = Delicato
+WorldFaceWeathered = Segnato
+WorldBuild = Corporatura
+WorldBuildSlim = Snella
+WorldBuildSturdy = Robusta
+WorldDungeon = Cripta degli echi

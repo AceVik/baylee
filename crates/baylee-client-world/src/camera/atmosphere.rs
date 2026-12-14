@@ -15,7 +15,7 @@ use bevy::render::{
     view::{ColorGrading, ColorGradingSection},
 };
 
-use super::{VIEW_DIRECTION, View, lighting::SUN};
+use super::{VIEW_DIRECTION, View, lighting::shaft_axis};
 
 pub(super) fn install(
     commands: &mut Commands,
@@ -27,15 +27,28 @@ pub(super) fn install(
     materials: &mut Assets<StandardMaterial>,
 ) {
     let portrait = view == View::Create;
+    let underground = matches!(view, View::Explore(Zone::Dungeon, _));
     commands.entity(camera).insert((
         // Restrict diffusion to bright reflections, glass and luminous flecks.
         Bloom {
-            intensity: if portrait { 0.07 } else { 0.17 },
+            intensity: if portrait {
+                0.07
+            } else if underground {
+                0.22
+            } else {
+                0.17
+            },
             low_frequency_boost: 0.48,
             ..Bloom::OLD_SCHOOL
         },
         Vignette {
-            intensity: if portrait { 0.29 } else { 0.42 },
+            intensity: if portrait {
+                0.29
+            } else if underground {
+                0.59
+            } else {
+                0.42
+            },
             center: Vec2::new(if portrait { 0.65 } else { 0.50 }, 0.5),
             radius: 0.73,
             smoothness: 1.65,
@@ -43,7 +56,11 @@ pub(super) fn install(
         },
     ));
     let View::Explore(zone, _) = view else { return };
-    let woods = zone == Zone::Forest;
+    let (haze, distance) = match zone {
+        Zone::Town => (Color::srgb_u8(91, 125, 146), 55.0),
+        Zone::Forest => (Color::srgb_u8(63, 107, 116), 48.0),
+        Zone::Dungeon => (Color::srgb_u8(39, 67, 96), 43.0),
+    };
     commands.entity(camera).insert((
         ColorGrading {
             shadows: ColorGradingSection {
@@ -65,16 +82,12 @@ pub(super) fn install(
             ..default()
         },
         DistanceFog {
-            color: if woods {
-                Color::srgb_u8(63, 107, 116)
-            } else {
-                Color::srgb_u8(91, 125, 146)
-            },
+            color: haze,
             // The camera is 29 m from its focus. Keep faces clear at every
             // magnification and let the next street fade into cooler air.
             falloff: FogFalloff::Linear {
                 start: 30.6,
-                end: if woods { 48.0 } else { 55.0 },
+                end: distance,
             },
             ..default()
         },
@@ -88,6 +101,13 @@ pub(super) fn install(
         unlit: true,
         fog_enabled: false,
         alpha_mode: AlphaMode::Blend,
+        // The beam mesh carries the warm spectrum of sunlight. Filter it
+        // to the blue of the vault without recolouring the separate fire.
+        base_color: if underground {
+            Color::linear_rgba(0.16, 0.7, 3.8, 0.82)
+        } else {
+            Color::WHITE
+        },
         ..default()
     });
     shafts(
@@ -128,13 +148,22 @@ fn shafts(
             (3.8, -8.2, 4.95, 10.9),
             (-0.6, -14.1, 5.25, 10.2),
         ],
+        Zone::Dungeon => &[
+            (2.65, 18.45, 3.8, 9.0),
+            (-12.7, 9.1, 2.45, 7.6),
+            (-2.0, 4.7, 3.7, 9.8),
+            (11.4, -0.75, 2.2, 8.3),
+            (5.5, -5.4, 3.3, 10.7),
+            (0.25, -10.8, 2.75, 8.6),
+            (-1.25, -17.5, 5.0, 12.2),
+        ],
     };
-    let up = SUN.normalize();
+    let up = shaft_axis(zone).normalize();
     let across = up.cross(VIEW_DIRECTION).normalize();
     let rotation = Quat::from_mat3(&Mat3::from_cols(across, up, across.cross(up)));
     for &(x, z, width, length) in openings {
         commands.spawn((
-            Name::new("Adventure · sunlit mist"),
+            Name::new("Adventure · suspended dust"),
             ChildOf(parent),
             Mesh3d(beam.clone()),
             MeshMaterial3d(dust.clone()),
@@ -151,8 +180,16 @@ fn shafts(
                 absorption: 0.07,
                 scattering: 0.47,
                 scattering_asymmetry: 0.0,
-                light_intensity: if zone == Zone::Town { 3.35 } else { 4.7 },
-                light_tint: Color::srgb(1.0, 0.94, 0.79),
+                light_intensity: match zone {
+                    Zone::Town => 3.35,
+                    Zone::Forest => 4.7,
+                    Zone::Dungeon => 5.8,
+                },
+                light_tint: if zone == Zone::Dungeon {
+                    Color::srgb(0.6, 0.9, 1.0)
+                } else {
+                    Color::srgb(1.0, 0.94, 0.79)
+                },
                 ..default()
             },
         ));

@@ -11,6 +11,7 @@ members = [
     # Match directories only. cargo-apk otherwise opens shard_autodiscover.rs as a crate.
     "crates/cards/tests/*/",
     "xtask",
+    "tools/world-editor",
 ]
 
 [workspace.package]
@@ -34,6 +35,7 @@ repository = "https://github.com/AceVik/baylee"
 [workspace.dependencies]
 baylee-world-protocol = { path = "crates/baylee-world-protocol" }
 baylee-world-engine = { path = "crates/baylee-world-engine" }
+baylee-world-model = { path = "crates/baylee-world-model" }
 baylee-world-server = { path = "crates/baylee-world-server" }
 baylee-world-client-core = { path = "crates/baylee-world-client-core" }
 baylee-client-world = { path = "crates/baylee-client-world" }

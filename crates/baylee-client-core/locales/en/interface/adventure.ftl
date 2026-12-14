@@ -37,6 +37,9 @@ WorldComplete = All quests complete
 # Arguments: name
 WorldSpeak = Talk to { $name }
 WorldDefeat = Win a duel in the forest.
+# Arguments: name
+WorldDefeatEnemy = Defeat { $name }
+WorldEnemyReturns = Waiting for your opponent to return…
 WorldEncounter = Start duel
 WorldTown = Sonnenhain
 WorldForest = Whisperwood
@@ -98,6 +101,8 @@ WorldMapMerchant = Merchant
 WorldMapEnemy = Enemy
 WorldMapLocal = Local
 WorldMapGate = Gate
+WorldMapRegions = Regions
+WorldMapNorth = N
 WorldChatZone = Zone
 WorldChatLog = Log
 WorldChatPrompt = Press Enter to chat
@@ -132,3 +137,50 @@ WorldLogLeft = { $name } left the party.
 WorldLogEnded = Party disbanded
 # Arguments: enemy
 WorldLogChallenge = Challenged { $enemy }
+
+### Adventure · deck construction and quick selection
+
+WorldDeckActive = Active
+WorldDeckSave = Save and use
+WorldDeckUse = Use deck
+WorldDeckRestore = Restore starter
+WorldDeckGuide = Build with 60–80 cards from your three starters and rewards.
+WorldDeckCopies = In deck / owned
+WorldDeckNext = Next victory
+WorldDeckLimit = All available copies are in this deck.
+
+# Equipment and encounter loot
+WorldMantle = Amberleaf Mantle
+WorldPauldrons = Duskwing Pauldrons
+WorldCrown = Dawn Crown
+WorldHood = Starfall Hood
+WorldSlotHead = Head
+WorldSlotShoulders = Shoulders
+WorldSwitchGear = Swap
+WorldGearLoot = Encounter loot
+# Arguments: life
+WorldGearBonus = +{ $life } starting life
+# Arguments: item
+WorldLogLoot = Found { $item }
+
+## Adventurer selection and creation
+WorldRoster = Your adventurers
+WorldHeroNew = New adventurer
+WorldHeroName = Name
+WorldHeroDefault = Use account name
+WorldHeroRequired = Choose a name
+WorldHeroInvalid = Use 2–20 characters. Start with a letter. Separate words with a space, hyphen or apostrophe.
+WorldHeroTaken = Another adventurer of yours already has this name.
+WorldGender = Gender
+WorldGenderMasculine = Masculine
+WorldGenderFeminine = Feminine
+WorldGenderNeutral = Neutral
+WorldFace = Face
+WorldBalanced = Balanced
+WorldFaceAngular = Angular
+WorldFaceSoft = Soft
+WorldFaceWeathered = Weathered
+WorldBuild = Build
+WorldBuildSlim = Slim
+WorldBuildSturdy = Sturdy
+WorldDungeon = Echo Vault

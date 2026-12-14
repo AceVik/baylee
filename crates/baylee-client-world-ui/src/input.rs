@@ -21,12 +21,20 @@ use bevy::{
 
 use uuid::Uuid;
 
+use crate::creator::{self, NameFocus, Pick};
 use crate::{ToggleMusic, chat::WorldChatFocus, projection::npc, shell::Surface};
 
 pub(crate) const ORDER: TabOrder = TabOrder {
     name: "adventure",
     stops: &[
+        "hero",
+        "hero-new",
+        "hero-roster",
+        "hero-name",
         "people",
+        "gender",
+        "face",
+        "build",
         "cut-before",
         "cut-after",
         "skin",
@@ -44,6 +52,14 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "inventory",
         "party",
         "map",
+        "deck-pick",
+        "decks",
+        "deck-slot",
+        "deck-add",
+        "deck-cut",
+        "deck-reset",
+        "deck-save",
+        "deck-revert",
         "chat-zone",
         "chat-party",
         "chat-log",
@@ -75,6 +91,7 @@ pub(crate) enum Panel {
     None,
     Journal,
     Inventory,
+    Decks,
     Party,
     Map,
     Barter(Uuid),
@@ -84,6 +101,7 @@ impl Panel {
     pub(crate) fn shortcut(self) -> &'static str {
         match self {
             Self::Inventory => "I",
+            Self::Decks => "B",
             Self::Journal => "J",
             Self::Party => "P",
             Self::Map => "M",
@@ -95,14 +113,21 @@ impl Panel {
         let Key::Character(letter) = key else {
             return None;
         };
-        [Self::Journal, Self::Inventory, Self::Party, Self::Map]
-            .into_iter()
-            .find(|panel| letter.eq_ignore_ascii_case(panel.shortcut()))
+        [
+            Self::Journal,
+            Self::Inventory,
+            Self::Party,
+            Self::Map,
+            Self::Decks,
+        ]
+        .into_iter()
+        .find(|panel| letter.eq_ignore_ascii_case(panel.shortcut()))
     }
 }
 
 #[derive(Resource, Default)]
 pub(crate) struct Draft {
+    pub(crate) deck: crate::hud::decks::Draft,
     pub(crate) panel: Panel,
     pub(crate) message: Option<Notice>,
     expires: f64,
@@ -130,6 +155,8 @@ impl Dye {
 
 #[derive(Component, Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Action {
+    Deck(crate::hud::decks::Edit),
+    Creator(Pick),
     People(People),
     Dye(Dye, u8),
     Haircut(bool),
@@ -158,42 +185,6 @@ pub(crate) fn choice(id: &'static str, i: u8, selected: bool, action: Action) ->
     )
 }
 
-fn cycle(current: u8, forward: bool, count: u8) -> u8 {
-    if forward {
-        (current % count + 1) % count
-    } else {
-        (current % count + count - 1) % count
-    }
-}
-
-fn edit(client: &mut WorldClient, action: Action) {
-    let avatar = &mut client.appearance;
-    match action {
-        Action::People(people) => avatar.people = people,
-        Action::Dye(dye, index) => match dye {
-            Dye::Skin => avatar.skin = index,
-            Dye::Hair => avatar.hair = index,
-            Dye::Eyes => avatar.eyes = index,
-            Dye::Cloak => avatar.cloak = index,
-        },
-        Action::Haircut(next) => avatar.style = cycle(avatar.style, next, 4),
-        Action::Starter(next) => client.starter = cycle(client.starter, next, 3),
-        Action::Rotate => {
-            client.preview_yaw =
-                (client.preview_yaw + std::f32::consts::FRAC_PI_4) % std::f32::consts::TAU;
-        }
-        Action::Zoom => client.preview_zoom = if client.preview_zoom > 1.5 { 1.0 } else { 2.0 },
-        Action::Enter => {
-            let appearance = *avatar;
-            client.send(Intent::Create {
-                appearance,
-                starter: client.starter,
-            });
-        }
-        _ => {}
-    }
-}
-
 impl Draft {
     fn sync(&mut self, client: &mut WorldClient, now: f64) {
         if let Some(message) = client.notice.take() {
@@ -211,6 +202,10 @@ impl Draft {
             client.dialogue = None;
             return;
         };
+        self.deck.sync(&view.me);
+        if self.panel != Panel::Decks {
+            self.deck.follow_active();
+        }
         if self.members != view.party.len() {
             self.members = view.party.len();
             if self.message == Some(Notice::Invited) {
@@ -245,7 +240,12 @@ impl Draft {
                 client.dialogue = None;
                 self.panel = Panel::None;
             }
-            action if client.phase == Phase::Editor => edit(client, action),
+            action if client.phase == Phase::Editor => creator::edit(client, action),
+            Action::Deck(edit)
+                if client.phase == Phase::Exploring && self.panel == Panel::Decks =>
+            {
+                self.deck.perform(client, edit);
+            }
             Action::Open(panel) if client.phase == Phase::Exploring => {
                 client.dialogue = None;
                 self.panel = panel;
@@ -275,8 +275,28 @@ pub(crate) struct Controls<'w, 's> {
     keyboard: MessageReader<'w, 's, KeyboardInput>,
     keys: Option<Res<'w, ButtonInput<Key>>>,
     chat: Res<'w, WorldChatFocus>,
+    name: Res<'w, NameFocus>,
     holds: Res<'w, KitHolds>,
     toggle: MessageWriter<'w, ToggleMusic>,
+}
+
+fn dismiss(client: &mut WorldClient, draft: &mut Draft, modal: bool) {
+    if let Some(check) = client.view.as_ref().and_then(|v| v.proposal)
+        && client.phase == Phase::Exploring
+    {
+        client.send(Intent::Ready {
+            check: check.id,
+            accept: false,
+        });
+    } else if client.phase == Phase::Editor
+        && client.selected.is_none()
+        && !client.roster.is_empty()
+    {
+        creator::edit(client, Action::Creator(Pick::Roster));
+    } else {
+        draft.perform(client, if modal { Action::Close } else { Action::Exit });
+        client.bag_open = draft.panel == Panel::Inventory;
+    }
 }
 
 pub(crate) fn handle(
@@ -288,6 +308,7 @@ pub(crate) fn handle(
     let mut clicks = controls.clicks.read();
     let mut escape = false;
     let mut shortcut = None;
+    let mut quick = None;
     for event in controls
         .keyboard
         .read()
@@ -295,6 +316,14 @@ pub(crate) fn handle(
     {
         escape |= event.logical_key == Key::Escape;
         shortcut = shortcut.or_else(|| Panel::for_key(&event.logical_key));
+        if let Key::Character(key) = &event.logical_key {
+            quick = quick.or_else(|| match key.as_str() {
+                "1" => Some(0),
+                "2" => Some(1),
+                "3" => Some(2),
+                _ => None,
+            });
+        }
     }
     let pressed = controls
         .activated
@@ -318,6 +347,9 @@ pub(crate) fn handle(
             .view
             .as_ref()
             .is_none_or(|v| v.battling || v.paused || v.proposal.is_some());
+    client.bag_open = draft.panel == Panel::Inventory;
+    client.keyboard_blocked =
+        busy || modal || controls.holds.0 || controls.chat.typing || controls.name.typing;
     client.blocked = busy
         || hovered
         || modal
@@ -325,32 +357,29 @@ pub(crate) fn handle(
         || controls.holds.0
         || controls.chat.typing
         || controls.chat.hovered;
-    if controls.holds.0 || controls.chat.typing {
+    if controls.holds.0 || controls.chat.typing || controls.name.typing {
         return;
     }
     if escape {
-        if let Some(check) = client.view.as_ref().and_then(|v| v.proposal)
-            && client.phase == Phase::Exploring
-        {
-            client.send(Intent::Ready {
-                check: check.id,
-                accept: false,
-            });
-        } else {
-            draft.perform(
-                &mut client,
-                if modal { Action::Close } else { Action::Exit },
-            );
-        }
+        dismiss(&mut client, &mut draft, modal);
         return;
+    }
+    let modifiers = controls.keys.as_ref().is_some_and(|keys| {
+        keys.any_pressed([Key::Control, Key::Alt, Key::Super, Key::Meta, Key::Shift])
+    });
+    if let Some(slot) = quick
+        && !busy
+        && !modal
+        && !modifiers
+        && clicks.is_empty()
+    {
+        client.send(Intent::UseDeck(slot));
     }
     if let Some(panel) = shortcut
         && !busy
         && clicks.is_empty()
         && client.dialogue.is_none()
-        && !controls.keys.as_ref().is_some_and(|keys| {
-            keys.any_pressed([Key::Control, Key::Alt, Key::Super, Key::Meta, Key::Shift])
-        })
+        && !modifiers
     {
         client.blocked = true;
         draft.panel = if panel == draft.panel {
@@ -366,4 +395,6 @@ pub(crate) fn handle(
             draft.perform(&mut client, action);
         }
     }
+    client.bag_open = draft.panel == Panel::Inventory;
+    client.keyboard_blocked |= client.dialogue.is_some() || draft.panel != Panel::None;
 }

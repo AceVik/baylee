@@ -12,7 +12,15 @@ pub(super) fn snapshot(zone: Zone) -> Snapshot {
     let source = Content::builtin().expect("shipped realm");
     let area = source.zone(zone);
     Snapshot {
+        exits: area.exits.clone(),
+        obstacles: area.obstacles.clone(),
+        scenery: area.scenery.clone(),
+        quest_zone: Some(Zone::Town),
         me: Character {
+            name: String::new(),
+            decks: Default::default(),
+            met: vec![],
+            tale: vec![],
             id: Uuid::now_v7(),
             revision: 1,
             appearance: Appearance::default(),

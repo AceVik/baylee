@@ -39,10 +39,15 @@ impl Store {
         let tx = self.transaction().await?;
         let rows = tx
             .query_all_raw(self.statement(
-                "SELECT owner, id, revision, snapshot FROM @realm.characters
-                 WHERE owner IN ($1,$2) AND reserved_by IS NULL
+                "SELECT owner, id, revision, snapshot, name_key FROM @realm.characters
+                 WHERE ((owner=$1 AND id=$3) OR (owner=$2 AND id=$4)) AND reserved_by IS NULL
                  ORDER BY owner FOR UPDATE",
-                vec![proposer.0.into(), recipient.0.into()],
+                vec![
+                    proposer.0.into(),
+                    recipient.0.into(),
+                    proposer.1.id.into(),
+                    recipient.1.id.into(),
+                ],
             ))
             .await?;
         if rows.len() != expected.len() {

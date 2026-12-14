@@ -58,7 +58,7 @@ fn talk_at_spawn_walk_to_the_warden_then_cross_the_gate_and_reach_the_boss() {
 fn all_spawn_to_npc_routes_are_reversible_and_never_cut_scenery() {
     let world = World::builtin().unwrap();
     let id = Uuid::now_v7();
-    for zone in [Zone::Town, Zone::Forest] {
+    for zone in Zone::ALL {
         let area = world.zone(zone);
         let mut sim = Simulation::new(&world, zone);
         assert!(sim.enter(id, area.spawn));
@@ -69,6 +69,64 @@ fn all_spawn_to_npc_routes_are_reversible_and_never_cut_scenery() {
             walk(area, &mut sim, id, npc.at, area.spawn);
         }
     }
+}
+
+#[test]
+fn each_trail_walks_into_a_single_crossing_and_returns_to_its_own_gate() {
+    let world = World::builtin().unwrap();
+    assert_eq!(world.regions(), Zone::ALL);
+    for zone in Zone::ALL {
+        let area = world.zone(zone);
+        for gate in &area.exits {
+            assert_eq!(area.gate(gate.at), Some(gate.to));
+            let id = Uuid::now_v7();
+            let mut sim = Simulation::new(&world, zone);
+            assert!(sim.enter(id, area.spawn));
+            let approach = walk(area, &mut sim, id, area.spawn, gate.at);
+            assert!(
+                approach
+                    .windows(2)
+                    .all(|p| area.crossing(p[0], p[1]).is_none())
+            );
+            let through = walk(area, &mut sim, id, gate.at, gate.edge);
+            let crossings: Vec<_> = through
+                .windows(2)
+                .filter_map(|p| area.crossing(p[0], p[1]))
+                .collect();
+            assert_eq!(crossings, [gate.to]);
+            assert!(
+                through
+                    .windows(2)
+                    .all(|p| area.crossing(p[1], p[0]).is_none())
+            );
+            let arrival = world.landing(zone, gate.to).unwrap();
+            assert_eq!(world.zone(gate.to).gate(arrival), Some(zone));
+            assert_eq!(world.landing(gate.to, zone), Some(gate.at));
+        }
+    }
+    assert!(world.landing(Zone::Town, Zone::Dungeon).is_none());
+}
+
+#[test]
+fn the_bellkeeper_is_reachable_only_through_all_three_archways() {
+    let world = World::builtin().unwrap();
+    let zone = Zone::Dungeon;
+    let area = world.zone(zone);
+    let boss = world.npc(24).unwrap().1;
+    assert!(!area.traversable(area.spawn, boss.at));
+    let id = Uuid::now_v7();
+    let mut sim = Simulation::new(&world, zone);
+    assert!(sim.enter(id, area.spawn));
+    let trace = walk(area, &mut sim, id, area.spawn, boss.at);
+    for (x, z) in [(-120, 100), (120, 0), (0, -100)] {
+        assert!(
+            trace
+                .iter()
+                .any(|at| at.z.abs_diff(z) <= 6 && at.x.abs_diff(x) < 25)
+        );
+    }
+    assert_eq!(world.tier(24), 2);
+    assert_eq!(world.quests().last().unwrap().enemy, Some(boss.id));
 }
 
 #[test]
@@ -120,7 +178,7 @@ fn narrow_paths_between_the_ruins_have_solid_edges_and_walkable_gaps() {
 #[test]
 fn patrols_are_repeatable_bounded_and_actually_return_home() {
     let world = World::builtin().unwrap();
-    for zone in [Zone::Town, Zone::Forest] {
+    for zone in Zone::ALL {
         let spec = world.zone(zone);
         let mut a = Simulation::new(&world, zone);
         let mut b = Simulation::new(&world, zone);

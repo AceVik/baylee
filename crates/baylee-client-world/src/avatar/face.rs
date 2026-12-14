@@ -2,7 +2,7 @@
 //! fits it to the neck of each ancestry. Small features use the same surface
 //! as the skull, so their roots stay buried as the cheek and jaw change.
 
-use baylee_world_protocol::People;
+use baylee_world_protocol::{Gender, People};
 use bevy::prelude::*;
 
 use super::SIDES;
@@ -34,15 +34,26 @@ const SKULL: [[f32; 4]; 20] = [
     [24., 7., 8., -1.],
 ];
 
-fn width(people: People, y: f32, radius: f32) -> f32 {
+fn width(p: &Palette, y: f32, radius: f32) -> f32 {
     let taper = ((-y - 4.) / 13.).clamp(0., 1.);
-    radius
-        * match people {
-            People::Elf => 1. - 0.22 * taper,
-            People::Dwarf => 1. + 0.22 * taper,
-            People::Catfolk => 1. + 0.13 * taper,
-            People::Human => 1.,
-        }
+    let jaw = match p.people {
+        People::Elf => -0.22,
+        People::Dwarf => 0.22,
+        People::Catfolk => 0.13,
+        People::Human => 0.,
+    };
+    let chin = match p.gender {
+        Gender::Masculine => 0.116,
+        Gender::Feminine => -0.093,
+        Gender::Neutral => 0.,
+    };
+    let line = match p.face {
+        1 => -0.18 * taper + 0.09 * soft(0., (y + 4.) / 4.),
+        2 => 0.11 * soft(0., (y + 10.) / 9.),
+        3 => 0.13 * taper,
+        _ => 0.,
+    };
+    radius * (1. + (jaw + chin) * taper + line)
 }
 
 /// A smooth brush stroke with compact support.
@@ -50,14 +61,20 @@ fn soft(x: f32, y: f32) -> f32 {
     (1. - x * x - y * y).max(0.).powi(2)
 }
 
-fn relief(x: f32, y: f32) -> (f32, f32) {
+fn relief(face: u8, x: f32, y: f32) -> (f32, f32) {
     let u = x.abs();
     let socket = soft((u - 8.3) / 7.3, y / 4.1);
     let arch = soft((u - 8.) / 10., (y - 3.2) / 3.);
     let cheek = soft((u - 13.) / 9., (y + 4.) / 5.);
     let hollow = soft((u - 13.5) / 8., (y + 10.) / 6.);
-    let depth = 1.3 * cheek + 0.94 * arch - 1.32 * socket - 1.1 * hollow;
-    let value = 1. + 0.13 * cheek + 0.11 * arch - 0.55 * socket - 0.22 * hollow;
+    let contrast = match face {
+        1 => 1.72,
+        2 => 0.36,
+        3 => 1.36,
+        _ => 1.,
+    };
+    let depth = (1.3 * cheek - 1.1 * hollow) * contrast + 0.94 * arch - 1.32 * socket;
+    let value = 1. + (0.13 * cheek - 0.22 * hollow) * contrast + 0.11 * arch - 0.55 * socket;
     (depth, value)
 }
 
@@ -73,15 +90,24 @@ pub(super) fn head(p: &Palette) -> Sculpt {
         |i, a| {
             let [y, radius, depth, offset] = SKULL[i];
             let (lateral, front) = a.sin_cos();
-            let x = width(p.people, y, radius) * lateral;
-            let (carve, tone) = if front > 0. { relief(x, y) } else { (0., 0.86) };
+            let x = width(p, y, radius) * lateral;
+            let (carve, tone) = if front > 0. {
+                relief(p.face, x, y)
+            } else {
+                (0., 0.86)
+            };
             let flush = soft((x.abs() - 13.) / 8., (y + 5.8) / 5.);
             let jaw = ((y + 23.) / 6.).clamp(0.52, 1.);
             let temple = if p.people == People::Elf { 0.3 } else { 0.17 };
             let shadow = jaw * (1. - temple * lateral.abs().powi(3));
+            let mut paint = p.skin.mix(shade, flush);
+            if p.gender == Gender::Masculine && p.people == People::Human {
+                let beard = ((-y - 11. + 0.24 * x.abs()) / 6.).clamp(0., 1.);
+                paint = paint.mix(p.hair.tone(0.42), 0.64 * beard);
+            }
             (
                 vec3(x, y, offset + depth * front + carve),
-                p.skin.mix(shade, flush).tone(tone * shadow),
+                paint.tone(tone * shadow),
             )
         },
     );
@@ -92,8 +118,13 @@ pub(super) fn head(p: &Palette) -> Sculpt {
     }
     for s in SIDES {
         super::features::ear(&mut m, p, s);
-        let thick = if p.people == People::Dwarf { 1.6 } else { 0.89 };
-        let lift = if p.people == People::Elf { 1.7 } else { 0. };
+        let (weight, arch) = match p.gender {
+            Gender::Feminine => (0.72, 0.92),
+            Gender::Masculine => (1.28, -0.26),
+            Gender::Neutral => (1., 0.),
+        };
+        let thick = weight * if p.people == People::Dwarf { 1.5 } else { 0.89 };
+        let lift = arch + if p.people == People::Elf { 1.7 } else { 0. };
         m.sweep(
             p.hair.tone(0.48).mix(p.ink, 0.25),
             0.76,
@@ -106,7 +137,38 @@ pub(super) fn head(p: &Palette) -> Sculpt {
             ],
         );
     }
+    if p.face == 3 {
+        old_scar(&mut m, p);
+    }
     m
+}
+
+/// Follow the brow and cheek in separate strokes so the eyelid can blink.
+fn old_scar(mesh: &mut Sculpt, p: &Palette) {
+    let rose = p.skin.mix(Paint::from([135, 49, 39]), 0.74);
+    let ridge = rose.mix(p.ivory, 0.45);
+    for (offset, ink, width) in [(0., rose, 0.56), (0.5, ridge, 0.23)] {
+        mesh.sweep(
+            ink,
+            0.9,
+            &[
+                (vec3(-12.4 + offset, 9.3, 16.65), 0.08),
+                (vec3(-10.8 + offset, 5.7, 17.97), width),
+                (vec3(-10. + offset, 3.8, 19.36), width),
+                (vec3(-9.1 + offset, 1.9, 18.37), 0.13),
+            ],
+        );
+        mesh.sweep(
+            ink,
+            0.83,
+            &[
+                (vec3(-8.3 + offset, -1.7, 18.12), 0.21),
+                (vec3(-7.3 + offset, -4.4, 18.96), width),
+                (vec3(-6.6 + offset, -6.5, 18.91), width),
+                (vec3(-5. + offset, -9.1, 18.73), 0.09),
+            ],
+        );
+    }
 }
 
 fn features(m: &mut Sculpt, p: &Palette) {
@@ -114,6 +176,11 @@ fn features(m: &mut Sculpt, p: &Palette) {
         People::Dwarf => 1.34,
         People::Elf => 0.81,
         People::Human | People::Catfolk => 1.,
+    } * match p.face {
+        1 => 0.84,
+        2 => 0.94,
+        3 => 1.14,
+        _ => 1.,
     };
     let warm = p.skin.mix(Paint::from([175, 57, 48]), 0.12);
     m.profile(
@@ -141,7 +208,17 @@ fn features(m: &mut Sculpt, p: &Palette) {
         );
     }
     // Cupid's bow, the dark parting and a lower lip catching reflected light.
-    let rose = p.skin.mix(Paint::from([137, 40, 37]), 0.46);
+    let tint = if p.gender == Gender::Feminine {
+        0.69
+    } else {
+        0.46
+    };
+    let rose = p.skin.mix(Paint::from([137, 40, 37]), tint);
+    let smile = match p.face {
+        2 => 1.12,
+        3 => -0.38,
+        _ => 0.38,
+    };
     for (row, paint) in [rose.tone(0.66), p.ink.mix(rose, 0.23), rose]
         .into_iter()
         .enumerate()
@@ -149,7 +226,7 @@ fn features(m: &mut Sculpt, p: &Palette) {
         m.painted_panel(16, |f| {
             let t = f * 2. - 1.;
             let crown = (1. - t * t).max(0.026);
-            let y = -13.56 + 0.38 * t * t - 0.18 * (t * 6.).cos();
+            let y = -13.56 + smile * t * t - 0.18 * (t * 6.).cos();
             let arch = 18.34 + 1.86 * crown;
             let lip = |offset, depth| vec3(6. * t, y + crown * offset, arch + crown * depth);
             let shape = [
@@ -173,7 +250,13 @@ pub(super) fn eyes(p: &Palette) -> Sculpt {
     for s in SIDES {
         let turn = Quat::from_rotation_y(s * 0.371);
         let at = vec3(s * 8.22, 0., 18.04);
-        let ridge = if p.feline { 1.86 } else { 1.36 };
+        let aperture = match p.face {
+            1 => 0.86,
+            2 => 1.18,
+            3 if s < 0. => 0.78,
+            _ => 1.,
+        };
+        let ridge = aperture * if p.feline { 1.86 } else { 1.36 };
         let tilt = if p.feline || p.people == People::Elf {
             1.
         } else {

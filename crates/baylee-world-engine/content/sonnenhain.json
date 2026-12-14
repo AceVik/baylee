@@ -1,8 +1,30 @@
 {
-  "version": 1,
+  "version": 2,
   "town": {
+    "profiles": [
+      { "id": 1, "personality": { "de": "zugewandt, hört zwischen den Zeilen", "en": "warm, reads between the lines" }, "history": { "de": "Meine erste Karte habe ich hier am Brunnen gegen eine Birne getauscht.", "en": "I traded a pear for my first card right here by the fountain." } },
+      { "id": 2, "personality": { "de": "schweigsam, hält immer Wort", "en": "taciturn, keeps every promise" }, "history": { "de": "Bei der großen Flut habe ich die ganze Nacht an diesem Geländer gehangen.", "en": "I clung to this railing all night during the great flood." } },
+      { "id": 3, "personality": { "de": "spitzfindig, liebt Wetten", "en": "shrewd, loves a wager" }, "history": { "de": "Einst hatte ich zwei Stände. Dann spielte ich mit Sol um den Einsatz.", "en": "I used to own two stalls. Then I played Sol for stakes." } },
+      { "id": 4, "personality": { "de": "ruhig, handelt mit Gefallen", "en": "patient, trades in favours" }, "history": { "de": "Fen glaubt noch immer, der Stand war mein Hauptgewinn. Dabei war es unsere Freundschaft.", "en": "Fen still thinks that stall was my best win. It was our friendship." } },
+      { "id": 5, "personality": { "de": "beobachtet erst, spricht dann", "en": "watches before speaking" }, "history": { "de": "Früher habe ich die Wege der Kuriere auf ein Stück Leder gezeichnet.", "en": "I used to draw the couriers’ routes on a scrap of leather." } },
+      { "id": 6, "personality": { "de": "ruhelos, zählt seine Schritte", "en": "restless, counts his steps" }, "history": { "de": "Als Kind bin ich über die Dächer zum Markt gelaufen.", "en": "As a child I ran across the rooftops to get to market." } },
+      { "id": 11, "personality": { "de": "beharrlich, schreibt geheime Briefe", "en": "persistent, writes secret letters" }, "history": { "de": "Die Faltung für meine kleinen Boote stammt aus einem alten Brief.", "en": "I learnt to fold my little boats from an old letter." } },
+      { "id": 12, "personality": { "de": "wortkarg, hat ein gutes Gedächtnis", "en": "laconic, forgets no passenger" }, "history": { "de": "Vor der Brücke war mein Kahn die einzige Verbindung zum Nordufer.", "en": "Before the bridge, my ferry was the only way to the north bank." } },
+      { "id": 13, "personality": { "de": "präzise, erkennt Leute am Gang", "en": "precise, remembers a gait" }, "history": { "de": "Meine ersten Stiefel gingen an einen Boten. Sie kamen aus dem Wald allein zurück.", "en": "A courier bought my first boots. They came back from the wood without him." } },
+      { "id": 14, "personality": { "de": "neugierig, sammelt Wegzeichen", "en": "curious, collects trail signs" }, "history": { "de": "Die erste Markierung im Wald habe ich mit einem Stück Kreide gesetzt.", "en": "I made the first mark in the wood with a piece of chalk." } },
+      { "id": 15, "personality": { "de": "skeptisch, beschützt die Nachbarn", "en": "sceptical, protective of neighbours" }, "history": { "de": "Ich war die Letzte, die das alte Glockenlied auswendig gelernt hat.", "en": "I was the last to learn the old bell song by heart." } }
+    ],
+    "scenery": [
+      { "model": "Crate", "at": { "x": -50, "z": -65 }, "yaw": 17, "scale": 88 },
+      { "model": "Crate", "at": { "x": 49, "z": -65 }, "yaw": 345, "scale": 79 },
+      { "model": "Pine", "at": { "x": -186, "z": -171 }, "yaw": 17, "scale": 117 },
+      { "model": "Tree", "at": { "x": 191, "z": 167 }, "yaw": 132, "scale": 98 }
+    ],
     "spawn": { "x": 0, "z": 40 },
     "exit": { "x": 0, "z": -210 },
+    "exits": [
+      { "at": { "x": 0, "z": -210 }, "to": "Forest", "edge": { "x": 0, "z": -235 } }
+    ],
     "obstacles": [
       { "Rect": { "min": { "x": -120, "z": -65 }, "max": { "x": -60, "z": -15 } } },
       { "Rect": { "min": { "x": 60, "z": -65 }, "max": { "x": 120, "z": -15 } } },
@@ -20,7 +42,7 @@
       {
         "id": 1, "role": "Guide", "name": { "de": "Mira", "en": "Mira" },
         "at": { "x": -18, "z": 48 },
-        "appearance": { "people": "Human", "skin": 2, "hair": 1, "eyes": 3, "cloak": 2, "style": 2 },
+        "appearance": { "people": "Human", "skin": 2, "hair": 1, "eyes": 3, "cloak": 2, "style": 2, "gender": "Feminine", "face": 2, "physique": 0 },
         "dialogue": {
           "de": "Willkommen in Sonnenhain! Siehst du die Brücke dort hinten? Seit gestern ist das Licht im Wald erloschen. Such die Hüterin am Tor. Sie weiß, was geschehen ist.",
           "en": "Welcome to Sonnenhain! See that bridge over there? The light in the forest went out yesterday. Find the warden at the gate. She knows what happened."
@@ -30,7 +52,7 @@
       {
         "id": 2, "role": "Warden", "name": { "de": "Juna", "en": "Juna" },
         "at": { "x": -18, "z": -190 },
-        "appearance": { "people": "Catfolk", "skin": 1, "hair": 5, "eyes": 4, "cloak": 3, "style": 3 },
+        "appearance": { "people": "Catfolk", "skin": 1, "hair": 5, "eyes": 4, "cloak": 3, "style": 3, "gender": "Feminine", "face": 3, "physique": 0 },
         "dialogue": {
           "de": "Die Schatten sind zurück. Folge den Laternen in den Flüsterwald. Ich halte die Brücke.",
           "en": "The shadows are back. Follow the lanterns into Whisperwood. I’ll hold the bridge."
@@ -40,27 +62,27 @@
       {
         "id": 3, "role": "Merchant", "name": { "de": "Fen", "en": "Fen" },
         "at": { "x": -40, "z": -57 },
-        "appearance": { "people": "Catfolk", "skin": 3, "hair": 1, "eyes": 2, "cloak": 0, "style": 0 },
+        "appearance": { "people": "Catfolk", "skin": 3, "hair": 1, "eyes": 2, "cloak": 0, "style": 0, "gender": "Masculine", "face": 2, "physique": 2 },
         "dialogue": {
           "de": "Ein Tropfen vom Morgentau, in Silber gefasst. Oder lieber trockene Füße für den langen Weg?",
           "en": "A drop of morning dew set in silver. Or would you prefer dry feet on the long road ahead?"
         },
-        "voice": "fen.dew", "offers": [{ "item": "Band", "price": 5 }, { "item": "Boots", "price": 12 }]
+        "voice": "fen.dew", "offers": [{ "item": "Band", "price": 5 }, { "item": "Boots", "price": 12 }, { "item": "Mantle", "price": 5 }]
       },
       {
         "id": 4, "role": "Merchant", "name": { "de": "Sol", "en": "Sol" },
         "at": { "x": 36, "z": -57 },
-        "appearance": { "people": "Human", "skin": 4, "hair": 3, "eyes": 1, "cloak": 1, "style": 1 },
+        "appearance": { "people": "Human", "skin": 4, "hair": 3, "eyes": 1, "cloak": 1, "style": 1, "gender": "Feminine", "face": 1, "physique": 1 },
         "dialogue": {
           "de": "Der Glanz in diesen Amuletten stammt aus dem alten Wald. Ein Funke reicht für einen ganzen Winter.",
           "en": "The light in these charms comes from the old forest. One spark will last you all winter."
         },
-        "voice": "sol.charms", "offers": [{ "item": "Charm", "price": 9 }]
+        "voice": "sol.charms", "offers": [{ "item": "Charm", "price": 9 }, { "item": "Hood", "price": 6 }]
       },
       {
         "id": 5, "role": "Villager", "name": { "de": "Arel", "en": "Arel" },
         "at": { "x": 34, "z": 34 },
-        "appearance": { "people": "Human", "skin": 0, "hair": 4, "eyes": 2, "cloak": 5, "style": 0 },
+        "appearance": { "people": "Human", "skin": 0, "hair": 4, "eyes": 2, "cloak": 5, "style": 0, "gender": "Masculine", "face": 1, "physique": 1 },
         "dialogue": {
           "de": "Dreimal läuten die Glocken zur Dämmerung. Beim dritten Schlag antwortete früher ein Licht zwischen den Bäumen.",
           "en": "The bells ring three times at dusk. On the third stroke a light used to answer from the trees."
@@ -70,7 +92,7 @@
       {
         "id": 6, "role": "Villager", "name": { "de": "Lio", "en": "Lio" },
         "at": { "x": -40, "z": 0 },
-        "appearance": { "people": "Catfolk", "skin": 0, "hair": 2, "eyes": 0, "cloak": 4, "style": 2 },
+        "appearance": { "people": "Catfolk", "skin": 0, "hair": 2, "eyes": 0, "cloak": 4, "style": 2, "gender": "Masculine", "face": 2, "physique": 1 },
         "dialogue": {
           "de": "Du suchst die Händler? An den zwei Ständen vor der Brücke wirst du fündig.",
           "en": "Looking for the merchants? Try the two stalls just before the bridge."
@@ -80,7 +102,7 @@
       {
         "id": 11, "role": "Villager", "name": { "de": "Nela", "en": "Nela" },
         "at": { "x": 97, "z": -79 },
-        "appearance": { "people": "Elf", "skin": 4, "hair": 4, "eyes": 1, "cloak": 2, "style": 3 },
+        "appearance": { "people": "Elf", "skin": 4, "hair": 4, "eyes": 1, "cloak": 2, "style": 3, "gender": "Feminine", "face": 2, "physique": 1 },
         "dialogue": {
           "de": "Ein Papierschiff im Kanal! Sieh mal, auf dem Segel stehen Noten. Ob das jemand spielen kann?",
           "en": "A paper boat in the canal! Look, there’s music written on the sail. I wonder who can play it."
@@ -90,7 +112,7 @@
       {
         "id": 12, "role": "Villager", "name": { "de": "Fährmann Bork", "en": "Bork the ferryman" },
         "at": { "x": -65, "z": -141 },
-        "appearance": { "people": "Dwarf", "skin": 3, "hair": 5, "eyes": 3, "cloak": 1, "style": 0 },
+        "appearance": { "people": "Dwarf", "skin": 3, "hair": 5, "eyes": 3, "cloak": 1, "style": 0, "gender": "Masculine", "face": 3, "physique": 0 },
         "dialogue": {
           "de": "Das Lied kenne ich. Früher haben wir es auf der Fähre gesungen. Hör mal, der Wald pfeift die zweite Strophe!",
           "en": "I know that tune. We used to sing it on the ferry. Listen, the woods are whistling the second verse!"
@@ -100,7 +122,7 @@
       {
         "id": 13, "role": "Merchant", "name": { "de": "Schuster Jan", "en": "Jan the cobbler" },
         "at": { "x": 98, "z": 10 },
-        "appearance": { "people": "Dwarf", "skin": 1, "hair": 2, "eyes": 0, "cloak": 5, "style": 1 },
+        "appearance": { "people": "Dwarf", "skin": 1, "hair": 2, "eyes": 0, "cloak": 5, "style": 1, "gender": "Masculine", "face": 2, "physique": 1 },
         "dialogue": {
           "de": "Meine Stiefel quietschen ein bisschen. Dafür kosten sie weniger als die am Markt.",
           "en": "My boots squeak a little. That’s why they cost less than the ones at the market."
@@ -110,7 +132,7 @@
       {
         "id": 14, "role": "Guide", "name": { "de": "Tavi", "en": "Tavi" },
         "at": { "x": 20, "z": 101 },
-        "appearance": { "people": "Catfolk", "skin": 2, "hair": 0, "eyes": 4, "cloak": 3, "style": 1 },
+        "appearance": { "people": "Catfolk", "skin": 2, "hair": 0, "eyes": 4, "cloak": 3, "style": 1, "gender": "Neutral", "face": 0, "physique": 1 },
         "dialogue": {
           "de": "Zieh deine Ausrüstung vor dem Duell an. Jedes Stück gibt dir einen Lebenspunkt mehr.",
           "en": "Put your gear on before you duel. Each piece gives you one extra life point."
@@ -120,7 +142,7 @@
       {
         "id": 15, "role": "Villager", "name": { "de": "Ida", "en": "Ida" },
         "at": { "x": -68, "z": 99 },
-        "appearance": { "people": "Human", "skin": 3, "hair": 4, "eyes": 0, "cloak": 0, "style": 3 },
+        "appearance": { "people": "Human", "skin": 3, "hair": 4, "eyes": 0, "cloak": 0, "style": 3, "gender": "Feminine", "face": 2, "physique": 2 },
         "dialogue": {
           "de": "Mein Sohn faltet Schiffe aus allem, was er findet. Sogar aus meinen Rezepten! Ich heb ihm ein Stück Kuchen auf.",
           "en": "My son folds boats out of anything he can find. Even my recipes! I’ll save him a slice of cake."
@@ -136,9 +158,35 @@
     ]
   },
   "forest": {
+    "profiles": [
+      { "id": 7, "personality": { "de": "misstrauisch und wachsam", "en": "watchful and suspicious" }, "history": { "de": "Juna und ich hielten einst zusammen Wache.", "en": "Juna and I used to stand watch together." } },
+      { "id": 8, "personality": { "de": "geduldig, spricht in Bildern", "en": "patient, thinks in images" }, "history": { "de": "Diese Dornen zog ich aus einem einzigen Steckling.", "en": "I raised these thorns from a single cutting." } },
+      { "id": 9, "personality": { "de": "stolz, fürchtet den Regen", "en": "proud, fears the rain" }, "history": { "de": "Als die letzte Esse erlosch, trug ich die Glut fort.", "en": "When the last forge went dark I carried its fire away." } },
+      { "id": 10, "personality": { "de": "besonnen, schlichtet Streit", "en": "measured, settles disputes" }, "history": { "de": "Den Pass habe ich zusammen mit Sela geöffnet.", "en": "Sela and I opened the pass together." } },
+      { "id": 16, "personality": { "de": "direkt und verlässlich", "en": "forthright and dependable" }, "history": { "de": "Neri und ich haben unter der alten Tanne überwintert.", "en": "Neri and I spent a winter under the old fir." } },
+      { "id": 17, "personality": { "de": "verträumt, merkt sich Melodien", "en": "dreamy, remembers tunes" }, "history": { "de": "Ich habe die Glocken der Tiefe schon als Kind gehört.", "en": "Even as a child I could hear the bells below." } },
+      { "id": 18, "personality": { "de": "pragmatisch, hat für alles einen Preis", "en": "pragmatic, prices everything" }, "history": { "de": "Mein erster Laden passte in eine einzige Satteltasche.", "en": "My first shop fitted into a single saddlebag." } },
+      { "id": 19, "personality": { "de": "verspielt und flink", "en": "quick and playful" }, "history": { "de": "Vor dem Brand lief ich die Wege im Schlaf.", "en": "Before the fire I ran these paths in my sleep." } }
+    ],
+    "scenery": [
+      { "model": "Pine", "at": { "x": -185, "z": 212 }, "yaw": 30, "scale": 142 },
+      { "model": "Boulder", "at": { "x": 207, "z": 190 }, "yaw": 38, "scale": 160 },
+      { "model": "Tree", "at": { "x": 179, "z": -178 }, "yaw": 84, "scale": 131 },
+      { "model": "Pine", "at": { "x": -112, "z": -206 }, "yaw": 216, "scale": 119 }
+    ],
     "spawn": { "x": 0, "z": 200 },
     "exit": { "x": 0, "z": 200 },
+    "exits": [
+      { "at": { "x": 0, "z": 200 }, "to": "Town", "edge": { "x": 0, "z": 235 } },
+      { "at": { "x": 0, "z": -210 }, "to": "Dungeon", "edge": { "x": 0, "z": -235 } }
+    ],
     "tiers": [{ "id": 8, "tier": 1 }, { "id": 9, "tier": 2 }, { "id": 19, "tier": 1 }],
+    "loot": [
+      { "id": 7, "gold": 6, "gear": "Band", "card": false, "respawn_secs": 25 },
+      { "id": 8, "gold": 9, "gear": "Mantle", "card": false, "respawn_secs": 45 },
+      { "id": 9, "gold": 14, "gear": "Hood", "card": true, "respawn_secs": 75 },
+      { "id": 19, "gold": 8, "gear": "Boots", "card": false, "respawn_secs": 40 }
+    ],
     "obstacles": [
       { "Rect": { "min": { "x": -200, "z": -180 }, "max": { "x": -80, "z": -80 } } },
       { "Rect": { "min": { "x": 80, "z": -180 }, "max": { "x": 200, "z": -80 } } },
@@ -159,7 +207,7 @@
       {
         "id": 7, "role": "Enemy", "name": { "de": "Schattenspäher", "en": "Shadow scout" },
         "at": { "x": 0, "z": 120 },
-        "appearance": { "people": "Catfolk", "skin": 5, "hair": 0, "eyes": 5, "cloak": 4, "style": 1 },
+        "appearance": { "people": "Catfolk", "skin": 5, "hair": 0, "eyes": 5, "cloak": 4, "style": 1, "gender": "Masculine", "face": 1, "physique": 1 },
         "dialogue": {
           "de": "Schon so weit von den Stadtlichtern entfernt? Dann zeig mir, was du kannst.",
           "en": "So far from the city lights already? Show me what you can do."
@@ -169,7 +217,7 @@
       {
         "id": 8, "role": "Enemy", "name": { "de": "Dornhüterin", "en": "Thorn keeper" },
         "at": { "x": -40, "z": -50 },
-        "appearance": { "people": "Human", "skin": 3, "hair": 2, "eyes": 5, "cloak": 3, "style": 2 },
+        "appearance": { "people": "Human", "skin": 3, "hair": 2, "eyes": 5, "cloak": 3, "style": 2, "gender": "Feminine", "face": 3, "physique": 2 },
         "dialogue": {
           "de": "Wer die alten Pfade betritt, muss erst an mir vorbei.",
           "en": "You’ll have to get past me to walk the old paths."
@@ -179,7 +227,7 @@
       {
         "id": 9, "role": "Enemy", "name": { "de": "Fürst der Asche", "en": "Lord of ash" },
         "at": { "x": 0, "z": -140 },
-        "appearance": { "people": "Catfolk", "skin": 4, "hair": 5, "eyes": 5, "cloak": 0, "style": 3 },
+        "appearance": { "people": "Catfolk", "skin": 4, "hair": 5, "eyes": 5, "cloak": 0, "style": 3, "gender": "Masculine", "face": 3, "physique": 2 },
         "dialogue": {
           "de": "Ich trage die letzte Glut des Waldes. Traust du dich, sie zurückzufordern?",
           "en": "I carry the last ember of the forest. Dare you take it back?"
@@ -189,7 +237,7 @@
       {
         "id": 10, "role": "Warden", "name": { "de": "Neri", "en": "Neri" },
         "at": { "x": 40, "z": 10 },
-        "appearance": { "people": "Human", "skin": 1, "hair": 3, "eyes": 4, "cloak": 1, "style": 2 },
+        "appearance": { "people": "Human", "skin": 1, "hair": 3, "eyes": 4, "cloak": 1, "style": 2, "gender": "Feminine", "face": 0, "physique": 0 },
         "dialogue": {
           "de": "Juna hat dich geschickt? Bleib zwischen den Bäumen auf dem Weg. Den Fürsten findest du in der nördlichen Lichtung.",
           "en": "Juna sent you? Stay on the path through the trees. The lord awaits in the northern clearing."
@@ -199,7 +247,7 @@
       {
         "id": 16, "role": "Warden", "name": { "de": "Sela", "en": "Sela" },
         "at": { "x": -48, "z": 171 },
-        "appearance": { "people": "Elf", "skin": 1, "hair": 5, "eyes": 2, "cloak": 4, "style": 2 },
+        "appearance": { "people": "Elf", "skin": 1, "hair": 5, "eyes": 2, "cloak": 4, "style": 2, "gender": "Feminine", "face": 1, "physique": 0 },
         "dialogue": {
           "de": "Hörst du das Pfeifen? Hinter den alten Säulen im Norden sitzt ein junger Mann. Er wartet, bis der Weg frei ist.",
           "en": "Hear that whistle? There’s a young man behind the old pillars to the north. He’s waiting for the path to clear."
@@ -209,7 +257,7 @@
       {
         "id": 17, "role": "Villager", "name": { "de": "Jori", "en": "Jori" },
         "at": { "x": -12, "z": -205 },
-        "appearance": { "people": "Human", "skin": 3, "hair": 4, "eyes": 0, "cloak": 2, "style": 1 },
+        "appearance": { "people": "Human", "skin": 3, "hair": 4, "eyes": 0, "cloak": 2, "style": 1, "gender": "Masculine", "face": 2, "physique": 1 },
         "dialogue": {
           "de": "Mein Schiff hat es geschafft? Sag meiner Mutter, dass ich heimkomme! Und dass es mir leidtut um das Kuchenrezept.",
           "en": "My boat made it? Tell my mother I’m coming home! And tell her I’m sorry about the cake recipe."
@@ -219,7 +267,7 @@
       {
         "id": 18, "role": "Merchant", "name": { "de": "Kuno", "en": "Kuno" },
         "at": { "x": 54, "z": 64 },
-        "appearance": { "people": "Dwarf", "skin": 5, "hair": 1, "eyes": 3, "cloak": 0, "style": 3 },
+        "appearance": { "people": "Dwarf", "skin": 5, "hair": 1, "eyes": 3, "cloak": 0, "style": 3, "gender": "Masculine", "face": 2, "physique": 2 },
         "dialogue": {
           "de": "Ein Amulett für sieben Goldstücke! Die Kratzer? Ach, die siehst du im Dunkeln doch gar nicht.",
           "en": "A charm for seven gold coins! The scratches? Oh, you can’t see those in the dark."
@@ -229,7 +277,7 @@
       {
         "id": 19, "role": "Enemy", "name": { "de": "Moosläufer", "en": "Moss runner" },
         "at": { "x": -55, "z": 33 },
-        "appearance": { "people": "Elf", "skin": 5, "hair": 0, "eyes": 5, "cloak": 3, "style": 0 },
+        "appearance": { "people": "Elf", "skin": 5, "hair": 0, "eyes": 5, "cloak": 3, "style": 0, "gender": "Masculine", "face": 1, "physique": 1 },
         "dialogue": {
           "de": "Ich höre jeden Schritt im Moos. Komm näher. Mal sehen, ob du so gut spielst, wie du schleichst.",
           "en": "I hear every footstep in the moss. Come closer. Let’s see if you play as well as you sneak."
@@ -242,6 +290,148 @@
       { "id": 8, "route": [{ "x": 40, "z": -50 }, { "x": 0, "z": -70 }] },
       { "id": 16, "route": [{ "x": -29, "z": 151 }, { "x": -56, "z": 155 }] },
       { "id": 19, "route": [{ "x": -26, "z": 60 }, { "x": -22, "z": 9 }, { "x": -52, "z": -11 }] }
+    ]
+  },
+  "dungeon": {
+    "profiles": [
+      { "id": 20, "personality": { "de": "meisterhaft, streng mit sich selbst", "en": "a master, tough on herself" }, "history": { "de": "In jeder Glocke hier steckt ein Splitter meiner ersten Form.", "en": "Every bell here holds a shard of my first mould." } },
+      { "id": 21, "personality": { "de": "pflichtbewusst, misstraut Fremden", "en": "dutiful, distrusts strangers" }, "history": { "de": "Seit der letzten Schicht ist mein Platz hier am Ofen.", "en": "I have stayed beside the furnace since the last shift." } },
+      { "id": 22, "personality": { "de": "eitel, verlangt Stille", "en": "vain, demands quiet" }, "history": { "de": "Ich sang, bis das erste Fenster zersprang.", "en": "I sang until the first window broke." } },
+      { "id": 23, "personality": { "de": "feierlich und unnachgiebig", "en": "solemn and unyielding" }, "history": { "de": "Veitlin hat bei mir ihre erste Tonleiter gesungen.", "en": "Veitlin sang her first scale with me." } },
+      { "id": 24, "personality": { "de": "gebieterisch, sehnt sich nach Ruhe", "en": "commanding, longs for silence" }, "history": { "de": "Als ich diesen Eid leistete, stand die Stadt noch in den Sümpfen.", "en": "When I took this oath the town still stood in the marsh." } },
+      { "id": 25, "personality": { "de": "eifrig, verschweigt ein Missgeschick", "en": "eager, conceals a mistake" }, "history": { "de": "Das kleine Loch im Guss hat Oda bis heute nicht gesehen.", "en": "Oda has yet to find that tiny hole in the casting." } },
+      { "id": 26, "personality": { "de": "hellhörig, mutig", "en": "brave, with a keen ear" }, "history": { "de": "Als der Chor verstummte, sang ich die letzte Zeile allein.", "en": "When the choir fell silent I sang the last line alone." } }
+    ],
+    "scenery": [
+      { "model": "Brazier", "at": { "x": -59, "z": -188 }, "yaw": 0, "scale": 118 },
+      { "model": "Brazier", "at": { "x": 59, "z": -188 }, "yaw": 0, "scale": 118 },
+      { "model": "Brazier", "at": { "x": -57, "z": 143 }, "yaw": 0, "scale": 88 },
+      { "model": "Brazier", "at": { "x": 57, "z": 160 }, "yaw": 0, "scale": 88 }
+    ],
+    "spawn": { "x": 0, "z": 200 },
+    "exit": { "x": 0, "z": 200 },
+    "exits": [
+      { "at": { "x": 0, "z": 200 }, "to": "Forest", "edge": { "x": 0, "z": 235 } }
+    ],
+    "tiers": [
+      { "id": 21, "tier": 1 }, { "id": 22, "tier": 1 },
+      { "id": 23, "tier": 2 }, { "id": 24, "tier": 2 }
+    ],
+    "loot": [
+      { "id": 21, "gold": 8, "gear": "Charm", "card": false, "respawn_secs": 30 },
+      { "id": 22, "gold": 10, "gear": "Hood", "card": false, "respawn_secs": 35 },
+      { "id": 23, "gold": 14, "gear": "Pauldrons", "card": false, "respawn_secs": 55 },
+      { "id": 24, "gold": 25, "gear": "Crown", "card": true, "respawn_secs": 120 }
+    ],
+    "obstacles": [
+      { "Rect": { "min": { "x": -240, "z": -240 }, "max": { "x": -220, "z": 240 } } },
+      { "Rect": { "min": { "x": 220, "z": -240 }, "max": { "x": 240, "z": 240 } } },
+      { "Rect": { "min": { "x": -220, "z": -240 }, "max": { "x": 220, "z": -220 } } },
+      { "Rect": { "min": { "x": -220, "z": 220 }, "max": { "x": -28, "z": 240 } } },
+      { "Rect": { "min": { "x": 28, "z": 220 }, "max": { "x": 220, "z": 240 } } },
+      { "Rect": { "min": { "x": -220, "z": 94 }, "max": { "x": -148, "z": 106 } } },
+      { "Rect": { "min": { "x": -92, "z": 94 }, "max": { "x": 220, "z": 106 } } },
+      { "Rect": { "min": { "x": -220, "z": -6 }, "max": { "x": 92, "z": 6 } } },
+      { "Rect": { "min": { "x": 148, "z": -6 }, "max": { "x": 220, "z": 6 } } },
+      { "Rect": { "min": { "x": -220, "z": -106 }, "max": { "x": -28, "z": -94 } } },
+      { "Rect": { "min": { "x": 28, "z": -106 }, "max": { "x": 220, "z": -94 } } },
+      { "Rect": { "min": { "x": -69, "z": 106 }, "max": { "x": -57, "z": 147 } } },
+      { "Rect": { "min": { "x": 57, "z": 157 }, "max": { "x": 69, "z": 220 } } },
+      { "Rect": { "min": { "x": -45, "z": 6 }, "max": { "x": -33, "z": 45 } } },
+      { "Rect": { "min": { "x": 33, "z": 55 }, "max": { "x": 45, "z": 94 } } },
+      { "Rect": { "min": { "x": -75, "z": -94 }, "max": { "x": -63, "z": -53 } } },
+      { "Rect": { "min": { "x": 63, "z": -48 }, "max": { "x": 75, "z": -6 } } },
+      { "Rect": { "min": { "x": -150, "z": -220 }, "max": { "x": -138, "z": -154 } } },
+      { "Rect": { "min": { "x": 138, "z": -220 }, "max": { "x": 150, "z": -154 } } },
+      { "Disc": { "center": { "x": -168, "z": 173 }, "radius": 10 } },
+      { "Disc": { "center": { "x": 128, "z": 162 }, "radius": 19 } },
+      { "Disc": { "center": { "x": -166, "z": 48 }, "radius": 8 } },
+      { "Disc": { "center": { "x": 166, "z": 48 }, "radius": 8 } },
+      { "Disc": { "center": { "x": -145, "z": -48 }, "radius": 13 } },
+      { "Disc": { "center": { "x": 166, "z": -48 }, "radius": 8 } },
+      { "Disc": { "center": { "x": -69, "z": -136 }, "radius": 9 } },
+      { "Disc": { "center": { "x": 69, "z": -136 }, "radius": 9 } },
+      { "Disc": { "center": { "x": -69, "z": -189 }, "radius": 9 } },
+      { "Disc": { "center": { "x": 69, "z": -189 }, "radius": 9 } }
+    ],
+    "npcs": [
+      {
+        "id": 20, "role": "Guide", "name": { "de": "Glockengießerin Oda", "en": "Oda the bellfounder" },
+        "at": { "x": 19, "z": 182 },
+        "appearance": { "people": "Dwarf", "skin": 2, "hair": 1, "eyes": 3, "cloak": 2, "style": 2, "gender": "Feminine", "face": 0, "physique": 2 },
+        "dialogue": {
+          "de": "Ich habe die Abendglocke selbst gegossen. Seit drei Tagen höre ich hier unten einen vierten Schlag. Der Rußwächter links hat meinen Lehrling eingeschlossen!",
+          "en": "I cast the evening bell myself. For three days now I’ve heard a fourth stroke down here. The Soot Warden on the left has locked my apprentice inside!"
+        },
+        "voice": "oda.foundry", "offers": []
+      },
+      {
+        "id": 21, "role": "Enemy", "name": { "de": "Rußwächter", "en": "Soot Warden" },
+        "at": { "x": -124, "z": 142 },
+        "appearance": { "people": "Dwarf", "skin": 5, "hair": 0, "eyes": 5, "cloak": 4, "style": 1, "gender": "Masculine", "face": 3, "physique": 2 },
+        "dialogue": {
+          "de": "Die Esse ist kalt. Wer hier durchwill, muss mir erst wieder einheizen.",
+          "en": "The forge is cold. If you want to pass, show me a little fire."
+        },
+        "voice": "soot.forge", "offers": []
+      },
+      {
+        "id": 22, "role": "Enemy", "name": { "de": "Glasruferin", "en": "Glass Caller" },
+        "at": { "x": 1, "z": 48 },
+        "appearance": { "people": "Elf", "skin": 3, "hair": 5, "eyes": 5, "cloak": 1, "style": 3, "gender": "Feminine", "face": 1, "physique": 1 },
+        "dialogue": {
+          "de": "Jeder Ton hinterlässt einen Riss. Noch ein falscher, und der ganze Chor zerbricht.",
+          "en": "Every note leaves a crack. One more wrong note and the whole choir will shatter."
+        },
+        "voice": "glass.crack", "offers": []
+      },
+      {
+        "id": 23, "role": "Enemy", "name": { "de": "Kantor der Tiefe", "en": "Cantor of the Deep" },
+        "equipped": ["Pauldrons"],
+        "at": { "x": 113, "z": -51 },
+        "appearance": { "people": "Human", "skin": 4, "hair": 0, "eyes": 5, "cloak": 5, "style": 0, "gender": "Masculine", "face": 3, "physique": 0 },
+        "dialogue": {
+          "de": "Siehst du die leeren Plätze? Hier sang einst das ganze Dorf. Heute reicht eine einzige Stimme.",
+          "en": "See the empty places? The whole village used to sing here. Now a single voice will do."
+        },
+        "voice": "cantor.choir", "offers": []
+      },
+      {
+        "id": 24, "role": "Enemy", "name": { "de": "Der Glockenhüter", "en": "The Bellkeeper" },
+        "equipped": ["Crown"],
+        "at": { "x": 0, "z": -175 },
+        "appearance": { "people": "Catfolk", "skin": 5, "hair": 5, "eyes": 5, "cloak": 0, "style": 3, "gender": "Masculine", "face": 1, "physique": 2 },
+        "dialogue": {
+          "de": "Drei Schläge für die Lebenden. Den vierten habe ich mir genommen. Willst du ihn zurück?",
+          "en": "Three strokes for the living. I took the fourth for myself. Have you come to take it back?"
+        },
+        "voice": "bell.fourth", "offers": []
+      },
+      {
+        "id": 25, "role": "Villager", "name": { "de": "Lehrling Pim", "en": "Pim the apprentice" },
+        "at": { "x": -96, "z": 48 },
+        "appearance": { "people": "Catfolk", "skin": 2, "hair": 3, "eyes": 2, "cloak": 3, "style": 0, "gender": "Masculine", "face": 0, "physique": 1 },
+        "dialogue": {
+          "de": "Jori hat die Noten auf dem Segel von mir. Weiter östlich probt der Kantor. Er lässt unsere letzte Sängerin nicht gehen.",
+          "en": "Jori got the music on that sail from me. The Cantor is rehearsing to the east. He won’t let our last singer leave."
+        },
+        "voice": "pim.sail", "offers": []
+      },
+      {
+        "id": 26, "role": "Warden", "name": { "de": "Sängerin Veitlin", "en": "Veitlin the singer" },
+        "at": { "x": -103, "z": -36 },
+        "appearance": { "people": "Elf", "skin": 1, "hair": 2, "eyes": 4, "cloak": 2, "style": 1, "gender": "Feminine", "face": 3, "physique": 0 },
+        "dialogue": {
+          "de": "Der Glockenhüter steht im letzten Saal. Wenn du ihn besiegst, singe ich den dritten Schlag bis hinauf nach Sonnenhain.",
+          "en": "The Bellkeeper stands in the last hall. Defeat him and I’ll sing the third stroke all the way up to Sonnenhain."
+        },
+        "voice": "veitlin.hall", "offers": []
+      }
+    ],
+    "patrols": [
+      { "id": 21, "route": [{ "x": -94, "z": 175 }, { "x": -135, "z": 182 }] },
+      { "id": 22, "route": [{ "x": 11, "z": 72 }, { "x": -16, "z": 30 }] },
+      { "id": 23, "route": [{ "x": 110, "z": -21 }, { "x": 141, "z": -51 }, { "x": 128, "z": -73 }] }
     ]
   },
   "quests": [
@@ -331,6 +521,38 @@
       "description": {
         "de": "Auf der Rückseite des Segels steht ein Kuchenrezept. Sag Ida bei den Blumen südwestlich des Brunnens in Sonnenhain, dass ihr Sohn heimkommt.",
         "en": "There’s a cake recipe on the back of the sail. Tell Ida by the flowers southwest of the fountain in Sonnenhain that her son is coming home."
+      }
+    },
+    {
+      "id": 12, "from": 15, "to": 20, "win": false, "gold": 7, "card": false,
+      "title": { "de": "Ein Schlag zu viel", "en": "One stroke too many" },
+      "description": {
+        "de": "Ida hat beim Abendläuten vier Schläge gezählt. Folge dem Weg durch den Flüsterwald nach Norden ins Echogewölbe und frag Oda am Eingang.",
+        "en": "Ida counted four strokes of the evening bell. Follow the trail north through Whisperwood into the Echo Vault and ask Oda by the entrance."
+      }
+    },
+    {
+      "id": 13, "from": 20, "to": 25, "win": true, "enemy": 21, "gold": 9, "card": false,
+      "title": { "de": "Die kalte Esse", "en": "The cold forge" },
+      "description": {
+        "de": "Besiege den Rußwächter im Westen der Eingangshalle. Sprich hinter dem ersten Durchgang mit Odas Lehrling Pim.",
+        "en": "Defeat the Soot Warden west of the entrance. Speak to Oda’s apprentice Pim just beyond the first archway."
+      }
+    },
+    {
+      "id": 14, "from": 25, "to": 26, "win": true, "enemy": 23, "gold": 12, "card": false,
+      "title": { "de": "Die letzte Stimme", "en": "The last voice" },
+      "description": {
+        "de": "Durchquere den gläsernen Chor nach Osten und besiege den Kantor der Tiefe hinter dem nächsten Bogen. Suche Veitlin im Westen dieses Saals.",
+        "en": "Cross the glass choir to the east and defeat the Cantor of the Deep beyond the next arch. Find Veitlin at the west end of that hall."
+      }
+    },
+    {
+      "id": 15, "from": 26, "to": 5, "win": true, "enemy": 24, "gold": 20, "card": true,
+      "title": { "de": "Das vierte Echo", "en": "The fourth echo" },
+      "description": {
+        "de": "Besiege den Glockenhüter im nördlichsten Saal des Echogewölbes. Kehre zu Arel in Sonnenhain zurück und zähle mit ihm die drei Schläge der Abendglocke.",
+        "en": "Defeat the Bellkeeper in the northernmost hall of the Echo Vault. Return to Arel in Sonnenhain and count the three strokes of the evening bell together."
       }
     }
   ]

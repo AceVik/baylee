@@ -6,7 +6,6 @@ use std::time::Duration;
 use tokio::time::Instant;
 use uuid::Uuid;
 
-pub(super) const REGIONS: [Zone; 2] = [Zone::Town, Zone::Forest];
 const LEASE: Duration = Duration::from_secs(8);
 const MAX_WORKERS: usize = 32;
 
@@ -27,21 +26,30 @@ struct Live {
     deadline: Instant,
 }
 
-/// A predictable first-fit assignment with minimal moves. Once both
+/// A predictable first-fit assignment with minimal moves. Once all
 /// regions are on distinct live workers an extra standby changes nothing.
-#[derive(Default)]
 pub(super) struct Assignments {
+    regions: &'static [Zone],
     live: BTreeMap<Uuid, Live>,
     owners: BTreeMap<Zone, Lease>,
     generation: u64,
 }
 
 impl Assignments {
+    pub fn new(regions: &'static [Zone]) -> Self {
+        Self {
+            regions,
+            live: BTreeMap::new(),
+            owners: BTreeMap::new(),
+            generation: 0,
+        }
+    }
+
     pub fn get(&self, zone: Zone) -> Option<Lease> {
         self.owners.get(&zone).copied()
     }
     pub fn ready(&self) -> bool {
-        self.owners.len() == REGIONS.len()
+        self.owners.len() == self.regions.len()
     }
 
     pub fn admit(&mut self, worker: Uuid, capacity: u8, now: Instant) -> bool {
@@ -51,7 +59,7 @@ impl Assignments {
         self.live.insert(
             worker,
             Live {
-                capacity: usize::from(capacity).min(REGIONS.len()),
+                capacity: usize::from(capacity).min(self.regions.len()),
                 deadline: now + LEASE,
             },
         );
@@ -88,7 +96,7 @@ impl Assignments {
         let mut changes = Vec::new();
         // Keep still-valid owners ahead of unassigned zones. A single
         // remaining one-slot worker should not evict its own healthy region.
-        let mut order = REGIONS;
+        let mut order = self.regions.to_vec();
         order.sort_by_key(|&z| {
             !self
                 .get(z)
@@ -138,13 +146,14 @@ mod tests {
     use super::*;
     #[test]
     fn old_generations_remain_fenced_after_live_migration_and_failback() {
-        let mut a = Assignments::default();
+        let mut a = Assignments::new(&Zone::ALL);
         let now = Instant::now();
         let (first, second) = (Uuid::now_v7(), Uuid::now_v7());
-        assert!(a.admit(first, 2, now));
-        assert_eq!(a.rebalance(now).len(), 2);
+        assert!(a.admit(first, 3, now));
+        assert_eq!(a.rebalance(now).len(), 3);
+        assert!(a.ready());
         let old = a.get(Zone::Forest).unwrap();
-        assert!(a.admit(second, 2, now));
+        assert!(a.admit(second, 3, now));
         assert_eq!(a.rebalance(now).len(), 1);
         assert!(a.rebalance(now).is_empty());
         assert_eq!(a.get(Zone::Forest).unwrap().worker, second);
@@ -156,13 +165,13 @@ mod tests {
         assert!(a.owns(Zone::Forest, restored, now));
         assert!(!a.owns(Zone::Forest, restored, now + LEASE));
         assert!(!a.pulse(first, now + LEASE));
-        assert_eq!(a.rebalance(now + LEASE).len(), 2);
+        assert_eq!(a.rebalance(now + LEASE).len(), 3);
         assert!(!a.ready());
     }
 
     #[test]
     fn capacity_one_retains_its_healthy_region() {
-        let mut a = Assignments::default();
+        let mut a = Assignments::new(&[Zone::Town, Zone::Forest]);
         let now = Instant::now();
         let (first, second) = (Uuid::now_v7(), Uuid::now_v7());
         assert!(a.admit(first, 1, now));
@@ -175,5 +184,24 @@ mod tests {
         assert_eq!(a.rebalance(now).len(), 1);
         assert_eq!(a.get(Zone::Forest).unwrap().worker, second);
         assert!(a.get(Zone::Town).is_none());
+    }
+
+    #[test]
+    fn two_partial_workers_cover_the_vault_but_cannot_fail_over_all_three() {
+        let mut a = Assignments::new(&Zone::ALL);
+        let now = Instant::now();
+        let (first, second) = (Uuid::now_v7(), Uuid::now_v7());
+        assert!(a.admit(first, 2, now));
+        a.rebalance(now);
+        assert!(!a.ready());
+        assert!(a.admit(second, 1, now));
+        a.rebalance(now);
+        assert!(a.ready());
+        let vault = a.get(Zone::Dungeon).unwrap();
+        assert_eq!(vault.worker, first);
+        a.lost(second);
+        a.rebalance(now);
+        assert!(!a.ready());
+        assert!(a.owns(Zone::Dungeon, vault, now));
     }
 }

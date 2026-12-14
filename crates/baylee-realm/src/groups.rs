@@ -39,6 +39,10 @@ impl Groups {
             .and_then(|id| self.proposals.get(&id))
             .map(|p| p.check)
     }
+    /// No outstanding consent can follow an enemy into its next life.
+    pub fn cancel_challenges(&mut self, enemy: u16) {
+        self.proposals.retain(|_, p| p.check.enemy != enemy);
+    }
     pub fn ready(&self, session: Uuid) -> bool {
         self.leader(session)
             .and_then(|id| self.proposals.get(&id))
@@ -206,6 +210,23 @@ mod tests {
         groups.leave(leader);
         assert!(groups.roster(third).is_empty());
     }
+    #[test]
+    fn another_party_claiming_an_enemy_invalidates_only_matching_consent() {
+        let mut groups = Groups::default();
+        let now = Instant::now();
+        let [a, b, c, d] = std::array::from_fn(|_| Uuid::now_v7());
+        for (host, guest, enemy) in [(a, b, 7), (c, d, 8)] {
+            groups.invite(host, guest, now).unwrap();
+            groups.answer(guest, host, true, now).unwrap();
+            groups.propose(host, enemy, now).unwrap();
+        }
+        let stale = groups.proposed(a).unwrap().id;
+        groups.cancel_challenges(7);
+        assert!(groups.proposed(a).is_none());
+        assert!(groups.vote(b, stale, true, now).is_err());
+        assert_eq!(groups.proposed(c).unwrap().enemy, 8);
+    }
+
     #[test]
     fn expired_invitations_cannot_be_replayed() {
         let mut g = Groups::default();

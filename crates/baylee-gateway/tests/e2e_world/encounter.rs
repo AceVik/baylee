@@ -104,6 +104,8 @@ async fn one_launch_one_private_ticket_and_one_engine_verdict() {
             starter: 0,
             bonus_life: 0,
             earned: false,
+            victories: 0,
+            deck: Vec::new(),
         }],
         tier: 0,
     };

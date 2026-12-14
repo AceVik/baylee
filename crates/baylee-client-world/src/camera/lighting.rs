@@ -1,5 +1,5 @@
-//! A single soft shadow map for the long afternoon sun. Small, unshadowed
-//! lights let the market lamps, windows and water tint the stone beside them.
+//! A single soft shadow map for the afternoon sun or the cold light coming
+//! through the vault. Local lights pick out warm stone, windows and water.
 
 use baylee_world_protocol::Zone;
 use bevy::light::{CascadeShadowConfigBuilder, VolumetricLight};
@@ -8,28 +8,38 @@ use bevy::prelude::*;
 use super::{View, field_camera};
 use crate::scene::Landmark;
 
-/// From the square towards the sun. The fog volumes share this axis.
-pub(super) const SUN: Vec3 = Vec3::new(-11.0, 12.0, -6.5);
+/// Direction towards the light. The fog volumes share this axis.
+pub(super) fn shaft_axis(zone: Zone) -> Vec3 {
+    match zone {
+        Zone::Town | Zone::Forest => Vec3::new(-11.0, 12.0, -6.5),
+        Zone::Dungeon => Vec3::new(-7.0, 14.0, -6.5),
+    }
+}
 
 pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, view: View) {
     let portrait = view == View::Create;
-    let woods = matches!(view, View::Explore(Zone::Forest, _));
-    let (direction, color, illuminance) = if portrait {
-        // Front light keeps the colour swatches in the creator reproducible.
-        (
-            Vec3::new(-11.0, 13.0, 10.0),
-            Color::srgb(1.0, 0.924, 0.81),
-            6_200.0,
-        )
-    } else if woods {
-        (SUN, Color::srgb(1.0, 0.86, 0.67), 5_950.0)
+    let underground = matches!(view, View::Explore(Zone::Dungeon, _));
+    let (color, illuminance, ambient) = match view {
+        View::Explore(Zone::Town, _) => (Color::srgb(1.0, 0.835, 0.625), 8_350.0, 445.0),
+        View::Explore(Zone::Forest, _) => (Color::srgb(1.0, 0.86, 0.67), 5_950.0, 330.0),
+        View::Explore(Zone::Dungeon, _) => (Color::srgb(0.52, 0.745, 1.0), 2_720.0, 295.0),
+        View::Create => (Color::srgb(1.0, 0.924, 0.81), 6_200.0, 890.0),
+        View::Away => return,
+    };
+    let direction = if let View::Explore(zone, _) = view {
+        shaft_axis(zone)
     } else {
-        (SUN, Color::srgb(1.0, 0.835, 0.625), 8_350.0)
+        // Front light keeps the colour swatches in the creator reproducible.
+        Vec3::new(-11.0, 13.0, 10.0)
     };
     // With an orthographic lens the pixel footprint is constant. One map
     // covers the ground, including the far edge at maximum zoom out.
     let mut sun = commands.spawn((
-        Name::new("Adventure · sunlight"),
+        Name::new(if underground {
+            "Adventure · vault skylight"
+        } else {
+            "Adventure · sunlight"
+        }),
         ChildOf(parent),
         DirectionalLight {
             color,
@@ -55,10 +65,16 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
 
     commands.spawn((
         ChildOf(parent),
-        Name::new("Adventure · skylight"),
+        Name::new("Adventure · reflected light"),
         DirectionalLight {
             color: Color::srgb(0.65, 0.815, 1.0),
-            illuminance: if portrait { 2_750.0 } else { 1_140.0 },
+            illuminance: if portrait {
+                2_750.0
+            } else if underground {
+                520.0
+            } else {
+                1_140.0
+            },
             ..default()
         },
         if portrait {
@@ -71,32 +87,26 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
     commands.entity(camera).insert(AmbientLight {
         color: if portrait {
             Color::srgb(0.82, 0.89, 1.0)
+        } else if underground {
+            Color::srgb(0.57, 0.65, 0.99)
         } else {
             Color::srgb(0.64, 0.79, 1.0)
         },
-        brightness: if portrait {
-            890.0
-        } else if woods {
-            330.0
-        } else {
-            445.0
-        },
+        brightness: ambient,
         ..default()
     });
 
-    if let View::Explore(zone, exit) = view {
+    if let View::Explore(zone, _) = view {
         traveller_fill(commands, camera);
-        let teal = Color::srgb(0.27, 0.93, 1.0);
-        glow(
-            commands,
-            parent,
-            crate::ground(exit) + Vec3::Y * 1.45,
-            teal,
-            56_000.0,
-            4.8,
-        );
         if zone == Zone::Town {
-            glow(commands, parent, Vec3::Y * 1.21, teal, 10_000.0, 2.3);
+            glow(
+                commands,
+                parent,
+                Vec3::Y * 1.21,
+                Color::srgb(0.27, 0.93, 1.0),
+                10_000.0,
+                2.3,
+            );
         }
     }
 }
@@ -138,6 +148,18 @@ fn glow(
     ));
 }
 
+/// A separate pool for every arch, including both ends of a transit zone.
+pub(crate) fn portal_glow(commands: &mut Commands, parent: Entity, at: Vec3) {
+    glow(
+        commands,
+        parent,
+        at + Vec3::Y * 1.45,
+        Color::srgb(0.27, 0.93, 1.0),
+        56_000.0,
+        4.8,
+    );
+}
+
 /// The flame inside the mesh cannot light the front of the glass itself.
 /// Move the source slightly outside the globe to catch both glass and metal.
 pub(crate) fn lantern(commands: &mut Commands, parent: Entity, at: Vec3) {
@@ -176,5 +198,38 @@ pub(crate) fn window_glow(
             12_500.0,
             1.95,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vault_skylight_is_cool_and_leaves_warm_light_on_the_traveller() {
+        let mut world = World::new();
+        let root = world.spawn_empty().id();
+        let camera = world.spawn(ChildOf(root)).id();
+        install(
+            &mut world.commands(),
+            root,
+            camera,
+            View::Explore(Zone::Dungeon, default()),
+        );
+        world.flush();
+        let moon = world
+            .query_filtered::<&DirectionalLight, With<VolumetricLight>>()
+            .single(&world)
+            .unwrap();
+        assert!(moon.shadow_maps_enabled);
+        assert!(moon.color.to_linear().blue > 2.0 * moon.color.to_linear().red);
+        assert!(moon.illuminance < 3_000.0);
+        let fill = world
+            .query::<(&ChildOf, &PointLight)>()
+            .iter(&world)
+            .find_map(|(owner, light)| (owner.parent() == camera).then_some(light))
+            .unwrap();
+        assert!(fill.color.to_linear().red > fill.color.to_linear().blue);
+        assert!(!fill.shadow_maps_enabled);
     }
 }

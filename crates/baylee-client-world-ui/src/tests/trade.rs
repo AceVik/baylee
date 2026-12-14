@@ -5,6 +5,7 @@ use baylee_world_protocol::{
 use uuid::Uuid;
 
 use super::{app, client, control, press, sent, show, snapshot};
+use crate::input::Action;
 
 fn two_players() -> Box<Snapshot> {
     let mut view = snapshot();
@@ -36,10 +37,25 @@ fn own_inventory_alone_determines_possible_offers_and_no_exchange_is_optimistic(
     press(&mut game, "party", 0);
     assert!(control(&mut game, "trade", 0).is_none());
     press(&mut game, "trade", 1);
-    assert!(
-        control(&mut game, "barter", 1).is_none(),
-        "boots are equipped"
-    );
+    for (index, receive) in (0u8..).zip([
+        Item::Charm,
+        Item::Mantle,
+        Item::Pauldrons,
+        Item::Crown,
+        Item::Hood,
+    ]) {
+        let offer = control(&mut game, "barter", index).unwrap();
+        assert_eq!(
+            game.world().get::<Action>(offer),
+            Some(&Action::Send(Intent::Barter {
+                with: other,
+                give: Item::Band,
+                receive
+            })),
+            "only unequipped gear may be offered"
+        );
+    }
+    assert!(control(&mut game, "barter", 5).is_none());
     assert!(client(&game).outbox.is_empty());
     press(&mut game, "barter", 0);
     assert_eq!(

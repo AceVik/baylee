@@ -12,7 +12,14 @@ use tokio::time::Instant;
 use tracing::info;
 use uuid::Uuid;
 
+mod spawns;
+pub(super) use spawns::Spawns;
+
 impl Realm<'_> {
+    pub fn available(&self, npc: u16) -> bool {
+        self.spawns.available(npc)
+    }
+
     fn eligible(&self, host: Uuid, enemy: u16) -> Result<Vec<Uuid>, Notice> {
         let party = self.groups.roster(host);
         if party.first().is_some_and(|id| *id != host) {
@@ -47,6 +54,7 @@ impl Realm<'_> {
 
     pub async fn launch(&mut self, host: Uuid, enemy: u16, now: Instant) -> ResultOf<()> {
         let team = self.eligible(host, enemy)?;
+        let loot = self.world.loot(enemy).ok_or(Notice::Unavailable)?;
         let mut snapshots = Vec::new();
         let mut players = Vec::new();
         for &session in &team {
@@ -58,14 +66,21 @@ impl Realm<'_> {
                 starter: p.c.starter,
                 bonus_life: baylee_world_protocol::bonus_life(&p.c),
                 earned: p.c.earned,
+                victories: p.c.victories,
+                deck: p.c.decks[usize::from(p.c.starter)].clone(),
             });
         }
         let encounter = Uuid::now_v7();
-        self.db.reserve_at(encounter, &snapshots).await?;
+        self.db
+            .reserve_enemy_at(encounter, &snapshots, loot)
+            .await?;
+        self.spawns.engage(enemy);
+        self.groups.cancel_challenges(enemy);
         info!(%encounter, seats=team.len(),enemy,"reserved adventure encounter");
         self.pending.insert(
             encounter,
             Reservation {
+                loot: Some(loot),
                 owners: snapshots.into_iter().map(|(owner, _)| owner).collect(),
                 check_at: now + Duration::from_secs(12),
             },
@@ -101,19 +116,28 @@ impl Realm<'_> {
         let mut updates = Vec::with_capacity(res.owners.len());
         let mut messages = Vec::with_capacity(res.owners.len());
         for owner in &res.owners {
-            let mut c = self.db.load(owner).await?.ok_or(Error::Corrupt)?;
-            messages.push(progression::reward(self.world, &mut c, result));
+            let mut c = self
+                .db
+                .reserved(owner, encounter)
+                .await?
+                .ok_or(Error::Corrupt)?;
+            messages.push(progression::reward(self.world, &mut c, result, res.loot));
             c.revision = c.revision.checked_add(1).ok_or(Error::Invalid)?;
             updates.push((owner.clone(), c));
         }
         self.db.settle(encounter, result, &updates).await?;
+        if let Some(loot) = res.loot {
+            // The database starts the cooldown at settlement, which can be
+            // appreciably later than receipt of the gateway's result.
+            self.spawns.finish(loot, result, Instant::now());
+        }
         self.pending.remove(&encounter);
         info!(%encounter,?result,"adventure settlement committed");
         for ((owner, mut c), notice) in updates.into_iter().zip(messages) {
             if let Some((&id, p)) = self
                 .players
                 .iter_mut()
-                .find(|(_, p)| p.identity.owner == owner)
+                .find(|(_, p)| p.identity.owner == owner && p.c.id == c.id)
             {
                 p.busy = false;
                 p.checkpoint = now + Duration::from_secs(5);
@@ -122,6 +146,7 @@ impl Realm<'_> {
                 if p.dirty {
                     c.at = area.spawn;
                 }
+                p.dirty |= self.stories.restore(self.world, &mut c);
                 p.c = c;
                 self.presence(id, true);
                 self.notify(id, notice);

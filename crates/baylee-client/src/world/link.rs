@@ -61,7 +61,7 @@ impl Link {
                     budget = budget.checked_sub(text.len()).ok_or(Fault::Invalid)?;
                     let event = decode(&text)?;
                     match &event {
-                        Event::Create | Event::View(_) => self.projected = true,
+                        Event::Create | Event::Roster(_) | Event::View(_) => self.projected = true,
                         Event::Notice(_) => {}
                         _ if !self.projected => return Err(Fault::Invalid),
                         _ => {}

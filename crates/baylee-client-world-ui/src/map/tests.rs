@@ -1,12 +1,46 @@
 use baylee_world_client_core::WorldClient;
-use baylee_world_protocol::{Event, NpcPosition, NpcRole, Point, Position, Zone};
+use baylee_world_protocol::{
+    Event, Exit, Footprint, Model, NpcPosition, NpcRole, Point, Position, Prop, Zone,
+};
 use bevy::prelude::*;
 
 use super::{
     ink,
     track::{Anchor, Subject},
 };
-use crate::tests::{app, control, press, show, snapshot};
+use crate::{
+    projection::{Goal, Prompt},
+    tests::{app, control, press, show, snapshot},
+};
+
+fn gate(to: Zone, z: i16) -> Exit {
+    Exit {
+        at: Point { x: 0, z },
+        edge: Point {
+            x: 0,
+            z: z.signum() * 235,
+        },
+        to,
+    }
+}
+
+#[test]
+fn a_guide_beside_a_gate_is_still_available() {
+    let mut view = snapshot();
+    view.me.zone = Zone::Forest;
+    view.exits = vec![gate(Zone::Town, 200), gate(Zone::Dungeon, -210)];
+    view.npcs[0].at = Point { x: -12, z: -205 };
+    view.me.at = view.npcs[0].at;
+    assert_eq!(Prompt::nearby(&view), Some(Prompt::Talk(18)));
+    view.me.at = view.exits[1].at;
+    assert_eq!(Prompt::nearby(&view), Some(Prompt::Travel(Zone::Dungeon)));
+    view.me.at = Point { x: 16, z: -210 };
+    view.obstacles.push(Footprint::Rect {
+        min: Point { x: 6, z: -216 },
+        max: Point { x: 10, z: -180 },
+    });
+    assert_eq!(Prompt::nearby(&view), None, "both are behind a wall");
+}
 
 fn targets(game: &mut App) -> Vec<Subject> {
     let world = game.world_mut();
@@ -24,25 +58,82 @@ fn each_step_marks_only_the_local_target_or_the_way_there() {
     show(&mut game, Event::View(town.clone()));
     assert_eq!(targets(&mut game), [Subject::Inhabitant(0)]);
     town.me.active = Some(21);
+    town.quest_zone = Some(Zone::Forest);
     show(&mut game, Event::View(town.clone()));
-    assert_eq!(targets(&mut game), [Subject::Exit]);
+    assert_eq!(targets(&mut game), [Subject::Exit(0)]);
 
     let mut forest = town.clone();
     forest.me.zone = Zone::Forest;
+    forest.exits = vec![gate(Zone::Town, 200), gate(Zone::Dungeon, -210)];
     forest.npcs[0].id = 32;
     forest.npcs[0].role = NpcRole::Enemy;
     show(&mut game, Event::View(forest.clone()));
     assert_eq!(targets(&mut game), [Subject::Inhabitant(0)]);
     forest.me.won = true;
+    forest.quest_zone = Some(Zone::Town);
     show(&mut game, Event::View(forest));
-    assert_eq!(targets(&mut game), [Subject::Exit]);
+    assert_eq!(targets(&mut game), [Subject::Exit(0)]);
 
     town.me.won = true;
+    town.quest_zone = Some(Zone::Town);
     show(&mut game, Event::View(town.clone()));
     assert_eq!(targets(&mut game), [Subject::Inhabitant(0)]);
     town.quest = None;
     show(&mut game, Event::View(town));
     assert!(targets(&mut game).is_empty());
+}
+
+#[test]
+fn a_named_foe_routes_through_the_forest_and_back_without_marking_other_patrols() {
+    let mut game = app();
+    let mut view = snapshot();
+    view.me.active = Some(21);
+    view.quest.as_mut().unwrap().enemy = Some(24);
+    view.quest_zone = Some(Zone::Dungeon);
+    let step = |view: &baylee_world_protocol::Snapshot| {
+        Goal::for_quest(view, view.quest.as_ref().unwrap())
+    };
+    assert_eq!(step(&view), Goal::Travel(Zone::Forest));
+    view.me.zone = Zone::Forest;
+    view.exits = vec![gate(Zone::Town, 200), gate(Zone::Dungeon, -210)];
+    view.npcs[0].role = NpcRole::Enemy;
+    assert_eq!(step(&view), Goal::Travel(Zone::Dungeon));
+    for exit in &view.exits {
+        view.me.at = exit.at;
+        assert_eq!(Prompt::nearby(&view), Some(Prompt::Travel(exit.to)));
+    }
+    show(&mut game, Event::View(view.clone()));
+    assert_eq!(targets(&mut game), [Subject::Exit(1)]);
+    press(&mut game, "map", 0);
+    assert_eq!(targets(&mut game), [Subject::Exit(1)]);
+    pin(&mut game, Subject::Exit(0));
+    press(&mut game, "close", 0);
+
+    view.me.zone = Zone::Dungeon;
+    view.exits = vec![gate(Zone::Forest, 200)];
+    view.me.at = view.exits[0].at;
+    assert_eq!(step(&view), Goal::Win(Some(24)));
+    show(&mut game, Event::View(view.clone()));
+    assert!(targets(&mut game).is_empty(), "foe is respawning");
+    let mut keeper = view.npcs[0].clone();
+    keeper.id = 24;
+    keeper.at = Point { x: 0, z: -175 };
+    view.npcs.push(keeper);
+    show(&mut game, Event::View(view.clone()));
+    assert_eq!(targets(&mut game), [Subject::Inhabitant(1)]);
+    let keeper = pin(&mut game, Subject::Inhabitant(1)).0;
+    assert_eq!(
+        game.world().entity(keeper).get::<Visibility>(),
+        Some(&Visibility::Inherited)
+    );
+
+    view.me.won = true;
+    view.quest_zone = Some(Zone::Town);
+    assert_eq!(step(&view), Goal::Travel(Zone::Forest));
+    view.me.zone = Zone::Forest;
+    view.exits = vec![gate(Zone::Dungeon, -210), gate(Zone::Town, 200)];
+    show(&mut game, Event::View(view));
+    assert_eq!(targets(&mut game), [Subject::Exit(1)]);
 }
 
 fn pin(game: &mut App, subject: Subject) -> (Entity, UiTransform) {
@@ -106,7 +197,7 @@ fn opening_and_closing_consume_input_and_motion_moves_the_same_pins() {
 
 #[test]
 fn crossing_the_canal_on_the_chart_matches_the_only_bridge() {
-    let art = ink::landscape(false);
+    let art = ink::landscape(Zone::Town, &[], &[], &[]);
     assert_eq!(art.len(), ink::SIZE * ink::SIZE * 4);
     let mini = ink::miniature(&art);
     assert_eq!(mini.len(), art.len() / 4);
@@ -127,4 +218,34 @@ fn crossing_the_canal_on_the_chart_matches_the_only_bridge() {
             assert_eq!(color[0] > color[2], metres < 3, "gold bridge, blue water");
         }
     }
+}
+
+#[test]
+fn dungeon_walls_stop_at_the_passage_and_modular_torches_keep_their_position() {
+    let wall = |left, right| Footprint::Rect {
+        min: Point { x: left, z: 94 },
+        max: Point { x: right, z: 106 },
+    };
+    let torch = Prop {
+        at: Point { x: -183, z: -22 },
+        model: Model::Brazier,
+        yaw: 0,
+        scale: 100,
+    };
+    let art = ink::landscape(
+        Zone::Dungeon,
+        &[wall(-220, -148), wall(-92, 220)],
+        &[torch],
+        &[gate(Zone::Forest, 200)],
+    );
+    let sample = |x: i32, z: i32| {
+        let edge = ink::SIZE as i32;
+        let pixel = |v| (v + 280) * edge / 560;
+        let start = (4 * (pixel(z) * edge + pixel(x))) as usize;
+        &art[start..start + 3]
+    };
+    assert!(sample(-120, 100)[2] > sample(-62, 100)[2]);
+    assert!(sample(-183, -22)[0] > 220);
+    assert!(sample(-183, -59)[0] < 180);
+    assert!(sample(0, 235)[0] > 175, "gilt trail in the shaded margin");
 }

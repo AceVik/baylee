@@ -1,5 +1,5 @@
 use super::*;
-use baylee_world_protocol::{Character, Event, Npc, NpcRole, Snapshot, Words, Zone};
+use baylee_world_protocol::{Actor, Character, Event, Exit, Npc, NpcRole, Snapshot, Words, Zone};
 use bevy::audio::{Decodable, Source};
 
 #[test]
@@ -44,7 +44,7 @@ fn default_world_voice_keys_are_installed() {
     ))
     .unwrap();
     let mut used = std::collections::BTreeSet::new();
-    for zone in ["town", "forest"] {
+    for zone in ["town", "forest", "dungeon"] {
         for npc in content[zone]["npcs"].as_array().unwrap() {
             let cue = npc["voice"].as_str().expect("every shipped NPC speaks");
             assert!(Line::for_cue(cue, true).is_some(), "{zone} cue {cue}");
@@ -58,13 +58,18 @@ fn default_world_voice_keys_are_installed() {
 }
 
 fn village() -> Box<Snapshot> {
+    let id = uuid::Uuid::now_v7();
     let words = Words {
         de: "Mira".into(),
         en: "Mira".into(),
     };
     Box::new(Snapshot {
         me: Character {
-            id: uuid::Uuid::now_v7(),
+            id,
+            name: "Arin".into(),
+            decks: default(),
+            met: vec![21],
+            tale: vec![],
             revision: 1,
             appearance: default(),
             starter: 0,
@@ -79,18 +84,34 @@ fn village() -> Box<Snapshot> {
             earned: false,
             victories: 0,
         },
-        actors: vec![],
+        actors: vec![Actor {
+            id,
+            name: "Arin".into(),
+            equipped: vec![],
+            appearance: default(),
+            at: default(),
+            busy: false,
+        }],
         npcs: vec![Npc {
             id: 21,
             name: words.clone(),
             role: NpcRole::Guide,
             appearance: default(),
+            equipped: vec![],
             at: default(),
             dialogue: words,
             voice: Some("mira.welcome".into()),
             offers: vec![],
         }],
         exit: default(),
+        exits: vec![Exit {
+            at: default(),
+            edge: default(),
+            to: Zone::Forest,
+        }],
+        scenery: vec![],
+        obstacles: vec![],
+        quest_zone: None,
         quest: None,
         party: vec![],
         invitation: None,

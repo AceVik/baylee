@@ -81,7 +81,7 @@ pub(super) enum Subject {
     Me,
     Player(usize),
     Inhabitant(usize),
-    Exit,
+    Exit(usize),
 }
 
 #[derive(Component)]
@@ -191,16 +191,22 @@ pub(super) fn follow(
         .map_or(Bearings::NORTH_UP, Bearings::camera);
     // All eligible patrols on the chart keep their gold marks. If they
     // are beyond its edge one pointer to the nearest opponent is enough.
+    let quarry = view.quest.as_ref().and_then(|quest| quest.enemy);
     let closest = view
         .npcs
         .iter()
-        .filter(|n| n.role == NpcRole::Enemy)
+        .filter(|n| n.role == NpcRole::Enemy && quarry.is_none_or(|id| n.id == id))
         .min_by_key(|n| (n.at.distance_squared(view.me.at), n.id));
     for (anchor, mut transform, mut visible) in &mut anchors {
         let mut pin_to_edge = true;
         let at = match anchor.subject {
             Subject::Me => view.me.at,
-            Subject::Exit => view.exit,
+            Subject::Exit(index) => {
+                let Some(exit) = view.exits.get(index) else {
+                    continue;
+                };
+                exit.at
+            }
             Subject::Player(index) => {
                 let Some(actor) = view.actors.get(index) else {
                     continue;
@@ -273,7 +279,7 @@ mod tests {
     #[test]
     fn an_offscreen_objective_preserves_direction_while_the_atlas_stays_north_up() {
         let chart = Chart::travelling(1.);
-        let edge = chart.anchor(Subject::Exit, true);
+        let edge = chart.anchor(Subject::Exit(0), true);
         let here = Point { x: 240, z: 240 };
         let gate = Point { x: 0, z: -210 };
         let marker = edge.pose(Bearings::NORTH_UP, here, gate, true).unwrap();
@@ -288,7 +294,7 @@ mod tests {
                 .distance(Vec2::new(-24., -45.).normalize())
                 < 0.001
         );
-        let atlas = Chart::region(560.).anchor(Subject::Exit, true);
+        let atlas = Chart::region(560.).anchor(Subject::Exit(0), true);
         let rotated = Bearings {
             yaw: Rot2::degrees(90.),
             vertical: 0.5,

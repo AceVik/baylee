@@ -19,7 +19,14 @@ mod scene;
 mod tests;
 
 pub use actors::ground;
+pub use avatar::CharacterPortrait;
 pub use avatar::{CLOTH, EYES, FUR, HAIR, SKIN};
+pub use scene::fire::sconces;
+
+/// Injected presses target a passive harness window even without OS focus.
+#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[derive(Resource)]
+pub struct PassiveInput;
 
 /// Camera of an active Adventure view, including the character editor.
 #[derive(Component)]
@@ -44,7 +51,11 @@ impl Plugin for WorldScenePlugin {
         app.init_resource::<MotionSettings>()
             .init_resource::<Stage>()
             .init_resource::<actors::Cast>()
-            .add_plugins((avatar::AvatarPlugin, scene::TerrainPlugin))
+            .add_plugins((
+                avatar::AvatarPlugin,
+                scene::TerrainPlugin,
+                scene::GardenPlugin,
+            ))
             .add_systems(
                 Update,
                 (
@@ -54,7 +65,12 @@ impl Plugin for WorldScenePlugin {
                     actors::glide,
                     input::navigate,
                     camera::follow,
-                    (actors::labels, scene::occlusion, scene::animate),
+                    (
+                        actors::labels,
+                        scene::occlusion,
+                        scene::animate,
+                        scene::fire::animate,
+                    ),
                 )
                     .chain()
                     .after(WorldUiSet)
@@ -123,6 +139,7 @@ fn mount(
         return;
     }
     stage.focus = client
+        .as_deref()
         .and_then(|c| c.view.as_ref().map(|world| ground(world.me.at)))
         .unwrap_or_default();
     stage.zoom = camera::DEFAULT_HEIGHT;
@@ -145,6 +162,7 @@ fn mount(
     );
     scene::paint(
         view,
+        client.as_deref().and_then(|c| c.view.as_deref()),
         root,
         &mut commands,
         &mut meshes,

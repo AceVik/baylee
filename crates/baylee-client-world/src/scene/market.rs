@@ -135,6 +135,14 @@ fn lamp(stall: &mut Patch, at: Vec3, glass: &mut Patch) {
     }
 }
 
+pub(super) fn booth(rng: &mut Scatter) -> Patch {
+    let mut counter = Patch::default();
+    frame(&mut counter);
+    canvas::canopy(&mut counter, false);
+    goods::counter(&mut counter, rng, false);
+    counter
+}
+
 pub(super) fn stalls(draw: &mut Painter, rng: &mut Scatter) {
     for sign in [-1.0, 1.0] {
         let light = draw.materials.add(StandardMaterial {

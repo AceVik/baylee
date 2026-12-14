@@ -50,7 +50,7 @@ impl Plugin for WorldChatPlugin {
             )
             .add_systems(
                 PostUpdate,
-                (composer::reveal_caret, feed::clamp_bottom).after(bevy::ui::UiSystems::Layout),
+                (crate::line::reveal_caret, feed::clamp_bottom).after(bevy::ui::UiSystems::Layout),
             );
     }
 }
@@ -323,7 +323,7 @@ fn handle(
     }
     capture.typing |= chat.typing;
     if chat.typing {
-        chat.poll_paste();
+        chat.line().poll_paste();
     }
     let mut pages = 0.;
     let standard = ButtonInput::default();
@@ -339,7 +339,7 @@ fn handle(
             Key::Escape if !key.repeat && chat.typing => chat.typing = false,
             Key::PageUp if chat.typing || capture.hovered => pages -= 1.,
             Key::PageDown if chat.typing || capture.hovered => pages += 1.,
-            _ if chat.typing => chat.edit(key, codes, ui.clipboard.as_deref_mut()),
+            _ if chat.typing => chat.line().edit(key, codes, ui.clipboard.as_deref_mut()),
             _ => {}
         }
         capture.typing |= chat.typing;

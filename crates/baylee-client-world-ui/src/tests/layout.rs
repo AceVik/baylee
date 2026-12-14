@@ -228,6 +228,7 @@ fn check_layout(size: UVec2) {
     assert!(bounds(game.world(), band).max.x < bounds(game.world(), charm).min.x);
     assert!(control(&mut game, "equipment", 2).is_none());
     check_first_purchase(&mut game);
+    check_full_bag(&mut game);
 }
 
 // The first purchase leaves one equipped item beside two local offers.
@@ -259,7 +260,13 @@ fn check_first_purchase(game: &mut App) {
         "Tauring",
         "Laternenamulett",
         "Pfadstiefel",
+        "Bernsteinmantel",
+        "Nachtfederplatten",
+        "Morgenkrone",
+        "Sternenkapuze",
         "+1 Startleben",
+        "+2 Startleben",
+        "Kampfbeute",
         "Sol",
         "9 Gold",
         "Schuster Jan",
@@ -293,8 +300,67 @@ fn check_first_purchase(game: &mut App) {
         }
         assert_eq!(
             count,
-            if label == "+1 Startleben" { 3 } else { 1 },
+            match label {
+                "+1 Startleben" => 5,
+                "+2 Startleben" => 2,
+                "Kampfbeute" => 4,
+                _ => 1,
+            },
             "pack label {label}"
+        );
+    }
+}
+
+// The offscreen camera can arrive a frame after opening the panel. Its
+// image must replace the fallback without displacing either row of buttons.
+fn check_full_bag(game: &mut App) {
+    let mut view = snapshot();
+    view.me.name = "Liora".into();
+    view.me.inventory = Item::ALL.into();
+    view.me.equipped = vec![
+        Item::Band,
+        Item::Charm,
+        Item::Boots,
+        Item::Crown,
+        Item::Mantle,
+    ];
+    show(game, UpdateEvent::View(view));
+    let portrait = game
+        .world_mut()
+        .resource_mut::<Assets<Image>>()
+        .add(Image::default());
+    game.insert_resource(baylee_client_world::CharacterPortrait(portrait.clone()));
+    check_bounds(game);
+    let world = game.world_mut();
+    let mut images = world.query::<(Entity, &ImageNode)>();
+    let (figure, _) = images
+        .iter(world)
+        .find(|(_, image)| image.image == portrait)
+        .expect("paper doll");
+    let rect = bounds(world, figure);
+    assert!(
+        rect.height() >= 300. && rect.width() >= 170.,
+        "small portrait {rect:?}"
+    );
+    assert!(
+        (rect.width() / rect.height() - 360. / 620.).abs() < 0.01,
+        "stretched portrait {rect:?}"
+    );
+    for label in [
+        "Liora",
+        "Start-LeP  18",
+        "Start-LeP  18 → 19",
+        "Start-LeP  18 → 17",
+        "Wechseln",
+    ] {
+        one_line(game, label);
+    }
+    for index in 0..7 {
+        let button = control(game, "equipment", index).expect("equipment control");
+        let action = bounds(game.world(), button);
+        assert!(
+            rect.max.x < action.min.x,
+            "button {action:?} covers portrait {rect:?}"
         );
     }
 }

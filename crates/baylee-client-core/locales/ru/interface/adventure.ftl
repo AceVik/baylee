@@ -132,3 +132,49 @@ WorldLogLeft = { $name } покидает группу.
 WorldLogEnded = Группа распущена
 # Arguments: enemy
 WorldLogChallenge = Вызов · { $enemy }
+
+# Arguments: name
+WorldDefeatEnemy = Победите противника «{ $name }»
+WorldEnemyReturns = Дождитесь возвращения противника…
+WorldMapRegions = Области
+WorldMapNorth = С
+WorldDeckActive = Активна
+WorldDeckSave = Сохранить и выбрать
+WorldDeckUse = Выбрать колоду
+WorldDeckRestore = Вернуть стартовую колоду
+WorldDeckGuide = Соберите колоду из 60–80 карт, используя три стартовые колоды и награды.
+WorldDeckCopies = В колоде / всего
+WorldDeckNext = Следующая победа
+WorldDeckLimit = Все доступные копии уже в этой колоде.
+WorldMantle = Мантия янтарной листвы
+WorldPauldrons = Наплечники сумрака
+WorldCrown = Корона рассвета
+WorldHood = Капюшон звездопада
+WorldSlotHead = Голова
+WorldSlotShoulders = Плечи
+WorldSwitchGear = Заменить
+WorldGearLoot = Трофеи за бой
+# Arguments: life
+WorldGearBonus = +{ $life } к начальной жизни
+# Arguments: item
+WorldLogLoot = Добыча · { $item }
+WorldRoster = Ваши персонажи
+WorldHeroNew = Новый персонаж
+WorldHeroName = Имя
+WorldHeroDefault = Использовать имя аккаунта
+WorldHeroRequired = Выберите имя
+WorldHeroInvalid = Введите от 2 до 20 символов, начиная с буквы. Разделяйте слова пробелом, дефисом или апострофом.
+WorldHeroTaken = У одного из ваших персонажей уже есть это имя.
+WorldGender = Пол
+WorldGenderMasculine = Мужской
+WorldGenderFeminine = Женский
+WorldGenderNeutral = Нейтральный
+WorldFace = Лицо
+WorldBalanced = Среднее
+WorldFaceAngular = Угловатое
+WorldFaceSoft = Мягкое
+WorldFaceWeathered = Обветренное
+WorldBuild = Телосложение
+WorldBuildSlim = Стройное
+WorldBuildSturdy = Крепкое
+WorldDungeon = Свод эха

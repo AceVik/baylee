@@ -1,0 +1,178 @@
+import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+
+// The usual suite is entirely offline. The optional local run targets only
+// the disposable fixture described in README.md.
+test("author all three zones, review an AI diff, save and export", async ({ page }, info) => {
+  let source = await readFile(
+    resolve("../../crates/baylee-world-engine/content/sonnenhain.json"),
+    "utf8",
+  );
+  const starter = source;
+  const live = info.project.name === "local";
+  const url = live ? "http://127.0.0.1:28797/" : "http://127.0.0.1:28796/";
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  if (!live)
+    await page.route("**/*", async (route) => {
+      const req = route.request(),
+        path = new URL(req.url()).pathname.slice(1);
+      if (path === "api/check")
+        return req.postData() === "{}"
+          ? route.fulfill({ status: 422, body: "Invalid pack" })
+          : route.fulfill({ body: "digest" });
+      if (path === "api/pack") {
+        if (req.method() === "POST") {
+          expect(req.headers()["if-match"]).toBe("new");
+          expect(req.headers()["x-baylee-editor"]).toBe("1");
+          source = req.postData()!;
+          return route.fulfill({ body: "saved" });
+        }
+        return route.fulfill({
+          json: { source, revision: "new", name: "test.json", model: "lmstudio:test" },
+        });
+      }
+      if (path === "api/draft") {
+        const { speakers, enemies, prompt, steps, profiles } = req.postDataJSON();
+        expect(steps).toBe(1);
+        expect(profiles).toBe(false);
+        expect(speakers).toContain(1);
+        expect(speakers).not.toContain(21);
+        expect(enemies).toContain(21);
+        expect(prompt).toContain("Mira, die Reisende");
+        expect(prompt).toContain("Geschichte des Tals");
+        expect(prompt).not.toMatch(/equipped|voice|offers|obstacles|scenery/);
+        const text = { de: "Die letzte Glocke", en: "The last bell" };
+        return route.fulfill({
+          json: {
+            quests: [
+              {
+                from: 1,
+                to: 2,
+                title: text,
+                description: text,
+                gold: 3,
+                card: false,
+                enemy: 21,
+                win: true,
+              },
+            ],
+            profiles: [],
+          },
+        });
+      }
+      const assets = "../../crates/baylee-client/assets/world/icons/";
+      const roots: Record<string, string> = { "": "index.html", "editor.css": "editor.css" };
+      for (const module of ["app", "draft", "fields", "world", "map"])
+        roots[module + ".js"] = "compiled/" + module + ".js";
+      for (const file of ["vista", "elf", "human", "catfolk", "dwarf"])
+        roots[file + ".png"] = assets + file + ".png";
+      if (!Object.hasOwn(roots, path)) return route.abort();
+      return route.fulfill({
+        path: resolve(roots[path]),
+        headers: {
+          "Content-Security-Policy":
+            "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
+        },
+      });
+    });
+  await page.goto(url);
+  await expect(page.locator("#message")).toContainText("gültig");
+  if (live) {
+    await expect(page.locator("#filename")).toHaveText("editor-qa.json · Kopie");
+  }
+  await expect(page.locator("#details h2")).toHaveText("Mira");
+  await page.screenshot({ path: info.outputPath("town.png") });
+  await page.getByLabel("Name · DE").fill("Mira, die Reisende");
+  await page.locator("#undo").click();
+  await expect(page.getByLabel("Name · DE")).toHaveValue("Mira");
+  await page.locator("#redo").click();
+  await page.getByRole("combobox", { name: "Kopf" }).selectOption("Hood");
+  await page.locator("#catalog .entry").filter({ hasText: "Fen" }).first().click();
+  await page.getByLabel("Gold", { exact: true }).first().fill("11");
+  await page.locator("#catalog .entry").filter({ hasText: "Mira" }).click();
+  await page.locator("#build").click();
+  await page.getByRole("button", { name: "Baum", exact: false }).first().click();
+  await page.locator("#atlas").click({ position: { x: 235, y: 345 } });
+  await expect(page.locator("#details h2")).toHaveText("Laubbaum");
+  await page.getByLabel("Winkel · °").fill("120");
+  await page.screenshot({ path: info.outputPath("build.png") });
+  const canvas = (await page.locator("#atlas").boundingBox())!;
+  const x = await page.getByLabel("X · dm").inputValue();
+  await page.mouse.move(canvas.x + 235, canvas.y + 345);
+  await page.mouse.down();
+  await page.mouse.move(canvas.x + 285, canvas.y + 365, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByLabel("X · dm")).not.toHaveValue(x);
+  await page.locator("#undo").click();
+  await expect(page.getByLabel("X · dm")).toHaveValue(x);
+  await page.getByRole("button", { name: "+ Sperrfläche ableiten" }).click();
+  await expect(page.getByLabel("Radius · dm")).toHaveValue("4");
+  await page.locator("#undo").click();
+  await page.locator("#dungeon").click();
+  await page.locator("#catalog .entry").filter({ hasText: "#21" }).click();
+  await page.getByLabel("Rückkehr · s").fill("100");
+  await page.screenshot({ path: info.outputPath("dungeon.png") });
+  await page.locator("#forest").click();
+  await page.locator("#quests").click();
+  await page.getByRole("button", { name: "+ Quest anhängen" }).click();
+  await page.getByLabel("Titel · DE").fill("Der Ruf des Tals");
+  await page.locator("#ai").click();
+  if (!live) {
+    await page.locator("#idea").fill("Geschichte des Tals");
+    await page.locator("#steps").selectOption("1");
+    await page.locator("#generate").click();
+    await expect(page.locator("#changes")).toContainText("Die letzte Glocke");
+    await expect(page.locator("#apply")).toBeVisible();
+  }
+  await page.locator("#proposal").fill('{"town":{}}');
+  await expect(page.locator("#apply")).toBeHidden();
+  await page.locator("#preview").click();
+  await expect(page.locator("#result")).toContainText("Keine Übernahme");
+  const text = { de: "Ein Brief", en: "A letter" };
+  await page
+    .locator("#proposal")
+    .fill(JSON.stringify({ profiles: [{ id: 1, history: text, personality: text }] }));
+  await page.locator("#preview").click();
+  await expect(page.locator("#apply")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("review.png") });
+  await page.locator("#apply").click();
+  await page.locator("#save").click();
+  await expect(page.locator("#message")).toContainText("Gespeichert");
+  if (live) {
+    const stored = await (await page.request.get(url + "api/pack")).json();
+    expect(stored.revision).toMatch(/^[a-f0-9]{64}$/);
+    source = stored.source;
+  }
+  const saved = JSON.parse(source);
+  expect(saved.quests.at(-1).title.de).toBe("Der Ruf des Tals");
+  expect(saved.town.npcs[0].name.de).toBe("Mira, die Reisende");
+  expect(saved.town.npcs[0].equipped).toContain("Hood");
+  expect(saved.town.npcs.find((n) => n.id === 3).offers[0].price).toBe(11);
+  expect(saved.town.profiles.find((p) => p.id === 1).history).toEqual(text);
+  expect(saved.town.scenery.at(-1).yaw).toBe(120);
+  expect(saved.dungeon.loot.find((l) => l.id === 21).respawn_secs).toBe(100);
+  const download = page.waitForEvent("download");
+  await page.locator("#export").click();
+  expect(await readFile(await (await download).path(), "utf8")).toBe(source);
+  await page
+    .locator("#file")
+    .setInputFiles({
+      name: "invalid.json",
+      mimeType: "application/json",
+      buffer: Buffer.from("{}"),
+    });
+  await expect(page.locator("#message")).toContainText("Import abgelehnt");
+  await page.locator("#file").setInputFiles({
+    name: "original.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(starter),
+  });
+  await expect(page.locator("#catalog .entry").first()).toContainText("Mira");
+  await expect(page.locator("#catalog .entry").first()).not.toContainText("Reisende");
+  await page.locator("#undo").click();
+  await page.locator("#town").click();
+  await expect(page.locator("#details h2")).toHaveText("Mira, die Reisende");
+  expect(errors).toEqual([]);
+});

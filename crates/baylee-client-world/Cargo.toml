@@ -10,6 +10,9 @@ description = "Baylee Adventure desktop world renderer and movement controls"
 [lints]
 workspace = true
 
+[features]
+dev-control = []
+
 [dependencies]
 baylee-client-kit.workspace = true
 baylee-world-client-core.workspace = true

@@ -91,7 +91,19 @@ fn words(name: &str) -> Words {
 
 pub(crate) fn snapshot() -> Box<Snapshot> {
     Box::new(Snapshot {
+        exits: vec![baylee_world_protocol::Exit {
+            at: Point { x: 0, z: -100 },
+            to: Zone::Forest,
+            edge: Point { x: 0, z: -235 },
+        }],
+        obstacles: vec![],
+        scenery: vec![],
+        quest_zone: Some(Zone::Town),
         me: Character {
+            name: String::new(),
+            decks: Default::default(),
+            met: vec![],
+            tale: vec![],
             id: Uuid::now_v7(),
             revision: 1,
             appearance: default(),
@@ -108,6 +120,7 @@ pub(crate) fn snapshot() -> Box<Snapshot> {
             victories: 0,
         },
         actors: vec![Actor {
+            equipped: vec![],
             id: Uuid::now_v7(),
             name: "Rae".into(),
             appearance: default(),
@@ -119,6 +132,7 @@ pub(crate) fn snapshot() -> Box<Snapshot> {
             name: words("Nera"),
             role: NpcRole::Merchant,
             appearance: default(),
+            equipped: vec![],
             at: default(),
             dialogue: words("Welcome"),
             voice: None,
@@ -135,6 +149,7 @@ pub(crate) fn snapshot() -> Box<Snapshot> {
         }],
         exit: Point { x: 0, z: -100 },
         quest: Some(Quest {
+            enemy: None,
             id: 21,
             title: words("Lanterns"),
             description: words("Find the light"),
@@ -182,6 +197,7 @@ fn editor_projects_the_selected_preview_then_sends_a_single_create() {
         hair: 5,
         eyes: 4,
         cloak: 2,
+        ..Default::default()
     };
     assert_eq!(client(&game).appearance, preview);
     assert!(client(&game).preview_zoom > 1.0 && client(&game).preview_yaw > 0.);

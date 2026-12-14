@@ -1,4 +1,5 @@
 //! Fenced inbound movement and explicit enter/leave on area and lease changes.
+use baylee_realm_store::Error;
 use baylee_world_engine::WALK_STEP;
 use baylee_world_protocol::{Event, NpcPosition, Position, RealmOut, WorkerDown, WorkerUp, Zone};
 use tokio::time::Instant;
@@ -6,16 +7,22 @@ use tracing::{info, warn};
 use uuid::Uuid;
 
 use crate::assignment::Lease;
+use crate::player::Refusal;
 use crate::realm::Realm;
 
 impl Realm<'_> {
-    pub fn worker(&mut self, worker: Uuid, packet: WorkerUp, now: Instant) {
+    pub async fn worker(
+        &mut self,
+        worker: Uuid,
+        packet: WorkerUp,
+        now: Instant,
+    ) -> Result<(), Error> {
         match packet {
             WorkerUp::Hello { capacity, content } => {
                 if content != self.world.digest() || !self.assignments.admit(worker, capacity, now)
                 {
                     warn!(%worker,"ignoring incompatible or duplicate zone offer");
-                    return;
+                    return Ok(());
                 }
                 self.redistribute(now);
             }
@@ -34,14 +41,24 @@ impl Realm<'_> {
                 npcs,
             } => {
                 if self.assignments.owns(zone, Lease { worker, epoch }, now) {
-                    self.motion(zone, actors, npcs);
+                    for (session, to) in self.motion(zone, actors, npcs) {
+                        match self.travel(session, to, now).await {
+                            Ok(()) => {}
+                            Err(Refusal::Intent(reason)) => self.notify(session, reason),
+                            Err(Refusal::Storage(error)) => return Err(error),
+                        }
+                    }
                 }
             }
         }
+        Ok(())
     }
 
     pub fn redistribute(&mut self, now: Instant) {
-        for change in self.assignments.rebalance(now) {
+        let changes = self.assignments.rebalance(now);
+        // Release all outgoing slots before sending a replacement lease.
+        // A worker can be full even when its final assignment fits.
+        for change in &changes {
             let zone = change.zone;
             if let Some(Lease { worker, epoch }) = change.from {
                 self.out.push(RealmOut::Worker {
@@ -49,6 +66,9 @@ impl Realm<'_> {
                     message: WorkerDown::Revoke { zone, epoch },
                 });
             }
+        }
+        for change in changes {
+            let zone = change.zone;
             for npc in &self.world.zone(zone).npcs {
                 self.positions.remove(&npc.id);
             }
@@ -102,10 +122,16 @@ impl Realm<'_> {
         }
     }
 
-    fn motion(&mut self, zone: Zone, actors: Vec<Position>, npcs: Vec<NpcPosition>) {
+    fn motion(
+        &mut self,
+        zone: Zone,
+        actors: Vec<Position>,
+        npcs: Vec<NpcPosition>,
+    ) -> Vec<(Uuid, Zone)> {
+        let mut crossings = Vec::new();
         let area = self.world.zone(zone);
         if actors.len() > baylee_world_protocol::ZONE_LIMIT || npcs.len() > area.npcs.len() {
-            return;
+            return crossings;
         }
         let mut seen = std::collections::BTreeSet::new();
         let mut changed = Vec::new();
@@ -125,6 +151,9 @@ impl Realm<'_> {
             };
             if p.c.at == pos.at || !valid_step(area, p.c.at, pos.at) {
                 continue;
+            }
+            if let Some(to) = area.crossing(p.c.at, pos.at) {
+                crossings.push((session, to));
             }
             p.c.at = pos.at;
             p.dirty = true;
@@ -148,10 +177,14 @@ impl Realm<'_> {
                 continue;
             }
             self.positions.insert(pos.id, pos.at);
-            moved.push(pos);
+            // Keep validating the worker's continuous patrol while an enemy
+            // is hidden. The first visible position arrives with its snapshot.
+            if self.available(pos.id) {
+                moved.push(pos);
+            }
         }
         if changed.is_empty() && moved.is_empty() {
-            return;
+            return crossings;
         }
         let event = Event::Motion {
             zone,
@@ -166,6 +199,7 @@ impl Realm<'_> {
                 });
             }
         }
+        crossings
     }
 }
 

@@ -678,6 +678,9 @@ impl Plugin for DevControlPlugin {
         let Some(jobs) = serve(self.port) else {
             return;
         };
+        if passive() {
+            app.insert_resource(baylee_client_world::PassiveInput);
+        }
         app.insert_resource(DevControl {
             jobs: Mutex::new(jobs),
             held: Vec::new(),

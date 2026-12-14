@@ -18,15 +18,19 @@ store checks its digest on each boot. A remote connection requires
   unequipped item per side. Both revisions advance together. An active
   reservation, missing item or duplicate blocks the trade. After an uncertain
   commit reload both characters and discard the offer. Offers are transient.
-* Flush position checkpoints before `reserve_at`. Each reservation freezes
-  one to four characters, including the exact seat order. On reconnect,
-  `pending` lists all open reservations. Resolve each encounter against the
-  authenticated gateway using the original ID. A disconnect alone proves
-  neither a loss nor an abort.
+* Flush position checkpoints before `reserve_enemy_at`. Each reservation
+  freezes one to four characters in seat order, the enemy ID and the
+  authored reward. Only one party can claim an enemy. On reconnect, load
+  `pending` and `enemy_claims` before accepting players. Resolve each
+  encounter against the authenticated gateway using the original ID.
+  A disconnect alone proves neither a loss nor an abort.
 * Settlement commits every player's next revision together, including on an
   abort. Retrying the same outcome and updates is safe. A conflicting retry
   fails. The store replaces the roster with a SHA-256 receipt and keeps the
-  encounter ID to prevent reuse.
+  encounter ID to prevent reuse. A victory replaces the enemy claim with
+  a database-clock respawn deadline in that same transaction. The deadline
+  has no player or encounter identity. Defeat, draw and abort release the
+  enemy immediately. An expired row can be reused by the next encounter.
 
 ## Manual erasure for opt-in development
 

@@ -242,7 +242,8 @@ separate development installation provision them per process.
 | `BAYLEE_WORLD_TOKEN` | worker | Match the gateway's worker credential. |
 | `DATABASE_URL` | coordinator and erase utility | Dedicated realm database. See [database](database.md#adventure). |
 | `BAYLEE_WORLD_CONTENT` | both | Optional path to the same validated JSON pack on all hosts. Defaults to bundled Sonnenhain. |
-| `BAYLEE_WORLD_CAPACITY` | worker | Maximum number of simultaneous zones, 1 or 2 (default 2). |
+| `BAYLEE_REALM_STORY_MODEL` | coordinator | Optional installed Ollama model name or `lmstudio:baylee-story` for [personal epilogues](../adventure-stories.md). Unset by default. Without it, stories use authored text and send no requests. |
+| `BAYLEE_WORLD_CAPACITY` | worker | Maximum number of simultaneous zones, 1–3 (default 3). |
 | `BAYLEE_WORLD_LOG`, `BAYLEE_REALM_LOG` | worker, coordinator respectively | A single tracing level for service diagnostics, default `info`. |
 
 ## Gateway: friends and chat

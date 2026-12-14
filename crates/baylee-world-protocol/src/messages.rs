@@ -16,6 +16,26 @@ pub struct Status {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Command {
+    /// Activate a loadout outside combat.
+    UseDeck(u8),
+    /// Replace a private loadout with checked collection counts.
+    SaveDeck {
+        /// Loadout to edit.
+        slot: u8,
+        /// Catalogue order, or empty to restore the starter.
+        counts: Vec<u8>,
+    },
+    /// Create a character while in the owner's roster.
+    CreateNamed {
+        /// Name validated by the realm.
+        name: String,
+        /// Previewed model.
+        appearance: Appearance,
+        /// Initial deck slot.
+        starter: u8,
+    },
+    /// Enter with an existing owned character.
+    Select(Uuid),
     /// First character for the authenticated account.
     Create {
         /// Appearance selected in the editor.
@@ -90,6 +110,9 @@ pub enum Command {
         /// Plain text. Never send this field to a worker or put it in a log.
         text: String,
     },
+    /// Direct ground-plane heading, scaled to 100. Zero cancels movement.
+    /// The worker sets the speed, clips against scenery and expires stale input.
+    Steer(Point),
 }
 
 /// Unique even if the party retries the same target immediately.
@@ -119,6 +142,8 @@ pub struct Trade {
 /// Information visible to other travellers.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Actor {
+    /// Visible equipment only, never the contents of the bag.
+    pub equipped: Vec<Item>,
     /// Character ID.
     pub id: Uuid,
     /// Gateway display name.
@@ -144,17 +169,38 @@ pub struct Member {
     pub ready: bool,
 }
 
+/// A trail leading to the reciprocal gate of one neighbouring region.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Exit {
+    /// Interaction point and landing place for arrivals.
+    pub at: Point,
+    /// Destination region.
+    pub to: Zone,
+    /// Walk beyond the gate to this point to cross on foot. Coincides with
+    /// `at` for older packages where the gate requires explicit travel.
+    pub edge: Point,
+}
+
 /// Full owner projection on entry or a change to the roster, area or progress.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
+    /// Region of the current goal. Remains stable while an enemy respawns.
+    pub quest_zone: Option<Zone>,
+    /// Additional modular props selected by the realm.
+    pub scenery: Vec<crate::Prop>,
+    /// Validated footprints shared by the region map and 3D masonry.
+    pub obstacles: Vec<crate::Footprint>,
     /// Personal character.
     pub me: Character,
     /// Public local actors, including self.
     pub actors: Vec<Actor>,
     /// Visible local inhabitants.
     pub npcs: Vec<Npc>,
-    /// Location where Travel is possible.
+    /// Primary gate for the current region.
     pub exit: Point,
+    /// All local crossings including the primary gate.
+    pub exits: Vec<Exit>,
     /// Offered or active story quest.
     pub quest: Option<Quest>,
     /// Current group in leader-first order, empty while solo.
@@ -232,6 +278,8 @@ pub struct NpcPosition {
 /// Server-to-client updates. This can carry a credential, so never log it.
 #[derive(Clone, Serialize, Deserialize)]
 pub enum Event {
+    /// Private choice of avatars on subsequent visits.
+    Roster(Vec<crate::Hero>),
     /// No character yet.
     Create,
     /// State replaces all previous projections.
@@ -247,6 +295,13 @@ pub enum Event {
     },
     /// The requested conversation is now available.
     Dialogue(u16),
+    /// A remembered encounter, sent only to the current interlocutor.
+    Reunion {
+        /// Local inhabitant.
+        id: u16,
+        /// A short, server-selected personal aside.
+        greeting: crate::Words,
+    },
     /// Display-safe status.
     Notice(Notice),
     /// Live text for an authenticated member of the audience.

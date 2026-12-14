@@ -2,7 +2,7 @@
 //! leads a stride at the hips and counters it at the shoulders. Clothes,
 //! wrist and head pivots are positioned from their parent bones.
 
-use baylee_world_protocol::{NpcRole, People};
+use baylee_world_protocol::{Appearance, Gender, NpcRole, People};
 use bevy::prelude::*;
 
 use super::gait::Gait;
@@ -28,25 +28,42 @@ pub(super) enum Joint {
 pub(super) struct Build {
     pub bone: f32,
     pub torso: Vec3,
+    pub hips: f32,
     pub limb: Vec3,
     head: Vec3,
 }
 
-impl From<People> for Build {
-    fn from(people: People) -> Self {
+impl From<Appearance> for Build {
+    fn from(look: Appearance) -> Self {
         // Scale the neck, limbs and skull independently. In particular a
         // dwarf has shorter legs, broader ribs and a full-sized skull.
-        let (bone, width, body, arm, head) = match people {
+        let (bone, width, body, arm, head) = match look.people {
             People::Human => (0.425, 0.94, 1.14, 1.22, vec3(0.422, 0.532, 0.49)),
             People::Catfolk => (0.419, 0.9, 1.11, 1.2, vec3(0.47, 0.53, 0.53)),
             People::Elf => (0.455, 0.85, 1.175, 1.28, vec3(0.407, 0.554, 0.49)),
             People::Dwarf => (0.322, 1.16, 0.988, 1.05, vec3(0.49, 0.538, 0.53)),
         };
+        let (shoulder, hips, jaw, muscle) = match look.gender {
+            Gender::Neutral => (1., 1., 1., 1.),
+            Gender::Masculine => (1.09, 0.96, 1.055, 1.06),
+            Gender::Feminine => (0.94, 1.09, 0.964, 0.94),
+        };
+        let (breadth, girth, height) = match look.physique {
+            1 => (0.865, 0.84, 1.024),
+            2 => (1.16, 1.21, 0.985),
+            _ => (1., 1., 1.),
+        };
+        let limb = width * muscle * girth;
         Self {
-            bone,
-            torso: vec3(width, body, 0.88 * width + 0.06),
-            limb: vec3(width * 0.85, arm, width * 0.91),
-            head,
+            bone: bone * height,
+            torso: vec3(
+                width * breadth * shoulder,
+                body,
+                (0.88 * width + 0.06) * girth,
+            ),
+            hips: width * breadth * hips,
+            limb: vec3(limb * 0.85, arm, limb * 0.91),
+            head: head * vec3(jaw * (0.79 + 0.21 * breadth), 1., 1.),
         }
     }
 }
@@ -70,7 +87,7 @@ pub(super) struct Pose {
 impl Pose {
     pub fn sample(avatar: Avatar, motion: &ActorMotion, seconds: f32, reduced: bool) -> Self {
         let t = if reduced { 0. } else { seconds };
-        let build = Build::from(avatar.appearance.people);
+        let build = Build::from(avatar.appearance);
         let gait = Gait::sample(build, motion, reduced);
         let Gait {
             stride,
@@ -147,7 +164,11 @@ impl Pose {
             .with_rotation(
                 Quat::from_rotation_y(-0.08 * lead) * Quat::from_rotation_x(-0.22 * lift),
             )
-            .with_scale(build.torso * vec3(1., 1. - 0.44 * lift, 1.));
+            .with_scale(vec3(
+                build.hips,
+                build.torso.y * (1. - 0.44 * lift),
+                build.torso.z,
+            ));
         Self {
             body,
             hem,

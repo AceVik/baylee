@@ -19,6 +19,9 @@ pub const WALK_STEP: u16 = 5;
 /// At most two decimetres per patrol step.
 pub const PATROL_STEP: u16 = 2;
 const REST_TICKS: u8 = 32;
+// Clients refresh once per tick. Losing focus, a connection or a key-up
+// cannot produce an unbounded walk, even before the lease is revoked.
+const STEERING_TICKS: u8 = 3;
 
 /// Changed public coordinates only. Nothing here can affect an inventory.
 #[derive(Default, Debug, Eq, PartialEq)]
@@ -51,6 +54,13 @@ struct Walker {
     path: VecDeque<Point>,
     request: Option<Point>,
     lateral: Remainder,
+    steering: Option<Steering>,
+}
+
+#[derive(Clone, Copy)]
+struct Steering {
+    heading: Point,
+    ticks: u8,
 }
 
 impl Walker {
@@ -61,6 +71,7 @@ impl Walker {
             path: VecDeque::new(),
             request: None,
             lateral: Remainder::default(),
+            steering: None,
         }
     }
 
@@ -69,11 +80,26 @@ impl Walker {
     }
 
     fn idle(&self) -> bool {
-        self.sample == self.line.length && self.path.is_empty() && self.request.is_none()
+        self.sample == self.line.length
+            && self.path.is_empty()
+            && self.request.is_none()
+            && self.steering.is_none()
     }
 
     fn advance(&mut self, zone: &ZoneSpec, nav: &Navigation, speed: u16) -> Option<Point> {
         let last = self.at();
+        if let Some(mut steering) = self.steering {
+            let (next, lateral) = self.lateral.steer(zone, last, steering.heading, speed);
+            self.line = Line::new(next, next);
+            steering.ticks -= 1;
+            self.steering = (steering.ticks > 0).then_some(steering);
+            self.lateral = if self.steering.is_some() {
+                lateral
+            } else {
+                Remainder::default()
+            };
+            return (next != last).then_some(next);
+        }
         if let Some(to) = self.request.take()
             && to != self.path.back().copied().unwrap_or(self.line.end)
             && let Some(path) = nav.route(zone, last, to)
@@ -209,7 +235,31 @@ impl<'a> Simulation<'a> {
         if !self.zone.walkable(to) {
             return false;
         }
+        if actor.steering.take().is_some() {
+            actor.lateral = Remainder::default();
+        }
         actor.request = Some(to);
+        true
+    }
+
+    /// Replace the current route with a short-lived heading. Zero stops at
+    /// the worker's current position, including any tick already in flight.
+    pub fn steer(&mut self, id: Uuid, direction: Point) -> bool {
+        let Some(actor) = self.actors.get_mut(&id) else {
+            return false;
+        };
+        if !direction.valid_steering() {
+            return false;
+        }
+        if direction == Point::default() || actor.steering.is_none() {
+            *actor = Walker::new(actor.at());
+        }
+        if direction != Point::default() {
+            actor.steering = Some(Steering {
+                heading: direction,
+                ticks: STEERING_TICKS,
+            });
+        }
         true
     }
 

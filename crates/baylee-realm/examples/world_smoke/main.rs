@@ -2,8 +2,10 @@
 //! world and game sockets of an explicitly selected local development stack.
 //! Run with `cargo run -p baylee-realm --example world_smoke -- --port PORT`.
 //! Add `--players 4 --trade --chat` to exercise a full party, gear and chat.
+//! Add `--dungeon` to cross the forest on foot and reach the Bellkeeper.
 //! Creates guest characters in the selected database. Use disposable data.
 //! No server process is started or stopped by this example.
+mod dungeon;
 mod local;
 mod player;
 mod table;
@@ -45,6 +47,9 @@ struct Args {
 
 #[derive(clap::Args)]
 struct TableArgs {
+    /// Explore the Echo Vault and check the boss challenge before returning to the forest.
+    #[arg(long)]
+    dungeon: bool,
     /// End the run in the forest without opening a game.
     #[arg(long, conflicts_with = "concede")]
     exploration_only: bool,
@@ -265,6 +270,11 @@ async fn run(args: &Args) -> Result<()> {
     explore(&local, &mut players, args)
         .await
         .context("crossing the gate")?;
+    if args.table.dungeon {
+        dungeon::visit(&mut players)
+            .await
+            .context("exploring the Echo Vault")?;
+    }
     if !args.table.exploration_only {
         encounter(&local, &mut players, args.table.concede)
             .await

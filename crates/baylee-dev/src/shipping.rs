@@ -75,10 +75,9 @@ fn central_server_license_unshipped(steps: &mut Steps) {
 /// the hosting builds search with it, within each level's bound and the
 /// host's ([`foresight_mentions`]).
 ///
-/// The table half of the client has two more: its `dev-control` harness and
-/// its `test-support`. `baylee-client` forwards `dev-control` to it, so a
-/// shipped graph that names either on `baylee-client-table` has a client with
-/// a remote-control socket or a test hook in it.
+/// The desktop client forwards `dev-control` to the table, MCP and Adventure.
+/// The loopback harness, passive window input and the table's `test-support`
+/// must stay out of shipped builds.
 fn hook_mentions(graph: &[u8]) -> usize {
     String::from_utf8_lossy(graph)
         .lines()
@@ -89,6 +88,7 @@ fn hook_mentions(graph: &[u8]) -> usize {
                 || l.contains("baylee-gamehost feature \"simulation\"")
                 || l.contains("baylee-client-mcp feature \"dev-control\"")
                 || l.contains("baylee-client-table feature \"dev-control\"")
+                || l.contains("baylee-client-world feature \"dev-control\"")
                 || l.contains("baylee-client-table feature \"test-support\"")
         })
         .count()
@@ -120,7 +120,15 @@ pub fn verification_hooks_not_unified(steps: &mut Steps) {
         args.extend_from_slice(extra);
         run::captured(&mut cargo_with(args))
     };
-    let unified = inverted(&["--workspace", "-i", "baylee-engine", "-i", "baylee-cards"]);
+    let unified = inverted(&[
+        "--workspace",
+        "-i",
+        "baylee-engine",
+        "-i",
+        "baylee-cards",
+        "-i",
+        "baylee-client-world",
+    ]);
     let trainer = inverted(&[
         "-p",
         "baylee-train",
@@ -219,7 +227,7 @@ pub fn verification_hooks_unshipped(steps: &mut Steps) {
                 steps.record(true);
             } else {
                 println!(
-                    "STEP verification-hooks-shipped FAILED - {leaks} mentions of mutate/fuzz/gamehost simulation/test-support/client-table hooks in the graph"
+                    "STEP verification-hooks-shipped FAILED - {leaks} mentions of mutate/fuzz/gamehost simulation/test-support/client hooks in the graph"
                 );
                 println!(
                     "  without dev edges (must be 0), {fork} of the engine's fork there (must be >0), {control} of mutate in baylee-engine's dev graph (must be >0)"
@@ -262,11 +270,12 @@ baylee-gamehost feature \"simulation\"
 baylee-gamehost feature \"foresight\"
 baylee-client-mcp feature \"dev-control\"
 baylee-client-table feature \"dev-control\"
+baylee-client-world feature \"dev-control\"
 baylee-client-table feature \"test-support\"
 baylee-client-table feature \"embedded-host\"
 baylee-engine feature \"default\"
 ";
-        assert_eq!(hook_mentions(graph), 7);
+        assert_eq!(hook_mentions(graph), 8);
         assert_eq!(foresight_mentions(graph), 1);
         assert_eq!(hook_mentions(b"baylee-engine feature \"default\"\n"), 0);
         assert_eq!(

@@ -19,8 +19,8 @@ const HELP: &str = "baylee-world-server [--check-content | --help]
 Host Adventure regions over an outbound connection to the gateway.
   BAYLEE_WORLD_GATEWAY   gateway origin (default ws://127.0.0.1:28766)
   BAYLEE_WORLD_TOKEN     required bearer, from the environment only
-  BAYLEE_WORLD_CONTENT   path to a version 1 package (default bundled Sonnenhain)
-  BAYLEE_WORLD_CAPACITY  simultaneous regions (1 or 2, default 2)
+  BAYLEE_WORLD_CONTENT   path to a version 1 or 2 package (default bundled Sonnenhain)
+  BAYLEE_WORLD_CAPACITY  simultaneous regions (1 to 3, default 3)
   BAYLEE_WORLD_LOG       error, warn, info, debug or trace (default info)
 --check-content validates the package and prints its digest without connecting.";
 
@@ -38,11 +38,12 @@ type Failure = Box<dyn std::error::Error>;
 
 impl Settings {
     fn read(world: World) -> Result<Self, Failure> {
-        let capacity = setting("BAYLEE_WORLD_CAPACITY", "2")?;
+        let capacity = setting("BAYLEE_WORLD_CAPACITY", "3")?;
         let capacity = match capacity.as_str() {
             "1" => 1,
             "2" => 2,
-            _ => return Err("BAYLEE_WORLD_CAPACITY must be 1 or 2".into()),
+            "3" => 3,
+            _ => return Err("BAYLEE_WORLD_CAPACITY must be 1, 2 or 3".into()),
         };
         let origin = setting("BAYLEE_WORLD_GATEWAY", "ws://127.0.0.1:28766")?;
         let token = env::var("BAYLEE_WORLD_TOKEN").map_err(|_| "missing BAYLEE_WORLD_TOKEN")?;
@@ -146,10 +147,11 @@ async fn run() -> Result<(), Failure> {
     };
     if check {
         println!(
-            "SHA-256 {} | town {} | forest {} | quests {}",
+            "SHA-256 {} | town {} | forest {} | dungeon {} | quests {}",
             world.digest(),
             world.zone(Zone::Town).npcs.len(),
             world.zone(Zone::Forest).npcs.len(),
+            world.zone(Zone::Dungeon).npcs.len(),
             world.quests().len()
         );
         return Ok(());

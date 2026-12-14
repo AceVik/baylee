@@ -4,6 +4,7 @@
 
 mod face;
 mod features;
+mod finery;
 mod gait;
 mod grain;
 mod hair;
@@ -12,6 +13,7 @@ mod limbs;
 mod motion;
 mod outfit;
 mod palette;
+mod portrait;
 mod sculpt;
 mod tailoring;
 
@@ -20,7 +22,7 @@ mod tests;
 
 use std::sync::{Arc, Weak};
 
-use baylee_world_protocol::{Appearance, Item, NpcRole, People};
+use baylee_world_protocol::{Appearance, Gender, Item, NpcRole, People, Slot};
 use bevy::prelude::*;
 use bevy::transform::TransformSystems;
 
@@ -28,6 +30,7 @@ use crate::{ActorMotion, MotionSettings};
 use motion::{Joint, Pose};
 use palette::Palette;
 pub use palette::{CLOTH, EYES, FUR, HAIR, SKIN};
+pub use portrait::CharacterPortrait;
 use sculpt::Sculpt;
 
 const SIDES: [f32; 2] = [-1., 1.];
@@ -45,7 +48,7 @@ impl Plugin for AvatarPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             PostUpdate,
-            (dress, pose)
+            (portrait::update, dress, pose)
                 .chain()
                 .run_if(any_with_component::<Avatar>)
                 .before(TransformSystems::Propagate),
@@ -58,6 +61,8 @@ struct Equipment {
     band: bool,
     charm: bool,
     boots: bool,
+    head: Option<Item>,
+    shoulders: Option<Item>,
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
@@ -91,10 +96,13 @@ impl Avatar {
     }
 
     pub(crate) fn equipped(mut self, items: &[Item]) -> Self {
+        let worn = |slot| items.iter().copied().find(|item| item.slot() == slot);
         self.worn = Equipment {
             band: items.contains(&Item::Band),
             charm: items.contains(&Item::Charm),
             boots: items.contains(&Item::Boots),
+            head: worn(Slot::Head),
+            shoulders: worn(Slot::Shoulders),
         };
         self
     }
@@ -102,24 +110,47 @@ impl Avatar {
     fn parts(self) -> Vec<(Joint, Sculpt)> {
         let p = Palette::new(self.appearance);
         let mut head = face::head(&p);
-        hair::dress(&mut head, &p, self.appearance.style, self.role);
-        if p.people == People::Dwarf && self.role != Some(NpcRole::Enemy) {
+        // A named headpiece replaces the occupation's usual hat and
+        // fitted hair. In particular, a crown displaces an enemy's cowl.
+        let hat = self.role.filter(|_| self.worn.head.is_none());
+        if self.worn.head == Some(Item::Hood) {
+            finery::hood(&mut head, &p);
+        } else {
+            hair::dress(&mut head, &p, self.appearance.style, hat);
+            if self.worn.head == Some(Item::Crown) {
+                finery::crown(&mut head, &p);
+            }
+        }
+        if p.people == People::Dwarf
+            && p.gender != Gender::Feminine
+            && self.role != Some(NpcRole::Enemy)
+        {
             features::beard(&mut head, &p);
         }
-        if let Some(role) = self.role {
+        if let Some(role) = hat {
             headwear::add(&mut head, &p, role);
         }
         let mut parts = Vec::with_capacity(16);
         parts.push((Joint::Head, head));
         parts.push((Joint::Eyes, face::eyes(&p)));
-        parts.push((Joint::Body, outfit::tunic(&p, self.role, self.worn)));
+        let mut tunic = outfit::tunic(&p, self.role, self.worn);
+        let mantle = self.worn.shoulders == Some(Item::Mantle);
+        if mantle {
+            finery::mantle(&mut tunic, &p);
+        }
+        tunic.fit_waist(motion::Build::from(self.appearance));
+        parts.push((Joint::Body, tunic));
         parts.push((Joint::Hem, outfit::hem(&p, self.role)));
-        parts.push((Joint::Mantle, outfit::mantle(&p, self.role)));
+        parts.push((Joint::Mantle, outfit::mantle(&p, self.role, mantle)));
         if p.feline {
             parts.push((Joint::Tail, outfit::tail(&p)));
         }
         for (i, s) in SIDES.into_iter().enumerate() {
-            parts.push((Joint::Sleeve(i), limbs::sleeve(&p, s, self.role)));
+            let mut sleeve = limbs::sleeve(&p, s, self.role);
+            if self.worn.shoulders == Some(Item::Pauldrons) {
+                finery::pauldron(&mut sleeve, &p, s);
+            }
+            parts.push((Joint::Sleeve(i), sleeve));
             parts.push((Joint::Wrist(i), limbs::wrist(&p, s, self.worn)));
             parts.push((Joint::Thigh(i), limbs::trousers(&p)));
             parts.push((Joint::Shin(i), limbs::gaiter(&p, s, self.worn)));
@@ -170,15 +201,27 @@ impl Wardrobe {
     }
 }
 
+type ChangedAvatar<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Avatar,
+        Option<&'static Rig>,
+        Has<portrait::Doll>,
+    ),
+    Changed<Avatar>,
+>;
+
 fn dress(
     mut commands: Commands,
-    characters: Query<(Entity, &Avatar, Option<&Rig>), Changed<Avatar>>,
+    characters: ChangedAvatar,
     mut wardrobe: Local<Wardrobe>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    for (actor, &avatar, current) in &characters {
+    for (actor, &avatar, current, portrait) in &characters {
         if let Some(rig) = current {
             if rig.costume.avatar == avatar {
                 continue;
@@ -209,6 +252,9 @@ fn dress(
                         Pickable::IGNORE,
                     ))
                     .id();
+                if portrait {
+                    commands.entity(child).insert(portrait::layer());
+                }
                 (*joint, child)
             })
             .collect();

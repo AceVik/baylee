@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use crate::{
     creator::starter,
     input::{Action, button, choice},
-    projection::{Goal, item_name, leader, slot_name, words},
+    projection::{Goal, item_name, leader, words},
     shell::Canvas,
 };
 
@@ -41,6 +41,9 @@ impl Canvas<'_, '_, '_> {
             NpcRole::Villager => glyph::CHAT,
         };
         let body = self.detail(icon, words(&speaker.name, self.lang()));
+        if let Some(personal) = self.greeting {
+            self.note(body, words(personal, self.lang()), tokens::GOLD);
+        }
         self.body(body, words(&speaker.dialogue, self.lang()));
         if let Some(quest) = &view.quest {
             let goal = Goal::for_quest(view, quest);
@@ -97,12 +100,10 @@ impl Canvas<'_, '_, '_> {
             self.item_art(row, offer.item, 64., true);
             let names = self.column(row, 2.);
             self.bold(names, self.tr(item_name(offer.item)), tokens::INK);
-            let detail = format!(
-                "{}  ·  {}",
-                self.tr(slot_name(offer.item)),
-                self.tr(Phrase::WorldBonus)
-            );
-            self.note(names, &detail, tokens::MUTED);
+            self.note(names, &self.gear_detail(offer.item), tokens::MUTED);
+            if let Some((comparison, ink)) = self.comparison(&view.me, offer.item) {
+                self.note(names, &comparison, ink);
+            }
             let price = format!("{} {}", offer.price, self.tr(Phrase::EchoesGold));
             self.icon(row, glyph::COINS, self.kit.m.small, tokens::GOLD);
             self.badge(row, &price, tokens::GOLD);

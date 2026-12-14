@@ -1,0 +1,112 @@
+//! The world renderer keeps the hero animated under a private camera.
+//! Portrait and inventory read the same authoritative equipment list.
+
+use baylee_client_core::Phrase;
+use baylee_client_kit::{px_fixed, tokens};
+use baylee_world_protocol::{Character, Slot};
+use bevy::{
+    prelude::*,
+    ui::{ColorStop, RadialGradient, RadialGradientShape, UiPosition},
+};
+
+use super::worn;
+use crate::{
+    projection::{SLOTS, slot_name},
+    shell::Canvas,
+};
+
+impl Canvas<'_, '_, '_> {
+    pub(super) fn paper_doll(&mut self, parent: Entity, me: &Character) {
+        let m = self.kit.m;
+        let height = if self.size.y < m.scaled(800.) {
+            338.
+        } else {
+            390.
+        };
+        let stage = self.node(
+            parent,
+            Node {
+                flex_grow: 1.,
+                min_height: m.px(height),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::all(m.px(6.)),
+                ..default()
+            },
+        );
+        self.cmd.entity(stage).insert((
+            BorderColor::all(tokens::BORDER),
+            BackgroundGradient::from(RadialGradient::new(
+                UiPosition::CENTER.at_y(Val::Percent(36.)),
+                RadialGradientShape::Ellipse(Val::Percent(49.), Val::Percent(70.)),
+                vec![
+                    ColorStop::percent(Color::srgb(0.36, 0.27, 0.19), 0.),
+                    ColorStop::percent(Color::srgb(0.092, 0.119, 0.14), 63.),
+                    ColorStop::percent(tokens::OPAQUE, 100.),
+                ],
+            )),
+        ));
+        self.slot_column(stage, me, &SLOTS[..3]);
+        let figure = self.node(
+            stage,
+            Node {
+                flex_grow: 1.,
+                min_width: px_fixed(0.),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+        );
+        if let Some(image) = self.character_portrait {
+            self.cmd.spawn((
+                ImageNode::new(image.clone()),
+                Node {
+                    width: m.px(height * 360. / 620.),
+                    max_width: Val::Percent(100.),
+                    aspect_ratio: Some(360. / 620.),
+                    ..default()
+                },
+                Pickable::IGNORE,
+                ChildOf(figure),
+            ));
+        } else {
+            self.portrait(figure, me.appearance.people, 138.);
+        }
+        self.slot_column(stage, me, &SLOTS[3..]);
+    }
+
+    fn slot_column(&mut self, parent: Entity, me: &Character, slots: &[Slot]) {
+        let m = self.kit.m;
+        let rack = self.node(
+            parent,
+            Node {
+                width: Val::Percent(22.),
+                flex_shrink: 0.,
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::SpaceEvenly,
+                row_gap: m.px(8.),
+                padding: UiRect::vertical(m.px(8.)),
+                ..default()
+            },
+        );
+        for &slot in slots {
+            let mount = self.node(
+                rack,
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: m.px(3.),
+                    ..default()
+                },
+            );
+            let (label, ink) = if let Some(gear) = worn(me, slot) {
+                self.item_art(mount, gear, 58., true);
+                (Phrase::WorldEquipped, tokens::GAIN)
+            } else {
+                self.empty_slot(mount, slot, 58.);
+                (Phrase::WorldEmpty, tokens::MUTED)
+            };
+            self.centered(mount, self.tr(slot_name(slot)), tokens::INK, false);
+            self.centered(mount, self.tr(label), ink, false);
+        }
+    }
+}

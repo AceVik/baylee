@@ -6,7 +6,7 @@ use crate::{DuelCommand, DuelPhase, InstalledHost, LobbyState, OpeningFormat};
 use baylee_client_core::lobby::LobbyEvent;
 use baylee_world_client_core::{Phase, WorldClient};
 use baylee_world_protocol::{
-    Appearance, ChatChannel, ChatMessage, Command, Event, MAX_FRAME, VERSION,
+    Appearance, ChatChannel, ChatMessage, Command, Event, Hero, MAX_FRAME, VERSION, Zone,
 };
 use bevy::prelude::*;
 use std::io::{BufRead, BufReader, Write};
@@ -83,9 +83,8 @@ fn desktop(listener: &TcpListener) -> App {
     app
 }
 
-#[test]
 #[allow(clippy::result_large_err)] // tungstenite's callback signature
-fn discovered_gateway_handles_editor_then_logout_revokes_the_socket() {
+fn connected_desktop() -> (App, tungstenite::WebSocket<TcpStream>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let mut app = desktop(&listener);
@@ -108,7 +107,7 @@ fn discovered_gateway_handles_editor_then_logout_revokes_the_socket() {
     app.update();
     app.update();
     assert!(!app.world().contains_resource::<State<LobbyShown>>());
-    let mut peer = tungstenite::accept_hdr(
+    let peer = tungstenite::accept_hdr(
         accept(&listener),
         |request: &tungstenite::handshake::server::Request, reply| {
             let expected = format!("/world/ws?version={VERSION}");
@@ -118,6 +117,47 @@ fn discovered_gateway_handles_editor_then_logout_revokes_the_socket() {
         },
     )
     .unwrap();
+    (app, peer)
+}
+
+fn saved_hero() -> Hero {
+    Hero {
+        id: uuid::Uuid::now_v7(),
+        name: "Sivra".into(),
+        appearance: Appearance::default(),
+        starter: 1,
+        zone: Zone::Dungeon,
+    }
+}
+
+#[test]
+fn returning_player_can_select_a_hero_from_the_first_socket_event() {
+    let (mut app, mut peer) = connected_desktop();
+    let hero = saved_hero();
+    let roster = Event::Roster(vec![hero.clone()]);
+    app.world_mut().resource_mut::<Visit>().attempts = 2;
+    peer.send(Message::text(serde_json::to_string(&roster).unwrap()))
+        .unwrap();
+    step_until(&mut app, |world| {
+        world.resource::<WorldClient>().phase == Phase::Editor
+    });
+    assert_eq!(app.world().resource::<Visit>().attempts, 0);
+    let mut client = app.world_mut().resource_mut::<WorldClient>();
+    let id = hero.id;
+    assert_eq!(client.selected, Some(id));
+    assert_eq!(client.roster, [hero]);
+    client.send(Command::Select(id));
+    app.update();
+    let sent = peer.read().unwrap();
+    assert_eq!(
+        serde_json::from_str::<Command>(sent.to_text().unwrap()).unwrap(),
+        Command::Select(id)
+    );
+}
+
+#[test]
+fn discovered_gateway_handles_editor_then_logout_revokes_the_socket() {
+    let (mut app, mut peer) = connected_desktop();
     peer.send(Message::text(
         serde_json::to_string(&Event::Create).unwrap(),
     ))
@@ -226,6 +266,7 @@ fn a_late_ordinary_chair_returns_control_to_the_lobby_without_changing_account()
 #[test]
 fn malformed_events_and_untrusted_route_ids_are_rejected_before_handoff() {
     assert!(link::decode(r#"{"Dialogue":0}"#).is_err());
+    assert!(link::decode(r#"{"Roster":[]}"#).is_err());
     assert!(link::decode(&" ".repeat(MAX_FRAME + 1)).is_err());
     let ticket = |game: &str, token: &str, seat: u8| {
         let value = serde_json::json!({"Seat":{"game":game,"token":token,"seat":seat}});
@@ -249,10 +290,42 @@ fn settlement() -> Event {
             "at": at, "gold": 42, "inventory": [], "equipped": [], "completed": [],
             "active": 2, "won": true, "earned": false, "victories": 3
         },
-        "actors": [{"id": id, "name": "Rin", "appearance": look, "at": at, "busy": false}],
+        "actors": [{"id": id, "name": "Rin", "appearance": look, "equipped": [], "at": at, "busy": false}],
+        "obstacles": [], "scenery": [], "exits": [{"at":at, "edge":at, "to":"Town"}],
         "exit": at, "npcs": [], "party": [], "battling": false, "paused": false
     }});
     link::decode(&view.to_string()).unwrap()
+}
+
+#[test]
+fn roster_on_reconnect_waits_for_the_open_table_to_close() {
+    use bevy::ecs::system::RunSystemOnce as _;
+    let mut app = App::new();
+    let mut visit = Visit {
+        battling: true,
+        ..default()
+    };
+    let mut client = WorldClient {
+        phase: Phase::Duel,
+        ..default()
+    };
+    let hero = saved_hero();
+    let id = hero.id;
+    visit.project(
+        &mut client,
+        &mut app.world_mut().commands(),
+        "",
+        Event::Roster(vec![hero]),
+    );
+    assert_eq!(client.phase, Phase::Duel);
+    assert!(!visit.battling);
+    app.insert_resource(client);
+    app.world_mut()
+        .run_system_once(super::return_from_table)
+        .unwrap();
+    let client = app.world().resource::<WorldClient>();
+    assert_eq!(client.phase, Phase::Editor);
+    assert_eq!(client.selected, Some(id));
 }
 
 #[test]

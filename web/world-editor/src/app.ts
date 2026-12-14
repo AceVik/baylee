@@ -1,0 +1,612 @@
+import { Atlas, icon } from "./map.js";
+import { inspector, button, el } from "./fields.js";
+import { localPrompt, promptFor, propose } from "./draft.js";
+import {
+  allNpcs,
+  bytes,
+  decode,
+  encode,
+  equal,
+  History,
+  keys,
+  models,
+  move,
+  nextId,
+  place,
+  point,
+  position,
+  remove,
+  roles,
+  zones,
+} from "./world.js";
+import type { Model, Page, Scene, Target, Tool, Words, World, Zone } from "./world.js";
+
+const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const input = (id: string) => get<HTMLInputElement>(id);
+const click = (id: string, fn: () => void) => (get(id).onclick = fn);
+const disabled = (id: string, value: boolean) => (get<HTMLButtonElement>(id).disabled = value);
+const active = (id: string, on: boolean) => get(id).classList.toggle("active", on);
+const msg = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const pages = { build: "Bauen", actors: "Figuren", quests: "Quests", objects: "Objekte" };
+const stack = new History();
+let scene: Scene;
+let map: Atlas;
+let revision = "",
+  saved = "",
+  name = "";
+let model: string | null;
+let tool: Tool = "select";
+let lang: keyof Words = "de";
+let lastField: HTMLElement | undefined;
+let saving = false;
+let validation = 0;
+let timer = 0;
+
+function status(text: string, error = false) {
+  get("message").textContent = text;
+  get("message").classList.toggle("bad", error);
+}
+async function post(path: string, body: string, headers: Record<string, string> = {}) {
+  const response = await fetch("/api/" + path, {
+    method: "POST",
+    body,
+    headers: { "X-Baylee-Editor": "1", "Content-Type": "application/json", ...headers },
+  });
+  const result = await response.text();
+  if (!response.ok)
+    throw Error(response.status === 413 ? "Datei größer als 512 KiB." : failure(result));
+  return result;
+}
+// Keep identifiers and the original engine diagnostic for unknown reasons.
+function failure(message: string) {
+  const reasons: Record<string, string> = {
+    "invalid geometry or more than 32 obstacles":
+      "Höchstens 32 gültige Sperrflächen. Eckpunkte und Radien prüfen.",
+    "too many inhabitants or patrols": "Höchstens 64 Figuren mit je einer Patrouille.",
+    "unreachable home position":
+      "Standort vom Start aus unerreichbar. Sperrflächen und Abstand prüfen.",
+    "invalid NPC model, stock, text, voice or coordinates":
+      "Aussehen, Waren, Aufnahme-ID und beide Sprachfassungen der Figur prüfen.",
+    "duplicate patrol or invalid waypoint count":
+      "Pro Figur ist ein Weg mit 1 bis 16 Punkten möglich.",
+    "repeated or unreachable patrol stop":
+      "Patrouille enthält doppelte oder unerreichbare Wegpunkte.",
+    "invalid, duplicate or unassigned personality profile":
+      "Persönlichkeit und Vorgeschichte je einmal in beiden Sprachen eintragen.",
+    "invalid prop or scene budget exceeded (192 props, 40 complex kits, 8 fires)":
+      "Maximal 192 Bauteile, darunter 40 Häuser, Stände oder Bäume und 8 Feuerschalen.",
+    "spawn, gate or trail edge obstructed or disconnected":
+      "Weg vom Start zum Tor und von dort zur Grenze freihalten.",
+    "a trail edge overlaps an arrival point":
+      "Zwischen Tor oder Start und Grenzpunkt mehr als 1,5 m Abstand halten.",
+    "duplicate destination or overlapping gates":
+      "Übergänge liegen zu dicht oder führen in dieselbe Region.",
+    "expected 1 to 128 quests": "Zwischen 1 und 128 Quests anlegen.",
+    "unavailable quest giver or recipient":
+      "Auftraggeber und Empfänger müssen freundliche Figuren sein.",
+    "a named target requires a victory against an enemy":
+      "Das Ziel muss ein Gegner sein und einen Sieg erfordern.",
+    "no forest opponent for the victory objective": "Es fehlt ein Gegner im Flüsterwald.",
+    "invalid title or description": "Titel und Beschreibung in beiden Sprachen prüfen.",
+  };
+  const match = message.match(
+    /^(Town, content ID|Forest, content ID|Dungeon, content ID|quest) (\d+): (.+)$/,
+  );
+  if (!match)
+    return message.replace(
+      /^invalid world content at line (\d+), column (\d+)$/,
+      "Ungültiges Weltpaket, Zeile $1, Spalte $2.",
+    );
+  const region = match[1].split(",")[0].toLowerCase();
+  const label = region === "quest" ? "Quest" : zones[region as Zone];
+  return (
+    label + (match[2] === "0" ? "" : " #" + match[2]) + " · " + (reasons[match[3]] ?? match[3])
+  );
+}
+async function check() {
+  const serial = ++validation;
+  const source = encode(scene.world);
+  try {
+    await post("check", source);
+    if (validation === serial)
+      status("✓  Paket gültig  ·  " + Math.ceil(bytes(source) / 1024) + " KiB");
+  } catch (e) {
+    if (validation === serial) status("Prüfung fehlgeschlagen · " + msg(e), true);
+  }
+}
+function schedule() {
+  validation++;
+  window.clearTimeout(timer);
+  status("Änderungen werden geprüft …");
+  timer = window.setTimeout(check, 450);
+}
+function download(text: string, file: string, type = "application/json") {
+  const link = el("a");
+  link.href = URL.createObjectURL(new Blob([text], { type }));
+  link.download = file;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+async function write(exporting = false) {
+  if (saving || !scene) return;
+  saving = true;
+  buttons();
+  validation++;
+  window.clearTimeout(timer);
+  const source = encode(scene.world);
+  try {
+    if (exporting) {
+      await post("check", source);
+      download(source, name);
+      status("Geprüftes Weltpaket exportiert.");
+    } else {
+      revision = await post("pack", source, { "If-Match": revision });
+      saved = source;
+      status("Gespeichert · " + revision.slice(0, 12));
+    }
+  } catch (e) {
+    status(msg(e), true);
+  } finally {
+    saving = false;
+    buttons();
+    if (source !== encode(scene.world)) schedule();
+  }
+}
+function buttons() {
+  const dirty = saved !== encode(scene.world);
+  get("filename").textContent =
+    (dirty ? "●  " : "") + name + (revision === "new" ? " · Kopie" : "");
+  disabled("undo", !stack.past.length);
+  disabled("redo", !stack.future.length);
+  for (const id of ["save", "export", "import"]) disabled(id, saving);
+}
+function changed(before: Scene, field?: HTMLElement) {
+  if (!field || field !== lastField) stack.record(before, scene);
+  lastField = field;
+  if (field) {
+    buttons();
+    catalog();
+    map.draw();
+  } else render();
+  schedule();
+}
+function edit(fn: () => void, field?: HTMLElement) {
+  const before = structuredClone(scene);
+  try {
+    fn();
+    changed(before, field);
+  } catch (e) {
+    scene = before;
+    render();
+    status(msg(e), true);
+  }
+}
+function travel(redo = false) {
+  if (map.drag) return;
+  scene = stack.travel(scene, redo);
+  tool = "select";
+  render();
+  schedule();
+}
+function trash() {
+  if (!scene.selected || ["exit", "spawn"].includes(scene.selected.kind)) return;
+  edit(() => {
+    remove(scene);
+    tool = "select";
+  });
+}
+function choose(next: Tool) {
+  tool = next;
+  if (next === "waypoint") input("paths").checked = true;
+  if (next === "rect" || next === "disc") input("solids").checked = true;
+  render();
+}
+function select(target: Target | null) {
+  tool = "select";
+  scene.selected = target ? { kind: target.kind, index: target.index } : null;
+  if (target?.kind === "quest") scene.page = "quests";
+  if (target?.kind === "obstacle") input("solids").checked = true;
+  get("details").scrollTop = 0;
+  render();
+}
+function region(key: Zone) {
+  scene.zone = key;
+  scene.selected = null;
+  scene.page = "actors";
+  map.fit();
+  select(scene.world[key].npcs.length ? { kind: "npc", index: 0 } : null);
+}
+function newQuest() {
+  const qs = scene.world.quests;
+  const id = nextId(qs, 64999);
+  const from = qs.at(-1)?.to ?? allNpcs(scene.world).find((n) => n.role !== "Enemy")!.id;
+  qs.push({
+    id,
+    from,
+    to: from,
+    win: false,
+    card: false,
+    gold: 3,
+    title: { de: "Neue Quest", en: "New quest" },
+    description: { de: "Überbringe die Nachricht.", en: "Deliver the message." },
+  });
+  scene.selected = { kind: "quest", index: qs.length - 1 };
+  tool = "select";
+}
+function catalog() {
+  const box = get("catalog"),
+    region = scene.world[scene.zone];
+  const scroll = box.scrollTop;
+  box.replaceChildren();
+  const heading = (s: string) => box.append(el("h3", "", s));
+  const entry = (target: Target, title: string, tag: string, portrait?: string) => {
+    const node = button("", () => select(target), "entry");
+    if (portrait) {
+      const img = el("img");
+      img.alt = "";
+      img.src = "/" + portrait.toLowerCase() + ".png";
+      node.append(img);
+    }
+    node.append(el("span", "", title), el("small", "", tag));
+    node.classList.toggle("active", equal(scene.selected, target));
+    box.append(node);
+  };
+  if (scene.page === "build") {
+    heading("Sperrflächen · " + region.obstacles.length + " / 32");
+    const tools = el("div", "row");
+    for (const mode of ["rect", "disc"] as const)
+      tools.append(
+        button(
+          mode === "rect" ? "▭ Rechteck" : "○ Kreis",
+          () => choose(mode),
+          mode === tool ? "active" : "",
+        ),
+      );
+    box.append(tools);
+    heading("Bauteile · " + (region.scenery?.length ?? 0) + " / 192");
+    const palette = el("div", "palette");
+    for (const [k, v] of Object.entries(models)) {
+      const tile = button(v, () => choose(k as Model), tool === k ? "active" : "");
+      tile.prepend(icon(k as Model));
+      palette.append(tile);
+    }
+    box.append(
+      palette,
+      el(
+        "p",
+        "hint",
+        "Bauteil wählen und auf die Karte klicken. Sperrflächen separat zeichnen oder vom Bauteil ableiten.",
+      ),
+    );
+  } else if (scene.page === "actors") {
+    const add = el("div", "row"),
+      role = el("select");
+    role.setAttribute("aria-label", "Neue Rolle");
+    for (const [k, v] of Object.entries(roles)) role.add(new Option(v, k));
+    role.value = tool in roles ? tool : "Villager";
+    add.append(
+      role,
+      button("+ Setzen", () => choose(role.value as Tool)),
+    );
+    box.append(add);
+    heading("Figuren · " + region.npcs.length + " / 64");
+    region.npcs.forEach((npc, index) =>
+      entry({ kind: "npc", index }, npc.name[lang], "#" + npc.id, npc.appearance.people),
+    );
+  } else if (scene.page === "quests") {
+    box.append(
+      button(
+        "+ Quest anhängen",
+        () => {
+          edit(newQuest);
+          box.scrollTop = box.scrollHeight;
+        },
+        "wide",
+      ),
+    );
+    heading("Questfolge · " + scene.world.quests.length + " / 128");
+    scene.world.quests.forEach((q, index) =>
+      entry({ kind: "quest", index }, q.title[lang], String(index + 1).padStart(2, "0")),
+    );
+  } else {
+    heading("Übergänge");
+    entry({ kind: "spawn", index: 0 }, "Startpunkt", "✦");
+    region.exits.forEach((g, index) =>
+      entry({ kind: "exit", index }, "Nach " + zones[g.to.toLowerCase() as Zone], "◇"),
+    );
+    heading("Bauteile");
+    region.scenery?.forEach((m, index) =>
+      entry({ kind: "scenery", index }, models[m.model], "#" + (index + 1)),
+    );
+    heading("Sperrflächen");
+    region.obstacles.forEach((o, index) =>
+      entry({ kind: "obstacle", index }, "Disc" in o ? "Kreis" : "Rechteck", "#" + (index + 1)),
+    );
+  }
+  box.scrollTop = scroll;
+}
+function render() {
+  lastField = undefined;
+  const region = scene.world[scene.zone];
+  get("regionTitle").textContent = zones[scene.zone];
+  get("regionInfo").textContent =
+    region.npcs.length + " Figuren   ·   " + region.obstacles.length + " Sperrflächen";
+  for (const k of keys) {
+    active(k, k === scene.zone);
+    get(k).hidden = !scene.world[k];
+  }
+  for (const k in pages) active(k, k === scene.page);
+  for (const k of ["de", "en"]) active(k, lang === k);
+  for (const k of ["select", "pan"]) active(k, tool === k);
+  const mode = {
+    ...roles,
+    ...models,
+    disc: "Kreis",
+    rect: "Rechteck",
+    waypoint: "Wegpunkt",
+    select: "",
+    pan: "",
+  }[tool];
+  get("help").hidden = !mode;
+  get("help").textContent = mode + " platzieren · Esc beendet";
+  catalog();
+  buttons();
+  const details = get("details"),
+    scroll = details.scrollTop;
+  inspector(details, scene, lang, edit, choose, trash, () => (input("solids").checked = true));
+  details.scrollTop = scroll;
+  map.draw();
+}
+function setupFiles() {
+  click("import", () => input("file").click());
+  input("file").onchange = async () => {
+    const file = input("file").files?.[0];
+    input("file").value = "";
+    if (!file) return;
+    const original = encode(scene.world);
+    try {
+      if (file.size > 524288) throw Error("Datei größer als 512 KiB.");
+      const text = await file.text();
+      await post("check", text);
+      const world = decode(text);
+      if (original !== encode(scene.world))
+        throw Error("Entwurf inzwischen verändert. Import wiederholen.");
+      edit(() => {
+        scene = { zone: "town", world, page: "actors", selected: null };
+        tool = "select";
+      });
+      map.fit();
+    } catch (e) {
+      status("Import abgelehnt · " + msg(e), true);
+    }
+  };
+  click("save", () => void write());
+  click("export", () => void write(true));
+  click("check", () => {
+    window.clearTimeout(timer);
+    void check();
+  });
+  window.onbeforeunload = (e) => {
+    if (saved !== encode(scene.world)) e.preventDefault();
+  };
+}
+function assistant() {
+  const dialog = get<HTMLDialogElement>("assistant");
+  const proposal = get<HTMLTextAreaElement>("proposal"),
+    result = get("result");
+  let candidate: World | undefined,
+    baseline = "",
+    request = 0;
+  const clear = () => {
+    request++;
+    candidate = undefined;
+    result.textContent = "";
+    get("apply").hidden = true;
+    get("changes").replaceChildren();
+  };
+  const prompt = () => promptFor(scene.world, scene.zone, input("idea").value.trim());
+  click("ai", () => {
+    clear();
+    get("model").textContent =
+      (model ? "Lokales Modell · " + model + ". " : "Für lokale Entwürfe mit --model starten. ") +
+      "Der Auftrag enthält Figuren, ihre Geschichten und die Questfolge. Nur fiktive Inhalte eintragen.";
+    disabled("generate", !model);
+    get("draftSettings").hidden = !model;
+    dialog.showModal();
+  });
+  click("close", () => dialog.close());
+  dialog.onclose = clear;
+  click("prompt", () => download(prompt(), "quest-auftrag.txt", "text/plain"));
+  proposal.oninput = clear;
+  for (const id of ["steps", "revise", "idea"]) input(id).oninput = clear;
+  click("readProposal", () => input("proposalFile").click());
+  input("proposalFile").onchange = async () => {
+    const file = input("proposalFile").files?.[0];
+    input("proposalFile").value = "";
+    clear();
+    if (file && file.size <= 65536) proposal.value = await file.text();
+    else result.textContent = "Erwarte eine JSON-Datei bis 64 KiB.";
+  };
+  const preview = async () => {
+    clear();
+    const serial = request;
+    try {
+      const { world, changes } = propose(scene.world, proposal.value);
+      baseline = encode(scene.world);
+      await post("check", encode(world));
+      if (serial !== request) return;
+      for (const diff of changes) {
+        const section = el("article");
+        section.append(el("h3", "", diff.label));
+        if (diff.before) section.append(el("p", "removed", diff.before));
+        section.append(el("p", "added", diff.after));
+        get("changes").append(section);
+      }
+      result.textContent =
+        "Prüfung bestanden · " +
+        changes.length +
+        (changes.length === 1 ? " Änderung" : " Änderungen");
+      candidate = world;
+      get("apply").hidden = false;
+    } catch (e) {
+      if (serial === request) result.textContent = "Keine Übernahme · " + msg(e);
+    }
+  };
+  click("preview", () => void preview());
+  click("generate", async () => {
+    clear();
+    const serial = request;
+    disabled("generate", true);
+    result.textContent = "Das lokale Modell schreibt …";
+    try {
+      const cast = allNpcs(scene.world);
+      const speakers = cast.filter((n) => n.role !== "Enemy").map((n) => n.id);
+      const enemies = cast.filter((n) => n.role === "Enemy").map((n) => n.id);
+      const steps = Number(input("steps").value);
+      const profiles = input("revise").checked;
+      const context = localPrompt(
+        scene.world,
+        scene.zone,
+        input("idea").value.trim(),
+        steps,
+        profiles,
+      );
+      const text = await post(
+        "draft",
+        JSON.stringify({ prompt: context, speakers, enemies, steps, profiles }),
+      );
+      if (serial === request) {
+        proposal.value = text;
+        await preview();
+      }
+    } catch (e) {
+      if (serial === request) result.textContent = msg(e);
+    } finally {
+      disabled("generate", !model);
+    }
+  });
+  click("apply", () => {
+    const world = candidate;
+    if (!world || encode(scene.world) !== baseline) {
+      clear();
+      result.textContent = "Bitte erneut prüfen.";
+      return;
+    }
+    edit(() => {
+      const index = scene.world.quests.length;
+      if (world.quests.length > index)
+        scene = { ...scene, world, page: "quests", selected: { kind: "quest", index } };
+      else scene.world = world;
+      tool = "select";
+    });
+    dialog.close();
+    proposal.value = "";
+    if (scene.page === "quests") get("catalog").scrollTop = get("catalog").scrollHeight;
+  });
+}
+function keysDown(e: KeyboardEvent) {
+  if (get<HTMLDialogElement>("assistant").open || map.drag) return;
+  const mod = e.ctrlKey || e.metaKey,
+    k = e.key.toLowerCase();
+  if (mod && k === "s") {
+    e.preventDefault();
+    void write();
+    return;
+  }
+  if ((e.target as Element).matches("input,textarea,select")) return;
+  if (mod && (k === "z" || k === "y")) {
+    e.preventDefault();
+    travel(e.shiftKey || k === "y");
+    return;
+  }
+  if (mod) return;
+  if (k === "delete" || k === "backspace") {
+    e.preventDefault();
+    trash();
+  }
+  if (k === "0") map.fit();
+  if (k === "v" || k === "escape") choose("select");
+  if (k === "h") choose("pan");
+  const d = scene.selected;
+  if (d && e.key.startsWith("Arrow")) {
+    const r = scene.world[scene.zone],
+      at = position(r, d);
+    if (!at) return;
+    e.preventDefault();
+    const step = Number(input("snap").value);
+    const x = at.x + (k === "arrowleft" ? -step : k === "arrowright" ? step : 0);
+    const z = at.z + (k === "arrowup" ? -step : k === "arrowdown" ? step : 0);
+    if (Math.max(Math.abs(x), Math.abs(z)) <= 240) edit(() => move(r, d, point(x, z)));
+  }
+}
+async function start() {
+  const response = await fetch("/api/pack");
+  if (!response.ok) throw Error("Weltpaket nicht verfügbar.");
+  const pack = await response.json();
+  revision = pack.revision;
+  model = pack.model;
+  name = pack.name;
+  const world = decode(pack.source);
+  scene = { world, zone: "town", page: "actors", selected: null };
+  saved = encode(world);
+  for (const k of keys) {
+    const node = button(zones[k], () => region(k));
+    node.id = k;
+    get("regions").append(node);
+  }
+  for (const [k, title] of Object.entries(pages)) {
+    const node = button(title, () => {
+      scene.page = k as Page;
+      get("catalog").scrollTop = 0;
+      choose("select");
+    });
+    node.id = k;
+    get("pages").append(node);
+  }
+  map = new Atlas(get<HTMLCanvasElement>("atlas"), {
+    scene: () => scene,
+    tool: () => tool,
+    snap: () => Number(input("snap").value),
+    layers: () => ({
+      grid: input("grid").checked,
+      paths: input("paths").checked,
+      solids: input("solids").checked,
+    }),
+    status: (p, zoom) => {
+      get("coords").textContent = "X " + p.x + "  ·  Z " + p.z + " dm";
+      get("fit").textContent = Math.round(zoom * 100) + " %";
+    },
+    select,
+    changed,
+    add: (at) =>
+      edit(() => {
+        place(scene, tool, at);
+        if (tool !== "waypoint" || regionStops() >= 16) tool = "select";
+        get("details").scrollTop = 0;
+      }),
+  });
+  function regionStops() {
+    const r = scene.world[scene.zone];
+    const id = scene.selected && r.npcs[scene.selected.index]?.id;
+    return r.patrols?.find((p) => p.id === id)?.route.length ?? 0;
+  }
+  click("undo", () => travel());
+  click("redo", () => travel(true));
+  click("pan", () => choose("pan"));
+  click("select", () => choose("select"));
+  click("fit", () => map.fit());
+  click("in", () => map.scale(1.25));
+  click("out", () => map.scale(0.8));
+  for (const k of ["de", "en"] as const)
+    click(k, () => {
+      lang = k;
+      render();
+    });
+  for (const k of ["paths", "solids", "grid"]) input(k).onchange = () => map.draw();
+  window.onkeydown = keysDown;
+  setupFiles();
+  assistant();
+  region("town");
+  await check();
+}
+start().catch((e) => status(msg(e), true));

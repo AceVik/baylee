@@ -13,6 +13,10 @@ pub(crate) struct ItemArt {
     band: Handle<Image>,
     charm: Handle<Image>,
     boots: Handle<Image>,
+    mantle: Handle<Image>,
+    pauldrons: Handle<Image>,
+    crown: Handle<Image>,
+    hood: Handle<Image>,
     human: Handle<Image>,
     catfolk: Handle<Image>,
     elf: Handle<Image>,
@@ -58,6 +62,10 @@ impl FromWorld for ItemArt {
             band: icon!("band"),
             charm: icon!("charm"),
             boots: icon!("boots"),
+            mantle: icon!("mantle"),
+            pauldrons: icon!("pauldrons"),
+            crown: icon!("crown"),
+            hood: icon!("hood"),
             human: icon!("human"),
             catfolk: icon!("catfolk"),
             elf: icon!("elf"),
@@ -72,6 +80,10 @@ impl ItemArt {
             Item::Band => self.band.clone(),
             Item::Charm => self.charm.clone(),
             Item::Boots => self.boots.clone(),
+            Item::Mantle => self.mantle.clone(),
+            Item::Pauldrons => self.pauldrons.clone(),
+            Item::Crown => self.crown.clone(),
+            Item::Hood => self.hood.clone(),
         }
     }
 
@@ -92,7 +104,7 @@ fn each_item_and_ancestry_has_a_distinct_square_painting() {
     world.init_resource::<Assets<Image>>();
     let art = ItemArt::from_world(&mut world);
     let images = world.resource::<Assets<Image>>();
-    let items = crate::projection::SLOTS.map(|item| art.item(item));
+    let items = Item::ALL.map(|item| art.item(item));
     let portraits = [People::Human, People::Catfolk, People::Elf, People::Dwarf]
         .map(|people| art.portrait(people));
     let mut seen = Vec::new();

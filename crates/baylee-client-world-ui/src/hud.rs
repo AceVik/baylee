@@ -1,5 +1,6 @@
 //! Small edge docks leave the centre of the field clear for picking.
 //! The journal, pack, party and conversation share one scrollable sheet.
+pub(crate) mod decks;
 mod encounters;
 mod inventory;
 mod party;
@@ -28,8 +29,9 @@ impl Canvas<'_, '_, '_> {
         panel: Panel,
         dialogue: Option<u16>,
         prompt: Option<Prompt>,
+        deck: &decks::Draft,
     ) {
-        if panel != Panel::Map {
+        if !matches!(panel, Panel::Map | Panel::Inventory | Panel::Decks) {
             let exploring = panel == Panel::None
                 && dialogue.is_none()
                 && !view.paused
@@ -65,11 +67,13 @@ impl Canvas<'_, '_, '_> {
             match panel {
                 Panel::Journal => self.journal(view),
                 Panel::Inventory => self.inventory(view),
+                Panel::Decks => self.decks(&view.me, deck),
                 Panel::Party => self.party(view),
                 Panel::Barter(with) => self.barter(view, with),
                 Panel::Map => self.map(view),
                 Panel::None => {
                     self.shortcuts(view);
+                    self.quick_decks(&view.me);
                     if let Some(offer) = view.trade {
                         let pane = self.pending_pane();
                         self.trade_offer(pane, view, offer);
@@ -127,9 +131,14 @@ impl Canvas<'_, '_, '_> {
         let (icon, ink) = match view.me.zone {
             Zone::Town => (glyph::SUN, tokens::GOLD),
             Zone::Forest => (glyph::MOON, tokens::ACCENT),
+            Zone::Dungeon => (glyph::SKULL, Color::srgb(0.54, 0.78, 1.)),
         };
         self.icon(row, icon, m.small, ink);
         self.note(row, self.tr(zone_name(view.me.zone)), tokens::INK);
+        let deck = crate::creator::starter(view.me.starter);
+        let row = self.row(name, 6.);
+        self.icon(row, glyph::LIBRARY, m.small, deck.color);
+        self.note(row, self.tr(deck.title), deck.color);
         let stats = self.node(
             dock,
             Node {
@@ -152,6 +161,9 @@ impl Canvas<'_, '_, '_> {
     }
 
     fn player_name<'a>(&self, view: &'a Snapshot) -> &'a str {
+        if !view.me.name.is_empty() {
+            return &view.me.name;
+        }
         view.actors
             .iter()
             .find(|actor| actor.id == view.me.id)
@@ -253,7 +265,7 @@ impl Canvas<'_, '_, '_> {
                     Phrase::WorldSpeak.fill(self.lang(), &[words(&target.name, self.lang())]);
                 (icon, title, Intent::Talk(id))
             }
-            Some(Prompt::Travel) => (glyph::COMPASS, travel(view, self.lang()), Intent::Travel),
+            Some(Prompt::Travel(to)) => (glyph::COMPASS, travel(to, self.lang()), Intent::Travel),
             None => {
                 if view.me.completed.is_empty()
                     && view.me.active.is_none()
@@ -262,7 +274,7 @@ impl Canvas<'_, '_, '_> {
                     let hint = self.dock(
                         self.root,
                         Node {
-                            bottom: m.px(24.),
+                            bottom: baylee_client_kit::px_fixed(m.hit + m.scaled(42.)),
                             width: m.px(350.),
                             max_width: Val::Percent(28.),
                             ..default()
@@ -278,7 +290,7 @@ impl Canvas<'_, '_, '_> {
         let dock = self.dock(
             self.root,
             Node {
-                bottom: m.px(18.),
+                bottom: baylee_client_kit::px_fixed(m.hit + m.scaled(42.)),
                 ..default()
             },
         );
@@ -307,9 +319,6 @@ impl Canvas<'_, '_, '_> {
             self.body(body, words(&quest.description, self.lang()));
             let goal = Goal::for_quest(view, quest);
             self.bold(body, &goal.instruction(view, self.lang()), tokens::ACCENT);
-            if goal == Goal::Win && view.me.zone == Zone::Town {
-                self.note(body, &travel(view, self.lang()), tokens::INK);
-            }
             self.rewards(body, view, quest);
         } else {
             self.bold(body, self.tr(Phrase::WorldComplete), tokens::GAIN);

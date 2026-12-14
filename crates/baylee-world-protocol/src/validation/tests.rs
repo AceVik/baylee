@@ -4,9 +4,23 @@ use crate::{
 };
 use uuid::Uuid;
 
+#[test]
+fn headings_are_stops_or_rounded_unit_vectors_only() {
+    for (x, z) in [(0, 0), (100, 0), (71, -71), (-40, 92), (99, 0), (0, -101)] {
+        assert!(Point { x, z }.valid_steering());
+    }
+    for (x, z) in [(1, 0), (98, 0), (100, 100), (i16::MIN, i16::MAX)] {
+        assert!(!Point { x, z }.valid_steering());
+    }
+}
+
 fn snapshot() -> Snapshot {
     let id = Uuid::now_v7();
     let me = Character {
+        name: String::new(),
+        decks: Default::default(),
+        met: vec![],
+        tale: vec![],
         id,
         revision: 1,
         appearance: Appearance::default(),
@@ -23,8 +37,17 @@ fn snapshot() -> Snapshot {
         victories: 0,
     };
     Snapshot {
+        exits: vec![crate::Exit {
+            at: Point::default(),
+            to: Zone::Forest,
+            edge: Point { x: 0, z: -235 },
+        }],
+        scenery: vec![],
+        obstacles: vec![],
+        quest_zone: None,
         me,
         actors: vec![Actor {
+            equipped: vec![],
             id,
             name: "Rin".into(),
             appearance: Appearance::default(),
@@ -39,6 +62,7 @@ fn snapshot() -> Snapshot {
             },
             role: NpcRole::Guide,
             appearance: Appearance::default(),
+            equipped: vec![],
             at: Point::default(),
             dialogue: Words {
                 en: "Hello!".into(),
@@ -55,6 +79,23 @@ fn snapshot() -> Snapshot {
         trade: None,
         battling: false,
         paused: false,
+    }
+}
+
+#[test]
+fn npc_costumes_preserve_legacy_records_and_require_distinct_slots() {
+    let mut view = snapshot();
+    let old = serde_json::to_value(&view.npcs[0]).unwrap();
+    assert!(old.get("equipped").is_none());
+    assert_eq!(serde_json::from_value::<Npc>(old).unwrap(), view.npcs[0]);
+    view.npcs[0].equipped = vec![Item::Crown, Item::Pauldrons];
+    assert!(view.valid());
+    let data = serde_json::to_vec(&view.npcs[0]).unwrap();
+    assert_eq!(serde_json::from_slice::<Npc>(&data).unwrap(), view.npcs[0]);
+    for duplicate in [Item::Hood, Item::Mantle, Item::Pauldrons] {
+        view.npcs[0].equipped.push(duplicate);
+        assert!(!view.valid());
+        view.npcs[0].equipped.pop();
     }
 }
 
@@ -77,6 +118,8 @@ fn owner_ids_locations_and_every_portrait_are_checked_before_drawing() {
     view.exit.z = 241;
     assert!(!view.valid());
     view.exit.z = 240;
+    assert!(!view.valid(), "primary gate must match the first crossing");
+    view.exits[0].at = view.exit;
     assert!(view.valid());
     view.actors.push(view.actors[0].clone());
     assert!(!view.valid());

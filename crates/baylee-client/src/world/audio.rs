@@ -66,6 +66,13 @@ const RECORDINGS: &[Recording] = &[
     recording!("jori.home", "jori"),
     recording!("kuno.charm", "kuno"),
     recording!("echo.moss", "echo"),
+    recording!("oda.foundry", "oda"),
+    recording!("soot.forge", "soot"),
+    recording!("glass.crack", "glass"),
+    recording!("cantor.choir", "cantor"),
+    recording!("bell.fourth", "bell"),
+    recording!("pim.sail", "pim"),
+    recording!("veitlin.hall", "veitlin"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

@@ -132,3 +132,49 @@ WorldLogLeft = { $name } 님이 파티를 나갔습니다.
 WorldLogEnded = 파티 해산
 # Arguments: enemy
 WorldLogChallenge = { $enemy } 상대에게 도전
+
+# Arguments: name
+WorldDefeatEnemy = { $name } 처치
+WorldEnemyReturns = 상대가 돌아오기를 기다리는 중…
+WorldMapRegions = 지역
+WorldMapNorth = 북
+WorldDeckActive = 사용 중
+WorldDeckSave = 저장 후 사용
+WorldDeckUse = 덱 사용
+WorldDeckRestore = 시작 덱 복원
+WorldDeckGuide = 시작 덱 3개와 보상에서 카드를 60~80장 골라 덱을 만드세요.
+WorldDeckCopies = 덱 / 보유
+WorldDeckNext = 다음 승리
+WorldDeckLimit = 보유한 카드를 이미 모두 이 덱에 넣었습니다.
+WorldMantle = 호박석 망토
+WorldPauldrons = 황혼날개 어깨갑옷
+WorldCrown = 여명의 왕관
+WorldHood = 유성 두건
+WorldSlotHead = 머리
+WorldSlotShoulders = 어깨
+WorldSwitchGear = 교체
+WorldGearLoot = 전투 전리품
+# Arguments: life
+WorldGearBonus = 시작 생명 +{ $life }
+# Arguments: item
+WorldLogLoot = { $item } 획득
+WorldRoster = 내 모험가
+WorldHeroNew = 새 모험가
+WorldHeroName = 이름
+WorldHeroDefault = 계정 이름 사용
+WorldHeroRequired = 이름 선택
+WorldHeroInvalid = 첫 글자는 문자여야 하며 이름은 2~20자로 입력하세요. 단어는 공백, 하이픈 또는 아포스트로피로 구분하세요.
+WorldHeroTaken = 내 모험가 중에 이미 같은 이름이 있습니다.
+WorldGender = 성별
+WorldGenderMasculine = 남성
+WorldGenderFeminine = 여성
+WorldGenderNeutral = 중성
+WorldFace = 얼굴
+WorldBalanced = 균형
+WorldFaceAngular = 각진 얼굴
+WorldFaceSoft = 부드러운 인상
+WorldFaceWeathered = 거친 인상
+WorldBuild = 체격
+WorldBuildSlim = 날씬함
+WorldBuildSturdy = 튼튼함
+WorldDungeon = 메아리의 전당

@@ -11,6 +11,7 @@ description = "Transactional character and encounter state for the trusted Adven
 workspace = true
 
 [dependencies]
+baylee-world-engine.workspace = true
 baylee-world-protocol.workspace = true
 sea-orm.workspace = true
 serde_json.workspace = true

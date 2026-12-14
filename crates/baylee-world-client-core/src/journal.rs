@@ -25,6 +25,8 @@ pub enum LogEntry {
         /// Amount spent.
         gold: u32,
     },
+    /// An encounter awarded a previously unowned item.
+    Loot(Item),
     /// Put on an owned item.
     Equipped(Item),
     /// Returned an item to inventory.
@@ -83,17 +85,13 @@ impl WorldClient {
         if view.battling {
             return;
         }
+        // The gateway authenticates the account handle. Only the public
+        // avatar ID joins that handle to a possibly different hero name.
         let visible = match message.channel {
-            ChatChannel::Zone => view
-                .actors
-                .iter()
-                .any(|a| a.id == message.author && a.name == message.name),
+            ChatChannel::Zone => view.actors.iter().any(|a| a.id == message.author),
             ChatChannel::Party => {
                 view.party.iter().any(|m| m.id == view.me.id)
-                    && view
-                        .party
-                        .iter()
-                        .any(|m| m.id == message.author && m.name == message.name)
+                    && view.party.iter().any(|m| m.id == message.author)
             }
         };
         if visible && message.valid() {
@@ -176,16 +174,20 @@ fn progress(old: &Snapshot, next: &Snapshot, changes: &mut Vec<LogEntry>) {
                 item: receive,
                 gold: a.gold - b.gold,
             });
+        } else if b.victories > a.victories {
+            changes.push(LogEntry::Loot(receive));
+        }
+    }
+    // A replacement is committed in one snapshot. List the displaced gear
+    // first so the final line describes what the character now wears.
+    for &item in &a.equipped {
+        if !b.equipped.contains(&item) {
+            changes.push(LogEntry::Unequipped(item));
         }
     }
     for &item in &b.equipped {
         if !a.equipped.contains(&item) {
             changes.push(LogEntry::Equipped(item));
-        }
-    }
-    for &item in &a.equipped {
-        if !b.equipped.contains(&item) {
-            changes.push(LogEntry::Unequipped(item));
         }
     }
     if b.gold > a.gold {

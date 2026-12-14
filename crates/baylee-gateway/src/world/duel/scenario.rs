@@ -1,11 +1,15 @@
-//! A realm chooses the tier, starter, earned copy and equipment bonus.
-//! The gateway owns the decks, house, seed, seat order and table rules.
+//! The realm freezes the active deck, unlocks and equipment at reservation.
+//! The gateway resolves every card locally and owns the house and table.
 
 use crate::blocks::Blocks;
 use crate::lobby::{LobbySeat, SeatKind};
 use baylee_cards::decks::{self, LoadedDeck};
+use baylee_cards::formats::{self, Shape};
 use baylee_core::preset::{AIProfile, GamePreset, HouseRules, SeatController};
-use baylee_world_protocol::{BASE_LIFE, Entrant, PARTY_LIMIT};
+use baylee_world_protocol::{
+    BASE_LIFE, Entrant, MAX_BONUS, PARTY_LIMIT,
+    decks::{CARDS, STARTERS, valid_counts},
+};
 use time::OffsetDateTime;
 
 // Difficulty, starting life and opposing starter for each player starter.
@@ -14,23 +18,6 @@ const TIERS: [(&str, i32, [u8; 3]); 3] = [
     ("novice", 8, [0, 2, 1]),
     ("casual", 10, [1, 0, 2]),
     ("steady", 13, [2, 1, 0]),
-];
-const STARTERS: [(&str, &str, &str); 3] = [
-    (
-        "Green Stompy",
-        include_str!("../../../../../data/decks/eval/green-stompy.txt"),
-        "Thrun, the Last Troll",
-    ),
-    (
-        "White Weenie",
-        include_str!("../../../../../data/decks/eval/white-weenie.txt"),
-        "Serra Angel",
-    ),
-    (
-        "Blue Fliers Tempo",
-        include_str!("../../../../../data/decks/eval/blue-fliers.txt"),
-        "Vendilion Clique",
-    ),
 ];
 
 fn starter(index: u8, earned: bool) -> Result<LoadedDeck, &'static str> {
@@ -61,6 +48,30 @@ fn starter(index: u8, earned: bool) -> Result<LoadedDeck, &'static str> {
     Ok(deck)
 }
 
+fn player_deck(player: &Entrant) -> Result<LoadedDeck, &'static str> {
+    if player.deck.is_empty() {
+        return starter(player.starter, player.earned);
+    }
+    let &(name, _, _) = STARTERS
+        .get(usize::from(player.starter))
+        .ok_or("unknown starter")?;
+    if !valid_counts(&player.deck, player.earned, player.victories) {
+        return Err("invalid Adventure collection");
+    }
+    let rows: Vec<_> = CARDS
+        .iter()
+        .zip(&player.deck)
+        .filter(|&(_, &count)| count != 0)
+        .map(|(card, count)| format!("{count} {card}"))
+        .collect();
+    let deck = decks::from_lines(name, &rows, &[], &[]).map_err(|_| "invalid Adventure cards")?;
+    let main: Vec<_> = deck.main.iter().map(|copy| copy.index).collect();
+    if !formats::check(Shape::Constructed, &main, &[]).is_empty() {
+        return Err("invalid Adventure deck");
+    }
+    Ok(deck)
+}
+
 pub(super) fn table(
     players: &[Entrant],
     tier: u8,
@@ -74,10 +85,10 @@ pub(super) fn table(
     let &(house, life, opposing) = TIERS.get(usize::from(tier)).ok_or("unknown enemy tier")?;
     let mut decks = Vec::with_capacity(players.len() * 2);
     for player in players {
-        if player.bonus_life > 3 {
+        if player.bonus_life > MAX_BONUS {
             return Err("invalid equipment bonus");
         }
-        decks.push(starter(player.starter, player.earned)?);
+        decks.push(player_deck(player)?);
     }
     for player in players {
         let foe = opposing

@@ -73,9 +73,9 @@ fn process(bin_dir: &Path, binary: &str, port: u16) -> Command {
 
 fn worker(bin_dir: &Path, port: u16, credentials: &Credentials) -> Command {
     let mut cmd = process(bin_dir, "baylee-world-server", port);
-    // Either worker alone can cover both starter zones after a failure.
+    // Either worker alone can cover all three starter zones after a failure.
     cmd.env(WORKER_TOKEN, &credentials.worker)
-        .env("BAYLEE_WORLD_CAPACITY", "2");
+        .env("BAYLEE_WORLD_CAPACITY", "3");
     cmd
 }
 
@@ -83,6 +83,9 @@ fn realm(bin_dir: &Path, port: u16, credentials: &Credentials, database: &str) -
     let mut cmd = process(bin_dir, "baylee-realm", port);
     cmd.env(REALM_TOKEN, &credentials.realm)
         .env("DATABASE_URL", database);
+    if let Some(model) = std::env::var_os("BAYLEE_REALM_STORY_MODEL") {
+        cmd.env("BAYLEE_REALM_STORY_MODEL", model);
+    }
     cmd
 }
 

@@ -69,8 +69,13 @@ fn the_gateway_holds_both_keys_and_only_the_realm_has_a_database() {
             Some(OsStr::new("ws://127.0.0.1:28788"))
         );
     }
-    assert_eq!(value(&zone, "BAYLEE_WORLD_CAPACITY"), Some(OsStr::new("2")));
+    assert_eq!(value(&zone, "BAYLEE_WORLD_CAPACITY"), Some(OsStr::new("3")));
     assert_eq!(value(&zone, "DATABASE_URL"), None);
+    assert_eq!(value(&zone, "BAYLEE_REALM_STORY_MODEL"), None);
+    assert_eq!(
+        value(&coord, "BAYLEE_REALM_STORY_MODEL"),
+        std::env::var_os("BAYLEE_REALM_STORY_MODEL").as_deref()
+    );
     assert_eq!(value(&zone, REALM_TOKEN), None);
     assert_eq!(value(&zone, WORKER_TOKEN), Some(OsStr::new(&keys.worker)));
     assert_eq!(value(&coord, REALM_TOKEN), Some(OsStr::new(&keys.realm)));

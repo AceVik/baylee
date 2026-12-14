@@ -22,7 +22,7 @@ impl Navigation {
     pub(crate) fn new(zone: &ZoneSpec) -> Self {
         let mut nodes = Vec::new();
         for obstacle in &zone.obstacles {
-            obstacle.corners(&mut nodes);
+            crate::geometry::corners(*obstacle, &mut nodes);
         }
         nodes.retain(|p| zone.walkable(*p));
         nodes.sort_unstable_by_key(|p| (p.x, p.z));

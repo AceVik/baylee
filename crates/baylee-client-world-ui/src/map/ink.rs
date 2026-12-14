@@ -1,7 +1,15 @@
 //! A small, original relief drawing in metres. Only the landscape is baked.
 //! Never mix inhabitants, waypoints or ownership into a shared image.
 
+mod dungeon;
+mod scenery;
+mod skyline;
+
 use std::f32::consts::TAU;
+
+use baylee_world_protocol::{Exit, Footprint, Prop, Zone};
+
+pub(super) use skyline::panorama;
 
 pub(super) const METRES: f32 = 56.;
 const SCALE: f32 = 16.;
@@ -40,7 +48,7 @@ impl Brush {
     }
 
     fn stripe(&mut self, y: i32, from: i32, to: i32, rgb: u32) {
-        if !(0..SIZE as i32).contains(&y) {
+        if !(0..(self.pixels.len() / SIZE) as i32).contains(&y) {
             return;
         }
         let edge = |v: i32| y as usize * SIZE + v.clamp(0, SIZE as i32) as usize;
@@ -59,8 +67,9 @@ impl Brush {
     fn pool(&mut self, x: f32, z: f32, radius: f32, rgb: u32) {
         let (cx, cy) = (pixel(x), pixel(z));
         let r = (radius * SCALE).round() as i16;
+        let radius_sq = f32::from(r).powi(2);
         for dy in -r..=r {
-            let dx = f32::from(r * r - dy * dy).sqrt().round() as i32;
+            let dx = (radius_sq - f32::from(dy).powi(2)).sqrt().round() as i32;
             self.stripe(cy + i32::from(dy), cx - dx, cx + dx + 1, rgb);
         }
     }
@@ -335,16 +344,29 @@ impl Brush {
     }
 }
 
-pub(super) fn landscape(forest: bool) -> Vec<u8> {
+pub(super) fn landscape(
+    zone: Zone,
+    solids: &[Footprint],
+    props: &[Prop],
+    exits: &[Exit],
+) -> Vec<u8> {
     let mut brush = Brush {
         pixels: vec![[52, 69, 54, 255]; SIZE * SIZE],
         seed: 0xb7bd_5919,
     };
-    brush.heath();
-    if forest {
-        brush.forest();
+    if zone == Zone::Dungeon {
+        brush.dungeon(solids);
     } else {
-        brush.town();
+        brush.heath();
+        if zone == Zone::Forest {
+            brush.forest();
+        } else {
+            brush.town();
+        }
+    }
+    brush.scenery(props);
+    for gate in exits {
+        brush.trail(gate);
     }
     brush.finish();
     brush.pixels.into_flattened()

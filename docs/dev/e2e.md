@@ -101,6 +101,18 @@ responses confirm movement, gold, inventory, equipment and quest changes.
 Append `--duel` after the port to challenge the forest scout. This also
 checks the ring's bonus life at a real two-seat table, concedes through
 the game menu and verifies the return to the forest with progress intact.
+
+Use `--expedition` to follow two named heroes on the same guest account.
+The first chooses a face, gender and build, walks with held movement keys
+and talks to Mira twice. The return greeting must be visible and the
+realm must remember one meeting partner. The driver edits and saves a
+deck, switches decks with the bar and keyboard, buys Fen's mantle and
+equips it in the inventory. It travels through the forest into the vault
+and photographs the forge, gallery, cantor and bellkeeper. Back in the
+hub, the driver creates a second hero with fresh gear and decks, checks
+both names on the roster and resumes the first hero in the vault with
+the saved deck, equipment and memories.
+
 Use `--party` instead for the two-player run. Leave the local stack free of
 other guests in town. Two passive windows with independent profiles warm
 up at 1280 × 720 before the characters meet at the fountain. The driver

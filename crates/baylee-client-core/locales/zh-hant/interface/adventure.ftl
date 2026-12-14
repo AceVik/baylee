@@ -132,3 +132,49 @@ WorldLogLeft = { $name }離開了隊伍。
 WorldLogEnded = 隊伍已解散
 # Arguments: enemy
 WorldLogChallenge = 已挑戰{ $enemy }
+
+# Arguments: name
+WorldDefeatEnemy = 擊敗{ $name }
+WorldEnemyReturns = 正在等待對手返回…
+WorldMapRegions = 區域
+WorldMapNorth = 北
+WorldDeckActive = 使用中
+WorldDeckSave = 儲存並使用
+WorldDeckUse = 使用套牌
+WorldDeckRestore = 還原起始套牌
+WorldDeckGuide = 從三副起始套牌和獎勵中選擇60–80張牌來構組套牌。
+WorldDeckCopies = 套牌內 / 擁有
+WorldDeckNext = 下次勝利
+WorldDeckLimit = 所有可用的同名牌都已加入此套牌。
+WorldMantle = 琥珀葉披風
+WorldPauldrons = 暮翼肩甲
+WorldCrown = 黎明之冠
+WorldHood = 流星兜帽
+WorldSlotHead = 頭部
+WorldSlotShoulders = 肩部
+WorldSwitchGear = 更換
+WorldGearLoot = 戰鬥掉落
+# Arguments: life
+WorldGearBonus = 起始生命 +{ $life }
+# Arguments: item
+WorldLogLoot = 獲得了{ $item }
+WorldRoster = 你的冒險者
+WorldHeroNew = 新增冒險者
+WorldHeroName = 名稱
+WorldHeroDefault = 使用帳號名稱
+WorldHeroRequired = 選擇名稱
+WorldHeroInvalid = 使用2–20個字元，以字母或漢字開頭。詞語之間請用空格、連字號或撇號分隔。
+WorldHeroTaken = 你的其他冒險者已使用此名稱。
+WorldGender = 性別
+WorldGenderMasculine = 男性
+WorldGenderFeminine = 女性
+WorldGenderNeutral = 中性
+WorldFace = 臉型
+WorldBalanced = 勻稱
+WorldFaceAngular = 稜角分明
+WorldFaceSoft = 柔和
+WorldFaceWeathered = 飽經風霜
+WorldBuild = 體型
+WorldBuildSlim = 纖細
+WorldBuildSturdy = 健壯
+WorldDungeon = 回聲秘庫

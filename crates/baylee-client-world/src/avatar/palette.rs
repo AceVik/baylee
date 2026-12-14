@@ -1,7 +1,7 @@
 //! Swatch order is part of the appearance protocol. Both the wardrobe and
 //! the mesh builder read this table, so the preview survives a round trip.
 
-use baylee_world_protocol::{Appearance, People};
+use baylee_world_protocol::{Appearance, Gender, People};
 use bevy::prelude::*;
 
 pub(super) type Swatch = [u8; 3];
@@ -77,6 +77,8 @@ impl Paint {
 pub(super) struct Palette {
     pub feline: bool,
     pub people: People,
+    pub gender: Gender,
+    pub face: u8,
     pub skin: Paint,
     pub hair: Paint,
     pub eye: Paint,
@@ -102,6 +104,8 @@ impl Palette {
         Self {
             feline,
             people: appearance.people,
+            gender: appearance.gender,
+            face: appearance.face,
             skin: pick(if feline { FUR } else { SKIN }, appearance.skin),
             hair: pick(HAIR, appearance.hair),
             eye: pick(EYES, appearance.eyes),

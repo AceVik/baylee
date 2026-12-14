@@ -11,16 +11,16 @@ use uuid::Uuid;
 
 use crate::{
     input::{Action, Panel, button, choice},
-    projection::{SLOTS, item_name},
+    projection::item_name,
     shell::Canvas,
 };
 
 fn pairs(me: &Character) -> impl Iterator<Item = (Item, Item)> + '_ {
-    SLOTS
+    Item::ALL
         .into_iter()
         .filter(move |item| me.inventory.contains(item) && !me.equipped.contains(item))
         .flat_map(move |give| {
-            SLOTS
+            Item::ALL
                 .into_iter()
                 .filter(move |item| !me.inventory.contains(item))
                 .map(move |receive| (give, receive))
@@ -62,17 +62,19 @@ impl Canvas<'_, '_, '_> {
         self.cmd.entity(row).add_child(entity);
     }
 
-    fn terms(&mut self, parent: Entity, give: Item, receive: Item) {
-        for (caption, item, ink) in [
-            (Phrase::WorldGive, give, tokens::GOLD),
-            (Phrase::WorldReceive, receive, tokens::GAIN),
-        ] {
-            let row = self.row(parent, 8.);
-            self.item_art(row, item, 38., true);
-            self.badge(row, self.tr(caption), tokens::INK);
-            let item_label = self.column(row, 0.);
-            self.bold(item_label, self.tr(item_name(item)), ink);
-        }
+    fn trade_item(&mut self, parent: Entity, item: Item, giving: bool) -> Entity {
+        let (caption, ink) = if giving {
+            (Phrase::WorldGive, tokens::GOLD)
+        } else {
+            (Phrase::WorldReceive, tokens::GAIN)
+        };
+        let row = self.row(parent, 8.);
+        self.item_art(row, item, 44., true);
+        self.badge(row, self.tr(caption), tokens::INK);
+        let name = self.column(row, 0.);
+        self.bold(name, self.tr(item_name(item)), ink);
+        self.note(name, &self.gear_detail(item), tokens::MUTED);
+        row
     }
 
     pub(super) fn barter(&mut self, view: &Snapshot, with: Uuid) {
@@ -83,18 +85,23 @@ impl Canvas<'_, '_, '_> {
         let body = self.detail(glyph::REFRESH, &title);
         self.body(body, self.tr(Phrase::WorldTradeRule));
         self.note(body, self.tr(Phrase::WorldExpires), tokens::MUTED);
-        // Three slots yield at most two pairs. The terms and the exact
-        // proposal button stay together so a roster update cannot remap a draft.
+        // All seven templates can be traded. Keep each request beside its
+        // button and repeat the payment item only when it changes.
+        let mut payment = None;
         for (index, (give, receive)) in (0u8..).zip(pairs(&view.me)) {
-            self.rule(body);
-            self.terms(body, give, receive);
+            if payment != Some(give) {
+                payment = Some(give);
+                self.rule(body);
+                self.trade_item(body, give, true);
+            }
+            let row = self.trade_item(body, receive, false);
             let request = Intent::Barter {
                 with,
                 give,
                 receive,
             };
             self.compact(
-                body,
+                row,
                 glyph::SEND,
                 self.tr(Phrase::WorldOffer),
                 choice("barter", index, false, Action::Send(request)),
@@ -115,7 +122,8 @@ impl Canvas<'_, '_, '_> {
             |partner| Phrase::WorldWith.fill(self.lang(), &[&partner.name]),
         );
         self.bold(body, &title, tokens::ACCENT);
-        self.terms(body, trade.give, trade.receive);
+        self.trade_item(body, trade.give, true);
+        self.trade_item(body, trade.receive, false);
         if trade.outgoing {
             self.note(body, self.tr(Phrase::WorldSent), tokens::INK);
         }

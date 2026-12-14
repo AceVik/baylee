@@ -2,7 +2,7 @@
 //! and interaction. A route lives on the zone's marker and dies with it.
 
 use baylee_world_client_core::WorldClient;
-use baylee_world_protocol::{Command as Intent, Point, REACH, Snapshot, near};
+use baylee_world_protocol::{Command as Intent, Point, REACH, Snapshot};
 use bevy::{
     ecs::system::SystemParam,
     input::mouse::{MouseScrollUnit, MouseWheel},
@@ -18,7 +18,9 @@ use super::{
     camera,
 };
 
+mod keyboard;
 mod mark;
+use keyboard::Drive;
 
 // Sample the pointer every display frame. Leave half the gateway's sustained
 // player budget for interactions, chat and the rest of the interface.
@@ -48,6 +50,7 @@ pub(super) fn marker(
     commands.spawn((
         ChildOf(root),
         Route::default(),
+        Drive::default(),
         Visibility::Hidden,
         Mesh3d(meshes.add(mark::mesh())),
         MeshMaterial3d(materials.add(StandardMaterial {
@@ -77,6 +80,9 @@ pub(super) struct Pointer<'w, 's> {
         ),
     >,
     mouse: Res<'w, ButtonInput<MouseButton>>,
+    keys: Option<Res<'w, ButtonInput<KeyCode>>>,
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    passive: Option<Res<'w, super::PassiveInput>>,
     wheel: MessageReader<'w, 's, MouseWheel>,
 }
 
@@ -92,7 +98,30 @@ fn tile(p: Vec3) -> Point {
     }
 }
 
+// Tap a tall gate to approach its interaction point. Holding and dragging
+// through the arch still aims at the ground beyond the crossing.
+fn portal(ray: Ray3d, world: &Snapshot) -> Option<Point> {
+    world
+        .exits
+        .iter()
+        .filter_map(|gate| {
+            let centre = ground(gate.at) + Vec3::Y * 1.45 - ray.origin;
+            let distance = ray.direction.cross(centre).length_squared();
+            (distance < 2.2 * 2.2 && ray.direction.dot(centre) > 0.0).then_some((distance, gate.at))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, at)| at)
+}
+
 impl Pointer<'_, '_> {
+    fn primary(&self) -> Option<(&Window, bool)> {
+        let window = self.window.single().ok()?;
+        let focused = window.focused;
+        #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+        let focused = focused || self.passive.is_some();
+        Some((window, focused))
+    }
+
     fn scroll(&mut self) -> f32 {
         self.wheel
             .read()
@@ -148,6 +177,9 @@ impl Pointer<'_, '_> {
             {
                 return Some((at, Some(person)));
             }
+            if let Some(at) = portal(ray, world) {
+                return Some((at, None));
+            }
         }
         // Steering back onto the rendered hero brakes at the confirmed
         // position. Otherwise interpolation lag repeatedly reverses a walk.
@@ -158,20 +190,7 @@ impl Pointer<'_, '_> {
         {
             return Some((world.me.at, None));
         }
-        let exit = ground(world.exit);
-        // Select the tall portal above its floor, without warping automatically.
-        let at = if click
-            && ray
-                .direction
-                .cross(exit + Vec3::Y * 1.45 - ray.origin)
-                .length()
-                < 2.2
-        {
-            world.exit
-        } else {
-            tile(contact)
-        };
-        Some((at, None))
+        Some((tile(contact), None))
     }
 }
 
@@ -219,13 +238,13 @@ impl Route {
             };
             // Leave room for one more patrol update in flight when walking
             // up to someone. A click already in range is answered at once.
-            if near(world.me.at, at)
+            if world.can_reach(at)
                 && (click || world.me.at.distance_squared(at) <= i64::from(REACH - 4).pow(2))
             {
                 // A direct approach aims at the actor. Stop within speaking
                 // distance to avoid walking through them while the panel opens.
                 if moving {
-                    intents.push(Intent::Move(world.me.at));
+                    intents.push(Intent::Steer(Point::default()));
                 }
                 if let Person::Inhabitant(id) = person {
                     intents.push(Intent::Talk(id));
@@ -240,7 +259,11 @@ impl Route {
             && self.last != Some(at)
         {
             self.last = Some(at);
-            intents.push(Intent::Move(at));
+            intents.push(if at == world.me.at {
+                Intent::Steer(Point::default())
+            } else {
+                Intent::Move(at)
+            });
         }
         if !intents.is_empty() {
             self.next = now + FOLLOW_INTERVAL;
@@ -260,10 +283,11 @@ pub(super) fn navigate(
     mut stage: ResMut<Stage>,
     client: Option<ResMut<WorldClient>>,
     time: Res<Time>,
-    mut markers: Query<(&mut Route, &mut Visibility, &mut Transform)>,
+    mut markers: Query<(&mut Route, &mut Drive, &mut Visibility, &mut Transform)>,
 ) {
     let scroll = pointer.scroll();
-    let (Some(mut client), Ok((mut route, mut visible, mut pose))) = (client, markers.single_mut())
+    let (Some(mut client), Ok((mut route, mut drive, mut visible, pose))) =
+        (client, markers.single_mut())
     else {
         return;
     };
@@ -274,16 +298,32 @@ pub(super) fn navigate(
     else {
         return;
     };
-    let Ok(window) = pointer.window.single() else {
+    let Some((window, focused)) = pointer.primary() else {
         return;
     };
     let click = pointer.mouse.just_pressed(MouseButton::Left);
-    if client.exit
-        || client.dialogue.is_some()
-        || world.paused
-        || world.battling
-        || (client.blocked && click)
-    {
+    let now = time.elapsed_secs_f64();
+    let inactive = client.exit || world.paused || world.battling;
+    let locked = inactive || client.dialogue.is_some() || world.proposal.is_some();
+    let captured = locked || client.keyboard_blocked || !focused || click;
+    let camera = pointer.camera.single().ok().map(|(_, pose)| pose);
+    if let Some(direction) = drive.sample(pointer.keys.as_deref(), camera, captured, now) {
+        *route = Route::default();
+        visible.set_if_neq(Visibility::Hidden);
+        if direction != Point::default() {
+            // Preview the turn only. Never display a destination marker or
+            // translate the character before the server approves a step.
+            route.last = Some(Point {
+                x: world.me.at.x + direction.x,
+                z: world.me.at.z + direction.z,
+            });
+            route.turn_until = now + HOLD_DELAY;
+        }
+        if !inactive {
+            client.send(Intent::Steer(direction));
+        }
+    }
+    if locked || (client.blocked && click) {
         if route.until > 0.0 {
             *route = Route::default();
         }
@@ -307,51 +347,30 @@ pub(super) fn navigate(
     if !click && route.until <= 0.0 {
         return;
     }
-    let now = time.elapsed_secs_f64();
+    let Some(world) = client.view.as_deref() else {
+        return;
+    };
     let cursor = window.cursor_position();
-    let down = window.focused && pointer.mouse.pressed(MouseButton::Left);
-    let release = window.focused && pointer.mouse.just_released(MouseButton::Left);
+    let down = focused && pointer.mouse.pressed(MouseButton::Left);
+    let release = focused && pointer.mouse.just_released(MouseButton::Left);
     let pick = cursor
         .filter(|&pos| click || ((down || release) && route.steering(pos, now)))
         .and_then(|pos| pointer.pick(pos, window.scale_factor(), world, click));
     let intents = route.step(world, now, click, pick);
     if !down {
         route.pressed = None;
-    } else if click && matches!(pick, Some((at, None)) if at != world.exit) {
+    } else if click && matches!(pick, Some((_, None))) {
         route.pressed = cursor.map(|pos| (pos, now));
     }
-    if let Some(at) = route
-        .pending
-        .or(route.last)
-        .filter(|at| now < route.marker_until && world.me.at.distance_squared(*at) > 5)
-    {
-        let target = ground(at) + Vec3::Y * 0.053;
-        let next = if click
-            || client.reduce_motion
-            || *visible == Visibility::Hidden
-            || pose.translation.distance_squared(target) < 0.000_001
-        {
-            target
-        } else {
-            pose.translation
-                .lerp(target, 1.0 - (-38.0 * time.delta_secs()).exp())
-        };
-        if next != pose.translation {
-            pose.translation = next;
-        }
-        let pulse = if client.reduce_motion {
-            0.0
-        } else {
-            ((route.turn_until - now) / HOLD_DELAY).clamp(0.0, 1.0) as f32
-        };
-        let scale = Vec3::splat(1.0 + 0.44 * pulse * pulse);
-        if pose.scale != scale {
-            pose.scale = scale;
-        }
-        visible.set_if_neq(Visibility::Visible);
-    } else {
-        visible.set_if_neq(Visibility::Hidden);
-    }
+    mark::place(
+        &route,
+        world.me.at,
+        &time,
+        click,
+        client.reduce_motion,
+        visible,
+        pose,
+    );
     for intent in intents {
         client.send(intent);
     }
@@ -361,7 +380,7 @@ pub(super) fn navigate(
 mod tests {
     use super::*;
     use crate::tests::snapshot;
-    use baylee_world_protocol::Zone;
+    use baylee_world_protocol::{Footprint, Zone, near};
 
     #[test]
     fn protocol_positions_and_clicks_match_even_at_map_edges() {
@@ -370,6 +389,28 @@ mod tests {
             assert_eq!(tile(ground(p)), p);
         }
         assert_eq!(tile(Vec3::new(31.0, 0.0, -29.0)), Point { x: 240, z: -240 });
+    }
+
+    #[test]
+    fn both_forest_portals_approach_the_arch_and_ground_clicks_pass_through() {
+        let view = snapshot(Zone::Forest);
+        assert_eq!(view.exits.len(), 2);
+        let above = |at| Ray3d::new(ground(at) + Vec3::Y * 10.0, Dir3::NEG_Y);
+        for gate in &view.exits {
+            assert_eq!(portal(above(gate.at), &view), Some(gate.at));
+        }
+        assert_eq!(portal(above(Point::default()), &view), None);
+    }
+
+    #[test]
+    fn dragging_back_to_the_hero_stops_without_routing_to_an_old_position() {
+        let view = snapshot(Zone::Town);
+        let mut route = Route::default();
+        route.step(&view, 0.0, true, Some((view.exit, None)));
+        assert_eq!(
+            route.step(&view, 0.1, false, Some((view.me.at, None))),
+            vec![Intent::Steer(Point::default())]
+        );
     }
 
     #[test]
@@ -417,7 +458,30 @@ mod tests {
         let click = Some((guide.at, Some(Person::Inhabitant(guide.id))));
         assert_eq!(
             route.step(&view, 0.1, true, click),
-            vec![Intent::Move(view.me.at), Intent::Talk(guide.id)]
+            vec![Intent::Steer(Point::default()), Intent::Talk(guide.id)]
+        );
+    }
+
+    #[test]
+    fn a_nearby_speaker_behind_a_wall_requires_a_detour_before_conversation() {
+        let mut view = snapshot(Zone::Town);
+        let at = Point { x: 10, z: 0 };
+        view.me.at = Point { x: -10, z: 0 };
+        let id = view.npcs[0].id;
+        view.npcs[0].at = at;
+        view.obstacles = vec![Footprint::Rect {
+            min: Point { x: -1, z: -5 },
+            max: Point { x: 1, z: 5 },
+        }];
+        assert!(near(view.me.at, at));
+        let click = Some((at, Some(Person::Inhabitant(id))));
+        let mut route = Route::default();
+        assert_eq!(route.step(&view, 0.0, true, click), vec![Intent::Move(at)]);
+        assert!(route.step(&view, 0.1, false, None).is_empty());
+        view.me.at = Point { x: 9, z: 10 };
+        assert_eq!(
+            route.step(&view, 0.5, false, None),
+            vec![Intent::Steer(Point::default()), Intent::Talk(id)]
         );
     }
 
@@ -440,7 +504,7 @@ mod tests {
         };
         assert_eq!(
             route.step(&view, 1.0, false, None),
-            vec![Intent::Move(view.me.at), Intent::Talk(id)]
+            vec![Intent::Steer(Point::default()), Intent::Talk(id)]
         );
         assert!(route.step(&view, 1.1, false, None).is_empty());
         assert_eq!(route.step(&view, 1.2, true, click), vec![Intent::Talk(id)]);

@@ -125,7 +125,7 @@ async fn world_realm(
 /// @ws-header Authorization: String required "Bearer `BAYLEE_WORLD_TOKEN`"
 /// @ws-query version: u16 required "World protocol version"
 /// @receive `WorkerUp`: `{ oneOf: [ { type: string, enum: [Heartbeat] }, { type: object, minProperties: 1, maxProperties: 1, propertyNames: { enum: [Hello, Frame] } } ] }` application/json "Capacity and content fingerprint, simulation update or liveness probe."
-/// @send `WorkerDown`: `{ oneOf: [ { type: string, enum: [Heartbeat] }, { type: object, minProperties: 1, maxProperties: 1, propertyNames: { enum: [Assign, Revoke, Enter, Leave, Move] } } ] }` application/json "Region assignments, movement, or liveness probe."
+/// @send `WorkerDown`: `{ oneOf: [ { type: string, enum: [Heartbeat] }, { type: object, minProperties: 1, maxProperties: 1, propertyNames: { enum: [Assign, Revoke, Enter, Leave, Move, Steer] } } ] }` application/json "Region assignments, movement, or liveness probe."
 async fn world_worker(
     State(state): State<Shared>,
     headers: HeaderMap,
@@ -152,8 +152,8 @@ async fn world_worker(
 /// pseudonym and fresh link ID accompany admission to the coordinator.
 /// @ws-header Authorization: String required "Bearer gateway session"
 /// @ws-query version: u16 required "World protocol version"
-/// @receive `WorldCommand`: `{ oneOf: [ { type: string, enum: [Travel, LeaveParty] }, { type: object, minProperties: 1, maxProperties: 1, propertyNames: { enum: [Create, Move, Talk, Accept, Complete, Buy, Equip, Invite, Answer, Challenge, Ready, Barter, Respond, Chat] } } ] }` application/json "No owner, session, reward, seat or outcome can be supplied. Chat takes a Zone or Party channel and up to 240 characters of plain text."
-/// @send `WorldEvent`: `{ oneOf: [ { type: string, enum: [Create] }, { type: object, minProperties: 1, maxProperties: 1, propertyNames: { enum: [View, Motion, Dialogue, Notice, Seat, Chat] } } ] }` application/json "Updates for this player. Keep private seat credentials and chat out of logs."
+/// @receive `WorldCommand`: `{ oneOf: [ { type: string, enum: [Travel, LeaveParty] }, { type: object, minProperties: 1, maxProperties: 1, propertyNames: { enum: [Create, CreateNamed, Select, UseDeck, SaveDeck, Move, Steer, Talk, Accept, Complete, Buy, Equip, Invite, Answer, Challenge, Ready, Barter, Respond, Chat] } } ] }` application/json "No owner, session, reward, seat or outcome can be supplied. Chat takes a Zone or Party channel and up to 240 characters of plain text."
+/// @send `WorldEvent`: `{ oneOf: [ { type: string, enum: [Create] }, { type: object, minProperties: 1, maxProperties: 1, propertyNames: { enum: [Roster, View, Motion, Dialogue, Reunion, Notice, Seat, Chat] } } ] }` application/json "Updates for this player. Keep private seat credentials, conversations and chat out of logs."
 async fn world_player(
     State(state): State<Shared>,
     headers: HeaderMap,

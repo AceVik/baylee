@@ -8,6 +8,7 @@
 //! | --- | --- |
 //! | `baylee-client` | `dev-control`, `dev-reload`, `dev-dylink` |
 //! | `baylee-client-table` | `dev-control`, `dev-reload`, `test-support` |
+//! | `baylee-client-world` | `dev-control` |
 //! | `baylee-gateway` | `dev-table` |
 //! | `baylee-client-core` | `test-support` |
 //! | `baylee-client-mcp` | `hosted-http` |
@@ -45,13 +46,17 @@ const DEVCTL_TEST_FLOOR: usize = 15;
 /// feature set is its own bevy compile; the union covers both `cfg` sites.
 const CLIENT_FEATURES: &str = "dev-control,dev-reload";
 
-/// The client is two crates, the table (`baylee-client-table`) and the screens
-/// around it (`baylee-client`), and the client steps select both: the bare
-/// feature names are turned on in each selected package that declares them,
-/// so the table's own `cfg` sites compile with the harness as well as the
-/// shell that forwards it, and the tests of both run in one command, which is
-/// what keeps [`DEVCTL_TEST_FLOOR`] a floor on the total.
-const CLIENT_PACKAGES: [&str; 4] = ["-p", "baylee-client", "-p", "baylee-client-table"];
+/// Run the shell, table and Adventure tests in one build so that each crate's
+/// harness-specific code runs, including input in a passive Adventure window.
+/// The bare feature names apply to each package that declares them.
+const CLIENT_PACKAGES: [&str; 6] = [
+    "-p",
+    "baylee-client",
+    "-p",
+    "baylee-client-table",
+    "-p",
+    "baylee-client-world",
+];
 
 /// The checks that only have to pass, in the order they run. Each one's
 /// shape is the check its feature earns:

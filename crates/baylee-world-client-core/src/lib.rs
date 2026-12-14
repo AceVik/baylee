@@ -43,6 +43,12 @@ pub struct WorldClient {
     pub view: Option<Box<Snapshot>>,
     /// Live editor preview.
     pub appearance: Appearance,
+    /// Owner-private summaries, present only in selection mode.
+    pub roster: Vec<baylee_world_protocol::Hero>,
+    /// Present while previewing a previously created character.
+    pub selected: Option<uuid::Uuid>,
+    /// Unsubmitted name, never shared with other players.
+    pub name: String,
     /// Selected deck.
     pub starter: u8,
     /// Editor zoom multiplier, zero means natural size.
@@ -51,8 +57,14 @@ pub struct WorldClient {
     pub preview_yaw: f32,
     /// HUD has captured pointer or keyboard input.
     pub blocked: bool,
+    /// Text entry and modal sheets intercept steering independently of pointer hover.
+    pub keyboard_blocked: bool,
+    /// Render the offscreen equipment preview only while the sheet is visible.
+    pub bag_open: bool,
     /// Active server-authorized conversation.
     pub dialogue: Option<u16>,
+    /// A returning speaker's unvoiced, personal line.
+    pub greeting: Option<baylee_world_protocol::Words>,
     /// Incremented on each approved conversation, even with the same speaker.
     pub conversation: u64,
     /// Most recent server status. UI may clear after displaying.
@@ -78,8 +90,11 @@ pub struct WorldClient {
 impl WorldClient {
     /// Queue intent without letting a path drag starve interaction commands.
     pub fn send(&mut self, command: Command) {
-        if matches!(command, Command::Move(_))
-            && matches!(self.outbox.back(), Some(Command::Move(_)))
+        if matches!(command, Command::Move(_) | Command::Steer(_))
+            && matches!(
+                self.outbox.back(),
+                Some(Command::Move(_) | Command::Steer(_))
+            )
         {
             self.outbox.pop_back();
         }
@@ -95,12 +110,36 @@ impl WorldClient {
     pub fn apply(&mut self, event: Event) {
         match event {
             Event::Create => {
+                self.roster.clear();
+                self.selected = None;
+                self.name.clear();
                 self.clear_history();
                 self.view = None;
                 self.dialogue = None;
                 self.phase = Phase::Editor;
             }
+            Event::Roster(heroes) => {
+                let Some(first) = heroes.first() else { return };
+                self.clear_history();
+                self.name.clear();
+                self.view = None;
+                self.dialogue = None;
+                self.selected = Some(first.id);
+                self.appearance = first.appearance;
+                self.starter = first.starter;
+                self.roster = heroes;
+                self.phase = Phase::Editor;
+            }
             Event::View(view) => {
+                self.roster.clear();
+                self.name.clear();
+                self.selected = None;
+                if self
+                    .dialogue
+                    .is_some_and(|id| !view.npcs.iter().any(|npc| npc.id == id))
+                {
+                    self.dialogue = None;
+                }
                 self.record_view(&view);
                 if self.phase != Phase::Duel {
                     self.phase = Phase::Exploring;
@@ -111,6 +150,12 @@ impl WorldClient {
                 self.view = Some(view);
             }
             Event::Dialogue(id) => {
+                self.greeting = None;
+                self.dialogue = Some(id);
+                self.conversation = self.conversation.wrapping_add(1);
+            }
+            Event::Reunion { id, greeting } => {
+                self.greeting = Some(greeting);
                 self.dialogue = Some(id);
                 self.conversation = self.conversation.wrapping_add(1);
             }

@@ -105,7 +105,9 @@ fn leave(
 
 fn return_from_table(mut client: ResMut<WorldClient>) {
     if client.phase == Phase::Duel {
-        client.phase = if client.view.is_some() {
+        client.phase = if !client.roster.is_empty() {
+            Phase::Editor
+        } else if client.view.is_some() {
             Phase::Exploring
         } else {
             Phase::Failed
@@ -193,9 +195,15 @@ impl Visit {
                 debug!("Adventure: opening an encounter");
             }
             Event::Create if client.phase == Phase::Duel => {}
-            Event::Create | Event::View(_) => {
+            Event::Create | Event::Roster(_) | Event::View(_) => {
+                // A reconnect can deliver the roster after the realm has
+                // settled the duel but before the player closes the table.
+                let at_table = client.phase == Phase::Duel;
                 self.attempts = 0;
                 client.apply(event);
+                if at_table {
+                    client.phase = Phase::Duel;
+                }
                 self.battling = client.view.as_ref().is_some_and(|view| view.battling);
             }
             _ => client.apply(event),

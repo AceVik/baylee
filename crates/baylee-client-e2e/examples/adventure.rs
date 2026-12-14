@@ -1,6 +1,8 @@
 //! A guest's first journey through the real desktop Adventure.
 //! See docs/dev/e2e.md for the dedicated loopback stack and dev-control build.
 
+#[path = "adventure/expedition.rs"]
+mod expedition;
 #[path = "adventure/party.rs"]
 mod party;
 #[path = "adventure/ui.rs"]
@@ -21,6 +23,7 @@ enum Scenario {
     Journey,
     Duel,
     Party,
+    Expedition,
 }
 
 fn main() -> Result<()> {
@@ -33,7 +36,10 @@ fn main() -> Result<()> {
         (None, None) => Scenario::Journey,
         (Some("--duel"), None) => Scenario::Duel,
         (Some("--party"), None) => Scenario::Party,
-        _ => bail!("expected the loopback port followed by optional --duel or --party"),
+        (Some("--expedition"), None) => Scenario::Expedition,
+        _ => {
+            bail!("expected the loopback port followed by optional --duel, --party or --expedition")
+        }
     };
     let gateway = Devctl::new(port);
     let timeout = Duration::from_secs(5);
@@ -44,7 +50,7 @@ fn main() -> Result<()> {
         info["name"] == "Baylee Local Dev"
             && info["guests"] == true
             && info["auth_mode"] == "guests",
-        "expected the private guest-only stack on 127.0.0.1:{port}"
+        "expected the private guest-only loopback stack"
     );
     ensure!(
         info["terms"].is_null(),
@@ -82,6 +88,7 @@ fn main() -> Result<()> {
     env::set_current_dir(&dir)?;
     let result = match scenario {
         Scenario::Party => party::run(&binary, &launch, &dir),
+        Scenario::Expedition => visit(&binary, &launch, &dir, expedition::run),
         Scenario::Journey | Scenario::Duel => visit(&binary, &launch, &dir, |client| {
             journey(client, matches!(scenario, Scenario::Duel))
         }),
@@ -132,7 +139,7 @@ fn stage_client(dir: &Path) -> Result<PathBuf> {
 
 fn drive(mut client: Client, test: impl FnOnce(&mut Client) -> Result<()>) -> Result<()> {
     let pid = client.pid().context("missing client PID")?;
-    eprintln!("Driving passive client {pid} on {}", client.devctl().port());
+    eprintln!("Driving passive client {pid}.");
     let outcome = catch_unwind(AssertUnwindSafe(|| test(&mut client)));
     if !matches!(outcome, Ok(Ok(()))) {
         if let Ok(screen) = client.screen() {
@@ -181,8 +188,12 @@ fn guest(client: &mut Client, name: &str) -> Result<()> {
             && s.control("Hub(Adventure)").is_some()
     })?;
     photograph(client, "abenteuer")?;
+    open_adventure(client)
+}
+
+fn open_adventure(client: &Client) -> Result<()> {
     client.click(press("Hub(Adventure)"))?;
-    client.wait_for("character creator", Duration::from_secs(60), |s| {
+    client.wait_for("character selection", Duration::from_secs(60), |s| {
         s.at("/adventure/phase") == "Editor" && ui::visible(s, "enter", 0)
     })?;
     Ok(())
@@ -273,6 +284,14 @@ fn journey(client: &mut Client, duel: bool) -> Result<()> {
     guest(client, "Liora").context("guest entry")?;
     create(client).context("character creation")?;
     market(client).context("first quest and purchase")?;
+    to_forest(client)?;
+    if duel {
+        encounter(client).context("solo forest encounter")?;
+    }
+    return_to_hub(client)
+}
+
+fn to_forest(client: &mut Client) -> Result<()> {
     for z in [-55, -108] {
         walk(client, 0, z)?;
     }
@@ -297,11 +316,7 @@ fn journey(client: &mut Client, duel: bool) -> Result<()> {
     client.wait_until("Whisperwood", |s| {
         s.at("/adventure/player/zone") == "Forest" && !s.flag("/adventure/player/paused")
     })?;
-    photograph(client, "fluesterwald")?;
-    if duel {
-        encounter(client).context("solo forest encounter")?;
-    }
-    return_to_hub(client)
+    photograph(client, "fluesterwald")
 }
 
 fn return_to_hub(client: &Client) -> Result<()> {

@@ -19,7 +19,7 @@ pub(super) fn trail_margin(p: Vec2) -> f32 {
 }
 
 /// Split slate catches the sun on the crown and darkens into the moss.
-fn slate(art: &mut Patch, at: Vec3, radii: Vec3, rng: &mut Scatter) {
+pub(super) fn slate(art: &mut Patch, at: Vec3, radii: Vec3, rng: &mut Scatter) {
     let twist = Quat::from_rotation_y(rng.range(0.0, std::f32::consts::TAU));
     let top = at + Vec3::Y * radii.y;
     let shoulder = Vec3::new(rng.range(-0.2, 0.2), 0.0, rng.range(-0.16, 0.16));
@@ -45,7 +45,8 @@ fn slate(art: &mut Patch, at: Vec3, radii: Vec3, rng: &mut Scatter) {
 }
 
 fn grove(draw: &mut Painter, centre: Vec3, rng: &mut Scatter) {
-    let mut grove = Patch::default();
+    let mut grove = garden::Planting::default();
+    let mut bushes = garden::Planting::default();
     let mut floor = Patch::default();
     for x in -2..=2 {
         for z in -2..=2 {
@@ -73,15 +74,16 @@ fn grove(draw: &mut Painter, centre: Vec3, rng: &mut Scatter) {
     }
     for _ in 0..52 {
         let p = Vec3::new(rng.range(-6.0, 6.0), 0.0, rng.range(-5.0, 5.0));
-        garden::shrub(&mut floor, p, rng.range(0.85, 1.64), rng);
+        garden::shrub(&mut bushes, p, rng.range(0.85, 1.64), rng);
     }
     draw.detail(floor, centre);
-    let mesh = draw.meshes.add(grove.mesh());
-    draw.building(mesh, Transform::from_translation(centre), 6.8, 8.3);
+    garden::bed(draw, bushes, centre);
+    garden::canopy(draw, grove, centre, 6.8, 8.5);
 }
 
 fn clearing(draw: &mut Painter, rng: &mut Scatter) {
-    let mut herbs = Patch::default();
+    let mut herbs = garden::Planting::default();
+    let mut rocks = Patch::default();
     for _ in 0..3_400 {
         let z = rng.range(-25.0, 25.0);
         let x = rng.range(-8.6, 8.6);
@@ -94,13 +96,13 @@ fn clearing(draw: &mut Painter, rng: &mut Scatter) {
             garden::tuft(&mut herbs, at, rng.range(0.61, 1.34), rng);
             if distance > 2.45 && rng.unit() < 0.043 {
                 let size = rng.range(0.35, 0.65);
-                slate(&mut herbs, at, Vec3::new(0.63, 0.27, 0.39) * size, rng);
+                slate(&mut rocks, at, Vec3::new(0.63, 0.27, 0.39) * size, rng);
                 garden::flowering_bush(&mut herbs, at + Vec3::X * 0.19, size, rng);
                 garden::shrub(&mut herbs, at - Vec3::Z * 0.31, size * 0.85, rng);
             }
         } else if distance > 1.35 {
             let extent = rng.range(0.035, 0.124);
-            slate(&mut herbs, at, Vec3::new(1.0, 0.44, 0.63) * extent, rng);
+            slate(&mut rocks, at, Vec3::new(1.0, 0.44, 0.63) * extent, rng);
         }
     }
     for s in [-1.0, 1.0] {
@@ -111,7 +113,8 @@ fn clearing(draw: &mut Painter, rng: &mut Scatter) {
             }
         }
     }
-    draw.detail(herbs, Vec3::ZERO);
+    garden::bed(draw, herbs, Vec3::ZERO);
+    draw.detail(rocks, Vec3::ZERO);
     let mut motes = Patch::default();
     for _ in 0..185 {
         let p = Vec3::new(
@@ -178,7 +181,7 @@ pub(super) fn paint(draw: &mut Painter) {
         for row in ROWS {
             grove(draw, Vec3::new(COPSE_X * sign, 0.0, row), &mut rng);
         }
-        let mut rim = Patch::default();
+        let mut rim = garden::Planting::default();
         // The south and east borders are between the lens and the player.
         // Leave the walkable square visible even at z=24. Scale the southern
         // silhouettes so the tallest crowns sit below the hero's sight line.
@@ -193,7 +196,7 @@ pub(super) fn paint(draw: &mut Painter) {
             let at = Vec3::new(j as f32 * 2.62, 0.0, sign * rng.range(25.6, 28.5) + south);
             garden::pine(&mut rim, at, rng.range(1.15, 1.8) * height, &mut rng);
         }
-        draw.detail(rim, Vec3::ZERO);
+        garden::bed(draw, rim, Vec3::ZERO);
     }
     clearing(draw, &mut rng);
     sanctuary(draw, &mut rng);

@@ -47173,6 +47173,7 @@ components:
             - Enter
             - Leave
             - Move
+            - Steer
       description: Region assignments, movement, or liveness probe.
     WorkerUp:
       name: WorkerUp
@@ -47205,7 +47206,12 @@ components:
           propertyNames:
             enum:
             - Create
+            - CreateNamed
+            - Select
+            - UseDeck
+            - SaveDeck
             - Move
+            - Steer
             - Talk
             - Accept
             - Complete
@@ -47234,13 +47240,17 @@ components:
           maxProperties: 1
           propertyNames:
             enum:
+            - Roster
             - View
             - Motion
             - Dialogue
+            - Reunion
             - Notice
             - Seat
             - Chat
-      description: Updates for this player. Keep private seat credentials and chat out of logs.
+      description: >-
+        Updates for this player. Keep private seat credentials, conversations and chat
+        out of logs.
   schemas:
     Activity:
       type: string

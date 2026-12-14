@@ -9,6 +9,10 @@ fn projection(zone: Zone) -> Box<Snapshot> {
     let appearance = Appearance::default();
     let at = Point { x: 1, z: 2 };
     let me = Character {
+        name: String::new(),
+        decks: Default::default(),
+        met: vec![],
+        tale: vec![],
         id,
         revision: 1,
         appearance,
@@ -25,8 +29,21 @@ fn projection(zone: Zone) -> Box<Snapshot> {
         victories: 0,
     };
     Box::new(Snapshot {
+        exits: vec![baylee_world_protocol::Exit {
+            at: Point::default(),
+            to: if zone == Zone::Town {
+                Zone::Forest
+            } else {
+                Zone::Town
+            },
+            edge: Point { x: 0, z: -235 },
+        }],
+        scenery: vec![],
+        obstacles: vec![],
+        quest_zone: None,
         me,
         actors: vec![Actor {
+            equipped: vec![],
             id,
             name: "Lina".into(),
             appearance,
@@ -76,6 +93,28 @@ fn travel_rejects_late_motion_and_does_not_close_an_open_table() {
 }
 
 #[test]
+fn only_the_latest_movement_survives_before_and_after_a_conversation() {
+    let mut client = WorldClient::default();
+    let turn = Command::Steer(Point { x: 100, z: 0 });
+    let stop = Command::Steer(Point::default());
+    let click = Command::Move(Point { x: 0, z: 90 });
+    for event in [
+        click.clone(),
+        turn.clone(),
+        stop.clone(),
+        Command::Talk(3),
+        turn,
+        click.clone(),
+    ] {
+        client.send(event);
+    }
+    assert_eq!(
+        client.outbox,
+        VecDeque::from([stop, Command::Talk(3), click])
+    );
+}
+
+#[test]
 fn repeated_moves_collapse_without_reordering_interactions() {
     let mut c = WorldClient::default();
     for x in 0..=200 {
@@ -107,6 +146,7 @@ fn log_counts_only_confirmed_changes_and_survives_the_table() {
         en: "On the hunt".into(),
     };
     view.quest = Some(Quest {
+        enemy: None,
         id: 2,
         from: 1,
         to: 2,
@@ -188,7 +228,7 @@ fn chat_is_scoped_bounded_and_separate_from_confirmed_activity() {
         })
     };
     c.apply(line(ChatChannel::Party, id, &name));
-    c.apply(line(ChatChannel::Zone, view.me.id, &name));
+    c.apply(line(ChatChannel::Zone, Uuid::now_v7(), &name));
     assert!(c.chat.is_empty());
     view.invitation = None;
     view.party = vec![
@@ -204,8 +244,8 @@ fn chat_is_scoped_bounded_and_separate_from_confirmed_activity() {
     assert_eq!(c.log.back(), Some(&LogEntry::Joined(name.clone())));
     let revision = c.revision;
     c.apply(line(ChatChannel::Zone, id, &name));
-    c.apply(line(ChatChannel::Zone, view.me.id, "Lina"));
-    c.apply(line(ChatChannel::Party, id, &name));
+    c.apply(line(ChatChannel::Zone, view.me.id, "AccountOne"));
+    c.apply(line(ChatChannel::Party, id, "AccountTwo"));
     assert_eq!(c.chat_received, 2);
     assert_eq!(c.revision, revision);
     view.me.zone = Zone::Forest;

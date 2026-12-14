@@ -1,9 +1,12 @@
-//! The garden city and the glade share a set of small, locally rendered
-//! landmarks. Positions are metres. Positive z points south, the river runs
+//! The garden city, glade and vault share locally rendered landmarks.
+//! Positions are metres. Positive z points south, the river runs
 //! east–west and north is the far side of the player's screen.
 
+mod dungeon;
+pub(super) mod fire;
 mod garden;
 mod geometry;
+mod kit;
 mod market;
 mod terrain;
 mod town;
@@ -12,6 +15,7 @@ mod wood;
 use baylee_world_protocol::Zone;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+pub(super) use garden::GardenPlugin;
 use geometry::{Patch, Scatter, radial};
 use terrain::Surface;
 pub(super) use terrain::{TerrainAssets, TerrainPlugin};
@@ -69,11 +73,31 @@ struct Painter<'a, 'w, 's> {
     meshes: &'a mut Assets<Mesh>,
     materials: &'a mut Assets<StandardMaterial>,
     inlay: Option<Handle<StandardMaterial>>,
+    fire: Option<fire::Kit>,
     matte: Handle<StandardMaterial>,
     models: [Option<Handle<Mesh>>; MODELS.len()],
 }
 
-impl Painter<'_, '_, '_> {
+impl<'a, 'w, 's> Painter<'a, 'w, 's> {
+    fn new(
+        commands: &'a mut Commands<'w, 's>,
+        parent: Entity,
+        meshes: &'a mut Assets<Mesh>,
+        materials: &'a mut Assets<StandardMaterial>,
+    ) -> Self {
+        let matte = materials.add(matte());
+        Self {
+            commands,
+            parent,
+            meshes,
+            materials,
+            inlay: None,
+            fire: None,
+            matte,
+            models: default(),
+        }
+    }
+
     fn prop(
         &mut self,
         mesh: Handle<Mesh>,
@@ -106,7 +130,13 @@ impl Painter<'_, '_, '_> {
 
     /// The small population of sight-line blockers gets independently
     /// fadeable materials. All other scenery shares a single opaque material.
-    fn building(&mut self, mesh: Handle<Mesh>, pose: Transform, radius: f32, height: f32) {
+    fn building(
+        &mut self,
+        mesh: Handle<Mesh>,
+        pose: Transform,
+        radius: f32,
+        height: f32,
+    ) -> Entity {
         let mat = self.materials.add(matte());
         let id = self.prop(mesh, mat, pose);
         self.commands.entity(id).insert(Cover {
@@ -114,6 +144,7 @@ impl Painter<'_, '_, '_> {
             height,
             transparent: false,
         });
+        id
     }
 
     fn landmark(&mut self, landmark: Landmark, at: Vec3, yaw: f32) {
@@ -133,12 +164,18 @@ impl Painter<'_, '_, '_> {
                 self.prop(mesh, self.matte.clone(), pose);
                 crate::camera::lantern(self.commands, self.parent, at + Vec3::Y * 1.93);
             }
-            Landmark::Fountain => self.building(mesh, pose, 1.15, 2.45),
-            Landmark::Portal => {
-                self.building(mesh, pose, 3.0, 5.2);
-                self.threshold(at);
+            Landmark::Fountain => {
+                self.building(mesh, pose, 1.15, 2.45);
             }
-            Landmark::Ruin => self.building(mesh, pose, 0.79, 4.0),
+            Landmark::Portal => {
+                let arch = self.building(mesh, pose, 3.0, 5.2);
+                self.threshold(at);
+                crate::camera::portal_glow(self.commands, self.parent, at);
+                fire::gate(self, arch, at);
+            }
+            Landmark::Ruin => {
+                self.building(mesh, pose, 0.79, 4.0);
+            }
             Landmark::Clock | Landmark::House | Landmark::Tavern | Landmark::Townhouse => {
                 let height = if matches!(landmark, Landmark::Clock) {
                     8.5
@@ -252,30 +289,28 @@ pub(super) fn footprint(hero: bool) -> Mesh {
 
 pub(super) fn paint(
     view: View,
+    snapshot: Option<&baylee_world_protocol::Snapshot>,
     parent: Entity,
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     terrain: &mut TerrainAssets,
 ) {
-    let matte = materials.add(matte());
-    let mut draw = Painter {
-        commands,
-        parent,
-        meshes,
-        materials,
-        inlay: None,
-        matte,
-        models: default(),
-    };
+    let mut draw = Painter::new(commands, parent, meshes, materials);
     match view {
         View::Explore(zone, exit) => {
+            let Some(snapshot) = snapshot else { return };
             terrain::paint(&mut draw, zone, terrain);
             match zone {
                 Zone::Town => town::paint(&mut draw),
                 Zone::Forest => wood::paint(&mut draw),
+                Zone::Dungeon => dungeon::paint(&mut draw, &snapshot.obstacles),
             }
+            kit::paint(&mut draw, &snapshot.scenery);
             draw.landmark(Landmark::Portal, crate::ground(exit), 0.0);
+            for passage in snapshot.exits.iter().skip(1) {
+                draw.landmark(Landmark::Portal, crate::ground(passage.at), 0.0);
+            }
         }
         View::Create => garden::portrait(&mut draw, &mut terrain.images),
         View::Away => {}
@@ -307,7 +342,9 @@ pub(super) fn animate(
 pub(super) fn occlusion(
     camera: Query<&Transform, With<super::WorldCamera>>,
     player: Query<&Transform, With<super::actors::Hero>>,
-    mut houses: Query<(&Transform, &MeshMaterial3d<StandardMaterial>, &mut Cover)>,
+    mut houses: Query<(Entity, &Transform, &mut Cover, Option<&dungeon::Wall>)>,
+    finishes: Query<&MeshMaterial3d<StandardMaterial>>,
+    mut fittings: Query<(&fire::Mount, &mut Visibility)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let (Ok(camera), Ok(hero)) = (camera.single(), player.single()) else {
@@ -315,14 +352,24 @@ pub(super) fn occlusion(
     };
     let direction = camera.back().as_vec3();
     let horizontal = direction.xz().normalize_or_zero();
-    for (pose, handle, mut cover) in &mut houses {
+    let rise = direction.y / direction.xz().length().max(0.01);
+    for (entity, pose, mut cover, wall) in &mut houses {
         let delta = pose.translation.xz() - hero.translation.xz();
-        let ahead = delta.dot(horizontal);
-        let rise = direction.y / direction.xz().length().max(0.01);
-        let crossed = ahead > 0.0
-            && delta.perp_dot(horizontal).abs() < cover.radius + 0.32
-            && (ahead - cover.radius).max(0.0) * rise < cover.height;
-        if crossed != cover.transparent
+        let crossed = if let Some(wall) = wall {
+            wall.crossed(delta, horizontal, rise, cover.height)
+        } else {
+            let ahead = delta.dot(horizontal);
+            ahead > 0.0
+                && delta.perp_dot(horizontal).abs() < cover.radius + 0.32
+                && (ahead - cover.radius).max(0.0) * rise < cover.height
+        };
+        if crossed == cover.transparent {
+            continue;
+        }
+        // The garden shares one masked and one translucent material. Its
+        // plugin picks the matching handle after this visibility pass.
+        cover.transparent = crossed;
+        if let Ok(handle) = finishes.get(entity)
             && let Some(mut mat) = materials.get_mut(&handle.0)
         {
             mat.alpha_mode = if crossed {
@@ -331,7 +378,17 @@ pub(super) fn occlusion(
                 AlphaMode::Opaque
             };
             mat.base_color.set_alpha(if crossed { 0.13 } else { 1.0 });
-            cover.transparent = crossed;
+        }
+    }
+    // Hide the fixture with its support. Keep the warm pool of light
+    // continuous as the character walks through the opening.
+    for (mount, mut visibility) in &mut fittings {
+        if let Ok((_, _, cover, _)) = houses.get(mount.0) {
+            visibility.set_if_neq(if cover.transparent {
+                Visibility::Hidden
+            } else {
+                Visibility::Inherited
+            });
         }
     }
 }
@@ -339,6 +396,41 @@ pub(super) fn occlusion(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_forest_gates_cast_light_and_leave_with_the_region() {
+        let mut world = World::new();
+        let parent = world.spawn_empty().id();
+        let mut meshes = Assets::<Mesh>::default();
+        let mut materials = Assets::<StandardMaterial>::default();
+        let ends = [Vec3::Z * 20.0, Vec3::Z * -21.0];
+        {
+            let mut commands = world.commands();
+            let mut draw = Painter::new(&mut commands, parent, &mut meshes, &mut materials);
+            for centre in ends {
+                draw.landmark(Landmark::Portal, centre, 0.0);
+            }
+        }
+        world.flush();
+        let mut lights = world.query::<(&PointLight, &Transform)>();
+        for centre in ends {
+            let (mut teal, mut amber) = (0, 0);
+            for (light, pose) in lights.iter(&world) {
+                if centre.distance(pose.translation) < light.range {
+                    let color = light.color.to_linear();
+                    if color.blue > color.red {
+                        teal += 1;
+                    } else {
+                        amber += 1;
+                    }
+                }
+            }
+            assert_eq!((teal, amber), (1, 2));
+        }
+        world.despawn(parent);
+        assert!(lights.iter(&world).next().is_none());
+    }
+
     #[test]
     fn shipped_sculptures_are_complete_triangle_lists() {
         for bytes in MODELS {

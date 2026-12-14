@@ -167,9 +167,15 @@ fn satchel(m: &mut Sculpt, p: &Palette) {
 
 /// Cut the cape in a shallow arc. Opening width, folds, trim and the split
 /// hem use a common surface so the coloured bands follow the waving cloth.
-pub(super) fn mantle(p: &Palette, job: Option<NpcRole>) -> Sculpt {
+pub(super) fn mantle(p: &Palette, job: Option<NpcRole>, amberleaf: bool) -> Sculpt {
     let mut m = Sculpt::default();
     let short = matches!(job, Some(NpcRole::Merchant | NpcRole::Villager));
+    let dye = if amberleaf {
+        Paint::from(super::finery::AMBER)
+    } else {
+        p.cloth
+    };
+    let trim = if amberleaf { p.ivory } else { p.hem };
     let length = if short {
         28.
     } else {
@@ -189,12 +195,12 @@ pub(super) fn mantle(p: &Palette, job: Option<NpcRole>) -> Sculpt {
         vec3(x * width(t), y, z)
     };
     for (from, to, dye) in [
-        (0., 0.15, p.cloth),
-        (0.15, 0.31, p.cloth),
-        (0.31, 0.58, p.cloth),
-        (0.58, 0.83, p.cloth),
+        (0., 0.15, dye),
+        (0.15, 0.31, dye),
+        (0.31, 0.58, dye),
+        (0.58, 0.83, dye),
         (0.83, 0.86, p.gold),
-        (0.86, 0.97, p.hem),
+        (0.86, 0.97, trim),
         (0.97, 1., p.gold),
     ] {
         for s in SIDES {
@@ -212,7 +218,7 @@ pub(super) fn mantle(p: &Palette, job: Option<NpcRole>) -> Sculpt {
             });
         }
     }
-    for (t, side, color) in [(0., 1., p.cloth), (1., -1., p.gold)] {
+    for (t, side, color) in [(0., 1., dye), (1., -1., p.gold)] {
         m.panel(36, color, |f| {
             let x = 2. * f - 1.;
             [point(t, x, side), point(t, x, -side)]

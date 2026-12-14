@@ -26,6 +26,18 @@ confirmed possessions and the cheapest local offer for a missing piece.
 An ancestry painting illustrates the choice while the 3D preview
 reflects the player's individual appearance.
 
+The character chooser can open a saved hero or create another. Its name
+field and chat own keyboard focus before steering or deck shortcuts.
+The equipment sheet uses an isolated offscreen camera and the same avatar
+rig as the scene. The quick bar and editor use three Adventure loadouts.
+Only a server-confirmed loadout is used on entering the existing table.
+The character sheet, minimap and world draw from the same projection.
+NPCs and remote players receive only equipment that should be visible.
+In the Echo Vault, the client builds masonry from the same closed rectangles
+and discs that the workers enforce for movement. Wind displacement also
+runs in shadow passes. See [the editor](../web/world-editor/README.md)
+for the separate developer client.
+
 Current support is desktop: Windows, macOS and Linux. Android, iOS and
 browser/wasm are **coming soon** (owner, 24.10.2026). Platform-specific code
 and design notes below are experimental scaffolding, outside current CI and

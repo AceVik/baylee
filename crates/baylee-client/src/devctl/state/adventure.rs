@@ -25,6 +25,8 @@ impl Probe<'_, '_> {
             "starter": client.starter,
             "zoom": client.preview_zoom,
             "dialogue": client.dialogue,
+            "conversation": client.conversation,
+            "greeting": client.greeting.as_ref().map(|line| &line.de),
         });
         let Some(view) = client
             .view
@@ -39,12 +41,14 @@ impl Probe<'_, '_> {
             "at": me.at,
             "appearance": me.appearance,
             "starter": me.starter,
+            "decks": me.decks,
+            "met": me.met,
             "gold": me.gold,
             "inventory": me.inventory,
             "equipped": me.equipped,
             "active": me.active,
             "completed": me.completed,
-            "near_exit": baylee_world_protocol::near(me.at, view.exit),
+            "near_exit": view.exits.iter().any(|exit| baylee_world_protocol::near(me.at, exit.at)),
             "paused": view.paused,
         });
         let Ok((camera, pose)) = self.camera.single() else {

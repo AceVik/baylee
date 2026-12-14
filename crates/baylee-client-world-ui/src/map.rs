@@ -1,30 +1,26 @@
 //! A north-up atlas and a camera-aligned travelling chart. Both are part of
 //! the existing Adventure input surface, including tab order and modality.
 
+mod atlas;
 mod ink;
 mod markers;
+mod regions;
 #[cfg(test)]
 mod tests;
 mod track;
 
 use baylee_client_core::Phrase;
 use baylee_client_kit::{controls, glyph, px_fixed, surfaces::ModalScrim, tokens};
-use baylee_world_client_core::{Phase, WorldClient, WorldUiSet};
-use baylee_world_protocol::{Snapshot, Zone};
-use bevy::{
-    asset::RenderAssetUsages,
-    image::ImageSampler,
-    prelude::*,
-    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
-    tasks::{AsyncComputeTaskPool, Task, block_on, futures_lite::future::poll_once},
-    ui::UiSystems,
-};
+use baylee_world_client_core::WorldUiSet;
+use baylee_world_protocol::Snapshot;
+use bevy::{prelude::*, ui::UiSystems};
 
 use crate::{
     input::{Action, Panel, button},
-    projection::{Goal, travel, words, zone_name},
+    projection::{Goal, words, zone_name},
     shell::{Canvas, frame},
 };
+pub(crate) use atlas::MapArt;
 use track::Chart;
 
 pub(crate) struct MapPlugin;
@@ -33,7 +29,7 @@ impl Plugin for MapPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            prepare.in_set(WorldUiSet).before(crate::shell::draw),
+            atlas::prepare.in_set(WorldUiSet).before(crate::shell::draw),
         )
         .add_systems(
             PostUpdate,
@@ -43,68 +39,6 @@ impl Plugin for MapPlugin {
                 .before(UiSystems::Layout)
                 .before(UiSystems::Stack),
         );
-    }
-}
-
-#[derive(Resource)]
-pub(crate) struct MapArt {
-    town: [Handle<Image>; 2],
-    forest: [Handle<Image>; 2],
-}
-
-type Plates = [Image; 2];
-
-fn region(forest: bool) -> Plates {
-    let full = ink::landscape(forest);
-    let mini = ink::miniature(&full);
-    [texture(ink::SIZE, full), texture(ink::SIZE / 2, mini)]
-}
-
-fn texture(side: usize, pixels: Vec<u8>) -> Image {
-    let mut image = Image::new(
-        Extent3d {
-            width: side as u32,
-            height: side as u32,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        pixels,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    );
-    image.sampler = ImageSampler::linear();
-    image
-}
-
-// Begin during connection. Upload each chart once, even if a traveller
-// crosses the gate many times. Drop them on return to the lobby.
-fn prepare(
-    mut commands: Commands,
-    client: Option<Res<WorldClient>>,
-    art: Option<Res<MapArt>>,
-    images: Option<ResMut<Assets<Image>>>,
-    mut work: Local<Option<Task<[Plates; 2]>>>,
-) {
-    if client.is_none_or(|c| c.phase == Phase::Off) {
-        if art.is_some() {
-            commands.remove_resource::<MapArt>();
-        }
-        *work = None;
-        return;
-    }
-    if art.is_some() {
-        return;
-    }
-    let (Some(mut images), Some(pool)) = (images, AsyncComputeTaskPool::try_get()) else {
-        return;
-    };
-    let task = work.get_or_insert_with(|| pool.spawn(async { [region(false), region(true)] }));
-    if let Some([town, forest]) = block_on(poll_once(task)) {
-        *work = None;
-        commands.insert_resource(MapArt {
-            town: town.map(|image| images.add(image)),
-            forest: forest.map(|image| images.add(image)),
-        });
     }
 }
 
@@ -198,6 +132,7 @@ impl Canvas<'_, '_, '_> {
         self.rule(legend);
         let body = self.scroller(legend);
         self.objective(body, view);
+        self.regions(body, view);
         self.section(body, self.tr(Phrase::WorldMap), "");
         self.key(body, view);
         self.spacer(legend);
@@ -218,12 +153,7 @@ impl Canvas<'_, '_, '_> {
         let goal = Goal::for_quest(view, quest);
         self.title(body, words(&quest.title, self.lang()));
         self.body(body, words(&quest.description, self.lang()));
-        let next = if goal == Goal::Win && view.me.zone == Zone::Town {
-            travel(view, self.lang())
-        } else {
-            goal.instruction(view, self.lang())
-        };
-        self.bold(body, &next, tokens::GOLD);
+        self.bold(body, &goal.instruction(view, self.lang()), tokens::GOLD);
     }
 
     fn plot(&mut self, parent: Entity, view: &Snapshot, chart: Chart) {
@@ -243,12 +173,10 @@ impl Canvas<'_, '_, '_> {
         self.cmd
             .entity(plot)
             .insert(BackgroundColor(tokens::OPAQUE));
-        if let Some(art) = self.map_art {
-            let plates = match view.me.zone {
-                Zone::Town => &art.town,
-                Zone::Forest => &art.forest,
-            };
-            let image = plates[usize::from(chart.mini)].clone();
+        if let Some(image) = self
+            .map_art
+            .and_then(|art| art.plate(view.me.zone, chart.mini))
+        {
             let root = chart.terrain(self.cmd, plot);
             self.cmd.entity(root).insert(ImageNode::new(image));
         }

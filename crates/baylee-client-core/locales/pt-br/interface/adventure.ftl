@@ -132,3 +132,49 @@ WorldLogLeft = { $name } saiu do grupo.
 WorldLogEnded = Grupo dissolvido
 # Arguments: enemy
 WorldLogChallenge = Desafiou { $enemy }
+
+# Arguments: name
+WorldDefeatEnemy = Derrote { $name }
+WorldEnemyReturns = Aguardando o retorno do oponente…
+WorldMapRegions = Regiões
+WorldMapNorth = N
+WorldDeckActive = Ativo
+WorldDeckSave = Salvar e usar
+WorldDeckUse = Usar deck
+WorldDeckRestore = Restaurar deck inicial
+WorldDeckGuide = Monte um deck de 60 a 80 cartas com seus três decks iniciais e suas recompensas.
+WorldDeckCopies = No deck / na coleção
+WorldDeckNext = Próxima vitória
+WorldDeckLimit = Todas as cópias disponíveis já estão neste deck.
+WorldMantle = Manto de folhas de âmbar
+WorldPauldrons = Ombreiras do crepúsculo
+WorldCrown = Coroa da aurora
+WorldHood = Capuz de estrelas cadentes
+WorldSlotHead = Cabeça
+WorldSlotShoulders = Ombros
+WorldSwitchGear = Trocar
+WorldGearLoot = Saque de combate
+# Arguments: life
+WorldGearBonus = Vida inicial +{ $life }
+# Arguments: item
+WorldLogLoot = Você obteve { $item }
+WorldRoster = Seus personagens
+WorldHeroNew = Novo personagem
+WorldHeroName = Nome
+WorldHeroDefault = Usar nome da conta
+WorldHeroRequired = Escolha um nome
+WorldHeroInvalid = Use de 2 a 20 caracteres e comece com uma letra. Separe as palavras com espaço, hífen ou apóstrofo.
+WorldHeroTaken = Outro personagem seu já usa esse nome.
+WorldGender = Gênero
+WorldGenderMasculine = Masculino
+WorldGenderFeminine = Feminino
+WorldGenderNeutral = Neutro
+WorldFace = Rosto
+WorldBalanced = Equilibrado
+WorldFaceAngular = Anguloso
+WorldFaceSoft = Suave
+WorldFaceWeathered = Marcado
+WorldBuild = Porte físico
+WorldBuildSlim = Esguio
+WorldBuildSturdy = Robusto
+WorldDungeon = Câmara dos Ecos

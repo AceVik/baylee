@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use super::{Stage, View, WorldCamera, actors::Hero};
-pub(super) use lighting::{lantern, window_glow};
+pub(super) use lighting::{lantern, portal_glow, window_glow};
 
 const VIEW_DIRECTION: Vec3 = Vec3::new(8.7, 19.5, 20.0);
 pub(super) const DEFAULT_HEIGHT: f32 = 10.8;
@@ -185,7 +185,7 @@ mod tests {
     #[test]
     fn shafts_follow_the_shadow_casting_sun_and_leave_with_the_region() {
         let mut world = World::new();
-        for zone in [Zone::Town, Zone::Forest] {
+        for zone in Zone::ALL {
             let stage = Stage {
                 view: View::Explore(zone, default()),
                 zoom: FAR,

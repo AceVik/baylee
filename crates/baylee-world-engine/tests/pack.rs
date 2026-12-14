@@ -13,6 +13,17 @@ fn change(change: impl FnOnce(&mut Value)) -> Result<World, ContentError> {
 }
 
 #[test]
+fn authored_quests_cannot_overlap_personal_story_ids() {
+    assert!(change(|pack| pack["quests"][0]["id"] = json!(64_999)).is_ok());
+    for id in [65_000, 65_001, 65_003, u16::MAX] {
+        assert!(matches!(
+            change(|pack| pack["quests"][0]["id"] = json!(id)),
+            Err(ContentError::Quest { id: rejected, .. }) if rejected == id
+        ));
+    }
+}
+
+#[test]
 fn adding_an_inhabitant_requires_only_authored_data() {
     let builtin = World::builtin().unwrap();
     let same = World::load(std::path::Path::new("content/sonnenhain.json")).unwrap();
@@ -52,6 +63,30 @@ fn tiers_are_private_local_enemy_data_and_absence_means_standard() {
     assert!(change(|data| data["forest"]["tiers"][0]["tier"] = json!(3)).is_err());
     assert!(change(|data| data["forest"]["tiers"][0]["id"] = json!(9)).is_err());
     assert!(change(|data| data["forest"]["tiers"][0]["id"] = json!(10)).is_err());
+}
+
+#[test]
+fn rewards_are_unique_to_local_enemies_and_bound_the_respawn_time() {
+    let world = World::builtin().unwrap();
+    let boss = world.loot(24).unwrap();
+    assert_eq!(boss.gear, Some(Item::Crown));
+    assert!(boss.card);
+    assert_eq!(world.loot(20), None);
+    let plain = change(|data| {
+        data["forest"].as_object_mut().unwrap().remove("loot");
+    })
+    .unwrap();
+    assert_eq!(plain.loot(7), Some(baylee_world_engine::Loot::standard(7)));
+    for (field, invalid) in [
+        ("id", 8),
+        ("id", 10),
+        ("id", 24),
+        ("gold", 0),
+        ("respawn_secs", 0),
+        ("respawn_secs", 3601),
+    ] {
+        assert!(change(|data| data["forest"]["loot"][0][field] = json!(invalid)).is_err());
+    }
 }
 
 #[test]
@@ -96,12 +131,14 @@ fn recorded_shop_promises_match_the_stock() {
     // Jan promises a discount on the market boots. Kuno names his price.
     assert!(price(13, Item::Boots) < price(3, Item::Boots));
     assert_eq!(price(18, Item::Charm), 7);
+    // Both visible cosmetic slots are affordable before the first quest.
+    assert!(price(3, Item::Mantle) + price(4, Item::Hood) <= 12);
 }
 
 #[test]
 fn patrols_leave_space_to_pick_individual_speakers() {
     let world = World::builtin().unwrap();
-    for zone in [Zone::Town, Zone::Forest] {
+    for zone in Zone::ALL {
         let mut sim = Simulation::new(&world, zone);
         let mut people = world.zone(zone).npcs.clone();
         // Every shipped route makes at least one full circuit in 500 ticks.
@@ -130,8 +167,8 @@ fn reject_ambiguous_malformed_or_oversized_data() {
         Err(ContentError::TooLarge)
     ));
     assert!(matches!(
-        change(|data| data["version"] = json!(2)),
-        Err(ContentError::Version(2))
+        change(|data| data["version"] = json!(3)),
+        Err(ContentError::Version(3))
     ));
     assert!(matches!(
         change(|data| data["unknown"] = json!("field")),
@@ -143,6 +180,50 @@ fn reject_ambiguous_malformed_or_oversized_data() {
     assert!(change(|data| data["forest"]["npcs"][0]["dialogue"]["en"] = json!("")).is_err());
     assert!(change(|data| data["town"]["npcs"][2]["offers"][1]["item"] = json!("Band")).is_err());
     assert!(change(|data| data["town"]["npcs"][2]["offers"][0]["price"] = json!(0)).is_err());
+}
+
+#[test]
+fn two_region_packs_retain_explicit_travel_and_original_arrivals() {
+    let world = change(|data| {
+        data["version"] = json!(1);
+        data.as_object_mut().unwrap().remove("dungeon");
+        data["quests"].as_array_mut().unwrap().truncate(11);
+        for zone in ["town", "forest"] {
+            let area = data[zone].as_object_mut().unwrap();
+            for key in ["exits", "profiles", "loot", "scenery"] {
+                area.remove(key);
+            }
+        }
+    })
+    .unwrap();
+    assert_eq!(world.regions(), [Zone::Town, Zone::Forest]);
+    let forest = world.zone(Zone::Forest);
+    assert_eq!(forest.gate(forest.exit), Some(Zone::Town));
+    assert!(forest.crossing(Point::default(), forest.exit).is_none());
+    assert_eq!(
+        world.landing(Zone::Forest, Zone::Town),
+        Some(world.zone(Zone::Town).spawn)
+    );
+    assert!(world.landing(Zone::Forest, Zone::Dungeon).is_none());
+    assert!(world.npc(24).is_none());
+}
+
+#[test]
+fn reject_missing_ambiguous_or_impassable_gates_and_unwinnable_objectives() {
+    assert!(change(|data| data["dungeon"] = Value::Null).is_err());
+    assert!(change(|data| data["town"]["exit"]["z"] = json!(-211)).is_err());
+    assert!(change(|data| data["town"]["exits"] = json!([])).is_err());
+    assert!(change(|data| data["town"]["exits"][0]["to"] = json!("Town")).is_err());
+    assert!(change(|data| data["forest"]["exits"][1]["to"] = json!("Town")).is_err());
+    assert!(change(|data| data["forest"]["exits"][1]["edge"]["z"] = json!(-215)).is_err());
+    assert!(
+        change(|data| data["forest"]["exits"][1]["at"] = json!({"x": -51, "z": -182})).is_err()
+    );
+    assert!(change(|data| data["dungeon"]["exits"][0]["to"] = json!("Town")).is_err());
+    assert!(change(|data| data["dungeon"]["exits"][0]["edge"]["x"] = json!(48)).is_err());
+    assert!(change(|data| data["quests"][0]["enemy"] = json!(21)).is_err());
+    assert!(change(|data| data["quests"][14]["enemy"] = json!(20)).is_err());
+    assert!(change(|data| data["quests"][14]["enemy"] = json!(999)).is_err());
 }
 
 #[test]

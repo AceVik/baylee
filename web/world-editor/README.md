@@ -1,0 +1,149 @@
+# Baylee Adventure world editor
+
+This German-language development client runs independently of the game.
+The [Rust binary](../../tools/world-editor/) embeds the UI, the project's
+[portraits and landscape](../../art/baylee/world/README.md) and the
+[starter world](../../crates/baylee-world-engine/content/sonnenhain.json).
+A desktop browser and the binary are sufficient to edit a world. No player
+account, database, running realm, JavaScript package manager or model is
+required.
+
+## Start a project
+
+From the repository root run
+
+```console
+cargo run -p baylee-world-editor -- --file target/world-editor/my-world.json
+```
+
+Open [the local editor](http://127.0.0.1:28796/). Use the exact numeric
+address printed at startup. `--port 0` chooses an available port. Without
+`--file`, the project path is `target/world-editor/sonnenhain.json`. Keep
+lasting projects outside `target`, which a clean build may remove.
+
+* A missing file starts with a working copy of the bundled world. A file
+  appears on disk only after **Speichern**. The server writes a temporary
+  file in the same directory, checks the last opened revision and renames
+  it into place. A stale browser tab gets a conflict. Export its draft
+  before refreshing. Run only one editor server per project.
+* **Importieren** validates a JSON package and replaces the in-memory
+  draft. **Speichern** still targets the path selected at startup.
+  **Exportieren** downloads the validated draft without changing that file.
+* **Prüfen** uses the actual [world loader](../../crates/baylee-world-engine/).
+  The same check runs after edits and before import, save and export. A
+  package may be at most 512 KiB. Editing can change JSON formatting.
+  Validate the exact output that will run on all hosts.
+
+```console
+cargo run -p baylee-world-editor -- --check --file target/world-editor/my-world.json
+```
+
+The command prints the SHA-256 digest on success. Follow the
+[deployment guide](../../docs/adventure.md#authoring-worlds) to use the
+same bytes with the realm and its workers. Edits do not hot-reload a live
+game. Preserve existing quest and speaker IDs for saved characters.
+
+## Edit the map
+
+The canvas is a schematic top-down view. The muted landscape, original
+buildings, market and water help orient the author. The **Objekte** list
+identifies the package's editable placements, blocked areas, spawn and
+gates, even where they overlap. Verify the final appearance in the game.
+
+1. Select **Sonnenhain**, **Flüsterwald** or **Echogewölbe**. Older version
+   1 projects retain their two original regions. The coordinates in the
+   inspector are integer decimetres, increasing east and south.
+2. In **Bauen**, choose a model and click the map to place it. Edit the
+   angle, position and scale in **Eigenschaften**. Hatched areas represent
+   collision. Draw a rectangle or circle, or select **Sperrfläche ableiten**
+   for an approximate solid footprint. Trees use a trunk-sized circle.
+   Gates with an open arch and roofs leave the passage free. Each blocked
+   area moves independently, and rectangular bounds stay axis-aligned.
+   The dungeon also builds its walls and pillars from blocked areas.
+3. In **Figuren**, choose a role, click **+ Setzen**, then click the map.
+   Use **DE** and **EN** to edit both translations of authored text.
+   Changing dialogue clears the recording key. Edit appearance, clothing,
+   personality, history and patrols in the same inspector. Merchants have
+   a stock list. Enemies have a tier, loot, and respawn delay. Use **+
+   Wegpunkt auf Karte** for up to 16 stops. The path closes at home.
+   Dashed lines link stops. The game calculates actual routes around walls.
+4. In **Quests**, append, edit and reorder steps. Select friendly senders
+   and recipients. A win can target a specific opponent or any forest
+   opponent. The editor assigns IDs below 65000. The
+   [content reference](../../crates/baylee-world-engine/README.md) lists
+   all budgets, gate clearances and movement rules.
+
+Drag objects and gold handles. Right-drag pans, the wheel zooms and
+`0` fits the map. `H` pans and `V` or Escape returns to selection.
+Arrow keys move a selection by the snap interval. Delete removes a
+selection. Use Command or Control with S to save, Z to undo and Shift-Z
+to redo. The 50-step history includes whole imports and accepted proposals.
+
+## Questwerkstatt
+
+**Quest-KI** opens a proposal review. **Auftrag exportieren** downloads a
+text prompt with the current region, the author's idea, fictional speakers,
+greetings, personalities, histories and the ordered quest summaries. It
+also documents the exact JSON contract for a proposal. Treat project
+writing as private. Only enter fictional material, with no secrets or
+personal information. The editor reads no player records.
+
+For optional local inference, start a trusted local model service with a
+loaded model. Choose one command and substitute its installed alias.
+
+```console
+cargo run -p baylee-world-editor -- --model lmstudio:baylee-story
+cargo run -p baylee-world-editor -- --model example:3b
+```
+
+**Lokal entwerfen** requests one to three linked steps. Enable **Profile
+überarbeiten** for one or two proposed biography changes. To reduce model
+load, local requests include the full cast, earlier quest titles and
+the biographies of the current region and named characters. Requests use the
+[shared model transport](../../crates/baylee-world-model/). It uses
+LM Studio on `127.0.0.1:1234` with the `lmstudio:` prefix, or Ollama on
+`127.0.0.1:11434` for a plain name. Use an offline model and verify the
+service's own settings. The editor does not provision models. Its endpoint,
+project and model are fixed at launch. Only one generation runs at a time,
+with a two-minute deadline.
+
+Alternatively paste a proposal or use **Datei öffnen**. Each proposal can
+append up to eight bilingual quests and replace or add up to eight
+bilingual profiles for known NPCs. Arbitrary patch paths and new NPCs are
+rejected. **Änderungen prüfen** constructs a separate candidate, checks
+roles and references and sends the complete candidate to the Rust
+validator. Inspect every change and reward. Only **In Entwurf übernehmen**
+modifies the draft. Saving remains a separate action.
+
+## Develop the web client
+
+The TypeScript in `src/` is the source. Commit the regenerated ES modules
+in `compiled/` alongside changes. This keeps Cargo builds independent of
+npm. Rebuild the Rust binary after changes to the UI or starter pack.
+
+```console
+npm --prefix web/world-editor ci
+npm --prefix web/world-editor run build
+npm --prefix web/world-editor run check
+cargo test -p baylee-world-editor
+```
+
+Use a recent Node version that runs TypeScript tests directly. The browser
+suite uses Chrome when installed at its standard macOS location, otherwise
+Playwright Chromium. Install the latter with
+`npm --prefix web/world-editor exec -- playwright install chromium` if needed.
+The default suite intercepts all web requests, exercises edits and reviews a
+model fixture without accessing a server or writing a world.
+
+Two opt-in browser checks use a separately started binary.
+
+* With a fresh disposable file named `editor-qa.json` and port 28797,
+  `npm --prefix web/world-editor run live` edits and **saves** that
+  package, reads it back and compares its bytes with an export. The test
+  checks the filename and requires an unsaved starter copy.
+* With the starter world, port 28796 and a configured local model,
+  `npm --prefix web/world-editor run story` requests a draft, captures its
+  preview and closes the dialog. The test blocks requests to save a file.
+
+Playwright writes screenshots to `web/world-editor/test-results/`. Each
+run replaces that directory. Stop the test server with Control-C.

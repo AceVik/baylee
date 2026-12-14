@@ -240,7 +240,9 @@ in [separate domains](../crates/baylee-world-protocol/src/owner.rs).
 This identifier persists across sessions. Anyone who knows the source UUID
 and domain can recompute it. Treat it as personal data.
 
-Other players can see a character ID, display name, appearance and position.
+Other players can see a character ID, character name, appearance,
+equipped items and position. The authenticated chat identity remains
+separate. Only an owner receives their list of characters.
 With social features enabled, a traveller can send a line of text with
 their public name and tag to their current zone or party. Adventure chat
 does not use the store-and-forward mailbox. The gateway holds pending
@@ -254,13 +256,17 @@ holds the one-use offer in memory for up to 60 seconds. A completed exchange
 updates the characters' inventories together.
 Simulation workers receive region assignments, character IDs, positions and
 movement targets. They receive no account identifiers, display names or
-session keys. The realm saves a character's appearance, position, starter,
-possessions, progress and revision. Settling an encounter removes the roster
+session keys. For each of up to five characters the realm saves a name,
+appearance, position, three deck configurations, possessions, progress,
+IDs of speakers previously met, a personal story and a revision. It does
+not save a transcript of conversations. See [personal stories](adventure-stories.md)
+for the optional local model, its inputs and the offline fallback.
+Settling an encounter removes the roster
 from its reservation. An encounter can remain linked to the gateway's usual
 game records through its game ID. Existing game record policies still apply.
 
 **Erasure is separate.** A gateway account deletion, expired guest or guest
-sign-out currently leaves the character in the realm database. Use test
+sign-out currently leaves the owner's characters in the realm database. Use test
 accounts in a controlled development deployment. Before removing the account
 mapping, establish which Central UUID or local UUID owns the character.
 Revoke access and let any active encounter settle. Run the

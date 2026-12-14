@@ -87,7 +87,14 @@ fn roads(draw: &mut Painter, rng: &mut Scatter) {
     draw.inlay(decor, Vec3::ZERO);
 }
 
-fn quayside(canal: &mut Patch, side: f32, z: f32, sign: f32, rng: &mut Scatter) {
+fn quayside(
+    canal: &mut Patch,
+    plants: &mut garden::Planting,
+    side: f32,
+    z: f32,
+    sign: f32,
+    rng: &mut Scatter,
+) {
     let start = Vec3::new(side * 2.52, 0.0, z + sign * 0.035);
     let along = Vec3::X * side;
     let dark = 0x2d_35_33;
@@ -133,20 +140,21 @@ fn quayside(canal: &mut Patch, side: f32, z: f32, sign: f32, rng: &mut Scatter) 
         }
         if rng.unit() < 0.27 {
             let root = p - Vec3::Z * sign * 0.15 + Vec3::Y * 0.063;
-            garden::shrub(canal, root, rng.range(0.39, 0.68), rng);
+            garden::shrub(plants, root, rng.range(0.39, 0.68), rng);
         }
     }
 }
 
 fn bridge(draw: &mut Painter, rng: &mut Scatter) {
     let mut canal = Patch::default();
+    let mut plants = garden::Planting::default();
     let iron = 0x26_37_37;
     let brass = 0xbf_8b_4c;
     for x in [-1.0, 1.0] {
         for (z, sign) in [(-9.0, 1.0), (-13.0, -1.0)] {
             let post = Vec3::new(x * 2.63, 0.275, z);
             draw.landmark(Landmark::Lamp, post, 0.0);
-            quayside(&mut canal, x, z, sign, rng);
+            quayside(&mut canal, &mut plants, x, z, sign, rng);
         }
         let edge = Vec3::new(x * 2.65, 0.0, -11.0);
         canal.block(
@@ -184,6 +192,7 @@ fn bridge(draw: &mut Painter, rng: &mut Scatter) {
         canal.block(edge + Vec3::Y * 0.846, Vec3::new(0.124, 0.027, 3.98), brass);
     }
     draw.detail(canal, Vec3::ZERO);
+    garden::bed(draw, plants, Vec3::ZERO);
     let mut spray = Patch::default();
     for i in 0..8 {
         for _ in 0..7 {
@@ -308,7 +317,7 @@ fn houses(draw: &mut Painter, rng: &mut Scatter) {
         }
         for x in [9.5, 17.0, 24.5] {
             for z in [-20.3, -6.5, 5.9, 15.4, 21.0] {
-                let mut park = Patch::default();
+                let mut park = garden::Planting::default();
                 let r = rng.range(0.95, 1.57);
                 garden::tree(
                     &mut park,
@@ -317,12 +326,12 @@ fn houses(draw: &mut Painter, rng: &mut Scatter) {
                     [0x19_32_2c, 0x38_62_47, 0x98_a7_55],
                     rng,
                 );
-                let mesh = draw.meshes.add(park.mesh());
-                draw.building(
-                    mesh,
-                    Transform::from_xyz(s * (x + 4.15), 0.0, z),
-                    1.35 * r,
-                    4.1 * r,
+                garden::canopy(
+                    draw,
+                    park,
+                    Vec3::new(s * (x + 4.15), 0.0, z),
+                    1.86 * r,
+                    4.3 * r,
                 );
             }
         }

@@ -1,10 +1,14 @@
-//! Folded leaves. The same geometry serves as a single leaf up close or a
-//! brushstroke across a spray of distant needles. Colour travels along the
-//! midrib, and the turned edges shade away from the light independently.
+//! Indexed strips carry the painted leaf masks. Vertex alpha is displacement
+//! in metres until the vertex pass restores it to one. Rings, stems and their
+//! attached leaves agree at each joint, including the completely fixed roots.
 
-use bevy::prelude::*;
+use bevy::{
+    asset::RenderAssetUsages,
+    mesh::{Indices, PrimitiveTopology},
+    prelude::*,
+};
 
-use super::{Patch, Scatter, rgb};
+use super::{Scatter, atlas::Print, rgb};
 
 pub(super) const GOLDEN_ANGLE: f32 = 2.399_963_1;
 
@@ -17,67 +21,141 @@ pub(super) fn pigment(hex: u32) -> Vec3 {
     Vec4::from_array(rgb(hex)).truncate()
 }
 
-pub(super) fn face(patch: &mut Patch, points: [Vec3; 3], normals: [Vec3; 3], colors: [Vec3; 3]) {
-    patch.tri_smooth(points, normals, colors.map(|c| c.extend(1.0).to_array()));
+#[derive(Default)]
+pub(in crate::scene) struct Planting {
+    pub(super) root_height: f32,
+    positions: Vec<[f32; 3]>,
+    normals: Vec<[f32; 3]>,
+    colors: Vec<[f32; 4]>,
+    uv: Vec<[f32; 2]>,
+    indices: Vec<u32>,
 }
 
-/// Two halves meet along a raised vein. Both face the sky for horizontal
-/// leaves, even when placed on the opposite side of a branch.
-pub(super) fn leaf(
-    patch: &mut Patch,
+impl Planting {
+    /// Common envelope along the bole, independent of terrain elevation.
+    pub(super) fn flex(&self, height: f32) -> f32 {
+        (height - self.root_height - 0.5).clamp(0.0, 9.0) * 0.014
+    }
+
+    pub(super) fn mesh(self) -> Mesh {
+        Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::RENDER_WORLD,
+        )
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uv)
+        .with_inserted_indices(Indices::U32(self.indices))
+    }
+
+    pub(super) fn vertex(&mut self, p: Vec3, n: Vec3, tint: Vec3, bend: f32, uv: [f32; 2]) -> u32 {
+        let index = self.positions.len() as u32;
+        self.positions.push(p.to_array());
+        self.normals.push(n.to_array());
+        self.colors.push(tint.extend(bend).to_array());
+        self.uv.push(uv);
+        index
+    }
+
+    pub(super) fn quad(&mut self, a: u32, b: u32, c: u32, d: u32) {
+        self.indices.extend([a, b, c, c, d, a]);
+    }
+
+    pub(super) fn triangle(&mut self, a: u32, b: u32, c: u32) {
+        self.indices.extend([a, b, c]);
+    }
+
+    pub(super) fn stem(
+        &mut self,
+        start: Vec3,
+        end: Vec3,
+        radius: f32,
+        tint: Vec3,
+        bends: [f32; 2],
+    ) {
+        let axis = (end - start).normalize();
+        let right = axis.any_orthonormal_vector();
+        let across = axis.cross(right);
+        let uv = Print::Solid.uv(0.5, 0.5);
+        let start_index = self.positions.len() as u32;
+        for i in 0..3 {
+            let v = super::radial(i, 3);
+            let dir = right * v.z + across * v.x;
+            let a = self.vertex(start + dir * radius, dir, tint * 0.51, bends[0], uv);
+            self.vertex(end + dir * (radius * 0.73), dir, tint, bends[1], uv);
+            let b = start_index + (i + 1) % 3 * 2;
+            self.quad(a, b, b + 1, a + 1);
+        }
+    }
+
+    /// The vein rises at the middle station, then dips at the tip. Interpolate
+    /// bend so that a tuft planted on a moving twig inherits its motion.
+    pub(super) fn leaf(
+        &mut self,
+        print: Print,
+        root: Vec3,
+        span: Vec3,
+        width: f32,
+        colors: [Vec3; 3],
+        bends: [f32; 2],
+    ) {
+        let across = Vec3::Y.cross(span).normalize_or(Vec3::X);
+        let above = span.cross(across).normalize_or(Vec3::Y);
+        let along = span.normalize();
+        let left = self.positions.len() as u32;
+        for (i, tint) in colors.into_iter().enumerate() {
+            let t = i as f32 * 0.5;
+            let bend = bends[0].lerp(bends[1], t);
+            let p = root + span * t + above * if i == 1 { width * 0.28 } else { 0.0 };
+            for side in [-1., 1.] {
+                let v = p + across * (width * side);
+                let n = (above + along * (0.46 * t - 0.23) + across * side * 0.39).normalize();
+                self.vertex(v, n, tint, bend, print.uv(0.5 + 0.5 * side, t));
+            }
+        }
+        for a in [left, left + 2] {
+            self.quad(a, a + 2, a + 3, a + 1);
+        }
+    }
+}
+
+/// Each bough has three curved sprays. The two shorter ones break the
+/// silhouette and leave ragged gaps of light between adjacent branches.
+pub(super) fn spray(
+    plants: &mut Planting,
+    print: Print,
     base: Vec3,
     span: Vec3,
     width: f32,
-    base_hue: Vec3,
-    tip_hue: Vec3,
-) {
-    let across = Vec3::Y.cross(span).normalize_or(Vec3::X);
-    let above = span.cross(across).normalize_or(Vec3::Y);
-    let middle = base + 0.49 * span - above * width * 0.32;
-    let tip = base + span;
-    let tip_normal = (above + 0.31 * span.normalize_or_zero()).normalize();
-    let left = (above - 0.46 * across).normalize();
-    let right = (above + 0.46 * across).normalize();
-    face(
-        patch,
-        [base, middle - width * across, tip],
-        [above, left, tip_normal],
-        [base_hue, base_hue.lerp(tip_hue, 0.5), tip_hue],
-    );
-    face(
-        patch,
-        [base, tip, middle + width * across],
-        [above, tip_normal, right],
-        [base_hue, tip_hue, base_hue.lerp(tip_hue, 0.28)],
-    );
-}
-
-/// The central leaf ties the staggered side pairs to their branch. Random
-/// offsets break up the outline while the whole spray keeps one light mass.
-pub(super) fn spray(
-    patch: &mut Patch,
-    base: Vec3,
-    span: Vec3,
-    breadth: f32,
     [shadow, body, light]: [Vec3; 3],
     rng: &mut Scatter,
 ) {
     let across = Vec3::Y.cross(span).normalize_or(Vec3::X);
-    leaf(patch, base, span, breadth * 0.51, shadow, light);
-    for i in 0..3 {
-        for side in [-1.0, 1.0] {
-            let t = i as f32 * 0.207 + rng.range(0.0, 0.13);
-            let reach = breadth * rng.range(0.76, 1.23) * (1.0 - t * 0.66);
-            let offset = across * (side * reach) - Vec3::Y * reach * rng.range(0.06, 0.56);
-            let hue = body.lerp(light, rng.range(0.07, 0.87));
-            leaf(
-                patch,
-                base + span * t,
-                span * rng.range(0.36, 0.54) + offset,
-                breadth * 0.41,
-                shadow.lerp(body, t),
-                hue,
-            );
-        }
+    let above = span.cross(across).normalize_or(Vec3::Y);
+    let flex = plants.flex(base.y);
+    let flutter = 0.041 + 0.058 * span.length();
+    plants.leaf(
+        print,
+        base,
+        span,
+        width * 0.82,
+        [shadow, body * 1.2, light * 1.47],
+        [flex, flex + flutter],
+    );
+    for sign in [-1., 1.] {
+        let t = rng.range(0.12, 0.39);
+        let start = base + t * span + above * (t * width * 0.82 * 0.56);
+        let reach = width * rng.range(0.8, 1.33);
+        let tip = span * rng.range(0.39, 0.68) + across * (sign * reach)
+            - Vec3::Y * width * rng.range(0.12, 0.65);
+        plants.leaf(
+            print,
+            start,
+            tip,
+            width * 0.58,
+            [shadow, body * 1.1, light * rng.range(0.88, 1.36)],
+            [flex + flutter * t, flex + flutter],
+        );
     }
 }

@@ -41,6 +41,9 @@ impl<'a> Hosting<'a> {
     pub(super) fn apply(&mut self, message: &WorkerDown) -> Result<(), InvalidOrder> {
         match *message {
             WorkerDown::Assign { zone, epoch } => {
+                if !self.world.regions().contains(&zone) {
+                    return Err(InvalidOrder::Admission);
+                }
                 if self.latest.get(&zone).is_some_and(|&last| last >= epoch) {
                     return Ok(());
                 }
@@ -95,6 +98,18 @@ impl<'a> Hosting<'a> {
                     && !assignment.move_to(id, to)
                 {
                     tracing::debug!(?zone, epoch, "discarded invalid movement intent");
+                }
+            }
+            WorkerDown::Steer {
+                zone,
+                epoch,
+                id,
+                direction,
+            } => {
+                if let Some(assignment) = self.owner(zone, epoch)
+                    && !assignment.steer(id, direction)
+                {
+                    tracing::debug!(?zone, epoch, "discarded invalid steering intent");
                 }
             }
             WorkerDown::Heartbeat => {}
@@ -185,6 +200,98 @@ mod tests {
         host.apply(&assign(4)).unwrap();
         host.apply(&walk(4)).unwrap();
         assert!(host.tick().is_empty());
+    }
+
+    #[test]
+    fn an_expired_owner_cannot_steer_or_stop_a_current_walker() {
+        let world = World::builtin().unwrap();
+        let mut host = Hosting::new(&world, 1);
+        let zone = Zone::Town;
+        let id = Uuid::now_v7();
+        let at = world.zone(zone).spawn;
+        let steer = |epoch, z| Steer {
+            zone,
+            epoch,
+            id,
+            direction: Point { x: 0, z },
+        };
+        for event in [
+            Assign { zone, epoch: 2 },
+            Enter {
+                zone,
+                epoch: 2,
+                id,
+                at,
+            },
+            steer(1, 100),
+            steer(2, i16::MIN),
+        ] {
+            host.apply(&event).unwrap();
+        }
+        assert!(host.tick().is_empty());
+        host.apply(&steer(2, 100)).unwrap();
+        host.apply(&steer(1, 0)).unwrap();
+        assert!(matches!(host.tick().as_slice(),
+            [WorkerUp::Frame { epoch: 2, actors, .. }] if actors[0].at == Point { x: 0, z: 45 }
+        ));
+        host.apply(&steer(2, 0)).unwrap();
+        assert!(host.tick().is_empty());
+    }
+
+    #[test]
+    fn one_worker_can_advance_all_three_regions_in_the_same_tick() {
+        let world = World::builtin().unwrap();
+        let mut host = Hosting::new(&world, 3);
+        let mut expected = BTreeMap::new();
+        for (epoch, zone) in (1_u64..).zip(Zone::ALL) {
+            let id = Uuid::now_v7();
+            let at = world.zone(zone).spawn;
+            expected.insert(
+                zone,
+                (
+                    epoch,
+                    id,
+                    Point {
+                        x: at.x,
+                        z: at.z - 5,
+                    },
+                ),
+            );
+            for message in [
+                Assign { zone, epoch },
+                Enter {
+                    zone,
+                    epoch,
+                    id,
+                    at,
+                },
+                Steer {
+                    zone,
+                    epoch,
+                    id,
+                    direction: Point { x: 0, z: -100 },
+                },
+            ] {
+                host.apply(&message).unwrap();
+            }
+        }
+        for message in host.tick() {
+            let WorkerUp::Frame {
+                zone,
+                epoch,
+                actors,
+                ..
+            } = message
+            else {
+                panic!("missing frame")
+            };
+            assert_eq!(actors.len(), 1);
+            assert_eq!(
+                expected.remove(&zone),
+                Some((epoch, actors[0].id, actors[0].at))
+            );
+        }
+        assert!(expected.is_empty());
     }
 
     #[test]

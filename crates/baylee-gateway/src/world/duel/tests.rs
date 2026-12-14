@@ -17,6 +17,8 @@ fn player(starter: u8) -> Entrant {
         starter,
         bonus_life: 0,
         earned: false,
+        victories: 0,
+        deck: Vec::new(),
     }
 }
 
@@ -150,6 +152,55 @@ fn earned_copy_is_starter_specific_and_limited() {
 }
 
 #[test]
+fn custom_deck_uses_only_owned_copies_and_never_changes_the_house() {
+    use baylee_world_protocol::decks::{CARDS, starter};
+    let mut hero = player(0);
+    hero.deck = starter(1, false).unwrap().to_vec();
+    hero.bonus_life = baylee_world_protocol::MAX_BONUS;
+    let loran = "Loran of the Third Path";
+    let key = CARDS.iter().position(|&n| n == loran).unwrap();
+    hero.deck[key] += 1;
+    let launch =
+        |player: &Entrant| table(std::slice::from_ref(player), 0, 1, 60, &Blocks::default());
+    assert!(launch(&hero).is_err());
+    hero.victories = 2;
+    let (preset, _) = launch(&hero).unwrap();
+    let (regular, _) = launch(&player(0)).unwrap();
+    assert_eq!(preset.seats[0].starting_life, Some(19));
+    // Print references are offsets in this particular table's print list.
+    // Compare the actual cards and printings in draw-list order.
+    assert_eq!(preset.seats[1].deck.len(), regular.seats[1].deck.len());
+    for (a, b) in preset.seats[1].deck.iter().zip(&regular.seats[1].deck) {
+        assert_eq!((a.card, a.choices), (b.card, b.choices));
+        assert_eq!(
+            preset.prints[usize::from(a.print.get())],
+            regular.prints[usize::from(b.print.get())]
+        );
+    }
+    let index = baylee_cards::decks::by_name(loran).unwrap();
+    assert_eq!(
+        preset.seats[0]
+            .deck
+            .iter()
+            .filter(|copy| copy.card == index)
+            .count(),
+        4
+    );
+    assert_eq!(preset.seats[0].deck.len(), 61);
+    assert!(Session::<NoLoopDetection>::with_detection(&preset).is_some());
+    let blocks = Blocks::default();
+    blocks.set(vec![crate::blocks::Block {
+        index: index.get(),
+        name: loran.into(),
+        reason: "testing".into(),
+        until: None,
+    }]);
+    assert!(table(std::slice::from_ref(&hero), 0, 1, 60, &blocks).is_err());
+    hero.deck.pop();
+    assert!(launch(&hero).is_err());
+}
+
+#[test]
 fn each_grant_matches_one_live_player_and_only_its_hash_enters_the_lobby() {
     let (hub, _) = Hub::new(None);
     let (relay, _upstream) = Relay::new();
@@ -248,7 +299,7 @@ fn invalid_loadouts_and_sizes_never_reach_an_engine() {
     assert!(bad(&vec![player(0); 5]));
     assert!(bad(&[player(3)]));
     assert!(bad(&[Entrant {
-        bonus_life: 4,
+        bonus_life: baylee_world_protocol::MAX_BONUS + 1,
         ..player(0)
     }]));
 }

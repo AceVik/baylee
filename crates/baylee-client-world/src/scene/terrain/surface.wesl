@@ -51,59 +51,91 @@ fn ground(base: PbrInput, w: vec4<f32>) -> PbrInput {
     return s;
 }
 
-// A green glass channel. Two oblique swells carry smaller capillaries past
-// the bridge, with separate running paint strokes in the foam and silt.
+// Light concentrated by the crests. The two refracted wave trains form
+// broken arcs on the river bed instead of a regular tiled caustic pattern.
+fn caustics(p: vec2<f32>, t: f32, warp: vec2<f32>) -> f32 {
+    let source = p * vec2(5.1, 7.8) + warp * 1.8;
+    let a = sin(source.x + 0.81 * t + 0.93 * sin(source.y));
+    let b = cos(source.y - 0.67 * t + sin(1.34 * source.x));
+    let c = sin(source.x * 0.83 - source.y * 1.21 - 0.38 * t);
+    let folds = min(abs(a - b), abs(c + a * 0.37 - b));
+    let thickness = clamp(fwidth(folds), 0.04, 0.27);
+    return (1.0 - smoothstep(0.0, 0.079 + thickness, folds)) * (0.32 + 0.25 * c);
+}
+
+// A droplet falling through each bowl makes an outward wave and a weaker
+// return off the lip. The canal has crossing wave trains instead. They travel
+// east and curl into the shadow beside the bridge piers.
 fn river(base: PbrInput, t: f32) -> PbrInput {
     var s = base;
-    let p = s.world_position.xz + vec2(0.0,11.0);
-    let flow = p - vec2(t * 0.43, 0.0);
-    let a = vec2(2.27, 6.14);
-    let b = vec2(-3.25, 11.46);
-    let c = vec2(6.48, 24.5);
-    let first = dot(a, flow);
-    let second = dot(b, flow) + t * 0.74;
-    let swell = sin(first) + sin(second);
-    let third = dot(c, flow) + 1.2 * swell - t * 1.4;
-    let crest = sin(third);
-    let small = textureSample(turf, repeating, flow * vec2(0.15,0.69) + swell * 0.043).g;
-    let ripples = textureSample(loam, repeating, p * vec2(0.19,1.37) - vec2(0.133,0.01)*t).r;
-    let basin = s.world_position.y > 0.0;
+    let bowl = s.world_position.y > 0.0;
     let r = max(0.001, length(s.world_position.xz));
-    let circle = 48.0 * r - 5.41 * t;
-    let ring = sin(circle);
-    let wave = select(0.009 * swell + 0.0025 * crest, 0.0026 * ring, basin);
-    // The starlike reflections expose 2×2 pixel steps in screen-space
-    // derivatives. Differentiate the wave trains analytically instead.
-    let current = a * cos(first) + b * cos(second);
-    let running = 0.009 * current + 0.0025 * (c + 1.2 * current) * cos(third);
-    let circular = 0.1248 * cos(circle) * s.world_position.xz / r;
-    let grain = vec2(small - 0.064, ripples - 0.176);
-    let slope = select(running, circular, basin) + grain * vec2(0.59, 0.72);
+    let radius = select(1.31, 0.77, s.world_position.y > 1.0);
+    let radial = s.world_position.xz / r;
+    let p = s.world_position.xz + vec2(0.0, 11.0);
+    let wall = 1.81 - abs(p.y);
+    let pier = abs(p.x) - 2.84;
+    let bank = select(min(wall, pier), radius - r, bowl);
+    let tail = exp(-0.49 * max(0.0, pier));
+
+    // Keep advection uniform in time. Warping the coordinates instead of
+    // multiplying time by a varying speed avoids stretching the painted grain
+    // into lines after a long visit.
+    let travel = p.x - 0.48 * t;
+    let curl = sin(dot(p, vec2(2.21, 4.12)) - 1.71 * t);
+    let flow = vec2(travel + 0.12 * sin(p.y * 5.3), p.y + curl * (0.046 + 0.106 * tail));
+    let major = dot(vec2(2.31, 6.15), flow);
+    let minor = dot(vec2(-3.77, 9.84), flow) + 1.17 * t;
+    let swell = sin(major) + sin(minor);
+    let fine = dot(vec2(6.48, 24.5), flow) + 1.2 * swell - t * 1.4;
+    let crest = sin(fine);
+    let eddies = textureSample(turf, repeating, flow * vec2(0.25, 0.77) + swell * 0.043).g;
+    let streaks = textureSample(loam, repeating, flow * vec2(0.19, 1.19) - vec2(0.037, 0.01)*t).r;
+    let grain = vec2(eddies - 0.064, streaks - 0.176);
+    let drops = dot(radial, vec2(3.2, 1.87));
+    let circle = 43.0 * r - 6.4 * t + drops * 0.36;
+    let return_wave = 29.0 * (radius-r) - 4.72 * t + 0.79 * sin(drops);
+    let ring = sin(circle) + 0.53 * sin(return_wave);
+    let wave = select(0.009 * swell + 0.0025 * crest, 0.003 * ring, bowl);
+
+    // Analytic slopes keep the fast-moving highlights free of derivative
+    // blocks. Small eddies carry cold foam along the banks and around stone.
+    let current = vec2(2.31, 6.15) * cos(major) + vec2(-3.77, 9.84) * cos(minor);
+    let running = 0.009 * current + 0.0025 * (vec2(6.48, 24.5) + 1.2 * current) * cos(fine);
+    let circular = (0.134 * cos(circle) - 0.047 * cos(return_wave)) * radial;
+    let slope = select(running, circular, bowl) + grain * vec2(0.87, 0.72);
     s.N = normalize(vec3(-slope.x, 1.0, -slope.y));
 
-    let wall = 1.92 - abs(p.y);
-    let pier = abs(p.x) - 2.75;
-    let bank = select(min(wall, pier), select(1.33,0.8,s.world_position.y > 1.0)-r, basin);
-    let eddy = smoothstep(0.43,0.86,small * 2.64 + ripples * 1.62 + 0.12 * crest);
-    let foam = (1.0 - smoothstep(0.03,0.31,bank + wave * 2.5)) * eddy;
-    let depth = smoothstep(0.05,1.58,bank + wave * 5.0);
-    let shallows = vec3(0.018,0.129,0.118) * (0.7 + 1.7 * ripples);
-    let deep = vec3(0.009,0.053,0.074);
-    let pool = vec3(0.025,0.31,0.33) * (0.65 + 0.14 * ring + 1.3 * ripples);
-    let stream = select(mix(shallows, deep, depth), pool, basin);
-    s.material.base_color = vec4(mix(stream, vec3(0.43,0.74,0.65), foam),1.0);
-    s.material.perceptual_roughness = 0.28 + foam * 0.23;
+    let spray = smoothstep(0.29, 0.79, eddies * 2.64 + streaks * 1.62 + 0.12 * crest);
+    let edge = bank + wave * 2.8 + grain.x * 0.68;
+    let froth = (1.0 - smoothstep(0.012, 0.21, edge)) * spray;
+    let seam = 1.0 - smoothstep(0.0, 0.034, abs(edge - 0.071));
+    let wake = (1.0 - smoothstep(0.0, 0.052, abs(crest - 0.69))) * spray;
+    let foam = clamp(froth + seam * 0.34 + wake * 0.27, 0.0, 0.88);
+
+    // A refracted stone bed disappears beneath deeper blue-green water.
+    let depth = smoothstep(0.07, select(1.48, 0.54, bowl), edge);
+    let bed_uv = s.world_position.xz + slope * (0.42 + 0.57 * depth);
+    let bed = textureSample(slabs, repeating, bed_uv * 0.61).rgb;
+    let beams = caustics(bed_uv, t, slope);
+    let shallows = (vec3(0.012,0.105,0.099) + bed * vec3(0.15,0.53,0.46)) * (0.75 + 1.54 * streaks);
+    let deep = vec3(0.009,0.039,0.066);
+    let pool = vec3(0.018,0.24,0.28) * (0.79 + 0.11 * ring + 1.2 * streaks) + bed * 0.27;
+    let stream = select(mix(shallows, deep, depth), pool, bowl);
+    let rays = vec3(0.11, 0.34, 0.26) * beams * select(1.0 - depth * 0.84, 1.0, bowl);
+    s.material.base_color = vec4(mix(stream + rays, vec3(0.41,0.74,0.67), foam),1.0);
+    s.material.perceptual_roughness = 0.23 + foam * 0.29 + 0.09 * depth;
 
     // Break the reflected sky and the gold cast of the two pairs of bridge
     // lanterns into separate filaments. Recesses by the piers stay dark.
     let looking = reflect(-s.V, s.N);
-    let light = smoothstep(0.62,0.99,looking.y - 0.05 + grain.x * 0.9);
-    let sparkle = smoothstep(0.69,0.97,light + ripples * 0.54) * eddy;
-    let sky = vec3(0.13,0.29,0.35) * (light * 0.53 + sparkle) * (0.35 + depth);
-    let dx = pier - 0.43 + looking.x * 0.55 + swell * 0.13 + slope.y * 2.6;
-    let glint = exp(-dx * dx * 2.8 - max(wall,0.0) * 0.94) * (0.17 + eddy * 1.45);
-    let reflection = select(vec3(1.0,0.45,0.11) * glint, pool * (0.18 + 1.17 * eddy), basin);
-    s.material.emissive = vec4(sky + reflection, 0.0);
+    let sheen = smoothstep(0.47, 0.91, looking.y + grain.x * 0.47);
+    let sparkle = smoothstep(0.73, 1.0, sheen + streaks * 0.5) * spray;
+    let sky = vec3(0.085, 0.205, 0.301) * (sheen * 0.38 + sparkle) * (0.29 + depth);
+    let dx = pier - 0.31 + looking.x * 0.44 + swell * 0.13 + slope.y * 2.67;
+    let glint = exp(-dx * dx * 3.8 - max(wall,0.0) * 0.94) * (0.095 + 2.18 * spray);
+    let reflection = select(vec3(1.0,0.48,0.13) * glint, pool * (0.25 + 0.82 * spray), bowl);
+    s.material.emissive = vec4(sky + reflection + rays * 0.14, 0.0);
     return s;
 }
 

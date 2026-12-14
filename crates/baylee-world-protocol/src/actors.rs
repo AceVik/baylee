@@ -12,6 +12,13 @@ pub enum Zone {
     Town,
     /// The forest beyond the bridge.
     Forest,
+    /// The Echo Vault beneath the northern ruins.
+    Dungeon,
+}
+
+impl Zone {
+    /// Stable region order used for worker assignment and content checks.
+    pub const ALL: [Self; 3] = [Self::Town, Self::Forest, Self::Dungeon];
 }
 
 /// Horizontal ground coordinates in decimetres.
@@ -51,6 +58,22 @@ pub enum People {
     Dwarf,
 }
 
+/// Cosmetic presentation. Does not affect gameplay or available equipment.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+pub enum Gender {
+    /// Keep the original silhouette for characters created before version three.
+    #[default]
+    Neutral,
+    /// Masculine presentation.
+    Masculine,
+    /// Feminine presentation.
+    Feminine,
+}
+
+fn is_default<T: PartialEq + Default>(value: &T) -> bool {
+    value == &T::default()
+}
+
 /// Cosmetic palette and model selections.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -67,12 +90,23 @@ pub struct Appearance {
     pub cloak: u8,
     /// Haircut.
     pub style: u8,
+    /// Silhouette and facial proportions.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub gender: Gender,
+    /// Facial preset.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub face: u8,
+    /// Body proportions.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub physique: u8,
 }
 
 impl Appearance {
     /// Every swatch must be available for every playable ancestry.
     pub fn valid(self) -> bool {
         self.style < 4
+            && self.face < 4
+            && self.physique < 3
             && [self.skin, self.hair, self.eyes, self.cloak]
                 .iter()
                 .all(|&v| v < 6)
@@ -89,7 +123,22 @@ pub struct Words {
     pub en: String,
 }
 
-/// Each item occupies a different slot in this first catalogue.
+/// Equipment slots, shared by the paper doll and authoritative inventory.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub enum Slot {
+    /// Head covering.
+    Head,
+    /// Mantle or pauldrons.
+    Shoulders,
+    /// Necklace.
+    Neck,
+    /// Boots.
+    Feet,
+    /// Ring.
+    Ring,
+}
+
+/// Stable item templates that can be rendered by every client.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
 pub enum Item {
     /// Ring slot.
@@ -98,6 +147,56 @@ pub enum Item {
     Charm,
     /// Feet slot.
     Boots,
+    /// Shoulder wrap.
+    Mantle,
+    /// Reinforced shoulder armour.
+    Pauldrons,
+    /// Ceremonial headpiece.
+    Crown,
+    /// Cloth hood.
+    Hood,
+}
+
+impl Item {
+    /// Stable order for display and inventory limits.
+    pub const ALL: [Self; 7] = [
+        Self::Band,
+        Self::Charm,
+        Self::Boots,
+        Self::Mantle,
+        Self::Pauldrons,
+        Self::Crown,
+        Self::Hood,
+    ];
+
+    /// Equipping another piece in the same slot displaces this one.
+    #[must_use]
+    pub const fn slot(self) -> Slot {
+        match self {
+            Self::Band => Slot::Ring,
+            Self::Charm => Slot::Neck,
+            Self::Boots => Slot::Feet,
+            Self::Crown | Self::Hood => Slot::Head,
+            Self::Mantle | Self::Pauldrons => Slot::Shoulders,
+        }
+    }
+
+    /// Starting life added by this item at the encounter table.
+    #[must_use]
+    pub const fn bonus(self) -> u8 {
+        match self {
+            Self::Crown | Self::Pauldrons => 2,
+            Self::Band | Self::Charm | Self::Boots | Self::Mantle | Self::Hood => 1,
+        }
+    }
+}
+
+pub(crate) fn outfit(items: &[Item]) -> bool {
+    items.len() <= 5
+        && items
+            .iter()
+            .enumerate()
+            .all(|(i, item)| items[..i].iter().all(|prev| prev.slot() != item.slot()))
 }
 
 /// A server-priced merchant item.
@@ -137,6 +236,9 @@ pub struct Npc {
     pub role: NpcRole,
     /// Model parameters.
     pub appearance: Appearance,
+    /// Visible costume only. Encounter rewards and difficulty are separate.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub equipped: Vec<Item>,
     /// Current position (home in authored data).
     pub at: Point,
     /// Conversation.
@@ -161,8 +263,11 @@ pub struct Quest {
     pub from: u16,
     /// Return to this NPC.
     pub to: u16,
-    /// Defeat a forest opponent before returning.
+    /// Defeat an opponent before returning.
     pub win: bool,
+    /// A specific opponent, or any forest opponent if omitted.
+    #[serde(default)]
+    pub enemy: Option<u16>,
     /// Gold on completion.
     pub gold: u16,
     /// Grants the starter's extra card.
@@ -173,6 +278,18 @@ pub struct Quest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Character {
+    /// Empty only in historical records, resolved on the next selection.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// Local card counts per deck. Empty vectors select the issued lists.
+    #[serde(default, skip_serializing_if = "crate::decks::stock")]
+    pub decks: [Vec<u8>; 3],
+    /// Encountered NPCs, in order of first contact. No conversation text.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub met: Vec<u16>,
+    /// Frozen personal story. The coordinator removes future steps from views.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tale: Vec<Quest>,
     /// Public avatar ID independent of account identity.
     pub id: Uuid,
     /// Increments with each durable write.
@@ -208,15 +325,29 @@ impl Character {
     pub fn valid(&self) -> bool {
         self.id.get_version_num() == 7
             && self.revision > 0
+            && self.met.len() <= crate::NPC_LIMIT * Zone::ALL.len()
+            && !self.met.contains(&0)
+            && unique(&self.met)
+            && (self.name.is_empty() || crate::valid_name(&self.name))
+            && crate::decks::valid(self)
             && self.appearance.valid()
             && self.starter < 3
             && self.at.in_bounds()
-            && self.inventory.len() <= 3
-            && self.equipped.len() <= 3
-            && self.completed.len() <= 128
+            && self.inventory.len() <= Item::ALL.len()
+            && outfit(&self.equipped)
+            && self.completed.len() <= 131
+            && (self.tale.is_empty() || self.tale.len() == 3)
+            && self
+                .tale
+                .iter()
+                .zip(crate::TALE_IDS)
+                .zip(crate::TALE_GOLD)
+                .all(|((q, id), gold)| {
+                    q.id == id && q.gold == gold && !q.win && !q.card && q.from != q.to && q.valid()
+                })
+            && self.tale.windows(2).all(|pair| pair[0].to == pair[1].from)
             && self.equipped.iter().all(|i| self.inventory.contains(i))
             && unique(&self.inventory)
-            && unique(&self.equipped)
             && unique(&self.completed)
             && self.active.is_none_or(|id| !self.completed.contains(&id))
             && (!self.won || self.active.is_some())

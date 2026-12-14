@@ -55,6 +55,7 @@ impl Player {
             hair: 4,
             skin: 3,
             style: 1,
+            ..Appearance::default()
         };
         send(
             &mut socket,
@@ -85,8 +86,83 @@ impl Player {
             .map_err(|_| anyhow!("could not close world socket"))
     }
 
+    // Keep the original in-memory projection for comparison after switching
+    // back. The next trade and encounter now run with a multi-hero owner.
+    async fn second_character(&mut self, guest: &Guest<'_>) -> Result<()> {
+        let name = "Willow";
+        self.command(Command::CreateNamed {
+            name: name.into(),
+            appearance: Appearance::default(),
+            starter: 2,
+        })
+        .await?;
+        let Event::View(other) = timeout(WAIT, receive(&mut self.socket)).await?? else {
+            bail!("missing second character")
+        };
+        ensure!(
+            other.me.id != self.view.me.id
+                && other.me.name == name
+                && other.me.starter == 2
+                && other.me.inventory.is_empty()
+                && other.me.active.is_none()
+                && other.me.equipped.is_empty()
+                && !other.actors.iter().any(|a| a.id == self.view.me.id)
+                && other
+                    .actors
+                    .iter()
+                    .any(|a| a.id == other.me.id && a.name == name),
+            "second character did not enter independently"
+        );
+        self.close().await?;
+        self.socket = guest.world().await?;
+        let Event::Roster(heroes) = timeout(WAIT, receive(&mut self.socket)).await?? else {
+            bail!("missing roster after character creation")
+        };
+        ensure!(
+            heroes.len() == 2
+                && heroes[0].id == self.view.me.id
+                && heroes[1].id == other.me.id
+                && heroes[1].name == name,
+            "roster did not preserve both characters"
+        );
+        Ok(())
+    }
+
     pub async fn reconnect(&mut self, guest: &Guest<'_>) -> Result<()> {
         self.socket = guest.world().await?;
+        let Event::Roster(heroes) = timeout(WAIT, receive(&mut self.socket)).await?? else {
+            bail!("missing character selection on reconnect")
+        };
+        let id = self.view.me.id;
+        ensure!(
+            heroes
+                .iter()
+                .any(|hero| hero.id == id && hero.name == self.view.me.name),
+            "saved character absent from roster"
+        );
+        if let Some(other) = self
+            .view
+            .actors
+            .iter()
+            .find(|actor| actor.id != id)
+            .map(|actor| actor.id)
+        {
+            self.reject(Command::Select(other), Notice::Unavailable)
+                .await?;
+        }
+        if heroes.len() == 1 {
+            self.reject(
+                Command::CreateNamed {
+                    name: self.view.me.name.clone(),
+                    appearance: self.view.me.appearance,
+                    starter: self.view.me.starter,
+                },
+                Notice::Owned,
+            )
+            .await?;
+            self.second_character(guest).await?;
+        }
+        self.command(Command::Select(id)).await?;
         let Event::View(view) = timeout(WAIT, receive(&mut self.socket)).await?? else {
             bail!("no character on reconnect")
         };
@@ -238,7 +314,7 @@ impl Player {
     pub async fn talk(&mut self, npc: u16) -> Result<()> {
         self.command(Command::Talk(npc)).await?;
         self.wait("dialogue", |_, event| {
-            matches!(event, Event::Dialogue(id) if id == npc).then_some(())
+            matches!(event, Event::Dialogue(id) | Event::Reunion{id,..} if id == npc).then_some(())
         })
         .await
     }
@@ -320,8 +396,15 @@ impl Player {
 
     pub async fn travel(&mut self, zone: Zone) -> Result<()> {
         ensure!(self.view.me.zone != zone, "already at destination");
-        if !near(self.view.me.at, self.view.exit) {
-            self.walk(self.view.exit).await?;
+        let at = self
+            .view
+            .exits
+            .iter()
+            .find(|gate| gate.to == zone)
+            .context("no gate to region")?
+            .at;
+        if !near(self.view.me.at, at) {
+            self.walk(at).await?;
         }
         self.command(Command::Travel).await?;
         self.until("zone change", |s| s.me.zone == zone && !s.paused)
@@ -346,6 +429,10 @@ impl Player {
 
     pub async fn settlement(&mut self) -> Result<Notice> {
         let before = self.view.me.clone();
+        ensure!(
+            self.view.npcs.iter().all(|n| n.id != 9),
+            "reserved enemy still visible"
+        );
         let notice = loop {
             match self.event().await? {
                 Event::Notice(n @ (Notice::Victory | Notice::Defeat | Notice::Draw)) => break n,
@@ -362,9 +449,17 @@ impl Player {
         expected.revision += 1;
         if notice == Notice::Victory {
             expected.victories += 1;
-            expected.gold += 6;
+            expected.gold += 14;
+            expected.earned = true;
+            if !expected.inventory.contains(&Item::Hood) {
+                expected.inventory.push(Item::Hood);
+            }
             expected.won = true;
         }
+        ensure!(
+            self.view.npcs.iter().any(|n| n.id == 9) == (notice != Notice::Victory),
+            "incorrect boss availability after settlement"
+        );
         ensure!(self.view.me == expected, "incorrect settlement");
         Ok(notice)
     }

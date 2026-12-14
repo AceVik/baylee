@@ -132,3 +132,49 @@ WorldLogLeft = { $name } a quitté le groupe.
 WorldLogEnded = Groupe dissous
 # Arguments: enemy
 WorldLogChallenge = Défi lancé · { $enemy }
+
+# Arguments: name
+WorldDefeatEnemy = Vaincre { $name }
+WorldEnemyReturns = En attente du retour de votre adversaire…
+WorldMapRegions = Régions
+WorldMapNorth = N
+WorldDeckActive = Actif
+WorldDeckSave = Enregistrer et utiliser
+WorldDeckUse = Utiliser ce deck
+WorldDeckRestore = Rétablir le deck de départ
+WorldDeckGuide = Composez un deck de 60 à 80 cartes avec vos trois decks de départ et vos récompenses.
+WorldDeckCopies = Deck / collection
+WorldDeckNext = Prochaine victoire
+WorldDeckLimit = Tous les exemplaires disponibles sont dans ce deck.
+WorldMantle = Mantelet d’ambre
+WorldPauldrons = Espaulières du crépuscule
+WorldCrown = Couronne de l’aube
+WorldHood = Capuche des étoiles filantes
+WorldSlotHead = Tête
+WorldSlotShoulders = Épaules
+WorldSwitchGear = Changer
+WorldGearLoot = Butin de combat
+# Arguments: life
+WorldGearBonus = PV de départ +{ $life }
+# Arguments: item
+WorldLogLoot = Butin obtenu · { $item }
+WorldRoster = Vos personnages
+WorldHeroNew = Nouveau personnage
+WorldHeroName = Nom
+WorldHeroDefault = Utiliser le nom du compte
+WorldHeroRequired = Choisir un nom
+WorldHeroInvalid = Utilisez 2 à 20 caractères en commençant par une lettre. Séparez les mots par un espace, un trait d’union ou une apostrophe.
+WorldHeroTaken = L’un de vos personnages porte déjà ce nom.
+WorldGender = Genre
+WorldGenderMasculine = Masculin
+WorldGenderFeminine = Féminin
+WorldGenderNeutral = Neutre
+WorldFace = Visage
+WorldBalanced = Équilibré
+WorldFaceAngular = Anguleux
+WorldFaceSoft = Doux
+WorldFaceWeathered = Buriné
+WorldBuild = Carrure
+WorldBuildSlim = Mince
+WorldBuildSturdy = Robuste
+WorldDungeon = Caveau des échos

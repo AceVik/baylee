@@ -10,11 +10,14 @@
 
 mod character;
 mod encounter;
+mod enemy;
 mod exchange;
 mod schema;
 
 #[cfg(test)]
 mod tests;
+
+pub use enemy::EnemyClaim;
 
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, IsolationLevel,

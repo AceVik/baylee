@@ -10,6 +10,7 @@ mod creator;
 mod hud;
 mod icons;
 mod input;
+mod line;
 mod map;
 mod projection;
 mod shell;
@@ -32,7 +33,7 @@ impl Plugin for WorldUiPlugin {
         focus::register(app, &[&input::ORDER]);
         app.init_resource::<input::Draft>()
             .init_resource::<icons::ItemArt>()
-            .add_plugins((chat::WorldChatPlugin, map::MapPlugin))
+            .add_plugins((chat::WorldChatPlugin, map::MapPlugin, creator::NamePlugin))
             .add_message::<ToggleMusic>()
             .add_systems(
                 Update,

@@ -29,6 +29,12 @@ pub struct Entrant {
     pub bonus_life: u8,
     /// Starter-specific additional card.
     pub earned: bool,
+    /// Confirmed wins determine which extra copies are available.
+    #[serde(default)]
+    pub victories: u32,
+    /// Frozen card counts of the active slot. Empty selects its starter.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deck: Vec<u8>,
 }
 
 /// Inputs to the realm from the trusted relay.
@@ -211,4 +217,15 @@ pub enum WorkerDown {
     },
     /// Renew the link.
     Heartbeat,
+    /// Direct the traveller for a few ticks or stop them at the worker.
+    Steer {
+        /// Region key.
+        zone: Zone,
+        /// Assignment generation.
+        epoch: u64,
+        /// Public player ID.
+        id: Uuid,
+        /// A heading scaled to 100 or zero to stop.
+        direction: Point,
+    },
 }

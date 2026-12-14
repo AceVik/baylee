@@ -3,12 +3,12 @@
 
 use baylee_client_core::Phrase;
 use baylee_client_kit::{controls, fonts::tf_bold, glyph, px_fixed, tokens};
-use baylee_world_protocol::{Npc, NpcRole, Snapshot};
+use baylee_world_protocol::{NpcRole, Snapshot, Zone};
 use bevy::prelude::*;
 
 use super::track::{Chart, Subject};
 use crate::{
-    projection::{Goal, destination, words},
+    projection::{Goal, words, zone_name},
     shell::Canvas,
 };
 
@@ -27,7 +27,6 @@ enum Symbol {
     Merchant,
     Enemy,
     Gate,
-    Travel,
     Objective(Goal),
 }
 
@@ -49,7 +48,7 @@ impl Symbol {
             Self::Merchant => Phrase::WorldMapMerchant,
             Self::Enemy => Phrase::WorldMapEnemy,
             Self::Gate => Phrase::WorldMapGate,
-            Self::Objective(_) | Self::Travel => Phrase::WorldMapTarget,
+            Self::Objective(_) => Phrase::WorldMapTarget,
         }
     }
 
@@ -62,35 +61,42 @@ impl Symbol {
             Self::Merchant => (glyph::COINS, JADE),
             Self::Enemy => (glyph::SKULL, Color::srgb(1., 0.51, 0.45)),
             Self::Gate => (glyph::COMPASS, Color::srgb(0.82, 0.71, 1.)),
-            Self::Travel => (glyph::COMPASS, GOLD),
+            Self::Objective(Goal::Travel(_)) => (glyph::COMPASS, GOLD),
             Self::Objective(Goal::Accept(_)) => ('!', GOLD),
             Self::Objective(Goal::Complete(_)) => (glyph::CHECK, GOLD),
-            Self::Objective(Goal::Win) => (glyph::SKULL, GOLD),
+            Self::Objective(Goal::Win(_)) => (glyph::SKULL, GOLD),
         }
     }
 
     fn objective(self) -> bool {
-        matches!(self, Self::Travel | Self::Objective(_))
+        matches!(self, Self::Objective(_))
     }
 
     fn goal(view: &Snapshot) -> Option<Self> {
         let step = Goal::for_quest(view, view.quest.as_ref()?);
-        Some(if view.npcs.iter().any(|npc| target(step, npc)) {
-            Self::Objective(step)
-        } else {
-            Self::Travel
-        })
-    }
-}
-
-fn target(goal: Goal, npc: &Npc) -> bool {
-    match goal {
-        Goal::Accept(id) | Goal::Complete(id) => npc.id == id,
-        Goal::Win => npc.role == NpcRole::Enemy,
+        Some(Self::Objective(step))
     }
 }
 
 impl Canvas<'_, '_, '_> {
+    pub(super) fn regional_marks(&mut self, row: Entity, view: &Snapshot, zone: Zone) {
+        let marks = [
+            (view.me.zone == zone).then_some(Symbol::Hero),
+            (view.quest_zone == Some(zone))
+                .then(|| Symbol::goal(view))
+                .flatten(),
+            view.party
+                .iter()
+                .any(|a| a.id != view.me.id && a.zone == zone)
+                .then_some(Symbol::Party),
+        ];
+        let size = self.kit.m.scaled(18.);
+        for mark in marks.into_iter().flatten() {
+            let slot = self.node(row, centred(size));
+            self.symbol(slot, mark, size);
+        }
+    }
+
     pub(super) fn key(&mut self, parent: Entity, view: &Snapshot) {
         let goal = Symbol::goal(view);
         let symbols = [
@@ -104,11 +110,15 @@ impl Canvas<'_, '_, '_> {
         ];
         for symbol in goal.into_iter().chain(symbols) {
             let present = match symbol {
-                Symbol::Gate => goal != Some(Symbol::Travel),
-                Symbol::Party | Symbol::Player => view.actors.iter().any(|a| {
-                    a.id != view.me.id
-                        && view.party.iter().any(|m| m.id == a.id) == (symbol == Symbol::Party)
-                }),
+                Symbol::Gate => view
+                    .exits
+                    .iter()
+                    .any(|exit| goal != Some(Symbol::Objective(Goal::Travel(exit.to)))),
+                Symbol::Party => view.party.iter().any(|m| m.id != view.me.id),
+                Symbol::Player => view
+                    .actors
+                    .iter()
+                    .any(|a| a.id != view.me.id && !view.party.iter().any(|m| m.id == a.id)),
                 Symbol::Enemy | Symbol::Merchant | Symbol::Local => view
                     .npcs
                     .iter()
@@ -140,26 +150,32 @@ impl Canvas<'_, '_, '_> {
         }
         for (i, npc) in view.npcs.iter().enumerate() {
             let symbol = if let Some(Symbol::Objective(step)) = goal
-                && target(step, npc)
+                && step.targets(npc)
             {
                 Symbol::Objective(step)
             } else {
                 Symbol::inhabitant(npc.role)
             };
-            let label = (words(&npc.name, self.lang()), npc.at.x < 0);
+            // Face away from the central path, but turn inscriptions back
+            // into the chart in the outer chambers.
+            let left = if npc.at.x.unsigned_abs() >= 110 {
+                npc.at.x > 0
+            } else {
+                npc.at.x < 0
+            };
+            let label = (words(&npc.name, self.lang()), left);
             self.pin(plot, chart, Subject::Inhabitant(i), symbol, Some(label));
         }
-        self.pin(
-            plot,
-            chart,
-            Subject::Exit,
-            if goal == Some(Symbol::Travel) {
-                Symbol::Travel
+        for (i, exit) in view.exits.iter().enumerate() {
+            let route = Symbol::Objective(Goal::Travel(exit.to));
+            let symbol = if goal == Some(route) {
+                route
             } else {
                 Symbol::Gate
-            },
-            Some((self.tr(destination(view.me.zone)), false)),
-        );
+            };
+            let label = (self.tr(zone_name(exit.to)), exit.at.x > 0);
+            self.pin(plot, chart, Subject::Exit(i), symbol, Some(label));
+        }
         self.pin(plot, chart, Subject::Me, Symbol::Hero, None);
     }
 
@@ -175,7 +191,7 @@ impl Canvas<'_, '_, '_> {
         let diameter = match symbol {
             Symbol::Hero => 19.,
             Symbol::Player => 14.,
-            Symbol::Objective(_) | Symbol::Travel => 22.,
+            Symbol::Objective(_) => 22.,
             _ => 20.,
         };
         let size = m.scaled(diameter) * if chart.mini { 0.8 } else { 1. };
@@ -188,7 +204,7 @@ impl Canvas<'_, '_, '_> {
         );
         let order = match symbol {
             Symbol::Hero => 3,
-            Symbol::Objective(_) | Symbol::Travel => 2,
+            Symbol::Objective(_) => 2,
             Symbol::Party => 1,
             _ => 0,
         };
@@ -238,7 +254,7 @@ impl Canvas<'_, '_, '_> {
             },
         );
         let fill = match symbol {
-            Symbol::Objective(_) | Symbol::Travel => GOLD,
+            Symbol::Objective(_) => GOLD,
             _ => tokens::OPAQUE,
         };
         let edge = if fill == tokens::OPAQUE {
@@ -255,7 +271,7 @@ impl Canvas<'_, '_, '_> {
                 .insert(UiTransform::from_rotation(Rot2::degrees(45.)));
         }
         let color = match symbol {
-            Symbol::Objective(_) | Symbol::Travel => tokens::INK_ON_LIGHT,
+            Symbol::Objective(_) => tokens::INK_ON_LIGHT,
             _ => ink,
         };
         if symbol == Symbol::Hero {
@@ -306,6 +322,18 @@ impl Canvas<'_, '_, '_> {
             .entity(needle)
             .insert(chart.anchor(Subject::North, false));
         self.icon(needle, glyph::CHEVRON_UP, size * 0.53, IVORY);
+        let label = self.node(
+            frame,
+            Node {
+                position_type: PositionType::Absolute,
+                left: px_fixed(size + m.scaled(3.)),
+                padding: UiRect::horizontal(m.px(3.)),
+                border_radius: BorderRadius::all(m.px(2.)),
+                ..default()
+            },
+        );
+        self.cmd.entity(label).insert(BackgroundColor(tokens::MIST));
+        self.badge(label, self.tr(Phrase::WorldMapNorth), IVORY);
     }
 }
 

@@ -132,3 +132,49 @@ WorldLogLeft = { $name }离开了小队。
 WorldLogEnded = 小队已解散
 # Arguments: enemy
 WorldLogChallenge = 已挑战{ $enemy }
+
+# Arguments: name
+WorldDefeatEnemy = 击败{ $name }
+WorldEnemyReturns = 正在等待对手返回…
+WorldMapRegions = 区域
+WorldMapNorth = 北
+WorldDeckActive = 使用中
+WorldDeckSave = 保存并使用
+WorldDeckUse = 使用套牌
+WorldDeckRestore = 恢复初始套牌
+WorldDeckGuide = 从三副初始套牌和奖励中选择60–80张牌来构组套牌。
+WorldDeckCopies = 套牌内 / 拥有
+WorldDeckNext = 下次胜利
+WorldDeckLimit = 所有可用的同名牌都已加入此套牌。
+WorldMantle = 琥珀叶披风
+WorldPauldrons = 暮翼肩甲
+WorldCrown = 黎明之冠
+WorldHood = 流星兜帽
+WorldSlotHead = 头部
+WorldSlotShoulders = 肩部
+WorldSwitchGear = 更换
+WorldGearLoot = 战斗掉落
+# Arguments: life
+WorldGearBonus = 起始生命 +{ $life }
+# Arguments: item
+WorldLogLoot = 获得了{ $item }
+WorldRoster = 你的冒险者
+WorldHeroNew = 新建冒险者
+WorldHeroName = 名称
+WorldHeroDefault = 使用账号名称
+WorldHeroRequired = 选择名称
+WorldHeroInvalid = 使用2–20个字符，以字母或汉字开头。词语之间请用空格、连字符或撇号分隔。
+WorldHeroTaken = 你的其他冒险者已使用此名称。
+WorldGender = 性别
+WorldGenderMasculine = 男性
+WorldGenderFeminine = 女性
+WorldGenderNeutral = 中性
+WorldFace = 脸型
+WorldBalanced = 匀称
+WorldFaceAngular = 棱角分明
+WorldFaceSoft = 柔和
+WorldFaceWeathered = 饱经风霜
+WorldBuild = 体型
+WorldBuildSlim = 纤细
+WorldBuildSturdy = 健壮
+WorldDungeon = 回声秘库

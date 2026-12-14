@@ -1,5 +1,7 @@
 //! Every test owns a fresh schema on the local gate's PostgreSQL 18 instance.
+mod enemy;
 mod exchange;
+mod roster;
 
 use super::{ConnectionTrait, Error, MAX_PENDING, Store, Uuid, schema::loopback};
 use baylee_world_protocol::{Appearance, Character, Item, Outcome, Point, Zone};
@@ -39,6 +41,10 @@ pub(super) async fn isolated<F: Future<Output = ()> + Send + 'static>(
 
 fn character() -> Character {
     Character {
+        name: String::new(),
+        decks: Default::default(),
+        met: vec![],
+        tale: vec![],
         id: Uuid::now_v7(),
         revision: 1,
         appearance: Appearance::default(),

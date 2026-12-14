@@ -44,11 +44,11 @@ impl Gait {
                 + rebound * (0.033 - 0.066 * run),
             -0.02 - 0.018 * run,
         );
-        let hips = SIDES.map(|s| vec3(0.096 * build.torso.x * s, 0., 0.019 * lead * s));
+        let hips = SIDES.map(|s| vec3(0.096 * build.hips * s, 0., 0.019 * lead * s));
         let shoes = SIDES.map(|s| {
             let time = (phase / TAU + if s < 0. { 0.5 } else { 0. }).rem_euclid(1.);
             let mut foot = foot_path(time, stance, cycle_metres(speed), run);
-            foot.translation.x = s * build.torso.x * (0.127 - 0.063 * stride);
+            foot.translation.x = s * build.hips * (0.127 - 0.063 * stride);
             foot.translation.z = foot.translation.z * stride + 0.062 * s * (1. - stride);
             foot.translation.y = 0.1 + foot.translation.y * stride;
             foot.rotation = Quat::from_rotation_y(s * (0.14 - 0.11 * stride))

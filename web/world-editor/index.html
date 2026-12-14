@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Welteditor · Baylee</title>
+    <link rel="stylesheet" href="/editor.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 42 42" aria-hidden="true">
+          <path d="M21 1 36 10v19L21 41 6 29V10Z" />
+          <path d="m10 22 11-18 11 18-11 13Z" />
+          <path d="M21 8v22M9 22l12-5 12 5" />
+          <path d="m16 24 5-6 5 6-5 6Z" fill="currentColor" />
+        </svg>
+        <div>
+          <h1>Baylee</h1>
+          <span>Welteditor</span>
+        </div>
+      </div>
+      <nav id="regions" aria-label="Region"></nav>
+      <div class="actions">
+        <button id="undo" title="Rückgängig (⌘/Strg Z)" aria-label="Rückgängig" disabled>
+          <svg viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M4 11h10a6 6 0 0 1 6 6v2" /></svg>
+        </button>
+        <button id="redo" title="Wiederholen (⌘/Strg ⇧ Z)" aria-label="Wiederholen" disabled>
+          <svg viewBox="0 0 24 24"><path d="m15 5 6 6-6 6m5-6H10a6 6 0 0 0-6 6v2" /></svg>
+        </button>
+        <button id="ai" class="magic">
+          <svg viewBox="0 0 24 24">
+            <path d="m10 3 2 7 6 2-6 2-2 7-2-7-6-2 6-2ZM19 2v6m-3-3h6m-3 11v5m-2.5-2.5h5" /></svg
+          >Quest-KI
+        </button>
+        <button id="save" class="primary">
+          <svg viewBox="0 0 24 24"><path d="M4 3h13l4 4v14H3V3Zm3 0v7h9V3M7 21v-7h10v7" /></svg
+          >Speichern
+        </button>
+      </div>
+    </header>
+    <main>
+      <aside id="library">
+        <section class="banner">
+          <span id="regionInfo"></span>
+          <h2 id="regionTitle">Karte laden …</h2>
+        </section>
+        <nav id="pages" aria-label="Bibliothek"></nav>
+        <div id="catalog"></div>
+        <div class="files">
+          <span id="filename"></span>
+          <div class="row">
+            <button id="import">Importieren</button><button id="export">Exportieren</button>
+          </div>
+          <input type="file" id="file" accept=".json,application/json" hidden />
+        </div>
+      </aside>
+      <section id="stage" aria-label="Kartenansicht">
+        <div class="tools">
+          <button id="select" title="Auswählen und bewegen (V)">
+            <svg viewBox="0 0 24 24"><path d="m4 3 16 9-7 1-3 7Z" /></svg>Auswahl
+          </button>
+          <button id="pan" title="Karte verschieben (H)" aria-label="Karte verschieben">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 2v20M2 12h20m-6-6-4-4-4 4m8 12-4 4-4-4M6 8l-4 4 4 4m12-8 4 4-4 4" />
+            </svg>
+          </button>
+          <label><input id="paths" type="checkbox" checked /> Wege</label>
+          <label><input id="solids" type="checkbox" checked /> Kollision</label>
+          <label><input id="grid" type="checkbox" checked /> Raster</label>
+          <select id="snap" aria-label="Einrasten">
+            <option value="1">0,1 m</option>
+            <option value="5">0,5 m</option>
+            <option value="10">1 m</option>
+          </select>
+        </div>
+        <div id="surface">
+          <canvas
+            id="atlas"
+            tabindex="0"
+            aria-label="Karte. Objekt ziehen oder Werkzeug wählen und auf die Karte klicken."
+          ></canvas>
+          <div id="help"></div>
+          <div class="zoom">
+            <button id="out" aria-label="Verkleinern">−</button
+            ><button id="fit" title="Einpassen (0)">100 %</button
+            ><button id="in" aria-label="Vergrößern">+</button>
+          </div>
+          <span id="coords">X 0 · Z 0 dm</span>
+        </div>
+        <div class="status">
+          <output id="message" aria-live="polite">Öffne Weltpaket …</output>
+          <button id="check">Prüfen</button>
+        </div>
+      </section>
+      <aside id="right">
+        <div class="heading">
+          <span>Eigenschaften</span>
+          <div id="languages">
+            <button id="de" class="active">DE</button><button id="en">EN</button>
+          </div>
+        </div>
+        <div id="details"></div>
+      </aside>
+    </main>
+    <dialog id="assistant">
+      <div class="row">
+        <h2>Questwerkstatt</h2>
+        <button id="close" aria-label="Schließen">×</button>
+      </div>
+      <p id="model"></p>
+      <label
+        >Idee für die Fortsetzung<textarea
+          id="idea"
+          rows="2"
+          placeholder="Ein verschwundener Brief verbindet die Hüterin und die Glockengießerin."
+        ></textarea>
+      </label>
+      <div class="row" id="draftSettings">
+        <label for="steps"
+          >Quests
+          <select id="steps">
+            <option value="1">Ein Schritt</option>
+            <option value="2">Zwei Schritte</option>
+            <option value="3" selected>Drei Schritte</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="revise" />Profile überarbeiten</label>
+      </div>
+      <div class="row">
+        <button id="prompt">Auftrag exportieren</button
+        ><button id="generate" class="primary">Lokal entwerfen</button>
+      </div>
+      <label
+        >Vorschlag als JSON<textarea
+          id="proposal"
+          rows="4"
+          spellcheck="false"
+          placeholder='{"quests": […], "profiles": […]}'
+        ></textarea>
+      </label>
+      <div class="row">
+        <button id="readProposal">Datei öffnen</button
+        ><button id="preview">Änderungen prüfen</button>
+      </div>
+      <input id="proposalFile" type="file" accept=".json,application/json" hidden />
+      <p id="result" aria-live="polite"></p>
+      <div id="changes"></div>
+      <button id="apply" class="primary wide" hidden>In Entwurf übernehmen</button>
+    </dialog>
+  </body>
+</html>

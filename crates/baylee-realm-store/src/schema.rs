@@ -6,7 +6,11 @@ use sha2::{Digest, Sha256};
 use std::{path::Path, time::Duration};
 use url::{Host, Url};
 
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("schema.sql"),
+    include_str!("schema_roster.sql"),
+    include_str!("schema_loot.sql"),
+];
 const SCHEMA: &str = "baylee_realm";
 
 enum Startup {
@@ -185,7 +189,7 @@ mod tests {
             // command must leave it untouched, even if migrations would succeed.
             db.db
                 .execute_unprepared(&db.sql(
-                    "DROP TABLE @realm.characters, @realm.encounters;
+                    "DROP TABLE @realm.enemy_claims, @realm.characters, @realm.encounters;
                      DELETE FROM @realm.schema_version",
                 ))
                 .await

@@ -18,6 +18,19 @@ pub(super) struct Sculpt {
 }
 
 impl Sculpt {
+    /// Blend from the hem's width at the belt to the rib cage higher up.
+    /// Fitting the complete jacket also fits the straps and buckles to it.
+    pub fn fit_waist(&mut self, build: super::motion::Build) {
+        let change = build.hips / build.torso.x - 1.;
+        if change.abs() < f32::EPSILON {
+            return;
+        }
+        for [x, y, _] in &mut self.positions {
+            let t = ((0.29 - *y) / 0.18).clamp(0., 1.);
+            *x *= 1. + change * t * t * (3. - 2. * t);
+        }
+    }
+
     pub fn mesh(self) -> Mesh {
         let grain = self
             .positions

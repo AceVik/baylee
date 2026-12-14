@@ -129,6 +129,11 @@ fn describe(entry: &LogEntry, lang: Lang) -> (char, Color, String) {
         E::Purchased { item: value, gold } => {
             gear(Phrase::WorldLogPurchased.fill(lang, &[item(*value), &gold.to_string()]))
         }
+        E::Loot(value) => (
+            glyph::MEDAL,
+            tokens::GOLD,
+            Phrase::WorldLogLoot.fill(lang, &[item(*value)]),
+        ),
         E::Equipped(value) => gear(Phrase::WorldLogEquipped.fill(lang, &[item(*value)])),
         E::Unequipped(value) => gear(Phrase::WorldLogUnequipped.fill(lang, &[item(*value)])),
         E::Exchanged { give, receive } => {

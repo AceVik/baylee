@@ -9,6 +9,7 @@ mod groups;
 mod player;
 mod progression;
 mod realm;
+mod story;
 mod trades;
 mod zones;
 
@@ -101,7 +102,7 @@ async fn run() -> Result<(), Fault> {
 
 async fn serve(endpoint: &Endpoint, world: &World, db: &Store) -> Result<(), Fault> {
     let mut link = endpoint.connect().await?;
-    let mut realm = Realm::new(world, db, db.pending().await?);
+    let mut realm = Realm::new(world, db, db.pending().await?, db.enemy_claims().await?)?;
     info!("coordinator connected to gateway");
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     tick.set_missed_tick_behavior(MissedTickBehavior::Skip);

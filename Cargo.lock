@@ -2139,6 +2139,8 @@ dependencies = [
 name = "baylee-client-world-ui"
 version = "0.3.4-beta.o2"
 dependencies = [
+ "baylee-cards",
+ "baylee-cards-pool",
  "baylee-client-core",
  "baylee-client-kit",
  "baylee-client-table",
@@ -2612,11 +2614,13 @@ dependencies = [
  "baylee-realm-store",
  "baylee-view",
  "baylee-world-engine",
+ "baylee-world-model",
  "baylee-world-protocol",
  "baylee-world-server",
  "clap",
  "futures-util",
  "prost",
+ "serde",
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
@@ -2631,6 +2635,7 @@ dependencies = [
 name = "baylee-realm-store"
 version = "0.3.4-beta.o2"
 dependencies = [
+ "baylee-world-engine",
  "baylee-world-protocol",
  "sea-orm",
  "serde_json",
@@ -3010,6 +3015,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-world-editor"
+version = "0.3.4-beta.o2"
+dependencies = [
+ "anyhow",
+ "axum",
+ "baylee-world-engine",
+ "baylee-world-model",
+ "clap",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "baylee-world-engine"
 version = "0.3.4-beta.o2"
 dependencies = [
@@ -3022,9 +3042,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-world-model"
+version = "0.3.4-beta.o2"
+dependencies = [
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "baylee-world-protocol"
 version = "0.3.4-beta.o2"
 dependencies = [
+ "baylee-core",
  "serde",
  "serde_json",
  "sha2 0.11.3",

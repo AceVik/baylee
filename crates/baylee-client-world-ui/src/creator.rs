@@ -1,4 +1,14 @@
 //! The preview and this palette read the same authored swatches.
+mod actions;
+mod identity;
+mod name;
+mod roster;
+#[cfg(test)]
+mod tests;
+
+pub(crate) use actions::{Pick, edit};
+pub(crate) use name::{NameFocus, NamePlugin};
+
 use baylee_client_core::Phrase;
 use baylee_client_kit::{Role, controls, feel::Feel, fonts::tf_bold, glyph, px_fixed, tokens};
 use baylee_client_world::{CLOTH, EYES, FUR, HAIR, SKIN};
@@ -44,6 +54,12 @@ pub(crate) fn starter(index: u8) -> Starter {
 
 impl Canvas<'_, '_, '_> {
     pub(crate) fn editor(&mut self, client: &WorldClient) {
+        self.portrait_controls();
+        if client.selected.is_some() {
+            self.hero_roster(client);
+            return;
+        }
+        self.identity(client);
         let pane = self.sheet(true);
         self.headline(pane, glyph::SUN, self.tr(Phrase::WorldCreate));
         let body = self.scroller(pane);
@@ -105,13 +121,19 @@ impl Canvas<'_, '_, '_> {
             button("deck-after", Action::Starter(true)),
         );
         self.note(body, self.tr(deck.tip), tokens::INK);
-        self.submit(
-            pane,
-            self.tr(Phrase::WorldEnter),
+        let live = actions::name_error(client)
+            .map_or(controls::Live::Yes, |why| controls::Live::No(self.tr(why)));
+        let label = self.tr(Phrase::WorldEnter);
+        let enter = controls::wide_button(
+            self.cmd,
+            self.kit,
+            label,
+            controls::Weight::Primary,
+            live,
+            None,
             button("enter", Action::Enter),
         );
-
-        self.portrait_controls();
+        self.cmd.entity(pane).add_child(enter);
     }
 
     fn ancestries(&mut self, parent: Entity, current: People) {

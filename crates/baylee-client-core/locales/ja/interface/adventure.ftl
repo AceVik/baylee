@@ -132,3 +132,49 @@ WorldLogLeft = { $name }がパーティーを離れました。
 WorldLogEnded = パーティー解散
 # Arguments: enemy
 WorldLogChallenge = { $enemy }に挑戦
+
+# Arguments: name
+WorldDefeatEnemy = { $name }を倒す
+WorldEnemyReturns = 対戦相手の復帰を待っています…
+WorldMapRegions = 地域
+WorldMapNorth = 北
+WorldDeckActive = 使用中
+WorldDeckSave = 保存して使う
+WorldDeckUse = デッキを使う
+WorldDeckRestore = 初期デッキに戻す
+WorldDeckGuide = 3つの初期デッキと報酬から60～80枚のカードを選んでデッキを組みましょう。
+WorldDeckCopies = デッキ内 / 所持数
+WorldDeckNext = 次の勝利
+WorldDeckLimit = 所持している分はすべてこのデッキに入っています。
+WorldMantle = 琥珀の葉の外套
+WorldPauldrons = 黄昏の翼の肩当て
+WorldCrown = 暁の冠
+WorldHood = 流星のフード
+WorldSlotHead = 頭
+WorldSlotShoulders = 肩
+WorldSwitchGear = 付け替える
+WorldGearLoot = 戦利品
+# Arguments: life
+WorldGearBonus = 初期ライフ +{ $life }
+# Arguments: item
+WorldLogLoot = { $item }を入手
+WorldRoster = 冒険者一覧
+WorldHeroNew = 新しい冒険者
+WorldHeroName = 名前
+WorldHeroDefault = アカウント名を使う
+WorldHeroRequired = 名前を選ぶ
+WorldHeroInvalid = 名前は文字で始まる2～20文字で入力してください。単語の区切りにはスペース、ハイフン、アポストロフィを使えます。
+WorldHeroTaken = 自分の別の冒険者がこの名前を使っています。
+WorldGender = 性別
+WorldGenderMasculine = 男性
+WorldGenderFeminine = 女性
+WorldGenderNeutral = 中性
+WorldFace = 顔
+WorldBalanced = 標準
+WorldFaceAngular = 彫りが深い
+WorldFaceSoft = 柔らかい
+WorldFaceWeathered = 歴戦
+WorldBuild = 体格
+WorldBuildSlim = 細身
+WorldBuildSturdy = がっしり
+WorldDungeon = こだまの宝物庫

@@ -84,6 +84,7 @@ fn sample(p: Vec2, zone: Zone) -> Sample {
     let (stone, soil, occlusion) = match zone {
         Zone::Town => town(p, grain),
         Zone::Forest => woods(p, grain),
+        Zone::Dungeon => (1., 0., 0.42 + 0.20 * grain),
     };
     let moisture = fade((noise(p * 0.54) * 0.5 + broad * 0.36 + grain * 0.14 - 0.43) * 3.2);
     let tint = occlusion * (0.66 + broad * 0.28 + grain * 0.06);
