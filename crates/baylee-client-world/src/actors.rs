@@ -318,42 +318,71 @@ pub(super) fn reconcile(
     }
 }
 
+#[derive(Component)]
+pub(super) struct GroundMark(Entity);
+
+type ChangedFigures<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Person,
+        &'static Avatar,
+        Option<&'static GroundMark>,
+    ),
+    Changed<Avatar>,
+>;
+
 pub(super) fn ground_marks(
     mut commands: Commands,
-    new_actors: Query<(Entity, &Person), Added<Person>>,
+    changed: ChangedFigures,
+    mut marks: Query<&mut Transform, With<Mesh3d>>,
     stage: Res<Stage>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    if new_actors.is_empty() {
-        return;
-    }
-    let contact = meshes.add(crate::scene::footprint(false));
-    let material = materials.add(StandardMaterial {
-        unlit: true,
-        alpha_mode: AlphaMode::Blend,
-        ..default()
-    });
-    for (actor, who) in &new_actors {
+    let mut stamp = None;
+    let mut ink = None;
+    for (actor, who, avatar, mark) in &changed {
+        let radius = avatar.footprint();
+        let scale = vec3(radius, 1., radius);
+        if let Some(mark) = mark
+            && let Ok(mut transform) = marks.get_mut(mark.0)
+        {
+            transform.scale = scale;
+            continue;
+        }
         let hero = *who == Person::Me && matches!(stage.view, View::Explore(..));
         let mesh = if hero {
             meshes.add(crate::scene::footprint(true))
         } else {
-            contact.clone()
+            stamp
+                .get_or_insert_with(|| meshes.add(crate::scene::footprint(false)))
+                .clone()
         };
+        let material = ink.get_or_insert_with(|| {
+            materials.add(StandardMaterial {
+                unlit: true,
+                alpha_mode: AlphaMode::Blend,
+                ..default()
+            })
+        });
         let y = if stage.view == View::Create {
             0.003
         } else {
             0.029
         };
-        commands.spawn((
-            ChildOf(actor),
-            Mesh3d(mesh),
-            MeshMaterial3d(material.clone()),
-            Transform::from_xyz(0.0, y, 0.0),
-            NotShadowCaster,
-            Pickable::IGNORE,
-        ));
+        let mark = commands
+            .spawn((
+                ChildOf(actor),
+                Mesh3d(mesh),
+                MeshMaterial3d(material.clone()),
+                Transform::from_xyz(0.0, y, 0.0).with_scale(scale),
+                NotShadowCaster,
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(actor).insert(GroundMark(mark));
     }
 }
 
@@ -371,18 +400,30 @@ fn look_at(
     }
 }
 
+type WalkingActors<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static Person,
+        &'static Avatar,
+        &'static mut Transform,
+        &'static mut ActorMotion,
+        &'static mut Travel,
+    ),
+>;
+
 pub(super) fn glide(
     time: Res<Time>,
     client: Option<Res<WorldClient>>,
     routes: Query<&Route>,
-    mut actors: Query<(&Person, &mut Transform, &mut ActorMotion, &mut Travel)>,
+    mut actors: WalkingActors,
 ) {
     let Some(client) = client else { return };
     let preview = routes
         .single()
         .ok()
         .and_then(|route| route.preview(time.elapsed_secs_f64()));
-    for (id, mut pose, mut gait, mut travel) in &mut actors {
+    for (id, avatar, mut pose, mut gait, mut travel) in &mut actors {
         if client.phase == Phase::Editor {
             let yaw = Quat::from_rotation_y(client.preview_yaw);
             if pose.rotation != yaw {
@@ -396,7 +437,13 @@ pub(super) fn glide(
                 _ => ground(at),
             };
             if pose.translation != target || gait.speed > 0.0 || travel.is_pending(target) {
-                travel.walk(&mut pose, &mut gait, target, time.delta_secs());
+                travel.walk(
+                    &mut pose,
+                    &mut gait,
+                    target,
+                    time.delta_secs(),
+                    avatar.stature(),
+                );
             }
             if gait.speed <= 0.18
                 && let Some(at) = look_at(*id, view, client.dialogue, preview)
@@ -522,6 +569,32 @@ mod tests {
     }
 
     #[test]
+    fn resizing_the_actor_fits_the_same_contact_shadow() {
+        let mut app = App::new();
+        app.init_resource::<Stage>()
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .add_systems(Update, ground_marks);
+        let entity = app
+            .world_mut()
+            .spawn((Person::Me, Avatar::player(default())))
+            .id();
+        app.update();
+        let mark = app.world().get::<GroundMark>(entity).unwrap().0;
+        let tall = Avatar::player(Appearance {
+            height: Appearance::MAX_HEIGHT,
+            fullness: Appearance::MAX_FULLNESS,
+            ..default()
+        });
+        app.world_mut().entity_mut(entity).insert(tall);
+        app.update();
+        assert_eq!(app.world().get::<GroundMark>(entity).unwrap().0, mark);
+        let shape = app.world().get::<Transform>(mark).unwrap();
+        assert!(shape.scale.x > tall.stature());
+        assert_eq!(shape.scale, vec3(tall.footprint(), 1., tall.footprint()));
+    }
+
+    #[test]
     fn public_equipment_changes_redress_the_same_guest() {
         let mut view = crate::tests::snapshot(Zone::Town);
         view.npcs.clear();
@@ -595,7 +668,7 @@ mod tests {
             let mut gait = ActorMotion::default();
             let mut travel = Travel::new(Vec3::ZERO);
             for _ in 0..n {
-                travel.walk(&mut pose, &mut gait, target, 0.1 / n as f32);
+                travel.walk(&mut pose, &mut gait, target, 0.1 / n as f32, 1.);
             }
             assert!(pose.translation.length() < 1.0);
             (pose.translation, gait.phase)

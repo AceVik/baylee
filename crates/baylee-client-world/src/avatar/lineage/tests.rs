@@ -21,6 +21,26 @@ fn actor(species: Species) -> Avatar {
 }
 
 #[test]
+fn each_uncovered_head_has_four_distinct_styles() {
+    for species in Species::ALL.into_iter().skip(1) {
+        let mut avatar = actor(species);
+        avatar.costume.head = baylee_world_protocol::Headdress::Bare;
+        let mut cuts = Vec::new();
+        for style in 0..4 {
+            avatar.appearance.style = style;
+            let mut p = Palette::new(avatar.appearance);
+            palette(&mut p, avatar);
+            let skull = head(&p, avatar).0.mesh();
+            let Some(Float32x3(positions)) = skull.attribute(Mesh::ATTRIBUTE_POSITION) else {
+                panic!("{species:?} missing head");
+            };
+            assert!(!cuts.contains(positions), "{species:?}, style {style}");
+            cuts.push(positions.clone());
+        }
+    }
+}
+
+#[test]
 fn anatomy_has_normalized_surfaces_and_fits_below_its_label() {
     let mut shapes = Vec::new();
     for species in Species::ALL.into_iter().skip(1) {

@@ -287,6 +287,12 @@ impl Profile {
 fn crest(m: &mut Sculpt, p: &Palette, avatar: Avatar) {
     if avatar.costume.species == Species::Ogre {
         let knot = vec3(0., 25., -10.);
+        let (bend, tip) = match avatar.appearance.style {
+            1 => (vec3(-7., 8., -10.), vec3(-22., -8., -14.)),
+            2 => (vec3(2., 16., -10.), vec3(0., 7., -18.)),
+            3 => (vec3(9., 7., -9.), vec3(22., -14., -11.)),
+            _ => (vec3(1., 10., -15.), vec3(7., -4., -24.)),
+        };
         m.bead(p.hair, knot, vec3(6., 6., 7.));
         m.cord(p.gold, 5.2, knot + Vec3::Y * 2., knot + Vec3::Y * 4.);
         m.lock(
@@ -295,8 +301,8 @@ fn crest(m: &mut Sculpt, p: &Palette, avatar: Avatar) {
             &[
                 (knot + Vec3::Y * 3., 3.9),
                 (knot + vec3(0., 9., -5.), 5.6),
-                (knot + vec3(1., 10., -15.), 4.1),
-                (knot + vec3(7., -4., -24.), 0.13),
+                (knot + bend, 4.1),
+                (knot + tip, 0.13),
             ],
         );
         return;

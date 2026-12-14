@@ -89,11 +89,12 @@ pub(super) fn head(p: &Palette, avatar: Avatar, bare: bool) -> (Sculpt, Sculpt) 
             ],
         );
         if bare && owl {
+            let lift = f32::from(avatar.appearance.style);
             for dx in [0., 4., 7.] {
-                let tip = point(31. - 1.67 * dx, 30. - dx, -4.);
+                let tip = point(31. - 2.8 * lift - 1.67 * dx, 30. + 4.3 * lift - dx, -4.);
                 feather(
                     &mut skull,
-                    [p.skin, p.ink],
+                    [p.skin.mix(p.hair, 0.3), p.ink],
                     point(15. - dx, 8., 11.),
                     tip,
                     6.,

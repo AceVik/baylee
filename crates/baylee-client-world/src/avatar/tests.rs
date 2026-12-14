@@ -1,3 +1,5 @@
+mod proportions;
+
 use std::f32::consts::TAU;
 
 use baylee_world_protocol::People;
@@ -455,6 +457,22 @@ fn editor_replaces_only_the_rig_and_releases_an_unworn_look() {
     let outfit = |actor| Arc::downgrade(&app.world().get::<Rig>(actor).unwrap().costume);
     let old = outfit(a);
     assert!(old.ptr_eq(&outfit(b)));
+    let mut tall = look;
+    tall.appearance.height = Appearance::MAX_HEIGHT;
+    app.world_mut().entity_mut(a).insert(tall);
+    app.update();
+    let current = app.world().get::<Rig>(a).unwrap();
+    assert!(Arc::ptr_eq(&current.costume, &old.upgrade().unwrap()));
+    let head = |actor| {
+        let rig = app.world().get::<Rig>(actor).unwrap();
+        let (_, skull) = rig
+            .joints
+            .iter()
+            .find(|(joint, _)| matches!(joint, Joint::Head))
+            .unwrap();
+        app.world().get::<Transform>(*skull).unwrap().scale
+    };
+    assert!(head(a).distance(head(b) * tall.stature()) < 1e-5);
     app.world_mut()
         .entity_mut(a)
         .insert(Avatar::player(Appearance {

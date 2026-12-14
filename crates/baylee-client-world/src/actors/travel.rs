@@ -38,6 +38,7 @@ impl Travel {
         gait: &mut ActorMotion,
         target: Vec3,
         dt: f32,
+        stature: f32,
     ) {
         if self.target != target {
             let distance = self.guide.distance(target);
@@ -72,12 +73,12 @@ impl Travel {
             } else {
                 step
             };
-            self.integrate(pose, gait, step);
+            self.integrate(pose, gait, step, stature);
             elapsed -= step;
         }
     }
 
-    fn integrate(&mut self, pose: &mut Transform, gait: &mut ActorMotion, dt: f32) {
+    fn integrate(&mut self, pose: &mut Transform, gait: &mut ActorMotion, dt: f32, stature: f32) {
         let start = self.guide;
         if self.remaining > 0.0 {
             self.guide = if dt >= self.remaining {
@@ -101,7 +102,10 @@ impl Travel {
             return;
         }
         gait.speed = velocity.length().min(6.5);
-        gait.phase = (gait.phase + displacement.length() * TAU / cycle_metres(gait.speed)) % TAU;
+        // A taller actor travels further per stride. Only cadence changes,
+        // never the position or the speed reported by the world.
+        let cycle = cycle_metres(gait.speed) * stature;
+        gait.phase = (gait.phase + displacement.length() * TAU / cycle) % TAU;
         if gait.speed > 0.18 {
             pose.rotation = facing(pose.rotation, velocity, dt);
         }
@@ -125,6 +129,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn stature_changes_cadence_without_changing_travel() {
+        let advance = |stature| {
+            let mut travel = Travel::new(Vec3::ZERO);
+            let mut pose = Transform::default();
+            let mut gait = ActorMotion::default();
+            travel.walk(&mut pose, &mut gait, Vec3::Z * 0.4, 0.1, stature);
+            (pose, gait.speed, gait.phase * stature)
+        };
+        let (pose, speed, phase) = advance(1.);
+        for scale in [0.75, 1.25] {
+            let (at, velocity, cadence) = advance(scale);
+            assert_eq!(pose, at);
+            assert!((velocity - speed).abs() < 1e-5);
+            assert!((cadence - phase).abs() < 1e-5);
+        }
+    }
+
+    #[test]
     fn ten_hertz_samples_keep_a_constant_stride_between_packets() {
         let mut track = Travel::new(Vec3::ZERO);
         let mut pose = Transform::default();
@@ -133,7 +155,7 @@ mod tests {
             let target = Vec3::X * (tick as f32 * 0.5);
             for _ in 0..6 {
                 let last = pose.translation.x;
-                track.walk(&mut pose, &mut gait, target, 1.0 / 60.0);
+                track.walk(&mut pose, &mut gait, target, 1.0 / 60.0, 1.);
                 assert!(pose.translation.x >= last && pose.translation.x <= target.x);
                 if tick >= 5 {
                     let speed = (pose.translation.x - last) * 60.0;
@@ -143,7 +165,7 @@ mod tests {
             }
         }
         let target = Vec3::X * 7.5;
-        track.walk(&mut pose, &mut gait, target, 0.4);
+        track.walk(&mut pose, &mut gait, target, 0.4, 1.);
         assert_eq!(pose.translation, target);
         assert!(gait.speed.abs() < f32::EPSILON);
         assert!((pose.rotation * Vec3::Z).dot(Vec3::X) > 0.999);
@@ -157,7 +179,7 @@ mod tests {
         for tick in 1..=16 {
             let target = Vec3::X * (tick as f32 * 0.5);
             for _ in 0..if tick % 2 == 0 { 5 } else { 7 } {
-                track.walk(&mut pose, &mut gait, target, 1.0 / 60.0);
+                track.walk(&mut pose, &mut gait, target, 1.0 / 60.0, 1.);
                 if tick >= 6 {
                     assert!((gait.speed - 5.0).abs() < 0.1, "speed {}", gait.speed);
                 }
@@ -172,11 +194,11 @@ mod tests {
         let mut gait = ActorMotion::default();
         for (x, gap) in [(0.5, 0.061), (1.0, 0.139), (1.5, 0.06), (2.5, 0.32)] {
             let last = pose.translation.x;
-            track.walk(&mut pose, &mut gait, Vec3::X * x, gap);
+            track.walk(&mut pose, &mut gait, Vec3::X * x, gap, 1.);
             assert!((last..=x).contains(&pose.translation.x));
         }
         let checkpoint = Vec3::NEG_Z * 8.0;
-        track.walk(&mut pose, &mut gait, checkpoint, 0.016);
+        track.walk(&mut pose, &mut gait, checkpoint, 0.016, 1.);
         assert_eq!(pose.translation, checkpoint);
         assert!(gait.speed.abs() < f32::EPSILON);
     }

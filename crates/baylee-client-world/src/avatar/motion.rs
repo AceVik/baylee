@@ -31,6 +31,10 @@ pub(super) struct Build {
     pub torso: Vec3,
     pub hips: f32,
     pub limb: Vec3,
+    /// Additional taper at the belt, shared by the coat and hanging cloth.
+    pub waist: f32,
+    /// Blend from the original arm swing to the wide stance.
+    spread: f32,
     head: Vec3,
 }
 
@@ -54,22 +58,43 @@ impl From<Appearance> for Build {
             2 => (1.16, 1.21, 0.985),
             _ => (1., 1., 1.),
         };
-        let limb = width * muscle * girth;
+        // Fullness is independent of the skeletal preset. Most of the
+        // volume sits around the belt and the lower ribs. Preserve bone
+        // lengths, with a much smaller change at the cheeks and temples.
+        let fullness =
+            (f32::from(look.fullness) / f32::from(Appearance::MAX_FULLNESS)).clamp(-1., 1.);
+        let fill = fullness * (0.83 + 0.17 * fullness);
+        let limb = width * muscle * girth * (1. + 0.235 * fill);
         Self {
             bone: bone * height,
             torso: vec3(
-                width * breadth * shoulder,
+                width * breadth * shoulder * (1. + 0.21 * fill),
                 body,
-                (0.88 * width + 0.06) * girth,
+                (0.88 * width + 0.06) * girth * (1. + 0.265 * fill),
             ),
-            hips: width * breadth * hips,
+            hips: width * breadth * hips * (1. + 0.34 * fill),
             limb: vec3(limb * 0.85, arm, limb * 0.91),
-            head: head * vec3(jaw * (0.79 + 0.21 * breadth), 1., 1.),
+            waist: 1. + 0.19 * fill,
+            spread: fill.max(0.),
+            head: head
+                * vec3(
+                    jaw * (0.79 + 0.21 * breadth) * (1. + 0.066 * fill),
+                    1.,
+                    1. + 0.04 * fill,
+                ),
         }
     }
 }
 
 impl Build {
+    /// Keep a thick glove clear of the lower ribs. A wider hip needs more
+    /// space than a broad shoulder. Add a little rotation at the shoulder
+    /// and cancel it at the elbow so the forearm still hangs vertically.
+    fn arm_room(self) -> f32 {
+        let room = 0.198 * self.hips + 0.075 * self.limb.x - 0.218 * self.torso.x;
+        (room / (0.246 * self.limb.y) - 0.15).clamp(0.06, 0.31) * self.spread
+    }
+
     /// Differences in limb length and chest depth apply on top of the selected
     /// physique. A broader back moves the upper arms with the shoulder seams.
     pub(super) fn for_avatar(avatar: Avatar) -> Self {
@@ -116,6 +141,7 @@ struct Arm {
 }
 
 pub(super) struct Pose {
+    stature: f32,
     body: Transform,
     hem: Transform,
     head: Transform,
@@ -187,10 +213,12 @@ impl Pose {
                 0.058 + 0.17 * stride + 0.19 * run - 0.082 * rebound + 0.024 * (t * 2.85).sin(),
             ) * Quat::from_rotation_z(0.052 * (t * 1.4).sin() - 0.096 * lead),
         ));
-        let tail = Transform::from_translation(pelvis + vec3(0., 0.016, -0.109)).with_rotation(
-            Quat::from_rotation_y((t * 1.54).sin() * 0.38 + lead * 0.28)
-                * Quat::from_rotation_x((t * 1.89).sin() * 0.18 + 0.26 * stride),
-        );
+        let tail = Transform::from_translation(pelvis + vec3(0., 0.016, -0.109 * build.waist))
+            .with_rotation(
+                Quat::from_rotation_y((t * 1.54).sin() * 0.38 + lead * 0.28)
+                    * Quat::from_rotation_x((t * 1.89).sin() * 0.18 + 0.26 * stride),
+            );
+        let extra = build.arm_room();
         let arms = SIDES.map(|s| {
             let sign = s * lead;
             let (raise, spread, bend, turn) = gesture.arm(s);
@@ -201,7 +229,7 @@ impl Pose {
                     .with_rotation(
                         body.rotation
                             * Quat::from_rotation_y(s * turn)
-                            * Quat::from_rotation_z(s * (0.182 + 0.017 * breath + spread))
+                            * Quat::from_rotation_z(s * (0.182 + 0.017 * breath + spread + extra))
                             * Quat::from_rotation_x(swing),
                     )
                     .with_scale(build.limb);
@@ -209,7 +237,7 @@ impl Pose {
                 .with_rotation(
                     sleeve.rotation
                         * Quat::from_rotation_x(elbow)
-                        * Quat::from_rotation_z(-s * (0.178 + 0.075 * run))
+                        * Quat::from_rotation_z(-s * (0.178 + 0.075 * run + extra))
                         * Quat::from_rotation_y(s * (0.41 - 0.21 * run)),
                 )
                 .with_scale(build.limb);
@@ -228,9 +256,10 @@ impl Pose {
             .with_scale(vec3(
                 build.hips,
                 build.torso.y * (1. - 0.44 * lift),
-                build.torso.z,
+                build.torso.z * build.waist,
             ));
         Self {
+            stature: avatar.stature(),
             body,
             hem,
             head,
@@ -244,7 +273,7 @@ impl Pose {
     }
 
     pub fn at(&self, joint: Joint) -> Transform {
-        match joint {
+        let mut part = match joint {
             Joint::Body => self.body,
             Joint::Hem => self.hem,
             Joint::Head => self.head,
@@ -257,7 +286,12 @@ impl Pose {
             Joint::Thigh(i) => self.gait.legs[i].thigh,
             Joint::Shin(i) => self.gait.legs[i].shin,
             Joint::Shoe(i) => self.gait.legs[i].shoe,
-        }
+        };
+        // The origin is at the soles. Scale all attachments, including
+        // wing tips, eyelids and jewellery, about exactly the same point.
+        part.translation *= self.stature;
+        part.scale *= self.stature;
+        part
     }
 }
 

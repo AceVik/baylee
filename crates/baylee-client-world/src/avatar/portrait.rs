@@ -67,6 +67,7 @@ pub(super) fn update(
     if let Some((id, avatar)) = requested
         && let Ok((_, doll, mut current)) = dolls.single_mut()
         && doll.0 == id
+        && current.appearance == avatar.appearance
         && (id.is_none() || *current == avatar)
     {
         current.set_if_neq(avatar);
@@ -97,9 +98,10 @@ pub(super) fn update(
             Visibility::default(),
         ))
         .id();
+    let stature = avatar.stature();
     if let Some(id) = speaker {
         let head = Pose::sample(avatar, &ActorMotion::default(), 0., true).at(Joint::Head);
-        let height = (head.scale.y * 1.48).clamp(0.66, 1.08);
+        let height = (head.scale.y * 1.48).clamp(0.66 * stature, 1.08 * stature);
         // Leave headroom for antlers, ears and the suspended halo.
         let drop = match avatar.costume.species {
             NpcSpecies::Stag
@@ -118,7 +120,17 @@ pub(super) fn update(
         );
         commands.insert_resource(SpeakerPortrait { id, image });
     } else {
-        studio(&mut commands, root, image.clone(), 0.96, 2.19);
+        // Keep room for gauntlets on the widest builds. The orthographic
+        // image is 360 by 620 and the idle animation shifts the elbows.
+        let width = super::motion::Build::for_avatar(avatar).torso.x;
+        let height = (1.56 * width).max(2.19);
+        studio(
+            &mut commands,
+            root,
+            image.clone(),
+            0.96 * stature,
+            height * stature,
+        );
         commands.insert_resource(CharacterPortrait(image));
     }
 }

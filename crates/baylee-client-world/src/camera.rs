@@ -64,18 +64,21 @@ fn field_camera(focus: Vec3) -> Transform {
     Transform::from_translation(target + VIEW_DIRECTION).looking_at(target, Vec3::Y)
 }
 
-fn portrait_camera(size: Vec2, zoom: f32) -> (Transform, f32) {
+fn portrait_camera(size: Vec2, zoom: f32, stature: f32) -> (Transform, f32) {
     let zoom = if zoom > 0.0 {
         zoom.clamp(0.83, 2.5)
     } else {
         1.0
     };
-    let height = 3.04 / zoom;
+    // Keep a fixed yardstick when fitting the whole figure. As we zoom
+    // in, track the actual height of the face even at the slider limits.
+    let close = (zoom - 1.).clamp(0., 1.);
+    let height = (3.04 / zoom) * (1. + close * (stature - 1.));
     let aspect = size.x / size.y.max(1.0);
     let offset = if size.x < 900.0 { 0.22 } else { 0.15 };
     let target = Vec3::new(
         -height * aspect * offset,
-        0.93 + (1.0 - 1.0 / zoom) * 0.91,
+        (0.93 + (1.0 - 1.0 / zoom) * 0.91) * stature,
         0.0,
     );
     let pose =
@@ -100,6 +103,7 @@ pub(super) fn follow(
             portrait_camera(
                 Vec2::new(window.width(), window.height()),
                 client.preview_zoom,
+                client.appearance.stature(),
             )
         }
         View::Explore(..) => {
@@ -243,13 +247,26 @@ mod tests {
     }
 
     #[test]
+    fn creator_keeps_the_tallest_elf_in_frame_and_tracks_the_face_on_zoom() {
+        for scale in [0.75, 1., 1.25] {
+            let project = |zoom: f32, y: f32| {
+                let (camera, h) = portrait_camera(Vec2::new(1280., 720.), zoom, scale);
+                let point = Vec3::Y * (y * scale);
+                0.5 - (camera.rotation.inverse() * (point - camera.translation)).y / h
+            };
+            assert!(project(1., 2.08) > 0.01 && project(1., 0.) < 0.96);
+            assert!((0.18..0.73).contains(&project(2.5, 1.72)));
+        }
+    }
+
+    #[test]
     fn creator_frames_head_above_shoulders_and_keeps_feet_in_frame() {
         for size in [
             Vec2::new(1280.0, 720.0),
             Vec2::new(800.0, 600.0),
             Vec2::new(3440.0, 1440.0),
         ] {
-            let (camera, h) = portrait_camera(size, 0.0);
+            let (camera, h) = portrait_camera(size, 0.0, 1.);
             let screen = |point: Vec3| {
                 let p = camera.rotation.inverse() * (point - camera.translation);
                 Vec2::new(0.5 + p.x / h * size.y / size.x, 0.5 - p.y / h)

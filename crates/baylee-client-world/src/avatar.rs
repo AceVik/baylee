@@ -80,8 +80,16 @@ pub(crate) struct Avatar {
 }
 
 impl Avatar {
+    pub(crate) fn stature(self) -> f32 {
+        self.appearance.stature()
+    }
+
     pub(crate) fn label_height(self) -> f32 {
-        lineage::plate_height(self)
+        lineage::plate_height(self) * self.stature()
+    }
+
+    pub(crate) fn footprint(self) -> f32 {
+        self.stature() * motion::Build::for_avatar(self).waist
     }
 
     pub(crate) fn player(appearance: Appearance) -> Self {
@@ -243,7 +251,11 @@ fn dress(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    for (actor, &avatar, current, portrait) in &characters {
+    for (actor, &look, current, portrait) in &characters {
+        // Stature is entirely in the pose. Dragging its slider can reuse
+        // the same meshes (including those shared with another actor).
+        let mut avatar = look;
+        avatar.appearance.height = 0;
         if let Some(rig) = current {
             if rig.costume.avatar == avatar {
                 continue;
@@ -287,16 +299,16 @@ fn dress(
 fn pose(
     time: Res<Time>,
     settings: Res<MotionSettings>,
-    characters: Query<(Entity, &ActorMotion, &Rig)>,
+    characters: Query<(Entity, &Avatar, &ActorMotion, &Rig)>,
     mut transforms: Query<&mut Transform, With<Mesh3d>>,
 ) {
-    for (entity, movement, rig) in &characters {
+    for (entity, &avatar, movement, rig) in &characters {
         // Spread consecutive spawn indices across the idle cycle so a
         // group arriving in one snapshot does not all blink together.
         let actor = entity.index().index() as u16;
         let skew = f32::from(actor.wrapping_mul(40_503)) * 0.000_641;
         let now = Pose::sample(
-            rig.costume.avatar,
+            avatar,
             movement,
             time.elapsed_secs() + skew,
             settings.reduced,
