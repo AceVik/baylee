@@ -35,6 +35,8 @@ mod shards;
 mod situation;
 mod stats;
 #[cfg(test)]
+mod harabaz;
+#[cfg(test)]
 mod tests;
 
 #[derive(Parser)]
