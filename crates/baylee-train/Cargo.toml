@@ -166,6 +166,12 @@ name = "house_duplicate"
 path = "src/bin/house_duplicate.rs"
 required-features = ["play"]
 
+# Re-scores play-gate runs as mirror pairs (seed, then sides swapped).
+[[bin]]
+name = "mirror_score"
+path = "src/bin/mirror_score.rs"
+required-features = ["play"]
+
 [[bin]]
 name = "fit_leaf"
 path = "src/bin/fit_leaf.rs"
