@@ -446,12 +446,19 @@ eight minutes into the tests. Its five main pushes before took 31–52 minutes.
 A new stable toolchain changes the key, but the second run had the same key
 as the run before it. The repository's caches sat at GitHub's 10 GB limit,
 seven entries of 1.1–1.9 GB, and least-recently-used eviction dropped
-`tests-optimized` whenever the package rows saved theirs. The job limit is
-now 90 minutes, and the repository's cache limit is 25 GB. Space above 10 GB
+`tests-optimized` whenever the package rows saved theirs. The job limit rose
+to 90 minutes, and the repository's cache limit to 25 GB. Space above 10 GB
 is billed to the owner's account, and a budget caps it. A cold
 `test-release` now means a lockfile or toolchain change, or the limit is full
 again: `gh cache list` and `gh api repos/AceVik/baylee/actions/cache/usage`
 show it.
+
+On 14.12.2026, [run 49326626570](https://github.com/AceVik/baylee/actions/runs/49326626570)
+spent 33 minutes rebuilding the second debug partition. The 65-minute limit
+cancelled it after 18,257 of 18,258 tests. The optimized builds each took
+over an hour just to compile. Each debug partition now has 100 minutes and
+each optimized partition 150, including build, cache and test time. Both
+partitions of both suites still have to pass.
 
 The former feature job passed in 32 minutes in run `39966346270`, including
 795 seconds for `dev-table-test`. Run `40019996413` spent almost seven minutes

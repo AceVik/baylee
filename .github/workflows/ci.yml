@@ -211,7 +211,9 @@ jobs:
     # here, over 19 min on the four-core runner). 50 until 29.10.2026, when
     # partition 1 ran p50 31.8 / p95 40.5 min warm and hit 50 once cold
     # (run 39778675890); the harness is eight shards across both halves now.
-    timeout-minutes: 65
+    # 14.12.2026, run 49326626570: a 33-minute rebuild left partition 2
+    # one test short at 65 minutes. Budget for rebuilding and the full suite.
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
@@ -349,7 +351,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # The same run spent over an hour compiling each optimized partition.
+    # Leave room for the tests and cache upload even after a full rebuild.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
