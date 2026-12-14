@@ -300,6 +300,9 @@ impl DeckBuilder {
 
     /// Opens the import dialog, empty.
     pub fn open_import(&mut self) {
+        if self.adventure() {
+            return;
+        }
         self.export_version = None;
         self.transfer = Some(Transfer::Import(Importing::default()));
     }
@@ -307,6 +310,9 @@ impl DeckBuilder {
     /// Opens the export dialog on Baylee's own format, or on the last one
     /// chosen this session.
     pub fn open_export(&mut self) {
+        if self.adventure() {
+            return;
+        }
         let format = self.export_format.unwrap_or(FormatId::Baylee);
         self.export_version = None;
         self.transfer = Some(Transfer::Export(Exporting { format, said: None }));
@@ -316,6 +322,9 @@ impl DeckBuilder {
     /// Export…): "I want v7 as text to show someone". The deck in hand is
     /// not touched; closing the dialog forgets the version.
     pub fn open_version_export(&mut self, version: VersionRows) {
+        if self.adventure() {
+            return;
+        }
         self.open_export();
         self.export_version = Some(version);
     }

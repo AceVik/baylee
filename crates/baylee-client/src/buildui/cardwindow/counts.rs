@@ -22,8 +22,11 @@ pub(super) fn counts(commands: &mut Commands, env: &Env, slot: usize) -> Entity 
         (Zone::Main, Phrase::CardMain, "main"),
         (Zone::Side, Phrase::CardSide, "side"),
     ] {
+        if deck.adventure() && zone == Zone::Side {
+            continue;
+        }
         let label = cell(commands, kit, label.text(lang), m.small, tokens::INK, false);
-        let stepper = crate::buildui::rows::quantity::stepper(
+        let stepper = crate::buildui::rows::quantity::bounded_stepper(
             commands,
             kit,
             &deck.count_of(slot, zone).to_string(),
@@ -35,6 +38,7 @@ pub(super) fn counts(commands: &mut Commands, env: &Env, slot: usize) -> Entity 
                 Press::Build(BuildPress::WindowStep(zone, true)),
                 Stop::item(CARD, id, 1),
             ),
+            rows::add_limit(deck, slot),
         );
         commands.queue(move |world: &mut World| {
             let buttons: Vec<Entity> = world
@@ -71,6 +75,11 @@ pub(super) fn counts(commands: &mut Commands, env: &Env, slot: usize) -> Entity 
             .id();
         commands.entity(pair).add_children(&[label, stepper]);
         parts.push(pair);
+    }
+    if let Some(owned) = rows::available(deck, slot) {
+        let used = deck.count_of(slot, Zone::Main);
+        let summary = format!("{} · {used}/{owned}", Phrase::WorldDeckCopies.text(lang));
+        parts.push(words(commands, kit, &summary, m.small, tokens::GOLD));
     }
     let row = wrap(commands, kit, &parts);
     commands.entity(row).insert((

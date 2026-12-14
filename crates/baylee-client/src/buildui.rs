@@ -61,6 +61,9 @@ pub(crate) mod sample_hand;
 mod sheets;
 pub(crate) mod stats;
 
+#[cfg(test)]
+mod adventure_tests;
+
 pub(crate) use baylee_client_kit::elide::ElideText;
 pub(crate) use deck::order as deck_order;
 pub(crate) use retained::Retained;
@@ -368,6 +371,9 @@ pub(crate) enum TowerSellStatus {
 /// Queries authoritative + local Tower card-sale eligibility for pool `slot`.
 #[must_use]
 pub(crate) fn tower_sell_status(state: &LobbyState, slot: usize) -> TowerSellStatus {
+    if state.lobby.builder().adventure() {
+        return TowerSellStatus::Hidden;
+    }
     #[cfg(not(target_arch = "wasm32"))]
     {
         crate::lobby::echoes::builder::sell_status(state, slot)
@@ -382,6 +388,9 @@ pub(crate) fn tower_sell_status(state: &LobbyState, slot: usize) -> TowerSellSta
 /// Compact revision/busy signature of the Tower Run session for retained keys.
 #[must_use]
 pub(crate) fn tower_sell_signature(state: &LobbyState) -> (u64, bool, u32) {
+    if state.lobby.builder().adventure() {
+        return (0, false, 0);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     {
         crate::lobby::echoes::builder::sell_signature(state)
@@ -686,7 +695,7 @@ pub(crate) fn print_hover(
     print.map_or_else(
         || crate::lobby::hover_of_card(card),
         |print| {
-            if deck.limited().is_some() {
+            if deck.limited().is_some() && !deck.adventure() {
                 crate::lobby::hover_of_entry(card, &crate::towerprints::choice(print, lang))
             } else {
                 crate::lobby::hover_of_entry(card, print)

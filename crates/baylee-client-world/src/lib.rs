@@ -89,6 +89,9 @@ enum View {
 
 impl View {
     fn of(client: &WorldClient) -> Self {
+        if client.deck_builder {
+            return Self::Away;
+        }
         match client.phase {
             Phase::Editor | Phase::Connecting | Phase::Failed => Self::Create,
             Phase::Exploring => client

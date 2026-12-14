@@ -113,7 +113,7 @@ fn hints(commands: &mut Commands, env: &Env) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    let pairs: &[(&str, Phrase)] = if kit.m.frame == Frame::Vast {
+    let pairs: &[(&str, Phrase)] = if kit.m.frame == Frame::Vast && !env.deck().adventure() {
         &[
             ("\u{2191}\u{2193}", Phrase::BuildHintMove),
             ("Enter", Phrase::BuildHintAdd),
@@ -184,7 +184,18 @@ pub(super) fn toolbar(commands: &mut Commands, holder: Entity, env: &Env) {
         },
         stop("search"),
     ));
-    let mut first = vec![search, super::assist::wand(commands, env)];
+    let mut first = vec![search];
+    if deck.adventure() && !compact(env) {
+        first.push(words(
+            commands,
+            kit,
+            Phrase::WorldDeckCopies.text(lang),
+            m.small,
+            tokens::GOLD,
+        ));
+    } else if !deck.adventure() {
+        first.push(super::assist::wand(commands, env));
+    }
     if compact(env) {
         first.push(filters_button(commands, env));
     }
@@ -216,7 +227,9 @@ pub(super) fn toolbar(commands: &mut Commands, holder: Entity, env: &Env) {
     }
 
     // ---- the line the assistant's answer left, with Undo
-    if let Some(note) = super::assist::note(commands, env) {
+    if !deck.adventure()
+        && let Some(note) = super::assist::note(commands, env)
+    {
         commands.entity(holder).add_child(note);
     }
 
@@ -391,21 +404,23 @@ fn chip_row(commands: &mut Commands, env: &Env) -> Entity {
             ),
         ));
     }
-    let fav_global_label = Phrase::BuildFavGlobalChip.text(lang);
-    let fav_global_tip = Phrase::BuildFavGlobalTip.text(lang);
-    kids.push(controls::chip(
-        commands,
-        kit,
-        fav_global_label,
-        env.ui().fav_global,
-        (global_fav_count > 0).then_some(global_fav_count),
-        false,
-        (
-            Press::Build(BuildPress::ToggleFilterFavGlobal),
-            stop("fav-global"),
-            crate::lobby::HoverHint(fav_global_tip.to_string()),
-        ),
-    ));
+    if !deck.adventure() {
+        let fav_global_label = Phrase::BuildFavGlobalChip.text(lang);
+        let fav_global_tip = Phrase::BuildFavGlobalTip.text(lang);
+        kids.push(controls::chip(
+            commands,
+            kit,
+            fav_global_label,
+            env.ui().fav_global,
+            (global_fav_count > 0).then_some(global_fav_count),
+            false,
+            (
+                Press::Build(BuildPress::ToggleFilterFavGlobal),
+                stop("fav-global"),
+                crate::lobby::HoverHint(fav_global_tip.to_string()),
+            ),
+        ));
+    }
     kids.push(spring(commands));
     kids.push(controls::chip(
         commands,
@@ -420,19 +435,21 @@ fn chip_row(commands: &mut Commands, env: &Env) -> Entity {
             crate::lobby::HoverHint(Phrase::BuildHideInDeckTip.text(lang).to_string()),
         ),
     ));
-    kids.push(controls::chip(
-        commands,
-        kit,
-        Phrase::BuildHideInSideChip.text(lang),
-        deck.hide_in_sideboard(),
-        None,
-        false,
-        (
-            Press::Build(BuildPress::ToggleHideInSideboard),
-            stop("hide-side"),
-            crate::lobby::HoverHint(Phrase::BuildHideInSideTip.text(lang).to_string()),
-        ),
-    ));
+    if !deck.adventure() {
+        kids.push(controls::chip(
+            commands,
+            kit,
+            Phrase::BuildHideInSideChip.text(lang),
+            deck.hide_in_sideboard(),
+            None,
+            false,
+            (
+                Press::Build(BuildPress::ToggleHideInSideboard),
+                stop("hide-side"),
+                crate::lobby::HoverHint(Phrase::BuildHideInSideTip.text(lang).to_string()),
+            ),
+        ));
+    }
     kids.push(controls::chip(
         commands,
         kit,
@@ -577,8 +594,8 @@ pub(crate) fn active_gear_filters(env: &Env) -> u32 {
         + u32::from(deck.kind().is_some())
         + u32::from(deck.cmc().is_some())
         + u32::from(deck.rarity().is_some())
-        + u32::from(!deck.hide_in_deck())
-        + u32::from(!deck.hide_in_sideboard())
+        + u32::from(deck.adventure() == deck.hide_in_deck())
+        + u32::from(!deck.adventure() && !deck.hide_in_sideboard())
         + u32::from(env.ui().fav_deck)
         + u32::from(env.ui().fav_global)
 }
@@ -591,8 +608,8 @@ fn filters_button(commands: &mut Commands, env: &Env) -> Entity {
     let active = u32::from(deck.kind().is_some())
         + u32::from(deck.cmc().is_some())
         + u32::from(deck.rarity().is_some())
-        + u32::from(!deck.hide_in_deck())
-        + u32::from(!deck.hide_in_sideboard())
+        + u32::from(deck.adventure() == deck.hide_in_deck())
+        + u32::from(!deck.adventure() && !deck.hide_in_sideboard())
         + u32::from(env.ui().fav_deck)
         + u32::from(env.ui().fav_global);
     controls::chip(
@@ -814,7 +831,7 @@ pub(super) fn veil(commands: &mut Commands, holder: Entity, env: &Env) {
         Press::Build(BuildPress::ToggleRail)
     } else if ui.syntax {
         Press::Build(BuildPress::ToggleSyntax)
-    } else if env.state.assist.search.open {
+    } else if !env.deck().adventure() && env.state.assist.search.open {
         // While a job runs the popover holds: a tap beside it is swallowed.
         Press::Assist(crate::lobby::assistant::Action::Close)
     } else {
@@ -900,7 +917,7 @@ pub(super) fn over(commands: &mut Commands, holder: Entity, env: &Env) {
             Press::Build(BuildPress::TransferNothing),
         ));
         commands.entity(holder).add_child(pop);
-    } else if env.state.assist.search.open {
+    } else if !env.deck().adventure() && env.state.assist.search.open {
         let pop = super::assist::popover(commands, env);
         commands.entity(holder).add_child(pop);
     }
@@ -1307,15 +1324,17 @@ fn filters_body_sections(commands: &mut Commands, env: &Env) -> Vec<Entity> {
         false,
         Press::Build(BuildPress::ToggleHideInDeck),
     );
-    let hide_side = controls::chip(
-        commands,
-        kit,
-        Phrase::BuildHideInSide.text(lang),
-        deck.hide_in_sideboard(),
-        None,
-        false,
-        Press::Build(BuildPress::ToggleHideInSideboard),
-    );
+    let hide_side = (!deck.adventure()).then(|| {
+        controls::chip(
+            commands,
+            kit,
+            Phrase::BuildHideInSide.text(lang),
+            deck.hide_in_sideboard(),
+            None,
+            false,
+            Press::Build(BuildPress::ToggleHideInSideboard),
+        )
+    });
     let playable = controls::chip(
         commands,
         kit,
@@ -1336,19 +1355,23 @@ fn filters_body_sections(commands: &mut Commands, env: &Env) -> Vec<Entity> {
             Press::Build(BuildPress::ToggleFilterFavDeck),
         )
     });
-    let fav_global = controls::chip(
-        commands,
-        kit,
-        Phrase::BuildFavGlobalChip.text(lang),
-        env.ui().fav_global,
-        None,
-        false,
-        Press::Build(BuildPress::ToggleFilterFavGlobal),
-    );
-    let shown: Vec<_> = [hide_deck, hide_side, playable]
+    let fav_global = (!deck.adventure()).then(|| {
+        controls::chip(
+            commands,
+            kit,
+            Phrase::BuildFavGlobalChip.text(lang),
+            env.ui().fav_global,
+            None,
+            false,
+            Press::Build(BuildPress::ToggleFilterFavGlobal),
+        )
+    });
+    let shown: Vec<_> = [hide_deck]
         .into_iter()
+        .chain(hide_side)
+        .chain([playable])
         .chain(fav_deck)
-        .chain([fav_global])
+        .chain(fav_global)
         .collect();
     out.push(wrap(commands, &shown));
     out

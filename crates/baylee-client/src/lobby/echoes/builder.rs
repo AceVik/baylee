@@ -31,7 +31,7 @@ pub(super) struct Session {
 /// Compact `(revision, busy, gold)` signature for retained `buildui` keys.
 #[must_use]
 pub(crate) fn sell_signature(state: &LobbyState) -> (u64, bool, u32) {
-    if !state.lobby.scoped_builder() {
+    if !state.lobby.scoped_builder() || state.lobby.builder().adventure() {
         return (0, false, 0);
     }
     let busy = state.echoes.model.busy()
@@ -54,7 +54,7 @@ pub(crate) fn sell_signature(state: &LobbyState) -> (u64, bool, u32) {
 pub(crate) fn sell_status(state: &LobbyState, slot: usize) -> crate::buildui::TowerSellStatus {
     use crate::buildui::TowerSellStatus;
 
-    if !state.lobby.scoped_builder() {
+    if !state.lobby.scoped_builder() || state.lobby.builder().adventure() {
         return TowerSellStatus::Hidden;
     }
     let deck = state.lobby.builder();
@@ -317,7 +317,7 @@ fn close(state: &mut LobbyState) {
 /// Intercepts only the session's persistence/navigation and library-only tools.
 /// Every ordinary card edit, search, drag, filter and preview uses the shared code.
 pub(in crate::lobby) fn press(state: &mut LobbyState, action: BuildPress) -> bool {
-    if !state.lobby.scoped_builder() {
+    if !state.lobby.scoped_builder() || state.lobby.builder().adventure() {
         return false;
     }
     // Reading fresh run state must never swallow local editor gestures. Only
@@ -380,7 +380,10 @@ pub(super) fn pending(state: &LobbyState) -> bool {
 }
 
 pub(super) fn reconcile(state: &mut LobbyState, now: f64) {
-    if !state.lobby.scoped_builder() || state.echoes.model.busy() {
+    if !state.lobby.scoped_builder()
+        || state.lobby.builder().adventure()
+        || state.echoes.model.busy()
+    {
         return;
     }
     if state.echoes.model.uncertain() {

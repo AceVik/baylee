@@ -66,6 +66,7 @@ impl Default for Holders {
 #[derive(Clone, PartialEq, Debug)]
 struct Whole {
     lang: Lang,
+    adventure: bool,
     layout: Layout,
     /// The pane, where one pane stands at a time.
     pane: Option<Pane>,
@@ -78,6 +79,7 @@ impl Whole {
     fn of(env: &Env) -> Self {
         Self {
             lang: env.lang(),
+            adventure: env.deck().adventure(),
             layout: env.layout,
             pane: env.layout.one_pane().then_some(env.ui().pane),
             popover: format!("{:?}|{}", env.state.header_menu, env.state.front_menu),
@@ -89,6 +91,7 @@ impl Whole {
 #[derive(Clone, PartialEq)]
 #[allow(clippy::struct_excessive_bools)] // independent facts the bar shows
 struct HeaderKey {
+    adventure_edits: Option<u32>,
     editing: Option<String>,
     dirty: bool,
     saveable: bool,
@@ -146,7 +149,7 @@ struct ToolbarKey {
     loaded: bool,
     commander_pick: Option<bool>,
     /// The assistant's wand and the line its answer left.
-    assist: super::assist::BarKey,
+    assist: Option<super::assist::BarKey>,
 }
 
 /// The pool list's key.
@@ -154,6 +157,8 @@ struct ToolbarKey {
 #[allow(clippy::struct_excessive_bools)] // independent flags that affect the pool list
 struct ListKey {
     revision: u64,
+    // Adventure additions affect the availability of other rows at 80.
+    adventure_edits: Option<u32>,
     results: Vec<usize>,
     pool_len: usize,
     commander_pick: Option<bool>,
@@ -609,6 +614,7 @@ fn header_key(env: &Env) -> HeaderKey {
     let deck = env.deck();
     let state = env.state;
     HeaderKey {
+        adventure_edits: deck.adventure().then(|| deck.changes()),
         editing: deck.editing().map(str::to_owned),
         dirty: deck.dirty(),
         saveable: deck.saveable(),
@@ -674,7 +680,7 @@ fn toolbar_key(env: &Env) -> ToolbarKey {
         facts: deck.pool_facts().is_some(),
         loaded: deck.loaded(),
         commander_pick: state.commander_pick,
-        assist: super::assist::bar_key(env),
+        assist: (!deck.adventure()).then(|| super::assist::bar_key(env)),
     }
 }
 
@@ -683,6 +689,7 @@ fn list_key(env: &Env) -> ListKey {
     let deck_key = deck.editing().unwrap_or("new");
     ListKey {
         revision: deck.pool_revision(),
+        adventure_edits: deck.adventure().then(|| deck.changes()),
         results: deck.results().to_vec(),
         pool_len: deck.pool().len(),
         commander_pick: env.state.commander_pick,
@@ -705,7 +712,7 @@ fn veil_key(env: &Env) -> VeilKey {
         gear: env.deck().pool_panel().is_some(),
         rail: env.ui().rail && env.layout != Layout::Rail && env.layout != Layout::PhoneSingle,
         syntax: env.ui().syntax,
-        assist: env.state.assist.search.open,
+        assist: !env.deck().adventure() && env.state.assist.search.open,
     }
 }
 
@@ -729,7 +736,11 @@ fn over_key(env: &Env) -> OverKey {
         filtered: deck.filtered(),
         facts: deck.pool_facts().is_some(),
         lists_known: deck.surface().lists().is_some(),
-        assist: super::assist::pop_key(env),
+        assist: if deck.adventure() {
+            None
+        } else {
+            super::assist::pop_key(env)
+        },
         main_nonempty: !deck.entries(Zone::Main).is_empty() || !deck.commanders().is_empty(),
         side_nonempty: !deck.entries(Zone::Side).is_empty(),
     }

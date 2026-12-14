@@ -140,13 +140,9 @@ WorldLogChallenge = Challenged { $enemy }
 
 ### Adventure · deck construction and quick selection
 
-WorldDeckActive = Active
 WorldDeckSave = Save and use
-WorldDeckUse = Use deck
-WorldDeckRestore = Restore starter
 WorldDeckGuide = Build with 60–80 cards from your three starters and rewards.
 WorldDeckCopies = In deck / owned
-WorldDeckNext = Next victory
 WorldDeckLimit = All available copies are in this deck.
 
 # Equipment and encounter loot

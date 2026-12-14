@@ -10,6 +10,9 @@ pub(crate) enum Destination {
     Lobby,
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     Adventure,
+    /// The shell owns the screen while the original visit stays connected.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    AdventureDeck,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -24,6 +27,10 @@ impl ComputedStates for LobbyShown {
     type SourceStates = (Destination, DuelPhase);
 
     fn compute((destination, phase): Self::SourceStates) -> Option<Self> {
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        if destination == Destination::AdventureDeck {
+            return (phase == DuelPhase::Closed).then_some(Self);
+        }
         (destination == Destination::Lobby && phase == DuelPhase::Closed).then_some(Self)
     }
 }
@@ -35,6 +42,7 @@ impl ComputedStates for LobbyShown {
 pub(crate) struct Entry {
     pub(crate) available: Option<(u64, u64)>,
     pub(crate) requested: bool,
+    pub(crate) deck: Option<crate::world::decks::Session>,
 }
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]

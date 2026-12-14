@@ -105,8 +105,10 @@ the game menu and verifies the return to the forest with progress intact.
 Use `--expedition` to follow two named heroes on the same guest account.
 The first chooses a face, gender and build, walks with held movement keys
 and talks to Mira twice. The return greeting must be visible and the
-realm must remember one meeting partner. The driver edits and saves a
-deck, switches decks with the bar and keyboard, buys Fen's mantle and
+realm must remember one meeting partner. The driver opens the existing
+deck builder, checks that unowned cards are absent and saves a change.
+It checks the ordinary library is intact, switches decks with the bar
+and keyboard, buys Fen's mantle and
 equips it in the inventory. It travels through the forest into the vault
 and photographs the forge, gallery, cantor and bellkeeper. Back in the
 hub, the driver creates a second hero with fresh gear and decks, checks

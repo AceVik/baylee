@@ -3,6 +3,7 @@
 //! Baylee duel. Only the surface to which the player returns is different.
 
 mod audio;
+pub(crate) mod decks;
 mod discovery;
 mod link;
 #[cfg(test)]
@@ -36,20 +37,46 @@ fn install_bridge(app: &mut App) {
     app.init_resource::<WorldClient>()
         .init_resource::<Visit>()
         .init_resource::<discovery::Discovery>()
-        .add_systems(Last, discovery::discover.run_if(in_state(LobbyShown)))
-        .add_systems(OnEnter(Destination::Adventure), enter)
-        .add_systems(OnExit(Destination::Adventure), leave)
+        .add_systems(
+            Last,
+            discovery::discover
+                .run_if(in_state(LobbyShown))
+                .run_if(in_state(Destination::Lobby)),
+        )
+        .add_systems(
+            OnTransition {
+                exited: Destination::Lobby,
+                entered: Destination::Adventure,
+            },
+            enter,
+        )
+        .add_systems(
+            OnTransition {
+                exited: Destination::Adventure,
+                entered: Destination::Lobby,
+            },
+            leave,
+        )
+        .add_systems(
+            OnTransition {
+                exited: Destination::AdventureDeck,
+                entered: Destination::Lobby,
+            },
+            leave,
+        )
         .add_systems(
             OnEnter(DuelPhase::Closed),
             return_from_table.run_if(in_state(Destination::Adventure)),
         )
+        .add_systems(Update, receive.before(WorldUiSet).run_if(visiting))
         .add_systems(
-            Update,
-            receive
-                .before(WorldUiSet)
-                .run_if(in_state(Destination::Adventure)),
-        )
-        .add_systems(PostUpdate, send.run_if(in_state(Destination::Adventure)));
+            PostUpdate,
+            (decks::synchronize, send).chain().run_if(visiting),
+        );
+}
+
+fn visiting(destination: Res<State<Destination>>) -> bool {
+    *destination.get() != Destination::Lobby
 }
 
 #[derive(Resource, Default)]
@@ -93,6 +120,7 @@ fn leave(
     mut discovery: ResMut<discovery::Discovery>,
     mailbox: Res<crate::lobby::Mailbox>,
 ) {
+    decks::abandon(&mut lobby);
     if visit.battling && visit.current(&lobby) {
         lobby.check_adventure_seat(&mailbox);
     }
@@ -124,10 +152,10 @@ impl Visit {
         // An Adventure table never changes the underlying lobby screen.
         self.session.is_some()
             && self.session == lobby.world_session()
-            && matches!(
+            && (matches!(
                 lobby.lobby.screen(),
                 baylee_client_core::lobby::Screen::Table
-            )
+            ) || decks::active(lobby))
             && lobby.lobby.awaiting().is_none()
     }
 

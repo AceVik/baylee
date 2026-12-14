@@ -4365,13 +4365,9 @@ WorldLogJoined
 WorldLogLeft
 WorldLogEnded
 WorldLogChallenge
-WorldDeckActive
 WorldDeckSave
-WorldDeckUse
-WorldDeckRestore
 WorldDeckGuide
 WorldDeckCopies
-WorldDeckNext
 WorldDeckLimit
 WorldMantle
 WorldPauldrons

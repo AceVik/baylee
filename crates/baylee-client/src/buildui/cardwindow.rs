@@ -167,7 +167,7 @@ pub(crate) fn window(
         let strip = strip(commands, env, picker);
         commands.entity(left).add_child(strip);
     }
-    if picker.from_catalog() && picker.sets().len() > 1 {
+    if !deck.adventure() && picker.from_catalog() && picker.sets().len() > 1 {
         let sets = super::print_picker::set_search(
             commands,
             kit.fonts,
@@ -223,34 +223,36 @@ pub(crate) fn window(
         .id();
     let counts = counts(commands, env, slot);
     commands.entity(deck_box).add_child(counts);
-    let deck_key = deck.editing().unwrap_or("new");
-    let is_deck_fav = env.prefs.deck_card_favourite(deck_key, &card.english_name);
-    let is_global_fav = env.prefs.card_favourite(&card.english_name);
-    let deck_fav_label = Phrase::BuildCardFavDeckChip.text(lang);
-    let global_fav_label = Phrase::BuildCardFavGlobalChip.text(lang);
-    let fav_deck_chip = deck.limited().is_none().then(|| {
-        controls::chip(
+    if !deck.adventure() {
+        let deck_key = deck.editing().unwrap_or("new");
+        let is_deck_fav = env.prefs.deck_card_favourite(deck_key, &card.english_name);
+        let is_global_fav = env.prefs.card_favourite(&card.english_name);
+        let deck_fav_label = Phrase::BuildCardFavDeckChip.text(lang);
+        let global_fav_label = Phrase::BuildCardFavGlobalChip.text(lang);
+        let fav_deck_chip = deck.limited().is_none().then(|| {
+            controls::chip(
+                commands,
+                kit,
+                deck_fav_label,
+                is_deck_fav,
+                None,
+                false,
+                Press::Build(BuildPress::ToggleCardFavDeck(slot)),
+            )
+        });
+        let fav_global_chip = controls::chip(
             commands,
             kit,
-            deck_fav_label,
-            is_deck_fav,
+            global_fav_label,
+            is_global_fav,
             None,
             false,
-            Press::Build(BuildPress::ToggleCardFavDeck(slot)),
-        )
-    });
-    let fav_global_chip = controls::chip(
-        commands,
-        kit,
-        global_fav_label,
-        is_global_fav,
-        None,
-        false,
-        Press::Build(BuildPress::ToggleCardFavGlobal(slot)),
-    );
-    let chips: Vec<_> = fav_deck_chip.into_iter().chain([fav_global_chip]).collect();
-    let fav_row = line(commands, kit, &chips);
-    commands.entity(deck_box).add_child(fav_row);
+            Press::Build(BuildPress::ToggleCardFavGlobal(slot)),
+        );
+        let chips: Vec<_> = fav_deck_chip.into_iter().chain([fav_global_chip]).collect();
+        let fav_row = line(commands, kit, &chips);
+        commands.entity(deck_box).add_child(fav_row);
+    }
     commands.entity(right).add_child(deck_box);
     if let Some((mark, ink)) = coverage_mark(card.coverage) {
         let said = mark.text(lang);
@@ -559,7 +561,7 @@ fn picture(
             lang: p.lang.clone(),
             finish: baylee_view::Finish::Normal,
         };
-        if env.deck().limited().is_some() {
+        if env.deck().limited().is_some() && !env.deck().adventure() {
             crate::towerprints::entry(&held, lang).into_owned()
         } else {
             held
@@ -958,7 +960,7 @@ fn foot(
     let deck = env.deck();
     let keys = !kit.m.touch();
     let mut out = Vec::new();
-    if commander {
+    if commander && !deck.adventure() {
         let leading = deck.is_commander(slot);
         out.push(controls::button(
             commands,
@@ -1023,29 +1025,31 @@ fn foot(
         keys.then_some("Esc"),
         (Press::Build(BuildPress::PickerClose), stop("close")),
     ));
-    let other = match picker.zone() {
-        Zone::Main => Zone::Side,
-        Zone::Side => Zone::Main,
-    };
-    out.push(controls::button(
-        commands,
-        kit,
-        match other {
-            Zone::Side => Phrase::BuildAddToSide,
-            Zone::Main => Phrase::BuildAddToMain,
-        }
-        .text(lang),
-        Weight::Secondary,
-        Live::Yes,
-        keys.then_some("Shift+Enter"),
-        (
-            Press::Build(BuildPress::WindowAdd(other)),
-            stop("add-other"),
-        ),
-    ));
+    if !deck.adventure() {
+        let other = match picker.zone() {
+            Zone::Main => Zone::Side,
+            Zone::Side => Zone::Main,
+        };
+        out.push(controls::button(
+            commands,
+            kit,
+            match other {
+                Zone::Side => Phrase::BuildAddToSide,
+                Zone::Main => Phrase::BuildAddToMain,
+            }
+            .text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            keys.then_some("Shift+Enter"),
+            (
+                Press::Build(BuildPress::WindowAdd(other)),
+                stop("add-other"),
+            ),
+        ));
+    }
     // The primary is the door's: Apply printing through a picture door on a
     // deck row, Add to deck everywhere else (the chosen print rides along).
-    let apply = picker.replacing() && picker.door() == Door::Picture;
+    let apply = !deck.adventure() && picker.replacing() && picker.door() == Door::Picture;
     out.push(controls::button(
         commands,
         kit,
@@ -1056,7 +1060,7 @@ fn foot(
         }
         .text(lang),
         Weight::Primary,
-        Live::Yes,
+        rows::add_limit(deck, slot).map_or(Live::Yes, |why| Live::No(why.text(lang))),
         keys.then_some("Enter"),
         (
             Press::Build(if apply {

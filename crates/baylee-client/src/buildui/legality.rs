@@ -289,7 +289,11 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
         body.push(surfaces::prose(
             commands,
             kit,
-            Phrase::EchoesRunDeckRules.text(lang),
+            if deck.adventure() {
+                Phrase::WorldDeckGuide.text(lang)
+            } else {
+                Phrase::EchoesRunDeckRules.text(lang)
+            },
             false,
         ));
     } else {
@@ -484,10 +488,14 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
         commands,
         kit,
         SheetWidth::Medium,
-        surfaces::SheetHeader::new(Phrase::CheckTitle.text(lang))
-            .icon('\u{f24e}')
-            .subtitle_colored(&sub_line, ink)
-            .close((Press::Build(BuildPress::CloseCheck), sheet_stop("close"))),
+        surfaces::SheetHeader::new(if deck.adventure() {
+            Phrase::EchoesDeckCheck.text(lang)
+        } else {
+            Phrase::CheckTitle.text(lang)
+        })
+        .icon('\u{f24e}')
+        .subtitle_colored(&sub_line, ink)
+        .close((Press::Build(BuildPress::CloseCheck), sheet_stop("close"))),
         &body,
         &[],
         crate::lobby::Scrollable(crate::lobby::List::Check),

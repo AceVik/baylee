@@ -380,6 +380,9 @@ fn finish_visit(
     prefs: Option<&mut crate::prefs::Prefs>,
     mailbox: Option<&crate::lobby::Mailbox>,
 ) {
+    if state.lobby.scoped_builder() {
+        return;
+    }
     #[cfg(not(target_arch = "wasm32"))]
     Drafts::bind_private_owner(state);
     let deck = state.lobby.builder();
@@ -402,6 +405,9 @@ pub(crate) fn save_on_leaving(
     prefs: &mut crate::prefs::Prefs,
     mailbox: &crate::lobby::Mailbox,
 ) {
+    if state.lobby.scoped_builder() {
+        return;
+    }
     finish_visit(state, Some(prefs), Some(mailbox));
     state.drafts.offered_on_back = Some(state.lobby.builder().visit());
 }
@@ -475,15 +481,15 @@ pub(crate) fn keep_the_draft(
     time: Option<Res<Time<Real>>>,
     mut kept: Local<Keeper>,
 ) {
-    #[cfg(not(target_arch = "wasm32"))]
-    bind_owner(&mut state, &mut kept);
-    let on_screen = matches!(state.lobby.screen(), Screen::Build);
     if state.lobby.scoped_builder() {
         if kept.visiting {
             *kept = Keeper::default();
         }
         return;
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    bind_owner(&mut state, &mut kept);
+    let on_screen = matches!(state.lobby.screen(), Screen::Build);
     if !on_screen {
         if kept.visiting {
             let visit = state.lobby.builder().visit();

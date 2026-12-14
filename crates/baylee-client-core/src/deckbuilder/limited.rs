@@ -1,10 +1,12 @@
-//! A session-local Commander collection, using the ordinary editor and rules.
+//! Session-local collections, using the ordinary editor.
 //! A limited editor never creates a library save request. Its caller owns the
 //! authoritative transaction and must validate the exported composition again.
 use super::{DeckBuilder, Zone};
 use baylee_cardtext::{Problem, Report};
 use baylee_core::{deckrow::PrintChoice, ids::CardIndex};
 use std::collections::BTreeMap;
+
+mod adventure;
 
 #[cfg(test)]
 mod tests;
@@ -18,48 +20,83 @@ pub struct Holding {
     pub print: PrintChoice,
 }
 
-/// Curated Commander geometry and collection. Ordinary format bans do not apply.
+/// Stock and zone capacities shared by scoped editors. Tower adds a single
+/// commander requirement. Adventure has a minimum size and no sideboard.
 #[derive(Clone, Debug)]
 pub struct Commander {
-    /// Exact main-deck size, including its single commander.
+    /// Maximum main-deck size. Tower requires this exact size including its commander.
     pub total: u16,
     /// Maximum sideboard size.
     pub side: u16,
-    /// Owned identities only, with unlimited basics explicitly included.
+    /// Owned identities. Unlimited copies must be granted explicitly.
     pub stock: BTreeMap<u32, Holding>,
 }
 
-impl Commander {
+/// The two limited sessions share a stock and physical zone capacities.
+/// Only Tower uses Commander format checks and allows selling unused cards.
+#[derive(Clone, Debug)]
+pub(super) enum Collection {
+    Tower(Commander),
+    Adventure { limits: Commander, minimum: u16 },
+}
+
+impl Collection {
+    pub(super) const fn limits(&self) -> &Commander {
+        match self {
+            Self::Tower(limits) | Self::Adventure { limits, .. } => limits,
+        }
+    }
+
     pub(super) fn check(
         &self,
         main: &[CardIndex],
         side: &[CardIndex],
         leaders: &[CardIndex],
     ) -> Report {
-        // The shared rules check every identity and copy over both lists. Only
-        // the custom geometry differs from ordinary 100-card Commander.
+        let limits = self.limits();
         let combined: Vec<_> = main.iter().chain(side).copied().collect();
-        let mut problems = baylee_cards::formats::check(
-            baylee_cards::formats::Shape::Commander,
-            &combined,
-            leaders,
-        );
-        problems.retain(|problem| {
-            !matches!(problem, Problem::WrongSize { .. } | Problem::Leaders { .. })
-        });
-        if main.len() + leaders.len() != usize::from(self.total) {
-            problems.push(Problem::WrongSize {
-                have: u32::try_from(main.len() + leaders.len()).unwrap_or(u32::MAX),
-                need: u32::from(self.total),
-            });
-        }
-        if side.len() > usize::from(self.side) {
+        let have = u32::try_from(main.len() + leaders.len()).unwrap_or(u32::MAX);
+        let mut problems = match self {
+            Self::Tower(_) => {
+                let mut problems = baylee_cards::formats::check(
+                    baylee_cards::formats::Shape::Commander,
+                    &combined,
+                    leaders,
+                );
+                problems.retain(|problem| {
+                    !matches!(problem, Problem::WrongSize { .. } | Problem::Leaders { .. })
+                });
+                if have != u32::from(limits.total) {
+                    problems.push(Problem::WrongSize {
+                        have,
+                        need: u32::from(limits.total),
+                    });
+                }
+                problems
+            }
+            Self::Adventure { minimum, .. } => {
+                let mut problems = Vec::new();
+                if have < u32::from(*minimum) {
+                    problems.push(Problem::TooFew {
+                        have,
+                        need: u32::from(*minimum),
+                    });
+                } else if have > u32::from(limits.total) {
+                    problems.push(Problem::WrongSize {
+                        have,
+                        need: u32::from(limits.total),
+                    });
+                }
+                problems
+            }
+        };
+        if side.len() > usize::from(limits.side) {
             problems.push(Problem::SideboardTooBig {
                 have: u32::try_from(side.len()).unwrap_or(u32::MAX),
-                limit: u32::from(self.side),
+                limit: u32::from(limits.side),
             });
         }
-        if leaders.len() != 1 {
+        if leaders.len() != usize::from(matches!(self, Self::Tower(_))) {
             problems.push(Problem::Leaders {
                 have: u32::try_from(leaders.len()).unwrap_or(u32::MAX),
             });
@@ -69,7 +106,7 @@ impl Commander {
             *held.entry(card.get()).or_default() += 1;
         }
         for (card, have) in held {
-            let limit = self
+            let limit = limits
                 .stock
                 .get(&card)
                 .map_or(0, |holding| u32::from(holding.copies));
@@ -87,6 +124,9 @@ impl Commander {
 impl DeckBuilder {
     /// Restricts a populated editor to an isolated collection and its printings.
     pub fn limit_to(&mut self, limits: Commander) {
+        if self.adventure() {
+            return;
+        }
         for entry in self.main.iter_mut().chain(&mut self.side) {
             if let Some(card) = self.pool.get(entry.slot)
                 && let Some(holding) = limits.stock.get(&card.index)
@@ -94,18 +134,21 @@ impl DeckBuilder {
                 entry.print = holding.print.clone();
             }
         }
-        self.limited = Some(limits);
+        self.limited = Some(Collection::Tower(limits));
         self.recheck();
     }
 
     /// Whether the caller, rather than the normal deck library, owns this session.
     #[must_use]
     pub const fn limited(&self) -> Option<&Commander> {
-        self.limited.as_ref()
+        match &self.limited {
+            Some(collection) => Some(collection.limits()),
+            None => None,
+        }
     }
 
     pub(super) fn limited_add(&self, slot: usize, zone: Zone) -> bool {
-        let Some(limits) = &self.limited else {
+        let Some(limits) = self.limited() else {
             return true;
         };
         let Some(card) = self.pool.get(slot) else {
@@ -121,7 +164,7 @@ impl DeckBuilder {
     }
 
     pub(super) fn limited_room(&self, zone: Zone) -> bool {
-        let Some(limits) = &self.limited else {
+        let Some(limits) = self.limited() else {
             return true;
         };
         let counts = self.counts();
@@ -144,7 +187,7 @@ impl DeckBuilder {
     /// reaches zero while preserving all slot references across the working
     /// deck, sideboard, commanders, and open card window.
     pub fn sync_limited_card_copies(&mut self, card_index: u32, remaining: u16) -> bool {
-        if self.limited.is_none() {
+        if !matches!(self.limited, Some(Collection::Tower(_))) {
             return false;
         }
         let Some(&slot) = self.slots.get(&card_index) else {
@@ -160,7 +203,7 @@ impl DeckBuilder {
             return false;
         }
         if remaining > 0 {
-            if let Some(limits) = &mut self.limited
+            if let Some(Collection::Tower(limits)) = &mut self.limited
                 && let Some(holding) = limits.stock.get_mut(&card_index)
             {
                 holding.copies = remaining;
@@ -169,7 +212,7 @@ impl DeckBuilder {
             self.recheck();
             return true;
         }
-        if let Some(limits) = &mut self.limited {
+        if let Some(Collection::Tower(limits)) = &mut self.limited {
             limits.stock.remove(&card_index);
         }
         self.pool.remove(slot);

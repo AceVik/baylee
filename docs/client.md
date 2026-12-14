@@ -29,7 +29,10 @@ reflects the player's individual appearance.
 The character chooser can open a saved hero or create another. Its name
 field and chat own keyboard focus before steering or deck shortcuts.
 The equipment sheet uses an isolated offscreen camera and the same avatar
-rig as the scene. The quick bar and editor use three Adventure loadouts.
+rig as the scene. The quick bar selects one of three Adventure loadouts.
+The existing lobby deck builder opens an isolated collection for the active
+loadout. The visit stays connected while the shell owns the screen. Only
+the realm saves a loadout, and only its confirmed counts clear pending edits.
 Only a server-confirmed loadout is used on entering the existing table.
 The character sheet, minimap and world draw from the same projection.
 NPCs and remote players receive only equipment that should be visible.

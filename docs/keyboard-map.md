@@ -116,6 +116,8 @@ The table's configurable card cursor takes over during encounters.
 | Hold `A` / `D` | Walk towards the left / right of the view. |
 | Two directions | Move diagonally at the same speed limit. Opposite directions cancel. |
 | Release the movement keys | Stop at the worker's current position. |
+| `1` / `2` / `3` | Select a deck for the next encounter. |
+| `B` | Open the existing deck builder for the active slot. Save with `Ctrl`/`Cmd`+`S` and return to Adventure with Back. |
 | Click the ground or an inhabitant | Replace keyboard steering with a destination or an approach for conversation. Hold on the ground to steer with the pointer. |
 
 Pressing a movement key replaces a pending mouse route. The worker checks

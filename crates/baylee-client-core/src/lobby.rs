@@ -2744,7 +2744,10 @@ impl Lobby {
         if self.scoped_builder.take().is_none() {
             return false;
         }
-        self.screen = Screen::Table;
+        // A revocation or a late seat handover can already own the screen.
+        if matches!(self.screen, Screen::Build) {
+            self.screen = Screen::Table;
+        }
         true
     }
 

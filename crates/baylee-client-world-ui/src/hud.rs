@@ -1,6 +1,6 @@
 //! Small edge docks leave the centre of the field clear for picking.
 //! The journal, pack, party and conversation share one scrollable sheet.
-pub(crate) mod decks;
+mod decks;
 mod encounters;
 mod inventory;
 mod party;
@@ -29,9 +29,8 @@ impl Canvas<'_, '_, '_> {
         panel: Panel,
         dialogue: Option<u16>,
         prompt: Option<Prompt>,
-        deck: &decks::Draft,
     ) {
-        if !matches!(panel, Panel::Map | Panel::Inventory | Panel::Decks) {
+        if !matches!(panel, Panel::Map | Panel::Inventory) {
             let exploring = panel == Panel::None
                 && dialogue.is_none()
                 && !view.paused
@@ -67,7 +66,6 @@ impl Canvas<'_, '_, '_> {
             match panel {
                 Panel::Journal => self.journal(view),
                 Panel::Inventory => self.inventory(view),
-                Panel::Decks => self.decks(&view.me, deck),
                 Panel::Party => self.party(view),
                 Panel::Barter(with) => self.barter(view, with),
                 Panel::Map => self.map(view),

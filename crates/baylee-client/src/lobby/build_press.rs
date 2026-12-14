@@ -320,6 +320,10 @@ impl BuildPress {
         {
             return;
         }
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        if crate::world::decks::press(state, self) {
+            return;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if super::echoes::builder::press(state, self) {
             return;

@@ -72,7 +72,7 @@ pub(super) fn frieze(art: &mut Patch, length: f32, depth: f32) {
         return;
     }
     let top = Vec3::Y * 1.928;
-    let edge = (depth + 0.21) * 0.5;
+    let edge = f32::midpoint(depth, 0.21);
     for sign in [-1.0, 1.0] {
         for (inset, width, tint) in [(0.088, 0.095, IRON), (0.157, 0.019, GILT)] {
             let at = top + Vec3::Z * (sign * (edge - inset));

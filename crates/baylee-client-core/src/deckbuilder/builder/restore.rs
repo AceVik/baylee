@@ -26,6 +26,9 @@ impl DeckBuilder {
 
     /// Starts a new, empty deck.
     pub fn start_new(&mut self) {
+        if self.adventure() {
+            return;
+        }
         self.reset_rows();
         self.name.clear();
         self.editing = None;
@@ -57,6 +60,9 @@ impl DeckBuilder {
         sideboard: &[String],
         commanders: &[String],
     ) {
+        if self.adventure() {
+            return;
+        }
         self.start_new();
         self.in_place = false;
         self.editing = Some(id.to_string());
@@ -70,6 +76,9 @@ impl DeckBuilder {
     /// Replaces the working rows as one edit, preserving the deck ID and name.
     /// Keep a loaded list only when the variant actually calls for it.
     pub fn apply_variant(&mut self, variant: &DeckFormatVariant) {
+        if self.adventure() {
+            return;
+        }
         self.reset_rows();
         if self.list.as_ref().map(|list| &list.id) != variant.banlist_id.as_ref() {
             self.list = None;

@@ -298,6 +298,75 @@ fn settlement() -> Event {
 }
 
 #[test]
+fn scoped_builder_saves_to_the_same_world_socket_and_preserves_a_later_edit() {
+    use crate::lobby::BuildPress;
+    use baylee_client_core::deckbuilder::Zone as List;
+
+    let (mut app, mut peer) = connected_desktop();
+    let mut event = settlement();
+    peer.send(Message::text(serde_json::to_string(&event).unwrap()))
+        .unwrap();
+    step_until(&mut app, |world| {
+        world.resource::<WorldClient>().phase == Phase::Exploring
+    });
+    app.world_mut().resource_mut::<WorldClient>().deck_builder = true;
+    step_until(&mut app, |world| {
+        world.contains_resource::<State<LobbyShown>>()
+    });
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    assert!(super::decks::active(&state));
+    let deck = state.lobby.builder_mut();
+    let forest = deck
+        .pool()
+        .iter()
+        .position(|row| row.name == "Forest")
+        .unwrap();
+    assert!(deck.add(forest, List::Main));
+    assert!(super::decks::press(&mut state, BuildPress::SaveDeck));
+    app.update();
+    let frame = peer.read().unwrap();
+    let Command::SaveDeck { slot, counts } =
+        serde_json::from_str(frame.to_text().unwrap()).unwrap()
+    else {
+        panic!("expected an Adventure save")
+    };
+    assert_eq!(slot, 1);
+    assert_eq!(counts[0], 1);
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    assert!(state.lobby.builder_mut().add(forest, List::Main));
+    assert!(super::decks::press(&mut state, BuildPress::CloseBuilder));
+    let Event::View(ref mut view) = event else {
+        unreachable!()
+    };
+    view.me.decks[1] = counts;
+    view.me.revision += 1;
+    peer.send(Message::text(serde_json::to_string(&event).unwrap()))
+        .unwrap();
+    step_until(&mut app, |world| {
+        world
+            .resource::<WorldClient>()
+            .view
+            .as_ref()
+            .is_some_and(|v| v.me.revision == 9)
+    });
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    assert!(state.lobby.builder().dirty());
+    assert_eq!(state.lobby.builder().count_of(forest, List::Main), 2);
+    assert!(super::decks::press(&mut state, BuildPress::CloseBuilder));
+    assert!(state.confirm_leave);
+    assert!(super::decks::press(&mut state, BuildPress::DiscardAndLeave));
+    step_until(&mut app, |world| {
+        !world.contains_resource::<State<LobbyShown>>()
+    });
+    let state = app.world().resource::<LobbyState>();
+    assert!(!state.lobby.scoped_builder());
+    assert!(state.lobby.builder().entries(List::Main).is_empty());
+    let client = app.world().resource::<WorldClient>();
+    assert!(!client.deck_builder);
+    assert_eq!(client.view.as_ref().unwrap().me.decks[1][0], 1);
+}
+
+#[test]
 fn roster_on_reconnect_waits_for_the_open_table_to_close() {
     use bevy::ecs::system::RunSystemOnce as _;
     let mut app = App::new();

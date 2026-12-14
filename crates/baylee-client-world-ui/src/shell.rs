@@ -33,7 +33,6 @@ struct SheetScroll;
 pub(crate) struct Paint {
     phase: Phase,
     revision: u64,
-    deck_revision: u64,
     appearance: Appearance,
     starter: u8,
     panel: Panel,
@@ -77,7 +76,6 @@ impl Screen<'_, '_> {
         Some(Paint {
             phase: client.phase,
             revision: client.revision,
-            deck_revision: draft.deck.revision,
             appearance: client.appearance,
             starter: client.starter,
             panel: draft.panel,
@@ -102,7 +100,9 @@ pub(crate) fn draw(
     draft: Res<Draft>,
     mut last: Local<Option<Paint>>,
 ) {
-    let Some(client) = client.filter(|c| !matches!(c.phase, Phase::Off | Phase::Duel)) else {
+    let Some(client) =
+        client.filter(|c| !c.deck_builder && !matches!(c.phase, Phase::Off | Phase::Duel))
+    else {
         for entity in &screen.roots {
             commands.entity(entity).despawn();
         }
@@ -165,14 +165,8 @@ pub(crate) fn draw(
             ui.menu(paint.music);
         }
         (Phase::Exploring, Some(view)) => {
-            ui.hud(
-                view,
-                draft.panel,
-                client.dialogue,
-                paint.prompt,
-                &draft.deck,
-            );
-            if !matches!(draft.panel, Panel::Map | Panel::Inventory | Panel::Decks) {
+            ui.hud(view, draft.panel, client.dialogue, paint.prompt);
+            if !matches!(draft.panel, Panel::Map | Panel::Inventory) {
                 ui.menu(paint.music);
             }
         }

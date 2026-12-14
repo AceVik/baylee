@@ -339,6 +339,9 @@ impl DeckBuilder {
     /// reached the gateway. The deck it was a draft of stays the deck being
     /// edited.
     pub fn restore(&mut self, draft: &Draft) {
+        if self.adventure() {
+            return;
+        }
         let editing = draft.editing.clone();
         self.load(
             editing.as_deref().unwrap_or_default(),

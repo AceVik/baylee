@@ -140,13 +140,9 @@ WorldLogChallenge = { $enemy } herausgefordert
 
 ### Abenteuer · Deckbau und Schnellwahl
 
-WorldDeckActive = Aktiv
 WorldDeckSave = Speichern und nutzen
-WorldDeckUse = Deck nutzen
-WorldDeckRestore = Startdeck wiederherstellen
 WorldDeckGuide = Baue ein Deck mit 60–80 Karten aus deinen drei Startdecks und deinen Belohnungen.
 WorldDeckCopies = Im Deck / Besitz
-WorldDeckNext = Nächster Sieg
 WorldDeckLimit = Alle verfügbaren Exemplare sind in diesem Deck.
 
 # Equipment and encounter loot

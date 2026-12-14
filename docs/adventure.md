@@ -53,11 +53,13 @@ one item. The crown and pauldrons give two starting life each, other pieces
 one. Switching a slot puts the previous piece back in the bag. Nearby players
 see equipment changes. Ancestry, gender and build are cosmetic.
 
-Use **1**, **2** or **3** to switch decks, or **B** to edit them. A hero
+Use **1**, **2** or **3** to switch decks. **B** opens Baylee's usual deck
+builder for the active slot. Search and inspect cards there, then save
+the 60–80 card main list and return to the same hero. A hero
 can build with the three supplied lists and their own rewards. Counts are
 checked by the realm and checked again at table creation. Classic collections
 and decks are separate. The first three wins add copies to the pool.
-Restore a slot to use its original list and applicable signature upgrade.
+Saving the original card counts restores the starter and its future signature upgrade.
 
 Select **Zone** or **Party** in the chat panel. Press **Enter** to write
 and again to send. **Escape** dismisses the input and keeps the draft.

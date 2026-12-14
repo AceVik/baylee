@@ -131,18 +131,28 @@ pub(super) fn head(commands: &mut Commands, holder: Entity, env: &Env) {
     let lang = env.lang();
     let deck = env.deck();
     let ui = env.ui();
-    let slot = commander_slot(commands, env, false);
-    commands.entity(holder).add_child(slot);
+    if deck.adventure() {
+        let guide = crate::shellkit::surfaces::prose(
+            commands,
+            kit,
+            Phrase::WorldDeckGuide.text(lang),
+            false,
+        );
+        commands.entity(holder).add_child(guide);
+    } else {
+        let slot = commander_slot(commands, env, false);
+        commands.entity(holder).add_child(slot);
+    }
     // Narrow's Stats pane is the numbers alone: its tabs are the bar's.
     if env.layout == Layout::Single && stats_shown(env) {
         return;
     }
 
     let counts = deck.counts();
-    let mut items: Vec<(&str, Option<u32>)> = vec![
-        (Phrase::BuildTabMain.text(lang), Some(counts.main)),
-        (Phrase::BuildTabSide.text(lang), Some(counts.side)),
-    ];
+    let mut items = vec![(Phrase::BuildTabMain.text(lang), Some(counts.main))];
+    if !deck.adventure() {
+        items.push((Phrase::BuildTabSide.text(lang), Some(counts.side)));
+    }
     // Narrow keeps Stats in its bottom tab bar.
     if env.layout != Layout::Single {
         items.push((Phrase::BuildTabStats.text(lang), None));
@@ -156,7 +166,7 @@ pub(super) fn head(commands: &mut Commands, holder: Entity, env: &Env) {
     let tabs = controls::tabs(commands, kit, &items, selected, |i| {
         let tab = match i {
             0 => DeckTab::Main,
-            1 => DeckTab::Side,
+            1 if !deck.adventure() => DeckTab::Side,
             _ => DeckTab::Stats,
         };
         (
@@ -672,30 +682,27 @@ pub(super) fn rail(commands: &mut Commands, holder: Entity, env: &Env) {
     let m = kit.m;
     let lang = env.lang();
     let deck = env.deck();
-    let slot = commander_slot(commands, env, true);
-    commands.entity(holder).add_child(slot);
+    if !deck.adventure() {
+        let slot = commander_slot(commands, env, true);
+        commands.entity(holder).add_child(slot);
+    }
     let counts = deck.counts();
+    let mut zones = vec![(Phrase::BuildTabMain.text(lang), Some(counts.main))];
+    if !deck.adventure() {
+        zones.push((Phrase::BuildTabSide.text(lang), Some(counts.side)));
+    }
     let selected = usize::from(env.ui().tab == DeckTab::Side);
-    let tabs = controls::tabs(
-        commands,
-        kit,
-        &[
-            (Phrase::BuildTabMain.text(lang), Some(counts.main)),
-            (Phrase::BuildTabSide.text(lang), Some(counts.side)),
-        ],
-        selected,
-        |i| {
-            (
-                Press::Build(BuildPress::SetTab(if i == 0 {
-                    DeckTab::Main
-                } else {
-                    DeckTab::Side
-                })),
-                Stop::item(BUILDER, "tabs", u8::try_from(i).unwrap_or(0)),
-                Current(i == selected),
-            )
-        },
-    );
+    let tabs = controls::tabs(commands, kit, &zones, selected, |i| {
+        (
+            Press::Build(BuildPress::SetTab(if i == 0 {
+                DeckTab::Main
+            } else {
+                DeckTab::Side
+            })),
+            Stop::item(BUILDER, "tabs", u8::try_from(i).unwrap_or(0)),
+            Current(i == selected),
+        )
+    });
     commands.entity(holder).add_child(tabs);
     let label = caption(commands, kit, Phrase::BuildLastAdded.text(lang));
     commands.entity(holder).add_child(label);

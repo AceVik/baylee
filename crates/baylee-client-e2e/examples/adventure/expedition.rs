@@ -183,8 +183,8 @@ fn reunion(first: &Screen, current: &Screen) -> bool {
         && current.at("/adventure/player/met") == &json!([1])
 }
 
-// The first slot starts with 60 green cards. The first card in the
-// white collection column is Plains, at catalogue index 13.
+// The first slot starts with 60 green cards. Plains is catalogue key 13,
+// irrespective of the builder's search order or display language.
 fn edited_deck(player: &Value) -> bool {
     player["starter"] == 0
         && player["decks"][0].as_array().is_some_and(|list| {
@@ -193,18 +193,74 @@ fn edited_deck(player: &Value) -> bool {
         })
 }
 
+const SEARCH: &str = "Build(FocusBuild(Search))";
+const SAVE: &str = "Build(SaveDeck)";
+const BACK: &str = "Build(CloseBuilder)";
+
+fn starter_editor(screen: &Screen) -> bool {
+    let editor = screen.at("/account/builder");
+    editor["scoped"] == true
+        && editor["main"] == 60
+        && editor["side"] == 0
+        && editor["dirty"] == false
+        && editor["query"] == ""
+        && editor["results"] == 35
+        && screen.control(SEARCH).is_some()
+        && screen.control(BACK).is_some()
+}
+
 fn decks(client: &mut Client) -> Result<()> {
-    click(client, "decks", 0)?;
-    click(client, "deck-add", 13)?;
-    client.wait_until("unsaved 61-card list", |s| {
-        visible(s, "deck-cut", 13) && legible(s, "Speichern und nutzen")
+    let before = client.screen()?;
+    client.press("B")?;
+    client.wait_until("Adventure's starter in the deck editor", starter_editor)?;
+
+    // Both names are searchable in a regular library. Only Plains belongs
+    // to the three starter lists this character can draw from.
+    client.click(press(SEARCH))?;
+    client.type_text("Lightning Bolt")?;
+    client.wait_until("unowned card excluded from the pool", |s| {
+        s.at("/account/builder/query") == "Lightning Bolt" && s.at("/account/builder/results") == 0
+    })?;
+    client.press("Escape")?;
+    client.wait_until("the complete starter collection", starter_editor)?;
+    client.click(press(SEARCH))?;
+    client.type_text("Plains")?;
+    client.wait_until("one matching basic land", |s| {
+        s.at("/account/builder/query") == "Plains" && s.at("/account/builder/results") == 1
+    })?;
+    client.press("Enter")?;
+    client.wait_until("saveable 61-card list", |s| {
+        s.at("/account/builder/main") == 61
+            && s.flag("/account/builder/dirty")
+            && s.flag("/account/builder/saveable")
+            && s.control(SAVE).is_some()
+    })?;
+    client.press("Escape")?;
+    client.wait_until("clear the card search", |s| {
+        s.at("/account/builder/query") == ""
     })?;
     photograph(client, "deckbau")?;
-    click(client, "deck-save", 0)?;
+    client.click(press(SAVE))?;
     client.wait_until("edited list confirmed by the realm", |s| {
-        edited_deck(s.at("/adventure/player")) && legible(s, "Deck nutzen")
+        edited_deck(s.at("/adventure/player"))
+            && s.at("/account/builder/dirty") == false
+            && s.control(BACK).is_some()
     })?;
-    click(client, "close", 0)?;
+    client.click(press(BACK))?;
+    let plaza = client.wait_until("Sivra returns to the plaza", |s| {
+        !s.flag("/account/builder/scoped")
+            && s.control(BACK).is_none()
+            && s.at("/adventure/player/zone") == "Town"
+            && s.at("/adventure/ground/origin").is_array()
+            && legible(s, ELF)
+            && visible(s, "deck-pick", 1)
+    })?;
+    for key in ["main", "side", "dirty", "query", "results"] {
+        ensure!(
+            before.at("/account/builder")[key] == plaza.at("/account/builder")[key],
+            "Adventure changed the regular deck editor's {key}"
+        );
+    }
     click(client, "deck-pick", 1)?;
     client.wait_until("second deck from the bar", |s| {
         s.at("/adventure/player/starter") == 1
@@ -290,6 +346,31 @@ fn dungeon(client: &mut Client) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn never_edit_the_regular_library_or_an_unexpected_pool() {
+        let mut state = json!({
+            "account": {"builder": {
+                "scoped":true, "main":60, "side":0, "dirty":false, "query":"", "results":35
+            }},
+            "lobby_controls":[{"press":SEARCH},{"press":BACK}]
+        });
+        let ready = |data: &Value| starter_editor(&Screen::new(data.clone(), (1920., 1080.)));
+        assert!(ready(&state));
+        for (field, value) in [
+            ("scoped", false.into()),
+            ("results", 36.into()),
+            ("main", 61.into()),
+            ("dirty", true.into()),
+            ("query", "Plains".into()),
+        ] {
+            let mut other = state.clone();
+            other["account"]["builder"][field] = value;
+            assert!(!ready(&other));
+        }
+        state["lobby_controls"] = json!([]);
+        assert!(!ready(&state));
+    }
 
     #[test]
     fn reunion_requires_a_new_visible_personal_reply() {

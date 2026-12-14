@@ -164,7 +164,10 @@ pub(super) fn builder_keys(
             continue;
         }
         // Renaming the deck is the builder's; a dialog over it keeps its keys.
-        if key.key_code == KeyCode::F2 && state.lobby.builder().transfer().is_none() {
+        if key.key_code == KeyCode::F2
+            && !state.lobby.builder().adventure()
+            && state.lobby.builder().transfer().is_none()
+        {
             state.lobby.builder_mut().focus_on(BuildField::Name);
             state
                 .lobby

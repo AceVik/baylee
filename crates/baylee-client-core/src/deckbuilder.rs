@@ -1041,7 +1041,7 @@ impl BuildField {
 #[derive(Clone, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)] // independent facts: unsaved, naming, rules text, stubs shown
 pub struct DeckBuilder {
-    limited: Option<limited::Commander>,
+    limited: Option<limited::Collection>,
     pool_revision: u64,
     pool: Vec<PoolCard>,
     /// Indices into `pool`, filtered and sorted. Rebuilt whenever a filter

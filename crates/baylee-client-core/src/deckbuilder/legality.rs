@@ -413,7 +413,10 @@ impl DeckBuilder {
     fn count_line(&self, lang: Lang) -> String {
         let have = self.counts().main;
         let have = have.to_string();
-        if let Some(limits) = &self.limited {
+        if let Some(size) = self.adventure_size() {
+            return format!("{have} / {}–{}", size.start(), size.end());
+        }
+        if let Some(limits) = self.limited() {
             return Phrase::CheckCountExactly.fill(lang, &[&have, &limits.total.to_string()]);
         }
         if let Some(limits) = formats::limits_of(self.held_format()) {
@@ -432,7 +435,9 @@ impl DeckBuilder {
     #[must_use]
     pub fn overview(&self, lang: Lang) -> Overview {
         let format = self.held_format();
-        let named = if self.limited.is_some() {
+        let named = if self.adventure() {
+            Phrase::AdventureEntry.text(lang).to_string()
+        } else if self.limited.is_some() {
             Phrase::EchoesTitle.text(lang).to_string()
         } else if self.list.is_some() {
             self.list_called(lang)
@@ -440,7 +445,7 @@ impl DeckBuilder {
             deckcheck::format_name(format, lang).to_string()
         };
         let standing = self.standing();
-        let free = format == FREEFORM && self.list.is_none();
+        let free = format == FREEFORM && self.list.is_none() && !self.adventure();
         let headline = match standing {
             Standing::Legal if free => Phrase::CheckFree.text(lang).to_string(),
             Standing::Legal => Phrase::CheckLegal.fill(lang, &[&named]),

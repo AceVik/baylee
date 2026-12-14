@@ -24,6 +24,8 @@ use uuid::Uuid;
 use crate::creator::{self, NameFocus, Pick};
 use crate::{ToggleMusic, chat::WorldChatFocus, projection::npc, shell::Surface};
 
+pub(crate) const DECK_SHORTCUT: &str = "B";
+
 pub(crate) const ORDER: TabOrder = TabOrder {
     name: "adventure",
     stops: &[
@@ -54,12 +56,6 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "map",
         "deck-pick",
         "decks",
-        "deck-slot",
-        "deck-add",
-        "deck-cut",
-        "deck-reset",
-        "deck-save",
-        "deck-revert",
         "chat-zone",
         "chat-party",
         "chat-log",
@@ -91,7 +87,6 @@ pub(crate) enum Panel {
     None,
     Journal,
     Inventory,
-    Decks,
     Party,
     Map,
     Barter(Uuid),
@@ -101,7 +96,6 @@ impl Panel {
     pub(crate) fn shortcut(self) -> &'static str {
         match self {
             Self::Inventory => "I",
-            Self::Decks => "B",
             Self::Journal => "J",
             Self::Party => "P",
             Self::Map => "M",
@@ -113,21 +107,14 @@ impl Panel {
         let Key::Character(letter) = key else {
             return None;
         };
-        [
-            Self::Journal,
-            Self::Inventory,
-            Self::Party,
-            Self::Map,
-            Self::Decks,
-        ]
-        .into_iter()
-        .find(|panel| letter.eq_ignore_ascii_case(panel.shortcut()))
+        [Self::Journal, Self::Inventory, Self::Party, Self::Map]
+            .into_iter()
+            .find(|panel| letter.eq_ignore_ascii_case(panel.shortcut()))
     }
 }
 
 #[derive(Resource, Default)]
 pub(crate) struct Draft {
-    pub(crate) deck: crate::hud::decks::Draft,
     pub(crate) panel: Panel,
     pub(crate) message: Option<Notice>,
     expires: f64,
@@ -155,7 +142,7 @@ impl Dye {
 
 #[derive(Component, Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Action {
-    Deck(crate::hud::decks::Edit),
+    DeckBuilder,
     Creator(Pick),
     People(People),
     Dye(Dye, u8),
@@ -202,10 +189,6 @@ impl Draft {
             client.dialogue = None;
             return;
         };
-        self.deck.sync(&view.me);
-        if self.panel != Panel::Decks {
-            self.deck.follow_active();
-        }
         if self.members != view.party.len() {
             self.members = view.party.len();
             if self.message == Some(Notice::Invited) {
@@ -241,11 +224,6 @@ impl Draft {
                 self.panel = Panel::None;
             }
             action if client.phase == Phase::Editor => creator::edit(client, action),
-            Action::Deck(edit)
-                if client.phase == Phase::Exploring && self.panel == Panel::Decks =>
-            {
-                self.deck.perform(client, edit);
-            }
             Action::Open(panel) if client.phase == Phase::Exploring => {
                 client.dialogue = None;
                 self.panel = panel;
@@ -299,44 +277,66 @@ fn dismiss(client: &mut WorldClient, draft: &mut Draft, modal: bool) {
     }
 }
 
+#[derive(Default)]
+struct Shortcuts {
+    escape: bool,
+    panel: Option<Panel>,
+    quick: Option<u8>,
+    builder: bool,
+}
+
+impl Controls<'_, '_> {
+    fn read(&mut self) -> (Shortcuts, Vec<Action>) {
+        let mut keys = Shortcuts::default();
+        for event in self
+            .keyboard
+            .read()
+            .filter(|key| key.state.is_pressed() && !key.repeat)
+        {
+            keys.escape |= event.logical_key == Key::Escape;
+            keys.panel = keys.panel.or_else(|| Panel::for_key(&event.logical_key));
+            if let Key::Character(key) = &event.logical_key {
+                keys.builder |= key.eq_ignore_ascii_case(DECK_SHORTCUT);
+                keys.quick = keys.quick.or_else(|| match key.as_str() {
+                    "1" => Some(0),
+                    "2" => Some(1),
+                    "3" => Some(2),
+                    _ => None,
+                });
+            }
+        }
+        let mut clicks = self.clicks.read();
+        let pressed = self
+            .activated
+            .read()
+            .filter(|event| event.by_key)
+            .filter_map(|event| self.stops.get(event.entity).ok().cloned());
+        clicks.extend(pressed);
+        (keys, clicks)
+    }
+}
+
 pub(crate) fn handle(
     client: Option<ResMut<WorldClient>>,
     time: Res<Time>,
     mut draft: ResMut<Draft>,
     mut controls: Controls,
 ) {
-    let mut clicks = controls.clicks.read();
-    let mut escape = false;
-    let mut shortcut = None;
-    let mut quick = None;
-    for event in controls
-        .keyboard
-        .read()
-        .filter(|key| key.state.is_pressed() && !key.repeat)
-    {
-        escape |= event.logical_key == Key::Escape;
-        shortcut = shortcut.or_else(|| Panel::for_key(&event.logical_key));
-        if let Key::Character(key) = &event.logical_key {
-            quick = quick.or_else(|| match key.as_str() {
-                "1" => Some(0),
-                "2" => Some(1),
-                "3" => Some(2),
-                _ => None,
-            });
-        }
-    }
-    let pressed = controls
-        .activated
-        .read()
-        .filter(|event| event.by_key)
-        .filter_map(|event| controls.stops.get(event.entity).ok().cloned());
-    clicks.extend(pressed);
+    let (keys, clicks) = controls.read();
     let Some(mut client) = client.filter(|c| !matches!(c.phase, Phase::Off | Phase::Duel)) else {
         if draft.panel != Panel::None || draft.message.is_some() || draft.members != 0 {
             *draft = Draft::default();
         }
         return;
     };
+    // Drain our input readers even while the shell owns the screen. A
+    // builder shortcut (especially Escape) must never replay on return.
+    if client.deck_builder {
+        client.blocked = true;
+        client.keyboard_blocked = true;
+        client.bag_open = false;
+        return;
+    }
     draft.sync(&mut client, time.elapsed_secs_f64());
     let modal = client.dialogue.is_some() || draft.panel != Panel::None;
     let hovered = controls.roots.iter().any(|root| {
@@ -360,14 +360,23 @@ pub(crate) fn handle(
     if controls.holds.0 || controls.chat.typing || controls.name.typing {
         return;
     }
-    if escape {
+    if keys.escape {
         dismiss(&mut client, &mut draft, modal);
         return;
     }
     let modifiers = controls.keys.as_ref().is_some_and(|keys| {
         keys.any_pressed([Key::Control, Key::Alt, Key::Super, Key::Meta, Key::Shift])
     });
-    if let Some(slot) = quick
+    if !client.keyboard_blocked
+        && (clicks.contains(&Action::DeckBuilder)
+            || (keys.builder && !modifiers && clicks.is_empty()))
+    {
+        client.deck_builder = true;
+        client.blocked = true;
+        client.keyboard_blocked = true;
+        return;
+    }
+    if let Some(slot) = keys.quick
         && !busy
         && !modal
         && !modifiers
@@ -375,7 +384,7 @@ pub(crate) fn handle(
     {
         client.send(Intent::UseDeck(slot));
     }
-    if let Some(panel) = shortcut
+    if let Some(panel) = keys.panel
         && !busy
         && clicks.is_empty()
         && client.dialogue.is_none()

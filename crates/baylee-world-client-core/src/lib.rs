@@ -61,6 +61,9 @@ pub struct WorldClient {
     pub keyboard_blocked: bool,
     /// Render the offscreen equipment preview only while the sheet is visible.
     pub bag_open: bool,
+    /// The shell's deck builder owns input until it returns to Adventure.
+    /// The connection keeps receiving projections in the exploring phase.
+    pub deck_builder: bool,
     /// Active server-authorized conversation.
     pub dialogue: Option<u16>,
     /// A returning speaker's unvoiced, personal line.

@@ -43,7 +43,7 @@ pub(crate) fn deck_row(
     );
     crate::lobby::preview::editions::track(commands, row, thumb, entry.slot, &entry.print);
     commands.entity(thumb).insert((
-        Press::Build(if m.touch() {
+        Press::Build(if m.touch() || deck.adventure() {
             BuildPress::InspectRow(at)
         } else {
             BuildPress::PickRowPrint(at)
@@ -152,12 +152,13 @@ pub(crate) fn deck_row(
         // Keep the mana renderer's scaled gap between complete symbols.
         kids.push(cost);
     }
-    kids.push(quantity::stepper(
+    kids.push(quantity::bounded_stepper(
         commands,
         kit,
         &entry.count.to_string(),
         Press::Build(BuildPress::RemoveRow(at)),
         Press::Build(BuildPress::AddRow(at)),
+        add_limit(deck, entry.slot),
     ));
     kids.push(icon_button(
         commands,

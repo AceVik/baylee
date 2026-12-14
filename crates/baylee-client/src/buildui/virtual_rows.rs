@@ -585,6 +585,11 @@ pub(crate) fn in_deck(
         return;
     }
     let deck = state.lobby.builder();
+    // Adventure reprojects both stock badges and disabled controls from
+    // the same retained list key after each edit.
+    if deck.adventure() {
+        return;
+    }
     for (badge, mut node, children) in &mut badges {
         let held = deck.count_of(badge.0, Zone::Main) + deck.count_of(badge.0, Zone::Side);
         let display = if held == 0 {

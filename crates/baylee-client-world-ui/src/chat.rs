@@ -200,6 +200,7 @@ impl Chat {
 
 fn visible(client: &WorldClient, draft: &Draft) -> bool {
     client.phase == Phase::Exploring
+        && !client.deck_builder
         && draft.panel == Panel::None
         && client.dialogue.is_none()
         && client

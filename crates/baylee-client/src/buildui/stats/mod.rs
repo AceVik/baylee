@@ -122,7 +122,9 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
     if let Some(roles) = advisor::panel(commands, env, library) {
         commands.entity(column).add_child(roles);
     }
-    if let Some(experiment) = lab::draw(commands, env, library) {
+    if !deck.adventure()
+        && let Some(experiment) = lab::draw(commands, env, library)
+    {
         commands.entity(column).add_child(experiment);
     }
     let curve = curve::draw(commands, env);
@@ -132,7 +134,9 @@ pub(crate) fn draw(commands: &mut Commands, env: &Env) -> Entity {
     }
     let odds = turns::draw(commands, env, library);
     commands.entity(column).add_child(odds);
-    if let Some(report) = observed::draw(commands, env) {
+    if !deck.adventure()
+        && let Some(report) = observed::draw(commands, env)
+    {
         commands.entity(column).add_child(report);
     }
     let groups = types::draw(commands, env, rarities);
