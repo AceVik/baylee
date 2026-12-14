@@ -120,6 +120,31 @@ pub fn lab_delegate_name(name: &str) -> bool {
         })
 }
 
+/// Whether `name` may sit at room `id` as a delegate: a language model's
+/// anywhere, another machine's at a lab table only. Answers whether it is a
+/// lab table's name alone. Read before the ticket is spent, so a refused
+/// name spends none; a room never becomes a lab table.
+fn admitted_name(
+    state: &Shared,
+    id: &str,
+    name: &str,
+) -> Result<bool, (StatusCode, Json<ErrorBody>)> {
+    if delegate_name(name) {
+        return Ok(false);
+    }
+    let lab_room = state
+        .lobby
+        .lock()
+        .games
+        .get(id)
+        .is_some_and(|game| game.lab.is_some());
+    if lab_room && lab_delegate_name(name) {
+        Ok(true)
+    } else {
+        Err(err(StatusCode::BAD_REQUEST, NAME_REFUSED))
+    }
+}
+
 /// Why a delegate's name is refused.
 const NAME_REFUSED: &str = "a seat bridge sits under a language model's name (LLM-…)";
 
@@ -360,10 +385,7 @@ pub(crate) async fn redeem(
     // The body is checked before the ticket is spent: a malformed one says
     // nothing about the ticket, and the bridge that sent it may send a
     // better one with the same ticket.
-    let lab_only = !delegate_name(&body.display_name);
-    if lab_only && !lab_delegate_name(&body.display_name) {
-        return Err(err(StatusCode::BAD_REQUEST, NAME_REFUSED));
-    }
+    let lab_only = admitted_name(&state, &id, &body.display_name)?;
     validate_deck(&body.deck)?;
     let ticket =
         bearer_token(&headers).ok_or_else(|| err(StatusCode::UNAUTHORIZED, TICKET_REFUSED))?;
