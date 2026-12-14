@@ -14,6 +14,7 @@ mod gate;
 mod keyring;
 mod land;
 mod mobile;
+mod mobile_release;
 mod reach;
 mod run;
 mod secret;
@@ -34,6 +35,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Task {
+    /// Train on one selected mobile device and sign an arm64 test release.
+    MobileRelease(mobile_release::Options),
     /// The gates; without a name, the full gate (needs `DATABASE_URL`): fmt,
     /// clippy and the rest over everything, and the tests of the crates the
     /// diff against `origin/main` reaches.
@@ -275,10 +278,14 @@ fn gate_task(scope: gate::Scope, which: Option<Gate>) -> (&'static str, anyhow::
 }
 
 fn main() -> ExitCode {
+    if let Some(code) = baylee_pgo::wrap_rustc() {
+        std::process::exit(code);
+    }
     let cli = Cli::parse();
     let (name, result) = match run::enter_root() {
         Err(error) => ("dev", Err(error)),
         Ok(_) => match cli.task {
+            Task::MobileRelease(options) => ("mobile-release", mobile_release::run(&options)),
             Task::Gate {
                 workspace,
                 all,

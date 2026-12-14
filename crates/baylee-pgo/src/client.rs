@@ -1,4 +1,4 @@
-//! Training and release builds for the desktop client.
+//! Training and release builds for the client.
 
 use std::{
     env, fs,
@@ -151,10 +151,61 @@ impl ClientPlan {
     pub fn ship_renderer(&self, merged: &Path, target: &Path) -> Result<ClientBuild, Failure> {
         // Cargo cannot see the flag: in a used directory it would keep the code
         // and replay the report of the build before.
-        let (functions, mut crates) = self.profile_counts(merged)?;
+        let counts = self.profile_counts(merged)?;
         clear_directory(target)?;
         let flag = format!("-Cprofile-use={}", merged.display());
         let report = self.cargo(target, &[&flag, REPORT_UNMATCHED], false)?;
+        self.verified(target, merged, &report, counts)
+    }
+
+    /// Instrument the target (including its dependencies) for a run on a
+    /// phone. Only the phone knows the writable directory at runtime.
+    ///
+    /// # Errors
+    /// Returns the compiler failure or an error creating the fresh target.
+    pub fn instrument_mobile(&self, build: &mut Command, target: &Path) -> Result<(), Failure> {
+        self.mobile(
+            build,
+            target,
+            &["-Cprofile-generate", "--cfg=baylee_mobile_pgo"],
+        )?;
+        Ok(())
+    }
+
+    /// Consume the device profile under the desktop renderer coverage limits.
+    ///
+    /// # Errors
+    /// Fails for a missing profile, build failure or insufficient coverage.
+    pub fn ship_mobile(
+        &self,
+        build: &mut Command,
+        target: &Path,
+        merged: &Path,
+    ) -> Result<ClientBuild, Failure> {
+        let counts = self.profile_counts(merged)?;
+        let flag = format!("-Cprofile-use={}", merged.display());
+        let report = self.mobile(build, target, &[&flag, REPORT_UNMATCHED])?;
+        self.verified(target, merged, &report, counts)
+    }
+
+    fn mobile(
+        &self,
+        build: &mut Command,
+        target: &Path,
+        flags: &[&str],
+    ) -> Result<String, Failure> {
+        // A reused target would let Cargo skip rustc and replay stale warnings.
+        fs::create_dir(target).map_err(|e| Failure(format!("{}: {e}", target.display())))?;
+        self.compile(build, target, flags, "building the mobile renderer")
+    }
+
+    fn verified(
+        &self,
+        target: &Path,
+        merged: &Path,
+        report: &str,
+        (functions, mut crates): (usize, Vec<CrateCounts>),
+    ) -> Result<ClientBuild, Failure> {
         for (counts, (_, mangled)) in crates.iter_mut().zip(RENDERER_CRATES) {
             counts.unmatched = report
                 .lines()
@@ -244,6 +295,16 @@ impl ClientPlan {
                 ])
                 .env("BAYLEE_RELEASE_BUILD", "1");
         }
+        self.compile(&mut build, target, flags, &what)
+    }
+
+    fn compile(
+        &self,
+        build: &mut Command,
+        target: &Path,
+        flags: &[&str],
+        what: &str,
+    ) -> Result<String, Failure> {
         build
             .args(["--profile", &self.profile])
             .args(["--target", &self.triple])
@@ -252,7 +313,7 @@ impl ClientPlan {
             .env("RUSTC_WRAPPER", &self.wrapper)
             .env(FLAGS, flags.join(&FLAG_SEPARATOR.to_string()))
             .env(PIN, PINNED_CRATES.join(","));
-        output_of(&mut build, &what)
+        output_of(build, what)
     }
 
     /// The renderer's scenes start the headless engine. Keep its build outside the

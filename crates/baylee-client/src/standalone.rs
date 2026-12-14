@@ -27,10 +27,26 @@ use bevy::ecs::error::{BevyError, ContextExt};
 use bevy::prelude::*;
 
 mod errors;
+#[cfg(any(test, baylee_mobile_pgo))]
+mod mobile_pgo;
 
 /// Builds the app and runs it. Returns when the window closes.
-#[allow(clippy::too_many_lines)] // the app's assembly, in start-up order
 pub fn run() {
+    #[cfg(baylee_mobile_pgo)]
+    {
+        // Keep the normal entry and its cold paths in the instrumented
+        // image. Otherwise the linker drops the lobby, and LLVM cannot
+        // distinguish code never executed from functions missing entirely.
+        // Never invoke it here: the training app cannot open player stores,
+        // check seat tickets or start the lobby's background services.
+        let _ = std::hint::black_box(run_player as fn());
+        mobile_pgo::run();
+    }
+    #[cfg(not(baylee_mobile_pgo))]
+    run_player();
+}
+
+fn run_player() {
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
     if let Err(reason) = crate::devctl::monitor_selection() {
         baylee_client_core::say_err!("{reason}");
@@ -97,6 +113,43 @@ pub fn run() {
     #[cfg(windows)]
     crate::window_icon::claim_taskbar_identity();
 
+    let mut app = client_app(false);
+    // The dev-control harness, when this build has it and the environment
+    // asks for it. Added before the front door so a lobby session can be
+    // driven too, not only a seated duel.
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    if let Some(control) = crate::devctl::DevControlPlugin::from_env() {
+        app.add_plugins(control);
+    }
+    if let Some(host) = seated {
+        app.insert_resource(InstalledHost(host))
+            .add_systems(Startup, open_duel);
+    } else {
+        app.add_plugins((crate::links::LinksPlugin, LobbyPlugin));
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        crate::world::install(&mut app);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(config) = auto_login {
+            app.insert_resource(crate::lobby::auto_login::AutoLogin::new(config));
+        }
+        // The card cache's fill: only here, only with a lobby to steer it.
+        // A seat ticket's client has no settled art base and fills nothing.
+        crate::cachefill::start();
+        // A debug build's panel for changing a language-model chair during
+        // the game (`crate::tablellm`); a release build has none.
+        if baylee_client_core::llmseat::seating::LIVE_CHANGES {
+            app.add_plugins(crate::tablellm::TableLlmPlugin);
+        }
+    }
+    // The updater's face, after the lobby, so its card stands over it.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    app.add_plugins(updater);
+    app.run();
+}
+
+/// Shared window, renderer and table, before the front door chooses a host.
+#[allow(clippy::too_many_lines)] // the app's assembly, in start-up order
+fn client_app(training: bool) -> App {
     let assets = asset_root();
     let plugins = DefaultPlugins
         .set(WindowPlugin {
@@ -139,8 +192,11 @@ pub fn run() {
     // `/`. Before `AssetPlugin`, which builds its sources from what has been
     // registered by then. A browser build keeps bevy's reader.
     #[cfg(not(target_arch = "wasm32"))]
-    let plugins = plugins
-        .add_before::<bevy::asset::AssetPlugin>(crate::artreader::ArtReaderPlugin::default());
+    let plugins = if training {
+        plugins
+    } else {
+        plugins.add_before::<bevy::asset::AssetPlugin>(crate::artreader::ArtReaderPlugin::default())
+    };
     // What this build refuses to let a driver do. Empty everywhere but on a
     // phone, where one feature bit keeps bevy off a compute shader PowerVR's
     // compiler aborts on; `crate::gpu::disabled_features` has the whole
@@ -165,6 +221,10 @@ pub fn run() {
 
     let mut app = App::new();
     errors::install(&mut app);
+    #[cfg(baylee_mobile_pgo)]
+    if training {
+        mobile_pgo::art::install(&mut app);
+    }
     app.insert_resource(ClearColor(Color::srgb(0.009, 0.013, 0.029)));
     app.add_plugins(plugins).add_plugins(DuelPlugin {
         config: DuelConfig::default(),
@@ -179,7 +239,11 @@ pub fn run() {
     // its game as behind the lobby: they follow the lobby's screens too, so
     // they stand above the duel and are not its to install.
     crate::music::install(&mut app);
-    crate::arrival::install(&mut app);
+    // Let the embedded training table play while its synthetic textures
+    // upload, without waiting at the cover's image-readiness gate.
+    if !training {
+        crate::arrival::install(&mut app);
+    }
     // How often a frame is drawn, and the device's other graphics and sound
     // knobs (`crate::quality`). After the plugins: it writes `WinitSettings`,
     // which `WinitPlugin` installs.
@@ -219,37 +283,7 @@ pub fn run() {
     // names "default settings for mobile".
     #[cfg(any(target_os = "android", target_os = "ios"))]
     app.insert_resource(bevy::winit::WinitSettings::mobile());
-    // The dev-control harness, when this build has it and the environment
-    // asks for it. Added before the front door so a lobby session can be
-    // driven too, not only a seated duel.
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
-    if let Some(control) = crate::devctl::DevControlPlugin::from_env() {
-        app.add_plugins(control);
-    }
-    if let Some(host) = seated {
-        app.insert_resource(InstalledHost(host))
-            .add_systems(Startup, open_duel);
-    } else {
-        app.add_plugins((crate::links::LinksPlugin, LobbyPlugin));
-        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-        crate::world::install(&mut app);
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(config) = auto_login {
-            app.insert_resource(crate::lobby::auto_login::AutoLogin::new(config));
-        }
-        // The card cache's fill: only here, only with a lobby to steer it.
-        // A seat ticket's client has no settled art base and fills nothing.
-        crate::cachefill::start();
-        // A debug build's panel for changing a language-model chair during
-        // the game (`crate::tablellm`); a release build has none.
-        if baylee_client_core::llmseat::seating::LIVE_CHANGES {
-            app.add_plugins(crate::tablellm::TableLlmPlugin);
-        }
-    }
-    // The updater's face, after the lobby, so its card stands over it.
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    app.add_plugins(updater);
-    app.run();
+    app
 }
 
 /// The game's one window, as `run` opens it.

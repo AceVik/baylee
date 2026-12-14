@@ -2205,10 +2205,13 @@ version = "0.3.4-beta.o2"
 dependencies = [
  "anyhow",
  "baylee-client-e2e",
+ "baylee-pgo",
  "clap",
  "getrandom 0.4.4",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
 ]
 
 [[package]]
