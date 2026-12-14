@@ -174,15 +174,27 @@ pub fn can_grant(c: &Character, index: u16) -> bool {
     i < CARDS.len() && (c.cards.is_empty() || c.cards.get(i).is_some_and(|&n| n < EXTRA_LIMIT))
 }
 
-/// Stock and quest unlocks stay with the hero. Saved slots share copies.
-pub fn can_sell(c: &Character, index: u16) -> bool {
+/// Copies available to a merchant or the Auction House. Stock and quest
+/// unlocks stay with the hero. The three deck slots share their copies.
+pub fn sellable(c: &Character, index: u16) -> u8 {
     let i = usize::from(index);
-    i < CARDS.len() && c.cards.get(i).is_some_and(|&n| n > 0) && {
-        let total = owned(c)[i];
-        c.decks
-            .iter()
-            .all(|deck| deck.get(i).is_none_or(|&n| n < total))
+    let extras = c.cards.get(i).copied().unwrap_or_default();
+    if extras == 0 || i >= CARDS.len() {
+        return 0;
     }
+    let reserved = c
+        .decks
+        .iter()
+        .filter_map(|deck| deck.get(i))
+        .copied()
+        .max()
+        .unwrap_or_default();
+    extras.min(owned(c)[i].saturating_sub(reserved))
+}
+
+/// Whether one unreserved copy can change hands.
+pub fn can_sell(c: &Character, index: u16) -> bool {
+    sellable(c, index) > 0
 }
 
 /// Gold received for a spare card at an ordinary merchant.

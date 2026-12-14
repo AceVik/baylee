@@ -76,15 +76,8 @@ fn drag_rotates_creation_and_roster_without_editing_the_hero() {
             events::Pointer,
             pointer::{Location, PointerId},
         },
-        window::PrimaryWindow,
     };
     let mut game = app();
-    let world = game.world_mut();
-    world
-        .query_filtered::<&mut Window, With<PrimaryWindow>>()
-        .single_mut(world)
-        .unwrap()
-        .focused = true;
     for event in [UpdateEvent::Create, UpdateEvent::Roster(vec![hero("Ira")])] {
         show(&mut game, event);
         let appearance = client(&game).appearance;

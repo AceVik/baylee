@@ -325,6 +325,7 @@ fn four_copy_limit_is_distinct_from_ownership_and_inactive_decks_protect_spares(
     purchase(&mut c, &shop, HeroicIntervention).unwrap();
     assert_eq!(c.gold, 26);
     assert_eq!(decks::owned(&c)[i], 5);
+    assert_eq!(decks::sellable(&c, key), 2);
     assert_eq!(decks::playable(&c)[i], 4);
     assert_eq!(c.starter, 0);
     c.decks[2] = decks::starter(0, false).unwrap().to_vec();
@@ -332,12 +333,15 @@ fn four_copy_limit_is_distinct_from_ownership_and_inactive_decks_protect_spares(
     assert!(!c.valid());
     c.decks[2][i] = 4;
     assert!(c.valid());
+    assert_eq!(decks::sellable(&c, key), 1);
     sell_card(&mut c, &shop, key).unwrap();
+    assert_eq!(decks::sellable(&c, key), 0);
     assert_eq!(c.gold, 31);
     let protected = c.clone();
     assert_eq!(sell_card(&mut c, &shop, key), Err(Notice::Unavailable));
     assert_eq!(c, protected);
     c.decks[2].clear();
+    assert_eq!(decks::sellable(&c, key), 1);
     sell_card(&mut c, &shop, key).unwrap();
     assert_eq!(c.gold, 36);
     assert!(c.cards.is_empty());

@@ -257,8 +257,10 @@ fn town_services(client: &mut Client) -> Result<()> {
     click(client, "close", 0)?;
     client.press("H")?;
     client.wait_until("market data received", |s| {
-        s.shows("Auktionshaus") && ui::visible(s, "market-tab", 1)
+        s.shows("Auktionshaus") && ui::legible(s, "0 / 5") && ui::visible(s, "market-tab", 1)
     })?;
+    // The sheet recentres when the listings replace the loading indicator.
+    client.settled()?;
     click(client, "market-tab", 1)?;
     click(client, "market-row", 0)?;
     click(client, "market-price", 5)?;
@@ -357,8 +359,54 @@ fn journey(client: &mut Client, duel: bool) -> Result<()> {
     to_forest(client)?;
     if duel {
         encounter(client).context("solo forest encounter")?;
+    } else {
+        sell_at_sols(client).context("card and equipment sales")?;
     }
     return_to_hub(client)
+}
+
+// Make a second trip through the private gate. The first reward covers
+// Sol's card price. The ring must leave the paper doll before it can sell.
+fn sell_at_sols(client: &mut Client) -> Result<()> {
+    client.press("T")?;
+    client.wait_until("back in town with the reward", |s| {
+        s.at("/adventure/player/zone") == "Town"
+            && s.at("/adventure/player/gold") == 12
+            && !s.flag("/adventure/player/paused")
+    })?;
+    click(client, "inventory", 0)?;
+    click(client, "equipment", 0)?;
+    client.wait_until("ring back in the first bag", |s| {
+        s.at("/adventure/player/equipped/0").is_null()
+            && s.at("/adventure/player/inventory/0") == "Band"
+    })?;
+    click(client, "close", 0)?;
+    walk(client, 32, 18)?;
+    talk(client, 4, "Sol")?;
+    client.wait_until("Sol offers cards but no starter cards can be sold", |s| {
+        ui::visible(s, "offers", 4) && !ui::visible(s, "sell-card", 1)
+    })?;
+    click(client, "offers", 4)?;
+    client.wait_until("one spare Treetop Village", |s| {
+        s.at("/adventure/player/gold") == 1
+            && ui::visible(s, "sell-card", 1)
+            && ui::legible(s, "×1")
+    })?;
+    click(client, "sell-card", 1)?;
+    photograph(client, "kartenverkauf")?;
+    click(client, "sell", 0)?;
+    client.wait_until("the spare copy sold exactly once", |s| {
+        s.at("/adventure/player/gold") == 3 && !ui::visible(s, "sell-card", 1)
+    })?;
+    click(client, "bag-item", 0)?;
+    photograph(client, "ringverkauf")?;
+    click(client, "sell", 0)?;
+    client.wait_until("ring sold and empty bag", |s| {
+        s.at("/adventure/player/gold") == 5
+            && s.at("/adventure/player/inventory/0").is_null()
+            && !ui::visible(s, "sell", 0)
+    })?;
+    click(client, "close", 0)
 }
 
 fn to_forest(client: &mut Client) -> Result<()> {

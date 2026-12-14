@@ -41,9 +41,8 @@ pub(super) struct Root;
 impl Tab {
     pub(super) fn ink(self) -> Color {
         match self {
-            Self::Zone => tokens::GOLD,
+            Self::Zone | Self::Guild => tokens::GOLD,
             Self::Party => tokens::ACCENT,
-            Self::Guild => tokens::GOLD,
             Self::Log => tokens::SILVER,
         }
     }

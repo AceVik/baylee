@@ -52,19 +52,27 @@ impl Canvas<'_, '_, '_> {
     }
 }
 
+type HoverTarget = (
+    &'static Hovered,
+    &'static Preview,
+    &'static ComputedNode,
+    &'static UiGlobalTransform,
+);
+
 #[derive(SystemParam)]
 pub(super) struct Pointer<'w, 's> {
     windows: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
     ui: Res<'w, UiScale>,
-    items: Query<'w, 's, (&'static Hovered, &'static Preview)>,
+    items: Query<'w, 's, HoverTarget>,
     cells: Query<'w, 's, &'static Cell>,
     state: Res<'w, PointerState>,
     ground: Option<Res<'w, GroundHover>>,
 }
 
 impl Pointer<'_, '_> {
-    fn preview(&self, client: &WorldClient) -> Option<(Vec2, Preview)> {
+    fn preview(&self, client: &WorldClient) -> Option<(Rect, Preview)> {
         let cursor = scale::cursor(self.windows.single().ok()?, Some(&self.ui))?;
+        let point = Rect::from_center_size(cursor, Vec2::ZERO);
         let dragged = self
             .state
             .get(PointerId::Mouse, PointerButton::Primary)
@@ -75,23 +83,31 @@ impl Pointer<'_, '_> {
                     .find_map(|entity| self.cells.get(*entity).ok()?.item())
             })
             .map(Preview::Drag);
-        let hovered = self
-            .items
-            .iter()
-            .find(|(hover, _)| hover.get())
-            .map(|(_, preview)| *preview);
+        if let Some(item) = dragged {
+            return Some((point, item));
+        }
+        // Anchor to the entire socket, not the mouse tip. The overlay
+        // must leave the item's art and status visible while inspecting it.
+        if let Some((_, preview, node, transform)) =
+            self.items.iter().find(|(hover, ..)| hover.get())
+        {
+            let (_, _, center) = transform.to_scale_angle_translation();
+            let scale = node.inverse_scale_factor();
+            let bounds = Rect::from_center_size(center * scale, node.size() * scale);
+            return Some((bounds, *preview));
+        }
         let ground = self
             .ground
             .as_ref()
             .and_then(|g| g.0)
             .filter(|_| !client.blocked)
             .map(Preview::Ground);
-        Some((cursor, dragged.or(hovered).or(ground)?))
+        Some((point, ground?))
     }
 }
 
 impl Host {
-    fn place(&self, cursor: Vec2, preview: Preview, measured: f32) -> Node {
+    fn place(&self, anchor: Rect, preview: Preview, measured: f32) -> Node {
         let drag = matches!(preview, Preview::Drag(_));
         let m = self.m;
         let width = m
@@ -105,15 +121,15 @@ impl Host {
             m.scaled(296.)
         };
         let gap = m.scaled(if drag { 6. } else { 18. });
-        let x = if cursor.x + width + gap <= self.size.x {
-            cursor.x + gap
+        let x = if anchor.max.x + width + gap <= self.size.x {
+            anchor.max.x + gap
         } else {
-            cursor.x - width - gap
+            anchor.min.x - width - gap
         };
         let y = if drag {
-            cursor.y + gap
+            anchor.max.y + gap
         } else {
-            cursor.y - m.scaled(44.)
+            anchor.center().y - height * 0.5
         };
         Node {
             position_type: PositionType::Absolute,
@@ -145,11 +161,11 @@ pub(super) fn hover(
     };
     let target = pointer.preview(&client);
     for (entity, existing, computed, mut node) in &mut overlays {
-        if let Some((cursor, preview)) = target
+        if let Some((anchor, preview)) = target
             && existing.0 == preview
         {
             let position = host.place(
-                cursor,
+                anchor,
                 preview,
                 computed.size().y * computed.inverse_scale_factor(),
             );
@@ -161,14 +177,12 @@ pub(super) fn hover(
         }
         commands.entity(entity).despawn();
     }
-    let Some((cursor, preview)) = target else {
+    let Some((anchor, preview)) = target else {
         return;
     };
     let mut canvas = Canvas {
         guild_info: None,
         guild_confirm: None,
-        market_draft: default(),
-        market_view: None,
         root,
         cmd: &mut commands,
         kit: Kit {
@@ -178,6 +192,8 @@ pub(super) fn hover(
         },
         size: host.size,
         selection: default(),
+        market_draft: default(),
+        market_view: None,
         map_art: None,
         character_portrait: None,
         speaker: None,
@@ -186,7 +202,7 @@ pub(super) fn hover(
         follow_up: None,
         scroll: default(),
     };
-    let card = canvas.glass(root, host.place(cursor, preview, 0.));
+    let card = canvas.glass(root, host.place(anchor, preview, 0.));
     canvas
         .cmd
         .entity(card)

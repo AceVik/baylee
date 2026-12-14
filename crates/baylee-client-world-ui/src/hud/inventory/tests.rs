@@ -78,8 +78,8 @@ fn drag_drop_and_secondary_click_send_only_valid_loadout_requests() {
             Intent::MoveItem {
                 from: 1,
                 to: 17,
-                item: Item::Beeswax,
-                count: 2
+                count: 2,
+                item: Item::Beeswax
             },
             wear
         ]
@@ -119,8 +119,8 @@ fn drag_splits_into_free_slots_and_fills_an_existing_stack_only_to_its_limit() {
         Some(Intent::MoveItem {
             from: 0,
             to: 18,
-            item: Item::Beeswax,
             count,
+            item: Item::Beeswax,
         })
     };
     assert_eq!(
@@ -160,8 +160,8 @@ fn merchant_sales_bind_a_stack_and_only_unreserved_cards_are_listed() {
         Some(&Intent::Sell {
             npc: 18,
             slot: 0,
-            item: Item::Beeswax,
-            count: 2
+            count: 2,
+            item: Item::Beeswax
         })
     );
     assert!(control(&mut game, "sell", 0).is_none());
@@ -253,6 +253,52 @@ fn comparison_popover_stays_inside_the_window_and_never_owns_the_pointer() {
         card.contains(label.min) && card.contains(label.max),
         "{label:?} clipped by {card:?}"
     );
+}
+
+#[test]
+fn inspecting_the_worn_ring_keeps_the_socket_and_footer_clear() {
+    use super::details::{Overlay, hover};
+    use crate::tests::layout::{bounds, layout};
+    use bevy::picking::hover::Hovered;
+
+    let mut game = layout(UVec2::new(1920, 1080));
+    let mut view = snapshot();
+    view.me.inventory = vec![Item::Band];
+    view.me.equipped = vec![Item::Band];
+    show(&mut game, UpdateEvent::View(view));
+    press(&mut game, "inventory", 0);
+    game.update();
+    let ring = control(&mut game, "equipment", 0).unwrap();
+    let socket = bounds(game.world(), ring);
+    let world = game.world_mut();
+    world
+        .query::<&mut Window>()
+        .single_mut(world)
+        .unwrap()
+        .set_cursor_position(Some(socket.center()));
+    game.add_systems(
+        Update,
+        (move |mut commands: Commands| {
+            commands.entity(ring).insert(Hovered(true));
+        })
+        .before(hover),
+    );
+    game.update();
+    game.update();
+    let world = game.world_mut();
+    let tooltip = world
+        .query_filtered::<Entity, With<Overlay>>()
+        .single(world)
+        .expect("ring details");
+    let panel = bounds(world, tooltip);
+    assert!(panel.min.x > socket.max.x, "{panel:?} obscures {socket:?}");
+    let (help, _) = world
+        .query::<(Entity, &Text)>()
+        .iter(world)
+        .find(|(_, text)| text.0.starts_with("Ziehe Gegenstände"))
+        .expect("bag help");
+    let footer = bounds(world, help);
+    assert!(panel.max.y < footer.min.y, "{panel:?} obscures {footer:?}");
 }
 
 #[test]

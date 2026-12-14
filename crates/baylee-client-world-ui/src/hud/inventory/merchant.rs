@@ -190,11 +190,11 @@ impl Canvas<'_, '_, '_> {
     }
 
     fn card_sales(&mut self, parent: Entity, me: &Character, npc: u16) {
-        let owned = decks::owned(me);
         self.section(parent, self.tr(Phrase::WorldBagCards), "");
         let mut any = false;
         for (index, &label) in (0u16..).zip(&decks::CARDS) {
-            if !decks::can_sell(me, index) {
+            let available = decks::sellable(me, index);
+            if available == 0 {
                 continue;
             }
             any = true;
@@ -202,11 +202,7 @@ impl Canvas<'_, '_, '_> {
             self.icon(row, glyph::LIBRARY, self.kit.m.text, tokens::ACCENT);
             let name = self.column(row, 0.);
             self.bold(name, label, tokens::INK);
-            self.badge(
-                row,
-                &format!("×{}", owned[usize::from(index)]),
-                tokens::SILVER,
-            );
+            self.badge(row, &format!("×{available}"), tokens::SILVER);
             let sale = Sale {
                 npc,
                 goods: Goods::Card(index),

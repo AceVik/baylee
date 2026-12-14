@@ -26,8 +26,9 @@ fn turn(
         return;
     };
     let Ok(window) = windows.single() else { return };
+    // The drag is already routed to this stage by Bevy picking. Requiring
+    // keyboard focus would swallow first drags in a passive window on macOS.
     if holds.0
-        || !window.focused
         || !matches!(
             drag.button,
             PointerButton::Primary | PointerButton::Secondary
@@ -75,10 +76,10 @@ impl Canvas<'_, '_, '_> {
         } else if self.size.x < m.scaled(1100.) {
             248.
         } else {
-            420.
+            460.
         };
         let width = (right - left).max(0.).min(m.scaled(target_width));
-        let centre = self.size.x * if creating { 0.56 } else { 0.65 };
+        let centre = self.size.x * if creating { 0.53 } else { 0.65 };
         let x = (centre - width * 0.5).max(left).min(right - width);
         let dock = self.glass(
             self.root,
@@ -105,7 +106,7 @@ impl Canvas<'_, '_, '_> {
         if creating {
             self.bold(
                 row,
-                &format!("{} *", self.tr(Phrase::WorldHeroName)),
+                &format!("{}*", self.tr(Phrase::WorldHeroName)),
                 tokens::GOLD,
             );
             self.badge(row, &format!("2–{NAME_LIMIT}"), tokens::MUTED);

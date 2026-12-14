@@ -15,7 +15,7 @@ use baylee_client_kit::{
     glyph, tokens,
 };
 use baylee_world_protocol::{
-    BASE_LIFE, Command as Intent, NpcRole, PARTY_LIMIT, Snapshot, Zone, bonus_life,
+    BASE_LIFE, Command as Intent, PARTY_LIMIT, Snapshot, Zone, bonus_life,
 };
 use bevy::prelude::*;
 
@@ -320,21 +320,15 @@ impl Canvas<'_, '_, '_> {
         let (icon, text, intent) = match prompt {
             Some(Prompt::Talk(id)) => {
                 let Some(target) = npc(view, id) else { return };
-                if target.role == NpcRole::Enemy {
-                    if !crate::projection::leader(view) {
-                        return;
-                    }
-                    (
-                        glyph::SKULL,
-                        self.tr(Phrase::WorldEncounter).to_owned(),
-                        Intent::Challenge(id),
-                    )
-                } else {
-                    let title =
-                        Phrase::WorldSpeak.fill(self.lang(), &[words(&target.name, self.lang())]);
-                    (glyph::CHAT, title, Intent::Talk(id))
-                }
+                let title =
+                    Phrase::WorldSpeak.fill(self.lang(), &[words(&target.name, self.lang())]);
+                (glyph::CHAT, title, Intent::Talk(id))
             }
+            Some(Prompt::Challenge(id)) => (
+                glyph::SKULL,
+                self.tr(Phrase::WorldEncounter).to_owned(),
+                Intent::Challenge(id),
+            ),
             Some(Prompt::Travel(to)) => (glyph::COMPASS, travel(to, self.lang()), Intent::Travel),
             Some(Prompt::Portal(to)) => {
                 (glyph::COMPASS, travel(to, self.lang()), Intent::TownPortal)

@@ -68,7 +68,8 @@ impl Canvas<'_, '_, '_> {
         {
             let row = self.row(pane, 7.);
             self.icon(row, glyph::LOG, m.small, tokens::GOLD);
-            self.note(row, words(&q.title, self.lang()), tokens::GOLD);
+            let title = self.column(row, 0.);
+            self.note(title, words(&q.title, self.lang()), tokens::GOLD);
         }
         if !enemy.equipped.is_empty() {
             let worn = enemy
@@ -79,7 +80,8 @@ impl Canvas<'_, '_, '_> {
                 .join(" · ");
             let row = self.row(pane, 7.);
             self.icon(row, glyph::SHIELD, m.small, tokens::ACCENT);
-            self.note(row, &worn, tokens::INK);
+            let gear = self.column(row, 0.);
+            self.note(gear, &worn, tokens::INK);
         }
         self.note(pane, words(&enemy.dialogue, self.lang()), tokens::MUTED);
     }
@@ -123,6 +125,10 @@ mod tests {
             view.npcs[0].role = NpcRole::Enemy;
             view.npcs[0].offers.clear();
             view.npcs[0].disposition = Disposition::Aggressive;
+            view.npcs[0]
+                .equipped
+                .push(baylee_world_protocol::Item::Hood);
+            view.me.active = view.quest.as_ref().map(|q| q.id);
             game.insert_resource(EnemyHover(Some(view.npcs[0].id)));
             show(&mut game, UpdateEvent::View(view));
             game.update();

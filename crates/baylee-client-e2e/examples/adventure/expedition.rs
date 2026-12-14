@@ -186,10 +186,16 @@ fn reunion(first: &Screen, current: &Screen) -> bool {
     let conversation = "/adventure/conversation";
     current.at("/adventure/dialogue") == 1
         && current.at(conversation) != first.at(conversation)
+        && current.at("/adventure/greeting") != first.at("/adventure/greeting")
         && current
             .at("/adventure/greeting")
             .as_str()
-            .is_some_and(|line| line.contains(ELF) && legible(current, line))
+            .is_some_and(|line| {
+                !line.trim().is_empty()
+                    && !line.contains(ELF)
+                    && !line.contains("Willkommen in Sonnenhain")
+                    && legible(current, line)
+            })
         && current.at("/adventure/player/met") == &json!([1])
 }
 
@@ -387,9 +393,8 @@ mod tests {
     }
 
     #[test]
-    fn reunion_requires_a_new_visible_personal_reply() {
-        let screen = |number: u64, name: &str, hidden: bool| {
-            let line = format!("Willkommen zurück, {name}!");
+    fn reunion_requires_a_new_visible_reply_without_the_character_name() {
+        let screen = |number: u64, line: &str, hidden: bool| {
             Screen::new(
                 json!({
                     "adventure": {
@@ -401,11 +406,16 @@ mod tests {
                 (800., 600.),
             )
         };
-        let first = screen(1, ELF, false);
-        assert!(!reunion(&first, &first));
-        assert!(!reunion(&first, &screen(2, DWARF, false)));
-        assert!(!reunion(&first, &screen(2, ELF, true)));
-        assert!(reunion(&first, &screen(2, ELF, false)));
+        let first = screen(1, "Willkommen in Sonnenhain!", false);
+        let reply = "Gerade an dich habe ich gedacht, Abenteurer.";
+        assert!(!reunion(&first, &screen(1, reply, false)));
+        assert!(!reunion(
+            &first,
+            &screen(2, "Willkommen in Sonnenhain!", false)
+        ));
+        assert!(!reunion(&first, &screen(2, "Hallo, Sivra!", false)));
+        assert!(!reunion(&first, &screen(2, reply, true)));
+        assert!(reunion(&first, &screen(2, reply, false)));
     }
 
     #[test]

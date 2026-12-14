@@ -233,14 +233,31 @@ impl Canvas<'_, '_, '_> {
 
     pub(crate) fn section(&mut self, parent: Entity, text: &str, count: &str) {
         let row = self.row(parent, 10.);
-        self.text(
-            row,
-            text,
+        // The labels are short, fixed translations. Text in a flex row
+        // otherwise measures as its longest word even with space to spare.
+        self.cmd.spawn((
+            Text::new(text),
             tf_serif(self.kit.fonts, self.kit.m.text, 590),
-            tokens::GOLD,
-        );
-        let line = self.column(row, 0.);
-        self.rule(line);
+            TextColor(tokens::GOLD),
+            TextLayout::no_wrap(),
+            Node {
+                flex_shrink: 0.,
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(row),
+        ));
+        self.cmd.spawn((
+            Node {
+                height: px_fixed(1.),
+                flex_basis: px_fixed(0.),
+                flex_grow: 1.,
+                ..default()
+            },
+            frame::hairline(),
+            Pickable::IGNORE,
+            ChildOf(row),
+        ));
         if !count.is_empty() {
             self.badge(row, count, tokens::INK);
         }

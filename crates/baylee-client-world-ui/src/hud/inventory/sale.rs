@@ -23,8 +23,8 @@ impl Sale {
             Goods::Stack { slot, stack, count } => Intent::Sell {
                 npc,
                 slot,
-                item: stack.item,
                 count,
+                item: stack.item,
             },
             Goods::Card(index) => Intent::SellCard { npc, index },
         }

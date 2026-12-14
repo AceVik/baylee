@@ -106,7 +106,10 @@ The driver photographs it, presses T again and checks the exact forest
 position, quests, equipment and gold on return. Pointer targets come from the
 HUD's focus stops and the camera projections in `/state.adventure`. Server
 responses confirm movement, gold, inventory, equipment and quest changes.
-Append `--duel` after the port to inspect the neutral forest scout. The
+On the default route the hero returns to Sol, purchases a spare card
+and sells both the spare and the unequipped ring. The driver checks
+gold after every step and verifies starter copies remain protected.
+Append `--duel` after the port to inspect the neutral forest scout instead. The
 driver checks that hovering shows the enemy card without opening a
 conversation and starts the duel with one click. It also checks the
 ring's bonus life at a real two-seat table, concedes through

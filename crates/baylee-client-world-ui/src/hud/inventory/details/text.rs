@@ -94,10 +94,10 @@ impl Canvas<'_, '_, '_> {
                 }
             }
             Preview::Bag(stack) if stack.item.equippable() => {
-                self.note(parent, self.tr(Phrase::WorldBagWear), tokens::ACCENT)
+                self.note(parent, self.tr(Phrase::WorldBagWear), tokens::ACCENT);
             }
             Preview::Worn(_, Some(_)) => {
-                self.note(parent, self.tr(Phrase::WorldBagRemove), tokens::ACCENT)
+                self.note(parent, self.tr(Phrase::WorldBagRemove), tokens::ACCENT);
             }
             _ => {}
         }

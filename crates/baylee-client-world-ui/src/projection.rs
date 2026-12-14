@@ -231,6 +231,7 @@ pub(crate) fn portal_action(view: &Snapshot) -> Option<baylee_world_protocol::Co
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Prompt {
     Talk(u16),
+    Challenge(u16),
     Travel(Zone),
     Portal(Zone),
 }
@@ -249,8 +250,16 @@ impl Prompt {
         let locals = view
             .npcs
             .iter()
+            .filter(|npc| npc.role != NpcRole::Enemy || leader(view))
             .filter(|target| view.can_reach(target.at))
-            .map(|npc| (here.distance_squared(npc.at), npc.id, Self::Talk(npc.id)));
+            .map(|npc| {
+                let action = if npc.role == NpcRole::Enemy {
+                    Self::Challenge(npc.id)
+                } else {
+                    Self::Talk(npc.id)
+                };
+                (here.distance_squared(npc.at), npc.id, action)
+            });
         let portal = view
             .me
             .portal

@@ -36,11 +36,22 @@ impl Canvas<'_, '_, '_> {
             self.column(parent, 8.)
         };
         for (number, page) in slots.chunks(PER_BAG).enumerate() {
-            let bag = self.bag_frame(rack);
+            let bag = self.bag_frame(rack, side);
             let row = self.row(bag, 8.);
             self.icon(row, glyph::ZONES, m.small, tokens::BRONZE);
             let name = Phrase::WorldPouch.fill(self.lang(), &[&(number + 1).to_string()]);
-            self.bold(row, &name, tokens::GOLD);
+            self.cmd.spawn((
+                Text::new(name),
+                baylee_client_kit::fonts::tf_bold(self.kit.fonts, m.text),
+                TextColor(tokens::GOLD),
+                TextLayout::no_wrap(),
+                Node {
+                    flex_shrink: 0.,
+                    ..default()
+                },
+                Pickable::IGNORE,
+                ChildOf(row),
+            ));
             self.spacer(row);
             let count = page.iter().flatten().count();
             self.badge(row, &format!("{count} / {PER_BAG}"), tokens::SILVER);
@@ -108,13 +119,16 @@ impl Canvas<'_, '_, '_> {
             .insert(choice("equipment", index, false, Action::Send(request)));
     }
 
-    fn bag_frame(&mut self, parent: Entity) -> Entity {
+    fn bag_frame(&mut self, parent: Entity, side: f32) -> Entity {
         let m = self.kit.m;
         let bag = self.node(
             parent,
             Node {
                 flex_grow: 1.,
-                flex_basis: px_fixed(0.),
+                // Four cells, three six-pixel gutters, padding and rim.
+                // Keep the frame at full width during text measurement.
+                min_width: m.px(side * 4. + 38.),
+                flex_shrink: 0.,
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Stretch,
                 row_gap: m.px(6.),

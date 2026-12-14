@@ -16,18 +16,16 @@ impl Canvas<'_, '_, '_> {
     pub(super) fn guild(&mut self, view: &Snapshot) {
         let body = self.detail(glyph::SHIELD, self.tr(Phrase::GuildTitle));
         let info = self.guild_info;
-        if let Some(result) = info.and_then(|state| state.result) {
-            let phrase = match result {
-                GuildResult::InvalidName => Some(Phrase::GuildRule),
-                GuildResult::Taken => Some(Phrase::GuildTaken),
-                GuildResult::Sent => Some(Phrase::GuildSent),
-                GuildResult::Full => Some(Phrase::GuildFull),
-                GuildResult::Unavailable => Some(Phrase::GuildUnavailable),
-                GuildResult::Left => None,
-            };
-            if let Some(phrase) = phrase {
-                self.bold(body, self.tr(phrase), tokens::GOLD);
-            }
+        let result = info.and_then(|state| state.result);
+        let message = result.and_then(|reply| match reply {
+            GuildResult::Taken => Some(Phrase::GuildTaken),
+            GuildResult::Sent => Some(Phrase::GuildSent),
+            GuildResult::Full => Some(Phrase::GuildFull),
+            GuildResult::Unavailable => Some(Phrase::GuildUnavailable),
+            GuildResult::InvalidName | GuildResult::Left => None,
+        });
+        if let Some(phrase) = message {
+            self.bold(body, self.tr(phrase), tokens::GOLD);
         }
         if let Some(group) = info.and_then(|state| state.guild.as_ref()) {
             self.title(body, &group.name);
@@ -38,9 +36,12 @@ impl Canvas<'_, '_, '_> {
                 self.guild_invitation(body, invite);
                 self.rule(body);
             }
-            self.section(body, self.tr(Phrase::GuildFound), "");
             self.guild_name_field(body);
-            self.note(body, self.tr(Phrase::GuildRule), tokens::MUTED);
+            if result == Some(GuildResult::InvalidName) {
+                self.bold(body, self.tr(Phrase::GuildRule), tokens::DANGER);
+            } else {
+                self.note(body, self.tr(Phrase::GuildRule), tokens::MUTED);
+            }
             self.submit(
                 body,
                 self.tr(Phrase::GuildFound),

@@ -78,8 +78,8 @@ impl Cell {
                 (count > 0).then_some(Intent::MoveItem {
                     from,
                     to,
-                    item: stack.item,
                     count,
+                    item: stack.item,
                 })
             }
             (Self::Bag { .. }, Self::Portrait) => self.equip(),

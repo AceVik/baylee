@@ -1,6 +1,7 @@
 use baylee_client_core::Phrase;
 use baylee_client_kit::{
     controls::{self, Live, Weight},
+    fonts::{tf_bold, tf_serif},
     glyph, px_fixed, tokens,
 };
 use baylee_world_protocol::{
@@ -27,14 +28,39 @@ impl Entry {
 }
 
 impl Canvas<'_, '_, '_> {
+    fn market_gold(&mut self, parent: Entity, gold: u32, large: bool) {
+        let m = self.kit.m;
+        let (font, ink) = if large {
+            (tf_serif(self.kit.fonts, m.head, 650), tokens::INK)
+        } else {
+            (tf_bold(self.kit.fonts, m.text), tokens::GOLD)
+        };
+        self.cmd.spawn((
+            Text::new(format!("{gold} {}", self.tr(Phrase::EchoesGold))),
+            font,
+            TextColor(ink),
+            TextLayout::no_wrap(),
+            Node {
+                flex_shrink: 0.,
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(parent),
+        ));
+    }
+
     pub(crate) fn market(&mut self, view: &Snapshot) {
         let m = self.kit.m;
+        // Loading, empty and full pages share the same header and tab position.
+        let top = ((self.size.y - m.scaled(440.)) * 0.5).max(m.scaled(12.));
         let pane = self.glass(
             self.root,
             Node {
+                position_type: PositionType::Absolute,
+                top: px_fixed(top),
                 width: m.px(860.),
                 max_width: Val::Percent(94.),
-                max_height: Val::Percent(91.),
+                max_height: px_fixed((self.size.y - top - m.scaled(12.)).max(0.)),
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(px_fixed(m.pad)),
                 row_gap: m.px(8.),
@@ -46,11 +72,7 @@ impl Canvas<'_, '_, '_> {
         self.icon(header, glyph::COINS, m.head, tokens::GOLD);
         self.title(header, self.tr(Phrase::WorldMarket));
         self.spacer(header);
-        self.bold(
-            header,
-            &format!("{} {}", view.me.gold, self.tr(Phrase::EchoesGold)),
-            tokens::GOLD,
-        );
+        self.market_gold(header, view.me.gold, false);
         if view.me.zone == Zone::Town {
             self.compact(
                 header,
@@ -70,10 +92,6 @@ impl Canvas<'_, '_, '_> {
             self.body(pane, self.tr(Phrase::MarketTown));
             return;
         }
-        let Some(market) = self.market_view else {
-            self.icon(pane, glyph::HOURGLASS, m.head, tokens::GOLD);
-            return;
-        };
         let tab = self.market_draft.tab;
         let row = self.row(pane, 7.);
         for (index, (page, label)) in (0u8..).zip([
@@ -103,6 +121,10 @@ impl Canvas<'_, '_, '_> {
             self.cmd.entity(row).add_child(item);
         }
         self.spacer(row);
+        let Some(market) = self.market_view else {
+            self.icon(row, glyph::HOURGLASS, m.head, tokens::GOLD);
+            return;
+        };
         let count = own(market);
         self.badge(row, &format!("{count} / {MARKET_OWN_LIMIT}"), tokens::GOLD);
         if market.proceeds > 0 && self.market_draft.order.is_none() {
@@ -146,8 +168,7 @@ impl Canvas<'_, '_, '_> {
             let row = self.row(body, 12.);
             self.market_goods(row, entry);
             if entry.tab() != Tab::Sell {
-                let price = format!("{} {}", entry.price(), self.tr(Phrase::EchoesGold));
-                self.bold(row, &price, tokens::GOLD);
+                self.market_gold(row, u32::from(entry.price()), false);
             }
             self.compact(
                 row,
@@ -230,8 +251,7 @@ impl Canvas<'_, '_, '_> {
         self.section(body, self.tr(entry.label()), self.tr(Phrase::MarketOne));
         let goods = self.row(body, 12.);
         self.market_goods(goods, entry);
-        let price = format!("{} {}", order.price, self.tr(Phrase::EchoesGold));
-        self.title(goods, &price);
+        self.market_gold(goods, u32::from(order.price), true);
         if entry.tab() == Tab::Sell {
             self.section(body, self.tr(Phrase::MarketPrice), "");
             let row = self.row(body, 5.);

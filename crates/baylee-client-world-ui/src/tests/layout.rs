@@ -143,7 +143,7 @@ fn check_bounds(game: &mut App) {
 
 // Checking a control's hit area misses a label whose width collapsed to
 // the longest word. Inspect the glyph layout at the default text step too.
-fn one_line(game: &mut App, label: &str) {
+pub(crate) fn one_line(game: &mut App, label: &str) {
     use bevy::text::{FontSize, TextLayoutInfo};
     let world = game.world_mut();
     let mut labels = world.query::<(&Text, &TextFont, &TextLayoutInfo, &ComputedNode)>();
@@ -177,6 +177,41 @@ fn editor_and_play_controls_fit_the_desktop_floor() {
 #[test]
 fn editor_and_play_controls_fit_full_hd() {
     check_layout(UVec2::new(1920, 1080));
+}
+
+#[test]
+fn guild_reputation_and_directory_labels_fit_the_sheet() {
+    use baylee_world_protocol::{Guild, GuildMember, GuildView};
+    let mut game = layout(UVec2::new(1280, 720));
+    let view = snapshot();
+    let me = view.me.id;
+    show(&mut game, UpdateEvent::View(view));
+    press(&mut game, "inventory", 0);
+    press(&mut game, "guild", 0);
+    game.update();
+    for label in ["Gilde gründen", "Waldläufer", "Händlerrabatt  0 %"] {
+        one_line(&mut game, label);
+    }
+    show(
+        &mut game,
+        UpdateEvent::Guild(GuildView {
+            me,
+            guild: Some(Guild {
+                id: uuid::Uuid::now_v7(),
+                name: "Blaues Blatt".into(),
+                members: vec![GuildMember {
+                    id: me,
+                    name: "Sol".into(),
+                    online: true,
+                }],
+            }),
+            ..default()
+        }),
+    );
+    game.update();
+    for label in ["Mitglieder", "Gildenleitung", "In deiner Region"] {
+        one_line(&mut game, label);
+    }
 }
 
 fn check_layout(size: UVec2) {
@@ -226,7 +261,7 @@ fn check_layout(size: UVec2) {
     show(&mut game, UpdateEvent::Notice(Notice::Purchased));
     check_bounds(&mut game);
     for label in [
-        "Im Inventar verstaut.",
+        "Kauf abgeschlossen.",
         "Treue Garde",
         "Start-LeP  13",
         "Siege  0",

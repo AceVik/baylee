@@ -150,6 +150,14 @@ impl MarketDraft {
             return;
         };
         let command = match action {
+            // Navigation is local even while a browse or sale is in flight.
+            MarketAction::Tab(tab) => {
+                *self = Self {
+                    tab,
+                    ..Self::default()
+                };
+                return;
+            }
             MarketAction::Refresh => MarketCommand::Browse,
             _ => {
                 let Some(market) = &client.market else { return };
@@ -181,12 +189,6 @@ impl MarketDraft {
         action: MarketAction,
     ) -> Option<MarketCommand> {
         match action {
-            MarketAction::Tab(tab) => {
-                *self = Self {
-                    tab,
-                    ..Self::default()
-                }
-            }
             MarketAction::Back => self.order = None,
             MarketAction::Page(page) if self.order.is_none() => self.page = page,
             MarketAction::Pick(entry) if entry.tab() == self.tab && self.order.is_none() => {

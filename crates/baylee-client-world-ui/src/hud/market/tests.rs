@@ -56,6 +56,37 @@ fn a_confirmation_is_bound_to_the_reviewed_price_and_consumed_once() {
 }
 
 #[test]
+fn sell_tab_stays_in_place_and_selected_while_the_market_loads() {
+    use crate::tests::layout::{bounds, layout, one_line};
+    use bevy::prelude::UVec2;
+    let mut game = layout(UVec2::new(1920, 1080));
+    let mut view = snapshot();
+    view.me.gold = 7;
+    assert!(view.me.grant(Item::Band));
+    show(&mut game, UpdateEvent::View(view));
+    press(&mut game, "inventory", 0);
+    press(&mut game, "market", 0);
+    assert_eq!(sent(&mut game), Some(MarketCommand::Browse));
+    game.update();
+    let sell = control(&mut game, "market-tab", 1).unwrap();
+    let before = bounds(game.world(), sell);
+    press(&mut game, "market-tab", 1);
+    assert_eq!(sent(&mut game), None);
+    show(&mut game, UpdateEvent::Market(MarketView::default()));
+    press(&mut game, "market-row", 0);
+    press(&mut game, "market-price", 5);
+    game.update();
+    let sell = control(&mut game, "market-tab", 1).unwrap();
+    let after = bounds(game.world(), sell);
+    assert!(
+        (before.center().y - after.center().y).abs() <= 1.,
+        "{before:?} {after:?}"
+    );
+    one_line(&mut game, "7 Gold");
+    one_line(&mut game, "12 Gold");
+}
+
+#[test]
 fn keyboard_entry_paginates_and_cannot_buy_with_insufficient_gold() {
     use bevy::input::{
         ButtonState,
