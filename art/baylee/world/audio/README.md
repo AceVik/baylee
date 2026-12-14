@@ -39,7 +39,7 @@ The [speech masters](../../../../crates/baylee-client/assets/world/audio)
 follow the account's sound preference and the device's interface channel.
 The music switch is independent.
 
-All 26 speakers have one greeting in each language. Each recording
+All 30 speakers have one greeting in each language. Each recording
 is a single ElevenLabs `eleven_v4` take. The German and English performances
 for one role use the same voice and direction.
 
@@ -58,10 +58,11 @@ The original ten speakers use professional library voices.
 | Lord of ash | Elderbark | `2HmIg4yvRgcH2ZDgiwGz` | Ominous |
 | Neri | Rika Sturm | `Jpm0FNvrnzdW3k4rnWVH` | Concerned |
 
-The nine speakers in the paper boat story and the seven in the bell
-foundry use ElevenLabs voices listed as `premade`. The words in brackets
+The nine speakers in the paper boat story, the seven in the bell
+foundry and the four additional townsfolk and travellers use ElevenLabs
+voices listed as `premade`. The words in brackets
 preceded each text in both languages. Jori’s German prompt split “leidtut”
-into two words. All 32 takes were reviewed by ear before inclusion.
+into two words. All 40 takes were reviewed by ear before inclusion.
 
 | Speaker | Premade voice | Voice ID | Direction |
 | --- | --- | --- | --- |
@@ -81,6 +82,10 @@ into two words. All 32 takes were reviewed by ear before inclusion.
 | The Bellkeeper | Eric | `cjVigY5qzO86Huf0OWal` | `[menacing]` |
 | Pim | Liam | `TX3LPaxmHKxFdv7VOQHJ` | `[worried]` |
 | Veitlin | Alice | `Xb7hH8MSUJpSbSDYk0k2` | `[determined]` |
+| Varo | Adam | `pNInz6obpgDQGcFmaJgB` | `[gravely]` |
+| Niss | Jessica | `cgSgspJ2msm6clMCkdW9` | `[delighted]` |
+| Brum | Brian | `nPczCjzI2devNBz1zQrb` | `[sheepishly]` |
+| Jasp | Daniel | `onwK4e9ZLuTAKqWW03F9` | `[hushed]` |
 
 Source identifiers and checksums identify the original takes without
 publishing links to private generation history.
@@ -139,6 +144,14 @@ publishing links to private generation history.
 | `pim.sail` | `pim-en.wav` | `A3ZxYSlctytSxVVwrAxh` | `7791a4db15b99feaf11ea51eb5f2a5eefbaeaee0516c43abb85223a3f0d0d30b` |
 | `veitlin.hall` | `veitlin-de.wav` | `ZfaCGnW6tnvwDdROIOqU` | `4be160eab898830e5a12f6125a29c6b12431bc3b15bb18a09a106a29de0eed03` |
 | `veitlin.hall` | `veitlin-en.wav` | `et3gVlnEf1JrxlhmaHMG` | `8005c2e441e12d087e141217a0e713eb48d458b1d99ae0b4cfa363a8b77496ef` |
+| `varo.stone` | `varo-de.wav` | `0uASRFXOtPXn9pnx3zpf` | `abe5100c8c48af9c53709083a3e79a3559e38f7f6bf1d61873f9b3375d4d560a` |
+| `varo.stone` | `varo-en.wav` | `0mIXVXg8Z7kDzfHy3otQ` | `9ccc52c2f3c66d457625f8d47cf136fc39f78fb6516e8479d7f21583f7a8df3a` |
+| `niss.scarf` | `niss-de.wav` | `Maofjwv2eiV2vKHE9MvS` | `40246fb8a88193683b42edf2b7598fb3159cfcfb2f889395d39c6aaaa702b754` |
+| `niss.scarf` | `niss-en.wav` | `ocvp4yegMzHeC5OKN9YR` | `49ab49c9f6bba6041174b59538c8c0ee5fb7ceb2584117f0a68870c8dbfcd64a` |
+| `brum.bees` | `brum-de.wav` | `flTCsJYTJ61PC9mXJ3nl` | `caa06ebea0d70a60078c7962bbeff42cb343b64a1054483d0612b8820b5d9858` |
+| `brum.bees` | `brum-en.wav` | `NRv5aeui9VBbEHypsZ8x` | `97148308e8b78f93c5f072b3ce2aa68b9eb495e67a831f79c19ef6161ee154d7` |
+| `jasp.boots` | `jasp-de.wav` | `jSnnQZi4GuZbRi8IsUxF` | `580ba76e34b111ef5b4de2f31b4871a2b19715965e45ba5a5a1087398caa0fdd` |
+| `jasp.boots` | `jasp-en.wav` | `AP6Yx04Jaatqtkx9Lsf7` | `44b5e15d31c2e3673188bb7497e1ce7965bcd55df449b0b0ab61fca83f7eec94` |
 
 All takes use the same loudness target and short head and tail padding.
 
@@ -148,7 +161,7 @@ ffmpeg -i mira-de.mp3 -af 'loudnorm=I=-17:LRA=9:TP=-3,aresample=32000,adelay=80:
 
 ## Scope of use
 
-The paper boat and bell foundry dialogue use original scripts and stock voices. The
+The paper boat, bell foundry and four additional greetings use original scripts and stock voices. The
 [ElevenLabs EEA terms](https://elevenlabs.io/terms-of-use-eu) §4(a)
 permit use of downloadable output outside the service subject to those
 terms and the [Prohibited Use Policy](https://elevenlabs.io/use-policy).

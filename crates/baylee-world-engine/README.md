@@ -11,7 +11,8 @@ the gateway.
 1. Copy the version 2 package. In `town.npcs`, duplicate villager 5. Give
    the copy a new globally unique NPC ID, for example 50. Set its `at` to
    `{"x": -44, "z": 74}`, update both translations of `name` and `dialogue`
-   and pick a new appearance. Keep `offers` empty.
+   and pick a new appearance and [costume](#dressing-an-npc). Remove
+   `voice` so the copy won't play Arel's greeting. Keep `offers` empty.
 2. To make this villager roam, add the following object to `town.patrols`.
    The route automatically closes at the NPC's home position.
 
@@ -30,6 +31,55 @@ New NPCs, patrols, quests and stock using the installed models and items
 need no client changes. New model types, recorded lines or item
 mechanics require matching client support. A voice key selects an installed
 recording, never a remote URL or filesystem path.
+
+## Dressing an NPC
+
+The starter pack has 30 residents. Visit Arel the owl by the fountain,
+Fen the goblin and Sol the angel at the stalls, then Bork the orc across
+the bridge. Each of the 19 NPC species appears in the pack alongside
+residents of all four playable ancestries.
+
+Add a `costume` alongside `appearance` on an NPC. For example, Niss
+wears a blue scarf as she walks along the canal west of the market.
+
+```json
+{
+  "species": "Troll",
+  "coat": "Pilgrim",
+  "head": "Bare",
+  "shoulders": "Scarf",
+  "arms": "Gilded",
+  "legs": "Breeches",
+  "feet": "Sandals",
+  "back": "Cape",
+  "dye": "Azure",
+  "trim": "Brass"
+}
+```
+
+Every key is optional. With no `costume`, the original appearance, role
+and equipment determine the look. The default `species` is `Base`, which
+uses `appearance.people`. A different species changes the NPC model only.
+Keep the original `appearance` so switching back to `Base` restores it.
+
+| Key | Choices |
+| --- | --- |
+| `species` | `Base`, `Orc`, `Goblin`, `Troll`, `Ogre`, `Angel`, `Demon`, `Raven`, `Owl`, `Hawk`, `Lizard`, `Drake`, `Wolf`, `Fox`, `Minotaur`, `Stag`, `Hare`, `Boar`, `Satyr`, `Dryad` |
+| `coat` | `Linen`, `Pilgrim`, `Oracle`, `Astral`, `Ranger`, `Brigand`, `Falconer`, `Hide`, `Mail`, `Scale`, `Sentinel`, `Cathedral` |
+| `head` | `Bare`, `Cowl`, `Turban`, `Circlet`, `RangerCap`, `Sallet`, `GreatHelm` |
+| `shoulders` | `Bare`, `Scarf`, `Fur`, `Leather`, `Lamellar`, `Spaulders`, `Sunburst` |
+| `arms` | `Wraps`, `Leather`, `Studded`, `Gauntlets`, `Gilded` |
+| `legs` | `Breeches`, `Chaps`, `Quilted`, `Greaves`, `Tassets` |
+| `feet` | `Sandals`, `Turnshoes`, `Highboots`, `Sabatons` |
+| `back` | `Bare`, `Cape`, `Pelt`, `Pennant` |
+| `dye` | `Pearl`, `Amber`, `Oxblood`, `Rose`, `Heather`, `Indigo`, `Azure`, `Lagoon`, `Moss`, `Umber`, `Graphite` |
+| `trim` | `Brass`, `Silver`, `Copper`, `Obsidian`, `Jade` |
+
+Every key except `species` also accepts `Auto`, equivalent to omitting
+that key. An explicit choice takes precedence over that slot's equipment.
+For example, the Bellkeeper leaves `head` unset to show the equipped
+crown. Setting `head` to `Bare` hides the crown. Victory still awards
+the crown because `loot` controls rewards independently.
 
 ## Connecting regions
 
