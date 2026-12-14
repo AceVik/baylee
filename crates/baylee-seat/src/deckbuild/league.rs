@@ -80,13 +80,13 @@ pub fn guidance(format: Format, league: League) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use baylee_account::ranked::Rank;
+    use baylee_account::ranked::{Rank, Record};
 
     fn row(format: Format, track: Track, league: League) -> Standing {
         Standing {
             format,
             track,
-            career: Default::default(),
+            career: Record::default(),
             placement_games: 10,
             deck: None,
             elo: 2000,
