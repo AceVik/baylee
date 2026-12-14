@@ -30,7 +30,7 @@ async fn legal(state: &Shared, format: Format, deck: &LoadedDeck) -> Result<(), 
 }
 
 /// The host computes both proof and rating pool from the cards it resolved.
-pub(super) async fn validate(
+pub(crate) async fn validate(
     state: &Shared,
     format: Format,
     cards: &[String],
@@ -50,7 +50,7 @@ pub(super) async fn validate(
     Ok((reg.deck, reg.digest, pool))
 }
 
-fn mode(format: Format) -> (FormatId, i32) {
+pub(crate) fn mode(format: Format) -> (FormatId, i32) {
     match format {
         Format::Standard => (FormatId::Freeform, 20),
         Format::Highlander => (FormatId::Highlander, 20),

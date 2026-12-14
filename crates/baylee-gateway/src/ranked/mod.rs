@@ -12,7 +12,7 @@ use std::sync::{
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
-mod deck;
+pub(crate) mod deck;
 mod delivery;
 mod replica_table;
 pub(crate) mod replicate;

@@ -5980,6 +5980,42 @@ and a socket opened against it is accepted and then closed with nothing on it,
 because there is no game yet to describe. The host of an open table has to wait
 for its `state` to turn `"playing"`, which is what the lobby feed below is for.
 
+### Lab tables
+
+An unrated table an operator's account arranges whole, for measuring what
+plays a seat (the house at a level, a trained net, a language model) against
+what plays another (owner, 14.12.2026; `crates/baylee-gateway/src/lab.rs`,
+the orchestrator `baylee-lab`). Only the accounts `BAYLEE_LAB_ACCOUNTS` names
+open one (`403` for anybody else).
+
+| step | call | answer |
+| --- | --- | --- |
+| open it | `POST /lab/tables` `{format, seats:[{pilot:"house", level, deck} or {pilot:"chair", deck}], tag?, mirror_of?, free_mulligans?, starting_life?, decision_timeout_secs?}`, `Authorization: Bearer <session>` | `{game_id, chairs}`: the chairs open for seat bridges |
+| hand each chair over | `POST /lobby/games/{id}/chairs/{seat}/ticket`, as [below](#a-hosts-chair-for-a-seat-bridge); the chair already holds its deck, so the bridge's own is not used | |
+| start it once every chair is ready | `POST /lobby/games/{id}/start` | the host's listing |
+| read how it stands | `GET /lab/tables/{id}` | `{state, tag, winners?, turn?, reason?, seed?}` |
+
+- **Format:** `standard`, `highlander` or `commander`, with ranked's engine
+  format, starting life and deck legality, so a win rate measured here
+  means what it means live. The rules are ranked's, unrated
+  (`ranked_duel` false), with the job's free mulligans (ranked's one when
+  absent), starting life and decision clock. Two to eight chairs, turn order
+  as given, no teams.
+- **Seed:** the gateway draws it when the table is opened. `mirror_of`
+  names an earlier lab table of the same host with the same format and the
+  same deck in every chair (by its ranked digest), and deals this one from
+  its seed: the same deal with the pilots swapped. A mirror of a mirror is
+  refused. No view or frame carries the seed; `GET /lab/tables/{id}` tells
+  it, as a decimal string, once the first table and every mirror of it have
+  ended. The game's record holds it in its header, as every record does.
+- **Nobody else:** the table is not listed, its password is a secret nobody
+  holds and it takes no spectators. The host sits in no chair, so it may run
+  as many tables at once as it may host waiting rooms (8) and open games
+  (120 an hour).
+- **Memory:** the gateway keeps the last 4096 lab tables' seeds and
+  outcomes in memory only; after a restart `GET /lab/tables/{id}` answers
+  `404` and a pair is played again.
+
 ### A host's chair for a seat bridge
 
 A language model at a table is a seat bridge (`baylee-seat join`) the

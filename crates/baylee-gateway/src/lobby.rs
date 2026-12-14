@@ -343,6 +343,9 @@ pub struct LobbyGame {
     pub(crate) event_looks: crate::routes::event_looks::Looks,
     /// Present only on a two-account table admitted by Central.
     pub(crate) ranked: Option<crate::ranked::Binding>,
+    /// Present only on a lab table (`lab.rs`): its format and seed, never in
+    /// a view.
+    pub(crate) lab: Option<Box<crate::lab::LabTable>>,
     /// Private Adventure table. Only its realm can initiate another encounter.
     pub(crate) world: Option<crate::world::duel::Binding>,
     /// Private Central attempt; never included in room listings or game views.
@@ -513,6 +516,7 @@ impl LobbyGame {
             && self.ranked.is_none()
             && self.world.is_none()
             && self.challenge.is_none()
+            && self.lab.is_none()
             && !self.restored()
             && !self.is_tower()
     }
@@ -723,6 +727,7 @@ impl LobbyGame {
             id,
             ranked: None,
             world: None,
+            lab: None,
             event_looks: crate::routes::event_looks::Looks::default(),
             challenge: None,
             challenge_task: None,

@@ -365,6 +365,23 @@ pub(crate) async fn hydrate_rules(
     Ok(())
 }
 
+/// The preset a room's chairs add up to, under its rules and setup; a lab
+/// table's from its own format and seed (`lab.rs`).
+fn table_preset(
+    blocks: &crate::blocks::Blocks,
+    game: &lobby::LobbyGame,
+    seed: u64,
+) -> Result<baylee_core::preset::GamePreset, (StatusCode, Json<ErrorBody>)> {
+    if let Some(lab) = &game.lab {
+        return crate::lab::preset(blocks, game, lab);
+    }
+    let mut preset = room_preset(blocks, &game.seats, seed)?;
+    preset.house_rules = game.house_rules.clone();
+    baylee_cards::decks::apply_room_setup(&mut preset, &game.setup)
+        .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
+    Ok(preset)
+}
+
 /// Starts a room whose seats are all settled.
 ///
 /// A room used to start itself the moment the last chair became ready, which
@@ -394,11 +411,7 @@ pub(crate) async fn try_start(
             return Ok(false);
         }
         super::participation::room(&lobby, id)?;
-        let mut preset = room_preset(&state.blocks, &game.seats, seed)?;
-        preset.house_rules = game.house_rules.clone();
-        baylee_cards::decks::apply_room_setup(&mut preset, &game.setup)
-            .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
-        preset
+        table_preset(&state.blocks, game, seed)?
     };
     let mut preset = snapshot.clone();
     hydrate_rules(state, &mut preset).await?;
@@ -414,10 +427,7 @@ pub(crate) async fn try_start(
         if game.state != LobbyState::Waiting || !game.all_ready() {
             return Ok(false);
         }
-        let mut current = room_preset(&state.blocks, &game.seats, seed)?;
-        current.house_rules = game.house_rules.clone();
-        baylee_cards::decks::apply_room_setup(&mut current, &game.setup)
-            .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
+        let current = table_preset(&state.blocks, game, seed)?;
         // Deck rows, per-copy choices, seats and setup must still match the
         // snapshot whose printing facts were resolved outside this lock.
         if current != snapshot {
