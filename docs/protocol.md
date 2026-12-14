@@ -5999,8 +5999,12 @@ open one (`403` for anybody else).
   format, starting life and deck legality, so a win rate measured here
   means what it means live. The rules are ranked's, unrated
   (`ranked_duel` false), with the job's free mulligans (ranked's one when
-  absent), starting life and decision clock. Two to eight chairs, turn order
-  as given, no teams.
+  absent), starting life and decision clock. A chair whose pilot is gone is
+  held 300 s before the house answers for it (ranked: 60 s), so a slow
+  start is not measured as the house's play. Two to eight chairs, turn order
+  as given, no teams. At least one chair is a seat bridge's: the engine
+  plays the house only once a seat that answers over a socket has drawn its
+  table, so the house alone is measured offline (`eval4`).
 - **Seed:** the gateway draws it when the table is opened. `mirror_of`
   names an earlier lab table of the same host with the same format and the
   same deck in every chair (by its ranked digest), and deals this one from

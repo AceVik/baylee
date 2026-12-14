@@ -53,12 +53,14 @@ fn a_lab_table_plays_ranked_rules_unrated_with_the_jobs_mulligans() {
     assert!(!lab.ranked_duel);
     assert_eq!(lab.free_mulligan_count(), 3);
     assert_eq!(lab.decision_timeout_secs, 90);
+    assert_eq!(lab.reconnect_window_secs, RECONNECT_SECS);
     let ranked = HouseRules::ranked();
     assert_eq!(
         HouseRules {
             ranked_duel: true,
             free_mulligans: ranked.free_mulligans,
             decision_timeout_secs: ranked.decision_timeout_secs,
+            reconnect_window_secs: ranked.reconnect_window_secs,
             ..lab
         },
         ranked

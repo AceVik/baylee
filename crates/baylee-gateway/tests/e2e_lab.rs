@@ -2,7 +2,8 @@
 //! one; a chair is handed to a seat bridge with its deck already in it; a
 //! mirror is dealt from the first table's seed with the pilots swapped, and
 //! `GET /lab/tables/{id}` tells that seed only once both have ended; a lab
-//! table is listed to nobody.
+//! table is listed to nobody; its chair also seats a test script (`TEST-`),
+//! which an ordinary room's does not.
 
 #![allow(clippy::missing_docs_in_private_items)]
 
@@ -42,7 +43,7 @@ fn status(port: u16, token: &str, id: &str) -> serde_json::Value {
 
 /// Open the table, hand its one chair to a bridge that says ready, start it,
 /// and sit the bridge down: its socket, and its chair.
-async fn open_and_start(port: u16, host: &str, body: &str) -> (String, Socket, u64) {
+async fn open_and_start(port: u16, host: &str, body: &str, name: &str) -> (String, Socket, u64) {
     let (code, answer) = http(port, "POST", "/lab/tables", Some(host), body);
     assert_eq!(code, 200, "{answer}");
     let opened: serde_json::Value = serde_json::from_str(&answer).unwrap();
@@ -58,13 +59,15 @@ async fn open_and_start(port: u16, host: &str, body: &str) -> (String, Socket, u
     assert_eq!(code, 200, "a chair ticket: {answer}");
     let ticket = json_field(&answer, "ticket").to_owned();
     // The bridge brings swamps; the chair already holds the lab's forests.
-    let redeem = r#"{"display_name":"LLM-lab","deck":{"name":"swamps","cards":["60 Swamp"]}}"#;
+    let redeem = serde_json::json!({"display_name": name,
+        "deck": {"name": "swamps", "cards": ["60 Swamp"]}})
+    .to_string();
     let (code, answer) = http(
         port,
         "POST",
         &format!("/lobby/games/{id}/chairs/{seat}/redeem"),
         Some(&ticket),
-        redeem,
+        &redeem,
     );
     assert_eq!(code, 200, "redeem: {answer}");
     let seat_token = json_field(&answer, "seat_token").to_owned();
@@ -156,8 +159,13 @@ async fn a_lab_account_plays_a_mirror_pair_and_reads_one_seed_after_both() {
     let seer = table("seer", false, "60 Forest", None);
     let (code, answer) = http(port, "POST", "/lab/tables", Some(&host), &seer);
     assert_eq!(code, 400, "the seer reads hidden cards: {answer}");
+    let house = serde_json::json!({"pilot": "house", "level": "novice",
+        "deck": {"name": "Forests", "cards": ["60 Forest"]}});
+    let alone = serde_json::json!({"format": "standard", "seats": [house.clone(), house]});
+    let (code, answer) = http(port, "POST", "/lab/tables", Some(&host), &alone.to_string());
+    assert_eq!(code, 400, "the house alone never begins: {answer}");
 
-    let (first, mut ws, seat) = open_and_start(port, &host, &body).await;
+    let (first, mut ws, seat) = open_and_start(port, &host, &body, "LLM-lab").await;
     assert_eq!(seat, 1);
     let (code, list) = http(port, "GET", "/lobby/games", Some(&stranger), "");
     assert_eq!(code, 200, "{list}");
@@ -175,7 +183,7 @@ async fn a_lab_account_plays_a_mirror_pair_and_reads_one_seed_after_both() {
     assert_eq!(code, 409, "a mirror keeps the decks: {answer}");
 
     let swapped = table("expert", true, "60 Forest", Some(&first));
-    let (mirror, mut ws, seat) = open_and_start(port, &host, &swapped).await;
+    let (mirror, mut ws, seat) = open_and_start(port, &host, &swapped, "TEST-lab").await;
     assert_eq!(seat, 0, "the pilots swapped chairs");
     let waiting = status(port, &host, &first);
     assert!(

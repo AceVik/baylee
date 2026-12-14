@@ -1586,9 +1586,9 @@ paths:
                 $ref: "#/components/schemas/LabOpened"
         "400":
           description: >-
-            An unknown format or level, `seer`, a chair count outside 2 to 8, a deck that
-            does not load or is not legal in the format, a tag, life, mulligan count or clock
-            out of bounds
+            An unknown format or level, `seer`, no chair for a bridge, a chair count
+            outside 2 to 8, a deck that does not load or is not legal in the format, a tag, life,
+            mulligan count or clock out of bounds
           content:
             application/json:
               schema:

@@ -44,6 +44,10 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Most lab tables the book remembers; the oldest go first.
 pub(crate) const BOOK: usize = 4096;
+/// How long a lab chair whose pilot is gone is held before the house answers
+/// for it: a pilot that starts slowly (a language model's agent) or redials
+/// must not be replaced in the measurement as soon as ranked replaces one.
+pub(crate) const RECONNECT_SECS: u32 = 300;
 /// Longest tag a job may give its tables.
 const TAG: usize = 64;
 
@@ -272,6 +276,7 @@ fn rules(free_mulligans: u8, decision: Option<u32>) -> HouseRules {
         ranked_duel: false,
         free_mulligans: Some(free_mulligans),
         decision_timeout_secs: decision.unwrap_or(ranked.decision_timeout_secs),
+        reconnect_window_secs: RECONNECT_SECS,
         ..ranked
     }
 }
@@ -418,7 +423,7 @@ fn mirrored(
 /// @tag Lab
 /// @security bearer
 /// @insert `SessionRefusals`
-/// @return 400: `$ErrorBody` "An unknown format or level, `seer`, a chair count outside 2 to 8, a deck that does not load or is not legal in the format, a tag, life, mulligan count or clock out of bounds"
+/// @return 400: `$ErrorBody` "An unknown format or level, `seer`, no chair for a bridge, a chair count outside 2 to 8, a deck that does not load or is not legal in the format, a tag, life, mulligan count or clock out of bounds"
 /// @return 403: `$ErrorBody` "The account is not one of the operator's lab accounts"
 /// @return 404: `$ErrorBody` "No lab table `mirror_of` of this host"
 /// @return 409: `$ErrorBody` "The mirrored table's format or decks differ, or the deck holds a card blocked here"
@@ -458,6 +463,16 @@ pub(crate) async fn create(
         return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many games"));
     }
     let (seats, decks) = chairs(&state, &host, format, body.seats).await?;
+    // The engine plays the house only once a seat that answers over a
+    // socket has drawn its table (`startup.rs`, the curtain): a table of
+    // house seats alone would never begin. The house against itself is
+    // measured offline (`eval4`).
+    if seats.iter().all(|s| s.kind == lobby::SeatKind::Ai) {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "a lab table needs at least one chair for a seat bridge",
+        ));
+    }
     let seed = match &body.mirror_of {
         None => auth::new_game_seed(),
         Some(first) => mirrored(&state, &host, first, format, &decks)?,
