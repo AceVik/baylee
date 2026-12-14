@@ -20,10 +20,13 @@ impl Destination {
     /// shell's camera, input, scrollbars and other retained controls.
     pub(super) const fn shows_shell(self) -> bool {
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-        if matches!(self, Self::Adventure) {
-            return false;
+        {
+            !matches!(self, Self::Adventure)
         }
-        true
+        #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+        {
+            true
+        }
     }
 }
 
