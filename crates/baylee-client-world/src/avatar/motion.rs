@@ -2,11 +2,11 @@
 //! leads a stride at the hips and counters it at the shoulders. Clothes,
 //! wrist and head pivots are positioned from their parent bones.
 
-use baylee_world_protocol::{Appearance, Gender, NpcRole, People};
+use baylee_world_protocol::{Appearance, Gender, NpcRole, NpcSpecies, People};
 use bevy::prelude::*;
 
 use super::gait::Gait;
-use super::{Avatar, SIDES};
+use super::{Avatar, SIDES, lineage};
 use crate::ActorMotion;
 
 #[derive(Clone, Copy)]
@@ -17,6 +17,7 @@ pub(super) enum Joint {
     Eyes,
     Mantle,
     Tail,
+    Wing(usize),
     Sleeve(usize),
     Wrist(usize),
     Thigh(usize),
@@ -68,6 +69,47 @@ impl From<Appearance> for Build {
     }
 }
 
+impl Build {
+    /// Differences in limb length and chest depth apply on top of the selected
+    /// physique. A broader back moves the upper arms with the shoulder seams.
+    pub(super) fn for_avatar(avatar: Avatar) -> Self {
+        use NpcSpecies::{
+            Angel, Base, Boar, Demon, Drake, Dryad, Fox, Goblin, Hare, Hawk, Lizard, Minotaur,
+            Ogre, Orc, Owl, Raven, Satyr, Stag, Troll, Wolf,
+        };
+        let mut build = Self::from(avatar.appearance);
+        // Legs, shoulder span, spine, arm length, skull.
+        let (legs, span, spine, arm, skull) = match avatar.costume.species {
+            Base => return build,
+            Orc => (1.05, 1.26, 1.1, 1.11, 1.14),
+            Goblin => (0.66, 0.79, 0.72, 0.87, 1.13),
+            Troll => (1.19, 1.17, 1.14, 1.36, 1.18),
+            Ogre => (1.1, 1.48, 1.26, 1.23, 1.3),
+            Angel => (1.14, 1.01, 1.1, 1.08, 1.03),
+            Demon => (1.12, 1.13, 1.09, 1.1, 1.06),
+            Raven => (0.99, 0.9, 0.94, 1.02, 1.04),
+            Owl => (0.85, 1.01, 0.92, 0.89, 1.23),
+            Hawk => (1.08, 0.95, 1., 1.06, 1.1),
+            Lizard => (0.95, 0.91, 0.94, 1.04, 1.04),
+            Drake => (1.09, 1.15, 1.11, 1.12, 1.17),
+            Wolf => (1.03, 1.07, 1.04, 1.06, 1.1),
+            Fox => (0.93, 0.88, 0.9, 0.96, 1.07),
+            Minotaur => (1.17, 1.39, 1.17, 1.19, 1.31),
+            Stag => (1.13, 0.93, 1.05, 1.1, 1.09),
+            Hare => (0.8, 0.78, 0.81, 0.86, 1.04),
+            Boar => (0.88, 1.24, 1.01, 0.98, 1.23),
+            Satyr => (0.96, 1.03, 0.94, 0.99, 1.04),
+            Dryad => (1.09, 0.86, 1.08, 1.05, 1.01),
+        };
+        build.bone *= legs;
+        build.torso *= vec3(span, spine, 0.87 * span + 0.13);
+        build.hips *= 0.68 * span + 0.32;
+        build.limb *= vec3(span, arm, span);
+        build.head *= skull;
+        build
+    }
+}
+
 struct Arm {
     sleeve: Transform,
     wrist: Transform,
@@ -80,14 +122,31 @@ pub(super) struct Pose {
     eyes: Transform,
     mantle: Transform,
     tail: Transform,
+    wings: [Transform; 4],
     arms: [Arm; 2],
     gait: Gait,
+}
+
+/// Body pitch and the short inquisitive tilt peculiar to birds and hares.
+fn posture(species: NpcSpecies, seconds: f32, idle: f32) -> (f32, f32) {
+    let stoop = match species {
+        NpcSpecies::Troll => 0.17,
+        NpcSpecies::Goblin => 0.12,
+        NpcSpecies::Ogre | NpcSpecies::Boar | NpcSpecies::Minotaur => 0.075,
+        _ => 0.,
+    };
+    let tilt = match species {
+        NpcSpecies::Owl => 0.29,
+        NpcSpecies::Raven | NpcSpecies::Hawk | NpcSpecies::Hare => 0.15,
+        _ => return (stoop, 0.),
+    };
+    (stoop, tilt * (seconds * 1.14).sin().powi(5) * idle)
 }
 
 impl Pose {
     pub fn sample(avatar: Avatar, motion: &ActorMotion, seconds: f32, reduced: bool) -> Self {
         let t = if reduced { 0. } else { seconds };
-        let build = Build::from(avatar.appearance);
+        let build = Build::for_avatar(avatar);
         let gait = Gait::sample(build, motion, reduced);
         let Gait {
             stride,
@@ -102,11 +161,13 @@ impl Pose {
         let gesture = Gesture::sample(avatar.role, t, idle);
         let breath = (2.03 * t).sin() * idle;
         let shift = (t * 0.86).sin() * idle;
+        let species = avatar.costume.species;
+        let (stoop, tilt) = posture(species, t, idle);
         let body = Transform::from_translation(pelvis)
             .with_rotation(
                 Quat::from_rotation_y(lead * (0.095 + 0.12 * run) + 0.042 * shift + gesture.twist)
                     * Quat::from_rotation_x(
-                        0.06 * stride + 0.16 * run - 0.018 * breath + gesture.lean,
+                        0.06 * stride + 0.16 * run - 0.018 * breath + gesture.lean + stoop,
                     )
                     * Quat::from_rotation_z(-0.039 * sway + 0.02 * shift),
             )
@@ -116,7 +177,7 @@ impl Pose {
                 Quat::from_rotation_y(
                     0.145 * (t * 0.93).sin() * idle + gesture.look - 0.044 * lead,
                 ) * Quat::from_rotation_x(-0.07 + 0.022 * breath + gesture.nod + 0.04 * run)
-                    * Quat::from_rotation_z(0.028 * shift - 0.023 * sway),
+                    * Quat::from_rotation_z(0.028 * shift - 0.023 * sway + tilt),
             )
             .with_scale(build.head);
         let mut eyes = head;
@@ -176,6 +237,7 @@ impl Pose {
             eyes,
             mantle,
             tail,
+            wings: lineage::wings(species, body, &gait, t),
             arms,
             gait,
         }
@@ -189,6 +251,7 @@ impl Pose {
             Joint::Eyes => self.eyes,
             Joint::Mantle => self.mantle,
             Joint::Tail => self.tail,
+            Joint::Wing(i) => self.wings[i],
             Joint::Sleeve(i) => self.arms[i].sleeve,
             Joint::Wrist(i) => self.arms[i].wrist,
             Joint::Thigh(i) => self.gait.legs[i].thigh,

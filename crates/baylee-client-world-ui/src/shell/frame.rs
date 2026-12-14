@@ -76,6 +76,26 @@ impl Canvas<'_, '_, '_> {
         self.mount(parent, side, 10., image);
     }
 
+    /// The portrait and the conversation always refer to the same NPC.
+    pub(crate) fn speaker_text(&mut self, parent: Entity, id: u16) -> Entity {
+        let Some(art) = self.speaker.filter(|portrait| portrait.id == id) else {
+            return parent;
+        };
+        let m = self.kit.m;
+        let narrow = self.size.x * 0.48 < m.scaled(400.);
+        let side = if narrow { 88. } else { 146. };
+        let row = self.row(parent, 14.);
+        let frame = self.mount(row, side, 9., ImageNode::new(art.image.clone()));
+        self.cmd
+            .entity(frame)
+            .insert(BackgroundGradient::from(LinearGradient::to_bottom(vec![
+                ColorStop::percent(Color::srgb(0.25, 0.27, 0.31), 0.),
+                ColorStop::percent(Color::srgb(0.105, 0.155, 0.20), 60.),
+                ColorStop::percent(tokens::OPAQUE, 100.),
+            ])));
+        self.column(row, 8.)
+    }
+
     pub(crate) fn item_art(&mut self, parent: Entity, item: Item, side: f32, available: bool) {
         let mut image = ImageNode::new(self.art.item(item));
         if !available {

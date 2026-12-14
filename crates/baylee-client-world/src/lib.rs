@@ -19,8 +19,8 @@ mod scene;
 mod tests;
 
 pub use actors::ground;
-pub use avatar::CharacterPortrait;
 pub use avatar::{CLOTH, EYES, FUR, HAIR, SKIN};
+pub use avatar::{CharacterPortrait, SpeakerPortrait, npc_mesh};
 pub use scene::fire::sconces;
 
 /// Injected presses target a passive harness window even without OS focus.

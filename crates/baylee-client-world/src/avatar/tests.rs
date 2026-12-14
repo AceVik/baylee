@@ -383,6 +383,61 @@ fn inventory_uses_the_hero_costume_and_releases_the_private_camera_on_close() {
 }
 
 #[test]
+fn conversation_shares_the_speakers_costume_and_releases_it_on_a_scene_change() {
+    use baylee_world_client_core::{Phase, WorldClient};
+    use baylee_world_protocol::{Coat, NpcSpecies, Zone};
+
+    let mut app = App::new();
+    app.init_resource::<Time>()
+        .init_resource::<MotionSettings>()
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .add_plugins(AvatarPlugin);
+    let mut snapshot = crate::tests::snapshot(Zone::Town);
+    let npc = &mut snapshot.npcs[0];
+    let id = npc.id;
+    npc.costume.species = NpcSpecies::Owl;
+    npc.costume.coat = Coat::Astral;
+    let speaker = app
+        .world_mut()
+        .spawn((Avatar::resident(npc), ActorMotion::default()))
+        .id();
+    app.insert_resource(WorldClient {
+        phase: Phase::Exploring,
+        view: Some(Box::new(snapshot)),
+        dialogue: Some(id),
+        ..default()
+    });
+    app.update();
+    let world = app.world_mut();
+    let doll = world
+        .query_filtered::<Entity, With<portrait::Doll>>()
+        .single(world)
+        .unwrap();
+    assert_eq!(world.resource::<SpeakerPortrait>().id, id);
+    assert!(Arc::ptr_eq(
+        &world.get::<Rig>(doll).unwrap().costume,
+        &world.get::<Rig>(speaker).unwrap().costume
+    ));
+    assert!(!world.contains_resource::<CharacterPortrait>());
+    {
+        let mut client = world.resource_mut::<WorldClient>();
+        client.dialogue = None;
+        client.bag_open = true;
+    }
+    app.update();
+    assert!(!app.world().contains_resource::<SpeakerPortrait>());
+    assert!(!app.world().entities().contains(doll));
+    assert!(app.world().contains_resource::<CharacterPortrait>());
+    app.world_mut().resource_mut::<WorldClient>().phase = Phase::Duel;
+    app.update();
+    assert!(!app.world().contains_resource::<CharacterPortrait>());
+    let world = app.world_mut();
+    assert!(world.query::<&Camera3d>().iter(world).next().is_none());
+}
+
+#[test]
 fn editor_replaces_only_the_rig_and_releases_an_unworn_look() {
     let mut app = App::new();
     app.init_resource::<Time>()

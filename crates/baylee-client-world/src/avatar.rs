@@ -10,10 +10,13 @@ mod grain;
 mod hair;
 mod headwear;
 mod limbs;
+mod lineage;
 mod motion;
 mod outfit;
 mod palette;
 mod portrait;
+mod preview;
+mod raiment;
 mod sculpt;
 mod tailoring;
 
@@ -22,7 +25,9 @@ mod tests;
 
 use std::sync::{Arc, Weak};
 
-use baylee_world_protocol::{Appearance, Gender, Item, NpcRole, People, Slot};
+use baylee_world_protocol::{
+    Appearance, Gender, Headdress, Item, NpcCostume, NpcRole, NpcSpecies, People, Slot,
+};
 use bevy::prelude::*;
 use bevy::transform::TransformSystems;
 
@@ -30,7 +35,8 @@ use crate::{ActorMotion, MotionSettings};
 use motion::{Joint, Pose};
 use palette::Palette;
 pub use palette::{CLOTH, EYES, FUR, HAIR, SKIN};
-pub use portrait::CharacterPortrait;
+pub use portrait::{CharacterPortrait, SpeakerPortrait};
+pub use preview::npc_mesh;
 use sculpt::Sculpt;
 
 const SIDES: [f32; 2] = [-1., 1.];
@@ -70,14 +76,12 @@ pub(crate) struct Avatar {
     appearance: Appearance,
     role: Option<NpcRole>,
     worn: Equipment,
+    costume: NpcCostume,
 }
 
 impl Avatar {
     pub(crate) fn label_height(self) -> f32 {
-        match self.appearance.people {
-            People::Dwarf => 1.94,
-            People::Elf | People::Human | People::Catfolk => 2.22,
-        }
+        lineage::plate_height(self)
     }
 
     pub(crate) fn player(appearance: Appearance) -> Self {
@@ -85,6 +89,7 @@ impl Avatar {
             appearance,
             role: None,
             worn: Equipment::default(),
+            costume: NpcCostume::default(),
         }
     }
 
@@ -93,6 +98,22 @@ impl Avatar {
             role: Some(role),
             ..Self::player(appearance)
         }
+    }
+
+    pub(crate) fn resident(npc: &baylee_world_protocol::Npc) -> Self {
+        Self::npc(npc.appearance, npc.role)
+            .costumed(npc.costume)
+            .equipped(&npc.equipped)
+    }
+
+    pub(crate) fn costumed(mut self, costume: NpcCostume) -> Self {
+        // A species has its own anatomy. Do not mix in the underlying
+        // playable figure's features if the author switches back and forth.
+        if costume.species != NpcSpecies::Base {
+            self.appearance.people = People::Human;
+        }
+        self.costume = costume;
+        self
     }
 
     pub(crate) fn equipped(mut self, items: &[Item]) -> Self {
@@ -108,55 +129,56 @@ impl Avatar {
     }
 
     fn parts(self) -> Vec<(Joint, Sculpt)> {
-        let p = Palette::new(self.appearance);
-        let mut head = face::head(&p);
-        // A named headpiece replaces the occupation's usual hat and
-        // fitted hair. In particular, a crown displaces an enemy's cowl.
-        let hat = self.role.filter(|_| self.worn.head.is_none());
-        if self.worn.head == Some(Item::Hood) {
-            finery::hood(&mut head, &p);
+        let mut p = Palette::new(self.appearance);
+        lineage::palette(&mut p, self);
+        raiment::tint(&mut p, self);
+        let (mut head, eyes) = if self.costume.species == NpcSpecies::Base {
+            (self.base_head(&p), face::eyes(&p))
         } else {
-            hair::dress(&mut head, &p, self.appearance.style, hat);
-            if self.worn.head == Some(Item::Crown) {
-                finery::crown(&mut head, &p);
+            lineage::head(&p, self)
+        };
+        match self.costume.head {
+            Headdress::Auto => match self.worn.head {
+                Some(Item::Hood) => finery::hood(&mut head, &p),
+                Some(Item::Crown) => finery::crown(&mut head, &p),
+                _ if self.costume.species == NpcSpecies::Base => {
+                    if let Some(role) = self.role {
+                        headwear::add(&mut head, &p, role);
+                    }
+                }
+                _ => {}
+            },
+            Headdress::Bare => {}
+            _ => raiment::hat(&mut head, &p, self),
+        }
+        let mut parts = Vec::with_capacity(18);
+        parts.push((Joint::Head, head));
+        parts.push((Joint::Eyes, eyes));
+        raiment::dress(&mut parts, &p, self);
+        lineage::append(&mut parts, &p, self);
+        parts
+    }
+
+    fn base_head(self, p: &Palette) -> Sculpt {
+        let mut head = face::head(p);
+        match self.costume.head {
+            Headdress::Auto if self.worn.head != Some(Item::Hood) => {
+                let hat = self.role.filter(|_| self.worn.head.is_none());
+                hair::dress(&mut head, p, self.appearance.style, hat);
             }
+            Headdress::Bare | Headdress::Circlet => {
+                hair::dress(&mut head, p, self.appearance.style, None);
+            }
+            _ => {}
         }
         if p.people == People::Dwarf
             && p.gender != Gender::Feminine
             && self.role != Some(NpcRole::Enemy)
+            && self.costume.head != Headdress::GreatHelm
         {
-            features::beard(&mut head, &p);
+            features::beard(&mut head, p);
         }
-        if let Some(role) = hat {
-            headwear::add(&mut head, &p, role);
-        }
-        let mut parts = Vec::with_capacity(16);
-        parts.push((Joint::Head, head));
-        parts.push((Joint::Eyes, face::eyes(&p)));
-        let mut tunic = outfit::tunic(&p, self.role, self.worn);
-        let mantle = self.worn.shoulders == Some(Item::Mantle);
-        if mantle {
-            finery::mantle(&mut tunic, &p);
-        }
-        tunic.fit_waist(motion::Build::from(self.appearance));
-        parts.push((Joint::Body, tunic));
-        parts.push((Joint::Hem, outfit::hem(&p, self.role)));
-        parts.push((Joint::Mantle, outfit::mantle(&p, self.role, mantle)));
-        if p.feline {
-            parts.push((Joint::Tail, outfit::tail(&p)));
-        }
-        for (i, s) in SIDES.into_iter().enumerate() {
-            let mut sleeve = limbs::sleeve(&p, s, self.role);
-            if self.worn.shoulders == Some(Item::Pauldrons) {
-                finery::pauldron(&mut sleeve, &p, s);
-            }
-            parts.push((Joint::Sleeve(i), sleeve));
-            parts.push((Joint::Wrist(i), limbs::wrist(&p, s, self.worn)));
-            parts.push((Joint::Thigh(i), limbs::trousers(&p)));
-            parts.push((Joint::Shin(i), limbs::gaiter(&p, s, self.worn)));
-            parts.push((Joint::Shoe(i), limbs::shoe(&p, self.worn)));
-        }
-        parts
+        head
     }
 }
 

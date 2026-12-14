@@ -8,10 +8,7 @@ use super::palette::{Paint, Palette};
 use super::sculpt::Sculpt;
 use super::{Equipment, SIDES, tailoring};
 
-pub(super) fn tunic(p: &Palette, job: Option<NpcRole>, wear: Equipment) -> Sculpt {
-    let mut m = Sculpt::default();
-    let linen = matches!(job, Some(NpcRole::Merchant | NpcRole::Villager));
-    let coat = if linen { p.ivory } else { p.cloth };
+pub(super) fn neck(m: &mut Sculpt, p: &Palette) {
     m.profile(
         p.skin.tone(0.78),
         &[
@@ -21,6 +18,18 @@ pub(super) fn tunic(p: &Palette, job: Option<NpcRole>, wear: Equipment) -> Sculp
             [60., 5., 5., 2.],
         ],
     );
+}
+
+pub(super) fn tunic(
+    p: &Palette,
+    job: Option<NpcRole>,
+    wear: Equipment,
+    with_scarf: bool,
+) -> Sculpt {
+    let mut m = Sculpt::default();
+    let linen = matches!(job, Some(NpcRole::Merchant | NpcRole::Villager));
+    let coat = if linen { p.ivory } else { p.cloth };
+    neck(&mut m, p);
     tailoring::coat(&mut m, coat);
     for s in SIDES {
         let piping = |x, y, z| (vec3(s * x, y, z), 0.72);
@@ -46,39 +55,45 @@ pub(super) fn tunic(p: &Palette, job: Option<NpcRole>, wear: Equipment) -> Sculp
     } else {
         p.hem.mix(p.cloth, 0.18)
     };
-    tailoring::scarf(&mut m, p, scarf);
+    if with_scarf {
+        tailoring::scarf(&mut m, p, scarf);
+    }
     if wear.charm {
-        // The Lantern Charm's oak-leaf cage surrounds an amber core.
-        let here = vec3(0., 24., 17.6);
-        for s in SIDES {
-            m.cord(p.gold, 0.48, vec3(10. * s, 38., 15.5), here + Vec3::Y * 4.);
-            m.sweep(
-                p.gold,
-                0.87,
-                &[
-                    (here + Vec3::Y * 4.7, 0.72),
-                    (here + vec3(2.56 * s, 2.4, 1.6), 0.6),
-                    (here + vec3(3.21 * s, -0.5, 1.65), 0.45),
-                    (here + vec3(2.37 * s, -2.7, 1.35), 0.52),
-                    (here - Vec3::Y * 4.3, 0.65),
-                ],
-            );
-            m.oval(
-                p.gold,
-                here + vec3(s * 1.76, 2.77, 2.13),
-                vec3(1., 2.61, 0.65),
-                Quat::from_rotation_z(s * 0.81),
-            );
-        }
-        m.bead(Paint::from([254, 172, 44]), here, vec3(3.26, 3.88, 2.86));
-        m.bead(
-            Paint::from([255, 242, 165]),
-            here + Vec3::Z * 2.46,
-            vec3(1.34, 1.72, 0.74),
-        );
-        m.bead(p.gold, here - Vec3::Y * 4.66, vec3(1.27, 1.88, 1.27));
+        charm(&mut m, p);
     }
     m
+}
+
+pub(super) fn charm(m: &mut Sculpt, p: &Palette) {
+    // The Lantern Charm's oak-leaf cage surrounds an amber core.
+    let here = vec3(0., 24., 17.6);
+    for s in SIDES {
+        m.cord(p.gold, 0.48, vec3(10. * s, 38., 15.5), here + Vec3::Y * 4.);
+        m.sweep(
+            p.gold,
+            0.87,
+            &[
+                (here + Vec3::Y * 4.7, 0.72),
+                (here + vec3(2.56 * s, 2.4, 1.6), 0.6),
+                (here + vec3(3.21 * s, -0.5, 1.65), 0.45),
+                (here + vec3(2.37 * s, -2.7, 1.35), 0.52),
+                (here - Vec3::Y * 4.3, 0.65),
+            ],
+        );
+        m.oval(
+            p.gold,
+            here + vec3(s * 1.76, 2.77, 2.13),
+            vec3(1., 2.61, 0.65),
+            Quat::from_rotation_z(s * 0.81),
+        );
+    }
+    m.bead(Paint::from([254, 172, 44]), here, vec3(3.26, 3.88, 2.86));
+    m.bead(
+        Paint::from([255, 242, 165]),
+        here + Vec3::Z * 2.46,
+        vec3(1.34, 1.72, 0.74),
+    );
+    m.bead(p.gold, here - Vec3::Y * 4.66, vec3(1.27, 1.88, 1.27));
 }
 
 pub(super) fn hem(p: &Palette, job: Option<NpcRole>) -> Sculpt {

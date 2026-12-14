@@ -1,8 +1,9 @@
-//! Inventory portrait, drawn into a transparent UI image. This actor uses
-//! the hero's cached costume with its own idle pose on a private render layer.
-//! The actor owns its camera and lights. All three leave with the inventory.
+//! Character sheets and conversations share one private studio. The model
+//! shares the actor's cached costume and has its own idle pose. Closing a
+//! panel releases the model, camera, lights and transparent render target.
 
 use baylee_world_client_core::{Phase, WorldClient};
+use baylee_world_protocol::NpcSpecies;
 use bevy::{
     camera::{Hdr, RenderTarget, ScalingMode, visibility::RenderLayers},
     core_pipeline::tonemapping::Tonemapping,
@@ -10,7 +11,7 @@ use bevy::{
     render::render_resource::TextureFormat,
 };
 
-use super::Avatar;
+use super::{Avatar, Joint, Pose};
 use crate::ActorMotion;
 
 /// Render target for the open character sheet. Appears on the first frame
@@ -18,8 +19,39 @@ use crate::ActorMotion;
 #[derive(Resource)]
 pub struct CharacterPortrait(pub Handle<Image>);
 
+/// A square head-and-shoulders render, tied to the current speaker.
+#[derive(Resource)]
+pub struct SpeakerPortrait {
+    /// Do not show a stale portrait on the first frame of another dialogue.
+    pub id: u16,
+    /// Animated portrait on a transparent ground.
+    pub image: Handle<Image>,
+}
+
 #[derive(Component)]
-pub(super) struct Doll;
+pub(super) struct Doll(Option<u16>);
+
+fn subject(client: &WorldClient) -> Option<(Option<u16>, Avatar)> {
+    let view = client.view.as_deref()?;
+    if client.phase != Phase::Exploring
+        || client.deck_builder
+        || view.battling
+        || view.paused
+        || view.proposal.is_some()
+    {
+        return None;
+    }
+    if let Some(id) = client.dialogue {
+        let npc = view.npcs.iter().find(|npc| npc.id == id)?;
+        return Some((Some(id), Avatar::resident(npc)));
+    }
+    client.bag_open.then(|| {
+        (
+            None,
+            Avatar::player(view.me.appearance).equipped(&view.me.equipped),
+        )
+    })
+}
 
 pub(super) fn layer() -> RenderLayers {
     RenderLayers::layer(7)
@@ -29,48 +61,70 @@ pub(super) fn update(
     mut commands: Commands,
     client: Option<Res<WorldClient>>,
     mut images: ResMut<Assets<Image>>,
-    mut dolls: Query<(Entity, &mut Avatar), With<Doll>>,
+    mut dolls: Query<(Entity, &Doll, &mut Avatar)>,
 ) {
-    let owner = client
-        .as_deref()
-        .filter(|client| client.bag_open && client.phase == Phase::Exploring)
-        .and_then(|client| client.view.as_deref())
-        .map(|world| &world.me);
-    let Some(owner) = owner else {
-        for (root, _) in &mut dolls {
-            commands.entity(root).try_despawn();
-            commands.remove_resource::<CharacterPortrait>();
-        }
-        return;
-    };
-    let avatar = Avatar::player(owner.appearance).equipped(&owner.equipped);
-    if let Ok((_, mut current)) = dolls.single_mut() {
+    let requested = client.as_deref().and_then(subject);
+    if let Some((id, avatar)) = requested
+        && let Ok((_, doll, mut current)) = dolls.single_mut()
+        && doll.0 == id
+        && (id.is_none() || *current == avatar)
+    {
         current.set_if_neq(avatar);
         return;
     }
+    for (root, _, _) in &mut dolls {
+        commands.entity(root).try_despawn();
+        commands.remove_resource::<CharacterPortrait>();
+        commands.remove_resource::<SpeakerPortrait>();
+    }
+    let Some((speaker, avatar)) = requested else {
+        return;
+    };
 
     let image = images.add(Image::new_target_texture(
         360,
-        620,
+        if speaker.is_some() { 360 } else { 620 },
         TextureFormat::Rgba8Unorm,
         Some(TextureFormat::Rgba8UnormSrgb),
     ));
     let root = commands
         .spawn((
-            Name::new("Adventure · equipped traveller"),
-            Doll,
+            Name::new("Adventure · portrait"),
+            Doll(speaker),
             avatar,
             ActorMotion::default(),
             Transform::default(),
             Visibility::default(),
         ))
         .id();
-    studio(&mut commands, root, image.clone());
-    commands.insert_resource(CharacterPortrait(image));
+    if let Some(id) = speaker {
+        let head = Pose::sample(avatar, &ActorMotion::default(), 0., true).at(Joint::Head);
+        let height = (head.scale.y * 1.48).clamp(0.66, 1.08);
+        // Leave headroom for antlers, ears and the suspended halo.
+        let drop = match avatar.costume.species {
+            NpcSpecies::Stag
+            | NpcSpecies::Dryad
+            | NpcSpecies::Angel
+            | NpcSpecies::Demon
+            | NpcSpecies::Hare => 0.045,
+            _ => 0.125,
+        };
+        studio(
+            &mut commands,
+            root,
+            image.clone(),
+            head.translation.y - height * drop,
+            height,
+        );
+        commands.insert_resource(SpeakerPortrait { id, image });
+    } else {
+        studio(&mut commands, root, image.clone(), 0.96, 2.19);
+        commands.insert_resource(CharacterPortrait(image));
+    }
 }
 
-fn studio(commands: &mut Commands, root: Entity, image: Handle<Image>) {
-    let target = Vec3::Y * 0.96;
+fn studio(commands: &mut Commands, root: Entity, image: Handle<Image>, center: f32, height: f32) {
+    let target = Vec3::Y * center;
     commands.spawn((
         ChildOf(root),
         layer(),
@@ -85,7 +139,7 @@ fn studio(commands: &mut Commands, root: Entity, image: Handle<Image>) {
         Tonemapping::TonyMcMapface,
         Projection::from(OrthographicProjection {
             scaling_mode: ScalingMode::FixedVertical {
-                viewport_height: 2.19,
+                viewport_height: height,
             },
             near: 0.05,
             far: 20.,

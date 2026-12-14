@@ -309,7 +309,7 @@ pub(super) fn reconcile(
             root,
             Person::Inhabitant(npc.id),
             Actor {
-                avatar: Avatar::npc(npc.appearance, npc.role).equipped(&npc.equipped),
+                avatar: Avatar::resident(npc),
                 at: ground(npc.at),
                 yaw: if npc.at.x < 0 { 0.86 } else { -0.5 },
                 plate: Some(label(world, npc, client.german)),
@@ -512,7 +512,12 @@ mod tests {
             let cast = app.world().resource::<Cast>();
             let entity = cast.drawn[&Person::Inhabitant(id)].entity;
             let rendered = *app.world().get::<Avatar>(entity).unwrap();
-            assert!(rendered == Avatar::npc(npc.appearance, npc.role).equipped(&[item]));
+            assert!(
+                rendered
+                    == Avatar::npc(npc.appearance, npc.role)
+                        .costumed(npc.costume)
+                        .equipped(&[item])
+            );
         }
     }
 

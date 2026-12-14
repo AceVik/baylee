@@ -3,6 +3,12 @@
 These are original assets for Baylee's Adventure mode. The game loads
 versioned local assets. The realm sends identifiers, never media URLs.
 
+* The [resident models and wardrobe](../../../crates/baylee-client-world/src/avatar.rs)
+  are original procedural geometry. The rig articulates the same painted
+  meshes in the world and the conversation portraits. The separate editor
+  displays a resting pose with its own studio lights and original vector
+  illustrations. The new anatomy, fabric, armour and crests use no
+  third-party models, textures or character art.
 * [Town and forest kit](models/README.md) covers Blender sources, exports
   and how to rebuild the client meshes.
 * [Score and voices](audio/README.md) records the ElevenLabs dialogue and

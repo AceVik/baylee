@@ -9,7 +9,7 @@ use baylee_client_kit::{
     tokens,
 };
 use baylee_client_table::settings::ClientSettings;
-use baylee_client_world::{CharacterPortrait, WorldCamera};
+use baylee_client_world::{CharacterPortrait, SpeakerPortrait, WorldCamera};
 use baylee_world_client_core::{LogEntry, Phase, WorldClient};
 use baylee_world_protocol::{Appearance, Notice};
 use bevy::{ecs::system::SystemParam, prelude::*, window::PrimaryWindow};
@@ -46,6 +46,7 @@ pub(crate) struct Paint {
     metrics: ShellMetrics,
     map_ready: bool,
     portrait: Option<AssetId<Image>>,
+    speaker: Option<AssetId<Image>>,
 }
 
 #[derive(SystemParam)]
@@ -61,6 +62,7 @@ pub(crate) struct Screen<'w, 's> {
     map_art: Option<Res<'w, MapArt>>,
     art: Res<'w, ItemArt>,
     portrait: Option<Res<'w, CharacterPortrait>>,
+    speaker: Option<Res<'w, SpeakerPortrait>>,
 }
 
 impl Screen<'_, '_> {
@@ -89,6 +91,7 @@ impl Screen<'_, '_> {
             metrics: ShellMetrics::under(viewport, self.settings.text_size, self.ui.0),
             map_ready: client.phase == Phase::Exploring && self.map_art.is_some(),
             portrait: self.portrait.as_ref().map(|portrait| portrait.0.id()),
+            speaker: self.speaker.as_ref().map(|portrait| portrait.image.id()),
         })
     }
 }
@@ -158,6 +161,7 @@ pub(crate) fn draw(
         art: &screen.art,
         greeting: client.greeting.as_ref(),
         character_portrait: screen.portrait.as_ref().map(|portrait| &portrait.0),
+        speaker: screen.speaker.as_deref(),
     };
     match (client.phase, client.view.as_deref()) {
         (Phase::Editor, _) => {
@@ -189,6 +193,7 @@ pub(crate) struct Canvas<'a, 'w, 's> {
     pub(crate) size: Vec2,
     pub(crate) map_art: Option<&'a MapArt>,
     pub(crate) character_portrait: Option<&'a Handle<Image>>,
+    pub(crate) speaker: Option<&'a SpeakerPortrait>,
     art: &'a ItemArt,
     pub(crate) greeting: Option<&'a baylee_world_protocol::Words>,
     scroll: ScrollPosition,

@@ -41,10 +41,11 @@ impl Canvas<'_, '_, '_> {
             NpcRole::Villager => glyph::CHAT,
         };
         let body = self.detail(icon, words(&speaker.name, self.lang()));
+        let speech = self.speaker_text(body, speaker.id);
         if let Some(personal) = self.greeting {
-            self.note(body, words(personal, self.lang()), tokens::GOLD);
+            self.note(speech, words(personal, self.lang()), tokens::GOLD);
         }
-        self.body(body, words(&speaker.dialogue, self.lang()));
+        self.body(speech, words(&speaker.dialogue, self.lang()));
         if let Some(quest) = &view.quest {
             let goal = Goal::for_quest(view, quest);
             let request = match goal {

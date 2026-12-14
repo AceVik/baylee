@@ -17,6 +17,12 @@ smooths successive server positions, turns towards the path and drives
 foot placement from distance travelled. The editor and world use the
 same rig. See the [art register](../art/baylee/world/README.md).
 
+The private portrait camera frames the whole character for equipment and
+the current speaker's face during dialogue. A new conversation discards
+the previous portrait. NPC anatomy and wardrobe choices apply only to the
+named inhabitant. The separate world editor bakes a resting pose from the
+same geometry and vertex colours for its turntable.
+
 The Adventure interface owns chat focus and modal panels. It handles
 these before the scene reads a pointer click, a drag or the wheel.
 The map uses the same server quest step as the journal. Both maps move
