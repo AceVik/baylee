@@ -214,7 +214,7 @@ pub async fn run(
             format,
         } => {
             let format = format_of(format)?;
-            let rank = player_league(ranked_account.clone(), format).await?;
+            let rank = player_league(Some(ranked_account.clone()), format).await?;
             println!("{}", league::guidance(format, rank));
             Ok(())
         }
@@ -348,7 +348,10 @@ fn save_version(
 
 /// Look up a fresh public standing before reserving any inference budget.
 /// A failed lookup must never silently select a stronger deck.
-async fn player_league(handle: String, format: Format) -> anyhow::Result<League> {
+async fn player_league(handle: Option<String>, format: Format) -> anyhow::Result<League> {
+    let Some(handle) = handle else {
+        return Ok(League::Unranked);
+    };
     tokio::task::spawn_blocking(move || {
         let response = baylee_account::ranked_read(
             &baylee_account::Endpoint::live(),
@@ -616,10 +619,7 @@ async fn model_deck(
             (Job::Improve(improve.most), Some(base), Some(number))
         }
     };
-    let rank = match args.ranked_account.clone() {
-        Some(handle) => player_league(handle, format).await?,
-        None => League::Unranked,
-    };
+    let rank = player_league(args.ranked_account.clone(), format).await?;
     let (chain, mut booked) = chain_of(args, format, job, rank, env, keys)?;
     let task = Task {
         format,
