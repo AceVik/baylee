@@ -47,7 +47,8 @@ fn main() -> Result<()> {
         .get("info", timeout)
         .context("checking guest gateway")?;
     ensure!(
-        info["name"] == "Baylee Local Dev"
+        (info["name"] == format!("Baylee Adventure · {port}")
+            || info["name"] == "Baylee Local Dev")
             && info["guests"] == true
             && info["auth_mode"] == "guests",
         "expected the private guest-only loopback stack"
@@ -79,6 +80,7 @@ fn main() -> Result<()> {
         .lang("de")
         .setting("gateways", json!([origin]))
         .env("BAYLEE_GATEWAY", &origin)
+        .env("BAYLEE_DEV_WORLD_GATEWAY", &origin)
         .env("BAYLEE_CENTRAL_DEV_ENDPOINT", "http://127.0.0.1:9")
         .env("BAYLEE_GAME", "")
         .env("BAYLEE_SEAT_TOKEN", "")
@@ -157,21 +159,22 @@ fn drive(mut client: Client, test: impl FnOnce(&mut Client) -> Result<()>) -> Re
 fn guest(client: &mut Client, name: &str) -> Result<()> {
     // The isolated settings contain exactly one saved address. The framework
     // also refuses clicks on gateway rows without their own delete button.
-    for action in [
-        "Front(WithoutAccount)",
-        "Front(SelectGateway(0))",
-        "Front(GuestFace)",
-    ] {
+    let shortcut = "Front(StackGateway { save: false })";
+    for action in ["Front(WithoutAccount)", shortcut, "Front(GuestFace)"] {
         let screen = client.wait_until(action, |s| {
             s.at_rest()
                 && s.control(action).is_some()
-                && (action != "Front(SelectGateway(0))" || s.shows("Baylee Local Dev"))
+                && (action != shortcut
+                    || (s.control("Front(ForgetGateway(0))").is_some()
+                        && (s.shows("Baylee Adventure") || s.shows("Baylee Local Dev"))))
         })?;
-        if action == "Front(SelectGateway(0))" {
+        if action == shortcut {
             ensure!(
                 screen.at("/account/saved_gateway_count") == 1,
                 "expected one local gateway"
             );
+            screen.expect_shows("Abenteuer · 127.0.0.1:")?;
+            photograph(client, "gateway")?;
         }
         client.click(press(action))?;
     }

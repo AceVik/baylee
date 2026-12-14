@@ -83,8 +83,15 @@ fn realm(bin_dir: &Path, port: u16, credentials: &Credentials, database: &str) -
     let mut cmd = process(bin_dir, "baylee-realm", port);
     cmd.env(REALM_TOKEN, &credentials.realm)
         .env("DATABASE_URL", database);
-    if let Some(model) = std::env::var_os("BAYLEE_REALM_STORY_MODEL") {
-        cmd.env("BAYLEE_REALM_STORY_MODEL", model);
+    // The local stack can pass the macOS Keychain opt-in, never a raw key.
+    for key in [
+        "BAYLEE_REALM_STORY_MODEL",
+        "BAYLEE_REALM_STORY_REMOTE_LIMIT",
+        "BAYLEE_ADVENTURE_KEYCHAIN",
+    ] {
+        if let Some(value) = std::env::var_os(key) {
+            cmd.env(key, value);
+        }
     }
     cmd
 }

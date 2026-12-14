@@ -5,7 +5,23 @@ use crate::{challenge_art::Scene, hud::glyph};
 use baylee_client_core::challenges::{Action, api};
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-pub(super) fn adventure(commands: &mut Commands, parent: Entity, kit: Kit) {
+pub(super) fn adventure(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit) {
+    let switch;
+    let (description, action) = if state.can_adventure() {
+        (
+            Phrase::AdventureIntro.text(kit.lang()),
+            Press::Hub(HubPress::Adventure),
+        )
+    } else if let Some(target) = state.adventure_switch() {
+        switch = format!(
+            "{} · {}",
+            Phrase::ShellSwitchGateway.text(kit.lang()),
+            target.trim_start_matches("http://")
+        );
+        (switch.as_str(), Press::Header(HeaderPress::SwitchGateway))
+    } else {
+        return;
+    };
     let panel = pair(commands, parent, kit);
     tile(
         commands,
@@ -15,10 +31,10 @@ pub(super) fn adventure(commands: &mut Commands, parent: Entity, kit: Kit) {
             stop: "adventure",
             trailing: &[],
             title: Phrase::AdventureEntry.text(kit.lang()),
-            description: Phrase::AdventureIntro.text(kit.lang()),
+            description,
             scene: Scene::Adventure,
             icon: glyph::COMPASS,
-            action: Press::Hub(HubPress::Adventure),
+            action,
             live: Live::Yes,
             accent: tokens::GOLD,
         },

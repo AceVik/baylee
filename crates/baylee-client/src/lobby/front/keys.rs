@@ -36,6 +36,7 @@ use super::super::{LobbyState, Mailbox, Press, Scrolled};
 
 const GATEWAY_STOPS: &[&str] = &[
     "central",
+    "stack-gateway",
     "gateway-search",
     "gateway-clear",
     "gateway-sort",

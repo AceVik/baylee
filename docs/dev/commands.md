@@ -191,6 +191,14 @@ cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATA
   checks without an owned Central, `--gate-profile` reuses unstamped
   `target/gate` builds. Central challenge certificates require the ordinary
   stamped build. A later `stack client` uses the chosen profile.
+  - Local gateway names include their port. The debug client offers the
+    Adventure stack's address in the gateway picker after sign-in. Use
+    the [same state directory](../adventure.md#diagnose-and-exercise)
+    for an extra client. The launcher never chooses a gateway for you.
+  - [Optional story writing](../adventure-stories.md) is off by default.
+    For DeepSeek in a macOS stack, use the Keychain option. Launching
+    the stack or another client with a raw Adventure API key in the
+    supervisor's environment is refused.
   - The [desktop Adventure check](e2e.md#a-guests-first-adventure) uses
     a separate guest stack to capture an actual trip from the editor
     through town and into the forest.

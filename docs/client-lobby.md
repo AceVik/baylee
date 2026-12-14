@@ -180,6 +180,13 @@ account holders use their current session. Offline play, a pending table
 seat and a ranked search keep the entry out of the way. A late discovery
 reply belongs only to its original gateway and login.
 
+When launched by a local `--world` stack, the desktop debug client's
+gateway picker offers the matching loopback address above the list.
+Adding it uses the usual probe, and entering it is a separate choice.
+At a different gateway without confirmed Adventure support, a Central
+player can use the illustrated **Switch gateway** shortcut to reopen the
+picker. It cannot start a world session.
+
 The client uses the gateway's bearer header for both discovery and
 `/world/ws`. It keeps the world connection during a duel. The existing
 `NetworkHost` takes the private seat and the normal duel controls handle the

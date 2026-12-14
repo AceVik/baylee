@@ -209,9 +209,7 @@ pub(super) fn draw(
     commands.entity(root).add_child(body);
     let lane = activity_lane(commands, body, metrics, kit, scrolled, solo);
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    if state.can_adventure() {
-        activities::adventure(commands, lane, kit);
-    }
+    activities::adventure(commands, lane, state, kit);
     // A guest at a gateway has the ranked tile alone; an account has it in
     // the modes' rows (`activities::draw`).
     #[cfg(not(target_arch = "wasm32"))]

@@ -1381,6 +1381,11 @@ pub(crate) enum FrontPress {
     /// From the device's own gateways back to Central's sign-in.
     BackToCentral,
     AddGateway,
+    /// Offer the development stack's Adventure gateway, through the ordinary
+    /// save and sign-in paths. A stale selection must never become a save.
+    StackGateway {
+        save: bool,
+    },
     SelectGateway(usize),
     /// Asks, in the confirm dialog, whether a saved gateway leaves the list.
     ForgetGateway(usize),
@@ -1484,6 +1489,29 @@ impl FrontPress {
             FrontPress::AddGateway => {
                 if let Some(url) = state.check_gateway() {
                     http::probe_gateway(url, mailbox);
+                }
+            }
+            FrontPress::StackGateway { save } => {
+                if state.central_pending()
+                    || state.central_admitting()
+                    || state.lobby.busy()
+                    || state.adding.is_some()
+                    || state.gateway_selected
+                {
+                    return;
+                }
+                let Some(url) = state.stack_gateway.clone() else {
+                    return;
+                };
+                let index = state.displayed_gateways().iter().position(|g| *g == url);
+                match (save, index) {
+                    (false, Some(index)) => choose_gateway(state, prefs, mailbox, index),
+                    (true, None) => {
+                        if let Some(url) = state.ask_gateway(url) {
+                            http::probe_gateway(url, mailbox);
+                        }
+                    }
+                    _ => {}
                 }
             }
             FrontPress::SelectGateway(index) => choose_gateway(state, prefs, mailbox, index),

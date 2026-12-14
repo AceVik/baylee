@@ -91,7 +91,8 @@ gateway has no terms to accept and its realm is online. It uses a fresh,
 silent German client at 1920 × 1080. `BAYLEE_E2E_MONITOR` chooses the
 display. `BAYLEE_E2E_CLIENT` can supply another matching dev-control build.
 
-The driver clicks through the front door and the Adventure tile, previews
+The driver checks the stack's loopback shortcut, captures the gateway
+picker and enters through that shortcut. It clicks the Adventure tile, previews
 four ancestries and checks the appearance and starter the server returns.
 It accepts Mira's quest, opens the objective map, buys and equips a ring,
 checks the personal log for both changes, crosses the bridge, collects

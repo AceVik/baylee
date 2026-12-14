@@ -107,6 +107,9 @@ pub struct LobbyState {
     /// Explicitly selected gateway base URL for this session.
     pub gateway: String,
     pub(crate) gateways: Vec<String>,
+    /// Picker shortcut for the world that launched this development client.
+    /// Never persisted and never a substitute for an authenticated world probe.
+    stack_gateway: Option<String>,
     pub(crate) gateway_selected: bool,
     pub(super) left_central: LeftCentral,
     gateway_epoch: u64,
@@ -637,6 +640,7 @@ impl LobbyState {
             #[cfg(not(target_arch = "wasm32"))]
             casual_worn: None,
             gateway_selected: false,
+            stack_gateway: gateway::stack_gateway(&configured),
             left_central: LeftCentral::No,
             gateway_epoch: 0,
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]

@@ -87,7 +87,23 @@ impl super::LobbyState {
     pub(crate) fn can_adventure(&self) -> bool {
         self.adventure.available.is_some()
             && self.adventure.available == self.world_session()
-            && self.showing_play()
+            && self.free_to_adventure()
+    }
+
+    /// An Adventure stack can share Central with earlier, incompatible
+    /// gateways. Offer the normal switcher there, never an unverified entry.
+    pub(crate) fn adventure_switch(&self) -> Option<&str> {
+        let target = self.stack_gateway.as_deref()?;
+        (target != self.gateway
+            && self.central_ready()
+            && self.world_session().is_some()
+            && self.free_to_adventure()
+            && !self.can_adventure())
+        .then_some(target)
+    }
+
+    fn free_to_adventure(&self) -> bool {
+        self.showing_play()
             && matches!(self.lobby.screen(), super::Screen::Table)
             && self.lobby.awaiting().is_none()
             && super::header::seated(self).is_none()

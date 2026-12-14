@@ -202,6 +202,14 @@ pub(super) const OWN_CENTRAL_PORTS: [u16; 5] = [
 
 /// Dispatches `cargo dev stack` subcommands.
 pub(crate) fn run(options: Options) -> Result<i32> {
+    // Builds and non-world services inherit the supervisor's environment.
+    // Only a standalone coordinator/editor should receive a raw process key.
+    if matches!(options.command, Action::Up { .. } | Action::Client { .. }) {
+        ensure!(
+            std::env::var_os("BAYLEE_ADVENTURE_DEEPSEEK_KEY").is_none(),
+            "Unset BAYLEE_ADVENTURE_DEEPSEEK_KEY before launching the stack. Use BAYLEE_ADVENTURE_KEYCHAIN=1 on macOS or run the coordinator separately."
+        );
+    }
     match options.command {
         Action::Up {
             monitor,
@@ -435,6 +443,7 @@ fn serve_until_stopped(
             central_endpoint.as_deref(),
             central_web_origin.as_deref(),
             cfg.monitor,
+            cfg.world,
         )?)
     };
 
@@ -555,7 +564,14 @@ fn spawn_backend_services(
         .env("BAYLEE_ADMIN_BIND", format!("127.0.0.1:{admin_port}"))
         .env("BAYLEE_ADMIN_TOKEN", &admin_token)
         .env("DATABASE_URL", pg.url("baylee"))
-        .env("BAYLEE_GATEWAY_NAME", "Baylee Local Dev")
+        .env(
+            "BAYLEE_GATEWAY_NAME",
+            if cfg.world {
+                format!("Baylee Adventure · {}", cfg.gateway_port)
+            } else {
+                format!("Baylee Local Dev · {}", cfg.gateway_port)
+            },
+        )
         .env("BAYLEE_AGENT_TOKEN", &agent_token)
         .env(
             "BAYLEE_FEEDBACK_URL",
@@ -656,12 +672,10 @@ fn spawn_interactive_client(
     central_endpoint: Option<&str>,
     central_web_origin: Option<&str>,
     monitor: i64,
+    world: bool,
 ) -> Result<ManagedChild> {
     let mut cmd = Command::new(staged_exe(bin_dir, "baylee-client"));
-    cmd.env("BAYLEE_DEV_MONITOR", monitor.to_string())
-        .env("BAYLEE_GATEWAY", gateway_origin)
-        .env_remove("BAYLEE_DEV_CONTROL")
-        .env_remove("BAYLEE_DEV_PASSIVE");
+    configure_interactive_client(&mut cmd, gateway_origin, monitor, world);
     if let Some(ep) = central_endpoint {
         cmd.env("BAYLEE_CENTRAL_DEV_ENDPOINT", ep);
     }
@@ -669,6 +683,22 @@ fn spawn_interactive_client(
         cmd.env("BAYLEE_CENTRAL_WEB_ORIGIN", web);
     }
     ManagedChild::spawn("baylee-client", &mut cmd, logs_dir)
+}
+
+fn configure_interactive_client(
+    cmd: &mut Command,
+    gateway_origin: &str,
+    monitor: i64,
+    world: bool,
+) {
+    cmd.env("BAYLEE_DEV_MONITOR", monitor.to_string())
+        .env("BAYLEE_GATEWAY", gateway_origin)
+        .env_remove("BAYLEE_DEV_WORLD_GATEWAY")
+        .env_remove("BAYLEE_DEV_CONTROL")
+        .env_remove("BAYLEE_DEV_PASSIVE");
+    if world {
+        cmd.env("BAYLEE_DEV_WORLD_GATEWAY", gateway_origin);
+    }
 }
 
 fn down(state_dir: &Path) -> Result<i32> {
@@ -812,10 +842,7 @@ fn launch_extra_client(state_dir: &Path, monitor: i64) -> Result<i32> {
     let st: StackState = serde_json::from_slice(&raw)?;
     let exe = build_and_stage_client(&state_dir.join("bin"), st.profile)?;
     let mut cmd = Command::new(exe);
-    cmd.env("BAYLEE_DEV_MONITOR", monitor.to_string())
-        .env("BAYLEE_GATEWAY", &st.gateway_origin)
-        .env_remove("BAYLEE_DEV_CONTROL")
-        .env_remove("BAYLEE_DEV_PASSIVE");
+    configure_interactive_client(&mut cmd, &st.gateway_origin, monitor, st.world);
     if let Some(ep) = &st.central_endpoint {
         cmd.env("BAYLEE_CENTRAL_DEV_ENDPOINT", ep);
     }

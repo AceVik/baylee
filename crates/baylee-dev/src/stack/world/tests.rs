@@ -46,6 +46,22 @@ fn value<'a>(cmd: &'a Command, key: &str) -> Option<&'a OsStr> {
 }
 
 #[test]
+fn the_interactive_client_offers_only_its_own_world() {
+    let mut client = Command::new("client");
+    let url = "http://127.0.0.1:28779";
+    for world in [true, false] {
+        crate::stack::configure_interactive_client(&mut client, url, 2, world);
+        assert_eq!(value(&client, "BAYLEE_GATEWAY"), Some(OsStr::new(url)));
+        assert_eq!(
+            value(&client, "BAYLEE_DEV_WORLD_GATEWAY"),
+            world.then_some(OsStr::new(url))
+        );
+        assert_eq!(value(&client, "BAYLEE_DEV_CONTROL"), None);
+        assert_eq!(value(&client, "BAYLEE_DEV_PASSIVE"), None);
+    }
+}
+
+#[test]
 fn the_gateway_holds_both_keys_and_only_the_realm_has_a_database() {
     let keys = Credentials {
         realm: "r".repeat(64),
@@ -71,11 +87,17 @@ fn the_gateway_holds_both_keys_and_only_the_realm_has_a_database() {
     }
     assert_eq!(value(&zone, "BAYLEE_WORLD_CAPACITY"), Some(OsStr::new("3")));
     assert_eq!(value(&zone, "DATABASE_URL"), None);
-    assert_eq!(value(&zone, "BAYLEE_REALM_STORY_MODEL"), None);
-    assert_eq!(
-        value(&coord, "BAYLEE_REALM_STORY_MODEL"),
-        std::env::var_os("BAYLEE_REALM_STORY_MODEL").as_deref()
-    );
+    for key in [
+        "BAYLEE_REALM_STORY_MODEL",
+        "BAYLEE_REALM_STORY_REMOTE_LIMIT",
+        "BAYLEE_ADVENTURE_KEYCHAIN",
+    ] {
+        assert_eq!(value(&zone, key), None);
+        assert_eq!(value(&coord, key), std::env::var_os(key).as_deref());
+    }
+    for child in [&zone, &coord] {
+        assert!(value(child, "BAYLEE_ADVENTURE_DEEPSEEK_KEY").is_none());
+    }
     assert_eq!(value(&zone, REALM_TOKEN), None);
     assert_eq!(value(&zone, WORKER_TOKEN), Some(OsStr::new(&keys.worker)));
     assert_eq!(value(&coord, REALM_TOKEN), Some(OsStr::new(&keys.realm)));

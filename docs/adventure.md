@@ -169,7 +169,11 @@ before accepting further commands.
 
 ## Diagnose and exercise
 
-* No Adventure entry? Check `cargo dev stack status`, then the gateway's
+* No Adventure entry? Compare the address in the lobby's connection menu
+  with the port of the stack you started. For a Central session, use
+  **Switch gateway** and choose the matching **Adventure** address.
+  Add it first if it is missing. Check `cargo dev stack status` with the
+  same `--state-dir` as at startup, then the gateway's
   `/health` world readiness and connected worker count. Discovery needs
   an authenticated account and both zones assigned. Check for a second
   coordinator, a missing role credential or a content digest mismatch.
