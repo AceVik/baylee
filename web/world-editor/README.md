@@ -190,6 +190,40 @@ service's own settings. The editor does not provision models. Its endpoint,
 project and model are fixed at launch. Only one generation runs at a time,
 with a two-minute deadline.
 
+### Optional DeepSeek drafts
+
+The editor defaults to manual review. A key alone enables nothing.
+Choose a model explicitly when starting the editor. Configure the key
+locally for the editor process only. Keep it out of the browser, world
+pack, prompts, files, shell history and command arguments.
+
+* On macOS, use a generic password in Keychain with service
+  `Baylee Adventure` and account `DeepSeek`. Set `BAYLEE_ADVENTURE_KEYCHAIN=1`
+  for the editor process. With this setting, a missing or inaccessible
+  Keychain entry stops startup. The editor will not try an environment key.
+* Otherwise supply `BAYLEE_ADVENTURE_DEEPSEEK_KEY` through the process
+  environment from a secret manager.
+
+After building the executable, start it with one of these model aliases.
+
+```console
+cargo build -p baylee-world-editor
+target/debug/baylee-world-editor --model deepseek:deepseek-flash
+target/debug/baylee-world-editor --model deepseek:deepseek-v4-pro
+```
+
+In **Quest-KI**, click **DeepSeek-Auftrag prüfen** to inspect the data
+locally. The preview includes your idea, active region, cast names, IDs,
+roles, selected biographies or greetings, previous quest titles and
+generation settings. **Einmal an DeepSeek senden** sends that context
+and the writing and output-format instructions to `api.deepseek.com`
+through the local Rust service. API charges may apply. **Abbrechen** or
+Escape cancels without sending. Every attempt requires a fresh confirmation.
+Opening the editor, exporting a prompt and checking a proposal never contact
+DeepSeek. Restart without `--model` to return to manual review.
+
+### Review a proposal
+
 Alternatively paste a proposal or use **Datei öffnen**. Each proposal can
 append up to eight bilingual quests and replace or add up to eight
 bilingual profiles for known NPCs. Arbitrary patch paths and new NPCs are
@@ -229,7 +263,8 @@ Two opt-in browser checks use a separately started binary.
   disabled. The wardrobe tests only edit the browser draft.
 * With the starter world, port 28796 and a configured local model,
   `npm --prefix web/world-editor run story` requests a draft, captures its
-  preview and closes the dialog. The test blocks requests to save a file.
+  preview and closes the dialog. The test requires the local provider label
+  before requesting a draft and blocks requests to save a file.
 
 Playwright writes screenshots to `web/world-editor/test-results/`. Each
 run replaces that directory. Stop the test server with Control-C.

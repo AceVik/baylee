@@ -1,4 +1,4 @@
-//! Local drafting only returns a proposal. Previewing it requires a separate
+//! Drafting only returns a proposal. Previewing it requires a separate
 //! validation of the complete candidate pack, saving a third explicit action.
 use axum::Json;
 use axum::extract::State;
@@ -9,10 +9,26 @@ use serde_json::{Value, json};
 
 use super::{Data, Failure};
 
-pub(super) fn local_model(value: &str) -> Result<String, String> {
-    Model::local(value.to_owned())
-        .map(|_| value.to_owned())
-        .ok_or_else(|| "Nur den Namen eines lokal installierten Modells angeben.".to_string())
+/// Selected at startup. The browser only sees the validated alias and
+/// whether the proposal will leave the machine.
+pub(super) struct Writer {
+    name: String,
+    model: Model,
+}
+
+impl Writer {
+    pub(super) fn configured(name: String) -> Result<Self, &'static str> {
+        let model = Model::configured(name.clone())?;
+        Ok(Self { name, model })
+    }
+
+    pub(super) fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub(super) fn is_remote(&self) -> bool {
+        self.model.is_remote()
+    }
 }
 
 #[derive(Deserialize)]
@@ -23,6 +39,7 @@ pub(super) struct Draft {
     enemies: Vec<u16>,
     steps: u8,
     profiles: bool,
+    approved_model: Option<String>,
 }
 
 fn translations(max: usize) -> Value {
@@ -32,6 +49,40 @@ fn translations(max: usize) -> Value {
 }
 
 impl Draft {
+    // A tab opened before a restart may still think drafting is local or
+    // show a different paid model. Approval never selects a provider.
+    fn check_approval(&self, remote_model: Option<&str>) -> Result<(), Failure> {
+        if self.approved_model.as_deref() != remote_model {
+            return Err((
+                StatusCode::FORBIDDEN,
+                "Freigabe passt nicht zum Modell. Editor neu laden und Auftrag erneut prüfen."
+                    .into(),
+            ));
+        }
+        Ok(())
+    }
+
+    // Remote JSON mode does not enforce the supplied schema. Check the
+    // requested scope before the usual proposal and world validation in UI.
+    fn matches_scope(&self, text: &str) -> bool {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Scope {
+            quests: Vec<serde::de::IgnoredAny>,
+            #[serde(default)]
+            profiles: Vec<serde::de::IgnoredAny>,
+        }
+        let Ok(scope) = serde_json::from_str::<Scope>(text) else {
+            return false;
+        };
+        scope.quests.len() == usize::from(self.steps)
+            && if self.profiles {
+                (1..=2).contains(&scope.profiles.len())
+            } else {
+                scope.profiles.is_empty()
+            }
+    }
+
     // Constrain the local decoder to the submitted cast. External proposals
     // and local results still have to pass the same ID and role checks in UI.
     fn schema(&self) -> Value {
@@ -80,11 +131,15 @@ and enemy to null. For a duel set win to true and use a known enemy ID.
 Keep titles short. Write one sentence per description. Only revise profiles when
 reviseProfiles is true.";
 
-fn unavailable() -> Failure {
+fn unavailable(remote: bool) -> Failure {
     (
         StatusCode::BAD_GATEWAY,
-        "Kein vollständiger Entwurf. Lokalen Modelldienst, Modellnamen und Kontextgröße prüfen."
-            .into(),
+        if remote {
+            "Kein vollständiger Entwurf von DeepSeek. Verbindung, API-Zugang und Guthaben prüfen."
+        } else {
+            "Kein vollständiger Entwurf. Lokalen Modelldienst, Modellnamen und Kontextgröße prüfen."
+        }
+        .into(),
     )
 }
 
@@ -92,12 +147,13 @@ pub(super) async fn request(
     State(editor): Data,
     Json(input): Json<Draft>,
 ) -> Result<String, Failure> {
-    let model = editor.model.clone().and_then(Model::local).ok_or_else(|| {
+    let writer = editor.writer.as_ref().ok_or_else(|| {
         (
             StatusCode::SERVICE_UNAVAILABLE,
-            "Kein lokales Modell konfiguriert.".to_owned(),
+            "Kein Modell konfiguriert.".to_owned(),
         )
     })?;
+    input.check_approval(writer.is_remote().then_some(writer.name()))?;
     if input.prompt.len() > 65_536
         || !(1..=3).contains(&input.steps)
         || input.prompt.trim().is_empty()
@@ -113,15 +169,65 @@ pub(super) async fn request(
         .drafting
         .try_lock()
         .map_err(|_| (StatusCode::CONFLICT, "Die KI arbeitet bereits.".to_string()))?;
-    model
+    let text = writer
+        .model
         .propose(AUTHOR, &input.prompt, input.schema())
         .await
-        .ok_or_else(unavailable)
+        .ok_or_else(|| unavailable(writer.is_remote()))?;
+    if writer.is_remote() && !input.matches_scope(&text) {
+        return Err((
+            StatusCode::BAD_GATEWAY,
+            "Der Vorschlag von DeepSeek weicht vom Auftrag für Quests und Profile ab.".into(),
+        ));
+    }
+    Ok(text)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_remote_request_must_confirm_the_running_model() {
+        let local = json!({
+            "prompt":"Test", "speakers":[1], "enemies":[], "steps":1, "profiles":false
+        });
+        let mut draft: Draft = serde_json::from_value(local.clone()).unwrap();
+        let remote = Some("deepseek:deepseek-flash");
+        assert!(draft.check_approval(None).is_ok());
+        assert_eq!(
+            draft.check_approval(remote).unwrap_err().0,
+            StatusCode::FORBIDDEN
+        );
+        draft.approved_model = Some("deepseek:deepseek-flash".into());
+        assert!(draft.check_approval(remote).is_ok());
+        assert!(
+            draft
+                .check_approval(Some("deepseek:deepseek-v4-pro"))
+                .is_err()
+        );
+        assert!(draft.check_approval(None).is_err());
+        let mut unexpected = local;
+        unexpected["model"] = json!("deepseek:deepseek-flash");
+        assert!(serde_json::from_value::<Draft>(unexpected).is_err());
+    }
+
+    #[test]
+    fn remote_writing_is_limited_to_the_previewed_steps_and_profile_choice() {
+        let mut draft: Draft = serde_json::from_value(json!({
+            "prompt":"Test", "speakers":[1], "enemies":[], "steps":1, "profiles":false
+        }))
+        .unwrap();
+        assert!(draft.matches_scope(r#"{"quests":[{}]}"#));
+        assert!(!draft.matches_scope(r#"{"quests":[{},{}]}"#));
+        assert!(!draft.matches_scope(r#"{"quests":[{}],"profiles":[{}]}"#));
+        assert!(!draft.matches_scope(r#"{"quests":[{}],"town":{}}"#));
+        draft.profiles = true;
+        assert!(draft.matches_scope(r#"{"quests":[{}],"profiles":[{},{}]}"#));
+        assert!(!draft.matches_scope(r#"{"quests":[{}],"profiles":[{},{},{}]}"#));
+        assert!(!draft.matches_scope(r#"{"quests":[{}]}"#));
+    }
+
     #[test]
     fn decoder_can_only_assign_correct_roles_and_never_quest_ids() {
         let mut input = Draft {
@@ -130,6 +236,7 @@ mod tests {
             enemies: vec![9],
             steps: 2,
             profiles: true,
+            approved_model: None,
         };
         let schema = input.schema();
         assert_eq!(schema["properties"]["quests"]["maxItems"], 2);

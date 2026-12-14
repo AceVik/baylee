@@ -37,14 +37,16 @@ struct Options {
     /// Local HTTP port (0 selects a free port).
     #[arg(long, default_value_t = 28796)]
     port: u16,
-    /// Opt in to a local model. Use lmstudio:ALIAS or an installed Ollama name.
-    #[arg(long, value_parser = draft::local_model)]
+    /// Optional installed Ollama name, lmstudio:ALIAS, deepseek:deepseek-flash
+    /// or deepseek:deepseek-v4-pro. External requests require local credentials
+    /// and explicit confirmation in the editor for each draft.
+    #[arg(long)]
     model: Option<String>,
 }
 
 struct Editor {
     file: PathBuf,
-    model: Option<String>,
+    writer: Option<draft::Writer>,
     host: String,
     writing: Arc<Mutex<()>>,
     drafting: Arc<Mutex<()>>,
@@ -63,13 +65,18 @@ async fn main() -> Result<()> {
         return Ok(());
     }
     pack::read(&args.file).map_err(|(_, message)| anyhow::anyhow!(message))?;
+    let writer = args
+        .model
+        .map(draft::Writer::configured)
+        .transpose()
+        .map_err(anyhow::Error::msg)?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, args.port)).await?;
     let host = listener.local_addr()?.to_string();
     println!("Baylee · Welteditor   http://{host}/");
     println!("Paket   {}", args.file.display());
     let editor = Arc::new(Editor {
         file: args.file,
-        model: args.model,
+        writer,
         host,
         writing: Arc::default(),
         drafting: Arc::default(),
@@ -151,9 +158,12 @@ async fn open(State(editor): Data) -> Result<Json<Value>, Failure> {
             .file_name()
             .and_then(|v| v.to_str())
             .unwrap_or("welt.json");
-        Ok(Json(
-            json!({"source": source, "revision":revision, "name":name, "model":editor.model}),
-        ))
+        let writer = editor.writer.as_ref();
+        Ok(Json(json!({
+            "source":source, "revision":revision, "name":name,
+            "model":writer.map(draft::Writer::name),
+            "remote":writer.is_some_and(draft::Writer::is_remote)
+        })))
     })
     .await
 }

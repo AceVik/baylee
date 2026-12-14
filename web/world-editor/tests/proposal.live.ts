@@ -18,6 +18,7 @@ test("review one local model proposal without saving", async ({ page }, info) =>
   await page.goto(origin + "/");
   await expect(page.locator("#message")).toContainText("gültig");
   await page.locator("#ai").click();
+  await expect(page.locator("#model")).toContainText("Lokales Modell");
   await expect(page.locator("#generate")).toBeEnabled();
   await page.locator("#steps").selectOption("1");
   await page

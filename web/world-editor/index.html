@@ -237,5 +237,23 @@
       <div id="changes"></div>
       <button id="apply" class="primary wide" hidden>In Entwurf übernehmen</button>
     </dialog>
+    <dialog id="remoteReview" aria-labelledby="remoteHeading">
+      <h2 id="remoteHeading">Auftrag an DeepSeek prüfen</h2>
+      <strong id="remoteModel"></strong>
+      <p>
+        Der Editor sendet deine Idee, Region, Figuren mit IDs und Rollen, ausgewählte
+        Biografien oder Begrüßungen und bisherige Questtitel zusammen mit den Vorgaben
+        für die Antwort an <strong>api.deepseek.com</strong>.
+        Für diese Anfrage können API-Kosten entstehen.
+      </p>
+      <label
+        >Spielwelttexte und Einstellungen
+        <textarea id="remoteContext" rows="12" readonly spellcheck="false"></textarea>
+      </label>
+      <div class="row">
+        <button id="cancelRemote" autofocus>Abbrechen</button>
+        <button id="sendRemote" class="primary">Einmal an DeepSeek senden</button>
+      </div>
+    </dialog>
   </body>
 </html>

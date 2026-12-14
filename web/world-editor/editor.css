@@ -698,11 +698,16 @@ dialog .removed {
   background: #3d2725;
   color: #efc5b9;
 }
-#proposal {
+#proposal,
+#remoteContext {
   font:
     12px/1.5 ui-monospace,
     monospace;
 }
+#remoteModel {
+  display: block;
+}
+#remoteModel,
 #result {
   color: var(--gold);
 }

@@ -42,6 +42,7 @@ let revision = "",
   saved = "",
   name = "";
 let model: string | null;
+let remote = false;
 let tool: Tool = "select";
 let lang: keyof Words = "de";
 let lastField: HTMLElement | undefined;
@@ -440,6 +441,22 @@ function setupFiles() {
     if (saved !== encode(scene.world)) e.preventDefault();
   };
 }
+function confirmDeepSeek(context: string) {
+  const review = get<HTMLDialogElement>("remoteReview");
+  get("remoteModel").textContent = model?.replace(/^deepseek:/, "") ?? "";
+  const { author, steps, reviseProfiles, ...world } = JSON.parse(context);
+  get<HTMLTextAreaElement>("remoteContext").value = JSON.stringify(
+    { author, steps, reviseProfiles, ...world }, null, 2,
+  );
+  return new Promise<boolean>((resolve) => {
+    // Escape closes the dialog without changing returnValue.
+    review.returnValue = "";
+    click("cancelRemote", () => review.close());
+    click("sendRemote", () => review.close("send"));
+    review.onclose = () => resolve(review.returnValue === "send");
+    review.showModal();
+  });
+}
 function assistant() {
   const dialog = get<HTMLDialogElement>("assistant");
   const proposal = get<HTMLTextAreaElement>("proposal"),
@@ -457,9 +474,11 @@ function assistant() {
   const prompt = () => promptFor(scene.world, scene.zone, input("idea").value.trim());
   click("ai", () => {
     clear();
-    get("model").textContent =
-      (model ? "Lokales Modell · " + model + ". " : "Für lokale Entwürfe mit --model starten. ") +
-      "Der Auftrag enthält Figuren, ihre Geschichten und die Questfolge. Nur fiktive Inhalte eintragen.";
+    get("model").textContent = remote
+      ? "Extern · " + model + " · api.deepseek.com. Jede Anfrage erfordert deine Freigabe und kann Kosten verursachen. Nur fiktive Inhalte eintragen."
+      : (model ? "Lokales Modell · " + model + ". " : "Für Entwürfe mit --model starten. ") +
+        "Der Auftrag enthält Figuren, ihre Geschichten und die Questfolge. Nur fiktive Inhalte eintragen.";
+    get("generate").textContent = remote ? "DeepSeek-Auftrag prüfen" : "Lokal entwerfen";
     disabled("generate", !model);
     get("draftSettings").hidden = !model;
     dialog.showModal();
@@ -507,7 +526,6 @@ function assistant() {
     clear();
     const serial = request;
     disabled("generate", true);
-    result.textContent = "Das lokale Modell schreibt …";
     try {
       const cast = allNpcs(scene.world);
       const speakers = cast.filter((n) => n.role !== "Enemy").map((n) => n.id);
@@ -521,9 +539,18 @@ function assistant() {
         steps,
         profiles,
       );
+      if (remote && (!(await confirmDeepSeek(context)) || serial !== request)) return;
+      result.textContent = remote ? "DeepSeek schreibt …" : "Das lokale Modell schreibt …";
       const text = await post(
         "draft",
-        JSON.stringify({ prompt: context, speakers, enemies, steps, profiles }),
+        JSON.stringify({
+          prompt: context,
+          speakers,
+          enemies,
+          steps,
+          profiles,
+          approved_model: remote ? model : undefined,
+        }),
       );
       if (serial === request) {
         proposal.value = text;
@@ -599,6 +626,7 @@ async function start() {
   const pack = await response.json();
   revision = pack.revision;
   model = pack.model;
+  remote = pack.remote === true;
   name = pack.name;
   const world = decode(pack.source);
   scene = { world, zone: "town", page: "actors", selected: null };

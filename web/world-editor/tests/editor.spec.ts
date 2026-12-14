@@ -1,6 +1,90 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Route } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+
+function offlineAsset(route: Route, path: string) {
+  const assets = "../../crates/baylee-client/assets/world/icons/";
+  const roots: Record<string, string> = {
+    "": "index.html",
+    "editor.css": "editor.css",
+    "wardrobe.css": "wardrobe.css",
+  };
+  for (const module of [
+    "app", "draft", "fields", "world", "map", "armory", "construction",
+    "wardrobe", "emblem", "costume", "preview",
+  ])
+    roots[module + ".js"] = "compiled/" + module + ".js";
+  for (const file of [
+    "vista", "elf", "human", "catfolk", "dwarf", "band", "boots", "charm",
+    "hood", "mantle", "crown", "pauldrons",
+  ])
+    roots[file + ".png"] = assets + file + ".png";
+  if (!Object.hasOwn(roots, path)) return route.abort();
+  return route.fulfill({
+    path: resolve(roots[path]),
+    headers: {
+      "Content-Security-Policy":
+        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
+    },
+  });
+}
+
+test("review each DeepSeek request locally before sending it once", async ({ page }, info) => {
+  test.skip(info.project.name !== "offline");
+  const origin = "http://127.0.0.1:28796";
+  const model = "deepseek:deepseek-flash";
+  const source = await readFile(
+    resolve("../../crates/baylee-world-engine/content/sonnenhain.json"),
+    "utf8",
+  );
+  const drafts: { prompt: string; approved_model: string }[] = [];
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    expect(url.origin).toBe(origin);
+    if (url.pathname === "/api/pack") {
+      expect(request.method()).toBe("GET");
+      return route.fulfill({
+        json: { source, revision: "new", name: "test.json", model, remote: true },
+      });
+    }
+    if (url.pathname === "/api/check") return route.fulfill({ body: "digest" });
+    if (url.pathname === "/api/draft") {
+      drafts.push(request.postDataJSON());
+      return route.fulfill({ status: 502, body: "Kein vollständiger Entwurf von DeepSeek." });
+    }
+    return offlineAsset(route, url.pathname.slice(1));
+  });
+  await page.goto(origin);
+  await page.locator("#ai").click();
+  await expect(page.locator("#model")).toContainText(model);
+  await page.locator("#idea").fill("Ein Brief für Mira");
+  await page.locator("#generate").click();
+  const review = page.locator("#remoteReview");
+  await expect(review).toContainText("deepseek-flash");
+  await expect(review).toContainText("api.deepseek.com");
+  await expect(review).toContainText("API-Kosten");
+  await page.locator("#cancelRemote").click();
+  await expect(review).toBeHidden();
+  await page.locator("#idea").fill("Zwei Briefe für Mira");
+  await page.locator("#generate").click();
+  const preview = await page.locator("#remoteContext").inputValue();
+  expect(preview).toContain("Zwei Briefe für Mira");
+  expect(preview).not.toMatch(/equipped|voice|offers|obstacles|scenery/);
+  await page.screenshot({ path: info.outputPath("deepseek-review.png") });
+  expect(drafts).toHaveLength(0);
+  await page.locator("#sendRemote").click();
+  await expect(page.locator("#result")).toContainText("Kein vollständiger Entwurf");
+  expect(drafts).toHaveLength(1);
+  expect(drafts[0].approved_model).toBe(model);
+  expect(JSON.parse(drafts[0].prompt)).toEqual(JSON.parse(preview));
+  await page.locator("#generate").click();
+  await expect(review).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(review).toBeHidden();
+  await expect(page.locator("#generate")).toBeEnabled();
+  expect(drafts).toHaveLength(1);
+});
 
 // The usual suite is entirely offline. The optional local run targets only
 // the disposable fixture described in README.md.
@@ -34,6 +118,7 @@ test("author all three zones, review an AI diff, save and export", async ({ page
         });
       }
       if (path === "api/draft") {
+        expect(req.postDataJSON()).not.toHaveProperty("approved_model");
         const { speakers, enemies, prompt, steps, profiles } = req.postDataJSON();
         expect(steps).toBe(1);
         expect(profiles).toBe(false);
@@ -62,27 +147,7 @@ test("author all three zones, review an AI diff, save and export", async ({ page
           },
         });
       }
-      const assets = "../../crates/baylee-client/assets/world/icons/";
-      const roots: Record<string, string> = {
-        "": "index.html",
-        "editor.css": "editor.css",
-        "wardrobe.css": "wardrobe.css",
-      };
-      for (const module of [
-        "app", "draft", "fields", "world", "map", "armory", "construction",
-        "wardrobe", "emblem", "costume", "preview",
-      ])
-        roots[module + ".js"] = "compiled/" + module + ".js";
-      for (const file of ["vista", "elf", "human", "catfolk", "dwarf","band","boots","charm","hood","mantle","crown","pauldrons"])
-        roots[file + ".png"] = assets + file + ".png";
-      if (!Object.hasOwn(roots, path)) return route.abort();
-      return route.fulfill({
-        path: resolve(roots[path]),
-        headers: {
-          "Content-Security-Policy":
-            "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
-        },
-      });
+      return offlineAsset(route, path);
     });
   await page.goto(url);
   await expect(page.locator("#message")).toContainText("gültig");
