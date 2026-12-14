@@ -174,3 +174,5 @@ WorldBuild = 体格
 WorldBuildSlim = 細身
 WorldBuildSturdy = がっしり
 WorldDungeon = こだまの宝物庫
+WorldHeight = 身長
+WorldFullness = 体の厚み

@@ -180,3 +180,5 @@ WorldBuild = Körperbau
 WorldBuildSlim = Schlank
 WorldBuildSturdy = Kräftig
 WorldDungeon = Echogewölbe
+WorldHeight = Größe
+WorldFullness = Körperfülle

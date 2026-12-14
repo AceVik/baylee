@@ -174,3 +174,5 @@ WorldBuild = Corporatura
 WorldBuildSlim = Snella
 WorldBuildSturdy = Robusta
 WorldDungeon = Cripta degli echi
+WorldHeight = Altezza
+WorldFullness = Volume corporeo

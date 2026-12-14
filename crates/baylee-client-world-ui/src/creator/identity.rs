@@ -16,7 +16,7 @@ impl Canvas<'_, '_, '_> {
         let m = self.kit.m;
         // Anchor the name field even if an error appears beneath it.
         let clearance = m.hit + m.scaled(44.);
-        let top = (self.size.y * 0.5 - m.scaled(184.)).max(clearance);
+        let top = (self.size.y * 0.5 - m.scaled(262.)).max(clearance);
         let pane = self.glass(
             self.root,
             Node {
@@ -54,7 +54,7 @@ impl Canvas<'_, '_, '_> {
                 flex_shrink: 0.,
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(m.px(4.)),
-                row_gap: m.px(7.),
+                row_gap: m.px(if self.size.y < m.scaled(800.) { 5. } else { 7. }),
                 ..default()
             },
         );
@@ -88,6 +88,7 @@ impl Canvas<'_, '_, '_> {
             _ => Phrase::WorldBalanced,
         };
         self.feature(body, Phrase::WorldBuild, build, "build", Pick::Build);
+        self.proportions(body, avatar);
         if !client.roster.is_empty() {
             self.rule(body);
             self.compact(

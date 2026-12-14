@@ -174,3 +174,5 @@ WorldBuild = 체격
 WorldBuildSlim = 날씬함
 WorldBuildSturdy = 튼튼함
 WorldDungeon = 메아리의 전당
+WorldHeight = 키
+WorldFullness = 체형

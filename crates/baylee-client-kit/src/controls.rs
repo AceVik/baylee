@@ -1718,6 +1718,36 @@ fn knob_shadow() -> BoxShadow {
 
 /// A slider: 0–100, a value label, a 44-tall track and a 20-px knob (§2.4).
 pub fn slider(commands: &mut Commands, kit: Kit, value: u8, action: impl Bundle) -> Entity {
+    slider_with_readout(commands, kit, value, action, |v| format!("{v} %"))
+}
+
+#[derive(Component)]
+struct SliderReadout(fn(u8) -> String);
+
+impl SliderReadout {
+    fn mount(self, commands: &mut Commands, kit: Kit, value: u8) -> Entity {
+        let text = (self.0)(value);
+        let readout = label(commands, kit, &text, kit.m.small, tokens::INK);
+        commands.entity(readout).insert((
+            self,
+            Node {
+                min_width: kit.m.px(44.0),
+                ..default()
+            },
+        ));
+        readout
+    }
+}
+
+/// A standard slider whose readout displays the caller's units. The input
+/// and track still use 0–100, including at the keyboard and under UI scaling.
+pub fn slider_with_readout(
+    commands: &mut Commands,
+    kit: Kit,
+    value: u8,
+    action: impl Bundle,
+    format_value: fn(u8) -> String,
+) -> Entity {
     let value = value.min(100);
     // On a phone it stands beside its row's words where they leave room, so
     // three rows still show in the 390-px height (§2.7, M4-6); a narrower
@@ -1785,17 +1815,7 @@ pub fn slider(commands: &mut Commands, kit: Kit, value: u8, action: impl Bundle)
         ))
         .id();
     commands.entity(rail).add_child(fill);
-    let readout = label(
-        commands,
-        kit,
-        &format!("{value} %"),
-        kit.m.small,
-        tokens::INK,
-    );
-    commands.entity(readout).insert(Node {
-        min_width: kit.m.px(44.0),
-        ..default()
-    });
+    let readout = SliderReadout(format_value).mount(commands, kit, value);
     let track = commands
         .spawn((
             Role::Slider,
@@ -1880,7 +1900,7 @@ fn slide_on_drag(
 fn draw_sliders(
     sliders: Query<&Slider, Changed<Slider>>,
     mut nodes: Query<&mut Node>,
-    mut texts: Query<&mut Text>,
+    mut texts: Query<(&mut Text, &SliderReadout)>,
 ) {
     for slider in &sliders {
         let share = Val::Percent(f32::from(slider.value));
@@ -1890,8 +1910,8 @@ fn draw_sliders(
         if let Ok(mut knob) = nodes.get_mut(slider.knob) {
             knob.left = share;
         }
-        if let Ok(mut text) = texts.get_mut(slider.readout) {
-            text.0 = format!("{} %", slider.value);
+        if let Ok((mut text, readout)) = texts.get_mut(slider.readout) {
+            text.0 = (readout.0)(slider.value);
         }
     }
 }
@@ -2121,6 +2141,25 @@ mod tests {
 
     fn face_of(app: &App, wrapper: Entity) -> Entity {
         app.world().get::<Children>(wrapper).expect("a face")[0]
+    }
+
+    #[test]
+    fn sliders_keep_their_own_units_when_a_drag_repaints_them() {
+        let mut app = App::new();
+        app.add_systems(Update, draw_sliders);
+        let default_row = make(&mut app, |cmd, kit| slider(cmd, kit, 50, ()));
+        let custom = make(&mut app, |cmd, kit| {
+            slider_with_readout(cmd, kit, 50, (), |v| format!("{} cm", 100 + v))
+        });
+        for (row, initial, changed) in [(default_row, "50 %", "75 %"), (custom, "150 cm", "175 cm")]
+        {
+            let track = face_of(&app, row);
+            let label = app.world().get::<Slider>(track).unwrap().readout;
+            assert_eq!(app.world().get::<Text>(label).unwrap().0, initial);
+            app.world_mut().get_mut::<Slider>(track).unwrap().value = 75;
+            app.update();
+            assert_eq!(app.world().get::<Text>(label).unwrap().0, changed);
+        }
     }
 
     fn point(app: &mut App, wrapper: Entity, how: PickingInteraction) {

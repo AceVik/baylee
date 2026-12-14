@@ -174,3 +174,5 @@ WorldBuild = Carrure
 WorldBuildSlim = Mince
 WorldBuildSturdy = Robuste
 WorldDungeon = Caveau des échos
+WorldHeight = Taille
+WorldFullness = Corpulence

@@ -103,7 +103,10 @@ checks the ring's bonus life at a real two-seat table, concedes through
 the game menu and verifies the return to the forest with progress intact.
 
 Use `--expedition` to follow two named heroes on the same guest account.
-The first chooses a face, gender and build, walks with held movement keys
+The driver drags the height and fullness sliders in opposite directions
+for the two heroes. It checks each resulting appearance on arrival and
+the first hero's measurements again after rejoining. The first hero
+chooses a face, gender and build, walks with held movement keys
 and talks to Mira twice. The return greeting must be visible and the
 realm must remember one meeting partner. The driver opens the existing
 deck builder, checks that unowned cards are absent and saves a change.

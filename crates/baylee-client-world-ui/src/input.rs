@@ -37,6 +37,8 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "gender",
         "face",
         "build",
+        "height",
+        "fullness",
         "cut-before",
         "cut-after",
         "skin",

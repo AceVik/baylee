@@ -59,6 +59,16 @@ fn point(value: &Value) -> Result<[f32; 2]> {
     serde_json::from_value(value.clone()).context("no screen projection from the Adventure camera")
 }
 
+/// Drag the visible track itself, including pointer capture on the thumb.
+pub(super) fn slide(client: &Client, id: &str, position: f32) -> Result<()> {
+    let screen = client.wait_until(id, |s| visible(s, id, 0))?;
+    let track = matches(&screen, id, 0)[0];
+    let (x, y) = track.centre();
+    client
+        .drag(at(x, y), at(track.x + position * track.w, y))
+        .with_context(|| format!("drag {id}"))
+}
+
 /// Reconstruct the camera's affine ground map for this frame. Protocol
 /// coordinates are decimetres and the two basis vectors are one metre.
 fn floor(map: &Value, x: i16, z: i16) -> Result<[f32; 2]> {

@@ -174,3 +174,5 @@ WorldBuild = Телосложение
 WorldBuildSlim = Стройное
 WorldBuildSturdy = Крепкое
 WorldDungeon = Свод эха
+WorldHeight = Рост
+WorldFullness = Полнота

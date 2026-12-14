@@ -78,7 +78,13 @@ impl Screen<'_, '_> {
         Some(Paint {
             phase: client.phase,
             revision: client.revision,
-            appearance: client.appearance,
+            // Sliders update their own readouts. Rebuilding the sheet for a
+            // drag would despawn its pointer target after the first step.
+            appearance: Appearance {
+                height: 0,
+                fullness: 0,
+                ..client.appearance
+            },
             starter: client.starter,
             panel: draft.panel,
             dialogue: client.dialogue,

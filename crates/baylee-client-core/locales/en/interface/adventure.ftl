@@ -180,3 +180,5 @@ WorldBuild = Build
 WorldBuildSlim = Slim
 WorldBuildSturdy = Sturdy
 WorldDungeon = Echo Vault
+WorldHeight = Height
+WorldFullness = Body fullness

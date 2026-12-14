@@ -174,3 +174,5 @@ WorldBuild = Complexión
 WorldBuildSlim = Delgada
 WorldBuildSturdy = Robusta
 WorldDungeon = Bóveda de los Ecos
+WorldHeight = Estatura
+WorldFullness = Volumen corporal

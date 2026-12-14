@@ -37,7 +37,7 @@ impl Plugin for WorldUiPlugin {
             .add_message::<ToggleMusic>()
             .add_systems(
                 Update,
-                (input::handle, shell::draw)
+                (creator::adjust, input::handle, shell::draw)
                     .chain()
                     .after(focus::FocusSystems)
                     .in_set(WorldUiSet),

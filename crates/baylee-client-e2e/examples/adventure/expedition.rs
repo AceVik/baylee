@@ -13,6 +13,7 @@ const DWARF: &str = "Torven";
 pub(super) fn run(client: &mut Client) -> Result<()> {
     guest(client, "Liora").context("guest entry")?;
     create(client, ELF).context("first named hero")?;
+    let original = client.screen()?.at("/adventure/player/appearance").clone();
     steer(client).context("keyboard steering")?;
     revisit(client).context("Mira's return greeting")?;
     decks(client).context("deck editor and bar")?;
@@ -45,6 +46,7 @@ pub(super) fn run(client: &mut Client) -> Result<()> {
         |s| {
             let player = s.at("/adventure/player");
             player["zone"] == "Dungeon"
+                && player["appearance"] == original
                 && player["equipped"][0] == "Mantle"
                 && player["met"][0] == 1
                 && edited_deck(player)
@@ -88,6 +90,9 @@ fn create(client: &mut Client, name: &str) -> Result<()> {
     ] {
         click(client, stop, index)?;
     }
+    let tall = name == ELF;
+    ui::slide(client, "height", if tall { 0.81 } else { 0.25 })?;
+    ui::slide(client, "fullness", if tall { 0.32 } else { 0.85 })?;
     let editor = client.wait_until("named preview with the chosen face and build", |s| {
         let preview = s.at("/adventure/draft");
         legible(s, name)
@@ -97,6 +102,12 @@ fn create(client: &mut Client, name: &str) -> Result<()> {
             && preview["style"] == 1
             && preview["eyes"] == 3
             && preview["cloak"] == 2
+            && preview["height"]
+                .as_i64()
+                .is_some_and(|v| if tall { v > 10 } else { v < -8 })
+            && preview["fullness"]
+                .as_i64()
+                .is_some_and(|v| if tall { v < -10 } else { v > 25 })
     })?;
     photograph(client, portrait)?;
     let town = enter(client)?;

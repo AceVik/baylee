@@ -174,3 +174,5 @@ WorldBuild = Porte físico
 WorldBuildSlim = Esguio
 WorldBuildSturdy = Robusto
 WorldDungeon = Câmara dos Ecos
+WorldHeight = Altura
+WorldFullness = Volume corporal

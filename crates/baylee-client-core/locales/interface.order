@@ -4403,3 +4403,5 @@ WorldDefeatEnemy
 WorldEnemyReturns
 WorldMapRegions
 WorldMapNorth
+WorldHeight
+WorldFullness

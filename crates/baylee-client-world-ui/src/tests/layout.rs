@@ -116,7 +116,10 @@ fn check_bounds(game: &mut App) {
             rect.min.cmpge(Vec2::ZERO).all() && rect.max.cmple(size).all(),
             "off-screen {stop:?} {rect:?}"
         );
-        if matches!(stop.id, "people" | "deck-after" | "offers" | "equipment") {
+        if matches!(
+            stop.id,
+            "people" | "deck-after" | "offers" | "equipment" | "height" | "fullness"
+        ) {
             let mut cursor = entity;
             while let Some(parent) = world.get::<ChildOf>(cursor) {
                 cursor = parent.parent();
@@ -126,6 +129,12 @@ fn check_bounds(game: &mut App) {
                         clip.contains(rect.center()),
                         "clipped {stop:?} {rect:?} in {clip:?}"
                     );
+                    if matches!(stop.id, "height" | "fullness") {
+                        assert!(
+                            rect.min.x >= clip.min.x + 10. && rect.max.y <= clip.max.y,
+                            "clipped slider {stop:?} {rect:?} in {clip:?}"
+                        );
+                    }
                 }
             }
         }
@@ -174,7 +183,17 @@ fn check_layout(size: UVec2) {
     let mut game = layout(size);
     show(&mut game, UpdateEvent::Create);
     check_bounds(&mut game);
-    for label in ["Deine Figur", "Mensch", "Katzenvolk", "Elf", "Zwerg"] {
+    for label in [
+        "Deine Figur",
+        "Mensch",
+        "Katzenvolk",
+        "Elf",
+        "Zwerg",
+        "Größe",
+        "100 %",
+        "Körperfülle",
+        "Schlank – Kräftig",
+    ] {
         one_line(&mut game, label);
     }
     let submit = control(&mut game, "enter", 0).unwrap();

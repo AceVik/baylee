@@ -55,6 +55,81 @@ fn disabled(game: &mut App) -> bool {
     game.world().get::<Disabled>(enter).is_some()
 }
 
+fn slider(game: &mut App, id: &str) -> Entity {
+    use baylee_client_kit::{controls::Slider, focus::Stop};
+    let world = game.world_mut();
+    world
+        .query_filtered::<(Entity, &Stop), With<Slider>>()
+        .iter(world)
+        .find(|(_, stop)| stop.id == id)
+        .unwrap()
+        .0
+}
+
+#[test]
+fn drag_and_keyboard_shape_only_the_draft_until_entering() {
+    use bevy::{
+        camera::{ManualTextureViewHandle, NormalizedRenderTarget},
+        input_focus::{FocusCause, InputFocus},
+        picking::{
+            events::Pointer,
+            pointer::{Location, PointerId},
+        },
+    };
+    let mut game = layout(UVec2::new(1280, 720));
+    show(&mut game, UpdateEvent::Create);
+    game.update();
+    let height = slider(&mut game, "height");
+    let track = bounds(game.world(), height);
+    assert!(track.width() >= 120.);
+    for (x, expected) in [(0., -25), (0.5, 0), (1., 25)] {
+        game.world_mut().trigger(PointerDrag {
+            entity: height,
+            pointer: Pointer::new(
+                PointerId::Mouse,
+                Location {
+                    target: NormalizedRenderTarget::TextureView(ManualTextureViewHandle(1)),
+                    position: vec2(track.min.x + track.width() * x, track.center().y),
+                },
+            ),
+            button: PointerButton::Primary,
+            distance: Vec2::ZERO,
+            delta: Vec2::ZERO,
+        });
+        game.update();
+        assert_eq!(client(&game).appearance.height, expected);
+        assert_eq!(slider(&mut game, "height"), height);
+    }
+    let fullness = slider(&mut game, "fullness");
+    game.world_mut()
+        .resource_mut::<InputFocus>()
+        .set(fullness, FocusCause::Navigated);
+    key(&mut game, Key::Home);
+    assert_eq!(client(&game).appearance.fullness, -50);
+    key(&mut game, Key::Space);
+    assert_eq!(client(&game).appearance.fullness, 0);
+    key(&mut game, Key::End);
+    key(&mut game, Key::ArrowLeft);
+    press(&mut game, "people", 3);
+    game.update();
+    let appearance = Appearance {
+        people: People::Dwarf,
+        height: 25,
+        fullness: 49,
+        ..default()
+    };
+    assert_eq!(client(&game).appearance, appearance);
+    assert!(client(&game).outbox.is_empty());
+    press(&mut game, "enter", 0);
+    assert_eq!(
+        client(&game).outbox,
+        [Intent::Create {
+            appearance,
+            starter: 0
+        }]
+    );
+}
+
 #[test]
 fn edit_unicode_after_validation_redraw_then_confirm_the_preview() {
     let mut game = app();

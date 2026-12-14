@@ -174,3 +174,5 @@ WorldBuild = 体型
 WorldBuildSlim = 纤细
 WorldBuildSturdy = 健壮
 WorldDungeon = 回声秘库
+WorldHeight = 身高
+WorldFullness = 胖瘦

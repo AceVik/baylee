@@ -2,12 +2,14 @@
 mod actions;
 mod identity;
 mod name;
+mod proportions;
 mod roster;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use actions::{Pick, edit};
 pub(crate) use name::{NameFocus, NamePlugin};
+pub(crate) use proportions::adjust;
 
 use baylee_client_core::Phrase;
 use baylee_client_kit::{Role, controls, feel::Feel, fonts::tf_bold, glyph, px_fixed, tokens};
