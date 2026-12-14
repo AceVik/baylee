@@ -11,6 +11,60 @@ fn cameras(app: &mut App) -> usize {
     query.iter(app.world()).count()
 }
 
+impl LobbyState {
+    pub(crate) fn local_world_for_test(&mut self) {
+        self.gateway = "http://127.0.0.1:9".into();
+        self.stack_gateway = Some(self.gateway.clone());
+        self.hub = Hub::Play;
+    }
+}
+
+#[test]
+fn a_local_world_can_be_rechecked_but_only_confirmation_enables_entry() {
+    let mut app = headless();
+    stocked(&mut app);
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .local_world_for_test();
+    let retry = Press::Hub(HubPress::RetryAdventure);
+    let enter = Press::Hub(HubPress::Adventure);
+    let lang = app.world().resource::<LobbyState>().lobby.lang();
+    settle(&mut app);
+    assert!(labels(&mut app).contains(&Phrase::AdventureChecking.text(lang).to_owned()));
+    assert!(!presses(&mut app).contains(&retry));
+    assert!(!presses(&mut app).contains(&enter));
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.adventure.unavailable = state.world_session();
+    }
+    settle(&mut app);
+    assert!(labels(&mut app).contains(&Phrase::AdventureUnavailable.text(lang).to_owned()));
+    assert!(presses(&mut app).contains(&retry));
+    assert!(!presses(&mut app).contains(&enter));
+    press(&mut app, retry);
+    let state = app.world().resource::<LobbyState>();
+    assert!(state.adventure.retry);
+    assert!(!state.adventure.requested);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.adventure.retry = false;
+        state.adventure.unavailable = None;
+        state.adventure.available = state.world_session();
+    }
+    settle(&mut app);
+    assert!(presses(&mut app).contains(&enter));
+    assert!(!presses(&mut app).contains(&retry));
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.gateway_epoch += 1;
+        state.gateway = "https://different.example".into();
+        state.adventure.unavailable = state.world_session();
+    }
+    settle(&mut app);
+    assert!(!presses(&mut app).contains(&retry));
+    assert!(!presses(&mut app).contains(&enter));
+}
+
 #[test]
 fn adventure_deck_uses_the_same_search_and_keyboard_as_the_library() {
     let mut app = headless();

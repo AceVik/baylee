@@ -10,7 +10,7 @@ use baylee_client_kit::{
 };
 use baylee_client_table::settings::ClientSettings;
 use baylee_client_world::{CharacterPortrait, SpeakerPortrait, WorldCamera};
-use baylee_world_client_core::{LogEntry, Phase, WorldClient};
+use baylee_world_client_core::{ConnectionFailure, LogEntry, Phase, WorldClient};
 use baylee_world_protocol::{Appearance, Notice};
 use bevy::{ecs::system::SystemParam, prelude::*, window::PrimaryWindow};
 
@@ -33,6 +33,7 @@ struct SheetScroll;
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct Paint {
     phase: Phase,
+    connection_failure: Option<ConnectionFailure>,
     revision: u64,
     appearance: Appearance,
     starter: u8,
@@ -83,6 +84,7 @@ impl Screen<'_, '_> {
         };
         Some(Paint {
             phase: client.phase,
+            connection_failure: client.connection_failure,
             revision: client.revision,
             // Sliders update their own readouts. Rebuilding the sheet for a
             // drag would despawn its pointer target after the first step.
@@ -209,7 +211,14 @@ pub(crate) fn draw(
                 ui.menu(paint.music);
             }
         }
-        (Phase::Failed, _) => ui.connection(Phrase::WorldDisconnected),
+        (Phase::Failed, _) => ui.connection(match paint.connection_failure {
+            Some(ConnectionFailure::Unauthorized) => Phrase::AdventureUnauthorized,
+            Some(ConnectionFailure::Forbidden) => Phrase::AdventureForbidden,
+            Some(ConnectionFailure::Incompatible) => Phrase::AdventureIncompatible,
+            Some(ConnectionFailure::Busy) => Phrase::AdventureBusy,
+            Some(ConnectionFailure::Unavailable) => Phrase::AdventureOffline,
+            None => Phrase::WorldDisconnected,
+        }),
         (Phase::Connecting | Phase::Exploring, _) => ui.connection(Phrase::WorldConnecting),
         (Phase::Off | Phase::Duel, _) => return,
     }

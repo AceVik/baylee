@@ -200,6 +200,9 @@ pub(crate) enum HubPress {
     /// Enter the available Adventure realm at the current gateway.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     Adventure,
+    /// Ask the launched gateway for its world status again, without entering.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    RetryAdventure,
     /// Show one of the hub's two screens.
     Tab(Hub),
     /// Forget the account.
@@ -224,6 +227,10 @@ impl HubPress {
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             HubPress::Adventure => {
                 state.adventure.requested = state.can_adventure() && !state.settings_open();
+            }
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            HubPress::RetryAdventure => {
+                state.adventure.retry = state.can_retry_local_world() && !state.settings_open();
             }
             HubPress::Tab(hub) => {
                 let hub =

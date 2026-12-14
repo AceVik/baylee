@@ -52,6 +52,8 @@ impl ComputedStates for LobbyShown {
 #[derive(Default)]
 pub(crate) struct Entry {
     pub(crate) available: Option<(u64, u64)>,
+    pub(crate) unavailable: Option<(u64, u64)>,
+    pub(crate) retry: bool,
     pub(crate) requested: bool,
     pub(crate) deck: Option<crate::world::decks::Session>,
 }
@@ -88,6 +90,18 @@ impl super::LobbyState {
         self.adventure.available.is_some()
             && self.adventure.available == self.world_session()
             && self.free_to_adventure()
+    }
+
+    /// Only a locally launched world is expected to exist before discovery.
+    pub(crate) fn checking_local_world(&self) -> bool {
+        self.stack_gateway.as_deref() == Some(self.gateway.as_str())
+            && self.world_session().is_some()
+            && self.free_to_adventure()
+            && !self.can_adventure()
+    }
+
+    pub(crate) fn can_retry_local_world(&self) -> bool {
+        self.checking_local_world() && self.adventure.unavailable == self.world_session()
     }
 
     /// An Adventure stack can share Central with earlier, incompatible

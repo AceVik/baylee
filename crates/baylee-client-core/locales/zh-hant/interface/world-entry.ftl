@@ -1,3 +1,10 @@
 AdventureEntry = 冒險
 AdventureIntro = 獨自探索世界，或組成最多四人的隊伍一起冒險。
 AdventureReturn = 返回冒險世界
+AdventureChecking = 正在檢查本機世界是否就緒…
+AdventureUnavailable = 本機閘道暫時無法提供冒險模式。請檢查世界伺服器後再試一次。
+AdventureUnauthorized = 閘道拒絕了本次工作階段。若問題持續，請重新登入。
+AdventureForbidden = 存取遭拒。請返回大廳，檢查帳號和閘道使用條款。
+AdventureIncompatible = 世界與用戶端版本不一致。請返回大廳檢查所選閘道。
+AdventureBusy = 目前開啟的連線過多。Baylee 稍後會重試。
+AdventureOffline = 世界目前不開放玩家進入。Baylee 會自動重試。

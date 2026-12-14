@@ -24,7 +24,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::{
     WsReceiver, WsSender, fetch, fetch_blocking, fetch_limited, tls, ws_connect,
-    ws_connect_with_bearer,
+    ws_connect_with_bearer, ws_connect_with_bearer_status,
 };
 
 #[cfg(target_arch = "wasm32")]
@@ -53,7 +53,7 @@ mod native {
     use ewebsock::{WsEvent, WsMessage};
     use std::ops::ControlFlow;
     use std::sync::mpsc::TryRecvError;
-    use std::sync::{Arc, LazyLock};
+    use std::sync::{Arc, LazyLock, OnceLock};
     use tungstenite::stream::MaybeTlsStream;
 
     mod handshake;
@@ -235,7 +235,7 @@ mod native {
         url: impl Into<String>,
         options: ewebsock::Options,
     ) -> Result<(WsSender, WsReceiver), String> {
-        ws_connect_inner(url.into(), None, options)
+        ws_connect_inner(url.into(), None, options, None)
     }
 
     /// Opens a WebSocket with an `Authorization: Bearer ...` header so the
@@ -249,22 +249,44 @@ mod native {
         bearer: zeroize::Zeroizing<String>,
         options: ewebsock::Options,
     ) -> Result<(WsSender, WsReceiver), String> {
-        ws_connect_inner(url.into(), Some(bearer), options)
+        ws_connect_inner(url.into(), Some(bearer), options, None)
+    }
+
+    /// Like [`ws_connect_with_bearer`], but also records an HTTP rejection's
+    /// numeric status before publishing the error event. Supply a fresh
+    /// empty cell per dial. Response headers and bodies stay on the worker.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the socket worker cannot be started.
+    pub fn ws_connect_with_bearer_status(
+        url: impl Into<String>,
+        bearer: zeroize::Zeroizing<String>,
+        options: ewebsock::Options,
+        rejected: Arc<OnceLock<u16>>,
+    ) -> Result<(WsSender, WsReceiver), String> {
+        ws_connect_inner(url.into(), Some(bearer), options, Some(rejected))
     }
 
     fn ws_connect_inner(
         url: String,
         bearer: Option<zeroize::Zeroizing<String>>,
         options: ewebsock::Options,
+        rejected: Option<Arc<OnceLock<u16>>>,
     ) -> Result<(WsSender, WsReceiver), String> {
         let (receiver, on_event) = WsReceiver::new();
         let (sender, rx) = sender::channel(Arc::clone(&on_event), receiver.cancellation());
         std::thread::Builder::new()
             .name("baylee-socket".to_owned())
             .spawn(move || {
-                if let Err(err) =
-                    run_socket_with_bearer(&url, bearer.as_deref(), &options, &*on_event, &rx)
-                {
+                if let Err(err) = run_socket_with_bearer(
+                    &url,
+                    bearer.as_deref(),
+                    &options,
+                    &*on_event,
+                    &rx,
+                    rejected.as_deref(),
+                ) {
                     let _ = on_event(WsEvent::Error(err));
                 }
             })
@@ -309,7 +331,7 @@ mod native {
         on_event: &(dyn Fn(WsEvent) -> ControlFlow<()> + Send),
         rx: &sender::SocketQueue,
     ) -> Result<(), String> {
-        run_socket_with_bearer(url, None, options, on_event, rx)
+        run_socket_with_bearer(url, None, options, on_event, rx, None)
     }
 
     fn run_socket_with_bearer(
@@ -318,6 +340,7 @@ mod native {
         options: &ewebsock::Options,
         on_event: &(dyn Fn(WsEvent) -> ControlFlow<()> + Send),
         rx: &sender::SocketQueue,
+        rejected: Option<&OnceLock<u16>>,
     ) -> Result<(), String> {
         run_socket_with_budget_and_bearer(
             url,
@@ -326,6 +349,7 @@ mod native {
             on_event,
             rx,
             std::time::Duration::from_secs(15),
+            rejected,
         )
     }
 
@@ -348,7 +372,7 @@ mod native {
         rx: &sender::SocketQueue,
         budget: std::time::Duration,
     ) -> Result<(), String> {
-        run_socket_with_budget_and_bearer(url, None, options, on_event, rx, budget)
+        run_socket_with_budget_and_bearer(url, None, options, on_event, rx, budget, None)
     }
 
     fn build_ws_request(
@@ -375,15 +399,13 @@ mod native {
         Ok((uri, request))
     }
 
-    fn run_socket_with_budget_and_bearer(
+    fn open_socket(
         url: &str,
         bearer: Option<&String>,
         options: &ewebsock::Options,
-        on_event: &(dyn Fn(WsEvent) -> ControlFlow<()> + Send),
-        rx: &sender::SocketQueue,
         budget: std::time::Duration,
-    ) -> Result<(), String> {
-        let _private = private_io();
+        rejected: Option<&OnceLock<u16>>,
+    ) -> Result<tungstenite::WebSocket<MaybeTlsStream<handshake::Stream>>, String> {
         let (uri, request) = build_ws_request(url, bearer)?;
         let stream = handshake::Stream::connect(&uri, budget)?;
         let read_timeout = options.read_timeout;
@@ -394,7 +416,17 @@ mod native {
             Some(config),
             Some(tungstenite::Connector::Rustls(socket_tls())),
         )
-        .map_err(|err| format!("Connect: {err}"))?;
+        .map_err(|err| {
+            if let Some(status) = rejected {
+                if let tungstenite::HandshakeError::Failure(tungstenite::Error::Http(reply)) = &err
+                {
+                    let _ = status.set(reply.status().as_u16());
+                }
+                "WebSocket upgrade failed".to_owned()
+            } else {
+                format!("Connect: {err}")
+            }
+        })?;
 
         // Without a read timeout the read below would hold the thread and no
         // queued message would ever go out.
@@ -407,6 +439,20 @@ mod native {
             _ => Ok(()),
         }
         .map_err(|err| format!("failed to set read timeout: {err}"))?;
+        Ok(socket)
+    }
+
+    fn run_socket_with_budget_and_bearer(
+        url: &str,
+        bearer: Option<&String>,
+        options: &ewebsock::Options,
+        on_event: &(dyn Fn(WsEvent) -> ControlFlow<()> + Send),
+        rx: &sender::SocketQueue,
+        budget: std::time::Duration,
+        rejected: Option<&OnceLock<u16>>,
+    ) -> Result<(), String> {
+        let _private = private_io();
+        let mut socket = open_socket(url, bearer, options, budget, rejected)?;
 
         if on_event(WsEvent::Opened).is_break() {
             return socket.close(None).map_err(|err| err.to_string());

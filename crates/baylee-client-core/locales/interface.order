@@ -4506,3 +4506,10 @@ GuildChatEmpty
 WorldTownPortal
 WorldReturnPortal
 WorldApproachPortal
+AdventureChecking
+AdventureUnavailable
+AdventureUnauthorized
+AdventureForbidden
+AdventureIncompatible
+AdventureBusy
+AdventureOffline

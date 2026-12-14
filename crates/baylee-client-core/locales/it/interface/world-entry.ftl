@@ -1,3 +1,10 @@
 AdventureEntry = Avventura
 AdventureIntro = Esplora il mondo in solitaria o in un gruppo di massimo quattro persone.
 AdventureReturn = Torna nel mondo
+AdventureChecking = Verifica della disponibilità del mondo locale…
+AdventureUnavailable = L’avventura non è disponibile sul gateway locale. Controlla il server del mondo e riprova.
+AdventureUnauthorized = Il gateway ha rifiutato la sessione. Se il problema persiste, accedi di nuovo.
+AdventureForbidden = Accesso negato. Torna nella lobby e controlla il tuo account e le condizioni del gateway.
+AdventureIncompatible = Le versioni del mondo e del client non corrispondono. Torna nella lobby e controlla il gateway.
+AdventureBusy = Troppe connessioni aperte. Baylee riproverà a breve.
+AdventureOffline = Il mondo al momento non accetta giocatori. Baylee riproverà automaticamente.

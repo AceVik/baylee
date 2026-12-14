@@ -183,6 +183,9 @@ reply belongs only to its original gateway and login.
 When launched by a local `--world` stack, the desktop debug client's
 gateway picker offers the matching loopback address above the list.
 Adding it uses the usual probe, and entering it is a separate choice.
+On that gateway, Play shows when the world check is in progress. A
+failed check offers a retry. Checks start at least two seconds apart,
+and only a compatible online reply enables entry.
 At a different gateway without confirmed Adventure support, a Central
 player can use the illustrated **Switch gateway** shortcut to reopen the
 picker. It cannot start a world session.
@@ -198,6 +201,12 @@ projection before accepting further input. Retries start after one second
 and back off to sixteen seconds. If an encounter was assigned but its seat
 never arrived, returning to the lobby asks the gateway for resumable seats.
 Signing out or changing gateway drops the connection and clears the visit.
+
+The connection screen distinguishes a rejected session, denied access,
+incompatible versions, too many connections and an unavailable world.
+For registered Central players an HTTP 401 on the socket upgrade requests
+an early bearer renewal at most once every fifteen seconds. Guests keep
+the normal retry schedule. Server error bodies are never shown.
 
 Adventure chat follows the [world protocol](protocol.md#adventure-relay).
 The gateway enforces local blocks. For Central, the client waits for the

@@ -176,6 +176,51 @@ pub(crate) fn snapshot() -> Box<Snapshot> {
 }
 
 #[test]
+fn admission_errors_redraw_the_reason_and_keep_the_lobby_exit() {
+    use baylee_client_core::{Lang, Phrase};
+    use baylee_world_client_core::ConnectionFailure;
+    let mut game = app();
+    game.world_mut().resource_mut::<ClientSettings>().lang = "de".into();
+    game.world_mut().resource_mut::<WorldClient>().phase = Phase::Failed;
+    for (failure, message) in [
+        (
+            Some(ConnectionFailure::Unauthorized),
+            Phrase::AdventureUnauthorized,
+        ),
+        (
+            Some(ConnectionFailure::Forbidden),
+            Phrase::AdventureForbidden,
+        ),
+        (
+            Some(ConnectionFailure::Incompatible),
+            Phrase::AdventureIncompatible,
+        ),
+        (Some(ConnectionFailure::Busy), Phrase::AdventureBusy),
+        (
+            Some(ConnectionFailure::Unavailable),
+            Phrase::AdventureOffline,
+        ),
+        (None, Phrase::WorldDisconnected),
+    ] {
+        game.world_mut()
+            .resource_mut::<WorldClient>()
+            .connection_failure = failure;
+        game.update();
+        let world = game.world_mut();
+        assert!(
+            world
+                .query::<&Text>()
+                .iter(world)
+                .any(|label| label.0 == message.text(Lang::De))
+        );
+        assert!(control(&mut game, "exit", 0).is_some());
+        assert!(control(&mut game, "enter", 0).is_none());
+    }
+    press(&mut game, "exit", 0);
+    assert!(client(&game).exit);
+}
+
+#[test]
 fn editor_projects_the_selected_preview_then_sends_a_single_create() {
     let mut game = app();
     game.world_mut().resource_mut::<ClientSettings>().lang = "de".into();

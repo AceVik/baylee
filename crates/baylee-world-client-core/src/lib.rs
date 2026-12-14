@@ -35,6 +35,22 @@ pub enum Phase {
     Failed,
 }
 
+/// Safe, local explanation of a refused world connection. Neither response
+/// text nor credentials cross from the network into the presentation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ConnectionFailure {
+    /// The gateway did not accept the current session.
+    Unauthorized,
+    /// The session may not enter the world.
+    Forbidden,
+    /// The world protocol differs from the client's.
+    Incompatible,
+    /// The gateway is limiting new connections.
+    Busy,
+    /// The world is not currently accepting connections.
+    Unavailable,
+}
+
 /// Shared desktop presentation state. No authentication data lives here.
 #[derive(Resource, Default)]
 #[allow(clippy::struct_excessive_bools)] // Independent preferences, input capture and navigation.
@@ -43,6 +59,8 @@ pub struct WorldClient {
     pub guild: Option<baylee_world_protocol::GuildView>,
     /// Which presentation owns the screen.
     pub phase: Phase,
+    /// Last admission error, cleared on the next authenticated projection.
+    pub connection_failure: Option<ConnectionFailure>,
     /// True if the interface language is German.
     pub german: bool,
     /// Honor the desktop accessibility preference in the scene.

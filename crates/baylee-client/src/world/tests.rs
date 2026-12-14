@@ -1,5 +1,6 @@
 //! A loopback gateway exercises the same worker, authentication headers and
 //! Bevy transitions as the desktop client without a renderer or a real login.
+mod upgrade;
 
 use super::{Destination, Fault, LobbyShown, Visit, install_bridge, link};
 use crate::{DuelCommand, DuelPhase, InstalledHost, LobbyState, OpeningFormat};
@@ -83,23 +84,17 @@ fn desktop(listener: &TcpListener) -> App {
     app
 }
 
-#[allow(clippy::result_large_err)] // tungstenite's callback signature
-fn connected_desktop() -> (App, tungstenite::WebSocket<TcpStream>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.set_nonblocking(true).unwrap();
-    let mut app = desktop(&listener);
+fn dial(app: &mut App, listener: &TcpListener) {
     app.update();
     assert!(!app.world().resource::<LobbyState>().can_adventure());
     let status = serde_json::json!({"version": VERSION, "online": true});
     response(
-        &listener,
+        listener,
         "GET /world/status HTTP/",
         "fixture",
         &status.to_string(),
     );
-    step_until(&mut app, |world| {
-        world.resource::<LobbyState>().can_adventure()
-    });
+    step_until(app, |world| world.resource::<LobbyState>().can_adventure());
     app.world_mut()
         .resource_mut::<LobbyState>()
         .adventure
@@ -107,6 +102,14 @@ fn connected_desktop() -> (App, tungstenite::WebSocket<TcpStream>) {
     app.update();
     app.update();
     assert!(!app.world().contains_resource::<State<LobbyShown>>());
+}
+
+#[allow(clippy::result_large_err)] // tungstenite's callback signature
+fn connected_desktop() -> (App, tungstenite::WebSocket<TcpStream>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let mut app = desktop(&listener);
+    dial(&mut app, &listener);
     let peer = tungstenite::accept_hdr(
         accept(&listener),
         |request: &tungstenite::handshake::server::Request, reply| {

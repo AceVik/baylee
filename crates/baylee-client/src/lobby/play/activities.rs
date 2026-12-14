@@ -7,11 +7,25 @@ use baylee_client_core::challenges::{Action, api};
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(super) fn adventure(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit) {
     let switch;
+    let mut title = Phrase::AdventureEntry.text(kit.lang());
+    let mut live = Live::Yes;
+    let mut icon = glyph::COMPASS;
     let (description, action) = if state.can_adventure() {
         (
             Phrase::AdventureIntro.text(kit.lang()),
             Press::Hub(HubPress::Adventure),
         )
+    } else if state.checking_local_world() {
+        let description = if state.can_retry_local_world() {
+            title = Phrase::ShellRetry.text(kit.lang());
+            icon = glyph::REFRESH;
+            Phrase::AdventureUnavailable.text(kit.lang())
+        } else {
+            let checking = Phrase::AdventureChecking.text(kit.lang());
+            live = Live::No(checking);
+            checking
+        };
+        (description, Press::Hub(HubPress::RetryAdventure))
     } else if let Some(target) = state.adventure_switch() {
         switch = format!(
             "{} · {}",
@@ -30,12 +44,12 @@ pub(super) fn adventure(commands: &mut Commands, parent: Entity, state: &LobbySt
         Tile {
             stop: "adventure",
             trailing: &[],
-            title: Phrase::AdventureEntry.text(kit.lang()),
+            title,
             description,
             scene: Scene::Adventure,
-            icon: glyph::COMPASS,
+            icon,
             action,
-            live: Live::Yes,
+            live,
             accent: tokens::GOLD,
         },
     );

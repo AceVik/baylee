@@ -1,3 +1,10 @@
 AdventureEntry = アドベンチャー
 AdventureIntro = ソロまたは最大4人のパーティーで世界を探索しよう。
 AdventureReturn = 冒険の世界に戻る
+AdventureChecking = ローカルのワールドが利用可能か確認中…
+AdventureUnavailable = ローカルゲートウェイでアドベンチャーを利用できません。ワールドサーバーを確認して、もう一度お試しください。
+AdventureUnauthorized = ゲートウェイがセッションを拒否しました。問題が続く場合は再度ログインしてください。
+AdventureForbidden = アクセスが拒否されました。ロビーに戻ってアカウントとゲートウェイの利用規約を確認してください。
+AdventureIncompatible = ワールドとクライアントのバージョンが異なります。ロビーに戻ってゲートウェイを確認してください。
+AdventureBusy = 同時接続数が多すぎます。しばらくしてから Baylee が再試行します。
+AdventureOffline = 現在ワールドに参加できません。Baylee が自動的に再試行します。

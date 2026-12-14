@@ -14,7 +14,7 @@ use crate::{
     DuelCommand, DuelPhase, InstalledHost, LobbyState, NetworkHost, OpeningFormat, SeatTicket,
 };
 use baylee_core::ids::PlayerId;
-use baylee_world_client_core::{Phase, WorldClient, WorldUiSet};
+use baylee_world_client_core::{ConnectionFailure, Phase, WorldClient, WorldUiSet};
 use baylee_world_protocol::{ChatMessage, Command as Intent, Event, Notice};
 use bevy::prelude::*;
 use link::{Fault, Link};
@@ -88,6 +88,8 @@ struct Visit {
     session: Option<Session>,
     link: Option<Link>,
     next: Duration,
+    /// Limit forced bearer renewals even if every HTTP upgrade returns 401.
+    renew_after: Duration,
     /// Also discard previously shown lines after a Central contact update.
     prune_at: Duration,
     attempts: u8,
@@ -203,6 +205,10 @@ impl Visit {
         client.retain_chat(|_| false);
         client.dialogue = None;
         client.view = None;
+        client.connection_failure = match fault {
+            Fault::Refused(reason) => Some(reason),
+            _ => None,
+        };
         if client.phase != Phase::Duel {
             client.phase = Phase::Failed;
         }
@@ -270,6 +276,7 @@ impl Visit {
                 // settled the duel but before the player closes the table.
                 let at_table = client.phase == Phase::Duel;
                 self.attempts = 0;
+                client.connection_failure = None;
                 client.apply(event);
                 if at_table {
                     client.phase = Phase::Duel;
@@ -294,7 +301,7 @@ fn chat_available(lobby: &LobbyState, social: Option<&crate::social::SocialHost>
 
 fn receive(
     mut commands: Commands,
-    lobby: Res<LobbyState>,
+    mut lobby: ResMut<LobbyState>,
     mailbox: Res<crate::lobby::Mailbox>,
     social: Option<Res<crate::social::SocialHost>>,
     time: Res<Time<Real>>,
@@ -344,6 +351,15 @@ fn receive(
         Err(fault) => {
             if let Fault::Expired(reason) = fault {
                 lobby.world_session_ended(&mailbox, reason);
+            } else if fault == Fault::Refused(ConnectionFailure::Unauthorized)
+                && lobby.lobby.central_bound()
+                && lobby.lobby.has_registered_gateway_account()
+                && now >= visit.renew_after
+            {
+                // A stale bearer need not end the session. Use the lobby's
+                // existing renewal and Central recovery path, also at a table.
+                lobby.bypass_change_detection().lobby.renew_the_bearer_now();
+                visit.renew_after = now + Duration::from_secs(15);
             }
             visit.interrupt(&mut client, now, fault);
         }

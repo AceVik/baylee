@@ -1,3 +1,10 @@
 AdventureEntry = 모험
 AdventureIntro = 혼자 또는 최대 4명의 파티로 세계를 탐험하세요.
 AdventureReturn = 모험 세계로 돌아가기
+AdventureChecking = 로컬 세계가 준비되었는지 확인 중…
+AdventureUnavailable = 로컬 게이트웨이에서 모험을 이용할 수 없습니다. 월드 서버를 확인하고 다시 시도하세요.
+AdventureUnauthorized = 게이트웨이에서 세션을 거부했습니다. 문제가 계속되면 다시 로그인하세요.
+AdventureForbidden = 접근이 거부되었습니다. 로비로 돌아가 계정과 게이트웨이 이용 약관을 확인하세요.
+AdventureIncompatible = 월드와 클라이언트 버전이 다릅니다. 로비로 돌아가 게이트웨이를 확인하세요.
+AdventureBusy = 열려 있는 연결이 너무 많습니다. 잠시 후 Baylee가 다시 시도합니다.
+AdventureOffline = 현재 월드에 입장할 수 없습니다. Baylee가 자동으로 다시 시도합니다.
