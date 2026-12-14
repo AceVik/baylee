@@ -42,6 +42,21 @@ fn bootstrap_binds_one_local_chair_and_one_expiring_credential() {
     assert!(input.validate(now).is_err());
     input.upstream = "https://gateway.invalid/".parse().unwrap();
     assert!(input.validate(now).is_err());
+    // The official gateway, by HTTPS and exactly its origin, and no other.
+    for (upstream, allowed) in [
+        ("https://gateway.baylee.app/", true),
+        ("https://gateway.baylee.app:443/", true),
+        ("http://gateway.baylee.app/", false),
+        ("https://gateway.baylee.app:8443/", false),
+        ("https://gateway.baylee.app/lobby", false),
+        ("https://gateway.baylee.app.example/", false),
+        ("https://user@gateway.baylee.app/", false),
+        ("https://gateway.baylee.app/?q", false),
+        ("https://127.0.0.1/", false),
+    ] {
+        input.upstream = upstream.parse().unwrap();
+        assert_eq!(input.validate(now).is_ok(), allowed, "{upstream}");
+    }
     input.upstream = "http://127.0.0.1:28765/".parse().unwrap();
     input.enrollment_sha256 = digest_of(&token);
     assert!(input.validate(now).is_err());

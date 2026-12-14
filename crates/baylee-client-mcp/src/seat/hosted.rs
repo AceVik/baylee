@@ -37,6 +37,11 @@ use url::{Host, Url};
 use zeroize::Zeroizing;
 
 const BOOTSTRAP_BYTES: u64 = 4096;
+/// The one gateway a worker may reach over the network, by HTTPS (owner,
+/// 14.12.2026: lab tables on the official gateway seat a language model
+/// whose worker runs on the AI host, not beside the gateway). Every other
+/// upstream is a numeric loopback origin, as before.
+const OFFICIAL_GATEWAY: &str = "https://gateway.baylee.app/";
 const MAX_BODY_BYTES: usize = 64 * 1024;
 const MAX_LIFETIME: Duration = Duration::from_hours(24);
 const TERMINAL_WINDOW: Duration = Duration::from_secs(30);
@@ -63,10 +68,10 @@ impl Bootstrap {
             Some(Host::Ipv4(ip)) => ip.is_loopback(),
             Some(Host::Ipv6(ip)) => ip.is_loopback(),
             _ => false,
-        };
+        } && self.upstream.scheme() == "http";
+        let official = self.upstream.as_str() == OFFICIAL_GATEWAY;
         if !self.bind.ip().is_loopback()
-            || !local
-            || self.upstream.scheme() != "http"
+            || !(local || official)
             || self.upstream.path() != "/"
             || !self.upstream.username().is_empty()
             || self.upstream.password().is_some()
