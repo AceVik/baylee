@@ -85,24 +85,81 @@ impl Ticket {
     }
 }
 
-pub(super) struct Planner {
+// One writer per process. A link failure drops the session's tasks without
+// renewing the remote allowance or prompting for Keychain access again.
+#[derive(Default)]
+pub(super) struct Writer {
     model: Option<Model>,
+    remaining: Option<u32>,
+}
+
+impl Writer {
+    pub(super) fn configured() -> Self {
+        let Ok(name) = std::env::var("BAYLEE_REALM_STORY_MODEL") else {
+            return Self::default();
+        };
+        let limit = std::env::var_os("BAYLEE_REALM_STORY_REMOTE_LIMIT");
+        let limit = limit
+            .as_deref()
+            .map(|value| value.to_str().unwrap_or_default());
+        Self::configure(name, limit, Model::configured).unwrap_or_else(|reason| {
+            tracing::warn!(reason, "story model disabled, using authored epilogues");
+            Self::default()
+        })
+    }
+
+    fn configure(
+        name: String,
+        limit: Option<&str>,
+        load: impl FnOnce(String) -> Result<Model, &'static str>,
+    ) -> Result<Self, &'static str> {
+        let remaining = if Model::is_deepseek(&name) {
+            let count = limit
+                .unwrap_or("10")
+                .parse::<u32>()
+                .map_err(|_| "invalid BAYLEE_REALM_STORY_REMOTE_LIMIT")?;
+            if count == 0 {
+                return Ok(Self::default());
+            }
+            Some(count)
+        } else {
+            None
+        };
+        let model = load(name)?;
+        if let Some(requests) = remaining {
+            tracing::info!(requests, "DeepSeek epilogues enabled for this process");
+        }
+        Ok(Self {
+            model: Some(model),
+            remaining,
+        })
+    }
+
+    fn reserve(&mut self) -> Option<Model> {
+        let model = self.model.clone()?;
+        if let Some(remaining) = &mut self.remaining {
+            *remaining = remaining.checked_sub(1)?;
+            if *remaining == 0 {
+                self.model = None;
+                tracing::info!(
+                    "remote story request limit reached, further stories use authored text"
+                );
+            }
+        }
+        Some(model)
+    }
+}
+
+pub(super) struct Planner<'a> {
+    writer: &'a mut Writer,
     tasks: JoinSet<Option<Draft>>,
     pending: BTreeMap<Id, Ticket>,
 }
 
-impl Planner {
-    pub(super) fn configured() -> Self {
-        Self::new(
-            std::env::var("BAYLEE_REALM_STORY_MODEL")
-                .ok()
-                .and_then(Model::local),
-        )
-    }
-
-    fn new(model: Option<Model>) -> Self {
+impl<'a> Planner<'a> {
+    pub(super) fn new(writer: &'a mut Writer) -> Self {
         Self {
-            model,
+            writer,
             tasks: JoinSet::new(),
             pending: BTreeMap::new(),
         }
@@ -124,7 +181,10 @@ impl Planner {
             c.won = false;
             changed = true;
         }
-        if self.model.is_none() && c.tale.is_empty() {
+        // Never charge a remote request just for restoring an old save.
+        // A completed hero must have a route even if another session spends
+        // the final allowance between this restore and the next tick.
+        if (self.writer.model.is_none() || self.writer.remaining.is_some()) && c.tale.is_empty() {
             finish_campaign(world, c);
             changed |= !c.tale.is_empty();
         }
@@ -138,7 +198,6 @@ impl Planner {
         player: &Player,
         write: impl FnOnce(Model, arc::Facts) -> F,
     ) {
-        let Some(model) = &self.model else { return };
         let c = &player.c;
         if player.busy
             || !c.tale.is_empty()
@@ -151,7 +210,9 @@ impl Planner {
         let Some(cast) = Cast::new(world, c) else {
             return;
         };
-        let model = model.clone();
+        let Some(model) = self.writer.reserve() else {
+            return;
+        };
         let facts = cast.facts(world, c);
         // The serialized facts contain no session, owner, hero ID or free
         // text from a player. The job cannot obtain the character or store.
@@ -177,9 +238,7 @@ impl Planner {
 
 impl Realm<'_> {
     pub(super) async fn plan_stories(&mut self, now: Instant) -> Result<(), Error> {
-        if self.stories.model.is_none() {
-            return Ok(());
-        }
+        // Even the last allowed request must still be collected.
         while let Some((ticket, draft)) = self.stories.poll() {
             let session = ticket.session;
             if let Some(player) = self.players.get(&session)
@@ -190,7 +249,7 @@ impl Realm<'_> {
             }
         }
         for (&session, player) in &self.players {
-            if self.stories.tasks.len() >= CAPACITY {
+            if self.stories.writer.model.is_none() || self.stories.tasks.len() >= CAPACITY {
                 break;
             }
             self.stories

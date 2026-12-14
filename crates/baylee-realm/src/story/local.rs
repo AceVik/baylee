@@ -1,4 +1,4 @@
-//! The local writer receives only typed public content and play facts.
+//! The writer receives only typed public content and play facts.
 use super::arc::{Draft, Facts};
 use baylee_world_model::Model;
 use serde_json::{Value, json};

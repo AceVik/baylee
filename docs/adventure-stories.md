@@ -42,10 +42,60 @@ after 15 idle minutes. The alias of a manually loaded session can disappear
 when that session ends. Leave the variable
 unset to turn off model requests. Saved epilogues survive this change.
 
+## Optional DeepSeek writing
+
+The coordinator and [world editor](../web/world-editor/README.md#optional-deepseek-drafts)
+are configured separately. Both start with remote writing off. Merely
+storing a credential enables neither. The supported [DeepSeek models](https://api-docs.deepseek.com/)
+are selected with `deepseek:deepseek-flash` or `deepseek:deepseek-v4-pro`.
+Remote requests send the content described below to DeepSeek and may incur
+charges. Use fictional material and tell players before enabling this on
+a shared realm.
+
+On macOS open Keychain Access and create a generic password in the login
+keychain. Set the item name to **Baylee Adventure**, the account to
+**DeepSeek** and put the API key only in the password field. Select
+`BAYLEE_ADVENTURE_KEYCHAIN=1` for the process that needs it. A failed
+Keychain lookup cannot fall back to another credential. For a standalone
+coordinator or editor a process supervisor can instead inject
+`BAYLEE_ADVENTURE_DEEPSEEK_KEY` into that process alone. Keep keys out of
+files, command lines, logs, the browser and the stack supervisor.
+
+For example, to start a new macOS development realm with at most five
+remote attempts and separately open an editor with per-request review,
+run the two commands in separate terminals after building the editor.
+Use your usual stack options and the same project file on both sides.
+
+```sh
+BAYLEE_ADVENTURE_KEYCHAIN=1 BAYLEE_REALM_STORY_MODEL=deepseek:deepseek-flash BAYLEE_REALM_STORY_REMOTE_LIMIT=5 cargo dev stack up --world
+BAYLEE_ADVENTURE_KEYCHAIN=1 target/debug/baylee-world-editor --model deepseek:deepseek-flash
+```
+
+The **coordinator** automatically drafts for eligible heroes after a
+conversation. The default allowance is 10 attempts per coordinator
+process across all characters. `BAYLEE_REALM_STORY_REMOTE_LIMIT` is an
+unsigned 32-bit count. Zero disables requests before any key lookup. Bad
+values and missing credentials leave authored stories available. A failed,
+cancelled or timed-out request counts. A gateway reconnect retains the
+counter, a process restart resets it. There are no automatic retries.
+A previously completed character with no story receives an authored one
+on entry. Clear `BAYLEE_REALM_STORY_MODEL` before the next start to disable
+drafting. Stopping a disposable stack discards its character database.
+
+The **editor** shows the author request, selected world content and model
+for review before each paid draft. It has its own approval step and does
+not use the coordinator's counter. Starting it without `--model` keeps
+manual editing and proposal import available.
+
+## What goes to the writer
+
 After the first conversation, the coordinator can ask for a draft in the
-background. Heroes returning with a finished campaign are eligible as well.
+background. Local models may also draft for returning heroes with a
+finished campaign.
 The [shared client](../crates/baylee-world-model/src/lib.rs) uses a
-JSON schema and a single response over a direct loopback TCP connection.
+JSON schema and a single response. Local services use direct loopback TCP.
+DeepSeek uses HTTPS to `api.deepseek.com/chat/completions`, a 20 second
+deadline and up to 1280 output tokens for a coordinator request.
 It never follows redirects, uses an HTTP proxy, downloads a model or
 invokes tools. Up to two requests run concurrently. The coordinator
 requests at most 1280 tokens from Ollama or 3072 tokens from LM Studio,
@@ -87,8 +137,8 @@ can still run its own campaign and offers no personal deliveries.
 
 Run `cargo test -p baylee-realm story::` for the deterministic route,
 reconnect, payout, stale pack and privacy checks. Run
-`cargo test -p baylee-world-model` for both provider protocols on temporary
-loopback ports. Neither suite requires an installed model.
+`cargo test -p baylee-world-model` for provider protocols with offline
+fixtures. Neither suite requires credentials or an installed model.
 
 With the optional model setting in place and the corresponding service
 already running, use

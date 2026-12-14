@@ -260,7 +260,14 @@ session keys. For each of up to five characters the realm saves a name,
 appearance, position, three deck configurations, possessions, progress,
 IDs of speakers previously met, a personal story and a revision. It does
 not save a transcript of conversations. See [personal stories](adventure-stories.md)
-for the optional local model, its inputs and the offline fallback.
+for the optional local model, the separately enabled DeepSeek service and
+the offline fallback. Remote writing sends the final recipient ID, up to
+six fictional NPC profiles and IDs, per-NPC meeting flags, gold and the
+number of quests finished to DeepSeek. The prompt excludes player and
+character names, owner and session identifiers, chat and inventory.
+The [development editor](../web/world-editor/README.md#optional-deepseek-drafts)
+has a separate review step for author-supplied text and world content.
+No remote writing is enabled by default.
 Settling an encounter removes the roster
 from its reservation. An encounter can remain linked to the gateway's usual
 game records through its game ID. Existing game record policies still apply.

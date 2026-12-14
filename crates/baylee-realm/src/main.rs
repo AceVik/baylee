@@ -75,6 +75,7 @@ async fn run() -> Result<(), Fault> {
         Fault::Config("BAYLEE_WORLD_CONTENT")
     })?;
     let db = Store::connect(&env("DATABASE_URL")?).await?;
+    let mut writer = story::Writer::configured();
     info!(version=VERSION,digest=%content.digest(),"realm ready to connect");
     let stopping = shutdown();
     tokio::pin!(stopping);
@@ -83,7 +84,7 @@ async fn run() -> Result<(), Fault> {
         let start = Instant::now();
         tokio::select! {
             result=&mut stopping=>return result.map_err(|_|Fault::Config("shutdown signal")),
-            result=serve(&endpoint,&content,&db)=> {
+            result=serve(&endpoint,&content,&db,&mut writer)=> {
                 if let Err(failure)=result {
                     warn!(error=%failure, "realm link lost, reconnecting from durable state");
                 }
@@ -100,9 +101,20 @@ async fn run() -> Result<(), Fault> {
     }
 }
 
-async fn serve(endpoint: &Endpoint, world: &World, db: &Store) -> Result<(), Fault> {
+async fn serve(
+    endpoint: &Endpoint,
+    world: &World,
+    db: &Store,
+    writer: &mut story::Writer,
+) -> Result<(), Fault> {
     let mut link = endpoint.connect().await?;
-    let mut realm = Realm::new(world, db, db.pending().await?, db.enemy_claims().await?)?;
+    let mut realm = Realm::new(
+        world,
+        db,
+        db.pending().await?,
+        db.enemy_claims().await?,
+        writer,
+    )?;
     info!("coordinator connected to gateway");
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     tick.set_missed_tick_behavior(MissedTickBehavior::Skip);

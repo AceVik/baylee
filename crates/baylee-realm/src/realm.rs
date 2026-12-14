@@ -58,7 +58,7 @@ pub(super) struct Realm<'a> {
     pub trades: crate::trades::Trades,
     pub pending: BTreeMap<Uuid, Reservation>,
     pub spawns: Spawns,
-    pub stories: crate::story::Planner,
+    pub stories: crate::story::Planner<'a>,
     pub out: Vec<RealmOut>,
     refresh: BTreeSet<Uuid>,
     published: bool,
@@ -70,6 +70,7 @@ impl<'a> Realm<'a> {
         db: &'a Store,
         recovered: Vec<(Uuid, Vec<String>)>,
         claims: Vec<EnemyClaim>,
+        writer: &'a mut crate::story::Writer,
     ) -> Result<Self, Error> {
         info!(pending = recovered.len(), "rehydrating reservations");
         let now = Instant::now();
@@ -98,7 +99,7 @@ impl<'a> Realm<'a> {
             trades: crate::trades::Trades::default(),
             pending,
             spawns,
-            stories: crate::story::Planner::configured(),
+            stories: crate::story::Planner::new(writer),
             out: vec![],
             refresh: BTreeSet::new(),
             published: false,

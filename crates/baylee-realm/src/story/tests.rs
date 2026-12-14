@@ -38,10 +38,84 @@ fn draft(world: &World, c: &Character) -> Value {
 }
 
 #[test]
+fn remote_selection_requires_credentials_and_checks_the_limit_before_reading_them() {
+    let remote = "deepseek:deepseek-flash";
+    let forbidden = |_| -> Result<Model, &'static str> { panic!("no credential lookup") };
+    for bad in ["-1", "", "many", "4294967296"] {
+        assert!(Writer::configure(remote.into(), Some(bad), forbidden).is_err());
+    }
+    let disabled = Writer::configure(remote.into(), Some("0"), forbidden).unwrap();
+    assert!(disabled.model.is_none());
+    assert!(Writer::configure(remote.into(), None, |_| Err("no key")).is_err());
+    let fixture = |_| Ok(Model::local("fixture".into()).unwrap());
+    assert_eq!(
+        Writer::configure(remote.into(), None, fixture)
+            .unwrap()
+            .remaining,
+        Some(10)
+    );
+    let local = Writer::configure("fixture".into(), Some("0"), fixture).unwrap();
+    assert!(local.model.is_some());
+    assert_eq!(local.remaining, None);
+}
+
+#[tokio::test]
+async fn remote_attempts_are_charged_at_dispatch_and_survive_a_gateway_reconnect() {
+    let world = World::builtin().unwrap();
+    let mut writer = Writer::configure("deepseek:deepseek-v4-pro".into(), Some("2"), |_| {
+        Ok(Model::local("fixture".into()).unwrap())
+    })
+    .unwrap();
+    let p = player();
+    let session = Uuid::now_v7();
+    {
+        let mut first = Planner::new(&mut writer);
+        let mut completed = player().c;
+        completed.completed = world.quests().iter().map(|q| q.id).collect();
+        assert!(first.restore(&world, &mut completed));
+        assert_eq!(completed.tale.len(), 3);
+        assert_eq!(first.writer.remaining, Some(2));
+        for _ in 0..2 {
+            first.submit(&world, session, &p, |_, _| std::future::pending());
+        }
+        assert_eq!(first.tasks.len(), 1);
+        assert_eq!(first.writer.remaining, Some(1));
+    }
+    let mut next = Planner::new(&mut writer);
+    next.submit(&world, session, &p, |_, _| async { None });
+    next.submit(&world, Uuid::now_v7(), &player(), |_, _| async {
+        panic!("over budget")
+    });
+    assert_eq!(next.tasks.len(), 1);
+    assert_eq!(next.writer.remaining, Some(0));
+    assert!(next.writer.model.is_none());
+    let (ticket, failed) = timeout(Duration::from_secs(3), async {
+        loop {
+            if let Some(done) = next.poll() {
+                break done;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("last attempt still delivered");
+    let fallback = ticket.apply(&world, &p, failed).unwrap();
+    assert_eq!(
+        fallback.tale,
+        Cast::new(&world, &p.c).unwrap().fallback(&world)
+    );
+    let mut returned = player().c;
+    returned.completed = world.quests().iter().map(|q| q.id).collect();
+    assert!(next.restore(&world, &mut returned));
+    assert_eq!(returned.tale.len(), 3);
+}
+
+#[test]
 fn epilogue_is_private_persistent_and_only_pays_once_after_the_campaign() {
     let world = World::builtin().unwrap();
     let mut p = player();
-    let planner = Planner::new(None);
+    let mut writer = Writer::default();
+    let planner = Planner::new(&mut writer);
     assert!(!planner.restore(&world, &mut p.c));
     p.c.completed = world.quests().iter().map(|q| q.id).collect();
     assert!(planner.restore(&world, &mut p.c));
@@ -100,7 +174,8 @@ fn a_changed_pack_rebinds_stale_roles_without_reopening_paid_steps() {
     c.tale[2].from = 7;
     assert!(c.valid());
     assert!(available(&world, &c).is_empty());
-    let planner = Planner::new(None);
+    let mut writer = Writer::default();
+    let planner = Planner::new(&mut writer);
     assert!(planner.restore(&world, &mut c));
     assert_eq!(progression::quest(&world, &c).unwrap().id, TALE_IDS[1]);
     assert!(c.completed.contains(&TALE_IDS[0]));
@@ -184,7 +259,11 @@ async fn a_local_response_is_bound_to_the_latest_character_and_contains_no_ident
     let model = Model::local("fixture".to_string()).unwrap();
     let mut p = player();
     let session = Uuid::now_v7();
-    let mut queue = Planner::new(Some(model));
+    let mut writer = Writer {
+        model: Some(model),
+        remaining: None,
+    };
+    let mut queue = Planner::new(&mut writer);
     let payload = draft(&world, &p.c);
     queue.submit(&world, session, &p, |_, _| async move {
         serde_json::from_value(payload).ok()
@@ -235,10 +314,15 @@ async fn an_unavailable_model_never_blocks_or_overwrites_a_reservation() {
     let silent = |_, _| std::future::pending::<Option<Draft>>();
     let mut p = player();
     let session = Uuid::now_v7();
-    let mut off = Planner::new(None);
+    let mut disabled = Writer::default();
+    let mut off = Planner::new(&mut disabled);
     off.submit(&world, session, &p, silent);
     assert!(off.tasks.is_empty());
-    let mut queue = Planner::new(Some(model));
+    let mut writer = Writer {
+        model: Some(model),
+        remaining: None,
+    };
+    let mut queue = Planner::new(&mut writer);
     queue.submit(&world, session, &p, silent);
     queue.submit(&world, session, &p, silent);
     assert_eq!(queue.tasks.len(), 1);
