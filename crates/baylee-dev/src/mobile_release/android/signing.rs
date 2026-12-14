@@ -31,6 +31,20 @@ struct SigningKey {
     key_pass: OsString,
 }
 
+fn release_store() -> Result<(PathBuf, OsString)> {
+    let path = PathBuf::from(required("BAYLEE_ANDROID_KEYSTORE")?);
+    let alias = required("BAYLEE_ANDROID_ALIAS")?;
+    ensure!(
+        !alias.eq_ignore_ascii_case(OsStr::new("androiddebugkey"))
+            && !path
+                .file_name()
+                .is_some_and(|name| name.eq_ignore_ascii_case(OsStr::new("debug.keystore"))),
+        "a debug keystore cannot sign the release"
+    );
+    ensure!(path.is_file(), "missing Android release keystore");
+    Ok((path, alias))
+}
+
 impl SigningKey {
     fn load(training: bool) -> Result<Self> {
         let key = if training {
@@ -46,15 +60,7 @@ impl SigningKey {
                 key_pass: "android".into(),
             }
         } else {
-            let path = PathBuf::from(required("BAYLEE_ANDROID_KEYSTORE")?);
-            let alias = required("BAYLEE_ANDROID_ALIAS")?;
-            ensure!(
-            !alias.eq_ignore_ascii_case(OsStr::new("androiddebugkey"))
-                && !path
-                    .file_name()
-                    .is_some_and(|name| name.eq_ignore_ascii_case(OsStr::new("debug.keystore"))),
-            "a debug keystore cannot sign the release"
-        );
+            let (path, alias) = release_store()?;
             let store_pass = required(STORE_PASS)?;
             let key_pass = env::var_os(KEY_PASS)
                 .filter(|v| !v.is_empty())
@@ -127,28 +133,56 @@ impl SigningKey {
     }
 }
 
-pub(super) fn preflight(sdk: &Sdk) -> Result<()> {
+pub(super) fn preflight(sdk: &Sdk, interactive: bool) -> Result<()> {
+    use std::io::{self, IsTerminal};
     checked(apksigner(sdk).arg("version"))?;
-    SigningKey::load(false)?.check(sdk)?;
+    if interactive {
+        ensure!(
+            io::stdin().is_terminal()
+                && io::stdout().is_terminal()
+                && io::stderr().is_terminal()
+                && env::var_os("CI").is_none(),
+            "interactive signing requires a local terminal"
+        );
+        release_store()?;
+    } else {
+        SigningKey::load(false)?.check(sdk)?;
+    }
     SigningKey::load(true)?.check(sdk)
 }
 
-pub(super) fn sign(sdk: &Sdk, unsigned: &Path, signed: &Path, training: bool) -> Result<()> {
+pub(super) fn sign(
+    sdk: &Sdk,
+    unsigned: &Path,
+    signed: &Path,
+    training: bool,
+    interactive: bool,
+) -> Result<()> {
     let mut signer = apksigner(sdk);
     signer.args(["sign", "--v4-signing-enabled", "false"]);
-    SigningKey::load(training)?.configure(&mut signer);
-    // Neither the command's Debug representation nor signer diagnostics
-    // are suitable for logs. Keep even a failed invocation private.
-    let result = signer
-        .arg("--out")
-        .arg(signed)
-        .arg(unsigned)
-        .output()
-        .context("running the Android SDK apksigner with Java")?;
+    signer.arg("--out").arg(signed);
+    let status = if interactive && !training {
+        // Java Console owns the hidden password prompt. Neither Cargo nor
+        // baylee-dev receives the password in this mode.
+        let (store, alias) = release_store()?;
+        signer
+            .arg("--ks")
+            .arg(store)
+            .arg("--ks-key-alias")
+            .arg(alias)
+            .arg(unsigned)
+            .status()?
+    } else {
+        SigningKey::load(training)?.configure(&mut signer);
+        signer
+            .arg(unsigned)
+            .output()
+            .context("running Android SDK apksigner")?
+            .status
+    };
     ensure!(
-        result.status.success(),
-        "APK signing failed ({}), check the keystore, alias and signing credentials",
-        result.status
+        status.success(),
+        "APK signing failed ({status}), check the keystore, alias and signing credentials"
     );
     let report = checked(
         apksigner(sdk)

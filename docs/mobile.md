@@ -54,6 +54,11 @@ injecting credentials into its process. Set the environment as described in
 [the environment guide](dev/environment.md#mobile-release). Pass each device
 via `BAYLEE_MOBILE_DEVICE` in the relevant step. Add `--check` for preflight
 without installation. For a manual run replace 40001 with the build number.
+On a local terminal, `--interactive` on the Android build defers the password
+prompt to the SDK signer after training. No signing password is needed in
+the environment for that run. CI keeps the non-interactive preflight.
+If Android times out waiting for the first frame of the selected training
+activity, the host still waits up to ten minutes for the completed profile.
 
 ```text
 cargo build --locked --profile tools -p baylee-dev -p baylee-tools --bin baylee-dev --bin baylee-tools

@@ -87,6 +87,24 @@ struct Session<'a> {
     installed: bool,
 }
 
+// ActivityManager's wait covers presentation of the first frame. A cold
+// NativeActivity can still be starting the renderer after that deadline.
+// The only proof of completion is the game's atomically published profile.
+fn launch_accepted(report: &str, component: &str) -> bool {
+    let field = |key| {
+        report
+            .lines()
+            .find_map(|line| line.strip_prefix(key))
+            .map(str::trim)
+    };
+    !report.lines().any(|line| line.starts_with("Error"))
+        && match field("Status:") {
+            Some("ok") => true,
+            Some("timeout") => field("Activity:") == Some(component),
+            _ => false,
+        }
+}
+
 impl Session<'_> {
     fn adb(&self) -> Command {
         adb(self.sdk, self.serial)
@@ -125,7 +143,7 @@ impl Session<'_> {
         let component = format!("{}/{ACTIVITY}", self.id);
         let launch = self.shell(&["am", "start", "-W", "-n", &component])?;
         ensure!(
-            launch.contains("Status: ok"),
+            launch_accepted(&launch, &component),
             "Android training did not start: {launch}"
         );
         let start = Instant::now();
@@ -143,7 +161,7 @@ impl Session<'_> {
                 crate::run::text(&stat)
             );
             ensure!(
-                start.elapsed() < Duration::from_secs(300),
+                start.elapsed() < Duration::from_secs(600),
                 "Android PGO capture timed out"
             );
             thread::sleep(Duration::from_secs(2));
@@ -200,6 +218,22 @@ impl Drop for Session<'_> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_slow_first_frame_may_only_delay_the_expected_training_activity() {
+        let activity = "app.test.pgo/android.app.NativeActivity";
+        let timeout = format!(
+            "Status: timeout\r\nLaunchState: UNKNOWN (-1)\r\nActivity: {activity}\r\nWaitTime: 19747\r\nComplete"
+        );
+        assert!(super::launch_accepted(&timeout, activity));
+        assert!(!super::launch_accepted(&timeout, "unrelated"));
+        assert!(!super::launch_accepted("Status: timeout", activity));
+        assert!(!super::launch_accepted(
+            "Error: not started\nStatus: ok",
+            activity
+        ));
+        assert!(super::launch_accepted("Status: ok", activity));
+    }
+
     use super::*;
 
     #[test]

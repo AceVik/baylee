@@ -32,6 +32,9 @@ pub struct Options {
     /// Verify the selected operator's signing setup without building or installing.
     #[arg(long)]
     check: bool,
+    /// Ask for the Android password in apksigner at signing time (local TTY only).
+    #[arg(long, conflicts_with = "check")]
+    interactive: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -124,7 +127,7 @@ impl Options {
             device: training.then_some(&self.device),
         };
         match self.platform {
-            Platform::Android => android::package(&input),
+            Platform::Android => android::package(&input, self.interactive),
             Platform::Ios => ios::package(&input),
         }
     }
@@ -172,8 +175,11 @@ pub fn run(args: &Options) -> Result<i32> {
     ensure!(!args.device.trim().is_empty(), "specify a device");
     let profdata = baylee_pgo::profdata(OsStr::new("rustc"))?;
     match args.platform {
-        Platform::Android => android::preflight(&args.device)?,
-        Platform::Ios => ios::preflight(&args.device)?,
+        Platform::Android => android::preflight(&args.device, args.interactive)?,
+        Platform::Ios => {
+            ensure!(!args.interactive, "--interactive is for Android only");
+            ios::preflight(&args.device)?;
+        }
     }
     let root = env::current_dir()?;
     let destination = output::private_directory(&args.output, &root)?;

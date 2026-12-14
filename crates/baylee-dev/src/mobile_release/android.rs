@@ -19,7 +19,7 @@ const TARGET_API: &str = "35";
 const ABI: &str = "arm64-v8a";
 const ACTIVITY: &str = "android.app.NativeActivity";
 
-pub(super) fn preflight(device: &str) -> Result<()> {
+pub(super) fn preflight(device: &str, interactive: bool) -> Result<()> {
     let sdk = Sdk::load()?;
     checked(sdk.tool("aapt2").arg("version"))?;
     for mut cmd in [
@@ -35,11 +35,11 @@ pub(super) fn preflight(device: &str) -> Result<()> {
             .is_file(),
         "missing Android zipalign"
     );
-    signing::preflight(&sdk)?;
+    signing::preflight(&sdk, interactive)?;
     training::preflight(&sdk, device)
 }
 
-pub(super) fn package(input: &Package<'_>) -> Result<()> {
+pub(super) fn package(input: &Package<'_>, interactive: bool) -> Result<()> {
     ensure!(
         input.build > 0 && i32::try_from(input.build).is_ok(),
         "Android versionCode must be a positive signed 32-bit integer"
@@ -53,7 +53,7 @@ pub(super) fn package(input: &Package<'_>) -> Result<()> {
     };
     let aligned = assemble(&sdk, input, &id)?;
     let signed = input.work.join("signed.apk");
-    signing::sign(&sdk, &aligned, &signed, input.training)?;
+    signing::sign(&sdk, &aligned, &signed, input.training, interactive)?;
     checked(
         sdk.tool("zipalign")
             .args(["-c", "-P", "16", "4"])
