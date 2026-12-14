@@ -119,14 +119,22 @@ impl Book {
         self.games.insert(id, entry);
     }
 
-    /// Whether the first table `first` and every table that mirrors it
-    /// have ended.
+    /// Whether the first table `first` and every mirror it declared have
+    /// ended: until then the seed stays unsaid, so no mirror is ever dealt
+    /// from a seed its host already knows.
     fn settled(&self, first: &str) -> bool {
-        self.games.get(first).is_some_and(|e| e.ended.is_some())
-            && self
-                .games
-                .values()
-                .all(|e| e.mirror_of.as_deref() != Some(first) || e.ended.is_some())
+        let Some(entry) = self.games.get(first).filter(|e| e.ended.is_some()) else {
+            return false;
+        };
+        let mirrors: Vec<&Entry> = self.mirrors_of(first).collect();
+        mirrors.len() >= usize::from(entry.mirrors) && mirrors.iter().all(|e| e.ended.is_some())
+    }
+
+    /// The tables dealt from `first`'s seed.
+    fn mirrors_of<'a>(&'a self, first: &'a str) -> impl Iterator<Item = &'a Entry> {
+        self.games
+            .values()
+            .filter(move |e| e.mirror_of.as_deref() == Some(first))
     }
 }
 
@@ -137,6 +145,8 @@ struct Entry {
     seed: u64,
     decks: Vec<[u8; 32]>,
     mirror_of: Option<String>,
+    /// How many mirrors a first table declared.
+    mirrors: u8,
     ended: Option<Ended>,
 }
 
@@ -193,6 +203,11 @@ pub(crate) struct CreateLab {
     /// and the same deck in every chair: this one is dealt from its seed.
     #[serde(default)]
     mirror_of: Option<String>,
+    /// @description How many tables will be dealt from this one's seed
+    /// (`mirror_of`), 0 to 7: its seed is told only once they have all
+    /// ended, and no more may be opened. Only on a first table.
+    #[serde(default)]
+    mirrors: u8,
     /// @description Opening redraws that cost no card, 0 to 7; ranked's one
     /// when absent.
     #[serde(default)]
@@ -410,6 +425,12 @@ fn mirrored(
             "a mirror keeps the format and every chair's deck of a first table",
         ));
     }
+    if book.mirrors_of(first).count() >= usize::from(entry.mirrors) {
+        return Err(err(
+            StatusCode::CONFLICT,
+            "the first table's declared mirrors are all opened",
+        ));
+    }
     Ok(entry.seed)
 }
 
@@ -445,6 +466,12 @@ pub(crate) async fn create(
         ));
     }
     let tag = the_tag(&body.tag)?;
+    if body.mirrors > 7 || (body.mirrors > 0 && body.mirror_of.is_some()) {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "a first table declares 0 to 7 mirrors, a mirror none",
+        ));
+    }
     let free_mulligans = body.free_mulligans.unwrap_or(1);
     if free_mulligans > 7
         || body
@@ -521,6 +548,7 @@ pub(crate) async fn create(
             seed,
             decks,
             mirror_of: body.mirror_of,
+            mirrors: body.mirrors,
             ended: None,
         },
     );

@@ -5990,7 +5990,7 @@ open one (`403` for anybody else).
 
 | step | call | answer |
 | --- | --- | --- |
-| open it | `POST /lab/tables` `{format, seats:[{pilot:"house", level, deck} or {pilot:"chair", deck}], tag?, mirror_of?, free_mulligans?, starting_life?, decision_timeout_secs?}`, `Authorization: Bearer <session>` | `{game_id, chairs}`: the chairs open for seat bridges |
+| open it | `POST /lab/tables` `{format, seats:[{pilot:"house", level, deck} or {pilot:"chair", deck}], tag?, mirror_of?, mirrors?, free_mulligans?, starting_life?, decision_timeout_secs?}`, `Authorization: Bearer <session>` | `{game_id, chairs}`: the chairs open for seat bridges |
 | hand each chair over | `POST /lobby/games/{id}/chairs/{seat}/ticket`, as [below](#a-hosts-chair-for-a-seat-bridge); the chair already holds its deck, so the bridge's own is not used | |
 | start it once every chair is ready | `POST /lobby/games/{id}/start` | the host's listing |
 | read how it stands | `GET /lab/tables/{id}` | `{state, tag, winners?, turn?, reason?, seed?}` |
@@ -6008,10 +6008,16 @@ open one (`403` for anybody else).
 - **Seed:** the gateway draws it when the table is opened. `mirror_of`
   names an earlier lab table of the same host with the same format and the
   same deck in every chair (by its ranked digest), and deals this one from
-  its seed: the same deal with the pilots swapped. A mirror of a mirror is
-  refused. No view or frame carries the seed; `GET /lab/tables/{id}` tells
-  it, as a decimal string, once the first table and every mirror of it have
-  ended. The game's record holds it in its header, as every record does.
+  its seed: the same deal with the pilots swapped (the engine draws the
+  starting player, shuffles and opening hands from the seed, never from who
+  answers a chair). The first table declares how many mirrors it will have
+  (`mirrors`, 0 to 7); one more, a mirror of a mirror and a mirror of a
+  table that declared none are refused. No view or frame carries the seed;
+  `GET /lab/tables/{id}` tells it, as a decimal string, only once the first
+  table and every declared mirror have ended, so no mirror is dealt from a
+  seed its host already knows. Between the games of a pair at most the host
+  account and an administrator (through the export) can read the first
+  game's record; a pilot holds a seat token for its own game only. The game's record holds it in its header, as every record does.
 - **Nobody else:** the table is not listed, its password is a secret nobody
   holds and it takes no spectators. The host sits in no chair, so it may run
   as many tables at once as it may host waiting rooms (8) and open games

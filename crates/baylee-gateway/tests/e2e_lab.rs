@@ -31,6 +31,7 @@ fn table(house: &str, chair_first: bool, deck: &str, mirror_of: Option<&str>) ->
         "tag": "e2e",
         "seats": seats,
         "mirror_of": mirror_of,
+        "mirrors": u8::from(mirror_of.is_none()),
     })
     .to_string()
 }
@@ -176,7 +177,10 @@ async fn a_lab_account_plays_a_mirror_pair_and_reads_one_seed_after_both() {
     concede(&mut ws).await;
     let one = ended(port, &host, &first).await;
     assert_eq!(one["winners"], serde_json::json!([0]), "{one}");
-    assert!(one["seed"].is_string(), "no mirror yet, so the seed: {one}");
+    assert!(
+        one.get("seed").is_none(),
+        "the seed waits for the declared mirror: {one}"
+    );
 
     let other_deck = table("expert", true, "61 Forest", Some(&first));
     let (code, answer) = http(port, "POST", "/lab/tables", Some(&host), &other_deck);
@@ -185,6 +189,8 @@ async fn a_lab_account_plays_a_mirror_pair_and_reads_one_seed_after_both() {
     let swapped = table("expert", true, "60 Forest", Some(&first));
     let (mirror, mut ws, seat) = open_and_start(port, &host, &swapped, "TEST-lab").await;
     assert_eq!(seat, 0, "the pilots swapped chairs");
+    let (code, answer) = http(port, "POST", "/lab/tables", Some(&host), &swapped);
+    assert_eq!(code, 409, "one mirror was declared: {answer}");
     let waiting = status(port, &host, &first);
     assert!(
         waiting.get("seed").is_none(),

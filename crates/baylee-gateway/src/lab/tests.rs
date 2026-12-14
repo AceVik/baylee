@@ -25,6 +25,7 @@ fn table(seed: u64, life: Option<i32>) -> (lobby::LobbyGame, LabTable) {
 
 fn entry(mirror_of: Option<&str>, ended: bool) -> Entry {
     Entry {
+        mirrors: u8::from(mirror_of.is_none()),
         host: "host".into(),
         tag: String::new(),
         format: Format::Standard,
@@ -117,12 +118,19 @@ fn the_seed_is_told_once_the_first_table_and_every_mirror_have_ended() {
     book.insert("one".into(), entry(None, false));
     assert!(!book.settled("one"));
     book.games.get_mut("one").unwrap().ended = entry(None, true).ended;
-    assert!(book.settled("one"), "no mirror yet: the first table alone");
+    assert!(
+        !book.settled("one"),
+        "its declared mirror is not even opened"
+    );
     book.insert("two".into(), entry(Some("one"), false));
     assert!(!book.settled("one"), "a mirror still plays from this seed");
     book.games.get_mut("two").unwrap().ended = entry(None, true).ended;
     assert!(book.settled("one"));
     assert!(!book.settled("unknown"));
+    let mut alone = entry(None, true);
+    alone.mirrors = 0;
+    book.insert("alone".into(), alone);
+    assert!(book.settled("alone"), "no mirror declared: the table alone");
 }
 
 #[test]
