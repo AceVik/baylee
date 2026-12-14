@@ -41,7 +41,7 @@ impl Discovery {
         // Accept at most one retry per failed local probe. An immediate click
         // schedules the next check without overlapping the earlier request.
         if state.adventure.retry && self.failed && state.can_retry_local_world() {
-            self.next = self.next.saturating_sub(REFRESH - MIN_RETRY);
+            self.next = self.next.saturating_sub(REFRESH) + MIN_RETRY;
             self.failed = false;
         }
         if let Some(done) = self.reply.as_deref().and_then(OnceLock::get) {

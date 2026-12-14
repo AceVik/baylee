@@ -114,6 +114,17 @@ impl Screen<'_, '_> {
     }
 }
 
+fn connection_message(failure: Option<ConnectionFailure>) -> Phrase {
+    match failure {
+        Some(ConnectionFailure::Unauthorized) => Phrase::AdventureUnauthorized,
+        Some(ConnectionFailure::Forbidden) => Phrase::AdventureForbidden,
+        Some(ConnectionFailure::Incompatible) => Phrase::AdventureIncompatible,
+        Some(ConnectionFailure::Busy) => Phrase::AdventureBusy,
+        Some(ConnectionFailure::Unavailable) => Phrase::AdventureOffline,
+        None => Phrase::WorldDisconnected,
+    }
+}
+
 pub(crate) fn draw(
     mut commands: Commands,
     screen: Screen,
@@ -211,14 +222,7 @@ pub(crate) fn draw(
                 ui.menu(paint.music);
             }
         }
-        (Phase::Failed, _) => ui.connection(match paint.connection_failure {
-            Some(ConnectionFailure::Unauthorized) => Phrase::AdventureUnauthorized,
-            Some(ConnectionFailure::Forbidden) => Phrase::AdventureForbidden,
-            Some(ConnectionFailure::Incompatible) => Phrase::AdventureIncompatible,
-            Some(ConnectionFailure::Busy) => Phrase::AdventureBusy,
-            Some(ConnectionFailure::Unavailable) => Phrase::AdventureOffline,
-            None => Phrase::WorldDisconnected,
-        }),
+        (Phase::Failed, _) => ui.connection(connection_message(paint.connection_failure)),
         (Phase::Connecting | Phase::Exploring, _) => ui.connection(Phrase::WorldConnecting),
         (Phase::Off | Phase::Duel, _) => return,
     }
