@@ -197,6 +197,112 @@ deploy and the reboot keep waiting. `local_running` falls back to `running`
 only when that field is absent. Their tests (`crates/baylee-ops/tests`) stand
 in the machine's commands on PATH and check what would run.
 
+## baylee-lab: lab tables from a job file
+
+`baylee-lab` (crate `baylee-lab`) plays batches of lab tables
+(`docs/protocol.md` §"Lab tables") on a gateway, to measure what plays a
+seat (the house at a level, a trained net, a language model) against what
+plays another. The account behind the session must be one of the gateway's
+`BAYLEE_LAB_ACCOUNTS`.
+
+```bash
+cargo run --release -p baylee-lab -- check --job lab/job.json
+cargo run --release -p baylee-lab -- run --job lab/job.json --out lab/out/manifest.jsonl \
+  --session-file ~/.config/baylee-lab/session
+```
+
+`check` parses the job, reads its decks and prints the schedule; it opens no
+connection. `run` appends one JSON line per table to the manifest, writes
+the program pilots' output under `<manifest dir>/logs/<game>-<seat>.log`, and
+at the end prints and writes `<manifest>.summary.json`.
+
+**The session.** The gateway session bearer comes from `--session-file` (on
+Unix a file readable by group or other is refused) or the first line of stdin
+with `--session-stdin`; never from an argument or the environment, and it is
+never printed. Run the tool as a Unix user the pilots cannot read: a pilot
+is a program the job names, and anything the tool's user can read it may
+read too. A pilot gets a cleared environment with `PATH` and its own `env`
+only, and its chair ticket on stdin.
+
+**The job** is JSON with unknown fields refused:
+
+```json
+{
+  "gateway": "https://gateway.example.org",
+  "tag": "hl-terra-expert-1",
+  "format": "highlander",
+  "deals": 25,
+  "mirror": true,
+  "parallel": 4,
+  "free_mulligans": 1,
+  "seats": [
+    {"pilot": "house-expert", "decks": ["decks/a.txt", "decks/b.txt"]},
+    {"pilot": "terra-low", "decks": ["decks/c.txt"]}
+  ],
+  "pilots": {
+    "house-expert": {"house": "expert"},
+    "terra-low": {"model": "m", "effort": "low", "program": "/usr/local/bin/baylee-seat",
+      "args": ["join", "{game}", "--gateway", "{gateway}", "--chair", "{seat}",
+               "--tethered", "--chair-ticket"],
+      "env": {"BAYLEE_SEAT_STATE": "/var/lib/x"}}
+  }
+}
+```
+
+`gateway` is `https`, or `http` to a loopback address. `starting_life` and
+`decision_timeout_secs` are optional like `free_mulligans` and pass through.
+`parallel` (default 1, at most 8) deals run at once, the tables of a deal one
+after another. Two to eight seats; deck paths are relative to the job file
+and read as `baylee-seat` reads a deck file. A pilot is `{"house": level}` or
+a `program` (absolute path) with `args` (`{game}`, `{seat}`, `{gateway}`;
+`{{` and `}}` are literal braces), optional `env`, and `model`, `effort` and
+`label` for the manifest.
+
+A third pilot kind, `mcp`, plays a language model over MCP; `model` and
+`tool` are required:
+
+```json
+"terra-low": {"model": "gpt-6.1-terra", "effort": "low", "mcp": {
+  "worker": "/abs/baylee-mcp-seat-host", "controller": "/abs/baylee-mcp-codex",
+  "controller_args": ["play", "--config", "/abs/mcp-codex.json"], "tool": "codex",
+  "forward_reports": true, "env": {}}}
+```
+
+For each such chair the tool reserves it (`POST /lobby/games/{id}/chairs/{seat}/mcp`),
+makes a random 64-digit enrollment code, starts the worker with no arguments
+and its bootstrap JSON (gateway, game, chair token, the code's SHA-256, the
+declared tool, model and effort) on stdin, closed after it, waits up to 30 s
+for the worker's `BAYLEE_HOSTED_MCP_READY=<port>` line on stderr, starts the
+controller (`controller_args` take the same placeholders) with one invitation
+line on stdin (the seat's MCP and enrollment URLs and the code) and closes
+it, as the ranked runner does; the worker (`operator_ready`) says the chair
+is ready once the controller enrolled, so the model need not call
+`seat_ready`. The chair token
+and the code appear on stdin only, never in arguments, environment, logs, the
+manifest or stderr. The worker logs to `<game>-<seat>.log`, the controller to
+`<game>-<seat>.controller.log`, and a manifest seat entry carries `tool`.
+
+**The schedule.** Deal *d* seats `decks[d % len]` of each seat in every table
+of the deal, so decks stay on their seats. Without `mirror` a deal is one
+table. With it a deal is one table per seat: table *r* seats the pilot of seat
+`(s + r) % n` in seat *s* (for two seats, the pilots swapped); table 0 is
+opened plain and the others with `mirror_of` its game id, so the gateway
+deals them from its seed, which the tool never sees before the deal ended.
+
+**The manifest** line: `job` (a v7 id of the run), `tag`, `deal`, `table`,
+`game_id`, `mirror_of`, `format`, `seed` (a decimal string, read once the
+deal ended), `seats` (`seat`, `pilot`, `label`, `model`, `effort`, `level`,
+`deck`), `state` (`over`, `gone`, or `aborted`), `winners`, `turn`, `reason`
+and, for an aborted table, `abort`. A table is aborted when chairs are not
+ready after 180 s, when it runs longer than 6 hours, or when a request is
+refused; its pilots are killed, and a refusal's body is in `abort`.
+
+**The summary** counts games, wins, losses and draws per pilot (a draw is an
+`over` table with no winner; `gone` and `aborted` tables are counted apart).
+For a two-seat mirror job it adds the pair rule per deal: 2:0 wins, 1:1
+draws, 0:2 loses (a win and a draw wins, a draw and a loss loses), deals with
+a table that did not end skipped, with totals per pilot.
+
 ## Tests
 
 ```bash

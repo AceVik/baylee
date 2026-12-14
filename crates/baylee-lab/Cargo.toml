@@ -1,0 +1,31 @@
+[package]
+name = "baylee-lab"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Binary: plays batches of lab tables (docs/protocol.md section \"Lab tables\") from a job file on a gateway and writes a manifest and a summary"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "baylee-lab"
+path = "src/main.rs"
+
+# Small on purpose: it talks HTTP to a gateway and starts the pilots'
+# programs; the rules, the seats and the deck documents are not its own.
+[dependencies]
+anyhow.workspace = true
+baylee-deckio.workspace = true
+clap.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+ureq.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

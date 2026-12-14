@@ -2483,6 +2483,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-lab"
+version = "0.4.0-beta.o1"
+dependencies = [
+ "anyhow",
+ "baylee-deckio",
+ "clap",
+ "getrandom 0.4.4",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "ureq",
+ "uuid",
+]
+
+[[package]]
 name = "baylee-local-host"
 version = "0.4.0-beta.o1"
 dependencies = [
