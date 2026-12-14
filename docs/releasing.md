@@ -1396,9 +1396,12 @@ frame's time is in `bevy` and `wgpu` as much as in this workspace; a build scrip
 a macro gets none.
 
 Training needs the harness and what ships must not have it. A feature changes its
-crate's hash, and with it every name in that crate. `dev-control` forwards to no
-dependency, so that one crate is all it changes, and the wrapper gives
-`baylee_client`'s library the same `-C metadata` in both builds (`PIN`). The shipped
+crate's hash, and with it every name in that crate. The shell forwards
+`dev-control` to the table, MCP and world libraries. The world UI depends on
+the world library and inherits a different hash too. The wrapper gives each
+of these five libraries its own stable `-C metadata` in both builds
+(`PINNED_CRATES`). Recheck this list when moving renderer code or changing
+the feature graph. The shipped
 binary holds none of the harness (`strings` finds neither `BAYLEE_DEV_CONTROL` nor
 `BAYLEE_DEV_SEED`).
 

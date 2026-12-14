@@ -23,11 +23,10 @@ use super::{
 /// The harness that drives the training is the `dev-control` feature, and what
 /// ships never has it. A feature changes its crate's hash and with it every name
 /// in that crate, so the two builds would share nothing of `baylee-client`, where
-/// a good part of the frame's code is instantiated. The client is two crates, the
-/// shell and the table (`baylee-client-table`), and the feature reaches the table
-/// through the shell's forward. [`crate::wrap_rustc`] pins both hashes in both
-/// builds ([`PIN`]): the feature forwards to no other dependency, so the
-/// other crates are the same crates anyway. What differs between the two builds
+/// a good part of the frame's code is instantiated. [`crate::wrap_rustc`] pins
+/// the affected libraries ([`PINNED_CRATES`]) in both builds, including the
+/// world UI whose dependency on the renderer changes its hash transitively.
+/// What differs between the two builds
 /// then is only the harness's own code and the functions it is compiled into.
 /// [`ClientPlan::build`] requires that from the compiler's report, for the
 /// workspace's own crate as well as for the whole.

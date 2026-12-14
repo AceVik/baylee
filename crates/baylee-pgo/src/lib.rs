@@ -70,11 +70,17 @@ pub const PROVEN_ON: [&str; 3] = ["house", "frames", "decide"];
 /// two builds leaves 14 156, 95 %, across every crate.
 pub const MOST_UNMATCHED_PERCENT: usize = 25;
 
-/// The crates whose hash the client's two builds share ([`ClientPlan`]): the
-/// ones with a `dev-control` feature, which the shell (`baylee_client`) forwards
-/// to the table (`baylee_client_table`). Each gets a hash of its own name, so
-/// the two never collide.
-const PINNED_CRATES: [&str; 2] = ["baylee_client", "baylee_client_table"];
+/// The desktop harness changes Cargo's metadata for the shell and each
+/// dependency it enables `dev-control` on. The world UI also depends on the
+/// world renderer, so its metadata changes even without a feature of its own.
+/// Give each library one distinct identity across training and shipping.
+const PINNED_CRATES: [&str; 5] = [
+    "baylee_client",
+    "baylee_client_table",
+    "baylee_client_mcp",
+    "baylee_client_world",
+    "baylee_client_world_ui",
+];
 
 /// The renderer's own crates, and how a function of each reads in a mangled
 /// name. Each is held to the profile on its own: a crate whose hash or whose
@@ -594,43 +600,31 @@ mod pin_tests {
             pinned_names("baylee_client").collect::<Vec<_>>(),
             ["baylee_client"]
         );
-        let both = PINNED_CRATES.join(",");
-        assert_eq!(pinned_names(&both).collect::<Vec<_>>(), PINNED_CRATES);
+        let names = PINNED_CRATES.join(",");
+        assert_eq!(pinned_names(&names).collect::<Vec<_>>(), PINNED_CRATES);
         assert_eq!(pinned_names(" a, ,b,").collect::<Vec<_>>(), ["a", "b"]);
     }
 
-    /// Both crates of the client get one hash in both builds, and each its own:
-    /// a shared one would make the two libraries one `metadata`.
+    /// Exercise the names that depend on the desktop harness, including the
+    /// indirect world UI dependency. A shared hash would alias two libraries.
     #[test]
-    fn the_table_is_pinned_beside_the_shell_with_a_hash_of_its_own() {
-        let mut hashes = Vec::new();
-        for harness in ["aaa", "bbb"] {
-            let mut table = args(&[
-                "--crate-name",
-                "baylee_client_table",
-                "-C",
-                &format!("metadata={harness}"),
-            ]);
-            for name in PINNED_CRATES {
-                pin_metadata(&mut table, name);
+    fn harness_dependent_libraries_keep_their_own_identity_in_both_builds() {
+        for library in [
+            "baylee_client",
+            "baylee_client_table",
+            "baylee_client_mcp",
+            "baylee_client_world",
+            "baylee_client_world_ui",
+        ] {
+            let expected = OsString::from(format!("metadata=baylee-pgo-{library}"));
+            for metadata in ["metadata=training", "metadata=shipping"] {
+                let mut command = args(&["--crate-name", library, "-C", metadata]);
+                for name in PINNED_CRATES {
+                    pin_metadata(&mut command, name);
+                }
+                assert_eq!(command[3], expected, "{library} with {metadata}");
             }
-            hashes.push(table);
         }
-        assert_eq!(hashes[0], hashes[1]);
-        assert!(
-            hashes[0]
-                .iter()
-                .any(|arg| arg == "metadata=baylee-pgo-baylee_client_table")
-        );
-        let mut shell = args(&["--crate-name", "baylee_client", "-C", "metadata=aaa"]);
-        for name in PINNED_CRATES {
-            pin_metadata(&mut shell, name);
-        }
-        assert!(
-            shell
-                .iter()
-                .any(|arg| arg == "metadata=baylee-pgo-baylee_client")
-        );
     }
 
     #[test]
