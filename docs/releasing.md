@@ -122,7 +122,13 @@ the client release.
    from the workspace version. A green PR run is insufficient, and so is the
    run of a docs-only push, which skips the release jobs (§"CI"); the version
    bump touches `Cargo.toml`, so its own run is always a full one.
-3. `git tag -a v0.2.0 -m "Baylee 0.2.0" && git push origin v0.2.0`.
+3. Train and upload the three desktop profiles for the exact commit. Complete
+   [both signed mobile builds](mobile.md#signed-arm64-test-builds) and verify
+   that the private IPA is accessible for the registered devices. Run
+   `cargo tools release preflight` from that commit. It checks main CI, the
+   three draft profile entries and the APK and mobile build records. A tag
+   also triggers the live deploy watcher, so resolve any failures first.
+4. `git tag -a v0.2.0 -m "Baylee 0.2.0" && git push origin v0.2.0`.
 
 To dry-run, start `release` by hand (`gh workflow run release.yml`). It does
 the same builds and uploads them as workflow artifacts, versioned
@@ -373,10 +379,9 @@ runs held runners at once that day. It is off
 `not-configured`) and must stay off, since GitHub refuses the workflow's
 uploads while it is on.
 
-Current client releases support Windows, macOS and Linux. Android, iOS and
-browser/wasm are **coming soon** (owner, 24.10.2026). Their target-specific
-checks are outside CI, landing and release promotion: the Android dev-control
-check and wasm job are removed, and wasm is no longer a required release job.
+Desktop CI and landing cover Windows, macOS and Linux. Release tags
+also require the signed Android and iOS PGO handoff. The APK and both
+mobile checksums ship with the desktop packages. The IPA stays private.
 `cargo dev gate wasm` remains an explicit experimental command.
 
 Development-feature builds and tests run **only locally** through
@@ -1365,15 +1370,13 @@ A release with a profile, from the top:
    the command writes the same section and the same `.sha256` from that profile,
    and its list is that release's 45 assets.
 
-The repository variable `BAYLEE_CLIENT_PROFILE` set to `off` makes a tag skip
-steps 1 and 3: every row, the profiled ones too, runs `cargo build-client` in
-`dist`, and the run says so in a warning. Unset is the rule above. It was set for
+Tags always require the listed profiles. The former repository variable
+`BAYLEE_CLIENT_PROFILE` no longer overrides this. It was set for
 `0.2.0-beta.o1` and `0.2.2-beta.o1` (27.11.2026), when the training stopped at its
 first scene: the header has three tabs since the client's polish and the lobby
 scene still pressed a fourth, and an offline client has no social session for the
 friends and chat lines the long lists and the whole game seed. The scenes play
-again since the same day's fix (every scene on the M1 Max); unset it for the next
-release with a profile.
+again since the same day's fix (every scene on the M1 Max).
 
 A dry run builds no profile, with `promote-ci` or without, and CI itself never
 builds one. Its `notes` run all the same and write the notes and the list of

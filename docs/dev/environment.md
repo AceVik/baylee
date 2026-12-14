@@ -1,5 +1,28 @@
 # Environment variables
 
+## Mobile release
+
+The [mobile workflow](../mobile.md#signed-arm64-test-builds) uses these
+inputs only on the dedicated signing host. Environment variables in the
+GitHub environment `mobile-release` are distinct from its secrets.
+
+| Environment variables | Value |
+|---|---|
+| `BAYLEE_ANDROID_KEYSTORE`, `BAYLEE_ANDROID_ALIAS` | Absolute local path to the release keystore and its key alias |
+| `BAYLEE_IOS_TEAM`, `BAYLEE_IOS_BUNDLE` | Team ID and base bundle ID without the training suffix |
+| `BAYLEE_IOS_TRAIN_PROFILE`, `BAYLEE_IOS_PROFILE` | Absolute paths to the Development and Ad Hoc mobileprovision files |
+| `BAYLEE_IOS_TRAIN_IDENTITY`, `BAYLEE_IOS_IDENTITY` | 40-hex public fingerprints of the Development and Distribution certificates |
+
+Provide `BAYLEE_ANDROID_STORE_PASSWORD` as an environment secret. Optional
+`BAYLEE_ANDROID_KEY_PASSWORD` defaults to the store password. Use environment
+secrets `BAYLEE_ANDROID_DEVICE` and `BAYLEE_IOS_DEVICE` for the adb serial and
+registered hardware UDID respectively. The workflow passes the selected
+value as `BAYLEE_MOBILE_DEVICE`. Keep passwords out of command lines and
+files. Only the mobile workflow reads the repository runner label
+`BAYLEE_MOBILE_RUNNER`. An unset label disables automatic preparation.
+
+## Process configuration
+
 The optional workstation dashboard `baylee-monitor` has no service-specific
 environment variables; its CLI flags and user unit are described in
 [`../workstation-monitor.md`](../workstation-monitor.md).

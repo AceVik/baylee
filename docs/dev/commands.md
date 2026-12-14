@@ -288,5 +288,5 @@ cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATA
   build or right after the migration.
 - `dev-control` is a loopback HTTP harness (input, `/state`, `/screenshot`; `/timescale /pause /step` drive `Time<Virtual>`, zero refused). Compile-time only; never ship it. `docs/client.md` §"Driving the client without its window".
 - `dev-reload` hot-reloads embedded WGSL; needs `BEVY_ASSET_ROOT` and `BAYLEE_DEV_CONTROL`. `docs/client.md` §"Editing a shader without stopping the game".
-- Android, iOS and browser/wasm clients are coming soon. The commands above are experimental scaffolding, not supported release targets; `docs/mobile.md` describes the mobile design. They run only when explicitly requested, outside the landing gates and CI.
+- Android and iOS test releases use `cargo dev mobile-release`, `cargo tools release mobile-upload` and `cargo tools release preflight`. See [the signing guide](../mobile.md#signed-arm64-test-builds). Browser builds remain experimental.
 - When working on the experimental wasm client, build `--release`. It renders via WebGPU (bevy feature `webgpu`); `webgl2` instead puts wgpu on GL. Shaders stay in the GL budget (uniforms only; no storage buffers, texture arrays, `bitCount`); a commit exceeding it says so.

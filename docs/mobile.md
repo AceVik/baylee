@@ -1,9 +1,88 @@
-# The client on a phone — coming soon
+# The client on a phone
 
-Android and iOS are not currently supported release targets (owner,
-24.10.2026); the browser/wasm client is also coming soon. This document
-describes the experimental design and build scaffolding. Mobile and wasm
-checks do not run in CI or block desktop landing and release promotion.
+## Signed ARM64 test builds
+
+From 0.4.0-beta.o1 the release includes a signed Android APK and an iOS
+Ad Hoc build for registered devices. Both require on-device PGO from the
+release commit. The desktop gates still run independently. Browser support
+remains experimental.
+
+### Prepare the signing host once
+
+Use an isolated, trusted Apple silicon host with Xcode, a signed-in Apple
+Developer team, an unlocked signing keychain and a paired, unlocked iPhone
+with Developer Mode enabled. Install the two Rust targets and LLVM tools.
+
+```text
+rustup target add aarch64-apple-ios aarch64-linux-android
+rustup component add llvm-tools
+```
+
+Install the Android dependencies below, SDK platform 35, build tools 35.0.0
+and JDK 17. Start one ARM64 device or emulator and authorize adb. The SDK
+debug keystore is used only for the disposable training app. Create a
+[release key](https://developer.android.com/studio/publish/app-signing)
+once and keep an encrypted offline backup. Retain the same key for updates.
+For a new installation only, run keytool in a private directory outside Git.
+It prompts for the password.
+
+```text
+keytool -genkeypair -storetype PKCS12 -keystore baylee-release.p12 -alias baylee-release -keyalg RSA -keysize 4096 -sigalg SHA256withRSA -validity 12000 -dname "CN=Baylee Android Release"
+```
+
+In the Apple developer account, [register the devices](https://developer.apple.com/help/account/devices/register-a-single-device/).
+Create explicit iOS identifiers and matching certificates in the same team.
+The host needs the identities with their private keys. Obtain public
+certificate fingerprints with `security find-identity -v -p codesigning`.
+
+| Purpose | Bundle ID | Certificate and provisioning profile |
+|---|---|---|
+| Training | `app.baylee.client.pgo` | Apple Development, [iOS App Development](https://developer.apple.com/help/account/provisioning-profiles/create-a-development-provisioning-profile/) including the training iPhone |
+| Testers | `app.baylee.client` | Apple Distribution, [Ad Hoc](https://developer.apple.com/help/account/provisioning-profiles/create-an-ad-hoc-provisioning-profile/) including the registered test devices |
+
+Store both profiles and the encrypted keystore outside the checkout, e.g.
+in `~/.config/baylee/signing` with directory mode 0700. Renew profiles before
+expiry and after changing the tester list. Keep the IPA private because
+its embedded profile identifies devices. Install it via Apple Configurator
+on the registered devices. No App Store or Play upload takes place.
+
+### Prepare both apps before a tag
+
+Use a private directory with mode 0700. The two builds must share a positive,
+increasing build number. From a clean checkout, build the tool before
+injecting credentials into its process. Set the environment as described in
+[the environment guide](dev/environment.md#mobile-release). Pass each device
+via `BAYLEE_MOBILE_DEVICE` in the relevant step. Add `--check` for preflight
+without installation. For a manual run replace 40001 with the build number.
+
+```text
+cargo build --locked --profile tools -p baylee-dev -p baylee-tools --bin baylee-dev --bin baylee-tools
+target/tools/baylee-dev mobile-release ios --build 40001 --output "$HOME/.local/share/baylee/mobile-release"
+target/tools/baylee-dev mobile-release android --build 40001 --output "$HOME/.local/share/baylee/mobile-release"
+target/tools/baylee-tools release mobile-upload "$HOME/.local/share/baylee/mobile-release"
+```
+
+The trainer runs a local match for 600 frames, checks game progress and
+writes counts to private app storage. It installs and removes a separate
+training ID. Both shipping builds exclude the training mode and dev-control.
+The host merges the counts with the Rust toolchain's llvm-profdata, checks
+the renderer coverage limits, signs and verifies the result. The private
+directory contains one folder per commit and platform. Keep it through
+distribution. The uploader checks both binaries against their build records
+and sends only the APK and two records to the private client-profiles draft.
+
+For automation, configure the GitHub environment `mobile-release` for
+the branch `main` only. Prefer an isolated, ephemeral signing runner
+restricted to this trusted workflow. Never expose a signing host to pull
+requests or arbitrary jobs from the public repository. Set the repository
+variable `BAYLEE_MOBILE_RUNNER` to its unique label only once that isolation,
+the signing inputs and the devices are ready. The mobile workflow then runs
+on `chore(release):` pushes to main or manual dispatch, using the workflow
+run number as the shared build number. A rerun needs an unused destination
+for each build. Preserve any previous private package before retrying.
+Without that runner, use the local commands above. Neither route tags.
+
+## Development clients
 
 Three surfaces, one client, and one requirement that decided the whole shape:
 **dev-control has to reach the client while it runs on the phone.** That rules

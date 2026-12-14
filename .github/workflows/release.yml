@@ -1,12 +1,12 @@
-# Publishes the game client for every desktop system as a GitHub Release.
+# Publishes desktop packages and Android together with a private iOS handoff.
 #
 # A tag `v<version>` publishes; it must name the workspace version and a
 # commit `ci` passed on, or nothing is published. `workflow_dispatch` is the dry
 # run: the same builds, uploaded as workflow artifacts, the notes and the list of
 # files a tag would publish in the run's summary, and no release.
 #
-# A tag promotes the exact packages from a successful main CI run. It never
-# recompiles them. PR artifacts cannot be promoted. The reusable build workflow
+# A tag requires successful main CI and rebuilds with the commit's profiles.
+# Only a dry run can promote CI archives. The reusable build workflow
 # also handles dry runs, with isolated caches written only by trusted main pushes.
 #
 # Every archive is signed (Ed25519, `<archive>.sig`) before it is published,
@@ -93,10 +93,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PROMOTE_CI: ${{ inputs.promote-ci || false }}
-          # `off` ships every client row built here without a profile; unset
-          # (the rule) a tag needs this commit's profile (docs/releasing.md
-          # §"The client's profile").
-          CLIENT_PROFILE: ${{ vars.BAYLEE_CLIENT_PROFILE }}
         run: |
           # `sign` enters the `release` environment, which admits a `v*` tag
           # and `main` only; a dry run from elsewhere would build all six
@@ -132,9 +128,7 @@ jobs:
             # A tag ships a client built from this commit's profile, which no CI
             # run has, so its packages are built here and not promoted
             # (docs/releasing.md §"The client's profile"). A dry run promotes.
-            if [ "$GITHUB_REF_TYPE" = tag ] && [ "$CLIENT_PROFILE" = off ]; then
-              echo "::warning::BAYLEE_CLIENT_PROFILE is off: every client row is built here without a profile"
-            elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ "$GITHUB_REF_TYPE" = tag ]; then
               echo "client-profile=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
             else
               echo "ci-run=$run" >> "$GITHUB_OUTPUT"
@@ -176,6 +170,24 @@ jobs:
         with:
           name: client-profile
           path: client-profile/
+          if-no-files-found: error
+          retention-days: 3
+      # Each exact download fails independently. Never request an IPA, profile
+      # or provisioning data. The staging job verifies both build records.
+      - if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          gh release download client-profiles --pattern "mobile-android-$COMMIT.apk" --dir mobile-input
+          gh release download client-profiles --pattern "mobile-android-$COMMIT.json" --dir mobile-input
+          gh release download client-profiles --pattern "mobile-ios-$COMMIT.json" --dir mobile-input
+      - if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-input
+          path: mobile-input/
           if-no-files-found: error
           retention-days: 3
 
@@ -351,7 +363,7 @@ jobs:
           **Install:** macOS: open \`Baylee-$VERSION-aarch64.dmg\` (Apple silicon) or \`Baylee-$VERSION-x86_64.dmg\` (Intel) and drag Baylee to Applications. Windows: run \`Baylee-Setup-$VERSION-x64.exe\` (or \`-arm64\`), which installs for your user only and asks for no administrator rights. Linux: \`Baylee-$VERSION-<arch>.AppImage\` (make it executable and start it) or \`baylee_${VERSION}_<arch>.deb\`.
           The archives (\`baylee-client-…\`) are the same game to unpack anywhere; \`README.txt\` in each has the first-start steps. An installed client updates itself from these archives.
           The x86-64 installers and archives use x86-64-v2. Older updaters can also fetch the same programs in the signed \`-v2\` archives.
-          The builds are not code-signed, so macOS and Windows warn on first start.
+          The desktop builds are not code-signed, so macOS and Windows warn on first start.
           Each archive has a \`.sig\` beside it, the Ed25519 signature a client checks before it installs an update by itself.
           Every binary names its commit and CI run in its build stamp. The build number identifies the source \`ci\` run.
 
@@ -359,6 +371,17 @@ jobs:
 
           $rebuild
           EOF
+      - if: github.ref_type == 'tag'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mobile-input
+          path: mobile-input
+      - if: github.ref_type == 'tag'
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: cargo tools release mobile-assets mobile-input out "$GITHUB_SHA" "$VERSION" >> notes.md
+      - shell: bash
+        run: |
           # Everything `publish` uploads, one path a line: the archives, the
           # installers, their checksums and signatures, the client's profiles.
           cargo tools release assets out > assets.txt
@@ -372,6 +395,9 @@ jobs:
             notes.md
             assets.txt
             out/*.profdata.sha256
+            out/*.apk
+            out/*.apk.sha256
+            out/*.ipa.sha256
           if-no-files-found: error
 
   publish:
