@@ -49,6 +49,10 @@
         <nav id="pages" aria-label="Bibliothek"></nav>
         <div id="catalog"></div>
         <div class="files">
+          <button id="openArmory" class="wide">
+            <svg viewBox="0 0 24 24"><path d="M3 9V6l3-3h12l3 3v3M3 9h18v11H3zM7 3v17M17 3v17M10 9v4h4V9" /></svg>
+            Gegenstände
+          </button>
           <span id="filename"></span>
           <div class="row">
             <button id="import">Importieren</button><button id="export">Exportieren</button>
@@ -104,6 +108,27 @@
         <div id="details"></div>
       </aside>
     </main>
+    <dialog id="armory" aria-labelledby="armoryTitle">
+      <div class="row">
+        <h2 id="armoryTitle">Gegenstände</h2>
+        <button id="armoryClose" aria-label="Schließen">×</button>
+      </div>
+      <div class="armory-body">
+        <nav aria-label="Vorlagen"></nav>
+        <div class="armory-page">
+          <div class="armory-summary"></div>
+          <div class="armory-lists">
+            <section><h3>Handel · Preis in Gold</h3><div id="shops"></div></section>
+            <section><h3>Beute · Ausrüstung</h3><div id="drops"></div></section>
+          </div>
+        </div>
+      </div>
+      <div class="row armory-foot">
+        <output aria-live="polite"></output>
+        <button id="armoryCancel">Abbrechen</button>
+        <button id="armoryApply" class="primary" disabled>Prüfen &amp; übernehmen</button>
+      </div>
+    </dialog>
     <dialog id="assistant">
       <div class="row">
         <h2>Questwerkstatt</h2>

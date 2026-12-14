@@ -321,6 +321,153 @@ aside {
 .files button {
   flex: 1;
 }
+#openArmory {
+  margin-bottom: 12px;
+  color: var(--gold);
+  border-color: #675841;
+  background: #312e26;
+}
+#armory {
+  width: min(1050px, 96vw);
+  height: min(776px, 95dvh);
+  padding: 0;
+  border-color: #74694f;
+  box-shadow: 0 25px 100px #000b;
+}
+#armory[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+#armory > * { margin: 0; }
+#armory > .row {
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--rim);
+  background: #132024;
+}
+#armory .armory-foot {
+  border-top: 1px solid var(--rim);
+  border-bottom: none;
+}
+#armory output { flex: 1; }
+#armory .armory-body {
+  display: grid;
+  grid-template-columns: minmax(196px, 24%) 1fr;
+  min-height: 0;
+}
+#armory nav {
+  background: #101b1e;
+  padding: 12px;
+  border-right: 1px solid var(--rim);
+  display: grid;
+  align-items: stretch;
+  grid-template-rows: repeat(7, minmax(68px, 1fr));
+  gap: 5px;
+}
+#armory nav,
+#armory .armory-lists section > div {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #496664 transparent;
+}
+#armory nav button {
+  text-align: left;
+  font-size: 14px;
+  justify-content: start;
+  gap: 13px;
+  padding: 6px 10px;
+}
+#armory nav button:not(.active):not(:hover) {
+  background: transparent;
+  border-color: transparent;
+}
+#armory img {
+  width: 48px;
+  aspect-ratio: 1;
+  border-radius: 7px;
+  border: 1px solid #756442;
+}
+#armory span {
+  display: block;
+  font: 11px/1.3 system-ui, sans-serif;
+  margin-top: 3px;
+  color: var(--dim);
+}
+#armory .armory-page {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+#armory .armory-summary {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 24px;
+  background: linear-gradient(90deg, #16262a 24%, #17292cde), url("/vista.png") center 48% / cover;
+}
+#armory .armory-summary h2 { font-size: 30px; margin: 4px 0; }
+#armory .armory-summary p { max-height: 43px; overflow: auto; overflow-wrap: anywhere; }
+#armory .armory-summary img { width: 82px; border-color: var(--gold); }
+#armory .armory-summary small, #armory .modified { color: var(--gold); }
+#armory .armory-lists {
+  display: grid;
+  grid-template-columns: 47% 53%;
+  min-height: 0;
+  border-top: 1px solid var(--rim);
+}
+#armory section {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+#armory section + section { border-left: 1px solid var(--rim); }
+#armory h3 {
+  margin: 0;
+  padding: 13px 20px;
+  background: #121f22;
+  border: none;
+}
+#armory section > div { padding: 0 14px 12px; }
+#armory section small {
+  display: block;
+  margin: 13px 6px 5px;
+  color: var(--mint);
+}
+#armory .armory-source {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 7px 10px;
+  align-items: center;
+  border-radius: 5px;
+  border-bottom: 1px solid var(--line);
+  min-height: 50px;
+}
+#armory .armory-source:has(:checked) { background: #223b36; }
+#armory .armory-source:hover { background: #2a4040; }
+#armory .armory-source, #armory .armory-source label {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  gap: 2px 12px;
+}
+#armory .armory-source img { width: 33px; }
+#armory input[type="number"] {
+  width: 82px;
+  color: var(--gold);
+  padding: 6px;
+  text-align: right;
+}
+#armory input:invalid { border-color: #f3836d; }
+#armory input:disabled { visibility: hidden; }
+@media (max-width: 900px) {
+  #armory nav { padding: 5px; }
+  #armory nav button { font-size: 12px; gap: 7px; }
+  #armory .armory-lists { grid-template-columns: 50% 50%; }
+  #armory section > div { padding: 0 6px; }
+}
 #stage {
   min-height: 0;
   display: grid;
@@ -588,3 +735,22 @@ dialog .removed {
     font-size: 11px;
   }
 }
+
+#plan { font-size: 13px; }
+#planSummary {
+  display:block;
+  padding:10px 12px;
+  background:#193732;
+  color:var(--mint);
+  border-left:2px solid currentColor;
+  font-variant-numeric:tabular-nums;
+}
+#planNotice { font-size:12px; }
+.planCaution { color:var(--gold); }
+#details details { border-top: 1px solid var(--rim); padding-top:14px; }
+#details details summary { color:var(--gold); cursor:pointer; }
+#details details > * { margin-bottom:10px; }
+#details details textarea { font:12px/1.5 ui-monospace,monospace; }
+#planDiff { white-space: pre-line; font-variant-numeric: tabular-nums; }
+#planApply { flex: 1 1 auto; }
+#planApply + button { flex-shrink: 0; }

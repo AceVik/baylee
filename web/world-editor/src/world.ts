@@ -101,7 +101,7 @@ export type Target = {
   index: number;
 };
 export type Handle = Target & { part?: "min" | "max" | "radius" | "edge" | number };
-export type Tool = Model | Role | "select" | "pan" | "disc" | "rect" | "waypoint";
+export type Tool = Model | Role | "select" | "pan" | "disc" | "rect" | "waypoint" | "plan";
 export type Page = "build" | "actors" | "quests" | "objects";
 export type Scene = { world: World; zone: Zone; selected: Target | null; page: Page };
 

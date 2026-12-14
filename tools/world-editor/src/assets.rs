@@ -35,6 +35,8 @@ pub(super) async fn file(Path(name): Path<String>) -> Response {
             include_bytes!("../../../web/world-editor/editor.css").as_slice(),
         ),
         "app.js" => script!("app.js"),
+        "armory.js" => script!("armory.js"),
+        "construction.js" => script!("construction.js"),
         "world.js" => script!("world.js"),
         "map.js" => script!("map.js"),
         "fields.js" => script!("fields.js"),
@@ -44,6 +46,13 @@ pub(super) async fn file(Path(name): Path<String>) -> Response {
         "dwarf.png" => icon!("dwarf.png"),
         "catfolk.png" => icon!("catfolk.png"),
         "vista.png" => icon!("vista.png"),
+        "band.png" => icon!("band.png"),
+        "boots.png" => icon!("boots.png"),
+        "charm.png" => icon!("charm.png"),
+        "hood.png" => icon!("hood.png"),
+        "mantle.png" => icon!("mantle.png"),
+        "crown.png" => icon!("crown.png"),
+        "pauldrons.png" => icon!("pauldrons.png"),
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
     ([(header::CONTENT_TYPE, kind)], body).into_response()

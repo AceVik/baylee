@@ -350,6 +350,8 @@ export class Atlas {
     zoom = 1;
     offset = point(0, 0);
     drag;
+    preview;
+    trace;
     cursor = point(0, 0);
     constructor(canvas, controls) {
         this.canvas = canvas;
@@ -411,6 +413,13 @@ export class Atlas {
         const scene = this.controls.scene();
         if (e.button || tool === "pan")
             this.drag = base;
+        else if (tool === "plan") {
+            if (Math.abs(at.x) > 240 || Math.abs(at.z) > 240)
+                return;
+            const anchor = this.snap(at);
+            this.drag = { ...base, anchor };
+            this.trace?.(anchor, anchor);
+        }
         else if (tool !== "select") {
             if (Math.abs(at.x) <= 240 && Math.abs(at.z) <= 240)
                 this.controls.add(this.snap(at));
@@ -434,7 +443,9 @@ export class Atlas {
         const d = this.drag;
         const scene = this.controls.scene();
         this.cursor = this.snap(this.world(p));
-        if (d && d.handle && d.origin && d.before) {
+        if (d?.anchor)
+            this.trace?.(d.anchor, this.cursor);
+        else if (d && d.handle && d.origin && d.before) {
             const start = position(d.before.world[d.before.zone], d.handle);
             const at = this.snap(point(start.x + (p.x - d.x) / this.unit, start.z + (p.z - d.z) / this.unit));
             move(scene.world[scene.zone], d.handle, at);
@@ -588,6 +599,46 @@ export class Atlas {
                 c.restore();
             });
         region.scenery?.forEach((m, index) => propView(c, m, equal(selected, { kind: "scenery", index }), unit));
+        if (this.preview && this.controls.tool() === "plan") {
+            const { props, obstacles, start, end, error } = this.preview;
+            const tint = error ? coral : mint;
+            c.save();
+            c.globalAlpha = 0.85;
+            for (const prop of props) {
+                if (Math.max(Math.abs(prop.at.x), Math.abs(prop.at.z)) > 240)
+                    continue;
+                propView(c, prop, false, unit);
+                const { x, z, turn } = footprint(prop);
+                c.save();
+                c.translate(prop.at.x, prop.at.z);
+                c.rotate(turn);
+                c.strokeStyle = tint;
+                c.lineWidth = 1.8 / unit;
+                c.strokeRect(-x / 2, -z / 2, x, z);
+                c.restore();
+            }
+            c.globalAlpha = 1;
+            for (const o of obstacles) {
+                c.beginPath();
+                if ("Disc" in o)
+                    c.arc(o.Disc.center.x, o.Disc.center.z, o.Disc.radius, 0, Math.PI * 2);
+                else {
+                    const { min, max } = o.Rect;
+                    c.rect(min.x, min.z, max.x - min.x, max.z - min.z);
+                }
+                c.fillStyle = "#ff974b66";
+                c.fill();
+                c.strokeStyle = gold;
+                c.lineWidth = 1.5 / unit;
+                c.stroke();
+            }
+            c.setLineDash([6 / unit, 4 / unit]);
+            line(c, start, end, tint, 2 / unit);
+            c.setLineDash([]);
+            circle(c, end.x, end.z, 4 / unit, tint, ink);
+            circle(c, start.x, start.z, 6 / unit, gold, ink);
+            c.restore();
+        }
         c.save();
         c.scale(1 / unit, 1 / unit);
         const label = (p, s, color, dy) => {

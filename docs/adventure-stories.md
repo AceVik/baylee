@@ -34,7 +34,12 @@ local requests and model aliases.
 A name after the optional service prefix has at most
 96 ASCII bytes. Each part starts with a letter or digit and may contain
 letters, digits, periods, underscores and hyphens. The coordinator rejects
-double dots, names containing `cloud`, URLs and paths. Leave the variable
+double dots, names containing `cloud`, URLs and filesystem paths. LM Studio
+also accepts an installed ID of the form `lmstudio:publisher/model`. With
+[just-in-time loading](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict)
+this works after the model unloads. The request asks LM Studio to unload
+after 15 idle minutes. The alias of a manually loaded session can disappear
+when that session ends. Leave the variable
 unset to turn off model requests. Saved epilogues survive this change.
 
 After the first conversation, the coordinator can ask for a draft in the

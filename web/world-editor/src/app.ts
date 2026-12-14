@@ -1,4 +1,6 @@
 import { Atlas, icon } from "./map.js";
+import { armory } from "./armory.js";
+import { planner, planFor } from "./construction.js";
 import { inspector, button, el } from "./fields.js";
 import { localPrompt, promptFor, propose } from "./draft.js";
 import {
@@ -29,6 +31,7 @@ const active = (id: string, on: boolean) => get(id).classList.toggle("active", o
 const msg = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const pages = { build: "Bauen", actors: "Figuren", quests: "Quests", objects: "Objekte" };
 const stack = new History();
+let plan = planFor();
 let scene: Scene;
 let map: Atlas;
 let revision = "",
@@ -252,6 +255,18 @@ function catalog() {
     box.append(node);
   };
   if (scene.page === "build") {
+    const planButton = button(
+      "⟷  Baureihe & Baugruppen",
+      () => {
+        if (tool in models) plan = planFor(tool as Model);
+        scene.selected = null;
+        get("details").scrollTop = 0;
+        choose(tool === "plan" ? "select" : "plan");
+      },
+      tool === "plan" ? "wide active" : "wide magic",
+    );
+    planButton.id = "plan";
+    box.append(planButton);
     heading("Sperrflächen · " + region.obstacles.length + " / 32");
     const tools = el("div", "row");
     for (const mode of ["rect", "disc"] as const)
@@ -267,6 +282,15 @@ function catalog() {
     const palette = el("div", "palette");
     for (const [k, v] of Object.entries(models)) {
       const tile = button(v, () => choose(k as Model), tool === k ? "active" : "");
+      if (tool === "plan") {
+        tile.dataset.kit = k;
+        tile.classList.toggle("active", plan.kit === k);
+        tile.onclick = () => {
+          const next = planFor(k as Model);
+          plan = { ...plan, kit: next.kit, spacing: next.spacing };
+          render();
+        };
+      }
       tile.prepend(icon(k as Model));
       palette.append(tile);
     }
@@ -344,6 +368,7 @@ function render() {
     disc: "Kreis",
     rect: "Rechteck",
     waypoint: "Wegpunkt",
+    plan: "Baureihe",
     select: "",
     pan: "",
   }[tool];
@@ -353,7 +378,31 @@ function render() {
   buttons();
   const details = get("details"),
     scroll = details.scrollTop;
-  inspector(details, scene, lang, edit, choose, trash, () => (input("solids").checked = true));
+  map.preview = undefined;
+  map.trace = undefined;
+  if (tool === "plan") {
+    get("help").hidden = true;
+    map.trace = planner(details, scene, plan, {
+      draw: (layout) => {
+        map.preview = layout;
+        for (const node of get("catalog").querySelectorAll<HTMLButtonElement>("[data-kit]")) {
+          node.classList.toggle("active", node.dataset.kit === plan.kit);
+        }
+        map.draw();
+      },
+      check: (source) => post("check", source),
+      accept: (world) =>
+        edit(() => {
+          const index = scene.world[scene.zone].scenery?.length ?? 0;
+          scene.world = world;
+          scene.selected = { kind: "scenery", index };
+          if (plan.solid) input("solids").checked = true;
+          tool = "select";
+        }),
+      cancel: () => choose("select"),
+      download: (prompt) => download(prompt, "bau-auftrag.txt", "text/plain"),
+    });
+  } else inspector(details, scene, lang, edit, choose, trash, () => (input("solids").checked = true));
   details.scrollTop = scroll;
   map.draw();
 }
@@ -505,12 +554,16 @@ function assistant() {
   });
 }
 function keysDown(e: KeyboardEvent) {
-  if (get<HTMLDialogElement>("assistant").open || map.drag) return;
+  if (document.querySelector("dialog[open]") || map.drag) return;
   const mod = e.ctrlKey || e.metaKey,
     k = e.key.toLowerCase();
   if (mod && k === "s") {
     e.preventDefault();
     void write();
+    return;
+  }
+  if (tool === "plan" && k === "escape") {
+    choose("select");
     return;
   }
   if ((e.target as Element).matches("input,textarea,select")) return;
@@ -606,6 +659,11 @@ async function start() {
   window.onkeydown = keysDown;
   setupFiles();
   assistant();
+  armory(
+    () => scene.world,
+    (source) => post("check", source),
+    (world) => edit(() => { scene.world = world; }),
+  );
   region("town");
   await check();
 }

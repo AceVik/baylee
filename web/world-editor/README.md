@@ -79,6 +79,52 @@ Arrow keys move a selection by the snap interval. Delete removes a
 selection. Use Command or Control with S to save, Z to undo and Shift-Z
 to redo. The 50-step history includes whole imports and accepted proposals.
 
+## Manage equipment
+
+Open **Gegenstände** below the library to browse all seven item templates
+across the project. Tick a merchant to add stock, edit its price in gold
+or untick it to remove the offer. Each merchant needs at least one item.
+The enemy list shows the current reward. Selecting a different piece
+replaces that reward and preserves gold, card and respawn settings.
+Clothing worn by a character is independent of loot.
+
+Switch templates to stage several edits. **Prüfen & übernehmen** validates
+the whole package before applying the changes in one undo step. Escape or
+**Abbrechen** discards the dialog's changes. Saving remains separate.
+
+## Build a row or a whole structure
+
+Open **Bauen → Baureihe & Baugruppen**. Pick one of the 13 individual
+parts or a gatehouse, guarded passage, market stand with supplies or
+avenue. Click to move the first anchor. Drag to set direction and length.
+For precise alignment edit **Start X**, **Start Z**, **Winkel** and
+**Abstand**. Spacing refers to successive anchor centres in decimetres.
+**Regelabstand** restores the template's suggested spacing.
+
+The preview accepts 1–24 repetitions within the current region's budgets.
+Gold marks the starting point. Green outlines show the candidate pieces.
+**Sperrflächen ergänzen** adds independent collision footprints, shown in
+amber. Contiguous axis-aligned wall or fence segments share one rectangle.
+Check diagonal runs carefully, since their boxes follow the map axes.
+Use **Änderungen anzeigen** to inspect all placements and collision bounds.
+**Prüfen und bauen** validates the complete world and inserts all the pieces
+as one undo step. Escape cancels the preview. The final JSON contains only
+ordinary editable objects.
+
+**KI-Bauvorschlag** is optional. Its manual prompt export describes the
+region's geometry, existing scenery and positions. The editor sends nothing
+to a model for construction. Paste a single JSON suggestion up to 4 KiB
+and click **Vorschau laden**. This only changes the preview. For example,
+the following plan creates a double row of trees along the east–west axis.
+
+```json
+{"kit":"Avenue","x":-110,"z":160,"count":6,"spacing":40,"yaw":0}
+```
+
+Only a known kit and the five numeric parameters are accepted. Collision
+starts unchecked for imported plans. Review, adjust and validate the plan
+as above. Saving is a separate action.
+
 ## Questwerkstatt
 
 **Quest-KI** opens a proposal review. **Auftrag exportieren** downloads a
@@ -90,6 +136,9 @@ personal information. The editor reads no player records.
 
 For optional local inference, start a trusted local model service with a
 loaded model. Choose one command and substitute its installed alias.
+For LM Studio with [just-in-time loading](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict),
+use the installed model ID as `lmstudio:publisher/model` to keep drafting
+after the model has unloaded. The editor requests a 15-minute idle timeout.
 
 ```console
 cargo run -p baylee-world-editor -- --model lmstudio:baylee-story

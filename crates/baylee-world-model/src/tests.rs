@@ -62,7 +62,12 @@ fn endpoints_are_fixed_and_aliases_cannot_select_a_path_or_cloud() {
         "story:Cloud",
         "https://example.test",
         "lmstudio:",
-        "lmstudio:one/alias",
+        "one/alias",
+        "lmstudio:/alias",
+        "lmstudio:../alias",
+        "lmstudio:one/alias/third",
+        "lmstudio:one//alias",
+        "lmstudio:one/alias:cloud",
         "lmstudio:@other",
         "lmstudio:remote:cloud",
         "lmstudio:..",
@@ -87,14 +92,15 @@ async fn studio_strips_the_prefix_and_sends_a_strict_json_schema() {
     let payload =
         json!({"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{}"}}]});
     let (request, result) = exchange(
-        "lmstudio:baylee-story",
+        "lmstudio:publisher/baylee-story",
         "/v1/chat/completions",
         "200 OK",
         payload,
     )
     .await;
     assert_eq!(result.as_deref(), Some("{}"));
-    assert_eq!(request["model"], "baylee-story");
+    assert_eq!(request["model"], "publisher/baylee-story");
+    assert_eq!(request["ttl"], 900);
     assert_eq!(request["stream"], false);
     assert_eq!(request["messages"][0]["role"], "system");
     assert_eq!(request["messages"][1]["content"], "One chapter");

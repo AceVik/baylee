@@ -59,8 +59,8 @@ struct Message {
 }
 
 impl Model {
-    /// Accept a short Ollama model name or an `lmstudio:` alias, with an
-    /// optional tag. An endpoint, file path or cloud selector is invalid.
+    /// Accept a short model alias with an optional tag. LM Studio can also
+    /// address an installed model by publisher and model ID after unloading.
     pub fn local(name: String) -> Option<Self> {
         let (service, port, name) = if let Some(alias) = name.strip_prefix("lmstudio:") {
             (Service::Studio, 1234, alias.to_owned())
@@ -75,11 +75,16 @@ impl Model {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
         };
+        let valid_id = match name.split_once('/') {
+            Some((publisher, model)) => {
+                matches!(service, Service::Studio) && valid(publisher) && valid(model)
+            }
+            None => name.split(':').count() <= 2 && name.split(':').all(valid),
+        };
         if name.len() > 96
             || name.contains("..")
             || name.to_ascii_lowercase().contains("cloud")
-            || name.split(':').count() > 2
-            || !name.split(':').all(valid)
+            || !valid_id
         {
             return None;
         }
@@ -147,6 +152,7 @@ impl Model {
             }),
             Service::Studio => json!({
                 "model":self.name,"stream":false,"max_tokens":limits.tokens,"temperature":0.4,
+                "ttl":900,
                 "messages":[{"role":"system","content":system},{"role":"user","content":prompt}],
                 "response_format":{"type":"json_schema","json_schema":{
                     "name":"adventure","strict":true,"schema":schema

@@ -64,9 +64,9 @@ test("author all three zones, review an AI diff, save and export", async ({ page
       }
       const assets = "../../crates/baylee-client/assets/world/icons/";
       const roots: Record<string, string> = { "": "index.html", "editor.css": "editor.css" };
-      for (const module of ["app", "draft", "fields", "world", "map"])
+      for (const module of ["app", "draft", "fields", "world", "map", "armory", "construction"])
         roots[module + ".js"] = "compiled/" + module + ".js";
-      for (const file of ["vista", "elf", "human", "catfolk", "dwarf"])
+      for (const file of ["vista", "elf", "human", "catfolk", "dwarf","band","boots","charm","hood","mantle","crown","pauldrons"])
         roots[file + ".png"] = assets + file + ".png";
       if (!Object.hasOwn(roots, path)) return route.abort();
       return route.fulfill({
@@ -84,6 +84,45 @@ test("author all three zones, review an AI diff, save and export", async ({ page
   }
   await expect(page.locator("#details h2")).toHaveText("Mira");
   await page.screenshot({ path: info.outputPath("town.png") });
+  await page.locator("#openArmory").click();
+  await expect(page.locator("#armory nav button")).toHaveCount(7);
+  await page.locator("#item-Crown").click();
+  await page.locator("#stock-3").check();
+  const cost = page.getByLabel("Gold · Fen");
+  await cost.fill("0");
+  await expect(page.locator("#armoryApply")).toBeDisabled();
+  await cost.fill("23");
+  await page.locator("#drop-7").check();
+  await expect(page.locator("#drops")).toContainText("Krone ersetzt Ring");
+  await page.locator("#item-Boots").click();
+  await page.locator("#stock-3").uncheck();
+  await page.locator("#item-Crown").click();
+  await expect(cost).toHaveValue("23");
+  await page.screenshot({ path: info.outputPath("armory.png") });
+  if (!live) {
+    await page.route("**/api/check", (route) =>
+      route.fulfill({ status: 422, body: "Testfehler" }), { times: 1 });
+    await page.locator("#armoryApply").click();
+    await expect(page.locator("#armory output")).toContainText("Keine Übernahme");
+    await expect(page.locator("#undo")).toBeDisabled();
+  }
+  const check = page.waitForRequest((req) =>
+    req.url().endsWith("/api/check") && req.postDataJSON().forest.loot[0].gear === "Crown");
+  await page.locator("#armoryApply").click();
+  const candidate = (await check).postDataJSON();
+  const before = JSON.parse(starter);
+  const shop = candidate.town.npcs.find((n) => n.id === 3);
+  expect(shop.offers).toContainEqual({ item: "Crown", price: 23 });
+  expect(shop.offers.some((o) => o.item === "Boots")).toBe(false);
+  expect(candidate.forest.loot[0]).toEqual({ ...before.forest.loot[0], gear: "Crown" });
+  expect(candidate.dungeon).toEqual(before.dungeon);
+  await expect(page.locator("#armory")).toBeHidden();
+  await page.locator("#undo").click();
+  await page.locator("#openArmory").click();
+  await expect(page.locator("#stock-3")).not.toBeChecked();
+  await expect(page.locator("#drop-7")).not.toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#undo")).toBeDisabled();
   await page.getByLabel("Name · DE").fill("Mira, die Reisende");
   await page.locator("#undo").click();
   await expect(page.getByLabel("Name · DE")).toHaveValue("Mira");
@@ -109,6 +148,36 @@ test("author all three zones, review an AI diff, save and export", async ({ page
   await expect(page.getByLabel("X · dm")).toHaveValue(x);
   await page.getByRole("button", { name: "+ Sperrfläche ableiten" }).click();
   await expect(page.getByLabel("Radius · dm")).toHaveValue("4");
+  await page.locator("#undo").click();
+  await page.locator("#plan").click();
+  await page.getByLabel("Sperrflächen ergänzen").check();
+  await page.mouse.move(canvas.x + 250, canvas.y + 600);
+  await page.mouse.down();
+  await page.mouse.move(canvas.x + 500, canvas.y + 600, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator("#planSummary")).toContainText("+7 Bauteile · +1 Sperrfläche");
+  await page.screenshot({path:info.outputPath("wall.png")});
+  await page.locator("#planApply").click();
+  await expect(page.locator("#details h2")).toHaveText("Mauer");
+  await page.locator("#undo").click();
+  await page.locator("#plan").click();
+  await page.locator("#kit").selectOption("Gate");
+  await page.locator("#plan-count").fill("3");
+  await page.locator("#plan-x").fill("-90");
+  await page.screenshot({path:info.outputPath("gate.png")});
+  await page.locator("#plan-x").fill("220");
+  await expect(page.locator("#planApply")).toBeDisabled();
+  await page.locator("#details summary").filter({hasText:"KI-Bauvorschlag"}).click();
+  await page.getByLabel("Bauvorschlag als JSON").fill('{"kit":"Avenue","count":6,"x":-110,"z":160,"spacing":40,"yaw":0}');
+  await page.getByRole("button",{name:"Vorschau laden"}).click();
+  await expect(page.locator("#planSummary")).toContainText("+12 Bauteile · +0 Sperrflächen");
+  await page.locator("#details summary").filter({hasText:"KI-Bauvorschlag"}).click();
+  await page.locator("#details summary").filter({hasText:"Änderungen anzeigen"}).click();
+  await expect(page.locator("#planDiff")).toContainText("Laubbaum · -110 / 135");
+  await page.locator("#details h2").scrollIntoViewIfNeeded();
+  await page.screenshot({path:info.outputPath("avenue.png")});
+  await page.locator("#planApply").click();
+  await expect(page.locator("#details h2")).toHaveText("Laubbaum");
   await page.locator("#undo").click();
   await page.locator("#dungeon").click();
   await page.locator("#catalog .entry").filter({ hasText: "#21" }).click();
