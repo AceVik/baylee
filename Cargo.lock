@@ -3047,10 +3047,12 @@ version = "0.3.4-beta.o2"
 dependencies = [
  "http-body-util",
  "hyper",
+ "hyper-rustls",
  "hyper-util",
  "serde",
  "serde_json",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]

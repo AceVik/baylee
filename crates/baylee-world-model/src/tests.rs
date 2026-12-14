@@ -8,7 +8,12 @@ use tokio::{
 async fn listener(name: &str) -> (TcpListener, Model) {
     let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
     let mut model = Model::local(name.to_owned()).unwrap();
-    model.port = socket.local_addr().unwrap().port();
+    let port = socket.local_addr().unwrap().port();
+    model.service = match model.service {
+        Service::Ollama(_) => Service::Ollama(port),
+        Service::Studio(_) => Service::Studio(port),
+        Service::DeepSeek(_) => unreachable!(),
+    };
     (socket, model)
 }
 
@@ -25,6 +30,7 @@ async fn mock(listener: &TcpListener, path: &str, status: &str, payload: &str) -
         if header == "\r\n" {
             break;
         }
+        assert!(!header.to_ascii_lowercase().starts_with("authorization:"));
         if let Some(len) = header.to_ascii_lowercase().strip_prefix("content-length: ") {
             size = Some(len.trim().parse::<usize>().unwrap());
         }
@@ -77,14 +83,16 @@ fn endpoints_are_fixed_and_aliases_cannot_select_a_path_or_cloud() {
     ] {
         assert!(Model::local(invalid.into()).is_none());
     }
-    assert_eq!(
-        Model::local("example-model:1.5b".into()).unwrap().port,
-        11434
-    );
-    assert_eq!(
-        Model::local("lmstudio:baylee-story".into()).unwrap().port,
-        1234
-    );
+    assert!(matches!(
+        Model::local("example-model:1.5b".into()).unwrap().service,
+        Service::Ollama(11434)
+    ));
+    assert!(matches!(
+        Model::local("lmstudio:baylee-story".into())
+            .unwrap()
+            .service,
+        Service::Studio(1234)
+    ));
 }
 
 #[tokio::test]
