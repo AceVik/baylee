@@ -217,6 +217,9 @@ fn decks(client: &mut Client) -> Result<()> {
     // Both names are searchable in a regular library. Only Plains belongs
     // to the three starter lists this character can draw from.
     client.click(press(SEARCH))?;
+    client.wait_until("deck search has the caret", |s| {
+        s.at("/account/builder/nav") == "Field"
+    })?;
     client.type_text("Lightning Bolt")?;
     client.wait_until("unowned card excluded from the pool", |s| {
         s.at("/account/builder/query") == "Lightning Bolt" && s.at("/account/builder/results") == 0
@@ -224,6 +227,9 @@ fn decks(client: &mut Client) -> Result<()> {
     client.press("Escape")?;
     client.wait_until("the complete starter collection", starter_editor)?;
     client.click(press(SEARCH))?;
+    client.wait_until("deck search is active after clearing", |s| {
+        s.at("/account/builder/nav") == "Field"
+    })?;
     client.type_text("Plains")?;
     client.wait_until("one matching basic land", |s| {
         s.at("/account/builder/query") == "Plains" && s.at("/account/builder/results") == 1

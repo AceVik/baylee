@@ -15,6 +15,18 @@ pub(crate) enum Destination {
     AdventureDeck,
 }
 
+impl Destination {
+    /// The deck builder still belongs to the Adventure visit, but uses the
+    /// shell's camera, input, scrollbars and other retained controls.
+    pub(super) const fn shows_shell(self) -> bool {
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        if matches!(self, Self::Adventure) {
+            return false;
+        }
+        true
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct LobbyShown;
 
@@ -27,11 +39,7 @@ impl ComputedStates for LobbyShown {
     type SourceStates = (Destination, DuelPhase);
 
     fn compute((destination, phase): Self::SourceStates) -> Option<Self> {
-        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-        if destination == Destination::AdventureDeck {
-            return (phase == DuelPhase::Closed).then_some(Self);
-        }
-        (destination == Destination::Lobby && phase == DuelPhase::Closed).then_some(Self)
+        (destination.shows_shell() && phase == DuelPhase::Closed).then_some(Self)
     }
 }
 

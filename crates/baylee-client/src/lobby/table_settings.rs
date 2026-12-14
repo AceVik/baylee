@@ -57,7 +57,8 @@ pub(crate) fn lobby_or_over_table(
     phase: Option<Res<State<DuelPhase>>>,
     destination: Option<Res<State<super::destination::Destination>>>,
 ) -> bool {
-    (phase.is_some_and(|p| *p.get() == DuelPhase::Closed) && !super::destination::away(destination))
+    (phase.is_some_and(|p| *p.get() == DuelPhase::Closed)
+        && destination.is_none_or(|d| d.get().shows_shell()))
         || over_table(state)
 }
 

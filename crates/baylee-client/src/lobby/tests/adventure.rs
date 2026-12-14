@@ -12,6 +12,45 @@ fn cameras(app: &mut App) -> usize {
 }
 
 #[test]
+fn adventure_deck_uses_the_same_search_and_keyboard_as_the_library() {
+    let mut app = headless();
+    stocked(&mut app);
+    app.world_mut()
+        .resource_mut::<NextState<Destination>>()
+        .set(Destination::Adventure);
+    app.update();
+    let rows = pool_cards().into_iter().map(|card| (card, 4, 0));
+    let builder =
+        baylee_client_core::deckbuilder::DeckBuilder::for_adventure("Adventure", rows, 60..=80)
+            .unwrap();
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .open_scoped_builder(builder);
+    app.world_mut()
+        .resource_mut::<NextState<Destination>>()
+        .set(Destination::AdventureDeck);
+    settle(&mut app);
+    assert_eq!(cameras(&mut app), 1);
+    press(
+        &mut app,
+        Press::Build(BuildPress::FocusBuild(BuildField::Search)),
+    );
+    for ch in ['E', 'l', 'v'] {
+        app.world_mut().write_message(typed(ch));
+    }
+    app.update();
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.builder().text(), "Elv");
+    assert_eq!(state.lobby.builder().results().len(), 1);
+    app.world_mut()
+        .write_message(pressed(KeyCode::Enter, Key::Enter));
+    app.update();
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.builder().count_of(0, Zone::Main), 1);
+}
+
+#[test]
 fn a_world_session_revocation_uses_normal_gateway_logout_and_cannot_revoke_a_later_login() {
     let mut app = headless();
     stocked(&mut app);
