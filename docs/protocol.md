@@ -2684,12 +2684,18 @@ messages, invalid envelopes and excess input close the offending socket.
   queue reports `Active` to trigger a later check. Only a confirmed result
   can settle a pending encounter.
 
-**World version 4.** Update the gateway, coordinator, workers and clients
-together. Each `Npc` may have a [costume](../crates/baylee-world-protocol/src/costume.rs)
+**World version 5.** Update the gateway, coordinator, workers and clients
+together. All appearances share two optional signed integers. `height`
+is a percentage change from −25 to +25 relative to the chosen ancestry
+and build. `fullness` runs from −50 to +50. Zero is omitted and is the
+default for older characters and packs. Both are cosmetic. Interaction
+reach, movement speed and collision footprints are independent of them.
+
+Since version 4 each `Npc` may have a [costume](../crates/baylee-world-protocol/src/costume.rs)
 with an NPC-only species, seven visible slots, dye and trim. Omitted
 fields use the existing appearance, occupation and equipment. An empty
 costume is omitted. This field cannot occur on a player or in a creation
-command. Character checkpoints retain the version 3 representation.
+command.
 The [development realm](adventure.md) uses content schema 2. World wire
 versions and content schema versions are independent of table rules.
 

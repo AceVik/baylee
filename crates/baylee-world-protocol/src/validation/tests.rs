@@ -5,6 +5,46 @@ use crate::{
 use uuid::Uuid;
 
 #[test]
+fn shared_measurements_are_optional_bounded_and_persist_for_both_kinds_of_actor() {
+    use serde_json::{from_value, to_value};
+    let old = to_value(Appearance::default()).unwrap();
+    assert!(old.get("height").is_none() && old.get("fullness").is_none());
+    assert_eq!(
+        from_value::<Appearance>(old).unwrap(),
+        Appearance::default()
+    );
+    for (height, fullness) in [(-25, 50), (25, -50), (0, 0)] {
+        let mut scene = snapshot();
+        let look = Appearance {
+            height,
+            fullness,
+            ..Appearance::default()
+        };
+        scene.npcs[0].appearance = look;
+        scene.actors[0].appearance = look;
+        scene.me.appearance = look;
+        assert!(scene.valid());
+        let saved = from_value::<Snapshot>(to_value(&scene).unwrap()).unwrap();
+        assert_eq!(saved.npcs[0].appearance, look);
+        assert_eq!(saved.actors[0].appearance, look);
+        assert_eq!(saved.me.appearance, look);
+    }
+    for (height, fullness) in [(-26, 0), (26, 0), (0, -51), (0, 51), (i8::MIN, i8::MAX)] {
+        let look = Appearance {
+            height,
+            fullness,
+            ..Appearance::default()
+        };
+        let mut scene = snapshot();
+        scene.npcs[0].appearance = look;
+        assert!(!scene.valid());
+        scene.npcs[0].appearance = Appearance::default();
+        scene.actors[0].appearance = look;
+        assert!(!scene.valid());
+    }
+}
+
+#[test]
 fn costumes_round_trip_on_residents_but_cannot_be_requested_by_a_player() {
     use crate::{Coat, Command, NpcSpecies};
     use serde_json::{from_value, json, to_value};

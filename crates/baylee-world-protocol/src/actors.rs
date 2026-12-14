@@ -99,14 +99,33 @@ pub struct Appearance {
     /// Body proportions.
     #[serde(default, skip_serializing_if = "is_default")]
     pub physique: u8,
+    /// Percent change relative to the selected ancestry and build.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub height: i8,
+    /// Continuous slim-to-full adjustment on top of the selected build.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub fullness: i8,
 }
 
 impl Appearance {
+    /// Symmetric limit for the height slider in percentage points.
+    pub const MAX_HEIGHT: i8 = 25;
+    /// Symmetric limit for the body fullness slider.
+    pub const MAX_FULLNESS: i8 = 50;
+
+    /// Multiplier for visual anatomy, attachments and portraits only.
+    #[must_use]
+    pub fn stature(self) -> f32 {
+        1.0 + f32::from(self.height.clamp(-Self::MAX_HEIGHT, Self::MAX_HEIGHT)) / 100.0
+    }
+
     /// Every swatch must be available for every playable ancestry.
     pub fn valid(self) -> bool {
         self.style < 4
             && self.face < 4
             && self.physique < 3
+            && (-Self::MAX_HEIGHT..=Self::MAX_HEIGHT).contains(&self.height)
+            && (-Self::MAX_FULLNESS..=Self::MAX_FULLNESS).contains(&self.fullness)
             && [self.skin, self.hair, self.eyes, self.cloak]
                 .iter()
                 .all(|&v| v < 6)
