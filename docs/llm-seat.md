@@ -1518,6 +1518,21 @@ the same caps (`BAYLEE_SEAT_CONFIG` passes through).
 
 ## Deck building
 
+For a live model's `deck build` and `deck improve`, pass `--ranked-account Name#tag`.
+The tool reads the AI's current public player league for this format from
+Central before booking any spend. A failed look-up stops the run. A new
+format or an offline command without that option uses placement guidance.
+Run `baylee-seat deck briefing --ranked-account Name#tag --format commander`
+to inspect the guidance without calling a model or writing a deck.
+
+The same instructions go to the model and every fallback. The goal is a
+deck that fits the player's league, including cuts to an overpowered deck.
+Silver and the lower leagues should win through visible, answerable plans.
+Championship combos are reserved for Champion. The prompt guides deck design
+only. It does not impose a new ban list, instruct a pilot to lose, or change
+a deck after either player has entered a match. Normal legality checks,
+version history and the budget for edits still apply.
+
 An AI account keeps its own decks (`baylee_seat::deckbuild`,
 `docs/proposals/ai-players.md` §"Decks"). Central gives a runner session no
 library of the account's, so each AI's decks are files on the runner's

@@ -10,7 +10,7 @@
 //! ```
 
 use anyhow::{Context as _, anyhow, bail};
-use baylee_account::ranked::Format;
+use baylee_account::ranked::{Format, League, ProfileTarget, Request, Response};
 use baylee_client_core::llmseat::keys::{self as llmseat_keys, KeyStore};
 use baylee_client_core::say;
 use baylee_seat::config::{self, Overrides, Paths, Plan};
@@ -20,6 +20,7 @@ use baylee_seat::deckbuild::exclude;
 use baylee_seat::deckbuild::facts::{self, Facts};
 use baylee_seat::deckbuild::file;
 use baylee_seat::deckbuild::history::{self, Record, Spend};
+use baylee_seat::deckbuild::league;
 use baylee_seat::deckbuild::lend;
 use baylee_seat::deckbuild::pool::Pool;
 use baylee_seat::deckbuild::talk::{Chain, Chat};
@@ -39,6 +40,15 @@ pub struct DeckArgs {
 
 #[derive(clap::Subcommand)]
 enum DeckCommand {
+    /// Preview a live AI player's format-specific deck instructions without calling a model.
+    Briefing {
+        /// Public AI handle including its discriminator.
+        #[arg(long)]
+        ranked_account: String,
+        /// Standard, highlander or commander.
+        #[arg(long)]
+        format: String,
+    },
     /// Read a host's legality facts as a guest and keep them: the table a
     /// deck is checked against.
     Facts(FactsArgs),
@@ -106,6 +116,10 @@ struct LendArgs {
 struct ModelArgs {
     #[command(flatten)]
     at: Where,
+    /// Read this AI's public player league on live Central (Name#tag).
+    /// Without a handle use conservative placement guidance.
+    #[arg(long)]
+    ranked_account: Option<String>,
     /// The profile of the settings file that builds.
     #[arg(long)]
     profile: Option<String>,
@@ -195,6 +209,15 @@ pub async fn run(
     keys: &dyn KeyStore,
 ) -> anyhow::Result<()> {
     match &args.command {
+        DeckCommand::Briefing {
+            ranked_account,
+            format,
+        } => {
+            let format = format_of(format)?;
+            let rank = player_league(ranked_account.clone(), format).await?;
+            println!("{}", league::guidance(format, rank));
+            Ok(())
+        }
         DeckCommand::Facts(facts) => fetch(facts).await,
         DeckCommand::Check(check) => check_file(check),
         DeckCommand::Lend(lend) => lend_deck(lend),
@@ -323,6 +346,31 @@ fn save_version(
     history::save(dir, format, &text, record).context("saving the version")
 }
 
+/// Look up a fresh public standing before reserving any inference budget.
+/// A failed lookup must never silently select a stronger deck.
+async fn player_league(handle: String, format: Format) -> anyhow::Result<League> {
+    tokio::task::spawn_blocking(move || {
+        let response = baylee_account::ranked_read(
+            &baylee_account::Endpoint::live(),
+            Request::Profile {
+                target: ProfileTarget::Handle(handle),
+                season: None,
+            },
+        )
+        .map_err(|_| anyhow!("could not read the public Ranked profile"))?;
+        let Response::Profile {
+            formats,
+            ai: Some(_),
+            ..
+        } = response
+        else {
+            bail!("expected a public Ranked AI profile");
+        };
+        Ok(league::for_format(&formats, format))
+    })
+    .await?
+}
+
 /// A model's chat and the reservation its spend is counted in.
 struct Reached {
     chat: Box<dyn Chat>,
@@ -335,6 +383,7 @@ fn chain_of(
     args: &ModelArgs,
     format: Format,
     job: Job,
+    rank: League,
     env: &dyn Fn(&str) -> Option<String>,
     keys: &dyn KeyStore,
 ) -> anyhow::Result<(Chain, Vec<Booked>)> {
@@ -373,7 +422,7 @@ fn chain_of(
     } else {
         args.fallback_profiles.clone()
     };
-    let system = brief::system(format, job, args.rounds);
+    let system = brief::system(format, job, args.rounds, rank);
     // No caps for an AI's deck work (owner, 27.11.2026): the book still
     // records each reservation and what it spent, under no day or month
     // cap, and the work's own budget is its profile's game budget.
@@ -567,7 +616,11 @@ async fn model_deck(
             (Job::Improve(improve.most), Some(base), Some(number))
         }
     };
-    let (chain, mut booked) = chain_of(args, format, job, env, keys)?;
+    let rank = match args.ranked_account.clone() {
+        Some(handle) => player_league(handle, format).await?,
+        None => League::Unranked,
+    };
+    let (chain, mut booked) = chain_of(args, format, job, rank, env, keys)?;
     let task = Task {
         format,
         job,

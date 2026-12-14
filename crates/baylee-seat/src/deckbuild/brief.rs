@@ -6,7 +6,7 @@
 //! model finds what it needs, and every name it proposes is held to the
 //! pool and the host's check, whose faults it is told one by one.
 
-use baylee_account::ranked::Format;
+use baylee_account::ranked::{Format, League};
 use serde_json::{Value, json};
 
 /// What one deck of `format` must be, in words.
@@ -39,10 +39,11 @@ pub enum Job {
     Improve(u32),
 }
 
-/// The instructions for building or improving a deck of `format` in at
-/// most `rounds` replies.
+/// The instructions for building or improving a deck in at most `rounds`
+/// replies. Every model needs the pilot's player league for this format.
 #[must_use]
-pub fn system(format: Format, job: Job, rounds: u32) -> String {
+pub fn system(format: Format, job: Job, rounds: u32, league: League) -> String {
+    let guidance = super::league::guidance(format, league);
     let task = match job {
         Job::Build => format!(
             "You build a deck of your own for Ranked play in Baylee, a free, unofficial fan \
@@ -74,7 +75,7 @@ pub fn system(format: Format, job: Job, rounds: u32) -> String {
         }
     };
     format!(
-        "{task}\n\n\
+        "{guidance}\n\n{task}\n\n\
          You may choose only cards of the pool: the cards this build of the game plays \
          completely that the host allows in this format. Names are exact and in English, as \
          the pool spells them.\n\n\

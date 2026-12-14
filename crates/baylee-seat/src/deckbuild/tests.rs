@@ -12,7 +12,7 @@ use super::{file, history};
 use crate::llm::Tally;
 use crate::llm::deckchat::Said;
 use crate::mind::MindError;
-use baylee_account::ranked::Format;
+use baylee_account::ranked::{Format, League};
 use baylee_client_core::cardquery::PoolFactsBody;
 use baylee_client_core::lobby::BlockedCard;
 use baylee_core::ids::CardIndex;
@@ -791,9 +791,12 @@ fn the_brief_names_its_actions_and_the_format() {
     for action in ["search", "read", "propose", "change", "say"] {
         assert!(schema["properties"].get(action).is_some(), "{action}");
     }
-    let system = super::brief::system(Format::Commander, Job::Build, 40);
+    let system = super::brief::system(Format::Commander, Job::Build, 40, League::Gold);
+    assert!(system.starts_with("DECK POWER — your own commander player league is Gold."));
     assert!(system.contains("exactly 100 cards") && system.contains("40 replies"));
-    assert!(super::brief::system(Format::Standard, Job::Improve(6), 9).contains("at most 6 cards"));
+    let improve = super::brief::system(Format::Standard, Job::Improve(6), 9, League::Silver);
+    assert!(improve.starts_with("DECK POWER — your own standard player league is Silver."));
+    assert!(improve.contains("No infinite") && improve.contains("at most 6 cards"));
 }
 
 /// A deck in one line: colours, lands, creatures, curve.
