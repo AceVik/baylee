@@ -36,7 +36,7 @@ const pages = { build: "Bauen", actors: "Figuren", quests: "Quests", objects: "O
 const stack = new History();
 let plan = planFor();
 let scene: Scene;
-let fitActor: (id?: number) => void;
+let fitActor: ReturnType<typeof wardrobe>;
 let map: Atlas;
 let revision = "",
   saved = "",

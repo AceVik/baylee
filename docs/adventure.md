@@ -117,7 +117,10 @@ to `target/world-editor/sonnenhain.json`. Keep an exported copy outside
 the build directory. Use `--file` for a named project. Its validator uses
 the same content loader as the workers and coordinator.
 
-Open **Garderobe** to outfit a resident. Choose a figure on the left,
+Open **Garderobe** to outfit a resident or select **Charakter bearbeiten**
+on an NPC to start with body proportions. Height and fullness use the
+same appearance fields as the hero creator. Both adjust the equipped
+model and are neutral for existing characters. Choose a figure on the left,
 try a full style and adjust individual pieces. Rotate the model or use a
 head or chest close-up to check horns, armour and wings. The editor asks
 the local Rust process for the same posed mesh used in the desktop

@@ -71,6 +71,8 @@ export type Npc = {
     gender?: "Neutral" | "Masculine" | "Feminine";
     face?: number;
     physique?: number;
+    height?: number;
+    fullness?: number;
   };
 };
 export type Quest = {

@@ -92,6 +92,19 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
   await click("fitActor");
   await expect(page.locator("#wardName")).toHaveText(source.name.de);
   await ready();
+  await expect(page.locator("#wardTab-body")).toHaveAttribute("aria-pressed", "true");
+  const height = page.locator("#wardBody-height");
+  const fullness = page.locator("#wardBody-fullness");
+  await height.press("Home");
+  await expect(height).toHaveAttribute("aria-valuetext", "75 %");
+  await fullness.press("End");
+  await expect(fullness).toHaveValue("50");
+  await click("wardDefault-fullness");
+  await expect(fullness).toHaveValue("0");
+  await click("wardUndo");
+  await expect(fullness).toHaveValue("50");
+  await click("wardTab-looks");
+  await ready();
   console.log("Preview mode", await canvas.getAttribute("data-preview"));
   const before = await canvas.screenshot();
   expect(before.length).toBeGreaterThan(2000);
@@ -161,7 +174,9 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
     dye: "Heather",
     trim: "Jade",
   });
-  expect(changed.town.npcs[0].appearance).toMatchObject({ face: 3, hair: 4 });
+  expect(changed.town.npcs[0].appearance).toMatchObject({
+    face: 3, hair: 4, height: -25, fullness: 50,
+  });
   expect(changed.forest).toEqual(original.forest);
   expect(changed.quests).toEqual(original.quests);
   await click("openWardrobe");

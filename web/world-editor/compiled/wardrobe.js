@@ -4,12 +4,38 @@ import { garment, portrait, swatch } from "./emblem.js";
 import { allNpcs, available, encode, roles, zones } from "./world.js";
 import { Preview } from "./preview.js";
 const tabs = {
-    looks: "Stile",
     species: "Völker",
+    body: "Körper",
+    looks: "Stile",
     clothing: "Kleidung",
     colors: "Farben",
-    body: "Körper",
 };
+function hairstyle(key) {
+    switch (key) {
+        case "Hawk":
+        case "Raven":
+        case "Owl":
+            return ["Federkrone", ["Kurz", "Leicht erhöht", "Hoch", "Sehr hoch"], "Federn"];
+        case "Lizard":
+        case "Drake":
+            return ["Kopfkamm", ["Einzelspitze", "Fächer", "Hoher Kamm", "Breiter Kamm"], "Kammfarbe"];
+        case "Orc":
+        case "Goblin":
+        case "Troll":
+            return ["Haarkamm", ["Kurz", "Mittel", "Hoch", "Sehr hoch"], "Haare"];
+        case "Ogre":
+            return ["Haarknoten", ["Zurückgelegt", "Links", "Hochgesteckt", "Rechts"], "Haare"];
+        case "Wolf":
+        case "Fox":
+        case "Hare":
+        case "Stag":
+        case "Boar":
+        case "Minotaur":
+            return ["Stirnlocke", ["Natürlich", "Seitlich", "Aufgestellt", "Geflochten"], "Mähne"];
+        default:
+            return ["Frisur", ["Windzerzaust", "Bob", "Hochsteckfrisur", "Flechtzopf"], "Haare"];
+    }
+}
 const population = {
     Grundvölker: ["Human", "Catfolk", "Elf", "Dwarf"],
     "Orks und Riesen": ["Orc", "Goblin", "Troll", "Ogre"],
@@ -185,15 +211,68 @@ export function wardrobe(current, validate, accept) {
             options.append(set);
         }
     }
+    function measure(n, key) {
+        const height = key === "height";
+        const name = height ? "Größe" : "Körperfülle";
+        const limit = height ? 25 : 50;
+        const field = el("div", "measure");
+        const label = el("label", "", name);
+        const range = el("input");
+        range.type = "range";
+        range.id = label.htmlFor = "wardBody-" + key;
+        range.min = String(-limit);
+        range.max = String(limit);
+        range.step = "1";
+        range.valueAsNumber = n.appearance[key] ?? 0;
+        const value = el("output");
+        value.htmlFor.add(range.id);
+        const reset = button("↺", () => edit((actor) => delete actor.appearance[key]));
+        reset.id = "wardDefault-" + key;
+        reset.title = name + " zurücksetzen";
+        reset.setAttribute("aria-label", reset.title);
+        const read = () => {
+            const v = range.valueAsNumber;
+            value.value = height ? 100 + v + " %" : v > 0 ? "+" + v : String(v);
+            range.setAttribute("aria-valuetext", value.value);
+            reset.disabled = !v;
+        };
+        read();
+        // Keep the thumb under the pointer. The provisional figure is never
+        // written to the draft and releasing the thumb creates one undo step.
+        range.oninput = () => {
+            read();
+            if (original) {
+                original = false;
+                updateView();
+            }
+            viewer?.measure(n, key, range.valueAsNumber);
+        };
+        range.onchange = () => {
+            const next = range.valueAsNumber;
+            edit((actor) => {
+                if (next)
+                    actor.appearance[key] = next;
+                else
+                    delete actor.appearance[key];
+            });
+        };
+        const endpoints = el("div", "measure-ends");
+        endpoints.append(el("span", "", height ? "Klein" : "Schlank"), el("span", "", height ? "Groß" : "Kräftig"));
+        field.append(label, value, reset, range, endpoints);
+        return field;
+    }
     function body(n) {
         const appearance = n.appearance;
-        section("Körper und Gesicht", "Je nach Volk fallen Merkmale und Farbtöne unterschiedlich aus.");
+        section("Proportionen");
+        options.append(measure(n, "height"), measure(n, "fullness"));
+        section("Körper und Gesicht");
         const grid = el("div", "cloth-grid");
+        const [style, cuts, tint] = hairstyle(origin(n));
         for (const [key, name, labels] of [
-            ["gender", "Gestalt", ["Neutral", "Männlich", "Weiblich"]],
-            ["physique", "Körperbau", ["1", "2", "3"]],
-            ["face", "Gesicht", ["1", "2", "3", "4"]],
-            ["style", "Frisur", ["1", "2", "3", "4"]],
+            ["gender", "Geschlecht", ["Neutral", "Männlich", "Weiblich"]],
+            ["physique", "Körperbau", ["Ausgewogen", "Schlank", "Kräftig"]],
+            ["face", "Gesicht", ["Ausgewogen", "Kantig", "Sanft", "Gezeichnet"]],
+            ["style", style, cuts],
         ]) {
             const label = el("label", "", name), picker = el("select");
             picker.id = "wardBody-" + key;
@@ -214,7 +293,7 @@ export function wardrobe(current, validate, accept) {
         for (const [key, title] of [
             ["skin", "Haut, Fell oder Schuppen"],
             ["eyes", "Augen"],
-            ["hair", "Haare"],
+            ["hair", tint],
             ["cloak", "Umhang · Grundfarbe"],
         ]) {
             section(title);
@@ -233,6 +312,7 @@ export function wardrobe(current, validate, accept) {
     function showTab(next, preserve = false) {
         const y = preserve ? options.scrollTop : 0;
         tab = next;
+        viewer?.sizing(tab === "body");
         for (const key of keys(tabs))
             pressed(action("wardTab-" + key), key === tab);
         options.replaceChildren();
@@ -361,7 +441,7 @@ export function wardrobe(current, validate, accept) {
             status.textContent = "Keine Übernahme · " + (e instanceof Error ? e.message : String(e));
         }
     };
-    return (actor) => {
+    return (actor, startTab = "looks") => {
         if (dialog.open)
             return;
         const source = current();
@@ -371,7 +451,7 @@ export function wardrobe(current, validate, accept) {
         baseline = encode(source);
         room = new DressingRoom(source);
         id = start;
-        tab = "looks";
+        tab = startTab;
         search.value = "";
         copied = undefined;
         options.scrollTop = 0;

@@ -81,8 +81,9 @@ to redo. The 50-step history includes whole imports and accepted proposals.
 
 ## Dress a cast of characters
 
-Open **Garderobe** in the top bar or start from a selected NPC in the
-inspector. Find characters across all regions by name, number or people.
+Open **Garderobe** in the top bar for complete styles. Selecting a resident
+and clicking **Charakter bearbeiten** in the inspector opens the body
+controls directly. Find characters across all regions by name, number or people.
 Drag to turn the figure, use the wheel to zoom and frame the head, chest
 or entire body. **Original ansehen** compares the current draft with the
 figure as it looked when the wardrobe opened.
@@ -92,7 +93,11 @@ figure as it looked when the wardrobe opened.
   colours transfer. Each character keeps their body, people and equipment.
 * **Völker** offers the four original peoples and nineteen NPC-only options.
   The latter store a species in `costume` with `Human` as the base.
-  **Körper** adjusts build, face, hairstyle and individual colours.
+  **Körper** adjusts gender, build, face, hairstyle and individual colours.
+  **Größe** scales the selected build from 75 to 125 percent. **Körperfülle**
+  adjusts width and depth from −50 to +50. A reset arrow beside either
+  slider restores the unmodified build. A single drag is one undo step.
+  Use the full-body camera to compare heights on a fixed floor.
   Skin, fur and scale swatches follow the selected people.
 * **Kleidung** controls seven independent slots. Explicit choices override
   the appearance of equipped items. **Automatisch** uses the role and

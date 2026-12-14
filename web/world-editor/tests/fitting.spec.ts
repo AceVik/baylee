@@ -43,6 +43,30 @@ test("inspect residents and fit every silhouette in the local wardrobe", async (
   await click("wardTab-clothing");
   await capture("arel");
   await click("wardActor-12");
+  await click("wardTab-body");
+  const height = page.locator("#wardBody-height");
+  const fullness = page.locator("#wardBody-fullness");
+  await height.press("Home");
+  await fullness.press("Home");
+  await capture("bork-klein");
+  await figure.screenshot({path: info.outputPath("bork-75.png")});
+  await height.press("End");
+  await ready();
+  await figure.screenshot({path: info.outputPath("bork-125.png")});
+  const box = (await fullness.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 7, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 1, y, {steps: 16});
+  await page.mouse.up();
+  await expect(fullness).toHaveValue("50");
+  await capture("bork-gross");
+  await figure.screenshot({path: info.outputPath("bork-125-full.png")});
+  await click("wardUndo");
+  await expect(fullness).toHaveValue("-50");
+  await click("wardRedo");
+  await expect(fullness).toHaveValue("50");
+  await click("wardReset");
   await click("wardTab-colors");
   await capture("bork");
   await click("wardTab-looks");
@@ -91,6 +115,10 @@ test("inspect residents and fit every silhouette in the local wardrobe", async (
   await click("ward-dye-Heather");
   await click("ward-trim-Jade");
   await ready();
+  await click("wardTab-body");
+  await height.press("End");
+  await fullness.press("Home");
+  await capture("engel-plate");
   await click("wardApply");
   await expect(page.locator("#wardrobe")).toBeHidden();
   const download = page.waitForEvent("download");
@@ -104,11 +132,14 @@ test("inspect residents and fit every silhouette in the local wardrobe", async (
     dye: "Heather",
     trim: "Jade",
   });
-  expect(dressed.appearance.people).toBe("Human");
+  expect(dressed.appearance).toMatchObject({people: "Human", height: 25, fullness: -50});
   await click("openWardrobe");
   await click("wardActor-1");
   await ready();
   await expect(page.locator("#wardOrigin")).toContainText("Engel");
+  await click("wardTab-body");
+  await expect(height).toHaveValue("25");
+  await expect(fullness).toHaveValue("-50");
   await click("wardTab-clothing");
   await expect(page.locator("#wardSlot-head")).toHaveValue("Circlet");
   await click("wardCancel");

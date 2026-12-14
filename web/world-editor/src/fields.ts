@@ -39,7 +39,7 @@ export function inspector(
   tool: (t: Tool) => void,
   trash: () => void,
   showSolids: () => void,
-  fitActor: (id: number) => void,
+  fitActor: (id: number, tab: "body") => void,
 ) {
   const world = scene.world;
   const region = world[scene.zone];
@@ -211,7 +211,7 @@ export function inspector(
     const id = n.id,
       look = n.appearance;
     heading(n.name[lang], "#" + id + " · " + ancestry[origin(n)] + " · " + roles[n.role], origin(n));
-    const costume = button("Garderobe öffnen", () => fitActor(id), "magic wide");
+    const costume = button("Charakter bearbeiten", () => fitActor(id, "body"), "magic wide");
     costume.id = "fitActor";
     costume.prepend(document.querySelector("#openWardrobe svg")!.cloneNode(true));
     root.append(
@@ -298,7 +298,11 @@ export function inspector(
         ),
       ),
       row(
-        number("Körper", look.physique ?? 0, (s) => (look.physique = s), 0, 2),
+        number("Größe in %", 100 + (look.height ?? 0), (s) => (look.height = s - 100), 75, 125),
+        number("Körperfülle", look.fullness ?? 0, (s) => (look.fullness = s), -50, 50),
+      ),
+      row(
+        number("Körperbau", look.physique ?? 0, (s) => (look.physique = s), 0, 2),
         number("Gesicht", look.face ?? 0, (s) => (look.face = s), 0, 3),
       ),
       row(

@@ -133,7 +133,7 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
     function actor(n) {
         const id = n.id, look = n.appearance;
         heading(n.name[lang], "#" + id + " · " + ancestry[origin(n)] + " · " + roles[n.role], origin(n));
-        const costume = button("Garderobe öffnen", () => fitActor(id), "magic wide");
+        const costume = button("Charakter bearbeiten", () => fitActor(id, "body"), "magic wide");
         costume.id = "fitActor";
         costume.prepend(document.querySelector("#openWardrobe svg").cloneNode(true));
         root.append(costume, words("Name", n.name, 64, 1, () => {
@@ -192,7 +192,7 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
         });
         if ((patrol?.route.length ?? 0) < 16)
             root.append(button("+ Wegpunkt auf Karte", () => tool("waypoint")));
-        root.append(hint("Der letzte Wegpunkt führt zurück zum Start der Figur."), title("Aussehen"), row(select("Volk", origin(n), ancestry, (s) => assignOrigin(n, s)), select("Gestalt", look.gender ?? "Neutral", { Neutral: "Neutral", Masculine: "Männlich", Feminine: "Weiblich" }, (s) => (look.gender = s))), row(number("Körper", look.physique ?? 0, (s) => (look.physique = s), 0, 2), number("Gesicht", look.face ?? 0, (s) => (look.face = s), 0, 3)), row(number("Haut", look.skin, (s) => (look.skin = s), 0, 5), number("Augen", look.eyes, (s) => (look.eyes = s), 0, 5)), row(number("Haarfarbe", look.hair, (s) => (look.hair = s), 0, 5), number("Frisur", look.style, (s) => (look.style = s), 0, 3)), number("Umhang", look.cloak, (s) => (look.cloak = s), 0, 5));
+        root.append(hint("Der letzte Wegpunkt führt zurück zum Start der Figur."), title("Aussehen"), row(select("Volk", origin(n), ancestry, (s) => assignOrigin(n, s)), select("Gestalt", look.gender ?? "Neutral", { Neutral: "Neutral", Masculine: "Männlich", Feminine: "Weiblich" }, (s) => (look.gender = s))), row(number("Größe in %", 100 + (look.height ?? 0), (s) => (look.height = s - 100), 75, 125), number("Körperfülle", look.fullness ?? 0, (s) => (look.fullness = s), -50, 50)), row(number("Körperbau", look.physique ?? 0, (s) => (look.physique = s), 0, 2), number("Gesicht", look.face ?? 0, (s) => (look.face = s), 0, 3)), row(number("Haut", look.skin, (s) => (look.skin = s), 0, 5), number("Augen", look.eyes, (s) => (look.eyes = s), 0, 5)), row(number("Haarfarbe", look.hair, (s) => (look.hair = s), 0, 5), number("Frisur", look.style, (s) => (look.style = s), 0, 3)), number("Umhang", look.cloak, (s) => (look.cloak = s), 0, 5));
         const slot = (label, ...group) => {
             const current = n.equipped?.find((item) => group.includes(item));
             const choices = Object.fromEntries(group.map((item) => [item, items[item]]));

@@ -376,6 +376,10 @@ export class Preview {
     shift = 0;
     target = "full";
     tall = false;
+    measuring = false;
+    stature = 1;
+    sampleTimer = 0;
+    pendingSample;
     constructor(canvas, report) {
         this.canvas = canvas;
         this.report = report;
@@ -437,9 +441,35 @@ export class Preview {
         this.canvas.dataset.preview = state;
         this.report(text);
     }
-    update({ role, appearance, equipped, costume }) {
+    sizing(enabled) {
+        this.measuring = enabled;
+        this.draw();
+    }
+    measure(npc, key, value) {
+        if (key === "height") {
+            // Uniform stature can be shown at display speed while dragging.
+            // On release update() still requests the correctly sized Rust mesh.
+            this.stature = 1 + value / 100;
+            this.draw();
+            return;
+        }
+        // Sample the real skeleton at most ten times per second. Do not bend
+        // a finished mesh in the browser or turn every pointer event into a job.
+        this.pendingSample = { ...npc, appearance: { ...npc.appearance, [key]: value } };
+        if (!this.sampleTimer) {
+            this.sampleTimer = window.setTimeout(() => {
+                if (this.pendingSample)
+                    this.update(this.pendingSample, true);
+            }, 100);
+        }
+    }
+    update({ role, appearance, equipped, costume }, sampling = false) {
+        window.clearTimeout(this.sampleTimer);
+        this.sampleTimer = 0;
+        this.pendingSample = undefined;
         if (this.events.signal.aborted || (!this.stage && !this.figure))
             return;
+        this.stature = 1 + (appearance.height ?? 0) / 100;
         const body = JSON.stringify({ role, appearance, equipped, costume });
         if (this.payload === body)
             return;
@@ -453,8 +483,8 @@ export class Preview {
         const request = new AbortController();
         this.request = request;
         const tall = ["Angel", "Demon", "Hare", "Stag", "Drake"].includes(costume?.species ?? "");
-        this.status("loading", "Vorschau wird geladen …");
-        this.timer = window.setTimeout(() => void this.load(body, tall, request.signal), this.figure ? 80 : 0);
+        this.status("loading", this.figure ? "" : "Vorschau wird geladen …");
+        this.timer = window.setTimeout(() => void this.load(body, tall, request.signal), this.figure && !sampling ? 80 : 0);
     }
     async load(body, tall, signal, retries = 2) {
         try {
@@ -560,6 +590,13 @@ export class Preview {
                 span = height * Math.max(0.7, 0.57 * h / w);
                 pivot = this.tall ? 0.60 : 0.65;
             }
+            else if (this.measuring) {
+                // Full body uses a fixed floor and room for the tallest setting.
+                // Auto-framing each height to fill the canvas would hide the edit.
+                const room = 1.25 / this.stature;
+                span *= room;
+                pivot *= room;
+            }
             stage.draw(figure, {
                 angle: this.angle, pitch: this.pitch, span: span / this.scale,
                 center: floor + height * pivot + span * this.shift,
@@ -573,6 +610,7 @@ export class Preview {
         this.request?.abort();
         this.observer.disconnect();
         this.pointers.clear();
+        window.clearTimeout(this.sampleTimer);
         window.clearTimeout(this.timer);
         cancelAnimationFrame(this.frame);
         this.stage?.dispose();

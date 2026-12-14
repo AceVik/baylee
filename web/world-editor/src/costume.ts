@@ -396,6 +396,8 @@ function identity(n: Npc) {
     a.gender ?? "Neutral",
     a.face ?? 0,
     a.physique ?? 0,
+    a.height ?? 0,
+    a.fullness ?? 0,
     ...(Object.keys(parts) as Slot[]).map((k) => n.costume?.[k] ?? "Auto"),
   ]);
 }
