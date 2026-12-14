@@ -1,7 +1,7 @@
 # Sonnenhain audio
 
 Created in collaboration with [ElevenLabs](https://elevenlabs.io).
-These recordings were made for Baylee on 13 December 2026 from original
+These recordings were made for Baylee on 13 and 14 December 2026 from original
 text prompts. No reference recording, artist imitation, third-party music
 or Wizards media went into the prompts. The game embeds the edited audio.
 There is no service call or voice model on the player's machine.
@@ -39,7 +39,7 @@ The [speech masters](../../../../crates/baylee-client/assets/world/audio)
 follow the account's sound preference and the device's interface channel.
 The music switch is independent.
 
-All nineteen speakers have one greeting in each language. Each recording
+All 26 speakers have one greeting in each language. Each recording
 is a single ElevenLabs `eleven_v4` take. The German and English performances
 for one role use the same voice and direction.
 
@@ -58,10 +58,10 @@ The original ten speakers use professional library voices.
 | Lord of ash | Elderbark | `2HmIg4yvRgcH2ZDgiwGz` | Ominous |
 | Neri | Rika Sturm | `Jpm0FNvrnzdW3k4rnWVH` | Concerned |
 
-The nine speakers added with the paper boat story use ElevenLabs voices
-listed as `premade`. The words in brackets preceded each text in both
-languages. Jori’s German prompt split “leidtut” into two words. All
-eighteen takes were reviewed by ear before inclusion.
+The nine speakers in the paper boat story and the seven in the bell
+foundry use ElevenLabs voices listed as `premade`. The words in brackets
+preceded each text in both languages. Jori’s German prompt split “leidtut”
+into two words. All 32 takes were reviewed by ear before inclusion.
 
 | Speaker | Premade voice | Voice ID | Direction |
 | --- | --- | --- | --- |
@@ -74,6 +74,13 @@ eighteen takes were reviewed by ear before inclusion.
 | Jori | Charlie | `IKne3meq5aSn9XLyUdCD` | `[relieved]` |
 | Kuno | Callum | `N2lVS1w4EtoT3dr4eOWO` | `[playfully]` |
 | Moss runner | Harry | `SOYHLrjzK2X1ezoPC6cr` | `[taunting]` |
+| Oda | Matilda | `XrExE9yKIg1WjnnlVkGX` | `[concerned]` |
+| Soot Warden | Will | `bIHbv24MWmeRgasZH58o` | `[challenging]` |
+| Glass Caller | Lily | `pFZP5JQG7iQjIQuC4Bku` | `[tense]` |
+| Cantor of the Deep | Chris | `iP95p4xoKVk53GoZ742B` | `[solemn]` |
+| The Bellkeeper | Eric | `cjVigY5qzO86Huf0OWal` | `[menacing]` |
+| Pim | Liam | `TX3LPaxmHKxFdv7VOQHJ` | `[worried]` |
+| Veitlin | Alice | `Xb7hH8MSUJpSbSDYk0k2` | `[determined]` |
 
 Source identifiers and checksums identify the original takes without
 publishing links to private generation history.
@@ -118,6 +125,20 @@ publishing links to private generation history.
 | `kuno.charm` | `kuno-en.wav` | `lLpzUX41RMTH0nti2V2t` | `513a06298f1c04e77d31b22ff5f6d0d43061fe7c435e50c88d31ce7313fe33ff` |
 | `echo.moss` | `echo-de.wav` | `tBDFunfESjJDRlogu1QK` | `9e140d66dd9b0c4deb0af8f3eba381837f00b81c7c363548ca5084460f88e9dc` |
 | `echo.moss` | `echo-en.wav` | `w5nWBWaSuOgzoBOxam0W` | `68480e35a1f61869a8fafd0e1e03b81d8a604c6e875f3e1545b060dd728cc961` |
+| `oda.foundry` | `oda-de.wav` | `XdhiBzwvt42uIqpbnPcT` | `4a43c1529fc872cb9925d64e367fc354b56938893c43fb9d11223848de4845a4` |
+| `oda.foundry` | `oda-en.wav` | `57FSitBqSJqmBHQXDu91` | `760299e6ce1e349afdb69bce4df45acb1fad7661756fa398a0a38709a5ce2a41` |
+| `soot.forge` | `soot-de.wav` | `oNuScRVlppdCDUuwlbpT` | `4035b7e3bf351b9cd16cacff5a55cc99d6fe4e1145847d1da8568ddffe445600` |
+| `soot.forge` | `soot-en.wav` | `hiJM5kahjtjbyJOKbH25` | `a074871f464010d49e0bf78316e2f8606f3215bc34d27bd85154257521a776d4` |
+| `glass.crack` | `glass-de.wav` | `zGsQADZY6apw6KyreSzp` | `14baa006685df7a2dca05ee7f99ee58bd3f64c5d01a9fd00bd77cddc25b34970` |
+| `glass.crack` | `glass-en.wav` | `Jthvq1W3GTVn5yOjmYV0` | `497a8afa96e30928ccc2b18e97111d453c4ffe455227374d039aa3e6df8286d3` |
+| `cantor.choir` | `cantor-de.wav` | `ZGB5nth1xky22gLekbLJ` | `088196c12485bc80849b5c3ab0b4c57e7d8e6acedc129430e26981b5657e0f0e` |
+| `cantor.choir` | `cantor-en.wav` | `xiyi5heSPSu0zGI1uJJF` | `80605e9154a6f0de5834bb462a43ab8d445ad1a82ee1771c12f10a0afff4233d` |
+| `bell.fourth` | `bell-de.wav` | `jk29yrIVzkYdwEttZhxX` | `bb28ee3ee138ee4c757e87fe5f9fcdadafdded7d63fe036d742d6ff9949ad268` |
+| `bell.fourth` | `bell-en.wav` | `qwOsamiQKKDP1ak3ltjh` | `58f2a118bc48391dad5f9385f36d0b6b89e615385b5fe0694d2e4199abe5cd9d` |
+| `pim.sail` | `pim-de.wav` | `lN92Ul1xmvYKS8qnRFkq` | `99eed8831d2a0c99c01f5d7568c9e57cad6dea92a88fbf6c2bddc6c5207e8f15` |
+| `pim.sail` | `pim-en.wav` | `A3ZxYSlctytSxVVwrAxh` | `7791a4db15b99feaf11ea51eb5f2a5eefbaeaee0516c43abb85223a3f0d0d30b` |
+| `veitlin.hall` | `veitlin-de.wav` | `ZfaCGnW6tnvwDdROIOqU` | `4be160eab898830e5a12f6125a29c6b12431bc3b15bb18a09a106a29de0eed03` |
+| `veitlin.hall` | `veitlin-en.wav` | `et3gVlnEf1JrxlhmaHMG` | `8005c2e441e12d087e141217a0e713eb48d458b1d99ae0b4cfa363a8b77496ef` |
 
 All takes use the same loudness target and short head and tail padding.
 
@@ -127,7 +148,7 @@ ffmpeg -i mira-de.mp3 -af 'loudnorm=I=-17:LRA=9:TP=-3,aresample=32000,adelay=80:
 
 ## Scope of use
 
-The paper boat dialogue uses original scripts and stock voices. The
+The paper boat and bell foundry dialogue use original scripts and stock voices. The
 [ElevenLabs EEA terms](https://elevenlabs.io/terms-of-use-eu) §4(a)
 permit use of downloadable output outside the service subject to those
 terms and the [Prohibited Use Policy](https://elevenlabs.io/use-policy).

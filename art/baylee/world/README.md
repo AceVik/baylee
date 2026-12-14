@@ -8,7 +8,7 @@ versioned local assets. The realm sends identifiers, never media URLs.
 * [Score and voices](audio/README.md) records the ElevenLabs dialogue and
   the instrumental track generated through Higgsfield.
 * [Equipment, portraits and vista](icons/README.md) covers the four ancestry
-  paintings, the view through the character selection dial and three item
+  paintings, the view through the character selection dial and seven item
   illustrations.
 * [Ground surfaces](terrain/README.md) records the painted grass, earth
   and worn paving shared by Sonnenhain and Whisperwood.
