@@ -144,6 +144,11 @@ impl Access {
             && self.enrollment_window.confirm(now)
     }
 
+    /// Whether an MCP client has enrolled.
+    pub(super) fn enrolled(&self) -> bool {
+        self.credential.get().is_some()
+    }
+
     pub(super) async fn enrollment_lapsed(&self) {
         self.enrollment_window.unused().await;
     }

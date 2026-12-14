@@ -27,6 +27,7 @@ fn bootstrap_binds_one_local_chair_and_one_expiring_credential() {
         report_directory: None,
         forward_reports: false,
         declared: None,
+        operator_ready: false,
     };
     let now = Duration::from_secs(1000);
     assert_eq!(

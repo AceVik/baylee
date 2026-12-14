@@ -65,6 +65,10 @@ struct Bootstrap {
     /// the seat declares `mcp`.
     #[serde(default)]
     declared: Option<baylee_seat::ranked::mcp::Declared>,
+    /// The operator chose the chair's deck and says it is ready once an MCP
+    /// client enrolled (a lab table): the client need not call `seat_ready`.
+    #[serde(default)]
+    operator_ready: bool,
 }
 
 impl Bootstrap {
@@ -343,6 +347,29 @@ pub async fn run_supervised() -> Result<(), &'static str> {
     serve(Bootstrap::from_stdin(true)?, true).await
 }
 
+/// The gateway says the chair is a waiting MCP chair, this one.
+async fn confirm_waiting(
+    lobby: &Lobby,
+    chair: &Chair,
+    seat: u8,
+    until: Instant,
+) -> Result<(), &'static str> {
+    let waiting = tokio::time::timeout_at(
+        until.min(Instant::now() + AUTHORITY_CHECK),
+        lobby.chair(chair),
+    )
+    .await;
+    if matches!(
+        waiting,
+        Ok(Ok(ChairAnswer::Status(ref status))) if status.state == "waiting"
+            && status.mcp_table.is_some() && status.seat == Some(usize::from(seat))
+    ) {
+        Ok(())
+    } else {
+        Err("The Gateway did not confirm a waiting MCP chair.")
+    }
+}
+
 async fn serve(config: Bootstrap, supervised: bool) -> Result<(), &'static str> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -369,18 +396,7 @@ async fn serve(config: Bootstrap, supervised: bool) -> Result<(), &'static str> 
         seat_token: config.chair_token,
     };
 
-    let waiting = tokio::time::timeout_at(
-        until.min(Instant::now() + AUTHORITY_CHECK),
-        lobby.chair(&chair),
-    )
-    .await;
-    if !matches!(
-        waiting,
-        Ok(Ok(ChairAnswer::Status(ref status))) if status.state == "waiting"
-            && status.mcp_table.is_some() && status.seat == Some(usize::from(seat))
-    ) {
-        return Err("The Gateway did not confirm a waiting MCP chair.");
-    }
+    confirm_waiting(&lobby, &chair, seat, until).await?;
 
     let report_destination = if config.forward_reports {
         Some(ReportDestination::Gateway {
@@ -392,6 +408,7 @@ async fn serve(config: Bootstrap, supervised: bool) -> Result<(), &'static str> 
     };
     let reports = report_destination.is_some();
     let (table, binding) = Table::hosted(seat, report_destination);
+    let operator_seat = config.operator_ready.then(|| binding.external());
     let supervisor = supervisor_closed(supervisor(supervised)?);
     let (authority, authorized) = watch::channel(true);
     let access = Arc::new(Access::new(enrollment, since, until, authorized));
@@ -402,6 +419,11 @@ async fn serve(config: Bootstrap, supervised: bool) -> Result<(), &'static str> 
         access.clone(),
     );
     eprintln!("BAYLEE_HOSTED_MCP_READY={port}");
+    let enrolled = || access.enrolled();
+    let operator = operator_seat.map(|seat| online::Operator {
+        seat,
+        enrolled: &enrolled,
+    });
     let shutdown = shutdown_signal();
     let withdrawal = authority_withdrawn(&lobby, &chair, authority);
     tokio::pin!(shutdown, withdrawal, supervisor);
@@ -413,7 +435,7 @@ async fn serve(config: Bootstrap, supervised: bool) -> Result<(), &'static str> 
         () = &mut shutdown => Exit::ReleaseChair,
         () = &mut supervisor => Exit::ReleaseChair,
         _ = &mut server => Exit::ListenerFailed,
-        outcome = online::drive(&lobby, &chair, seat, &table, declared, |_| {}) => Exit::Game(outcome),
+        outcome = online::drive(&lobby, &chair, seat, &table, declared, operator, |_| {}) => Exit::Game(outcome),
     };
     if result == Exit::Game(OnlinePhase::Ended) {
         tokio::select! {

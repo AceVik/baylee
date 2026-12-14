@@ -164,7 +164,7 @@ fn run(
             let result = tokio::select! {
                 biased;
                 _ = cancelled.changed() => OnlinePhase::Retired,
-                result = drive(&lobby, &chair, seat, &table, None, |phase| {
+                result = drive(&lobby, &chair, seat, &table, None, None, |phase| {
                     progress.send_modify(|current| current.phase = phase);
                 }) => result,
             };
@@ -192,15 +192,25 @@ pub(super) async fn release_chair(lobby: &Lobby, chair: &Chair) -> bool {
     false
 }
 
+/// A chair whose operator chose its deck and says it is ready (a lab
+/// table, `docs/protocol.md` §"Lab tables"): ready once an MCP client has
+/// enrolled, without `seat_ready`, and played through `seat`, as a ranked
+/// seat is.
+pub(super) struct Operator<'a> {
+    pub(super) seat: ExternalSeat,
+    pub(super) enrolled: &'a (dyn Fn() -> bool + Sync),
+}
+
 pub(super) async fn drive(
     lobby: &Lobby,
     chair: &Chair,
     seat: u8,
     table: &Table,
     declared: Option<baylee_protocol::v1::SeatMind>,
+    operator: Option<Operator<'_>>,
     phase: impl Fn(OnlinePhase),
 ) -> OnlinePhase {
-    let Some(binding) = wait_for_start(lobby, chair, seat, table, &phase).await else {
+    let Some(binding) = wait_for_start(lobby, chair, seat, table, operator, &phase).await else {
         return OnlinePhase::Failed;
     };
     phase(OnlinePhase::Playing);
@@ -215,6 +225,7 @@ async fn wait_for_start(
     chair: &Chair,
     seat: u8,
     table: &Table,
+    operator: Option<Operator<'_>>,
     phase: &impl Fn(OnlinePhase),
 ) -> Option<ExternalSeat> {
     let mut binding = None;
@@ -244,9 +255,14 @@ async fn wait_for_start(
                         continue;
                     }
                     let mut said_ready = status.ready;
-                    let ready = table.pairing(seat)?.ready;
+                    let by_operator = operator.as_ref().is_some_and(|o| (o.enrolled)());
+                    let ready = by_operator || table.pairing(seat)?.ready;
                     if ready && binding.is_none() {
-                        binding = table.external().into_iter().next();
+                        binding = table.external().into_iter().next().or_else(|| {
+                            by_operator
+                                .then(|| operator.as_ref().map(|o| o.seat))
+                                .flatten()
+                        });
                     }
                     let ready = ready && binding.is_some();
                     if ready != said_ready && lobby.set_chair_ready(chair, ready).await.is_ok() {
