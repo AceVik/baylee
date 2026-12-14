@@ -159,8 +159,11 @@ dev-table --seats 4 --ai sharp [--play] [--teams 1,1,2] [--bridge house|scripted
 
 ```bash
 cargo dev stack up                            # local PostgreSQL 18 + feedback + gateway + agent + interactive client (monitor 2)
+cargo dev stack up --world                    # add an Adventure realm and two zone workers
+cargo dev stack up --world --gate-profile --no-client  # backend-only Adventure with unstamped target/gate builds
 cargo dev stack up --central ../baylee-central   # the same, with Central, its website, the Tower authority and Daily/Weekly tasks (see below)
 cargo dev stack status                        # check liveness of the local stack
+cargo dev stack fail-worker --slot 1          # exercise Adventure failover once in a running --world stack
 cargo dev stack client [--monitor 2]          # open an interactive client against the running local stack
 cargo dev stack down                          # stop the local stack and verify its ports closed
 cargo build -p baylee-engine-local            # build the sibling engine before running a desktop client directly
@@ -179,6 +182,41 @@ adb forward tcp:28773 tcp:28770           # Android dev-control
 cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATABASE_URL
 ```
 
+- `--world` starts `baylee-realm` with its own disposable database in the
+  local PostgreSQL cluster. Two `baylee-world-server` processes connect
+  through the gateway. The stack opens the client and announces
+  `STACK_READY` only after the gateway reports a ready realm and both
+  workers. With `--no-client`, open the client later with `cargo dev stack
+  client`. You can combine `--world` with `--central`. For faster local
+  checks without an owned Central, `--gate-profile` reuses unstamped
+  `target/gate` builds. Central challenge certificates require the ordinary
+  stamped build. A later `stack client` uses the chosen profile.
+  - Local gateway names include their port. The debug client offers the
+    Adventure stack's address in the gateway picker after sign-in. Use
+    the [same state directory](../adventure.md#diagnose-and-exercise)
+    for an extra client. The launcher never chooses a gateway for you.
+  - [NPC dialogue and story writing](../adventure-stories.md) use authored
+    text by default. To enable DeepSeek, supply the absolute path to a
+    [private Adventure.env on Unix](../adventure-stories.md#local-adventureenv-on-unix)
+    or select Keychain on macOS, and explicitly choose the model. Launching
+    the stack or another client with a raw Adventure API key in the
+    supervisor's environment is refused.
+  - The [desktop Adventure check](e2e.md#a-guests-first-adventure) uses
+    a separate guest stack to capture an actual trip from the editor
+    through town and into the forest.
+  - Set `BAYLEE_WORLD_CONTENT` to test the same local content file on the
+    realm and workers. With it unset they use the built-in content.
+    Set `BAYLEE_REALM_LOG=debug` and `BAYLEE_WORLD_LOG=debug` for more
+    detailed logs. Look in `<state>/logs/` for `baylee-realm`, `baylee-world-server-1` and
+    `baylee-world-server-2` output. `stack down` discards the database
+    including its Adventure characters.
+  - To exercise the loss of a host, use `stack fail-worker --slot 1` or
+    `--slot 2` while players are connected. The supervisor retires that
+    worker for the rest of the run. The command waits for a ready realm
+    with one remaining worker. Check player state in the client and
+    worker assignments in the logs. The command refuses to remove the
+    last worker. A fresh `stack up --world` after `down` restores both.
+    When using a custom `--state-dir`, pass it to every stack command.
 - `cargo dev stack up` alone signs in guests only: no Central, no Tower, no
   tasks, and "Register" in the client would open the live website.
   `--central <checkout>` takes a sibling Baylee Central checkout and adds the
@@ -205,9 +243,14 @@ cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATA
     gateway's terms in force, is admitted at the gateway and asks it for its
     Tower capacity (`GET /tower`), which the gateway answers only once the
     Tower authority accepted it as a host and an agent has a Tower engine of
-    the published cohort free. A stack that fails either does not start, and
-    says which step. So `dev_admin` meets no terms sheet; an account
-    registered on the local website does, and that works too.
+    the published cohort free. With `--central <checkout> --world`, that
+    same account also checks the gateway's Adventure version and online
+    status. It opens the authenticated world socket and waits up to 20
+    seconds for a valid character creator or roster before closing the
+    socket and signing out. This leaves the player free to create the first
+    hero. A failed check stops startup and identifies the step.
+    `dev_admin` has already accepted the terms when the client opens.
+    An account registered on the local website sees its own terms sheet.
   - It publishes a playable Tower cohort for the staged `baylee-engine-tower`
     (every starter, the house's stand-in build at every stage) and runs
     `baylee-tower-service` for it.
@@ -245,5 +288,5 @@ cp .env.example .env                      # the client's BAYLEE_GATEWAY and DATA
   build or right after the migration.
 - `dev-control` is a loopback HTTP harness (input, `/state`, `/screenshot`; `/timescale /pause /step` drive `Time<Virtual>`, zero refused). Compile-time only; never ship it. `docs/client.md` §"Driving the client without its window".
 - `dev-reload` hot-reloads embedded WGSL; needs `BEVY_ASSET_ROOT` and `BAYLEE_DEV_CONTROL`. `docs/client.md` §"Editing a shader without stopping the game".
-- Android, iOS and browser/wasm clients are coming soon. The commands above are experimental scaffolding, not supported release targets; `docs/mobile.md` describes the mobile design. They run only when explicitly requested, outside the landing gates and CI.
+- Android and iOS test releases use `cargo dev mobile-release`, `cargo tools release mobile-upload` and `cargo tools release preflight`. See [the signing guide](../mobile.md#signed-arm64-test-builds). Browser builds remain experimental.
 - When working on the experimental wasm client, build `--release`. It renders via WebGPU (bevy feature `webgpu`); `webgl2` instead puts wgpu on GL. Shaders stay in the GL budget (uniforms only; no storage buffers, texture arrays, `bitCount`); a commit exceeding it says so.

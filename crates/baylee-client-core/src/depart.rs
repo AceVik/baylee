@@ -106,6 +106,11 @@ pub struct Flight {
     to: Vec2,
     /// Seconds left before it is taken off the screen.
     left: f32,
+    duration: f32,
+    /// Scale at either end of the route.
+    scales: Vec2,
+    /// How far the card lifts above the straight route, in logical pixels.
+    lift: f32,
 }
 
 impl Flight {
@@ -116,6 +121,35 @@ impl Flight {
             from,
             to,
             left: LIFE,
+            duration: LIFE,
+            scales: Vec2::new(1.0, VANISH),
+            lift: 0.0,
+        }
+    }
+
+    /// A discarded or exiled card settles into a public pile.
+    #[must_use]
+    pub fn to_pile(from: Vec2, to: Vec2) -> Self {
+        Self {
+            from,
+            to,
+            left: 0.39,
+            duration: 0.39,
+            scales: Vec2::new(1.0, 0.22),
+            lift: 22.0,
+        }
+    }
+
+    /// A card rises from the library and grows into its resting hand slot.
+    #[must_use]
+    pub fn draw(from: Vec2, to: Vec2) -> Self {
+        Self {
+            from,
+            to,
+            left: 0.38,
+            duration: 0.38,
+            scales: Vec2::new(0.35, 1.0),
+            lift: 34.0,
         }
     }
 
@@ -137,7 +171,7 @@ impl Flight {
 
     /// How far through its life it is, 0 at the hand and 1 at the end.
     fn t(&self) -> f32 {
-        1.0 - self.left / LIFE
+        1.0 - self.left / self.duration
     }
 
     /// Where it is drawn now.
@@ -145,9 +179,14 @@ impl Flight {
     pub fn pose(&self) -> Pose {
         let t = self.t();
         let gone = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
+        let growth = if self.scales.x < self.scales.y {
+            gone
+        } else {
+            t * t
+        };
         Pose {
-            at: self.from + (self.to - self.from) * gone,
-            scale: 1.0 + (VANISH - 1.0) * t * t,
+            at: self.from.lerp(self.to, gone) - Vec2::Y * self.lift * 4.0 * t * (1.0 - t),
+            scale: self.scales.x + (self.scales.y - self.scales.x) * growth,
         }
     }
 }
@@ -299,5 +338,28 @@ mod tests {
         let pose = flight.pose();
         assert!(pose.scale >= VANISH - 1e-6 && pose.scale <= 1.0);
         assert!(pose.at.distance(to) < 1e-3);
+    }
+
+    #[test]
+    fn a_draw_grows_into_the_slot_and_a_discard_shrinks_into_the_pile() {
+        let hand = in_the_row(640.0);
+        let pile = Vec2::new(1000.0, 540.0);
+        let mut draw = Flight::draw(pile, hand);
+        let mut discard = Flight::to_pile(hand, pile);
+        assert_eq!(draw.pose().at, pile);
+        assert_eq!(discard.pose().at, hand);
+        assert!(draw.pose().scale < 0.5);
+        draw.advance(0.5);
+        discard.advance(0.5);
+        assert!(draw.done() && discard.done());
+        assert_eq!(
+            draw.pose(),
+            Pose {
+                at: hand,
+                scale: 1.0
+            }
+        );
+        assert_eq!(discard.pose().at, pile);
+        assert!(discard.pose().scale < 0.3);
     }
 }

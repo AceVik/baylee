@@ -13,6 +13,9 @@ use bevy::prelude::*;
 use bevy::ui::{FocusPolicy, InteractionDisabled, Pressed};
 use bevy::ui_widgets::Button;
 
+mod help;
+pub use help::{OwnTouch, TOUCH_HOLD, TOUCH_SLOP, TouchHelp};
+
 /// A UI button, initially released. `Hovered` includes its descendants;
 /// `Pressed` is transient native input state, reconciled per pointer and
 /// never a required component.
@@ -25,6 +28,7 @@ pub struct UiButtonPlugin;
 
 impl Plugin for UiButtonPlugin {
     fn build(&self, app: &mut App) {
+        help::install(app);
         app.add_message::<ButtonClick>()
             .init_resource::<Holds>()
             .init_resource::<PointerState>()
@@ -120,6 +124,17 @@ fn pointer_click(
         })
     {
         clicks.write(ButtonClick(event.entity));
+        // The accepted owner gets one tick. Neither virtual mouse clicks nor
+        // cancelled touch drags should make a phone vibrate.
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if event.pointer.id.is_touch() {
+            #[cfg(target_os = "android")]
+            crate::hud::scale::android::selection_feedback();
+            #[cfg(target_os = "ios")]
+            if let Some(main) = objc2::MainThreadMarker::new() {
+                objc2_ui_kit::UISelectionFeedbackGenerator::new(main).selectionChanged();
+            }
+        }
     }
 }
 

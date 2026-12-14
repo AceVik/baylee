@@ -29,6 +29,7 @@ mod construct;
 #[cfg(any(test, feature = "foresight"))]
 mod foresight;
 mod frames;
+mod mana;
 pub mod project;
 mod pump;
 mod registry;
@@ -313,6 +314,9 @@ pub struct Session<
     /// done (`session/foresight/`).
     #[cfg(any(test, feature = "foresight"))]
     foresight: foresight::Desk,
+    /// The Mana-AI the house's chairs share, where the host seated one
+    /// ([`Session::set_mana_payment`], `session/mana.rs`).
+    mana: Option<baylee_ai::mana::ManaSeat>,
     /// The action currently being applied by the engine, kept across the
     /// `engine.apply` call so a panic handler can record the exact triggering
     /// `(seat, source, action)` in a fault bundle.

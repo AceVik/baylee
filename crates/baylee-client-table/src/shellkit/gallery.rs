@@ -119,7 +119,7 @@ struct Drawn {
     height: f32,
     step: TextSize,
     input: InputClass,
-    german: bool,
+    language: baylee_client_core::Lang,
     caps: Caps,
 }
 
@@ -167,7 +167,7 @@ fn draw(
             .as_deref()
             .map_or_else(TextSize::default, |s| s.text_size),
         input: *input,
-        german: lang == Lang::De,
+        language: lang,
         caps: Caps {
             create: hint(A::CreateTable),
             back_to_game: hint(A::ReturnToGame),
@@ -194,7 +194,7 @@ fn draw(
     let kit = Kit {
         fonts: &fonts,
         m: ShellMetrics::of(view, step),
-        german: lang == Lang::De,
+        language: lang,
     };
     page(&mut commands, kit, lang, &caps);
 }

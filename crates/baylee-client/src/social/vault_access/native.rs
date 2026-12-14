@@ -1,4 +1,4 @@
-//! Native password-vault jobs and lossless legacy migration.
+//! Native password-vault jobs.
 
 use std::sync::{
     Arc, Mutex,
@@ -37,13 +37,11 @@ impl Drop for Job {
     }
 }
 
-/// Each creation/import is an explicit user choice, never a load fallback.
+/// Creation is an explicit user choice, never a load fallback.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Choice {
     Unlock,
     Create,
-    ImportFile,
-    ImportKeychain,
 }
 
 /// The first wait after a restore came back busy, in milliseconds.
@@ -208,7 +206,7 @@ pub(crate) fn begin(
     rewrap: Option<Zeroizing<String>>,
 ) {
     if let Some(handle) = host.vault.central.clone() {
-        central::begin(host, handle, choice, password);
+        central::begin(host, handle);
         return;
     }
     if host.vault.busy() || host.machine.is_some() {
@@ -300,7 +298,6 @@ fn prepare(
     let scope = Scope::new(&session.tag, &session.gateway)?;
     let slot = social::SecretSlot::new(&session.tag, &session.gateway);
     let folder = root.join(scope.folder()).join("chat");
-    let legacy = root.join(social::disk::chat_folder(&session.gateway, &session.tag));
     if cancelled.load(Ordering::Acquire) {
         return Err(Error::Busy);
     }
@@ -325,56 +322,17 @@ fn prepare(
             Err(error) => return Err(error),
         }
     } else {
-        let secrets = match choice {
-            Choice::Create => baylee_seal::DeviceSecrets::generate(&mut OsEntropy),
-            Choice::ImportFile => {
-                let old = social::vault::FileSecrets::new(legacy.join(social::vault::KEY_FILE));
-                legacy_secrets(&old, &slot)?
-            }
-            Choice::ImportKeychain => {
-                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
-                {
-                    legacy_secrets(&social::vault::OsSecrets, &slot)?
-                }
-                #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
-                {
-                    return Err(Error::Missing);
-                }
-            }
-            Choice::Unlock => unreachable!(),
-        };
-        if choice == Choice::Create && folder.exists() {
+        if folder.try_exists().map_err(|_| Error::Io)? {
             return Err(Error::Exists);
         }
-        if choice != Choice::Create && legacy.join(social::disk::STATE_FILE).exists() {
-            validate_state(&legacy, &secrets)?;
-        }
-        if cancelled.load(Ordering::Acquire) {
-            return Err(Error::Busy);
-        }
-        let store = match PasswordStore::open(
+        let secrets = baylee_seal::DeviceSecrets::generate(&mut OsEntropy);
+        PasswordStore::open(
             root,
-            scope.clone(),
+            scope,
             slot.clone(),
             password,
             Some(&secrets.to_bytes()),
-        ) {
-            Ok(store) => store,
-            Err(Error::Exists) if choice != Choice::Create => {
-                // Resume an interrupted import only into the very same device.
-                let store = PasswordStore::open(root, scope, slot.clone(), password, None)?;
-                let kept = legacy_secrets(&store, &slot)?;
-                if *kept.to_bytes() != *secrets.to_bytes() {
-                    return Err(Error::Exists);
-                }
-                store
-            }
-            Err(error) => return Err(error),
-        };
-        if choice != Choice::Create {
-            import_history(&legacy, &folder, &secrets)?;
-        }
-        store
+        )?
     };
     // A damaged state must not be treated as a brand-new device by Social.
     if folder.join(social::disk::STATE_FILE).exists() {
@@ -394,19 +352,6 @@ fn prepare(
         store.rewrap(new_password)?;
     }
     Ok((Box::new(social::disk::DirDisk::new(folder)), store))
-}
-
-fn legacy_secrets(
-    store: &dyn SecretStore,
-    slot: &social::SecretSlot,
-) -> Result<baylee_seal::DeviceSecrets, Error> {
-    let value = Zeroizing::new(
-        store
-            .load(slot)
-            .map_err(|_| Error::Io)?
-            .ok_or(Error::Missing)?,
-    );
-    social::vault::decode_secrets(&value).ok_or(Error::Format)
 }
 
 fn bounded_read(path: &std::path::Path) -> Result<Vec<u8>, Error> {
@@ -436,64 +381,5 @@ fn validate_state(
     Ok(())
 }
 
-fn import_history(
-    from: &std::path::Path,
-    to: &std::path::Path,
-    secrets: &baylee_seal::DeviceSecrets,
-) -> Result<(), Error> {
-    use social::disk::ChatDisk as _;
-    if !from.exists() {
-        return Ok(());
-    }
-    if from.join(social::disk::STATE_FILE).exists() {
-        validate_state(from, secrets)?;
-    }
-    let mut target = social::disk::DirDisk::new(to);
-    let mut logs = Vec::new();
-    match std::fs::read_dir(from.join(social::disk::HISTORY_DIR)) {
-        Ok(entries) => {
-            for (at, entry) in entries.take(1025).enumerate() {
-                if at == 1024 {
-                    return Err(Error::Format);
-                }
-                let entry = entry.map_err(|_| Error::Io)?;
-                if !entry.file_type().map_err(|_| Error::Io)?.is_file() {
-                    return Err(Error::Io);
-                }
-                let name = entry.file_name().into_string().map_err(|_| Error::Format)?;
-                if !name.starts_with('.') {
-                    logs.push(name);
-                }
-            }
-            if logs.len() > 1024 {
-                return Err(Error::Format);
-            }
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return Err(Error::Io),
-    }
-    logs.sort();
-    let paths = std::iter::once(social::disk::STATE_FILE.to_string())
-        .chain(logs.into_iter().map(|n| social::disk::history_path(&n)));
-    let mut total = 0usize;
-    for path in paths {
-        if !from.join(&path).exists() {
-            continue;
-        }
-        let bytes = bounded_read(&from.join(&path))?;
-        total += bytes.len();
-        if total > 256 * 1024 * 1024 {
-            return Err(Error::Format);
-        }
-        if to.join(&path).exists() {
-            if bounded_read(&to.join(&path))? != bytes {
-                return Err(Error::Exists);
-            }
-        } else {
-            target.write(&path, &bytes).map_err(|_| Error::Io)?;
-        }
-    }
-    Ok(())
-}
 #[cfg(test)]
 mod tests;

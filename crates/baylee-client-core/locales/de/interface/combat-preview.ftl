@@ -1,0 +1,17 @@
+ForecastBase = Schätzung ohne weitere Blocks oder Effekte
+ForecastSplit = Beispielverteilung ohne weitere Blocks oder Effekte
+ForecastUnknown = Kampfausgang nicht abschätzbar
+ForecastPoison = Gift
+ForecastDeaths = Verluste
+ImpactPossible = Möglicher Effekt
+ImpactUnknown = Siehe Kartentext
+ImpactProtected = Geschützt
+ImpactDestroy = Zerstören
+ImpactReturn = Auf die Hand
+ImpactCounter = Neutralisieren
+ImpactTap = Tappen
+ImpactLethal = Wohl tödlich
+ImpactController = Beherrscher
+ImpactLeft = Übrig
+ChoiceTap = Zum Auswählen tippen
+ChoiceHold = Karte für Vorschau gedrückt halten

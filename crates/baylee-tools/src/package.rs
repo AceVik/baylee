@@ -3,10 +3,9 @@
 //!
 //! `package client BIN_DIR TARGET VERSION` writes
 //! `target/package/baylee-client-<version>-<target>` as `.zip` (Windows,
-//! macOS) or `.tar.gz` (Linux) and prints its path. The binary alone does not
-//! run: the fonts load from `assets/` beside the executable (only the shaders
-//! are embedded), the OFL wants each font's licence to travel with it, and
-//! the AGPL wants LICENSE.
+//! macOS) or `.tar.gz` (Linux) and prints its path. The client loads fonts
+//! from `assets/` beside the executable. Each font travels with its OFL
+//! licence, and each package includes LICENSE and NOTICE.
 //!
 //! `package installers TARGET VERSION` wraps that tree, one file per line on
 //! stdout: a `.dmg` on macOS, an Inno Setup `.exe` on Windows, an `AppImage`
@@ -16,6 +15,7 @@
 //! `APPIMAGE_RUNTIME` (`installers tools` fetches them pinned).
 use anyhow::{Context, Result, bail, ensure};
 use std::{
+    ffi::OsStr,
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -102,9 +102,9 @@ pub fn client(root: &Path, bin: &Path, target: &str, version: &str) -> Result<Pa
             bin.join(program).display()
         );
     }
-    let assets = root.join("crates/baylee-client/assets");
     if target.contains("-apple-") {
-        mac_bundle(root, bin, &stage, &p, version, &assets)?;
+        mac_bundle(root, bin, &stage, &p, version)?;
+        copy_notices(root, &stage)?;
     } else {
         // The launcher is what a player starts, under the client's name; it
         // runs the real client (`baylee-runtime`) beside itself.
@@ -112,7 +112,7 @@ pub fn client(root: &Path, bin: &Path, target: &str, version: &str) -> Result<Pa
         fs::copy(bin.join(&p.launcher), stage.join(&p.client))?;
         fs::copy(bin.join(&p.seat), stage.join(&p.seat))?;
         fs::copy(bin.join(&p.engine), stage.join(&p.engine))?;
-        copy_tree(&assets, &stage.join("assets"))?;
+        client_resources(root, &stage)?;
         // MSVC keeps the line tables in a .pdb beside the .exe.
         if bin.join("baylee_client.pdb").is_file() {
             fs::copy(
@@ -120,9 +120,6 @@ pub fn client(root: &Path, bin: &Path, target: &str, version: &str) -> Result<Pa
                 stage.join("baylee_client.pdb"),
             )?;
         }
-    }
-    for file in ["LICENSE", "NOTICE"] {
-        fs::copy(root.join(file), stage.join(file))?;
     }
     fs::write(stage.join("README.txt"), readme(target, version))?;
 
@@ -151,17 +148,26 @@ pub fn client(root: &Path, bin: &Path, target: &str, version: &str) -> Result<Pa
     }
 }
 
+fn copy_notices(root: &Path, to: &Path) -> Result<()> {
+    for file in ["LICENSE", "NOTICE"] {
+        fs::copy(root.join(file), to.join(file))?;
+    }
+    Ok(())
+}
+
+/// Adventure embeds the media it uses from `assets/world` in the executable.
+/// Keep the recordings and art out of the loose runtime files. Include
+/// the notices here too because a DMG installs only the app bundle.
+fn client_resources(root: &Path, to: &Path) -> Result<()> {
+    let assets = root.join("crates/baylee-client/assets");
+    copy_entries(&assets, &to.join("assets"), |name| name != "world")?;
+    copy_notices(root, to)
+}
+
 /// A bundle, so Finder starts a game rather than a Terminal. Bevy looks for
 /// `assets/` next to the executable; the files live in `Resources` and `MacOS`
 /// holds a link, because codesign treats everything in `MacOS` as code.
-fn mac_bundle(
-    root: &Path,
-    bin: &Path,
-    stage: &Path,
-    p: &Programs,
-    version: &str,
-    assets: &Path,
-) -> Result<()> {
+fn mac_bundle(root: &Path, bin: &Path, stage: &Path, p: &Programs, version: &str) -> Result<()> {
     let app = stage.join("Baylee.app/Contents");
     fs::create_dir_all(app.join("MacOS"))?;
     fs::create_dir_all(app.join("Resources"))?;
@@ -169,7 +175,7 @@ fn mac_bundle(
     fs::copy(bin.join(&p.launcher), app.join("MacOS").join(&p.client))?;
     fs::copy(bin.join(&p.seat), app.join("MacOS").join(&p.seat))?;
     fs::copy(bin.join(&p.engine), app.join("MacOS").join(&p.engine))?;
-    copy_tree(assets, &app.join("Resources/assets"))?;
+    client_resources(root, &app.join("Resources"))?;
     fs::copy(
         root.join("crates/baylee-client/assets/brand/baylee.icns"),
         app.join("Resources/Baylee.icns"),
@@ -335,10 +341,19 @@ fn walk(root: &Path) -> Result<Vec<(PathBuf, String)>> {
 
 /// Copies a directory tree, links kept as links.
 pub fn copy_tree(from: &Path, to: &Path) -> Result<()> {
+    copy_entries(from, to, |_| true)
+}
+
+/// Filter only the direct entries. An included subtree is copied intact.
+fn copy_entries(from: &Path, to: &Path, include: impl Fn(&OsStr) -> bool) -> Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from).with_context(|| format!("reading {}", from.display()))? {
         let entry = entry?;
-        let target = to.join(entry.file_name());
+        let name = entry.file_name();
+        if !include(&name) {
+            continue;
+        }
+        let target = to.join(name);
         let kind = entry.file_type()?;
         if kind.is_symlink() {
             symlink(&fs::read_link(entry.path())?, &target)?;
@@ -656,12 +671,39 @@ mod tests {
     }
 
     #[test]
+    fn client_resources_keep_notices_and_skip_only_the_embedded_world_tree() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let assets = root.join("crates/baylee-client/assets");
+        fs::create_dir_all(assets.join("world/audio")).unwrap();
+        fs::write(assets.join("world/audio/voice.wav"), "embedded").unwrap();
+        fs::create_dir_all(assets.join("tower/world")).unwrap();
+        fs::write(assets.join("tower/world/icon.png"), "runtime").unwrap();
+        for file in ["LICENSE", "NOTICE"] {
+            fs::write(root.join(file), file).unwrap();
+        }
+        let bundle = root.join("Baylee.app/Contents/Resources");
+        client_resources(root, &bundle).unwrap();
+        assert!(!bundle.join("assets/world").exists());
+        assert!(bundle.join("assets/tower/world/icon.png").is_file());
+        for file in ["LICENSE", "NOTICE"] {
+            assert_eq!(fs::read_to_string(bundle.join(file)).unwrap(), file);
+        }
+    }
+
+    #[test]
     fn packaging_carries_the_seat_bridge_and_refuses_its_absence() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         fs::create_dir_all(root.join("bins")).unwrap();
         fs::create_dir_all(root.join("crates/baylee-client/assets/fonts")).unwrap();
         fs::write(root.join("crates/baylee-client/assets/fonts/a.ttf"), "font").unwrap();
+        fs::create_dir_all(root.join("crates/baylee-client/assets/world")).unwrap();
+        fs::write(
+            root.join("crates/baylee-client/assets/world/stone.png"),
+            "embedded",
+        )
+        .unwrap();
         for name in ["LICENSE", "NOTICE"] {
             fs::write(root.join(name), name).unwrap();
         }
@@ -680,6 +722,7 @@ mod tests {
         for entry in tar::Archive::new(gz).entries().unwrap() {
             names.push(entry.unwrap().path().unwrap().display().to_string());
         }
+        assert!(!names.iter().any(|name| name.contains("/assets/world/")));
         for name in [
             "baylee-client",
             "baylee-runtime",
@@ -687,6 +730,7 @@ mod tests {
             "baylee-engine-local",
             "assets/fonts/a.ttf",
             "LICENSE",
+            "NOTICE",
             "README.txt",
         ] {
             assert!(

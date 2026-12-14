@@ -48,6 +48,44 @@ fn projection(generation: u64, head: Head) -> Envelope {
 }
 
 #[test]
+fn suspending_a_protected_seat_keeps_the_same_outstanding_command() {
+    let table = Table::default();
+    let current = status(1);
+    table.observe(current.clone());
+    let mut binding = table.attach(&current).unwrap();
+    binding.has_view = true;
+    table.lock().shown = Some(current.head);
+    let mut host = NetworkHost::new(
+        SeatTicket {
+            gateway: current.origin.clone(),
+            game_id: "ranked-test".into(),
+            seat: PlayerId::new(1),
+            seat_token: String::new(),
+            watch: false,
+        },
+        None,
+    );
+    host.protected = Some(binding);
+    host.connection.open = true;
+    host.send_input(answer());
+    let Some(SeatRequest::Submit { command_id, .. }) = table.submission(Instant::now()) else {
+        panic!("missing pending command")
+    };
+    host.suspend();
+    assert!(table.needs_ticket());
+    assert!(matches!(host.link(), crate::host::LinkState::RankedHold(_)));
+    host.send_input(answer());
+    assert!(host.outbox.is_empty() && host.pending.is_none());
+    let Some(SeatRequest::Submit {
+        command_id: retry, ..
+    }) = table.submission(Instant::now())
+    else {
+        panic!("the account worker lost the pending command")
+    };
+    assert_eq!(retry, command_id);
+}
+
+#[test]
 fn an_ambiguous_command_keeps_its_uuid_bytes_and_expected_position_across_handover() {
     let table = Table::default();
     let first = status(1);
@@ -156,6 +194,53 @@ fn the_ranked_relay_uses_only_a_fixed_trusted_socket_path() {
         "ws://127.0.0.1",
     ] {
         assert!(socket_url(invalid).is_err(), "{invalid}");
+    }
+}
+
+#[test]
+fn losing_the_link_blocks_input_but_does_not_grant_a_clock_pause() {
+    let active = PlayerId::new(0);
+    let mut status = status(1);
+    let tables = [Table::default(), Table::default()];
+    let mut seats = tables.each_ref().map(|table| {
+        table.observe(status.clone());
+        let mut socket = table.attach(&status).unwrap();
+        assert_eq!(socket.hold(), Some(Phrase::RankedHostHold));
+        socket.has_view = true;
+        table.lock().shown = Some(status.head);
+        let mut duel = crate::Duel::default();
+        duel.sync_ranked_clocks(active, &socket.clocks(false).unwrap());
+        (socket, duel)
+    });
+
+    tables[0].unavailable();
+    assert_eq!(seats[0].0.hold(), Some(Phrase::RankedHostHold));
+    assert_eq!(seats[1].0.hold(), None);
+    seats[0].0.enqueue(&answer());
+    assert!(tables[0].submission(Instant::now()).is_none());
+    for (socket, duel) in &mut seats {
+        duel.link_note = socket.hold().map(crate::LinkNote::just);
+        assert!(!duel.clock_paused());
+        duel.clock.advance(4.0);
+        duel.seat_clocks.advance(4.0);
+        assert_eq!(duel.clock.shown(), Some(86));
+        assert_eq!(duel.seat_clocks.shown(active), Some(86));
+    }
+
+    status.phase = Phase::Paused;
+    status.clock.as_mut().unwrap().running = false;
+    for (table, (socket, duel)) in tables.iter().zip(&mut seats) {
+        table.observe(status.clone());
+        assert_eq!(socket.hold(), Some(Phrase::RankedVerifierHold));
+        duel.link_note = socket.hold().map(crate::LinkNote::just);
+        assert!(duel.clock_paused());
+        table.unavailable();
+        assert_eq!(socket.hold(), Some(Phrase::RankedHostHold));
+    }
+    status.phase = Phase::Disputed;
+    for (table, (socket, _)) in tables.iter().zip(&seats) {
+        table.observe(status.clone());
+        assert_eq!(socket.hold(), Some(Phrase::RankedReviewHold));
     }
 }
 

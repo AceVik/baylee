@@ -46,7 +46,7 @@ fn session(state: &mut LobbyState) -> Option<central::Handle> {
         _ => false,
     };
     if !unchanged {
-        if state.lobby.close_scoped_builder() {
+        if !state.lobby.builder().adventure() && state.lobby.close_scoped_builder() {
             state.build = crate::buildui::BuildUi::default();
             state.confirm_leave = false;
         }

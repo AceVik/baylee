@@ -23,7 +23,9 @@ const PATHS: [&str; 2] = ["tower/shop-frame.png", "tower/shop-shelf.png"];
 pub fn install(app: &mut App) {
     crate::sound::tower::install(app);
     if app.world().contains_resource::<AssetServer>() && !app.world().contains_resource::<Art>() {
-        let preloaded = {
+        let preloaded = if cfg!(target_arch = "wasm32") {
+            Art::default()
+        } else {
             let server = app.world().resource::<AssetServer>();
             Art(PATHS.map(|path| Some(server.load(path))))
         };

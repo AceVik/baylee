@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: Baylee gateway
-  version: 0.3.4-beta.o2
+  version: 0.4.0-beta.o1
   description: "A Baylee gateway: accounts, decks, the lobby, and the games its agents host. The gateway runs no rules; a game's engine speaks to its seats over the WebSocket routes, which this document lists but does not describe frame by frame (`docs/protocol.md`)."
   license:
     name: AGPL-3.0-only
@@ -3512,6 +3512,95 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  "/games/{game}/mana/compare":
+    post:
+      summary: Keep a mana comparison batch
+      description: |-
+        Counts and a few samples of where the client's Mana-net and
+        the heuristic planner parted in a payment (contract `mana_compare_v1`),
+        of the caller's own seat; a sibling of the mana stream
+        (`POST /games/{game}/mana`) with the same gate: no training key, `404`.
+        The gateway attaches the same pseudonymous player key and terms version.
+        At most 8 samples and 48 KiB a batch, 40 batches and 200 samples a seat
+        of a game, 30 batches an hour for an account; they also count against the
+        mana stream's allowances.
+      operationId: keep_mana_compare
+      tags:
+      - Training
+      parameters:
+      - name: game
+        in: path
+        required: true
+        description: The game's id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+        required: true
+        description: A `mana_compare_v1` batch (`docs/protocol.md`)
+      responses:
+        "200":
+          description: Kept
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KeptBody"
+        "400":
+          description: Not a batch of the contract, or one over its bounds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - The account did not sit at that seat of that game; or it is banned (`ban`) or must accept the terms in force first (`terms_required`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: This gateway collects no mana data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: The seat's share of this game is full; nothing was kept
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: Over 48 KiB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: Over the account's or the gateway's allowance for the hour
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   "/lobby/games/{id}/rematch":
     post:
       summary: Play the same table again
@@ -4523,6 +4612,140 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
           description: The game has already started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/lobby/games/{id}/seating":
+    post:
+      summary: Choose a seat or resolve a seating request
+      description: |-
+        A seated player may move to an open seat, exchange with
+        the house, or ask another person for a swap. The host can fix or release
+        a seat, assign a player and resolve individual starting positions.
+        A stale revision cannot approve another request.
+      operationId: change
+      tags:
+      - Lobby
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The waiting room's game id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SeatCommand"
+        required: true
+      responses:
+        "200":
+          description: The caller's current listing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LobbyListing"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - The caller has no claimed seat
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No such room
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: The command is no longer available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/lobby/games/{id}/team-name":
+    post:
+      summary: Name an existing team in a waiting room
+      description: |-
+        Only the seated host may set or clear a name. The display
+        change preserves player readiness, seating requests and game rules.
+      operationId: rename_team
+      tags:
+      - Lobby
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The waiting room's game id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamNameCommand"
+        required: true
+      responses:
+        "200":
+          description: The caller's current listing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LobbyListing"
+        "400":
+          description: Invalid or duplicate name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - The caller is not the seated host
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No such room
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: The room or team has changed
           content:
             application/json:
               schema:
@@ -6730,6 +6953,54 @@ paths:
           description: |-
             - The account store is unavailable
             - Tower authority or exact engine unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /world/status:
+    get:
+      summary: Discover Adventure availability
+      description: |-
+        Requires the gateway session in the Authorization header.
+        An absent or recovering realm answers online=false. The world protocol
+        version is independent of the protocol used at a table.
+      operationId: world_status
+      tags:
+      - Gateway
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: World protocol and admission status
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - version
+                - online
+                properties:
+                  version:
+                    type: integer
+                    minimum: 1
+                  online:
+                    type: boolean
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            The account is banned (`ban`) or must accept the terms in force first
+            (`terms_required`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
           content:
             application/json:
               schema:
@@ -9351,6 +9622,9 @@ components:
         seathosts:
           $ref: "#/components/schemas/Counted"
           description: Seat agents connected, and the model seats they run.
+        world:
+          $ref: "#/components/schemas/WorldHealth"
+          description: Adventure relay, present only on a configured gateway.
         admission:
           $ref: "#/components/schemas/Admission"
           description: Whether a new game may start (`BAYLEE_ADMISSION_HOLD`).
@@ -10109,6 +10383,12 @@ components:
     LobbyTable:
       type: object
       properties:
+        team_names:
+          $ref: "#/components/schemas/TeamNames"
+          description: Team labels and revision for a participant in an ordinary room.
+        places:
+          $ref: "#/components/schemas/SeatLayout"
+          description: Seating controls and decisions for a seated reader in a waiting room.
         clock:
           $ref: "#/components/schemas/TableClock"
           description: The pace the table plays at.
@@ -11942,6 +12222,24 @@ components:
       - english_name
       - type_line
       description: One printing that matched a catalog search.
+    SeatAction:
+      type: string
+      enum:
+      - choose
+      - place
+      - lock
+      - unlock
+      - accept
+      - cancel
+      - keep
+      - follow
+      - copy_from
+      - copy_to
+      - swap_setup
+      description: >-
+        The requested seating operation. Choose asks another person first. Place
+        assigns a fixed position as host. Keep, follow and copy resolve setup choices.
+        `swap_setup` exchanges just the two positions.
     SeatBody:
       type: object
       properties:
@@ -11995,6 +12293,36 @@ components:
         What to change about one chair; an absent field leaves that setting as it is.
         `kind`, `ai` and `team` are the host's; `deck_id` is the chair's own player's (or
         the host's, for a chair nobody sits in).
+    SeatCommand:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Current seating revision from the listing.
+        from:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Source chair, zero based.
+        to:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Destination chair, or the same chair for lock and unlock.
+        action:
+          $ref: "#/components/schemas/SeatAction"
+          description: The choice being made.
+      required:
+      - revision
+      - from
+      - to
+      - action
+      additionalProperties: false
+      description: A command against the exact seating revision shown to the caller.
     SeatCosmetics:
       type: object
       properties:
@@ -12072,6 +12400,57 @@ components:
       - human
       - ai
       description: "What a chair is for: a person (`human`), once one takes it, or the house AI (`ai`), which fills it the moment it is configured."
+    SeatLayout:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Reject commands drawn for an earlier arrangement.
+        locked:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Bit zero locks chair one. Dedicated external bridges remain fixed.
+        offers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeatOffer"
+          description: Active requests relevant to the caller.
+      required:
+      - revision
+      - locked
+      - offers
+      description: Seating controls for a participant in an ordinary waiting room.
+    SeatOffer:
+      type: object
+      properties:
+        from:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Origin of the move.
+        to:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Destination of the move.
+        setup:
+          type: boolean
+          description: The players agreed and the host must choose how to move the setups.
+        assign:
+          type: boolean
+          description: An explicit host assignment will fix the source occupant at the destination.
+      required:
+      - from
+      - to
+      - setup
+      - assign
+      description: A pending decision visible to the two participants and the host.
     Sent:
       type: string
       enum:
@@ -12584,6 +12963,46 @@ components:
       - note
       default: stop
       description: "What a replay that departs from the record does: `stop` there, or `note` it and go on unverified."
+    TeamNameCommand:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The team name revision seen by the host.
+        team:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Team number, 1 through 8.
+        name:
+          type: string
+          description: Up to 24 Unicode characters, or blank to reset.
+      required:
+      - revision
+      - team
+      - name
+      additionalProperties: false
+      description: Edit one existing team. A blank name restores the numbered label.
+    TeamNames:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Changes when a name or team membership changes.
+        labels:
+          type: array
+          items:
+            type: string
+          description: Name of team one first. Empty and missing entries use the numbered label.
+      required:
+      - revision
+      - labels
+      description: Team names for participants in this room.
     TermsAccepted:
       type: object
       properties:
@@ -12789,6 +13208,23 @@ components:
           maxLength: 200
       required:
       - code
+    WorldHealth:
+      type: object
+      properties:
+        online:
+          type: boolean
+          description: The connected realm advertises readiness for player admission.
+        workers:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Number of connected simulation links. The realm separately verifies their
+            content.
+      required:
+      - online
+      - workers
+      description: Counters only, with no identity, address, queue content or credential.
 tags:
 - name: Gateway
   description: What the gateway is and whether it is well

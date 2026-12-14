@@ -65,6 +65,7 @@
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
 use crate::ui_button::UiButton;
+mod priority;
 
 /// How wide the panel is.
 ///
@@ -169,6 +170,8 @@ pub struct MenuPanel;
 pub struct MenuZoom {
     t: f32,
     closing: bool,
+    stops: bool,
+    pair: Option<usize>,
 }
 
 impl Default for MenuZoom {
@@ -176,6 +179,8 @@ impl Default for MenuZoom {
         Self {
             t: 1.0,
             closing: true,
+            stops: false,
+            pair: None,
         }
     }
 }
@@ -195,6 +200,7 @@ impl Default for MenuZoom {
 // not do.
 #[allow(clippy::struct_excessive_bools)]
 pub struct MenuRevision {
+    guidance: Option<priority::Page>,
     /// Whether the player has it open.
     open: bool,
     /// Whether the game has ended, which empties it of both ways out.
@@ -338,6 +344,8 @@ pub(super) fn burger(commands: &mut Commands, fonts: &UiFonts, open: bool) -> En
 pub fn sync_menu(
     mut commands: Commands,
     duel: Res<Duel>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    texts: Option<Res<crate::cardtext::CardTexts>>,
     fonts: Res<UiFonts>,
     settings: Res<crate::settings::ClientSettings>,
     mut revision: ResMut<MenuRevision>,
@@ -358,7 +366,14 @@ pub fn sync_menu(
     // answers nothing — the exact fault the pair in the corner had before
     // they came down to the shelf.
     let over = duel.ending().is_some();
+    if fold.stops && (!duel.game_menu || !priority::available(&duel)) {
+        fold.stops = false;
+        fold.pair = None;
+    }
     let next = MenuRevision {
+        guidance: fold
+            .stops
+            .then(|| priority::Page::read(&duel, prefs.as_deref(), fold.pair, texts.as_deref())),
         open: duel.game_menu && !over,
         over,
         armed: duel.concede_armed,
@@ -406,6 +421,10 @@ pub fn sync_menu(
         }
     }
     if !next.open {
+        return;
+    }
+    if let Some(page) = &next.guidance {
+        priority::show(&mut commands, panel, &fonts, lang, page, texts.as_deref());
         return;
     }
 
@@ -572,6 +591,15 @@ pub fn sync_menu(
         ));
     }
     crate::hud::add_child_if_alive(&mut commands, panel, settings_row);
+    if priority::available(&duel) {
+        priority::entry(
+            &mut commands,
+            panel,
+            &fonts,
+            lang,
+            duel.priority_stops.count(),
+        );
+    }
 
     let music = commands.spawn((MusicSlot, Node::default())).id();
     crate::hud::add_child_if_alive(&mut commands, panel, music);

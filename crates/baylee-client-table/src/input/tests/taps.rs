@@ -107,6 +107,245 @@ fn a_press_let_go_over_another_card_sends_nothing() {
     );
 }
 
+#[test]
+fn another_finger_cannot_release_a_held_card() {
+    use bevy::picking::pointer::{PointerButton, PointerId};
+
+    let mut app = hand_app();
+    let card = row_card(&mut app, obj(3));
+    let location = pointer_at(&mut app);
+    let press = crate::test_pointer::Press {
+        button: PointerButton::Primary,
+        hit: bevy::picking::backend::HitData::new(card, 0.0, None, None),
+        count: 1,
+    };
+    app.world_mut().write_message(crate::test_pointer::aim(
+        PointerId::Touch(1),
+        location.clone(),
+        press,
+        card,
+    ));
+    app.update();
+    let release = || crate::test_pointer::Release {
+        button: PointerButton::Primary,
+        hit: bevy::picking::backend::HitData::new(card, 0.0, None, None),
+    };
+    app.world_mut().write_message(crate::test_pointer::aim(
+        PointerId::Touch(2),
+        location.clone(),
+        release(),
+        card,
+    ));
+    app.update();
+    assert!(app.world().resource::<crate::Duel>().outbox().is_empty());
+
+    app.world_mut().write_message(crate::test_pointer::aim(
+        PointerId::Touch(1),
+        location,
+        release(),
+        card,
+    ));
+    app.update();
+    assert_eq!(
+        app.world().resource::<crate::Duel>().outbox(),
+        [PlayerAction::PlayLand { card: obj(3) }]
+    );
+}
+
+#[test]
+fn another_finger_press_does_not_replace_the_held_card() {
+    use bevy::picking::pointer::{PointerButton, PointerId};
+
+    let mut app = hand_app();
+    let card = row_card(&mut app, obj(3));
+    let other = row_card(&mut app, obj(5));
+    let location = pointer_at(&mut app);
+    for (id, entity) in [(1, card), (2, other)] {
+        let press = crate::test_pointer::Press {
+            button: PointerButton::Primary,
+            hit: bevy::picking::backend::HitData::new(entity, 0.0, None, None),
+            count: 1,
+        };
+        app.world_mut().write_message(crate::test_pointer::aim(
+            PointerId::Touch(id),
+            location.clone(),
+            press,
+            entity,
+        ));
+        app.update();
+    }
+    let release = crate::test_pointer::Release {
+        button: PointerButton::Primary,
+        hit: bevy::picking::backend::HitData::new(card, 0.0, None, None),
+    };
+    app.world_mut().write_message(crate::test_pointer::aim(
+        PointerId::Touch(1),
+        location,
+        release,
+        card,
+    ));
+    app.update();
+    assert_eq!(
+        app.world().resource::<crate::Duel>().outbox(),
+        [PlayerAction::PlayLand { card: obj(3) }]
+    );
+}
+
+#[test]
+fn secondary_and_middle_buttons_do_not_play_a_card() {
+    use bevy::picking::pointer::{PointerButton, PointerId};
+
+    for button in [PointerButton::Secondary, PointerButton::Middle] {
+        let mut app = hand_app();
+        let card = row_card(&mut app, obj(3));
+        let location = pointer_at(&mut app);
+        let hit = || bevy::picking::backend::HitData::new(card, 0.0, None, None);
+        app.world_mut().write_message(crate::test_pointer::aim(
+            PointerId::Mouse,
+            location.clone(),
+            crate::test_pointer::Press {
+                button,
+                hit: hit(),
+                count: 1,
+            },
+            card,
+        ));
+        app.world_mut().write_message(crate::test_pointer::aim(
+            PointerId::Mouse,
+            location.clone(),
+            crate::test_pointer::Release { button, hit: hit() },
+            card,
+        ));
+        app.world_mut().write_message(crate::test_pointer::aim(
+            PointerId::Mouse,
+            location,
+            crate::test_pointer::Click {
+                button,
+                hit: hit(),
+                duration: std::time::Duration::from_millis(10),
+                count: 1,
+            },
+            card,
+        ));
+        app.update();
+        assert!(app.world().resource::<crate::Duel>().outbox().is_empty());
+    }
+}
+
+#[test]
+fn another_fingers_click_does_not_consume_the_held_tap() {
+    use bevy::picking::pointer::{PointerButton, PointerId};
+
+    let mut app = hand_app();
+    let card = row_card(&mut app, obj(3));
+    let other = row_card(&mut app, obj(5));
+    let location = pointer_at(&mut app);
+    let hit = |entity| bevy::picking::backend::HitData::new(entity, 0.0, None, None);
+    app.world_mut().write_message(crate::test_pointer::aim(
+        PointerId::Touch(1),
+        location.clone(),
+        crate::test_pointer::Press {
+            button: PointerButton::Primary,
+            hit: hit(card),
+            count: 1,
+        },
+        card,
+    ));
+    app.update();
+    app.world_mut().write_message(crate::test_pointer::aim(
+        PointerId::Touch(2),
+        location.clone(),
+        crate::test_pointer::Click {
+            button: PointerButton::Primary,
+            hit: hit(other),
+            duration: std::time::Duration::from_millis(10),
+            count: 1,
+        },
+        other,
+    ));
+    app.update();
+    app.world_mut().write_message(crate::test_pointer::aim(
+        PointerId::Touch(1),
+        location,
+        crate::test_pointer::Release {
+            button: PointerButton::Primary,
+            hit: hit(card),
+        },
+        card,
+    ));
+    app.update();
+    assert_eq!(
+        app.world().resource::<crate::Duel>().outbox(),
+        [PlayerAction::PlayLand { card: obj(3) }]
+    );
+}
+
+#[test]
+fn cancelled_touch_releases_ownership_for_the_next_finger() {
+    use bevy::input::touch::{TouchInput, TouchPhase, Touches, touch_screen_input_system};
+    use bevy::picking::pointer::{PointerButton, PointerId};
+    use bevy::prelude::*;
+
+    let mut app = hand_app();
+    app.init_resource::<Touches>()
+        .add_message::<TouchInput>()
+        .add_systems(PreUpdate, touch_screen_input_system);
+    let card = row_card(&mut app, obj(3));
+    let location = pointer_at(&mut app);
+    let hit = || bevy::picking::backend::HitData::new(card, 0.0, None, None);
+    app.world_mut().write_message(crate::test_pointer::aim(
+        PointerId::Touch(1),
+        location.clone(),
+        crate::test_pointer::Press {
+            button: PointerButton::Primary,
+            hit: hit(),
+            count: 1,
+        },
+        card,
+    ));
+    app.update();
+    let window = app
+        .world_mut()
+        .query_filtered::<Entity, With<bevy::window::PrimaryWindow>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut().write_message(TouchInput {
+        phase: TouchPhase::Canceled,
+        position: Vec2::ZERO,
+        window,
+        force: None,
+        id: 1,
+    });
+    app.update();
+    assert!(app.world().resource::<crate::Duel>().outbox().is_empty());
+
+    app.world_mut().write_message(crate::test_pointer::aim(
+        PointerId::Touch(2),
+        location.clone(),
+        crate::test_pointer::Press {
+            button: PointerButton::Primary,
+            hit: hit(),
+            count: 1,
+        },
+        card,
+    ));
+    app.update();
+    app.world_mut().write_message(crate::test_pointer::aim(
+        PointerId::Touch(2),
+        location,
+        crate::test_pointer::Release {
+            button: PointerButton::Primary,
+            hit: hit(),
+        },
+        card,
+    ));
+    app.update();
+    assert_eq!(
+        app.world().resource::<crate::Duel>().outbox(),
+        [PlayerAction::PlayLand { card: obj(3) }]
+    );
+}
+
 /// A press on a scrollbar scrolls and chooses nothing (the owner,
 /// 08.10.2026). A stack row's sentence has its bar inside the row, and the
 /// row stands for its object, so the click on the bar's thumb — or the one a

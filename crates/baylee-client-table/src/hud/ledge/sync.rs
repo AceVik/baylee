@@ -28,6 +28,7 @@ pub fn sync_ledge(
     texts: Res<crate::cardtext::CardTexts>,
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
+    input: Option<Res<crate::shellkit::InputClass>>,
     chat_news: Option<Res<crate::outside::ChatNews>>,
 ) {
     let Ok((shelf, standing)) = shelf.single() else {
@@ -45,13 +46,23 @@ pub fn sync_ledge(
     // under it is the sheet's foot: its answers, without the sentence again.
     // A replay asks nothing, and the transport bar stands in the middle
     // (`replay_bar`): no sentence under it.
-    let prompt = if super::drawer::sheet_up(&duel) || duel.replay.is_some() {
+    let prompt = if super::drawer::sheet_asked(&duel) || duel.replay.is_some() {
         None
     } else {
         shelf_headline(&duel, lang, &texts)
     };
     let window_w =
         crate::hud::scale::window_space(&windows, ui.as_deref()).map_or(1200, |w| w.x as i32);
+    let controls = if input.as_deref().copied().unwrap_or_default()
+        == crate::shellkit::InputClass::Touch
+        && !over
+        && duel.replay.is_none()
+        && !duel.watching
+    {
+        Controls::touch(ui.as_deref().map_or(1., |s| s.0))
+    } else {
+        Controls::default()
+    };
     let next = LedgeRevision {
         chosen_index: duel
             .interaction
@@ -102,6 +113,7 @@ pub fn sync_ledge(
         // on every frame of a table at rest.
         keys: None,
         window_w,
+        controls,
         replay: duel.replay.is_some(),
     };
     // The second half of the gate is what covers a shelf that was spawned
@@ -152,15 +164,16 @@ pub fn sync_ledge(
     crate::hud::add_child_if_alive(&mut commands, shelf, tools);
     // A replay's bar takes the shelf's whole width: the hand's tools are
     // the live table's, and a spectator holds no hand to sort.
+    let wide_tools = window_w >= WIDE_ENOUGH_FOR_FIVE && !controls.gestures;
     let orders = if duel.replay.is_some() || duel.watching {
         Vec::new()
-    } else if window_w >= WIDE_ENOUGH_FOR_FIVE {
+    } else if wide_tools {
         crate::hand_order::HandOrder::ALL.to_vec()
     } else {
         vec![duel.hand_order]
     };
     for order in orders {
-        let label = if window_w >= WIDE_ENOUGH_FOR_FIVE {
+        let label = if wide_tools {
             order.label(lang).to_string()
         } else {
             format!("Hand: {} ›", order.label(lang))
@@ -172,11 +185,7 @@ pub fn sync_ledge(
         };
         let button = hand_tool(&mut commands, &fonts, &label, order, weight);
         commands.entity(button).insert(MenuButton {
-            action: MenuAction::SortHand(if window_w >= WIDE_ENOUGH_FOR_FIVE {
-                order
-            } else {
-                order.next()
-            }),
+            action: MenuAction::SortHand(if wide_tools { order } else { order.next() }),
         });
         commands.entity(tools).add_child(button);
     }
@@ -238,7 +247,9 @@ pub fn sync_ledge(
         (None, sentence) => sentence,
     };
 
-    let caps = if let Some(pay) = pay.as_ref() {
+    let caps = if controls.gestures {
+        Vec::new()
+    } else if let Some(pay) = pay.as_ref() {
         // The confirm keys answer the row as they answered what it replaced:
         // `Primary`/`Cancel` an armed deed's, the window's own confirm a
         // window's.
@@ -301,6 +312,11 @@ pub fn sync_ledge(
     // the time anything read it back.
     layout.mid_x = arrangement.mid_x;
     layout.window_w = window_w;
+    layout.controls = if !answers.is_empty() || pay.is_some() || armed.is_some() {
+        controls
+    } else {
+        Controls::default()
+    };
 
     // Two, not three. The left column is gone: the mana pool hangs off the
     // shelf's left end as a strip of its own now, a child of the overlay's
@@ -314,7 +330,15 @@ pub fn sync_ledge(
 
     ways_out(&mut commands, &fonts, columns[1], &revision);
 
-    let middle = columns[0];
+    #[allow(clippy::cast_precision_loss)] // logical window width
+    let available =
+        window_w as f32 - 2. * (EDGE + TOOLS_NARROW).max(RIGHT_RESERVED + 2. * tray::CHAT_DOOR);
+    let middle = layout.controls.middle(
+        &mut commands,
+        columns[0],
+        available,
+        super::drawer::sheet_asked(&duel),
+    );
 
     // `Split` is the rung that sends the sentence into the drawer, and there
     // is no drawer yet. Until there is, it draws what `Compact` draws: a
@@ -366,7 +390,23 @@ pub fn sync_ledge(
         } else {
             palette::DIALOG_INK
         };
-        let line = self::sentence(&mut commands, &fonts, &text, SENTENCE_PT, ink);
+        let line = self::sentence(
+            &mut commands,
+            &fonts,
+            &text,
+            layout.controls.size(SENTENCE_PT),
+            ink,
+        );
+        if layout.controls.gestures {
+            commands
+                .entity(line)
+                .entry::<Node>()
+                .and_modify(move |mut n| {
+                    n.min_width = px(0);
+                    n.max_height = px(controls.hit);
+                    n.overflow = Overflow::clip();
+                });
+        }
         commands.entity(middle).add_child(line);
     }
 
@@ -384,7 +424,7 @@ pub fn sync_ledge(
     commands.entity(middle).add_child(row);
 
     if let Some(pay) = pay.as_ref() {
-        let keycaps = arrangement.density.shows_keycaps();
+        let keycaps = !controls.gestures && arrangement.density.shows_keycaps();
         let cap = |at: usize| caps.get(at).and_then(Option::as_deref).filter(|_| keycaps);
         spawn_pay_row(
             &mut commands,
@@ -394,6 +434,7 @@ pub fn sync_ledge(
             pay,
             [cap(0), cap(1)],
             narrow,
+            controls,
             duel.interaction
                 .as_ref()
                 .and_then(baylee_client_core::Interaction::decision_id),
@@ -401,10 +442,10 @@ pub fn sync_ledge(
     } else if let Some(words) = armed {
         // The armed card replaces the answers rather than joining them: the
         // first button *is* the answer, and the second is the way back.
-        armed_row(&mut commands, &fonts, lang, &prefs, row, &words);
+        armed_row(&mut commands, &fonts, lang, &prefs, row, &words, controls);
     } else {
         for (i, (says, label)) in answers.iter().enumerate() {
-            let cap = if arrangement.density.shows_keycaps() {
+            let cap = if !controls.gestures && arrangement.density.shows_keycaps() {
                 caps[i].as_deref()
             } else {
                 None
@@ -420,7 +461,7 @@ pub fn sync_ledge(
                 Says::Answer(_) if i == 0 => Weight::Candle,
                 Says::Answer(_) | Says::Command(_) => Weight::Secondary,
             };
-            let button = answer(&mut commands, &fonts, label, weight, cap);
+            let button = controls.answer(&mut commands, &fonts, label, weight, cap);
             match *says {
                 Says::Answer(action) => {
                     commands.entity(button).insert(PromptButton {

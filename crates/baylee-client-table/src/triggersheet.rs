@@ -75,6 +75,33 @@ fn runs(duel: &Duel) -> Option<Vec<Vec<ObjectId>>> {
     Some(duel.trigger_sheet.as_ref()?.runs(pile, rows))
 }
 
+/// Rearranges only the live draft. A click on a sheet that has been
+/// replaced cannot change a different set of triggers or submit a choice.
+pub(crate) fn arrange_all(duel: &mut Duel, seq: u64, reverse: bool) -> bool {
+    let (Some(view), Some(sheet), Some(interaction)) =
+        (&duel.view, &duel.trigger_sheet, &duel.interaction)
+    else {
+        return false;
+    };
+    if duel.watching
+        || view.seq != seq
+        || !sheet.answers(view)
+        || !interaction.is_mine()
+        || !interaction.orders_triggers()
+    {
+        return false;
+    }
+    let order = if reverse {
+        let Some(rows) = runs(duel) else { return false };
+        rows.into_iter().rev().flatten().collect()
+    } else {
+        sheet.suggested().to_vec()
+    };
+    duel.interaction
+        .as_mut()
+        .is_some_and(|i| i.rearrange(&order))
+}
+
 /// Moves `card`'s row one row earlier or later.
 pub fn step(duel: &mut Duel, card: ObjectId, later: bool) -> bool {
     let order = runs(duel).and_then(|runs| sheet::stepped(&runs, card, later));
@@ -250,6 +277,28 @@ mod tests {
             pile(&world),
             vec![ObjectId::queued_trigger(0), ObjectId::queued_trigger(1)]
         );
+    }
+
+    #[test]
+    fn trigger_tools_reverse_and_restore_only_the_live_draft() {
+        let mut world = world(
+            asked(vec![egg_about(0, ME), egg_about(1, THEM)]),
+            Preferences::default(),
+        );
+        world.run_system_once(keep_up).unwrap();
+        let seq = world.resource::<Duel>().view.as_ref().unwrap().seq;
+        let order = pile(&world);
+        assert!(!arrange_all(
+            &mut world.resource_mut::<Duel>(),
+            seq + 1,
+            true
+        ));
+        assert_eq!(pile(&world), order);
+        assert!(arrange_all(&mut world.resource_mut::<Duel>(), seq, true));
+        assert_eq!(pile(&world), [order[1], order[0]]);
+        assert!(arrange_all(&mut world.resource_mut::<Duel>(), seq, false));
+        assert_eq!(pile(&world), order);
+        assert!(world.resource::<Duel>().outbox().is_empty());
     }
 
     fn answer(world: &mut World) {

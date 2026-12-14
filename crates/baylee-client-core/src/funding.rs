@@ -145,21 +145,7 @@ pub fn share(month: u64) -> f32 {
 #[must_use]
 pub fn euros(cents: u64, lang: crate::i18n::Lang) -> String {
     let whole = cents.saturating_add(50) / 100;
-    let mut digits = whole.to_string();
-    let mark = if lang == crate::i18n::Lang::De {
-        '.'
-    } else {
-        ','
-    };
-    let mut at = digits.len();
-    while at > 3 {
-        at -= 3;
-        digits.insert(at, mark);
-    }
-    match lang {
-        crate::i18n::Lang::De => format!("{digits}\u{a0}€"),
-        crate::i18n::Lang::En => format!("€{digits}"),
-    }
+    lang.with_currency(&lang.grouped(whole), '€')
 }
 
 #[cfg(test)]
@@ -197,6 +183,8 @@ mod tests {
     fn amounts_read_as_each_language_writes_euros() {
         assert_eq!(euros(80_000, Lang::De), "800\u{a0}€");
         assert_eq!(euros(80_000, Lang::En), "€800");
+        assert_eq!(euros(123_400, Lang::Fr), "1\u{a0}234\u{a0}€");
+        assert_eq!(euros(123_400, Lang::PtBr), "€\u{a0}1.234");
         assert_eq!(euros(12_345_649, Lang::De), "123.456\u{a0}€");
         assert_eq!(euros(149, Lang::En), "€1");
         assert_eq!(euros(150, Lang::En), "€2");

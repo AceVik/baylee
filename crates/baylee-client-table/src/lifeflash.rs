@@ -71,6 +71,23 @@ const CLEARANCE: f32 = 4.0;
 /// whose life change is hardest to notice.
 const SIZE: f32 = 19.0;
 
+/// One complete badge. Its frame, shadow and number age together.
+type FlashRows<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static mut Flashing,
+        &'static mut Node,
+        &'static mut UiTransform,
+        &'static mut Text,
+        &'static mut TextColor,
+        &'static mut BackgroundColor,
+        &'static mut BorderColor,
+        &'static mut BoxShadow,
+    ),
+>;
+
 /// Ages every flash, draws the ones that are still alive, and takes down the
 /// ones that are not.
 ///
@@ -87,23 +104,28 @@ pub fn flash_life_changes(
     roots: Query<Entity, With<FlashRoot>>,
     cells: Query<(&crate::hud::LifeCell, &ComputedNode, &UiGlobalTransform)>,
     bars: Query<(&crate::hud::SeatBar, &ComputedNode, &UiGlobalTransform)>,
-    mut drawn: Query<(
-        Entity,
-        &mut Flashing,
-        &mut Node,
-        &mut UiTransform,
-        &mut Text,
-        &mut TextColor,
-    )>,
+    mut drawn: FlashRows,
 ) {
     // Only while something flashes: ticking nothing is no change, and the
     // mutable borrow alone marked the whole duel changed on every frame.
     if duel.life_flash.flashes().next().is_some() {
         duel.life_flash.tick(time.delta_secs());
     }
-    let reduce_motion = prefs.is_some_and(|p| p.all().reduce_motion);
+    let reduce_motion = prefs.as_ref().is_some_and(|p| p.all().reduce_motion);
+    let speed = prefs.as_ref().map_or(1., |p| p.all().motion_speed.factor());
 
-    for (entity, mut flashing, mut node, mut transform, mut text, mut colour) in &mut drawn {
+    for (
+        entity,
+        mut flashing,
+        mut node,
+        mut transform,
+        mut text,
+        mut colour,
+        mut bg,
+        mut edge,
+        mut halo,
+    ) in &mut drawn
+    {
         let Some(flash) = duel.life_flash.of(flashing.player) else {
             commands.entity(entity).despawn();
             continue;
@@ -119,10 +141,12 @@ pub fn flash_life_changes(
             flash,
             flashing.anchor,
             reduce_motion,
+            speed,
             &mut node,
             &mut transform,
             &mut colour,
         );
+        light(colour.0, &mut bg, &mut edge, &mut halo);
     }
 
     let Some(fonts) = fonts else {
@@ -141,41 +165,63 @@ pub fn flash_life_changes(
             continue;
         };
         let root = *root.get_or_insert_with(|| spawn_root(&mut commands));
-        let mut node = Node {
-            position_type: PositionType::Absolute,
-            width: px(BOX.x),
-            height: px(BOX.y),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        };
-        let mut transform = UiTransform::IDENTITY;
-        let mut colour = TextColor(ink(flash));
-        draw(
-            flash,
-            at,
-            reduce_motion,
-            &mut node,
-            &mut transform,
-            &mut colour,
-        );
-        let entity = commands
-            .spawn((
-                Flashing {
-                    player: flash.seat,
-                    anchor: at,
-                },
-                node,
-                transform,
-                Text::new(flash.label()),
-                crate::hud::tf(&fonts, SIZE),
-                colour,
-                TextLayout::justify(Justify::Center),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(root).add_child(entity);
+        spawn_flash(&mut commands, root, &fonts, flash, at, speed, reduce_motion);
     }
+}
+
+fn spawn_flash(
+    commands: &mut Commands,
+    root: Entity,
+    fonts: &crate::hud::UiFonts,
+    flash: &Flash,
+    at: Vec2,
+    speed: f32,
+    reduce_motion: bool,
+) {
+    let mut node = Node {
+        position_type: PositionType::Absolute,
+        width: px(BOX.x),
+        height: px(BOX.y),
+        justify_content: JustifyContent::Center,
+        align_items: AlignItems::Center,
+        border: UiRect::all(px(1.)),
+        border_radius: BorderRadius::all(px(BOX.y * 0.5)),
+        ..default()
+    };
+    let mut transform = UiTransform::IDENTITY;
+    let mut colour = TextColor(ink(flash));
+    draw(
+        flash,
+        at,
+        reduce_motion,
+        speed,
+        &mut node,
+        &mut transform,
+        &mut colour,
+    );
+    let mut bg = BackgroundColor::default();
+    let mut edge = BorderColor::default();
+    let mut halo = BoxShadow::new(Color::NONE, px(0), px(0), px(1), px(10));
+    light(colour.0, &mut bg, &mut edge, &mut halo);
+    let entity = commands
+        .spawn((
+            Flashing {
+                player: flash.seat,
+                anchor: at,
+            },
+            node,
+            transform,
+            Text::new(flash.label()),
+            crate::hud::tf_bold(fonts, SIZE),
+            colour,
+            bg,
+            edge,
+            halo,
+            TextLayout::justify(Justify::Center),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(root).add_child(entity);
 }
 
 /// Where a seat's flash hangs from, in logical window pixels.
@@ -231,22 +277,39 @@ fn ink(flash: &Flash) -> Color {
     }
 }
 
+fn light(ink: Color, bg: &mut BackgroundColor, edge: &mut BorderColor, halo: &mut BoxShadow) {
+    *bg = BackgroundColor(palette::PANEL.with_alpha(ink.alpha() * 0.92));
+    *edge = BorderColor::all(ink.with_alpha(ink.alpha() * 0.64));
+    if let Some(glow) = halo.0.first_mut() {
+        glow.color = ink.with_alpha(ink.alpha() * 0.31);
+    }
+}
+
 /// Puts one flash where its pose says it is.
 fn draw(
     flash: &Flash,
     anchor: Vec2,
     reduce_motion: bool,
+    speed: f32,
     node: &mut Node,
     transform: &mut UiTransform,
     colour: &mut TextColor,
 ) {
-    let pose = flash.pose(reduce_motion);
+    let pose = flash.timed_pose(reduce_motion, speed);
     node.left = px(anchor.x - BOX.x / 2.0);
     node.top = px(anchor.y - BOX.y / 2.0 - pose.rise);
     // About the node's own centre, which is what `bevy_ui` scales a node
     // about, so the swell happens around the number instead of pushing it
     // away from the point it is pinned to.
     transform.scale = Vec2::splat(pose.scale);
+    // A hit gives once and springs back. Healing rises on a smooth arc.
+    let phase = pose.rise / baylee_client_core::lifeflash::RISE;
+    let sway = if flash.is_loss() {
+        (phase * std::f32::consts::TAU).sin() * (1. - phase) * 5.
+    } else {
+        (phase * std::f32::consts::PI).sin() * 4.
+    };
+    transform.translation = Val2::px(sway, 0.);
     colour.0 = ink(flash).with_alpha(pose.alpha);
 }
 

@@ -127,7 +127,22 @@ pub(crate) fn modal_by(state: &LobbyState, screen: Context) -> Vec<&'static str>
             state.play.sheet.is_some() || state.play.password_for.is_some(),
         ),
         ("deck_picker", state.play.picker),
+        #[cfg(not(target_arch = "wasm32"))]
+        (
+            "ranked_deck_picker",
+            state.hub == Hub::Ranked && state.ranked.show_decks,
+        ),
         ("chair_sheet", state.chair_sheet.is_some()),
+        (
+            "room_sheet",
+            screen == Context::Room
+                && (state.room_detail.is_some()
+                    || state.room_target.is_some()
+                    || state.room_deck_seat.is_some()
+                    || state.room_setup_seat.is_some()
+                    || state.place_picker.is_some()
+                    || super::room::presets::here(state)),
+        ),
         (
             "builder",
             screen == Context::Builder && builder_modal(state),
@@ -150,6 +165,16 @@ fn builder_modal(state: &LobbyState) -> bool {
         || state.build.stats_sheet
         || state.build.check_sheet
         || deck.list_editor().is_some()
+}
+
+/// The kit's focus walker is shared with Adventure. It must not continue
+/// to resolve lobby shortcuts while those controls are gone.
+pub(super) fn clear_stack(
+    mut shell: ResMut<ShellStack>,
+    mut yields: ResMut<crate::shellkit::focus::WalkerYields>,
+) {
+    *shell = ShellStack::default();
+    yields.0 = false;
 }
 
 /// Writes [`ShellStack`] from the lobby every frame, and stands it down
@@ -203,9 +228,24 @@ pub(super) fn write_stack(
     }
 }
 
+fn hub_sheet_open(state: &LobbyState) -> bool {
+    state.play.sheet.is_some()
+        || state.play.password_for.is_some()
+        || state.play.picker
+        || state.decks.preview.is_some()
+        || matches!(
+            state.lobby.library().page,
+            Some(client_core::lobby::library::Page::History(_))
+        )
+}
+
 /// The press a shell action means on the lobby's current screen, if it has
 /// a door there yet.
 pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if state.hub == Hub::Ranked && state.ranked.show_decks {
+        return None;
+    }
     let table = matches!(state.lobby.screen(), Screen::Table) && !state.settings.is_open();
     let in_room = table
         && !state.room_away
@@ -217,14 +257,7 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
                 .any(|g| g.id == h.game_id && g.state == "waiting")
         });
     let hub = table && !in_room && state.lobby.awaiting().is_none_or(|_| state.room_away);
-    let sheet = state.play.sheet.is_some()
-        || state.play.password_for.is_some()
-        || state.play.picker
-        || state.decks.preview.is_some()
-        || matches!(
-            state.lobby.library().page,
-            Some(client_core::lobby::library::Page::History(_))
-        );
+    let sheet = hub_sheet_open(state);
     let play = hub
         && (state.hub == Hub::Tables || (state.hub == Hub::Play && !state.can_enter_challenges()))
         && !sheet;

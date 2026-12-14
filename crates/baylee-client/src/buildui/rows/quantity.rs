@@ -11,6 +11,30 @@ pub(crate) fn stepper(
     less: impl Bundle,
     more: impl Bundle,
 ) -> Entity {
+    bounded_stepper(commands, kit, value, less, more, None)
+}
+
+pub(in crate::buildui) fn add_button(
+    commands: &mut Commands,
+    kit: Kit,
+    more: impl Bundle,
+    reason: Option<Phrase>,
+) -> Entity {
+    if let Some(why) = reason {
+        icon_button_off(commands, kit, '\u{f067}', why.text(kit.lang()), more)
+    } else {
+        icon_button(commands, kit, '\u{f067}', false, more)
+    }
+}
+
+pub(in crate::buildui) fn bounded_stepper(
+    commands: &mut Commands,
+    kit: Kit,
+    value: &str,
+    less: impl Bundle,
+    more: impl Bundle,
+    reason: Option<Phrase>,
+) -> Entity {
     let group = commands
         .spawn((
             Role::Stepper,
@@ -46,7 +70,7 @@ pub(crate) fn stepper(
         ))
         .id();
     commands.entity(shown).add_child(number);
-    let plus = icon_button(commands, kit, '\u{f067}', false, more);
+    let plus = add_button(commands, kit, more, reason);
     commands.entity(group).add_children(&[minus, shown, plus]);
     group
 }
@@ -73,7 +97,7 @@ mod tests {
                 let kit = Kit {
                     fonts: &fonts,
                     m: ShellMetrics::of(view, step),
-                    german: false,
+                    language: baylee_client_core::Lang::En,
                 };
                 let mut commands = app.world_mut().commands();
                 let root = commands

@@ -94,6 +94,95 @@ fn cell(role: SeatRole, lang: Lang, called: &str) -> App {
     app
 }
 
+#[test]
+fn floating_mana_does_not_replace_or_resize_either_seats_plate() {
+    let mut app = table();
+    let plates = |app: &mut App| {
+        let mut plates = app
+            .world_mut()
+            .query_filtered::<(Entity, &Node), With<attached::PlateTab>>();
+        plates
+            .iter(app.world())
+            .map(|(id, node)| (id, node.width, node.height))
+            .collect::<Vec<_>>()
+    };
+    let before = plates(&mut app);
+    assert_eq!(before.len(), 2);
+    for amount in [1, 7, 0] {
+        {
+            let mut duel = app.world_mut().resource_mut::<Duel>();
+            let view = duel.view.as_mut().unwrap();
+            view.seq += 1;
+            view.seats[1].mana_pool.green = amount;
+            crate::rebuild_board(&mut duel);
+        }
+        app.update();
+        assert_eq!(before, plates(&mut app));
+        let mut pools = app.world_mut().query::<&attached::PoolMount>();
+        assert_eq!(pools.iter(app.world()).count(), usize::from(amount > 0));
+        let mut words = app.world_mut().query::<&Text>();
+        let expected = format!("×{amount}");
+        assert_eq!(
+            words.iter(app.world()).any(|word| word.0 == expected),
+            amount > 0
+        );
+    }
+}
+
+#[test]
+fn eight_short_shelves_retain_names_life_and_steps_between_draws() {
+    let mut app = table();
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.view = Some(ViewBuilder::new(8).build());
+        let statics = duel.statics.as_mut().unwrap();
+        statics.seats = (0..8)
+            .map(|index| SeatIdentity {
+                player: PlayerId::new(index),
+                display_name: format!("P{index}"),
+                is_ai: false,
+                away: false,
+                team: None,
+                guest: false,
+            })
+            .collect();
+        crate::rebuild_board(&mut duel);
+    }
+    let tiny = Shelf {
+        middle: Vec2::ZERO,
+        along: 175.,
+        depth: 13.,
+        tilt: 0.,
+        density: Density::Mark,
+    };
+    app.insert_resource(Shelves((0..8).map(|p| (PlayerId::new(p), tiny)).collect()));
+    app.update();
+    let names = |app: &mut App| {
+        let world = app.world_mut();
+        world
+            .query_filtered::<Entity, With<attached::SeatNameInk>>()
+            .iter(world)
+            .collect::<Vec<_>>()
+    };
+    let before = names(&mut app);
+    assert_eq!(before.len(), 8);
+    let world = app.world_mut();
+    assert_eq!(world.query::<&LifeCell>().iter(world).count(), 8);
+    assert_eq!(world.query::<&StepTick>().iter(world).count(), 8 * 12);
+    {
+        let mut duel = world.resource_mut::<Duel>();
+        let view = duel.view.as_mut().unwrap();
+        view.seq += 1;
+        view.seats[5].life = 123;
+        view.seats[5].mana_pool.red = 3;
+        crate::rebuild_board(&mut duel);
+    }
+    app.update();
+    assert_eq!(names(&mut app), before);
+    assert!(said(&mut app).iter().any(|text| text == "123"));
+    assert!(said(&mut app).iter().any(|text| text == "×3"));
+}
+
 /// A two-seat table with its shelves already measured, running the real
 /// [`sync_seat_bars`].
 ///

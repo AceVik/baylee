@@ -155,6 +155,14 @@ fn question_row(duel: &Duel, lang: Lang, elsewhere: bool) -> Vec<(Says, String)>
             row
         }
         Some(pending @ Pending::YesNo { .. }) => {
+            if let Some([first, second]) =
+                baylee_client_core::interaction::cost_choice_labels(pending, lang)
+            {
+                return vec![
+                    (Says::Answer(PromptAction::Yes), first),
+                    (Says::Answer(PromptAction::No), second),
+                ];
+            }
             let mut row = vec![
                 say(PromptAction::Yes, Phrase::ActAnswerYes),
                 say(PromptAction::No, Phrase::ActAnswerNo),

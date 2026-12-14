@@ -95,6 +95,11 @@ pub async fn depart(
         {
             tracing::warn!("mana streams: a departed player's key stayed: {e}");
         }
+        if let Some(key) = state.training.player_key(account)
+            && let Err(e) = baylee_db::mana_compare::forget_player(&state.db, &key).await
+        {
+            tracing::warn!("mana comparisons: a departed player's key stayed: {e}");
+        }
     }
     // A group its owner left passes to the member who joined first, and a
     // group nobody is left in goes (`docs/protocol.md` §"Friends and chat").

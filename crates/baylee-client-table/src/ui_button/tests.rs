@@ -220,7 +220,7 @@ fn hovering_without_a_press_does_not_click() {
 }
 
 #[test]
-fn two_touch_controls_each_answer_their_own_release() {
+fn independent_devices_each_answer_their_own_release() {
     let mut app = app();
     let first = app.world_mut().spawn((UiButton, Action(1))).id();
     let second = app.world_mut().spawn((UiButton, Action(2))).id();
@@ -232,14 +232,14 @@ fn two_touch_controls_each_answer_their_own_release() {
     );
     testing::frame(
         &mut app,
-        PointerId::Touch(2),
+        PointerId::Mouse,
         Some(second),
         &[PointerAction::Press(PointerButton::Primary)],
     );
     assert!(actions(&app).is_empty());
     testing::frame(
         &mut app,
-        PointerId::Touch(2),
+        PointerId::Mouse,
         None,
         &[PointerAction::Release(PointerButton::Primary)],
     );
@@ -251,6 +251,49 @@ fn two_touch_controls_each_answer_their_own_release() {
         &[PointerAction::Release(PointerButton::Primary)],
     );
     assert_eq!(actions(&app), [Action(2), Action(1)]);
+}
+
+// Unlike independent devices, two fingers form one gesture. Never leave a
+// pressed marker behind or dispatch either action on the way out of a pinch.
+#[test]
+fn overlapping_fingers_release_both_controls_without_activating_them() {
+    for shared in [false, true] {
+        let mut app = app();
+        let first = app.world_mut().spawn((UiButton, Action(1))).id();
+        let second = if shared {
+            first
+        } else {
+            app.world_mut().spawn((UiButton, Action(2))).id()
+        };
+        for (finger, entity) in [(1, first), (2, second)] {
+            testing::frame(
+                &mut app,
+                PointerId::Touch(finger),
+                Some(entity),
+                &[PointerAction::Press(PointerButton::Primary)],
+            );
+            assert!(app.world().get::<Pressed>(entity).is_some());
+        }
+        for (finger, entity) in [(2, second), (1, first)] {
+            testing::frame(
+                &mut app,
+                PointerId::Touch(finger),
+                Some(entity),
+                &[PointerAction::Release(PointerButton::Primary)],
+            );
+            assert!(actions(&app).is_empty());
+            assert_eq!(app.world().get::<Pressed>(first).is_some(), finger == 2);
+        }
+        assert!(app.world().get::<Pressed>(second).is_none());
+        // A subsequent single tap must still work with the same contact id.
+        for action in [
+            PointerAction::Press(PointerButton::Primary),
+            PointerAction::Release(PointerButton::Primary),
+        ] {
+            testing::frame(&mut app, PointerId::Touch(1), Some(first), &[action]);
+        }
+        assert_eq!(actions(&app), [Action(1)]);
+    }
 }
 
 #[test]
@@ -395,10 +438,10 @@ fn cancelling_touch_after_it_left_the_hover_map_releases_the_button() {
 }
 
 #[test]
-fn each_touch_holding_the_same_button_keeps_its_own_release() {
+fn independent_devices_holding_the_same_button_keep_their_own_release() {
     let mut app = app();
     let button = app.world_mut().spawn((UiButton, Action(1))).id();
-    for id in [PointerId::Touch(1), PointerId::Touch(2)] {
+    for id in [PointerId::Touch(1), PointerId::Mouse] {
         testing::frame(
             &mut app,
             id,
@@ -408,7 +451,7 @@ fn each_touch_holding_the_same_button_keeps_its_own_release() {
     }
     testing::frame(
         &mut app,
-        PointerId::Touch(2),
+        PointerId::Mouse,
         Some(button),
         &[PointerAction::Release(PointerButton::Primary)],
     );
@@ -428,7 +471,7 @@ fn each_touch_holding_the_same_button_keeps_its_own_release() {
 }
 
 #[test]
-fn an_unrelated_touch_release_cannot_consume_a_held_buttons_click() {
+fn an_unrelated_mouse_release_cannot_consume_a_fingers_click() {
     let mut app = app();
     let button = app.world_mut().spawn((UiButton, Action(1))).id();
     let other = app.world_mut().spawn((UiButton, Action(2))).id();
@@ -440,13 +483,13 @@ fn an_unrelated_touch_release_cannot_consume_a_held_buttons_click() {
     );
     testing::frame(
         &mut app,
-        PointerId::Touch(2),
+        PointerId::Mouse,
         Some(other),
         &[PointerAction::Press(PointerButton::Primary)],
     );
     testing::frame(
         &mut app,
-        PointerId::Touch(2),
+        PointerId::Mouse,
         Some(button),
         &[PointerAction::Move {
             delta: Vec2::splat(20.0),
@@ -454,7 +497,7 @@ fn an_unrelated_touch_release_cannot_consume_a_held_buttons_click() {
     );
     testing::frame(
         &mut app,
-        PointerId::Touch(2),
+        PointerId::Mouse,
         Some(button),
         &[PointerAction::Release(PointerButton::Primary)],
     );

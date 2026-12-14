@@ -45,6 +45,7 @@ struct CardParams {
     veil_at: f32,
     /// One over how long they take, or 0 once they have arrived.
     veil_rate: f32,
+    ranked_corner: vec4<f32>,
 }
 
 @group(0) @binding(1) var<uniform> globals: Globals;

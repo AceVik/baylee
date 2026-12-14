@@ -328,9 +328,10 @@ pub(in crate::lobby) fn tick_copied(time: Res<Time>, mut state: ResMut<LobbyStat
 /// minutes while it does, on a thread of its own; takes the answer in.
 ///
 /// A headless test asks nothing: it has no Central to reach.
-pub(in crate::lobby) fn read(time: Res<Time>, mut state: ResMut<LobbyState>) {
+pub(in crate::lobby) fn read(time: Res<Time>, state: ResMut<LobbyState>) {
     #[cfg(not(target_arch = "wasm32"))]
     {
+        let mut state = state;
         let arrived = state
             .giving
             .reading
@@ -2033,7 +2034,7 @@ struct UiVertexOutput {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
-            german: true,
+            language: baylee_client_core::Lang::De,
         };
         let mut commands = app.world_mut().commands();
         let holder = corner(&mut commands, &state, kit);
@@ -2125,7 +2126,7 @@ struct UiVertexOutput {
             let kit = Kit {
                 fonts: &fonts,
                 m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
-                german: lang == Lang::De,
+                language: lang,
             };
             let scrolled = Scrolled::default();
             let mut commands = app.world_mut().commands();
@@ -2256,7 +2257,7 @@ struct UiVertexOutput {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1920.0, 1080.0), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let scrolled = Scrolled::default();
         let mut commands = app.world_mut().commands();

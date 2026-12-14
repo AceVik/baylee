@@ -52,6 +52,26 @@ impl Social {
         Ok(())
     }
 
+    /// Diagnose a rejected local cache independently of the current archive.
+    /// Authentic files can still conflict with current messages. Such conflicts
+    /// must never be treated as a damaged cache.
+    ///
+    /// # Errors
+    /// Rejects an unreadable index, orphaned history or malformed encrypted frames.
+    pub fn validate_archive_files(
+        device: &DeviceSecrets,
+        archive: &dyn ChatDisk,
+    ) -> Result<(), ArchiveError> {
+        if let Some((state, bytes)) = read_state(device, archive)? {
+            let mut remaining = MAX_ARCHIVE_BYTES - bytes;
+            for stored in state.convs {
+                let id = stored.id.parse::<Conv>().map_err(|_| ArchiveError)?;
+                read_log(device, archive, &id, &mut remaining)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Authenticate and merge one device's complete archive into the current device.
     /// `current` must contain the complete local logs, including lines outside the UI
     /// window. Apply the returned disk effects before importing the next archive.

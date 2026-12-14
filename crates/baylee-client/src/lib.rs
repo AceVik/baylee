@@ -44,12 +44,15 @@ pub mod devctl;
 /// `baylee:` links from the website: how they reach the client.
 pub mod links;
 pub mod lobby;
+pub(crate) mod mana_compare_sender;
 pub(crate) mod mana_sender;
 pub mod music;
 // Profile pictures from Baylee Central, where `baylee-avif` builds.
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub mod portraits;
 pub mod report;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod reward;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod seatbin;
 pub mod seatpanel;
@@ -59,5 +62,7 @@ pub mod standalone;
 pub(crate) mod tablellm;
 pub(crate) mod tableseats;
 pub mod update;
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+pub(crate) mod world;
 
 pub use lobby::{LobbyPlugin, LobbyState};

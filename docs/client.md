@@ -2,6 +2,72 @@
 
 Bevy 2.5D duel client. Three crates, split by what can be tested without a GPU.
 
+On desktop the lobby also opens [Adventure](adventure.md). The native
+client owns the authenticated world socket. `baylee-world-client-core`
+holds shared state, `baylee-client-world` renders the town, forest and
+avatars, and `baylee-client-world-ui` produces player intents. A private
+encounter uses the ordinary duel client. Keep rules, prices, quest gates,
+movement authority and encounter settlement on the server.
+
+The recorded Adventure score crossfades between Sonnenhain, Whisperwood and
+the Echo Vault. The regular Music control also applies here. Atmosphere
+controls the market, woods, vault, running water and nearby fires. Interface
+controls the spoken dialogue. Each hero hears a recording once per visit
+in the selected language. A quest offer takes priority over an introduction
+when its speaker cue and visible objective match the local recording.
+Personalised reunions stay in text. The [audio register](../art/baylee/world/audio/README.md)
+lists the cast, takes and source terms.
+
+An Adventure seat supplies a game ID, the opponent's name in both
+languages and the encounter zone. On opening the table, the client
+applies `TableTheme::Adventure` for the town, forest or vault to the
+playing surface, sky and rail decorations. Only the matching game's
+opposing house seats get the localized NPC name. Further copies in a
+party encounter carry II, III and IV in seat order. A seat reclaimed
+through the ordinary lobby without the Adventure ticket retains the
+host's English labels and standard table.
+
+The Adventure camera has its own HDR, shadow, fog and bloom settings.
+They belong to the region hierarchy and disappear on a switch to the
+table. Terrain texture handles live for a visit. The ground projection
+and picks stay in metres on the horizontal plane. Client animation
+smooths successive server positions, turns towards the path and drives
+foot placement from distance travelled. The editor and world use the
+same rig. See the [art register](../art/baylee/world/README.md).
+
+The private portrait camera frames the whole character for equipment and
+the current speaker's face during dialogue. A new conversation discards
+the previous portrait. NPC anatomy and wardrobe choices apply only to the
+named inhabitant. The separate world editor bakes a resting pose from the
+same geometry and vertex colours for its turntable.
+
+The Adventure interface owns chat focus and modal panels. It handles
+these before the scene reads a pointer click, a drag or the wheel.
+The map uses the same server quest step as the journal. Both maps move
+markers with the current projection. The chat composer keeps plain text
+separate from structured personal events. The equipment panel displays
+confirmed possessions and the cheapest local offer for a missing piece.
+An ancestry painting illustrates the choice while the 3D preview
+reflects the player's individual appearance.
+
+The character chooser can open a saved hero or create another. Character
+and guild name fields and chat own keyboard focus before steering or deck
+shortcuts. The guild sheet (**G**) shows the private member list, invitations
+and merchant reputation. A guild change clears the old guild's transcript.
+Membership changes clear the guild draft before a new audience can read it.
+The equipment sheet uses an isolated offscreen camera and the same avatar
+rig as the scene. The quick bar selects one of three Adventure loadouts.
+The existing lobby deck builder opens an isolated collection for the active
+loadout. The visit stays connected while the shell owns the screen. Only
+the realm saves a loadout, and only its confirmed counts clear pending edits.
+Only a server-confirmed loadout is used on entering the existing table.
+The character sheet, minimap and world draw from the same projection.
+NPCs and remote players receive only equipment that should be visible.
+In the Echo Vault, the client builds masonry from the same closed rectangles
+and discs that the workers enforce for movement. Wind displacement also
+runs in shadow passes. See [the editor](../web/world-editor/README.md)
+for the separate developer client.
+
 Current support is desktop: Windows, macOS and Linux. Android, iOS and
 browser/wasm are **coming soon** (owner, 24.10.2026). Platform-specific code
 and design notes below are experimental scaffolding, outside current CI and
@@ -104,11 +170,14 @@ uses a 24-point numeral with an 18-point icon. Poison and energy appear only
 when nonzero; the wire view does not expose player experience or charge.
 All these anchors follow the projected table, with upright text at every seat.
 
-The creature lane includes a full `STAGE_STEP` of combat clearance, taken from
-the spare spacing between the three rows. Advancing attackers stay inside the
-battlefield and clear of the information band. Identity and phases have wider
-separation, and wide duels frame the table more closely. A seat without any
-designated commanders reclaims the left command strip only while its command
+The creature lane includes a full `STAGE_STEP` of combat clearance. Permanents
+use up to 1.33 times the standard card size, with clearance for keyword trim.
+The shader reads the same shelf, combat and row depths as the layout, so the
+support and mana rows stay centred between their dividers at every seat size.
+Advancing attackers stay inside the battlefield and clear of the information
+band. Identity and phases have wider separation, and wide duels frame the
+table more closely. A seat without any designated commanders reclaims the
+left command strip only while its command
 zone is empty. A Tower consumable, emblem or dungeon reserves the same strip
 as a commander; its right-hand piles and the camera's footprint remain fixed.
 
@@ -473,9 +542,10 @@ opening a pile follows the existing motion targets, as a hand of at most
 four cards (`layout::FAN_MAX`).
 
 At an authenticated participant's table, accepted equipment can replace the
-resident sleeve and add a print under each seat's lane markings. Every hidden
-card with the same visible owner uses the same texture and finish, including
-library slabs, concealed permanents and spells. A control change keeps the
+resident sleeve and add a print under each seat's lane markings. The image
+catalogue notifies the table as soon as an equipped texture finishes loading.
+Every hidden card with the same visible owner uses the same texture and
+finish, including library slabs, concealed permanents and spells. A control change keeps the
 owner's sleeve. Turning a single-faced card over in the preview shows its
 owner's sleeve. A double-faced card still reveals its authorized second face.
 Text mode keeps the available public rules text on concealed battlefield objects.
@@ -630,26 +700,24 @@ hard-coded twenty units aimed at the middle of the felt, and the result was
 that the local seat's own mat projected *below* the hand bar — a player could
 not see their own creatures, which makes every other piece of board legibility
 moot. `CameraRig::home` computes the shot from `TableLayout::extent` and a
-`Canvas` that names what the HUD covers, and `table::frame_table` reapplies it
-when the seats, the focus or the window change — stopping only while the
-player is looking at one seat.
+`Canvas` that reserves room for the permanent HUD. `table::frame_table`
+refits the current view when the seats, focus or window change.
 
-**A hand no longer moves this camera at all**, and that is three owner reports
-in a row rather than one decision. The orbit went first, because the left
-button is also the button that plays cards and every click that travelled a
-pixel turned the table. The zoom went next, because the wheel argued with
-every scrolling panel in the interface and the referee between them never
-held. The pan went on 14.09.2026 with the rest — *„Generelles Camera Movement
-kann weg (also nicht nur die Maus Controls, sondern auch die Keyboard
-Controls)"* — and the report under it is the one that names the cost of a
-keyboard route outside the keymap: the arrows drove the table while a text
-field had the keyboard, because `input::camera_controls` read `KeyCode`
-directly and every other duel key goes through `Fired::of` and stops at
-`browser_keys`. So `input::camera_controls` is gone, and what is left is a rig
-only `frame_table` and `navigate_to_player`/`navigate_home` ever write —
-`table::framing_tests::nothing_a_hand_does_moves_the_table` writes every
-gesture of all three generations into one frame and
-`looking_at_one_seat_holds_the_camera` is its counter-test.
+**A steady table** (owner, 14.12.2026). Opening, growing or folding the
+stack leaves the cards under the same screen pixels, however long a spell
+waits. The answer drawer, menu, tray and log also open over the table.
+The desktop hand row may slide away when empty, but keeps its reservation
+through the last cast and the next draw. The phone drawer, spectator and
+replay controls still determine the available space. `TableSpace` measures
+the players' strip on compact rings. The framing tests in
+`table::camera::space` check both the target and the rendered camera.
+
+**Inspecting the board.** A two-finger gesture over the felt pans and
+zooms about its centre. On desktop, drag with the middle button to pan or
+hold Ctrl and drag vertically with that button to zoom. The wheel stays
+with scrollable panels and the arrow keys stay with the focused control.
+Home restores the fitted view. An explicit seat visit, arrangement change
+or resize also clears the close-up (`table::camera::inspection`).
 
 **The lean is not one number any more.** A **duel on a wide window** blends
 from `CAMERA_LEAN` (0.36) towards `DUEL_LEAN` (0.62) as the window grows past
@@ -768,7 +836,7 @@ with it is the whole sliding layer (`OwnBoardOverlay`, its knob, the `X`
 action and `Duel::overlay_open`/`overlay_t`); `hud/overlay.rs` keeps its name
 and its job, which is the retained HUD tree — tabs, prompt slip, stack.
 `input::camera_controls` no longer had anything to refuse to run under, and
-has since been deleted outright — see "A hand no longer moves this camera"
+has since been deleted outright — see "Inspecting the board"
 above.
 
 The felt was too dark as well, and that was real: it was authored at about a
@@ -964,26 +1032,17 @@ accident, and arithmetic borrows nothing.
 
 ## Eight seats
 
-- Seat information attaches to the **ledge inside** each seat's own rim, on
-  the long edge nearest the middle of the table: name, life, priority and turn
-  at the end of that band which projects leftmost, zone counts at the other
-  end, and the twelve phase steps horizontally between them. These are three
-  separately projected text panels sharing one band and one scale, not one
-  full-width shelf toolbar. `hud/seatbar/attached.rs` owns their drawing; the
-  smallest overview keeps the legacy `Mark` fallback. Historical shelf
-  geometry below still controls card-lane reservations and fallback density,
-  not desktop panel bounds.
-
-  Where the fallback starts is worth knowing rather than discovering at a
-  table. Photographed on a 1728×1052 window: **four** seats still get the
-  panels, turned with their mats — a side seat's band runs up and down the
-  screen and its ink is turned with it.
-  **Eight** seats do not: every bar drops to `Mark`, which is a row of pips
-  and a priority stroke, so nobody's life total is on the screen at all. That
-  is the fallback behaving as designed and it is also the hole in it.
-  `attached.rs` is written to give a **focused** seat its panels back, which
-  is the way out; that path is not measured here, and the eight-seat table is
-  where to measure it.
+- The plate and twelve phase steps turn with the inner rim of each seat's
+  battlefield (`hud/seatbar/attached.rs`). The far plate mirrors the near
+  one. Floating mana faces the mat in a separate strip, so its appearance
+  leaves the plate in place. The clock and life effects follow the plate
+  as it moves aside for the stack and returns.
+- Short projected ledges use a single line with a portrait, a larger name
+  and life total. The seat details and phase controls remain available.
+  `Shelf::presentation` reserves the old `Mark` fallback for ledges shorter
+  than 96 or shallower than 3 logical pixels. The projection still uses the
+  underlying shelf geometry to reserve the card lanes. The retained plate
+  updates its life, mana and hint in place between draws.
 - Seats sit on a ring, local seat at the near edge, opponents clockwise **in
   turn order** — the player on your left acts after you. Allies share a side
   and face the same way; everybody else has a side to themselves.
@@ -1284,7 +1343,7 @@ nothing else (`layout::tests::arrangements::arranged_reads_only_the_roster`).
   and only then the new seat's piece rises out of it in the same place and
   docks with a weld. `layout::transition::Tear` plans it as keyframes — my
   piece, the leaving far piece and the arriving one, each with a pose per
-  stage: split to 0.18 s (the pieces part and jolt), the leaving piece back
+  stage: split to 0.18 s (the pieces part), the leaving piece back
   into its place and down `DEEP` under the void (gone at 0.40), the
   arriving one shown only then, rising from under the void turned by
   `TURN` (0.08 rad) and straight once `CLEAR` of my piece's underside
@@ -1330,15 +1389,14 @@ nothing else (`layout::tests::arrangements::arranged_reads_only_the_roster`).
   the pieces dock. **The void** (`void_mesh`) floors the gap and the far
   half: dark, a slow mist, the spill's ember glow under the cut — the hole
   reads as a hole. **The dial** is lifted whole off the tear
-  (`dial_mesh`, `transition::dial_lift`, 0.9 over the table, wobbling with
-  the shake, set down as the new piece comes down); the pieces draw its
+  (`dial_mesh`, `transition::dial_lift`, level at 0.9 over the table,
+  set down as the new piece comes down); the pieces draw its
   empty bed. **The seam** is a strip on my piece over exactly the line
   (`SEAM_HALF` 0.05 each side), emitted, white-hot at contact through orange
   and dark red to nothing (`rift.z`, `transition::seam(weld(t))`), and
-  discarded once cold. **The shake**: a damped jolt as the table tears and a
-  smaller one as the pieces meet (`transition::shake`, on the poses, so the
-  cards shake with them), a third of it on the camera, none under reduced
-  motion, nothing from the settle on. Over, the parts stand exactly where
+  discarded once cold. The camera holds its view throughout. Each half
+  slides once to open the seam and the near half slides back to close it.
+  At the end, the parts stand exactly where
   the slab does and are despawned; the slab's own `rift` is never written,
   so a table not tearing pays one uniform compare. A zone part's place is
   kept in its seat's own frame (`table::Seated`) and every move targets
@@ -1353,8 +1411,10 @@ nothing else (`layout::tests::arrangements::arranged_reads_only_the_roster`).
   Frames at 1/20 speed and the GIF: `.claude/ux-table/after/v8/spotlight-transition/`.
 - **Tisch folgt dem Zug** (`tableview::follow`, `Duel::follow_the_turn`):
   **on** by default (the owner's of 07.10.2026 overruled D25's off; a
-  settings file without the field reads as on), another player's turn shows that seat (a camera
-  arrangement visits, a layout one brings it across) once it has lasted
+  settings file without the field reads as on). The ring, upright ring and
+  pods hold the overview as the active seat changes. A manual visit still
+  frames the selected seat. The arc rail can bring an offscreen board into
+  view and layout arrangements move the seats. Follow applies once the turn has lasted
   `FOLLOW_DWELL` (1 s; a new turn restarts the wait for its seat, so the
   house's blink-fast turns are skipped — the owner, 08.10.2026; ticked by
   `arrangement::follow_after_the_dwell`), held while a decision of mine is
@@ -1816,7 +1876,36 @@ instead, and fanned to a quarter of a card (0.26) before that.
   `a_sideways_wheel_over_a_card_scrolls_its_row_and_an_upright_one_does_not`
   and `a_wheel_over_a_scrolled_rows_felt_scrolls_it_either_way`.
 
+### Reading the battlefield and choosing objects
+
+The opponent's plate, its clock and its target anchor use one eased offset
+when the stack opens or closes. Available mana floats on the battlefield
+side of the plate, outside its layout. A hover chooses a clear rectangle
+beside the anchor in logical UI coordinates, allowing for the pointer,
+the safe area and the whole strip of compact seats. The plate edge has
+separate hover, press and selection feedback.
+
+The three rows use a larger card footprint. The combat readout separates
+changes to power and toughness from damage marked on the creature. A free
+side gutter takes status icons when it fits. A pile's size follows it into
+the large preview. A sleeve in the reverse preview carries the deck's rank
+corners. A real second face keeps its own art.
+
+Combat and targeting drawers group interchangeable choices before paging.
+They retain the individual object IDs and consult the current legal offers
+for every gesture. Two visually identical creatures can have different
+legal attacks, blocks or targets. A thumbnail can open the same inspection
+as the battlefield card without submitting a choice.
+
 ## Which ability is on the stack (and how a client names it)
+
+Entries expand for effect text and keep short plays compact. The effect
+uses the face that supplied the spell or ability, even when the tile borrows
+its art from a different object. Instants and sorceries use the same
+Scryfall language fallback and symbol layout as ability text. Long entries
+keep their own scroll area. The stop controls can name a stack entry. A
+standing response can be kept for this game or remembered across games.
+The controls recheck the selected object and ability when activated.
 
 The engine is free of card text on purpose, but a client still has to be able
 to say *"Ondu Cleric's rally trigger is resolving"* rather than *"an ability
@@ -2191,7 +2280,7 @@ keep attack and block paths readable without hiding card faces.
 battlefield so creatures killed by that damage still participate. A first
 snapshot and repeated snapshots are silent. `combatfx` presents first strike
 as a short gold slash and normal strike as an amber impact with a heavier
-synthesised cue. The card's lunge is a temporary offset to its glide goal;
+recorded cue. The card's lunge is a temporary offset to its glide goal;
 there is no accumulating transform or rules change. Live impact geometry is
 capped at 48 entities. Reduced motion keeps the cards still and sound continues
 to respect the sound preference.
@@ -2201,6 +2290,8 @@ gold accents. The stack's plus/minus button animates a clipped, scrollable body;
 its title and count remain visible. Its fold progress survives HUD rebuilds.
 The zone browser opens at 900 × 738 logical pixels, fitted to its available
 band, and its entrance does not restart when filtering or receiving artwork.
+A question opens the zone browser at the centre of the table. The stack panel
+leaves its centre fixed, with equal space on both sides when the window allows.
 The ability panel has a 440-pixel maximum width and high-contrast keycaps.
 Where the printed text has not arrived, a row draws its **cost** and its key
 and no words at all — it never composes a category of its own. It used to, and
@@ -2210,8 +2301,10 @@ englisch."* Two labels for one card are two wordings of it, and only one of
 them is on the cardboard.
 
 Hand hover raises a card by 12 pixels through the existing touch spring and
-keeps that card in front. Flying creatures gently bank through their motion
-target, and inverse-parent shadow transforms keep their shadows flat on the
+keeps that card in front. A known draw travels face down from the library to
+its measured hand slot and shows its face as it settles. A hand card seen
+entering a public graveyard or exile travels to that pile. Flying creatures
+hover and bank through their motion target. Inverse-parent transforms keep shadows flat on the
 table while they bank and tap. Losing flying restores the original contact
 shadow. Inspection and reduced motion stop the idle banking.
 
@@ -4189,6 +4282,39 @@ the interruption. Administrative closure remains separately identified.
 
 ## Replays
 
+The scroll button in the transport pauses playback and toggles the event
+history. Its adjacent arrows move between phases. Selecting a history topic
+changes both arrows to the previous and next matching step and adds ticks
+in the topic's colour. Stops wrap around, include each step once and end
+before the first unverified frame. The counts in the panel describe only
+the events through the playhead. The arrows can also reach later recorded
+events in the same perspective.
+
+Press a row's portrait or card to pause at the first frame containing it.
+Press the smaller earlier-damage button to revisit that hit. The lookup
+uses the recorded log length at each frame, so empty frames and batches
+of multiple entries keep their exact position. A changed tape or perspective
+invalidates the old controls. The speed buttons cover 0.5× through 8×.
+Pressing the active rate restores 1×. On narrower windows use − or +.
+
+The bar stores bookmarks locally for the displayed timeline. A star toggles
+the current step. The bookmark button seeks to the next saved step, wrapping
+at the end. The bolt visits up to twelve busy steps, taking the step with
+the most new log lines per turn and requiring at least three. They describe
+log activity only. Seeking and changing perspective leave the index in
+place while it still refers to the same timeline. Opening another recording
+clears the marks. Scrubbing stays accurate when dots visually merge.
+
+The chart button pauses a replay at the viewer's own seat. It counts
+named spells cast and lands played by that seat with cards it owns,
+through the current step. The sample ends before the first unverified
+step. A play must have an explicit owner and card identity in the visible
+log. Folded repeats count, different printings of a face share a row,
+and pressing a row jumps to its latest play. The counts describe this
+one replay and say nothing about resolution, deck contents or win rates.
+No data is saved or sent. Switching perspective closes the review, and
+manually opened files have no personal review.
+
 `.claude/b8/REPLAY-DESIGN.md` is the design. A replay is a spectator's table
 driven by a tape instead of a socket.
 
@@ -4261,47 +4387,39 @@ driven by a tape instead of a socket.
 
 ### When the socket goes away
 
-`NetworkHost::redial` re-dials and queues a `ResumeGame` naming the last
-sequence the seat saw; the gateway answers with a full snapshot when the
-client is behind and with nothing at all when it is not. That has worked since
-the host was written and **nothing ever called it**. A dropped socket pushed
-`Failed("the connection to the table was lost")`, which set the prompt bar's
-sticky error and reported the duel as broken — while the table was still
-there, and the seat still resumable.
+The client keeps the last board on screen while the seat reconnects.
+`NetworkHost::redial` requests a new single-use ticket, then queues
+`ResumeGame` and the seat's `SeatMind`. An attach supplies the current
+projection even when the sequence in `ResumeGame` is already current.
+The link stays `Connecting` until the client decodes a view on that socket.
+Opening the socket or receiving a clock reply cannot release the old controls.
 
-The mechanism was never the missing part. The policy was, and the trait was
-why nobody could supply it: `InstalledHost` is a `Box<dyn DuelHost>`, so
-`NetworkHost::is_open` was not reachable from the application at all.
+The old socket may have delivered the last move without returning its
+acknowledgement. Discard outstanding local answers, one-shot seat settings
+and unfinished batches and mana plans. No action crosses the reconnect in
+either the renderer queue or the transport queue. The server sends the
+current question again if the player still needs to answer. Protected ranked
+seats retain Central's separate certified proposal journal and acquire
+replacement bindings through the account worker.
 
-Three pieces now:
+For an ordinary playing seat, ten seconds without traffic prompts one
+`ClockProbe`. Another ten seconds without a reply or other traffic closes
+the transport and starts the usual retry schedule. The first view on a new
+socket has a separate 40 s deadline covering the gateway's 30 s engine wait.
+Spectators send no probes. See also [app suspension](mobile.md#returning-to-a-hosted-game).
 
-- **`DuelHost::link()`** returns a `LinkState`. Four states rather than three,
-  and `Connecting` is the one that earns its place: after a dial is started the
-  host is not `Down` any more, or the system would start another dial on the
-  very next frame and keep doing it for as long as a socket takes to open. A
-  `WsEvent::Error` arriving *while dialling* also falls to `Down` rather than
-  becoming a message, because a failed dial is not reliably followed by a
-  `Closed` on every platform, and a host stuck in `Connecting` forever is the
-  freeze this whole path exists to prevent. `Local` is the default, so a host
-  with no socket never enters the schedule — an in-process engine would
-  otherwise be "reconnected" to twelve times and then declared unreachable.
-  A fifth, `Refused{table}` (#271), is a table that refused this client's
-  protocol: final, never dialled again, and the bar says which side is behind
-  (`docs/protocol.md` §"Which side checks the protocol (#271)").
-- **`Retry`** (`baylee-client-core/src/reconnect.rs`) is the schedule and
-  nothing else: 0.5 s, doubling to a 15 s cap, twelve dials, then `exhausted`.
-  Renderer-free and transport-free for the same reason the lobby's decisions
-  are — a schedule that can only be exercised by disconnecting a real gateway
-  is a schedule that is never tested. It is allowed to back off at all because
-  the engine's *decision* clock does not run for a seat with no socket
-  (`docs/protocol.md`), so nobody is losing a game on time while it waits.
-  That is the right reason for the back-off and was, for a while, also given
-  as the reason the banner could promise the seat was untouched. It is the
-  wrong clock for that — see below.
-- **`keep_the_table_connected`** is the wiring, and runs only in `Opening` and
-  `Playing`. Not `Finished`: a table whose game has ended closes its socket in
-  the ordinary course of things, and a client that redialled then would spend
-  two minutes trying to rejoin a game it just watched end.
+- **`DuelHost::link()`** reports `Down` when the retry schedule may dial.
+  `Connecting` prevents parallel attempts. A socket error can end a dial
+  even on platforms that send no subsequent close event. `Local` and `Up`
+  settle the schedule. `RankedHold` leaves recovery to Central. `Closed`
+  and `Refused{table}` (#271) are final and the bar explains why.
+- **`Retry`** (`baylee-client-core/src/reconnect.rs`) starts at 0.5 s,
+  doubling to a 15 s cap. The table's reconnect window can extend the usual
+  twelve attempts. A foreground transition can advance the next attempt
+  without resetting the count, the delay for subsequent attempts or the
+  record of ticket refusals.
+- **`keep_the_table_connected`** runs only in `Opening` and `Playing`.
+  A finished game can close its socket without causing another dial.
 
 The banner is drawn from `link()` every frame, **not** through
 `Duel::last_error` — that field clears in `Duel::submit`, a call a
@@ -4869,6 +4987,12 @@ lockup returns.
 
 ### The shell's header and strips
 
+The lobby, multiplayer list, deck shelf and editor mark their padded
+content with `PageBody`. Only this area slides on navigation, within its
+gutter, over 160 ms. A rebuilt page continues the current transition.
+Headers and modal surfaces keep their own positions. Reduced motion
+places the page at its destination immediately.
+
 Every signed-in lobby screen and the builder use the shell's shared header
 frame and status controls (`shellkit::header`). The builder replaces the
 navigation with its breadcrumb, editable deck name, compact icon actions
@@ -4964,24 +5088,23 @@ curled-up Baylee sleeps on a separate cloud with garden birds, pigeons and flowe
 Both wordmark and icon include her. Asset provenance, exact generation calls
 and photo mapping are in `art/baylee/README.md`.
 
-Each scene moves (`vista::loops`, updated 30.11.2026): the world and the
-tavern are owner-supplied AVIF image sequences (3840 × 2160, 60 fps, embedded
-in the binary), decoded by `baylee-avif` on parked NEON
-tile-parallel threads per loop into an 8-slot lock-free SPSC ring and uploaded
+Each scene moves (`vista::loops`, updated 12.12.2026). Native builds embed
+the world and tavern as AVIF sequences. Desktop uses 3840 × 2160 at 60 fps,
+Android and iOS use 1280 × 720 at 30 fps. The `baylee-avif` decoder fills
+a lock-free SPSC ring (eight desktop slots, four phone slots) and uploads
 via reusable staging buffers as three 8-bit planes into three `R8` textures that
 `vista.wesl` turns into colour. A loop plays by the scene's own clock, not by
-the renderer's frames, so the world runs at `1.0×` and the lobby tavern
-at `0.5×` at 30, 60 or 120 fps
+the renderer's frames. Each scene takes eight seconds at 30, 60 or 120 fps
 and decodes nothing under `reduce_motion`, at ambient `Low`, or when the window
 is minimized or occluded. Menus run up to `MENU_ACTIVE_FPS` = 120 (capped to the
 monitor's refresh rate when known) for `MENU_SMOOTH_SECS` = 3 s after input,
-then at `MENU_FILM_FPS` = 60, the loops' own rate (a faster menu drew each
+then at `MENU_FILM_FPS` = 60, the desktop loops' own rate (a faster menu drew each
 picture twice: a third of the GPU's time at the front door on a 120 Hz display,
 `docs/perf-client.md`), and after 120 s at 30 fps (visible windows never drop
 below 30 fps even when unfocused). A surface shows its matching 3840 × 2160 frame-0 still until the
 first frame is on the GPU, then the loop comes in over 0.6 s; an unseen loop
-parks at once and drops both its decoder and its 4K ring buffers (`0` bytes held
-during duels) after 4 s. Desktop only; a browser and a phone show the stills.
+parks at once and drops both its decoder and its ring buffers (`0` bytes held
+during duels) after 4 s. Browsers show the stills.
 Before, the client piped 3840 × 2160 RGBA from a player's own `ffmpeg`, which
 players do not have (`docs/perf-client.md` has both measurements).
 
@@ -5652,6 +5775,13 @@ input mode. The card window's quantity controls use the same helper.
 A centred box holds the quantity between the two square faces. Cost rows
 retain `manaui::spawn_cost`'s scaled spacing between complete symbols;
 hybrid and Phyrexian symbols stay intact.
+
+During the first pool read, `buildui::virtual_rows::pool_geometry` supplies
+the row pitch and column count for both the placeholders and the live
+cards. Deck templates load inside their final grid. These passive cells
+share the shell's `states::animate_skeletons` highlight, capped at 24
+updates per second and static under reduced motion.
+
 The header holds
 the one save state ("Unsaved · n changes", "Saved ✓ · n min ago", "Couldn't
 save · Retry"). The tree is retained section by section (`buildui::retained`):
@@ -5675,6 +5805,15 @@ the offsets inside it would rebuild sixty rows on every notch of the wheel. A
 new search does start at the top, because it is a different list.
 
 ### Importing a deck: read, review, take
+
+The review and the editor use the same print thumbnail and large hover.
+An explicit Scryfall ID takes precedence. For visible rows giving a set
+without an ID, the client checks the picker's cache and then the active
+gateway's printing catalogue, one registry index at a time. A unique match
+in the requested language (English by default) and collector number, when
+given, updates both pictures together, including an already open hover.
+Missing or ambiguous matches leave the reference picture in place. Looking
+at a row never changes the imported choices.
 
 The import dialog (owner, 4.12.2026; `buildui/transfer/import.rs`, every
 decision in `client-core::deckbuilder::transfer` and `transfer::review`,
@@ -5779,22 +5918,65 @@ model said of it with Undo, which puts back exactly what the box held when
 the player asked. The line goes when the box is edited or the builder is
 left. `Enter` sends, `Esc` cancels a running job and otherwise closes.
 
-**The Create-table form.** For a new table only, the prompt stands first in
+**Deck roles.** The Stats tab counts nonland copies in the library after
+setting aside the commanders. It compares each definition and Oracle ID
+with the local registry. Only Implemented and Generated cards with complete
+definitions count towards the sample. The bars show the fraction of that
+sample tagged by deck generation for ramp, interaction (including burn)
+or card draw. Roles can overlap. A dash means no eligible sample.
+
+Each wand opens a draft for that role in the regular search assistant.
+The draft uses the commanders' colour identity when present, otherwise the
+colours in the main deck. Only the five colour letters can enter the preset
+from the pool. Preparing it works locally. The player can edit the words
+before sending them and the current search filter to Central. No card list
+or deck name accompanies them. A pending manual draft is preserved, a changed
+filter or prompt invalidates an incoming answer, and Undo only applies
+while the search still holds the answer. The player chooses any additions
+from the filtered pool and the normal format check still applies.
+
+The statistics panel shows the odds of drawing colour sources by the
+selected turn and the opening-hand effect of a proposed substitution.
+Source counts estimate draws, not whether all mana can be spent in that
+turn. The assistant can surface up to two matching cards from the local
+pool after the client checks their availability and format.
+
+**The Create-table form.** Starting life, decision time and free mulligans
+each have shortcuts, step buttons and a text box. The assistant updates the
+same fields. The loop rule is always visible.
+For a new table only, the prompt stands first in
 the form with a send mark at its end. The answer fills only the fields it
 decides (template, chairs, life, free mulligans, the clock by its wire
-name, spectators, the name), each marked with the wand after its caption
+name, spectators, loop policy, the name), each marked with the wand after its caption
 until the player changes it; a field the player changed while the job ran
-keeps the player's value; the password is never in an answer. Undo puts
-the whole form back. The form has no control for the house AI's chairs, so
-it sends no levels and Central's prompt tells the model to point to the
-room for them.
+keeps the player's value. The password field never goes to the model.
+Editing the prompt cancels the request. The client supplies the check
+message beside Undo because a model note can repeat instructions from
+pasted text. A response with no applicable fields leaves the prompt in
+place. Undo restores the previous draft. Opening the table is a separate
+player action. The form sends no levels for the house AI's chairs.
 
-**The import dialog.** A paste no format read whole (prose, a list with
-lines the formats skipped, a broken export) offers "Read with the
-assistant" under the list (`Importing::for_the_assistant`); a clean
-export, a link, an empty box or a paste over a limit never does, so they
-cost no request. The paste goes to Central as it is, up to 60,000
-characters; a deck is never fetched from a site, only pasted text is read
+Central advertises `TableLoops` before the client opts in to loop proposals.
+The three policies are off, break after one iteration and draw under the
+rules. Against a server without this capability, an exact standalone
+command such as “Schleifen unterbrechen” or the localized field and value
+can fill this field locally. Quoted fragments in longer prompts do not
+trigger that shortcut. Undo and protection for intervening edits apply
+to both paths.
+
+**The import dialog.** The player may ask for an AI reading of prose, a
+partial list or a clean export under the list (`Importing::can_ask`).
+An edited review is protected. A GitHub file link first offers a direct
+public file download (`docs/deck-format.md` §"A pasted link"). A separate
+press sends the text to Central, up to 60,000 characters. The client
+recovers explicit finishes locally, matching card, copies, list and
+printing where given, including foreign names known to the pool. It reports
+print, foil and etched copy counts. Every locally identified row must
+survive the second reading with its section, quantity and explicit printing.
+A complete, resolved export also rejects additions. On a mismatch the
+original review stays in place. Prose and incomplete lists still require
+the player to check the model's interpretation.
+Deck sites still use pasted exports
 (`docs/legal.md`, 2 December 2026: Moxfield and Archidekt forbid automated
 access, MTGGoldfish is a grey area). The answer's rows land in the dialog
 as a read of its own, "Read by the assistant … It can misread: check the
@@ -6318,6 +6500,15 @@ inside the same `PayWindow`; one that costs mana would spend the pool being
 counted, and is still taken at once.
 
 ## One payment draft: correct the taps, then Pay (09.12.2026)
+
+For a reachable hand spell with one unambiguous cost, inspecting the card can
+light the proposed sources before the first click. The preview calls the
+same planner without writing a payment comparison or submitting a decision.
+An active draft owns the lighting as soon as the player arms a payment.
+The spare-source row shows colour alternatives on untapped simple sources.
+Follow-up names are estimates under current permissions, excluding the
+original floating pool and sources that require a price, conversion or
+sacrifice. Choices with multiple modes still open their own UI.
 
 The owner (09.12.2026): after the automatic tapping there should be a step
 where the player sees the proposed taps, deselects single ones, taps other
@@ -8202,15 +8393,39 @@ the left side."*
   sentence and the doors must always be there.
 - **The players' strip** (`ledge::players`) hangs off the left end: one chip
   per seat, the reader's first, then the table's order with each team
-  together (4 px inside a team, 10 px between sides). A chip is two lines
-  since 08.10.2026 (§"Two lines, and a plate at the mat's end"): its seat's
-  spine in the colour the rim and the log
-  name it by (`seat_colour`), then a mark for a house chair, an away one or a
-  lost one, the crown on the monarch, the name as the rim writes it
-  (`seatbar::called`) and the life; under them the hand (∞ beside it where no
+  together. Between the portrait and life discs, the first line carries the
+  mark for a house chair, an away one or a lost one, the crown on the monarch
+  and the player's name. The second shows the hand (∞ beside it where no
   maximum hand size applies), library, graveyard and exile, and poison,
   energy and the largest single commander's damage when they are not zero.
   The design is Fable's, keyed to the lobby's blue hour.
+- **Ranked palettes.** Equal circular frames hold the portrait and life
+  total on opposite ends. The facing player's plate reverses their order,
+  keeping the text upright and the life target on the correct end. The
+  roster shows the reader's portrait on the left and other portraits on
+  the right. Plates, chips and peeks omit the account tag. One shared
+  hover card (`hud::hint::seat`) shows the full name with its contrasting
+  inline #tag, seat state, counters and mana, with social information when
+  available. Its four corners use the player's engraving. It opens and
+  closes on the HUD's zoom curves, respects reduced motion and lets the
+  pointer pass through to the seat.
+  The rated match selects the format for player and deck Elo. Outside a
+  rated match, a known profile supplies its highest player league and the
+  best deck of that format. The local frozen deck takes precedence. An
+  inherited rating is marked as an estimate. A public best deck is labelled
+  separately, including for the opponent. Placement progress replaces Elo
+  during placement. The highest earned badge is selected across published
+  seasons, tracks and formats, including Champion places in ascending order.
+  Missing records leave no empty tiles.
+  The player's ranking controls the palette material and battlefield corner
+  work. The rank exporter packs the mirrored mounts and corners for every
+  division and Champion placement into `art/baylee/ranks/table.png`.
+  The deck's rank controls
+  the library corners over its sleeve. The local seat uses the frozen deck's
+  rating when it is available. The opponent's decoration uses the published
+  deck track in the same format. A warm travelling light marks the turn and
+  a cyan pulse marks settled priority. Both fade independently and respect
+  the reduced-motion preference.
 - **Three edges for three states**, so they can all show at once: whose turn
   it is is an ivory line along the top (wiped in from the left in 240 ms,
   faded in 120), who the table is waiting on breathes in the border (1.6 s),
@@ -8224,7 +8439,7 @@ the left side."*
   stands at its end. A changed life is lit green or red for 300 ms.
 - **No ☀ or ⌛** (the owner, 08.10.2026): the two states a colour must not
   carry alone are two lines along the **top** edge of chip, plate and peek.
-  The turn is ivory the whole width, 3 px (`players::TURN_H`); the table
+  The turn is ivory across the middle 64 %, 3 px (`players::TURN_H`). The table
   waiting on the seat (priority, or any question it is deciding) is teal,
   2 px (`PRIORITY_H`), set in by 22 % from both ends, just under it. The
   colours are the dial's two hands' (`felt.wesl`'s `IVORY` and `TEAL` =
@@ -8246,8 +8461,8 @@ the left side."*
   on a laptop whether or not a payment is open, so it does not change tier
   when one opens; below 1000 px it keeps none and the strip stands over the
   last chips while a payment is open. The text step scales the chips and is
-  part of the fit; a row even the narrowest tier cannot fit is cut at the
-  strip's edge rather than run off the window.
+  part of the fit. A wheel or trackpad
+  scrolls the strip sideways if the narrowest tier still exceeds its space.
 - **The drawer stands over it.** The strip is at the shelf's rung and spawned
   before the drawer, which grows out of the same edge, centred; at eight seats
   the row reaches past the window's middle, and a question is read over the
@@ -8262,9 +8477,8 @@ The owner's six requests for the table, and what each became:
   strip is `PLAYERS_STRIP_H` tall (a chip and the strip's padding) and grows
   upwards out of the shelf by the second line; what it gives back is width —
   eight seats fit whole on a laptop and as initials, life and hand at 844.
-- **The plate** (`seatbar::attached`, `Panel::Identity`) is what the rim's
-  identity panel was, cleaner and in the chips' blue hour: a seat-coloured
-  spine, then the same lines (`client_core::seatplate::SeatPlate`, the one
+- **The plate** (`seatbar::attached`, `Panel::Identity`) uses a short
+  seat-coloured underline and the same lines (`client_core::seatplate::SeatPlate`, the one
   reading both surfaces share) — crown, mark, name and life, under the
   turn's and the wait's lines along its top edge;
   the details; and a third line with the pool's pips (Mana font, a count
@@ -8288,12 +8502,21 @@ The owner's six requests for the table, and what each became:
   phone's window.
 - **One control**: every node on the plate is `Pickable::IGNORE`, so the
   plate takes the hover and the press (`nothing_on_a_plate_takes_the_pointer_from_it`).
-  It is a `PlateTab`, not a `PlayerTab`: a press chooses the seat while a
-  question can target it (`Interaction::toggle_player`) and does nothing
-  otherwise — never the camera, which the chips move. Its light
+  A short press on the field's `PlateTab` or the strip's `PlayerTab`
+  chooses a legal seat while targeting (`Interaction::toggle_player`).
+  Outside targeting, the strip moves the camera and a finger tap on the
+  field plate opens the seat's details. Its light
   (`PlateLight`): offered, aimed (pointer or the keyboard's `Pick::Seat`
-  aim), chosen. Its `Hint` is the plate in words, shown by the hint bubble
-  and reported as `/state.plates[].hint`.
+  aim), chosen. Its `Hint` is the plate in words, reported as
+  `/state.plates[].hint`.
+- **Touch inspection** (`hud::hint::seat::touch`): hold either control for
+  380 ms to pin the same player card the desktop shows on hover. The
+  release leaves the card open, including while aiming. Swiping, pinching
+  or changing the game view during a press cancels its action. The card
+  fits between camera cutouts. Its arrows cycle through seats, the dots
+  show the current position, and Close or a tap on the full-window shade
+  dismisses the card without activating the table beneath. The display
+  follows the player across widget rebuilds and clears on leaving play.
 - **∞**: no maximum hand size is the ∞ mark alone beside the hand, on plate
   and chip (`glyph::INFINITY`); never "7/∞", never the phrase.
 - **The monarch** wears a crown before the name on plate and chip
@@ -8370,11 +8593,11 @@ the card):
   `ChooseCards`): the same head with its fold, so the hand under a folded
   sheet is all there is to pick from
   (`a_discard_and_the_cards_to_the_bottom_fold_like_a_target_question`).
-- **Fold**: the control at the head's right, the `X` key
-  (`Action::FoldDecision`) and a press on the pill. Folded, the sheet is a
-  pill at the window's right edge over the strips — the source's picture,
-  the question, the restore mark and its cap — the table under it is the
-  table, and every target on it takes the press
+- **Fold.** The head control and the `X` key (`Action::FoldDecision`) slide
+  the sheet into a centred one-line bar. The bar carries the question, a
+  category icon, the selection count where applicable, and a restore control
+  with its key cap. The shelf still holds the answers, and every eligible
+  target on the table takes a press
   (`a_fold_leaves_the_table_to_pick_on_and_the_question_standing`). The fold
   belongs to the question it was made on (`client-core::decisionfold`, keyed
   on the view's `seq`), so the next question opens unfolded; folding sends
@@ -8385,17 +8608,10 @@ the card):
   turns), and a pill whose reading changes while it stands is rewritten,
   never left an empty blob
   (`a_folded_pill_whose_reading_changes_keeps_its_words`).
-- **Combat leaves its creatures reachable** (QA 06.12.2026, #13: Questing
-  Beast stood under the open attack sheet). While an attack or block
-  declaration stands, the open sheet slides sideways along the shelf
-  (`drawer::clear::keep_the_asked_clear`, by the root's own `left`/`right`,
-  so the padding `sync_drawer` sets and the sheet's width stay as they are)
-  until it covers none of the creatures the question can take, where they
-  rest under the shown camera, inside the window and clear of the stack
-  panel's room. With no place clear of all of them it takes the one covering
-  the fewest, nearest where it stands, and the fold reaches the rest. A
-  sheet on its way out leaves from where it stood; the next one opens over
-  the middle (`the_open_attack_sheet_leaves_both_attackers_uncovered`).
+- **A fixed centre.** Expanded and compact views share the same horizontal
+  anchor throughout the animation. Player, planeswalker and creature rows
+  carry their own symbols. Combat rows use action symbols with full tooltips
+  and keep the named choices available above the shelf.
 
 ### A copy's new targets, one at a time (report 10, 13.10.2026)
 
@@ -8971,137 +9187,24 @@ and no audio API anywhere, which is what lets the whole model be tested
 without a device and proved by a **read** of `/state` rather than by somebody
 listening at the right moment.
 
-### Nothing that plays is a file
+### Shared recordings for short effects
 
-`docs/legal.md` §5 is the rule, and it is clause 2's reasoning applied to the
-ear: ornament is the easiest thing to borrow by accident, and arithmetic
-borrows nothing. The felt, the seat mats and the lobby's backdrop were given
-that answer and so is this — `sound::render` writes samples and `sound::wav`
-writes a RIFF header in front of them, so these cues ship no audio assets and
-there is no `sounds/` directory to audit. A player's own pack stays reachable
-because a `Cue` is a named moment and not a file name.
+The client embeds 27 short stereo WAV masters. The effect sources, edits
+and attribution are listed in `NOTICE` and `docs/legal.md`. The table,
+Tower and chat map events to clips in `sound::bank`. They share the same
+lazy Bevy audio cache and respect the interface volume, device mix, focus
+and mute controls. A clip enters the cache on its first audible use. Silent
+and headless runs drain events without decoding audio. The existing music
+stream, score and soundtrack preferences remain independent.
 
-`bevy_audio` and `wav` are the two bevy features that cost: rodio and cpal,
-which is CoreAudio, ALSA, WASAPI and — in a browser — an `AudioContext` that
-does not start until the player has clicked something. They add eighteen
-crates, all permissive and all already on `deny.toml`'s allowlist.
-
-**One instrument, struck twelve ways.** All of them are a struck rosewood bar
-over a resonator tube: five modes of the bar and five of the contact, under a
-force pulse whose *duration* is the whole of what a mallet is, and over an air
-column that takes 27 ms at D4 to bloom. Metal was the other candidate and is
-wrong for the reason it is wrong in a room — a bell's upper partials outlive
-its fundamental, so two overlapping is a chord nobody asked for, and the clamp
-in `sound::modes` is what holds the module to that. What separates the twelve
-is pitch, gesture, level and distance, never timbre:
-
-| cue | peak | pitch | gesture |
-|---|---|---|---|
-| `MyLifeLost` | 0.700 | D4 → B3 | two strikes 110 ms apart, falling a minor third |
-| `MyLifeGained` | 0.560 | D4 → F♯4 | the same at 100 ms, rising a major third |
-| `TheirLifeGained` | 0.224 | A3 → C♯4 | as above, a fourth lower and across the room |
-| `TheirLifeLost` | 0.280 | A3 → F♯3 | likewise — the *same* mallet, never a gentler one |
-| `CardDrawn` | 0.140 | D5 | one tap per card, up to seven, accelerating |
-| `CreatureGrew` | 0.196 | A4 → C♯5 | a 45 ms flam, up to five, the life gesture made small |
-| `CreatureShrank` | 0.238 | A4 → F♯4 | the same falling, and the louder of the two |
-| `YourMove` | 0.154 | D3 | one yarn touch, six variants |
-| `Refused` | 0.350 | — | two knuckles on the leather rail; no bar and no pitch |
-| `GameWon` | 0.630 | D4 → A4 | two strikes 380 ms apart, a fifth up, let ring |
-| `GameLost` | 0.560 | D4 → A3 | a fourth down at 460 ms, softer and longer |
-| `GameDrawn` | 0.504 | A3, A3 | a unison at 420 ms — two different blows, not one twice |
-
-Two intervals rather than one mirrored one, because mirroring would make a
-gain sound minor; together they outline a triad, so a lifelink trade —
-`MyLifeLost` and `TheirLifeGained` on one frame — is a chord and not an
-argument. "Elsewhere" is a **room and a level**, never a gentler blow: a
-softer stick would say somebody was hit more gently, which is not what a seat
-across the table means, so the mallet is the same and what changes is a dulled
-direct sound and a reflection that arrives almost with it. The three endings
-are the only sounds longer than a blink and all three peak **below** a life
-cue; all three come to rest on A and never on the tonic, because a cadence
-left open is what keeps a win from being a fanfare. `docs/proposals/design.md` retires
-hues rather than handing out new ones and this is the same restraint.
-
-**Three of them count, and that is a change to the model.** The owner asked
-for a draw and a counter to be audible *as an amount* — "so that when several
-cards are drawn, you hear that too" — and the module had written down that
-this could not be done, because a `Cue` is a flat variant with no payload. The
-reasoning was right about where the change had to happen and wrong about what
-it was: a twelve-point hit is not a louder one-point hit, it is one event
-whose number is on the bar, but drawing three cards is three events. So
-`cue::Beat` is a cue *and a count*, `Cue::most` says how far each can count
-(seven for a draw, which is a hand; five for counters, which are gestures and
-are counted less far), and the sink builds one buffer per count. A burst is
-the same blow struck N times at a gap that **accelerates** — an even run is a
-metronome, and a dealer's flick is not — with every blow taking its own row of
-a ladder of spots, detunes and gains, so three is three blows and never one
-buffer played three times.
-
-What decides the counts is `cue::Tally`, a second view-differ beside
-`lifeflash::Ledger` and deliberately without its clock. **A draw of three
-arrives in one view, not three**: `gamehost::Session::pump` runs the engine
-until a seat that answers over a socket has a question and only then builds a
-view, so everything between two questions is one difference — `MERGE` exists
-because combat damage puts a question between its hits and a resolving
-*Divination* cannot. Two rules make the reading honest. A draw is counted off
-the **library**, as the smaller of "cards new to the hand" and "cards gone
-from the library", because a bounce and a *Regrowth* arrive in the same field
-of the same view and only the library says which happened — so milling five
-and drawing one is one, and a bounce with no draw is none. The same rule makes
-a **tutor to hand a draw**, and that is its one deliberate imprecision: a
-*Recruiter of the Guard* takes a card off the library and puts it in the hand,
-which from two views is exactly what a draw is, and nothing in a `PlayerView`
-says why a card moved. It was heard at the table before it was noticed here,
-and it reads as right rather than wrong — the eye sees a card leave the library
-for the hand and the ear says so — but it is an acceptance, not a distinction
-the counter is able to make. And counters count
-**objects, not counters**: three creatures taking one +1/+1 each is three, one
-creature taking four is one, and a creature that *enters* with counters on it
-is a creature arriving rather than counters being placed.
-
-The frame budget moved with it. `MASTER` was chosen when two cues were the
-worst case an ordinary frame could hold, and a *Sign in Blood* is a life loss
-and a draw while a *Fathom Mage* is a counter and a draw. `sound::audible`
-therefore fills a frame greedily by `sound::rank` — a refusal first, then
-life, then the table's texture, then the draw, then the nudge — and **drops**
-what will not fit rather than ducking it, which is the choice the rest of the
-module already makes: there is no mixer and a sound either happens or does
-not. An ending is still played alone.
-
-**`YourMove` is the one that could ruin it.** It fires on every priority
-grant. It is the lowest sound in the set, and the quietest but for the draw, one touch rather than
-a gesture, and one of six variants cycled in a fixed order — detuned within
-±16 cents, with the second partial struck at a different spot along the bar,
-so no two consecutive firings are the same sound. What is **not** built is the
-policy half, and it is the larger one: a grant that follows the player's own
-action tells them nothing, so a debounce, a suppression window after the seat
-sends anything, a refractory period and a louder cue when the window is in the
-background would turn two hundred grants into a few dozen touches. That wants
-a clock in `Cues`, which it has no field for. Until then the answer is the
-setting.
-
-**Three steps, not a slider.** `cue::Loudness` is `Full`, `Half` and `Off`,
-one chip each on the settings screen beside the sky's, and it multiplies at
-*playback* — the balance between them is baked into the buffers, so there
-is nothing for a player to tune. `Off` stops the device and nothing else:
-cues are still decided, drained and reported, which keeps "is it silent" and
-"is it deciding" two separate questions.
-
-Everything is computed once per run, from a xorshift32 seeded with a
-constant — so the table sounds the same on every machine, and
-`a_cue_renders_the_same_bytes_twice` is what says so. The frame the app opens
-on only starts it: `sound::voice_the_cues` spawns one task per buffer on the
-compute pool and `sound::collect_the_voices` fills `Voices` when the last is
-done (well inside a second on a desktop; a browser's one thread runs the
-tasks between frames instead). Computed inside that first frame it took
-3.7 s on a Windows desktop, with the window standing white meanwhile
-(`docs/perf-client.md` §"Windows"); a cue decided before the buffers arrive
-is reported and not heard. The one thing a
-generated sound has no other audit surface for is what it *sounds like*:
-`every_cue_written_out` is `#[ignore]`d and writes all thirty-seven to a
-directory for somebody to listen to — which is where the counted three have
-to be judged, because "seven taps at these gaps can be counted" and "a 45 ms
-flam reads as a direction" are claims about ears and no test can hold them.
+The table distinguishes a land drop, a spell cast and an activated ability
+by their log events. `Cues::note_plays` reads only the new suffix of the
+log. Loading an opening snapshot, replaying history or receiving the same
+update again must not sound like new play. Counted draws and changes to
+creatures use timed sections of the same recording. Their playback limits
+and small pitch changes apply per voice. Repeated events share the cached
+source. Chat uses one notification per batch and confirms an outgoing line
+only after acceptance.
 
 ### One event, one cue
 
@@ -9122,20 +9225,10 @@ and team 2 would be saying something the game does not mean — and a second
 reading of `GameResult` is how the ear and the sheet would come to different
 conclusions about who lost.
 
-An ending is also the one cue that is played **alone**. Deduplicating within
-the frame bounds a frame at one copy of each sound, not at one sound, and the
-frame a game ends on is the only one that can carry three: the lethal hit is a
-life loss here, a life loss there, and the ending. Those three peaks sum past
-what a loudspeaker can do — 0.70 + 0.28 + 0.63 — so `sound::audible` keeps the
-ending and drops what shares its frame, and `MASTER` is left answering the
-two-cue case it was chosen for. Dropping rather than ducking is the same
-choice the rest of the sink makes: there is no mixer here and there is not
-going to be one. `Cue::ends_the_game` is the predicate, and it lives in the
-model beside `of_outcome` because which moment outranks which is a reading of
-the game; the shell only makes the noise. Nothing about this changes what is
-**drained** — `/state` reports the whole frame and `YourMove`'s variant
-counter moves as it would have, so "is it silent" and "is it deciding" stay
-two questions.
+An ending plays alone. On other frames `sound::audible` gives priority
+to refusals, time pressure and combat. It selects cues within a shared gain
+budget and plays them in event order. The diagnostics still report the full
+drained events, including those a muted device never played.
 
 ### A cue is a flank, and it can be taken back
 
@@ -10498,16 +10591,19 @@ per field rather than per card. The *interface* was English and only English,
 every button and status line a literal at the point it was drawn.
 `baylee-client-core/src/i18n.rs` is the other half.
 
-The words live in Project Fluent files, one per table and language:
-`crates/baylee-client-core/locales/<lang>/interface.ftl` (`Phrase`),
-`replay.ftl` (`ReplayPhrase`), `chat.ftl` (`ChatPhrase`) and `server.ftl`
+The words live in Project Fluent fragments under
+`crates/baylee-client-core/locales/<lang>/interface/` (`Phrase`),
+`replay/` (`ReplayPhrase`), `chat/` (`ChatPhrase`) and `server/`
 (`ServerPhrase`: the gateway's and engine's refusals, matched by their
-English text), all embedded at build time. The English files decide what exists: `build.rs` makes each
+English text), all embedded at build time. Each language uses the same
+fragment names and puts each message in the same fragment. The `.order`
+files beside the language directories preserve each enum's existing order;
+append new message IDs to the relevant manifest. The English files decide what exists: `build.rs` makes each
 message a variant of its table's enum, named by its id, documented by its `#`
 comment, and its `# Arguments: a, b` line is the order a caller passes
 `fill`'s arguments in (`Phrase::Hello.fill(lang, &[name])` sets `$name`).
-Another language only translates; a new one is a new directory of three
-files beside `en` and `de`, and a line in `Lang`.
+Another language only translates; a new one copies the fragment tree beside
+`en` and `de`, and adds a line in `Lang`.
 
 A runtime table answers a missing key with a fallback, and a fallback is a
 screen that is half English, so the guarantee the old compiled tables gave
@@ -10624,7 +10720,7 @@ Who says what:
   taxonomy. The two claims are independent and both are written down, because
   either one alone leaves "it is a protocol change" available to be re-argued.
 - **A status line gets its capital where it is shown.** Most of the lobby's
-  lines, and nearly every line in `server.ftl`, start small, because the
+  lines, and nearly every line in the `server/` fragments, start small, because the
   servers write them that way and the table matches them by their English. So
   `i18n::sentence_case` runs at the toast and at the front door's banner, and
   nowhere else: `Lobby::status` keeps the words it was told, and whatever
@@ -10750,6 +10846,31 @@ green throughout — a reminder that a test's title is not one of its
 assertions.
 
 ## The game log (#262)
+
+Four controls above the list filter damage, life changes, battlefield to
+graveyard moves and triggered abilities. Pressing the selected control
+clears that filter. Whole-game counts come from the reading seat's projected
+log. The heart shows net life change, with separate gains and losses in
+the detail. Damage includes every recipient, with combat damage broken out
+in the detail. A turn heading gives that turn's figures. Folded life changes
+use their endpoints once. Other repeated events count each occurrence.
+Trigger detail uses the stack's translated text and English fallback only
+when the projected source is known.
+
+Only mounted rows request thumbnails. Each row shows up to two distinct
+visible printings or tokens and a portrait for its subject. Hovering a row
+lights its referenced cards still present on the battlefield, including the
+representative of a grouped stack. A hidden object has no link or art.
+The history icon beside a life loss or graveyard move points to an earlier
+hit on the same recipient within the previous 32 lines of the same step.
+It gives context without guessing whether damage caused a permanent to leave.
+
+Open the log, then press Ctrl/Cmd+F or tap the search field. Tab cycles
+between all events, the reading seat and card links. Escape clears a query
+before releasing focus. Search only reads the sentences visible to the
+current seat, with the same virtualized list as the unfiltered log. Filtered
+lines stay visible even when their turn was folded. Reset the search when
+the game or reading perspective changes.
 
 The host sends a seat its log beside the view, never inside it. Every
 `StateDelta` carries a `LogTail`, the lines this socket has not been sent
@@ -11216,6 +11337,11 @@ never rebuilds the form. Signed in, a line says where it goes ("Goes to
 exact body. None of this touches the payload: the builder and its tests
 in client-core are unchanged.
 
+The sheet shows the delivery result before the kind selector. Sending and
+receiving a reply each return the sheet to the top once, so a player who
+last reviewed the final attachment can see the receipt or the retry message.
+Editing a draft keeps the scroll position. A refusal keeps the draft intact.
+
 ### The report sheet on the kit, and its references (window B)
 
 The form is a kit sheet now (`report/form.rs`, `windows-b6/DESIGN.md`
@@ -11263,6 +11389,15 @@ the text").
 
 ## Friends and chat (beta.8)
 
+The saved filter list from before the global channel had six positions.
+Insert Global after All during loading so that a private tab still selects
+whispers. A tab that deliberately hides the selected channel offers to
+show it without resetting the other filters. A clock marks a pending send,
+a single check means server acceptance and makes no claim about the
+recipient's connection or whether they read it. Draft edits retain the
+input field, selection and scrollback. Private drafts stay with their
+recipient even if the contact disappears.
+
 `crates/baylee-client/src/social/` draws and carries out what
 `baylee_client_core::social::Social` decides (the beta.8 social design §11;
 the chat window design). The renderer never builds a frame or an HTTP body.
@@ -11271,13 +11406,13 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   a gateway whose `GET /info` names `social` (version and `keep_days`), and
   drops it at sign-out. Every `/social/ws` dial buys a fresh ticket with the
   session (`POST /ws-ticket {"socket":"social"}`); a `403` stops dialling for
-  good, any other failure redials after 0.5 s doubling to 15 s. Registered
-  native accounts unlock a password-encrypted local vault off the render
+  good, any other failure redials after 0.5 s doubling to 15 s. Standalone
+  gateway accounts unlock a password-encrypted local vault off the render
   thread before chat starts; session resume may require **Unlock chat**.
   Guests and browser tabs keep chat keys/history only in memory. Normal
   startup never reads the OS keychain, and `BAYLEE_KEY_STORE=off` does not
-  enable a plaintext chat fallback. Legacy sources are read only by explicit
-  import and preserved. See [password-vault.md](password-vault.md) for the key
+  enable a plaintext chat fallback. The desktop migration removes old key
+  sources without reading them. See [password-vault.md](password-vault.md) for the key
   hierarchy, password changes/reset recovery, and migration. The sealed state
   file is written 2 s after its last change.
 - **One window, two frames.** At a table the log's panel is the chat window
@@ -11372,8 +11507,8 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   under the arrangement pill. At a table the friends drawer ends above the
   hand zone, whose top is the bar with the HUD's own doors (#389: run to the
   window's foot it covered them and a press on one answered nothing).
-- **Sounds** are four synthesised cues (`sound::chat_voice`), no samples,
-  at the interface level and the device's effects volume.
+- **Sounds** use the shared short-effect bank. Chat preferences and quiet
+  status apply before playback.
 - `/state.chat` reports the machine and the window and every chat control
   where a pointer would press it (`controls[].press`).
 - **A person's disc.** Wherever a person is shown they wear one disc
@@ -12176,9 +12311,9 @@ devices, so what holds the address is moved in one of two ways.
   too (`filed`), so an installed client shows its own pinned row and no
   second one.
 
-A Central sign-in hands the chat no password: every local vault the password
-opens gains the account's key, found by its folder under whichever address
-it is filed (`docs/password-vault.md` §"The account key"). A browser's
+A Central sign-in gives chat the authenticated account archive. Chat never
+unlocks local password vaults. Both official gateway addresses share the
+same Central chat scope (`gateway_list::chat_origins`). A browser's
 `localStorage` belongs to the page's origin: `/play/` on the new host starts
 empty, and a browser guest kept on the old host stays there. Tests:
 `gateway_list` (the mapping), `settings` (a file from before the move),
@@ -12443,18 +12578,22 @@ private window, a browser set to block site data — so `ClientSettings::load`
 falls back to defaults rather than failing a launch.
 
 **Where the files live** (`client-settings.json`, `preferences.json`,
-`offline-decks.json`, `crash-report.json`, …) is one pure function,
-`client-core::userdirs::user_dir`, over the operating system and an
-environment lookup, so every system's answer is tested on whichever machine
-runs the tests:
+`offline-decks.json`, `crash-report.json`, …) starts with
+`client-core::userdirs::user_dir`, a pure function of the operating system
+and environment. On Android the settings store also checks the app directory
+provided by NativeActivity. Both decisions have platform-independent tests.
 
 | System | Settings | Card-art cache |
 |---|---|---|
-| any, when set | `$XDG_CONFIG_HOME/baylee` | `$XDG_CACHE_HOME/baylee` (absolute only) |
+| any, when set | `$XDG_CONFIG_HOME/baylee` (app-private only on Android) | `$XDG_CACHE_HOME/baylee` (absolute only) |
 | Windows | `%APPDATA%\Baylee`, else `%USERPROFILE%\AppData\Roaming\Baylee` | `%LOCALAPPDATA%\baylee` |
 | macOS, iOS | `~/.config/baylee` | `~/Library/Caches/baylee` |
 | Linux | `~/.config/baylee` | `~/.cache/baylee` |
-| Android | `~/.config/baylee` when `HOME` is set, else none | the app's cache directory |
+| Android | app-private `~/.config/baylee` when available, otherwise the app's `no_backup/baylee` | the app's cache directory |
+
+Android may start without a home directory or with `HOME=/`. The client
+resolves the fallback relative to the app's internal files directory. Settings,
+offline decks and chat use the same guarded location across restarts and updates.
 
 Until #324 the settings read only `XDG_CONFIG_HOME` and `HOME`, which Windows
 normally sets neither of, so a Windows client saved nothing: no settings, no
@@ -12500,7 +12639,8 @@ has no route under `/play` and a test keeps it so
 - **Caddy.** `play.caddy` goes into the gateway's site block, imported ahead
   of the proxy, with the proxy in a `handle` of its own; its header says how.
   `/play` redirects to `/play/`; trunk's content-hashed files
-  (`-<16 hex>.js`, `_bg.wasm`, `.css`) are cached for a year as `immutable`,
+  (the client JS, wasm and page CSS with 1–16 lowercase hex digits,
+  since Trunk skips leading zeroes) are cached for a year as `immutable`,
   everything else (the page, `boot.js`, `assets/`) is `no-cache` and
   revalidated; `.wasm` is served as `application/wasm`; answers are zstd or
   gzip compressed; and nothing is logged, because the handover page's address
@@ -12526,9 +12666,19 @@ has no route under `/play` and a test keeps it so
   shows as unreachable, and its probe is a refused request in the console.
   Another gateway serves the same build under its own `/play/`, and a player
   who wants several uses the native client.
-- **WebGPU or a sentence.** The client renders through WebGPU only. Before
-  fetching the wasm, `boot.js` asks for an adapter; without one it writes,
-  in English or German by the browser's language, why (no WebGPU, not a
+- **WebGPU or a sentence.** The client renders through WebGPU only. Trunk
+  preloads the JavaScript module. The post-build hook moves the wasm
+  SHA-384 digest from the fetch preload to the bootstrap tag so Safari
+  does not download the game twice. After finding a compatible adapter,
+  `boot.js` makes one same-origin request with that integrity check.
+  The browser requests the cloud portrait when the front door begins to leave
+  or the memorial is opened, instead of holding the initial screen for a
+  picture it does not yet show. Native builds retain it at startup.
+  A loading indicator stays until Bevy's
+  `PostStartup` event. On startup and render failures the page offers
+  a reload without including exception data. It uses the browser's first
+  supported interface language. If no adapter is available it explains why
+  (no WebGPU, not a
   secure context, no usable adapter) and which browsers run it, instead of
   leaving a black page. As of the gpuweb implementation-status page
   (13.08.2026): Chrome and Edge from 113 (Linux: Intel Gen12+ from 144,
@@ -12559,7 +12709,7 @@ stack, the top bar and the table rows wrap.
 
 **Text entry is the hard part.** A canvas never raises a soft keyboard, which
 would make the sign-in form unusable on a phone and would cost desktop web its
-autofill, password managers, IME and paste. `src/softkeys.rs` keeps one real,
+autofill, password managers, IME and paste. `softkeys/web.rs` keeps one real,
 invisible `<input>` over the page: tapping a lobby field focuses it, the
 browser does the typing, and the client reads the value back and draws it
 itself. Invisible, never hidden — neither `display:none` nor
@@ -12569,6 +12719,11 @@ so the phone raises a text keyboard marked `username` for the sign-in name and
 the password manager knows which box is which. The keyboard is not raised on arrival, only when a
 field is tapped, and `Lobby::focus_epoch` counts *placements* rather than
 changes so tapping the field you are already in still opens it.
+
+Enter and Escape belong to the IME while a candidate is being chosen,
+including the [composition boundary](https://developer.mozilla.org/en-US/docs/Web/API/Element/keydown_event#keydown_events_with_ime).
+Outside composition the field emits one action after the current text.
+Cancellation takes precedence and holding a key cannot submit the next field.
 
 Where the platform owns the typing, the client's own key handling is skipped
 outright — the browser's input has focus, so the canvas sees nothing, and
@@ -12924,6 +13079,21 @@ reached everything except the lists. It lands wherever `/pointer` last put the
 cursor, the way a real wheel picks the list under it — and without it the
 harness cannot reach a control below the fold, which is how a lobby pager stays
 untested.
+
+Touch input also goes to both readers. In a native `dev-control` build,
+`POST /touch {"id":1,"phase":"start","x":100,"y":200}` puts one finger
+down in logical window pixels. Send `move`, `end` or `cancel` with that
+same ID and absolute coordinates. Up to ten IDs may be down together.
+Duplicate starts and unknown contacts fail. Cancellation can use the last
+position even after a resize moves it outside the window.
+
+The harness delivers one sample per frame in `First` before picking,
+as both `TouchInput` and `WindowEvent::TouchInput`. Bevy creates and moves
+the corresponding `PointerId::Touch` itself. Delivering a release in
+`PreUpdate` would let `Last` retire the pointer before picking could
+process the release. A successful response leaves in `Last` after the
+input frame. This tests the client from the window event onward. The
+operating system's gesture recognition still needs a device test.
 
 **Coordinates are logical pixels, screenshots are physical.** `/health` reports
 `width`, `height` and `scale` so the ratio between the two is read rather than
@@ -13464,8 +13634,12 @@ a fade over the same synchronized interval. Text is in the regular EN/DE phrase
 catalogue. A preparation failure offers return to the lobby; Escape works
 throughout preparation. The ordinary short-request veil remains debounced.
 
-The table cover introduces the whole seated roster. Your seat stands centred
-above the other seats, which fill centred rows sized for the window. It uses
+The table cover introduces the whole seated roster. The viewer stays on the
+left of the instrument. Up to four players fit on each side. When the roster
+changes, compare at most 128 placements in order of fewest split teams, most
+balanced columns and then seat order. An unassigned player counts as a side
+of their own. Seven against one can spill across the instrument, so each
+player keeps their team label and colour on both sides. The display uses
 the table's public seat roster, Central's public player standings and portraits
 when available, and deck names published by the waiting room. At a ranked
 table the frozen deck name and exact-pool rating preview belong to their owner
@@ -13476,6 +13650,10 @@ are shown separately, with the shared departure countdown once scheduled.
 The `dev-control` `/state` response includes `loading` with destination,
 milestone, ready/total, monotonic departure, progress and error, allowing
 screenshots to be matched to actual preparation rather than a guessed delay.
+The offline `POST /seed` preview accepts `arrival_preview: "seats:12132000"`
+with optional `arrival_names` and `arrival_teams` arrays. Team numbers run
+from one to eight and zero denotes an independent seat. Release the held
+cover with `arrival_preview: "clear"` before waiting for a settled screen.
 
 **A pin does not hold an image in its store** (09.10.2026). The cover pins
 every image and mesh it waits on with a strong handle, and that stops a drop,
@@ -13510,7 +13688,7 @@ formats. Planechase is labelled unavailable until its actual rules exist.
 
 A fourth template, **Mixed** (owner, 10.10.2026), opens a table for decks of
 different formats (`RoomSetup.format = mixed`, `docs/protocol.md` §"A mixed
-table"): 20 life for every seat unless Adjust or a seat's own life says
+table"): 20 life for every seat unless starting life or a seat's own life says
 otherwise, no format warning before a Join (`play::format_warning`), every
 seat's deck marked as fitting (`play::fits`), the Commander chip admitting the
 table, and *Mixed*/*Gemischt* where the list, the room's title and its rules
@@ -13518,29 +13696,84 @@ rail name a table's format (`play::table_format`, `shelf::format_label`).
 Edit rules over a mixed room reads it back as Mixed, and Apply keeps or clears
 it with the template chosen.
 
-**The Create-table sheet is a form (owner, 04.12.2026).** It was four titled
-sections, each with a sentence of its own, and at 1440 × 900 its lower half
-scrolled out of sight. It is now one form (`play/create.rs` on `lobby::form`,
-which the chair's sheet shares, so the two read alike): the captions in one
-column down the sheet, what each sets beside it, in the order *Name*,
-*Players* (and what the seats come to), *Template* (four tiles, each its mark
-over its name, the chosen one lit and ticked; what a template brings is its
-hover hint and the second line of the next row), *Starting rules* (the
-template's rules in a line, *Adjust* beside it), and at a gateway *Access*
-(the password, and *Allow spectators* as a toggle) and *Clock*. Offline the
-last two are not drawn. *Adjust* opens a quiet box in place (`form::inset`):
-life and free mulligans as steppers side by side, the loop rule as a
-segmented control, and the chosen rule's sentence in a line that keeps two
-lines' height. The assistant's prompt, where Central offers it, stands above
-the form, and the wand marks a field it filled after that field's caption
-(`create_assist::caption`). At 1440 × 900 and the default text step
-everything is in view without scrolling, *Adjust* open included (the sheet
-then stands from 96 to 852 of the window's 900; the e2e `loop_rule_picker`
-reads the loop rule at the desktop floor and at a laptop's size). On a phone and a compact window the captions
-stand over their controls (`form::stacked`) and the tiles two to a row.
-Choosing in the form never moves a row under the choice: a row is at least a
-control high, a line under a control holds its height empty, and the chosen
-tile's wider border is taken from its padding.
+**Waiting-room controls (12.12.2026).** Seats run clockwise in two arcs
+of up to four tiles. The table keeps its order during a team edit.
+The host can drag a portrait or name onto a team, the new team target
+or the solo target. Empty teams disappear when the listing updates.
+The same choices are available by tapping a player or a target. Wheel
+scrolling and swipes outside the drag handles still move the room.
+The circular seat map highlights the viewer and the represented seat.
+It opens the seat picker. Decks, starting positions and player details
+open in sheets with a separate scroll position.
+
+The rail counts occupied seats, decks and readiness. A registered
+player's avatar and public rank share the profile cache and use the
+same best player standing. The ribbon in the detail sheet opens the
+profile. Its hint gives the format and career record for that standing.
+Automatic splits alternate seats and send
+one ordinary team change at a time. A changed listing or a failed request
+stops the batch, leaving acknowledged changes visible.
+
+The host can target one chair, several, a team or all in Starting position.
+Quick changes and copying (including printings and counters) work locally.
+Enter or Local preview reads a life total, exact counted deck rows or a
+local card filter in the respective tab. Only Ask AI submits the prompt.
+The optional Central assistant takes only the text entered for the chosen
+task. A table answer may set life, shared mulligans or five basics. Card
+lists must resolve completely to permanents in the local pool. Search
+results need a further pick. Recipient selection stays local. A preview
+can enter the draft only while its source is current. A change of player
+or team at a selected seat discards an outstanding suggestion, even if
+the starting cards stayed in place. Readiness alone keeps the preview.
+Undo restores the previous draft and Save sends the room update.
+
+The table assistant belongs to the current host. Guests have no entry,
+keyboard target or editor. Handing over the table clears the request,
+prompt and preview. Its examples populate an editable field and preview
+the corresponding change locally, including team membership. Ask AI
+sends just that field and the number of seats to Central's optional
+`room` task. No roster, deck catalogue, credential or pairing token is
+attached. The answer can suggest one existing control or draft change.
+Seat numbers start at one. An untargeted starting position covers everyone.
+Deck, list and profile names must have a unique local match. Protected
+credentials stay in their ordinary forms. Before confirmation the client
+resolves the target again, including the table, draft, pending pairing and
+selection identity. Ordinary consent and host decisions still apply.
+
+The MCP companion's command
+or JSON can be copied after pairing begins. Both use the public address
+only and leave approval to the host.
+
+The Seating view selects a destination on the numbered roster. The host
+can select a different source, lock or release an assignment, or exchange
+only the setups. Incoming human offers and host decisions appear inline.
+The host sees both starting positions before choosing which should move.
+The authenticated listing supplies the current seat for the existing
+handover. Offline the local keyboard follows the player into the game.
+The roster reserves its scrollbar gutter across rebuilds. Local tables
+refresh on edits and MCP events, without the network fallback timer.
+Legacy gateways omit `places`, so their clients keep the usual roster.
+
+**The Create-table sheet (owner, 12.12.2026).** Two sections share the
+caption column of `lobby::form`. The table section holds name, chairs and
+access. For new online tables a sliding eye switch at the right of the chair
+count allows spectators by default. Offline there is no switch or password.
+The game section holds template, starting life, the new online table's
+decision clock, free mulligans and the loop rule with its explanation.
+The four template tiles keep their hover hints. The assistant stands above
+the form and marks the fields it filled. Compact frames stack captions
+above their controls and put two tiles in each row.
+
+The three direct-entry fields select their contents on focus. Life takes
+1–999, free mulligans 0–7. The clock accepts seconds, minutes with an
+`m` or `min` suffix (including decimal minutes that give whole seconds),
+and minutes with seconds (`1:17`, `1m17s`). Zero means untimed. Any whole
+duration from 10 to 3600 seconds is valid. Matching presets use their wire
+names. Other values go directly into `decision_timeout_secs` without rounding.
+From any duration the step buttons select the next shorter or longer preset,
+with untimed last. Invalid entries keep the form
+open. Enter in a number field confirms that field. The primary button
+checks all three values before opening or applying.
 
 **A sheet's scrollbar never changes the sheet's width.** A sheet body that
 may scroll (`surfaces::sheet_box_headed`, `sheet_box_with`) used to stand its
@@ -13872,6 +14105,11 @@ changes to language, layout, account or navigation redraw it. Header materials
 are attached before layout in PostUpdate, so a fresh bar never renders a plain
 fallback frame before its surface arrives. Header ghost controls use eased tint
 rather than a separate resting sheen.
+
+Header menus measure the trigger relative to the safe area's origin. They use
+the unrounded panel width to avoid feeding pixel rounding back into layout.
+The first measured frame moves the panel, pointer and hit targets together
+before display, including when a camera cutout shifts the header.
 
 Table discovery shows gateway context, live counts and room actions. Online deck
 selection belongs to the room; offline play keeps its deck-and-house controls.

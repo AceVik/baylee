@@ -1,0 +1,74 @@
+# Adventure character storage
+
+The trusted realm coordinator owns the PostgreSQL 18 schema `baylee_realm`.
+Keep database access off zone workers and clients. Use a dedicated database
+role and provision `DATABASE_URL` through the operator environment. The
+coordinator installs schema changes transactionally at startup. Append new
+migrations in `src/schema.rs` and preserve every released SQL file, since the
+store checks its digest on each boot. A remote connection requires
+`sslmode=verify-full` and an absolute `sslrootcert` path.
+
+## Recovery
+
+* A character starts at revision 1. Each edit advances it once. After a lost
+  response reload the character and compare the entire state before editing.
+* Migration 4 records one guild membership per character. Admission order
+  determines succession. Membership changes serialize with erasure under
+  the guilds advisory lock and check the owner and active reservation.
+  Reload the directory on each selection. Presence and invitations live
+  only in coordinator memory.
+* For an exchange the coordinator checks party membership and both players'
+  consent, then checkpoints their positions. The store locks both characters
+  in owner order and matches the exact snapshots before swapping one
+  unequipped item per side. Both revisions advance together. An active
+  reservation, missing item or duplicate blocks the trade. After an uncertain
+  commit reload both characters and discard the offer. Offers are transient.
+* Migration 5 persists up to five Auction House listings per character.
+  Listing removes one copy from the exact bag slot or from transferable
+  card stock. Cancellation needs room to return that copy. A buyout
+  consumes the listing, debits the buyer, transfers the copy and credits
+  the seller's separate balance in one transaction. An offline seller or
+  one in combat can receive payment without changing the saved character.
+  Collecting moves the entire balance to the seller's character. Each
+  mutation compares the acting character's exact checkpoint and advances
+  it once. After an uncertain commit reload the character and browse again
+  before deciding whether to submit another offer.
+* Flush position checkpoints before `reserve_enemy_at`. Each reservation
+  freezes one to four characters in seat order, the enemy ID and the
+  authored reward. Only one party can claim an enemy. On reconnect, load
+  `pending` and `enemy_claims` before accepting players. Resolve each
+  encounter against the authenticated gateway using the original ID.
+  A disconnect alone proves neither a loss nor an abort.
+* Settlement commits every player's next revision together, including on an
+  abort. Retrying the same outcome and updates is safe. A conflicting retry
+  fails. The store replaces the roster with a SHA-256 receipt and keeps the
+  encounter ID to prevent reuse. A victory replaces the enemy claim with
+  a database-clock respawn deadline in that same transaction. The deadline
+  has no player or encounter identity. Defeat, draw and abort release the
+  enemy immediately. An expired row can be reused by the next encounter.
+
+## Manual erasure for opt-in development
+
+Progress survives disconnects, including guest progress. The gateway has no
+durable deletion queue for the realm yet. Use this procedure before discarding
+the identity mapping, including on guest expiry. Keep this manual dependency
+in mind before enabling Adventure beyond the development cohort.
+
+1. Revoke access and stop any sessions for the account. Confirm that the
+   operator environment selects the intended existing realm database.
+2. Select the input type. For a Central identity, run
+   `cargo run --locked -p baylee-realm-store --bin baylee-realm-erase -- --central`.
+   Use `--local` for a gateway-local account or guest. With no flag the tool
+   accepts a 64-digit lowercase hexadecimal owner pseudonym.
+3. Supply the original lowercase hyphenated account UUIDv7 or the selected
+   pseudonym as a single line on protected standard input, followed by EOF.
+   Keep identifiers and credentials out of arguments, logs and shell history.
+4. An active reservation blocks erasure. Finish or abort it using the
+   authenticated encounter flow and retry. A successful command confirms
+   absence, including when a previous run already erased the character.
+
+The command checks the schema without migrating it. It removes all the
+owner's characters, their memberships and any guilds left empty by erasure.
+Their active listings and uncollected proceeds disappear with the characters.
+Apply the operator's backup retention and restore procedures
+separately. Closed encounter receipts remain without a roster.

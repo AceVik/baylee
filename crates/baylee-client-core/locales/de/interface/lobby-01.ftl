@@ -1,0 +1,110 @@
+PlayerCount = { $count } Spieler
+LobbyGuide = Wähle dein Deck und tritt einem Tisch bei oder eröffne einen.
+LobbyCounts =
+    { $count } { $count ->
+        [one] Deck
+       *[other] Decks
+    } · { $tables } { $tables ->
+        [one] passender Tisch
+       *[other] passende Tische
+    }
+PlayOffline = Offline spielen
+PlayingOffline = Offline: deine Decks und ein Tisch voll Haus-KI
+PlayTheHouse = Gegen das Haus
+SeatHouse = Haus-KI
+RoomPassword = RAUM-PASSWORT
+PlayClearFilters = Filter zurücksetzen
+Join = Mitspielen
+SeatToAi = → KI
+SeatToOpen = → frei
+SeatToLlm = → Sprachmodell
+RoomLlmPlays = Sprachmodell: { $model }, Aufwand { $effort }
+RoomLlmEffortOwn = wie das Modell es vorgibt
+RoomLlmNoEfforts = Für dieses Modell kennt dieser Build keine Aufwandsstufe.
+RoomLlmRemove = Modell entfernen
+RoomLlmStarting = Seine Seat-Bridge besetzt den Platz, sobald der Raum ihn als frei führt.
+HostedEntry = Gateway-Modell
+HostedTitle = Gateway-Modell für Platz { $seat }
+HostedIntro = Ein Modell, das das Gateway betreibt, spielt auf diesem Platz. Wähle eines:
+HostedAsking = Frage das Gateway…
+HostedNone = Dieses Gateway bietet gerade kein Modell an.
+HostedBackAt = wieder ab { $time }
+HostedNotNow = gerade nicht verfügbar
+HostedStarting = Startet…
+HostedReady = Bereit
+HostedFailed = Das Gateway-Modell ist ausgefallen: { $reason }
+HostedNoReason = ohne Angabe
+HostedDataGoesTo = Spieldaten gehen an { $vendor }
+HostedTakeBack = Zurücknehmen
+GameLlmTitle = Sprachmodell-Plätze (Debug: ab der nächsten Entscheidung)
+GameLlmHouse = Haus-KI
+SeatOpen = Platz { $seat } · frei
+SeatAi = Platz { $seat } · KI ({ $difficulty })
+SeatTaken = Platz { $seat } · { $player }
+SeatYours = Platz { $seat } · { $player } (du)
+Seated = { $count }/{ $total } besetzt
+SeatCount = { $count } Plätze
+PlayAgain = Nochmal spielen
+PlayAsGuest = Als Gast spielen
+JoiningAsGuest = trete als Gast bei…
+PlayingAsGuest = du spielst als Gast
+PlayingAgain = spiele nochmal…
+OpponentSatDown = ein Gegner hat sich gesetzt
+GameEnded = das Spiel ist vorbei
+RoomDraft = Ungespeicherte Einstellungen · übernimm deine Änderungen vor dem Start.
+RoomTitle = Dein Tisch
+RoomName = Raumname
+RoomRules = Regeln & Startaufstellung
+RoomHostHelp = Du richtest den Tisch ein. Die Spieler wählen ihr Deck selbst und melden sich bereit.
+RoomOfflineHelp = Wähle Decks und KI-Stärke. Passe bei Bedarf die Startregeln an und starte das Spiel.
+RoomGuestHelp = Der Gastgeber richtet den Tisch ein. Wähle unten dein Deck und melde dich dann bereit.
+RoomPlayers = Spieler & Plätze
+RoomLife = Start-Lebenspunkte
+RoomBoard = Permanents suchen
+RoomStartingCards = Startkarten · { $count }
+RoomApply = Einstellungen übernehmen
+RoomLockHelp = Leer lassen, um das bisherige Passwort beizubehalten. Änderungen gelten nach „Einstellungen übernehmen“.
+RoomUnlock = Passwort entfernen
+RoomTemplate = Startvorlage
+RoomCardAppearance = Edition & Foil
+RoomCardCounters = Startmarken
+RoomCounterKind = Markenart
+RoomCounterHint = +1/+1, -1/-1, loyalty, lore, time, charge, poison, energy, rad, lifelink, level, flying, shadow, indestructible, hone; beliebige +X/+Y- oder -X/-Y-Paare; custom:ID
+RoomAddCounter = Marke hinzufügen
+RoomRemoveCard = Karte entfernen
+RoomNoCardMatches = Kein passendes Permanent gefunden.
+RoomFast = Start mit fünf Ländern
+RoomPlanechase = Planechase · nicht verfügbar: Weltenkarten und Weltenwürfel sind noch nicht umgesetzt.
+RoomSuccession = Verlässt der Gastgeber den Raum, übernimmt der am längsten anwesende Spieler.
+RoomPickDeck = Deck auswählen
+RoomDefault = Standard verwenden
+RoomNoDeck = Noch kein Deck gewählt
+PlayableOnly = Nur spielbare
+GameLogTitle = Spielprotokoll
+GameLogEmpty = Noch ist nichts passiert
+GameLogNewBelow = Neue Zeilen unten
+GameLogLatest = Zurück zum Neuesten
+GameLogTurnLines = { $count ->
+        [one] { $count } Eintrag
+       *[other] { $count } Einträge
+    }
+SeatNumbered = Platz { $seat }
+SeatSideNone = kein Team
+SeatSide = Team { $team }
+GameClosedVerdict = Das Spiel wurde beendet
+GameClosedReason = Ein Admin hat es beendet: { $reason }
+PlayFormatAlchemy = Alchemy
+PlayFormatBrawl = Brawl
+PlayFormatCommander = Commander
+PlayFormatCompetitiveBrawl = Competitive Brawl
+PlayFormatDuel = Duel Commander
+PlayFormatFuture = Future Standard
+PlayFormatGladiator = Gladiator
+PlayFormatHistoric = Historic
+PlayFormatLegacy = Legacy
+PlayFormatModern = Modern
+PlayFormatOathbreaker = Oathbreaker
+PlayFormatOldschool = Old School
+PlayFormatPauper = Pauper
+PlayFormatPauperCommander = Pauper Commander
+PlayFormatPenny = Penny Dreadful

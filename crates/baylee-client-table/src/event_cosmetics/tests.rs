@@ -19,6 +19,28 @@ fn hidden_appearances_use_the_owner_even_under_a_control_change() {
     assert_eq!(concealed(&first), concealed(&other));
 }
 
+#[test]
+fn a_default_back_keeps_its_rank_and_visible_stats_unless_text_is_requested() {
+    let mut hidden = baylee_client_core::test_support::token(111, 0, "Face-down", 2, 2);
+    hidden.status = baylee_view::ObjectStatus::FACE_DOWN;
+    hidden.base_power = hidden.power;
+    hidden.base_toughness = hidden.toughness;
+    let owner = concealed(&hidden);
+    let mut mode = crate::face::FaceMode::initial();
+    let mut settings = crate::settings::ClientSettings::default();
+    assert_eq!(
+        shown_back(owner, None, &mode, &settings),
+        Some(hidden.owner)
+    );
+    assert!(crate::platemat::words_of(&hidden).is_some());
+    assert!(shown_back(None, None, &mode, &settings).is_none());
+    mode.held = true;
+    assert!(shown_back(owner, None, &mode, &settings).is_none());
+    mode.held = false;
+    settings.prefer_text_view = true;
+    assert!(shown_back(owner, None, &mode, &settings).is_none());
+}
+
 fn card(
     images: &mut Assets<Image>,
     cards: &mut Assets<CardMaterial>,
@@ -62,8 +84,10 @@ fn identical_sleeves_per_owner_and_mats_follow_their_own_seat_then_restore() {
             held: 0.0,
             motion: 0.0,
             ledge_outer: 0.0,
+            phase_offset: 0.0,
         },
         artwork: None,
+        engraving: None,
         decoration: UVec4::ZERO,
         viewport: Vec4::ZERO,
     };
@@ -134,6 +158,10 @@ fn the_reward_and_deck_preview_shader_validates() {
     let common = include_str!("../shaders/card_common.wesl");
     crate::cardmat::tests::check_wgsl(
         include_str!("../shaders/event_preview.wesl"),
+        &format!("{prelude}{common}"),
+    );
+    crate::cardmat::tests::check_wgsl(
+        include_str!("../shaders/back_inlay.wesl"),
         &format!("{prelude}{common}"),
     );
 }

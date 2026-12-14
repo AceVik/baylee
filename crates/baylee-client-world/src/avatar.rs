@@ -1,0 +1,334 @@
+//! Sonnenhain's original travellers. Every actor, including the character
+//! creator, wears this same rig. Appearance changes rebuild only that actor's
+//! meshes. Movement consults the scene's interpolated gait without any network I/O.
+
+mod face;
+mod features;
+mod finery;
+mod finish;
+mod gait;
+mod grain;
+mod hair;
+mod hands;
+mod headwear;
+mod limbs;
+mod lineage;
+mod motion;
+mod outfit;
+mod palette;
+mod portrait;
+mod preview;
+mod raiment;
+mod sculpt;
+mod tailoring;
+
+#[cfg(test)]
+mod tests;
+
+use std::sync::{Arc, Weak};
+
+use baylee_world_protocol::{
+    Appearance, Gender, Headdress, Item, NpcCostume, NpcRole, NpcSpecies, People, Slot,
+};
+use bevy::prelude::*;
+use bevy::transform::TransformSystems;
+
+use crate::{ActorMotion, MotionSettings};
+use motion::{Joint, Pose};
+use palette::Palette;
+pub use palette::{CLOTH, EYES, FUR, HAIR, SKIN};
+pub use portrait::{CharacterPortrait, SpeakerPortrait};
+pub use preview::npc_mesh;
+use sculpt::Sculpt;
+
+const SIDES: [f32; 2] = [-1., 1.];
+/// Keep the actor and all attachments in proportion with the doors and
+/// market stalls. A neutral human now stands about 1.69 m to the crown.
+const WORLD_STATURE: f32 = 0.93;
+
+/// Distance between two landings of the same foot in metres. Shared by
+/// the renderer and the movement interpolator so cadence follows travel.
+pub(crate) fn cycle_metres(speed: f32) -> f32 {
+    // Small settling steps become a walk and then a longer running stride.
+    // Travel and the sole solver must use the same distance at every speed.
+    let walking = (speed / 1.55).clamp(0., 1.);
+    let running = ((speed - 1.55) / 3.45).clamp(0., 1.);
+    0.51 + 0.96 * walking + 1.63 * running
+}
+
+pub(crate) struct AvatarPlugin;
+
+impl Plugin for AvatarPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            PostUpdate,
+            (portrait::update, dress, pose)
+                .chain()
+                .run_if(any_with_component::<Avatar>)
+                .before(TransformSystems::Propagate),
+        );
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+struct Equipment {
+    band: Option<Item>,
+    charm: Option<Item>,
+    boots: Option<Item>,
+    head: Option<Item>,
+    shoulders: Option<Item>,
+}
+
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Avatar {
+    appearance: Appearance,
+    role: Option<NpcRole>,
+    worn: Equipment,
+    costume: NpcCostume,
+}
+
+impl Avatar {
+    pub(crate) fn stature(self) -> f32 {
+        WORLD_STATURE * self.appearance.stature()
+    }
+
+    pub(crate) fn label_height(self) -> f32 {
+        lineage::plate_height(self) * self.stature()
+    }
+
+    pub(crate) fn footprint(self) -> f32 {
+        self.stature() * motion::Build::for_avatar(self).waist
+    }
+
+    pub(crate) fn player(appearance: Appearance) -> Self {
+        Self {
+            appearance,
+            role: None,
+            worn: Equipment::default(),
+            costume: NpcCostume::default(),
+        }
+    }
+
+    pub(crate) fn npc(appearance: Appearance, role: NpcRole) -> Self {
+        Self {
+            role: Some(role),
+            ..Self::player(appearance)
+        }
+    }
+
+    pub(crate) fn resident(npc: &baylee_world_protocol::Npc) -> Self {
+        Self::npc(npc.appearance, npc.role)
+            .costumed(npc.costume)
+            .equipped(&npc.equipped)
+    }
+
+    pub(crate) fn costumed(mut self, costume: NpcCostume) -> Self {
+        // A species has its own anatomy. Do not mix in the underlying
+        // playable figure's features if the author switches back and forth.
+        if costume.species != NpcSpecies::Base {
+            self.appearance.people = People::Human;
+        }
+        self.costume = costume;
+        self
+    }
+
+    pub(crate) fn equipped(mut self, items: &[Item]) -> Self {
+        // Keep the template in the wardrobe key. Two items can share a cut
+        // but require different paint on the actor and on the paper doll.
+        let worn = |slot| items.iter().copied().find(|item| item.slot() == slot);
+        self.worn = Equipment {
+            band: worn(Slot::Ring),
+            charm: worn(Slot::Neck),
+            boots: worn(Slot::Feet),
+            head: worn(Slot::Head),
+            shoulders: worn(Slot::Shoulders),
+        };
+        self
+    }
+
+    fn parts(self) -> Vec<(Joint, Sculpt)> {
+        let mut p = Palette::new(self.appearance);
+        lineage::palette(&mut p, self);
+        raiment::tint(&mut p, self);
+        let (mut head, eyes) = if self.costume.species == NpcSpecies::Base {
+            (self.base_head(&p), face::eyes(&p))
+        } else {
+            lineage::head(&p, self)
+        };
+        match self.costume.head {
+            Headdress::Auto => match self.worn.head {
+                Some(item) if item.model() == Some(Item::Hood) => {
+                    finery::hood(&mut head, &p, item);
+                }
+                Some(item) => finery::crown(&mut head, &p, item),
+                None if self.costume.species == NpcSpecies::Base => {
+                    if let Some(role) = self.role {
+                        headwear::add(&mut head, &p, role);
+                    }
+                }
+                None => {}
+            },
+            Headdress::Bare => {}
+            _ => raiment::hat(&mut head, &p, self),
+        }
+        let mut parts = Vec::with_capacity(18);
+        parts.push((Joint::Head, head));
+        parts.push((Joint::Eyes, eyes));
+        raiment::dress(&mut parts, &p, self);
+        lineage::append(&mut parts, &p, self);
+        parts
+    }
+
+    fn base_head(self, p: &Palette) -> Sculpt {
+        let mut head = face::head(p);
+        match self.costume.head {
+            Headdress::Auto if self.worn.head.and_then(Item::model) != Some(Item::Hood) => {
+                let hat = self.role.filter(|_| self.worn.head.is_none());
+                hair::dress(&mut head, p, self.appearance.style, hat);
+            }
+            Headdress::Bare | Headdress::Circlet => {
+                hair::dress(&mut head, p, self.appearance.style, None);
+            }
+            _ => {}
+        }
+        if p.people == People::Dwarf
+            && p.gender != Gender::Feminine
+            && self.role != Some(NpcRole::Enemy)
+            && self.costume.head != Headdress::GreatHelm
+        {
+            features::beard(&mut head, p);
+        }
+        head
+    }
+}
+
+struct Costume {
+    avatar: Avatar,
+    pieces: Vec<(Joint, Handle<Mesh>)>,
+}
+
+#[derive(Component)]
+struct Rig {
+    costume: Arc<Costume>,
+    joints: Vec<(Joint, Entity)>,
+}
+
+/// A character preview may pass through thousands of looks. Only currently
+/// worn costumes own mesh handles. Identical outfits share one set of meshes.
+#[derive(Default)]
+struct Wardrobe {
+    live: Vec<Weak<Costume>>,
+    material: Option<Handle<StandardMaterial>>,
+}
+
+impl Wardrobe {
+    fn outfit(&mut self, avatar: Avatar, meshes: &mut Assets<Mesh>) -> Arc<Costume> {
+        self.live.retain(|model| model.strong_count() > 0);
+        if let Some(model) = self
+            .live
+            .iter()
+            .filter_map(Weak::upgrade)
+            .find(|model| model.avatar == avatar)
+        {
+            return model;
+        }
+        let pieces = avatar
+            .parts()
+            .into_iter()
+            .map(|(joint, part)| (joint, meshes.add(part.mesh())))
+            .collect();
+        let model = Arc::new(Costume { avatar, pieces });
+        self.live.push(Arc::downgrade(&model));
+        model
+    }
+}
+
+type ChangedAvatar<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Avatar,
+        Option<&'static Rig>,
+        Has<portrait::Doll>,
+    ),
+    Changed<Avatar>,
+>;
+
+fn dress(
+    mut commands: Commands,
+    characters: ChangedAvatar,
+    mut wardrobe: Local<Wardrobe>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    for (actor, &look, current, portrait) in &characters {
+        // Stature is entirely in the pose. Dragging its slider can reuse
+        // the same meshes (including those shared with another actor).
+        let mut avatar = look;
+        avatar.appearance.height = 0;
+        if let Some(rig) = current {
+            if rig.costume.avatar == avatar {
+                continue;
+            }
+            // The actor also owns nameplates, shadows and navigation hints.
+            for &(_, child) in &rig.joints {
+                commands.entity(child).try_despawn();
+            }
+        }
+        let costume = wardrobe.outfit(avatar, &mut meshes);
+        let material = wardrobe.material.get_or_insert_with(|| {
+            materials.add(StandardMaterial {
+                base_color_texture: Some(images.add(grain::weave())),
+                perceptual_roughness: 0.72,
+                reflectance: 0.23,
+                ..default()
+            })
+        });
+        let joints = costume
+            .pieces
+            .iter()
+            .map(|(joint, mesh)| {
+                let child = commands
+                    .spawn((
+                        Mesh3d(mesh.clone()),
+                        MeshMaterial3d(material.clone()),
+                        ChildOf(actor),
+                        Pickable::IGNORE,
+                    ))
+                    .id();
+                if portrait {
+                    commands.entity(child).insert(portrait::layer());
+                }
+                (*joint, child)
+            })
+            .collect();
+        commands.entity(actor).insert(Rig { costume, joints });
+    }
+}
+
+fn pose(
+    time: Res<Time>,
+    settings: Res<MotionSettings>,
+    characters: Query<(Entity, &Avatar, &ActorMotion, &Rig)>,
+    mut transforms: Query<&mut Transform, With<Mesh3d>>,
+) {
+    for (entity, &avatar, movement, rig) in &characters {
+        // Spread consecutive spawn indices across the idle cycle so a
+        // group arriving in one snapshot does not all blink together.
+        let actor = entity.index().index() as u16;
+        let skew = f32::from(actor.wrapping_mul(40_503)) * 0.000_641;
+        let now = Pose::sample(
+            avatar,
+            movement,
+            time.elapsed_secs() + skew,
+            settings.reduced,
+        );
+        for &(joint, child) in &rig.joints {
+            if let Ok(mut transform) = transforms.get_mut(child) {
+                transform.set_if_neq(now.at(joint));
+            }
+        }
+    }
+}

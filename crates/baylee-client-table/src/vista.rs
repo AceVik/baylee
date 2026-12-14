@@ -10,6 +10,8 @@ use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 use bevy::ui::UiGlobalTransform;
 
+mod interior;
+
 /// How fast the scene's frame follows its panel when the panel changes size
 /// (the account form's two tabs are not the same height).
 const FRAME_RATE: f32 = 10.0;
@@ -198,7 +200,7 @@ pub struct VistaParams {
     /// real nanoseconds outside the uniform), logical height.
     pub portal: Vec4,
     /// How much of the scene's moving picture is drawn over its still, 0–1
-    /// (`vista::loops::light` is its one writer); the rest is spare.
+    /// (`vista::loops::light` writes x). Y fades out detail reconstruction.
     pub moving: Vec4,
 }
 
@@ -253,7 +255,7 @@ impl VistaMaterial {
     }
 
     /// The six planes of the moving picture, in `loops::Planes`' order.
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    #[cfg(not(target_arch = "wasm32"))]
     fn planes(&self) -> impl Iterator<Item = &Handle<Image>> {
         [
             &self.loop_y,
@@ -267,7 +269,7 @@ impl VistaMaterial {
     }
 
     /// Draws this loop's planes.
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    #[cfg(not(target_arch = "wasm32"))]
     fn wire(&mut self, planes: &loops::Planes) {
         let [loop_y, loop_u, loop_v, first_y, first_u, first_v] = planes.clone();
         self.loop_y = loop_y;
@@ -346,7 +348,7 @@ pub struct LoadFailed;
 /// Keep the front door's art resident, including while a restored session
 /// skips its form. The arrival curtain waits for these handles before it lifts.
 #[derive(Resource)]
-pub struct VistaArt([Handle<Image>; 4]);
+pub struct VistaArt(Vec<Handle<Image>>);
 
 impl VistaArt {
     /// Whether every picture of the front door is loaded, with its dependencies.
@@ -380,17 +382,23 @@ impl Plugin for VistaPlugin {
             return;
         }
         let assets = app.world().resource::<AssetServer>();
-        let world_image = assets.load("scenes/baylees-world.png");
-        let tavern_image = assets.load("scenes/tavern-lobby.png");
-        let art = VistaArt([
-            world_image,
+        let art = VistaArt(vec![
+            assets.load("scenes/baylees-world.png"),
+            // The browser's lobby requests this portrait when it is revealed.
+            #[cfg(not(target_arch = "wasm32"))]
             assets.load("scenes/baylee-cloud.png"),
             assets.load("brand/baylee-logo.png"),
-            tavern_image,
+            // In the browser the tavern is a separate 7.6 MB transfer.
+            // The interior loads it itself when the player signs in.
+            #[cfg(not(target_arch = "wasm32"))]
+            assets.load("scenes/tavern-lobby.png"),
         ]);
         app.insert_resource(art).init_resource::<Moving>();
-        // The two moving pictures, where the decoder is built: a desktop.
-        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        if cfg!(target_arch = "wasm32") {
+            app.add_systems(Update, interior::reveal.after(paint));
+        }
+        // Native clients decode the two tracks embedded for their target.
+        #[cfg(not(target_arch = "wasm32"))]
         loops::install(app);
         embedded_asset!(app, "shaders/vista.wesl");
         embedded_asset!(app, "shaders/memorial.wesl");
@@ -416,29 +424,31 @@ pub fn surface(
     kind: Vista,
     assets: Option<&AssetServer>,
 ) -> Entity {
-    let scene_path = match kind {
-        Vista::Interior => "scenes/tavern-lobby.png",
-        Vista::Front | Vista::Wait => "scenes/baylees-world.png",
-    };
+    // Both layers already exist on the sign-in screen. Share its painting
+    // until the first transition to the interior in a browser.
+    let lazy = cfg!(target_arch = "wasm32") && kind == Vista::Interior;
+    let scene_path = interior::initial_path(kind, lazy);
     let handle = materials.add(VistaMaterial::of(
         assets.map_or_else(Handle::default, |a| a.load(scene_path)),
     ));
-    commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(0.0),
-                top: Val::Px(0.0),
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                ..default()
-            },
-            MaterialNode(handle),
-            kind,
-            Settled::default(),
-            Pickable::IGNORE,
-        ))
-        .id()
+    let mut surface = commands.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(0.0),
+            top: Val::Px(0.0),
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            ..default()
+        },
+        MaterialNode(handle),
+        kind,
+        Settled::default(),
+        Pickable::IGNORE,
+    ));
+    if lazy {
+        surface.insert(interior::Pending::default());
+    }
+    surface.id()
 }
 
 /// Where a framed node stands, in the field's units of a surface `size`
@@ -525,6 +535,7 @@ pub fn paint(
     )>,
     materials: Option<ResMut<Assets<VistaMaterial>>>,
     quality: Option<Res<crate::quality::InUse>>,
+    native_film: Option<Res<crate::quality::FilmOnly>>,
     resting: Option<Res<crate::quality::Resting>>,
     mut clock: Option<ResMut<VistaClock>>,
 ) {
@@ -629,11 +640,13 @@ pub fn paint(
             continue;
         }
         let energy = if frozen { 0.0 } else { 1.0 };
+        let mut moving = materials
+            .get(&handle.0)
+            .map_or(Vec4::ZERO, |material| material.params.moving);
+        let low = native_film.as_ref().is_some_and(|f| f.0) && !frozen;
+        moving.y = towards(moving.y, if low { 1. } else { 0. }, dt * 3.);
         let next_params = VistaParams {
-            // The loop's own (`loops::light`): kept as it is found.
-            moving: materials
-                .get(&handle.0)
-                .map_or(Vec4::ZERO, |material| material.params.moving),
+            moving,
             panel,
             home: home_anchor(aspect),
             view: Vec4::new(0.0, 0.0, aspect, energy),
@@ -680,7 +693,10 @@ pub fn paint(
 #[derive(Resource, Default, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Moving(pub bool);
 
-#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+/// Both embedded phone tracks use this presentation rate.
+pub(crate) const PHONE_FILM_FPS: u32 = 30;
+
+#[cfg(not(target_arch = "wasm32"))]
 mod loops;
 
 #[cfg(test)]

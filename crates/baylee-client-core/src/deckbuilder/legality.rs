@@ -8,6 +8,8 @@
 //! deck is never refused for being illegal (`docs/banlists-and-formats.md`),
 //! and the gateway's own verdict is the one a table reads.
 
+mod variants;
+
 use super::{BuildField, DeckBuilder, PoolCard, Zone};
 use crate::banlist::ListEditor;
 use crate::cardquery::ListShelf;
@@ -18,9 +20,7 @@ use baylee_cardtext::{ListBody, ListRow, ListRules, Problem, Report, Standing};
 use baylee_core::ids::CardIndex;
 use std::sync::Arc;
 
-/// Ranked's Highlander, by the key a deck stores and the ranked desk asks
-/// (`baylee_cards::ranked::admit`).
-pub const HIGHLANDER: &str = "highlander";
+pub use baylee_cards::formats::{EUROPEAN_HIGHLANDER, HIGHLANDER};
 
 /// The list a deck is being held to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,6 +35,13 @@ pub struct ChosenList {
     pub format: String,
     /// What it says, shared with whoever else reads it.
     pub rules: Arc<ListRules>,
+}
+
+impl ChosenList {
+    /// Only a format-specific list overrides the deck's own format.
+    fn required_format(&self) -> Option<&str> {
+        (self.format != FREEFORM).then_some(&self.format)
+    }
 }
 
 /// One line of the overview.
@@ -79,11 +86,10 @@ impl DeckBuilder {
 
     /// The format the check asks: a list's where it keeps to one, as a table
     /// holding that list would ask, else the deck's own.
-    fn held_format(&self) -> &str {
+    pub(super) fn held_format(&self) -> &str {
         self.list
             .as_ref()
-            .map(|list| list.format.as_str())
-            .filter(|format| *format != FREEFORM)
+            .and_then(ChosenList::required_format)
             .unwrap_or_else(|| self.format())
     }
 
@@ -104,18 +110,18 @@ impl DeckBuilder {
     /// The formats a deck can be held to, in the order a picker offers them:
     /// none, then the ones a player reaches for first, then the rest. The
     /// gateway's table names them; without one, the shapes this build knows.
-    /// Ranked's Highlander stands among them always: no catalog names it
-    /// (its cards are Vintage's, its shape its own), and a deck the editor
-    /// could not set to it was a deck ranked never offered (QA 06.12.2026,
-    /// #11).
+    /// Both Highlander rulesets remain available without a catalog. Their
+    /// shapes and the European council's named bans can be checked locally.
     #[must_use]
     pub fn format_choices(&self) -> Vec<String> {
         let mut keys: Vec<String> = match self.pool_facts.as_deref() {
             Some(table) if !table.is_empty() => table.formats().to_vec(),
             _ => SHAPES.iter().map(|(key, _)| (*key).to_string()).collect(),
         };
-        if !keys.iter().any(|key| key == HIGHLANDER) {
-            keys.push(HIGHLANDER.to_string());
+        for highlander in [HIGHLANDER, EUROPEAN_HIGHLANDER] {
+            if !keys.iter().any(|key| key == highlander) {
+                keys.push(highlander.to_string());
+            }
         }
         keys.sort_by_key(|key| crate::filterdialog::format_rank(key));
         keys.insert(0, FREEFORM.to_string());
@@ -367,7 +373,8 @@ impl DeckBuilder {
     }
 
     /// The pool slot of the card with this registry index.
-    fn slot_of_index(&self, index: u32) -> Option<usize> {
+    #[must_use]
+    pub fn slot_of_index(&self, index: u32) -> Option<usize> {
         self.slots.get(&index).copied()
     }
 
@@ -406,16 +413,21 @@ impl DeckBuilder {
     fn count_line(&self, lang: Lang) -> String {
         let have = self.counts().main;
         let have = have.to_string();
-        if let Some(limits) = &self.limited {
+        if let Some(size) = self.adventure_size() {
+            return format!("{have} / {}–{}", size.start(), size.end());
+        }
+        if let Some(limits) = self.limited() {
             return Phrase::CheckCountExactly.fill(lang, &[&have, &limits.total.to_string()]);
         }
-        match formats::shape_of(self.held_format()) {
-            Some(formats::Shape::Constructed) => Phrase::CheckCountAtLeast
-                .fill(lang, &[&have, &formats::CONSTRUCTED_MIN.to_string()]),
-            Some(formats::Shape::Highlander | formats::Shape::Commander) => {
-                Phrase::CheckCountExactly.fill(lang, &[&have, &formats::SINGLETON_SIZE.to_string()])
-            }
-            None => Phrase::CheckCount.fill(lang, &[&have]),
+        if let Some(limits) = formats::limits_of(self.held_format()) {
+            let phrase = if limits.exact {
+                Phrase::CheckCountExactly
+            } else {
+                Phrase::CheckCountAtLeast
+            };
+            phrase.fill(lang, &[&have, &limits.main.to_string()])
+        } else {
+            Phrase::CheckCount.fill(lang, &[&have])
         }
     }
 
@@ -423,7 +435,9 @@ impl DeckBuilder {
     #[must_use]
     pub fn overview(&self, lang: Lang) -> Overview {
         let format = self.held_format();
-        let named = if self.limited.is_some() {
+        let named = if self.adventure() {
+            Phrase::AdventureEntry.text(lang).to_string()
+        } else if self.limited.is_some() {
             Phrase::EchoesTitle.text(lang).to_string()
         } else if self.list.is_some() {
             self.list_called(lang)
@@ -431,7 +445,7 @@ impl DeckBuilder {
             deckcheck::format_name(format, lang).to_string()
         };
         let standing = self.standing();
-        let free = format == FREEFORM && self.list.is_none();
+        let free = format == FREEFORM && self.list.is_none() && !self.adventure();
         let headline = match standing {
             Standing::Legal if free => Phrase::CheckFree.text(lang).to_string(),
             Standing::Legal => Phrase::CheckLegal.fill(lang, &[&named]),
@@ -477,54 +491,5 @@ impl DeckBuilder {
             problems,
             notices,
         }
-    }
-
-    /// Validates a saved [`crate::prefs::DeckFormatVariant`] against its format
-    /// and the currently available pool facts / active banlist.
-    #[must_use]
-    pub fn validate_variant(&self, variant: &crate::prefs::DeckFormatVariant) -> Report {
-        let parse_copies = |rows: &[String]| -> Vec<CardIndex> {
-            rows.iter()
-                .filter_map(|row| baylee_core::deckrow::parse(row).ok())
-                .filter_map(|row| {
-                    self.slot_of(&row.name)
-                        .and_then(|slot| self.pool.get(slot))
-                        .map(|card| (CardIndex::new(card.index), row.count))
-                })
-                .flat_map(|(card, count)| {
-                    std::iter::repeat_n(card, usize::try_from(count).unwrap_or(0))
-                })
-                .collect()
-        };
-        let mut main = parse_copies(&variant.cards);
-        let side = parse_copies(&variant.sideboard);
-        let leaders: Vec<CardIndex> = variant
-            .commanders
-            .iter()
-            .filter_map(|name| self.slot_of(name).and_then(|s| self.pool.get(s)))
-            .map(|card| CardIndex::new(card.index))
-            .collect();
-        for leader in &leaders {
-            if let Some(at) = main.iter().position(|card| card == leader) {
-                main.swap_remove(at);
-            }
-        }
-        let list_rules = variant
-            .banlist_id
-            .as_deref()
-            .and_then(|id| self.list.as_ref().filter(|l| l.id == id))
-            .map(|l| &*l.rules);
-        formats::validate(
-            DeckCards {
-                main: &main,
-                side: &side,
-                leaders: &leaders,
-            },
-            Rules {
-                format: &variant.format,
-                facts: self.pool_facts.as_deref(),
-                list: list_rules,
-            },
-        )
     }
 }

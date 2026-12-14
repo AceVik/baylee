@@ -3,6 +3,29 @@
 #[allow(clippy::wildcard_imports)] // the table's shared vocabulary
 use super::*;
 
+/// All seats share the same light clock. Re-anchor the shader's linear
+/// timeline on a speed change so it advances only by the new frame's delta.
+/// Normal frames, including a paused table, need no uniform upload.
+#[derive(Default)]
+pub struct MatClock {
+    last: f32,
+    speed: f32,
+    offset: f32,
+}
+
+impl MatClock {
+    fn advance(&mut self, time: &Time, speed: f32) -> f32 {
+        let now = time.elapsed_secs_wrapped();
+        if self.speed.to_bits() != speed.to_bits() || now < self.last {
+            let previous = self.last * self.speed + self.offset;
+            self.offset = previous - (now - time.delta_secs()) * speed;
+            self.speed = speed;
+        }
+        self.last = now;
+        self.offset
+    }
+}
+
 /// The well material for one pile kind.
 pub(super) fn well_of(
     index: &SceneIndex,
@@ -43,6 +66,7 @@ pub(super) fn mat_params(
             crate::cardmat::STILL
         },
         ledge_outer: if ledge_outer { 1.0 } else { 0.0 },
+        phase_offset: 0.0,
     }
 }
 
@@ -464,6 +488,7 @@ pub(super) fn slab_mesh(span: Vec2) -> Mesh {
 #[allow(clippy::too_many_arguments)]
 pub fn sync_zones(
     mut commands: Commands,
+    mut clock: Local<MatClock>,
     duel: Res<Duel>,
     (prefs, time, wait): (
         Res<crate::prefs::Prefs>,
@@ -471,6 +496,7 @@ pub fn sync_zones(
         Option<Res<crate::hud::WaitPace>>,
     ),
     active_theme: Option<Res<crate::feltmat::ActiveTableTheme>>,
+    quality: Option<Res<crate::quality::InUse>>,
     mut index: ResMut<SceneIndex>,
     mut meshes: ResMut<Assets<Mesh>>,
     (mut mats, mut materials): (
@@ -486,9 +512,12 @@ pub fn sync_zones(
         return;
     };
     let moving = !prefs.all().reduce_motion;
+    let ambient = !crate::quality::ambient_still(!moving, quality.as_deref());
+    let speed = prefs.all().motion_speed.factor();
+    let phase_offset = clock.advance(&time, if ambient { speed } else { 0. });
     // Reduced motion draws each mood as it is reached: no fade.
     let ease = if moving {
-        1.0 - (-MOOD_RATE * time.delta_secs()).exp()
+        1.0 - (-MOOD_RATE * time.delta_secs() * speed).exp()
     } else {
         1.0
     };
@@ -525,13 +554,15 @@ pub fn sync_zones(
             .zones
             .get(&pod.player)
             .map_or(settled, |zone| zone.lit.toward(settled, ease));
-        let params = mat_params(
+        let mut params = mat_params(
             accent,
             size,
             (mood, lit),
-            moving,
+            ambient,
             baylee_client_core::layout::LEDGE_IS_OUTER,
         );
+        params.motion *= speed;
+        params.phase_offset = phase_offset;
         // Two different colours, not one with a dimmer on it. The mat carries
         // the seat's colour in its own rim and nowhere else, so a tint over
         // the whole thing would put the accent on the felt as well; what the
@@ -614,7 +645,15 @@ pub fn sync_zones(
         }
         if let Some(zone) = index.zones.get(&pod.player) {
             let stale_piles = zone.library_shown != library_shown || zone.places != places;
-            if zone.mood == mood && zone.lit == lit && zone.accent == accent && !stale_piles {
+            let repaint = mats
+                .get(&zone.mat_material)
+                .is_some_and(|mat| mat.params != params);
+            if zone.mood == mood
+                && zone.lit == lit
+                && zone.accent == accent
+                && !stale_piles
+                && !repaint
+            {
                 continue;
             }
             let old_piles = zone.piles.clone();
@@ -623,11 +662,7 @@ pub fn sync_zones(
             // than a texture that would have to be generated again. Each is
             // compared first: a frame that only rebuilds the piles, or a fade
             // that ended, writes no material.
-            if mats
-                .get(&zone.mat_material)
-                .is_some_and(|material| material.params != params)
-                && let Some(mut material) = mats.get_mut(&zone.mat_material)
-            {
+            if repaint && let Some(mut material) = mats.get_mut(&zone.mat_material) {
                 material.params = params;
             }
             let glow = Color::LinearRgba(glow_tint);
@@ -659,6 +694,7 @@ pub fn sync_zones(
         let mat_material = mats.add(crate::matmat::MatMaterial {
             params,
             artwork: None,
+            engraving: None,
             decoration: UVec4::ZERO,
             viewport: Vec4::ZERO,
         });

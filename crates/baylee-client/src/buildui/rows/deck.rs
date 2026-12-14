@@ -41,8 +41,13 @@ pub(crate) fn deck_row(
         &hover,
         (height - m.scaled(6.0)).max(m.scaled(20.0)),
     );
+    crate::lobby::preview::editions::track(commands, row, thumb, entry.slot, &entry.print);
     commands.entity(thumb).insert((
-        Press::Build(BuildPress::PickRowPrint(at)),
+        Press::Build(if m.touch() || deck.adventure() {
+            BuildPress::InspectRow(at)
+        } else {
+            BuildPress::PickRowPrint(at)
+        }),
         Pickable::default(),
     ));
     let blocked = deck.blocked(card.index).is_some();
@@ -147,12 +152,13 @@ pub(crate) fn deck_row(
         // Keep the mana renderer's scaled gap between complete symbols.
         kids.push(cost);
     }
-    kids.push(quantity::stepper(
+    kids.push(quantity::bounded_stepper(
         commands,
         kit,
         &entry.count.to_string(),
         Press::Build(BuildPress::RemoveRow(at)),
         Press::Build(BuildPress::AddRow(at)),
+        add_limit(deck, entry.slot),
     ));
     kids.push(icon_button(
         commands,

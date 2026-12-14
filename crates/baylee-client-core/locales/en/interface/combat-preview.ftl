@@ -1,0 +1,17 @@
+ForecastBase = Estimate without further blocks or effects
+ForecastSplit = Sample split without further blocks or effects
+ForecastUnknown = Combat outcome unclear
+ForecastPoison = Poison
+ForecastDeaths = Losses
+ImpactPossible = Possible effect
+ImpactUnknown = See card text
+ImpactProtected = Protected
+ImpactDestroy = Destroy
+ImpactReturn = Return to hand
+ImpactCounter = Counter
+ImpactTap = Tap
+ImpactLethal = Likely lethal
+ImpactController = Controller
+ImpactLeft = Left
+ChoiceTap = Tap to choose
+ChoiceHold = Hold a card to preview

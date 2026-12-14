@@ -43,6 +43,7 @@ pub(crate) use crate::chatglass as glass;
 pub(crate) mod keys;
 pub(crate) mod menu;
 pub(crate) mod rows;
+mod share;
 pub(crate) mod sheet;
 pub(crate) mod toasts;
 mod transport;
@@ -327,11 +328,7 @@ type ChatHome = Box<dyn social::disk::ChatDisk + Send + Sync>;
 /// process that never opened the store (a test).
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn config_dir() -> Option<std::path::PathBuf> {
-    use baylee_client_core::userdirs::{Kind, Os, real_env, user_dir};
-    if !crate::settings::store_is_open() {
-        return None;
-    }
-    user_dir(Kind::Config, Os::current(), &real_env)
+    crate::settings::store::folder("")
 }
 
 /// What the chat window shows, per device and per session.
@@ -354,6 +351,14 @@ pub struct ChatUi {
     pub swallow: bool,
     /// The lobby panel is minimised to its tab row.
     pub minimised: bool,
+    /// One-line messages with colour bars instead of portraits.
+    pub compact: bool,
+    /// Search only already decrypted messages on this tab.
+    pub history_find: Option<baylee_client_core::textbuf::TextBuffer>,
+    /// Opt in per search. Private results never appear on other tabs by default.
+    pub search_all: bool,
+    /// Explicit, account-bound preview before sending a deck or replay.
+    share: Option<share::Selection>,
     /// The group the Group tab shows, by id.
     pub shown_group: Option<String>,
     /// The friends drawer stands.
@@ -408,6 +413,10 @@ impl Default for ChatUi {
             typing: false,
             swallow: false,
             minimised: false,
+            compact: false,
+            history_find: None,
+            search_all: false,
+            share: None,
             shown_group: None,
             drawer: false,
             sheet: None,
@@ -448,6 +457,8 @@ pub enum Field {
     Composer,
     /// The friends drawer's search and add box.
     Find,
+    /// A private, in-memory history search.
+    History,
     /// [`ChatUi::entry`].
     Entry,
 }
@@ -522,6 +533,7 @@ pub(crate) fn header_ask(host: &mut SocialHost, ui: &mut ChatUi, ask: crate::lob
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // a Bevy system: what it reads and writes
 fn lobby_side(
     mut lobby: ResMut<LobbyState>,
+    destination: Option<Res<State<crate::lobby::destination::Destination>>>,
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
     mut counts: Query<(&HeaderCount, &mut Text, Option<&ChildOf>)>,
@@ -533,7 +545,11 @@ fn lobby_side(
     phase: Option<Res<State<crate::DuelPhase>>>,
 ) {
     use baylee_client_core::shellkeys::ShellAction;
-    let can_contacts = lobby.can_use_contacts();
+    let exploring = crate::lobby::destination::away(destination)
+        && phase
+            .as_ref()
+            .is_some_and(|p| *p.get() == crate::DuelPhase::Closed);
+    let can_contacts = !exploring && lobby.can_use_contacts();
     let header = if !can_contacts {
         None
     } else if lobby.central_ready() {
@@ -963,18 +979,30 @@ fn context_of(
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
 pub(crate) fn state_json(host: &SocialHost, ui: &ChatUi) -> serde_json::Value {
     let Some(machine) = host.machine.as_ref() else {
-        return serde_json::json!({ "active": false, "info": format!("{:?}", host.info) });
+        return serde_json::json!({
+            "active": false, "info": format!("{:?}", host.info),
+            "restoring": host.vault.busy(),
+            "restore_error": host.vault.error.map(|error| format!("{error:?}")),
+        });
     };
-    let prefs = machine.prefs();
     let tabs: Vec<serde_json::Value> = window::drawn_tabs(machine, ui.at_table)
         .into_iter()
         .map(|tab| {
+            let filter = window::tab_filter(machine, ui, tab);
             let (unread, urgent) = if tab.is_chat() {
-                machine.unread_where(&prefs.filter(tab))
+                machine.unread_where(&filter)
             } else {
                 (0, false)
             };
-            serde_json::json!({ "name": tab.name(), "unread": unread, "urgent": urgent })
+            serde_json::json!({
+                "name": tab.name(), "unread": unread, "urgent": urgent,
+                "filter": {
+                    "global": filter.global, "log": filter.log, "table": filter.table,
+                    "team": filter.team, "whispers": filter.whispers,
+                    "groups": filter.groups != social::GroupPick::None,
+                    "notices": filter.notices, "timestamps": filter.timestamps,
+                },
+            })
         })
         .collect();
     let composer = machine.composer();
@@ -1025,7 +1053,6 @@ pub(crate) fn state_json(host: &SocialHost, ui: &ChatUi) -> serde_json::Value {
         })).collect::<Vec<_>>(),
         "toasts": host.toasts.len(),
         "table": machine.table().map(|t| serde_json::json!({"game": t.game, "playing": t.playing, "watching": t.watching, "me_seat": t.me_seat})),
-        "key_home_file": matches!(machine.encryption_note().home, social::KeyHome::File),
     })
 }
 

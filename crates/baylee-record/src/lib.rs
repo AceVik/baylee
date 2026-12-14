@@ -5,7 +5,9 @@ use baylee_protocol::v1;
 use serde::{Deserialize, Serialize};
 
 mod summary;
+mod winning;
 pub use summary::{Controller, SeatSummary, Summary, deck_colours, summary};
+pub use winning::winning_inputs;
 
 /// The shape of a record; a reader refuses one it does not know.
 pub const RECORD_VERSION: u32 = 1;

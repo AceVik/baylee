@@ -315,23 +315,23 @@ impl Binding {
             j.connected = false;
         }
         let phase = j.status.as_ref().map(|s| s.phase);
-        if phase == Some(Phase::Disputed) {
+        // A previous pause may have ended while Central was unreachable.
+        if !j.reachable {
+            Some(Phrase::RankedHostHold)
+        } else if phase == Some(Phase::Disputed) {
             Some(Phrase::RankedReviewHold)
         } else if phase == Some(Phase::Paused) {
             Some(Phrase::RankedVerifierHold)
-        } else if j.reachable
-            && j.installed == Some(self.instance)
+        } else if j.installed == Some(self.instance)
             && self.has_view
             && j.status
                 .as_ref()
                 .is_some_and(|s| s.phase == Phase::Playing && s.clock.is_none())
         {
             Some(Phrase::RankedSeatsHold)
-        } else if !j.reachable
-            || j.status.as_ref().is_none_or(|s| {
-                s.consent != ConsentState::Ready || (self.mirrored && s.clock.is_none())
-            })
-            || j.installed != Some(self.instance)
+        } else if j.status.as_ref().is_none_or(|s| {
+            s.consent != ConsentState::Ready || (self.mirrored && s.clock.is_none())
+        }) || j.installed != Some(self.instance)
             || !matches!(phase, Some(Phase::Playing | Phase::Single))
             || !self.has_view
         {

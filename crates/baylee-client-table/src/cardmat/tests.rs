@@ -361,6 +361,7 @@ fn the_strip_is_in_the_same_place_in_both_languages() {
         ("STRIP_PAD", cardrail::STRIP_PAD),
         ("MARK", cardrail::MARK),
         ("MARK_GAP", cardrail::MARK_GAP),
+        ("UPPER_ROW_MAX", cardrail::UPPER_ROW_MAX),
         ("SHADOW_MARGIN", cardrail::SHADOW_MARGIN),
         ("CARD_ASPECT", cardrail::CARD_ASPECT),
     ] {
@@ -382,6 +383,8 @@ fn the_strip_is_in_the_same_place_in_both_languages() {
     for (name, ours) in [
         ("LABEL_CREST_SHIFT", cardrail::label::CREST_SHIFT),
         ("LABEL_CREST_BITS", cardrail::label::CREST_BITS),
+        ("LABEL_UNMARKED_SHIFT", cardrail::label::UNMARKED_SHIFT),
+        ("LABEL_TOTAL_SHIFT", cardrail::label::TOTAL_SHIFT),
     ] {
         assert_eq!(
             wgsl_const(src, name) as u32,
@@ -392,7 +395,7 @@ fn the_strip_is_in_the_same_place_in_both_languages() {
     assert_eq!(
         wgsl_const(src, "LABEL_ITEMS") as usize,
         2 + cardrail::MARK_ORDER.len() + baylee_client_core::cardcrest::MAX_CRESTS,
-        "the chip, the moon's empty place, every mark and the crests"
+        "the delta, damage, every mark and the crests"
     );
 }
 
@@ -493,6 +496,7 @@ fn card_params_is_the_same_struct_in_all_three_files() {
         "veil",
         "veil_at",
         "veil_rate",
+        "ranked_corner",
     ];
     for (which, src) in [
         ("card.wesl", include_str!("../shaders/card.wesl")),
@@ -715,6 +719,7 @@ fn the_glow_flags_are_the_same_number_on_both_sides() {
         ("GLOW_REACHABLE", glow::REACHABLE, true),
         ("GLOW_CHOOSABLE", glow::CHOOSABLE, true),
         ("GLOW_SELECTED", glow::SELECTED, true),
+        ("GLOW_LOG_REFERENCE", glow::LOG_REFERENCE, false),
     ] {
         if drawn {
             let theirs = wgsl_const(common, name);
@@ -732,6 +737,11 @@ fn the_glow_flags_are_the_same_number_on_both_sides() {
         assert_eq!(ours & taken, 0, "{name} shares a bit with another flag");
         taken |= ours;
     }
+    assert_eq!(glow::LOG_REFERENCE & glow::OFFERS, 0);
+    assert!(
+        (wgsl_const(common, "GLOW_LOG_REFERENCE") - glow::LOG_REFERENCE as f32).abs()
+            < f32::EPSILON
+    );
     assert_eq!(
         glow::OFFERS.count_ones(),
         6,
@@ -841,6 +851,7 @@ fn nothing_but_the_finish_is_drawn_on_the_print() {
                         "veiled(",
                         "corner_sdf(uv)",
                         "EDGE_INK",
+                        "mix(color.rgb, trim.rgb, trim.a)",
                     ]
                     .iter()
                     .any(|allowed| line.contains(allowed)),
@@ -860,6 +871,14 @@ fn nothing_but_the_finish_is_drawn_on_the_print() {
                 "color = veiled(color, uv, veil_amounts(params.veil, params.veil_at, params.veil_rate, globals.time), t);"
             ],
             "{which} lays a passing state on the print from something but its veil"
+        );
+
+        // Only the separate material of a library's card back carries a
+        // nonzero corner. Printed faces use the untrimmed default.
+        let face = CardLook::flat(Color::WHITE, FinishTreatment::Plain);
+        assert_eq!(
+            material(face, None, Color::WHITE, 1.0).params.ranked_corner,
+            Vec4::ZERO
         );
 
         // And the frame's inputs are gone from the card with the frame.
@@ -1346,6 +1365,8 @@ fn the_plate_is_the_same_plate_in_both_languages() {
         ("PLATE_CAP", plate::PLATE_CAP),
         ("CHIP_GAP", plate::CHIP_GAP),
         ("CHIP_W", plate::CHIP_W),
+        ("SPLIT_W", plate::SPLIT_W),
+        ("HEALTH_W", plate::HEALTH_W),
         ("BADGE_H", plate::BADGE_H),
         ("BADGE_CORNER", plate::BADGE_CORNER),
         ("BADGE_DROP_X", plate::BADGE_DROP[0]),
@@ -1599,6 +1620,18 @@ fn the_damage_band_is_the_figure_and_its_numerals_are_the_ground() {
         hot + 20.0 < gold,
         "the band sits at {hot}° against the rim's {gold}°"
     );
+}
+
+#[test]
+fn merged_counts_keep_high_contrast_even_at_the_light_end_of_the_enamel() {
+    let src = include_str!("../shaders/card_common.wesl");
+    let stock = luma(wgsl_rgb(src, "COUNT_STOCK"));
+    let ink = luma(wgsl_rgb(src, "INK"));
+    let rim = luma(wgsl_rgb(src, "COUNT_RIM"));
+    assert!((0.01..0.04).contains(&stock));
+    assert!((ink + 0.05) / (stock * 1.42 + 0.05) > 9.0);
+    assert!((rim + 0.05) / (stock * 1.42 + 0.05) > 4.5 && rim < ink);
+    assert!(src.contains("strip_over_shadow(mix(base, INK, hit), cover, fall)"));
 }
 
 /// A point of damage is drawn at the table, and how *many* points is

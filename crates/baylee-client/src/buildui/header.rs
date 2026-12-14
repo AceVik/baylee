@@ -115,7 +115,7 @@ pub(super) fn draw(commands: &mut Commands, holder: Entity, env: &Env) {
 
     // The brand, as the shell's header has it; a phone's header is too
     // short for the logo (§2.7). Clicking opens the memorial dialog.
-    if !phone {
+    if !phone && !deck.adventure() {
         let brand =
             crate::shellkit::header::brand_mark(commands, m.header, Phrase::AppName.text(lang));
         let memorial_hint = Phrase::MemorialInvitation.text(lang).to_string();
@@ -135,7 +135,9 @@ pub(super) fn draw(commands: &mut Commands, holder: Entity, env: &Env) {
         kit,
         Some(mark::BACK),
         if roomy {
-            if deck.limited().is_some() {
+            if deck.adventure() {
+                Phrase::AdventureReturn.text(lang)
+            } else if deck.limited().is_some() {
                 Phrase::EchoesShop.text(lang)
             } else {
                 Phrase::ShellDecks.text(lang)
@@ -310,9 +312,16 @@ pub(super) fn draw(commands: &mut Commands, holder: Entity, env: &Env) {
             ),
         ));
     }
+    if deck.adventure() && roomy && deck.dirty() && env.ui().save != SaveState::Saving {
+        let (_, color, status, _) = save::sentence(env);
+        kids.push(controls::label(commands, kit, &status, m.small, color));
+    }
     kids.push(save_button(commands, env));
 
     commands.entity(bar).add_children(&kids);
+    if deck.adventure() {
+        return;
+    }
     let reach = if env.state.lobby.offline() || env.state.central_without_gateway() {
         kit_header::Reach::Offline
     } else if env.state.feed_down {

@@ -37,7 +37,13 @@ impl Plugin for CloudPlugin {
         }
         app.add_plugins(UiMaterialPlugin::<CloudMaterial>::default());
         let assets = app.world().resource::<AssetServer>();
-        let portrait = assets.load("scenes/baylee-cloud.png");
+        // The portrait belongs to the lobby, not the front-door logo. Avoid
+        // downloading it before the player enters on the browser.
+        let portrait = if cfg!(target_arch = "wasm32") {
+            Handle::default()
+        } else {
+            assets.load("scenes/baylee-cloud.png")
+        };
         let logo = assets.load("brand/baylee-logo.png");
         let mut materials = app.world_mut().resource_mut::<Assets<CloudMaterial>>();
         let cloud = materials.add(CloudMaterial {
@@ -51,6 +57,27 @@ impl Plugin for CloudPlugin {
         app.insert_resource(CloudArt { cloud, logo })
             .add_systems(Update, animate)
             .add_systems(PostUpdate, layout.after(bevy::ui::UiSystems::Layout));
+        #[cfg(target_arch = "wasm32")]
+        app.add_systems(Update, load_portrait);
+    }
+}
+
+/// Request the portrait when its lobby or memorial first becomes visible.
+#[cfg(any(target_arch = "wasm32", test))]
+fn load_portrait(
+    front: Res<crate::vista::FrontScene>,
+    state: Res<crate::lobby::LobbyState>,
+    assets: Res<AssetServer>,
+    art: Res<CloudArt>,
+    mut materials: ResMut<Assets<CloudMaterial>>,
+    mut requested: Local<bool>,
+) {
+    if *requested || (front.shown && !front.entering && !state.memorial.open) {
+        return;
+    }
+    if let Some(mut material) = materials.get_mut(&art.cloud) {
+        material.portrait = assets.load("scenes/baylee-cloud.png");
+        *requested = true;
     }
 }
 
@@ -116,5 +143,87 @@ fn layout(
             node.top = wanted.1;
             node.width = wanted.2;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app_with_portrait() -> (App, Handle<CloudMaterial>) {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_asset::<CloudMaterial>()
+            .init_resource::<crate::vista::FrontScene>()
+            .insert_resource(crate::lobby::LobbyState::from_settings(
+                crate::settings::ClientSettings::default(),
+            ))
+            .add_systems(Update, load_portrait);
+        let cloud = app
+            .world_mut()
+            .resource_mut::<Assets<CloudMaterial>>()
+            .add(CloudMaterial {
+                feel: Vec4::ZERO,
+                portrait: Handle::default(),
+            });
+        app.insert_resource(CloudArt {
+            cloud: cloud.clone(),
+            logo: Handle::default(),
+        });
+        (app, cloud)
+    }
+
+    #[test]
+    fn browser_portrait_waits_for_the_lobby_and_is_requested_once() {
+        let (mut app, cloud) = app_with_portrait();
+        app.update();
+        assert_eq!(
+            app.world()
+                .resource::<Assets<CloudMaterial>>()
+                .get(&cloud)
+                .unwrap()
+                .portrait,
+            Handle::default()
+        );
+        app.world_mut()
+            .resource_mut::<crate::vista::FrontScene>()
+            .entering = true;
+        app.update();
+        let requested = app
+            .world()
+            .resource::<Assets<CloudMaterial>>()
+            .get(&cloud)
+            .unwrap()
+            .portrait
+            .clone();
+        assert_ne!(requested, Handle::default());
+        app.update();
+        assert_eq!(
+            app.world()
+                .resource::<Assets<CloudMaterial>>()
+                .get(&cloud)
+                .unwrap()
+                .portrait,
+            requested
+        );
+    }
+
+    #[test]
+    fn browser_portrait_also_loads_for_memorial_from_sign_in() {
+        let (mut app, cloud) = app_with_portrait();
+        app.world_mut()
+            .resource_mut::<crate::lobby::LobbyState>()
+            .memorial
+            .open = true;
+        app.update();
+        assert_ne!(
+            app.world()
+                .resource::<Assets<CloudMaterial>>()
+                .get(&cloud)
+                .unwrap()
+                .portrait,
+            Handle::default()
+        );
     }
 }

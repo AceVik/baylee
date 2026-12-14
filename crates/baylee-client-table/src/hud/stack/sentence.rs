@@ -29,7 +29,7 @@ pub(in crate::hud) fn waiting_line(lang: Lang, name: &str, is_me: bool) -> Strin
 /// under the card the entry's `rules` names, and that is a property of the
 /// ability itself, which outlives its source (CR 113.7a). The words are
 /// [`crate::cardtext::sentence`]'s, which falls to the card's English Oracle
-/// when the player's language has none that pairs — offline, always.
+/// when the player's language has none that pairs.
 ///
 /// The face is the host's answer and not the source's current one, for
 /// the reason `baylee_view::StackText::face` gives.
@@ -52,18 +52,27 @@ pub(in crate::hud) fn stack_sentence(
     item: &baylee_client_core::board::StackItem,
     faces: &FaceCtx<'_>,
 ) -> Option<Vec<TextBlock>> {
-    let said = printed_sentence(item, faces);
+    if item.face_down {
+        return None;
+    }
+    let said = match item.kind {
+        baylee_client_core::board::StackKind::Spell => spell_effect(item, faces),
+        baylee_client_core::board::StackKind::Ability { .. } => printed_sentence(item, faces),
+    };
     let said = match grantor_name(item, faces) {
         Some(name) => {
             let mut blocks = vec![TextBlock::Rules(name)];
-            blocks.extend(said.unwrap_or_default());
+            blocks.extend(
+                said.or_else(|| source_context(item, faces))
+                    .unwrap_or_default(),
+            );
             Some(blocks)
         }
         None => said,
     };
     // The modes chosen for it (#23): every player is told them as it is
     // put on the stack (CR 601.2b, 603.3c), and the card alone cannot say
-    // which they were. A modal spell has no sentence of its own here, and a
+    // which they were. A modal spell uses its selected modes alone, and a
     // modal trigger's says only "choose one —". What it was kicked and
     // whether its buyback was paid are the same kind of thing.
     let modes = chosen_modes(item, faces);
@@ -77,6 +86,60 @@ pub(in crate::hud) fn stack_sentence(
     Some(blocks)
 }
 
+/// When the host can identify only the source face, its full text is
+/// useful context. Label it explicitly rather than picking a guessed line.
+pub(super) fn source_context(
+    item: &baylee_client_core::board::StackItem,
+    faces: &FaceCtx<'_>,
+) -> Option<Vec<TextBlock>> {
+    let baylee_client_core::board::StackKind::Ability {
+        rules: Some(rules),
+        token: None,
+        ..
+    } = item.kind
+    else {
+        return None;
+    };
+    if item.face_down {
+        return None;
+    }
+    labeled_source(rules, faces)
+}
+
+fn labeled_source(rules: baylee_view::RulesFace, faces: &FaceCtx<'_>) -> Option<Vec<TextBlock>> {
+    let label = Phrase::StackSourceRules.text(Lang::of(&faces.settings.lang));
+    let text = faces.texts.effect(rules.card, rules.face)?;
+    let mut blocks = vec![TextBlock::Rules(label.to_string())];
+    blocks.extend(baylee_client_core::card_face::split_blocks(&text));
+    Some(blocks)
+}
+
+/// Instants and sorceries resolve for their text. A creature that simply
+/// enters keeps the short row. A copy uses the projected rules face, never
+/// the image borrowed for the row. Chosen modes are drawn separately.
+fn spell_effect(
+    item: &baylee_client_core::board::StackItem,
+    faces: &FaceCtx<'_>,
+) -> Option<Vec<TextBlock>> {
+    use baylee_core::types::TypeSet;
+    if item.modes.is_some_and(|(_, set)| set != 0) {
+        return None;
+    }
+    let object = faces.view?.object(item.id)?;
+    if !object
+        .types
+        .intersects(TypeSet::INSTANT.union(TypeSet::SORCERY))
+    {
+        return None;
+    }
+    let (card, face) = object
+        .rules
+        .map(|r| (r.card, r.face))
+        .or_else(|| object.card.map(|c| (c.index, c.face)))?;
+    let effect = faces.texts.effect(card, face)?;
+    Some(baylee_client_core::card_face::split_blocks(&effect))
+}
+
 /// The chosen modes of a stack entry, one block each, in the order the card
 /// prints them (CR 700.2a's order of resolution is that one, 608.2c).
 fn chosen_modes(
@@ -85,14 +148,25 @@ fn chosen_modes(
 ) -> Option<Vec<TextBlock>> {
     let (rules, set) = item.modes?;
     let lang = Lang::of(&faces.settings.lang);
-    let blocks: Vec<TextBlock> = (0..8_usize)
+    let mut unknown = false;
+    let mut blocks: Vec<TextBlock> = (0..8_usize)
         .filter(|i| set & (1 << i) != 0)
         .map(|i| {
-            let words = crate::choices::mode_words(Some(faces.texts), rules.card, i)
-                .unwrap_or_else(|| Phrase::CastModeNumber.fill(lang, &[&(i + 1).to_string()]));
+            // The cast chooser numbers the front face. A different face
+            // must never borrow a front-face mode with the same index.
+            let words = (rules.face == 0)
+                .then(|| crate::choices::mode_words(Some(faces.texts), rules.card, i))
+                .flatten()
+                .unwrap_or_else(|| {
+                    unknown = true;
+                    Phrase::CastModeNumber.fill(lang, &[&(i + 1).to_string()])
+                });
             TextBlock::Rules(format!("\u{2022} {words}"))
         })
         .collect();
+    if unknown && let Some(context) = labeled_source(rules, faces) {
+        blocks.extend(context);
+    }
     (!blocks.is_empty()).then_some(blocks)
 }
 
@@ -195,25 +269,10 @@ pub(in crate::hud) fn ability_sentence(
                 );
             }
             if ability.index == baylee_core::ids::AbilityRef::SYNTHETIC {
-                let oracle = faces
-                    .texts
-                    .face(card, rules.face)
-                    .map(|t| t.oracle_text)
-                    .filter(|s| !s.is_empty())
-                    .or_else(|| baylee_cards::oracle::face(card, face).map(str::to_owned))?;
-                if let Some(line) = oracle.lines().find(|l| {
-                    l.starts_with("Madness ")
-                        || l.starts_with("Madness—")
-                        || l.starts_with("Wahnsinn ")
-                        || l.starts_with("Wahnsinn—")
-                        || l.starts_with("Miracle ")
-                        || l.starts_with("Miracle—")
-                        || l.starts_with("Wunder ")
-                        || l.starts_with("Wunder—")
-                }) {
-                    return Some(baylee_client_core::card_face::split_blocks(line));
-                }
-                return Some(baylee_client_core::card_face::split_blocks(&oracle));
+                // This handle does not identify a printed line. In particular
+                // the presence of a keyword in the printing does not prove
+                // which trigger is resolving, in any language.
+                return labeled_source(rules, faces);
             }
             // Embedded grants (Vesuvan's upkeep ability) have no standalone
             // sentence. Preserve the complete source Oracle, never the face
@@ -222,7 +281,7 @@ pub(in crate::hud) fn ability_sentence(
                 .abilities_for_face(face)
                 .get(usize::try_from(ability.index).ok()?)?;
             Some(baylee_client_core::card_face::split_blocks(
-                baylee_cards::oracle::face(card, face)?,
+                &faces.texts.effect(card, rules.face)?,
             ))
         })
 }
@@ -328,6 +387,32 @@ pub(in crate::hud) struct Piece {
     pub reminder: bool,
 }
 
+/// Keep a power/toughness pair on one line. Apply word joiners only to
+/// rendered prose, after the mana parser, never to the stored card text.
+fn keep_stats_together(words: String) -> String {
+    let value = |c: char| c.is_ascii_digit() || matches!(c, 'X' | 'Y' | 'Z' | '*');
+    let mut before = 0;
+    let mut joined = String::new();
+    for (at, _) in words.match_indices('/') {
+        let tail = &words[at + 1..];
+        if words[..at].ends_with(value)
+            && tail
+                .strip_prefix(['+', '-', '−'])
+                .unwrap_or(tail)
+                .starts_with(value)
+        {
+            joined.push_str(&words[before..at]);
+            joined.push_str("\u{2060}/\u{2060}");
+            before = at + 1;
+        }
+    }
+    if before == 0 {
+        return words;
+    }
+    joined.push_str(&words[before..]);
+    joined
+}
+
 /// Every run of `blocks`, in printed order, with a reminder's brackets in
 /// place and the whole sentence held to `room` characters.
 ///
@@ -348,7 +433,7 @@ pub(in crate::hud) struct Piece {
 pub(in crate::hud) fn spans_of(blocks: &[TextBlock], room: Option<usize>) -> Vec<Piece> {
     let mut out = Vec::new();
     let mut left = room;
-    for block in blocks {
+    for (index, block) in blocks.iter().enumerate() {
         let reminder = matches!(block, TextBlock::Reminder(_));
         let mut room_for = left.map(|left| {
             if reminder {
@@ -375,7 +460,7 @@ pub(in crate::hud) fn spans_of(blocks: &[TextBlock], room: Option<usize>) -> Vec
                     // why a name and a sentence are cut differently.
                     let run = match room_for {
                         Some(room) => cut_words(&run, room),
-                        None => run,
+                        None => keep_stats_together(run),
                     };
                     room_for = room_for.map(|room| room - run.chars().count());
                     pieces.push((run, false));
@@ -389,6 +474,17 @@ pub(in crate::hud) fn spans_of(blocks: &[TextBlock], room: Option<usize>) -> Vec
         if reminder {
             pieces.insert(0, (" (".to_string(), false));
             pieces.push((")".to_string(), false));
+        } else if room.is_none() && index > 0 {
+            if matches!(blocks[index - 1], TextBlock::Rules(_)) {
+                // Separate multiple effects, chosen modes and declared costs.
+                pieces.insert(0, ("\n".to_string(), false));
+            } else if !block
+                .text()
+                .starts_with([',', '.', ':', '!', '?', '、', '。', '，', '：'])
+            {
+                // split_blocks trims both sides of an inline reminder.
+                pieces.insert(0, (" ".to_string(), false));
+            }
         }
         out.extend(pieces.into_iter().map(|(text, mark)| Piece {
             text,

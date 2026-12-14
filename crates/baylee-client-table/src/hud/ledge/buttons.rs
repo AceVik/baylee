@@ -403,6 +403,7 @@ pub(super) fn armed_row(
     prefs: &crate::prefs::Prefs,
     row: Entity,
     words: &super::overlay::ArmedWords,
+    controls: Controls,
 ) {
     let caps = keys_for(prefs, &[], true, false);
     let cancel = super::overlay::ArmedWords {
@@ -417,7 +418,7 @@ pub(super) fn armed_row(
     .enumerate()
     {
         let (_, _, ink) = weight.colours();
-        let button = answer(commands, fonts, "", weight, caps[i].as_deref());
+        let button = controls.answer(commands, fonts, "", weight, caps[i].as_deref());
         commands.entity(button).insert(MenuButton { action });
         // The phrase splits at its `{0}`; one with none, or a deed with no
         // price to quote, is one piece and the pips are skipped. A cost is
@@ -427,24 +428,31 @@ pub(super) fn armed_row(
             .cost
             .and_then(|_| words.text.split_once("{0}"))
             .unwrap_or((words.text.as_str(), ""));
-        put_words(commands, fonts, button, head.trim(), ink);
+        put_words(commands, fonts, button, head.trim(), ink, controls);
         if let Some(cost) = words.cost {
             for pip in baylee_client_core::manapip::cost(&cost) {
-                let mark = crate::manaui::spawn_pip(commands, fonts, pip, 15.0);
+                let mark = crate::manaui::spawn_pip(commands, fonts, pip, controls.size(15.0));
                 commands.entity(button).add_child(mark);
             }
         }
-        put_words(commands, fonts, button, tail.trim(), ink);
+        put_words(commands, fonts, button, tail.trim(), ink, controls);
         commands.entity(row).add_child(button);
     }
 }
 
 /// One piece of a button's words, or nothing at all when the piece is empty.
-fn put_words(commands: &mut Commands, fonts: &UiFonts, button: Entity, text: &str, ink: Color) {
+fn put_words(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    button: Entity,
+    text: &str,
+    ink: Color,
+    controls: Controls,
+) {
     if text.is_empty() {
         return;
     }
-    let node = crate::manaui::spawn_rich_label(commands, fonts, text, LABEL_PT, ink);
+    let node = crate::manaui::spawn_rich_label(commands, fonts, text, controls.size(LABEL_PT), ink);
     keep_label_on_one_line(commands, node);
     commands.entity(button).add_child(node);
 }

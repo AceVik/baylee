@@ -872,6 +872,10 @@ fn the_sheets_choices_are_chosen_by_the_arrows_and_enter_opens() {
     key(&mut app, KeyCode::Tab, Key::Tab);
     assert_eq!(stop(&mut app).map(|s| s.0), Some("players"));
     key(&mut app, KeyCode::Tab, Key::Tab);
+    assert_eq!(stop(&mut app).map(|s| s.0), Some("spectators"));
+    key(&mut app, KeyCode::Tab, Key::Tab);
+    assert_eq!(stop(&mut app).map(|s| s.0), Some("password"));
+    key(&mut app, KeyCode::Tab, Key::Tab);
     assert_eq!(
         stop(&mut app).map(|s| s.0),
         Some("templates"),
@@ -1244,7 +1248,7 @@ fn builder_header_keeps_contextual_actions_inside_the_shared_frame() {
                 kit: Kit {
                     fonts: &fonts,
                     m,
-                    german: lang == Lang::De,
+                    language: lang,
                 },
                 state: &state,
                 prefs: &prefs,
@@ -1343,7 +1347,7 @@ fn builder_header_keeps_contextual_actions_inside_the_shared_frame() {
         kit: Kit {
             fonts: &fonts,
             m,
-            german: false,
+            language: baylee_client_core::Lang::En,
         },
         state: &guest_state,
         prefs: &prefs,

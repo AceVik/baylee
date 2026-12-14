@@ -122,6 +122,7 @@ pub(crate) fn window(
     assets: Option<&AssetServer>,
     cards: Option<&mut UiCards<'_>>,
 ) -> Option<Entity> {
+    let env = &env.card_controls();
     let kit = env.kit;
     let m = kit.m;
     let lang = env.lang();
@@ -166,7 +167,7 @@ pub(crate) fn window(
         let strip = strip(commands, env, picker);
         commands.entity(left).add_child(strip);
     }
-    if picker.from_catalog() && picker.sets().len() > 1 {
+    if !deck.adventure() && picker.from_catalog() && picker.sets().len() > 1 {
         let sets = super::print_picker::set_search(
             commands,
             kit.fonts,
@@ -195,83 +196,7 @@ pub(crate) fn window(
         ))
         .id();
 
-    let oracle_box = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: m.px(8.0),
-                padding: UiRect::all(m.px(12.0)),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                ..default()
-            },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.42)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.75)),
-            surfaces::elevation_subcard(),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let mut top = Vec::new();
-    if let Some(cost) =
-        crate::manaui::spawn_cost_or_text(commands, kit.fonts, &card.mana_cost, m.text * 1.1)
-    {
-        top.push(cost);
-    }
-    let type_node = cell(commands, kit, &card.type_line, m.small, tokens::INK, true);
-    top.push(type_node);
-    top.push(spring(commands));
-    if let Some(stats) = card.stats.as_deref().filter(|s| !s.is_empty()) {
-        let stat_pill = commands
-            .spawn((
-                Node {
-                    padding: UiRect::axes(m.px(7.0), m.px(2.0)),
-                    border: UiRect::all(px_fixed(1.0)),
-                    border_radius: BorderRadius::all(px_fixed(6.0)),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                BackgroundColor(tokens::CONTROL),
-                BorderColor::all(tokens::BORDER),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let stat_txt = cell(commands, kit, stats, m.small * 0.92, tokens::INK, true);
-        commands.entity(stat_pill).add_child(stat_txt);
-        top.push(stat_pill);
-    }
-    let top = line(commands, kit, &top);
-    commands.entity(oracle_box).add_child(top);
-
-    let (text, english) = rules_text(card, lang);
-    // The rules with their symbols in the Mana font, each a span the door
-    // may fall back from (owner, beta.6): `{T}: Add {W}` was set as braces.
-    let serif = crate::hud::tf_serif(kit.fonts, if phone { 13.0 } else { 14.0 }, 400);
-    let rules = commands
-        .spawn((
-            Text::default(),
-            serif.clone(),
-            TextColor(tokens::INK),
-            Node {
-                width: Val::Percent(100.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    crate::manaui::spawn_inline_spans(commands, kit.fonts, rules, &text, &serif, tokens::INK);
-    commands.entity(oracle_box).add_child(rules);
-    if english {
-        let tag = cell(
-            commands,
-            kit,
-            Phrase::CardEnglishText.text(lang),
-            m.small,
-            tokens::MUTED,
-            false,
-        );
-        commands.entity(oracle_box).add_child(tag);
-    }
+    let oracle_box = oracle(commands, kit, card);
     commands.entity(right).add_child(oracle_box);
 
     if deck.limited().is_none() {
@@ -298,34 +223,36 @@ pub(crate) fn window(
         .id();
     let counts = counts(commands, env, slot);
     commands.entity(deck_box).add_child(counts);
-    let deck_key = deck.editing().unwrap_or("new");
-    let is_deck_fav = env.prefs.deck_card_favourite(deck_key, &card.english_name);
-    let is_global_fav = env.prefs.card_favourite(&card.english_name);
-    let deck_fav_label = Phrase::BuildCardFavDeckChip.text(lang);
-    let global_fav_label = Phrase::BuildCardFavGlobalChip.text(lang);
-    let fav_deck_chip = deck.limited().is_none().then(|| {
-        controls::chip(
+    if !deck.adventure() {
+        let deck_key = deck.editing().unwrap_or("new");
+        let is_deck_fav = env.prefs.deck_card_favourite(deck_key, &card.english_name);
+        let is_global_fav = env.prefs.card_favourite(&card.english_name);
+        let deck_fav_label = Phrase::BuildCardFavDeckChip.text(lang);
+        let global_fav_label = Phrase::BuildCardFavGlobalChip.text(lang);
+        let fav_deck_chip = deck.limited().is_none().then(|| {
+            controls::chip(
+                commands,
+                kit,
+                deck_fav_label,
+                is_deck_fav,
+                None,
+                false,
+                Press::Build(BuildPress::ToggleCardFavDeck(slot)),
+            )
+        });
+        let fav_global_chip = controls::chip(
             commands,
             kit,
-            deck_fav_label,
-            is_deck_fav,
+            global_fav_label,
+            is_global_fav,
             None,
             false,
-            Press::Build(BuildPress::ToggleCardFavDeck(slot)),
-        )
-    });
-    let fav_global_chip = controls::chip(
-        commands,
-        kit,
-        global_fav_label,
-        is_global_fav,
-        None,
-        false,
-        Press::Build(BuildPress::ToggleCardFavGlobal(slot)),
-    );
-    let chips: Vec<_> = fav_deck_chip.into_iter().chain([fav_global_chip]).collect();
-    let fav_row = line(commands, kit, &chips);
-    commands.entity(deck_box).add_child(fav_row);
+            Press::Build(BuildPress::ToggleCardFavGlobal(slot)),
+        );
+        let chips: Vec<_> = fav_deck_chip.into_iter().chain([fav_global_chip]).collect();
+        let fav_row = line(commands, kit, &chips);
+        commands.entity(deck_box).add_child(fav_row);
+    }
     commands.entity(right).add_child(deck_box);
     if let Some((mark, ink)) = coverage_mark(card.coverage) {
         let said = mark.text(lang);
@@ -421,6 +348,98 @@ pub(crate) fn window(
         commands.entity(scrim).add_child(popup);
     }
     Some(scrim)
+}
+
+/// Full Oracle text, mana and stats shared with the read-only import view.
+pub(super) fn oracle(commands: &mut Commands, kit: Kit, card: &PoolCard) -> Entity {
+    let m = kit.m;
+    let lang = kit.lang();
+    let phone = m.frame == Frame::Phone;
+    let oracle_box = commands
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: m.px(8.0),
+                padding: UiRect::all(m.px(12.0)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(tokens::CONTROL.with_alpha(0.42)),
+            BorderColor::all(tokens::BORDER.with_alpha(0.75)),
+            surfaces::elevation_subcard(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let mut top = Vec::new();
+    if let Some(cost) =
+        crate::manaui::spawn_cost_or_text(commands, kit.fonts, &card.mana_cost, m.text * 1.1)
+    {
+        top.push(cost);
+    }
+    let type_node = cell(commands, kit, &card.type_line, m.small, tokens::INK, true);
+    top.push(type_node);
+    top.push(spring(commands));
+    if let Some(stats) = card.stats.as_deref().filter(|s| !s.is_empty()) {
+        let stat_pill = commands
+            .spawn((
+                Node {
+                    padding: UiRect::axes(m.px(7.0), m.px(2.0)),
+                    border: UiRect::all(px_fixed(1.0)),
+                    border_radius: BorderRadius::all(px_fixed(6.0)),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                BackgroundColor(tokens::CONTROL),
+                BorderColor::all(tokens::BORDER),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let stat_txt = cell(commands, kit, stats, m.small * 0.92, tokens::INK, true);
+        commands.entity(stat_pill).add_child(stat_txt);
+        top.push(stat_pill);
+    }
+    let top = line(commands, kit, &top);
+    commands.entity(oracle_box).add_child(top);
+
+    let (text, english) = rules_text(card, lang);
+    // The rules with their symbols in the Mana font, each a span the door
+    // may fall back from (owner, beta.6): `{T}: Add {W}` was set as braces.
+    let rule_size = if m.touch() {
+        m.text.max(18.)
+    } else if phone {
+        13.
+    } else {
+        14.
+    };
+    let serif = crate::hud::tf_serif(kit.fonts, rule_size, 400);
+    let rules = commands
+        .spawn((
+            Text::default(),
+            serif.clone(),
+            TextColor(tokens::INK),
+            Node {
+                width: Val::Percent(100.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    crate::manaui::spawn_inline_spans(commands, kit.fonts, rules, &text, &serif, tokens::INK);
+    commands.entity(oracle_box).add_child(rules);
+    if english {
+        let tag = cell(
+            commands,
+            kit,
+            Phrase::CardEnglishText.text(lang),
+            m.small,
+            tokens::MUTED,
+            false,
+        );
+        commands.entity(oracle_box).add_child(tag);
+    }
+    oracle_box
 }
 
 /// The chosen printing, whole; its text face where no picture is known or
@@ -542,7 +561,7 @@ fn picture(
             lang: p.lang.clone(),
             finish: baylee_view::Finish::Normal,
         };
-        if env.deck().limited().is_some() {
+        if env.deck().limited().is_some() && !env.deck().adventure() {
             crate::towerprints::entry(&held, lang).into_owned()
         } else {
             held
@@ -595,8 +614,8 @@ fn picture(
     outer
 }
 
-/// The printing strip: five thumbnails a page, the chosen one ringed
-/// outside its print, `◂ n/m ▸`; one Tab stop (← → inside it step).
+/// The printing strip. A touch target is wider, so fewer prints fit on a
+/// page. The selected print always stays in view while stepping through it.
 #[allow(clippy::too_many_lines)] // one section, top to bottom
 fn strip(commands: &mut Commands, env: &Env, picker: &Picker) -> Entity {
     let kit = env.kit;
@@ -634,8 +653,14 @@ fn strip(commands: &mut Commands, env: &Env, picker: &Picker) -> Entity {
             ),
         ))
         .id();
-    let start = (picker.at() / 5) * 5;
-    for (at, print) in picker.visible().iter().enumerate().skip(start).take(5) {
+    let (page, thumb_w) = match (m.touch(), m.frame) {
+        (true, Frame::Phone) => (2, 60.),
+        (true, _) => (4, 60.),
+        (false, Frame::Phone) => (3, 48.),
+        (false, _) => (5, 48.),
+    };
+    let start = (picker.at() / page) * page;
+    for (at, print) in picker.visible().iter().enumerate().skip(start).take(page) {
         let thumb = crate::lobby::thumbnails::spawn(
             commands,
             &crate::lobby::HoverCard {
@@ -657,8 +682,8 @@ fn strip(commands: &mut Commands, env: &Env, picker: &Picker) -> Entity {
             Press::Build(BuildPress::PickerGo(at)),
             Pickable::default(),
             Node {
-                width: px_fixed(48.0),
-                height: px_fixed(67.0),
+                width: px_fixed(thumb_w),
+                height: px_fixed((thumb_w / baylee_client_core::layout::CARD_ASPECT).round()),
                 flex_shrink: 0.0,
                 border_radius: BorderRadius::all(px_fixed(4.0)),
                 ..default()
@@ -678,8 +703,7 @@ fn strip(commands: &mut Commands, env: &Env, picker: &Picker) -> Entity {
         commands.entity(thumbs).add_child(thumb);
     }
     commands.entity(column).add_child(thumbs);
-    let pages = picker.len().div_ceil(5).max(1);
-    if pages > 1 || picker.len() > 1 {
+    if picker.len() > 1 {
         let back = controls::button(
             commands,
             kit,
@@ -800,7 +824,7 @@ fn printing(commands: &mut Commands, env: &Env, picker: &Picker) -> Entity {
 
         let mut meta_words = Vec::new();
         if !current.artist.is_empty() {
-            meta_words.push(format!("\u{f1fc} {}", current.artist));
+            meta_words.push(current.artist.clone());
         }
         if !current.released_at.is_empty() {
             meta_words.push(current.released_at.clone());
@@ -814,7 +838,19 @@ fn printing(commands: &mut Commands, env: &Env, picker: &Picker) -> Entity {
                 tokens::MUTED,
                 false,
             );
-            commands.entity(section).add_child(said);
+            let credit = if current.artist.is_empty() {
+                said
+            } else {
+                let brush = glyph(
+                    commands,
+                    kit,
+                    crate::hud::glyph::ARTIST,
+                    m.small * 0.8,
+                    tokens::GOLD,
+                );
+                line(commands, kit, &[brush, said])
+            };
+            commands.entity(section).add_child(credit);
         }
     } else {
         let head_row = line(commands, kit, &head_items);
@@ -831,7 +867,7 @@ fn printing(commands: &mut Commands, env: &Env, picker: &Picker) -> Entity {
             false,
         )];
         let mut order: Vec<(usize, &String)> = picker.langs().iter().enumerate().collect();
-        let mine = lang.code();
+        let mine = lang.catalog_code();
         order.sort_by_key(|(_, code)| {
             (
                 code.as_str() != "en",
@@ -924,7 +960,7 @@ fn foot(
     let deck = env.deck();
     let keys = !kit.m.touch();
     let mut out = Vec::new();
-    if commander {
+    if commander && !deck.adventure() {
         let leading = deck.is_commander(slot);
         out.push(controls::button(
             commands,
@@ -989,29 +1025,31 @@ fn foot(
         keys.then_some("Esc"),
         (Press::Build(BuildPress::PickerClose), stop("close")),
     ));
-    let other = match picker.zone() {
-        Zone::Main => Zone::Side,
-        Zone::Side => Zone::Main,
-    };
-    out.push(controls::button(
-        commands,
-        kit,
-        match other {
-            Zone::Side => Phrase::BuildAddToSide,
-            Zone::Main => Phrase::BuildAddToMain,
-        }
-        .text(lang),
-        Weight::Secondary,
-        Live::Yes,
-        keys.then_some("Shift+Enter"),
-        (
-            Press::Build(BuildPress::WindowAdd(other)),
-            stop("add-other"),
-        ),
-    ));
+    if !deck.adventure() {
+        let other = match picker.zone() {
+            Zone::Main => Zone::Side,
+            Zone::Side => Zone::Main,
+        };
+        out.push(controls::button(
+            commands,
+            kit,
+            match other {
+                Zone::Side => Phrase::BuildAddToSide,
+                Zone::Main => Phrase::BuildAddToMain,
+            }
+            .text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            keys.then_some("Shift+Enter"),
+            (
+                Press::Build(BuildPress::WindowAdd(other)),
+                stop("add-other"),
+            ),
+        ));
+    }
     // The primary is the door's: Apply printing through a picture door on a
     // deck row, Add to deck everywhere else (the chosen print rides along).
-    let apply = picker.replacing() && picker.door() == Door::Picture;
+    let apply = !deck.adventure() && picker.replacing() && picker.door() == Door::Picture;
     out.push(controls::button(
         commands,
         kit,
@@ -1022,7 +1060,7 @@ fn foot(
         }
         .text(lang),
         Weight::Primary,
-        Live::Yes,
+        rows::add_limit(deck, slot).map_or(Live::Yes, |why| Live::No(why.text(lang))),
         keys.then_some("Enter"),
         (
             Press::Build(if apply {

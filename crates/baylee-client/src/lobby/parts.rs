@@ -5,7 +5,7 @@
 use crate::hud::{icon_tf, tf, tf_bold};
 use crate::shellkit::controls::{self, Kit};
 use crate::shellkit::{Role, px_fixed, tokens};
-use baylee_client_core::i18n::{Lang, Phrase};
+use baylee_client_core::i18n::Lang;
 use baylee_client_core::lobby::shelf::DeckArt;
 use bevy::prelude::*;
 
@@ -531,14 +531,7 @@ pub(super) fn caption(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
 
 /// A line of text that wraps.
 pub(super) fn line(commands: &mut Commands, kit: Kit, text: &str, size: f32, ink: Color) -> Entity {
-    commands
-        .spawn((
-            Text::new(text),
-            tf(kit.fonts, size),
-            TextColor(ink),
-            Pickable::IGNORE,
-        ))
-        .id()
+    crate::shellkit::text::wrapping(commands, kit, text, size, ink)
 }
 
 /// A row of nodes with a gap, wrapping where it must.
@@ -597,7 +590,7 @@ pub(super) fn identity_gradient(identity: &str) -> BackgroundGradient {
 /// tile's own dark, mixed here rather than blended, so the name and the
 /// credit on it keep their contrast (ink 7 : 1, muted 4.5 : 1) under a white
 /// identity too.
-fn tinted(colour: Color, share: f32) -> Color {
+pub(super) fn tinted(colour: Color, share: f32) -> Color {
     let ground = tokens::OPAQUE.to_srgba();
     let colour = colour.to_srgba();
     let mix = |a: f32, b: f32| a + (b - a) * share;
@@ -609,7 +602,7 @@ fn tinted(colour: Color, share: f32) -> Color {
 }
 
 /// The art band's picture and its credit under it: Scryfall's `art_crop`,
-/// whole (`width` × `height` keep its 626 × 457 aspect), and "Art · <artist>"
+/// whole (`width` × `height` keep its 626 × 457 aspect), and a brush and artist
 /// in small muted ink. Nothing is drawn on the picture (#274).
 pub(super) fn art_with_credit(
     commands: &mut Commands,
@@ -648,20 +641,50 @@ pub(super) fn art_picture(commands: &mut Commands, kit: Kit, art: &DeckArt, widt
     super::thumbnails::art_band(commands, &art.url, kit.m.px(width), kit.m.px(height))
 }
 
-/// The picture's credit, "Art · <artist>": one line on its own dark ground,
+/// One full line, with a pixel of padding above and below. An integral
+/// height also keeps adjacent grid rows aligned before the credit arrives.
+pub(super) fn credit_height(kit: Kit) -> Val {
+    px_fixed((kit.m.small * 1.5).ceil() + 2.0)
+}
+
+/// The picture's credit: one line on its own dark ground,
 /// as wide as its words and never wider than what holds it (a name longer
 /// than that is cut at the ground's edge, not broken into lines).
-pub(super) fn art_credit(commands: &mut Commands, kit: Kit, lang: Lang, art: &DeckArt) -> Entity {
+pub(super) fn art_credit(commands: &mut Commands, kit: Kit, _lang: Lang, art: &DeckArt) -> Entity {
+    let brush = commands
+        .spawn((
+            Text::new(crate::hud::glyph::ARTIST.to_string()),
+            icon_tf(kit.fonts, kit.m.small * 0.78),
+            TextColor(tokens::GOLD),
+            Node {
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
     let credit = commands
         .spawn((
             Role::Credit,
-            Text::new(Phrase::ArtCredit.fill(lang, &[&art.artist])),
+            Text::new(art.artist.trim()),
+            crate::buildui::ElideText::new(art.artist.trim()),
             crate::hud::tf_italic(kit.fonts, kit.m.small),
             TextColor(tokens::MUTED),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
+    let clip = commands
+        .spawn((
+            Node {
+                min_width: px_fixed(0.0),
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(clip).add_child(credit);
     // The credit stands on its own dark ground: a docked panel's leather and
     // a light identity band are both too bright for muted ink (4.5 : 1,
     // measured by `baylee-tools shell screens`).
@@ -669,6 +692,9 @@ pub(super) fn art_credit(commands: &mut Commands, kit: Kit, lang: Lang, art: &De
         .spawn((
             Node {
                 align_self: AlignSelf::FlexStart,
+                align_items: AlignItems::Center,
+                height: credit_height(kit),
+                column_gap: kit.m.px(5.0),
                 padding: UiRect::axes(px_fixed(5.0), px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(4.0)),
                 max_width: percent(100),
@@ -681,7 +707,7 @@ pub(super) fn art_credit(commands: &mut Commands, kit: Kit, lang: Lang, art: &De
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(ground).add_child(credit);
+    commands.entity(ground).add_children(&[brush, clip]);
     ground
 }
 

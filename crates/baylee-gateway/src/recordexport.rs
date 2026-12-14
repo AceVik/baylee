@@ -60,7 +60,8 @@ const USAGE: &str = "usage: baylee-gateway records export --out <directory>
 
 Writes every complete game record, anonymised, as <directory>/NNNNNN.jsonl.gz:
 no game id, no time, no account; beside a record played to its end, each
-seat's mana stream as NNNNNN.mana.<seat>.jsonl.gz (#574); and builds.json,
+seat's mana stream as NNNNNN.mana.<seat>.jsonl.gz (#574); each seat's Mana-AI comparison batches as
+NNNNNN.manacompare.<seat>.jsonl.gz (`mana_compare_v1`); and builds.json,
 the builds the records were played on. Needs DATABASE_URL. The directory
 must be new or empty.";
 
@@ -209,13 +210,11 @@ fn ends(text: &str) -> bool {
         .is_some_and(|line| line["kind"] == "end")
 }
 
-/// The fields of a mana stream a client fills with text of its own: the
-/// only places a name could be put. Every other string is one of the
-/// contract's words, mana notation or colour letters.
-const STREAM_TEXTS: [&str; 4] = ["build", "planner", "format", "mode"];
+/// Free-text values in a client's payment stream or comparison batch.
+const STREAM_TEXTS: [&str; 5] = ["build", "planner", "format", "mode", "model"];
 
-/// Whether `value` holds `name` under one of [`STREAM_TEXTS`], ignoring
-/// case.
+/// Also check the client's free-form comparison reason names, which are
+/// keys in `counts.outside` rather than text values.
 fn names_in_stream(value: &Value, name: &str) -> bool {
     let name = name.to_lowercase();
     let mut stack = vec![value];
@@ -224,6 +223,14 @@ fn names_in_stream(value: &Value, name: &str) -> bool {
             Value::Object(fields) => {
                 for (key, field) in fields {
                     match field {
+                        Value::Object(reasons) if key == "outside" => {
+                            if reasons
+                                .keys()
+                                .any(|reason| reason.to_lowercase().contains(&name))
+                            {
+                                return true;
+                            }
+                        }
                         Value::String(text) if STREAM_TEXTS.contains(&key.as_str()) => {
                             if text.to_lowercase().contains(&name) {
                                 return true;
@@ -280,6 +287,62 @@ fn mana_streams(
         out.push((stream.seat, text));
     }
     out
+}
+
+/// The Mana-AI comparison batches of one exported game (`mana_compare_v1`),
+/// one file a seat, as `(seat, JSON Lines)`: a line a batch, its `game` the
+/// export's file `stem`. A seat in whose batches a seated account's name
+/// occurs is left out.
+fn mana_compares(
+    stem: &str,
+    batches: &[baylee_db::mana_compare::Batch],
+    names: &[String],
+) -> Vec<(u8, String)> {
+    let names: Vec<&str> = names
+        .iter()
+        .map(String::as_str)
+        .filter(|n| n.chars().count() >= SHORTEST_SEARCHED)
+        .collect();
+    let mut seats: std::collections::BTreeMap<u8, Option<String>> =
+        std::collections::BTreeMap::new();
+    for batch in batches {
+        let parse = |text: &str| serde_json::from_str::<Value>(text).ok();
+        let (Some(client), Some(counts), Some(samples)) = (
+            parse(&batch.client),
+            parse(&batch.counts),
+            parse(&batch.samples),
+        ) else {
+            seats.insert(batch.seat, None);
+            continue;
+        };
+        let line = serde_json::json!({
+            "contract": "mana_compare_v1",
+            "game": stem,
+            "seat": batch.seat,
+            "client": client,
+            "model": batch.model,
+            "mode": batch.mode,
+            "format": batch.format,
+            "seats": batch.seats,
+            "counts": counts,
+            "samples": samples,
+        });
+        if names.iter().any(|name| names_in_stream(&line, name)) {
+            seats.insert(batch.seat, None);
+            continue;
+        }
+        if let Some(text) = seats
+            .entry(batch.seat)
+            .or_insert_with(|| Some(String::new()))
+        {
+            text.push_str(&line.to_string());
+            text.push('\n');
+        }
+    }
+    seats
+        .into_iter()
+        .filter_map(|(seat, text)| text.map(|text| (seat, text)))
+        .collect()
 }
 
 /// Every build the exported records were played on, with the engine
@@ -413,6 +476,15 @@ async fn export(db: &sea_orm::DatabaseConnection, out: &Path) -> Result<(usize, 
             for (seat, mana) in mana_streams(&stem, &streams, &names) {
                 let path = out.join(format!("{stem}.mana.{seat}.jsonl.gz"));
                 let bytes = gzip(&mana).map_err(|e| format!("compressing: {e}"))?;
+                std::fs::write(&path, bytes)
+                    .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+            }
+            let batches = baylee_db::mana_compare::batches_of(db, &id)
+                .await
+                .map_err(|e| format!("a record's mana comparisons: {e}"))?;
+            for (seat, text) in mana_compares(&stem, &batches, &names) {
+                let path = out.join(format!("{stem}.manacompare.{seat}.jsonl.gz"));
+                let bytes = gzip(&text).map_err(|e| format!("compressing: {e}"))?;
                 std::fs::write(&path, bytes)
                     .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
             }
@@ -665,6 +737,40 @@ mod tests {
         assert!(!text.contains("019b2f6c"), "no game id leaves");
         assert_eq!(lines[1]["kind"], "stray");
         assert_eq!(lines[1]["n"], 3);
+    }
+
+    /// The comparison batches go out a file a seat, naming the game by the
+    /// file stem; a seat whose batch names an account is left out.
+    #[test]
+    fn a_seats_comparison_batches_are_exported_without_the_game_id() {
+        let batch = |seat: u8, build: &str| baylee_db::mana_compare::Batch {
+            seat,
+            client: format!(r#"{{"build":"{build}","planner":"mana-net"}}"#),
+            model: "bmn2-w64r2-41736a02615aed96".to_owned(),
+            mode: "net".to_owned(),
+            format: Some(1),
+            seats: 2,
+            counts: r#"{"decisions":3}"#.to_owned(),
+            samples: r#"["AAAA"]"#.to_owned(),
+        };
+        let mut named_reason = batch(2, "0.3.4");
+        named_reason.counts = r#"{"decisions":1,"outside":{"Alice":1}}"#.to_owned();
+        let batches = [
+            batch(0, "0.3.4"),
+            batch(0, "0.3.4"),
+            batch(1, "Alice's build"),
+            batch(2, "0.3.4"),
+            named_reason,
+        ];
+        let out = mana_compares("000007", &batches, &["alice".to_owned()]);
+        assert_eq!(out.len(), 1, "the seat naming Alice is left out");
+        let (seat, text) = &out[0];
+        assert_eq!(*seat, 0);
+        let lines = lines(text);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0]["game"], "000007");
+        assert_eq!(lines[0]["contract"], "mana_compare_v1");
+        assert_eq!(lines[0]["counts"]["decisions"], 3);
     }
 
     /// The manifest names every build once, with the artifact the first

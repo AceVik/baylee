@@ -69,19 +69,22 @@ create a new signing identity. Older identities remain readable archives.
 
 The reusable `ContextGuard` uses the same private directory validation and process
 lock as the previous password vault. The local `central-installation.id` is public
-metadata. A corrupt ID is refused, never silently replaced. Existing password-vault
-keys are opened locally with the account's vault key, which a password sign-in gave
-the vault (`password-vault.md` §"The account key"), and imported unchanged; the
-original encrypted file is retained. Existing legacy history and supported
-legacy key files/keychain entries are imported without overwriting unequal files.
-If an old wrapper needs a different password, the existing unlock/import UI remains
-available. Failure to read/decrypt existing data is not permission to generate keys.
+metadata. A corrupt ID is refused, never silently replaced. The login worker
+does not scan local vaults. Chat never reads a standalone password vault,
+a keychain credential or a key file. Desktop cleanup runs only after a
+successful encrypted upload (`password-vault.md`).
 When a newly authenticated session replaces an older local client, startup waits up
 to 15 seconds for that client's real OS guard to be released, with cancellation.
 It never breaks the lock or applies state while another process owns the directory.
+At startup, temporary service failures and concurrent document changes use
+the same bounded retry delay as rate limiting. A retry refreshes the account
+document. Authentication failures never authorize a fallback.
 
-Startup first restores and validates the Central document. It imports existing local
-keys before selecting the account-derived identity. During migration the original
+Startup first restores and validates the Central document. Both official gateway
+addresses resolve to one chat scope. The original slot takes precedence when
+both exist. If only the alias exists, its slot is retained. The other archive
+can contribute authenticated history only, never peer trust or protocol state.
+Every other origin remains separate. During migration the original
 archive record remains intact; authenticated state is re-encrypted for the new wire
 identity while retaining its old at-rest key, peer pins, verification barriers and
 history. Own-device cache/registration state is rebuilt. Conflicting or unauthenticated
@@ -93,7 +96,7 @@ Only the first import, before any Central history root exists, may initialize th
 complete protocol state from a strictly authenticated matching local identity. This
 retains its verified peer keys. Once a Central root exists, local files contribute
 history only; local state can never replace the authoritative remote trust state.
-Conflicting keys, retired-only archives, corrupt data and unavailable Central storage
+Conflicting keys, retired-only archives, corrupt Central data and unavailable Central storage
 fail closed. Gateway-only device removal and "forget this device" are disabled for
 Central identities; account sign-out disconnects the installation. Global identity
 rotation requires a distinct account-level operation. Archive keys are retained.
@@ -171,6 +174,21 @@ effects are emitted; importing an archive sends no receipts or network messages.
 Each import's disk effects are applied before the next archive, and startup state
 effects are applied before imports so an old startup snapshot cannot overwrite the
 restored conversation map. Current history-retention settings remain authoritative.
+
+On native clients a damaged local replica no longer blocks a verified Central
+restore. Startup authenticates every remote archive first. If a local import
+fails, it checks that replica separately. Only an unreadable index, orphaned
+logs or broken encrypted records with a matching authenticated Central snapshot
+qualify for repair. Intact archives with conflicting messages, inaccessible
+files and local-only first imports still stop startup.
+
+The client stages the replacement in the same private account directory.
+Only after Central acknowledges the merged snapshot does it move the original
+to `central-<device>.damaged-<uuid>` and install the new active cache.
+These backups stay encrypted and local, outside the active history and its
+pruning. They may contain unsynced messages and must be removed manually.
+Healthy starts create no backups. No script, keychain read or account reset
+is involved.
 
 ## Personal transport and migration boundary
 

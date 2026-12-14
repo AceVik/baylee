@@ -465,6 +465,31 @@ impl Lobby {
         })
     }
 
+    /// Bind consent to the displayed arrangement even when a fresh listing
+    /// arrives between pointer-down and pointer-up.
+    pub fn seating(
+        &mut self,
+        command: baylee_protocol::seating::SeatCommand,
+    ) -> Option<LobbyRequest> {
+        if self.busy
+            || !self.has_a_performer()
+            || (self.room_dirty() && command.action != baylee_protocol::seating::SeatAction::Cancel)
+        {
+            return None;
+        }
+        let game_id = self.awaiting.as_ref()?.game_id.clone();
+        let game = self
+            .games
+            .iter()
+            .find(|g| g.id == game_id && g.state == "waiting")?;
+        if game.places.as_ref()?.revision != command.revision {
+            return None;
+        }
+        self.busy = true;
+        self.note(Phrase::ArrangingTable);
+        Some(LobbyRequest::Seating { game_id, command })
+    }
+
     /// Arranges one chair of a table this account hosts.
     ///
     /// Nothing is checked here that the gateway does not check again: the

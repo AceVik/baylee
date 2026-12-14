@@ -59,7 +59,7 @@ fn run() -> Result<()> {
             serde_json::to_vec(&runtime.block_on(tower::run(request))?)?
         }
         // The client's own sign-in blocks, so it runs outside the runtime.
-        "signin" => serde_json::to_vec(&signin::run(parse(&input)?)?)?,
+        "signin" => serde_json::to_vec(&signin::run(parse(&input)?, &runtime)?)?,
         _ => bail!("use `central`, `tower` or `signin`, with the request on stdin"),
     };
     let mut output = std::io::stdout().lock();

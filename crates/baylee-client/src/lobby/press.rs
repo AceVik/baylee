@@ -137,7 +137,13 @@ impl SharedPress {
                     settings.save();
                 }
             }
-            SharedPress::Focus(field) => state.lobby.focus_on(field),
+            SharedPress::Focus(field) => {
+                state.lobby.focus_on(field);
+                #[cfg(any(target_os = "android", target_os = "ios"))]
+                {
+                    state.ime_request = Some(Press::Shared(self));
+                }
+            }
             SharedPress::Reveal(field) => state.lobby.toggle_reveal(field),
             // An empty part of the artwork dialog dismisses its set
             // autocomplete.
@@ -249,7 +255,15 @@ pub(super) fn run(press: Press, cx: Cx<'_, '_, '_, '_, '_>) {
         Press::Shared(press) => press.handle(cx),
         Press::Header(press) => press.handle(cx),
         Press::Decks(press) => press.handle(cx),
-        Press::DeckPicker(press) => press.handle(cx.state),
+        Press::DeckPicker(press) => {
+            press.handle(cx.state);
+            let list = if cx.state.room_deck_seat.is_some() {
+                List::ChairSheet
+            } else {
+                List::DeckPicker
+            };
+            cx.scrolled.set(list, 0.0);
+        }
         Press::Play(press) => press.handle(cx),
         Press::Replays(press) => press.handle(cx),
         Press::Challenges(action) => super::challenges::press(action, cx),

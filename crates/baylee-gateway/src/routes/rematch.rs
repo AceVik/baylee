@@ -181,6 +181,12 @@ fn may_rematch(game: &LobbyGame, account: &str) -> Result<(), (StatusCode, Json<
     {
         return Err(err(StatusCode::FORBIDDEN, "you were not at that table"));
     }
+    if game.world.is_some() {
+        return Err(err(
+            StatusCode::CONFLICT,
+            "return to Adventure to play again",
+        ));
+    }
     if game.ranked.is_some() {
         return Err(err(
             StatusCode::CONFLICT,

@@ -21,7 +21,9 @@ use uuid::Uuid;
 pub(in crate::lobby) mod create;
 mod history;
 mod play;
+pub(in crate::lobby) mod portraits;
 pub(crate) use play::{play_commanders, play_rows};
+pub(in crate::lobby) use portraits::summaries;
 mod shared;
 
 #[derive(Default)]
@@ -242,9 +244,7 @@ pub(in crate::lobby) fn dispatch(
             versions
                 .edited
                 .retain(|id, _| versions.listed.contains_key(id));
-            Ok(Reply::Event(LobbyEvent::Decks(
-                decks.into_iter().map(summary).collect(),
-            )))
+            Ok(Reply::Event(LobbyEvent::Decks(summaries(account, decks))))
         }),
         LobbyRequest::LoadDeck { deck_id } => {
             submit(state, mailbox, Target::Event, move |account, versions| {
@@ -296,17 +296,20 @@ pub(in crate::lobby) fn dispatch(
         LobbyRequest::Library(LibraryRequest::Copy(key)) => {
             let source = copy_source(state, &key);
             submit(state, mailbox, Target::Library, move |account, versions| {
-                let saved = match source? {
+                let (saved, portrait) = match source? {
                     CopySource::Own { id, existing, lang } => {
                         let snapshot = account.load_deck(id)?;
                         let name = copy_name(&snapshot.draft.name, &existing, lang);
-                        account.copy_deck(snapshot, name)?
+                        let portrait = portraits::from_draft(&snapshot.draft);
+                        (account.copy_deck(snapshot, name)?, portrait)
                     }
                     CopySource::Published(published) => {
                         let draft = published.read()?;
-                        account.save_deck(None, None, draft)?
+                        let portrait = portraits::from_draft(&draft);
+                        (account.save_deck(None, None, draft)?, portrait)
                     }
                 };
+                portraits::remember(account, saved.id, saved.revision, portrait);
                 versions.listed.insert(saved.id, saved.revision);
                 Ok(Reply::Event(LobbyEvent::Library(library::Reply::Copied(
                     saved.id.to_string(),
@@ -341,7 +344,7 @@ pub(in crate::lobby) fn dispatch(
     None
 }
 
-fn summary(value: DeckSummary) -> baylee_client_core::lobby::DeckSummary {
+pub(in crate::lobby) fn summary(value: DeckSummary) -> baylee_client_core::lobby::DeckSummary {
     let mut colors = baylee_core::color::ColorSet::EMPTY;
     let leaders: Vec<baylee_core::deckdigest::Leader> = value
         .commanders
@@ -396,16 +399,23 @@ fn shape_legality_hint(
     side_copies: u32,
     commanders: usize,
 ) -> baylee_client_core::lobby::DeckLegality {
-    let bad = match format {
-        "standard" => copies < 60 || side_copies > 15,
-        "highlander" => copies != 100 || side_copies > 0 || commanders > 0,
-        "commander" => {
-            let total = copies.saturating_add(u32::try_from(commanders).unwrap_or(0));
-            // Central `copies` may already include commanders; allow 99+1=100 or 100.
-            (copies != 100 && total != 100) || side_copies > 0 || commanders == 0 || commanders > 2
+    use baylee_cards::formats::{Shape, limits_of, shape_of};
+
+    // Central only lists counts. A passing shape cannot confirm singleton
+    // or catalog legality, so defer that verdict to the full check.
+    let bad = limits_of(format).is_some_and(|limits| {
+        let main = copies as usize;
+        if side_copies as usize > limits.side {
+            return true;
         }
-        _ => false,
-    };
+        if shape_of(format) == Some(Shape::Commander) {
+            // A stored leader may already be included in the main rows.
+            return !(1..=2).contains(&commanders)
+                || main > limits.main
+                || main.saturating_add(commanders) < limits.main;
+        }
+        commanders > 0 || main < limits.main || (limits.exact && main != limits.main)
+    });
     if bad {
         baylee_client_core::lobby::DeckLegality {
             standing: "illegal".into(),
@@ -465,7 +475,9 @@ impl Versions {
             }
             .into();
         }
+        let portrait = portraits::from_draft(&draft);
         let saved = account.save_deck_visit(deck, expected, draft, archive)?;
+        portraits::remember(account, saved.id, saved.revision, portrait);
         self.edited.insert(saved.id, saved.revision);
         self.listed.insert(saved.id, saved.revision);
         Ok(saved)
@@ -503,6 +515,19 @@ pub(in crate::lobby) fn autosave(state: &mut LobbyState, mailbox: &Mailbox, save
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn summary_uses_the_sideboard_limit_of_each_format() {
+        let illegal =
+            |key, main, side, leaders| shape_legality_hint(key, main, side, leaders).illegal();
+        assert!(!illegal("highlander", 100, 15, 0));
+        assert!(illegal("highlander", 100, 16, 0));
+        assert!(illegal("highlander", 101, 0, 0));
+        assert!(!illegal("euhighlander", 101, 0, 0));
+        assert!(illegal("euhighlander", 100, 1, 0));
+        assert!(illegal("commander", 100, 1, 1));
+        assert!(illegal("standard", 60, 0, 1));
+    }
 
     #[test]
     fn a_list_refresh_does_not_advance_a_private_editors_revision() {

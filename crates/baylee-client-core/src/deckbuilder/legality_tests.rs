@@ -225,6 +225,28 @@ fn a_commander_is_one_card_of_the_hundred() {
 }
 
 #[test]
+fn saved_commander_counts_the_leader_once_and_requires_its_main_row() {
+    let mut b = builder();
+    b.set_pool_facts(table(
+        "commander",
+        &[("Island", "legal"), ("General Tazri", "legal")],
+    ));
+    let mut saved = crate::prefs::DeckFormatVariant {
+        label: "Allies".into(),
+        format: "commander".into(),
+        cards: vec!["99 Island".into(), "1 General Tazri".into()],
+        sideboard: Vec::new(),
+        commanders: vec!["General Tazri".into()],
+        banlist_id: None,
+    };
+    let (report, totals) = b.variant_overview(&saved);
+    assert_eq!(report.standing(), Standing::Legal);
+    assert_eq!(totals, Some([100, 0]));
+    saved.cards.pop();
+    assert_eq!(b.validate_variant(&saved).standing(), Standing::Unknown);
+}
+
+#[test]
 fn a_list_is_held_up_to_the_deck_and_named() {
     let mut b = builder();
     b.set_format(FREEFORM);
@@ -451,11 +473,107 @@ fn a_picker_offers_none_first_and_then_what_the_table_holds() {
     assert!(offline.contains(&super::legality::HIGHLANDER.to_string()));
 
     b.set_pool_facts(table("brawl", &[("Island", "legal")]));
-    assert_eq!(b.format_choices(), [FREEFORM, "brawl", "highlander"]);
+    assert_eq!(
+        b.format_choices(),
+        [FREEFORM, "brawl", "highlander", "euhighlander"]
+    );
     assert_eq!(
         crate::deckcheck::format_name("highlander", Lang::En),
-        "Highlander",
+        "Baylee Highlander",
         "and it reads as its name"
+    );
+}
+
+#[test]
+fn european_highlander_shows_the_minimum_and_checks_the_same_bans_on_save() {
+    let mut b = builder();
+    b.load(
+        "d1",
+        "European",
+        &["100 Island".into(), "1 Sol Ring".into()],
+        &[],
+        &[],
+    );
+    b.keep_format("euhighlander");
+    let facts = table(
+        "vintage",
+        &[("Island", "legal"), ("Sol Ring", "restricted")],
+    );
+    b.set_pool_facts(Arc::clone(&facts));
+    let overview = b.overview(Lang::En);
+    assert!(overview.headline.contains("European Highlander"));
+    assert_eq!(
+        overview.count,
+        Phrase::CheckCountAtLeast.fill(Lang::En, &["101", "100"])
+    );
+    assert_eq!(b.badge(slot(&b, "Sol Ring")), Some(Phrase::BadgeBanned));
+    assert_eq!(b.standing(), Standing::Illegal);
+    assert!(b.save().is_some(), "a player can keep an unfinished draft");
+    let draft = b.draft();
+    let saved = crate::deckcheck::saved_legality(
+        b.format(),
+        &draft.main,
+        &draft.side,
+        &draft.commanders,
+        Some(&facts),
+    );
+    assert_eq!(saved.problems, b.report().problems);
+    assert!(saved.illegal());
+}
+
+#[test]
+fn restored_highlander_keeps_its_shape_and_checks_the_vintage_pool() {
+    let rows = ["99 Island".to_owned(), "1 Sol Ring".to_owned()];
+    let mut b = DeckBuilder::new();
+    b.load("d1", "Singleton", &rows, &[], &[]);
+    b.keep_format("highlander");
+    b.set_pool(POOL.iter().map(|name| real(name)).collect(), true);
+    assert_eq!(b.standing(), Standing::Unknown);
+    b.set_pool_facts(table(
+        "vintage",
+        &[("Island", "legal"), ("Sol Ring", "restricted")],
+    ));
+    assert_eq!(b.standing(), Standing::Legal);
+    assert_eq!(b.format(), "highlander");
+    assert!(!b.dirty());
+    let variant = crate::prefs::DeckFormatVariant {
+        label: "Singleton".into(),
+        format: b.format().into(),
+        banlist_id: None,
+        cards: rows.to_vec(),
+        sideboard: Vec::new(),
+        commanders: Vec::new(),
+    };
+    assert_eq!(b.validate_variant(&variant).standing(), Standing::Legal);
+    b.set_pool_facts(table(
+        "vintage",
+        &[("Island", "legal"), ("Sol Ring", "banned")],
+    ));
+    assert_eq!(b.standing(), Standing::Illegal);
+    assert_eq!(b.validate_variant(&variant).standing(), Standing::Illegal);
+}
+
+#[test]
+fn highlander_rejects_a_short_deck_and_cross_zone_duplicates() {
+    let mut b = builder();
+    b.set_pool_facts(table(
+        "vintage",
+        &[("Island", "legal"), ("Counterspell", "legal")],
+    ));
+    let rows = ["99 Island".to_owned(), "1 Counterspell".to_owned()];
+    b.load("d1", "Short", &rows[..1], &[], &[]);
+    b.keep_format("highlander");
+    assert_eq!(b.standing(), Standing::Illegal);
+    assert!(b.overview(Lang::En).count.contains("100"));
+    b.load("d1", "Duplicate", &rows, &rows[1..], &[]);
+    b.keep_format("highlander");
+    assert_eq!(b.standing(), Standing::Illegal);
+    assert!(b.badge(slot(&b, "Counterspell")).is_some());
+    b.set_format("vintage");
+    assert_eq!(
+        b.standing(),
+        Standing::Legal,
+        "ordinary Vintage still allows two copies"
     );
 }
 

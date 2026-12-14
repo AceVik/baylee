@@ -6,7 +6,11 @@ use bevy::text::TextSpan;
 fn test_kit(fonts: &crate::hud::UiFonts, german: bool) -> Kit<'_> {
     Kit {
         fonts,
-        german,
+        language: if german {
+            baylee_client_core::Lang::De
+        } else {
+            baylee_client_core::Lang::En
+        },
         m: crate::shellkit::ShellMetrics::of(
             crate::shellkit::Viewport::desktop(1280.0, 800.0),
             crate::shellkit::TextSize::default(),

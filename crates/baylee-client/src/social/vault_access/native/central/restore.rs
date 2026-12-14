@@ -1,7 +1,6 @@
 //! Restore the single active logical identity before opening any chat transport.
 use super::super::{
-    Choice, Error, Me, OsEntropy, Ready, Scope, Session, Social, Zeroizing, legacy_secrets, now_ms,
-    social,
+    Error, Me, OsEntropy, Ready, Scope, Session, Social, Zeroizing, now_ms, social,
 };
 use super::{CentralStore, ContextGuard, Handle, SyncState, sync};
 use baylee_account::chat::{ChatDevice, DeviceKey};
@@ -15,6 +14,7 @@ use std::{
 };
 
 mod bootstrap;
+mod cache;
 mod identity;
 
 #[allow(clippy::too_many_arguments)] // one background startup's immutable inputs
@@ -22,14 +22,12 @@ pub(super) fn start(
     root: &Path,
     session: Session,
     handle: Handle,
-    choice: Choice,
-    password: Zeroizing<String>,
     prefs: social::ChatPrefs,
     keep: u32,
     cancelled: &AtomicBool,
 ) -> Result<Ready, Error> {
-    let scope = Scope::new(&session.tag, &session.gateway)?;
-    let vault_scope = *scope.as_bytes();
+    let (origin, _) = baylee_client_core::lobby::gateway_list::chat_origins(&session.gateway);
+    let scope = Scope::new(&session.tag, origin)?;
     let context = Arc::new(bootstrap::open_context(root, scope, cancelled)?);
     let installation = context.installation()?;
     let slot = social::SecretSlot::new(&session.tag, &session.gateway);
@@ -42,33 +40,12 @@ pub(super) fn start(
         }
     }
     ensure_running(cancelled)?;
-    // An old local vault opens with the account's key where a password
-    // sign-in gave it the wrapper (`docs/password-vault.md` §"The account key").
-    let account_key = handle.local_vault_key(vault_scope).ok();
-    let local = import_keys(
-        root,
-        &context,
-        &session,
-        &slot,
-        &installation,
-        &records,
-        choice,
-        account_key.as_deref(),
-        &password,
-    )?;
-    drop(password);
-    drop(account_key);
-    if let Some(local) = &local {
-        handle
-            .archive_chat_device(local.clone())
-            .map_err(account_err)?;
-        if !records.iter().any(|record| record.device == local.device) {
-            records.push(local.clone());
-        }
-    }
-    let derived = handle.chat_identity().map_err(|_| Error::Authentication)?;
+    // Prefer the original archive. An account created under the new address
+    // alone keeps that slot. Only authenticated history crosses between them.
+    let secondary = split_archives(&mut records);
+    let derived = handle.chat_identity().map_err(account_err)?;
     let (device, base) = identity::prepare(&handle, &session, &mut records, derived, |source| {
-        bootstrap::archive(&handle, source, local.as_ref(), root, &context, &session)
+        bootstrap::archive(&handle, source, &context)
     })?;
     let (mut machine, mut disk, deferred) = start_shared(base, &device, &session, prefs, keep)?;
     machine.trust_own_devices(
@@ -81,26 +58,23 @@ pub(super) fn start(
             })
             .collect(),
     );
+    for record in records
+        .iter()
+        .filter(|r| r.device != device.device)
+        .chain(&secondary)
+        .filter(|r| r.history.is_some())
+    {
+        ensure_running(cancelled)?;
+        let keys = baylee_seal::DeviceSecrets::from_bytes(record.key.bytes());
+        let archive = MemoryDisk {
+            files: handle.chat_history(record.clone()).map_err(account_err)?,
+        };
+        merge(&mut machine, &keys, &archive, &mut disk)?;
+    }
+    let mut repairs = cache::Repairs::default();
     for record in &records {
         ensure_running(cancelled)?;
-        let archived_keys = baylee_seal::DeviceSecrets::from_bytes(record.key.bytes());
-        if record.device != device.device && record.history.is_some() {
-            let archive = MemoryDisk {
-                files: handle.chat_history(record.clone()).map_err(account_err)?,
-            };
-            merge(&mut machine, &archived_keys, &archive, &mut disk)?;
-        }
-        // A prior session may have newer local history, but its seen/keys/protocol
-        // state must never roll back the state downloaded from Central.
-        merge_folder(
-            &mut machine,
-            &archived_keys,
-            &folder(&context, record),
-            &mut disk,
-        )?;
-    }
-    if let Some(local) = &local {
-        merge_legacy(&mut machine, local, root, &context, &session, &mut disk)?;
+        repairs.merge_local(&mut machine, record, folder(&context, record), &mut disk)?;
     }
     // All input is authenticated before normal retention may rewrite it, including
     // the explicit zero-history setting, which must clear old complete snapshots too.
@@ -112,13 +86,20 @@ pub(super) fn start(
     validate_size(&disk)?;
     ensure_running(cancelled)?;
     let target = folder(&context, &device);
-    persist(&target, &disk)?;
-    handle
-        .remember_chat_installation(device.clone(), installation)
-        .map_err(account_err)?;
-    handle
-        .upload_chat_history(device.clone(), disk.files)
-        .map_err(account_err)?;
+    repairs.publish(&target, disk, |snapshot| {
+        handle
+            .remember_chat_installation(device.clone(), installation)
+            .map_err(account_err)?;
+        ensure_running(cancelled)?;
+        handle
+            .upload_chat_history(device.clone(), snapshot.files)
+            .map_err(account_err)?;
+        ensure_running(cancelled)
+    })?;
+    #[cfg(all(not(test), any(windows, target_os = "macos", target_os = "linux")))]
+    if !cancelled.load(Ordering::Acquire) {
+        context.retire_imports(root, origin, &session.tag);
+    }
     ensure_running(cancelled)?;
     let sync = SyncState::new(context.clone(), target, device.clone(), handle.clone());
     Ok(Ready {
@@ -135,22 +116,12 @@ pub(super) fn start(
     })
 }
 
-fn merge_legacy(
-    machine: &mut Social,
-    local: &ChatDevice,
-    root: &Path,
-    context: &ContextGuard,
-    session: &Session,
-    disk: &mut MemoryDisk,
-) -> Result<(), Error> {
-    let keys = baylee_seal::DeviceSecrets::from_bytes(local.key.bytes());
-    merge_folder(machine, &keys, &context.directory().join("chat"), disk)?;
-    merge_folder(
-        machine,
-        &keys,
-        &root.join(social::disk::chat_folder(&session.gateway, &session.tag)),
-        disk,
-    )
+fn split_archives(records: &mut Vec<ChatDevice>) -> Vec<ChatDevice> {
+    let Some(first) = records.first() else {
+        return Vec::new();
+    };
+    let boundary = records.partition_point(|r| r.gateway == first.gateway);
+    records.split_off(boundary)
 }
 
 fn start_shared(
@@ -202,80 +173,6 @@ fn select_device(records: &[ChatDevice]) -> Option<&ChatDevice> {
     records.iter().find(|record| !record.retired)
 }
 
-#[allow(clippy::too_many_arguments)] // bounded local import, with explicit old-vault credentials
-fn import_keys(
-    root: &Path,
-    context: &ContextGuard,
-    session: &Session,
-    slot: &social::SecretSlot,
-    installation: &str,
-    records: &[ChatDevice],
-    choice: Choice,
-    account_key: Option<&[u8; 32]>,
-    password: &str,
-) -> Result<Option<ChatDevice>, Error> {
-    if let Some(record) = records
-        .iter()
-        .find(|record| record.installation == installation)
-    {
-        return Ok(Some(record.clone()));
-    }
-    let legacy = root.join(social::disk::chat_folder(&session.gateway, &session.tag));
-    let keys = match context.legacy_keys(account_key, (!password.is_empty()).then_some(password))? {
-        Some(keys) => Some(baylee_seal::DeviceSecrets::from_bytes(&keys)),
-        None if choice == Choice::ImportFile
-            || legacy
-                .join(social::vault::KEY_FILE)
-                .try_exists()
-                .map_err(|_| Error::Io)? =>
-        {
-            Some(legacy_secrets(
-                &social::vault::FileSecrets::new(legacy.join(social::vault::KEY_FILE)),
-                slot,
-            )?)
-        }
-        None if choice == Choice::ImportKeychain
-            || legacy.try_exists().map_err(|_| Error::Io)? =>
-        {
-            Some(legacy_secrets(&social::vault::OsSecrets, slot)?)
-        }
-        None => {
-            if context
-                .directory()
-                .join("chat")
-                .try_exists()
-                .map_err(|_| Error::Io)?
-            {
-                return Err(Error::Missing);
-            }
-            None
-        }
-    };
-    let Some(keys) = keys else {
-        return Ok(None);
-    };
-    if let Some(known) = records
-        .iter()
-        .find(|record| record.device == keys.device_id())
-    {
-        if known.key.bytes().as_slice() != keys.to_bytes().as_slice() {
-            return Err(Error::Authentication);
-        }
-        return Ok(Some(known.clone()));
-    }
-    Ok(Some(ChatDevice {
-        // Filed where `Handle::chat_devices` looks, and where an installed
-        // client on another device looks too.
-        gateway: baylee_client_core::lobby::gateway_list::keyed(&session.gateway).to_string(),
-        tag: session.tag.clone(),
-        installation: installation.into(),
-        device: keys.device_id().into(),
-        key: DeviceKey::new(keys.to_bytes()),
-        retired: false,
-        history: None,
-    }))
-}
-
 fn folder(context: &ContextGuard, device: &ChatDevice) -> std::path::PathBuf {
     context
         .directory()
@@ -284,9 +181,14 @@ fn folder(context: &ContextGuard, device: &ChatDevice) -> std::path::PathBuf {
 
 const fn account_err(error: baylee_account::Error) -> Error {
     match error {
-        baylee_account::Error::Busy | baylee_account::Error::TermsRequired => Error::Busy,
+        // Back off and re-read the authenticated document after transport loss or
+        // another writer's update. A one-off failure must not disable chat until logout.
+        baylee_account::Error::Busy
+        | baylee_account::Error::TermsRequired
+        | baylee_account::Error::Unavailable
+        | baylee_account::Error::Conflict => Error::Busy,
         baylee_account::Error::Rejected => Error::Authentication,
-        _ => Error::Io,
+        baylee_account::Error::UpdateRequired => Error::Io,
     }
 }
 
@@ -329,18 +231,6 @@ fn validate_size(disk: &MemoryDisk) -> Result<(), Error> {
     Ok(())
 }
 
-fn merge_folder(
-    machine: &mut Social,
-    keys: &baylee_seal::DeviceSecrets,
-    path: &Path,
-    current: &mut MemoryDisk,
-) -> Result<(), Error> {
-    let archive = MemoryDisk {
-        files: sync::snapshot(path)?,
-    };
-    merge(machine, keys, &archive, current)
-}
-
 fn persist(path: &Path, source: &MemoryDisk) -> Result<(), Error> {
     let before = sync::snapshot(path)?;
     let mut target = social::disk::DirDisk::new(path);
@@ -366,6 +256,19 @@ fn persist(path: &Path, source: &MemoryDisk) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn temporary_central_failures_retry_but_authentication_never_falls_back() {
+        use baylee_account::Error as Central;
+        for error in [Central::Busy, Central::Unavailable, Central::Conflict] {
+            assert!(matches!(account_err(error), Error::Busy));
+        }
+        assert!(matches!(
+            account_err(Central::Rejected),
+            Error::Authentication
+        ));
+        assert!(matches!(account_err(Central::UpdateRequired), Error::Io));
+    }
 
     /// The live gateway's chat after its move: the vault context an
     /// installed client opened under the former address is this client's
@@ -402,21 +305,10 @@ mod tests {
             ContextGuard::open(&root, Scope::new(&session.tag, &session.gateway).unwrap()).unwrap();
         let installation = context.installation().unwrap();
         assert_eq!(installation, before, "the same installation, not a new one");
-        let slot = social::SecretSlot::new(&session.tag, &session.gateway);
-        let first = import_keys(
-            &root,
-            &context,
-            &session,
-            &slot,
-            &installation,
-            &[],
-            Choice::Unlock,
-            None,
-            "",
-        )
-        .unwrap()
-        .expect("a first identity");
-        assert_eq!(first.gateway, KEYED);
+        assert_eq!(
+            baylee_client_core::lobby::gateway_list::keyed(&session.gateway),
+            KEYED
+        );
     }
 
     #[test]
@@ -442,8 +334,6 @@ mod tests {
         };
         let scope = Scope::new(&session.tag, &session.gateway).unwrap();
         let context = ContextGuard::open(&root, scope).unwrap();
-        let installation = context.installation().unwrap();
-        let slot = social::SecretSlot::new(&session.tag, &session.gateway);
         let keys = baylee_seal::DeviceSecrets::generate(&mut OsEntropy);
         let device = ChatDevice {
             gateway: session.gateway.clone(),
@@ -455,21 +345,6 @@ mod tests {
             history: None,
         };
         let records = vec![device];
-        assert!(
-            import_keys(
-                &root,
-                &context,
-                &session,
-                &slot,
-                &installation,
-                &records,
-                Choice::Unlock,
-                None,
-                ""
-            )
-            .unwrap()
-            .is_none()
-        );
         assert_eq!(select_device(&records).unwrap().device, keys.device_id());
         let mut imported = records[0].clone();
         imported.installation = "00000000-0000-7000-8000-000000000001".into();
@@ -484,20 +359,11 @@ mod tests {
         std::fs::create_dir(context.directory().join("chat")).unwrap();
         let ciphertext = context.directory().join("chat/state.bin");
         std::fs::write(&ciphertext, b"existing undecryptable ciphertext").unwrap();
-        assert!(matches!(
-            import_keys(
-                &root,
-                &context,
-                &session,
-                &slot,
-                &installation,
-                &[],
-                Choice::Unlock,
-                None,
-                ""
-            ),
-            Err(Error::Missing)
-        ));
+        assert!(
+            sync::snapshot(&folder(&context, &records[0]))
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(
             std::fs::read(ciphertext).unwrap(),
             b"existing undecryptable ciphertext"

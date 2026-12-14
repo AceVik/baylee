@@ -16,6 +16,8 @@ pub enum Scene {
     Defeat,
     /// The ranked arena's landscape.
     Ranked,
+    /// The portal to the shared Adventure world.
+    Adventure,
 }
 
 impl Scene {
@@ -27,17 +29,19 @@ impl Scene {
             Self::Victory => 3,
             Self::Defeat => 4,
             Self::Ranked => 5,
+            Self::Adventure => 6,
         }
     }
 }
 
-const PATHS: [&str; 6] = [
+const PATHS: [&str; 7] = [
     "tower/scenes/daily.png",
     "tower/scenes/weekly.png",
     "tower/scenes/tower.png",
     "tower/run-victory.png",
     "tower/run-defeat.png",
     "tower/scenes/ranked-arena.png",
+    "scenes/baylees-world.png",
 ];
 
 #[derive(Resource, Default)]
@@ -68,7 +72,9 @@ pub fn install(app: &mut App) {
     {
         return;
     }
-    let cache = {
+    let cache = if cfg!(target_arch = "wasm32") {
+        Landscapes::default()
+    } else {
         let server = app.world().resource::<AssetServer>();
         Landscapes(PATHS.map(|path| Some(server.load(path))))
     };

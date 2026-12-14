@@ -144,7 +144,7 @@ pub(super) fn draw(
     let kit = Kit {
         fonts: &fonts,
         m: metrics,
-        german: lang == Lang::De,
+        language: lang,
     };
     // A new frame (the sheet opened, or the window or the language changed
     // under it): what was typed is typed into the new fields, and the parts
@@ -616,14 +616,13 @@ fn made_link(commands: &mut Commands, at: Entity, kit: Kit, lang: Lang, made: &s
         .id();
     if let Some((image, _)) = made.code.as_ref() {
         let code = qr::framed(commands, image.clone(), kit.m.px(124.0));
-        let scan = commands
-            .spawn((
-                Text::new(ChatPhrase::InviteScanHint.text(lang)),
-                tf(kit.fonts, kit.m.small),
-                TextColor(tokens::MUTED),
-                Pickable::IGNORE,
-            ))
-            .id();
+        let scan = crate::shellkit::text::wrapping(
+            commands,
+            kit,
+            ChatPhrase::InviteScanHint.text(lang),
+            kit.m.small,
+            tokens::MUTED,
+        );
         let column = commands
             .spawn((
                 Node {

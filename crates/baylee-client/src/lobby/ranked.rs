@@ -20,6 +20,7 @@ pub(crate) mod draw;
 mod inline;
 pub(crate) mod native;
 mod participants;
+mod picker;
 mod preview;
 pub(crate) mod queue;
 mod receipt;
@@ -43,7 +44,7 @@ struct OwnRank {
 
 /// The share of `games` won, in whole percent rounded to the nearest;
 /// `None` before the first game.
-fn win_rate(wins: u32, games: u32) -> Option<u32> {
+pub(super) fn win_rate(wins: u32, games: u32) -> Option<u32> {
     (games > 0)
         .then(|| (u64::from(wins) * 200 + u64::from(games)) / (u64::from(games) * 2))
         .map(|percent| u32::try_from(percent.min(100)).unwrap_or(100))
@@ -55,7 +56,6 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "back",
         "rank-format",
         "deck",
-        "deck-choice",
         "preview",
         "opponents",
         "queue",
@@ -357,7 +357,13 @@ pub(super) fn install(app: &mut App) {
         native::close_game_transport,
     )
     .add_systems(OnEnter(crate::DuelPhase::Closed), native::clear_game_marker);
-    app.add_systems(Update, native::poll.after(super::poll).before(super::ui));
+    app.add_systems(
+        Update,
+        native::poll
+            .after(super::poll)
+            .before(super::ui)
+            .run_if(not(super::destination::away)),
+    );
     app.add_systems(
         PostUpdate,
         inline::reveal_focus
@@ -386,6 +392,7 @@ pub(super) fn install(app: &mut App) {
             draw::patch,
             draw::animate_refresh_button,
             inline::patch,
+            picker::patch,
             queue::animate,
             aidesk::animate,
             receipt::promotion,
@@ -752,6 +759,18 @@ fn toggle_seasons(state: &mut LobbyState) {
 
 #[allow(clippy::too_many_lines)]
 pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
+    if cx.state.hub == Hub::Ranked && cx.state.ranked.show_decks {
+        if action == Action::Back {
+            inline::escape(cx.state.bypass_change_detection());
+            return;
+        }
+        if !matches!(
+            action,
+            Action::ToggleDecks | Action::DeckPage(_) | Action::Deck(_)
+        ) {
+            return;
+        }
+    }
     if action == Action::Open {
         open(cx);
         return;

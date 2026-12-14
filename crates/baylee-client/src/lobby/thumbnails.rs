@@ -4,9 +4,40 @@ use baylee_client_core::deckbuilder::Zone;
 use bevy::prelude::*;
 use bevy::ui::{CalculatedClip, px};
 use std::collections::{BTreeMap, VecDeque};
+use std::time::Duration;
 
 #[derive(Component)]
 pub(crate) struct Thumbnail(String, baylee_client_core::images::FinishTreatment);
+
+/// One full-size print in the import reader. Its large texture belongs
+/// only to the open reader, never to the list's long-lived small cache.
+#[derive(Component)]
+pub(super) struct Reading;
+
+pub(crate) fn reading(commands: &mut Commands, entity: Entity, card: &HoverCard, back: bool) {
+    let url = if back {
+        card.back_url.as_ref().or(card.url.as_ref())
+    } else {
+        card.url.as_ref()
+    };
+    if let Some(url) = url {
+        commands
+            .entity(entity)
+            .try_remove::<(ImageNode, MaterialNode<crate::cardmat::CardUiMaterial>)>()
+            .try_insert((Reading, Thumbnail(url.clone(), card.finish)));
+    }
+}
+
+/// A set and collector number have resolved after the row was mounted.
+/// Retain its layout, click handler and the existing lazy loader.
+pub(super) fn replace(commands: &mut Commands, entity: Entity, card: &HoverCard) {
+    if let Some(url) = &card.url {
+        commands
+            .entity(entity)
+            .try_remove::<(ImageNode, MaterialNode<crate::cardmat::CardUiMaterial>)>()
+            .try_insert(Thumbnail(small(url), card.finish));
+    }
+}
 #[derive(Component)]
 pub(crate) struct Quantity(pub usize, pub Zone);
 #[derive(Resource, Default)]
@@ -103,6 +134,7 @@ pub(super) fn load(
             &ComputedNode,
             &UiGlobalTransform,
             Option<&CalculatedClip>,
+            Has<Reading>,
         ),
         (
             Without<ImageNode>,
@@ -116,7 +148,7 @@ pub(super) fn load(
     let mut materials = materials;
     let mut store = store;
     let mut budget = 64;
-    for (entity, thumb, node, transform, clip) in &rows {
+    for (entity, thumb, node, transform, clip, reading) in &rows {
         if node.size.min_element() <= 0.0 {
             continue;
         }
@@ -127,7 +159,9 @@ pub(super) fn load(
         {
             continue;
         }
-        let handle = if let Some(handle) = cache.images.get(&thumb.0) {
+        let handle = if reading {
+            assets.load(thumb.0.clone())
+        } else if let Some(handle) = cache.images.get(&thumb.0) {
             handle.clone()
         } else {
             if budget == 0 {
@@ -184,7 +218,8 @@ pub(crate) struct ArtBand(pub String);
 pub(crate) struct ArtCache {
     images: BTreeMap<String, Handle<Image>>,
     order: VecDeque<String>,
-    seen: std::collections::BTreeSet<String>,
+    /// One end time per printing, shared by every tile and every rebuild.
+    seen: BTreeMap<String, ArtFade>,
     /// Addresses asked for ahead of the screen that shows them.
     queued: VecDeque<String>,
 }
@@ -197,11 +232,24 @@ pub(crate) const ART_CACHED: usize = 1024;
 const ART_PER_FRAME: usize = 32;
 
 /// How long a first showing takes to fade in.
-const ART_FADE_SECS: f32 = 0.25;
+const ART_FADE: Duration = Duration::from_millis(250);
 
-/// A picture fading in: its alpha so far.
-#[derive(Component)]
-pub(crate) struct ArtFade(f32);
+/// Remembering a deadline instead of a per-entity alpha prevents a late
+/// credit on another tile from cutting this tile's animation short.
+#[derive(Component, Clone, Copy)]
+pub(crate) struct ArtFade(Duration);
+
+impl ArtFade {
+    fn alpha(self, now: Duration) -> f32 {
+        let remaining = self.0.saturating_sub(now).as_secs_f32();
+        let t = (1.0 - remaining / ART_FADE.as_secs_f32()).max(0.0);
+        t * t * (3.0 - 2.0 * t)
+    }
+
+    fn image(self, handle: Handle<Image>, now: Duration) -> ImageNode {
+        ImageNode::new(handle).with_color(Color::WHITE.with_alpha(self.alpha(now)))
+    }
+}
 
 impl ArtCache {
     fn remember(&mut self, url: &str, handle: Handle<Image>) {
@@ -253,17 +301,19 @@ pub(crate) fn art_band(commands: &mut Commands, url: &str, width: Val, height: V
         .id();
     let url = url.to_string();
     commands.queue(move |world: &mut World| {
-        let handle = world.get_resource::<ArtCache>().and_then(|cache| {
-            cache
-                .seen
-                .contains(&url)
-                .then(|| cache.images.get(&url).cloned())
-                .flatten()
-        });
-        if let Some(handle) = handle
+        let shown = world
+            .get_resource::<ArtCache>()
+            .and_then(|cache| Some((cache.images.get(&url)?.clone(), *cache.seen.get(&url)?)));
+        let now = world
+            .get_resource::<Time>()
+            .map_or(Duration::ZERO, Time::elapsed);
+        if let Some((handle, fade)) = shown
             && let Ok(mut entity) = world.get_entity_mut(id)
         {
-            entity.insert(ImageNode::new(handle));
+            entity.insert(fade.image(handle, now));
+            if now < fade.0 {
+                entity.insert(fade);
+            }
         }
     });
     id
@@ -274,6 +324,7 @@ pub(crate) fn art_band(commands: &mut Commands, url: &str, width: Val, height: V
 #[allow(clippy::type_complexity)] // Bevy query: visible bands without a picture
 pub(super) fn load_art(
     mut commands: Commands,
+    time: Res<Time>,
     assets: Option<Res<AssetServer>>,
     images: Option<Res<Assets<Image>>>,
     mut cache: ResMut<ArtCache>,
@@ -319,15 +370,17 @@ pub(super) fn load_art(
         if !images.as_ref().is_some_and(|i| i.contains(&handle)) {
             continue;
         }
-        let first = !cache.seen.contains(&band.0);
-        cache.seen.insert(band.0.clone());
-        if first && !prefs.all().reduce_motion {
-            commands.entity(entity).try_insert((
-                ImageNode::new(handle).with_color(Color::WHITE.with_alpha(0.0)),
-                ArtFade(0.0),
-            ));
-        } else {
-            commands.entity(entity).try_insert(ImageNode::new(handle));
+        let now = time.elapsed();
+        let fade = *cache.seen.entry(band.0.clone()).or_insert_with(|| {
+            ArtFade(if prefs.all().reduce_motion {
+                Duration::ZERO
+            } else {
+                now + ART_FADE
+            })
+        });
+        commands.entity(entity).try_insert(fade.image(handle, now));
+        if now < fade.0 {
+            commands.entity(entity).try_insert(fade);
         }
     }
     while budget > 0
@@ -346,12 +399,11 @@ pub(super) fn load_art(
 pub(super) fn fade_art(
     mut commands: Commands,
     time: Res<Time>,
-    mut fading: Query<(Entity, &mut ArtFade, &mut ImageNode)>,
+    mut fading: Query<(Entity, &ArtFade, &mut ImageNode)>,
 ) {
-    for (entity, mut fade, mut image) in &mut fading {
-        fade.0 = (fade.0 + time.delta_secs() / ART_FADE_SECS).min(1.0);
-        image.color = Color::WHITE.with_alpha(fade.0);
-        if fade.0 >= 1.0 {
+    for (entity, fade, mut image) in &mut fading {
+        image.color = Color::WHITE.with_alpha(fade.alpha(time.elapsed()));
+        if time.elapsed() >= fade.0 {
             commands.entity(entity).try_remove::<ArtFade>();
         }
     }
@@ -359,8 +411,8 @@ pub(super) fn fade_art(
 
 const ARTISTS_FILE: &str = "artists.json";
 
-/// In-flight Scryfall artist lookup `(scryfall_id, result_slot)`.
-type PendingArtist = (String, std::sync::Arc<std::sync::Mutex<Option<String>>>);
+mod artists;
+pub(super) mod palette;
 
 /// Reads cached `scryfall_id -> artist` credits from disk.
 pub(crate) fn cached_artists() -> BTreeMap<String, String> {
@@ -373,112 +425,19 @@ pub(crate) fn cached_artists() -> BTreeMap<String, String> {
 /// and Play's hero are a press away from it), and resolves any missing
 /// artist credit from the local cache or Scryfall so `art_crop` + `Illustrator`
 /// can be shown (`docs/legal.md` §3).
-#[allow(clippy::too_many_lines)] // artist resolution + thumbnail prefetching in one system
 pub(super) fn prefetch_art(
     mut state: ResMut<LobbyState>,
     mut cache: ResMut<ArtCache>,
+    #[cfg(not(target_arch = "wasm32"))] mut portraits: Local<
+        super::central::decks::portraits::Backfill,
+    >,
     mut asked: Local<Vec<String>>,
-    mut artist_map: Local<Option<BTreeMap<String, String>>>,
-    mut pending_artist: Local<Option<PendingArtist>>,
-    #[cfg_attr(test, allow(unused_mut))] mut tried_ids: Local<std::collections::BTreeSet<String>>,
+    mut artists: Local<artists::Lookup>,
 ) {
-    let map = artist_map.get_or_insert_with(cached_artists);
-
-    // 1. Poll any in-flight Scryfall artist lookup.
-    let mut newly_resolved = false;
-    let mut clear_pending = false;
-    if let Some((id, slot)) = pending_artist.as_ref()
-        && let Ok(mut guard) = slot.lock()
-        && let Some(artist) = guard.take()
-    {
-        if !artist.is_empty() {
-            map.insert(id.clone(), artist);
-            if let Ok(json) = serde_json::to_string(&*map) {
-                crate::settings::store::write_named(ARTISTS_FILE, &json);
-            }
-            newly_resolved = true;
-        }
-        clear_pending = true;
-    }
-    if clear_pending {
-        *pending_artist = None;
-    }
-
-    if !state.is_changed() && !newly_resolved {
-        return;
-    }
-
-    // 2. First check read-only whether any deck/house-deck has a missing artist
-    // that we can fill from memory, so we never mutably dereference `state`
-    // unless an artist is actually going to be filled.
-    let mut missing_id: Option<String> = None;
-    let mut can_fill = false;
-    state.lobby.visit_missing_artists(|_, scryfall_id| {
-        if map.contains_key(scryfall_id) {
-            can_fill = true;
-        } else if !scryfall_id.is_empty()
-            && !tried_ids.contains(scryfall_id)
-            && missing_id.is_none()
-        {
-            missing_id = Some(scryfall_id.to_string());
-        }
-    });
-
-    let filled = if can_fill {
-        state.lobby.fill_missing_artists(|_, scryfall_id| {
-            if let Some(a) = map.get(scryfall_id) {
-                return Some(a.clone());
-            }
-            if !scryfall_id.is_empty() && !tried_ids.contains(scryfall_id) && missing_id.is_none() {
-                missing_id = Some(scryfall_id.to_string());
-            }
-            None
-        })
-    } else {
-        false
-    };
-
-    // 3. Kick off one Scryfall `/cards/{id}` lookup if an artist is still unknown.
-    #[cfg(not(test))]
-    if pending_artist.is_none()
-        && let Some(id) = missing_id
-    {
-        tried_ids.insert(id.clone());
-        let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
-        let slot_clone = std::sync::Arc::clone(&slot);
-        let mut req = ehttp::Request::get(format!(
-            "{}/cards/{id}",
-            baylee_client_core::images::SCRYFALL_API
-        ));
-        req.headers.insert("Accept", "application/json");
-        req.headers.insert("User-Agent", "baylee-deckbuilder/0.1");
-        crate::transport::fetch(req, move |res| {
-            let artist = res
-                .ok()
-                .filter(|r| r.status == 200)
-                .and_then(|r| serde_json::from_slice::<serde_json::Value>(&r.bytes).ok())
-                .and_then(|v| {
-                    v.get("artist")
-                        .and_then(serde_json::Value::as_str)
-                        .map(str::to_string)
-                        .or_else(|| {
-                            v.get("card_faces")
-                                .and_then(serde_json::Value::as_array)
-                                .and_then(|faces| faces.first())
-                                .and_then(|f| f.get("artist"))
-                                .and_then(serde_json::Value::as_str)
-                                .map(str::to_string)
-                        })
-                })
-                .unwrap_or_default();
-            if let Ok(mut g) = slot_clone.lock() {
-                *g = Some(artist);
-            }
-        });
-        *pending_artist = Some((id, slot));
-    }
-
-    if !state.is_changed() && !filled {
+    #[cfg(not(target_arch = "wasm32"))]
+    portraits.poll(&mut state);
+    artists.poll(&mut state);
+    if !state.is_changed() {
         return;
     }
     let lobby = &state.lobby;
@@ -515,7 +474,7 @@ mod tests {
         {
             let mut cache = world.resource_mut::<ArtCache>();
             cache.remember("u", handle.clone());
-            cache.seen.insert("u".into());
+            cache.seen.insert("u".into(), ArtFade(Duration::ZERO));
         }
         let id = art_band(&mut world.commands(), "u", px(82), px(60));
         world.flush();
@@ -524,6 +483,25 @@ mod tests {
         let fresh = art_band(&mut world.commands(), "v", px(82), px(60));
         world.flush();
         assert!(world.entity(fresh).get::<ImageNode>().is_none());
+    }
+
+    #[test]
+    fn a_rebuild_keeps_the_same_art_fade_in_progress() {
+        let mut world = World::new();
+        world.init_resource::<ArtCache>();
+        let mut time = Time::<()>::default();
+        time.advance_by(ART_FADE / 2);
+        world.insert_resource(time);
+        {
+            let mut cache = world.resource_mut::<ArtCache>();
+            cache.remember("u", Handle::default());
+            cache.seen.insert("u".into(), ArtFade(ART_FADE));
+        }
+        let band = art_band(&mut world.commands(), "u", px(82), px(60));
+        world.flush();
+        let alpha = world.get::<ImageNode>(band).unwrap().color.alpha();
+        assert!((alpha - 0.5).abs() < 0.001);
+        assert_eq!(world.get::<ArtFade>(band).unwrap().0, ART_FADE);
     }
 
     /// The cache holds its bound and drops the oldest first.

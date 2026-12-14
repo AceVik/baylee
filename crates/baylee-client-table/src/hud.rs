@@ -46,6 +46,8 @@ pub use baylee_client_kit::fonts::{
 };
 pub use baylee_client_kit::fonts::{UiFonts, setup_fonts};
 
+pub(crate) mod scripts;
+
 // Font Awesome glyph codepoints used across the overlay (fa-solid-900).
 pub use baylee_client_kit::glyph;
 
@@ -890,9 +892,11 @@ struct BrowserGate {
 /// Which snapshot the overlay currently shows.
 #[derive(Resource, Default)]
 pub struct HudRevision {
+    mana_preview: Option<crate::mana_ai::Preview>,
     lang: Option<Lang>,
     stack_selected: Option<ObjectId>,
     ability_orders: Vec<baylee_client_core::automation::AbilityOrder>,
+    game_orders: baylee_client_core::automation::stack::GameOrders,
     stack_window: usize,
     hand_order: crate::hand_order::HandOrder,
     seq: Option<u64>,
@@ -900,6 +904,9 @@ pub struct HudRevision {
     /// Cursor position and choice selection — they change without a new
     /// snapshot (hover is per-frame, selection never leaves the client).
     hovered: Option<ObjectId>,
+    /// A touch hold can take over the same card from a keyboard or mouse.
+    /// Only the input mode changes layout. Sliding to turn is a transform.
+    reading_by_touch: bool,
     /// A card a log line names, under the pointer (#300).
     hovered_log: Option<LogHover>,
     selected: Vec<ObjectId>,
@@ -1122,7 +1129,8 @@ pub fn btn_radius() -> BorderRadius {
 /// neighbours. So this is the estimator `hud::stack` already cuts card names
 /// with — `stack::CHAR_WIDTH` of the nominal point size per character — with
 /// the one correction a bold face needs, which Inter's own advance widths put
-/// at about 3.5%.
+/// at about 3.5%. Full-width glyphs take a whole em and combining marks
+/// add no advance.
 ///
 /// It is an estimate and is allowed to be. What it feeds is a choice between
 /// three arrangements with tens of pixels between them
@@ -1131,9 +1139,16 @@ pub fn btn_radius() -> BorderRadius {
 /// is ever *placed* from this.
 #[must_use]
 pub fn text_width(text: &str, size: f32, bold: bool) -> f32 {
-    #[allow(clippy::cast_precision_loss)]
-    let chars = text.chars().count() as f32;
-    chars * size * stack::CHAR_WIDTH * if bold { 1.035 } else { 1.0 }
+    use unicode_width::UnicodeWidthChar;
+    let ems: f32 = text
+        .chars()
+        .map(|c| match c.width() {
+            None | Some(0) => 0.0,
+            Some(1) => stack::CHAR_WIDTH,
+            Some(_) => 1.0,
+        })
+        .sum();
+    ems * size * if bold { 1.035 } else { 1.0 }
 }
 
 /// A keycap's side, as a multiple of the legend on it.
@@ -1746,12 +1761,12 @@ pub use hint::{Hint, show_hint};
 pub use ledge::LIP as LEDGE_LIP;
 pub use ledge::drawer::{ATTACK_LIST_FOLD, sheet_asked};
 pub use ledge::drawer::{
-    DrawerRevision, DrawerRoot, SheetPill, SheetSource, SheetTitle, keep_the_asked_clear,
-    sync_drawer, zoom_the_drawer,
+    DrawerRevision, DrawerRoot, SheetPill, SheetSource, SheetTitle, sync_drawer, zoom_the_drawer,
 };
 /// The log panel's parts, which the chat window draws its Log tab with
 /// (`crate::social::window`).
 pub use ledge::log as logpanel;
+pub use ledge::log::search as log_search;
 pub use ledge::log::{
     CardLens, LogFoldToggle, LogFolds, LogHover, LogLink, LogPanel, LogRevision, follow_the_log,
     grow_the_log, hover_log_links, keep_the_folds, sync_log,

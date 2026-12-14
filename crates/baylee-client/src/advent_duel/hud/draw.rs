@@ -5,13 +5,14 @@ use super::{HudAction, OverlayRoot, PillRoot};
 use crate::{
     advent_duel::{ActivePuzzle, PuzzleOutcome, ReturnTarget, SubmissionState, pick_text},
     hud::{G_FINISH, Z_LEDGE, glyph, icon_tf, tf, tf_bold},
-    lobby::advent::Book,
+    lobby::advent::{Book, ORDER},
+    reward,
     shellkit::{
         controls::{self, Kit, Live, Weight},
+        focus::Stop,
         px_fixed, surfaces, tokens,
     },
 };
-use baylee_account::advent::Kind;
 use baylee_client_core::{Lang, Phrase};
 use bevy::prelude::*;
 
@@ -332,6 +333,67 @@ fn pill_button(
     btn
 }
 
+fn show_award(
+    commands: &mut Commands,
+    kit: Kit,
+    puzzle: &ActivePuzzle,
+    item: &baylee_account::advent::Reward,
+    book: Option<&Book>,
+) {
+    let lang = kit.lang();
+    let title = Phrase::AdventVictoryTitle.fill(lang, &[&puzzle.door.to_string()]);
+    let mut header = surfaces::SheetHeader::new(&title).icon_colored(GIFT_ICON, tokens::GOLD);
+    if kit.m.frame != crate::shellkit::Frame::Phone {
+        header = header.subtitle(pick_text(puzzle.meta.title, lang));
+    }
+    let dialog = reward::dialog(commands, kit, header, G_FINISH, ());
+    commands
+        .entity(dialog.root)
+        .insert((OverlayRoot, surfaces::ModalKey(0xAD7E_1024)));
+    let item = baylee_account::advent::collection::Item::from(item.clone());
+    reward::show(commands, dialog.body, kit, &item, book);
+    for (icon, phrase, weight, press, key) in [
+        (
+            glyph::LIBRARY,
+            Phrase::AdventApplyDeck,
+            Weight::Gold,
+            HudAction::Leave(ReturnTarget::Equip(item.id)),
+            "deck",
+        ),
+        (
+            GIFT_ICON,
+            Phrase::AdventOpenCollection,
+            Weight::Secondary,
+            HudAction::Leave(ReturnTarget::Item(item.id)),
+            "gallery",
+        ),
+        (
+            RESET_ICON,
+            Phrase::AdventPlayAgain,
+            Weight::Secondary,
+            HudAction::Restart,
+            "play",
+        ),
+        (
+            glyph::CALENDAR,
+            Phrase::AdventBackCalendar,
+            Weight::Ghost,
+            HudAction::Leave(ReturnTarget::Calendar),
+            "calendar",
+        ),
+    ] {
+        reward::action(
+            commands,
+            dialog.foot,
+            kit,
+            icon,
+            phrase,
+            weight,
+            (press, Stop::new(ORDER.name, key)),
+        );
+    }
+}
+
 /// Spawns the festive Victory / Defeat celebration overlay over the finished table.
 #[allow(clippy::too_many_lines)]
 pub(super) fn spawn_finish_overlay(
@@ -344,8 +406,17 @@ pub(super) fn spawn_finish_overlay(
 ) {
     let lang = kit.lang();
     let won = puzzle.outcome == Some(PuzzleOutcome::Victory);
-    let sheet_w = (win_w - 48.0).clamp(320.0, 560.0);
-    let max_h = (win_h - 48.0).max(280.0);
+    if won
+        && let SubmissionState::Unlocked {
+            reward: Some(item), ..
+        } = &puzzle.submission
+    {
+        show_award(commands, kit, puzzle, item, book);
+        return;
+    }
+    let compact = win_h < 560.;
+    let sheet_w = (win_w - 48.).clamp(280., 560.);
+    let max_h = (win_h - 36.).max(260.);
 
     let root = commands
         .spawn((
@@ -376,13 +447,21 @@ pub(super) fn spawn_finish_overlay(
                 max_height: px_fixed(max_h),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                row_gap: px_fixed(14.0),
-                padding: UiRect::axes(px_fixed(28.0), px_fixed(24.0)),
+                row_gap: px_fixed(if compact { 6. } else { 12. }),
+                padding: UiRect::axes(
+                    px_fixed(if compact { 12. } else { 24. }),
+                    px_fixed(if compact { 10. } else { 22. }),
+                ),
                 border: UiRect::all(px_fixed(1.5)),
                 border_radius: BorderRadius::all(px_fixed(14.0)),
                 ..default()
             },
             BackgroundColor(PINE_SHEET),
+            crate::hud::palette::elevation_sheet(),
+            BackgroundGradient::from(LinearGradient::to_bottom(vec![
+                ColorStop::new(Color::srgb(0.066, 0.19, 0.16), percent(0)),
+                ColorStop::new(Color::srgb(0.021, 0.060, 0.083), percent(100)),
+            ])),
             BorderColor::all(if won {
                 GOLD_RIM
             } else {
@@ -418,24 +497,32 @@ pub(super) fn spawn_finish_overlay(
         .id();
     let subtitle = commands
         .spawn((
-            Text::new(format!(
-                "{} · {}",
-                Phrase::AdventDoorTitle.fill(lang, &[&puzzle.door.to_string()]),
-                pick_text(puzzle.meta.title, lang)
-            )),
+            Text::new(pick_text(puzzle.meta.title, lang)),
             tf(kit.fonts, surfaces::whole_pixels(kit.m.text)),
             TextColor(tokens::MUTED),
             TextLayout::justify(Justify::Center),
             Pickable::IGNORE,
         ))
         .id();
+    let line = commands
+        .spawn((
+            Node {
+                column_gap: px_fixed(12.),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(sheet),
+        ))
+        .id();
+    commands.entity(line).add_children(&[badge_icon, headline]);
     commands
-        .entity(sheet)
-        .add_children(&[badge_icon, headline, subtitle]);
-
+        .entity(if compact { line } else { sheet })
+        .add_child(subtitle);
     let mut collection_target: Option<ReturnTarget> = None;
     if won {
-        collection_target = spawn_victory_status(commands, sheet, kit, puzzle, book, lang);
+        collection_target = spawn_victory_status(commands, sheet, kit, puzzle, lang);
     } else {
         let body = commands
             .spawn((
@@ -542,7 +629,6 @@ fn spawn_victory_status(
     sheet: Entity,
     kit: Kit,
     puzzle: &ActivePuzzle,
-    book: Option<&Book>,
     lang: Lang,
 ) -> Option<ReturnTarget> {
     let card = commands
@@ -575,7 +661,7 @@ fn spawn_victory_status(
             );
             None
         }
-        SubmissionState::Unlocked { reward, .. } => {
+        SubmissionState::Unlocked { .. } => {
             status_line(
                 commands,
                 card,
@@ -583,51 +669,7 @@ fn spawn_victory_status(
                 Phrase::AdventRewardUnlocked.text(lang),
                 tokens::GOLD,
             );
-            if let Some(reward) = reward.as_deref() {
-                let name = if lang == Lang::De {
-                    reward.title.de.as_str()
-                } else {
-                    reward.title.en.as_str()
-                };
-                let kind_label = match reward.kind {
-                    Kind::Sleeve => Phrase::DeckAppearanceSleeve.text(lang),
-                    Kind::Playmat => Phrase::DeckAppearanceMat.text(lang),
-                };
-                if let Some(image) = book.and_then(|b| b.image(reward.id)) {
-                    let ratio = f32::from(reward.asset.width.max(1))
-                        / f32::from(reward.asset.height.max(1));
-                    let preview_h = 84.0;
-                    let preview = commands
-                        .spawn((
-                            Node {
-                                width: px_fixed((preview_h * ratio).clamp(56.0, 220.0)),
-                                height: px_fixed(preview_h),
-                                ..default()
-                            },
-                            crate::event_cosmetics::CosmeticPreview::new(
-                                image.clone(),
-                                reward.kind,
-                                reward.asset.tier,
-                            ),
-                            Pickable::IGNORE,
-                        ))
-                        .id();
-                    commands.entity(card).add_child(preview);
-                }
-                let title = commands
-                    .spawn((
-                        Text::new(format!("{name} · {kind_label}")),
-                        tf_bold(kit.fonts, surfaces::whole_pixels(kit.m.text)),
-                        TextColor(tokens::INK),
-                        TextLayout::justify(Justify::Center),
-                        Pickable::IGNORE,
-                    ))
-                    .id();
-                commands.entity(card).add_child(title);
-                Some(ReturnTarget::Item(reward.id))
-            } else {
-                Some(ReturnTarget::Gallery)
-            }
+            Some(ReturnTarget::Gallery)
         }
         SubmissionState::AlreadyClaimed => {
             status_line(

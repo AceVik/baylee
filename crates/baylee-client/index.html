@@ -23,13 +23,18 @@
        `rel="rust"` link stands, with the hashed file names on it. -->
   <link data-trunk rel="css" href="web/page.css">
   <link data-trunk rel="copy-file" href="web/boot.js">
-  <link data-trunk rel="rust" data-wasm-opt="z" data-bin="baylee-client">
+  <link data-trunk rel="rust" data-wasm-opt="z" data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-simd" data-bin="baylee-client">
   <!-- Bevy's asset server resolves `fonts/Faustina.ttf` against `./assets/` in a
        browser exactly as it does natively, but nothing puts that directory in
        `dist/` unless trunk is told to. Without this line the wasm build ships
        no fonts, and every glyph the client draws — the icons, the mana
        symbols — silently renders as nothing. -->
   <link data-trunk rel="copy-dir" href="assets">
+  <!-- Large rank paintings are fetched only when the corresponding seat or
+       deck is visible. Keep gallery sheets and source files out of dist. -->
+  <link data-trunk rel="copy-dir" href="../../art/baylee/ranks/player" data-target-path="assets/ranks/player">
+  <link data-trunk rel="copy-dir" href="../../art/baylee/ranks/deck" data-target-path="assets/ranks/deck">
+  <link data-trunk rel="copy-dir" href="../../art/baylee/ranks/frames" data-target-path="assets/ranks/frames">
 </head>
 <body></body>
 </html>

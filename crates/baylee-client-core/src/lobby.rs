@@ -20,12 +20,14 @@ pub mod gateway_list;
 pub mod gateway_use;
 pub mod hosted;
 pub mod library;
+pub mod observations;
 pub mod play;
 pub mod resume;
 pub mod room;
 mod seating;
 pub mod shelf;
 pub mod strips;
+mod team_names;
 
 use crate::deckbuilder::DeckBuilder;
 use crate::i18n::{Lang, Phrase};
@@ -128,16 +130,30 @@ pub enum Field {
     /// The assistant's prompt at the top of the Create-table form
     /// (`crate::assistant`).
     TableAssist,
+    /// Host's description of the starting position, separate from table creation.
+    RoomAssist,
+    /// Editable starting life in the table sheet.
+    TableLife,
+    /// Decision time in seconds or minutes and seconds.
+    TableTime,
+    /// Free mulligans before the normal hand-size penalty.
+    TableMulligans,
     /// Search query for one seat’s starting permanents.
     RoomBoard(u8),
     /// Counter type entered in the selected permanent editor.
     RoomCounter,
+    /// Optional team label in the host's team sheet.
+    TeamName,
     /// What the table list is being searched for. Also on the table screen,
     /// and also not a sign-in field.
     Search,
     /// What the Decks screen's shelf is being searched for (WP3): the
     /// decks' own box, apart from the tables'.
     DeckSearch,
+    /// Optional folder of the deck being filed on the shelf.
+    DeckFolder,
+    /// Comma-separated private labels; independent of the search box.
+    DeckTags,
     /// What the Replays screen's list is being searched for: players and
     /// commanders (`replay::library::Filters::query`).
     ReplaySearch,
@@ -367,11 +383,14 @@ pub struct DeckSummary {
     /// Main-deck copies this build cannot play (WG-3).
     #[serde(default)]
     pub unplayable: u32,
-    /// The picture of a deck without commanders: its most expensive
-    /// non-land, shaped as a [`Leader`] (WG-3). `None` for a commander deck,
+    /// The picture of a deck without commanders: its signature card,
+    /// shaped as a [`Leader`] (WG-3). `None` for a commander deck,
     /// whose [`Self::leaders`] are its picture.
     #[serde(default)]
     pub signature: Option<Leader>,
+    /// A client-side estimate from the private deck, absent on gateway rows.
+    #[serde(skip)]
+    pub style: Option<shelf::portrait::Style>,
     /// Its cards blocked on the gateway that listed it (`docs/protocol.md`
     /// §"Blocked cards"): the gateway refuses the deck for its tables while
     /// any is. Empty from an older gateway, and for a deck listed offline.
@@ -519,6 +538,15 @@ impl GameSeat {
 )]
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct GameSummary {
+    /// Present on capable servers for the room's participants, even when unnamed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team_names: Option<baylee_protocol::seating::TeamNames>,
+    /// Legacy host-only display names. Never accepted from or sent to a gateway.
+    #[serde(skip)]
+    pub local_team_names: Option<baylee_protocol::seating::TeamNames>,
+    /// Only available to a seated player in an ordinary waiting room.
+    #[serde(default)]
+    pub places: Option<baylee_protocol::seating::SeatLayout>,
     /// Opaque game id.
     pub id: String,
     /// What the host called it. May be empty.
@@ -945,9 +973,8 @@ pub enum LobbyRequest {
         name: String,
         /// A password for the room. Empty leaves it open.
         password: String,
-        /// The clock, by the name `GET /auth/config` lists; `None` is the
-        /// gateway's default.
-        clock: Option<String>,
+        /// A preset name or an exact duration. None uses the gateway default.
+        clock: Option<play::ClockChoice<String>>,
         /// The house AI's difficulty for [`GameMode::Ai`]; `None` is the
         /// gateway's (steady).
         ai: Option<String>,
@@ -982,6 +1009,20 @@ pub enum LobbyRequest {
     TakeSeat {
         /// The table this player has a chair at.
         game_id: String,
+    },
+    /// Request a move, decide a swap or arrange the table's seats.
+    Seating {
+        /// The waiting room.
+        game_id: String,
+        /// A choice bound to a specific seating revision.
+        command: baylee_protocol::seating::SeatCommand,
+    },
+    /// Rename an existing team on a gateway that advertises support for labels.
+    RenameTeam {
+        /// The host's current waiting room.
+        game_id: String,
+        /// Display change bound to the current team revision.
+        command: baylee_protocol::seating::TeamNameCommand,
     },
     /// `POST /lobby/games/{id}/seats/{seat}` — arrange one chair.
     SetSeat {
@@ -1175,6 +1216,8 @@ pub struct Lobby {
     staged_delete: Option<String>,
     /// This session's finished games, newest first (Play's Recent games).
     recent: Vec<play::RecentGame>,
+    /// Only counters from finished games in this session, never serialized.
+    observations: observations::Session,
     /// The clocks the gateway offers (`GET /auth/config`'s `clocks`).
     clocks: Vec<play::ClockPreset>,
     /// Rules the Create-table sheet chose, applied once the room is open.
@@ -1194,7 +1237,12 @@ pub struct Lobby {
     /// The assistant's prompt over the Create-table form, at most
     /// [`crate::assistant::MAX_PROMPT_CHARS`] characters.
     table_assist: TextBuffer,
+    room_assist: TextBuffer,
+    table_life: TextBuffer,
+    table_time: TextBuffer,
+    table_mulligans: TextBuffer,
     room_counter: TextBuffer,
+    team_name: TextBuffer,
     room_print_target: Option<(u8, usize)>,
     room_boards: [TextBuffer; 8],
     room_edit: Option<room::Draft>,
@@ -1208,6 +1256,8 @@ pub struct Lobby {
     hosted_asked_room: Option<String>,
     search: TextBuffer,
     deck_search: TextBuffer,
+    deck_folder: TextBuffer,
+    deck_tags: TextBuffer,
     /// The Replays screen's search ([`Field::ReplaySearch`]).
     replay_search: TextBuffer,
     /// The settings screen's search ([`Field::SettingsSearch`]).
@@ -1475,12 +1525,19 @@ impl Lobby {
             | Field::GatewaySearch
             | Field::Search
             | Field::DeckSearch
+            | Field::DeckFolder
+            | Field::DeckTags
             | Field::ReplaySearch
             | Field::SettingsSearch
             | Field::RoomName
             | Field::TableAssist
+            | Field::RoomAssist
+            | Field::TableLife
+            | Field::TableTime
+            | Field::TableMulligans
             | Field::RoomBoard(_)
-            | Field::RoomCounter => FieldKind::Name,
+            | Field::RoomCounter
+            | Field::TeamName => FieldKind::Name,
             Field::Password | Field::PasswordAgain
                 if self.registering() || self.password_change.is_some() =>
             {
@@ -1512,10 +1569,17 @@ impl Lobby {
             Field::RoomPassword => &self.room_password,
             Field::RoomName => &self.room_name,
             Field::TableAssist => &self.table_assist,
+            Field::RoomAssist => &self.room_assist,
+            Field::TableLife => &self.table_life,
+            Field::TableTime => &self.table_time,
+            Field::TableMulligans => &self.table_mulligans,
             Field::RoomCounter => &self.room_counter,
+            Field::TeamName => &self.team_name,
             Field::RoomBoard(at) => &self.room_boards[usize::from(at).min(7)],
             Field::Search => &self.search,
             Field::DeckSearch => &self.deck_search,
+            Field::DeckFolder => &self.deck_folder,
+            Field::DeckTags => &self.deck_tags,
             Field::ReplaySearch => &self.replay_search,
             Field::SettingsSearch => &self.settings_search,
             Field::AccountPassword => &self.account_password,
@@ -2087,7 +2151,14 @@ impl Lobby {
         self.focus = field;
         self.caret_parked = false;
         self.focus_epoch += 1;
-        if matches!(field, Field::Gateway | Field::GatewaySearch) {
+        if matches!(
+            field,
+            Field::Gateway
+                | Field::GatewaySearch
+                | Field::TableLife
+                | Field::TableTime
+                | Field::TableMulligans
+        ) {
             self.buffer_mut(field).select_all();
         }
     }
@@ -2253,10 +2324,17 @@ impl Lobby {
                 Field::RoomPassword
                 | Field::RoomName
                 | Field::TableAssist
+                | Field::RoomAssist
+                | Field::TableLife
+                | Field::TableTime
+                | Field::TableMulligans
                 | Field::RoomBoard(_)
                 | Field::RoomCounter
+                | Field::TeamName
                 | Field::Search
                 | Field::DeckSearch
+                | Field::DeckFolder
+                | Field::DeckTags
                 | Field::ReplaySearch
                 | Field::SettingsSearch
                 | Field::AccountPassword => false,
@@ -2269,8 +2347,22 @@ impl Lobby {
                 }
                 // The Create-table sheet's name and the assistant's prompt
                 // over it, before there is a room.
-                Field::RoomName | Field::TableAssist if self.awaiting.is_none() => true,
-                Field::RoomName | Field::RoomBoard(_) | Field::RoomCounter => {
+                Field::RoomName
+                | Field::TableAssist
+                | Field::TableLife
+                | Field::TableTime
+                | Field::TableMulligans
+                    if self.awaiting.is_none() =>
+                {
+                    true
+                }
+                Field::RoomName
+                | Field::RoomAssist
+                | Field::TableLife
+                | Field::TableMulligans
+                | Field::RoomBoard(_)
+                | Field::RoomCounter
+                | Field::TeamName => {
                     self.awaiting.is_some() && self.room_edit.as_ref().is_some_and(|d| d.host)
                 }
                 Field::RoomPassword => {
@@ -2279,7 +2371,9 @@ impl Lobby {
                             || self.room_edit.as_ref().is_some_and(|d| d.host))
                 }
                 Field::Search => !self.offline(),
-                Field::DeckSearch | Field::ReplaySearch => true,
+                Field::DeckSearch | Field::DeckFolder | Field::DeckTags | Field::ReplaySearch => {
+                    true
+                }
                 _ => false,
             },
             Screen::Build | Screen::Seated(_) | Screen::Replay(_) => false,
@@ -2317,7 +2411,9 @@ impl Lobby {
         buffer.insert(text);
         // Central refuses a longer prompt whole: the box holds no more.
         let limit = crate::assistant::MAX_PROMPT_CHARS;
-        if focus == Field::TableAssist && buffer.text().chars().count() > limit {
+        if matches!(focus, Field::TableAssist | Field::RoomAssist)
+            && buffer.text().chars().count() > limit
+        {
             let kept: String = buffer.text().chars().take(limit).collect();
             let caret = buffer.cursor().min(kept.len());
             buffer.set(&kept, caret, None);
@@ -2648,7 +2744,10 @@ impl Lobby {
         if self.scoped_builder.take().is_none() {
             return false;
         }
-        self.screen = Screen::Table;
+        // A revocation or a late seat handover can already own the screen.
+        if matches!(self.screen, Screen::Build) {
+            self.screen = Screen::Table;
+        }
         true
     }
 
@@ -2788,10 +2887,17 @@ impl Lobby {
             Field::RoomPassword => &mut self.room_password,
             Field::RoomName => &mut self.room_name,
             Field::TableAssist => &mut self.table_assist,
+            Field::RoomAssist => &mut self.room_assist,
+            Field::TableLife => &mut self.table_life,
+            Field::TableTime => &mut self.table_time,
+            Field::TableMulligans => &mut self.table_mulligans,
             Field::RoomCounter => &mut self.room_counter,
+            Field::TeamName => &mut self.team_name,
             Field::RoomBoard(at) => &mut self.room_boards[usize::from(at).min(7)],
             Field::Search => &mut self.search,
             Field::DeckSearch => &mut self.deck_search,
+            Field::DeckFolder => &mut self.deck_folder,
+            Field::DeckTags => &mut self.deck_tags,
             Field::ReplaySearch => &mut self.replay_search,
             Field::SettingsSearch => &mut self.settings_search,
             Field::AccountPassword => &mut self.account_password,

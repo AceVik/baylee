@@ -1,0 +1,35 @@
+{
+  "category": "x mana",
+  "reason": "Harabaz Druid pours one mana per Ally: with 1 the walk must not find the Druid alone paying a three-drop.",
+  "hand": [
+    "Centaur Courser"
+  ],
+  "board": [
+    "Harabaz Druid",
+    "Forest",
+    "Forest",
+    "Forest"
+  ],
+  "library": null,
+  "spell": "Centaur Courser",
+  "offered": [],
+  "asked": [],
+  "payments": [
+    {
+      "taps": [
+        "Forest",
+        "Forest",
+        "Forest"
+      ],
+      "keeps": []
+    },
+    {
+      "taps": [
+        "Forest",
+        "Forest",
+        "Harabaz Druid"
+      ],
+      "keeps": []
+    }
+  ]
+}

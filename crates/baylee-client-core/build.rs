@@ -1,14 +1,16 @@
 //! Generates the interface's phrase enums from the English Fluent files
-//! (`locales/en/*.ftl`, `docs/client.md` §"The interface's own words").
+//! (`locales/en/*/*.ftl`, `docs/client.md` §"The interface's own words").
 //!
-//! Each file is one table: its `###` comment is the enum's doc, each message
+//! Each directory is one table: its `###` comment is the enum's doc, each message
 //! a variant named by its id with its `#` comment as the variant's doc, and
 //! a `# Arguments: a, b` line the order a caller passes the arguments in.
 //! The variants, their ids and argument names are written to
-//! `$OUT_DIR/phrases.rs`; every language's file is embedded beside them.
+//! `$OUT_DIR/phrases.rs`; every language's fragments are embedded beside them.
+//! The order manifest preserves variant order when entries move between files.
 //! Only the English files make variants: a message another language has
 //! and English has not is refused by the parity test, never generated.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -35,9 +37,7 @@ fn main() {
     languages.sort();
     let mut out = String::new();
     for (stem, name) in TABLES {
-        let english = locales.join("en").join(format!("{stem}.ftl"));
-        println!("cargo::rerun-if-changed={}", english.display());
-        table(&mut out, &locales, &languages, stem, name, &english);
+        table(&mut out, &locales, &languages, stem, name);
     }
     let dest = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets it")).join("phrases.rs");
     std::fs::write(dest, out).expect("writing phrases.rs");
@@ -51,15 +51,37 @@ struct Message {
 }
 
 /// One enum, its constants and its table.
-fn table(
-    out: &mut String,
-    locales: &Path,
-    languages: &[String],
-    stem: &str,
-    name: &str,
-    english: &Path,
-) {
-    let (doc, messages) = read(english);
+fn table(out: &mut String, locales: &Path, languages: &[String], stem: &str, name: &str) {
+    let order_path = locales.join(format!("{stem}.order"));
+    let order = std::fs::read_to_string(&order_path).expect("phrase order manifest");
+    let english_files = fragments(locales, "en", stem);
+    assert!(!english_files.is_empty(), "{stem}: no English fragments");
+    let mut doc = Vec::new();
+    let mut by_id = BTreeMap::new();
+    for file in &english_files {
+        let (file_doc, messages) = read(file);
+        doc.extend(file_doc);
+        for message in messages {
+            let id = message.id.clone();
+            assert!(
+                by_id.insert(id.clone(), message).is_none(),
+                "duplicate {id}"
+            );
+        }
+    }
+    let messages: Vec<_> = order
+        .lines()
+        .map(|id| {
+            by_id
+                .remove(id)
+                .unwrap_or_else(|| panic!("{stem}: missing or duplicate ordered id {id}"))
+        })
+        .collect();
+    assert!(
+        by_id.is_empty(),
+        "{stem}: unordered ids: {:?}",
+        by_id.keys()
+    );
     for line in &doc {
         let _ = writeln!(out, "/// {line}");
     }
@@ -82,7 +104,7 @@ fn table(
     let _ = write!(
         out,
         r#"impl {name} {{
-    /// Every phrase, in the file's order.
+    /// Every phrase, in the manifest's order.
     pub const ALL: &'static [Self] = &[
 {all}    ];
 
@@ -131,17 +153,35 @@ pub(crate) static {table}: crate::i18n::fluent::Table = crate::i18n::fluent::Tab
 "#
     );
     for language in languages {
-        let file = locales.join(language).join(format!("{stem}.ftl"));
-        if file.is_file() {
-            println!("cargo::rerun-if-changed={}", file.display());
+        let files = fragments(locales, language, stem);
+        if files.is_empty() {
+            continue;
+        }
+        let _ = writeln!(out, "        ({language:?}, concat!(");
+        for file in files {
             let _ = writeln!(
                 out,
-                "        ({language:?}, include_str!({:?})),",
+                "            include_str!({:?}), \"\\n\",",
                 file.display().to_string()
             );
         }
+        let _ = writeln!(out, "        )),");
     }
     let _ = writeln!(out, "    ],\n    {name}::IDS,\n    {name}::ARGS,\n);\n");
+}
+
+fn fragments(locales: &Path, language: &str, stem: &str) -> Vec<PathBuf> {
+    let dir = locales.join(language).join(stem);
+    if !dir.exists() {
+        return Vec::new();
+    }
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .map(|entry| entry.expect("fragment entry").path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "ftl"))
+        .collect();
+    files.sort();
+    files
 }
 
 /// The file's `###` doc and its messages.

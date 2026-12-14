@@ -105,16 +105,16 @@ fn a_badge_lies_on_its_card_and_under_the_next_one() {
 #[test]
 fn a_badge_over_its_card_stays_upright_as_the_card_taps() {
     use bevy::ecs::system::RunSystemOnce;
-    let mut card = placements(&crowded(2, 16.0 / 9.0, 3, |_| false))
+    let mut card = placements(&crowded(2, 2.8, 3, |_| false))
         .into_iter()
         .find(|p| p.badge > 0)
         .expect("a merged card");
     assert_eq!(
         card.slot.badge_place(),
         BadgePlace::Above,
-        "the premise: a duel"
+        "the premise: a roomy duel"
     );
-    let pose = |tapped| card_transform(&card.slot, card.position, tapped, card.lift);
+    let pose = |tapped| scene::pose_of(&Placement { tapped, ..card }, None, true, 0.0).0;
     let (rest, tapped) = (pose(false), pose(true));
     let mut world = World::new();
     let mut index = SceneIndex {
@@ -400,7 +400,7 @@ fn laid_badges(placed: &[Placement]) -> (Vec<Transform>, Vec<Entity>, Vec<Laid>)
     let mut materials = Assets::<BadgeMaterial>::default();
     let poses: Vec<Transform> = placed
         .iter()
-        .map(|p| card_transform(&p.slot, p.position, p.tapped, p.lift))
+        .map(|p| scene::pose_of(p, None, true, 0.0).0)
         .collect();
     let mut cards = Vec::new();
     for (placement, pose) in placed.iter().zip(&poses) {
@@ -477,7 +477,7 @@ fn no_badge_lies_on_another_cards_print() {
     ];
     let (mut count, mut hidden, mut tightest) = (Tally::default(), 0, f32::INFINITY);
     let mut plates = 0;
-    for (seats, aspect) in [(2u8, 16.0 / 9.0), (2, 4.0 / 3.0), (8, 16.0 / 9.0)] {
+    for (seats, aspect) in [(2u8, 2.8), (2, 4.0 / 3.0), (8, 16.0 / 9.0)] {
         for n in [2usize, 3, 4, 5, 6, 8, 10, 13, 17, 24, 32, 40, 72] {
             for (tap, tapped) in taps {
                 for (staged, first) in [(false, 0), (true, 0), (false, 3), (false, 1000)] {
@@ -528,7 +528,10 @@ fn no_badge_lies_on_another_cards_print() {
                                 .abs()
                                 < 1e-3
                         {
-                            tightest = tightest.min(pair[0].position.distance(pair[1].position));
+                            let slot = &pair[0].slot;
+                            let pitch = pair[0].position.distance(pair[1].position)
+                                / (slot.scale * slot.battlefield_card_scale());
+                            tightest = tightest.min(pitch);
                         }
                     }
                     let table = format!(
@@ -642,12 +645,7 @@ fn lay_against_the_prints(placed: &[Placement], table: &str, count: &mut Tally) 
 /// Returns how many plates were laid beside a tucked card.
 fn lay_plates_against_the_tucked(placed: &[Placement], table: &str) -> usize {
     let whole = [0.0, 0.0, 1.0, cardrail::CARD_TALL];
-    let print = |p: &Placement| {
-        on_table(
-            &card_transform(&p.slot, p.position, p.tapped, p.lift),
-            whole,
-        )
-    };
+    let print = |p: &Placement| on_table(&scene::pose_of(p, None, true, 0.0).0, whole);
     let strips: Vec<(&Placement, [Vec2; 4])> = placed
         .iter()
         .filter(|t| t.object.slot() > 200_000)
@@ -675,7 +673,16 @@ fn lay_plates_against_the_tucked(placed: &[Placement], table: &str) -> usize {
             continue;
         };
         // In the frame of the card lying untapped, which is the plate's.
-        let flat = card_transform(&p.slot, p.position, false, p.lift);
+        let flat = scene::pose_of(
+            &Placement {
+                tapped: false,
+                ..*p
+            },
+            None,
+            true,
+            0.0,
+        )
+        .0;
         let plate = on_table(&flat, cardplate::plate_quad(body));
         for (t, strip) in &strips {
             if t.slot.player != p.slot.player {

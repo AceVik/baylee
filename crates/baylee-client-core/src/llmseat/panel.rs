@@ -1494,10 +1494,8 @@ pub fn usd(amount: f64, lang: Lang) -> String {
     let whole = whole
         .parse::<u64>()
         .map_or_else(|_| whole.to_string(), |n| grouped(n, lang));
-    match lang {
-        Lang::En => format!("${whole}.{fraction}"),
-        Lang::De => format!("{whole},{fraction} $"),
-    }
+    let mark = lang.decimal_mark();
+    lang.with_currency(&format!("{whole}{mark}{fraction}"), '$')
 }
 
 /// A price per million tokens, as short as it reads: `$2`, `$0.20`,
@@ -1506,10 +1504,7 @@ pub fn usd(amount: f64, lang: Lang) -> String {
 pub fn rate(amount: f64, lang: Lang) -> String {
     if amount.fract() == 0.0 && amount.abs() < 1e15 {
         let whole = grouped(amount.max(0.0) as u64, lang);
-        match lang {
-            Lang::En => format!("${whole}"),
-            Lang::De => format!("{whole} $"),
-        }
+        lang.with_currency(&whole, '$')
     } else {
         usd(amount, lang)
     }
@@ -1519,19 +1514,7 @@ pub fn rate(amount: f64, lang: Lang) -> String {
 /// `20,000,000`, `20.000.000`.
 #[must_use]
 pub fn grouped(n: u64, lang: Lang) -> String {
-    let separator = match lang {
-        Lang::En => ',',
-        Lang::De => '.',
-    };
-    let digits = n.to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
-    for (at, digit) in digits.chars().enumerate() {
-        if at > 0 && (digits.len() - at).is_multiple_of(3) {
-            out.push(separator);
-        }
-        out.push(digit);
-    }
-    out
+    lang.grouped(n)
 }
 
 #[cfg(test)]

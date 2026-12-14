@@ -147,6 +147,7 @@ fn apply_personal_snapshot(host: &mut SocialHost, snapshot: Option<wire::Snapsho
         return;
     };
     bridge.personal = snapshot;
+    bridge.contacts_loaded = true;
     // Never "not until a push": a socket that drops mid-poll leaves this as
     // it stands, and contacts must still come again within the minute.
     bridge.metadata_at = if bridge.handle.ws_live() {

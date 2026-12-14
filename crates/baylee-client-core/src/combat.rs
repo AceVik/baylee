@@ -21,13 +21,11 @@
 //! it a variant would have multiplied the kinds by two and left every reader
 //! to remember which pairs meant "attack".
 //!
-//! [`Tally`] is the one piece of arithmetic this client is allowed to do:
-//! `docs/proposals/design.md` §6 refuses client-side rules inference *beyond arithmetic
-//! on projected public numbers*, and a sum of printed power is exactly that.
-//! Nothing here consults a rule — first strike, trample and damage
-//! prevention all belong to the engine, and a tally that pretended to know
-//! them would be lying at the one moment a player is deciding whether to
-//! block.
+//! [`Tally`] is the raw sum of visible power. [`forecast`] additionally
+//! shows one explicitly hypothetical damage split during a local draft.
+//! Neither changes the options, the declaration or the engine's result.
+
+pub mod forecast;
 
 use crate::interaction::{CombatFocus, Interaction};
 use baylee_core::ids::{Defender, ObjectId, PlayerId};
@@ -74,6 +72,12 @@ pub enum LineKind {
     Attack,
     /// A creature blocking an attacker.
     Block,
+    /// A focused spell or ability pointing to a current target.
+    Target,
+    /// A focused attachment pointing to its host.
+    Attachment,
+    /// A visible permanent pointing to its ability on the stack.
+    Source,
 }
 
 /// One line the table draws between two things.
@@ -112,7 +116,9 @@ impl Line {
     #[must_use]
     pub const fn points_at(self) -> LineEnd {
         match self.kind {
-            LineKind::Attack => self.to,
+            LineKind::Attack | LineKind::Target | LineKind::Attachment | LineKind::Source => {
+                self.to
+            }
             LineKind::Block => LineEnd::Object(self.from),
         }
     }
@@ -122,7 +128,9 @@ impl Line {
     #[must_use]
     pub const fn points_from(self) -> LineEnd {
         match self.kind {
-            LineKind::Attack => LineEnd::Object(self.from),
+            LineKind::Attack | LineKind::Target | LineKind::Attachment | LineKind::Source => {
+                LineEnd::Object(self.from)
+            }
             LineKind::Block => self.to,
         }
     }

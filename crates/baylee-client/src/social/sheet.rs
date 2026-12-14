@@ -690,8 +690,6 @@ fn sync(
     let home = match note.home {
         KeyHome::Password => ChatPhrase::KeysInPasswordVault,
         KeyHome::Central => ChatPhrase::KeysInCentralVault,
-        KeyHome::Keychain => ChatPhrase::KeysInKeychain,
-        KeyHome::File => ChatPhrase::KeysInFile,
         KeyHome::Memory | KeyHome::Unknown => ChatPhrase::KeysInMemory,
     };
     match sheet {

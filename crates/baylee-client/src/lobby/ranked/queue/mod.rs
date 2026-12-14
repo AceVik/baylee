@@ -34,20 +34,51 @@ pub(super) fn effective_format(state: &LobbyState) -> Format {
         _ => state.ranked.queue_format,
     }
 }
-fn choices(state: &LobbyState) -> impl Iterator<Item = (uuid::Uuid, &DeckSummary)> {
+pub(super) fn choices(state: &LobbyState) -> impl Iterator<Item = (uuid::Uuid, &DeckSummary)> {
     let f = effective_format(state).as_str();
     state
         .lobby
         .decks()
         .iter()
-        .filter(move |d| d.format == f && !d.legality.illegal())
+        .filter(move |d| {
+            d.format == f
+                && !d.legality.illegal()
+                && state.lobby.staged_delete() != Some(d.id.as_str())
+        })
         .filter_map(|d| uuid::Uuid::parse_str(&d.id).ok().map(|id| (id, d)))
 }
 pub(super) fn selected(state: &LobbyState) -> Option<(uuid::Uuid, &DeckSummary)> {
-    let chosen = state.ranked.deck_id;
-    choices(state)
-        .find(|(id, _)| Some(*id) == chosen)
+    if let Some(deck) = state.ranked_net.registered_deck() {
+        return Some(deck);
+    }
+    if matches!(state.ranked_net.shown_queue(), QueueState::Assigned { assignment, .. } if assignment.game.is_some())
+    {
+        // A live ticket opened on another device has no local registration.
+        return None;
+    }
+    state
+        .ranked
+        .deck_id
+        .and_then(|chosen| choices(state).find(|(id, _)| *id == chosen))
         .or_else(|| choices(state).next())
+}
+
+/// A pending credit may arrive after queue admission. It is the only
+/// metadata copied from the live shelf. A later print, even of the same
+/// card and deck, cannot supply a different illustrator.
+fn with_credit(deck: &DeckSummary, shelf: &[DeckSummary]) -> Box<DeckSummary> {
+    let mut shown = Box::new(deck.clone());
+    if let Some(picture) = shown.leaders.first_mut().or(shown.signature.as_mut())
+        && picture.artist.trim().is_empty()
+        && !picture.scryfall_id.is_empty()
+        && let Some(live) = shelf
+            .iter()
+            .filter_map(DeckSummary::picture)
+            .find(|live| live.scryfall_id == picture.scryfall_id && !live.artist.trim().is_empty())
+    {
+        picture.artist.clone_from(&live.artist);
+    }
+    shown
 }
 
 #[derive(PartialEq, Eq)]
@@ -63,14 +94,7 @@ pub(super) struct Look {
     error: Option<baylee_account::Error>,
     deck_rejection: Option<String>,
     pub(super) queue: QueueState,
-    pub(super) deck: Option<(uuid::Uuid, String)>,
-    // Track visible filtered deck ids + picker QoL state so search/filter/sort repaint.
-    options: Vec<(uuid::Uuid, String)>,
-    picker: bool,
-    deck_page: usize,
-    deck_picker_rev: u64,
-    deck_search: String,
-    deck_search_focused: bool,
+    deck: Option<Box<DeckSummary>>,
     own: Option<OwnRank>,
     preview: preview::Look,
     /// Whom the account lets fill its searches (defaults to humans only).
@@ -153,40 +177,7 @@ pub(super) fn look(
             .opponent()
             .map(|o| (o.name.clone(), o.ai.clone())),
         queue: drawn_queue(state),
-        deck: selected(state).map(|(id, d)| (id, d.name.clone())),
-        options: if state.ranked.show_decks {
-            let fmt = effective_format(state).as_str();
-            crate::lobby::deck_picker::filter_and_sort(
-                state.lobby.decks(),
-                state.lobby.staged_delete(),
-                Some(fmt),
-                state.lobby.field(crate::lobby::Field::DeckSearch),
-                &state.deck_picker,
-            )
-            .into_iter()
-            .filter_map(|idx| {
-                let d = &state.lobby.decks()[idx];
-                uuid::Uuid::parse_str(&d.id)
-                    .ok()
-                    .map(|id| (id, d.name.clone()))
-            })
-            .collect()
-        } else {
-            Vec::new()
-        },
-        picker: state.ranked.show_decks,
-        deck_page: state.ranked.deck_page,
-        deck_picker_rev: state.deck_picker.revision,
-        deck_search: if state.ranked.show_decks {
-            state
-                .lobby
-                .field(crate::lobby::Field::DeckSearch)
-                .to_owned()
-        } else {
-            String::new()
-        },
-        deck_search_focused: state.ranked.show_decks
-            && state.lobby.focus() == crate::lobby::Field::DeckSearch,
+        deck: selected(state).map(|(_, deck)| with_credit(deck, state.lobby.decks())),
         own,
         preview: preview::look(state),
     }
@@ -204,14 +195,11 @@ pub(super) struct SearchStage {
     stage: Option<u8>,
 }
 
-const DECK_PAGE: usize = 6;
-
 pub(super) fn draw(
     commands: &mut Commands,
     parent: Entity,
     footer: Entity,
     kit: Kit,
-    state: &LobbyState,
     look: &Look,
 ) -> bool {
     let lang = kit.lang();
@@ -221,6 +209,7 @@ pub(super) fn draw(
             Node {
                 width: Val::Percent(100.0),
                 min_height: kit.m.px(28.0),
+                flex_shrink: 0.,
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
@@ -278,7 +267,12 @@ pub(super) fn draw(
         return false;
     }
     error(commands, parent, kit, look);
-    if !show_status(commands, parent, kit, state, look) {
+    if !show_status(commands, parent, kit, look) {
+        if matches!(look.queue, QueueState::Waiting { .. }) {
+            // A tall deck or a small screen must never bury cancellation.
+            leave_button(commands, footer, kit, look.busy);
+            return true;
+        }
         return false;
     }
     if look.recover {
@@ -291,9 +285,8 @@ pub(super) fn draw(
             tokens::ACCENT,
         );
     }
-    deck_picker(commands, parent, kit, state, look);
+    deck_trigger(commands, parent, kit, look);
     if look.deck.is_some() && !look.recover {
-        preview::draw(commands, parent, kit, &look.preview);
         super::aidesk::opponents(commands, parent, kit, look.opponents);
     }
     let has_action = join_button(commands, parent, footer, kit, look);
@@ -402,7 +395,34 @@ fn own_rank(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
             Pickable::IGNORE,
         ));
     }
-    commands.entity(top).add_child(badge);
+    // Keep the 44px emblem as the target even on the narrow desk. A separate
+    // button here would take width away from long localized rank names.
+    commands.entity(badge).with_child((
+        Node {
+            position_type: PositionType::Absolute,
+            right: px_fixed(0.0),
+            bottom: px_fixed(0.0),
+            padding: UiRect::all(px_fixed(3.0)),
+            border_radius: BorderRadius::all(px_fixed(10.0)),
+            ..default()
+        },
+        Text::new(glyph::HISTORY.to_string()),
+        icon_tf(kit.fonts, kit.m.small * 0.78),
+        TextColor(theme.gem),
+        BackgroundColor(tokens::PANEL),
+        Pickable::IGNORE,
+    ));
+    let history = controls::hit(
+        commands,
+        kit,
+        badge,
+        crate::lobby::ranked_profile::open_history(look.format),
+    );
+    commands
+        .entity(history)
+        .insert(HoverHint(Phrase::ProfileJourney.text(lang).to_owned()));
+    orders::stop(commands, history, &super::ORDER, "rank-format");
+    commands.entity(top).add_child(history);
 
     let words = commands
         .spawn((
@@ -682,7 +702,11 @@ fn spawn_figure_cell(
             Text::new(caption),
             tf(kit.fonts, kit.m.small * 0.78),
             TextColor(tokens::MUTED),
-            TextLayout::no_wrap(),
+            TextLayout::justify(Justify::Center),
+            Node {
+                max_width: percent(100),
+                ..default()
+            },
             Pickable::IGNORE,
         ))
         .id();
@@ -773,24 +797,18 @@ fn result_shown(look: &Look) -> bool {
 }
 
 #[allow(clippy::too_many_lines)]
-fn show_status(
-    commands: &mut Commands,
-    parent: Entity,
-    kit: Kit,
-    state: &LobbyState,
-    look: &Look,
-) -> bool {
+fn show_status(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) -> bool {
     let lang = kit.lang();
     let league = look.current_league();
     match &look.queue {
         QueueState::Idle => {}
         QueueState::Waiting { format, .. } => {
-            waiting(commands, parent, kit, state, *format, league);
-            leave_button(commands, parent, kit, look.busy);
+            waiting(commands, parent, kit, *format, look);
             super::aidesk::opponents(commands, parent, kit, look.opponents);
             if !look.recover {
                 return false;
             }
+            leave_button(commands, parent, kit, look.busy);
         }
         QueueState::Assigned { assignment, .. } => {
             let theme = LeagueTheme::for_league(league);
@@ -834,6 +852,9 @@ fn show_status(
                 Phrase::RankedOpponent,
                 look.named_opponent(assignment.opponent_ai.as_ref()),
             );
+            if !look.recover {
+                locked_deck(commands, banner, kit, look);
+            }
             if look.played == Some(assignment.match_id) && !look.busy {
                 btn(
                     commands,
@@ -1102,15 +1123,9 @@ fn result_card(commands: &mut Commands, parent: Entity, kit: Kit, settled: Settl
 /// Search status and elapsed time over the league-tinted arcane/ember
 /// matchmaking shader surface (`AuraMode::Search`).
 #[allow(clippy::too_many_lines)]
-fn waiting(
-    commands: &mut Commands,
-    parent: Entity,
-    kit: Kit,
-    state: &LobbyState,
-    format: Format,
-    league: League,
-) {
+fn waiting(commands: &mut Commands, parent: Entity, kit: Kit, format: Format, look: &Look) {
     let lang = kit.lang();
+    let league = look.current_league();
     let theme = LeagueTheme::for_league(league);
     let card = commands
         .spawn((
@@ -1119,6 +1134,7 @@ fn waiting(
                 flex_direction: FlexDirection::Column,
                 row_gap: kit.m.px(8.0),
                 padding: UiRect::all(kit.m.px(12.0)),
+                flex_shrink: 0.,
                 border: UiRect::all(Val::Px(1.5)),
                 border_radius: BorderRadius::all(Val::Px(tokens::RADIUS_CONTROL)),
                 overflow: Overflow::clip(),
@@ -1164,9 +1180,10 @@ fn waiting(
         .entry::<Node>()
         .and_modify(|mut n| {
             n.flex_grow = 1.0;
-            n.row_gap = Val::Px(2.0);
+            n.min_width = px_fixed(0.);
+            n.flex_basis = px_fixed(0.);
         });
-    let title_words = Phrase::RankedSearching.fill(lang, &[format_name(format, lang)]);
+    let title_words = Phrase::RankedSearchTitle.fill(lang, &[format_name(format, lang)]);
     let title = commands
         .spawn((
             Text::new(title_words),
@@ -1184,7 +1201,8 @@ fn waiting(
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(title_col).add_children(&[title, stage]);
+    commands.entity(title_col).add_child(title);
+    commands.entity(card).add_child(stage);
 
     let clock_pill = commands
         .spawn((
@@ -1220,199 +1238,49 @@ fn waiting(
     commands.entity(head).insert_children(0, &[crest]);
     commands.entity(head).add_child(clock_pill);
 
-    // Locked deck mini-strip so player sees their queued deck clearly.
-    if let Some((_, deck_summary)) = selected(state) {
-        let strip = commands
-            .spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    align_items: AlignItems::Center,
-                    column_gap: kit.m.px(8.0),
-                    padding: UiRect::axes(kit.m.px(9.0), kit.m.px(5.5)),
-                    border: UiRect::all(Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(6.0)),
-                    ..default()
-                },
-                parts::identity_gradient(&deck_summary.identity),
-                BorderColor::all(tokens::BORDER),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let lock_icon = commands
-            .spawn((
-                Text::new(glyph::LIBRARY.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.small),
-                TextColor(theme.gem),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let name = commands
-            .spawn((
-                Text::new(&deck_summary.name),
-                crate::hud::tf_bold(kit.fonts, kit.m.small),
-                TextColor(tokens::INK),
-                TextLayout::no_wrap(),
-                crate::buildui::ElideText::new(&deck_summary.name),
-                Node {
-                    flex_grow: 1.0,
-                    flex_shrink: 1.0,
-                    min_width: Val::Px(0.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(strip).add_children(&[lock_icon, name]);
-        if !deck_summary.identity.is_empty() {
-            let discs = parts::identity_discs(commands, kit, &deck_summary.identity);
-            commands.entity(strip).add_child(discs);
-        }
-        commands.entity(card).add_child(strip);
+    if !look.recover {
+        locked_deck(commands, card, kit, look);
     }
 
-    // The countdown's room stands from the first second, so its coming and going moves nothing.
-    super::aidesk::fill_in_slot(commands, card, kit);
+    // Reserve room from the first second only when this queue allows AI.
+    if look.opponents != Opponents::People {
+        super::aidesk::fill_in_slot(commands, card, kit);
+    }
 }
 
 fn search_stage_text(lang: Lang, seconds: u64) -> &'static str {
-    match (lang, seconds) {
-        (Lang::De, 0..=14) => "Suche Gegner in deiner Spielstärke…",
-        (Lang::De, 15..=44) => "Suchbereich wird erweitert…",
-        (Lang::De, _) => "Offene Gegnersuche aktiv…",
-        (Lang::En, 0..=14) => "Searching near your skill rating…",
-        (Lang::En, 15..=44) => "Widening matchmaking range…",
-        (Lang::En, _) => "Open matchmaking active…",
+    match seconds {
+        0..=14 => Phrase::RankedSearchNear,
+        15..=44 => Phrase::RankedSearchWidening,
+        _ => Phrase::RankedSearchOpen,
+    }
+    .text(lang)
+}
+
+fn locked_deck(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
+    if let Some(deck) = look.deck.as_deref() {
+        let card = crate::lobby::deck_picker::locked_card(commands, kit, deck);
+        commands.entity(parent).add_child(card);
+        preview::draw(commands, parent, kit, &look.preview);
     }
 }
 
-#[allow(clippy::too_many_lines)]
-fn deck_picker(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState, look: &Look) {
-    let lang = kit.lang();
-    let format_key = look.format.as_str();
-    let selected_pair = selected(state);
-    if let Some((selected_id, chosen_deck)) = selected_pair {
-        let rank_badge = state
-            .ranked_net
-            .preview
-            .as_ref()
-            .filter(|(fmt, id, _)| *fmt == look.format && *id == selected_id)
-            .map(|(_, _, p)| format!("{} · {}", rank_name(p.rank, lang), p.elo));
-        let trigger = crate::lobby::deck_picker::trigger_card(
-            commands,
-            kit,
-            lang,
-            Some(chosen_deck),
-            Phrase::RankedChosenDeck.text(lang),
-            rank_badge.as_deref(),
-            look.picker,
-            Press::Ranked(Action::ToggleDecks),
-        );
-        orders::stop(commands, trigger, &super::ORDER, "deck");
-        commands.entity(parent).add_child(trigger);
-
-        if look.picker {
-            let bar = crate::lobby::deck_picker::toolbar(
-                commands,
-                kit,
-                state,
-                lang,
-                Some(format_key),
-                false,
-            );
-            commands.entity(parent).add_child(bar);
-
-            let filtered = crate::lobby::deck_picker::filter_and_sort(
-                state.lobby.decks(),
-                state.lobby.staged_delete(),
-                Some(format_key),
-                state.lobby.field(crate::lobby::Field::DeckSearch),
-                &state.deck_picker,
-            );
-            let decks: Vec<(uuid::Uuid, &DeckSummary)> = filtered
-                .into_iter()
-                .filter_map(|idx| {
-                    let d = &state.lobby.decks()[idx];
-                    uuid::Uuid::parse_str(&d.id).ok().map(|id| (id, d))
-                })
-                .collect();
-
-            if decks.is_empty() {
-                let empty_msg = if lang == Lang::De {
-                    "Keine passenden Decks für dieses Format."
-                } else {
-                    "No matching decks for this format."
-                };
-                label(commands, parent, kit, empty_msg, kit.m.small, tokens::MUTED);
-            } else {
-                let page = look
-                    .deck_page
-                    .min(decks.len().saturating_sub(1) / DECK_PAGE);
-                for (idx, (id, d)) in decks
-                    .iter()
-                    .skip(page * DECK_PAGE)
-                    .take(DECK_PAGE)
-                    .enumerate()
-                {
-                    let tile_rank = state
-                        .ranked_net
-                        .preview
-                        .as_ref()
-                        .filter(|(fmt, pid, _)| *fmt == look.format && pid == id)
-                        .map(|(_, _, p)| format!("{} · {}", rank_name(p.rank, lang), p.elo));
-                    let tile = crate::lobby::deck_picker::deck_tile(
-                        commands,
-                        kit,
-                        lang,
-                        d,
-                        crate::lobby::deck_picker::TileConfig {
-                            selected: *id == selected_id,
-                            enabled: !d.legality.illegal(),
-                            press: Press::Ranked(Action::Deck(*id)),
-                            disabled_hint: d.legality.illegal().then(|| {
-                                if lang == Lang::De {
-                                    "Deck ist für dieses Ranglisten-Format nicht legal."
-                                } else {
-                                    "Deck is not legal for this ranked format."
-                                }
-                                .to_owned()
-                            }),
-                            rank_badge: tile_rank.as_deref(),
-                            extra_badge: None,
-                            compact: true,
-                        },
-                    );
-                    orders::item(commands, tile, &super::ORDER, "deck-choice", idx);
-                    commands.entity(parent).add_child(tile);
-                }
-                if decks.len() > DECK_PAGE {
-                    let row = parts::row(commands, kit, true);
-                    commands.entity(parent).add_child(row);
-                    if page > 0 {
-                        btn(
-                            commands,
-                            row,
-                            kit,
-                            Phrase::ChallengePrevious.text(lang),
-                            Action::DeckPage(page - 1),
-                            (&super::ORDER, "deck-choice", DECK_PAGE),
-                            false,
-                        );
-                    }
-                    if (page + 1) * DECK_PAGE < decks.len() {
-                        btn(
-                            commands,
-                            row,
-                            kit,
-                            Phrase::ChallengeNext.text(lang),
-                            Action::DeckPage(page + 1),
-                            (&super::ORDER, "deck-choice", DECK_PAGE + 1),
-                            false,
-                        );
-                    }
-                }
-            }
-        }
-    }
+fn deck_trigger(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
+    let Some(deck) = look.deck.as_deref() else {
+        return;
+    };
+    let trigger = crate::lobby::deck_picker::trigger_card(
+        commands,
+        kit,
+        deck,
+        Press::Ranked(Action::ToggleDecks),
+    );
+    orders::stop(commands, trigger, &super::ORDER, "deck");
+    commands.entity(trigger).insert(HoverHint(
+        Phrase::PlayChangeDeck.text(kit.lang()).to_owned(),
+    ));
+    commands.entity(parent).add_child(trigger);
+    preview::draw(commands, parent, kit, &look.preview);
 }
 
 fn join_button(
@@ -1904,6 +1772,41 @@ pub(super) fn animate(
 #[cfg(test)]
 mod result_tests {
     use super::*;
+
+    #[test]
+    fn an_artist_arriving_after_freeze_must_match_the_print() {
+        let deck = |print: &str, artist: &str| DeckSummary {
+            signature: Some(baylee_core::deckdigest::Leader {
+                name: "Island".into(),
+                scryfall_id: print.into(),
+                artist: artist.into(),
+                ..default()
+            }),
+            ..default()
+        };
+        let frozen = deck("A", "");
+        assert!(
+            with_credit(&frozen, &[deck("B", "Later")])
+                .picture()
+                .unwrap()
+                .artist
+                .is_empty()
+        );
+        let shown = with_credit(&frozen, &[deck("B", "Later"), deck("A", "Original")]);
+        assert_eq!(shown.picture().unwrap().artist, "Original");
+        assert!(frozen.picture().unwrap().artist.is_empty());
+    }
+
+    #[test]
+    fn search_heading_names_the_format_and_stage_changes_on_time() {
+        for lang in [Lang::De, Lang::En] {
+            let heading = Phrase::RankedSearchTitle.fill(lang, &["Commander"]);
+            assert!(heading.contains("Commander"));
+            assert_eq!(search_stage_text(lang, 0), search_stage_text(lang, 14));
+            assert_ne!(search_stage_text(lang, 14), search_stage_text(lang, 15));
+            assert_ne!(search_stage_text(lang, 44), search_stage_text(lang, 45));
+        }
+    }
 
     /// QA 06.12.2026, #12: a Commander game's victory and Elo stood on the
     /// Standard and Highlander desks. The result shows on its own format's

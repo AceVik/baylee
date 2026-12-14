@@ -347,6 +347,17 @@ pub(super) fn hero(
     }
     orders::stop(commands, create, &orders::PLAY, "create");
     commands.entity(buttons).add_children(&[pair, create]);
+    // Keep an empty local lobby together. A loose hint where the online
+    // table list would be left two unrelated, differently sized panels.
+    if offline_home(state) {
+        let hint = crate::shellkit::states::hint(
+            commands,
+            kit,
+            crate::hud::glyph::CHAIR,
+            Phrase::OfflineReadyToPlay.text(lang),
+        );
+        commands.entity(buttons).add_child(hint);
+    }
     let _ = metrics;
     anchors
 }

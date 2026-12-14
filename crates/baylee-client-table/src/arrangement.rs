@@ -33,6 +33,8 @@ pub struct ArrangementFrame {
     /// The window's logical height: a short one gets a menu without the
     /// one-line descriptions, so its eight rows still fit.
     pub height: f32,
+    /// Omit the label when it would push the whole ring away from the camera.
+    pub compact_pill: bool,
 }
 
 impl ArrangementFrame {
@@ -111,11 +113,16 @@ pub fn choose(
     let frame = window.map(|w| TableFrame::of(w.x, w.y));
     let seats = seat_count(&duel);
     let height = window.map_or(0.0, |w| w.y);
-    if measured.frame != frame || measured.seats != seats || (measured.height - height).abs() > 0.5
+    let compact_pill = window.is_some_and(pictogram_alone);
+    if measured.frame != frame
+        || measured.seats != seats
+        || (measured.height - height).abs() > 0.5
+        || measured.compact_pill != compact_pill
     {
         measured.frame = frame;
         measured.seats = seats;
         measured.height = height;
+        measured.compact_pill = compact_pill;
     }
     if measured.flash > 0.0 {
         measured.flash = (measured.flash - time.delta_secs()).max(0.0);
@@ -129,6 +136,15 @@ pub fn choose(
     }
     if duel.control_follow_off == table.follow_control {
         duel.control_follow_off = !table.follow_control;
+    }
+    let payment = match settings.as_deref().map_or_default(|s| s.mana_payment) {
+        baylee_client_core::tableview::ManaPayment::Net => baylee_ai::mana::Payment::Net,
+        baylee_client_core::tableview::ManaPayment::Heuristic => {
+            baylee_ai::mana::Payment::Heuristic
+        }
+    };
+    if duel.mana_payment != payment {
+        duel.mana_payment = payment;
     }
     let (effective, latch) = in_effect(&duel, &table, seats, measured.class());
     if duel.arrangement_latch != latch {
@@ -480,9 +496,20 @@ const ROW_H: f32 = 44.0;
 /// The pill's padding either side, and the gap between its three parts.
 const PILL_PAD: f32 = 6.0;
 
+/// Room in em for the bold label across all shipped languages, checked by
+/// `arrangement_labels_fit`. Measuring them here would parse every locale
+/// when the first seat asks how much of the corner to leave clear.
+const fn label_ems(arrangement: Arrangement) -> f32 {
+    match arrangement {
+        Arrangement::Ring | Arrangement::Pods => 3.75,
+        Arrangement::Spotlight | Arrangement::Turntable => 7.5,
+        Arrangement::UprightRing => 9.25,
+        Arrangement::TurntableRows | Arrangement::FocusRing | Arrangement::ArcRail => 8.5,
+    }
+}
+
 /// How wide the pill is drawn when it names `arrangement`: its disc, the
-/// name at its widest in either language (the HUD's estimate, which is
-/// generous — `hud::text_width`), the caret, padding and border. Below a
+/// name at its widest, the caret, padding and border. Below a
 /// wide window the name is left out: the design leaves it out on a compact
 /// one (§2.2), and at 800 × 600 the ring's left flank reaches the corner a
 /// named pill would take — the pictogram alone keeps the ring's shot as v7
@@ -495,11 +522,7 @@ pub fn pill_width(arrangement: Arrangement, compact: bool) -> f32 {
     let name = if compact {
         0.0
     } else {
-        Lang::ALL
-            .iter()
-            .map(|lang| crate::hud::text_width(arrangement.name().text(*lang), size, true))
-            .fold(0.0, f32::max)
-            + PILL_PAD
+        label_ems(arrangement) * size + PILL_PAD
     };
     let caret = size * 0.6;
     2.0 * PILL_PAD + DISC + PILL_PAD + name + caret + 2.0
@@ -524,7 +547,7 @@ pub fn widest_pill() -> f32 {
 /// big: what the camera tests hold that arrangement's seats clear of (§2.2).
 #[must_use]
 pub fn pill_corner(window: Vec2, arrangement: Arrangement) -> Rect {
-    let compact = pictogram_alone(TableFrame::of(window.x, window.y));
+    let compact = pictogram_alone(window);
     Rect::new(
         EDGE,
         EDGE,
@@ -533,11 +556,12 @@ pub fn pill_corner(window: Vec2, arrangement: Arrangement) -> Rect {
     )
 }
 
-/// Whether the pill shows its pictogram without the name: below a wide
-/// window ([`pill_width`]).
+/// A four-seat ring at 1180 × 820 reaches the labelled control with
+/// longer translations. Keep the same clearance as a narrow window
+/// until 1280, both when framing the camera and when drawing the pill.
 #[must_use]
-pub fn pictogram_alone(frame: TableFrame) -> bool {
-    matches!(frame, TableFrame::Compact | TableFrame::Narrow)
+pub fn pictogram_alone(window: Vec2) -> bool {
+    window.x < 1280.0
 }
 
 /// The arrangement the pill names: the one chosen where it is offered (the
@@ -630,7 +654,7 @@ pub fn sync_switcher(
     let next = SwitcherRevision {
         shown: pill_shown(&duel, &measured),
         effective: Some(duel.arrangement),
-        compact: pictogram_alone(measured.class()),
+        compact: measured.compact_pill,
         menu: duel.arrangement_menu.filter(|_| duel.ending().is_none()),
         remember: duel.arrangement_remember,
         seats: measured.seats,

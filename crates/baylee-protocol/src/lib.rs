@@ -10,10 +10,12 @@
 
 pub mod execution;
 pub mod mana;
+pub mod mana_compare;
 pub mod mind;
 pub mod names;
 pub mod refusal;
 pub mod seathost;
+pub mod seating;
 pub mod social;
 pub mod tape;
 

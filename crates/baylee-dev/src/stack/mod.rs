@@ -12,6 +12,7 @@ mod provision;
 mod services;
 mod stock;
 mod tower;
+mod world;
 
 #[cfg(test)]
 mod tests;
@@ -21,8 +22,8 @@ use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Subcommand};
 use postgres::{LocalPostgres, create_private_dir, free_loopback_port};
 use services::{
-    ManagedChild, StackState, build_and_stage, build_and_stage_client, build_and_stage_full,
-    probe_http_200, staged_exe, wait_http_ready, wait_tcp,
+    ManagedChild, Profile, StackState, build_and_stage, build_and_stage_client,
+    build_and_stage_full, probe_http_200, staged_exe, wait_http_ready, wait_tcp,
 };
 use std::{
     fs,
@@ -56,6 +57,12 @@ enum Action {
         /// Start only backend services without opening a client window.
         #[arg(long)]
         no_client: bool,
+        /// Start a dedicated Adventure realm and two outbound zone workers.
+        #[arg(long)]
+        world: bool,
+        /// Reuse unstamped gate builds. Central task certificates require a stamped build.
+        #[arg(long, conflicts_with = "central")]
+        gate_profile: bool,
         /// Loopback port for `baylee-gateway`.
         #[arg(long, default_value_t = DEFAULT_GATEWAY_PORT)]
         gateway_port: u16,
@@ -97,6 +104,14 @@ enum Action {
         #[arg(long, default_value = DEFAULT_STATE_DIR)]
         state_dir: PathBuf,
     },
+    /// Exercise Adventure failover by stopping one of the supervisor's two workers.
+    FailWorker {
+        /// Worker to retire for the rest of this stack run.
+        #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(1..=2))]
+        slot: u8,
+        #[arg(long, default_value = DEFAULT_STATE_DIR)]
+        state_dir: PathBuf,
+    },
     /// Launch an interactive `baylee-client` against a running `cargo dev stack`.
     Client {
         #[arg(long, default_value_t = DEFAULT_MONITOR)]
@@ -122,6 +137,8 @@ enum Action {
 struct UpConfig {
     monitor: i64,
     no_client: bool,
+    world: bool,
+    profile: Profile,
     gateway_port: u16,
     central_endpoint: Option<String>,
     central_web_origin: Option<String>,
@@ -185,10 +202,20 @@ pub(super) const OWN_CENTRAL_PORTS: [u16; 5] = [
 
 /// Dispatches `cargo dev stack` subcommands.
 pub(crate) fn run(options: Options) -> Result<i32> {
+    // Builds and non-world services inherit the supervisor's environment.
+    // Only a standalone coordinator/editor should receive a raw process key.
+    if matches!(options.command, Action::Up { .. } | Action::Client { .. }) {
+        ensure!(
+            std::env::var_os("BAYLEE_ADVENTURE_DEEPSEEK_KEY").is_none(),
+            "Unset BAYLEE_ADVENTURE_DEEPSEEK_KEY before launching the stack. Select a private BAYLEE_ADVENTURE_ENV_FILE on Unix or run the coordinator separately."
+        );
+    }
     match options.command {
         Action::Up {
             monitor,
             no_client,
+            world,
+            gate_profile,
             gateway_port,
             central_endpoint,
             central_web_origin,
@@ -199,6 +226,12 @@ pub(crate) fn run(options: Options) -> Result<i32> {
         } => up(&UpConfig {
             monitor,
             no_client,
+            world,
+            profile: if gate_profile {
+                Profile::Gate
+            } else {
+                Profile::Debug
+            },
             gateway_port,
             central_endpoint,
             central_web_origin,
@@ -209,6 +242,7 @@ pub(crate) fn run(options: Options) -> Result<i32> {
         }),
         Action::Down { state_dir } => down(&state_dir),
         Action::Status { state_dir } => status(&state_dir),
+        Action::FailWorker { state_dir, slot } => world::fail_worker(&state_dir, slot),
         Action::Client { monitor, state_dir } => launch_extra_client(&state_dir, monitor),
         Action::Gate {
             features,
@@ -249,11 +283,14 @@ fn up(cfg: &UpConfig) -> Result<i32> {
     let state_dir = fs::canonicalize(&cfg.state_dir)?;
     let _owner = lock_stack(&state_dir)?;
     let _ = fs::remove_file(state_dir.join(STOP_FILE));
+    if cfg.world {
+        world::clear_requests(&state_dir)?;
+    }
     let bin_dir = state_dir.join("bin");
     let logs_dir = state_dir.join("logs");
     fs::create_dir_all(&logs_dir)?;
 
-    build_and_stage(&bin_dir, !cfg.no_client)?;
+    build_and_stage(&bin_dir, !cfg.no_client, cfg.world, cfg.profile)?;
     let site = match &checkout {
         Some(checkout) => {
             build_and_stage_full(&bin_dir)?;
@@ -270,6 +307,9 @@ fn up(cfg: &UpConfig) -> Result<i32> {
     let pg = LocalPostgres::start(state_dir.join("pgdata"), None, true)?;
     pg.create_database("baylee")?;
     pg.create_database("baylee_feedback_dev")?;
+    if cfg.world {
+        pg.create_database(world::DATABASE)?;
+    }
     if checkout.is_some() {
         pg.create_database(tower::DATABASE)?;
     }
@@ -377,7 +417,7 @@ fn serve_until_stopped(
     cfg: &UpConfig,
     (state_dir, bin_dir, logs_dir): (&Path, &Path, &Path),
     ports: Ports,
-    children: &mut [ManagedChild],
+    children: &mut Vec<ManagedChild>,
     linked: Option<&central::Linked>,
 ) -> Result<()> {
     let gateway_origin = format!("http://127.0.0.1:{}", cfg.gateway_port);
@@ -391,7 +431,7 @@ fn serve_until_stopped(
     };
     // Before the client opens: what a player is about to do, done once.
     let tower_engines = linked
-        .map(|link| link.prove_play(bin_dir, logs_dir, &gateway_origin))
+        .map(|link| link.prove_play(bin_dir, logs_dir, &gateway_origin, cfg.world))
         .transpose()?;
     let mut client = if cfg.no_client {
         None
@@ -403,6 +443,7 @@ fn serve_until_stopped(
             central_endpoint.as_deref(),
             central_web_origin.as_deref(),
             cfg.monitor,
+            cfg.world,
         )?)
     };
 
@@ -422,6 +463,8 @@ fn serve_until_stopped(
         },
         account_file: linked.map(|link| link.account_file.clone()),
         central_revision: linked.map(|link| link.revision.clone()),
+        world: cfg.world,
+        profile: cfg.profile,
         monitor: cfg.monitor,
         logs_dir: logs_dir.to_path_buf(),
         client_pid: client.as_ref().map(ManagedChild::id),
@@ -441,6 +484,9 @@ fn serve_until_stopped(
             println!(
                 "Central: dev_admin signed in, was admitted at the gateway, and the gateway hosts the Tower with {engines} engine(s) free"
             );
+            if cfg.world {
+                println!("Adventure character selection confirmed through the Central session.");
+            }
         }
     }
     println!(
@@ -475,6 +521,13 @@ fn version_in(body: &str) -> Option<String> {
     (!version.is_empty() && !version.contains('\\')).then(|| version.to_owned())
 }
 
+impl UpConfig {
+    fn gateway_name(&self) -> String {
+        let mode = if self.world { "Adventure" } else { "Local Dev" };
+        format!("Baylee {mode} · {}", self.gateway_port)
+    }
+}
+
 fn spawn_backend_services(
     cfg: &UpConfig,
     bin_dir: &Path,
@@ -491,6 +544,7 @@ fn spawn_backend_services(
     let fb_admin_token = crate::secret::hex(32)?;
     let fb_direct_key = crate::secret::hex(32)?;
 
+    let world = cfg.world.then(world::Credentials::generate).transpose()?;
     let mut children = Vec::with_capacity(3);
     let mut feedback = ManagedChild::spawn(
         "baylee-feedback",
@@ -520,7 +574,7 @@ fn spawn_backend_services(
         .env("BAYLEE_ADMIN_BIND", format!("127.0.0.1:{admin_port}"))
         .env("BAYLEE_ADMIN_TOKEN", &admin_token)
         .env("DATABASE_URL", pg.url("baylee"))
-        .env("BAYLEE_GATEWAY_NAME", "Baylee Local Dev")
+        .env("BAYLEE_GATEWAY_NAME", cfg.gateway_name())
         .env("BAYLEE_AGENT_TOKEN", &agent_token)
         .env(
             "BAYLEE_FEEDBACK_URL",
@@ -528,6 +582,7 @@ fn spawn_backend_services(
         )
         .env("BAYLEE_FEEDBACK_TOKEN", &fb_gw_token);
     gw_cmd.envs(auth.environment());
+    world::configure_gateway(&mut gw_cmd, world.as_ref());
     let mut gateway = ManagedChild::spawn("baylee-gateway", &mut gw_cmd, logs_dir)?;
     wait_http_ready(
         cfg.gateway_port,
@@ -574,17 +629,27 @@ fn spawn_backend_services(
         Duration::from_secs(20),
     )?;
     children.push(agent);
+    if let Some(credentials) = world {
+        children.extend(world::start(
+            pg,
+            bin_dir,
+            logs_dir,
+            cfg.gateway_port,
+            &credentials,
+        )?);
+    }
     Ok(children)
 }
 
 fn hold_until_stopped(
     state_dir: &Path,
-    children: &mut [ManagedChild],
+    children: &mut Vec<ManagedChild>,
     client: &mut Option<ManagedChild>,
     stock: &mut Option<Stock>,
 ) -> Result<()> {
     let stop_path = state_dir.join(STOP_FILE);
     while !stop_path.exists() {
+        world::check_requests(state_dir, children)?;
         for child in children.iter_mut() {
             if let Some(status) = child.exited()? {
                 bail!("{} exited unexpectedly with {status}", child.name());
@@ -610,12 +675,10 @@ fn spawn_interactive_client(
     central_endpoint: Option<&str>,
     central_web_origin: Option<&str>,
     monitor: i64,
+    world: bool,
 ) -> Result<ManagedChild> {
     let mut cmd = Command::new(staged_exe(bin_dir, "baylee-client"));
-    cmd.env("BAYLEE_DEV_MONITOR", monitor.to_string())
-        .env("BAYLEE_GATEWAY", gateway_origin)
-        .env_remove("BAYLEE_DEV_CONTROL")
-        .env_remove("BAYLEE_DEV_PASSIVE");
+    configure_interactive_client(&mut cmd, gateway_origin, monitor, world);
     if let Some(ep) = central_endpoint {
         cmd.env("BAYLEE_CENTRAL_DEV_ENDPOINT", ep);
     }
@@ -623,6 +686,22 @@ fn spawn_interactive_client(
         cmd.env("BAYLEE_CENTRAL_WEB_ORIGIN", web);
     }
     ManagedChild::spawn("baylee-client", &mut cmd, logs_dir)
+}
+
+fn configure_interactive_client(
+    cmd: &mut Command,
+    gateway_origin: &str,
+    monitor: i64,
+    world: bool,
+) {
+    cmd.env("BAYLEE_DEV_MONITOR", monitor.to_string())
+        .env("BAYLEE_GATEWAY", gateway_origin)
+        .env_remove("BAYLEE_DEV_WORLD_GATEWAY")
+        .env_remove("BAYLEE_DEV_CONTROL")
+        .env_remove("BAYLEE_DEV_PASSIVE");
+    if world {
+        cmd.env("BAYLEE_DEV_WORLD_GATEWAY", gateway_origin);
+    }
 }
 
 fn down(state_dir: &Path) -> Result<i32> {
@@ -696,18 +775,21 @@ fn status(state_dir: &Path) -> Result<i32> {
         return Ok(1);
     };
     let st: StackState = serde_json::from_slice(&raw)?;
-    let gw_ok =
-        probe_http_200(st.gateway_port, "/health").is_some_and(|body| body.contains("\"ok\":true"));
+    let health = probe_http_200(st.gateway_port, "/health");
+    let gw_ok = health
+        .as_deref()
+        .is_some_and(|body| body.contains("\"ok\":true"));
+    let available = gw_ok && (!st.world || world::report(health.as_deref()));
     println!(
         "Local stack: {} (gateway={}, postgres=127.0.0.1:{}, monitor={}, logs={})",
-        if gw_ok { "healthy" } else { "unhealthy" },
+        if available { "healthy" } else { "unhealthy" },
         st.gateway_origin,
         st.postgres_port,
         st.monitor,
         st.logs_dir.display()
     );
     if st.owned_ports.is_empty() {
-        return Ok(i32::from(!gw_ok));
+        return Ok(i32::from(!available));
     }
     // The stack's own Central: each part by what it serves.
     let answers = |port: u16, path: &str| services::http_status(port, path) == Some(200);
@@ -749,7 +831,7 @@ fn status(state_dir: &Path) -> Result<i32> {
     if let Some(revision) = &st.central_revision {
         println!("  Central built from {revision}");
     }
-    Ok(i32::from(!(gw_ok && parts.iter().all(|part| part.1))))
+    Ok(i32::from(!(available && parts.iter().all(|part| part.1))))
 }
 
 fn launch_extra_client(state_dir: &Path, monitor: i64) -> Result<i32> {
@@ -761,12 +843,9 @@ fn launch_extra_client(state_dir: &Path, monitor: i64) -> Result<i32> {
         )
     })?;
     let st: StackState = serde_json::from_slice(&raw)?;
-    let exe = build_and_stage_client(&state_dir.join("bin"))?;
+    let exe = build_and_stage_client(&state_dir.join("bin"), st.profile)?;
     let mut cmd = Command::new(exe);
-    cmd.env("BAYLEE_DEV_MONITOR", monitor.to_string())
-        .env("BAYLEE_GATEWAY", &st.gateway_origin)
-        .env_remove("BAYLEE_DEV_CONTROL")
-        .env_remove("BAYLEE_DEV_PASSIVE");
+    configure_interactive_client(&mut cmd, &st.gateway_origin, monitor, st.world);
     if let Some(ep) = &st.central_endpoint {
         cmd.env("BAYLEE_CENTRAL_DEV_ENDPOINT", ep);
     }

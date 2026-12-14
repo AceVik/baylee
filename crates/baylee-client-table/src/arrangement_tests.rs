@@ -4,12 +4,36 @@ use super::*;
 use crate::keys::Fired;
 use baylee_client_core::prefs::Action;
 
+#[test]
+fn arrangement_labels_fit() {
+    for arrangement in Arrangement::ALL {
+        for lang in Lang::ALL {
+            let name = arrangement.name().text(lang);
+            let width = crate::hud::text_width(name, 1.0, true);
+            assert!(
+                width <= label_ems(arrangement),
+                "{lang:?}: {name} needs {width} em"
+            );
+        }
+    }
+}
+
+#[test]
+fn mixed_script_width_accounts_for_full_width_and_combining_marks() {
+    use crate::hud::text_width;
+    let width = |s| text_width(s, 10.0, false);
+    assert!((width("カード牌한") - 50.0).abs() < 0.01);
+    assert!((width("João") - width("Joa\u{303}o")).abs() < 0.01);
+    assert!((width("P2 手札") - width("P2 ") - 20.0).abs() < 0.01);
+}
+
 fn table(seats: usize) -> ArrangementFrame {
     ArrangementFrame {
         frame: Some(TableFrame::Wide),
         seats,
         flash: 0.0,
         height: 1028.0,
+        compact_pill: false,
     }
 }
 
@@ -938,6 +962,7 @@ fn a_rebuilt_replay_hand_never_flashes_open() {
         .insert_resource(BarUi {
             hand: Some((perspective, false)),
             picker: false,
+            ..BarUi::default()
         })
         .insert_resource(duel)
         .add_systems(Update, rebuild_hand);

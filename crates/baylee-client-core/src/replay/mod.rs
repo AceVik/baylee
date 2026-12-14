@@ -14,6 +14,7 @@
 //!   Command ──> Transport::apply ──> Out::{Show, Jump} ───┘ (the host sends frames)
 //! ```
 
+pub mod cards;
 pub mod library;
 pub mod tape;
 pub mod timeline;

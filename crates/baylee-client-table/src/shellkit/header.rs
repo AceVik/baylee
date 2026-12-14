@@ -131,6 +131,7 @@ pub fn frame(commands: &mut Commands, kit: Kit) -> Entity {
         .spawn((
             Role::Header,
             HeaderSurface(false),
+            surface::FullWidthBand(m.body),
             Node {
                 width: Val::Percent(100.0),
                 // Large text at a narrow desktop keeps all actions reachable
@@ -153,7 +154,7 @@ pub fn frame(commands: &mut Commands, kit: Kit) -> Entity {
                 ..default()
             },
             BackgroundColor(tokens::PANEL.with_alpha(surface::OPACITY)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.65)),
+            BorderColor::all(super::glass::rim().top),
             GlobalZIndex(tokens::z::POPOVER - 1),
             super::surfaces::elevation_panel(),
         ))
@@ -595,6 +596,7 @@ pub fn strip(commands: &mut Commands, kit: Kit, sentence: &str, actions: &[Entit
         .spawn((
             Role::Panel,
             HeaderSurface(true),
+            surface::FullWidthBand(m.body),
             Node {
                 width: Val::Percent(100.0),
                 min_height: kit.m.px(38.0),

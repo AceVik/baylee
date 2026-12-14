@@ -1,0 +1,12 @@
+CostChoiceHeading = Scegli un costo addizionale
+CostChoiceMana = Pagare { $mana }
+CostChoiceCreature = Sacrificare una creatura
+CostChoiceArtifact = Sacrificare un artefatto
+CostChoiceCreatureEnchantment = Sacrificare creatura o incantesimo
+CostChoiceCreatureWalker = Sacrificare creatura o planeswalker
+CostChoiceArtifactCreature = Sacrificare artefatto o creatura
+CostChoiceTapArtifact = TAPpare un artefatto
+CostChoiceReveal = Rivelare dalla mano una carta · { $subtype }
+CostChoiceExileTwo = Esiliare due carte dal tuo cimitero
+CostChoiceForage = Foraggiare
+CostChoiceBlight = { $amount } segnalini −1/−1 sulla tua creatura

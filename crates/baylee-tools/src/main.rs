@@ -2,10 +2,11 @@
 mod art;
 mod colab_seal;
 mod forge;
+mod gate_play;
 mod gpu_launch;
+mod highlander;
 mod hooks;
 mod installers;
-mod gate_play;
 mod k2_collect;
 mod package;
 mod perf;
@@ -33,6 +34,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Compare the European Highlander council's current bans with this checkout.
+    Highlander,
     /// Resolve exact-edition German print IDs for the frozen Tower palette.
     Prints(prints::Args),
     /// Capture and inspect dev-control recordings (GIF, WebP, contact sheets).
@@ -163,6 +166,7 @@ fn main() -> anyhow::Result<()> {
         });
     let root = root.as_path();
     let result = match cli.command {
+        Command::Highlander => highlander::run(root),
         Command::Recording { args } => recording::run(root, &args),
         Command::Shell { args } => shell::run(root, &args),
         Command::Release { args } => release::run(root, &args),

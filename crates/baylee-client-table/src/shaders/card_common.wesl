@@ -348,6 +348,7 @@ const GLOW_WILL_TAP: u32 = 64u;
 const GLOW_REACHABLE: u32 = 8388608u;
 const GLOW_CHOOSABLE: u32 = 16777216u;
 const GLOW_SELECTED: u32 = 33554432u;
+const GLOW_LOG_REFERENCE: u32 = 67108864u;
 
 /// How far past the card's edge an offer's light reaches on the felt, and
 /// the band next to the edge it keeps at full strength, in card widths.
@@ -454,6 +455,13 @@ fn floor_light(uv: vec2<f32>, glow: u32, t: f32, m: f32, now: f32) -> vec3<f32> 
     // motionless ivory ring remains after the choosable light has gone.
     if (glow & GLOW_SELECTED) != 0u {
         out = out + vec3<f32>(1.00, 0.91, 0.58) * pow(band, 0.30) * 1.15;
+    }
+    // History lights the four corners without obscuring an action ring.
+    if (glow & GLOW_LOG_REFERENCE) != 0u {
+        let end = abs(uv - vec2<f32>(0.5));
+        let corners = smoothstep(0.24, 0.40, min(end.x, end.y));
+        let pulse = 0.94 + 0.06 * m * sin(t * 2.8);
+        out = out + vec3<f32>(0.19, 1.00, 0.74) * band * corners * pulse;
     }
     return out;
 }
@@ -1068,15 +1076,18 @@ fn mark_color(which: u32) -> vec3<f32> {
 /// zero for none, after the bit that was the sleep moon's. `cardrail::label`.
 const LABEL_CREST_SHIFT: u32 = 1u;
 const LABEL_CREST_BITS: u32 = 2u;
+const LABEL_UNMARKED_SHIFT: u32 = 5u;
+const LABEL_TOTAL_SHIFT: u32 = 15u;
 
-/// How many things a strip can carry: the chip, the sleep moon's empty
-/// place, every mark and two crests, in the order they are packed from the
+/// How many things a strip can carry: a delta, the damage meter,
+/// every mark and two crests, in the order they are packed from the
 /// left.
 const LABEL_ITEMS: u32 = 19u;
 
 /// How long a row runs inside the strip's margin before a cell opens a row
 /// above it. `cardrail::ROW_MAX`.
 const ROW_MAX: f32 = 0.70;
+const UPPER_ROW_MAX: f32 = 0.77;
 
 /// How far the strip's shadow is thrown up the card past the sides', in
 /// card widths: the lamp stands at the player's side of the table, so a
@@ -1093,12 +1104,11 @@ const STRIP_LIP: vec3<f32> = vec3<f32>(0.010, 0.011, 0.014);
 /// strip does not carry. `cardrail::Strip`'s items, in their order.
 fn label_item(i: u32, bits: u32, swing: u32, label: u32) -> vec2<f32> {
     if i == 0u {
-        return select(vec2<f32>(0.0), vec2<f32>(CHIP_W, PLATE_H), (swing & SWING_SET) != 0u);
+        return select(vec2<f32>(0.0), vec2<f32>(chip_width(swing), PLATE_H), (swing & SWING_SET) != 0u);
     }
-    // The sleep moon's place, empty since summoning sickness became a wave
-    // over the card (#298): the marks and crests keep their indices.
+    // Reuse the old sleep moon's slot without moving the marks or crests.
     if i == 1u {
-        return vec2<f32>(0.0);
+        return select(vec2<f32>(0.0), vec2<f32>(HEALTH_W, PLATE_H), (label >> LABEL_TOTAL_SHIFT) != 0u);
     }
     if i < 2u + MARK_COUNT {
         return select(vec2<f32>(0.0), vec2<f32>(MARK), (bits & (1u << (i - 2u))) != 0u);
@@ -1129,7 +1139,7 @@ fn label_strip(
     marks: texture_2d<f32>,
     marks_s: sampler,
 ) -> vec4<f32> {
-    let first = select(MARK, PLATE_H, (swing & SWING_SET) != 0u);
+    let first = select(MARK, PLATE_H, (swing & SWING_SET) != 0u || (label >> LABEL_TOTAL_SHIFT) != 0u);
     let x0 = SHADOW_MARGIN;
     let seam = quad.y - STRIP_PAD;
 
@@ -1148,7 +1158,8 @@ fn label_strip(
         if size.x <= 0.0 {
             continue;
         }
-        if x > 0.0 && x + size.x > ROW_MAX {
+        let limit = select(ROW_MAX, UPPER_ROW_MAX, row != 0u);
+        if x > 0.0 && x + size.x > limit {
             row = row + 1u;
             x = 0.0;
         }
@@ -1206,6 +1217,10 @@ fn label_strip(
     // The chip.
     if hit == 0u {
         out = chip_layer(q, hit_rect.x, centre.y, swing, aa, out, marks, marks_s);
+        return strip_over_shadow(out, cover, shade);
+    }
+    if hit == 1u {
+        out = damage_cell(q - centre, label, aa, out, marks, marks_s);
         return strip_over_shadow(out, cover, shade);
     }
 
@@ -1357,7 +1372,9 @@ const PLATE_H: f32 = 0.099;
 /// The air between the plate and the chip, and the chip's width.
 /// `cardplate::CHIP_GAP` and `CHIP_W`.
 const CHIP_GAP: f32 = 0.010;
-const CHIP_W: f32 = 0.100;
+const CHIP_W: f32 = 0.152;
+const SPLIT_W: f32 = 0.276;
+const HEALTH_W: f32 = 0.267;
 
 /// How the packed word is read: three ten-bit numbers, two kind bits on top.
 const PLATE_KIND_SHIFT: u32 = 30u;
@@ -1690,8 +1707,37 @@ fn fit(cap: f32, line: vec2<u32>, room: f32) -> f32 {
     return min(cap, room * TEXT_CAP / max(text_width(line), 0.001));
 }
 
-/// Draws the chip on the strip: what a permanent's ±1/±1 counters add, net
-/// (CR 704.5q). `edge` is its left edge and `mid_y` its middle line, in card
+fn chip_width(swing: u32) -> f32 {
+    let equal = (swing & PLATE_SLOT_MASK) == ((swing >> PLATE_SLOT_BITS) & PLATE_SLOT_MASK);
+    return select(SPLIT_W, CHIP_W, equal);
+}
+
+// Keep the real P/T on its plate. A heart identifies this fraction as the
+// remaining margin for damage, even on a monochrome display.
+fn damage_cell(p: vec2<f32>, label: u32, aa: f32, base: vec3<f32>, marks: texture_2d<f32>, marks_s: sampler) -> vec3<f32> {
+    let total = label >> LABEL_TOTAL_SHIFT;
+    let left = (label >> LABEL_UNMARKED_SHIFT) & PLATE_SLOT_MASK;
+    let half = vec2<f32>(HEALTH_W, PLATE_H) * 0.5;
+    let body = sd_round_box(p, half, PLATE_H * 0.28);
+    let fill = 1.0 - smoothstep(-aa, aa, body);
+    let rim = 1.0 - smoothstep(-aa, aa, abs(body) - 0.003);
+    let stock = mix(STRIP_LIP, HEAT, 0.045 + 0.30 * rim);
+    let icon = 0.064;
+    let q = (p + vec2<f32>(half.x - PLATE_PAD - icon * 0.5, 0.0)) / icon;
+    let lobe = length(vec2<f32>(abs(q.x) - 0.215, q.y + 0.14)) - 0.26;
+    let tip = max(-0.02 - q.y, (abs(q.x) + q.y - 0.47) * 0.707);
+    let heart = 1.0 - smoothstep(-aa / icon, aa / icon, min(lobe, tip));
+    var line = text_number(vec2<u32>(0u), left);
+    line = text_push(line, GLYPH_SLASH);
+    line = text_number(line, total);
+    let room = HEALTH_W - icon - 2.0 * PLATE_PAD;
+    let hit = text_cover(p, vec2<f32>(0.5 * icon, 0.0), fit(PLATE_CAP, line, room), line, marks, marks_s, aa);
+    let ink = mix(mix(stock, HEAT, heart), INK, hit.x);
+    return mix(base, ink, fill);
+}
+
+/// Draws a permanent's net change relative to its printed body.
+/// `edge` is its left edge and `mid_y` its middle line, in card
 /// widths; `swing` is `cardplate::Corner::chip`, and `aa` is taken by the
 /// caller, in uniform control flow.
 ///
@@ -1712,8 +1758,9 @@ fn chip_layer(
     if (swing & SWING_SET) == 0u {
         return color;
     }
-    let chip_mid = vec2<f32>(edge + CHIP_W * 0.5, mid_y);
-    let chip_half = vec2<f32>(CHIP_W * 0.5, PLATE_H * 0.5);
+    let width = chip_width(swing);
+    let chip_mid = vec2<f32>(edge + width * 0.5, mid_y);
+    let chip_half = vec2<f32>(width * 0.5, PLATE_H * 0.5);
     let d_chip = sd_round_box(p - chip_mid, chip_half, PLATE_H * 0.28);
     let on_chip = 1.0 - smoothstep(-aa, aa, d_chip);
 
@@ -1741,7 +1788,7 @@ fn chip_layer(
         line = text_push(line, GLYPH_SLASH);
         line = text_signed(line, dt, true);
     }
-    let room = CHIP_W - 2.0 * PLATE_PAD;
+    let room = width - 2.0 * PLATE_PAD;
     let hit = text_cover(p, chip_mid, fit(PLATE_CAP, line, room), line, marks, marks_s, aa);
     return mix(out, figure, hit.x * on_chip);
 }
@@ -2010,6 +2057,10 @@ const BADGE_W: f32 = 0.2006886;
 const PILE_PLATE: f32 = 0.92;
 const PILE_EDGE: f32 = 0.10;
 
+// The same counter reads on a light playmat, a dark table and a held card.
+const COUNT_STOCK: vec3<f32> = vec3<f32>(0.008, 0.027, 0.045);
+const COUNT_RIM: vec3<f32> = vec3<f32>(0.27, 0.72, 0.69);
+
 /// `cardplate::PILE_MARK` and `PILE_MARK_GAP`: the box a pile's mark stands
 /// in before its figures, and the air between the two, in card widths. And
 /// how strongly the mark is inked: a little under the figures, which are
@@ -2098,9 +2149,8 @@ fn pile_mark(q: vec2<f32>, kind: u32, e: f32) -> f32 {
 }
 
 /// How many permanents a merged card stands for, `×54`, at the card's
-/// top-right corner (#261, #298; the owner, 25.09): the figures over their
-/// own drop shadow, as one colour and one coverage for the blend, and no
-/// plate behind them — the owner's placement, outside the card, over its
+/// top-right corner (#261, #298): figures on a lifted enamel counter,
+/// as one colour and one coverage for the blend, outside the card, over its
 /// top edge or off its right one. `p` is the point in card widths from the
 /// card's top-left corner, `y` down the card. `right` and `top` are where
 /// the count's box's right end and top stand.
@@ -2155,11 +2205,6 @@ fn count_badge(
         top + 0.5 * BADGE_H,
     );
 
-    // The figures' own shadow: the same figures dropped down and a little
-    // right, away from the card's print, and softened as far as their
-    // distance field reaches, so they read on the felt and on a light print
-    // alike.
-    let unit = cap / TEXT_CAP;
     let drop = vec2<f32>(BADGE_DROP_X, BADGE_DROP_Y);
     // Turned, the figures turn round the middle of their box, which maps it
     // onto itself; their shadow still falls down the card and right of them.
@@ -2169,10 +2214,10 @@ fn count_badge(
         at = 2.0 * mid - at;
         under = 2.0 * mid - under;
     }
-    let shadow = badge_cover(under, mid, cap, line, attached, marks, marks_s, max(aa, 0.08 * unit));
-    let shade = SHADOW_DEPTH * 1.4 * shadow;
     let hit = badge_cover(at, mid, cap, line, attached, marks, marks_s, aa);
-    if !pile {
+    if attached {
+        let shadow = badge_cover(under, mid, cap, line, attached, marks, marks_s, max(aa, 0.08 * cap / TEXT_CAP));
+        let shade = SHADOW_DEPTH * 1.4 * shadow;
         return strip_over_shadow(INK, hit, min(shade, 0.9));
     }
     // A pile's count lies on the table and not beside a card's edge: a
@@ -2188,6 +2233,14 @@ fn count_badge(
     let edge = (1.0 - smoothstep(0.0, 1.5 * aa, -body)) * PILE_EDGE;
     let fall = (1.0 - smoothstep(-BADGE_BLUR, BADGE_BLUR, sd_round_box(p - centre - drop, half, BADGE_CORNER)))
         * SHADOW_DEPTH;
+    if !pile {
+        let rim = 1.0 - smoothstep(0.002, 0.007 + aa, abs(body));
+        let sheen = clamp(0.5 - (p.y - centre.y) / BADGE_H, 0.0, 1.0);
+        let enamel = COUNT_STOCK * (0.82 + 0.60 * sheen);
+        let base = mix(enamel, COUNT_RIM, rim * (0.48 + 0.42 * sheen));
+        let cover = 1.0 - smoothstep(-aa, aa, body);
+        return strip_over_shadow(mix(base, INK, hit), cover, fall);
+    }
     // The pile's mark, in its box at the plate's left end, a figure high.
     let cell = vec2<f32>(right - w + PLATE_PAD + 0.5 * PILE_MARK, centre.y);
     let kind = (count & BADGE_PILE_KIND) >> BADGE_PILE_SHIFT;
@@ -2199,4 +2252,24 @@ fn count_badge(
         return vec4<f32>(0.0);
     }
     return vec4<f32>(pre / alpha, alpha);
+}
+// The quadrant is mirrored before sampling, so all four inlays have
+// identical silhouettes. Avoid a fetch across the rest of the table.
+fn rank_corner(atlas: texture_2d<f32>, linear_sampler: sampler, p: vec2<f32>, design: vec4<f32>, t: f32) -> vec4<f32> {
+    if design.x < 1.0 || max(p.x, p.y) >= 1.0 || min(p.x, p.y) < 0.0 {
+        return vec4<f32>(0.0);
+    }
+    let origin = vec2<f32>(design.x % 8.0, floor(design.x / 8.0)) * vec2<f32>(256.0, 128.0);
+    let uv = (origin + 0.5 + 127.0 * p) / vec2<f32>(2048.0, 640.0);
+    let art = textureSampleLevel(atlas, linear_sampler, uv, 0.0);
+    let phase = t / max(design.y, 1.0) - 0.46 * (p.x + p.y);
+    let glint = pow(max(0.0, cos(6.2831853 * phase)), 12.0);
+    let shine = select(0.0, glint * (0.32 + design.w * 0.46), design.y > 0.0);
+    return vec4<f32>(art.rgb * (0.94 + shine), art.a);
+}
+
+// One engraving and scale for a library, its fan and a turned preview.
+fn deck_inlay(atlas: texture_2d<f32>, linear_sampler: sampler, uv: vec2<f32>, design: vec4<f32>, t: f32) -> vec4<f32> {
+    let p = min(uv, 1.0 - uv) * vec2<f32>(2.0, 2.8);
+    return rank_corner(atlas, linear_sampler, p / 0.63, design, t);
 }

@@ -9,14 +9,16 @@ use baylee_client_core::cardsearch::Gesture;
 /// settings standing over the table), the arrangement menu, and the sentence
 /// of the stack entry the cursor is on.
 #[derive(bevy::ecs::system::SystemParam)]
-pub struct KeyClaims<'w> {
+pub struct KeyClaims<'w, 's> {
     outside: Option<Res<'w, crate::outside::OuterKeys>>,
     arrangements: Option<ResMut<'w, crate::arrangement::ArrangementFrame>>,
     stack_text: Option<ResMut<'w, crate::hud::StackTextScroll>>,
     focus: Option<Res<'w, crate::shellkit::focus::FocusReport>>,
+    log_search: Option<ResMut<'w, crate::hud::log_search::LogSearch>>,
+    log_panel: Query<'w, 's, &'static Visibility, With<crate::hud::LogPanel>>,
 }
 
-impl KeyClaims<'_> {
+impl KeyClaims<'_, '_> {
     /// The report form holds every key while it is up — on the frame it
     /// closes, the key is swallowed. The settings over the table hold them
     /// too: their search, their rebinding rows and their `Esc` are the lobby's
@@ -26,6 +28,30 @@ impl KeyClaims<'_> {
         self.outside
             .as_deref()
             .is_some_and(|outside| outside.hold_the_table())
+    }
+
+    fn log_keys(
+        &mut self,
+        keys: &ButtonInput<KeyCode>,
+        typed: &mut MessageReader<KeyboardInput>,
+        duel: &mut ResMut<Duel>,
+        fired: Fired,
+    ) -> bool {
+        let Some(search) = self.log_search.as_mut() else {
+            return false;
+        };
+        let shortcut = duel.log_open && crate::hud::log_search::shortcut(keys);
+        if !shortcut && (!search.focused() || (fired.quiet() && typed.is_empty())) {
+            return false;
+        }
+        let visible = self
+            .log_panel
+            .iter()
+            .any(|visibility| *visibility != Visibility::Hidden);
+        if !visible && !search.focused() {
+            return false;
+        }
+        crate::hud::log_search::keyboard(search, duel, keys, fired, typed, visible)
     }
 }
 
@@ -52,6 +78,9 @@ pub fn keyboard(
         return;
     }
     let fired = Fired::of_layout(&keys, logical.as_deref(), prefs.keymap()).for_table(&duel);
+    if claims.log_keys(&keys, &mut typed, &mut duel, fired) {
+        return;
+    }
     // A frame with no key at all is a frame for none of the handlers below,
     // and they take the duel and the settings mutably: borrowed here, both
     // read as changed on every frame of a table at rest, and so did
@@ -87,16 +116,12 @@ pub fn keyboard(
     }
     // Same reason, and the same place in the order: a digit is bound to no
     // action, so `Fired` is empty for exactly the keys a number choice wants.
-    if number_keys(&mut typed, &mut duel) {
-        return;
-    }
-    if duel.granted_menu.open && sheet_digits(&mut typed, &mut duel) {
-        return;
-    }
-    if crate::hud::granted_keys(fired, &mut duel) {
-        return;
-    }
-    if damage_keys(fired, &mut duel) || pile_keys(fired, &mut duel) {
+    if number_keys(&mut typed, &mut duel)
+        || (duel.granted_menu.open && sheet_digits(&mut typed, &mut duel))
+        || crate::hud::granted_keys(fired, &mut duel)
+        || damage_keys(fired, &mut duel)
+        || pile_keys(fired, &mut duel)
+    {
         return;
     }
     // And once more for the ability sheet, whose rows are sent by the digit
@@ -151,26 +176,20 @@ pub fn keyboard(
     // An armed deed owns the keyboard first, and ahead of the ability menu:
     // arming is where the chooser *ends*, so a confirm key reaching the menu
     // instead would pick a second ability rather than send the first.
-    if armed_keys(fired, &mut duel) {
+    if armed_keys(fired, &mut duel)
+        || ability_menu_keys(fired, &mut duel)
+        || cast_menu_keys(fired, &mut duel)
+        || arrange_keys(fired, &mut duel)
+    {
         return;
     }
-    // The ability menu owns the keyboard while it stands: a list of things to
-    // do is not a background for the cursor to walk over.
-    if ability_menu_keys(fired, &mut duel) {
+    // Text fields, log search, menus and the zone filter have all had the
+    // chord first. Like the button this only ever edits the current draft.
+    if fired.has(Action::UndoDraft) {
+        pick_choice(&mut duel, baylee_client_core::interaction::UNDO);
         return;
     }
-    // And the cast chooser for the same reason, after it: the two never stand
-    // together, so the order between them is arbitrary and the rule is not.
-    if cast_menu_keys(fired, &mut duel) {
-        return;
-    }
-    if arrange_keys(fired, &mut duel) {
-        return;
-    }
-    if move_the_cursor(fired, &mut duel) {
-        return;
-    }
-    if aim_and_declare(fired, &mut duel) {
+    if move_the_cursor(fired, &mut duel) || aim_and_declare(fired, &mut duel) {
         return;
     }
     // Ahead of the primary key and of the straight answers, which is the
@@ -234,7 +253,9 @@ fn between_questions(fired: Fired, duel: &mut Duel) {
         duel.log_open = false;
     } else if duel.browser.is_open() && duel.browser.may_be_put_away() {
         duel.browser.close();
-    } else if duel.visiting.is_some() {
+    } else if duel.permanent_fan.take().is_some() {
+        crate::rebuild_board(duel);
+    } else if duel.visiting.is_some() || duel.inspection.adjusted() {
         // Between two questions there is nothing to take back: `Esc` is
         // "back" to the home shot (DESIGN-v7 §2.4).
         navigate_home(duel);
@@ -384,12 +405,7 @@ fn number_keys(typed: &mut MessageReader<KeyboardInput>, duel: &mut Duel) -> boo
         match &event.logical_key {
             Key::Character(s) => {
                 for digit in s.chars().filter_map(|c| c.to_digit(10)) {
-                    let appended = i.number().saturating_mul(10).saturating_add(digit);
-                    // `set_number` clamps, so "did it fit" is asked by
-                    // comparing what came back with what went in.
-                    if i.set_number(appended) != appended {
-                        i.set_number(digit);
-                    }
+                    i.append_digit(digit);
                     touched = true;
                 }
             }

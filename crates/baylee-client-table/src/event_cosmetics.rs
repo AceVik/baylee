@@ -8,6 +8,7 @@ mod admission;
 #[cfg(not(target_arch = "wasm32"))]
 pub use admission::{Art, MatchLooks};
 mod framing;
+mod inlay;
 mod preview;
 #[cfg(test)]
 mod tests;
@@ -61,7 +62,7 @@ impl Worn {
     }
 }
 
-/// Every slab in a library wears the same back, including its top.
+/// The library, its fan and every physical reverse share a seat's back.
 #[derive(Component)]
 pub struct LibrarySleeve(pub PlayerId, pub Handle<crate::cardmat::CardMaterial>);
 
@@ -146,6 +147,17 @@ pub fn concealed(object: &baylee_view::PublicObject) -> Option<PlayerId> {
         .then_some(object.owner)
 }
 
+/// A concealed card always has a drawable back, even when its owner has
+/// not equipped a special sleeve. Preserve explicit requests for text.
+pub(crate) fn shown_back(
+    owner: Option<PlayerId>,
+    art: Option<baylee_client_core::images::ImageKey>,
+    mode: &crate::face::FaceMode,
+    settings: &crate::settings::ClientSettings,
+) -> Option<PlayerId> {
+    owner.filter(|_| art.is_none() && !mode.held && !settings.prefer_text_view)
+}
+
 /// The reverse of a card already visible in a public zone or an expressly
 /// shown hand. No hidden zone is indexed or reconstructed.
 pub fn visible_owner(
@@ -169,62 +181,131 @@ pub fn visible_owner(
         })
 }
 
+#[derive(Resource, Default)]
+struct TrimmedLibraries([Option<Handle<crate::cardmat::CardMaterial>>; 8]);
+
+fn release_trim(mut trimmed: ResMut<TrimmedLibraries>) {
+    *trimmed = TrimmedLibraries::default();
+}
+
 fn apply_surfaces(
     worn: Res<Worn>,
+    (atlas, ranks): (
+        Option<Res<crate::rank_art::table::Engravings>>,
+        Option<Res<crate::rank_art::table::Standings>>,
+    ),
     mats: Query<(
-        Ref<crate::table::SeatMat>,
+        &crate::table::SeatMat,
         &MeshMaterial3d<crate::matmat::MatMaterial>,
     )>,
     mut assets: ResMut<Assets<crate::matmat::MatMaterial>>,
+    mut cards: Option<ResMut<Assets<crate::cardmat::CardMaterial>>>,
+    mut trimmed: Option<ResMut<TrimmedLibraries>>,
     mut libraries: Query<(
-        Ref<LibrarySleeve>,
+        &LibrarySleeve,
         &mut MeshMaterial3d<crate::cardmat::CardMaterial>,
     )>,
 ) {
     for (seat, handle) in &mats {
-        if !worn.is_changed() && !seat.is_added() {
-            continue;
-        }
         let Some(current) = assets.get(handle) else {
             continue;
         };
         let mat = worn.mat(seat.0);
         let image = mat.map(|m| &m.paint.image);
-        let decoration = UVec4::new(mat.map_or(0, |m| u32::from(m.paint.tier) + 1), 0, 0, 0);
+        let trim = ranks.as_ref().map_or(Vec4::ZERO, |ranks| {
+            crate::rank_art::table::trim(ranks.of(seat.0).player)
+        });
+        let engraving = atlas.as_ref().filter(|_| trim.w > 0.0).map(|a| &a.0);
+        let decoration = UVec4::new(
+            mat.map_or(0, |m| u32::from(m.paint.tier) + 1),
+            trim.x.to_bits(),
+            trim.y.to_bits(),
+            trim.w.to_bits(),
+        );
         let viewport = mat.map_or(Vec4::ZERO, |m| {
             m.framing
                 .viewport(current.params.size, m.pixels, current.params.corner)
         });
         if (current.artwork.as_ref() != image
+            || current.engraving.as_ref() != engraving
             || current.decoration != decoration
             || current.viewport != viewport)
             && let Some(mut m) = assets.get_mut(handle)
         {
             m.artwork = image.cloned();
+            m.engraving = engraving.cloned();
             m.decoration = decoration;
             m.viewport = viewport;
         }
     }
     for (sleeve, mut material) in &mut libraries {
-        if !worn.is_changed() && !sleeve.is_added() {
-            continue;
-        }
-        let wanted = worn.sleeve(sleeve.0).unwrap_or(&sleeve.1);
+        let base = worn.sleeve(sleeve.0).unwrap_or(&sleeve.1);
+        let trim = ranks.as_ref().map_or(Vec4::ZERO, |ranks| {
+            crate::rank_art::table::trim(ranks.of(sleeve.0).deck)
+        });
+        let wanted = if trim.w > 0.0
+            && let Some(atlas) = atlas.as_ref()
+            && let (Some(cards), Some(trimmed)) = (cards.as_deref_mut(), trimmed.as_deref_mut())
+            && let Some(cache) = trimmed.0.get_mut(usize::from(sleeve.0.get()))
+        {
+            library_trim(cards, cache, base, trim, &atlas.0)
+        } else {
+            base
+        };
         if material.0 != *wanted {
             material.0 = wanted.clone();
         }
     }
 }
 
+fn library_trim<'a>(
+    cards: &mut Assets<crate::cardmat::CardMaterial>,
+    cache: &'a mut Option<Handle<crate::cardmat::CardMaterial>>,
+    base: &'a Handle<crate::cardmat::CardMaterial>,
+    trim: Vec4,
+    engraving: &Handle<Image>,
+) -> &'a Handle<crate::cardmat::CardMaterial> {
+    let Some(source) = cards.get(base) else {
+        return base;
+    };
+    let mut params = source.params;
+    params.ranked_corner = trim;
+    if let Some(handle) = cache.as_ref()
+        && cards
+            .get(handle)
+            .is_some_and(|paint| paint.params == params && paint.art == source.art)
+    {
+        return cache.as_ref().unwrap_or(base);
+    }
+    let paint = crate::cardmat::CardMaterial {
+        art: source.art.clone(),
+        engraving: Some(engraving.clone()),
+        params,
+    };
+    if let Some(handle) = cache.as_ref()
+        && let Some(mut worn) = cards.get_mut(handle)
+    {
+        *worn = paint;
+    } else {
+        *cache = Some(cards.add(paint));
+    }
+    cache.as_ref().unwrap_or(base)
+}
+
 /// Adds the worn cosmetics and the systems that apply them to the table, and on native targets the admission of the match's looks.
 pub fn install(app: &mut App) {
     bevy::asset::embedded_asset!(app, "shaders/event_preview.wesl");
-    app.init_resource::<Worn>().add_systems(
-        Update,
-        apply_surfaces
-            .after(crate::table::sync_zones)
-            .in_set(crate::DuelSet::Present),
-    );
+    bevy::asset::embedded_asset!(app, "shaders/back_inlay.wesl");
+    app.init_resource::<Worn>()
+        .init_resource::<TrimmedLibraries>()
+        .add_systems(OnEnter(crate::DuelPhase::Closed), release_trim)
+        .add_systems(
+            Update,
+            apply_surfaces
+                .after(crate::table::sync_scene)
+                .after(crate::table::sync_zones)
+                .in_set(crate::DuelSet::Present),
+        );
     #[cfg(not(target_arch = "wasm32"))]
     app.init_resource::<MatchLooks>()
         .init_resource::<Art>()
@@ -236,6 +317,7 @@ pub fn install(app: &mut App) {
                 .before(crate::DuelSet::Present),
         );
     preview::install(app);
+    inlay::install(app);
     app.add_systems(
         Update,
         apply_previews

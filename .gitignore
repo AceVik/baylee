@@ -69,3 +69,9 @@ impressum*.bin
 
 # Coverage runs write these beside the crate they ran in.
 *.profraw
+*.mobileprovision
+*.jks
+*.keystore
+*.p12
+*.ipa
+*.apk

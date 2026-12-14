@@ -1,0 +1,9 @@
+BuildAnalysisTitle = 指定回合前的地
+BuildAnalysisChance = 抓到 { $turn } 张地的概率：{ $chance }%
+BuildAnalysisAssumption = 起手七张、先手，此后每回合抓一张；不计调度、加速或额外抓牌。抓到地不代表都能下场。
+BuildAnalysisSources = 根据印制的法术力异能估算，可能未计入有条件的来源和检索牌。一个来源可以产生多种颜色。
+BuildAnalysisNoSource = { $colour }：未检测到支付此颜色费用的来源。请检查法术力基础。
+BuildAnalysisLowOdds = 到此回合抓到足够地的概率低于50%。请检查地的数量和费用曲线。
+BuildAnalysisCompare = 已保存的套牌变体 · 相同估算
+BuildAnalysisVariant = { $name }：{ $lands } 张地 / { $cards } 张牌 · { $chance }%
+BuildAnalysisUnavailable = { $name }：无法估算；请先解决缺失的牌。

@@ -272,6 +272,7 @@ impl Handle {
     }
     /// A client restarting into an update stays signed in: signing out at Central
     /// ends the gateway's session too, and the next client takes that one up.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub(crate) fn stay_signed_in(&self) {
         self.stays.store(true, Ordering::Release);
     }
@@ -298,8 +299,23 @@ impl Handle {
         gateway: String,
         tag: String,
     ) -> Result<Vec<baylee_account::chat::ChatDevice>, Error> {
-        let gateway = gateway_list::keyed(&gateway).to_string();
-        self.call(move |account| account.chat_devices(&gateway, &tag))
+        self.call(move |account| {
+            let (origin, alias) = gateway_list::chat_origins(&gateway);
+            let mut records = account.chat_devices(origin, &tag)?;
+            // Read the alias from the same authenticated document generation.
+            if let Some(alias) = alias {
+                records.extend(
+                    account
+                        .data()
+                        .chat
+                        .devices
+                        .iter()
+                        .filter(|entry| entry.gateway == alias && entry.tag == tag)
+                        .cloned(),
+                );
+            }
+            Ok(records)
+        })
     }
 
     pub(crate) fn archive_chat_device(
@@ -322,15 +338,6 @@ impl Handle {
         installation: String,
     ) -> Result<(), Error> {
         self.call(move |account| account.remember_chat_installation(&device, installation))
-    }
-
-    /// The key of the local chat vault with `scope`, from the account's
-    /// master key (`docs/password-vault.md` §"The account key").
-    pub(crate) fn local_vault_key(
-        &self,
-        scope: [u8; 32],
-    ) -> Result<zeroize::Zeroizing<[u8; 32]>, Error> {
-        self.call(move |account| account.local_vault_key(&scope))
     }
 
     pub(crate) fn upload_chat_history(
@@ -812,10 +819,6 @@ fn close(state: &mut LobbyState) {
     state.lobby.set_gateway_ready(false);
 }
 
-/// How many old local chat vaults a Central sign-in tries to open with its
-/// password, one Argon2id run each (`attach_account_keys`).
-const ATTACH_LIMIT: usize = 8;
-
 #[cfg_attr(
     not(all(
         not(target_arch = "wasm32"),
@@ -862,26 +865,12 @@ pub(super) fn login(state: &mut LobbyState, mailbox: &Mailbox, username: String,
                     .map_err(|_| Error::Rejected)?
                     .key;
                 let endpoint = endpoint?;
-                let live = endpoint == Endpoint::live();
                 let account = Account::login(
                     endpoint.clone(),
                     username.clone(),
                     password.to_string(),
                     gateways,
                 )?;
-                // The password's last use: every old local chat vault it
-                // opens gains the account's wrapper, so no later chat start
-                // needs it (`docs/password-vault.md` §"The account key").
-                // Only the live Central's: a development one would wrap the
-                // device's real vaults under its own issuer's key.
-                if live && let Some(root) = crate::social::config_dir() {
-                    baylee_client_core::social::vault::password::attach_account_keys(
-                        &root,
-                        &password,
-                        |scope| account.local_vault_key(scope.as_bytes()).ok(),
-                        ATTACH_LIMIT,
-                    );
-                }
                 drop(password);
                 let profile_handle = account.profile_handle().unwrap_or(username);
                 restored(account, profile_handle)
@@ -942,6 +931,7 @@ pub(super) fn receive(
             central.terms_pending = restored.terms_pending;
             central.profile_handle.clone_from(&restored.profile_handle);
             prefs.attach_central(restored.handle, restored.preferences);
+            state.decks.filing = super::decks::organizer::Filing::default();
             let lang = state.lobby.lang();
             let username = state.lobby.field(Field::Username).to_string();
             let me_handle = restored.profile_handle.or_else(|| {
@@ -1402,6 +1392,7 @@ pub(super) fn logout(state: &mut LobbyState, prefs: &mut crate::prefs::Prefs) {
     state.lobby.set_lang(lang);
     state.offline = None;
     state.local_decks = None;
+    state.decks.filing = super::decks::organizer::Filing::default();
     prefs.detach_central();
     close(state);
 }
@@ -1597,7 +1588,9 @@ mod tests {
         assert!(!state.lobby.gateway_chosen());
         assert_eq!(state.gateways, vec![source]);
         let previous = state.gateway_epoch;
+        state.decks.filing.editing = Some("private".into());
         logout(&mut state, &mut prefs);
+        assert!(state.decks.filing.editing.is_none());
         assert!(
             state.central.is_none(),
             "Central is off once its session ends"

@@ -72,6 +72,22 @@ using SVT-AV1 4.3.0 (`-preset 4 -g 600 -loop 0`, `crf 21` / `17.67 MiB` for
 PNG extractions from the final AVIF sequences. Both scenes run at `1.0×`
 wall-clock tempo without pointer camera lean.
 
+### Mobile login and lobby loops · 12 December 2026
+
+The mobile derivatives use track `0:v:1` from the 4 December AVIFs.
+The first video stream is a still. Selecting every second sample preserves
+frame zero for the shader's motion mask, with 240 samples over eight seconds.
+The world uses CRF 21 and the tavern CRF 18. From the loop directory, the
+world encode is
+
+```sh
+ffmpeg -i world.avif -map 0:v:1 -an \
+  -vf 'select=not(mod(n\,2)),setpts=N/(30*TB),scale=1280:720:flags=lanczos:in_range=tv:out_range=tv' \
+  -r 30 -pix_fmt yuv420p -colorspace bt709 -color_range tv -c:v libsvtav1 \
+  -preset 6 -g 300 -crf 21 -svtav1-params 'pred-struct=1:hierarchical-levels=0:tile-rows=0:tile-columns=1:aq-mode=2:sharpness=2:enable-tf=0:enable-restoration=0:enable-cdef=1:film-grain=0:film-grain-denoise=0:use-fixed-qindex-offsets=1:key-frame-qindex-offset=0:lp=4' \
+  -loop 0 world-mobile.avif
+```
+
 [Exact image generation calls](memorial/prompts.md) preserve the iteration
 history; [manifest](memorial/assets.json) identifies the selected outputs and
 photo sources. The original photographs remain untouched in Pictures. Their

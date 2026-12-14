@@ -73,6 +73,7 @@ const STARTER: &str = "Allytifact";
 #[derive(Default)]
 pub struct LobbyPlugin;
 
+pub(crate) mod destination;
 mod plugin;
 
 /// Which of Central's forms went off the stage last, so that it leaves drawn
@@ -100,12 +101,20 @@ pub struct LobbyState {
     pub(crate) bearer: crate::replay::Bearer,
     /// The renderer-free state machine.
     pub lobby: Lobby,
+    /// Only an explicit field activation may raise the native keyboard.
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    ime_request: Option<Press>,
     /// Explicitly selected gateway base URL for this session.
     pub gateway: String,
     pub(crate) gateways: Vec<String>,
+    /// Picker shortcut for the world that launched this development client.
+    /// Never persisted and never a substitute for an authenticated world probe.
+    stack_gateway: Option<String>,
     pub(crate) gateway_selected: bool,
     pub(super) left_central: LeftCentral,
     gateway_epoch: u64,
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    pub(crate) adventure: destination::Entry,
     /// What each address said when asked about itself, by address.
     ///
     /// Keyed by the address and not by [`Self::gateway_epoch`]: every saved
@@ -208,6 +217,13 @@ pub struct LobbyState {
     pub(crate) room_deck_seat: Option<u32>,
     /// The seat whose optional starting-position editor is expanded.
     pub(crate) room_setup_seat: Option<u8>,
+    starts: room::presets::State,
+    team_batch: Option<room::teams::Batch>,
+    matching_decks: bool,
+    place_picker: Option<room::places::Picker>,
+    room_detail: Option<(String, client_core::lobby::GameSeat)>,
+    room_target: Option<room::teams::Edit>,
+    room_options: bool,
     pub(crate) room_card_edit: Option<(u8, usize)>,
     /// Whether the room's starting-board card search syntax help is open.
     pub(crate) room_board_syntax: bool,
@@ -624,14 +640,19 @@ impl LobbyState {
             #[cfg(not(target_arch = "wasm32"))]
             casual_worn: None,
             gateway_selected: false,
+            stack_gateway: gateway::stack_gateway(&configured),
             left_central: LeftCentral::No,
             gateway_epoch: 0,
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            adventure: destination::Entry::default(),
             #[cfg(not(target_arch = "wasm32"))]
             bearer: crate::replay::Bearer::default(),
             auth_probes: Arc::default(),
             probes: std::collections::HashMap::new(),
             adding: None,
             lobby,
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            ime_request: None,
             gateway: crate::settings::gateway_url(),
             lang,
             connected: false,
@@ -654,6 +675,13 @@ impl LobbyState {
             deck_picker: deck_picker::State::default(),
             room_deck_seat: None,
             room_setup_seat: None,
+            starts: room::presets::State::default(),
+            team_batch: None,
+            matching_decks: false,
+            place_picker: None,
+            room_detail: None,
+            room_target: None,
+            room_options: false,
             room_card_edit: None,
             room_board_syntax: false,
             settings: SettingsPane::Closed,
@@ -1208,6 +1236,7 @@ mod hub;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod invites;
 mod keyboard;
+mod languages;
 mod library_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod links;
@@ -1217,12 +1246,14 @@ mod poolfacts;
 mod press;
 pub(crate) mod preview;
 mod print_catalog;
+mod replay_matchups;
 pub(crate) mod replays;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod resume;
 mod room;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(crate) use room::mcp::live_controls as live_mcp_controls;
+pub(crate) use room::teams::tint as team_tint;
 mod scrolling;
 pub(crate) use scrolling::WHEEL_LINE;
 pub(crate) mod settings_press;
@@ -1296,6 +1327,7 @@ use systems::{
 pub(crate) use build_press::BuildPress;
 pub(crate) use end_screen::EndPress;
 pub(crate) use field::{FieldLook, FieldStops, FieldTail, Masked, text_field, text_field_with};
+pub(crate) use form::{table_controls, table_sheet};
 pub(crate) use front::FrontPress;
 /// The shell's notice lane: the chat keeps it clear of the friends list and
 /// the chat window (`social::drawer::clear_the_lane`).
@@ -1311,7 +1343,7 @@ pub(crate) use scrolling::Scrollable;
 pub(crate) use scrolling::remember_wheel;
 pub(crate) use scrolling::{List, Scrolled};
 pub(crate) use settings_press::SettingsPress;
-pub(crate) use shell::{Frame, Metrics};
+pub(crate) use shell::{Frame, Metrics, PageBody};
 pub(crate) use widgets::{button, chip, heading, note, panel, print_mark, row, scroller, spacer};
 
 pub(crate) use crate::deck_frame;

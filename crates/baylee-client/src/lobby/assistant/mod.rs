@@ -6,7 +6,7 @@
 //!
 //! Three places ask: the deck builder's search ([`search`], a filter for
 //! the box), the Create-table form ([`table`], its settings) and the import
-//! dialog ([`deck`], a paste no format read whole). They share one
+//! dialog ([`deck`], a list or prose). They share one
 //! [`Assistant`]: Central runs one job per account, so a second place waits
 //! for the first. The calls run on the account worker ([`io`], native only).
 //! Its controls are always drawn, and live only where Central offers the
@@ -18,6 +18,8 @@ pub(crate) mod deck;
 pub(crate) mod draw;
 #[cfg(not(target_arch = "wasm32"))]
 mod io;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod public_file;
 pub(crate) mod search;
 pub(crate) mod table;
 
@@ -186,8 +188,10 @@ impl Assist {
 /// moves between two frames, the lobby is drawn again.
 #[derive(PartialEq)]
 struct Seen {
+    #[cfg(not(target_arch = "wasm32"))]
+    file: public_file::Status,
     job: Option<(Task, bool)>,
-    progress: [Option<(u16, u16)>; 3],
+    progress: [Option<(u16, u16)>; 4],
     said: Option<(Task, Phrase)>,
     search: (bool, Option<f64>),
     table: (FilledSet, Option<f64>),
@@ -196,6 +200,8 @@ struct Seen {
 impl Seen {
     fn of(assist: &Assist) -> Self {
         Self {
+            #[cfg(not(target_arch = "wasm32"))]
+            file: assist.deck.file.status(),
             job: assist.core.job.as_ref().map(|job| {
                 (
                     job.task,
@@ -206,6 +212,7 @@ impl Seen {
                 assist.progress(Task::Search),
                 assist.progress(Task::Table),
                 assist.progress(Task::Deck),
+                assist.progress(Task::Room),
             ],
             said: assist.core.said,
             search: (
@@ -231,9 +238,14 @@ pub(super) fn install(app: &mut bevy::prelude::App) {
 /// Create-table form.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Action {
+    /// Fetch only the public text export, never start a model request.
+    #[cfg(not(target_arch = "wasm32"))]
+    LoadFile,
     /// The wand beside the search (and `Ctrl/Cmd+J`): the popover up, or
     /// away.
     Toggle,
+    /// Prepare a role search for review. Only Send starts a job.
+    Advise(baylee_client_core::deckbuilder::advisor::Goal),
     /// The popover's close mark and a tap beside it: away, unless a job
     /// runs.
     Close,
@@ -256,9 +268,16 @@ pub(crate) enum Action {
 pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
     let state = cx.state;
     match action {
+        #[cfg(not(target_arch = "wasm32"))]
+        Action::LoadFile => public_file::start(state),
         Action::Toggle => {
             search::toggle(state);
             if state.assist.search.open {
+                crate::buildui::move_nav(state, Nav::Field);
+            }
+        }
+        Action::Advise(goal) => {
+            if search::prepare(state, goal) {
                 crate::buildui::move_nav(state, Nav::Field);
             }
         }
@@ -276,7 +295,7 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
         Action::Undo(Task::Search) => search::undo(state),
         Action::Undo(Task::Table) => table::undo(state),
         Action::Tier(tier) => state.assist.core.tier = Some(tier),
-        // An import is taken or left in its own dialog: nothing to undo.
+        Action::Undo(Task::Deck) => state.lobby.builder_mut().import_undo_assistant(),
         Action::Send(_) | Action::Cancel(_) | Action::Undo(_) | Action::Nothing => {}
     }
 }
@@ -284,6 +303,14 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
 /// `Esc`, before anything under it: a running job is called off first;
 /// then the search's popover closes. Whether it took the key.
 pub(super) fn escape(state: &mut LobbyState) -> bool {
+    if super::room::presets::here(state) && state.chair_sheet.is_none() && !state.lists_sheet {
+        if super::room::presets::pending(state) {
+            super::room::presets::interrupt(state);
+        } else {
+            super::room::presets::close(state);
+        }
+        return true;
+    }
     let building = matches!(state.lobby.screen(), super::Screen::Build);
     if building && state.assist.search.open {
         if state.assist.core.running(Task::Search) {

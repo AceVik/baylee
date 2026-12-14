@@ -10,6 +10,7 @@
 
 use std::cell::Cell;
 
+use baylee_client_core::Lang;
 use bevy::prelude::*;
 
 thread_local! {
@@ -49,9 +50,8 @@ impl Shell {
 
     /// Builds with these sizes, in `lang`, until the scope ends: what
     /// [`kit`] hands a builder's helpers, as [`Scope`] does the zoom.
-    pub(crate) fn scope(self, lang: baylee_client_core::i18n::Lang) -> KitScope {
-        let german = lang == baylee_client_core::i18n::Lang::De;
-        KitScope(SHELL.with(|s| s.replace(Some((self.0, german)))))
+    pub(crate) fn scope(self, lang: Lang) -> KitScope {
+        KitScope(SHELL.with(|s| s.replace(Some((self.0, lang)))))
     }
 }
 
@@ -62,11 +62,11 @@ impl Default for Shell {
 }
 
 thread_local! {
-    static SHELL: Cell<Option<(crate::shellkit::ShellMetrics, bool)>> = const { Cell::new(None) };
+    static SHELL: Cell<Option<(crate::shellkit::ShellMetrics, Lang)>> = const { Cell::new(None) };
 }
 
 /// The kit sizes the builder on this thread draws at, until it is dropped.
-pub(crate) struct KitScope(Option<(crate::shellkit::ShellMetrics, bool)>);
+pub(crate) struct KitScope(Option<(crate::shellkit::ShellMetrics, Lang)>);
 
 impl Drop for KitScope {
     fn drop(&mut self) {
@@ -77,10 +77,10 @@ impl Drop for KitScope {
 /// The shell kit for the surface being built: [`Shell`]'s sizes where the
 /// builder set them ([`Shell::scope`]), a table's otherwise.
 pub(crate) fn kit(fonts: &crate::hud::UiFonts) -> crate::shellkit::controls::Kit<'_> {
-    let (m, german) = SHELL
+    let (m, language) = SHELL
         .with(Cell::get)
-        .unwrap_or_else(|| (Shell::at_table().0, false));
-    crate::shellkit::controls::Kit { fonts, m, german }
+        .unwrap_or_else(|| (Shell::at_table().0, Lang::En));
+    crate::shellkit::controls::Kit { fonts, m, language }
 }
 
 /// The zoom the builder on this thread draws at, until it is dropped.
@@ -155,11 +155,16 @@ mod tests {
             TextSize::M,
         ));
         {
-            let _scope = big.scope(baylee_client_core::i18n::Lang::De);
+            let _scope = big.scope(Lang::De);
             assert_eq!(kit(&fonts).m, big.0);
-            assert!(kit(&fonts).german);
+            assert_eq!(kit(&fonts).lang(), Lang::De);
+            for lang in Lang::SUPPORTED {
+                let _nested = big.scope(lang);
+                assert_eq!(kit(&fonts).lang(), lang);
+            }
+            assert_eq!(kit(&fonts).lang(), Lang::De);
         }
         assert_eq!(kit(&fonts).m, table);
-        assert!(!kit(&fonts).german);
+        assert_eq!(kit(&fonts).lang(), Lang::En);
     }
 }

@@ -26,7 +26,6 @@ use crate::ambience::Feel;
 use crate::hud::logpanel::{self, LogFollow, LogList, PhaseRun};
 use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold, tf_italic};
 use crate::{ChatDoor, Duel, DuelPhase};
-use composer::composer_parts;
 pub(crate) use filter::FilterDialog;
 use filter::filter_dialog;
 pub(crate) use head::count_pill;
@@ -35,6 +34,7 @@ use head::{group_bar, head_parts};
 #[cfg(test)]
 pub(crate) use list::{ARRIVE_SECS, Arrive, UnreadDivider};
 use list::{arrive, fill_list, note_the_marker};
+use paint::fill;
 use peek::peek;
 use place::{LobbyChatPlacing, lobby_panel_place, lobby_room};
 use resize::{LobbyChatSizing, lobby_panel_size};
@@ -118,6 +118,14 @@ pub(crate) enum ChatPress {
     Tab(ChatTab),
     /// The head's gear: this tab's filters.
     Gear,
+    Compact,
+    Search,
+    FocusSearch,
+    SearchAll,
+    DismissQuote,
+    Share,
+    ShareNext(bool),
+    ShareConfirm,
     /// The encryption line under the tabs: the encryption sheet.
     Lock,
     /// The head's cross.
@@ -142,6 +150,8 @@ pub(crate) enum ChatPress {
     NewGroup,
     /// A filter box.
     Filter(FilterKind),
+    /// Restore the tab's own message type while preserving custom filters.
+    RevealChannel(ChatTab),
     /// The filter dialog's Reset.
     FilterReset,
     /// The filter dialog's Done.
@@ -207,7 +217,7 @@ pub(crate) struct Drawn {
     sub_key: u64,
     note_key: u64,
     list_key: u64,
-    composer_key: u64,
+    editor: composer::Mounted,
     /// On the Log tab: how many of the book's lines are drawn, and where
     /// they left the phase headings.
     log_lines: usize,
@@ -216,9 +226,12 @@ pub(crate) struct Drawn {
     rows: logpanel::virtual_list::VirtualLog,
     /// A chat tab's drawn lines, in the order asked, and everything else
     /// the list was drawn from: a line more on the same list is appended.
-    chat_lines: Vec<(String, String, u8, bool)>,
+    chat_lines: Vec<list::Signature>,
     chat_rows: Vec<Entity>,
     chat_base: u64,
+    /// What we checked for the last chat draw, including lines stamped a frame
+    /// after receipt. The box can change without querying the whole archive.
+    chat_scan: Option<(u64, u64, usize)>,
     /// The tab the list shows and the newest arrival stamp drawn on it: a
     /// row newer than that arrives with a movement.
     shown_tab: Option<ChatTab>,
@@ -279,6 +292,7 @@ pub(crate) fn install(app: &mut App) {
         .init_resource::<LobbyChatSizing>()
         .init_resource::<LobbyChatPlacing>()
         .init_resource::<preview::ChatHover>()
+        .init_resource::<preview::Pinned>()
         .add_systems(
             Update,
             (
@@ -367,6 +381,22 @@ pub(crate) fn tab_conv(machine: &Social, ui: &ChatUi, tab: ChatTab) -> Option<Co
         ChatTab::Table => machine.table().and_then(TableContext::table_conv),
         ChatTab::Team => machine.table().and_then(TableContext::team_conv),
         ChatTab::Private => {
+            // A new sender may become /r's target but cannot take over a
+            // draft or steal the caret from the partner selected in the UI.
+            let composer = machine.composer();
+            if !composer.text().is_empty()
+                || composer.quoted().is_some()
+                || (ui.typing && ui.field == Field::Composer)
+            {
+                if let (true, Some(active @ Conv::Dm { .. })) = machine.panel() {
+                    return Some(active.clone());
+                }
+                if !composer.text().is_empty()
+                    && matches!(composer.target(), Target::Unaddressed(ChatTab::Private))
+                {
+                    return None;
+                }
+            }
             let partner = machine
                 .last_whisper_partner()
                 .map(str::to_string)
@@ -382,6 +412,14 @@ pub(crate) fn tab_conv(machine: &Social, ui: &ChatUi, tab: ChatTab) -> Option<Co
         }
         ChatTab::Group => shown_group(machine, ui).map(|id| Conv::Group { id }),
         ChatTab::All | ChatTab::Log => None,
+    }
+}
+
+fn panel_intent(tab: ChatTab, conv: Option<ConvId>) -> Intent {
+    if conv.is_none() && matches!(tab, ChatTab::Private | ChatTab::Group) {
+        Intent::AwaitRecipient(tab)
+    } else {
+        Intent::Panel(conv)
     }
 }
 
@@ -422,7 +460,12 @@ pub(crate) fn select_tab(host: &mut SocialHost, ui: &mut ChatUi, tab: ChatTab) {
     // conversation (`Intent::Panel` clears its count).
     ui.marker = host.machine().and_then(|m| first_unread(m, ui, tab));
     let conv = host.machine().and_then(|m| tab_conv(m, ui, tab));
-    host.act(Intent::Panel(conv));
+    if let Some(machine) = host.machine.as_mut() {
+        // The selected tab follows its end. A previously closed or
+        // scrolled-back viewport must not suppress the read on open.
+        machine.set_history_obscured(history_obscured(machine, ui));
+    }
+    host.act(panel_intent(tab, conv));
 }
 
 /// The first line of `tab` that is not read yet, by arrival: where its
@@ -440,10 +483,7 @@ fn first_unread(
         .conversations()
         .iter()
         .filter(|c| c.unread > 0 && filter.admits_conv(&c.id))
-        .filter_map(|c| {
-            let first = c.lines.len().checked_sub(c.unread as usize)?;
-            c.lines.get(first).map(|l| l.key.clone())
-        })
+        .filter_map(|c| c.unread_lines().next().map(|l| l.key.clone()))
         .min_by_key(|k| ui.arrivals.chat.get(k).copied().unwrap_or(u64::MAX))
         .map(|k| (tab, k))
 }
@@ -576,10 +616,11 @@ fn stamp_arrivals(
     let Some(machine) = host.machine() else {
         return;
     };
-    if *seen == machine.revision() {
+    let revision = key_of(&(&machine.me().gateway, &machine.me().tag, machine.revision()));
+    if *seen == revision {
         return;
     }
-    *seen = machine.revision();
+    *seen = revision;
     let ui = ui.bypass_change_detection();
     // What is new to this stamp arrives in its own time order: a session's
     // history loaded from disk reads as it was written, not conversation
@@ -602,18 +643,63 @@ pub(super) fn window_focused(windows: &Query<&Window>) -> bool {
     windows.iter().any(|w| w.focused)
 }
 
+fn history_obscured(machine: &Social, ui: &ChatUi) -> bool {
+    !ui.open
+        || ui.minimised
+        || ui.tab == ChatTab::Log
+        || ui.history_find.is_some()
+        || ui.sheet.is_some()
+        || ui.filters.is_some()
+        || ui.vault_open
+        || filter::hidden_channel(ui.tab, &machine.prefs().filter(ui.tab)).is_some()
+}
+
 /// Reading marks read (§3.3): while the panel shows a tab, the
 /// conversations its filter admits have nothing unread.
-fn mark_read(mut host: ResMut<SocialHost>, ui: Res<ChatUi>, windows: Query<&Window>) {
-    if !ui.open || ui.minimised || ui.tab == ChatTab::Log {
-        return;
+fn mark_read(
+    mut host: ResMut<SocialHost>,
+    mut ui: ResMut<ChatUi>,
+    windows: Query<&Window>,
+    lists: Query<&LogFollow, With<Part>>,
+    mut previous: Local<Option<u64>>,
+) {
+    let visible = ui.open && !ui.minimised && ui.tab != ChatTab::Log;
+    let account = host
+        .machine()
+        .map(|m| key_of(&(&m.me().gateway, &m.me().tag, &m.me().handle)));
+    let changed = previous.is_some() && *previous != account;
+    *previous = account;
+    if changed || account.is_none() {
+        if ui.share.is_some() {
+            ui.share = None;
+        }
+        if ui.row_menu.is_some() {
+            ui.row_menu = None;
+        }
     }
-    if !window_focused(&windows) {
-        return;
+    if (!visible || changed || account.is_none()) && ui.history_find.is_some() {
+        ui.history_find = None;
+        if ui.field == Field::History {
+            ui.typing = false;
+            ui.field = Field::Composer;
+        }
     }
-    let Some(machine) = host.machine() else {
+    let Some(machine) = host.bypass_change_detection().machine.as_mut() else {
         return;
     };
+    if ui.share.as_ref().is_some_and(|s| {
+        !visible
+            || machine.target_conv(machine.composer().target()).as_ref() != Some(s.destination())
+    }) {
+        ui.share = None;
+    }
+    let obscured = history_obscured(machine, &ui)
+        || !window_focused(&windows)
+        || (!ui.follow && lists.iter().any(|f| !f.stuck));
+    machine.set_history_obscured(obscured);
+    if obscured {
+        return;
+    }
     let filter = tab_filter(machine, &ui, ui.tab);
     let unread: Vec<ConvId> = machine
         .conversations()
@@ -621,6 +707,9 @@ fn mark_read(mut host: ResMut<SocialHost>, ui: Res<ChatUi>, windows: Query<&Wind
         .filter(|c| c.unread > 0 && filter.admits_conv(&c.id))
         .map(|c| c.id.clone())
         .collect();
+    if !unread.is_empty() {
+        ui.marker = first_unread(machine, &ui, ui.tab);
+    }
     for conv in unread {
         host.act(Intent::MarkRead(conv));
     }
@@ -655,7 +744,7 @@ fn panel_follows_the_window(
             ui.marker = marker;
         }
     }
-    host.act(Intent::Panel(conv));
+    host.act(panel_intent(ui.tab, conv));
 }
 
 /// The window's presses.
@@ -666,15 +755,68 @@ fn presses(
     mut ui: ResMut<ChatUi>,
     mut duel: Option<ResMut<Duel>>,
     mut prefs: Option<ResMut<crate::prefs::Prefs>>,
+    lobby: Option<Res<crate::lobby::LobbyState>>,
 ) {
     let mut clicked: Vec<ChatPress> = clicks.read();
     clicked.dedup();
     let ui = &mut *ui;
     for press in clicked {
+        if !matches!(
+            press,
+            ChatPress::Share | ChatPress::ShareNext(_) | ChatPress::ShareConfirm
+        ) {
+            ui.share = None;
+        }
         match press {
+            ChatPress::Share => {
+                if ui.share.take().is_none()
+                    && let (Some(machine), Some(lobby)) = (host.machine(), lobby.as_deref())
+                {
+                    ui.share = super::share::Selection::open(machine, lobby);
+                    if ui.share.is_none() {
+                        ui.hint = Some((ChatPhrase::SendNotAllowed, 4.));
+                    }
+                    ui.typing = false;
+                }
+            }
+            ChatPress::ShareNext(forward) => {
+                if let Some(selected) = ui.share.as_mut() {
+                    selected.step(forward);
+                }
+            }
+            ChatPress::ShareConfirm => {
+                if let (Some(selected), Some(lobby)) = (ui.share.take(), lobby.as_deref()) {
+                    selected.confirm(&mut host, lobby, ui);
+                }
+            }
             ChatPress::Tab(tab) => {
                 select_tab(&mut host, ui, tab);
                 ui.filters = None;
+            }
+            ChatPress::Compact => ui.compact = !ui.compact,
+            ChatPress::Search => {
+                if ui.history_find.take().is_none() {
+                    ui.search_all = false;
+                    ui.history_find = Some(default());
+                    ui.typing = true;
+                    ui.field = Field::History;
+                } else if ui.field == Field::History {
+                    ui.field = Field::Composer;
+                    ui.typing = false;
+                }
+            }
+            ChatPress::SearchAll => {
+                ui.search_all = !ui.search_all;
+                ui.follow = true;
+            }
+            ChatPress::FocusSearch => {
+                ui.typing = true;
+                ui.field = Field::History;
+            }
+            ChatPress::DismissQuote => {
+                if let Some(machine) = host.machine.as_mut() {
+                    machine.composer_mut().quote(None);
+                }
             }
             ChatPress::Gear => {
                 ui.filters = if ui.filters.is_none() {
@@ -716,6 +858,7 @@ fn presses(
                 }
             }
             ChatPress::Field => {
+                ui.history_find = None;
                 ui.typing = true;
                 ui.field = Field::Composer;
                 if ui.tab == ChatTab::Log
@@ -727,10 +870,14 @@ fn presses(
                 }
             }
             ChatPress::Send => {
+                ui.history_find = None;
                 if let Some(machine) = host.machine.as_mut() {
-                    let (_, effects) =
+                    let (outcome, effects) =
                         machine.key(ComposerKey::Enter, super::now_ms(), &mut super::OsEntropy);
                     host.carry_out(effects);
+                    if matches!(outcome, baylee_client_core::social::ComposerOutcome::Submit) {
+                        ui.follow = true;
+                    }
                 }
             }
             ChatPress::Suggestion(index) => {
@@ -764,6 +911,20 @@ fn presses(
                 toggle(&mut filter, kind);
                 chat.set_filter(tab, filter);
                 save_prefs(&mut host, prefs.as_deref_mut(), chat);
+            }
+            ChatPress::RevealChannel(tab) => {
+                let Some(machine) = host.machine().filter(|_| ui.tab == tab) else {
+                    continue;
+                };
+                let mut chat = machine.prefs().clone();
+                let mut filter = chat.filter(tab);
+                let Some(kind) = filter::hidden_channel(tab, &filter) else {
+                    continue;
+                };
+                toggle(&mut filter, kind);
+                chat.set_filter(tab, filter);
+                save_prefs(&mut host, prefs.as_deref_mut(), chat);
+                ui.follow = true;
             }
             ChatPress::FilterReset => {
                 let Some(tab) = ui.filters else { continue };
@@ -877,13 +1038,14 @@ pub(super) fn pill_left(
 fn sync_lobby_window(
     mut commands: Commands,
     host: Res<SocialHost>,
-    ui: Res<ChatUi>,
+    mut ui: ResMut<ChatUi>,
     fonts: Res<UiFonts>,
-    (settings, phase, lobby, journey): (
+    (settings, phase, lobby, journey, destination): (
         Option<Res<crate::settings::ClientSettings>>,
         Option<Res<State<DuelPhase>>>,
         Option<Res<crate::lobby::LobbyState>>,
         Option<Res<crate::arrival::Journey>>,
+        Option<Res<State<crate::lobby::destination::Destination>>>,
     ),
     (duel, texts, folds): (
         Option<Res<Duel>>,
@@ -937,13 +1099,14 @@ fn sync_lobby_window(
                     baylee_client_core::lobby::Screen::Seated(_)
                 )
             }));
-    let shell = lobby.as_ref().is_some_and(|l| {
-        (l.central_ready() && l.can_use_contacts())
-            || !matches!(
-                l.lobby.screen(),
-                baylee_client_core::lobby::Screen::SignIn { .. }
-            )
-    });
+    let shell = !crate::lobby::destination::away(destination)
+        && lobby.as_ref().is_some_and(|l| {
+            (l.central_ready() && l.can_use_contacts())
+                || !matches!(
+                    l.lobby.screen(),
+                    baylee_client_core::lobby::Screen::SignIn { .. }
+                )
+        });
     let ending = at_table && duel.as_ref().is_some_and(|d| d.ending().is_some());
     let Some(machine) = host
         .machine()
@@ -1200,6 +1363,15 @@ fn sync_lobby_window(
     if !ui.open {
         return;
     }
+    // A tab press or submit asks to see the end once. Leaving this set
+    // would pull someone reading older messages down on every arrival.
+    if ui.follow
+        && let Some(list) = drawn.list
+        && let Ok((mut follow, _)) = lists.get_mut(list)
+    {
+        follow.stuck = true;
+        ui.follow = false;
+    }
     fill(
         &mut commands,
         &fonts,
@@ -1210,6 +1382,7 @@ fn sync_lobby_window(
         duel.as_deref(),
         texts.as_deref(),
         frame,
+        size.width,
         drawn,
         &mut lists,
         &nodes,
@@ -1639,246 +1812,6 @@ fn skeleton(commands: &mut Commands, fonts: &UiFonts, frame: Frame, lang: Lang) 
     }
 }
 
-/// Fills a window's parts, each only when what it shows changed.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // the window's parts and what they show
-fn fill(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    lang: Lang,
-    machine: &Social,
-    backup: Option<super::vault_access::SyncStatus>,
-    ui: &ChatUi,
-    duel: Option<&Duel>,
-    texts: Option<&crate::cardtext::CardTexts>,
-    frame: Frame,
-    drawn: &mut Drawn,
-    lists: &mut Query<(&mut LogFollow, &mut ScrollPosition), With<LogList>>,
-    nodes: &Query<&ComputedNode>,
-    spacers: &mut Query<&mut Node, With<logpanel::virtual_list::LogSpacer>>,
-    folds: Option<&logpanel::LogFolds>,
-) {
-    let inks = frame.inks();
-    let game_open = duel.is_some();
-    let tabs = drawn_tabs(machine, game_open);
-    // The head.
-    if let Some(head) = drawn.head {
-        let counts: Vec<(ChatTab, u32, bool)> = tabs
-            .iter()
-            .map(|t| {
-                if t.is_chat() {
-                    let (n, urgent) = machine.unread_where(&tab_filter(machine, ui, *t));
-                    (*t, n, urgent)
-                } else {
-                    (*t, 0, false)
-                }
-            })
-            .collect();
-        let guest = machine.me().guest;
-        let key = key_of(&(
-            counts.clone(),
-            ui.tab,
-            lang as u8,
-            ui.filters.is_some(),
-            guest,
-        ));
-        if key != drawn.head_key {
-            drawn.head_key = key;
-            commands.entity(head).despawn_children();
-            let kids = head_parts(commands, fonts, lang, &counts, ui.tab, frame, guest);
-            commands.entity(head).add_children(&kids);
-        }
-    }
-    // The Group tab's bar.
-    if let Some(sub) = drawn.sub {
-        let groups: Vec<(String, String, u32)> = machine
-            .contacts()
-            .groups
-            .iter()
-            .map(|g| {
-                let conv = Conv::Group { id: g.id.clone() };
-                let unread = machine.conversation(&conv).map_or(0, |c| c.unread);
-                (g.id.clone(), g.name.clone(), unread)
-            })
-            .collect();
-        let shown = shown_group(machine, ui);
-        let key = key_of(&(
-            ui.tab == ChatTab::Group,
-            groups.clone(),
-            shown.clone(),
-            ui.group_menu,
-            lang as u8,
-        ));
-        if key != drawn.sub_key {
-            drawn.sub_key = key;
-            commands.entity(sub).despawn_children();
-            if ui.tab == ChatTab::Group {
-                commands.entity(sub).insert(Node {
-                    display: Display::Flex,
-                    height: zpx(SUB_H),
-                    flex_shrink: 0.0,
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::SpaceBetween,
-                    padding: UiRect::horizontal(zpx(logpanel::LOG_PAD)),
-                    border: UiRect::bottom(zpx(1.0)),
-                    ..default()
-                });
-                let kids = group_bar(
-                    commands,
-                    fonts,
-                    lang,
-                    machine,
-                    &groups,
-                    shown.as_deref(),
-                    ui.group_menu,
-                    &inks,
-                );
-                commands.entity(sub).add_children(&kids);
-            } else {
-                commands.entity(sub).insert(Node {
-                    display: Display::None,
-                    ..default()
-                });
-            }
-        }
-    }
-    // The encryption's line.
-    if let Some(note) = drawn.note {
-        let conv = tab_conv(machine, ui, ui.tab);
-        let to = conv.as_ref().and_then(|c| machine.encrypted_to(c));
-        let verified = conv
-            .as_ref()
-            .and_then(|c| c.partner(&machine.me().tag))
-            .is_some_and(|t| machine.safety(t).is_some_and(|s| s.verified));
-        let show_note = ui.tab != ChatTab::Log
-            && (backup.is_some() || conv.as_ref().is_some_and(|c| !matches!(c, Conv::Global)));
-        let key = key_of(&(
-            conv.as_ref().map(ToString::to_string),
-            to,
-            verified,
-            backup,
-            show_note,
-            lang as u8,
-        ));
-        if key != drawn.note_key {
-            drawn.note_key = key;
-            commands.entity(note).despawn_children();
-            if show_note {
-                // "End-to-end encrypted · Bob#0002 · 2 devices": a whisper
-                // names its partner, a group or table counts its people.
-                let partner = conv
-                    .as_ref()
-                    .and_then(|c| c.partner(&machine.me().tag))
-                    .map(|t| machine.person(t).handle);
-                let mut words = match to {
-                    Some((people, devices)) if people > 0 => {
-                        let who = partner.unwrap_or_else(|| {
-                            if people == 1 {
-                                ChatPhrase::NoteOnePerson.text(lang).to_string()
-                            } else {
-                                ChatPhrase::NotePeople.fill(lang, &[&people.to_string()])
-                            }
-                        });
-                        let devices = if devices == 1 {
-                            ChatPhrase::NoteOneDevice.text(lang).to_string()
-                        } else {
-                            ChatPhrase::NoteDevices.fill(lang, &[&devices.to_string()])
-                        };
-                        format!(
-                            "{} · {who} · {devices}",
-                            ChatPhrase::EncryptionTitle.text(lang)
-                        )
-                    }
-                    _ => ChatPhrase::EncryptionTitle.text(lang).to_string(),
-                };
-                if let Some(backup) = backup {
-                    if conv
-                        .as_ref()
-                        .is_none_or(|conv| matches!(conv, Conv::Global))
-                    {
-                        words = backup.phrase().text(lang).to_string();
-                    } else {
-                        words.push_str(" · ");
-                        words.push_str(backup.phrase().text(lang));
-                    }
-                }
-                let ink = if verified { inks.accent } else { inks.soft };
-                let lock = commands
-                    .spawn((
-                        Text::new(glyph::LOCK.to_string()),
-                        icon_tf(fonts, z(8.5)),
-                        TextColor(ink),
-                        Pickable::IGNORE,
-                    ))
-                    .id();
-                let text = commands
-                    .spawn((
-                        Text::new(words),
-                        tf(fonts, z(10.5)),
-                        TextColor(inks.soft),
-                        Pickable::IGNORE,
-                    ))
-                    .id();
-                commands.entity(note).add_children(&[lock, text]);
-                commands.entity(note).insert(Node {
-                    display: Display::Flex,
-                    flex_shrink: 0.0,
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::Center,
-                    column_gap: zpx(6.0),
-                    padding: UiRect::axes(zpx(logpanel::LOG_PAD), zpx(3.0)),
-                    ..default()
-                });
-            } else {
-                commands.entity(note).insert(Node {
-                    display: Display::None,
-                    ..default()
-                });
-            }
-        }
-    }
-    // The list.
-    if let Some(list) = drawn.list {
-        fill_list(
-            commands, fonts, lang, machine, ui, duel, texts, frame, drawn, list, lists, nodes,
-            spacers, folds,
-        );
-    }
-    // The composer.
-    if let Some(composer) = drawn.composer {
-        let c = machine.composer();
-        let suggest: Vec<String> = c.suggestions().map_or_default(|s| {
-            s.items
-                .iter()
-                .filter_map(|i| c.suggestion_label(i).map(str::to_string))
-                .collect()
-        });
-        let highlight = c.suggestions().map_or(0, |s| s.highlight);
-        let caret = c.buffer().cursor();
-        let selection = c.buffer().selection();
-        let key = key_of(&(
-            c.text().to_string(),
-            caret,
-            selection,
-            format!("{:?}", c.target()),
-            ui.typing && ui.field == Field::Composer,
-            suggest.clone(),
-            highlight,
-            lang as u8,
-            ui.hint.map(|(p, _)| p as u8),
-            ui.tab,
-        ));
-        if key != drawn.composer_key {
-            drawn.composer_key = key;
-            commands.entity(composer).despawn_children();
-            let kids = composer_parts(
-                commands, fonts, lang, machine, ui, &suggest, highlight, frame,
-            );
-            commands.entity(composer).add_children(&kids);
-        }
-    }
-}
-
 /// In the lobby a chat card link previews as a pool row does (§12.3): the
 /// lobby's preview reads the [`crate::lobby::HoverCard`] it carries, the
 /// pool's printing when the pool has the card, else its text face.
@@ -2021,6 +1954,7 @@ mod composer;
 mod filter;
 mod head;
 pub(crate) mod list;
+mod paint;
 mod peek;
 mod place;
 pub(crate) mod preview;

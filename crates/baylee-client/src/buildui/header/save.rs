@@ -10,6 +10,29 @@ pub(super) fn save_button(commands: &mut Commands, env: &Env) -> Entity {
     let deck = env.deck();
     let lang = env.lang();
     let pending = env.state.lobby.scoped_builder() && env.ui().save == SaveState::Saving;
+    if deck.adventure() {
+        let label = if pending {
+            Phrase::BuildSaving
+        } else {
+            Phrase::WorldDeckSave
+        };
+        let live = if pending {
+            Live::No(Phrase::SavingDeck.text(lang))
+        } else if !deck.saveable() {
+            Live::No(Phrase::WorldDeckGuide.text(lang))
+        } else {
+            Live::Yes
+        };
+        return controls::button_compact(
+            commands,
+            kit,
+            Some('\u{f0c7}'),
+            label.text(lang),
+            Weight::Primary,
+            live,
+            (Press::Build(BuildPress::SaveDeck), stop("save")),
+        );
+    }
     let live = (deck.saveable() || env.state.echoes.refit_uncertain())
         && !env.state.lobby.busy()
         && !pending;
@@ -58,7 +81,7 @@ pub(super) fn save_button(commands: &mut Commands, env: &Env) -> Entity {
 
 /// What the save state says: its mark, its ink, its words, and whether it
 /// offers Retry.
-fn sentence(env: &Env) -> (Option<char>, Color, String, bool) {
+pub(super) fn sentence(env: &Env) -> (Option<char>, Color, String, bool) {
     let deck = env.deck();
     let lang = env.lang();
     match env.ui().save {

@@ -1,0 +1,65 @@
+RoomMcpTitle = Lokale MCP-Agenten
+RoomMcpCopy = Startbefehl kopieren
+RoomMcpSetup = Richte baylee-client --mcp-seat { $id } als MCP-Server für deinen Agenten ein und bitte ihn beizutreten.
+RoomMcpApprove = Instanz { $request } zulassen
+RoomMcpPairFailed = Der Platz konnte nicht vorbereitet werden. Prüfe, ob der lokale Anmeldedatenspeicher verfügbar ist, und versuche die Kopplung erneut.
+RoomMcpRequestExpired = Die Kopplungsanfrage ist abgelaufen. Bitte den Agenten, erneut beizutreten.
+RoomMcpOnlineFailed = Der Online-MCP-Platz konnte keine Verbindung aufbauen. Prüfe die Kopplung, die Sitzeinstellungen des Gateways und die Spielserver-Version.
+RoomMcpOnlineReady = Bereitschaft wird mit dem Gateway abgeglichen
+RoomMcpOnlineRetiring = Platz wird freigegeben
+RoomMcpOnlineWaiting = der MCP-Platz ist noch nicht bereit
+RoomMcpOnlineStop = MCP-Zugriff widerrufen
+RoomMcpOnlineTakingOver = Das Haus übernimmt diesen Platz
+RoomMakeHost = Zum Gastgeber machen
+RoomNextTeam = Nächstes Team
+RoomLifeOverride = Eigene Lebenspunkte…
+RoomStartingPosition = Startposition…
+RoomMakeOpen = Zum freien Platz machen
+RoomHouseAi = Haus-KI
+RoomLanguageModel = Sprachmodell
+RoomHost = Gastgeber
+RoomFor = für { $player }
+RoomAi = KI
+RoomDeckWord = Deck
+RoomFits = passt
+RoomOffList = von der Liste abgelehnt
+RoomOtherFormat = { $format }-Tisch
+RoomForTesting = Für Tests und Rätsel
+RoomSeat = Setzen
+RoomNoBridge = Dieser Installation fehlt die Seat-Bridge (baylee-seat) neben dem Spiel; installiere das neueste Release erneut.
+RoomChairTitle = Platz { $seat } · Sprachmodell
+RoomOpenSeats =
+    { $count ->
+        [one] Vor dem Start noch { $count } Platz besetzen.
+       *[other] Vor dem Start noch { $count } Plätze besetzen.
+    }
+PlaySortBy = { $order }
+# Table status and device display switches.
+SeatEliminated = Du bist ausgeschieden · Der Tisch spielt weiter
+RoomRulesList = Bannliste: { $list }
+RoomRulesNoList = Keine Bannliste · Alle Decks sind erlaubt
+RoomRulesOwnList = Bannliste: die des Gastgebers
+RoomRulesFrozen = Für dieses Spiel auf Version { $version } festgelegt
+RoomRulesChoose = Bannliste…
+RoomRulesRead = Liste ansehen
+RoomListTitle = Woran dieser Tisch ein Deck misst
+PlayFormatHighlander = Highlander
+PlayFormatBayleeHighlander = Baylee Highlander
+PlayFormatEuropeanHighlander = European Highlander
+CheckBayleeHighlander = Ranked · 100 Karten · Bis zu 15 im Sideboard · Vintage-Pool
+CheckEuropeanHighlander = Ab 100 Karten · Kein Sideboard · European-Highlander-Bannliste
+InviteLinkTitle = { $player } möchte mit dir befreundet sein
+InviteLinkBody = Als Freunde seht ihr, wann der andere da ist, und könnt chatten und zusammen spielen. Nimm nur an, wenn du weißt, von wem der Link ist.
+InviteLinkNote = Der Gruß dazu
+InviteLinkGreeting = „{ $text }“
+InviteLinkValid = Gültig bis { $date }
+InviteLinkAccept = Annehmen
+InviteLinkFriends = Du und { $player } seid jetzt Freunde.
+InviteLinkUsed = Diese Einladung wurde schon angenommen.
+InviteLinkExpired = Diese Einladung ist abgelaufen. Bitte um einen neuen Link.
+InviteLinkWithdrawn = Diese Einladung wurde zurückgezogen.
+InviteLinkOwn = Das ist deine eigene Einladung: Schick sie einem Freund.
+InviteLinkUnknown = Dieser Einladungslink funktioniert nicht.
+InviteLinkSignIn = Melde dich mit deinem Baylee-Konto an, um eine Freundeseinladung anzunehmen.
+InviteLinkAlready = Du und { $player } seid schon Freunde.
+InviteLinkFailed = Die Einladung ließ sich gerade nicht annehmen. Versuch es später noch mal.

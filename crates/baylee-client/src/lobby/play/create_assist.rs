@@ -131,13 +131,15 @@ pub(super) fn block(
         commands.entity(column).add_child(said);
     }
 
-    if let Some(landed) = assist.table.landed.as_ref() {
+    if assist.table.landed.is_some() {
         let row = parts::row(commands, kit, false);
         commands.entity(row).entry::<Node>().and_modify(|mut n| {
             n.width = percent(100);
         });
         let mark = mark_glyph(commands, kit);
-        let note = draw::wrapped(commands, kit, &landed.note);
+        // A model can quote directives from pasted text. Only the client
+        // writes the message next to the confirmation controls.
+        let note = draw::wrapped(commands, kit, Phrase::AssistTableFilled.text(lang));
         let undo = crate::buildui::link(
             commands,
             kit,

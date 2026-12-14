@@ -150,6 +150,43 @@ pub(crate) fn ranked_table_theme(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn ranked_table_standings(
+    mut records: ResMut<super::ranked_profile::table::Records>,
+    mut stands: ResMut<crate::rank_art::table::Standings>,
+    socket: Option<Res<super::ranked::native::RankedSocket>>,
+    book: Option<Res<super::ranked_profile::Book>>,
+    duel: Option<Res<crate::Duel>>,
+    phase: Option<Res<State<crate::DuelPhase>>>,
+) {
+    use super::ranked_profile::table::{Record, Records};
+    let mut next = crate::rank_art::table::Standings::default();
+    let mut details = Records::default();
+    let live = phase
+        .as_deref()
+        .is_none_or(|phase| *phase.get() != crate::DuelPhase::Closed);
+    if let (true, Some(book), Some(duel)) = (live, book, duel)
+        && let Some(statics) = duel.display_statics()
+    {
+        for seat in &statics.seats {
+            let at = usize::from(seat.player.get());
+            if seat.guest || at >= details.0.len() {
+                continue;
+            }
+            let record = Record::read(
+                &book,
+                socket.as_deref(),
+                &seat.display_name,
+                seat.player.get(),
+            );
+            details.0[at] = record;
+            next.0[at] = record.decoration();
+        }
+    }
+    records.set_if_neq(details);
+    stands.set_if_neq(next);
+}
+
 /// Lends the Advent book's fetched pictures to the table's cosmetics
 /// (`event_cosmetics::Art`) when the book changes, and takes them back when no
 /// book stands behind the table.
@@ -175,6 +212,17 @@ pub(crate) fn install(app: &mut App) {
     app.add_systems(Update, tell_the_table.in_set(TellTheTable));
     #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(Update, lend_the_advent_art.in_set(TellTheTable));
+    #[cfg(not(target_arch = "wasm32"))]
+    app.init_resource::<crate::rank_art::table::Standings>()
+        .init_resource::<super::ranked_profile::table::Records>()
+        .add_systems(
+            Update,
+            super::ranked_profile::table::mount
+                .after(crate::DuelSet::Present)
+                .run_if(resource_exists::<crate::hud::UiFonts>)
+                .run_if(resource_exists::<crate::settings::ClientSettings>),
+        )
+        .add_systems(Update, ranked_table_standings.in_set(TellTheTable));
     // Before the table draws its theme, as the duel's own systems are.
     #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(
@@ -210,27 +258,21 @@ mod tests {
     /// leaves the table its keys.
     #[test]
     fn the_chat_holds_the_keys_only_with_its_caret() {
-        let holds = |ui: ChatUi| {
+        let holds = |setup: fn(&mut ChatUi)| {
             told(|app| {
-                app.insert_resource(ui);
+                app.init_resource::<ChatUi>();
+                setup(&mut app.world_mut().resource_mut::<ChatUi>());
             })
             .0
             .chat
         };
-        assert!(!holds(ChatUi::default()));
-        assert!(!holds(ChatUi {
-            open: true,
-            drawer: true,
-            ..Default::default()
+        assert!(!holds(|_| {}));
+        assert!(!holds(|ui| {
+            ui.open = true;
+            ui.drawer = true;
         }));
-        assert!(holds(ChatUi {
-            typing: true,
-            ..Default::default()
-        }));
-        assert!(holds(ChatUi {
-            swallow: true,
-            ..Default::default()
-        }));
+        assert!(holds(|ui| ui.typing = true));
+        assert!(holds(|ui| ui.swallow = true));
     }
 
     /// The settings stand over the table from `stand_over_table` until they
@@ -341,10 +383,8 @@ mod tests {
     #[test]
     fn no_social_session_tells_no_chat_door() {
         let (_, news, _) = told(|app| {
-            app.insert_resource(ChatUi {
-                open: true,
-                ..Default::default()
-            });
+            app.init_resource::<ChatUi>();
+            app.world_mut().resource_mut::<ChatUi>().open = true;
         });
         assert!(!news.door);
         assert_eq!(news.unread, 0);

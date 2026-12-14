@@ -47,6 +47,34 @@ pub(crate) struct State {
     pub(crate) only_legal: bool,
     /// Bumped whenever filter/sort changes so retained screens (Ranked) repaint.
     pub(crate) revision: u64,
+    /// Keep a library search independent from a transient selection dialog.
+    pub(crate) previous_search: Option<String>,
+}
+
+/// Open a new selection with the caller's filters, preserving the shelf's search.
+pub(super) fn begin(state: &mut LobbyState, scroll: &mut super::Scrolled, mut initial: State) {
+    initial.previous_search = state
+        .deck_picker
+        .previous_search
+        .take()
+        .or_else(|| Some(state.lobby.field(Field::DeckSearch).to_owned()));
+    initial.revision = state.deck_picker.revision.wrapping_add(1);
+    state.deck_picker = initial;
+    state.lobby.park_caret();
+    state.lobby.set_field(Field::DeckSearch, "");
+    scroll.set(super::List::DeckPicker, 0.0);
+}
+
+/// Return to the shelf without carrying modal filters or a live caret over.
+pub(super) fn finish(state: &mut LobbyState) {
+    if let Some(search) = state.deck_picker.previous_search.take() {
+        state.lobby.park_caret();
+        state.lobby.set_field(Field::DeckSearch, &search);
+    }
+    state.deck_picker = State {
+        revision: state.deck_picker.revision.wrapping_add(1),
+        ..State::default()
+    };
 }
 
 impl State {
@@ -160,7 +188,7 @@ pub(crate) fn filter_and_sort(
         .collect()
 }
 
-/// Compact summary of card & sideboard counts, e.g. `"60"` or `"60 + 15 SB"`.
+/// Compact summary of card and sideboard counts, e.g. `"60 cards · +15 SB"`.
 #[must_use]
 pub(crate) fn count_summary(deck: &DeckSummary, lang: Lang) -> String {
     let main = if deck.copies > 0 {
@@ -173,14 +201,14 @@ pub(crate) fn count_summary(deck: &DeckSummary, lang: Lang) -> String {
     } else {
         u32::try_from(deck.sideboard).unwrap_or(0)
     };
-    let unit = if lang == Lang::De { "K." } else { "cards" };
     if main == 0 {
         return String::new();
     }
+    let cards = Phrase::DeckPickerCount.text_count(lang, main as usize);
     if side > 0 {
-        format!("{main} {unit} · +{side} SB")
+        format!("{cards} · +{side} SB")
     } else {
-        format!("{main} {unit}")
+        cards
     }
 }
 
@@ -205,18 +233,14 @@ pub(crate) fn default_status_badge(deck: &DeckSummary, lang: Lang) -> Option<Sta
     if deck.legality.illegal() {
         return Some(StatusBadge {
             icon: Some(glyph::CLOSE),
-            text: if lang == Lang::De {
-                "Nicht legal".into()
-            } else {
-                "Illegal".into()
-            },
+            text: Phrase::DeckTileIllegal.text(lang).into(),
             color: tokens::DANGER,
         });
     }
     if deck.legality.standing == "legal" {
         return Some(StatusBadge {
             icon: Some(glyph::CHECK),
-            text: "Legal".into(),
+            text: Phrase::BuildVariantLegal.text(lang).into(),
             color: tokens::GAIN,
         });
     }
@@ -224,583 +248,26 @@ pub(crate) fn default_status_badge(deck: &DeckSummary, lang: Lang) -> Option<Sta
 }
 
 /// Configuration for one tile inside a `DeckPicker`.
-pub(crate) struct TileConfig<'a> {
+pub(crate) struct TileConfig<'a, A = Press> {
     pub(crate) selected: bool,
     pub(crate) enabled: bool,
-    pub(crate) press: Press,
+    pub(crate) press: A,
     pub(crate) disabled_hint: Option<String>,
     pub(crate) rank_badge: Option<&'a str>,
     pub(crate) extra_badge: Option<StatusBadge>,
     pub(crate) compact: bool,
 }
 
-/// Rich interactive trigger card showing the currently selected deck (artwork,
-/// color identity, format, stats, legality/rank badge) with animated chevron.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
-pub(crate) fn trigger_card(
-    commands: &mut Commands,
-    kit: Kit,
-    lang: Lang,
-    deck: Option<&DeckSummary>,
-    fallback_title: &str,
-    rank_badge: Option<&str>,
-    open: bool,
-    press: Press,
-) -> Entity {
-    let identity = deck.map_or("", |d| d.identity.as_str());
-    let rim = if open {
-        tokens::ACCENT.with_alpha(0.85)
-    } else {
-        tokens::BORDER
-    };
-    let card = commands
-        .spawn((
-            Role::Button,
-            Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(10.0),
-                padding: UiRect::axes(kit.m.px(10.0), kit.m.px(8.0)),
-                border: UiRect::all(px_fixed(if open { 1.5 } else { 1.0 })),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                overflow: Overflow::clip(),
-                ..default()
-            },
-            BorderColor::all(rim),
-            parts::identity_gradient(identity),
-            surfaces::elevation_control(),
-            Feel::rising_to(Color::NONE, tokens::HOVER),
-            FeelBorder {
-                rest: rim,
-                hot: tokens::ACCENT.with_alpha(0.75),
-                press: tokens::ACCENT.with_alpha(0.55),
-            },
-            FeelShadow,
-            Sheen,
-            press,
-        ))
-        .id();
+mod toolbar;
+pub(crate) use toolbar::toolbar;
 
-    if let Some(deck) = deck {
-        let thumb = deck_thumbnail(commands, kit, deck, 52.0);
-        commands.entity(card).add_child(thumb);
+mod tiles;
+pub(crate) use tiles::{choice_card, choice_grid, deck_tile};
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) use tiles::{locked_card, trigger_card};
 
-        let info = commands
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    flex_grow: 1.0,
-                    flex_basis: px_fixed(0.0),
-                    min_width: px_fixed(0.0),
-                    row_gap: kit.m.px(3.0),
-                    overflow: Overflow::clip_x(),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-
-        let title_row = commands
-            .spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    align_items: AlignItems::Center,
-                    column_gap: kit.m.px(6.0),
-                    min_width: px_fixed(0.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        let name = commands
-            .spawn((
-                Text::new(&deck.name),
-                tf_bold(kit.fonts, kit.m.text),
-                TextColor(tokens::INK),
-                TextLayout::no_wrap(),
-                crate::buildui::ElideText::new(&deck.name),
-                Node {
-                    flex_shrink: 1.0,
-                    min_width: px_fixed(0.0),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(title_row).add_child(name);
-        if !deck.identity.is_empty() {
-            let discs = parts::identity_discs(commands, kit, &deck.identity);
-            commands.entity(title_row).add_child(discs);
-        }
-        commands.entity(info).add_child(title_row);
-
-        let meta_row = parts::row(commands, kit, true);
-        let fmt = shelf::format_label(lang, &deck.format);
-        let fmt_pill = parts::badge(commands, kit, &fmt, tokens::ACCENT);
-        commands.entity(meta_row).add_child(fmt_pill);
-
-        let counts = count_summary(deck, lang);
-        if !counts.is_empty() {
-            let stats = parts::line(commands, kit, &counts, kit.m.small, tokens::MUTED);
-            commands.entity(meta_row).add_child(stats);
-        }
-        if let Some(rank_text) = rank_badge {
-            let rb = parts::badge_with(commands, kit, glyph::TROPHY, rank_text, tokens::GOLD);
-            commands.entity(meta_row).add_child(rb);
-        }
-        if let Some(status) = default_status_badge(deck, lang) {
-            let sb = match status.icon {
-                Some(ic) => parts::badge_with(commands, kit, ic, &status.text, status.color),
-                None => parts::badge(commands, kit, &status.text, status.color),
-            };
-            commands.entity(meta_row).add_child(sb);
-        }
-        commands.entity(info).add_child(meta_row);
-
-        if !deck.commanders.is_empty() {
-            let cmd = deck.commanders.join(" · ");
-            let cmd_line = parts::marked_line(
-                commands,
-                kit,
-                glyph::CROWN,
-                &cmd,
-                kit.m.small * 0.92,
-                tokens::MUTED,
-            );
-            commands.entity(info).add_child(cmd_line);
-        }
-
-        commands.entity(card).add_child(info);
-    } else {
-        let placeholder = parts::line(commands, kit, fallback_title, kit.m.text, tokens::MUTED);
-        commands.entity(card).add_child(placeholder);
-        let grow = parts::grow(commands);
-        commands.entity(card).add_child(grow);
-    }
-
-    let caret = commands
-        .spawn((
-            Text::new(
-                if open {
-                    glyph::CHEVRON_UP
-                } else {
-                    glyph::CHEVRON_DOWN
-                }
-                .to_string(),
-            ),
-            icon_tf(kit.fonts, kit.m.small),
-            TextColor(if open { tokens::ACCENT } else { tokens::MUTED }),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(card).add_child(caret);
-    card
-}
-
-/// Reusable filter/sort toolbar: live search box, optional locked-format indicator,
-/// mana color identity filters, sort mode cycle button, and legal-only toggle.
-#[allow(clippy::too_many_lines)]
-pub(crate) fn toolbar(
-    commands: &mut Commands,
-    kit: Kit,
-    state: &LobbyState,
-    lang: Lang,
-    locked_format: Option<&str>,
-    show_legal_toggle: bool,
-) -> Entity {
-    let wrap = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(6.0),
-                padding: UiRect::all(kit.m.px(8.0)),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                ..default()
-            },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.55)),
-            BorderColor::all(tokens::BORDER),
-            Pickable::IGNORE,
-        ))
-        .id();
-
-    let top = parts::row(commands, kit, true);
-    let search_wrap = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                flex_basis: kit.m.px(150.0),
-                min_width: kit.m.px(110.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let typed = !state.lobby.field(Field::DeckSearch).is_empty();
-    let focused = state.lobby.focus() == Field::DeckSearch;
-    let field = super::field::text_field_hinted(
-        commands,
-        kit.fonts,
-        super::front::faces::field_metrics(kit),
-        "",
-        &FieldLook {
-            buffer: state.lobby.buffer(Field::DeckSearch),
-            focused,
-            mask: None,
-            press: Press::Shared(SharedPress::Focus(Field::DeckSearch)),
-            lead: Some(glyph::MAGNIFIER),
-            hint: Some(Phrase::DecksSearchHint.text(lang)),
-            tail: typed.then_some(FieldTail {
-                glyph: glyph::CLOSE,
-                press: Press::DeckPicker(DeckPickerPress::ClearSearch),
-                lit: false,
-            }),
-        },
-        None,
-        Some(Phrase::FilterClear.text(lang)),
-    );
-    commands.entity(search_wrap).add_child(field);
-    commands.entity(top).add_child(search_wrap);
-
-    let sort_label = state.deck_picker.sort.phrase().text(lang);
-    let sort_btn = controls::button_compact(
-        commands,
-        kit,
-        Some(glyph::BARS),
-        sort_label,
-        Weight::Ghost,
-        Live::Yes,
-        Press::DeckPicker(DeckPickerPress::CycleSort),
-    );
-    commands.entity(top).add_child(sort_btn);
-    commands.entity(wrap).add_child(top);
-
-    let filters = parts::row(commands, kit, true);
-    if let Some(fmt) = locked_format {
-        let fmt_text = shelf::format_label(lang, fmt);
-        let pill = parts::badge_with(commands, kit, glyph::LOCK, &fmt_text, tokens::ACCENT);
-        commands.entity(filters).add_child(pill);
-    }
-
-    for (bit, ch, tint) in COLOR_CHIPS {
-        let on = (state.deck_picker.color_mask & bit) != 0;
-        let bg = if on {
-            tint.with_alpha(0.32)
-        } else {
-            tokens::PANEL.with_alpha(0.75)
-        };
-        let border = if on { tint } else { tokens::BORDER };
-        let chip = commands
-            .spawn((
-                Role::Button,
-                Node {
-                    width: kit.m.px(24.0),
-                    height: kit.m.px(24.0),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    border: UiRect::all(px_fixed(if on { 1.5 } else { 1.0 })),
-                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                    ..default()
-                },
-                BackgroundColor(bg),
-                BorderColor::all(border),
-                Feel::tinting_to(bg, tint.with_alpha(0.45)),
-                FeelBorder {
-                    rest: border,
-                    hot: tint,
-                    press: tint.with_alpha(0.7),
-                },
-                Press::DeckPicker(DeckPickerPress::ToggleColor(bit)),
-            ))
-            .with_child((
-                Text::new(ch.to_string()),
-                tf_bold(kit.fonts, kit.m.small * 0.9),
-                TextColor(if on { tokens::INK } else { tint }),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(filters).add_child(chip);
-    }
-
-    if show_legal_toggle {
-        let legal_btn = controls::button_compact(
-            commands,
-            kit,
-            Some(glyph::CHECK),
-            "Legal",
-            if state.deck_picker.only_legal {
-                Weight::Primary
-            } else {
-                Weight::Ghost
-            },
-            Live::Yes,
-            Press::DeckPicker(DeckPickerPress::ToggleLegalOnly),
-        );
-        commands.entity(filters).add_child(legal_btn);
-    }
-
-    if state
-        .deck_picker
-        .has_filters(state.lobby.field(Field::DeckSearch))
-    {
-        let clear = controls::button_compact(
-            commands,
-            kit,
-            Some(glyph::CLOSE),
-            Phrase::FilterClear.text(lang),
-            Weight::Ghost,
-            Live::Yes,
-            Press::DeckPicker(DeckPickerPress::ClearFilters),
-        );
-        commands.entity(filters).add_child(clear);
-    }
-
-    commands.entity(wrap).add_child(filters);
-    wrap
-}
-
-/// Renders one rich animated deck tile: artwork / commander image, identity
-/// gradient + color pips, format pill, card/sideboard stats, legality/rank
-/// badges, and hover sheen/elevation feedback.
-#[allow(clippy::too_many_lines)]
-pub(crate) fn deck_tile(
-    commands: &mut Commands,
-    kit: Kit,
-    lang: Lang,
-    deck: &DeckSummary,
-    cfg: TileConfig<'_>,
-) -> Entity {
-    let extra = if cfg.selected { 1.0 } else { 0.0 };
-    let rest_border = if cfg.selected {
-        tokens::ACCENT
-    } else if !cfg.enabled {
-        tokens::DANGER.with_alpha(0.45)
-    } else {
-        tokens::BORDER
-    };
-    let tile = commands
-        .spawn((
-            Role::Tile,
-            Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(4.0),
-                align_items: AlignItems::Stretch,
-                padding: UiRect::all(px_fixed(
-                    (kit.m.scaled(if cfg.compact { 7.0 } else { 9.0 }) - extra).max(2.0),
-                )),
-                border: UiRect::all(px_fixed(if cfg.selected { 2.0 } else { 1.0 })),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                overflow: Overflow::clip(),
-                ..default()
-            },
-            BorderColor::all(rest_border),
-            parts::identity_gradient(&deck.identity),
-            surfaces::elevation_control(),
-        ))
-        .id();
-
-    if cfg.enabled {
-        commands.entity(tile).insert((
-            cfg.press,
-            Feel::rising_to(Color::NONE, tokens::HOVER),
-            FeelBorder {
-                rest: rest_border,
-                hot: tokens::ACCENT.with_alpha(0.85),
-                press: tokens::ACCENT.with_alpha(0.60),
-            },
-            FeelShadow,
-            Sheen,
-            crate::shellkit::focus::Current(cfg.selected),
-        ));
-    } else {
-        commands
-            .entity(tile)
-            .insert(crate::shellkit::controls::Disabled);
-        if let Some(hint) = cfg.disabled_hint {
-            commands.entity(tile).insert(super::hint::HoverHint(hint));
-        }
-    }
-
-    let top = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(10.0),
-                min_width: px_fixed(0.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-
-    let art_size = if cfg.compact { 54.0 } else { 68.0 };
-    let thumb = deck_thumbnail(commands, kit, deck, art_size);
-    commands.entity(top).add_child(thumb);
-
-    let words = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                flex_basis: px_fixed(0.0),
-                min_width: px_fixed(0.0),
-                row_gap: kit.m.px(3.0),
-                overflow: Overflow::clip_x(),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-
-    // Line 1: Deck name + color identity pips + selected check
-    let head = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(6.0),
-                min_width: px_fixed(0.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let name_node = commands
-        .spawn((
-            Text::new(&deck.name),
-            tf_bold(kit.fonts, kit.m.text),
-            TextColor(if cfg.enabled {
-                tokens::INK
-            } else {
-                tokens::MUTED
-            }),
-            TextLayout::no_wrap(),
-            crate::buildui::ElideText::new(&deck.name),
-            Node {
-                flex_shrink: 1.0,
-                min_width: px_fixed(0.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(head).add_child(name_node);
-    if !deck.identity.is_empty() {
-        let discs = parts::identity_discs(commands, kit, &deck.identity);
-        commands.entity(head).add_child(discs);
-    }
-    if cfg.selected {
-        let grow = parts::grow(commands);
-        let check = commands
-            .spawn((
-                Text::new(glyph::CHECK.to_string()),
-                icon_tf(kit.fonts, kit.m.small),
-                TextColor(tokens::ACCENT),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(head).add_children(&[grow, check]);
-    }
-    commands.entity(words).add_child(head);
-
-    // Line 2: Commander subtitle (when present)
-    if !deck.commanders.is_empty() {
-        let cmd = deck.commanders.join(" · ");
-        let cmd_node = parts::marked_line(
-            commands,
-            kit,
-            glyph::CROWN,
-            &cmd,
-            kit.m.small * 0.92,
-            tokens::MUTED,
-        );
-        commands.entity(words).add_child(cmd_node);
-    }
-
-    // Line 3: Format badge, stats, legality/rank/extra badges
-    let meta = parts::row(commands, kit, true);
-    let format_label = shelf::format_label(lang, &deck.format);
-    let format_pill = parts::badge(commands, kit, &format_label, tokens::ACCENT);
-    commands.entity(meta).add_child(format_pill);
-
-    let counts = count_summary(deck, lang);
-    if !counts.is_empty() {
-        let count_node = parts::line(commands, kit, &counts, kit.m.small, tokens::MUTED);
-        commands.entity(meta).add_child(count_node);
-    }
-    if let Some(rank) = cfg.rank_badge {
-        let rb = parts::badge_with(commands, kit, glyph::TROPHY, rank, tokens::GOLD);
-        commands.entity(meta).add_child(rb);
-    }
-    if let Some(status) = default_status_badge(deck, lang) {
-        let sb = match status.icon {
-            Some(ic) => parts::badge_with(commands, kit, ic, &status.text, status.color),
-            None => parts::badge(commands, kit, &status.text, status.color),
-        };
-        commands.entity(meta).add_child(sb);
-    }
-    if let Some(extra) = cfg.extra_badge {
-        let eb = match extra.icon {
-            Some(ic) => parts::badge_with(commands, kit, ic, &extra.text, extra.color),
-            None => parts::badge(commands, kit, &extra.text, extra.color),
-        };
-        commands.entity(meta).add_child(eb);
-    }
-    commands.entity(words).add_child(meta);
-
-    commands.entity(top).add_child(words);
-    commands.entity(tile).add_child(top);
-
-    if let Some(art) = deck.art() {
-        let credit = parts::art_credit(commands, kit, lang, &art);
-        commands.entity(tile).add_child(credit);
-    }
-    tile
-}
-
-/// Deck artwork picture when an artist-credited art crop is available, or a
-/// stylized format/color crest box so every deck keeps a crisp visual silhouette.
-fn deck_thumbnail(commands: &mut Commands, kit: Kit, deck: &DeckSummary, width: f32) -> Entity {
-    if let Some(art) = deck.art() {
-        return parts::art_picture(commands, kit, &art, width);
-    }
-    let height = (width * 0.74).round();
-    let emblem = if !deck.commanders.is_empty() {
-        glyph::CROWN
-    } else if deck.format.eq_ignore_ascii_case("highlander") {
-        glyph::DIAMOND
-    } else {
-        glyph::LIBRARY
-    };
-    commands
-        .spawn((
-            Node {
-                width: kit.m.px(width),
-                height: kit.m.px(height),
-                flex_shrink: 0.0,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(6.0)),
-                ..default()
-            },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.75)),
-            BorderColor::all(tokens::BORDER),
-            Pickable::IGNORE,
-        ))
-        .with_child((
-            Text::new(emblem.to_string()),
-            icon_tf(kit.fonts, kit.m.head * 0.85),
-            TextColor(tokens::ACCENT.with_alpha(0.85)),
-            Pickable::IGNORE,
-        ))
-        .id()
-}
+mod dialog;
+pub(super) use dialog::{Dialog, dialog};
 
 #[cfg(test)]
 mod tests {
@@ -817,6 +284,39 @@ mod tests {
             updated_at: 10,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn picker_config_is_scoped_to_one_dialog_and_reset_preserves_the_library() {
+        let mut state = LobbyState::new();
+        let mut scrolled = crate::lobby::Scrolled::default();
+        state.lobby.set_field(Field::DeckSearch, "Shelf query");
+        scrolled.set(crate::lobby::List::DeckPicker, 180.0);
+        begin(
+            &mut state,
+            &mut scrolled,
+            State {
+                sort: shelf::Sort::Name,
+                color_mask: COLOR_G,
+                only_legal: true,
+                ..default()
+            },
+        );
+        assert!(state.deck_picker.only_legal);
+        assert_eq!(state.deck_picker.color_mask, COLOR_G);
+        assert_eq!(state.deck_picker.sort, shelf::Sort::Name);
+        assert_eq!(state.lobby.field(Field::DeckSearch), "");
+        assert!(scrolled.get(crate::lobby::List::DeckPicker).abs() < f32::EPSILON);
+        state.lobby.set_field(Field::DeckSearch, "Ramp");
+        begin(&mut state, &mut scrolled, State::default());
+        assert!(
+            !state
+                .deck_picker
+                .has_filters(state.lobby.field(Field::DeckSearch))
+        );
+        finish(&mut state);
+        assert_eq!(state.lobby.field(Field::DeckSearch), "Shelf query");
+        assert!(!state.lobby.typing_here());
     }
 
     #[test]
@@ -865,6 +365,7 @@ mod tests {
             color_mask: 0,
             only_legal: true,
             revision: 0,
+            previous_search: None,
         };
         let shown = filter_and_sort(&decks, None, Some("standard"), "", &picker);
         assert_eq!(shown, vec![2, 1]);
@@ -876,5 +377,15 @@ mod tests {
         deck.side_copies = 15;
         assert_eq!(count_summary(&deck, Lang::De), "60 K. · +15 SB");
         assert_eq!(count_summary(&deck, Lang::En), "60 cards · +15 SB");
+        assert_eq!(count_summary(&deck, Lang::Ja), "60枚 · +15 SB");
+        assert_eq!(count_summary(&deck, Lang::Ko), "카드 60장 · +15 SB");
+        deck.side_copies = 0;
+        for (copies, expected) in [(1, "1 карта"), (22, "22 карты"), (60, "60 карт")]
+        {
+            deck.copies = copies;
+            assert_eq!(count_summary(&deck, Lang::Ru), expected);
+        }
+        deck.copies = 1;
+        assert_eq!(count_summary(&deck, Lang::En), "1 card");
     }
 }

@@ -143,8 +143,8 @@ pub fn activation_limit_tag(goods: Goods, lang: Lang) -> Option<String> {
     Some(match (lang, count) {
         (Lang::De, 1) => "1× pro Zug".to_owned(),
         (Lang::De, n) => format!("{n}× pro Zug"),
-        (Lang::En, 1) => "Once per turn".to_owned(),
-        (Lang::En, n) => format!("{n}× per turn"),
+        (_, 1) => "Once per turn".to_owned(),
+        (_, n) => format!("{n}× per turn"),
     })
 }
 

@@ -535,14 +535,25 @@ fn each_answer_of_the_gateway_is_said_in_the_form() {
         ),
     ] {
         desk_mut(&mut app).form_mut().status = Status::Sending;
+        // A player can still be reading the last attachment when the
+        // response arrives. Receipts and retry instructions start at the top.
+        let mut scroll = app
+            .world_mut()
+            .query_filtered::<&mut ScrollPosition, With<crate::report::DeskScroll>>();
+        scroll.single_mut(app.world_mut()).unwrap().y = 390.0;
         gateway_answers(app.world(), status, body);
         app.update();
         app.update();
+        assert!(scroll.single(app.world()).unwrap().y.abs() < f32::EPSILON);
         let words = form_words(&mut app);
         assert!(
             words.contains(&said),
             "{status}: {said:?} is not in {words}"
         );
+        // form_words walks siblings in reverse. The outcome must be
+        // above the attachments even when their disclosure is expanded.
+        let attachments = Phrase::ReportAttachments.text(Lang::En);
+        assert!(words.find(&said).unwrap() > words.find(attachments).unwrap());
         if status != 201 {
             assert_eq!(
                 desk(&app).form().text.text(),
@@ -834,17 +845,25 @@ fn typing_retains_the_footer_and_its_send_icon() {
         .find_map(|(entity, press)| matches!(press, DeskPress::Send).then_some(entity))
         .expect("Send");
     let face = app.world().get::<Children>(send).expect("Send face")[0];
-    let icon = app
+    let slot = app.world().get::<Children>(face).expect("Send contents")[0];
+    let indicators = app
         .world()
-        .get::<Children>(face)
-        .expect("Send contents")
-        .iter()
-        .find(|entity| {
-            app.world()
-                .get::<Text>(*entity)
-                .is_some_and(|text| text.0 == crate::hud::glyph::SEND.to_string())
-        })
-        .expect("the paper-plane icon");
+        .get::<Children>(slot)
+        .expect("shared indicator slot");
+    assert_eq!(indicators.len(), 2);
+    let (icon, spinner) = (indicators[0], indicators[1]);
+    assert_eq!(
+        app.world().get::<Text>(icon).expect("paper plane").0,
+        crate::hud::glyph::SEND.to_string()
+    );
+    assert_eq!(
+        app.world()
+            .get::<Node>(spinner)
+            .expect("spinner")
+            .position_type,
+        PositionType::Absolute,
+        "the hidden spinner must take no room in the footer"
+    );
     let font = app.world().get::<TextFont>(icon).expect("icon font");
     let icons = app.world().resource::<crate::hud::UiFonts>().icons.clone();
     assert!(matches!(

@@ -4,6 +4,9 @@
 #[allow(clippy::wildcard_imports)] // the window's own vocabulary
 use super::*;
 
+/// Message identity first so acknowledgement changes can patch the same row.
+pub(super) type Signature = (String, String, u8, bool, bool, Option<ChatPhrase>);
+
 /// Fills the list: the Log tab from the book (only what arrived, when only
 /// that changed), a chat tab from the machine, All by merging both in
 /// arrival order.
@@ -147,31 +150,64 @@ pub(super) fn fill_list(
     }
     // A chat tab, or All: a line more on the same list is appended, and
     // anything else draws it whole.
-    let mut chat = machine.lines_where(&filter, CHAT_ROWS);
-    // A line the machine took after this frame's stamps (the socket is read
-    // later in the frame) waits a frame for its own: drawn unstamped it
-    // would sort above everything, as if it were the oldest.
-    chat.retain(|(_, line)| ui.arrivals.chat.contains_key(&line.key));
-    let signature: Vec<(String, String, u8, bool)> = chat
-        .iter()
-        .map(|(c, l)| (c.to_string(), l.key.id.clone(), l.state as u8, l.hidden))
-        .collect();
-    let with_log = tab == ChatTab::All && filter.log && duel.is_some();
+    let query = ui.history_find.as_ref().map_or("", |q| q.text().trim());
+    // An empty query must never surface private messages on a public tab.
+    let all = ui.search_all && !query.is_empty();
+    let filter = if all {
+        TabFilter::standard(ChatTab::All)
+    } else {
+        filter
+    };
+    let with_log = query.is_empty() && tab == ChatTab::All && filter.log && duel.is_some();
+    let hidden = !all && filter::hidden_channel(tab, &machine.prefs().filter(tab)).is_some();
     let marker = ui
         .marker
         .as_ref()
-        .filter(|(t, _)| *t == tab)
+        .filter(|(t, _)| *t == tab && query.is_empty())
         .map(|(_, k)| k);
     let base = key_of(&(
+        &machine.me().gateway,
+        &machine.me().tag,
         tab,
-        format!("{filter:?}"),
-        if with_log { log_len } else { 0 },
-        log_identity,
+        &filter,
+        hidden,
+        (ui.compact, query, all),
+        with_log.then_some((log_len, log_identity)),
         lang as u8,
-        shown_group(machine, ui),
-        machine.table().map(|t| (t.game.clone(), t.playing)),
+        (tab == ChatTab::Group).then(|| shown_group(machine, ui)),
+        machine.table().map(|t| (&t.game, t.playing)),
         marker,
     ));
+    // Revision also covers in-place changes such as pending -> accepted.
+    // A socket read after this frame's arrival stamps needs a second scan
+    // once the line has a stamp, otherwise it would disappear until the
+    // next message. The log can advance without invalidating chat tabs.
+    let scan = (base, machine.revision(), ui.arrivals.chat.len());
+    if drawn.shown_tab == Some(tab) && drawn.chat_scan == Some(scan) {
+        return;
+    }
+    drawn.chat_scan = Some(scan);
+    let mut chat = machine.search_where(&filter, CHAT_ROWS, query);
+    chat.retain(|(_, line)| ui.arrivals.chat.contains_key(&line.key));
+    let signature: Vec<_> = chat
+        .iter()
+        .map(|(c, l)| {
+            let original = l
+                .body()
+                .and_then(|b| b.attachment.as_ref())
+                .and_then(|a| a.original(machine, c))
+                .is_some();
+            (
+                c.to_string(),
+                l.key.id.clone(),
+                l.state as u8,
+                l.hidden,
+                original,
+                (l.state == baylee_client_core::social::LineState::Pending)
+                    .then(|| machine.pending_status(&l.key)),
+            )
+        })
+        .collect();
     let key = key_of(&(base, &signature));
     if key == drawn.list_key {
         return;
@@ -182,7 +218,8 @@ pub(super) fn fill_list(
         ui.arrivals.chat.get(&line.key).copied().unwrap_or(0)
     };
     let style = RowStyle {
-        prefix: tab == ChatTab::All,
+        compact: ui.compact,
+        prefix: all || tab == ChatTab::All,
         timestamps: filter.timestamps,
     };
     let can_patch = same_list
@@ -208,6 +245,11 @@ pub(super) fn fill_list(
             if next_sig != prev_sig {
                 let row = drawn.chat_rows[i];
                 let swatch = swatch_of(duel, line.from_tag());
+                let text = rows::plain_text(machine, conv, line);
+                commands
+                    .entity(row)
+                    .entry::<super::super::menu::Copyable>()
+                    .and_modify(move |mut copy| copy.text = text);
                 commands.entity(row).despawn_children();
                 rows::fill_row(
                     commands, row, fonts, lang, machine, conv, line, &inks, style, swatch,
@@ -230,12 +272,11 @@ pub(super) fn fill_list(
         }
         drawn.list_key = key;
         drawn.chat_lines = signature;
-        if grew && let Ok((mut follow, _)) = lists.get_mut(list) {
-            if ui.follow || follow.stuck {
-                follow.stuck = true;
-            } else {
-                follow.unseen = true;
-            }
+        if grew
+            && let Ok((mut follow, _)) = lists.get_mut(list)
+            && !follow.stuck
+        {
+            follow.unseen = true;
         }
         return;
     }
@@ -291,8 +332,12 @@ pub(super) fn fill_list(
         }
     }
     entries.sort_by_key(|(stamp, kind, index, _)| (*stamp, *kind, *index));
-    if entries.is_empty() {
-        let sentence = empty_sentence(machine, ui, tab, &filter, lang);
+    if entries.is_empty() && !hidden {
+        let sentence = if query.is_empty() {
+            empty_sentence(machine, ui, tab, &filter, lang)
+        } else {
+            ChatPhrase::NoChatMatches.text(lang).to_owned()
+        };
         let empty = empty_line(commands, fonts, &sentence, &inks);
         commands.entity(list).add_child(empty);
     }
@@ -319,9 +364,12 @@ pub(super) fn fill_list(
     {
         kids.insert(at, unread_divider(commands, fonts, lang, &inks));
     }
+    if hidden {
+        kids.insert(0, filter::hidden_notice(commands, fonts, lang, tab, inks));
+    }
     commands.entity(list).add_children(&kids);
     if let Ok((mut follow, _)) = lists.get_mut(list) {
-        if first_draw || ui.follow || follow.stuck {
+        if first_draw || !same_list || follow.stuck {
             follow.stuck = true;
         } else {
             follow.unseen = true;

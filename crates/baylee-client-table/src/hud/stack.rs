@@ -48,13 +48,15 @@ use baylee_client_core::card_face::TextBlock;
 use baylee_client_core::manapip;
 
 mod cards;
+mod controls;
 mod entry;
 mod motion;
 pub(in crate::hud) mod sentence;
 
 use cards::{spawn_stack_card, spawn_stack_sentence, spawn_stack_targets, stack_face};
+use controls::spawn_controls;
 pub(in crate::hud) use entry::stack_item_goods;
-use entry::{bar_colours, fill_bar, spawn_controls, spawn_stack_entry};
+use entry::{bar_colours, fill_bar, spawn_stack_entry};
 pub use motion::ease_the_stack_in;
 pub(super) use sentence::*;
 
@@ -154,8 +156,13 @@ pub struct StackButton(pub &'static str);
 /// What a stack entry points at: the row of its targets' thumbnails.
 #[derive(Component)]
 pub struct StackTargets;
-/// On a phone, the standing answers under the list: shown only while they
-/// fit whole beside a top row ([`fold_the_stack`]), never cut in half.
+/// The object represented by a visible stack row, including rows whose
+/// artwork is a Tower item rather than a card. Its laid-out UI rectangle is
+/// the anchor for links from a selected entry to the table.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StackEntryAnchor(pub ObjectId);
+/// The panel's own controls. On a phone these are the standing answers
+/// under the list, shown only while they fit whole beside a top row.
 #[derive(Component)]
 pub struct StackControls;
 
@@ -548,7 +555,7 @@ fn set_px(slot: &mut Val, value: f32) -> bool {
     true
 }
 
-/// A phone's standing answers, as [`fold_the_stack`] stands or folds them.
+/// Stack controls folded together with the list.
 type StackControlsQuery<'w, 's> = Query<
     'w,
     's,
@@ -753,12 +760,21 @@ pub fn fold_the_stack(
     // hold, which a folded node still lays out.
     for (mut node, mut visibility, computed) in &mut controls {
         let wants = computed.content_size().y * computed.inverse_scale_factor();
-        // Nothing measured yet (a node spawned this frame) is not a fit.
-        let fits = wants > 0.0
-            && fold.open > 0.0
-            && room.body_cap() - STACK_PHONE_FULL_HEIGHT - STACK_PHONE_GAP >= wants;
+        // A phone waits until layout confirms the fit. Desktop transport
+        // and policies should move with the entries, leaving just the
+        // header when collapsed, even across a hover rebuild.
+        let fits = fold.open > 0.0
+            && (!room.phone
+                || (wants > 0.0
+                    && room.body_cap() - STACK_PHONE_FULL_HEIGHT - STACK_PHONE_GAP >= wants));
         let node_ref = node.bypass_change_detection();
-        let ceiling = if fits { Val::Auto } else { px(0) };
+        let ceiling = if !fits {
+            px(0)
+        } else if fold.open < 1.0 {
+            px(if wants > 0.0 { wants * fold.open } else { cap })
+        } else {
+            Val::Auto
+        };
         if node_ref.max_height != ceiling {
             node_ref.max_height = ceiling;
             node.set_changed();
@@ -897,7 +913,7 @@ pub(in crate::hud) const STACK_PANEL_W: f32 = 352.0;
 
 /// Bounded visible rows, including overscan for smooth scrolling.
 const STACK_COMPACT_ROWS: usize = 16;
-pub(super) const STACK_FULL_HEIGHT: f32 = 164.0;
+pub(super) const STACK_FULL_HEIGHT: f32 = STACK_CARD_H + 2.0 * STACK_PHONE_ROW_PAD;
 /// The top row on a phone: a queued row's card, and beside it the name with
 /// its targets on one line and the sentence's two lines under them — no
 /// subtitle (the head says whose answer is awaited). Its padding either side
@@ -1310,7 +1326,7 @@ pub struct ArrivingRow {
 pub(super) fn spawn_stack_panel(
     commands: &mut Commands,
     selected: Option<ObjectId>,
-    orders: &[baylee_client_core::automation::AbilityOrder],
+    orders: controls::Orders<'_>,
     scroll: ScrollPosition,
     (full_height, text_lines, room): (f32, f32, PanelRoom),
     lang: Lang,
@@ -1343,20 +1359,20 @@ pub(super) fn spawn_stack_panel(
                 row_gap: px(if room.phone { STACK_PHONE_GAP } else { 6.0 }),
                 padding: UiRect::all(px(if room.phone { STACK_PHONE_PAD } else { 10.0 })),
                 overflow: Overflow::clip(),
-                border_radius: BorderRadius::all(px(5)),
+                border_radius: BorderRadius::all(px(13)),
                 border: UiRect::all(px(1)),
                 ..default()
             },
-            BackgroundColor(palette::DIALOG),
-            BorderColor::all(palette::DIALOG_LINE),
+            super::ledge::log::log_glass_ground(),
+            BorderColor::all(palette::LOG_GLASS_EDGE),
             ZIndex(Z_STACK),
-            palette::elevation_plate(),
+            super::ledge::log::log_glass_shadow(),
             Pickable::default(),
-            Arriving::fill(key, palette::DIALOG.alpha()),
+            Arriving::fill(key, 0.0),
             ArrivingRow {
                 lift: PANEL_LIFT,
                 from: 1.0,
-                rail: palette::DIALOG_LINE,
+                rail: palette::LOG_GLASS_EDGE,
             },
         ))
         .id();
@@ -1472,7 +1488,17 @@ pub(super) fn spawn_stack_panel(
     // Above the list, except on a phone, where the list comes first and the
     // controls give way to it (`spawn_controls`).
     if !room.phone && !watching {
-        spawn_controls(commands, panel, selected, orders, lang, view, fonts, false);
+        spawn_controls(
+            commands,
+            panel,
+            selected,
+            orders,
+            lang,
+            view,
+            fonts,
+            false,
+            faces.texts,
+        );
     }
     let groups = group_stack(&board.stack);
     let start = window_start(scroll.y, full_height).min(groups.len().saturating_sub(1));
@@ -1603,7 +1629,17 @@ pub(super) fn spawn_stack_panel(
         commands.entity(body).add_child(gap);
     }
     if room.phone && !watching {
-        spawn_controls(commands, panel, selected, orders, lang, view, fonts, true);
+        spawn_controls(
+            commands,
+            panel,
+            selected,
+            orders,
+            lang,
+            view,
+            fonts,
+            true,
+            faces.texts,
+        );
     }
     panel
 }
@@ -1628,6 +1664,9 @@ pub(super) fn group_stack(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod effect_tests;
 
 #[cfg(test)]
 mod folding_tests;

@@ -23,6 +23,7 @@ Two consequences worth knowing before changing anything here:
 |---|---|---|
 | The click (a sheet holding the question → card under cursor → phase toggle → pass) | `Enter` | implemented |
 | Confirm / pass (ticks a row on a sheet holding the question, toggles nothing else, and does not declare an empty attack or block) | `Space` | implemented |
+| Undo the last local change to attacks, blocks, targets, discards or a numeric choice. A whole pile is one change. The current question stays open and nothing is sent. Text fields take precedence. | `Ctrl+Z` (`Cmd+Z` on macOS, using the active layout) | implemented |
 | While a payment is drafted (an armed spell or ability that taps for its mana, or this seat's CR 605.3a window): Pay — the chosen taps and the suggestion's, as one `PayWindow` in a window. A click (or `Enter`/`E` with the keyboard's card cursor on it; the pointer resting on a land is no cursor, so `Enter` after a correction by mouse pays) on a source that taps strikes it, on any other source of the payment chooses it, its colour settled where one answer will do | `Space` / `Enter` | implemented |
 | Cancel: a corrected payment draft back to its suggestion (nothing was sent), then the armed deed, then preview, then cards another seat revealed (one reveal a press), then the game menu, then the game log, then the zone browser *if the player may put it away*, then phase selection, then a corrected draft in this seat's payment window back to its suggestion (all at once; nothing was sent), then half-built answer, then a visit (home), then — only while the view names a cast (`PlayerView::casting`: its own questions and its payment window) — the cast itself (CR 734; the shelf's last answer "Abbrechen" / "Cancel cast" is the same door) | `Esc` | implemented |
 | Put away cards another seat revealed (the sheet at the top; it also goes by itself after 7 s, longer for more cards) | `Esc`, or a press on the sheet | implemented |
@@ -46,7 +47,8 @@ Two consequences worth knowing before changing anything here:
 | Minimise the zone browser into the tray (the same three doors, and the button on its own head) | `G` / `Esc` / the button | implemented |
 | Open the game log, or shut it (#262) | `L`, the tray's scroll, or the cross on its head; `Esc` shuts it | implemented |
 | Move the zone browser / resize it (remembered per client; a sheet a *question* opened is centred, stays put, and draws neither corner nor minimise button) | drag its title row / its bottom-right corner | implemented |
-| Battlefield camera: pan / zoom / rotate / tilt | — (deliberately none) | removed |
+| Inspect the battlefield and pan the view | Pinch or drag with two fingers on the table. On desktop drag with the middle button, holding `Ctrl` to zoom vertically. `H` restores the automatic view. | implemented |
+| Fan out identical permanents | Right-click or hold on the pile. Repeat on the pile to page through it, or on an individual card to close it. | implemented |
 | Select a step tile (the seat bars' keyboard cursor) | `⇧W` / `⇧S` | implemented |
 | Fast-forward to next phase (decisions still yours) | `Tab` | implemented |
 | Fast-forward to the next turn | `⇧Tab` | implemented |
@@ -66,6 +68,7 @@ Two consequences worth knowing before changing anything here:
 | Report sheet (window B): Tab walks kind → text → Attachments (and its rows while open) → What is sent → Copy as text (nowhere only) → Close → Send; the confirmation Back → Send now. `Ctrl`/`Cmd`+`Enter` sends from the text, `Enter` is a line break. `#` + a letter or `@` + a character opens suggestions (field behaviour, a text change, so `AltGr`+`Q` typing `@` fires nothing): `↑`/`↓` move, `Enter`/`Tab` take, `Esc` puts them away, a second `Esc` closes the sheet (draft kept) | in the report sheet | implemented |
 | Chat at the table (beta.8): `/` (by the character) opens the chat window on the last chat tab with `/` typed; `R` with `/r <last whisperer> `; `Ctrl`/`Cmd`+`Enter` empty. `Enter` stays the game's (`Primary`) until the box has the caret. While it does, every key is the box's but the F-keys: `Enter` sends (or takes a suggestion), `⇧Enter` a line break, `Esc` puts the suggestions away, then lets go of the keys (the draft is kept), `Tab`/`⇧Tab` take a suggestion or cycle the target (Table, Team, whisper partners, groups), `↑`/`↓` the suggestions or the lines sent, `Alt`+`1`…`6` the tabs. A right-press on a card while the box has the caret links it. `Action::Friends` (unbound) opens the friends drawer | at a table with a social session; Settings → Keys, group Chat | implemented |
 | Chat in the lobby: the bottom-right chat pill opens the window and gives the box the caret; the friends button the drawer; keys in the box as at the table | lobby, deck builder | implemented |
+| Create or edit a table. Focusing starting life, decision time or free mulligans selects the value. `Enter` confirms just that number and keeps the sheet open. Use the primary button to submit after all values are valid. | `Tab`, `⇧Tab`, `Enter` | implemented |
 | Deck builder: import a deck / export this one (`docs/deck-format.md`). In the import dialog `Ctrl`/`Cmd`+`V` pastes and `Enter` imports (asking first where something would be lost: `Enter` again imports, `Esc` goes back; or closes a finished import); with the caret in its search `Enter` takes the first card found (`⇧Enter` to the sideboard) and `Esc` goes back to the list; in the export dialog `←` `→` choose the format, `Ctrl`/`Cmd`+`C` copies, `Ctrl`/`Cmd`+`S` saves; `Esc` closes either | `Ctrl`/`Cmd`+`I` / `Ctrl`/`Cmd`+`E`, or the builder bar's buttons | implemented |
 | The assistant (`docs/client.md` §"The assistant"; only where Central offers it). In the deck builder the shortcut (`ShellAction::Assist`) or the wand beside the search opens its popover with the caret in the prompt, and closes it again; `Enter` in the prompt sends, `Esc` cancels the running job, else closes the popover. Atop the Create-table form `Enter` in the assistant's prompt sends it (not the form), and `Esc` cancels a running job before it closes the sheet. Tab walks the wand, prompt, tiers (arrows between them), Create filter or Cancel, the close mark, and Undo on the line an answer left | `Ctrl`/`Cmd`+`J`, `Enter`, `Esc` | implemented |
 | Deck builder, the card window (a row's body, `Space`, its picture or ⋯ › Choose printing…): `Enter` presses the focused control (from the window, Add to deck or Apply printing); `⇧Enter` adds to the other zone from any stop (the kit never takes `⇧Enter` for the focused control); `←` `→` the previous or next card of the list it came from, or the printings while the strip has the focus (`Home` `End` `PageUp` `PageDown` there too); `+` `−` the main count, with `Shift` on the keypad the sideboard's; `F` turns a two-faced printing; `C` sets or clears the commander; `Esc` closes it, never the builder | `Enter`, `⇧Enter`, `←` `→`, `+` `−`, `F`, `C`, `Esc` | implemented |
@@ -74,14 +77,10 @@ Two consequences worth knowing before changing anything here:
 | Tower shop/overview/rankings: Tab walks the page's controls; arrows select within offer, item and leaderboard groups. Enter/Space activates the focused control. Confirmations begin on Cancel and contain Tab; Escape dismisses the confirmation first. | Tab, Shift+Tab, arrows, Enter, Space, Escape | implemented |
 | Tower item overlay (any run item's detail, hovered or focused, in the shop, the bag or at the table): hold `Shift` to compare a relic's four levels, what each changes and adds; release to return. Not a keymap action (a bare modifier, like the preview's turn); walking back with `Shift+Tab` shows each focused relic's ladder while Shift stays down. | `Shift` (held) | implemented |
 
-There are **no camera controls left**, and the rows above are the whole of the
-keyboard. The camera has one job — framing the table against the part of the
-window the table is seen through — and `table::frame_table` does it on every
-seat count, visit and resize. The viewpoints that remain are in the table
-above and in the keymap like everything else: `F` and `⇧F` visit the seats in
-ring order (the camera orbits behind a teammate's seat and across from an
-opponent's, `VisitCamera::Auto`; no card moves) and
-`H` comes home.
+The keyboard controls the viewpoint via the keymap. `F` and `⇧F` visit seats
+in ring order. With `VisitCamera::Auto`, a visit looks from behind a teammate
+or across from an opponent. `H` returns to the whole table, closing any fan
+and clearing a manual close-up. The arrow keys never move the camera.
 
 That is also why the arrows have no exception written into them any more. They
 are `NumberUp`/`NumberDown` and nothing else — the stack entry's sentence
@@ -105,6 +104,34 @@ A number is typed as well as stepped: a digit appends to what stands (`1`
 then `2` reads 12), falls back to the digit alone when appending would leave
 the offered range, and `⌫` takes one off. Twelve presses of `↑` is not a way
 to say "X is my whole hand of lands".
+
+## Adventure exploration
+
+In character creation and selection, drag horizontally on the preview
+to turn the model. The rotation and zoom buttons remain keyboard accessible.
+Choose a name for each new hero in the field below the model.
+
+The world uses the physical `W`, `A`, `S` and `D` keys while exploring.
+The table's configurable card cursor takes over during encounters.
+
+| Input | Effect in the region |
+|---|---|
+| Hold `W` / `S` | Walk towards the top / bottom of the view. |
+| Hold `A` / `D` | Walk towards the left / right of the view. |
+| Two directions | Move diagonally at the same speed limit. Opposite directions cancel. |
+| Release the movement keys | Stop at the worker's current position. |
+| `1` / `2` / `3` | Select a deck for the next encounter. |
+| `H` | Open or close the fixed-price Auction House. Trade in Sonnenhain. |
+| `T` | Recall to Sonnenhain. In town, walk to your portal, then press again within reach to return. Taking a normal exit closes the portal. |
+| Click the return portal | Walk to your private portal and return automatically on arrival. Choose another destination to cancel the approach. |
+| `B` | Open the existing deck builder for the active slot. Save with `Ctrl`/`Cmd`+`S` and return to Adventure with Back. |
+| Click the ground or an inhabitant | Replace keyboard steering with a destination or an approach for conversation. Hold on the ground to steer with the pointer. |
+
+Pressing a movement key replaces a pending mouse route. The worker checks
+every step and lets a traveller slide along walls. Chat, text entry, open
+panels, conversations and loss of window focus suspend steering. Release
+the held movement keys before starting again. Hovering over the HUD alone
+leaves the keyboard available.
 
 ## Combat
 
@@ -415,6 +442,13 @@ picture is shown and the picture where the text is. The tooltip names `Shift` in
 under a card that has another face or half, and wears no key hint otherwise
 (owner, 12.11.2026); this paragraph is where `Alt` is written down.
 
+On touch, hold a card in the hand, on the battlefield, in a stack row or
+in a choice tile for 380 ms to read it. Slide sideways while holding to see
+the other side, then slide back to return. A slide before the preview opens
+scrolls the hand. Release closes the preview without playing or choosing
+anything. On a battlefield pile, releasing a stationary hold also fans the
+pile or advances to its next page. Two fingers on the felt zoom and pan.
+
 Over a Tower relic's detail overlay, held **`Shift`** shows the item's level
 ladder instead (`docs/client.md` §"The Tower item overlay, and its levels");
 the overlay's foot names the key. While a ladder stands it claims Shift, so a
@@ -443,7 +477,23 @@ whatever is pending, including combat's "Attack"/"Block", "Aim next" and
 next" only where there are two or more defenders or attackers to aim at. The hand bar scrolls horizontally
 with the mouse wheel.
 
-### Nothing a hand does moves the camera
+### Inspecting the table without playing a card
+
+Start a two-finger gesture on the table, clear of the HUD. The point
+between the fingers follows the gesture during a pinch or a drag. Neither
+release plays a card. A middle-button drag on the table pans on desktop
+and a `Ctrl` middle-button drag up or down changes magnification. Neither
+the wheel nor a left drag steers. Changing seat, arrangement or window size
+restores automatic framing.
+
+To inspect a group, hold on it or right-click. Up to five members move out
+of the pile at once, each with its own print and target. The remaining pile
+keeps its count. Repeat on the pile for the next page, then to close. A
+right-click or hold on an individual member closes it immediately. `Esc`
+closes a fan once higher-priority overlays are dismissed. When composing
+chat, the chat's right-click card link takes precedence.
+
+### Why the arrows and wheel stay with the interface
 
 It went in three removals, each one an owner report, and they are worth
 reading together because the last only makes sense as the end of the series.
@@ -473,14 +523,9 @@ directly, so it was the one route around that guard, and shift-arrow in the
 zone dialog's filter panned the board instead of extending a selection. The
 system is deleted.
 
-What is left needs no arbitration at all. `CameraRig::home` frames the table
-against the part of the window the table is seen through, `frame_table`
-reapplies it on every seat count, focus and resize, and the only thing that
-suspends it is a player asking to look at **one seat** (`F` walks them, `H`
-comes home) — which is a viewpoint rather than a camera control, and is in
-the keymap like every other action. A wheel is the interface's whenever there
-is a UI node under the pointer, scrolling or not; over bare felt it is now
-nobody's.
+The new inspection gesture keeps these boundaries. `frame_table` still fits
+the table or the chosen seat into the space left by the hand and panels.
+The close-up applies after that fit and never becomes a saved preference.
 
 ## The end screen
 

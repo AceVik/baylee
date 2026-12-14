@@ -7,6 +7,8 @@ use super::{
 
 /// Shared gateway state.
 pub(super) struct AppState {
+    /// Connection routing for the optional Adventure realm, with no world rules.
+    pub(super) world: crate::world::Hub,
     pub(super) tower: Option<Arc<tower::Tower>>,
     pub(super) central: central::Link,
     pub(super) central_barrier: tokio::sync::RwLock<()>,

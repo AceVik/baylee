@@ -1,0 +1,19 @@
+{
+  "name": "baylee-world-editor",
+  "private": true,
+  "version": "0.0.0",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "node --test tests/*.test.ts",
+    "e2e": "playwright test --project=offline",
+    "live": "playwright test --project=local",
+    "story": "playwright test --project=story",
+    "check": "npm run build && npm test && npm run e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "typescript": "7.0.2"
+  }
+}

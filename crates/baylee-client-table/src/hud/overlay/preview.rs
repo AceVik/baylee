@@ -3,6 +3,9 @@
 #[allow(clippy::wildcard_imports)] // the overlay's shared vocabulary
 use super::*;
 
+pub(super) mod impact;
+pub(super) mod rail;
+
 /// The small cards beside a permanent's preview that are attached to it
 /// (#305), with their caption.
 #[derive(Component)]
@@ -285,18 +288,16 @@ pub(super) fn has_back_image(view: &PlayerView, hovered: Option<ObjectId>) -> bo
     hovered_card(view, hovered).is_some_and(|card| baylee_cards::sides::has_back_image(card.index))
 }
 
-/// The card the hovered object is, where the seat may know it: a card in
-/// hand or a public object's.
+/// The same set of disclosed identities that feeds card-art preloading,
+/// including teammates' revealed hands and a controlled player's hand.
 pub(super) fn hovered_card(
     view: &PlayerView,
     hovered: Option<ObjectId>,
 ) -> Option<baylee_view::CardIdentity> {
     let id = hovered?;
-    view.hand
-        .iter()
-        .find(|card| card.id == id)
-        .map(|card| card.card)
-        .or_else(|| view.object(id).and_then(|object| object.card))
+    view.identities()
+        .find(|item| item.object == Some(id))
+        .map(|item| item.card)
 }
 
 /// How the preview turns `card`'s picture to be read

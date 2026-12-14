@@ -738,6 +738,44 @@ fn a_retarget_question() -> baylee_client_core::Interaction {
     )
 }
 
+#[test]
+fn asking_for_stack_targets_keeps_short_and_long_lists_centred() {
+    use baylee_client_core::Interaction;
+    use baylee_engine::choice::{Pending, TargetPrompt};
+
+    let player = PlayerId::new(0);
+    for (count, compact) in [(1, true), (5, false)] {
+        let view = ViewBuilder::new(2)
+            .with_stack((1..=count).map(|id| printed(id, 0, "Spell", 1)).collect())
+            .build();
+        let question = Interaction::new(
+            Pending::ChooseTargets {
+                player,
+                options: view.stack.iter().map(|spell| spell.id).collect(),
+                player_options: vec![],
+                min: 1,
+                max: 1,
+                reason: TargetPrompt::Targets,
+            },
+            player,
+        );
+        let mut browser = Browser::new();
+        browser.follow(&view, Some(&question));
+        assert!(browser.answers_here(Some(&question)));
+        assert_eq!(browser.compact_targets(&view, Some(&question)), compact);
+        for width in [1280.0, 1728.0] {
+            let band = band_in(Vec2::new(width, 960.0));
+            let stack_clear = super::super::stack::STACK_PANEL_W + 24.0;
+            for clearance in [0.0, stack_clear] {
+                let (place, _) =
+                    tray_placement(&browser, Some(&question), &view, band, clearance, None);
+                assert!((place.left + place.width / 2.0 - width / 2.0).abs() < 0.01);
+                assert!(place.left + place.width <= width - clearance + 0.01);
+            }
+        }
+    }
+}
+
 /// Report 03: the lit Confirm under a retarget's rows carries the question's
 /// own identity, so `matches_decision_id` lets its press through. Before the
 /// fix the footer built it with `decision_id: None`, which never matches the
@@ -1163,11 +1201,10 @@ fn footer_buttons_share_width_symmetrically_and_hover_hint_explains_unready_conf
 
 /// Report 01a23111: after submitting a trigger-ordering choice while an
 /// opponent holds priority over the stack, the choice-opened Zone Browser must
-/// close instead of sticking open on `Stapel (16)` without close buttons, and
-/// stack ability rows opened in the Zone Browser must render card thumbnails
-/// rather than blank grey placeholders.
+/// close. While the question stands, the open stack leaves its centre fixed.
+/// The stack's ability rows show their source artwork when inspected.
 #[test]
-fn trigger_order_answer_closes_stack_browser_and_stack_rows_render_thumbnails() {
+fn trigger_order_dialog_stays_centred_and_closes_after_the_answer() {
     use baylee_core::ids::{CardIndex, ObjectId, PlayerId, PrintRef};
     use baylee_engine::choice::{ArrangePile, ArrangePlace, ArrangePrompt, Pending};
     use baylee_view::{CardIdentity, OrderedTrigger, RulesFace, StackItem};
@@ -1228,6 +1265,18 @@ fn trigger_order_answer_closes_stack_browser_and_stack_rows_render_thumbnails() 
     });
     assert!(duel.browser.for_choice());
     assert_eq!(duel.browser.locked(), Some(BrowseZone::Stack));
+    let band = band_in(Vec2::new(1280.0, 960.0));
+    let stack_clear = super::super::stack::STACK_PANEL_W + 24.0;
+    let (place, _) = tray_placement(
+        &duel.browser,
+        duel.interaction.as_ref(),
+        &view_ordering,
+        band,
+        stack_clear,
+        None,
+    );
+    assert!((place.left + place.width / 2.0 - band.0 / 2.0).abs() < 0.01);
+    assert!(place.left + place.width <= band.0 - stack_clear + 0.01);
 
     // Player submitted the answer (interaction cleared); opponent holds priority
     // while triggers sit on the stack. `receive_view` must close `ForChoice`.

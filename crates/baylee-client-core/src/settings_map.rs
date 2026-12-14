@@ -246,6 +246,8 @@ pub enum Row {
     Atmosphere,
     /// The account's reduce-motion switch.
     HoldStill,
+    /// How quickly the cards and camera travel.
+    MotionSpeed,
     /// The account's sky.
     Sky,
     // Audio
@@ -257,9 +259,19 @@ pub enum Row {
     MusicTheme,
     /// Sample bank shared by every suite.
     MusicSamples,
-    /// The table's cues, under the account's ceiling.
+    /// Combined level under the account's sounds preference.
     Effects,
-    /// Silent behind other windows.
+    /// Menu and notification sounds.
+    InterfaceLevel,
+    /// Conversation and friend events.
+    ChatLevel,
+    /// Cards and combat.
+    BattlefieldLevel,
+    /// Transitions, results and rewards.
+    AtmosphereLevel,
+    /// Briefly lower the music under important gameplay cues.
+    LowerMusic,
+    /// Silence all channels.
     MuteAudio,
     /// Hide sounds while Baylee is not focused.
     MuteUnfocused,
@@ -290,6 +302,8 @@ pub enum Row {
     AbilityAnswers,
     /// What the client remembers about sorting triggers.
     TriggerOrder,
+    /// Who proposes the lands a spell taps: the Mana AI or the heuristic.
+    ManaPayment,
     // Account
     /// The handle, and copying it.
     Handle,
@@ -483,6 +497,13 @@ pub const ROWS: &[RowDef] = &[
         P::RowHoldStill,
         P::HelpHoldStill,
     ),
+    def(
+        Row::MotionSpeed,
+        S::Graphics,
+        A,
+        P::RowMotionSpeed,
+        P::HelpMotionSpeed,
+    ),
     def(Row::Sky, S::Graphics, A, P::Sky, P::HelpSky),
     def(
         Row::MuteAudio,
@@ -492,7 +513,57 @@ pub const ROWS: &[RowDef] = &[
         P::HelpMuteAllAudio,
     ),
     def(Row::Master, S::Audio, D, P::MasterVolume, P::HelpMaster),
+    def(
+        Row::MuteUnfocused,
+        S::Audio,
+        D,
+        P::MuteInBackground,
+        P::HelpMuteUnfocused,
+    ),
+    def(Row::Effects, S::Audio, D, P::EffectsVolume, P::HelpEffects),
+    def(
+        Row::InterfaceLevel,
+        S::Audio,
+        D,
+        P::RowInterfaceLevel,
+        P::HelpInterfaceLevel,
+    ),
+    def(
+        Row::ChatLevel,
+        S::Audio,
+        D,
+        P::RowChatLevel,
+        P::HelpChatLevel,
+    ),
+    def(
+        Row::BattlefieldLevel,
+        S::Audio,
+        D,
+        P::RowBattlefieldLevel,
+        P::HelpBattlefieldLevel,
+    ),
+    def(
+        Row::AtmosphereLevel,
+        S::Audio,
+        D,
+        P::RowAtmosphereLevel,
+        P::HelpAtmosphereLevel,
+    ),
+    def(
+        Row::PriorityCue,
+        S::Audio,
+        D,
+        P::RowPriorityCue,
+        P::HelpPriorityCue,
+    ),
     def(Row::Music, S::Audio, D, P::RowMusic, P::HelpMusic),
+    def(
+        Row::LowerMusic,
+        S::Audio,
+        D,
+        P::RowLowerMusic,
+        P::HelpLowerMusic,
+    ),
     def(
         Row::MusicTheme,
         S::Audio,
@@ -506,21 +577,6 @@ pub const ROWS: &[RowDef] = &[
         D,
         P::RowMusicSamples,
         P::HelpMusicSamples,
-    ),
-    def(Row::Effects, S::Audio, D, P::EffectsVolume, P::HelpEffects),
-    def(
-        Row::MuteUnfocused,
-        S::Audio,
-        D,
-        P::MuteInBackground,
-        P::HelpMuteUnfocused,
-    ),
-    def(
-        Row::PriorityCue,
-        S::Audio,
-        D,
-        P::RowPriorityCue,
-        P::HelpPriorityCue,
     ),
     def(
         Row::TableSounds,
@@ -586,6 +642,13 @@ pub const ROWS: &[RowDef] = &[
         A,
         P::RowTriggerOrder,
         P::HelpTriggerOrder,
+    ),
+    def(
+        Row::ManaPayment,
+        S::Gameplay,
+        D,
+        P::RowManaPayment,
+        P::HelpManaPayment,
     ),
     def(Row::Handle, S::Account, A, P::RowHandle, P::HelpHandle),
     def(
@@ -859,6 +922,7 @@ mod tests {
             Row::Ambient,
             Row::Master,
             Row::Effects,
+            Row::ManaPayment,
             Row::TableLean,
             Row::VisitCamera,
             Row::Arrangement,
@@ -890,8 +954,6 @@ mod tests {
             assert!(offered(row, Builds::DESKTOP), "{row:?} on a desktop");
         }
         assert_eq!(rows_of(Section::Updates, Builds::WEB).count(), 0);
-        // One rule for sound, and no interface slider: no lobby cue exists
-        // (S4-4).
         let audio: Vec<Row> = rows_of(Section::Audio, Builds::DESKTOP)
             .map(|d| d.row)
             .collect();
@@ -900,12 +962,17 @@ mod tests {
             [
                 Row::MuteAudio,
                 Row::Master,
+                Row::MuteUnfocused,
+                Row::Effects,
+                Row::InterfaceLevel,
+                Row::ChatLevel,
+                Row::BattlefieldLevel,
+                Row::AtmosphereLevel,
+                Row::PriorityCue,
                 Row::Music,
+                Row::LowerMusic,
                 Row::MusicTheme,
                 Row::MusicSamples,
-                Row::Effects,
-                Row::MuteUnfocused,
-                Row::PriorityCue,
                 Row::TableSounds
             ]
         );
@@ -989,5 +1056,37 @@ mod tests {
         for builds in [Builds::WEB, Builds::PHONE] {
             assert!(search("chat", Lang::En, builds).contains(&Row::ChatPrivacy));
         }
+    }
+
+    /// I4 (`MANA-CLIENT-TESTPLAN.md`): the mana payment row stands in
+    /// Gameplay, is this device's, is drawn by every build, and says
+    /// itself and both its choices in every language; in German as the
+    /// owner named them.
+    #[test]
+    fn the_mana_payment_row_is_a_gameplay_row_of_the_device() {
+        let row = of(Row::ManaPayment);
+        assert_eq!(row.section, Section::Gameplay);
+        assert_eq!(row.scope, Scope::Device);
+        for builds in [Builds::DESKTOP, Builds::WEB, Builds::PHONE] {
+            assert!(offered(Row::ManaPayment, builds), "{builds:?}");
+            assert!(
+                rows_of(Section::Gameplay, builds).any(|d| d.row == Row::ManaPayment),
+                "{builds:?}"
+            );
+        }
+        let phrases = [
+            Phrase::RowManaPayment,
+            Phrase::HelpManaPayment,
+            Phrase::ManaPaymentNet,
+            Phrase::ManaPaymentHeuristic,
+        ];
+        for phrase in phrases {
+            for lang in Lang::ALL {
+                assert!(!phrase.text(lang).is_empty(), "{phrase:?} in {lang:?}");
+            }
+        }
+        assert_eq!(Phrase::RowManaPayment.text(Lang::De), "Mana-Bezahlung");
+        assert_eq!(Phrase::ManaPaymentNet.text(Lang::De), "Mana-AI");
+        assert_eq!(Phrase::ManaPaymentHeuristic.text(Lang::De), "Heuristik");
     }
 }

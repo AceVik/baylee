@@ -382,6 +382,7 @@ async fn a_report_goes_from_the_client_through_the_gateway_to_the_service() {
             window: (1280, 720),
             scale: 2.0,
             lang: "de".into(),
+            runtime: None,
         }),
         game: Some(bugreport::Game {
             table: bugreport::Table {

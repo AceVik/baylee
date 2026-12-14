@@ -21,7 +21,7 @@
 //!   [`format::FORMATS`].
 //! - [`source`] is the registry of places a deck can be *linked* from. Given
 //!   a URL a [`source::Source`] answers either with a plan to fetch it (a GET
-//!   and the format that reads the body) or with an instruction for the
+//!   followed by format detection) or with an instruction for the
 //!   player. Moxfield has no public API and sits behind bot protection, so
 //!   its answer is the instruction; nothing in this crate touches a network.
 //!

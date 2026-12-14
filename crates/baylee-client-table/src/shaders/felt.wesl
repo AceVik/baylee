@@ -36,7 +36,7 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::{globals, view};
-import baylee_client_table::shaders::noise::{hash_cell};
+import baylee_client_table::shaders::noise::{hash_cell, vnoise};
 
 struct FeltParams {
     /// The phase lamp: `rgb` its colour, `a` how much of it there is.
@@ -124,7 +124,8 @@ struct FeltParams {
     /// direction (or zero) when it is still, and then no trail is drawn.
     trail: vec4<f32>,
     /// Shared table theme uniform (`ActiveTableTheme` / `TableTheme::to_uniform`).
-    /// `0` = Standard (untouched), `1` = Advent, `2` = Ranked (`z` = tier `0..=11`).
+    /// `0` = Standard, `1` = Advent, `2` = Ranked (`z` = tier `0..=11`),
+    /// `3` = Adventure (`z` = town, forest or vault).
     theme: vec4<f32>,
 }
 
@@ -435,18 +436,6 @@ fn to_linear(c: vec3<f32>) -> vec3<f32> {
     let hi = pow((c + 0.055) / 1.055, vec3<f32>(2.4));
     let lo = c / 12.92;
     return select(lo, hi, c > vec3<f32>(0.04045));
-}
-
-fn vnoise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let c0 = vec2<i32>(i);
-    let a = hash_cell(c0);
-    let b = hash_cell(c0 + vec2<i32>(1, 0));
-    let c = hash_cell(c0 + vec2<i32>(0, 1));
-    let d = hash_cell(c0 + vec2<i32>(1, 1));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
 /// Four octaves, normalised back to 0..1 so callers can centre it on a half.
@@ -1822,6 +1811,82 @@ fn apron_lit(table: vec2<f32>, drop: f32, faces: f32) -> vec3<f32> {
 }
 
 
+// Adventure. Dark honey oak in Sonnenhain, green malachite in the wood,
+// violet cut basalt in the vault. Material, seam and inlay share the same
+// world coordinates, so rotating the view or splitting a slab preserves
+// their alignment. Keep the centre free for cards and the priority dial.
+fn adventure_felt(
+    glass: vec3<f32>, field: Veins, p: vec2<f32>, pixel: f32, region: f32,
+) -> vec3<f32> {
+    let light = dot(glass, vec3<f32>(0.33, 0.53, 0.14));
+    let bank = 1.0 - smoothstep(0.35, 1.75, field.cut);
+    let grain = vnoise(p * 4.7);
+    var stone = vec3<f32>(0.0);
+    var stream = vec3<f32>(0.0);
+    if (region < 0.5) {
+        let oak = vnoise(p * vec2<f32>(0.61, 8.3) + field.silt * 0.8);
+        let board = fract(p.y * 0.72 + 0.5);
+        let joint = hairline(min(board, 1.0 - board), 0.005, pixel * 0.65);
+        let lip = hairline(board - 0.022, 0.006, pixel * 0.65);
+        stone = vec3<f32>(0.32, 0.178, 0.105) * (0.57 + 0.31 * oak + 0.11 * grain
+            + 0.33 * field.silt - 0.42 * joint + 0.17 * lip);
+        stream = mix(vec3<f32>(0.81, 0.38, 0.14), vec3<f32>(1.0, 0.74, 0.32), field.hot);
+    } else if (region < 1.5) {
+        let moss = smoothstep(0.3, 0.75, field.silt * 0.72 + 0.28 * grain);
+        let rings = 0.5 + 0.5 * sin(field.silt * 45.0 + grain * 1.7);
+        stone = mix(vec3<f32>(0.029, 0.125, 0.142), vec3<f32>(0.086, 0.237, 0.157), moss);
+        stone *= 0.85 + 0.14 * rings + 0.17 * grain;
+        stream = mix(vec3<f32>(0.14, 0.83, 0.80), vec3<f32>(0.70, 0.91, 0.40), field.hot);
+    } else {
+        let wall = p * vec2<f32>(0.47, 0.85);
+        let brick = wall + vec2<f32>(floor(wall.y) * 0.5, 0.0);
+        let tile = fract(brick);
+        let joints = min(tile, 1.0 - tile);
+        let edge = min(joints.x, joints.y);
+        let relief = smoothstep(0.006, 0.019 + 0.52 * pixel, edge);
+        let lip = hairline(min(tile.x, 1.0 - tile.y) - 0.025, 0.005, pixel * 0.49);
+        let basalt = hash_cell(vec2<i32>(floor(brick)));
+        stone = vec3<f32>(0.17, 0.156, 0.25) * (0.31 + 0.21 * grain + 0.21 * basalt
+            + 0.42 * relief + 0.21 * lip + 0.12 * field.silt);
+        stream = mix(vec3<f32>(0.32, 0.64, 1.0), vec3<f32>(0.84, 0.39, 1.0), field.hot);
+    }
+    return stone * (0.8 + light * 0.84) + stream * (bank * (0.06 + 0.65 * light));
+}
+
+// A brass double track joins the six real ornaments. The intervening
+// marquetry uses round sun studs, twining stems or angular diamond cuts.
+fn adventure_border(
+    base: vec3<f32>, p: vec2<f32>, half: vec2<f32>, inset: f32, pixel: f32, region: f32,
+) -> vec3<f32> {
+    if (inset > 0.80) { return base; }
+    let uv = p / max(half, vec2<f32>(1.0));
+    let around = atan2(uv.y, uv.x) / TAU;
+    let repeats = round(half.x + half.y) * 2.0;
+    let arc = fract(around * repeats + 0.5) - 0.5;
+    let c = inset - 0.335;
+    let brass = vec3<f32>(0.91, 0.65, 0.32);
+    let track = hairline(abs(c) - 0.244, 0.013, pixel);
+    let gleam = 0.86 + 0.14 * sin(around * TAU * 8.0);
+    var wood = vec3<f32>(0.30, 0.145, 0.092);
+    var jewel = vec3<f32>(1.0, 0.55, 0.16);
+    var motif = hairline(length(vec2<f32>(arc * 1.6, c)) - 0.145, 0.021, pixel);
+    if (region > 0.5 && region < 1.5) {
+        wood = vec3<f32>(0.07, 0.205, 0.151);
+        jewel = vec3<f32>(0.32, 0.93, 0.71);
+        motif = hairline(abs(c) - 0.147 * abs(cos(arc * TAU)), 0.013, pixel);
+    } else if (region >= 1.5) {
+        wood = vec3<f32>(0.148, 0.13, 0.24);
+        jewel = vec3<f32>(0.76, 0.56, 1.0);
+        motif = hairline(abs(arc) * 0.80 + abs(c) - 0.173, 0.014, pixel);
+    }
+    let gem = 1.0 - smoothstep(0.045, 0.068 + pixel, length(vec2<f32>(arc * 1.6, c)));
+    let roll = clamp(1.0 + inset / max(params.rail, 0.01), 0.0, 1.0);
+    var colour = mix(base, wood * (0.53 + 0.67 * roll), 0.50);
+    colour = mix(colour, brass * gleam, track * 0.89 + motif * 0.48);
+    colour = mix(colour, brass, hairline(inset + 0.155, 0.024, pixel) * 0.64);
+    return mix(colour, jewel, gem);
+}
+
 // ---- Advent festive Christmas table (active only when theme.x == 1) ----
 // Rich midnight-spruce velvet baize, crimson-mahogany & burnished-gold rail,
 // delicate frost/snowflake corner filigree, and warm synced candlelight pools
@@ -2136,7 +2201,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let band = (table.y + table.x * 0.28 + 2.5) * 0.23;
         let sheen = exp(-band * band) + 0.9 * pow(1.0 - clamp(to_eye.y, 0.0, 1.0), 1.5);
         colour = glass_at(veins, cut_slope, slant, pixel, sheen) + vec3<f32>(crest * ROLL_LIGHT);
-        if (advent > 0.001) {
+        if (params.theme.x > 2.5) {
+            colour = adventure_felt(colour, veins, table, pixel, params.theme.z);
+        } else if (advent > 0.001) {
             colour = advent_felt_colour(colour, table, half, inset, pixel, advent);
         }
         // A hair of the lamp spills off the rail onto the cloth beside it,
@@ -2183,7 +2250,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // Ranked games replace these with machined league filigree, corner brackets
     // and midfield escutcheons; Advent gilds them in winter gold & crimson;
     // Standard (`theme.x <= 0.5`) stays untouched.
-    if (params.theme.x > 1.5 && params.theme.x < 2.5) {
+    if (params.theme.x > 2.5) {
+        colour = adventure_border(colour, table, half, inset, pixel, params.theme.z);
+    } else if (params.theme.x > 1.5 && params.theme.x < 2.5) {
         colour = ranked_filigree(
             colour,
             table,

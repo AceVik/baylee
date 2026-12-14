@@ -4,9 +4,9 @@
 //! sender's name writes to them.
 
 use super::zoom::{z, zpx};
-use crate::ui_button::{Clicks, UiButton};
+use crate::ui_button::{Clicks, TouchHelp, UiButton};
 use baylee_client_core::i18n::Lang;
-use baylee_client_core::social::{ChatPhrase, Intent, LineKind, LineState};
+use baylee_client_core::social::{ChatPhrase, Intent, LineKey, LineKind, LineState, Reaction};
 use bevy::picking::events::PointerClick;
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
@@ -16,7 +16,7 @@ use super::rows::{ChatName, ChatRow, LOBBY_INKS, TABLE_INKS};
 use super::window::ChatSurface;
 use super::{ChatUi, Field, SocialHost};
 use crate::ambience::Feel;
-use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold};
+use crate::hud::{UiFonts, glyph, icon_tf, palette, tf_bold};
 
 /// The row menu's root.
 #[derive(Component)]
@@ -25,6 +25,12 @@ pub(crate) struct RowMenu;
 /// A press in the row menu.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RowPress {
+    CopyShare,
+    Watch,
+    Options(LineKey),
+    Quote,
+    React(Reaction),
+    Invite(String),
     Copy,
     #[cfg(not(target_arch = "wasm32"))]
     Profile(String),
@@ -42,14 +48,56 @@ pub(crate) enum RowPress {
 #[derive(Resource, Default)]
 pub(crate) struct MenuAt(Vec2);
 
+/// Consume the tap outside a floating menu. It must not also tap a card or
+/// the game controls behind it. Mouse users keep their one-click switching.
+#[derive(Component, Clone)]
+struct DismissMenu;
+
+fn touch_backdrop(
+    mut commands: Commands,
+    touch: Res<TouchHelp>,
+    lines: Query<(), With<RowMenu>>,
+    contacts: Query<(), With<super::drawer::DrawerContextMenu>>,
+    shields: Query<Entity, With<DismissMenu>>,
+) {
+    if lines.is_empty() && contacts.is_empty() {
+        for shield in &shields {
+            commands.entity(shield).try_despawn();
+        }
+    } else if touch.active() && shields.is_empty() {
+        commands.spawn((
+            UiButton,
+            DismissMenu,
+            ChatSurface,
+            RelativeCursorPosition::default(),
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                ..default()
+            },
+            super::window::stacked(59),
+        ));
+    }
+}
+
+fn dismiss(mut clicks: Clicks<DismissMenu>, mut ui: ResMut<ChatUi>) {
+    if !clicks.read().is_empty() {
+        ui.row_menu = None;
+        ui.drawer_menu = None;
+    }
+}
+
 /// Installs the row menu and the history's selection.
 pub(crate) fn install(app: &mut App) {
     crate::ui_button::install(app);
     app.init_resource::<MenuAt>()
         .init_resource::<Selected>()
+        .add_systems(PostUpdate, touch_backdrop.before(super::window::restack))
         .add_systems(
             Update,
             (
+                dismiss,
                 clicks_on_lines,
                 presses,
                 sync,
@@ -132,7 +180,9 @@ fn select_lines(
     mut ui: ResMut<ChatUi>,
 ) {
     for press in presses.read() {
-        if press.button != PointerButton::Primary {
+        // A finger down on a message may become a scroll. Text selection
+        // is a mouse gesture. Touch users copy through the row's menu.
+        if press.button != PointerButton::Primary || press.pointer.id.is_touch() {
             continue;
         }
         if let Some((list, order)) = row_of(press.entity, &rows, &parents) {
@@ -278,6 +328,14 @@ fn lineage<T: Component + Clone>(
     None
 }
 
+/// Route a stationary hold through the same action as right-click. Wait
+/// for the accepted release so a swipe or second finger can still cancel.
+pub(super) fn held(click: &PointerClick) -> bool {
+    click.pointer.id.is_touch()
+        && click.button == PointerButton::Primary
+        && click.duration >= crate::ui_button::TOUCH_HOLD
+}
+
 /// A right-press on a line opens its menu; a press on a name writes to
 /// them; a left press anywhere but the menu shuts it.
 #[allow(clippy::too_many_arguments)] // a Bevy system: the pointer and what it lands on
@@ -299,7 +357,12 @@ fn clicks_on_lines(
         ui.row_menu = None;
     }
     for click in clicks.read() {
-        match click.button {
+        let button = if held(click) {
+            PointerButton::Secondary
+        } else {
+            click.button
+        };
+        match button {
             PointerButton::Secondary => {
                 if let Some(row) = lineage(click.entity, &rows, &parents) {
                     ui.row_menu = Some(row.key);
@@ -307,6 +370,9 @@ fn clicks_on_lines(
                 }
             }
             PointerButton::Primary => {
+                if lineage(click.entity, &rows, &parents).is_some() {
+                    at.0 = click.pointer.position;
+                }
                 if let Some(name) = lineage(click.entity, &names, &parents) {
                     // No whisper reaches a guest: its line's menu says why.
                     if name.guest {
@@ -326,6 +392,40 @@ fn clicks_on_lines(
     }
 }
 
+fn shared_action(
+    host: &mut SocialHost,
+    ui: &mut ChatUi,
+    lobby: Option<&mut crate::lobby::LobbyState>,
+    key: &LineKey,
+    copy: bool,
+) {
+    use baylee_client_core::social::Attachment;
+    let Some(attachment) = host
+        .machine()
+        .and_then(|m| m.conversation(&key.conv))
+        .and_then(|conv| conv.line(&key.id))
+        .filter(|l| !l.hidden)
+        .and_then(baylee_client_core::social::ChatLine::body)
+        .and_then(|body| body.attachment.as_ref())
+    else {
+        return;
+    };
+    if copy {
+        host.copy = match attachment {
+            Attachment::Deck { .. } => super::share::decklist(attachment),
+            Attachment::Replay { game } => Some(game.clone()),
+            _ => None,
+        };
+    } else if let Attachment::Replay { game } = attachment
+        && let Some(lobby) = lobby
+        && let Some(i) = super::share::playable(lobby, &key.conv, game)
+    {
+        crate::lobby::replays::watch(lobby, i, None);
+        ui.open = false;
+        ui.typing = false;
+    }
+}
+
 fn presses(
     mut clicks: Clicks<RowPress>,
     #[cfg(not(target_arch = "wasm32"))] mut profile: Option<
@@ -335,13 +435,38 @@ fn presses(
     mut ui: ResMut<ChatUi>,
     selected: Option<Res<Selected>>,
     rows: Query<(&Copyable, &ChildOf)>,
+    mut lobby: Option<ResMut<crate::lobby::LobbyState>>,
 ) {
     let clicked: Vec<RowPress> = clicks.read();
+    if let Some(RowPress::Options(key)) = clicked.iter().find(|p| matches!(p, RowPress::Options(_)))
+    {
+        ui.row_menu = Some(key.clone());
+        return;
+    }
     let Some(key) = ui.row_menu.clone() else {
         return;
     };
     for press in clicked {
         match press {
+            RowPress::CopyShare | RowPress::Watch => {
+                shared_action(
+                    &mut host,
+                    &mut ui,
+                    lobby.as_deref_mut(),
+                    &key,
+                    press == RowPress::CopyShare,
+                );
+            }
+            RowPress::Options(_) => {}
+            RowPress::Quote => {
+                host.act(Intent::Quote(key.clone()));
+                ui.history_find = None;
+                ui.typing = true;
+                ui.field = Field::Composer;
+                ui.follow = true;
+            }
+            RowPress::React(mark) => host.act(Intent::React(key.clone(), mark)),
+            RowPress::Invite(tag) => host.act(Intent::InviteToTable { tag }),
             #[cfg(not(target_arch = "wasm32"))]
             RowPress::Profile(handle) => {
                 if let Some(profile) = profile.as_deref_mut() {
@@ -416,7 +541,7 @@ fn ways_to_reach(
     ways
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn sync(
     mut commands: Commands,
     host: Res<SocialHost>,
@@ -426,6 +551,8 @@ fn sync(
     settings: Option<Res<crate::settings::ClientSettings>>,
     scale: Option<Res<UiScale>>,
     roots: Query<Entity, With<RowMenu>>,
+    windows: Query<&Window>,
+    lobby: Option<Res<crate::lobby::LobbyState>>,
     mut drawn: Local<Option<baylee_client_core::social::LineKey>>,
     zoom: Res<super::zoom::Zoom>,
 ) {
@@ -460,6 +587,34 @@ fn sync(
     let inks = if ui.at_table { TABLE_INKS } else { LOBBY_INKS };
     let scale = scale.map_or(1.0, |s| s.0);
     let mut items: Vec<(ChatPhrase, RowPress)> = vec![(ChatPhrase::CopyButton, RowPress::Copy)];
+    let can_reply = line.body().is_some()
+        && !line.hidden
+        && line.state == LineState::Final
+        && !(machine.me().guest && matches!(line.key.conv, baylee_protocol::social::Conv::Global));
+    if can_reply {
+        items.insert(0, (ChatPhrase::ReplyButton, RowPress::Quote));
+    }
+    if !line.hidden
+        && let Some(attachment) = line.body().and_then(|b| b.attachment.as_ref())
+    {
+        use baylee_client_core::social::Attachment;
+        match attachment {
+            Attachment::Deck { .. } if super::share::decklist(attachment).is_some() => {
+                items.insert(0, (ChatPhrase::CopyChatDeck, RowPress::CopyShare));
+            }
+            Attachment::Replay { game } => {
+                items.insert(0, (ChatPhrase::CopyChatReplay, RowPress::CopyShare));
+                if lobby
+                    .as_deref()
+                    .and_then(|l| super::share::playable(l, &line.key.conv, game))
+                    .is_some()
+                {
+                    items.insert(0, (ChatPhrase::WatchButton, RowPress::Watch));
+                }
+            }
+            _ => {}
+        }
+    }
     if let LineKind::Message { from, mine, .. } = &line.kind {
         #[cfg(not(target_arch = "wasm32"))]
         if !from.guest {
@@ -476,10 +631,34 @@ fn sync(
         } else {
             let friend = machine.contacts().is_friend(&from.tag);
             items.extend(ways_to_reach(from, friend, machine.me().guest));
+            if let Some(table) = machine.table().filter(|t| !t.watching)
+                && machine
+                    .contacts()
+                    .friend(&from.tag)
+                    .is_some_and(|f| f.presence.status != baylee_protocol::social::Shown::Offline)
+            {
+                items.push((
+                    if table.playing {
+                        ChatPhrase::InviteToWatch
+                    } else {
+                        ChatPhrase::InviteToTable
+                    },
+                    RowPress::Invite(from.tag.clone()),
+                ));
+            }
             items.push((ChatPhrase::IgnoreButton, RowPress::Ignore(from.tag.clone())));
             items.push((ChatPhrase::BlockButton, RowPress::Block(from.tag.clone())));
         }
     }
+    let bounds = windows
+        .iter()
+        .next()
+        .map_or(Vec2::new(1280., 720.), |w| w.resolution.size() / scale);
+    let height = z(26. + items.len() as f32 * 36. + if can_reply { 42. } else { 0. });
+    let pos = (at.0 / scale).clamp(
+        Vec2::splat(6.),
+        (bounds - Vec2::new(z(238.), height)).max(Vec2::splat(6.)),
+    );
     let root = commands
         .spawn((
             RowMenu,
@@ -487,9 +666,10 @@ fn sync(
             RelativeCursorPosition::default(),
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Px(at.0.x / scale),
-                top: Val::Px(at.0.y / scale),
-                min_width: zpx(190.0),
+                left: Val::Px(pos.x),
+                top: Val::Px(pos.y),
+                width: zpx(226.0),
+                max_height: Val::Px((bounds.y - pos.y - 6.).max(40.)),
                 flex_direction: FlexDirection::Column,
                 row_gap: zpx(2.0),
                 // A menu of the kit's (`surfaces::menu`): its padding,
@@ -497,7 +677,7 @@ fn sync(
                 padding: UiRect::all(zpx(8.0)),
                 border: UiRect::all(zpx(1.0)),
                 border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_PANEL)),
-                overflow: Overflow::clip(),
+                overflow: Overflow::scroll_y(),
                 ..default()
             },
             BackgroundColor(Color::NONE),
@@ -508,11 +688,71 @@ fn sync(
             super::window::stacked(60),
         ))
         .id();
+    if can_reply {
+        let marks = reactions(&mut commands, &fonts);
+        commands.entity(root).add_child(marks);
+    }
     for (phrase, press) in items {
         let item = spawn_row_menu_item(&mut commands, &fonts, &inks, lang, phrase, press);
         commands.entity(root).add_child(item);
     }
-    let _ = tf;
+}
+
+pub(super) fn reaction_ink(mark: Reaction) -> (char, Color) {
+    match mark {
+        Reaction::Heart => (glyph::HEART, Color::srgb(1., 0.46, 0.56)),
+        Reaction::Yes => (glyph::CHECK, super::rows::TEAM_INK),
+        Reaction::GoodGame => (glyph::TROPHY, palette::CANDLE),
+        Reaction::Star => (glyph::DIAMOND, super::rows::GLOBAL_INK),
+    }
+}
+
+fn reactions(commands: &mut Commands, fonts: &UiFonts) -> Entity {
+    let row = commands
+        .spawn((
+            Node {
+                column_gap: zpx(5.),
+                flex_shrink: 0.,
+                margin: UiRect::bottom(zpx(4.)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for mark in [
+        Reaction::Heart,
+        Reaction::GoodGame,
+        Reaction::Yes,
+        Reaction::Star,
+    ] {
+        let (icon, ink) = reaction_ink(mark);
+        let bg = ink.with_alpha(0.10);
+        let (text, font) = if mark == Reaction::GoodGame {
+            (mark.text().to_owned(), tf_bold(fonts, z(13.)))
+        } else {
+            (icon.to_string(), icon_tf(fonts, z(14.)))
+        };
+        let button = commands
+            .spawn((
+                UiButton,
+                RowPress::React(mark),
+                Node {
+                    flex_grow: 1.,
+                    flex_basis: Val::Px(0.),
+                    height: zpx(34.),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border_radius: BorderRadius::all(zpx(8.)),
+                    ..default()
+                },
+                BackgroundColor(bg),
+                Feel::tinting_to(bg, ink.with_alpha(0.27)),
+                children![(Text::new(text), font, TextColor(ink), Pickable::IGNORE)],
+            ))
+            .id();
+        commands.entity(row).add_child(button);
+    }
+    row
 }
 
 fn spawn_row_menu_item(
@@ -524,7 +764,11 @@ fn spawn_row_menu_item(
     press: RowPress,
 ) -> Entity {
     let (icon, danger) = match &press {
-        RowPress::Copy => (glyph::LOG, false),
+        RowPress::Quote => (glyph::QUOTE, false),
+        RowPress::Invite(_) => (glyph::FRIENDS, false),
+        RowPress::Options(_) | RowPress::React(_) => (glyph::MORE, false),
+        RowPress::Copy | RowPress::CopyShare => (glyph::LOG, false),
+        RowPress::Watch => (glyph::PLAY, false),
         #[cfg(not(target_arch = "wasm32"))]
         RowPress::Profile(_) => (glyph::INFO, false),
         RowPress::Whisper(_) => (glyph::CHAT, false),
@@ -543,6 +787,7 @@ fn spawn_row_menu_item(
             press,
             Node {
                 width: Val::Percent(100.0),
+                flex_shrink: 0.,
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 column_gap: zpx(9.0),

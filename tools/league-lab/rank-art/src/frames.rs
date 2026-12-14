@@ -6,6 +6,7 @@ use std::{fmt::Write, fs, path::Path};
 
 mod ornament;
 mod podium;
+pub(super) mod table;
 const LEAGUES: [(&str, u8); 11] = [
     ("papier", 0),
     ("holz", 3),
@@ -286,7 +287,7 @@ fn image(m: Mark) -> Result<image::RgbaImage> {
     ornament::front(&mut body, m);
     clasp(&mut body, m);
     body.push_str("</g></g>");
-    render(&usvg::Options::default(), 384, 384, &body)
+    render(&usvg::Resolvers::default(), 384, 384, &body)
 }
 
 pub(super) fn write(root: &Path) -> Result<()> {
@@ -351,7 +352,7 @@ mod tests {
                         r#"{}<g transform="translate(192 192)">{engraving}</g>"#,
                         defs(mark)
                     );
-                    let pixels = render(&usvg::Options::default(), 384, 384, &body).unwrap();
+                    let pixels = render(&usvg::Resolvers::default(), 384, 384, &body).unwrap();
                     let area = pixels.pixels().filter(|p| p[3] > 127).count();
                     assert!(area > previous, "tier {tier}, step {step}, deck {deck}");
                     previous = area;

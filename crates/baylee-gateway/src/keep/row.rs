@@ -99,6 +99,7 @@ pub(crate) fn keepable(game: &LobbyGame) -> bool {
     game.state == LobbyState::Playing
         && game.kept != Kept::Cut
         && game.ranked.is_none()
+        && game.world.is_none()
         && game.challenge.is_none()
         && game.challenge_task.is_none()
         && game.challenge_executor.is_none()

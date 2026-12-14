@@ -1,0 +1,76 @@
+//! A hidden lobby layer must not trigger a network transfer at sign-in.
+use super::{FrontScene, Vista, VistaMaterial};
+use bevy::{asset::LoadState, prelude::*};
+
+const TAVERN: &str = "scenes/tavern-lobby.png";
+
+pub(super) fn initial_path(kind: Vista, lazy: bool) -> &'static str {
+    if kind == Vista::Interior && !lazy {
+        TAVERN
+    } else {
+        "scenes/baylees-world.png"
+    }
+}
+
+#[derive(Component, Default)]
+pub(super) struct Pending(Option<Handle<Image>>);
+
+/// Keep the front painting as a fallback while loading and on failure.
+/// A completed request leaves the query, even if the transfer failed.
+pub(super) fn reveal(
+    mut commands: Commands,
+    front: Res<FrontScene>,
+    server: Res<AssetServer>,
+    mut materials: ResMut<Assets<VistaMaterial>>,
+    mut pending: Query<(Entity, &MaterialNode<VistaMaterial>, &mut Pending)>,
+) {
+    if front.shown && !front.entering {
+        return;
+    }
+    for (entity, node, mut request) in &mut pending {
+        let image = request.0.get_or_insert_with(|| server.load(TAVERN));
+        match server.get_load_state(image.id()) {
+            Some(LoadState::Loaded) => {
+                if let Some(mut material) = materials.get_mut(&node.0) {
+                    material.sanctuary = image.clone();
+                }
+            }
+            Some(LoadState::Failed(_)) => {}
+            _ => continue,
+        }
+        commands.entity(entity).try_remove::<Pending>();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_browser_layers_share_the_front_picture_until_entry() {
+        let front = initial_path(Vista::Front, false);
+        assert_eq!(initial_path(Vista::Interior, true), front);
+        assert_eq!(initial_path(Vista::Wait, false), front);
+        assert_eq!(initial_path(Vista::Interior, false), TAVERN);
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_asset::<VistaMaterial>()
+            .init_resource::<FrontScene>()
+            .add_systems(Update, reveal);
+        let layer = app
+            .world_mut()
+            .spawn((MaterialNode::<VistaMaterial>::default(), Pending::default()))
+            .id();
+        app.update();
+        assert!(app.world().get::<Pending>(layer).unwrap().0.is_none());
+        app.world_mut().resource_mut::<FrontScene>().entering = true;
+        app.update();
+        // A missing file may already have reached the terminal fallback.
+        assert!(
+            app.world()
+                .get::<Pending>(layer)
+                .is_none_or(|p| p.0.is_some())
+        );
+    }
+}

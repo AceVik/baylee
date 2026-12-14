@@ -1,0 +1,9 @@
+BuildAnalysisTitle = Länder bis Zug
+BuildAnalysisChance = Mindestens { $turn } gezogen · { $chance } %
+BuildAnalysisAssumption = Du beginnst mit sieben Karten und ziehst ab Zug 2 je eine. Ohne Mulligan, Ramp oder Extrakarten.
+BuildAnalysisSources = Mehrfarbige Quellen zählen pro Farbe. Suchländer und bedingte Quellen können fehlen.
+BuildAnalysisNoSource = { $colour } · Keine passende Manaquelle erkannt.
+BuildAnalysisLowOdds = Unter 50 % Chance auf genug Länder. Prüfe Länderzahl und Manakurve.
+BuildAnalysisCompare = Varianten im Vergleich
+BuildAnalysisVariant = { $name } · Länder { $lands } / { $cards } · { $chance } %
+BuildAnalysisUnavailable = { $name } · Bibliothek zu klein oder unvollständig

@@ -24,6 +24,31 @@ fn snippet() -> String {
     std::fs::read_to_string(repo().join("scripts/server/play.caddy")).expect("play.caddy")
 }
 
+#[test]
+fn the_bootstrap_can_explain_startup_and_recovery_before_fluent_loads() {
+    let js = std::fs::read_to_string(repo().join("crates/baylee-client/web/boot.js"))
+        .unwrap()
+        .to_ascii_lowercase();
+    for language in baylee_client_core::Lang::ALL {
+        let (_, word_list) = js
+            .split_once(&format!("\"{}\": {{", language.code()))
+            .unwrap_or_else(|| panic!("missing bootstrap text for {language:?}"));
+        let (words, _) = word_list.split_once('}').unwrap();
+        for key in [
+            "loading", "title", "browser", "insecure", "adapter", "which", "startup", "load",
+            "render", "retry",
+        ] {
+            assert!(
+                words.lines().any(|line| line
+                    .trim()
+                    .strip_prefix(&format!("{key}: \""))
+                    .is_some_and(|text| !text.starts_with('"'))),
+                "{key} in {language:?}"
+            );
+        }
+    }
+}
+
 /// The snippet without its comments: `#` to the end of a line.
 fn directives() -> String {
     snippet()
@@ -249,33 +274,40 @@ fn hashed_pattern() -> String {
         .lines()
         .find(|l| l.trim_start().starts_with("@hashed path_regexp"))
         .expect("an @hashed matcher");
-    line.trim_start()
+    let pattern = line
+        .trim_start()
         .trim_start_matches("@hashed path_regexp")
-        .trim()
-        .to_string()
+        .trim();
+    assert!(
+        caddy.lines().any(|line| {
+            line.trim().strip_prefix("@unhashed not path_regexp ") == Some(pattern)
+        })
+    );
+    pattern.to_owned()
 }
 
-/// Whether `name` matches the snippet's hashed-file pattern. The pattern is
-/// `-[0-9a-f]{16}(_bg)?\.(js|wasm|css)$`, held here by the assertion below,
-/// so a test with no regex engine can apply it.
+/// Check the request path after `handle_path` strips the `/play` prefix.
 fn is_hashed(name: &str) -> bool {
     assert_eq!(
         hashed_pattern(),
-        r"-[0-9a-f]{16}(_bg)?\.(js|wasm|css)$",
+        r"^/(baylee-client-[0-9a-f]{1,16}(\.js|_bg\.wasm)|page-[0-9a-f]{1,16}\.css)$",
         "the snippet's pattern changed; change is_hashed with it"
     );
-    let Some((stem, ext)) = name.rsplit_once('.') else {
-        return false;
+    let file = name.strip_prefix("/play/").unwrap_or(name);
+    let hash = if let Some(client) = file.strip_prefix("baylee-client-") {
+        client
+            .strip_suffix(".js")
+            .or_else(|| client.strip_suffix("_bg.wasm"))
+    } else {
+        file.strip_prefix("page-")
+            .and_then(|css| css.strip_suffix(".css"))
     };
-    let stem = stem.strip_suffix("_bg").unwrap_or(stem);
-    let Some((_, hash)) = stem.rsplit_once('-') else {
-        return false;
-    };
-    matches!(ext, "js" | "wasm" | "css")
-        && hash.len() == 16
-        && hash
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    hash.is_some_and(|hash| {
+        (1..=16).contains(&hash.len())
+            && hash
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
 }
 
 #[test]
@@ -283,6 +315,9 @@ fn the_hashed_pattern_tells_trunks_names_from_the_rest() {
     for hashed in [
         "baylee-client-4dadb4c935a1dc7e.js",
         "baylee-client-4dadb4c935a1dc7e_bg.wasm",
+        "/play/baylee-client-696da3c4b6f4c83_bg.wasm",
+        "baylee-client-696da3c4b6f4c83.js",
+        "page-a.css",
         "page-0123456789abcdef.css",
     ] {
         assert!(is_hashed(hashed), "{hashed}");
@@ -293,6 +328,11 @@ fn the_hashed_pattern_tells_trunks_names_from_the_rest() {
         "baylee-client.js",
         "assets/fonts/AlegreyaSans-Regular.ttf",
         "page-0123456789ABCDEF.css",
+        "page-0123456789abcdef0.css",
+        "page-.css",
+        "assets/page-feed.css",
+        "baylee-client-f.wasm",
+        "baylee-client-f_bg.js",
         "x-0123456789abcde.js",
     ] {
         assert!(!is_hashed(plain), "{plain}");
@@ -356,6 +396,11 @@ fn the_page_carries_no_inline_script_or_style() {
     }
     let boot = std::fs::read_to_string(client.join("web/boot.js")).unwrap();
     assert!(boot.contains("script[data-wasm]") && boot.contains("dataset.js"));
+    assert!(boot.contains("link.href === url.href"));
+    assert!(boot.contains("tag.dataset.integrity"));
+    assert!(boot.contains(r#"new Request(url, { integrity, mode: "same-origin" })"#));
+    assert!(boot.contains("module_or_path: request"));
+    assert!(trunk.contains(r#"command_arguments = ["dev", "web-staging"]"#));
 }
 
 /// A real `trunk build --release --locked --public-url /play/`, as
@@ -380,6 +425,9 @@ fn a_trunk_build_is_what_the_snippet_serves() {
     assert!(status.success(), "trunk build failed");
     let page = std::fs::read_to_string(dist.join("index.html")).unwrap();
     assert_eq!(inline_code(&markup(&page)), Vec::<String>::new(), "{page}");
+    assert_eq!(page.matches("data-integrity=\"sha384-").count(), 1);
+    assert!(!page.contains("as=\"fetch\" type=\"application/wasm\""));
+    assert!(page.contains("rel=\"modulepreload\""));
 
     let mut named = Vec::new();
     for attr in ["src=\"", "href=\"", "data-js=\"", "data-wasm=\""] {
@@ -406,5 +454,18 @@ fn a_trunk_build_is_what_the_snippet_serves() {
         );
     }
     assert!(named.iter().any(|u| u == "/play/boot.js"), "{named:?}");
+    for path in [
+        "player/champion-1.png",
+        "deck/gold-iv.png",
+        "frames/player/champion-2.png",
+        "frames/deck/papier.png",
+    ] {
+        let file = std::path::Path::new("ranks").join(path);
+        assert_eq!(
+            std::fs::read(dist.join("assets").join(&file)).unwrap(),
+            std::fs::read(repo().join("art/baylee").join(&file)).unwrap(),
+            "wrong web rank painting at {path}"
+        );
+    }
     let _ = std::fs::remove_dir_all(&dist);
 }

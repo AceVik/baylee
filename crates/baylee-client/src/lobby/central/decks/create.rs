@@ -64,7 +64,9 @@ fn send(state: &LobbyState, mailbox: &Mailbox, save: &DeckSave, reservation: Res
         mailbox,
         Target::Autosave,
         move |account, versions| {
+            let portrait = super::portraits::from_draft(&desired);
             let saved = commit(account, &reservation, desired)?;
+            super::portraits::remember(account, saved.id, saved.revision, portrait);
             versions.edited.insert(saved.id, saved.revision);
             versions.listed.insert(saved.id, saved.revision);
             Ok(Reply::AutoSaved {

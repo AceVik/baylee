@@ -36,13 +36,14 @@ pub fn sync_scene(
     texts: Res<crate::cardtext::CardTexts>,
     // How the player asked to see the table, and where from: the plate and
     // the badge read upright to the camera as it stands this frame.
-    (mode, settings, prefs, shown, mut offered, cosmetics): (
+    (mode, settings, prefs, shown, mut offered, cosmetics, log_focus): (
         Res<crate::face::FaceMode>,
         Res<crate::settings::ClientSettings>,
         Res<crate::prefs::Prefs>,
         Res<ShownRig>,
         Option<ResMut<crate::table::HoveredOffer>>,
         Option<Res<crate::event_cosmetics::Worn>>,
+        Option<Res<crate::hud::logpanel::focus::Focus>>,
     ),
     sheen: Res<crate::sheen::Sheen>,
     // The fonts, and what has arrived of them: a face is measured in one.
@@ -126,6 +127,7 @@ pub fn sync_scene(
     // handle valid, so the cards already on the felt change under the
     // player's eyes on the frame the setting moves.
     let still = prefs.all().reduce_motion;
+    let speed = prefs.all().motion_speed.factor();
     let motion = motion_of(still);
     if index.still != still {
         index.still = still;
@@ -158,6 +160,7 @@ pub fn sync_scene(
     }
 
     let SceneWork {
+        previous_fan,
         wanted,
         live,
         hidden,
@@ -207,6 +210,16 @@ pub fn sync_scene(
         || font_assets.as_ref().is_some_and(DetectChanges::is_changed);
     let decorations = DecorationReady::of(&index);
     let mut hovered_offer = false;
+    // Sample the old anchor before updating any targets. Cards pulled
+    // from a counted pile share one origin, even when the row re-centres.
+    let fan_origin = duel
+        .permanent_fan
+        .as_ref()
+        .filter(|fan| !still && Some(*fan) != previous_fan.as_ref())
+        .and_then(|fan| {
+            let entity = *index.cards.get(&fan.anchor())?;
+            Some((fan, cards.get(entity).ok()?.0.target))
+        });
     // The lane model keeps every object for targeting and keyboard navigation.
     // The scene owns entities only for its visible scroll window.
     for placement in wanted.iter().filter(|p| p.shown) {
@@ -231,11 +244,10 @@ pub fn sync_scene(
                     .filter(|(_, kind)| *kind == PileKind::Library)
                     .map(|_| placement.slot.player)
             });
-        let sleeve = owner
-            .and_then(|seat| cosmetics.as_ref()?.sleeve(seat))
-            .filter(|_| placement.art.is_none());
-        let show_face = face::wants_face(&mode, &settings, textures_ref, placement.art)
-            && (sleeve.is_none() || mode.held || settings.prefer_text_view);
+        let reverse = crate::event_cosmetics::shown_back(owner, placement.art, &mode, &settings);
+        let sleeve = reverse.and_then(|seat| cosmetics.as_ref()?.sleeve(seat));
+        let show_face =
+            reverse.is_none() && face::wants_face(&mode, &settings, textures_ref, placement.art);
 
         // What the card is physically: the finish is a property of the
         // printing, so it comes from the print table — which is per seat, and
@@ -246,8 +258,14 @@ pub fn sync_scene(
         // said they will — and is light on the felt round it; a Forest that
         // becomes tappable is lit, and stops being lit the moment priority
         // moves on.
-        let glow =
+        let mut glow =
             crate::cardmat::glow_of_with_selection(object, placement.offer, placement.selected);
+        if log_focus
+            .as_deref()
+            .is_some_and(|focus| focus.contains(placement.object))
+        {
+            glow |= crate::cardmat::glow::LOG_REFERENCE;
+        }
         if hovered == Some(placement.object) {
             hovered_offer = glow & crate::cardmat::glow::OFFERS != 0;
         }
@@ -281,6 +299,7 @@ pub fn sync_scene(
             fanned.insert(placement.object, (place, placement.slot.player, kind));
         }
         let input = CardInput {
+            reverse,
             sleeve: sleeve.map(Handle::id),
             decorations,
             placement: *placement,
@@ -429,7 +448,7 @@ pub fn sync_scene(
                     // motion off gets the target on the very first frame.
                     if placement.fan.is_some() || moves.iter().any(|m| m.object == placement.object)
                     {
-                        entrance_from(
+                        arrive(
                             // Out of the pile it is fanned from, which for
                             // exile's two places is the one it lies on.
                             placement
@@ -445,7 +464,12 @@ pub fn sync_scene(
                                     )
                                 }),
                             &transform,
+                            object.filter(|_| placement.row_shift.is_some()),
                         )
+                    } else if let Some((fan, origin)) = fan_origin
+                        && fan.pulled(placement.object)
+                    {
+                        origin
                     } else if !still
                         && let Some((row_key, shift)) = placement.row_shift
                         && let Some(&prev_shift) = row_shifts.get(&row_key)
@@ -478,12 +502,27 @@ pub fn sync_scene(
             entity
         };
 
+        // The fan and a concealed permanent use exactly their owner's
+        // library material. Drop the binding on reveal, including when a
+        // replay seek changes a printing under an existing entity.
+        if let Some(owner) = input.reverse {
+            commands
+                .entity(entity)
+                .insert(crate::event_cosmetics::LibrarySleeve(
+                    owner,
+                    blank.clone().unwrap_or_default(),
+                ));
+        } else if before.and_then(cache::CardStamp::reverse).is_some() {
+            commands
+                .entity(entity)
+                .remove::<crate::event_cosmetics::LibrarySleeve>();
+        }
+
         // What the strip and the plate say. The plate shows only where the
         // print cannot say it (`Corner::shows_plate`): a card showing its
         // text face has no printed box, and one showing its art has, unless
-        // the next card of the row lies over it. The counter chip on the strip
-        // stays visible whenever the permanent carries ±1/±1 counters (CR
-        // 122.1a), even on a noncreature that has no P/T plate.
+        // the next card of the row lies over it. A noncreature without a
+        // plate can still show its counters on the strip (CR 122.1a).
         let print = !show_face && placement.art.is_some();
         let corner = placement.corner;
         let plated = corner.shows_plate(print, placement.covered);
@@ -493,7 +532,7 @@ pub fn sync_scene(
             &mut index,
             &mut strip_materials,
             entity,
-            (placement.object, strip, placement.rung),
+            (placement, strip),
             motion,
         );
         sync_badge(
@@ -650,7 +689,29 @@ pub fn sync_scene(
                     commands
                         .entity(entity)
                         .remove::<CardVisual>()
-                        .insert((Pickable::IGNORE, Departing { left: EXIT_LIFE }));
+                        .insert((Pickable::IGNORE, Departing::timed(speed)));
+                    continue;
+                }
+                // Retract only to the same *public* pile. When the card
+                // is no longer visible it must disappear immediately.
+                if !still
+                    && let Some(fan) = previous_fan.as_ref().filter(|fan| fan.pulled(id))
+                    && duel
+                        .board
+                        .as_ref()
+                        .and_then(|b| b.group(fan.anchor()))
+                        .is_some_and(|group| {
+                            !group.status.is_face_down() && group.members.contains(&id)
+                        })
+                    && let Some(&head) = index.cards.get(&fan.anchor())
+                    && let Ok(target) = cards.get(head).map(|c| c.0.target)
+                    && let Ok((mut motion, ..)) = cards.get_mut(entity)
+                {
+                    motion.target = exit(None, Some(target), &motion.target);
+                    commands
+                        .entity(entity)
+                        .remove::<CardVisual>()
+                        .insert((Pickable::IGNORE, Departing::timed(speed)));
                     continue;
                 }
                 commands.entity(entity).despawn();
@@ -664,7 +725,7 @@ pub fn sync_scene(
                     &worn.0,
                     step,
                     sheen.now(),
-                    motion_of(still),
+                    motion_of(still) * speed,
                 ) {
                     worn.0 = dressed;
                 }
@@ -676,7 +737,7 @@ pub fn sync_scene(
             commands
                 .entity(entity)
                 .remove::<CardVisual>()
-                .insert((Pickable::IGNORE, Departing { left: EXIT_LIFE }));
+                .insert((Pickable::IGNORE, Departing::timed(speed)));
         }
     }
 
@@ -686,6 +747,9 @@ pub fn sync_scene(
         std::mem::swap(&mut index.fanned, fanned);
     }
     std::mem::swap(row_shifts, next_row_shifts);
+    if *previous_fan != duel.permanent_fan {
+        previous_fan.clone_from(&duel.permanent_fan);
+    }
 
     // Tell the cache what is on screen so the next fetch evicts something
     // else. The placements are the table's own cards; `required_images` is
@@ -711,7 +775,7 @@ pub fn sync_scene(
 }
 
 /// Keeps animated poses independent of changes to the card's drawn content.
-fn pose_of(
+pub(super) fn pose_of(
     placement: &Placement,
     hovered: Option<ObjectId>,
     still: bool,
@@ -739,6 +803,9 @@ fn pose_of(
         placement.tapped,
         placement.lift + deck + float,
     );
+    if placement.row_shift.is_some() {
+        transform.scale *= placement.slot.battlefield_card_scale();
+    }
     if placement.flying
         && !still
         && !placement.selected
@@ -747,9 +814,9 @@ fn pose_of(
     {
         let phase = airborne::phase(placement.object) * std::f32::consts::TAU;
         let t = now;
-        // Subtle bank and pitch, through the regular glide.
-        transform.rotation *= Quat::from_rotation_x((t * 1.15 + phase).sin() * 0.012)
-            * Quat::from_rotation_y((t * 0.83 + phase).cos() * 0.016);
+        // A visible bank and pitch run through the regular glide.
+        transform.rotation *= Quat::from_rotation_x((t * 1.15 + phase).sin() * 0.032)
+            * Quat::from_rotation_y((t * 0.83 + phase).cos() * 0.045);
     }
     // A card in a fan is tipped up and turned; everything else about it —
     // where it stands, the deck under it, the hover lift below — is the

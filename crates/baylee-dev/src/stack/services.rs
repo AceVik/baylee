@@ -37,6 +37,12 @@ pub(super) struct StackState {
     /// The Central checkout, commit and branch the website was built from.
     #[serde(default)]
     pub central_revision: Option<String>,
+    /// Two supervised zone workers and an Adventure realm were requested.
+    #[serde(default)]
+    pub world: bool,
+    /// Keep a later `stack client` build on the server's profile.
+    #[serde(default)]
+    pub profile: Profile,
     pub monitor: i64,
     pub logs_dir: PathBuf,
     pub client_pid: Option<u32>,
@@ -115,30 +121,34 @@ impl Drop for ManagedChild {
     }
 }
 
-/// Builds and copies the stack binaries into `bin_dir` so recompiles while
-/// playing never overwrite a running executable.
-pub(super) fn build_and_stage(bin_dir: &Path, with_client: bool) -> Result<()> {
-    fs::create_dir_all(bin_dir)?;
-    let mut packages = vec![
-        "build",
-        "-p",
-        "baylee-gateway",
-        "-p",
-        "baylee-agent",
-        "-p",
-        "baylee-feedback",
-        "-p",
-        "baylee-engine-server",
-    ];
-    if with_client {
-        // Interactive local play deliberately builds WITHOUT `dev-control` so
-        // the window never runs harnessed or passive.
-        packages.extend(["-p", "baylee-client", "-p", "baylee-engine-local"]);
+/// The profile selects both Cargo's command and the staging directory.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Profile {
+    #[default]
+    Debug,
+    Gate,
+}
+
+impl Profile {
+    fn build(self) -> Command {
+        let mut cmd = cargo_with(["build"]);
+        if self == Self::Gate {
+            cmd.args(["--profile", "gate"])
+                .env("BAYLEE_BUILD_STAMP", "none");
+        }
+        cmd
     }
-    ensure!(
-        run::succeeds(&mut cargo_with(packages)),
-        "building local stack binaries failed"
-    );
+
+    fn stage(self, src_name: &str, dst_name: &str, bin_dir: &Path) -> Result<()> {
+        let compiled = match self {
+            Self::Debug => Path::new("target/debug"),
+            Self::Gate => Path::new("target/gate"),
+        };
+        stage_file(&staged_exe(compiled, src_name), bin_dir, dst_name)
+    }
+}
+
+fn binaries(with_client: bool, world: bool) -> Vec<&'static str> {
     let mut names = vec![
         "baylee-gateway",
         "baylee-agent",
@@ -148,24 +158,70 @@ pub(super) fn build_and_stage(bin_dir: &Path, with_client: bool) -> Result<()> {
     if with_client {
         names.extend(["baylee-client", "baylee-engine-local"]);
     }
+    if world {
+        names.extend(["baylee-realm", "baylee-world-server"]);
+    }
+    names
+}
+
+#[test]
+fn the_two_optional_parts_build_and_stage_only_their_own_binaries() {
+    for client in [false, true] {
+        for world in [false, true] {
+            let names = binaries(client, world);
+            for name in ["baylee-client", "baylee-engine-local"] {
+                assert_eq!(names.contains(&name), client);
+            }
+            for name in ["baylee-realm", "baylee-world-server"] {
+                assert_eq!(names.contains(&name), world);
+            }
+        }
+    }
+    let build = Profile::Gate.build();
+    assert!(build.get_args().eq(["build", "--profile", "gate"]));
+    assert!(
+        build
+            .get_envs()
+            .any(|(key, value)| key == "BAYLEE_BUILD_STAMP"
+                && value == Some(std::ffi::OsStr::new("none")))
+    );
+    assert!(Profile::Debug.build().get_args().eq(["build"]));
+}
+
+/// Builds and copies the stack binaries into `bin_dir` so recompiles while
+/// playing never overwrite a running executable. No `dev-control` in either profile.
+pub(super) fn build_and_stage(
+    bin_dir: &Path,
+    with_client: bool,
+    world: bool,
+    profile: Profile,
+) -> Result<()> {
+    fs::create_dir_all(bin_dir)?;
+    let names = binaries(with_client, world);
+    let mut build = profile.build();
+    for name in &names {
+        build.arg("-p").arg(name);
+    }
+    ensure!(
+        run::succeeds(&mut build),
+        "building local stack binaries failed"
+    );
     for name in names {
-        stage_debug_bin(name, name, bin_dir)?;
+        profile.stage(name, name, bin_dir)?;
     }
 
     ensure!(
-        run::succeeds(&mut cargo_with([
-            "build",
+        run::succeeds(profile.build().args([
             "-p",
             "baylee-engine-server",
             "--no-default-features",
         ])),
         "building standard engine variant failed"
     );
-    stage_debug_bin("baylee-engine-server", "baylee-engine-standard", bin_dir)?;
+    profile.stage("baylee-engine-server", "baylee-engine-standard", bin_dir)?;
 
     ensure!(
-        run::succeeds(&mut cargo_with([
-            "build",
+        run::succeeds(profile.build().args([
             "-p",
             "baylee-engine-server",
             "--no-default-features",
@@ -174,7 +230,7 @@ pub(super) fn build_and_stage(bin_dir: &Path, with_client: bool) -> Result<()> {
         ])),
         "building Tower engine variant failed"
     );
-    stage_debug_bin("baylee-engine-server", "baylee-engine-tower", bin_dir)
+    profile.stage("baylee-engine-server", "baylee-engine-tower", bin_dir)
 }
 
 /// Builds and stages what `--central` adds from this workspace: the Tower
@@ -202,7 +258,7 @@ pub(super) fn build_and_stage_full(bin_dir: &Path) -> Result<()> {
         "building the challenge publisher failed"
     );
     for name in ["baylee-tower-service", "baylee-dev-provision", "challenge"] {
-        stage_debug_bin(name, name, bin_dir)?;
+        Profile::Debug.stage(name, name, bin_dir)?;
     }
     Ok(())
 }
@@ -243,31 +299,23 @@ pub(super) fn write_private(path: &Path, contents: &[u8]) -> Result<()> {
 }
 
 /// Builds and stages only the interactive desktop client.
-pub(super) fn build_and_stage_client(bin_dir: &Path) -> Result<PathBuf> {
+pub(super) fn build_and_stage_client(bin_dir: &Path, profile: Profile) -> Result<PathBuf> {
     fs::create_dir_all(bin_dir)?;
     ensure!(
-        run::succeeds(&mut cargo_with([
-            "build",
-            "-p",
-            "baylee-client",
-            "-p",
-            "baylee-engine-local"
-        ])),
+        run::succeeds(
+            profile
+                .build()
+                .args(["-p", "baylee-client", "-p", "baylee-engine-local"])
+        ),
         "building interactive baylee-client failed"
     );
-    stage_debug_bin("baylee-client", "baylee-client", bin_dir)?;
-    stage_debug_bin("baylee-engine-local", "baylee-engine-local", bin_dir)?;
+    profile.stage("baylee-client", "baylee-client", bin_dir)?;
+    profile.stage("baylee-engine-local", "baylee-engine-local", bin_dir)?;
     Ok(staged_exe(bin_dir, "baylee-client"))
 }
 
 pub(super) fn staged_exe(bin_dir: &Path, name: &str) -> PathBuf {
     bin_dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
-}
-
-fn stage_debug_bin(src_name: &str, dst_name: &str, bin_dir: &Path) -> Result<()> {
-    let suffix = std::env::consts::EXE_SUFFIX;
-    let src = PathBuf::from("target/debug").join(format!("{src_name}{suffix}"));
-    stage_file(&src, bin_dir, dst_name)
 }
 
 /// Waits until `127.0.0.1:port` accepts a TCP connection or `child` exits.

@@ -1764,7 +1764,7 @@ fn draw_seven_requests_reveal_even_when_it_draws_the_same_cards_again() {
             .reveal_hand = false;
         press(&mut app, Press::Build(BuildPress::DrawSeven));
         let state = app.world().resource::<LobbyState>();
-        assert_eq!(state.build.hand, vec![0]);
+        assert_eq!(state.build.hand_sim.hand, vec![0]);
         assert!(
             state.build.reveal_hand,
             "each draw asks to reveal its result"

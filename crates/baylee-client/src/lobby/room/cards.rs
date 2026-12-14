@@ -8,12 +8,13 @@ pub(super) fn draw(
     commands: &mut Commands,
     parent: Entity,
     state: &LobbyState,
-    fonts: &UiFonts,
+    kit: Kit,
     m: Metrics,
     seat: u8,
     personal: Option<&RoomSeatSetup>,
     host: bool,
 ) {
+    let fonts = kit.fonts;
     let lobby = &state.lobby;
     let lang = lobby.lang();
     let surface = commands
@@ -85,14 +86,23 @@ pub(super) fn draw(
                 );
             }
             if host {
-                let remove = chip(
-                    commands,
-                    fonts,
-                    m,
-                    "×",
-                    Press::Room(RoomPress::RoomCardRemove(seat, at)),
-                    false,
-                );
+                let remove = if kit.m.touch() {
+                    crate::lobby::parts::icon_button(
+                        commands,
+                        kit,
+                        '\u{f00d}',
+                        Press::Room(RoomPress::RoomCardRemove(seat, at)),
+                    )
+                } else {
+                    chip(
+                        commands,
+                        fonts,
+                        m,
+                        "×",
+                        Press::Room(RoomPress::RoomCardRemove(seat, at)),
+                        false,
+                    )
+                };
                 commands
                     .entity(remove)
                     .insert(super::super::hint::HoverHint(
@@ -185,7 +195,11 @@ pub(super) fn draw(
                             ..default()
                         },
                         BackgroundColor(palette::PANEL_LIT),
-                        Press::Room(RoomPress::RoomCardAdd(seat, slot, false)),
+                        if kit.m.touch() {
+                            Press::Build(BuildPress::Inspect(slot))
+                        } else {
+                            Press::Room(RoomPress::RoomCardAdd(seat, slot, false))
+                        },
                         hover.clone(),
                     ))
                     .id();
@@ -200,17 +214,37 @@ pub(super) fn draw(
                     n.flex_grow = 1.0;
                     n.min_width = px(0);
                 });
-                let printing = chip(
-                    commands,
-                    fonts,
-                    m,
-                    Phrase::RoomCardAppearance.text(lang),
-                    Press::Room(RoomPress::RoomCardAdd(seat, slot, true)),
-                    false,
-                );
-                commands
-                    .entity(result)
-                    .add_children(&[thumb, name, printing]);
+                commands.entity(result).add_children(&[thumb, name]);
+                // Both actions put a permanent onto the board before the
+                // printing chooser opens. A touch on the title only reads.
+                if kit.m.touch() {
+                    for (title, print) in [
+                        (Phrase::AddPrinting, false),
+                        (Phrase::RoomCardAppearance, true),
+                    ] {
+                        let button = controls::button_with_icon(
+                            commands,
+                            kit,
+                            crate::hud::glyph::PLUS,
+                            title.text(lang),
+                            Weight::Secondary,
+                            Live::Yes,
+                            None,
+                            Press::Room(RoomPress::RoomCardAdd(seat, slot, print)),
+                        );
+                        commands.entity(result).add_child(button);
+                    }
+                } else {
+                    let printing = chip(
+                        commands,
+                        fonts,
+                        m,
+                        Phrase::RoomCardAppearance.text(lang),
+                        Press::Room(RoomPress::RoomCardAdd(seat, slot, true)),
+                        false,
+                    );
+                    commands.entity(result).add_child(printing);
+                }
                 commands.entity(dropdown).add_child(result);
             }
         }

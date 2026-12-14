@@ -9,14 +9,9 @@
 //! that mattered*, so grouping here is conservative in three independent
 //! ways:
 //!
-//! - It only happens at all once the row cannot hold its cards — when
-//!   [`crate::layout::pack_gaps`] reports a fan. A fan exists so that cards
-//!   stay visible, and identical cards are the one case where that is not
-//!   worth doing: spreading them out says nothing their count does not. Two
-//!   Forests on a duel's row are two Forests, and a fourteenth is what turns
-//!   them into one card saying fourteen. Collapsing unconditionally is what
-//!   made the second land played swallow the first, and tapping one for mana
-//!   spit it back out — observed fault 19.
+//! - Face-down cards never share a pile. Other identical permanents pile
+//!   from two, on every lane. [`PermanentFan`] temporarily opens one such
+//!   pile for individual inspection, keeping large token armies bounded.
 //! - Objects only merge when every visible property matches — the same name,
 //!   power, toughness, damage, counters, tap state, and controller
 //!   ([`baylee_view::PublicObject::summary_key`]).
@@ -39,7 +34,9 @@ use baylee_view::{CounterEntry, ObjectStatus, PlayerView, PublicObject, RulesFac
 use std::collections::{HashMap, HashSet};
 
 mod lookup;
+mod permanent_fan;
 pub use lookup::Lookup;
+pub use permanent_fan::PermanentFan;
 
 /// Keyword bits the client renders as icons.
 ///
@@ -483,7 +480,10 @@ impl Lane {
     /// side mat) its offsets are drawn at [`SeatSlot::scale`] by the caller.
     #[must_use]
     pub fn pack(&self, slot: &SeatSlot) -> LanePacking {
-        self.pack_at(slot.lane_width() / slot.scale.max(1e-3), slot.badge_place())
+        self.pack_at(
+            slot.lane_width() / (slot.scale.max(1e-3) * slot.battlefield_card_scale()),
+            slot.badge_place(),
+        )
     }
 
     /// [`Self::pack`] into a lane `width` wide whose badges stand at
@@ -2119,11 +2119,22 @@ fn stack_target(lookup: &Lookup<'_>, what: TargetRef) -> StackTarget {
 
 /// Objects that must never be merged into a group.
 fn individual_objects(view: &PlayerView, lookup: &Lookup<'_>) -> HashMap<ObjectId, Individual> {
+    separate_objects(view, lookup, true)
+}
+
+/// A block chooser can present identical incoming attackers in one row.
+/// The battlefield still draws their separate arrows and attack destinations.
+pub(crate) fn separate_objects(
+    view: &PlayerView,
+    lookup: &Lookup<'_>,
+    separate_attackers: bool,
+) -> HashMap<ObjectId, Individual> {
     let mut map = HashMap::new();
     for a in &view.combat.attackers {
-        map.insert(a.creature, Individual::Attacking);
-        if !view.combat.is_unblocked(a.creature) {
+        if a.blocked {
             map.insert(a.creature, Individual::Blocked);
+        } else if separate_attackers {
+            map.insert(a.creature, Individual::Attacking);
         }
     }
     for b in &view.combat.blockers {

@@ -1,0 +1,523 @@
+//! Native shell focus, pointer and shortcut handling. A placement click
+//! belongs to one surface even on the frame that a sheet closes.
+
+use baylee_client_kit::controls::{self, Disabled};
+use baylee_client_table::{
+    shellkit::{
+        KitHolds,
+        focus::{Activated, Current, Stop, TabOrder},
+        pointer::Clickable,
+    },
+    ui_button::{Clicks, UiButton},
+};
+use baylee_world_client_core::{Phase, WorldClient};
+use baylee_world_protocol::{Command as Intent, Notice, People};
+use bevy::{
+    ecs::system::SystemParam,
+    input::keyboard::{Key, KeyboardInput},
+    picking::hover::HoverMap,
+    prelude::*,
+};
+
+use uuid::Uuid;
+
+use crate::creator::{self, NameFocus, Pick};
+use crate::hud::inventory::{BagGesture, Sale, Selection};
+use crate::hud::market::{MarketAction, MarketDraft};
+use crate::{ToggleMusic, chat::WorldChatFocus, projection::npc, shell::Surface};
+
+pub(crate) const DECK_SHORTCUT: &str = "B";
+pub(crate) const PORTAL_SHORTCUT: &str = "T";
+
+pub(crate) const ORDER: TabOrder = TabOrder {
+    name: "adventure",
+    stops: &[
+        "hero",
+        "hero-new",
+        "hero-roster",
+        "hero-name",
+        "people",
+        "gender",
+        "face",
+        "build",
+        "height",
+        "fullness",
+        "cut-before",
+        "cut-after",
+        "skin",
+        "hair",
+        "eyes",
+        "cloak",
+        "deck-before",
+        "deck-after",
+        "rotate",
+        "zoom",
+        "enter",
+        "interact",
+        "town-portal",
+        "journal",
+        "character",
+        "inventory",
+        "party",
+        "guild",
+        "guild-name",
+        "guild-found",
+        "guild-answer",
+        "guild-decline",
+        "guild-invite",
+        "guild-leave",
+        "market",
+        "market-refresh",
+        "market-tab",
+        "market-collect",
+        "market-row",
+        "market-back",
+        "market-next",
+        "market-price",
+        "market-cancel",
+        "market-confirm",
+        "map",
+        "deck-pick",
+        "decks",
+        "chat-zone",
+        "chat-party",
+        "chat-guild",
+        "chat-log",
+        "chat-minimize",
+        "chat-write",
+        "chat-send",
+        "chat-latest",
+        "answer",
+        "decline",
+        "quests",
+        "offers",
+        "equipment",
+        "bag-item",
+        "sell-card",
+        "sell-less",
+        "sell-more",
+        "sell-all",
+        "sell",
+        "trade",
+        "gift-before",
+        "gift-after",
+        "barter",
+        "confirm",
+        "reject",
+        "invite",
+        "leave",
+        "close",
+        "music",
+        "exit",
+    ],
+    modal: false,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum Panel {
+    #[default]
+    None,
+    Journal,
+    Inventory,
+    Party,
+    Guild,
+    Market,
+    Map,
+    Barter(Uuid),
+}
+
+impl Panel {
+    pub(crate) fn shortcut(self) -> &'static str {
+        match self {
+            Self::Inventory => "I",
+            Self::Journal => "J",
+            Self::Party => "P",
+            Self::Guild => "G",
+            Self::Market => "H",
+            Self::Map => "M",
+            Self::None | Self::Barter(_) => "",
+        }
+    }
+
+    fn for_key(key: &Key) -> Option<Self> {
+        let Key::Character(letter) = key else {
+            return None;
+        };
+        [
+            Self::Journal,
+            Self::Inventory,
+            Self::Party,
+            Self::Guild,
+            Self::Market,
+            Self::Map,
+        ]
+        .into_iter()
+        .find(|panel| letter.eq_ignore_ascii_case(panel.shortcut()))
+    }
+}
+
+#[derive(Resource, Default)]
+pub(crate) struct Draft {
+    pub(crate) market: MarketDraft,
+    pub(crate) guild_name: String,
+    pub(crate) guild_confirm: Option<Uuid>,
+    pub(crate) panel: Panel,
+    pub(crate) selection: Selection,
+    pub(crate) message: Option<Notice>,
+    expires: f64,
+    members: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Dye {
+    Skin,
+    Hair,
+    Eyes,
+    Cloak,
+}
+
+impl Dye {
+    pub(crate) fn stop(self) -> &'static str {
+        match self {
+            Self::Skin => "skin",
+            Self::Hair => "hair",
+            Self::Eyes => "eyes",
+            Self::Cloak => "cloak",
+        }
+    }
+}
+
+#[derive(Component, Clone, PartialEq, Eq, Debug)]
+pub(crate) enum Action {
+    Market(MarketAction),
+    GuildName,
+    FoundGuild,
+    LeaveGuild(Uuid),
+    DeckBuilder,
+    Portal,
+    Creator(Pick),
+    People(People),
+    Dye(Dye, u8),
+    Haircut(bool),
+    Starter(bool),
+    Rotate,
+    Zoom,
+    Enter,
+    Open(Panel),
+    Sale(Sale),
+    Gift(baylee_world_protocol::Item),
+    Close,
+    Music,
+    Exit,
+    Send(Intent),
+}
+
+pub(crate) fn button(id: &'static str, action: Action) -> impl Bundle {
+    (UiButton, Clickable, Stop::new(ORDER.name, id), action)
+}
+
+pub(crate) fn choice(id: &'static str, i: u8, selected: bool, action: Action) -> impl Bundle {
+    (
+        UiButton,
+        Clickable,
+        Stop::item(ORDER.name, id, i),
+        Current(selected),
+        action,
+    )
+}
+
+impl Draft {
+    fn sync(&mut self, client: &mut WorldClient, now: f64) {
+        if let Some(message) = client.notice.take() {
+            self.message = Some(message);
+            self.expires = now + 4.0;
+        } else if now >= self.expires {
+            self.message = None;
+        }
+        let Some(view) = client
+            .view
+            .as_deref()
+            .filter(|_| client.phase == Phase::Exploring)
+        else {
+            self.panel = Panel::None;
+            self.selection = Selection::default();
+            client.end_dialogue();
+            return;
+        };
+        if self.members != view.party.len() {
+            self.members = view.party.len();
+            if self.message == Some(Notice::Invited) {
+                self.message = None;
+            }
+        }
+        if let Panel::Barter(with) = self.panel
+            && (view.trade.is_some()
+                || !view
+                    .party
+                    .iter()
+                    .any(|m| m.id == with && m.zone == view.me.zone))
+        {
+            self.panel = Panel::Party;
+        }
+        let busy = view.battling || view.paused || view.proposal.is_some();
+        let close = busy || client.dialogue.is_some_and(|id| npc(view, id).is_none());
+        if busy || client.dialogue.is_some() {
+            self.panel = Panel::None;
+        }
+        self.selection
+            .sync(view, self.panel, client.dialogue.filter(|_| !close));
+        if close {
+            client.end_dialogue();
+        }
+    }
+
+    fn perform(&mut self, client: &mut WorldClient, action: Action) {
+        match action {
+            Action::Market(action) if self.panel == Panel::Market => {
+                self.market.apply(client, action);
+            }
+            Action::FoundGuild if self.panel == Panel::Guild => {
+                client.send(Intent::Guild(baylee_world_protocol::GuildCommand::Found(
+                    self.guild_name.clone(),
+                )));
+            }
+            Action::LeaveGuild(id) if self.panel == Panel::Guild => {
+                if self.guild_confirm == Some(id) {
+                    self.guild_confirm = None;
+                    client.send(Intent::Guild(baylee_world_protocol::GuildCommand::Leave(
+                        id,
+                    )));
+                } else {
+                    self.guild_confirm = Some(id);
+                }
+                client.revision = client.revision.wrapping_add(1);
+            }
+            Action::Exit => client.exit = true,
+            Action::Close => {
+                client.end_dialogue();
+                self.panel = Panel::None;
+                self.selection = Selection::default();
+            }
+            action if client.phase == Phase::Editor => creator::edit(client, action),
+            Action::Open(panel) if client.phase == Phase::Exploring => {
+                if panel == Panel::Market {
+                    self.market.open(client);
+                }
+                client.end_dialogue();
+                self.selection = Selection::default();
+                self.panel = panel;
+            }
+            Action::Sale(sale) if client.dialogue == Some(sale.npc) => {
+                self.selection.sale = Some(sale);
+            }
+            Action::Gift(item) if matches!(self.panel, Panel::Barter(_)) => {
+                self.selection.gift = Some(item);
+            }
+            Action::Send(intent) if client.phase == Phase::Exploring => {
+                if matches!(intent, Intent::Sell { .. } | Intent::SellCard { .. }) {
+                    if !self.selection.confirms(client, &intent) {
+                        return;
+                    }
+                    self.selection.sale = None;
+                }
+                let close = matches!(intent, Intent::Accept(_) | Intent::Challenge(_));
+                client.send(intent);
+                if close {
+                    client.end_dialogue();
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+#[derive(SystemParam)]
+pub(crate) struct Controls<'w, 's> {
+    roots: Query<'w, 's, Entity, With<Surface>>,
+    hover: Option<Res<'w, HoverMap>>,
+    parents: Query<'w, 's, &'static ChildOf>,
+    clicks: Clicks<'w, 's, Action>,
+    gestures: MessageReader<'w, 's, BagGesture>,
+    stops: Query<'w, 's, &'static Action, Without<Disabled>>,
+    activated: MessageReader<'w, 's, Activated>,
+    keyboard: MessageReader<'w, 's, KeyboardInput>,
+    keys: Option<Res<'w, ButtonInput<Key>>>,
+    chat: Res<'w, WorldChatFocus>,
+    name: Res<'w, NameFocus>,
+    holds: Res<'w, KitHolds>,
+    toggle: MessageWriter<'w, ToggleMusic>,
+}
+
+fn dismiss(client: &mut WorldClient, draft: &mut Draft, modal: bool) {
+    if let Some(check) = client.view.as_ref().and_then(|v| v.proposal)
+        && client.phase == Phase::Exploring
+    {
+        client.send(Intent::Ready {
+            check: check.id,
+            accept: false,
+        });
+    } else if client.phase == Phase::Editor
+        && client.selected.is_none()
+        && !client.roster.is_empty()
+    {
+        creator::edit(client, Action::Creator(Pick::Roster));
+    } else {
+        draft.perform(client, if modal { Action::Close } else { Action::Exit });
+        client.bag_open = draft.panel == Panel::Inventory;
+    }
+}
+
+#[derive(Default)]
+struct Shortcuts {
+    escape: bool,
+    panel: Option<Panel>,
+    quick: Option<u8>,
+    builder: bool,
+    portal: bool,
+}
+
+impl Controls<'_, '_> {
+    fn read(&mut self) -> (Shortcuts, Vec<Action>) {
+        let mut keys = Shortcuts::default();
+        for event in self
+            .keyboard
+            .read()
+            .filter(|key| key.state.is_pressed() && !key.repeat)
+        {
+            keys.escape |= event.logical_key == Key::Escape;
+            keys.panel = keys.panel.or_else(|| Panel::for_key(&event.logical_key));
+            if let Key::Character(key) = &event.logical_key {
+                keys.builder |= key.eq_ignore_ascii_case(DECK_SHORTCUT);
+                keys.portal |= key.eq_ignore_ascii_case(PORTAL_SHORTCUT);
+                keys.quick = keys.quick.or_else(|| match key.as_str() {
+                    "1" => Some(0),
+                    "2" => Some(1),
+                    "3" => Some(2),
+                    _ => None,
+                });
+            }
+        }
+        let mut clicks = self.clicks.read();
+        clicks.extend(
+            self.gestures
+                .read()
+                .map(|event| Action::Send(event.0.clone())),
+        );
+        let pressed = self
+            .activated
+            .read()
+            .filter(|event| event.by_key)
+            .filter_map(|event| self.stops.get(event.entity).ok().cloned());
+        clicks.extend(pressed);
+        (keys, clicks)
+    }
+}
+
+pub(crate) fn handle(
+    client: Option<ResMut<WorldClient>>,
+    time: Res<Time>,
+    mut draft: ResMut<Draft>,
+    mut controls: Controls,
+) {
+    let (keys, clicks) = controls.read();
+    let Some(mut client) = client.filter(|c| !matches!(c.phase, Phase::Off | Phase::Duel)) else {
+        if draft.panel != Panel::None || draft.message.is_some() || draft.members != 0 {
+            *draft = Draft::default();
+        }
+        return;
+    };
+    // Drain our input readers even while the shell owns the screen. A
+    // builder shortcut (especially Escape) must never replay on return.
+    if client.deck_builder {
+        client.blocked = true;
+        client.keyboard_blocked = true;
+        client.bag_open = false;
+        return;
+    }
+    draft.sync(&mut client, time.elapsed_secs_f64());
+    if draft.panel != Panel::Guild {
+        draft.guild_name.clear();
+        draft.guild_confirm = None;
+    }
+    let modal = client.dialogue.is_some() || draft.panel != Panel::None;
+    let hovered = controls.roots.iter().any(|root| {
+        controls::hovered_has_ancestor(root, controls.hover.as_deref(), &controls.parents)
+    });
+    let busy = client.phase != Phase::Exploring
+        || client
+            .view
+            .as_ref()
+            .is_none_or(|v| v.battling || v.paused || v.proposal.is_some());
+    client.bag_open = draft.panel == Panel::Inventory;
+    client.keyboard_blocked =
+        busy || modal || controls.holds.0 || controls.chat.typing || controls.name.typing;
+    client.blocked = busy
+        || hovered
+        || modal
+        || !clicks.is_empty()
+        || controls.holds.0
+        || controls.chat.typing
+        || controls.chat.hovered;
+    if controls.holds.0 || controls.chat.typing || controls.name.typing {
+        return;
+    }
+    if keys.escape {
+        dismiss(&mut client, &mut draft, modal);
+        return;
+    }
+    let modifiers = controls.keys.as_ref().is_some_and(|keys| {
+        keys.any_pressed([Key::Control, Key::Alt, Key::Super, Key::Meta, Key::Shift])
+    });
+    if !client.keyboard_blocked
+        && (clicks.contains(&Action::DeckBuilder)
+            || (keys.builder && !modifiers && clicks.is_empty()))
+    {
+        client.deck_builder = true;
+        client.blocked = true;
+        client.keyboard_blocked = true;
+        return;
+    }
+    if !client.keyboard_blocked
+        && (clicks.contains(&Action::Portal) || (keys.portal && !modifiers && clicks.is_empty()))
+        && let Some(intent) = client
+            .view
+            .as_deref()
+            .and_then(crate::projection::portal_action)
+    {
+        client.blocked = true;
+        client.keyboard_blocked = true;
+        client.send(intent);
+        return;
+    }
+    if let Some(slot) = keys.quick
+        && !busy
+        && !modal
+        && !modifiers
+        && clicks.is_empty()
+    {
+        client.send(Intent::UseDeck(slot));
+    }
+    if let Some(panel) = keys.panel
+        && !busy
+        && clicks.is_empty()
+        && client.dialogue.is_none()
+        && !modifiers
+    {
+        client.blocked = true;
+        let action = if panel == draft.panel {
+            Action::Close
+        } else {
+            Action::Open(panel)
+        };
+        draft.perform(&mut client, action);
+    }
+    for action in clicks {
+        if action == Action::Music {
+            controls.toggle.write(ToggleMusic);
+        } else {
+            draft.perform(&mut client, action);
+        }
+    }
+    client.bag_open = draft.panel == Panel::Inventory;
+    client.keyboard_blocked |= client.dialogue.is_some() || draft.panel != Panel::None;
+}

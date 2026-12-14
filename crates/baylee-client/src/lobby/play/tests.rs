@@ -3,6 +3,157 @@ use super::*;
 use crate::shellkit::{ShellMetrics, TextSize, Viewport};
 
 #[test]
+fn translated_captions_and_template_names_stay_in_their_cells() {
+    for lang in [Lang::Fr, Lang::Ru, Lang::Es, Lang::De] {
+        let (mut app, fonts) = crate::face::testing::layout_app();
+        let mut state = LobbyState::default();
+        state.lobby.set_lang(lang);
+        state.lobby.apply(client_core::lobby::LobbyEvent::LoggedIn {
+            token: "local-test".into(),
+            username: None,
+        });
+        let (width, height) = (1280.0, 720.0);
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(Viewport::desktop(width, height), TextSize::M),
+            language: lang,
+        };
+        let mut commands = app.world_mut().commands();
+        let root = commands
+            .spawn(Node {
+                width: px_fixed(width),
+                height: px_fixed(height),
+                ..default()
+            })
+            .id();
+        create_sheet(
+            &mut commands,
+            root,
+            &state,
+            Metrics::of(width),
+            kit,
+            &TableDraft::default(),
+            false,
+            &Scrolled::default(),
+        );
+        app.world_mut().flush();
+        for _ in 0..3 {
+            app.update();
+        }
+        let mut text = app
+            .world_mut()
+            .query::<(&Text, &ComputedNode, &ChildOf, &bevy::text::TextLayoutInfo)>();
+        for phrase in [
+            Phrase::CreateLife,
+            Phrase::CreateMulligans,
+            Phrase::TablePerDecision,
+            Phrase::TemplateFiveLand,
+        ] {
+            let label = phrase.text(lang);
+            let (_, node, parent, layout) = text
+                .iter(app.world())
+                .find(|(t, ..)| t.0 == label)
+                .unwrap_or_else(|| panic!("missing {label}"));
+            let cell = app.world().get::<ComputedNode>(parent.parent()).unwrap();
+            let width = node.size().x.max(layout.size.x);
+            assert!(
+                node.size().x >= cell.size().x * 0.6 && !layout.glyphs.is_empty(),
+                "{label} collapsed to {:?} in a {:?} cell",
+                node.size(),
+                cell.size(),
+            );
+            assert!(
+                width > 0.0 && width <= cell.size().x + 1.0,
+                "{label} occupies {width}px in a {}px column",
+                cell.size().x
+            );
+        }
+    }
+}
+
+#[test]
+fn desktop_tables_fit_short_lists_and_scroll_long_ones() {
+    use client_core::lobby::{GameListing, LobbyEvent};
+    for count in [2, 40] {
+        let (mut app, fonts) = crate::face::testing::layout_app();
+        let mut state = LobbyState::default();
+        state.lobby.apply(LobbyEvent::LoggedIn {
+            token: "test".into(),
+            username: None,
+        });
+        state.lobby.apply(LobbyEvent::Games(GameListing::of(
+            (0..count)
+                .map(|id| GameSummary {
+                    id: id.to_string(),
+                    name: format!("Table {id}"),
+                    state: "waiting".into(),
+                    ..default()
+                })
+                .collect(),
+        )));
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(Viewport::desktop(1600., 900.), TextSize::M),
+            language: baylee_client_core::Lang::En,
+        };
+        let mut commands = app.world_mut().commands();
+        let root = commands
+            .spawn(Node {
+                width: px_fixed(1600.),
+                height: px_fixed(900.),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            })
+            .id();
+        draw(
+            &mut commands,
+            root,
+            &state,
+            Metrics::of(1600.),
+            kit,
+            &Scrolled::default(),
+        );
+        app.world_mut().flush();
+        for _ in 0..4 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let (_, list, at, parent) = world
+            .query::<(
+                &Scrollable,
+                &ComputedNode,
+                &bevy::ui::UiGlobalTransform,
+                &ChildOf,
+            )>()
+            .iter(world)
+            .find(|(s, ..)| s.0 == List::Games)
+            .unwrap();
+        let panel = world.get::<ChildOf>(parent.parent()).unwrap().parent();
+        let panel_size = world.get::<ComputedNode>(panel).unwrap().size();
+        let panel_at = world
+            .get::<bevy::ui::UiGlobalTransform>(panel)
+            .unwrap()
+            .translation;
+        assert!(at.translation.y + list.size().y * 0.5 <= panel_at.y + panel_size.y * 0.5);
+        let pitch = kit.m.scaled(discovery::row_stride(kit.m.frame));
+        if count == 2 {
+            assert!(
+                (1.85 * pitch..=2.1 * pitch).contains(&list.size().y),
+                "{:?}",
+                list.size()
+            );
+        } else {
+            assert!(
+                (3. * pitch..900.).contains(&list.size().y),
+                "list {:?}, pitch {pitch}",
+                list.size()
+            );
+            assert!(list.content_size().y > list.size().y);
+        }
+    }
+}
+
+#[test]
 fn a_narrow_desktop_hero_keeps_deck_words_and_actions_inside_its_lane() {
     for lang in [Lang::En, Lang::De] {
         let (mut app, fonts) = crate::face::testing::layout_app();
@@ -26,7 +177,7 @@ fn a_narrow_desktop_hero_keeps_deck_words_and_actions_inside_its_lane() {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1280.0, 800.0), TextSize::M),
-            german: lang == Lang::De,
+            language: lang,
         };
         let mut commands = app.world_mut().commands();
         let lane = commands
@@ -81,7 +232,7 @@ fn play_lane_stable_gutter_stands_inside_the_column_gap() {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(width, height), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let scrolled = Scrolled::default();
         let mut commands = app.world_mut().commands();
@@ -233,7 +384,7 @@ fn play_lane_fits_loading_and_loaded_tiles_without_overhang_or_scrollbar() {
                 let kit = Kit {
                     fonts: &fonts,
                     m: ShellMetrics::of(Viewport::desktop(width, height), TextSize::M),
-                    german: lang == Lang::De,
+                    language: lang,
                 };
                 let scrolled = Scrolled::default();
                 let mut commands = app.world_mut().commands();

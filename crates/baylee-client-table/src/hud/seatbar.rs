@@ -180,6 +180,19 @@ pub struct Shelf {
 }
 
 impl Shelf {
+    /// The historical mark measures an unscaled row. An attached plate
+    /// scales with its mat, so the shorter sides of a multiplayer ring
+    /// can carry a one-line name and life total as well as a phase track.
+    fn presentation(self) -> Density {
+        if self.along < 96. || self.depth < 3. {
+            Density::Mark
+        } else if self.along < 460. || self.depth < 32. || self.density == Density::Mark {
+            Density::Pip
+        } else {
+            self.density
+        }
+    }
+
     /// The projection of one seat's ledge.
     ///
     /// `corners` is
@@ -342,16 +355,15 @@ pub struct BarRevision {
 /// Structural fingerprint of one seat's attached desktop panels.
 ///
 /// Only changes that alter the entity tree itself (lost state, monarch/initiative
-/// marks, unlimited hand size, rare counter details, floating mana line, or
-/// emblem strip) trigger a `SeatBarRoot` rebuild; step ticks, turn handoffs,
-/// life totals, and base zone counts update in place.
+/// marks, unlimited hand size, rare counter details or emblem strip) trigger
+/// a `SeatBarRoot` rebuild. Step ticks, mana, turn handoffs, life totals
+/// and base zone counts update in place.
 #[derive(PartialEq)]
 struct SeatStructure {
     player: PlayerId,
     /// Packed structural bits: viewer | lost | monarch | initiative | unlimited hand.
     flags: u8,
     extra_details: Vec<baylee_client_core::seatplate::Detail>,
-    pool: Vec<baylee_client_core::manapool::Floating>,
     emblems: Vec<(baylee_view::SharedName, Option<baylee_view::RulesFace>)>,
 }
 
@@ -384,7 +396,6 @@ impl SeatStructure {
             player,
             flags,
             extra_details,
-            pool: plate.pool,
             emblems,
         })
     }
@@ -427,25 +438,44 @@ pub fn measure_shelves(
 /// with it, but a bar whose life total has not changed is the same tree in a
 /// different place — so this writes where it is and which way it lies, and
 /// nothing else. The tree itself is [`sync_seat_bars`]'s.
+#[allow(clippy::too_many_arguments)] // shared projection for bars and their attached mana
 pub fn place_seat_bars(
     shelves: Res<Shelves>,
-    duel: Res<Duel>,
+    mut duel: ResMut<Duel>,
     shown: Res<crate::table::ShownRig>,
     settings: Res<crate::settings::ClientSettings>,
     windows: Query<&Window>,
-    ui: Option<Res<UiScale>>,
+    (ui, time, prefs): (Option<Res<UiScale>>, Res<Time>, Res<crate::prefs::Prefs>),
     mut bars: Query<(
         &mut SeatBar,
         &mut Node,
         &mut UiTransform,
         Option<&attached::Panel>,
     )>,
+    mut pools: Query<(&attached::PoolMount, &mut Node), Without<SeatBar>>,
 ) {
     let designated = duel.view.as_ref().is_some_and(|v| v.day_night.is_some());
     let step = settings.text_size.factor();
     let lens = shown.rig().zip(windows.single().ok()).map(|(rig, window)| {
         crate::table::Lens::new(rig, crate::hud::scale::space(window, ui.as_deref()))
     });
+    if let Some(lens) = &lens {
+        let open = crate::hud::stack::open_room(&duel, lens.window()).is_some();
+        let shift = attached::slide(
+            duel.plate_shift,
+            open,
+            time.delta_secs(),
+            prefs.all().reduce_motion,
+        );
+        if duel.plate_shift != Some(shift) {
+            duel.bypass_change_detection().plate_shift = Some(shift);
+        }
+        if let Some(layout) = duel.layout.as_ref() {
+            for (mount, mut node) in &mut pools {
+                mount.orient(layout, lens, &mut node);
+            }
+        }
+    }
     for (mut bar, mut node, mut turn, panel) in &mut bars {
         if let Some(panel) = panel {
             attached::place(
@@ -552,7 +582,7 @@ pub fn sync_seat_bars(
     let densities: Vec<(PlayerId, Density)> = shelves
         .0
         .iter()
-        .map(|(player, shelf)| (*player, shelf.density))
+        .map(|(player, shelf)| (*player, shelf.presentation()))
         .collect();
     let any_mark = densities.iter().any(|(_, d)| *d == Density::Mark);
     let seq = duel.board.as_ref().map(|b| b.seq);
@@ -614,7 +644,7 @@ pub fn sync_seat_bars(
     if *revision == fresh && !existing.is_empty() {
         if !any_mark && *live.last != live_key {
             *live.last = live_key;
-            attached::update_in_place(&duel, paced_view, lang, &mut live);
+            attached::update_in_place(&duel, paced_view, lang, &mut live, &mut commands, &fonts);
         }
         return;
     }
@@ -664,9 +694,7 @@ pub fn sync_seat_bars(
         let Some(shelf) = shelves.of(seat.player) else {
             continue;
         };
-        // At overview scale retain the tiny legacy marks; focusing a seat
-        // restores the complete, battlefield-attached furniture.
-        if shelf.density != Density::Mark {
+        if shelf.presentation() != Density::Mark {
             let mut emblem_art = attached::EmblemArt {
                 textures: textures.as_deref_mut(),
                 assets: assets.as_deref(),
@@ -682,6 +710,7 @@ pub fn sync_seat_bars(
                 seat,
                 role_of(&duel, seat.player),
                 duel.ai_badge(seat.player),
+                shelf.presentation() == Density::Pip,
                 &orders,
                 &fonts,
                 &mut emblem_art,
@@ -1068,10 +1097,14 @@ pub fn called(
     player: PlayerId,
     role: SeatRole,
 ) -> String {
-    let printed = statics.map_or_else(
-        || Phrase::SeatNumbered.fill(lang, &[&player.to_string()]),
-        |s| s.seat_name(player).to_string(),
-    );
+    let printed = statics
+        .and_then(|s| s.seats.iter().find(|seat| seat.player == player))
+        .map(|seat| seat.display_name.trim())
+        .filter(|name| !name.is_empty() && *name != "…")
+        .map_or_else(
+            || Phrase::SeatNumbered.fill(lang, &[&player.to_string()]),
+            str::to_owned,
+        );
     // Generic house chairs are localized; named AI seats retain the roster's
     // name, just as targeting prompts and stack entries do. A temporarily
     // held human chair keeps its name regardless of who is driving it.
@@ -1110,6 +1143,14 @@ fn portrait(
         return;
     };
     let disc = crate::shellkit::avatar::disc(commands, fonts, &identity.display_name, size);
+    commands
+        .entity(disc)
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.align_self = AlignSelf::Center;
+            node.margin = UiRect::left(px(5));
+        });
+    crate::rank_art::table::portrait_frame(commands, disc, player, size);
     commands.entity(slot.0).insert_children(0, &[disc]);
     commands
         .entity(slot.1)
@@ -1162,7 +1203,7 @@ fn name(
             PlayerTab { player },
             node,
             children![(
-                Text::new(display),
+                Text::new(crate::rank_art::table::name_parts(&display).0),
                 tf_bold(fonts, fits(15.0, height)),
                 bevy::text::LineHeight::Px(height),
                 TextColor(ink_of(seat)),
@@ -1309,7 +1350,12 @@ fn life(
 
 /// Keep the complete signed total beside its heart, even after a life combo.
 /// The bundled bold face's digits and minus fit within 0.6 em (font-tested).
-fn life_number_size(life: i32, preferred: f32, width: f32, icon_size: f32) -> f32 {
+pub(in crate::hud) fn life_number_size(
+    life: i32,
+    preferred: f32,
+    width: f32,
+    icon_size: f32,
+) -> f32 {
     let glyphs = life.to_string().len() as f32;
     let available = (width - icon_size - 3.0).max(1.0);
     preferred.min(available / (glyphs * 0.6 * UI_SCALE))

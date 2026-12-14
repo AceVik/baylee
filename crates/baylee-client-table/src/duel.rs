@@ -180,7 +180,7 @@ impl Duel {
     /// one system boundary, which is what lets input handlers stay plain
     /// functions of the board model.
     pub fn submit(&mut self, action: PlayerAction) {
-        if self.ranked_hold() {
+        if self.link_note.is_some() {
             return;
         }
         if self.trigger_sheet.is_some()
@@ -261,16 +261,14 @@ impl Duel {
         })
     }
 
-    /// Both per-seat clocks read the same Central pause.
+    /// Only Central can pause both clocks. Losing the local link may
+    /// leave the last confirmed decision clock running.
     pub fn clock_paused(&self) -> bool {
         self.ranked_clock_running == Some(false)
             || self.link_note.is_some_and(|note| {
                 matches!(
                     note.phrase,
-                    Phrase::RankedHostHold
-                        | Phrase::RankedReviewHold
-                        | Phrase::RankedSeatsHold
-                        | Phrase::RankedVerifierHold
+                    Phrase::RankedReviewHold | Phrase::RankedSeatsHold | Phrase::RankedVerifierHold
                 )
             })
     }
@@ -394,6 +392,7 @@ impl Duel {
             combat_question_opened: false,
         }) {
             self.visiting = None;
+            self.inspection.reset();
             self.follow_pending = None;
         }
         self.follow_the_turn(&view);
@@ -1466,6 +1465,7 @@ impl Duel {
                 .as_ref()
                 .is_some_and(|i| matches!(i.pending(), Pending::ChooseBlockers { .. }));
             let attacker = self.view.as_ref().map(|v| v.active).filter(|a| *a != seat);
+            self.inspection.reset();
             self.visiting = if self.arrangement.moves_cards() && blocking {
                 attacker
             } else {
@@ -1565,6 +1565,9 @@ impl Duel {
     /// `RequestHand`, `DeclineHand`) to be sent on the next `flush_outbox`
     /// without clearing the active `Interaction`.
     pub fn submit_seat_setting(&mut self, setting: baylee_view::SeatSetting) {
+        if self.link_note.is_some() {
+            return;
+        }
         self.last_error = None;
         self.seat_settings_outbox.push(setting);
     }
@@ -1670,6 +1673,9 @@ impl Duel {
     /// answered.
     #[must_use]
     pub fn follow_due(&self) -> Option<PlayerId> {
+        if self.inspection.adjusted() || self.permanent_fan.is_some() {
+            return None;
+        }
         let seat = self.follow_pending.filter(|_| self.follow)?;
         if self.follow_now - self.follow_since < FOLLOW_DWELL {
             return None;
@@ -1692,6 +1698,7 @@ impl Duel {
     pub fn follow_show(&mut self, seat: PlayerId) {
         self.follow_pending = None;
         if self.visiting != Some(seat) {
+            self.inspection.follow(seat);
             self.visiting = Some(seat);
             self.follow_settling = true;
         }
@@ -1723,7 +1730,8 @@ impl Duel {
     /// answered by moving cards while the camera stays home (DESIGN-v8 §0).
     #[must_use]
     pub fn camera_visit(&self) -> Option<PlayerId> {
-        self.visiting.filter(|_| !self.arrangement.moves_cards())
+        self.visiting
+            .filter(|_| !self.arrangement.moves_cards() && !self.inspection.overview(self))
     }
 
     /// Which tap the ability sheet is asking the colour of, if it is asking.

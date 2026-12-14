@@ -112,7 +112,10 @@ pub fn crash_submission(file: &CrashFile, system: Option<System>) -> Submission 
         game_id: None,
         client: BugReport {
             build: file.build.clone(),
-            system,
+            system: system.map(|system| System {
+                runtime: None,
+                ..system
+            }),
             crash: Some(file.record.clone()),
             ..BugReport::default()
         },
@@ -215,6 +218,16 @@ mod tests {
     fn a_crash_file_round_trips() {
         let file = file();
         assert_eq!(CrashFile::from_text(&file.to_text()), Some(file));
+    }
+
+    #[test]
+    fn a_crash_never_describes_performance_of_the_following_start() {
+        let system = System {
+            runtime: Some(crate::bugreport::runtime::Runtime::default()),
+            ..System::default()
+        };
+        let crash = crash_submission(&file(), Some(system));
+        assert_eq!(crash.client.system.unwrap().runtime, None);
     }
 
     /// A torn or foreign file reads as none, and is not reported.

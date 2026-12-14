@@ -236,15 +236,29 @@ impl ChatDisk for SyncDisk {
 }
 
 pub(super) fn snapshot(folder: &Path) -> Result<BTreeMap<String, Vec<u8>>, Error> {
+    let files = local_snapshot(folder)?;
+    if !files.is_empty() && !files.contains_key(social::disk::STATE_FILE) {
+        return Err(Error::Format);
+    }
+    Ok(files)
+}
+
+/// Startup needs to distinguish orphaned logs from filesystem errors. Never
+/// publish this directly. Only the strict snapshot above may be uploaded.
+pub(super) fn local_snapshot(folder: &Path) -> Result<BTreeMap<String, Vec<u8>>, Error> {
     check_directory(folder)?;
     check_directory(&folder.join(social::disk::HISTORY_DIR))?;
     let mut files = BTreeMap::new();
     let state = folder.join(social::disk::STATE_FILE);
-    if state.try_exists().map_err(|_| Error::Io)? {
-        files.insert(
-            social::disk::STATE_FILE.into(),
-            super::super::bounded_read(&state)?,
-        );
+    match std::fs::symlink_metadata(&state) {
+        Ok(meta) if meta.is_file() => {
+            files.insert(
+                social::disk::STATE_FILE.into(),
+                super::super::bounded_read(&state)?,
+            );
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return Err(Error::Io),
     }
     match std::fs::read_dir(folder.join(social::disk::HISTORY_DIR)) {
         Ok(entries) => {
@@ -281,9 +295,6 @@ pub(super) fn snapshot(folder: &Path) -> Result<BTreeMap<String, Vec<u8>>, Error
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(_) => return Err(Error::Io),
-    }
-    if !files.is_empty() && !files.contains_key(social::disk::STATE_FILE) {
-        return Err(Error::Format);
     }
     Ok(files)
 }

@@ -163,10 +163,12 @@ pub(crate) struct Opponent {
 }
 
 /// A search being moved to another choice ([`Worker::switch`]).
-#[derive(Clone, Debug)]
 struct Switch {
     /// The waiting search the desk shows meanwhile.
     shown: QueueState,
+    /// Keep its illustration, credit and rating stable between cancellation
+    /// and admission. Only the original matching ticket can provide these.
+    snapshot: Option<Arc<deck::Frozen>>,
     /// The format and deck to search again with.
     format: Format,
     deck: String,
@@ -244,6 +246,15 @@ const POLL: Duration = Duration::from_secs(3);
 const MAX_DELAY: Duration = Duration::from_secs(30);
 
 impl Worker {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub(crate) fn free_to_explore(&self) -> bool {
+        matches!(
+            self.shown_queue(),
+            QueueState::Idle | QueueState::Finished { .. }
+        ) && self.switch.is_none()
+            && self.intent.is_none()
+    }
+
     fn changed(&mut self) {
         self.revision = self.revision.wrapping_add(1);
     }
@@ -256,6 +267,27 @@ impl Worker {
     /// choice, the search it was, so nothing on the desk blinks through Idle.
     pub(super) fn shown_queue(&self) -> &QueueState {
         self.switch.as_ref().map_or(&self.queue, |s| &s.shown)
+    }
+
+    /// Only expose an immutable snapshot owned by this exact ticket.
+    pub(super) fn registered_deck(
+        &self,
+    ) -> Option<(Uuid, &baylee_client_core::lobby::DeckSummary)> {
+        let frozen = self.registered()?;
+        Some((frozen.version.0, &frozen.summary))
+    }
+
+    fn registered(&self) -> Option<&deck::Frozen> {
+        if let Some(switch) = &self.switch {
+            return switch.snapshot.as_deref();
+        }
+        let (QueueState::Waiting { key, .. } | QueueState::Assigned { key, .. }) =
+            self.shown_queue()
+        else {
+            return None;
+        };
+        let (ticket, frozen) = self.frozen.as_ref()?;
+        (ticket == key).then_some(frozen.as_ref())
     }
 
     /// Whether a search is moving to another choice.
@@ -501,6 +533,10 @@ impl Worker {
             self.frozen = None;
         }
         let old_needs = self.needs_deck;
+        if matches!(&queue, QueueState::Finished { .. }) && self.queue != queue {
+            // A settlement changes the rating even when the list is unchanged.
+            preview::clear(self);
+        }
         self.needs_deck = match &queue {
             QueueState::Waiting { .. } => self.frozen.is_none(),
             QueueState::Assigned { assignment, .. } => {
@@ -531,6 +567,13 @@ impl Worker {
             self.queue = queue;
             self.changed();
         }
+    }
+
+    /// Reject a receipt left in the ranked worker during an account switch.
+    pub(in crate::lobby) fn belongs_to(&self, owner: &central::Handle) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|active| active.same_session(owner))
     }
 
     fn session(&mut self, handle: Option<central::Handle>) {
@@ -773,6 +816,11 @@ pub(crate) fn switch(state: &mut LobbyState, ai: AiOpponents, deck: &str) -> boo
     worker.ai = ai;
     worker.switch = Some(Switch {
         shown: worker.queue.clone(),
+        snapshot: worker
+            .frozen
+            .as_ref()
+            .filter(|(ticket, _)| *ticket == key)
+            .map(|(_, f)| Arc::clone(f)),
         format,
         deck: deck.to_owned(),
     });
@@ -832,7 +880,10 @@ fn ready(state: &LobbyState) -> bool {
 pub(crate) fn poll(
     mut lobby: ResMut<LobbyState>,
     mut commands: Commands,
-    mut opening: MessageWriter<DuelCommand>,
+    (mut opening, mut formats): (
+        MessageWriter<DuelCommand>,
+        Option<MessageWriter<baylee_client_table::OpeningFormat>>,
+    ),
     phase: Option<Res<State<DuelPhase>>>,
     mut scrolled: Option<ResMut<crate::lobby::Scrolled>>,
     mut settings: Option<ResMut<crate::settings::ClientSettings>>,
@@ -856,6 +907,9 @@ pub(crate) fn poll(
         return;
     }
     let desk_open = closed && state.hub == crate::lobby::Hub::Ranked;
+    if desk_open {
+        preview::follow(state);
+    }
     preview::poll(&mut state.ranked_net, desk_open);
     let live = socket.as_deref().filter(|_| {
         !closed
@@ -924,12 +978,23 @@ pub(crate) fn poll(
             }
             // Only the seat capability is installed in the duel. The separate
             // admission and all its rights are dropped here.
+            // The gateway's own pairing of ranked format and engine format
+            // (`ranked/deck.rs` `mode`): Standard plays Freeform.
+            let format = match play.assignment.format.as_str() {
+                "commander" => Some(baylee_core::preset::FormatId::Commander as u8),
+                "highlander" => Some(baylee_core::preset::FormatId::Highlander as u8),
+                "standard" => Some(baylee_core::preset::FormatId::Freeform as u8),
+                _ => None,
+            };
             if let Ok((host, marker)) =
                 replication::connect(worker, play, live.map(|live| live.protected))
             {
                 commands.insert_resource(InstalledHost(Box::new(host)));
                 commands.insert_resource(marker);
                 if !taking_over {
+                    if let Some(formats) = formats.as_mut() {
+                        formats.write(baylee_client_table::OpeningFormat(format));
+                    }
                     opening.write(DuelCommand::Open);
                 }
             } else {

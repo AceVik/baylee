@@ -19,10 +19,7 @@ fn hud_app(w: f32, h: f32, lang: Lang, phase: DuelPhase, advent: AdventDuel) -> 
 
     let (mut app, fonts) = crate::face::testing::layout_app();
     let settings = ClientSettings {
-        lang: match lang {
-            Lang::De => "de".into(),
-            Lang::En => "en".into(),
-        },
+        lang: lang.code().into(),
         ..Default::default()
     };
     app.add_plugins(bevy::state::app::StatesPlugin)
@@ -128,8 +125,7 @@ fn top_pill_renders_compact_within_viewport_and_toggles_hints_cleanly() {
     }
 }
 
-#[test]
-fn victory_overlay_exposes_collection_replay_and_calendar_actions() {
+fn victory() -> AdventDuel {
     let mut advent = AdventDuel::default();
     let meta = puzzle_meta(24).expect("door 24");
     let mut active = ActivePuzzle::new(2026, 24, false, meta);
@@ -159,8 +155,12 @@ fn victory_overlay_exposes_collection_replay_and_calendar_actions() {
     };
     advent.active = Some(active);
     advent.touch();
+    advent
+}
 
-    let mut app = hud_app(1440.0, 900.0, Lang::De, DuelPhase::Finished, advent);
+#[test]
+fn victory_overlay_exposes_collection_replay_and_calendar_actions() {
+    let mut app = hud_app(1440.0, 900.0, Lang::De, DuelPhase::Finished, victory());
     let world = app.world_mut();
     assert!(
         world
@@ -170,6 +170,33 @@ fn victory_overlay_exposes_collection_replay_and_calendar_actions() {
     );
     let actions: Vec<HudAction> = world.query::<&HudAction>().iter(world).copied().collect();
     assert!(actions.contains(&HudAction::Leave(ReturnTarget::Item([24; 16]))));
+    assert!(actions.contains(&HudAction::Leave(ReturnTarget::Equip([24; 16]))));
     assert!(actions.contains(&HudAction::Restart));
     assert!(actions.contains(&HudAction::Leave(ReturnTarget::Calendar)));
+}
+
+#[test]
+fn victory_actions_fit_landscape_and_stay_accessible_while_art_loads() {
+    for (width, height, lang) in [(844., 390., Lang::De), (1280., 720., Lang::En)] {
+        let mut app = hud_app(width, height, lang, DuelPhase::Finished, victory());
+        let world = app.world_mut();
+        let mut hit = Vec::new();
+        for (entity, action) in world.query::<(Entity, &HudAction)>().iter(world) {
+            let rect = rect_of(world, entity);
+            assert!(
+                rect.width() >= 43. && rect.height() >= 43.,
+                "{action:?} {rect:?}"
+            );
+            assert!(
+                rect.min.x >= -1.
+                    && rect.min.y >= -1.
+                    && rect.max.x <= width + 1.
+                    && rect.max.y <= height + 1.,
+                "{width} {action:?} {rect:?}"
+            );
+            assert!(hit.iter().all(|other| rect.intersect(*other).is_empty()));
+            hit.push(rect);
+        }
+        assert_eq!(hit.len(), 4);
+    }
 }

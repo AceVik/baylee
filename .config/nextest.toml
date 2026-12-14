@@ -4,7 +4,8 @@ filter = 'test(every_implemented_card_survives_a_game) | test(a_table_of_more_th
 priority = 100
 
 # The tests that talk to the one PostgreSQL container: the gateway's end-to-end
-# program (each test starts a gateway with its own pool) and the store's. On a
+# program (each test starts a gateway with its own pool) and the gateway
+# and Adventure stores. Realm tests open two pools to exercise startup races. On a
 # machine other work also loads, eighty of them timed out on 10.11.2026 waiting
 # for a connection, none of them wrong; alone, all passed. So at most six run
 # at once; the rest of the suite fills the other threads.
@@ -12,5 +13,5 @@ priority = 100
 postgres = { max-threads = 6 }
 
 [[profile.default.overrides]]
-filter = '(package(baylee-gateway) & kind(test)) | package(baylee-db)'
+filter = '(package(baylee-gateway) & kind(test)) | package(baylee-db) | package(baylee-realm-store)'
 test-group = 'postgres'

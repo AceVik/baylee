@@ -7,6 +7,7 @@
 //! (`baylee_client_core::settings_map`) says which, and in what order.
 
 use baylee_client_core::atmosphere::Atmosphere;
+use baylee_client_core::audiomix::{AudioMix, Channel};
 use baylee_client_core::bugreport::{Category, CrashConsent};
 use baylee_client_core::cue::Loudness;
 use baylee_client_core::graphics::{
@@ -14,6 +15,7 @@ use baylee_client_core::graphics::{
     VSync,
 };
 use baylee_client_core::i18n::{Lang, Phrase};
+use baylee_client_core::prefs::MotionSpeed;
 use baylee_client_core::settings_map::{self, Row, Section};
 use baylee_client_core::sky::SkyMode;
 use baylee_client_core::tableview::{Arrangement, RingLean, VisitCamera};
@@ -26,7 +28,7 @@ use crate::shellkit::controls::Weight;
 use super::View;
 use super::rows::{Out, Volume};
 
-fn labels(lang: Lang, phrases: &[Phrase]) -> Vec<&'static str> {
+pub(super) fn labels(lang: Lang, phrases: &[Phrase]) -> Vec<&'static str> {
     phrases.iter().map(|p| p.text(lang)).collect()
 }
 
@@ -75,7 +77,7 @@ fn music_theme_names(lang: Lang) -> [(&'static str, &'static str); 17] {
     .map(|(short, full)| (short.text(lang), full.text(lang)))
 }
 
-fn index<T: PartialEq>(all: &[T], now: &T) -> Option<usize> {
+pub(super) fn index<T: PartialEq>(all: &[T], now: &T) -> Option<usize> {
     all.iter().position(|v| v == now)
 }
 
@@ -291,6 +293,18 @@ pub(crate) fn graphics(out: &mut Out, view: &View) {
         Press::Settings(SettingsPress::ToggleMotion),
     );
     out.row(Row::HoldStill, control);
+    let control = out.seg(
+        "motion-speed",
+        match lang {
+            Lang::De | Lang::Es | Lang::Fr | Lang::It | Lang::PtBr | Lang::Ru => {
+                &["0,5×", "1×", "1,5×", "2×"]
+            }
+            _ => &["0.5×", "1×", "1.5×", "2×"],
+        },
+        index(&MotionSpeed::ALL, &view.prefs.motion_speed),
+        |i| Press::Settings(SettingsPress::MotionSpeed(MotionSpeed::ALL[i])),
+    );
+    out.row(Row::MotionSpeed, control);
     let names = labels(lang, &[Phrase::SkyAuto, Phrase::SkyDay, Phrase::SkyNight]);
     let control = out.seg("sky", &names, index(&SkyMode::ALL, &view.prefs.sky), |i| {
         Press::Settings(SettingsPress::PickSky(SkyMode::ALL[i]))
@@ -396,44 +410,61 @@ fn percent(volume: f32) -> u8 {
     (volume.clamp(0.0, 1.0) * 100.0).round() as u8
 }
 
-/// Audio: one loudness per cue, one rule (S4-4).
+/// Each event uses one fader under the combined effect level.
 pub(crate) fn audio(out: &mut Out, view: &View) {
     let lang = out.lang;
     out.caption_rule(Phrase::SettingsOutput.text(lang));
-    let (master, effects, music, mute) = view.settings.map_or((1.0, 1.0, 0.5, false), |s| {
-        (
-            s.audio.master(),
-            s.audio.effects(),
-            s.music.volume(),
-            s.audio.mute_in_background,
-        )
-    });
-    let priority = view.settings.is_none_or(|s| s.audio.priority_cue);
+    let mix = view.settings.map_or_else(AudioMix::default, |s| s.audio);
+    let music = view.settings.map_or(0.5, |s| s.music.volume());
     let control = out.toggle(
         "mute-audio",
-        view.settings.is_some_and(|s| s.audio.muted),
+        mix.muted,
         Press::Settings(SettingsPress::MuteAudio),
     );
     out.row(Row::MuteAudio, control);
-    let control = out.slider("master", percent(master), Volume::Master);
+    let control = out.slider("master", percent(mix.master()), Volume::Master);
     out.row(Row::Master, control);
-    let control = out.slider("effects", percent(effects), Volume::Effects);
-    out.row(Row::Effects, control);
     let control = out.toggle(
         "mute-unfocused",
-        mute,
+        mix.mute_in_background,
         Press::Settings(SettingsPress::MuteUnfocused),
     );
     out.row(Row::MuteUnfocused, control);
+    out.caption_rule(Phrase::SettingsChannels.text(lang));
+    let control = out.slider("effects", percent(mix.effects()), Volume::Effects);
+    out.row(Row::Effects, control);
+    for (row, id, channel) in [
+        (Row::InterfaceLevel, "interface-level", Channel::Interface),
+        (Row::ChatLevel, "chat-level", Channel::Chat),
+        (
+            Row::BattlefieldLevel,
+            "battlefield-level",
+            Channel::Battlefield,
+        ),
+        (
+            Row::AtmosphereLevel,
+            "atmosphere-level",
+            Channel::Atmosphere,
+        ),
+    ] {
+        let slider = out.slider(id, percent(mix.channel(channel)), Volume::Channel(channel));
+        out.row(row, slider);
+    }
     let control = out.toggle(
         "priority-cue",
-        priority,
+        mix.priority_cue,
         Press::Settings(SettingsPress::PriorityCue),
     );
     out.row(Row::PriorityCue, control);
     out.caption_rule(Phrase::SettingsSoundtrack.text(lang));
     let control = out.slider("music", percent(music), Volume::Music);
     out.row(Row::Music, control);
+    let control = out.toggle(
+        "lower-music",
+        mix.lower_music,
+        Press::Settings(SettingsPress::LowerMusic),
+    );
+    out.row(Row::LowerMusic, control);
     music_selection(out, view);
     out.caption_rule(Phrase::SettingsAccountRule.text(lang));
     let names = labels(
@@ -493,9 +524,15 @@ fn music_selection(out: &mut Out, view: &View) {
 pub(crate) fn display(out: &mut Out, view: &View) {
     let lang = out.lang;
     let names: Vec<&str> = Lang::ALL.iter().map(|l| l.name()).collect();
-    let control = out.seg("language", &names, index(&Lang::ALL, &lang), |i| {
-        Press::Shared(SharedPress::PickLang(Lang::ALL[i]))
-    });
+    let control = if Lang::ALL.len() > 2 {
+        out.choices("language", &names, index(&Lang::ALL, &lang), |i| {
+            Press::Shared(SharedPress::PickLang(Lang::ALL[i]))
+        })
+    } else {
+        out.seg("language", &names, index(&Lang::ALL, &lang), |i| {
+            Press::Shared(SharedPress::PickLang(Lang::ALL[i]))
+        })
+    };
     out.row(Row::Language, control);
     let step = view
         .settings
@@ -773,12 +810,15 @@ mod tests {
                 );
             }
             let help = Phrase::HelpMusicSamples.text(lang);
-            assert!(help.contains("48 kHz"));
-            assert!(help.contains(if lang == Lang::De {
-                "44,1 kHz"
-            } else {
-                "44.1 kHz"
-            }));
+            let (studio, original) = match lang {
+                Lang::Ru => ("48 кГц", "44,1 кГц"),
+                Lang::De | Lang::Fr | Lang::Es | Lang::It | Lang::PtBr => ("48 kHz", "44,1 kHz"),
+                _ => ("48 kHz", "44.1 kHz"),
+            };
+            assert!(
+                help.contains(studio) && help.contains(original),
+                "{lang:?}: {help}"
+            );
         }
     }
 

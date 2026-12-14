@@ -22,6 +22,12 @@ pub(crate) enum BuildPress {
     TransferNothing,
     /// Read the clipboard into the import box.
     ImportPaste,
+    /// Read a review row or a search hit without taking it.
+    ImportRead(usize, Option<usize>),
+    /// Show the opposite face of a two-sided import preview.
+    ImportFlip,
+    /// Return to the import at the same row and with the same search.
+    ImportReadClose,
     /// Empty the import box.
     ImportClear,
     /// Take the read deck into the builder, asking first where something
@@ -154,8 +160,22 @@ pub(crate) enum BuildPress {
     ClearCmc,
     /// Light one type on the Stats curve, or none.
     SetLit(Option<baylee_client_core::deckbuilder::Group>),
+    /// Select the turn shown by the statistics tab.
+    StatsTurn(u8),
+    /// Page through confirmed card plays from this session.
+    ObservedPage(usize),
     /// Draw a sample hand of seven.
     DrawSeven,
+    /// Mulligan the current sample hand.
+    SampleMulligan,
+    /// Select or deselect a card for the bottom of the library.
+    SampleBottom(usize),
+    /// Keep a sample hand after choosing the cards to put on the bottom.
+    SampleKeep,
+    /// Draw the next card from the sample library.
+    SampleDraw,
+    /// Run the repeatable opening-hand experiment.
+    SampleStatistics,
     /// Open the deck check's sheet.
     OpenCheck,
     /// Put the deck check's sheet away.
@@ -284,6 +304,26 @@ impl BuildPress {
             mailbox,
             settings: _,
         } = cx;
+        // A second finger can release a control beneath a newly opened
+        // reader in the same frame. Only the reader can accept that press.
+        if crate::buildui::reader::room_slot(state).is_some()
+            && !matches!(self, Self::PickerClose | Self::WindowFlip)
+        {
+            return;
+        }
+        if state
+            .lobby
+            .builder()
+            .import_review()
+            .is_some_and(|r| r.reading().is_some())
+            && !matches!(self, Self::ImportReadClose | Self::ImportFlip)
+        {
+            return;
+        }
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        if crate::world::decks::press(state, self) {
+            return;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if super::echoes::builder::press(state, self) {
             return;
@@ -317,6 +357,9 @@ impl BuildPress {
                 state.lobby.builder_mut().open_export();
             }
             BuildPress::TransferClose => state.lobby.builder_mut().close_transfer(),
+            BuildPress::ImportRead(slot, row) => state.lobby.builder_mut().import_read(slot, row),
+            BuildPress::ImportFlip => state.lobby.builder_mut().import_flip(),
+            BuildPress::ImportReadClose => state.lobby.builder_mut().import_stop_reading(),
             BuildPress::ImportPaste => state
                 .transfer_asks
                 .push(crate::buildui::transfer::Ask::Paste),
@@ -435,6 +478,10 @@ impl BuildPress {
                     deck.close_panel();
                 }
                 deck.focus_on(field);
+                #[cfg(any(target_os = "android", target_os = "ios"))]
+                {
+                    state.ime_request = Some(Press::Build(self));
+                }
                 crate::buildui::move_nav(state, crate::buildui::Nav::Field);
             }
             BuildPress::Rename => {
@@ -704,46 +751,26 @@ impl BuildPress {
                     }
                 }
                 let deck_key = state.lobby.builder().editing().unwrap_or("new").to_owned();
-                let format = state.lobby.builder().format().to_owned();
-                let label = format.clone();
-                let cards = state.lobby.builder().rows(Zone::Main);
-                let sideboard = state.lobby.builder().rows(Zone::Side);
-                let commanders = state.lobby.builder().commander_names();
-                let banlist_id = state.lobby.builder().list().map(|l| l.id.clone());
-                prefs.edit().upsert_deck_variant(
-                    &deck_key,
-                    baylee_client_core::prefs::DeckFormatVariant {
-                        label,
-                        format,
-                        cards,
-                        sideboard,
-                        commanders,
-                        banlist_id,
-                    },
+                let draft = baylee_client_core::prefs::DeckFormatVariant::from_editor(
+                    state.lobby.builder(),
                 );
+                prefs.edit().capture_deck_variant(&deck_key, draft);
             }
             BuildPress::LoadFormatVariant(at) => {
                 let deck_key = state.lobby.builder().editing().unwrap_or("new").to_owned();
                 if let Some(variant) = prefs.all().variants_for_deck(&deck_key).get(at).cloned() {
-                    state.lobby.builder_mut().apply_variant(
-                        &variant.format,
-                        &variant.cards,
-                        &variant.sideboard,
-                        &variant.commanders,
-                    );
-                    if let Some(banlist_id) = variant.banlist_id {
-                        if state.lobby.token().is_some() {
-                            dispatch(
-                                state,
-                                mailbox,
-                                Some(LobbyRequest::LoadBanlist {
-                                    id: banlist_id,
-                                    into: ListFor::Deck,
-                                }),
-                            );
-                        }
-                    } else {
-                        state.lobby.builder_mut().set_list(None);
+                    state.lobby.builder_mut().apply_variant(&variant);
+                    if let Some(banlist_id) = variant.banlist_id
+                        && state.lobby.token().is_some()
+                    {
+                        dispatch(
+                            state,
+                            mailbox,
+                            Some(LobbyRequest::LoadBanlist {
+                                id: banlist_id,
+                                into: ListFor::Deck,
+                            }),
+                        );
                     }
                     if (!state.gateway.is_empty() && state.lobby.token().is_some())
                         || state.offline.is_some()
@@ -920,9 +947,28 @@ impl BuildPress {
                     state.build.lit = lit;
                 }
             }
+            BuildPress::StatsTurn(turn) => state.build.stats_turn = turn.clamp(1, 10),
+            BuildPress::ObservedPage(page) => state.build.observed_page = page,
             BuildPress::DrawSeven => {
-                state.build.hand = state.lobby.builder().sample_hand(crate::host::fresh_seed());
+                let state = &mut **state;
+                std::sync::Arc::make_mut(&mut state.build.hand_sim)
+                    .start(state.lobby.builder(), crate::host::fresh_seed());
                 state.build.reveal_hand = true;
+            }
+            BuildPress::SampleMulligan => {
+                let state = &mut **state;
+                std::sync::Arc::make_mut(&mut state.build.hand_sim)
+                    .mulligan(state.lobby.builder(), crate::host::fresh_seed());
+                state.build.reveal_hand = true;
+            }
+            BuildPress::SampleBottom(index) => {
+                std::sync::Arc::make_mut(&mut state.build.hand_sim).toggle_bottom(index);
+            }
+            BuildPress::SampleKeep => std::sync::Arc::make_mut(&mut state.build.hand_sim).keep(),
+            BuildPress::SampleDraw => std::sync::Arc::make_mut(&mut state.build.hand_sim).draw(),
+            BuildPress::SampleStatistics => {
+                let state = &mut **state;
+                std::sync::Arc::make_mut(&mut state.build.hand_sim).measure(state.lobby.builder());
             }
             BuildPress::ListChoose(None) => state.lobby.builder_mut().set_list(None),
             BuildPress::ListChoose(Some(at)) => {
@@ -1038,11 +1084,13 @@ impl BuildPress {
                 }
             }
             BuildPress::Inspect(slot) => {
+                scrolled.set(List::PickerPanel, 0.0);
                 state.build.window_back = false;
                 let request = state.lobby.builder_mut().inspect(slot);
                 dispatch(state, mailbox, request);
             }
             BuildPress::InspectRow(at) => {
+                scrolled.set(List::PickerPanel, 0.0);
                 state.build.window_back = false;
                 let zone = state.lobby.builder().zone();
                 let request = state.lobby.builder_mut().inspect_row(at, zone);

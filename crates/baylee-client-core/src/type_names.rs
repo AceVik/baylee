@@ -1,19 +1,24 @@
 //! Names of card types in the client's language, from the shared catalog vocabulary.
 use crate::i18n::Lang;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-fn german() -> &'static BTreeMap<&'static str, &'static str> {
-    static GERMAN: OnceLock<BTreeMap<&str, &str>> = OnceLock::new();
-    GERMAN.get_or_init(|| {
+type Names = BTreeMap<&'static str, &'static str>;
+
+fn dictionary(lang: Lang) -> &'static Names {
+    static LANGUAGES: [OnceLock<Names>; Lang::SUPPORTED.len()] =
+        [const { OnceLock::new() }; Lang::SUPPORTED.len()];
+    LANGUAGES[lang as usize].get_or_init(|| {
+        let code = lang.catalog_code();
         include_str!("../../../data/type-names.tsv")
             .lines()
             .filter_map(|row| {
                 let mut fields = row.split('\t');
                 let key = fields.next()?;
-                let lang = fields.next()?;
+                let language = fields.next()?;
                 let value = fields.next()?;
-                (lang == "de").then_some((key, value))
+                (language == code).then_some((key, value))
             })
             .collect()
     })
@@ -25,13 +30,19 @@ pub fn name(english: &str, lang: Lang) -> &str {
     if lang == Lang::En {
         english
     } else {
-        german().get(english).copied().unwrap_or(english)
+        dictionary(lang).get(english).copied().unwrap_or(english)
     }
 }
 
-/// The shared dictionary for assembling full type lines.
-pub(crate) fn dictionary() -> &'static BTreeMap<&'static str, &'static str> {
-    german()
+/// Join fallback names in the same scripts the catalogue reads in mine-types.
+fn separator(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Ja => "・",
+        Lang::ZhHans | Lang::ZhHant => "／",
+        Lang::Fr => " et ",
+        Lang::Es | Lang::It | Lang::PtBr | Lang::Ko => " ",
+        _ => ", ",
+    }
 }
 
 /// Translates a full English type line (e.g. `"Artifact Creature — Soldier"`)
@@ -39,32 +50,57 @@ pub(crate) fn dictionary() -> &'static BTreeMap<&'static str, &'static str> {
 /// in the vocabulary are returned unchanged.
 #[must_use]
 pub fn type_line(line: &str, lang: Lang) -> String {
+    translated_line(line, lang).into_owned()
+}
+
+/// Replaying cached text over a large pool should not allocate for entries
+/// already in the selected language or without a matching type.
+pub(crate) fn translated_line(line: &str, lang: Lang) -> Cow<'_, str> {
     if lang == Lang::En {
-        return line.into();
+        return Cow::Borrowed(line);
     }
-    let names = german();
-    let (head, subtypes) = line
+    let names = dictionary(lang);
+    let (source, subtypes) = line
         .split_once('—')
         .map_or((line.trim(), None), |(a, b)| (a.trim(), Some(b.trim())));
-    let Some(head) = names.get(head) else {
-        return line.into();
+    let Some(&head) = names.get(source) else {
+        return Cow::Borrowed(line);
     };
     let Some(subtypes) = subtypes else {
-        return (*head).into();
+        return Cow::Borrowed(head);
     };
-    let translated = if let Some(whole) = names.get(subtypes) {
-        (*whole).into()
-    } else {
-        subtypes
+    // “Land” is identical in German and English. Do not insert commas
+    // into an already localised compound or an unfamiliar name on replay.
+    let whole = names.get(subtypes);
+    if source == head
+        && whole.is_none()
+        && !subtypes
             .split_whitespace()
-            .map(|word| {
-                let word = word.trim_end_matches(',');
-                names.get(word).copied().unwrap_or(word)
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
+            .map(|word| word.trim_end_matches(','))
+            .any(|word| names.get(word).is_some_and(|&value| word != value))
+    {
+        return Cow::Borrowed(line);
+    }
+    let divider = match lang {
+        Lang::Fr => " : ",
+        Lang::ZhHans | Lang::ZhHant => "～",
+        _ => " — ",
     };
-    format!("{head} — {translated}")
+    let mut translated = String::with_capacity(line.len());
+    translated.push_str(head);
+    translated.push_str(divider);
+    if let Some(whole) = whole {
+        translated.push_str(whole);
+    } else {
+        for (i, word) in subtypes.split_whitespace().enumerate() {
+            if i != 0 {
+                translated.push_str(separator(lang));
+            }
+            let word = word.trim_end_matches(',');
+            translated.push_str(names.get(word).copied().unwrap_or(word));
+        }
+    }
+    Cow::Owned(translated)
 }
 
 /// German translations for common Magic token names that are not themselves
@@ -131,41 +167,81 @@ fn token_de(english: &str) -> Option<&'static str> {
 ///
 /// Most tokens are named after their subtype(s) (CR 111.4, e.g. `Soldier`,
 /// `Treasure`, `Food`, `Clue`, `Ally`, `Human Soldier`), which already live
-/// in `data/type-names.tsv`; non-subtype standard Magic tokens (`Blood`,
-/// `Powerstone`, `Eldrazi Spawn`, `Zombie Army`, Roles, etc.) are translated
-/// via [`token_de`]; proper legendary token names (`Marit Lage`, `Ragavan`,
-/// `Smaug`) stay unchanged.
+/// in `data/type-names.tsv`. German has extra names in [`token_de`].
+/// Keep a proper name intact if any part is unknown.
 #[must_use]
 pub fn token_name(english: &str, lang: Lang) -> String {
     if lang == Lang::En {
         return english.to_string();
     }
-    let dict = german();
-    if let Some(exact) = dict.get(english).copied().or_else(|| token_de(english)) {
+    let dict = dictionary(lang);
+    let lookup = |word: &str| {
+        dict.get(word).copied().or_else(|| match lang {
+            Lang::De => token_de(word),
+            _ => None,
+        })
+    };
+    if let Some(exact) = lookup(english) {
         return exact.to_string();
     }
-    let words: Vec<&str> = english.split_whitespace().collect();
-    if words.len() >= 2 {
-        let mut translated = Vec::with_capacity(words.len());
-        let mut all_known = true;
-        for word in words {
-            if let Some(de) = dict.get(word).copied().or_else(|| token_de(word)) {
-                translated.push(de);
-            } else {
-                all_known = false;
-                break;
-            }
+    let mut translated = String::new();
+    for word in english.split_whitespace() {
+        let Some(value) = lookup(word) else {
+            return english.to_owned();
+        };
+        if !translated.is_empty() {
+            translated.push_str(separator(lang));
         }
-        if all_known {
-            return translated.join(", ");
-        }
+        translated.push_str(value);
     }
-    english.to_string()
+    translated
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_client_uses_each_catalogue_column_for_subtypes_and_token_names() {
+        for (lang, cat, treasure) in [
+            (Lang::En, "Cat", "Treasure"),
+            (Lang::De, "Katze", "Schatz"),
+            (Lang::Es, "Felino", "Tesoro"),
+            (Lang::It, "Felino", "Tesoro"),
+            (Lang::PtBr, "Felino", "Tesouro"),
+            (Lang::Fr, "chat", "trésor"),
+            (Lang::Ru, "Кошка", "Клад"),
+            (Lang::Ja, "猫", "宝物"),
+            (Lang::Ko, "고양이", "보물"),
+            (Lang::ZhHans, "猫", "珍宝"),
+            (Lang::ZhHant, "貓", "珍寶"),
+        ] {
+            assert_eq!(name("Cat", lang), cat);
+            assert_eq!(token_name("Treasure", lang), treasure);
+            assert_eq!(token_name("Marit Lage", lang), "Marit Lage");
+            assert_eq!(token_name("Cat Unknown", lang), "Cat Unknown");
+        }
+    }
+
+    #[test]
+    fn translated_subtypes_keep_local_separators_and_known_printings_are_left_alone() {
+        let unchanged = "Land — Verborgener Ort";
+        assert!(matches!(
+            translated_line(unchanged, Lang::De),
+            Cow::Borrowed(_)
+        ));
+        assert_eq!(type_line(unchanged, Lang::De), unchanged);
+        for (lang, words, expected) in [
+            (Lang::Fr, "humain et soldat", "Créature : humain et soldat"),
+            (Lang::Ja, "人間・兵士", "クリーチャー — 人間・兵士"),
+            (Lang::ZhHans, "人类／士兵", "生物～人类／士兵"),
+            (Lang::ZhHant, "人類／士兵", "生物～人類／士兵"),
+        ] {
+            assert_eq!(type_line("Creature — Human Soldier", lang), expected);
+            assert_eq!(type_line(expected, lang), expected);
+            assert_eq!(token_name("Human Soldier", lang), words);
+        }
+    }
 
     #[test]
     fn token_names_localize_to_german_and_keep_proper_names() {

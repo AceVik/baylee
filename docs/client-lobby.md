@@ -19,6 +19,12 @@ it never moves. Opening or leaving the page never enters or leaves the queue.
 Without a legal deck in the format, the desk shows an empty state that leads to
 the deck library.
 
+The deck button opens the common selection sheet with Ranked's format locked
+and only legal lists initially visible. The sheet has search, colour and eligibility filters,
+sorting and a paged grid. Closing it returns to the desk without disturbing
+the public standings or the library's separate search. Play uses the same
+sheet with house decks, and room and reward selection reuse its deck cards.
+
 The ladder is the same public seasonal ladder the front door opens; its first
 three places wear gold, silver and bronze medals, an empty group shows the
 shell kit's empty state, and the pager offers its arrows only when there is a
@@ -101,21 +107,26 @@ first simply goes. The countdown counts on Central's clock, learnt from the
 second near the time, since fill-in happens inside the account's own status
 poll. Leave stays in its place, greyed while its answer comes.
 
-Opening the optional deck-Elo preview sends Central the selected deck and
-sideboard's hashed card identities with copy counts. The returned projection
+The signed-in Ranked desk automatically requests the selected deck's Elo,
+sending Central hashed card identities and copy counts from the main deck
+and sideboard. Filtering and paging never request other decks. The returned projection
 names its source, edit deduction and placement progress. The worker binds
 the result to the account, format, deck and saved revision. Looking at a
 projection does not reserve a seat or change either rating.
 
-The selected deck is frozen before a queue entry is sent. Central selects the
+The selected deck is frozen before a queue entry is sent. The waiting card
+keeps that version's illustration, artist, identity, counts and rating even
+if its owner subsequently edits the shelf copy. Central selects the
 verified game host and the client opens a separate seat connection to it. The
 home gateway and chat session continue on their original connections. The
 queue card displays elapsed time, cancellation while waiting, deck recovery
 and the option to resume a previously opened game. Once Central settles that
 game, the receipt shows each rating change. A division, league or Champion
 podium promotion plays once per locally entered match. Simultaneous player
-and deck promotions play in sequence. Reduced motion keeps the presentation
-still. Placement counters always belong to the selected format and track.
+and deck promotions play in sequence. The medal turns from its old face to
+the new one. The new league determines the weight and timing of the turn.
+Reduced motion shows the new face immediately. Placement counters always
+belong to the selected format and track.
 
 The assigned host receives a game-scoped admission. When it requires new
 terms, the client shows the verified origin and the version published at
@@ -129,6 +140,83 @@ through an explicit development fixture, which also answers the AI players'
 pieces: AI rows and the ladder's filter, the first search's sheet, the
 countdown and People only, and a result against the house. The gateway integration test covers
 the separate network path through Central and the assigned game host.
+
+## Tables and teams
+
+Table discovery keeps its filters and exposes full rooms separately.
+In the waiting room the host drags a portrait to a team, another member's
+tile, the new team button or the solo button. A floating label names the
+seat and destination. The source tile flashes in its new colour only once
+the listing confirms the move. A tap on the portrait opens the same
+assignment choices. A background refresh preserves the drag across a redraw.
+A release during the refresh waits for the response and is cancelled if
+the room, host, source seat or team assignments changed.
+
+On touch the room header explains the portrait and seat-map gestures. The
+info symbol opens seat details and the host's grip also starts a team drag.
+Tapping a team instead opens its roster, so the host can assign or remove
+players without dragging. The create-table form shows the selected template's
+description, spectator access, numeric ranges and clock examples inline.
+Table buttons use at least 60 canvas units and the close target uses 72,
+giving 32.5 and 39 logical points respectively at 844 × 390 in landscape.
+With five to eight seats the wide touch layout tightens vertical spacing.
+On desktop touch the local AI's MCP pairing action remains in its seat
+menu without taking up a separate row under the deck.
+
+The central team strip shows members to all participants. The host can
+select a team's pencil, name it and press Enter or Save. Reset restores
+the localised number. The same names appear in the seat map, player
+details and starting board choices. An offline room owns its names in
+memory. If an older gateway omits the team name book, the host sees a
+local-only notice. Those names stay in the host's session while they own
+that table. No rename request goes to the older gateway. The server
+contract and revision checks are in [the protocol](protocol.md).
+
+## Adventure
+
+On desktop, Play offers [Adventure](adventure.md) after a gateway confirms
+an online realm and a compatible protocol in `GET /world/status`. Guests and
+account holders use their current session. Offline play, a pending table
+seat and a ranked search keep the entry out of the way. A late discovery
+reply belongs only to its original gateway and login.
+
+When launched by a local `--world` stack, the desktop debug client's
+gateway picker offers the matching loopback address above the list.
+Adding it uses the usual probe, and entering it is a separate choice.
+On that gateway, Play shows when the world check is in progress. A
+failed check offers a retry. Checks start at least two seconds apart,
+and only a compatible online reply enables entry.
+At a different gateway without confirmed Adventure support, a Central
+player can use the illustrated **Switch gateway** shortcut to reopen the
+picker. It cannot start a world session.
+
+The client uses the gateway's bearer header for both discovery and
+`/world/ws`. It keeps the world connection during a duel. The existing
+`NetworkHost` takes the private seat and the normal duel controls handle the
+game. Closing that table returns to the latest projection of the world.
+No duel result grants a local reward. The realm sends the updated character.
+
+On interruption the client discards queued actions and waits for a new
+projection before accepting further input. Retries start after one second
+and back off to sixteen seconds. If an encounter was assigned but its seat
+never arrived, returning to the lobby asks the gateway for resumable seats.
+Signing out or changing gateway drops the connection and clears the visit.
+
+The connection screen distinguishes a rejected session, denied access,
+incompatible versions, too many connections and an unavailable world.
+For registered Central players an HTTP 401 on the socket upgrade requests
+an early bearer renewal at most once every fifteen seconds. Guests keep
+the normal retry schedule. Server error bodies are never shown.
+
+Adventure chat follows the [world protocol](protocol.md#adventure-relay).
+The gateway enforces local blocks. For Central, the client waits for the
+contact list and checks public tags against blocks and ignores. Guest
+sessions can chat on a gateway with social features enabled. The personal
+log is derived from snapshots and notices, without a separate chat socket.
+
+For diagnosis, the desktop log records local connection failure categories
+and retry delays. A development client with `dev-control` also exposes its
+current phase and visible interaction targets under `/state.adventure`.
 
 ## The Advent calendar
 
@@ -149,9 +237,12 @@ A door opens its puzzle on the festive 3D table (`advent_duel.rs`): a real
 engine match from the door's preset in `baylee-advent` (the catalogue as
 data; the renderer never links the game host for it), played on the local
 host so a restart takes under a second. The player can reveal two hints and
-restart. The client records every action the seat sends, seat automation
-included (a priority hold or an ability yield makes the engine pass for the
-seat, so the replay needs it). It never credits a door itself. A win sends
+restart. At victory the client takes the player's accepted inputs from
+the completed local record for the exact puzzle preset. This leaves out
+refused clicks and the house's answers. It keeps priority holds and ability
+yields because these can make the engine pass for the seat. A host without
+a complete record uses the in-memory event trace. The client never credits
+a door itself. A win sends
 that trace to the selected gateway (`POST /v1/advent/complete`), which
 replays it on the same engine; only the official gateway then has Central
 record the door and write its reward to the account inventory in one
@@ -165,6 +256,26 @@ solution does (the witnesses live in the crate's tests). Earned artwork
 stays in the collection after the event closes. The client fetches the
 campaign illustration and earned designs through authorized Central
 requests and keeps decoded images in memory only.
+
+The collection and calendar use the same reward sheet. A
+`reward::ShowReward` event names an inventory item and works independently
+of a season. The sheet reserves space while the preview loads. Applying
+a sleeve or playmat opens the shared deck picker and asks for confirmation
+on the selected private deck. Browsing the collection changes no deck.
+
+Baylee's paw appears in relief beside the reward title. The metal and
+stone reflect the item's recorded finish, which the sheet also names in
+text. The `reward::crest::Crest` component draws into a square of its own.
+Copies of the same item share one turn and glint even if the sheet is
+rebuilt as artwork arrives. Once the crest settles, its material stays
+unchanged.
+
+The Advent result keeps its own reward sheet. At ordinary tables a
+personal or team win reveals a crown, a loss a split shield. A brief
+light rises or falls behind the verdict and fades away. Spectators,
+draws and interrupted games skip this cue. Both the crest and the result
+follow the player's animation speed. Reduced motion or low effects show
+the finished ornament immediately and omit the moving light.
 
 ## Tower Echoes run client
 
@@ -378,6 +489,9 @@ seats nobody. `POST /shell {"hosted_room":true}` after it does: the
 fixture's account then hosts a waiting room with one guest and two open
 chairs (`ranked/visual_fixture.rs`, `host_room`), which is the room page and
 a chair's sheet (`Room(OpenChair(0, 2))`) with no gateway behind them.
+`{"hosted_room":"eight"}` instead gives eight long names, long deck titles
+and two teams. Without a local Central endpoint these rooms show synthetic
+public ranks to exercise the avatar frames, podium and division art.
 
 The isolated native check is `cargo dev central client --monitor 1 --challenges`.
 Build the dev-control client and the `challenge` publisher first. It runs the real
@@ -399,6 +513,23 @@ come from Central. An authenticated reader opening their own profile also sees
 earned medals from Daily and Weekly tasks, the weekly Tower and Tower Echoes.
 Those three collections use the owner's existing authenticated account worker.
 
+On the owner's profile, **Customize profile** sets a private banner, one
+favourite deck and up to three pins. Only badges still present in Central's
+confirmed list can appear. A deck uses the shelf's credited illustration.
+**Elo history** separates formats and seasons. A column selects the matching
+result with the player's and deck's Elo changes. The chart and personal
+records cover only confirmed games observed here, dated by arrival in UTC.
+The desktop Watch action appears only for an exact game and seat in the
+active gateway's accessible replay library.
+
+The season totals come directly from Central, including older seasons. For
+the selected format the client looks up the player's and best deck's league
+positions in the all-players board, across divisions. The lookup is limited
+to twelve pages per track. Only a verified match on account and published
+deck version yields a position. Owned Ranked items earned during the season
+open the shared reward dialog from the summary. Opening a reward grants
+nothing new.
+
 Avatar discs and social hover cards share a bounded memory cache keyed by full
 Central handle. The highest confirmed player standing across formats supplies
 the portrait frame. The account hover card adds the player's recorded deck
@@ -412,6 +543,28 @@ identity removes its cached frame. Replacing the body of an open profile
 preserves its scroll container, header and focus targets.
 
 ## Accounts and decks
+
+A save derives a portrait from the resolved deck. A commander takes
+precedence over a signature card. The same assessment estimates a game
+plan from main-deck spells and leaves ambiguous lists unlabelled. Format
+legality is separate. The private cache is tied to the deck revision,
+algorithm and rules data. A cosmetic edit can reuse an unchanged list.
+The gallery and pickers read the cached portrait and keep space for the
+image and credit while loading. Search covers artist, signature card and
+the localized strategy as well as the deck name.
+
+On touch, tapping a card's name or picture in the deck editor opens the
+card window. In the import review, tapping a known card or a search result
+opens its print and Oracle text. Back, the cross and Escape return to the
+same list or search, including any pending name replacement. Only the
+explicit add and replacement controls take a result by touch. Scrolling
+through cards does not open a floating preview under the finger.
+
+The host can also inspect a permanent in the starting-position search.
+Done on a touch keyboard dismisses it without choosing the first hit.
+Tapping a result opens the same reader and keeps the query. The two
+plus buttons add a copy, with the second opening the edition and finish
+chooser for that copy. The reader does not alter the seat or an open deck.
 
 Every container wears one glass (owner, 26.11.2026: the look of the sign-in
 card and its dialogs, for the contacts, the chat, the list of tables and every
@@ -438,8 +591,53 @@ offers personal decks and house decks. The builder gives the working deck the
 larger desktop pane, with the searchable card catalog beside it; narrow screens
 use tabs. Quantity-weighted mana value, distinct cards, land share and opening
 seven land probability complement the mana curve, colored pips and legality
-feedback. Opening-hand statistics exclude the sideboard and apply before
-mulligans.
+feedback. Opening-hand statistics exclude the sideboard and the commanders
+in the command zone. The turn selector estimates the probability of drawing
+at least as many lands as the chosen turn number. It starts with seven cards
+and draws one per subsequent turn. The same assumptions apply to saved
+variants. The estimate omits mulligans, extra draws, ramp and play legality.
+Unresolved cards or too few cards for the requested draw suppress the
+estimate. Source counts are estimates based on printed production text.
+Conditional sources and fetches can be missed.
+
+The sample hand has a private copy of the shuffled library. A London mulligan
+deals up to seven and increases the number to put on the bottom by one.
+Select those cards in order, keep the hand and draw from the remaining
+library. The histogram uses the same 1,000 seeds before mulligans, so a
+change in the list can be compared on the same samples. Editing the library
+invalidates the experiment. No action in this view edits a saved deck.
+
+For a complete library of 10 to 250 cards the same button also runs a
+four-turn goldfish on the play. Each trial keeps a seven with two to four
+lands, reshuffles up to twice and keeps the third draw regardless. A London
+mulligan puts excess lands above three on the bottom first, then the most
+expensive spells. The three keep rates are the final hand sizes. Each turn
+allows one land drop and payment of one spell's printed cost, favouring the
+highest payable cost. The first draw is on turn two. Each simple land tap
+can supply one mana. Hybrid pips can use either colour. A land that may
+enter tapped waits a turn. Conditional mana, other sources, spell effects,
+targets, extra costs and opponent actions are outside this model.
+
+The colour warning counts checks of cards in hand on turns where the
+number of available sources would suffice. An unplayed card can contribute
+on several turns. Slow or unmodelled lands, missing named partners and
+suggested card pairs open the card inspector. Named links and role matches
+are inspection hints. They do not prove a combo or determine legality.
+
+Saved decks also show results for up to 48 completed games in the current
+session, grouped by deck ID across versions. Ambiguous deck names, gaps or
+rewrites in the log, spectators, replays and Tower are excluded. Plays count
+named spells cast and lands played by the owner, including folded repeats.
+The average is the game turn in the log. The last hand counts copies held
+when play ended, including returned cards. Duel records group opponents by
+an estimate from visible, owned spell casts, capped at four per identity.
+The estimate requires four distinct identities and at least twelve usable
+spell observations under the shelf's evidence rules. Other duels appear
+under the unknown label. See [retention](privacy.md).
+
+The replay list groups completed two-player games with a single identifiable
+commander on either side by the pair of commanders. Only loaded results enter
+these counts. Different builds of the same commander therefore share a record.
 
 Personal collections follow a signed-in Central account across gateways.
 The account worker reads and writes encrypted deck snapshots, checks the
@@ -481,12 +679,28 @@ collection and carry no online gateway authority.
 
 House decks are read-only server publications. Copying one refreshes the account
 deck list and opens its private copy. Only a persisted deck belonging to the
-signed-in account offers history. Selecting a version reads a snapshot without
-changing the working deck. Diffs cover main deck, sideboard and commanders,
-aggregate quantities and retain printing/notes. Restoring requires an explicit
-second click and uses the server's append-only revert: later versions stay
-available and can themselves be restored. Historical dates identify when a
-version was superseded; the current date identifies its save.
+signed-in account offers history. Central history works before selecting a
+gateway. The first list change in each editing visit saves the previous version.
+Subsequent autosaves update the working copy. Opening a version leaves the
+working deck alone. Diffs group additions, cuts and changed rows by zone and
+show before and after pictures for changes of printing or finish. Restoring
+creates another version and offers Undo. The editor asks before discarding
+unsaved edits. Historical dates identify when a version was superseded.
+
+On **My decks**, the star marks a favourite and the copy button creates a
+separate deck. The folder button edits a private folder and up to eight tags.
+Search accepts folder names and tags, including an exact `#tag` query.
+Collections combine a folder, a tag or a live condition with the current
+filters. The winning collection requires at least three games and a win
+rate above half. A variant stays with its parent deck. Saving the same list
+again is a no-op, while a different list in the same format gets its own
+number. The format sheet previews the added and removed copies.
+
+Gallery and compact tiles sample the lead illustration for their accent
+colours. The illustration itself stays intact. The same appearance picker
+edits a Central deck's sleeve, playmat and private banner. A banner uses
+owned cosmetic artwork with a movable focus and optional zoom. Its framing
+never changes the underlying cosmetic or the images shown at a table.
 
 Implementation and regression coverage: #184, #185, #186 and #187. Core tests
 cover gateway submission guards, library ownership, late responses, copy/load

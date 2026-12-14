@@ -100,6 +100,16 @@ fn span(lang: Lang, secs: u32) -> String {
     }
 }
 
+/// Compact duration on the create-table shortcuts, including untimed play.
+#[must_use]
+pub fn clock_duration(lang: Lang, clock: &ClockPreset) -> String {
+    if clock.decide_secs == 0 {
+        Phrase::ClockUntimed.text(lang).to_owned()
+    } else {
+        span(lang, clock.decide_secs)
+    }
+}
+
 /// How long a running table has been going, compact: "12 min",
 /// "1 h 5 min". Whole minutes only: the listing is a snapshot, and
 /// seconds would be wrong the moment they were drawn.
@@ -141,17 +151,59 @@ pub fn clock_help(lang: Lang, clock: &ClockPreset) -> String {
     )
 }
 
-/// Where the sheet's clock stepper lands from `at` in a list of `count`:
-/// one step `later` (slower, further down the gateway's list) or back,
-/// held at both ends. A list this long is a stepper, not a row of segments
-/// (fourteen clocks do not fit a phone's width).
-#[must_use]
-pub fn step_clock(at: usize, count: usize, later: bool) -> usize {
-    let last = count.saturating_sub(1);
-    if later {
-        (at + 1).min(last)
-    } else {
-        at.min(last).saturating_sub(1)
+/// The draft identifies a preset by index, the request by its wire name.
+/// A custom duration is independent of the gateway's list in both places.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClockChoice<P> {
+    /// One of the gateway's clocks.
+    Preset(P),
+    /// A `decision_timeout_secs` override. Zero disables the clock.
+    Seconds(u32),
+}
+
+impl ClockChoice<usize> {
+    /// Resolve a typed duration without rounding to one of the shortcuts.
+    #[must_use]
+    pub fn from_seconds(secs: u32, clocks: &[ClockPreset]) -> Option<Self> {
+        // POST /lobby/games, docs/protocol.md: zero or ten seconds to an hour.
+        if !matches!(secs, 0 | 10..=3600) {
+            return None;
+        }
+        Some(
+            clocks
+                .iter()
+                .position(|c| c.decide_secs == secs)
+                .map_or(Self::Seconds(secs), Self::Preset),
+        )
+    }
+
+    /// The duration shown in the text field.
+    #[must_use]
+    pub fn seconds(self, clocks: &[ClockPreset]) -> Option<u32> {
+        match self {
+            Self::Preset(i) => clocks.get(i).map(|c| c.decide_secs),
+            Self::Seconds(n) => Some(n),
+        }
+    }
+
+    /// Move to the next shorter or longer preset, even from a typed duration
+    /// between presets. An untimed table comes after every finite duration.
+    #[must_use]
+    pub fn step(self, clocks: &[ClockPreset], later: bool) -> Self {
+        let Some(secs) = self.seconds(clocks) else {
+            return Self::Preset(0);
+        };
+        let order = |n: u32| (n == 0, n);
+        let choices = clocks
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (order(c.decide_secs), i));
+        let next = if later {
+            choices.filter(|(key, _)| *key > order(secs)).min()
+        } else {
+            choices.filter(|(key, _)| *key < order(secs)).max()
+        };
+        next.map_or(self, |(_, i)| Self::Preset(i))
     }
 }
 
@@ -485,7 +537,7 @@ pub enum Template {
     /// Decks of every format at one table ([`TableFormat::Mixed`]): nobody
     /// is warned about their deck's format. 20 life for everyone, the basic
     /// game's (CR 103.4), because no one format's number is the table's;
-    /// Adjust, or a seat's own life in the room, gives a commander deck its
+    /// The starting life field or a seat's own life gives a commander deck its
     /// 40.
     Mixed,
 }
@@ -535,14 +587,12 @@ pub struct TableDraft {
     pub players: usize,
     /// The template chosen.
     pub template: Template,
-    /// Starting life (Adjust).
+    /// Starting life.
     pub life: i32,
-    /// Free mulligans (Adjust).
+    /// Free mulligans.
     pub mulligans: u8,
-    /// Which of the gateway's clocks, by position.
-    pub clock: usize,
-    /// Whether Adjust is unfolded.
-    pub adjust: bool,
+    /// A listed clock or the host's exact duration.
+    pub clock: ClockChoice<usize>,
     /// Whether players without a chair may watch the table.
     pub spectators: bool,
 }
@@ -563,8 +613,7 @@ impl TableDraft {
             template,
             life: template.life(),
             mulligans: RoomSetup::default().free_mulligans,
-            clock: 0,
-            adjust: false,
+            clock: ClockChoice::Preset(0),
             spectators: true,
         }
     }
@@ -664,7 +713,13 @@ impl Lobby {
     /// ([`Self::take_pending_setup`]), because `POST /lobby/games` takes
     /// none.
     pub fn open_table(&mut self, draft: &TableDraft) -> Option<LobbyRequest> {
-        let clock = self.clocks().get(draft.clock).map(|c| c.name.clone());
+        let clock = match draft.clock {
+            ClockChoice::Preset(i) => self
+                .clocks()
+                .get(i)
+                .map(|c| ClockChoice::Preset(c.name.clone())),
+            ClockChoice::Seconds(n) => Some(ClockChoice::Seconds(n)),
+        };
         let name = self.field(super::Field::RoomName).trim().to_string();
         let request = self.open_room(GameMode::Open, draft.players, name)?;
         let setup = draft.setup();
@@ -741,8 +796,7 @@ impl Lobby {
             template,
             life: setup.starting_life,
             mulligans: setup.free_mulligans,
-            clock: 0,
-            adjust: false,
+            clock: ClockChoice::Preset(0),
             spectators: true,
         })
     }
@@ -982,12 +1036,13 @@ mod tests {
         assert_eq!(draft.loop_policy, LoopPolicy::Off);
         assert_eq!(draft.setup().loop_policy, Some(LoopPolicy::Off));
         let clocks = known_clocks();
-        assert_eq!(clocks[draft.clock].name, "classic");
+        assert_eq!(draft.clock, ClockChoice::Preset(0));
+        assert_eq!(clocks[0].name, "classic");
         assert_eq!(
-            clocks[draft.clock].decide_secs,
-            baylee_core::preset::HouseRules::default().decision_timeout_secs
+            draft.clock.seconds(&clocks),
+            Some(baylee_core::preset::HouseRules::default().decision_timeout_secs)
         );
-        assert_eq!(clocks[draft.clock].decide_secs, 180);
+        assert_eq!(draft.clock.seconds(&clocks), Some(180));
         let names: Vec<&str> = clocks.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(
             names,
@@ -1011,16 +1066,21 @@ mod tests {
         );
     }
 
-    /// Fourteen clocks are a stepper, and it stops at both ends.
     #[test]
-    fn the_clock_stepper_walks_the_list_and_stops_at_its_ends() {
-        let count = known_clocks().len();
-        assert_eq!(step_clock(0, count, true), 1);
-        assert_eq!(step_clock(1, count, false), 0);
-        assert_eq!(step_clock(0, count, false), 0);
-        assert_eq!(step_clock(count - 1, count, true), count - 1);
-        assert_eq!(step_clock(99, count, false), count - 2, "out of range");
-        assert_eq!(step_clock(0, 0, true), 0, "no clocks at all");
+    fn the_clock_stepper_orders_durations_without_changing_the_wire_indices() {
+        use ClockChoice::{Preset, Seconds};
+        let mut clocks = known_clocks();
+        assert_eq!(Preset(0).step(&clocks, true).seconds(&clocks), Some(300));
+        assert_eq!(Preset(0).step(&clocks, false).seconds(&clocks), Some(120));
+        clocks.reverse();
+        assert_eq!(Preset(0).step(&clocks, true), Preset(0));
+        assert_eq!(Preset(0).step(&clocks, false), Preset(1));
+        assert_eq!(Preset(1).step(&clocks, true), Preset(0));
+        assert_eq!(Seconds(77).step(&clocks, true).seconds(&clocks), Some(90));
+        assert_eq!(Seconds(77).step(&clocks, false).seconds(&clocks), Some(60));
+        let fastest = clocks.iter().position(|c| c.decide_secs == 15).unwrap();
+        assert_eq!(Preset(fastest).step(&clocks, false), Preset(fastest));
+        assert_eq!(Preset(0).step(&[], true), Preset(0));
     }
 
     /// A mixed table (owner, 10.10.2026) is said as such, warns nobody

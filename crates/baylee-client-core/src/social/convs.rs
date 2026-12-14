@@ -45,6 +45,13 @@ pub struct Body {
     /// `/me`: drawn as `* Name text`.
     #[serde(default)]
     pub emote: bool,
+    /// Optional context, kept inside the message's normal encryption boundary.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::attachment::decode"
+    )]
+    pub attachment: Option<super::Attachment>,
 }
 
 /// A card a body links: `[Name]` at `at`.
@@ -124,6 +131,7 @@ impl Body {
             links,
             mentions,
             emote: self.emote,
+            attachment: self.attachment,
         })
     }
 
@@ -150,6 +158,7 @@ impl Body {
                 .cloned()
                 .collect(),
             emote: self.emote,
+            attachment: None,
         }
     }
 
@@ -294,6 +303,9 @@ pub struct Conversation {
     pub lines: Vec<ChatLine>,
     /// Lines that arrived since it was last read.
     pub unread: u32,
+    // Messages can arrive out of order or be interleaved with our own
+    // echoes and notices. A count alone cannot identify the divider.
+    unread_ids: std::collections::BTreeSet<String>,
     /// Muted: no badge, sound or toast; a dim count only.
     pub muted: bool,
     /// The members, for a table, team or group (the gateway's list).
@@ -315,6 +327,7 @@ impl Conversation {
             title,
             lines: Vec::new(),
             unread: 0,
+            unread_ids: std::collections::BTreeSet::new(),
             muted: false,
             members: Vec::new(),
             open: true,
@@ -341,8 +354,37 @@ impl Conversation {
         self.lines.insert(at, line);
         if self.lines.len() > LINES_KEPT {
             let extra = self.lines.len() - LINES_KEPT;
-            self.lines.drain(..extra);
+            for dropped in self.lines.drain(..extra) {
+                self.unread_ids.remove(&dropped.key.id);
+            }
+            self.unread = self.unread_ids.len() as u32;
         }
+    }
+
+    pub(super) fn note_unread(&mut self, id: &str) {
+        // A very old envelope can fall out of the bounded history on arrival.
+        if self.line(id).is_some() && self.unread_ids.insert(id.to_owned()) {
+            self.unread += 1;
+        }
+    }
+
+    pub(super) fn mark_read(&mut self) {
+        self.unread_ids.clear();
+        self.unread = 0;
+    }
+
+    pub(super) fn remove_hidden_unread(&mut self) {
+        for line in self.lines.iter().filter(|l| l.hidden) {
+            self.unread_ids.remove(&line.key.id);
+        }
+        self.unread = self.unread_ids.len() as u32;
+    }
+
+    /// The actual unread messages, in displayed order.
+    pub fn unread_lines(&self) -> impl Iterator<Item = &ChatLine> {
+        self.lines
+            .iter()
+            .filter(|l| !l.hidden && self.unread_ids.contains(&l.key.id))
     }
 
     /// The line named `id`.

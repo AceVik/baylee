@@ -45,7 +45,7 @@ build-client-front = "build --locked --workspace --bin baylee-client --bin bayle
 # platform `cfg`; their other dependencies are platform-neutral and checked as
 # libraries. `client_check_covers_every_platform_cfg` in baylee-tools keeps
 # this list complete.
-check-client = "check --locked --all-targets -p baylee-client -p baylee-client-table -p baylee-client-kit -p baylee-client-core -p baylee-client-mcp -p baylee-client-e2e -p baylee-update -p baylee-seat -p baylee-engine-local -p baylee-local-host -p baylee-keyring -p baylee-avif -p baylee-core -p baylee-engine"
+check-client = "check --locked --all-targets -p baylee-client -p baylee-client-table -p baylee-client-world -p baylee-client-kit -p baylee-client-core -p baylee-client-mcp -p baylee-client-e2e -p baylee-update -p baylee-seat -p baylee-engine-local -p baylee-local-host -p baylee-keyring -p baylee-avif -p baylee-mana-net -p baylee-core -p baylee-engine"
 
 # macOS keeps debug info in each codegen unit's `.o` (`split-debuginfo =
 # unpacked`, the default there) and leaves those files in `target/debug/deps`.
@@ -75,3 +75,12 @@ rustflags = ["-Clink-arg=/arm64hazardfree"]
 # re_rav1d's ARM64 SIMD kernels use preprocessed GNU assembly (.S).
 # LLVM emits ARM64 COFF objects for MSVC's librarian and linker.
 CC_aarch64_pc_windows_msvc = "clang"
+
+# The browser client (Trunk, `crates/baylee-client`) is built with wasm SIMD:
+# the Mana-AI's net runs its `wasm-simd128` kernel only where the build says
+# `+simd128` (3.5x to 10x faster than the scalar one). The whole module then
+# needs wasm SIMD (Chrome 91, Firefox 89, Safari 16.4), which every browser
+# with WebGPU, the client's floor (`web/boot.js`), has. Not `+relaxed-simd`:
+# Safari lacks it. Trunk's wasm-opt is told the feature in `index.html`.
+[target.wasm32-unknown-unknown]
+rustflags = ["-Ctarget-feature=+simd128"]

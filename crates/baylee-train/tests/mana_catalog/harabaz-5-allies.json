@@ -1,0 +1,41 @@
+{
+  "category": "x mana",
+  "reason": "Harabaz Druid pours one mana per Ally: with 5 the walk must find the Druid alone paying a three-drop. Kabira Vindicator's {3}{W} ability stays payable only after the three Forests, with the Druid still untapped to pay it.",
+  "hand": [
+    "Centaur Courser"
+  ],
+  "board": [
+    "Harabaz Druid",
+    "Hada Freeblade",
+    "Ondu Cleric",
+    "Makindi Aeronaut",
+    "Kabira Vindicator",
+    "Forest",
+    "Forest",
+    "Forest"
+  ],
+  "library": null,
+  "spell": "Centaur Courser",
+  "offered": [],
+  "asked": [
+    "Kabira Vindicator#0"
+  ],
+  "payments": [
+    {
+      "taps": [
+        "Forest",
+        "Forest",
+        "Forest"
+      ],
+      "keeps": [
+        "Kabira Vindicator#0"
+      ]
+    },
+    {
+      "taps": [
+        "Harabaz Druid"
+      ],
+      "keeps": []
+    }
+  ]
+}

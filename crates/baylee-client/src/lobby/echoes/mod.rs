@@ -226,7 +226,7 @@ pub(super) fn install(app: &mut App) {
                 .after(poll)
                 .after(super::scrollbars::remember)
                 .before(ui)
-                .run_if(in_state(DuelPhase::Closed)),
+                .run_if(in_state(super::destination::LobbyShown)),
         );
         app.add_systems(
             OnEnter(DuelPhase::Closed),

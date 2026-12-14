@@ -66,13 +66,7 @@ impl WldSummary {
     pub(crate) fn pct_label(&self, lang: Lang) -> String {
         self.win_pct.map_or_else(
             || "—".to_owned(),
-            |rate| {
-                if lang == Lang::De {
-                    format!("{rate}\u{a0}%")
-                } else {
-                    format!("{rate}%")
-                }
-            },
+            |rate| Phrase::UpdatePercent.fill(lang, &[&rate.to_string()]),
         )
     }
 
@@ -125,7 +119,7 @@ pub(crate) fn hover_profile_preview(row: &api::Row, lang: Lang) -> String {
         lines.push(Phrase::RankedPlacements.fill(lang, &[&standing.placement_games.to_string()]));
     } else {
         let season = WldSummary::from_standing(standing);
-        let season_label = if lang == Lang::De { "Saison" } else { "Season" };
+        let season_label = Phrase::ProfileSeason.text(lang);
         lines.push(format!(
             "{season_label}: {} ({})",
             season.wld_text(lang),
@@ -139,11 +133,7 @@ pub(crate) fn hover_profile_preview(row: &api::Row, lang: Lang) -> String {
         standing.career.draws,
     );
     if career.games > 0 {
-        let career_label = if lang == Lang::De {
-            "Karriere"
-        } else {
-            "Career"
-        };
+        let career_label = Phrase::ProfileCareer.text(lang);
         lines.push(format!(
             "{career_label}: {} ({})",
             career.wld_text(lang),
@@ -155,14 +145,7 @@ pub(crate) fn hover_profile_preview(row: &api::Row, lang: Lang) -> String {
         lines.push(aiplayers::hint(badge, lang));
     }
 
-    lines.push(
-        if lang == Lang::De {
-            "Klicken für vollständiges Profil"
-        } else {
-            "Click for full profile"
-        }
-        .to_owned(),
-    );
+    lines.push(Phrase::RankedStandingOpenProfile.text(lang).to_owned());
     lines.join("\n")
 }
 
@@ -1095,5 +1078,11 @@ mod tests {
         assert!(preview.contains("70\u{a0}%"));
         assert!(preview.contains("60\u{a0}%"));
         assert!(preview.contains("Haus-KI · Expert"));
+        for lang in Lang::ALL {
+            let preview = hover_profile_preview(&row, lang);
+            assert!(preview.contains(Phrase::ProfileSeason.text(lang)));
+            assert!(preview.contains(Phrase::ProfileCareer.text(lang)));
+            assert!(preview.ends_with(Phrase::RankedStandingOpenProfile.text(lang)));
+        }
     }
 }

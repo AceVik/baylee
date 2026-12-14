@@ -42,7 +42,13 @@ fn pair(tiles: &mut Vec<Tile>, out: &Path, stem: &str, x: u32, y: u32, size: u32
     }
 }
 
-fn save(opts: &usvg::Options, body: &str, tiles: Vec<Tile>, out: &Path, height: u32) -> Result<()> {
+fn save(
+    opts: &usvg::Resolvers<'_>,
+    body: &str,
+    tiles: Vec<Tile>,
+    out: &Path,
+    height: u32,
+) -> Result<()> {
     let mut sheet = render(opts, 1456, height, body)?;
     for tile in tiles {
         let icon = resize(image::open(tile.path)?.into_rgba8(), tile.size, tile.size);
@@ -52,7 +58,7 @@ fn save(opts: &usvg::Options, body: &str, tiles: Vec<Tile>, out: &Path, height: 
     Ok(())
 }
 
-pub(super) fn write(opts: &usvg::Options, out: &Path, tiers: &[Tier]) -> Result<()> {
+pub(super) fn write(opts: &usvg::Resolvers<'_>, out: &Path, tiers: &[Tier]) -> Result<()> {
     let mut body = header(
         "Die Rangabzeichen",
         "Spieler-Elo links   ·   Deck-Elo rechts",

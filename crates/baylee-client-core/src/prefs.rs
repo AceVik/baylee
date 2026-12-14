@@ -21,6 +21,9 @@ use crate::automation::{PhaseOrders, RAIL_ROWS, RailRow, RailSide};
 use crate::i18n::Phrase;
 use std::collections::BTreeMap;
 
+mod motion;
+pub use motion::MotionSpeed;
+
 /// Everything a player can ask the client to do with one keystroke.
 ///
 /// One flat list rather than per-screen sets: a player rebinding "confirm"
@@ -154,17 +157,19 @@ pub enum Action {
     /// the game menu's row open it too).
     Friends,
     /// Show the table from the next player this seat controls, or from its
-    /// own chair again (CR 724.5; `perspective::Perspective::cycle`). Last
-    /// in the enum, so a stored keymap's order does not move.
+    /// own chair again (CR 724.5; `perspective::Perspective::cycle`).
     CyclePerspective,
+    /// Undo one gesture inside this question, never a submitted answer.
+    UndoDraft,
 }
 
 impl Action {
     /// Every action, in the order a settings screen should list them.
-    pub const ALL: [Self; 52] = [
+    pub const ALL: [Self; 53] = [
         Self::Primary,
         Self::Confirm,
         Self::ConfirmTargetBatch,
+        Self::UndoDraft,
         Self::Cancel,
         Self::ActivateCard,
         Self::GrantedActions,
@@ -227,6 +232,7 @@ impl Action {
             Self::Primary => Phrase::ActPrimary,
             Self::Confirm => Phrase::ActConfirm,
             Self::ConfirmTargetBatch => Phrase::ActConfirmTargetBatch,
+            Self::UndoDraft => Phrase::ShellUndo,
             Self::Cancel => Phrase::ActCancel,
             Self::ActivateCard => Phrase::ActActivateCard,
             Self::GrantedActions => Phrase::GrantedActions,
@@ -290,6 +296,7 @@ impl Action {
             Self::Primary
             | Self::Confirm
             | Self::ConfirmTargetBatch
+            | Self::UndoDraft
             | Self::Cancel
             | Self::GrantedActions
             | Self::ActivateCard
@@ -553,6 +560,14 @@ impl Keymap {
         bind(Action::Primary, vec![Chord::key("Enter")]);
         bind(Action::Confirm, vec![Chord::key("Space")]);
         bind(Action::ConfirmTargetBatch, vec![Chord::shift("Enter")]);
+        bind(
+            Action::UndoDraft,
+            vec![Chord {
+                ctrl: !cfg!(target_os = "macos"),
+                meta: cfg!(target_os = "macos"),
+                ..Chord::key("KeyZ")
+            }],
+        );
         bind(Action::Cancel, vec![Chord::key("Escape")]);
         bind(Action::ActivateCard, vec![Chord::key("KeyE")]);
         bind(Action::GrantedActions, vec![Chord::key("KeyJ")]);
@@ -645,6 +660,7 @@ impl Keymap {
         map.bindings.remove(&Action::ActivateGroup);
         map.bindings.remove(&Action::Report);
         map.bindings.remove(&Action::ConfirmTargetBatch);
+        map.bindings.remove(&Action::UndoDraft);
         map.bindings.remove(&Action::GrantedActions);
         map.bindings.remove(&Action::FocusPrevSeat);
         map.bindings.remove(&Action::ArrangementMenu);
@@ -951,6 +967,8 @@ pub struct Preferences {
     /// the movement. It is stored the negative way round so the default stays
     /// `false` and an old settings blob keeps loading.
     pub reduce_motion: bool,
+    /// Pace of visual movement. Never changes the game clock or a player's deadlines.
+    pub motion_speed: MotionSpeed,
     /// What is drawn behind the table.
     ///
     /// Weather, not rules: see [`crate::sky`] for why a client may decide
@@ -992,6 +1010,8 @@ pub struct Preferences {
     /// per top-level key, so leaving it out when the last star goes would
     /// keep the stored list.
     pub favourites: Vec<String>,
+    /// Private shelf metadata. It never forms part of a deck export or game submission.
+    pub deck_labels: BTreeMap<String, crate::lobby::shelf::labels::Labels>,
     /// Cards marked as general/global favourites across all decks, by
     /// canonical English card name: synced with the account in Baylee Central
     /// and over `GET`/`PUT /settings`.
@@ -1297,17 +1317,8 @@ impl Preferences {
         let Some(moved) = self.deck_variants.remove(from_key) else {
             return;
         };
-        let target = self.deck_variants.entry(to_key.to_string()).or_default();
         for variant in moved {
-            if !target.iter().any(|v| {
-                v.format.eq_ignore_ascii_case(&variant.format)
-                    && v.label.eq_ignore_ascii_case(&variant.label)
-            }) {
-                target.push(variant);
-            }
-        }
-        if target.is_empty() {
-            self.deck_variants.remove(to_key);
+            self.capture_deck_variant(to_key, variant);
         }
     }
 
@@ -2202,7 +2213,7 @@ mod tests {
     /// what they are bound to, and that the settings list names them.
     #[test]
     fn the_chat_actions_are_listed_grouped_and_bound_as_the_design_says() {
-        assert_eq!(Action::ALL.len(), 52);
+        assert_eq!(Action::ALL.len(), 53);
         let chat = [
             Action::ChatCommand,
             Action::ChatReply,

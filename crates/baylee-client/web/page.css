@@ -46,12 +46,45 @@ canvas {
   z-index: 2;
 }
 
-/* What `boot.js` shows a browser without WebGPU instead of a black page. */
+#baylee-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.25rem;
+  background: radial-gradient(ellipse at 50% 30%, #163236, #0a0d0f 70%);
+  color: #e4fffd;
+  font: 600 1.125rem/1.5 system-ui, sans-serif;
+  pointer-events: none;
+}
+
+#baylee-loading::after {
+  content: "";
+  width: min(14rem, 70vw);
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #274443 25%, #83e3d8, #274443 75%) 50% / 230%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #baylee-loading::after { animation: shimmer 1.6s ease-in-out infinite alternate; }
+  @keyframes shimmer {
+    from { background-position: 0; }
+    to { background-position: 100%; }
+  }
+}
+
+/* Shown if WebGPU, the download or the renderer is unavailable. */
 #baylee-unsupported {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  overflow: auto;
   box-sizing: border-box;
-  max-width: 36rem;
-  margin: 0 auto;
-  padding: 12vh 1.5rem 0;
+  padding: 12vh max(1.5rem, (100% - 34rem) / 2) 2rem;
+  background: radial-gradient(ellipse at 50% 0%, #163236, #0a0d0f 70%);
   color: #d8dde0;
   font: 17px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -60,4 +93,20 @@ canvas {
   font-size: 1.5rem;
   font-weight: 600;
   margin: 0 0 1rem;
+}
+
+#baylee-unsupported button {
+  min-height: 44px;
+  padding: .5rem 1.25rem;
+  border: 1px solid #65cfc0;
+  border-radius: .6rem;
+  background: #143b3c;
+  color: #e4fffd;
+  font: inherit;
+  cursor: pointer;
+}
+
+#baylee-unsupported button:focus-visible {
+  outline: 2px solid #f4d197;
+  outline-offset: 3px;
 }

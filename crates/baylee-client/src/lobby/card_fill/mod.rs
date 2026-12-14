@@ -173,16 +173,16 @@ pub(super) fn steer(
     state: Res<LobbyState>,
     settings: Option<Res<crate::settings::ClientSettings>>,
     phase: Res<State<DuelPhase>>,
+    destination: Option<Res<State<super::destination::Destination>>>,
 ) {
     let settings_moved = settings.as_ref().is_some_and(DetectChanges::is_changed);
-    if !state.is_changed() && !phase.is_changed() && !settings_moved {
+    let destination_moved = destination.as_ref().is_some_and(DetectChanges::is_changed);
+    if !state.is_changed() && !phase.is_changed() && !settings_moved && !destination_moved {
         return;
     }
-    crate::cachefill::steer(steering(
-        &state,
-        settings.map(|s| s.card_fill),
-        *phase.get(),
-    ));
+    let mut request = steering(&state, settings.map(|s| s.card_fill), *phase.get());
+    request.playing |= super::destination::away(destination);
+    crate::cachefill::steer(request);
 }
 
 /// Reads the fill's numbers, and moves the buttons when they change. Not read
@@ -786,7 +786,7 @@ mod tests {
         let kit = crate::shellkit::controls::Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let status = {
             let state = LobbyState::new();

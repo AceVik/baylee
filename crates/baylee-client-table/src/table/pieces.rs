@@ -19,9 +19,7 @@ pub mod geometry;
 
 #[allow(clippy::wildcard_imports)] // the table's shared vocabulary
 use super::*;
-use baylee_client_core::layout::transition::{
-    Piece, Pose, VOID, dial_lift, seam, shake, spill, weld,
-};
+use baylee_client_core::layout::transition::{Piece, Pose, VOID, dial_lift, seam, spill, weld};
 pub use geometry::{DIAL_R, DRIP_DEPTH, Outline, dial_mesh, piece_mesh, void_mesh};
 
 /// A piece of a tearing table.
@@ -49,9 +47,6 @@ const VOID_FROM: f32 = -(baylee_client_core::layout::transition::LINE_REACH
     + baylee_client_core::layout::transition::OPENING * 0.5
     + 1.5);
 
-/// How far the floating dial tilts with the shake, radians per unit of it.
-const DIAL_WOBBLE: f32 = 0.3;
-
 /// The world transform of a piece in `pose`, the slab standing at `slab`:
 /// turned about its pivot, then slid along the table and lifted.
 #[must_use]
@@ -66,19 +61,11 @@ pub fn piece_transform(pose: Pose, slab: Transform) -> Transform {
     )
 }
 
-/// Where the floating dial stands at `t`: lifted over the slab's middle and
-/// tilting a little with the shake.
+/// Lift the dial clear of the split without changing its orientation.
 #[must_use]
-pub fn dial_transform(t: f32, slab: Transform) -> Transform {
-    let wobble = shake(t) * DIAL_WOBBLE;
-    let centre = slab.translation;
-    Transform::from_matrix(
-        Mat4::from_translation(Vec3::new(0.0, dial_lift(t) + 0.003, 0.0))
-            * Mat4::from_translation(centre)
-            * Mat4::from_quat(Quat::from_euler(EulerRot::XYZ, wobble, 0.0, wobble * 0.6))
-            * Mat4::from_translation(-centre)
-            * slab.to_matrix(),
-    )
+pub fn dial_transform(t: f32, mut slab: Transform) -> Transform {
+    slab.translation.y += dial_lift(t) + 0.003;
+    slab
 }
 
 /// The rift uniform a piece is drawn with: how far its veins spill, its

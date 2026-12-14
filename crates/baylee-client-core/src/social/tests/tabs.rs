@@ -409,6 +409,60 @@ fn a_changed_filter_survives_the_round_trip_through_the_stored_prefs() {
     assert_eq!(read, prefs);
 }
 
+#[test]
+fn original_six_tab_document_preserves_custom_channels_and_moves_private_into_place() {
+    let mut expected = ChatPrefs::default();
+    expected.tabs[ChatTab::Team.index()].table = true;
+    expected.tabs[ChatTab::Private.index()].timestamps = false;
+    expected.tabs[ChatTab::Group.index()].groups = GroupPick::Only(vec![GROUP.to_owned()]);
+    let mut doc = serde_json::to_value(&expected).unwrap();
+    let tabs = doc["tabs"].as_array_mut().unwrap();
+    tabs.remove(ChatTab::Global.index());
+    for tab in tabs {
+        tab.as_object_mut().unwrap().remove("global");
+    }
+    let restored: ChatPrefs = serde_json::from_value(doc).unwrap();
+    assert_eq!(restored, expected);
+    assert!(restored.filter(ChatTab::Private).admits_conv(&dm()));
+    assert!(!restored.filter(ChatTab::Team).admits_conv(&dm()));
+}
+
+#[test]
+fn resaved_six_and_seven_slot_accounts_are_repaired_once_even_with_display_changes() {
+    for padded in [false, true] {
+        let mut expected = ChatPrefs::default();
+        expected.tabs[ChatTab::Team.index()].notices = false;
+        expected.tabs[ChatTab::Private.index()].timestamps = false;
+        let mut shifted = expected.clone();
+        shifted.tabs.remove(ChatTab::Global.index());
+        shifted.tabs[ChatTab::All.index()].global = false;
+        if padded {
+            shifted.tabs.push(TabFilter::standard(ChatTab::Group));
+        }
+        assert!(!shifted.filter(ChatTab::Private).admits_conv(&dm()));
+        let restored: ChatPrefs =
+            serde_json::from_value(serde_json::to_value(&shifted).unwrap()).unwrap();
+        assert_eq!(restored, expected);
+        let reloaded: ChatPrefs =
+            serde_json::from_value(serde_json::to_value(&restored).unwrap()).unwrap();
+        assert_eq!(reloaded, expected);
+    }
+}
+
+#[test]
+fn current_private_filters_and_short_documents_are_not_overwritten() {
+    for count in [6, 7] {
+        let mut custom = ChatPrefs::default();
+        custom.tabs[ChatTab::Global.index()] = TabFilter::nothing();
+        custom.tabs[ChatTab::All.index()].global = false;
+        custom.tabs[ChatTab::Private.index()] = TabFilter::standard(ChatTab::Group);
+        custom.tabs.truncate(count);
+        let restored: ChatPrefs =
+            serde_json::from_value(serde_json::to_value(&custom).unwrap()).unwrap();
+        assert_eq!(restored, custom);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The machine's answers for a filter, with real lines through the gateway.
 // ---------------------------------------------------------------------------
@@ -668,6 +722,41 @@ fn a_muted_conversation_adds_nothing_to_a_tabs_unread_or_its_urgency() {
         bob.social.unread_where(&std_filter(ChatTab::All)),
         (1, false)
     );
+}
+
+#[test]
+fn private_and_group_without_a_recipient_never_write_to_the_previous_channel() {
+    let (mut gw, mut alice, _) = evening();
+    for previous in [Conv::Global, table()] {
+        alice.act(&mut gw, Intent::Panel(Some(previous.clone())));
+        alice.social.composer_mut().typed("old draft");
+        alice.act(&mut gw, Intent::AwaitRecipient(ChatTab::Private));
+        assert_eq!(alice.social.panel(), (true, None));
+        assert_eq!(alice.social.composer().text(), "");
+        alice.say(&mut gw, "private draft");
+        assert_eq!(alice.social.composer().text(), "private draft");
+        alice.act(&mut gw, Intent::AwaitRecipient(ChatTab::Group));
+        assert_eq!(alice.social.composer().text(), "");
+        alice.say(&mut gw, "group draft");
+        assert_eq!(alice.social.composer().text(), "group draft");
+        alice.social.composer_mut().clear();
+        alice.act(&mut gw, Intent::Panel(Some(previous.clone())));
+        assert_eq!(alice.social.composer().text(), "old draft");
+        alice.social.composer_mut().clear();
+        assert!(alice.texts(&previous.to_string()).is_empty());
+        alice.act(&mut gw, Intent::AwaitRecipient(ChatTab::Private));
+        assert_eq!(alice.social.composer().text(), "private draft");
+        alice.social.composer_mut().clear();
+    }
+}
+
+#[test]
+fn a_first_whisper_can_still_be_addressed_with_the_command() {
+    let (mut gw, mut alice, mut bob) = evening();
+    alice.act(&mut gw, Intent::AwaitRecipient(ChatTab::Private));
+    alice.say(&mut gw, "/w Bob secret");
+    bob.deliver(&mut gw);
+    assert_eq!(bob.texts(&dm().to_string()), ["secret"]);
 }
 
 #[test]

@@ -201,8 +201,8 @@ fn the_players_strip_lists_every_seat_and_lights_the_three_edges() {
     let (mine, theirs) = (&was[0].3, &was[1].3);
     assert_eq!(
         players_edge::<ledge::players::TurnLine>(&mut app, theirs),
-        (percent(100), 1.0),
-        "their turn, their line"
+        (percent(64), 1.0),
+        "the turn covers the rail between the two round settings"
     );
     assert!(
         players_edge::<ledge::players::TurnLine>(&mut app, mine).1 < f32::EPSILON,

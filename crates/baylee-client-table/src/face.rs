@@ -346,10 +346,7 @@ pub fn name_in(
         if let Some(text) = &text {
             return text.name.clone();
         }
-        return match lang {
-            Lang::De => "Verdeckt".to_string(),
-            Lang::En => "Face-down".to_string(),
-        };
+        return Phrase::CardFaceDown.text(lang).to_owned();
     }
     if text.is_none() {
         if baylee_client_core::board::is_emblem(object) {

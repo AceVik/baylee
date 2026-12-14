@@ -1,6 +1,8 @@
 //! Editable room setup. A draft is local until the host applies it.
 use super::{Field, Lobby, LobbyRequest};
 use baylee_core::preset::{RoomSeatSetup, RoomSetup, RoomUpdate};
+mod presets;
+pub use presets::StartChange;
 
 #[derive(Clone, Debug)]
 pub(super) struct Draft {
@@ -43,6 +45,7 @@ impl Lobby {
         let game = game.clone();
         self.set_field(Field::RoomName, &game.name);
         self.room_password.clear();
+        self.room_assist.clear();
         self.room_boards
             .iter_mut()
             .for_each(super::TextBuffer::clear);
@@ -173,7 +176,13 @@ impl Lobby {
     /// `c:rg`, `mv<=3`, `o:draw`, etc.) in addition to plain name matching.
     #[must_use]
     pub fn room_matches(&self, seat: u8) -> Vec<usize> {
-        let raw = self.field(Field::RoomBoard(seat)).trim();
+        self.starting_matches(self.field(Field::RoomBoard(seat)))
+    }
+
+    /// A search suggested by the assistant uses exactly the manual card filter.
+    #[must_use]
+    pub fn starting_matches(&self, raw: &str) -> Vec<usize> {
+        let raw = raw.trim();
         if raw.is_empty() {
             return Vec::new();
         }
@@ -187,17 +196,7 @@ impl Lobby {
             .iter()
             .enumerate()
             .filter(|(_, c)| {
-                c.kinds.iter().any(|k| {
-                    [
-                        "Creature",
-                        "Artifact",
-                        "Enchantment",
-                        "Land",
-                        "Planeswalker",
-                        "Battle",
-                    ]
-                    .contains(&k.as_str())
-                }) && crate::cardsearch::pool_card_matches(&parsed, c, surface)
+                presets::permanent(c) && crate::cardsearch::pool_card_matches(&parsed, c, surface)
             })
             .take(8)
             .map(|(at, _)| at)

@@ -14,12 +14,14 @@ mod gate;
 mod keyring;
 mod land;
 mod mobile;
+mod mobile_release;
 mod reach;
 mod run;
 mod secret;
 mod shipping;
 mod stack;
 mod tower;
+mod web_staging;
 
 use clap::{Parser, Subcommand};
 use std::{path::PathBuf, process::ExitCode};
@@ -33,6 +35,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Task {
+    /// Train on one selected mobile device and sign an arm64 test release.
+    MobileRelease(mobile_release::Options),
     /// The gates; without a name, the full gate (needs `DATABASE_URL`): fmt,
     /// clippy and the rest over everything, and the tests of the crates the
     /// diff against `origin/main` reaches.
@@ -121,12 +125,15 @@ enum Task {
         #[command(subcommand)]
         which: Option<Api>,
     },
+    /// Trunk post-build hook for the browser client's bootstrap.
+    #[command(hide = true)]
+    WebStaging,
     /// The client's end-to-end tests: real dev-control clients, one per test
     /// (`docs/dev/e2e.md`).
     E2e(e2e::E2e),
     /// Offline Tower design fixtures and adapter conformance; starts no game or service.
     Tower(tower::Options),
-    /// Local interactive Baylee stack (`up`/`down`/`status`/`client`) and native PostgreSQL gate wrapper.
+    /// Local interactive stack, Adventure failover checks and native PostgreSQL gate wrapper.
     Stack(stack::Options),
     /// Central's integration checks against an owned PostgreSQL container.
     Central {
@@ -271,10 +278,14 @@ fn gate_task(scope: gate::Scope, which: Option<Gate>) -> (&'static str, anyhow::
 }
 
 fn main() -> ExitCode {
+    if let Some(code) = baylee_pgo::wrap_rustc() {
+        std::process::exit(code);
+    }
     let cli = Cli::parse();
     let (name, result) = match run::enter_root() {
         Err(error) => ("dev", Err(error)),
         Ok(_) => match cli.task {
+            Task::MobileRelease(options) => ("mobile-release", mobile_release::run(&options)),
             Task::Gate {
                 workspace,
                 all,
@@ -332,6 +343,7 @@ fn main() -> ExitCode {
                 devctl,
             } => ("ios-sim", mobile::ios_sim(&device, &gateway, devctl)),
             Task::ServeLan { print } => ("serve-lan", mobile::serve_lan(print)),
+            Task::WebStaging => ("web-staging", web_staging::run()),
             Task::KeyringLinux { inside, args } => ("keyring-linux", keyring::run(inside, &args)),
             Task::Central { check } => central_task(check),
         },

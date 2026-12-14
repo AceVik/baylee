@@ -1272,7 +1272,35 @@ pub(super) fn gateway(
     } else {
         Phrase::GatewayHint
     };
-    let hint = surfaces::prose(commands, kit, explanation.text(lang), true);
+    let hint = if let Some(url) = &state.stack_gateway {
+        let save = !state.displayed_gateways().contains(url);
+        let address = url.trim_start_matches("http://");
+        let title = Phrase::AdventureEntry.text(lang);
+        let label = if save {
+            format!("{title} · {address} · {}", Phrase::SaveGateway.text(lang))
+        } else {
+            format!("{title} · {address}")
+        };
+        let live = if state.central_admitting() || state.lobby.busy() || state.adding.is_some() {
+            Live::No(Phrase::VeilTalking.text(lang))
+        } else {
+            Live::Yes
+        };
+        controls::wide_button(
+            commands,
+            kit,
+            &label,
+            Weight::Primary,
+            live,
+            None,
+            (
+                Press::Front(FrontPress::StackGateway { save }),
+                keys::stop(state, "stack-gateway"),
+            ),
+        )
+    } else {
+        surfaces::prose(commands, kit, explanation.text(lang), true)
+    };
     commands.entity(card).add_children(&[head, hint]);
     if !state.displayed_gateways().is_empty() {
         let toolbar = super::super::gateway::toolbar(commands, state, kit);

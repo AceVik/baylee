@@ -340,6 +340,11 @@ pub(super) fn keyboard(
     #[cfg(not(target_arch = "wasm32"))]
     if state.hub == Hub::Ranked
         && matches!(state.lobby.screen(), Screen::Table | Screen::SignIn { .. })
+        && (codes.just_pressed(KeyCode::Escape)
+            || !state.has_central_account()
+            || !state.central_ready()
+            || !state.ranked.show_decks
+            || state.lobby.focus() != Field::DeckSearch)
     {
         keys.clear();
         if codes.just_pressed(KeyCode::Escape) {
@@ -542,15 +547,32 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
     }
     if state.play.picker {
         if escape {
+            super::deck_picker::finish(state);
             state.play.picker = false;
+            return true;
         }
-        return true;
+        return state.lobby.focus() != Field::DeckSearch;
     }
     if (state.play.sheet.is_some() || state.play.password_for.is_some()) && escape {
         state.play.sheet = None;
         state.play.password_for = None;
         state.lobby.park_caret();
         return true;
+    }
+    if escape && !state.room_away {
+        if state.starts.open() {
+            super::room::presets::close(state);
+            return true;
+        }
+        if state.place_picker.is_some()
+            || state.room_detail.is_some()
+            || state.room_target.is_some()
+            || state.room_setup_seat.is_some()
+            || state.room_deck_seat.is_some()
+        {
+            super::room::panes::close(state);
+            return true;
+        }
     }
     false
 }
@@ -567,11 +589,18 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
     let sheet = state.play.sheet.is_some() || state.play.password_for.is_some();
     let room = state.lobby.awaiting().is_some() && !state.room_away;
     match state.lobby.focus() {
-        Field::RoomName => state.play.sheet.is_some(),
+        Field::RoomName | Field::TableLife | Field::TableMulligans => state.play.sheet.is_some(),
+        Field::TableTime => state.can_play_online() && matches!(state.play.sheet, Some((_, false))),
+        Field::TableAssist => matches!(state.play.sheet, Some((_, false))),
+        Field::RoomAssist => super::room::presets::here(state),
+        Field::TeamName => room && super::room::teams::editing(state),
         Field::RoomPassword => sheet,
         Field::RoomBoard(seat) => room && state.room_setup_seat == Some(seat),
         Field::RoomCounter => room && state.room_setup_seat.is_some(),
         Field::DeckSearch => (!room && !sheet) || state.room_deck_seat.is_some(),
+        Field::DeckFolder | Field::DeckTags => {
+            !room && !sheet && state.hub == Hub::Decks && state.decks.filing.editing.is_some()
+        }
         Field::Search | Field::ReplaySearch => !room && !sheet,
         Field::Gateway | Field::GatewaySearch => state.showing_gateway_hub(),
         _ => true,
@@ -673,6 +702,16 @@ fn cycle_form_focus(state: &mut LobbyState, direction: Tab) {
     // The room draws no name or password box (Edit rules opens the sheet
     // for them, WP2): only an open drawer's board search and counter.
     let mut fields = Vec::new();
+    if state
+        .room_target
+        .as_ref()
+        .is_some_and(|editor| editor.existing)
+    {
+        fields.push(Field::TeamName);
+    }
+    if state.starts.open() {
+        fields.push(Field::RoomAssist);
+    }
     if let Some(seat) = state
         .room_setup_seat
         .filter(|s| usize::from(*s) < room.seats.len())
@@ -856,6 +895,17 @@ fn text_field_keys(
                     http::probe_gateway(url, mailbox);
                 }
             }
+            Key::Escape
+                if table && matches!(state.lobby.focus(), Field::DeckFolder | Field::DeckTags) =>
+            {
+                super::decks::organizer::close(state);
+            }
+            Key::Enter if table && state.lobby.focus() == Field::DeckFolder => {
+                state.lobby.focus_on(Field::DeckTags);
+            }
+            Key::Enter if table && state.lobby.focus() == Field::DeckTags => {
+                super::decks::organizer::save(state, prefs);
+            }
             Key::Enter if table && matches!(state.lobby.focus(), Field::RoomBoard(_)) => {
                 if let Field::RoomBoard(seat) = state.lobby.focus()
                     && let Some(slot) = state.lobby.room_matches(seat).first().copied()
@@ -887,8 +937,13 @@ fn text_field_keys(
                     }
                 }
             }
-            // Enter in the assistant's prompt sends it, and opens no table
-            // (`assistant::table`).
+            // In an existing room only the explicit AI button shares text.
+            Key::Enter if table && state.lobby.focus() == Field::TeamName => {
+                super::room::teams::save(state, mailbox, false);
+            }
+            Key::Enter if table && state.lobby.focus() == Field::RoomAssist => {
+                super::room::presets::local(state);
+            }
             Key::Enter if table && state.lobby.focus() == Field::TableAssist => {
                 super::assistant::table::send(state);
             }
@@ -900,18 +955,18 @@ fn text_field_keys(
                 }
             }
             Key::Enter if table && state.play.sheet.is_some() => {
-                if let Some((draft, editing)) = state.play.sheet.take() {
-                    let request = if editing {
-                        state.lobby.apply_table(&draft)
-                    } else {
-                        state.lobby.open_table(&draft)
-                    };
-                    if request.is_none() {
-                        state.play.sheet = Some((draft, editing));
-                    } else {
-                        state.lobby.park_caret();
+                let field = state.lobby.focus();
+                if matches!(
+                    field,
+                    Field::TableLife | Field::TableTime | Field::TableMulligans
+                ) {
+                    play::values::read(state);
+                    if play::values::valid(state, field) {
+                        play::values::write(state, field);
+                        state.lobby.select_all();
                     }
-                    dispatch(state, mailbox, request);
+                } else {
+                    play::submit_sheet(state, mailbox);
                 }
             }
             // The shelf's search filters as it is typed; Enter has nothing

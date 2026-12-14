@@ -4,6 +4,8 @@ use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_view::PlayerView;
 
+pub mod preview;
+
 /// The two distinct namespaces legal targeting may name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {

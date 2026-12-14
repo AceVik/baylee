@@ -1,0 +1,13 @@
+ShelfManage = 整理
+ShelfFolder = フォルダ
+ShelfTags = タグをカンマで分ける
+ShelfLimits = タグは8個まで。タグとフォルダ名は各28文字まで。
+ShelfCollections = コレクション
+ShelfUnfiled = 未分類
+ShelfUnplayed = 未使用
+ShelfWinning = 勝ち越し
+ShelfCheck = 要確認
+ShelfVariants = 別バージョンあり
+ShelfBanner = デッキバナー
+ShelfZoom = ズーム
+ShelfPosition = 位置

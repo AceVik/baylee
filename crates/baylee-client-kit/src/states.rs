@@ -6,9 +6,53 @@ use super::controls::Kit;
 use super::metrics::px_fixed;
 use super::role::Role;
 use super::surfaces::prose;
-use super::tokens::{self, RADIUS_CONTROL};
+use super::tokens;
 use crate::fonts::icon_tf;
 use bevy::prelude::*;
+
+mod loading;
+pub use loading::{CardShape, Pulse, animate_skeletons, card_skeleton};
+
+/// One short hint over a painting. Let the text determine its height
+/// and leave the rest of the scene unobstructed.
+pub fn hint(commands: &mut Commands, kit: Kit, glyph: char, sentence: &str) -> Entity {
+    let words = prose(commands, kit, sentence, false);
+    commands.entity(words).insert(Node {
+        min_width: px_fixed(0.0),
+        flex_basis: px_fixed(0.0),
+        flex_grow: 1.0,
+        ..default()
+    });
+    commands
+        .spawn((
+            Role::Panel,
+            Node {
+                width: percent(100),
+                max_width: kit.m.px(500.0),
+                min_width: px_fixed(0.0),
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(12.0),
+                padding: UiRect::axes(kit.m.px(16.0), kit.m.px(12.0)),
+                border: UiRect::all(px_fixed(1.0)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
+                ..default()
+            },
+            super::glass::pane(super::glass::Density::Reading),
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            Text::new(glyph.to_string()),
+            icon_tf(kit.fonts, kit.m.h1),
+            TextColor(tokens::GOLD),
+            Node {
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_child(words)
+        .id()
+}
 
 /// An empty state: a glyph, one sentence, one action.
 pub fn empty(
@@ -99,19 +143,7 @@ pub fn skeleton(commands: &mut Commands, kit: Kit, rows: usize) -> Entity {
         // Bars of two lengths, so a list of them reads as rows of text.
         let long = if i % 2 == 0 { 46.0 } else { 38.0 };
         for (width, height) in [(long, 12.0), (long * 0.6, 9.0)] {
-            let bar = commands
-                .spawn((
-                    Role::Skeleton,
-                    Node {
-                        width: Val::Percent(width),
-                        height: kit.m.px(height),
-                        border_radius: BorderRadius::all(px_fixed(RADIUS_CONTROL / 2.0)),
-                        ..default()
-                    },
-                    BackgroundColor(tokens::SKELETON),
-                    Pickable::IGNORE,
-                ))
-                .id();
+            let bar = loading::bar(commands, i, percent(width), kit.m.px(height));
             commands.entity(line).add_child(bar);
         }
         commands.entity(column).add_child(line);

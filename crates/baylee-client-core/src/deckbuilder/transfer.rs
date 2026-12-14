@@ -22,7 +22,7 @@
 
 mod review;
 
-pub use review::{Asking, MOST_COPIES, Review, ReviewRow, Section, Shown, Totals};
+pub use review::{Asking, CardRead, MOST_COPIES, Review, ReviewRow, Section, Shown, Totals};
 
 use super::{DeckBuilder, Zone};
 use crate::i18n::{Lang, Phrase};
@@ -48,6 +48,7 @@ use baylee_deckio::document::CardError;
 use baylee_deckio::source::{Answer, Instruction, SourceId};
 use baylee_deckio::{Document, Import, LossKind, Read, ReadError};
 pub use baylee_deckio::{FormatId, Written};
+pub use baylee_deckio::{MAX_DOCUMENT_BYTES, source::FetchPlan};
 
 /// The import or export dialog, whichever is open.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,7 +65,7 @@ pub enum Reader {
     /// The format that recognised the text.
     Format(FormatId),
     /// The assistant, through Baylee Central (`docs/client.md` §"The
-    /// assistant"), where no format read the text whole.
+    /// assistant"), at the player's request.
     Assistant,
 }
 
@@ -91,6 +92,39 @@ impl Importing {
     #[must_use]
     pub fn stage(&self) -> &Stage {
         &self.stage
+    }
+
+    /// Only a recognized public file may be requested, and only by a separate click.
+    #[must_use]
+    pub fn file_request(&self) -> Option<FetchPlan> {
+        if !matches!(self.stage, Stage::Unfetched(_)) {
+            return None;
+        }
+        let Answer::Fetch(plan) = baylee_deckio::source::recognise(self.pasted())?.answer else {
+            return None;
+        };
+        Some(plan)
+    }
+
+    /// Explicit second opinion on a clean paste is allowed too. Never discard edits
+    /// to an active review, or send an address to the text model.
+    #[must_use]
+    pub fn can_ask(&self) -> bool {
+        let text = self.pasted.trim();
+        !text.is_empty()
+            && !text.contains("://")
+            && !self
+                .review
+                .as_ref()
+                .is_some_and(|r| r.edited() || r.asking().is_some())
+            && (self.for_the_assistant()
+                || matches!(
+                    self.stage,
+                    Stage::Ready {
+                        by: Reader::Format(_),
+                        ..
+                    }
+                ))
     }
 
     /// Whether the assistant may read the paste: text that no format read
@@ -137,8 +171,7 @@ pub enum Stage {
     /// A link to a deck on a site that cannot be read from here, and what to
     /// do instead.
     Instruction(SourceId, Instruction),
-    /// A link to a site that has an open API, which this build does not
-    /// fetch yet.
+    /// A public file awaiting a separate fetch action.
     Unfetched(SourceId),
     /// A link to a site no source knows.
     UnknownLink(String),
@@ -267,6 +300,9 @@ impl DeckBuilder {
 
     /// Opens the import dialog, empty.
     pub fn open_import(&mut self) {
+        if self.adventure() {
+            return;
+        }
         self.export_version = None;
         self.transfer = Some(Transfer::Import(Importing::default()));
     }
@@ -274,6 +310,9 @@ impl DeckBuilder {
     /// Opens the export dialog on Baylee's own format, or on the last one
     /// chosen this session.
     pub fn open_export(&mut self) {
+        if self.adventure() {
+            return;
+        }
         let format = self.export_format.unwrap_or(FormatId::Baylee);
         self.export_version = None;
         self.transfer = Some(Transfer::Export(Exporting { format, said: None }));
@@ -283,6 +322,9 @@ impl DeckBuilder {
     /// Export…): "I want v7 as text to show someone". The deck in hand is
     /// not touched; closing the dialog forgets the version.
     pub fn open_version_export(&mut self, version: VersionRows) {
+        if self.adventure() {
+            return;
+        }
         self.open_export();
         self.export_version = Some(version);
     }
@@ -359,16 +401,68 @@ impl DeckBuilder {
         self.import_blur();
     }
 
+    /// Keep every identified source row, including its section, copies and
+    /// explicit printing. A complete, fully resolved list has no gaps for an
+    /// extra suggestion. Consume matches once so duplicates cannot disappear.
+    fn keeps_source_rows(&self, read: &Read) -> bool {
+        let Some(Transfer::Import(importing)) = &self.transfer else {
+            return false;
+        };
+        let Some(review) = importing.review.as_deref() else {
+            return true;
+        };
+        let mut proposed: Vec<_> = read
+            .document
+            .cards
+            .iter()
+            .map(|card| (self.slot_of(&card.name), card))
+            .collect();
+        // Some text formats report unrecognised comment lines as skipped.
+        // A comment alone is no reason to add a card to a complete list.
+        let mut partial = matches!(&importing.stage, Stage::Ready { read, .. }
+            if read.skipped.iter().any(|line| !line.text.starts_with("//") && !line.text.starts_with('#')));
+        for row in review.rows() {
+            let Some(slot) = row.slot else {
+                partial = true;
+                continue;
+            };
+            let source = &row.card;
+            let Some(at) = proposed.iter().position(|&(id, card)| {
+                id == Some(slot)
+                    && card.zone == source.zone
+                    && card.count == source.count
+                    && (source.set.is_none() || source.set == card.set)
+                    && (source.collector_number.is_none()
+                        || source.collector_number == card.collector_number)
+                    && (source.finish.is_none() || source.finish == card.finish)
+                    && (source.lang.is_none() || source.lang == card.lang)
+                    && (source.scryfall_id.is_none() || source.scryfall_id == card.scryfall_id)
+            }) else {
+                return false;
+            };
+            proposed.swap_remove(at);
+        }
+        partial || proposed.is_empty()
+    }
+
     /// The assistant read the open import's paste as `read`: it waits for
     /// the player to take it, as any read does. Only while the dialog
     /// still holds `pasted`, the text that was sent.
     pub fn import_assisted(&mut self, pasted: &str, read: Read) -> bool {
+        let Some(Transfer::Import(importing)) = &self.transfer else {
+            return false;
+        };
+        if importing.pasted != pasted
+            || !importing.can_ask()
+            || read.document.cards.is_empty()
+            || read.document.validate().is_err()
+            || !self.keeps_source_rows(&read)
+        {
+            return false;
+        }
         let Some(Transfer::Import(importing)) = &mut self.transfer else {
             return false;
         };
-        if importing.pasted != pasted || matches!(importing.stage, Stage::Done(_)) {
-            return false;
-        }
         importing.review = Some(Box::new(Review::of(&read.document)));
         importing.stage = Stage::Ready {
             by: Reader::Assistant,
@@ -377,6 +471,27 @@ impl DeckBuilder {
         self.import_blur();
         self.review_resolve();
         true
+    }
+
+    /// Return from an AI interpretation to the untouched local read, without
+    /// refetching a file, using the clipboard or changing the open deck.
+    pub fn import_undo_assistant(&mut self) {
+        let Some(Transfer::Import(importing)) = &self.transfer else {
+            return;
+        };
+        if matches!(
+            importing.stage,
+            Stage::Ready {
+                by: Reader::Assistant,
+                ..
+            }
+        ) && importing
+            .review
+            .as_ref()
+            .is_some_and(|r| !r.edited() && r.asking().is_none())
+        {
+            self.import_paste(&importing.pasted.clone());
+        }
     }
 
     /// The import button: takes the reviewed deck into the builder, after
@@ -388,6 +503,9 @@ impl DeckBuilder {
     /// [`Review::asking`], and a second call (or [`Self::import_take`])
     /// answers it with yes. Returns whether a deck was taken.
     pub fn import_confirm(&mut self, lang: Lang) -> bool {
+        if self.import_review().is_some_and(|r| r.reading().is_some()) {
+            return false;
+        }
         if self
             .import_review()
             .is_some_and(|review| review.asking().is_none())
@@ -407,6 +525,9 @@ impl DeckBuilder {
     /// than replacing the one that happened to be open. Returns whether
     /// anything was taken; a review with no card to take is not.
     pub fn import_take(&mut self, lang: Lang) -> bool {
+        if self.import_review().is_some_and(|r| r.reading().is_some()) {
+            return false;
+        }
         let Some(Transfer::Import(importing)) = &self.transfer else {
             return false;
         };
@@ -696,8 +817,8 @@ impl DeckBuilder {
                 ));
             }
             Stage::Unfetched(source) => lines.push(Line::new(
-                Tone::Warn,
-                Phrase::ImportNotFetched.fill(lang, &[source.name()]),
+                Tone::Info,
+                Phrase::ImportPublicFile.fill(lang, &[source.name()]),
             )),
             Stage::UnknownLink(host) => lines.push(Line::new(
                 Tone::Warn,
@@ -834,7 +955,7 @@ impl DeckBuilder {
 
     /// Rows held by name until the pool resolves them: a stored deck's and an
     /// imported one's alike.
-    pub(super) fn hold_rows(&mut self, rows: Vec<Row>, zone: Zone) {
+    pub(super) fn hold_rows(&mut self, rows: impl IntoIterator<Item = Row>, zone: Zone) {
         for Row {
             count,
             name,
@@ -865,8 +986,7 @@ fn understand(text: &str) -> Stage {
         },
         Ok(Import::Source(found)) => match found.answer {
             Answer::Instruction(instruction) => Stage::Instruction(found.source, instruction),
-            // No source answers with a fetch today; when one does, the shell
-            // makes the request and hands the body to `import_paste`.
+            // The shell asks first. The body then goes through `import_paste`.
             Answer::Fetch(_) => Stage::Unfetched(found.source),
         },
         Ok(Import::UnknownLink(host)) => Stage::UnknownLink(host),

@@ -5,6 +5,9 @@ use super::{central, parse, signin};
 /// of the request.
 #[test]
 fn the_sign_in_proof_goes_to_a_loopback_central_only() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
     let secret = "correct-horse-battery-staple";
     for endpoint in ["https://central.baylee.app", "http://example.org:28790", ""] {
         let request = serde_json::json!({
@@ -13,7 +16,7 @@ fn the_sign_in_proof_goes_to_a_loopback_central_only() {
             "password": secret,
         });
         let input = parse::<signin::Input>(&serde_json::to_vec(&request).unwrap()).unwrap();
-        let error = signin::run(input)
+        let error = signin::run(input, &runtime)
             .err()
             .expect("not a development origin")
             .to_string();

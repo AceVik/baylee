@@ -38,6 +38,8 @@ pub(crate) enum SettingsPress {
     ForgetAbility(baylee_core::ids::AbilityRef),
     /// Stop the table moving, or let it move again.
     ToggleMotion,
+    /// Set how fast cards travel without affecting the turn timer.
+    MotionSpeed(baylee_client_core::prefs::MotionSpeed),
     /// Put a sky behind the table, or let the clock choose one.
     PickSky(baylee_client_core::sky::SkyMode),
     /// Turn the table up, down, or off.
@@ -95,8 +97,12 @@ pub(crate) enum SettingsPress {
     MuteAudio,
     /// Audio: the priority cue's own switch (D22).
     PriorityCue,
+    /// Audio: make space for important events in the music.
+    LowerMusic,
     /// Graphics: the ring's lean (D20).
     TableLean(baylee_client_core::tableview::RingLean),
+    /// Who proposes the lands a spell taps (a device row).
+    ManaPayment(baylee_client_core::tableview::ManaPayment),
     /// Graphics: where a visit stands (D21).
     VisitCamera(baylee_client_core::tableview::VisitCamera),
     /// Graphics: the default arrangement (DESIGN-v8 §2.4).
@@ -241,6 +247,10 @@ impl SettingsPress {
                 s.audio.priority_cue = !s.audio.priority_cue;
                 true
             }),
+            SettingsPress::LowerMusic => device(settings, |s| {
+                s.audio.lower_music = !s.audio.lower_music;
+                true
+            }),
             SettingsPress::PickMusicSamples(samples) => {
                 music_choice(settings, |music| music.set_samples(samples))
             }
@@ -250,6 +260,11 @@ impl SettingsPress {
             SettingsPress::TableLean(lean) => device(settings, |s| {
                 let differs = s.table.lean != lean;
                 s.table.lean = lean;
+                differs
+            }),
+            SettingsPress::ManaPayment(payment) => device(settings, |s| {
+                let differs = s.mana_payment != payment;
+                s.mana_payment = payment;
                 differs
             }),
             SettingsPress::VisitCamera(visit) => device(settings, |s| {
@@ -497,6 +512,9 @@ impl SettingsPress {
             }
             // A choice already made is no edit: `edit` schedules a write-back
             // to the gateway as well as marking the preferences changed.
+            SettingsPress::MotionSpeed(speed) if prefs.all().motion_speed != speed => {
+                prefs.edit().motion_speed = speed;
+            }
             SettingsPress::PickSky(mode) if prefs.all().sky != mode => prefs.edit().sky = mode,
             SettingsPress::PickSound(level) if prefs.all().sound != level => {
                 prefs.edit().sound = level;
@@ -536,9 +554,11 @@ impl SettingsPress {
             | SettingsPress::MuteAudio
             | SettingsPress::MuteUnfocused
             | SettingsPress::PriorityCue
+            | SettingsPress::LowerMusic
             | SettingsPress::PickMusicSamples(_)
             | SettingsPress::PickMusicTheme(_)
             | SettingsPress::TableLean(_)
+            | SettingsPress::ManaPayment(_)
             | SettingsPress::VisitCamera(_)
             | SettingsPress::Arrangement(_)
             | SettingsPress::FollowTurn
@@ -553,6 +573,7 @@ impl SettingsPress {
             | SettingsPress::OpenSettings
             | SettingsPress::CloseSettings
             | SettingsPress::PickSky(_)
+            | SettingsPress::MotionSpeed(_)
             | SettingsPress::PickSound(_)
             | SettingsPress::PickAtmosphere(_) => {}
         }

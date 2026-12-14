@@ -88,8 +88,10 @@ pub mod journey;
 #[cfg(windows)]
 pub mod keyboard_focus;
 pub mod keys;
+mod lifecycle;
 pub mod lifeflash;
 pub mod loading;
+pub mod mana_ai;
 mod mana_hooks;
 pub mod mana_stream;
 pub mod manasources;
@@ -103,7 +105,6 @@ pub mod participant_names;
 pub mod platemat;
 pub mod prefs;
 pub mod quality;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod rank_art;
 pub mod records;
 pub mod replay;
@@ -183,6 +184,31 @@ pub enum DuelCommand {
     Close,
 }
 
+/// The format of the game that the next [`DuelCommand::Open`] opens, as
+/// `FormatId as u8`; `None` where the opener does not know it. Written by
+/// the opener just before `Open`, and read with it ([`Duel::mana_format`]):
+/// an `Open` with no such message opens with `None`, so one game's format
+/// never carries into the next.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OpeningFormat(pub Option<u8>);
+
+impl OpeningFormat {
+    /// The format a lobby table's rules name by key (`"commander"`,
+    /// `"highlander"`, `"freeform"`); any other key (a Scryfall format the
+    /// host picked) is not a format the engine plays by, so `None`.
+    #[must_use]
+    pub fn of_key(key: Option<&str>) -> Self {
+        use baylee_core::preset::FormatId;
+        let id = match key.map(str::to_ascii_lowercase).as_deref() {
+            Some("commander") => Some(FormatId::Commander),
+            Some("highlander") => Some(FormatId::Highlander),
+            Some("freeform") => Some(FormatId::Freeform),
+            _ => None,
+        };
+        Self(id.map(|id| id as u8))
+    }
+}
+
 /// Something the duel tells the embedding application.
 #[derive(Message, Clone, Debug)]
 pub enum DuelReport {
@@ -235,6 +261,8 @@ pub struct InstalledHost(pub Box<dyn DuelHost>);
 /// it there.
 #[derive(Resource, Default)]
 pub struct Reconnect {
+    /// Native suspension stops work until the app returns to the foreground.
+    suspended: bool,
     /// When to dial next.
     schedule: Retry,
     /// Whether the player has already been told this one is hopeless, so the
@@ -558,6 +586,10 @@ pub struct Duel {
     /// the visited button again, my turn beginning and my own combat
     /// question ([`input::navigate_home`]); read by [`table::frame_table`].
     pub visiting: Option<PlayerId>,
+    /// An explicit look at part of the battlefield, relative to the current shot.
+    pub inspection: table::Inspection,
+    /// One public battlefield group temporarily spread into individual cards.
+    pub permanent_fan: Option<baylee_client_core::board::PermanentFan>,
     /// How the seats are placed at this table — the arrangement in
     /// **effect**: this game's switch, else the device's choice for this
     /// seat count, else its default, refused to the ring where it is not
@@ -609,6 +641,17 @@ pub struct Duel {
     /// the perspective where the player put it. Off by its negative so a
     /// `Duel::default()` follows, as the setting does by default.
     pub control_follow_off: bool,
+    /// Whose payment a click on a card arms: the Mana-AI's pick or the
+    /// heuristic planner's (*Mana-Bezahlung*, copied from the device's settings
+    /// by [`arrangement::choose`]). The other is computed beside it and the
+    /// two are compared ([`mana_ai`]).
+    pub mana_payment: baylee_ai::mana::Payment,
+    /// Read-only proposed taps for the hovered hand card, never a draft.
+    pub mana_preview: Option<mana_ai::Preview>,
+    /// The format of the game at this table, `FormatId as u8`, where whoever
+    /// opened the table knows it. The Mana-AI reads it as an input; without
+    /// it the heuristic pays.
+    pub mana_format: Option<u8>,
     /// The game menu's arrangement row was pressed: the menu opens on the
     /// next frame ([`arrangement::choose`], which holds the settings).
     pub arrangement_menu_asked: bool,
@@ -636,6 +679,9 @@ pub struct Duel {
     pub hand_drawer: baylee_client_core::handdrawer::HandDrawer,
     /// How far open the drawer is drawn, 0 to 1 (`hud::hand_drawer`).
     pub hand_shown: f32,
+    /// Blend from resting seat positions to the positions clear of the stack.
+    /// The plates, clocks, emblems and combat arrows all read the same frame.
+    pub plate_shift: Option<f32>,
     /// Whether the question's sheet is folded to its pill (the owner,
     /// 08.10.2026): the fold belongs to the question it was made on.
     pub decision_fold: baylee_client_core::decisionfold::DecisionFold,
@@ -703,6 +749,10 @@ pub struct Duel {
     /// time a new card came into view, and every one made the engine
     /// re-offer its question (#285).
     pub ability_orders_applied: Vec<automation::AbilityOrder>,
+    /// Ability policies kept only for this table, outside account preferences.
+    pub game_orders: automation::stack::GameOrders,
+    /// Per-game stops for automatic priority passes, never sent to the host.
+    pub priority_stops: automation::stops::Stops,
     /// Every card this game has shown this seat, from each view's own walk
     /// ([`PlayerView::cards`]); it only grows.
     ///
@@ -896,6 +946,8 @@ pub struct Duel {
     pub lost_seats: baylee_client_core::lostbanner::LostSeats,
     /// Strikes waiting for their visual presentation, read at snapshot edges.
     pub strikes: Vec<baylee_client_core::strike::Strike>,
+    /// Confirmed public damage events waiting for a visible impact.
+    pub impacts: combatfx::Hits,
     /// This game's log, as far as the host has told it (#262).
     ///
     /// One book per game, and this is where that is kept: `DuelCommand::Open`
@@ -1124,14 +1176,17 @@ pub use duel_plugin::*;
 /// Opens and closes the duel on request.
 fn handle_commands(
     mut commands: MessageReader<DuelCommand>,
+    mut formats: MessageReader<OpeningFormat>,
     phase: Res<State<DuelPhase>>,
     mut next: ResMut<NextState<DuelPhase>>,
     mut duel: ResMut<Duel>,
 ) {
+    let format = formats.read().last().and_then(|f| f.0);
     for command in commands.read() {
         match command {
             DuelCommand::Open if *phase.get() == DuelPhase::Closed => {
                 *duel = Duel::default();
+                duel.mana_format = format;
                 next.set(DuelPhase::Opening);
             }
             DuelCommand::Close => next.set(DuelPhase::Closed),
@@ -1262,7 +1317,9 @@ fn poll_host(
                 // on a live socket, never in a telling from the first line.
                 if let Some(tail) = &log {
                     let duel = &mut *duel;
-                    duel.reveals.take(&mut duel.log, tail, &view);
+                    let added = duel.reveals.take(&mut duel.log, tail, &view);
+                    duel.cues.note_plays(tail, added, view.seq);
+                    duel.impacts.note(tail, added, duel.view.as_ref(), &view);
                 }
                 if let Some(journey) = journey.as_mut() {
                     journey.changed_scene();
@@ -1400,29 +1457,28 @@ fn follow_the_replay(duel: &mut ResMut<Duel>, status: Option<&replay::ReplayStat
     }
 }
 
+/// Only orders for cards this game has shown (#285). A quiet frame neither
+/// allocates nor takes a mutable borrow of the duel.
+fn changed_ability_orders(
+    duel: &Duel,
+    prefs: &prefs::Prefs,
+) -> Option<Vec<automation::AbilityOrder>> {
+    duel.view.as_ref()?;
+    let active = || {
+        duel.game_orders
+            .active(&prefs.all().ability_orders)
+            .filter(|order| duel.known_cards.contains(&order.ability.card))
+    };
+    (!duel.ability_orders_applied.iter().eq(active())).then(|| active().copied().collect())
+}
+
 /// Applies the standing orders and the autopilot: hands control back at
 /// the boundary, and never makes a real decision for the player.
 fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>) {
-    if !duel.outbox.is_empty() {
+    if duel.link_note.is_some() || !duel.outbox.is_empty() {
         return;
     }
-    // Only the orders for cards this game has shown (#285), as a difference
-    // from what the engine already has: a card coming into view sends its
-    // own orders, and a change in the settings sends the change.
-    let known = |order: &&automation::AbilityOrder| duel.known_cards.contains(&order.ability.card);
-    let stale = duel.view.is_some()
-        && !duel
-            .ability_orders_applied
-            .iter()
-            .eq(prefs.all().ability_orders.iter().filter(known));
-    if stale {
-        let wanted: Vec<_> = prefs
-            .all()
-            .ability_orders
-            .iter()
-            .filter(known)
-            .copied()
-            .collect();
+    if let Some(wanted) = changed_ability_orders(&duel, &prefs) {
         let old = std::mem::take(&mut duel.ability_orders_applied);
         for order in &old {
             if !wanted.iter().any(|new| new.ability == order.ability) {
@@ -1479,6 +1535,12 @@ fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>) {
         let Some(interaction) = duel.interaction.as_ref() else {
             return;
         };
+        if interaction.is_mine()
+            && matches!(interaction.pending(), Pending::Priority { .. })
+            && duel.priority_stops.holds(view)
+        {
+            return;
+        }
         automation::auto_answer(
             interaction.pending(),
             Situation {
@@ -1586,35 +1648,26 @@ fn keep_the_table_connected(
     let Some(mut host) = host else {
         return;
     };
-    // Read before the arms rather than inside them, because `duel` is written
-    // in every one of them and this is the one thing read off it. It is also
-    // the last payload that arrived and not a live one: `GameStatic` reaches a
-    // client once, at join, and nothing clears it — which is what makes the
-    // window readable at all, since this runs only while the socket is gone.
-    // A spectator has no chair: no table waits for them and no house plays for them,
-    // so what the window and the roster would say of "your seat" is not about them.
-    // With neither, the note stays the short one, that the connection is lost.
-    let (table, here) = if duel.watching {
-        (Window::Unknown, None)
+    if retry.suspended {
+        return;
+    }
+    let link = host.0.link();
+    if matches!(link, LinkState::Down | LinkState::Connecting)
+        && duel.link_note.is_none()
+        && duel.ending().is_none()
+        && duel.closed.is_none()
+    {
+        duel.interrupt_answer();
+    }
+    // The last table settings can bound retries, but the last roster cannot
+    // establish whether another seat remains connected during this outage.
+    let table = if duel.watching {
+        Window::Unknown
     } else {
-        (
-            Window::of(duel.statics.as_ref()),
-            // Whether the engine waits for this seat (another player is here) or
-            // pauses the game: read off the last roster and view, like the window.
-            baylee_client_core::reconnect::others_here(
-                duel.statics.as_ref(),
-                duel.view.as_ref(),
-                host.0.seat(),
-            ),
-        )
+        Window::of(duel.statics.as_ref())
     };
-    match host.0.link() {
-        LinkState::RankedHold(phrase) => {
-            let note = Some(LinkNote::just(phrase));
-            if duel.link_note != note {
-                duel.link_note = note;
-            }
-        }
+    match link {
+        LinkState::RankedHold(phrase) => show_link(&mut duel, LinkNote::just(phrase)),
         // `Local` is a host with no socket to lose, and the schedule must
         // never start on one: an in-process engine would otherwise be
         // "reconnected" to twelve times and then declared unreachable.
@@ -1641,13 +1694,13 @@ fn keep_the_table_connected(
             retry.schedule.hold_for(table);
             retry.schedule.refusals(host.0.ticket_refusals());
             retry.schedule.stayed_down(time.delta_secs());
-            duel.link_note = Some(link_note(&retry.schedule, table, here));
+            show_link(&mut duel, baylee_client_core::reconnect::link_note());
         }
         // The table said this client speaks another protocol (#271). Only an
         // update on one side changes that, so there is no schedule: the
         // player is told which side is behind, once, and nothing redials.
         LinkState::Refused { table } => {
-            duel.link_note = Some(LinkNote::just(refusal_note(table)));
+            show_link(&mut duel, LinkNote::just(refusal_note(table)));
             if !retry.told {
                 retry.told = true;
                 reports.write(DuelReport::Unreachable);
@@ -1656,7 +1709,7 @@ fn keep_the_table_connected(
         // The gateway closed the seat and said why: nothing redials, and the
         // bar says what happened and not that the connection is coming back.
         LinkState::Closed(said) => {
-            duel.link_note = Some(LinkNote::just(said));
+            show_link(&mut duel, LinkNote::just(said));
             if !retry.told {
                 retry.told = true;
                 reports.write(DuelReport::Unreachable);
@@ -1669,13 +1722,13 @@ fn keep_the_table_connected(
             retry.schedule.refusals(host.0.ticket_refusals());
             retry.schedule.stayed_down(time.delta_secs());
             if retry.schedule.exhausted() {
-                duel.link_note = Some(gave_up(&retry.schedule));
+                show_link(&mut duel, gave_up(&retry.schedule));
                 if !retry.told {
                     retry.told = true;
                     reports.write(DuelReport::Unreachable);
                 }
             } else {
-                duel.link_note = Some(link_note(&retry.schedule, table, here));
+                show_link(&mut duel, baylee_client_core::reconnect::link_note());
                 if retry.schedule.tick(time.delta_secs()) {
                     // A dial that could not even be started is not a reason
                     // to stop: the schedule has counted the attempt, and the
@@ -1685,6 +1738,13 @@ fn keep_the_table_connected(
                 }
             }
         }
+    }
+}
+
+/// Avoid invalidating the board on every frame of a connection outage.
+fn show_link(duel: &mut ResMut<Duel>, note: LinkNote) {
+    if duel.link_note != Some(note) {
+        duel.link_note = Some(note);
     }
 }
 
@@ -1700,30 +1760,6 @@ fn refusal_note(table: u32) -> Phrase {
     } else {
         Phrase::ClientOutdated
     }
-}
-
-/// Which of the two connection sentences the bar carries.
-///
-/// One function rather than a phrase written into each arm, because
-/// `Connecting` and `Down` alternate for as long as a drop lasts: a client
-/// that read the schedule only where it dials would fall back to the short
-/// sentence for the length of every dial — once every fifteen seconds, once
-/// the back-off is at its cap — and the bar would alternate between two
-/// accounts of one outage. That is not a hypothetical; the arm above said
-/// `LinkLost` outright.
-///
-/// `table` is what this client was told about the reconnect window, and the
-/// second sentence is only reachable when it names one: `LinkStandIn`
-/// promises the house will answer for the seat, and at a table that hands no
-/// chair over — or one this client has not been told about — that is not
-/// early, it is a fabrication.
-///
-/// `here` is whether another player was at the table: without one the
-/// engine pauses the game rather than handing the chair over, and the bar
-/// says so (`Phrase::LinkPaused`). The rule is
-/// [`baylee_client_core::reconnect::link_note`]'s.
-fn link_note(schedule: &Retry, table: Window, here: Option<bool>) -> LinkNote {
-    baylee_client_core::reconnect::link_note(schedule, table, here)
 }
 
 /// Whether sending `action` answers the question this seat holds, so that
@@ -1753,7 +1789,7 @@ fn flush_outbox(
     let Some(mut host) = host else {
         return;
     };
-    if matches!(host.0.link(), LinkState::RankedHold(_)) {
+    if !matches!(host.0.link(), LinkState::Up | LinkState::Local) {
         if !duel.outbox.is_empty() || !duel.seat_settings_outbox.is_empty() {
             duel.outbox.clear();
             duel.seat_settings_outbox.clear();
@@ -1817,7 +1853,7 @@ pub fn proposals_into<S: std::hash::BuildHasher>(
     // A struck source is no proposal: it lies with the idle ones of its
     // kind, so striking one of a pile of Forests takes one off the lit part
     // and puts it back on the dark (`Duel::suggest_around_struck`).
-    let (plan, staged): (_, &[baylee_client_core::manaplan::Step]) = match duel.proposing() {
+    let (plan, staged): (_, &[baylee_client_core::manaplan::Step]) = match duel.lighting() {
         Proposing::Paying { plan, staged, .. } => (plan, staged),
         Proposing::Armed(_) | Proposing::Nothing => (None, &[]),
     };
@@ -1952,28 +1988,7 @@ pub fn rebuild_board(duel: &mut Duel) {
         .chain(view.opponents_in_turn_order())
         .map(|player| Seat::on(player, team_of(player)))
         .collect();
-    let mut layout = TableLayout::arranged_in(
-        &seats,
-        duel.canvas_aspect.unwrap_or(16.0 / 9.0),
-        duel.arrangement,
-        duel.visiting,
-        duel.canvas_frame
-            .unwrap_or(baylee_client_core::tableview::TableFrame::Wide),
-    );
-    duel.interest_laid = duel.visiting;
-    reclaim_unused_command_space(&mut layout, view);
-
-    // A tear under way keeps its stages: the table rebuilt is the one it
-    // ends on, and what the cards glide to now is the stage it is in.
-    if let Some(tear) = duel.tear.as_mut() {
-        tear.plan = baylee_client_core::layout::transition::Tear::new(
-            tear.plan.from.clone(),
-            layout.clone(),
-        );
-        layout = tear.plan.staged(tear.t);
-    }
-
-    duel.board = Some(BoardModel::from_view(
+    let board = BoardModel::from_view(
         view,
         baylee_client_core::board::Openings {
             playable: &playable,
@@ -1994,8 +2009,28 @@ pub fn rebuild_board(duel: &mut Duel) {
         // become a copy is drawn as the card it copies rather than as the
         // cardboard underneath it.
         crate::cardart::registry(),
-    ));
+    );
+    let mut layout = table::playing_layout(duel, &seats, &board);
+    duel.interest_laid = duel.visiting;
+    reclaim_unused_command_space(&mut layout, view);
+
+    // A tear under way keeps its stages: the table rebuilt is the one it
+    // ends on, and what the cards glide to now is the stage it is in.
+    if let Some(tear) = duel.tear.as_mut() {
+        tear.plan = baylee_client_core::layout::transition::Tear::new(
+            tear.plan.from.clone(),
+            layout.clone(),
+        );
+        layout = tear.plan.staged(tear.t);
+    }
+
+    duel.board = Some(board);
     if let Some(board) = &mut duel.board {
+        if let Some(fan) = duel.permanent_fan.as_mut()
+            && !fan.open(board, view, &duel.activatable, crate::cardart::registry())
+        {
+            duel.permanent_fan = None;
+        }
         // The hand row is the chair the table is shown from: the deciding
         // player's unless the player chose another (or auto-follow is off),
         // and only ever one the view carries (CR 724.4).
@@ -2054,6 +2089,8 @@ mod library_owner_tests;
 mod activation_payment_tests;
 #[cfg(test)]
 mod controlled_turn_tests;
+#[cfg(test)]
+mod mana_ai_tests;
 #[cfg(test)]
 mod mana_hooks_tests;
 #[cfg(test)]

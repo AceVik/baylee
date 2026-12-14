@@ -1,0 +1,15 @@
+MessagePending = 서버 확인 대기 중
+MessageAccepted = 서버 접수 완료 · 읽음 여부 알 수 없음
+ChannelHidden = 필터로 이 채널이 숨겨져 있습니다
+RevealMessages = 메시지 표시
+CompactChat = 간단히 보기
+SearchHistory = 이 기기에서 기록 검색
+NoChatMatches = 일치하는 메시지가 없습니다
+ShareInChat = 덱 또는 리플레이 공유
+CopyChatDeck = 덱 목록 복사
+CopyChatReplay = 리플레이 ID 복사
+ShareHint = 편집기에서 덱을 열거나 리플레이에서 함께 플레이한 게임을 불러온 후 개인 채팅으로 전환하세요.
+DeckContents = 카드 목록만 전송하며 판본과 메모는 제외됩니다
+ChatAwaitKeys = 암호화 준비 중
+ChatVerifyKeys = 전송 전에 자물쇠 아이콘을 눌러 기기를 확인하세요
+ChatRateRetry = 전송 한도 도달 · 자동 재시도

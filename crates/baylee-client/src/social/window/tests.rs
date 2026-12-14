@@ -25,6 +25,73 @@ fn control(app: &mut App, press: ChatPress) -> Entity {
 }
 
 #[test]
+fn the_first_tab_press_after_opening_with_a_focused_composer_works_on_mouse_and_touch() {
+    use baylee_client_core::social::{ChatPrefs, Me};
+    for pointer in [PointerId::Mouse, PointerId::Touch(1)] {
+        let mut app = app();
+        let (machine, _) = Social::start(
+            Me {
+                tag: "AB12".to_owned(),
+                handle: "Alice#AB12".to_owned(),
+                guest: false,
+                gateway: "https://example.test".to_owned(),
+            },
+            None,
+            None,
+            ChatPrefs::default(),
+            1_000,
+            &mut crate::social::OsEntropy,
+        );
+        let mut ui = ChatUi::default();
+        let mut host = app.world_mut().resource_mut::<SocialHost>();
+        host.machine = Some(machine);
+        crate::social::header_ask(&mut host, &mut ui, crate::lobby::ShellAsk::Chat);
+        assert!(ui.typing);
+        assert_eq!(ui.tab, ChatTab::Private);
+        app.insert_resource(ui);
+        let counts = [
+            (ChatTab::Global, 8, false),
+            (ChatTab::Private, 0, false),
+            (ChatTab::Group, 0, false),
+        ];
+        let style = head::Style::new(
+            560.,
+            Frame::Lobby,
+            false,
+            &counts,
+            ChatTab::Private,
+            Lang::De,
+            &TabFilter::standard(ChatTab::Private),
+        );
+        let controls = head::head_parts(
+            &mut app.world_mut().commands(),
+            &UiFonts::default(),
+            Lang::De,
+            &counts,
+            ChatTab::Private,
+            style,
+        );
+        app.world_mut().flush();
+        for action in [
+            PointerAction::Press(PointerButton::Primary),
+            PointerAction::Release(PointerButton::Primary),
+        ] {
+            testing::frame(&mut app, pointer, Some(controls[0]), &[action]);
+        }
+        assert_eq!(app.world().resource::<ChatUi>().tab, ChatTab::Global);
+        assert_eq!(
+            app.world()
+                .resource::<SocialHost>()
+                .machine()
+                .unwrap()
+                .composer()
+                .target(),
+            &Target::Global
+        );
+    }
+}
+
+#[test]
 fn nested_window_buttons_only_toggle_the_inner_action_once() {
     let mut app = app();
     let outer = control(&mut app, ChatPress::Friends);
@@ -222,17 +289,18 @@ fn the_composer_puts_the_card_and_player_hint_in_its_placeholder() {
         &mut crate::social::OsEntropy,
     );
     let mut app = App::new();
-    let kids = composer::composer_parts(
+    let parent = app.world_mut().spawn_empty().id();
+    composer::Mounted::default().sync(
         &mut app.world_mut().commands(),
+        parent,
         &UiFonts::default(),
         Lang::De,
         &machine,
         &ChatUi::default(),
-        &[],
-        0,
         Frame::Lobby,
     );
     app.world_mut().flush();
+    let kids = app.world().get::<Children>(parent).unwrap();
     let row = app.world().get::<Children>(kids[0]).expect("composer row");
     for entity in row {
         if let Some(text) = app.world().get::<Text>(*entity) {
@@ -514,14 +582,101 @@ fn head_parts_omits_friends_button_for_guest_sessions() {
             Lang::En,
             &[(ChatTab::Table, 0, false)],
             ChatTab::Table,
-            Frame::Lobby,
-            guest,
+            head::Style::new(
+                LOBBY_W,
+                Frame::Lobby,
+                guest,
+                &[(ChatTab::Table, 0, false)],
+                ChatTab::Table,
+                Lang::En,
+                &TabFilter::standard(ChatTab::Table),
+            ),
         );
         app.world_mut().flush();
         let mut q = app.world_mut().query::<&ChatPress>();
         let has_friends = q.iter(app.world()).any(|p| *p == ChatPress::Friends);
         assert_eq!(has_friends, !guest, "guest={guest}");
     }
+}
+
+#[test]
+fn narrow_chat_keeps_each_channel_named_by_its_own_tooltip() {
+    let counts = [
+        (ChatTab::Global, 3, false),
+        (ChatTab::Table, 107, false),
+        (ChatTab::Team, 0, false),
+        (ChatTab::Private, 1, true),
+        (ChatTab::Group, 4, false),
+    ];
+    for lang in Lang::ALL {
+        let mut app = App::new();
+        let style = head::Style::new(
+            320.0,
+            Frame::Table,
+            false,
+            &counts,
+            ChatTab::Private,
+            lang,
+            &TabFilter::standard(ChatTab::Private),
+        );
+        head::head_parts(
+            &mut app.world_mut().commands(),
+            &UiFonts::default(),
+            lang,
+            &counts,
+            ChatTab::Private,
+            style,
+        );
+        app.world_mut().flush();
+        let mut buttons = app
+            .world_mut()
+            .query::<(&ChatPress, &crate::lobby::HoverHint, &crate::hud::Hint)>();
+        for (tab, _, _) in counts {
+            assert!(buttons.iter(app.world()).any(|(press, lobby, table)| {
+                *press == ChatPress::Tab(tab)
+                    && lobby.0 == tab_name(tab, lang)
+                    && table.0 == lobby.0
+            }));
+        }
+    }
+}
+
+#[test]
+fn revealing_an_intentionally_hidden_channel_only_enables_that_kind() {
+    use baylee_client_core::social::{ChatPrefs, Me};
+    let mut prefs = ChatPrefs::default();
+    let mut filter = TabFilter::standard(ChatTab::Global);
+    filter.timestamps = false;
+    prefs.set_filter(ChatTab::Private, filter.clone());
+    let (machine, _) = Social::start(
+        Me {
+            tag: "AB12".into(),
+            handle: "Alice#AB12".into(),
+            guest: false,
+            gateway: "https://example.test".into(),
+        },
+        None,
+        None,
+        prefs,
+        1_000,
+        &mut crate::social::OsEntropy,
+    );
+    let mut app = app();
+    app.world_mut().resource_mut::<SocialHost>().machine = Some(machine);
+    app.world_mut().resource_mut::<ChatUi>().tab = ChatTab::Private;
+    let button = filter::hidden_notice(
+        &mut app.world_mut().commands(),
+        &UiFonts::default(),
+        Lang::En,
+        ChatTab::Private,
+        LOBBY_INKS,
+    );
+    app.world_mut().flush();
+    testing::click(&mut app, button);
+    testing::click(&mut app, button);
+    let machine = app.world().resource::<SocialHost>().machine().unwrap();
+    filter.whispers = true;
+    assert_eq!(machine.prefs().filter(ChatTab::Private), filter);
 }
 
 #[test]
@@ -573,6 +728,26 @@ fn filter_dialog_distributes_reset_and_done_symmetrically() {
         assert!((node.flex_grow - 1.0).abs() < f32::EPSILON);
         assert_eq!(node.flex_basis, Val::Px(0.0));
     }
+    let (button, _, _, grid) = buttons
+        .iter(app.world())
+        .find(|(_, press, _, _)| **press == ChatPress::Filter(FilterKind::Table))
+        .unwrap();
+    assert_eq!(
+        app.world().get::<Node>(grid.parent()).unwrap().display,
+        Display::Grid
+    );
+    let mark = app.world().get::<Children>(button).unwrap()[0];
+    assert_eq!(
+        app.world().get::<Text>(mark).unwrap().0,
+        glyph::CHECK.to_string()
+    );
+    testing::click(&mut app, button);
+    app.update();
+    assert_eq!(
+        app.world().get::<Text>(mark).unwrap().0,
+        glyph::MINUS.to_string()
+    );
+    assert_eq!(app.world().get::<Children>(button).unwrap()[0], mark);
 }
 
 #[test]
@@ -592,55 +767,71 @@ fn empty_composer_disables_send_with_hover_tooltip() {
         1_000,
         &mut crate::social::OsEntropy,
     );
-    let mut empty_app = app();
-    let fonts = UiFonts::default();
-    let ui = ChatUi::default();
-    let _ = composer::composer_parts(
-        &mut empty_app.world_mut().commands(),
-        &fonts,
-        Lang::En,
-        &machine,
-        &ui,
-        &[],
-        0,
-        Frame::Lobby,
-    );
-    empty_app.world_mut().flush();
-    let has_send_press = empty_app
+    let mut client = app();
+    let mut mounted = composer::Mounted::default();
+    let parent = client.world_mut().spawn_empty().id();
+    let mut repaint = |client: &mut App, machine: &Social| {
+        mounted.sync(
+            &mut client.world_mut().commands(),
+            parent,
+            &UiFonts::default(),
+            Lang::En,
+            machine,
+            &ChatUi {
+                typing: true,
+                ..default()
+            },
+            Frame::Lobby,
+        );
+        client.world_mut().flush();
+    };
+    repaint(&mut client, &machine);
+    let has_send_press = client
         .world_mut()
         .query::<&ChatPress>()
-        .iter(empty_app.world())
+        .iter(client.world())
         .any(|p| *p == ChatPress::Send);
     assert!(
         !has_send_press,
         "empty composer does not offer clickable Send"
     );
-    let has_hint = empty_app
+    let send = client
         .world_mut()
-        .query::<(&crate::lobby::HoverHint, &crate::hud::Hint)>()
-        .iter(empty_app.world())
-        .any(|(lobby_h, hud_h)| !lobby_h.0.is_empty() && lobby_h.0 == hud_h.0);
-    assert!(has_hint, "disabled Send exposes a hover tooltip");
-
-    machine.composer_mut().typed("gg");
-    let mut ready_app = app();
-    let _ = composer::composer_parts(
-        &mut ready_app.world_mut().commands(),
-        &fonts,
-        Lang::En,
-        &machine,
-        &ui,
-        &[],
-        0,
-        Frame::Lobby,
-    );
-    ready_app.world_mut().flush();
-    let has_send_press = ready_app
+        .query_filtered::<(Entity, &crate::lobby::HoverHint, &crate::hud::Hint), With<InteractionDisabled>>()
+        .iter(client.world())
+        .find_map(|(id, lobby, hud)| (!lobby.0.is_empty() && lobby.0 == hud.0).then_some(id))
+        .expect("disabled Send exposes a hover tooltip");
+    let field = client
         .world_mut()
-        .query::<(&ChatPress, &UiButton)>()
-        .iter(ready_app.world())
-        .any(|(p, _)| *p == ChatPress::Send);
-    assert!(has_send_press, "non-empty composer offers clickable Send");
+        .query_filtered::<Entity, With<composer::ComposerTextBox>>()
+        .single(client.world())
+        .unwrap();
+    let children = |world: &World| world.get::<Children>(field).unwrap().to_vec();
+    let spans = children(client.world());
+    let visible = |world: &World| {
+        children(world)
+            .iter()
+            .map(|&id| world.get::<TextSpan>(id).unwrap().0.as_str())
+            .collect::<String>()
+    };
+    for next in ["g", "ü", "🌿"] {
+        machine.composer_mut().typed(next);
+        repaint(&mut client, &machine);
+        let world = client.world();
+        assert_eq!(children(world), spans, "typing keeps the same spans");
+        assert_eq!(world.get::<ChatPress>(send), Some(&ChatPress::Send));
+        assert!(world.get::<InteractionDisabled>(send).is_none());
+    }
+    assert_eq!(visible(client.world()), "gü🌿|");
+    machine.composer_mut().place("gü".len(), None);
+    repaint(&mut client, &machine);
+    assert_eq!(visible(client.world()), "gü|🌿");
+    machine.composer_mut().place(0, Some("gü".len()));
+    repaint(&mut client, &machine);
+    assert_eq!(visible(client.world()), "gü🌿");
+    machine.composer_mut().typed("hi ");
+    repaint(&mut client, &machine);
+    assert_eq!(visible(client.world()), "hi |🌿");
 }
 
 #[test]

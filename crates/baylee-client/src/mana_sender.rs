@@ -53,13 +53,13 @@ pub(crate) struct Sender {
 }
 
 /// The gateway and session the lobby is signed in with, when it is.
-fn session(lobby: Option<&LobbyState>) -> Option<(String, String)> {
+pub(crate) fn session(lobby: Option<&LobbyState>) -> Option<(&str, &str)> {
     let lobby = lobby?;
     if lobby.offline.is_some() {
         return None;
     }
     let token = lobby.lobby.token()?;
-    Some((lobby.gateway.clone(), token.to_string()))
+    Some((&lobby.gateway, token))
 }
 
 /// Hands the gateway's answers to the table's stream: its count for a

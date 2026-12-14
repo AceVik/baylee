@@ -1,0 +1,12 @@
+ProfileJourney = История Elo
+ProfileShowcase = Настроить профиль
+ProfileFavourite = Любимая колода
+ProfileBanner = Баннер
+ProfilePins = Закрепите до трёх полученных значков
+ProfileBestElo = Лучший Elo
+ProfileBiggestGain = Наибольший прирост
+ProfileSeasonRewards = Рейтинговые награды за сезон
+ProfileDeviceHistory = Только матчи, подтверждённые на этом устройстве. Время получения результата указано в UTC.
+ProfileLeaguePosition = Место в лиге
+ProfileSaveFailed = Не удалось сохранить локальный профиль.
+ProfileNoHistory = История начнётся с первого подтверждённого здесь матча.

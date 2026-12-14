@@ -74,6 +74,10 @@ impl Profile {
     }
 
     pub fn best(&self) -> Option<Rank> {
+        self.best_standing().map(|s| s.rank)
+    }
+
+    pub(super) fn best_standing(&self) -> Option<&Standing> {
         self.formats
             .iter()
             .filter(|s| s.track == Track::Player && s.career.games > 0)
@@ -85,7 +89,6 @@ impl Profile {
                     s.elo,
                 )
             })
-            .map(|s| s.rank)
     }
 }
 

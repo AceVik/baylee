@@ -1,0 +1,15 @@
+MessagePending = 等待伺服器確認
+MessageAccepted = 伺服器已接收 · 已讀狀態不明
+ChannelHidden = 篩選條件已隱藏此頻道
+RevealMessages = 顯示訊息
+CompactChat = 精簡檢視
+SearchHistory = 搜尋此裝置上的對話記錄
+NoChatMatches = 找不到相符的訊息
+ShareInChat = 分享套牌或重播
+CopyChatDeck = 複製套牌清單
+CopyChatReplay = 複製重播 ID
+ShareHint = 在編輯器中開啟套牌，或先在重播中載入一起玩過的對局，再切換至私人對話。
+DeckContents = 僅分享牌表，不含版本或備註
+ChatAwaitKeys = 正在準備加密
+ChatVerifyKeys = 傳送前請點選鎖頭圖示驗證裝置
+ChatRateRetry = 已達傳送上限 · 將自動重試

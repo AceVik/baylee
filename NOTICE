@@ -74,6 +74,11 @@ Italic), which sets the interface, and Faustina by Omnibus-Type (upright and
 italic,
 variable weight), which sets card names and rules text — both licensed under
 the SIL Open Font License 1.1, whose text is in assets/fonts/licenses/;
+Noto Sans JP, KR, SC and TC (https://github.com/google/fonts/tree/main/ofl),
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name
+'Source'. These are modified subsets of the variable fonts for the interface
+and language menu, distributed under the SIL Open Font License 1.1
+(assets/fonts/licenses/OFL-NotoSansCJK.txt).
 Font Awesome Free 6.7.2 by Fonticons, Inc. (https://fontawesome.com), whose
 font files are licensed under the SIL Open Font License 1.1 with Reserved
 Font Name "Font Awesome" (assets/fonts/licenses/OFL-FontAwesome.txt; CC BY
@@ -169,6 +174,15 @@ Wizards of the Coast artwork. Such output may not be protectable by copyright;
 no exclusive right in it is claimed. See docs/legal.md §"New 4K vista loops"
 and §"Vista loops from Higgsfield", and art/baylee/README.md.
 
+Game, reward and chat effects (13 December 2026)
+The 27 WAV recordings in art/baylee/foley/out/ were edited from 24 AI
+outputs generated for this project via Higgsfield's Mirelo Text to Audio
+model. Only original text prompts were supplied. No exclusive rights in
+the generated content are claimed. Keep these recordings and derived data
+out of AI training under Higgsfield's terms, section 5.2(iv).
+https://higgsfield.ai/terms-of-use-agreement
+See docs/legal.md section 5 and art/baylee/foley/README.md.
+
 Recorded soundtrack (18 November 2026): the nine Ogg-Opus files in
 art/baylee/score/out/, the client's default music theme, are AI-generated
 instrumental music made on 17-18 November 2026 with the owner's own paid
@@ -181,3 +195,20 @@ by copyright; the underlying model provider's own terms were not read. The
 outputs must not be used to train AI models. The untouched downloads are in
 art/baylee/score/source/; docs/legal.md section 5 is authoritative. They are
 decoded by opus-decoder (MIT OR Apache-2.0).
+
+Adventure (13–14 December 2026). Created in collaboration with ElevenLabs
+(https://elevenlabs.io). The spoken lines, ambient effects and instrumental
+music are AI-generated. ElevenLabs provided the speech, effects and the
+music for Whisperwood and the Echo Vault. Higgsfield provided the town
+music generation, terrain textures, ancestry portraits, the selection
+vista and equipment artwork.
+See art/baylee/world/README.md and docs/legal.md in the source tree for
+asset sources and terms. These assets are for use in the game. Keep them
+out of model training. The code licence grants no separate rights to the
+recordings. The following provider terms apply.
+
+ElevenLabs EEA Terms of Use         https://elevenlabs.io/terms-of-use-eu
+ElevenLabs Prohibited Use Policy    https://elevenlabs.io/use-policy
+ElevenLabs Voice Library Addendum   https://elevenlabs.io/vlaeu
+ElevenLabs Music Terms              https://elevenlabs.io/music-terms
+Higgsfield Terms of Use             https://higgsfield.ai/terms-of-use-agreement

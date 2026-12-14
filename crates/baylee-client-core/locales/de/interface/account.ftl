@@ -1,0 +1,65 @@
+AccountNameHint = Andere sehen ihn als Name#Tag. 3–16 Zeichen: A–Z, 0–9, _ oder -, an beiden Enden ein Buchstabe oder eine Zahl.
+AccountPasswordHint = Mindestens 8 Zeichen, kein häufiges Passwort und keiner deiner beiden Namen.
+AccountPasswordInvalid = Wähle ein Passwort mit 8–256 Zeichen, das sich von Benutzer- und Anzeigenamen unterscheidet und kein häufiges Passwort ist.
+Password = PASSWORT
+PasswordAgain = PASSWORT WIEDERHOLEN
+SignIn = Anmelden
+AccountDeleted = Account gelöscht
+PasswordsDiffer = Die eingegebenen Passwörter stimmen nicht überein.
+PasswordWasReset = Ein Admin hat dein Passwort zurückgesetzt. Wähle ein neues, um dich anzumelden.
+SigningIn = melde mich an…
+AccountCreated = Account erstellt – melde mich an…
+AuthProgressTitle = Anmeldung läuft
+AuthProgressRegisterTitle = Konto wird erstellt
+AuthProgressGuestTitle = Gastsitzung wird geöffnet
+AuthProgressQueueTitle = In der Warteschlange
+AuthStepConnect = Verbindung
+AuthStepVerify = Prüfung
+AuthStepSession = Sitzung
+AuthDescConnecting = Verschlüsselte Verbindung zu Baylee Central wird aufgebaut…
+AuthDescConnectingGateway = Verbindung zum Gateway wird aufgebaut…
+AuthDescAuthenticating = Kryptografischer Schlüsselabgleich (OPAQUE) läuft…
+AuthDescOpeningSession = Profil, Gateways und Sitzung werden synchronisiert…
+AuthQueueBanner = Warteschlange Platz #{ $position } · Dein Platz ist reserviert
+AuthQueueEstimate = Geschätzte Wartezeit: ~{ $seconds } s
+AuthQueueStandby = Hohe Serverlast · Dein Platz in der Warteschlange wird gehalten…
+CentralTermsTitle = Nutzungsbedingungen von Baylee Central
+CentralTermsVersion = Dein Baylee-Account · Version { $version }
+ProfileOpen = Bearbeiten
+CentralRegister = Registrieren
+CentralSignInFailed = Anmeldung oder Wiederherstellung fehlgeschlagen. Bitte prüfe deine Zugangsdaten und die Verbindung.
+CentralAdmissionRefused = Dieses Gateway hat deinen Account nicht eingelassen. Versuche es noch einmal oder wähle ein anderes Gateway.
+CentralAdmissionUnavailable = Baylee Central oder dieses Gateway antwortet gerade nicht. Versuche es gleich noch einmal.
+CentralSyncFailed = Account-Daten konnten nicht synchronisiert werden. Deine lokalen Änderungen bleiben erhalten. Bitte melde dich erneut an.
+CentralSignOut = Abmelden
+# Central login and gateway list controls.
+CentralSigningIn = Anmeldung bei Baylee Central …
+CentralWebsite = baylee.app
+CentralWebsiteHint = baylee.app im Browser öffnen
+CentralRegisterDirect = Konto erstellen
+CentralRegisterHint = Erstelle dein Baylee-Konto unter baylee.app/register
+CentralWithoutAccount = Ohne Konto weiter
+CentralWithoutAccountHint = Zeigt die auf diesem Gerät gespeicherten Gateways. Manche nehmen Gäste, manche haben eigene Konten.
+CentralSignInInstead = Mit Konto anmelden
+ProfileReadAgain = Profil aktualisieren
+ProfileReadFailed = Central konnte dieses Profil nicht aktualisieren.
+ProfileRankedAwards = Ranglisten-Auszeichnungen
+ProfileNoAwards = Bisher keine Auszeichnungen erspielt.
+ProfilePeak = Rang erreicht
+ProfileSeasonFinish = Saisonabschluss
+ProfileDeck = Bestes Deck
+ProfilePlayer = Spieler
+ProfileSeason = Saison
+ProfileCareer = Karriere
+# Arguments: period, games, wins, losses, draws, rate
+ProfileResults = { $period } · { $games } Partien · { $wins } S / { $losses } N / { $draws } U · { $rate } Siege
+# Arguments: rank
+ProfileNext = Nächster Rang · { $rank }
+ProfileTrophies = Meine Turm- und Aufgabenmedaillen
+ProfileAwardsFailed = Einige Medaillen konnten nicht aktualisiert werden.
+
+
+ProfileAiIntro = Ein KI-Spieler. Er spielt aus seiner eigenen Sicht, wie du, und ist immer als KI gekennzeichnet.
+ProfileAgainstAi = Gegen KIs
+ProfileAgainstAiNote = Auf diesem Gerät gezählt, aus den hier gespielten Partien.
+ProfileConqueror = Bezwinger von

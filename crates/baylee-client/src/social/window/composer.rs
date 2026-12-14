@@ -3,6 +3,11 @@
 #[allow(clippy::wildcard_imports)] // the window's own vocabulary
 use super::*;
 
+mod draft;
+mod mounted;
+mod sharing;
+pub(super) use mounted::Mounted;
+
 /// What the chip says for a target.
 pub(crate) fn target_label(machine: &Social, target: &Target, lang: Lang) -> (String, Color, Inks) {
     let inks = TABLE_INKS;
@@ -31,32 +36,33 @@ pub(crate) fn target_label(machine: &Social, target: &Target, lang: Lang) -> (St
                 .map_or_else(|| format!("/{n}"), |g| g.name.clone());
             (name, rows::GROUP_INK, inks)
         }
-        Target::Group(GroupRef::Current) => (
+        Target::Group(GroupRef::Current) | Target::Unaddressed(ChatTab::Group) => (
             ChatPhrase::TabGroup.text(lang).to_string(),
             rows::GROUP_INK,
             inks,
         ),
+        Target::Unaddressed(tab) => (tab_name(*tab, lang).to_owned(), rows::WHISPER_INK, inks),
         Target::Sticky => ("…".to_string(), inks.soft, inks),
     }
 }
 
-/// The composer: the chip, the box, the hint and send; the suggestions
-/// stand above it.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one part, top to bottom
-pub(super) fn composer_parts(
+/// Mount the chrome only when a new conversation, locale or access mode requires it.
+#[allow(clippy::too_many_lines)]
+fn mount(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
     machine: &Social,
-    ui: &ChatUi,
-    suggest: &[String],
-    highlight: usize,
     frame: Frame,
-) -> Vec<Entity> {
+) -> (Entity, Option<mounted::Editor>) {
     let inks = frame.inks();
     let c = machine.composer();
-    let focused = ui.typing && ui.field == Field::Composer;
     let (chip_text, chip_ink, _) = target_label(machine, c.target(), lang);
+    let control = if cfg!(any(target_os = "android", target_os = "ios")) {
+        42.0
+    } else {
+        27.0
+    };
     let chip = commands
         .spawn((
             UiButton,
@@ -64,21 +70,29 @@ pub(super) fn composer_parts(
             Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
-                align_self: AlignSelf::FlexEnd,
-                margin: UiRect::bottom(zpx(1.0)),
+                max_width: Val::Percent(38.0),
+                min_width: zpx(0.0),
+                overflow: Overflow::clip(),
                 column_gap: zpx(4.0),
                 padding: UiRect::axes(zpx(7.0), zpx(2.0)),
-                height: zpx(22.0),
+                height: zpx(control),
                 border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_CONTROL)),
                 flex_shrink: 0.0,
                 ..default()
             },
             BackgroundColor(chip_ink.with_alpha(0.14)),
             Feel::new(chip_ink.with_alpha(0.14)),
+            super::super::hint_bundle(chip_text.clone()),
             children![
                 (
                     Text::new(chip_text),
-                    tf_bold(fonts, z(11.0)),
+                    tf_bold(fonts, z(11.5)),
+                    TextLayout::no_wrap(),
+                    Node {
+                        min_width: zpx(0.0),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
                     TextColor(chip_ink),
                     Pickable::IGNORE,
                 ),
@@ -134,11 +148,7 @@ pub(super) fn composer_parts(
             // strength the lobby's version chip, which the docked window
             // stands over, was read through it under the caret.
             BackgroundColor(Color::srgb(0.015, 0.036, 0.054)),
-            BorderColor::all(if focused {
-                inks.accent.with_alpha(0.88)
-            } else {
-                rows::GLASS_RULE
-            }),
+            BorderColor::all(rows::GLASS_RULE),
             Pickable::IGNORE,
         ))
         .id();
@@ -161,9 +171,8 @@ pub(super) fn composer_parts(
             .id();
         commands.entity(frame).add_children(&[chip, sep, why]);
         commands.entity(row).add_child(frame);
-        return vec![row];
+        return (row, None);
     }
-    let text = c.text();
     let field = commands
         .spawn((
             UiButton,
@@ -181,242 +190,132 @@ pub(super) fn composer_parts(
             },
         ))
         .id();
-    if text.is_empty() && !focused {
-        let placeholder = placeholder(machine, c.target(), lang);
-        let span = commands
-            .spawn((
-                TextSpan::new(placeholder),
-                tf_italic(fonts, z(inks.pt)),
-                TextColor(inks.soft),
-            ))
-            .id();
-        commands.entity(field).add_child(span);
-    } else {
-        let buffer = c.buffer();
-        let caret = buffer.cursor().min(text.len());
-        let selection = buffer
-            .selection()
-            .filter(|r| focused && r.start < r.end && r.end <= text.len());
-        // The `[Name]` links the line would carry, in bytes: drawn as links
-        // and previewed as the history's are (§12.3).
-        let byte = |chars: usize| {
-            text.char_indices()
-                .nth(chars)
-                .map_or(text.len(), |(b, _)| b)
-        };
-        let links: Vec<(std::ops::Range<usize>, rows::ChatCardLink)> = c
-            .body_of(text, false)
-            .links
-            .iter()
-            .map(|l| {
-                (
-                    byte(l.at[0])..byte(l.at[1]),
-                    rows::ChatCardLink {
-                        card: l.card,
-                        face: l.face,
-                        print: l.print.clone(),
-                    },
-                )
-            })
-            .collect();
-        let mut cuts: Vec<usize> = vec![0, text.len()];
-        if focused && selection.is_none() {
-            cuts.push(caret);
-        }
-        if let Some(range) = &selection {
-            cuts.extend([range.start, range.end]);
-        }
-        for (range, ..) in &links {
-            cuts.extend([range.start, range.end]);
-        }
-        cuts.sort_unstable();
-        cuts.dedup();
-        let link_font = TextFont {
-            font: bevy::text::FontSource::Handle(fonts.medium.clone()),
-            ..tf(fonts, z(inks.pt))
-        };
-        for pair in cuts.windows(2) {
-            let (from, to) = (pair[0], pair[1]);
-            if focused && selection.is_none() && from == caret {
-                let bar = commands
-                    .spawn((
-                        TextSpan::new("|"),
-                        tf(fonts, z(inks.pt)),
-                        TextColor(inks.accent),
-                    ))
-                    .id();
-                commands.entity(field).add_child(bar);
-            }
-            if from >= to {
-                continue;
-            }
-            let link = links.iter().find(|(r, ..)| r.start <= from && to <= r.end);
-            let chosen = selection
-                .as_ref()
-                .is_some_and(|r| r.start <= from && to <= r.end);
-            let (font, colour) = match (chosen, link) {
-                (true, _) => (tf(fonts, z(inks.pt)), Color::WHITE),
-                (false, Some(_)) => (link_font.clone(), inks.link),
-                (false, None) => (tf(fonts, z(inks.pt)), inks.ink),
-            };
-            let mut span_cmd =
-                commands.spawn((TextSpan::new(&text[from..to]), font, TextColor(colour)));
-            if chosen {
-                span_cmd.insert(BackgroundColor(inks.accent.with_alpha(0.32)));
-            }
-            if let Some((_, link)) = link {
-                span_cmd.insert(link.clone());
-            }
-            let span = span_cmd.id();
-            commands.entity(field).add_child(span);
-        }
-        if focused && selection.is_none() && caret == text.len() {
-            let bar = commands
-                .spawn((
-                    TextSpan::new("|"),
-                    tf(fonts, z(inks.pt)),
-                    TextColor(inks.accent),
-                ))
-                .id();
-            commands.entity(field).add_child(bar);
-        }
-    }
-    let count = c.chars();
-    let hint_text = if count >= 900 {
-        Some(format!("{count} / 1000"))
-    } else {
-        ui.hint.map(|(phrase, _)| phrase.text(lang).to_string())
-    };
-    let hint = hint_text.map(|text| {
-        commands
-            .spawn((
-                Text::new(text),
-                tf(fonts, z(10.5)),
-                TextColor(if ui.hint.is_some() {
-                    palette::DANGER
-                } else {
-                    inks.soft
-                }),
-                Node {
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id()
-    });
-    let can_send = !text.trim().is_empty();
-    let send_bg = if can_send {
-        inks.accent.with_alpha(0.16)
-    } else {
-        Color::NONE
-    };
-    let mut send_cmd = commands.spawn((
-        Node {
-            width: zpx(24.0),
-            height: zpx(22.0),
-            align_self: AlignSelf::FlexEnd,
-            margin: UiRect::bottom(zpx(1.0)),
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_CONTROL)),
-            flex_shrink: 0.0,
-            ..default()
-        },
-        BackgroundColor(send_bg),
-        children![(
+    let icon = commands
+        .spawn((
             Text::new(glyph::SEND.to_string()),
-            icon_tf(fonts, z(10.0)),
-            TextColor(if can_send {
-                inks.accent
-            } else {
-                inks.soft.with_alpha(0.55)
-            }),
+            icon_tf(fonts, z(12.0)),
             Pickable::IGNORE,
-        )],
-    ));
-    if can_send {
-        send_cmd.insert((UiButton, ChatPress::Send, Feel::new(send_bg)));
-    } else {
-        send_cmd.insert(super::super::hint_bundle(placeholder(
-            machine,
-            c.target(),
-            lang,
-        )));
-    }
-    let send = send_cmd.id();
+        ))
+        .id();
+    let send = commands
+        .spawn((
+            UiButton,
+            Node {
+                width: zpx(control + 4.0),
+                height: zpx(control),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_CONTROL)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+        ))
+        .add_child(icon)
+        .id();
     let light = commands
         .spawn(crate::social::glass::layer(
             crate::social::glass::Glass::Field,
             Val::Px(crate::shellkit::tokens::RADIUS_CONTROL),
         ))
         .id();
-    let mut inner = vec![chip, sep, field];
-    inner.extend(hint);
-    inner.push(send);
-    inner.push(light);
-    commands.entity(frame).add_children(&inner);
-    commands.entity(row).add_child(frame);
-    let mut out = vec![row];
-    if !suggest.is_empty() {
-        let pop = commands
+    commands
+        .entity(frame)
+        .add_children(&[chip, sep, field, send, light]);
+    if !machine.me().guest {
+        let add = commands
             .spawn((
-                ChatSurface,
+                UiButton,
+                ChatPress::Share,
                 Node {
-                    position_type: PositionType::Absolute,
-                    bottom: zpx(40.0),
-                    left: zpx(60.0),
-                    width: zpx(320.0),
-                    flex_direction: FlexDirection::Column,
-                    // A menu of the kit's: its radius, ground and rim.
-                    padding: UiRect::all(zpx(6.0)),
-                    border: UiRect::all(zpx(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(
-                        crate::shellkit::tokens::RADIUS_PANEL,
-                    )),
+                    width: zpx(control),
+                    height: zpx(control),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border_radius: BorderRadius::all(zpx(7.)),
+                    flex_shrink: 0.,
                     ..default()
                 },
                 BackgroundColor(Color::NONE),
-                crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
-                crate::shellkit::glass::rim(),
-                crate::shellkit::surfaces::elevation_popover(),
-                stacked(30),
+                Feel::tinting_to(Color::NONE, inks.accent.with_alpha(0.13)),
+                super::super::hint_bundle(ChatPhrase::ShareInChat.text(lang)),
+                children![(
+                    Text::new(glyph::PLUS.to_string()),
+                    icon_tf(fonts, z(12.)),
+                    TextColor(inks.soft),
+                    Pickable::IGNORE
+                )],
             ))
             .id();
-        for (i, label) in suggest.iter().take(6).enumerate() {
-            let lit = i == highlight;
-            let row = commands
-                .spawn((
-                    UiButton,
-                    ChatPress::Suggestion(i),
-                    Node {
-                        padding: UiRect::axes(zpx(8.0), zpx(3.0)),
-                        border_radius: BorderRadius::all(Val::Px(
-                            crate::shellkit::tokens::RADIUS_CONTROL,
-                        )),
-                        ..default()
-                    },
-                    BackgroundColor(if lit { inks.lit } else { Color::NONE }),
-                    children![(
-                        Text::new(format!("{}{label}", if lit { "\u{25b8} " } else { "  " })),
-                        tf(fonts, z(12.0)),
-                        TextColor(if lit { inks.ink } else { inks.soft }),
-                        Pickable::IGNORE,
-                    )],
-                ))
-                .id();
-            commands.entity(pop).add_child(row);
-        }
-        out.push(pop);
+        commands.entity(frame).insert_child(3, add);
     }
-    out
+    commands.entity(row).add_child(frame);
+    (row, Some(mounted::Editor::new(frame, field, send, icon)))
+}
+
+fn suggestions(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    suggest: &[&str],
+    highlight: usize,
+    inks: Inks,
+) -> Entity {
+    let pop = commands
+        .spawn((
+            ChatSurface,
+            Pickable::default(),
+            Node {
+                position_type: PositionType::Absolute,
+                bottom: Val::Percent(100.0),
+                left: zpx(10.0),
+                width: zpx(320.0),
+                max_width: Val::Percent(93.0),
+                flex_direction: FlexDirection::Column,
+                // A menu of the kit's: its radius, ground and rim.
+                padding: UiRect::all(zpx(6.0)),
+                border: UiRect::all(zpx(1.0)),
+                border_radius: BorderRadius::all(Val::Px(crate::shellkit::tokens::RADIUS_PANEL)),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
+            crate::shellkit::glass::rim(),
+            crate::shellkit::surfaces::elevation_popover(),
+            stacked(30),
+        ))
+        .id();
+    for (i, label) in suggest.iter().take(6).enumerate() {
+        let lit = i == highlight;
+        let row = commands
+            .spawn((
+                UiButton,
+                ChatPress::Suggestion(i),
+                Node {
+                    padding: UiRect::axes(zpx(8.0), zpx(3.0)),
+                    border_radius: BorderRadius::all(Val::Px(
+                        crate::shellkit::tokens::RADIUS_CONTROL,
+                    )),
+                    ..default()
+                },
+                BackgroundColor(if lit { inks.lit } else { Color::NONE }),
+                children![(
+                    Text::new(format!("{}{label}", if lit { "\u{25b8} " } else { "  " })),
+                    tf(fonts, z(12.0)),
+                    TextColor(if lit { inks.ink } else { inks.soft }),
+                    Pickable::IGNORE,
+                )],
+            ))
+            .id();
+        commands.entity(pop).add_child(row);
+    }
+    pop
 }
 
 /// The box's placeholder (§8).
 fn placeholder(machine: &Social, target: &Target, lang: Lang) -> String {
     let write = match target {
         Target::Whisper(handle) => ChatPhrase::WriteWhisper.fill(lang, &[handle]),
-        Target::Sticky => ChatPhrase::TypeWhisper.text(lang).to_string(),
+        Target::Unaddressed(ChatTab::Group) => ChatPhrase::EmptyGroupNone.text(lang).to_string(),
+        Target::Sticky | Target::Unaddressed(_) => ChatPhrase::TypeWhisper.text(lang).to_string(),
         other => {
             let (name, _, _) = target_label(machine, other, lang);
             ChatPhrase::WriteTo.fill(lang, &[&name])

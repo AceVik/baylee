@@ -55,8 +55,11 @@ pub(crate) fn covers_the_table(state: Option<&LobbyState>) -> bool {
 pub(crate) fn lobby_or_over_table(
     state: Option<Res<LobbyState>>,
     phase: Option<Res<State<DuelPhase>>>,
+    destination: Option<Res<State<super::destination::Destination>>>,
 ) -> bool {
-    phase.is_some_and(|p| *p.get() == DuelPhase::Closed) || over_table(state)
+    (phase.is_some_and(|p| *p.get() == DuelPhase::Closed)
+        && destination.is_none_or(|d| d.get().shows_shell()))
+        || over_table(state)
 }
 
 /// The game menu's row asked for the settings: open them over the table,
@@ -198,6 +201,15 @@ pub(crate) fn draw(
         Vec2::new(w.width(), w.height())
     });
     let ui_scale = ui.as_deref().map_or(1.0, |u| u.0);
+    let margin = window.map_or(Vec2::ZERO, |w| {
+        kit_inputs
+            .4
+            .as_deref()
+            .copied()
+            .unwrap_or_default()
+            .margin(w, ui_scale)
+    });
+    let size = crate::hud::scale::SafeEdges::content_size(size, margin * ui_scale);
     let settings = kit_inputs.1.as_deref();
     let step = settings.map_or_else(Default::default, |s| s.text_size);
     let now = Drawn {
@@ -229,12 +241,12 @@ pub(crate) fn draw(
         ui_scale,
     );
     // The window in the HUD's units, which is what the root spans.
-    let space = window.map_or(size, |w| crate::hud::scale::space(w, ui.as_deref()));
+    let space = size / ui_scale.max(f32::EPSILON);
     let metrics = Metrics::of(space.x).at_scale(shell_m.scale);
     let kit = crate::shellkit::controls::Kit {
         fonts: &fonts,
         m: shell_m,
-        german: state.lobby.lang() == Lang::De,
+        language: state.lobby.lang(),
     };
     let root = commands
         .spawn((
@@ -246,6 +258,7 @@ pub(crate) fn draw(
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
+                padding: shell::safe_padding(margin),
                 ..default()
             },
             // The table stays in sight, dimmed: the panels carry their own
@@ -255,7 +268,7 @@ pub(crate) fn draw(
             GlobalZIndex(ROOT_Z),
         ))
         .id();
-    let (_, _, in_use, trial) = &kit_inputs;
+    let (_, _, in_use, trial, _) = &kit_inputs;
     let view = crate::settingsui::View {
         state: &state,
         prefs: prefs.all(),

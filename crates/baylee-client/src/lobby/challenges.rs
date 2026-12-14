@@ -43,7 +43,7 @@ pub(super) fn install(app: &mut App) {
         native::tick
             .after(poll)
             .before(ui)
-            .run_if(in_state(DuelPhase::Closed)),
+            .run_if(in_state(super::destination::LobbyShown)),
     );
     #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(

@@ -1,0 +1,12 @@
+ProfileJourney = Elo の推移
+ProfileShowcase = プロフィールの編集
+ProfileFavourite = お気に入りのデッキ
+ProfileBanner = バナー
+ProfilePins = 獲得したバッジを3つまで固定
+ProfileBestElo = 最高 Elo
+ProfileBiggestGain = 最大上昇幅
+ProfileSeasonRewards = 今シーズンのランク戦報酬
+ProfileDeviceHistory = この端末で確定した対戦のみ表示します。時刻は結果を受信した時刻（UTC）です。
+ProfileLeaguePosition = リーグ順位
+ProfileSaveFailed = ローカルプロフィールを保存できませんでした。
+ProfileNoHistory = この端末で最初の対戦結果が確定すると履歴が表示されます。

@@ -239,6 +239,27 @@ fn hang<'a>(
     });
 }
 
+/// Layout has already run. Move the whole measured menu, including text
+/// and hit targets, by the same physical offset for this frame.
+pub(super) fn translate_tree(
+    transforms: &mut Query<&mut UiGlobalTransform>,
+    children: &Query<&Children>,
+    entity: Entity,
+    delta: Vec2,
+) {
+    if delta == Vec2::ZERO {
+        return;
+    }
+    for target in std::iter::once(entity).chain(children.iter_descendants(entity)) {
+        if let Ok(mut t) = transforms.get_mut(target) {
+            *t = UiGlobalTransform::from(bevy::math::Affine2 {
+                matrix2: t.matrix2,
+                translation: t.translation + delta,
+            });
+        }
+    }
+}
+
 /// Places each unplaced menu under its anchor's right edge, flipped above it
 /// when it would leave the window, and shows it in the same frame.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
@@ -328,14 +349,7 @@ pub(super) fn place(
                         _ => 0.0,
                     };
                     let delta = (Vec2::new(left, top + arrival) - cur_min) / scale;
-                    for target in std::iter::once(entity).chain(children.iter_descendants(entity)) {
-                        if let Ok(mut t) = transforms.get_mut(target) {
-                            *t = UiGlobalTransform::from(bevy::math::Affine2 {
-                                matrix2: t.matrix2,
-                                translation: t.translation + delta,
-                            });
-                        }
-                    }
+                    translate_tree(&mut transforms, &children, entity, delta);
                 }
             }
         }

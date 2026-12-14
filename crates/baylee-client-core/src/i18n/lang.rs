@@ -1,4 +1,4 @@
-/// A language the interface speaks.
+/// A language supported by the client and Central.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
 pub enum Lang {
     /// English.
@@ -6,57 +6,185 @@ pub enum Lang {
     En,
     /// German.
     De,
+    /// French.
+    Fr,
+    /// Spanish.
+    Es,
+    /// Italian.
+    It,
+    /// Brazilian Portuguese.
+    PtBr,
+    /// Russian.
+    Ru,
+    /// Japanese.
+    Ja,
+    /// Korean.
+    Ko,
+    /// Simplified Chinese.
+    ZhHans,
+    /// Traditional Chinese.
+    ZhHant,
 }
 
 impl Lang {
-    /// Every language, in the order a picker offers them.
-    pub const ALL: [Self; 2] = [Self::En, Self::De];
+    /// Locales whose interface text is ready to offer. Add a language here
+    /// when its Fluent resources and fonts are shipped.
+    pub const ALL: [Self; 11] = Self::SUPPORTED;
+    /// All languages in Central, in picker order.
+    pub const SUPPORTED: [Self; 11] = [
+        Self::En,
+        Self::De,
+        Self::Fr,
+        Self::Es,
+        Self::It,
+        Self::PtBr,
+        Self::Ru,
+        Self::Ja,
+        Self::Ko,
+        Self::ZhHans,
+        Self::ZhHant,
+    ];
 
-    /// The language a stored code names.
-    ///
-    /// Anything unrecognised is English rather than an error: the code comes
-    /// from a settings file, a query string or an account, and a client that
-    /// refused to start over one would be worse than one that speaks English.
-    /// A regional code (`de-DE`, `en_GB`) is read by its first part, because
-    /// the catalog's languages are plain two-letter codes and a player who
-    /// wrote one out in full meant the language.
+    /// Resolve a stored language or regional alias; unknown codes use English.
     #[must_use]
     pub fn of(code: &str) -> Self {
-        // Compared without folding into a new string: dozens of systems ask
-        // this every frame, and a lowercased copy was an allocation each.
-        let base = code.split(['-', '_']).next().unwrap_or_default();
-        if base.eq_ignore_ascii_case("de") {
-            Self::De
+        let lang = Self::supported(code);
+        if Self::ALL.contains(&lang) {
+            lang
         } else {
             Self::En
         }
     }
 
-    /// The code this language is stored and requested under.
+    /// Resolve a supported tag, including locales not yet offered.
     #[must_use]
-    pub fn code(self) -> &'static str {
+    pub fn supported(code: &str) -> Self {
+        let mut parts = code.split(['-', '_']);
+        let base = parts.next().unwrap_or_default();
+        let region = parts.next().unwrap_or_default();
+        if base.eq_ignore_ascii_case("zh") {
+            if region.eq_ignore_ascii_case("hant")
+                || region.eq_ignore_ascii_case("tw")
+                || region.eq_ignore_ascii_case("hk")
+                || region.eq_ignore_ascii_case("mo")
+            {
+                Self::ZhHant
+            } else {
+                Self::ZhHans
+            }
+        } else if base.eq_ignore_ascii_case("zhs") {
+            Self::ZhHans
+        } else if base.eq_ignore_ascii_case("zht") {
+            Self::ZhHant
+        } else if base.eq_ignore_ascii_case("de") {
+            Self::De
+        } else if base.eq_ignore_ascii_case("fr") {
+            Self::Fr
+        } else if base.eq_ignore_ascii_case("es") {
+            Self::Es
+        } else if base.eq_ignore_ascii_case("it") {
+            Self::It
+        } else if base.eq_ignore_ascii_case("pt") {
+            Self::PtBr
+        } else if base.eq_ignore_ascii_case("ru") {
+            Self::Ru
+        } else if base.eq_ignore_ascii_case("ja") {
+            Self::Ja
+        } else if base.eq_ignore_ascii_case("ko") {
+            Self::Ko
+        } else {
+            Self::En
+        }
+    }
+
+    /// The persisted interface language tag.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
         match self {
             Self::En => "en",
             Self::De => "de",
+            Self::Fr => "fr",
+            Self::Es => "es",
+            Self::It => "it",
+            Self::PtBr => "pt-br",
+            Self::Ru => "ru",
+            Self::Ja => "ja",
+            Self::Ko => "ko",
+            Self::ZhHans => "zh-hans",
+            Self::ZhHant => "zh-hant",
         }
     }
 
-    /// What the language calls itself. Never "German" in an English list: a
-    /// player looking for their own language is looking for their own word
-    /// for it.
+    /// The catalogue uses Scryfall's language codes.
     #[must_use]
-    pub fn name(self) -> &'static str {
+    pub const fn catalog_code(self) -> &'static str {
+        match self {
+            Self::PtBr => "pt",
+            Self::ZhHans => "zhs",
+            Self::ZhHant => "zht",
+            _ => self.code(),
+        }
+    }
+
+    /// The language's own name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
         match self {
             Self::En => "English",
             Self::De => "Deutsch",
+            Self::Fr => "Français",
+            Self::Es => "Español",
+            Self::It => "Italiano",
+            Self::PtBr => "Português (Brasil)",
+            Self::Ru => "Русский",
+            Self::Ja => "日本語",
+            Self::Ko => "한국어",
+            Self::ZhHans => "简体中文",
+            Self::ZhHant => "繁體中文",
         }
     }
 
-    /// The next language round the ring — one button rather than a menu,
-    /// which is what two languages deserve.
+    /// Next available language in picker order.
     #[must_use]
     pub fn next(self) -> Self {
         let at = Self::ALL.iter().position(|l| *l == self).unwrap_or(0);
         Self::ALL[(at + 1) % Self::ALL.len()]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Lang;
+
+    #[test]
+    fn supported_codes_round_trip_and_map_catalogue_languages() {
+        for (index, lang) in Lang::SUPPORTED.into_iter().enumerate() {
+            assert_eq!(lang as usize, index);
+            assert_eq!(Lang::supported(lang.code()), lang);
+            assert!(!lang.name().is_empty());
+            assert_eq!(Lang::of(lang.code()), lang);
+        }
+        assert_eq!(Lang::PtBr.catalog_code(), "pt");
+        assert_eq!(Lang::ZhHans.catalog_code(), "zhs");
+        assert_eq!(Lang::ZhHant.catalog_code(), "zht");
+    }
+
+    #[test]
+    fn regional_aliases_resolve_before_availability_is_checked() {
+        for (code, lang) in [
+            ("DE_at", Lang::De),
+            ("pt-PT", Lang::PtBr),
+            ("zh-CN", Lang::ZhHans),
+            ("zh-Hans-CN", Lang::ZhHans),
+            ("zh-TW", Lang::ZhHant),
+            ("zh_HK", Lang::ZhHant),
+            ("zh-Hant-HK", Lang::ZhHant),
+            ("zhs", Lang::ZhHans),
+            ("zht", Lang::ZhHant),
+        ] {
+            assert_eq!(Lang::supported(code), lang, "{code}");
+            assert_eq!(Lang::of(code), lang);
+        }
+        assert_eq!(Lang::supported("unknown"), Lang::En);
     }
 }

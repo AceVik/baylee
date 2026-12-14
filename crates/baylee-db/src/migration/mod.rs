@@ -48,6 +48,8 @@ mod m20261123_000034_ranked_replication;
 mod m20261125_000035_drop_old_friends;
 mod m20261126_000036_running_games;
 mod m20261209_000037_mana_streams;
+mod m20261212_000038_mana_compare;
+mod m20261213_000039_world_encounter;
 
 /// The migrator the gateway runs on connect.
 pub struct Migrator;
@@ -98,6 +100,8 @@ impl MigratorTrait for Migrator {
             Box::new(m20261125_000035_drop_old_friends::Migration),
             Box::new(m20261126_000036_running_games::Migration),
             Box::new(m20261209_000037_mana_streams::Migration),
+            Box::new(m20261212_000038_mana_compare::Migration),
+            Box::new(m20261213_000039_world_encounter::Migration),
         ]
     }
 }

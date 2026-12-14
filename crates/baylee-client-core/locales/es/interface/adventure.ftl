@@ -1,0 +1,185 @@
+### Adventure · character creation, travel and encounters
+
+WorldCreate = Tu personaje
+WorldHuman = Humano
+WorldCatfolk = Felino
+WorldStyle = Peinado
+WorldSweep = Despeinado
+WorldBob = Media melena
+WorldKnot = Moño alto
+WorldBraid = Trenza
+WorldSkin = Piel
+WorldFur = Pelaje
+WorldHair = Cabello
+WorldEyes = Ojos
+WorldCloak = Capa
+WorldStarter = Mazo inicial
+WorldGreen = Bestias poderosas
+WorldWhite = Guardia leal
+WorldBlue = Danza celeste
+WorldGreenTip = Verde · Arrolla al rival con criaturas poderosas.
+WorldWhiteTip = Blanco · Reúne un ejército de criaturas pequeñas.
+WorldBlueTip = Azul · Frena al rival y ataca por el aire.
+WorldEnter = Empezar aventura
+WorldWardrobe = Aspecto
+WorldBag = Inventario
+WorldParty = Grupo
+WorldNearby = Cerca
+WorldInvite = Invitar
+# Arguments: name
+WorldPartyInvite = { $name } te invita a un grupo.
+WorldAlone = Por ahora, solo estás tú.
+WorldLeaveParty = Salir del grupo
+WorldQuest = Misión
+WorldAccept = Aceptar misión
+WorldFinish = Recoger recompensa
+WorldComplete = Misiones completadas
+# Arguments: name
+WorldSpeak = Habla con { $name }
+WorldDefeat = Gana un duelo en el bosque.
+WorldEncounter = Iniciar duelo
+WorldTown = Sonnenhain
+WorldTownPortal = Portal a la ciudad
+WorldReturnPortal = Portal de regreso
+WorldApproachPortal = Ir al portal
+WorldForest = Bosque de los Susurros
+# Arguments: zone
+WorldTravel = Viajar a { $zone }
+WorldBuy = Comprar
+WorldOwned = En propiedad
+WorldBand = Anillo de rocío
+WorldCharm = Amuleto de farol
+WorldBoots = Botas de sendero
+WorldBonus = +1 vida inicial
+WorldEmpty = Espacio libre
+WorldEquip = Equipar
+WorldUnequip = Quitar
+WorldInsufficient = Te falta oro.
+WorldConnecting = Entrando en el reino…
+WorldDisconnected = No se puede acceder al reino. Baylee intenta reconectarse…
+WorldGather = Todo el grupo debe estar cerca de este rival para batirse en duelo.
+WorldInvited = Invitación de grupo enviada
+WorldPaused = Esperando a que la región vuelva a abrir…
+WorldTooFar = Acércate un poco más.
+WorldObjective = Completa primero el objetivo de la misión.
+WorldPartyError = Comprueba el líder, el tamaño y la ubicación del grupo.
+WorldBusy = Esperando la mesa de duelo… Si perdiste la conexión, vuelve a la sala para ver si puedes reanudar la partida.
+WorldInterrupted = La acción falló. Inténtalo en un momento.
+WorldPurchased = Añadido al inventario.
+WorldCompleted = Misión completada
+WorldRotate = Girar
+WorldProposed = ¿Listo para un duelo?
+WorldLead = Solo el líder del grupo puede iniciar un duelo.
+WorldWalk = Haz clic para moverte. Elige a alguien para hablar.
+WorldTrade = Intercambiar
+# Arguments: name
+WorldWith = Intercambio con { $name }
+WorldGive = Das
+WorldReceive = Recibes
+WorldOffer = Enviar oferta
+WorldExpires = La oferta caduca al cabo de un minuto.
+WorldTradeRule = Cambia un objeto de tu bolsa por un tesoro o una pieza de equipo que no tengas.
+WorldExchanged = Intercambio completado
+WorldSent = Oferta enviada
+
+WorldElf = Elfo
+WorldDwarf = Enano
+WorldPeople = Linaje
+WorldCharacter = Personaje
+WorldEquipment = Equipo
+WorldEquipped = Equipado
+WorldStock = Mercancía
+WorldSlotRing = Anillo
+WorldSlotNeck = Cuello
+WorldSlotFeet = Pies
+WorldCompletedQuests = Misiones completadas
+WorldMap = Mapa
+WorldMapSelf = Tú
+WorldMapPlayer = Viajero
+WorldMapTarget = Objetivo de misión
+WorldMapMerchant = Comerciante
+WorldMapEnemy = Enemigo
+WorldMapLocal = Habitante
+WorldMapGate = Portal
+WorldChatZone = Zona
+WorldChatLog = Registro
+WorldChatPrompt = Pulsa Intro para hablar
+WorldChatPartyOnly = Únete a un grupo para hablar aquí.
+WorldChatLatest = Recientes
+# Arguments: zone
+WorldChatEntered = Llegas a { $zone }
+WorldChatEmpty = Sin mensajes
+WorldChatInvalid = Revisa el mensaje e inténtalo de nuevo.
+WorldChatLimited = Espera antes de enviar otro mensaje.
+# Arguments: quest
+WorldLogAccepted = Misión aceptada · { $quest }
+# Arguments: quest
+WorldLogObjective = Objetivo cumplido · { $quest }
+# Arguments: quest
+WorldLogCompleted = Misión completada · { $quest }
+# Arguments: item, gold
+WorldLogPurchased = Compraste { $item } por { $gold } de oro
+# Arguments: item
+WorldLogEquipped = Equipado · { $item }
+# Arguments: item
+WorldLogUnequipped = Retirado · { $item }
+# Arguments: give, receive
+WorldLogExchange = Cambiaste { $give } por { $receive }
+# Arguments: gold
+WorldLogGold = +{ $gold } de oro
+WorldLogCard = Carta recibida
+# Arguments: name
+WorldLogJoined = { $name } se unió al grupo.
+# Arguments: name
+WorldLogLeft = { $name } salió del grupo.
+WorldLogEnded = Grupo disuelto
+# Arguments: enemy
+WorldLogChallenge = Desafiaste a { $enemy }
+
+# Arguments: name
+WorldDefeatEnemy = Derrota a { $name }
+WorldEnemyReturns = Esperando a que regrese tu rival…
+WorldMapRegions = Regiones
+WorldMapNorth = N
+WorldDeckSave = Guardar y usar
+WorldDeckGuide = Crea un mazo de 60 a 80 cartas con tus tres mazos iniciales y tus recompensas.
+WorldDeckCopies = En mazo / en propiedad
+WorldDeckLimit = Todas las copias disponibles están en este mazo.
+WorldMantle = Manto de hoja de ámbar
+WorldPauldrons = Hombreras del ocaso
+WorldCrown = Corona del alba
+WorldHood = Capucha de estrellas fugaces
+WorldSlotHead = Cabeza
+WorldSlotShoulders = Hombros
+WorldSwitchGear = Cambiar
+WorldGearLoot = Botín de combate
+# Arguments: life
+WorldGearBonus = Vida inicial +{ $life }
+# Arguments: item
+WorldLogLoot = Has obtenido { $item }
+WorldRoster = Tus personajes
+WorldHeroNew = Nuevo personaje
+WorldHeroName = Nombre
+WorldHeroDefault = Usar nombre de cuenta
+WorldHeroRequired = Elige un nombre
+WorldHeroInvalid = Usa de 2 a 20 caracteres y empieza con una letra. Separa las palabras con un espacio, un guion o un apóstrofo.
+WorldHeroTaken = Otro de tus personajes ya tiene ese nombre.
+WorldGender = Género
+WorldGenderMasculine = Masculino
+WorldGenderFeminine = Femenino
+WorldGenderNeutral = Neutro
+WorldFace = Rostro
+WorldBalanced = Equilibrado
+WorldFaceAngular = Anguloso
+WorldFaceSoft = Suave
+WorldFaceWeathered = Curtido
+WorldBuild = Complexión
+WorldBuildSlim = Delgada
+WorldBuildSturdy = Robusta
+WorldDungeon = Bóveda de los Ecos
+WorldHeight = Estatura
+WorldFullness = Volumen corporal
+WorldNeutralEnemy = Neutral
+WorldAggressiveEnemy = Agresivo
+WorldNeutralTip = Haz clic en este rival para retarlo a un duelo.
+WorldAggressiveTip = Te persigue al verte. El duelo comienza al alcanzarte.

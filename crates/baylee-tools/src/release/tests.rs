@@ -625,6 +625,16 @@ fn a_line_logged_before_a_stall_past_the_limit_still_counts_and_nothing_outlives
     assert!(gone, "the client {client} outlived the check");
 }
 
+#[test]
+fn only_a_translated_intel_installer_gets_the_longer_start_window() {
+    use super::check::mac_start_limit;
+
+    assert_eq!(mac_start_limit("aarch64", "x86_64").as_secs(), 180);
+    for arch in ["aarch64", "x86_64"] {
+        assert_eq!(mac_start_limit(arch, arch).as_secs(), 60);
+    }
+}
+
 /// Without the line the check fails and says why: no line in time, or a
 /// launcher that ended first.
 #[cfg(unix)]

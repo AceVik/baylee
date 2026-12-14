@@ -41,6 +41,7 @@
 //! POST /text     {"text":"dev@baylee.local"}
 //! POST /pointer  {"x":100,"y":200,"button":"left","press":true,"hold":false,"release":false}
 //! POST /pointer/native {}          (after release: return to physical mouse movement)
+//! POST /touch    {"id":1,"phase":"start","x":100,"y":200} (start, move, end or cancel)
 //! POST /scroll   {"y":-3}   (wheel lines, over wherever the pointer is; "x" turns it sideways)
 //! POST /screenshot {"path":"/tmp/table.png"}   (replies once written)
 //! POST /recording/start {"duration_ms":3000,"fps":15}
@@ -51,7 +52,8 @@
 //! POST /step     {"frames":6}   (replies once they have run)
 //! POST /music    {"theme":"star","movement":"combat"} (or {"auto":true}; the recording:
 //!                {"theme":"ember","movement":"combat","recorded":true,"stinger":"epic"},
-//!                {"theme":"ember","movement":"lobby","recorded":true,"tower":true})
+//!                {"theme":"ember","movement":"lobby","recorded":true,"tower":true},
+//!                {"theme":"ember","movement":"lobby","recorded":true,"adventure":true})
 //! POST /perf     {"reset":true}   (frame time, entities, systems, allocations; `perf`)
 //! POST /hide     {"what":"felt","hidden":true}   (one material's entities away)
 //! POST /msaa     {"samples":1}   (every camera's multisampling)
@@ -85,6 +87,7 @@ mod recording;
 mod reveal;
 mod seed;
 mod state;
+mod touch;
 mod window;
 
 pub(crate) use window::{configure_monitor, monitor_selection};
@@ -135,7 +138,7 @@ pub(crate) fn window_size() -> Option<(f32, f32)> {
 #[cfg(not(target_arch = "wasm32"))]
 fn stage_advent(
     mut control: ResMut<DevControl>,
-    mut out: MessageWriter<crate::advent_duel::AdventCommand>,
+    mut out: Option<MessageWriter<crate::advent_duel::AdventCommand>>,
     mut advent: Option<ResMut<crate::advent_duel::AdventDuel>>,
     mut book: Option<ResMut<crate::lobby::advent::Book>>,
     mut images: Option<ResMut<Assets<Image>>>,
@@ -162,6 +165,14 @@ fn stage_advent(
         return;
     }
     for job in std::mem::take(&mut control.advent_jobs) {
+        // Direct snapshots and replay files open a table without LobbyPlugin.
+        // Complete the request even when this application has no calendar.
+        let Some(out) = out.as_mut() else {
+            let _ = job
+                .reply
+                .send(r#"{"error":"advent unavailable"}"#.to_owned());
+            continue;
+        };
         let answer = match serde_json::from_str::<Ask>(&job.body) {
             Ok(ask) => match ask.action.as_str() {
                 "calendar" => {
@@ -213,6 +224,7 @@ fn stage_advent(
                 }
                 "victory" => stage_advent_victory(
                     ask.submission.as_deref(),
+                    book.as_deref(),
                     advent.as_deref_mut(),
                     next.as_deref_mut(),
                 ),
@@ -229,23 +241,33 @@ fn stage_advent(
 #[cfg(not(target_arch = "wasm32"))]
 fn stage_advent_victory(
     submission: Option<&str>,
+    book: Option<&crate::lobby::advent::Book>,
     advent: Option<&mut crate::advent_duel::AdventDuel>,
     next: Option<&mut NextState<crate::DuelPhase>>,
 ) -> String {
     use crate::advent_duel::SubmissionState;
+    let Some(adv) = advent else {
+        return "{\"error\":\"no active advent puzzle\"}".to_string();
+    };
+    let Some(active) = adv.active.as_mut() else {
+        return "{\"error\":\"no active advent puzzle\"}".to_string();
+    };
     let submission = match submission {
+        Some("unlocked") => {
+            let Some(reward) = book.and_then(|b| b.dev_prize(active.door)) else {
+                return r#"{"error":"seed a local prize for this door first"}"#.into();
+            };
+            SubmissionState::Unlocked {
+                door_state: Some(baylee_account::advent::DoorState::Claimed),
+                reward: Some(Box::new(reward)),
+            }
+        }
         None | Some("official_only") => SubmissionState::OfficialOnly,
         Some("unavailable") => SubmissionState::Unavailable,
         Some("closed") => SubmissionState::Closed,
         Some("rejected") => SubmissionState::Rejected,
         Some("pending") => SubmissionState::Pending,
         Some(_) => return "{\"error\":\"unknown submission\"}".to_string(),
-    };
-    let Some(adv) = advent else {
-        return "{\"error\":\"no active advent puzzle\"}".to_string();
-    };
-    let Some(active) = adv.active.as_mut() else {
-        return "{\"error\":\"no active advent puzzle\"}".to_string();
     };
     active.outcome = Some(crate::advent_duel::PuzzleOutcome::Victory);
     active.submission = submission;
@@ -329,7 +351,7 @@ fn text_step(name: &str) -> Option<crate::shellkit::TextSize> {
 /// the shell's knobs, for its checks (every field optional).
 ///
 /// `text_size` is the device's step (`xs s m l xl`); `lang` the interface's
-/// language (`en de`), in the settings and the lobby both; `input` pins the
+/// language (a code in `Lang::ALL`), in both settings and lobby; `input` pins the
 /// input class (`touch pointer`, `auto` unpins it); `gallery` opens or
 /// closes the kit's gallery; `update` (an object) feeds the update card a
 /// state (`update::native::dev`). Nothing is written to the settings file.
@@ -358,12 +380,14 @@ fn shell_knobs(
             settings.text_size = step;
             said.push(format!("\"text_size\":{}", step.step()));
         }
-        if let Some(code) = field(body, "lang").filter(|c| matches!(*c, "en" | "de")) {
+        if let Some(code) = field(body, "lang")
+            && let Some(lang) = Lang::ALL.into_iter().find(|lang| lang.code() == code)
+        {
             if let Some(settings) = settings.as_mut() {
                 settings.lang = code.to_string();
             }
             if let Some(lobby) = lobby.as_mut() {
-                lobby.lobby.set_lang(Lang::of(code));
+                lobby.lobby.set_lang(lang);
             }
             said.push(format!("\"lang\":{}", quoted(code)));
         }
@@ -391,25 +415,27 @@ fn shell_knobs(
             said.push(format!("\"gallery\":{}", gallery.open));
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if field(body, "central_lobby") == Some("true")
-            && let Some(lobby) = lobby.as_mut()
-        {
-            crate::lobby::central::demo_central_lobby(lobby);
-            said.push("\"central_lobby\":true".to_string());
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        if field(body, "ranked_lobby") == Some("true")
-            && let Some(lobby) = lobby.as_mut()
-        {
-            let populated = crate::lobby::ranked::visual_fixture::populate(lobby);
-            said.push(format!("\"ranked_lobby\":{populated}"));
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        if field(body, "hosted_room") == Some("true")
-            && let Some(lobby) = lobby.as_mut()
-        {
-            let hosted = crate::lobby::ranked::visual_fixture::host_room(lobby);
-            said.push(format!("\"hosted_room\":{hosted}"));
+        if let Some(lobby) = lobby.as_mut() {
+            use crate::lobby::ranked::visual_fixture;
+            if field(body, "central_lobby") == Some("true") {
+                crate::lobby::central::demo_central_lobby(lobby);
+                said.push("\"central_lobby\":true".to_string());
+            }
+            if field(body, "ranked_lobby") == Some("true") {
+                let populated = visual_fixture::populate(lobby);
+                said.push(format!("\"ranked_lobby\":{populated}"));
+            }
+            if let Some(sample) = field(body, "deck_sample") {
+                let shown = visual_fixture::deck_sample(lobby, sample);
+                said.push(format!("\"deck_sample\":{shown}"));
+            }
+            if let Some(
+                scene @ ("true" | "two" | "eight" | "eight_teams" | "swap" | "incoming" | "guest"),
+            ) = field(body, "hosted_room")
+            {
+                let hosted = visual_fixture::host_room(lobby, scene);
+                said.push(format!("\"hosted_room\":{hosted}"));
+            }
         }
         if let (Some(stage), Some(mem)) = (field(body, "auth_demo"), auth_progress.as_mut()) {
             use crate::lobby::front::progress::AuthDemo;
@@ -652,6 +678,9 @@ impl Plugin for DevControlPlugin {
         let Some(jobs) = serve(self.port) else {
             return;
         };
+        if passive() {
+            app.insert_resource(baylee_client_world::PassiveInput);
+        }
         app.insert_resource(DevControl {
             jobs: Mutex::new(jobs),
             held: Vec::new(),
@@ -686,6 +715,7 @@ impl Plugin for DevControlPlugin {
         );
         app.add_systems(Update, exit_when_idle);
         window::install(app);
+        touch::install(app);
         perf::install(app);
         recording::install(app);
         app.init_resource::<changed::Tally>()
@@ -1380,6 +1410,10 @@ fn pump(
                         continue;
                     }
                 }
+            }
+            "/touch" => {
+                touch::enqueue(&mut commands, job);
+                continue;
             }
             "/scroll" => match window {
                 Some(entity) => turn_the_wheel(&job.body, entity, &mut wheels, &mut window_events),

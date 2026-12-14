@@ -37,6 +37,8 @@ fn stack_state_json_contains_no_secret_material() {
         owned_ports: super::OWN_CENTRAL_PORTS.to_vec(),
         account_file: Some(PathBuf::from("target/local-stack/central-account.json")),
         central_revision: Some("../baylee-central at 0123abc (main)".to_owned()),
+        world: true,
+        profile: super::Profile::Gate,
         monitor: 2,
         logs_dir: PathBuf::from("target/local-stack/logs"),
         client_pid: Some(99),
@@ -84,6 +86,10 @@ fn a_second_supervisor_cannot_replace_data_or_take_ownership() {
         std::fs::write(data.join("sentinel"), b"existing data")?;
         assert!(super::postgres::claim_data_dir(&data).is_err());
         assert_eq!(std::fs::read(data.join("sentinel"))?, b"existing data");
+        // A parallel test can have forked a child that still holds a copy
+        // of this descriptor until exec. Release the lock explicitly so
+        // reacquisition does not depend on when that child is scheduled.
+        guard.unlock()?;
         drop(guard);
         let _guard = super::lock_stack(&root)?;
         Ok(())
@@ -103,6 +109,8 @@ fn an_older_state_file_reads_without_the_central_fields() {
     assert!(state.owned_ports.is_empty());
     assert_eq!(state.central_web_origin, None);
     assert_eq!(state.account_file, None);
+    assert!(!state.world);
+    assert_eq!(state.profile, super::Profile::Debug);
 }
 
 fn environment(auth: &super::Auth<'_>) -> std::collections::BTreeMap<&'static str, String> {

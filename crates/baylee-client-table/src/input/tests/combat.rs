@@ -76,6 +76,51 @@ fn press(duel: crate::Duel, key: KeyCode) -> Vec<PlayerAction> {
     app.world().resource::<crate::Duel>().outbox().to_vec()
 }
 
+#[test]
+fn undo_uses_the_layouts_z_but_never_takes_it_from_a_search_field() {
+    use bevy::input::keyboard::Key;
+    for typing in [true, false] {
+        let id = ObjectId::new(1, 0);
+        let mut duel = asking(attackers(vec![id]));
+        duel.interaction.as_mut().expect("attack").toggle(id);
+        if typing {
+            duel.browser.open();
+            duel.browser.start_typing();
+            assert!(duel.browser.is_typing());
+        }
+        let mut physical = ButtonInput::default();
+        physical.press(if cfg!(target_os = "macos") {
+            KeyCode::SuperLeft
+        } else {
+            KeyCode::ControlLeft
+        });
+        // QWERTZ: Z is the position labelled Y on a US keyboard.
+        physical.press(KeyCode::KeyY);
+        let mut logical = ButtonInput::default();
+        logical.press(Key::Character("z".into()));
+        let mut app = App::new();
+        app.insert_resource(physical)
+            .insert_resource(logical)
+            .init_resource::<crate::prefs::Prefs>()
+            .init_resource::<crate::table::CameraRig>()
+            .init_resource::<crate::settings::ClientSettings>()
+            .add_message::<KeyboardInput>()
+            .insert_resource(duel)
+            .add_systems(Update, keyboard);
+        app.update();
+        let after = app.world().resource::<crate::Duel>();
+        assert_eq!(
+            after
+                .interaction
+                .as_ref()
+                .expect("still editing")
+                .declared(),
+            usize::from(typing)
+        );
+        assert!(after.outbox().is_empty());
+    }
+}
+
 /// The precondition every test below rests on, asserted once: the standard
 /// keymap is the one where `Space` confirms and `O` declares nothing.
 ///

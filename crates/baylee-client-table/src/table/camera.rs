@@ -6,6 +6,13 @@ use baylee_client_core::tableview::{
     Arrangement, RingLean, VisitCamera, VisitFrame, WindowClass as Frame,
 };
 
+mod inspection;
+mod space;
+pub use inspection::Inspection;
+pub(crate) use inspection::inspect_table;
+pub use space::TableSpace;
+pub(crate) use space::playing_layout;
+
 /// The table camera.
 #[derive(Component)]
 pub struct TableCamera;
@@ -20,9 +27,7 @@ pub struct CameraRig {
     pub target: Vec2,
     /// Distance from the target.
     ///
-    /// Written by the framing and by nothing a hand does: there is no zoom
-    /// control any more, so this is an output of [`CameraRig::home`] that a
-    /// pan carries along rather than a setting.
+    /// A close-up is relative to the current fit, never a saved setting.
     pub distance: f32,
     /// Azimuth around the target (0 = behind the local seat).
     pub yaw: f32,
@@ -56,10 +61,7 @@ impl CameraRig {
     pub const MIN_DISTANCE: f32 = 12.0;
     /// As far as the framing may push it out.
     ///
-    /// It was a limit on the *player's* zoom and is now the only limit there
-    /// is: the zoom went at the owner's word (*„Das Zoom in/out sollte eh
-    /// weg!"*), so the pair bounds [`CameraRig::home`] and nothing else —
-    /// which is why it has headroom over the furthest table there is. Since
+    /// The automatic fit needs headroom over the furthest table. Since
     /// every seat at a ring is handed a duel's board (#264), that is eight
     /// seats: 186 units on a laptop, 223 on a phone held upright and 273 on
     /// one turned on its side, where the furthest table used to ask for 81.
@@ -120,7 +122,7 @@ impl CameraRig {
     ///
     /// A ring (three seats or more) stands closer and steeper than it did
     /// before v7: the device's [`RingLean`] (0.62 by default, D20) and
-    /// [`ring_air`] (1.0 on a desktop) instead of [`CAMERA_LEAN`] and
+    /// [`ring_air`] (tighter for a small ring) instead of [`CAMERA_LEAN`] and
     /// [`AIR`]. Every seat stays whole in the frame; mine, nearest the eye,
     /// collects most of what the steeper angle saves. On a phone the frame is
     /// my own pod and the dial's near half (DESIGN-v7 §1.4): a 266-px band
@@ -187,11 +189,13 @@ impl CameraRig {
         let class = canvas.class();
         // Seats on the felt: a pair with every other seat parked is shot as
         // the duel it is (Spotlight, DESIGN-v8 §1 row 6).
-        let ring = layout.on_felt().count() >= 3;
+        let seats = layout.on_felt().count();
+        let ring = seats >= 3;
         // A wide duel can show the table's depth without foreshortening side
         // seats. Blend in as the window grows; small windows keep the
         // readable plan view and its breathing room.
-        let framing = if layout.on_felt().count() == 2 && canvas.aspect() >= 1.4 {
+        let landscape_duel = seats == 2 && canvas.aspect() >= 1.4;
+        let framing = if landscape_duel {
             ((canvas.window.x - 800.0) / 480.0).clamp(0.0, 1.0)
         } else {
             0.0
@@ -199,11 +203,25 @@ impl CameraRig {
         let (tilt, air) = if class == Frame::Phone && ring {
             (PHONE_LEAN, ring_air(class))
         } else if ring {
-            (shot.lean.tangent(), ring_air(class))
+            let mut margin = ring_air(class);
+            if seats <= 4 {
+                // The larger rows would otherwise push the far library's
+                // digits below their readable size. Keep the extra clearance
+                // for the report button on narrow windows. The hand count
+                // behind the far library needs more room than in a duel.
+                let room = ((canvas.window.x - 800.0) / 160.0).clamp(0.0, 1.0);
+                margin -= (margin - SMALL_RING_AIR) * room;
+            }
+            (shot.lean.tangent(), margin)
         } else {
+            let outer = if landscape_duel {
+                COMPACT_DUEL_AIR
+            } else {
+                AIR
+            };
             (
                 CAMERA_LEAN + (DUEL_LEAN - CAMERA_LEAN) * framing,
-                AIR - (AIR - DUEL_AIR) * framing,
+                outer - (outer - DUEL_AIR) * framing,
             )
         };
         if class == Frame::Phone
@@ -254,11 +272,9 @@ impl CameraRig {
         }
         let top = canvas.top < crate::hud::TOP_CLEAR
             && reaches_the_top(layout, rig, canvas, shot.arrangement);
-        // From five seats the strip holds five chips and more, about 150 px
-        // each, so it runs out under the near edge's middle; at three and
-        // four it ends short of my board (a three-seat strip at 1708 stops
-        // at 448 px, my mat begins at 457) and a ring stays as v7 framed it.
-        let strips = layout.on_felt().count() >= 5 && reaches_the_strips(layout, rig, canvas);
+        // From five seats the strip extends past the near edge's middle
+        // in every layout. Smaller games use the live strip in TableSpace.
+        let strips = seats >= 5 && reaches_the_strips(layout, rig, canvas);
         if top || strips {
             let mut clear = if top { canvas.below_the_pill() } else { canvas };
             if strips {
@@ -520,6 +536,11 @@ fn dial_reach(layout: &TableLayout) -> f32 {
 /// A wide ring's air on a desktop: the mat's printed border and a little
 /// felt, not the three and a half units of bare cloth rings used to keep.
 pub(super) const RING_AIR: f32 = 1.0;
+/// Three or four seats keep the far hand count inside the top edge and
+/// the library digits above 5.5 px on a laptop. A duel's air clips the
+/// count by half a pixel, while a full unit makes the digits too small.
+const SMALL_RING_AIR: f32 = 0.78;
+const _: () = assert!(SMALL_RING_AIR > ZONE_MARGIN);
 
 /// The lean a phone's ring takes: a steeper shot foreshortens a 266-px band
 /// too far (DESIGN-v7 §1.4).
@@ -825,14 +846,16 @@ pub(super) fn fit(min: Vec2, max: Vec2, corners: &[Vec2], tilt: f32, canvas: Can
 /// being displayed. It is also roughly where [`GLOW_SPREAD`] fades out, so the
 /// halo under an active seat's mat stays in frame with it.
 ///
-/// Wide duels use [`DUEL_AIR`] to spend more of the viewport on cards.
-/// Smaller windows and rings retain the full margin
-/// to preserve their readability. Everything past [`SLAB_MARGIN`] is sky.
+/// Landscape duels interpolate between [`COMPACT_DUEL_AIR`] and
+/// [`DUEL_AIR`]. Everything past [`SLAB_MARGIN`] is sky.
 pub(super) const AIR: f32 = 3.5;
+/// At 800 and 1024 logical pixels the shallow camera has to keep room for
+/// the 16 and 28 px identity bars despite the three deeper battlefield rows.
+const COMPACT_DUEL_AIR: f32 = 2.2;
 /// A wide duel keeps its mat borders plus a small gutter in frame; the
 /// decorative outer rail may extend beyond the viewport. Cards use the
 /// recovered space without changing their lane geometry or hit regions.
-const DUEL_AIR: f32 = 0.65;
+const DUEL_AIR: f32 = ZONE_MARGIN + 0.02;
 const _: () = assert!(DUEL_AIR > ZONE_MARGIN);
 const _: () = assert!(AIR > ZONE_MARGIN);
 
@@ -926,6 +949,22 @@ impl Canvas {
         }
     }
 
+    fn with_clearance(
+        mut self,
+        edges: Option<&crate::hud::scale::SafeEdges>,
+        window: &Window,
+        ui: Option<&UiScale>,
+    ) -> Self {
+        if let Some(edges) = edges {
+            let margin = edges.margin(window, ui.map_or(1., |s| s.0));
+            self.left += margin.x;
+            self.right += margin.x;
+            self.top = self.top.max(margin.y);
+            self.bottom = self.bottom.max(margin.y);
+        }
+        self
+    }
+
     /// With the hand's drawer shut on a phone (DESIGN-v8 WA11): only the
     /// actions bar covers the bottom, and the table takes the cards' height.
     #[must_use]
@@ -963,6 +1002,15 @@ impl Canvas {
             bottom: crate::hud::replay_bar::BAR_H,
             ..self
         }
+    }
+
+    /// Keep a player's hand space reserved through the last cast and the
+    /// next draw. Folded phone, spectator and replay controls really do
+    /// change the available viewport, for both layout and camera.
+    fn with_hand(self, duel: &Duel) -> Self {
+        self.with_drawer(duel.hand_drawn_open)
+            .with_spectator(duel.watching && duel.replay.is_none() && !duel.hand_drawn_open)
+            .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open)
     }
 
     /// With a column of `width` on each side.
@@ -1014,7 +1062,12 @@ impl Canvas {
 /// places, none of which has a window — it answers a view arriving, a
 /// preference changing, a focus moving. The window changes on its own
 /// schedule, and this is the one place that notices.
-pub fn track_canvas(windows: Query<&Window>, ui: Option<Res<UiScale>>, mut duel: ResMut<Duel>) {
+pub fn track_canvas(
+    windows: Query<&Window>,
+    ui: Option<Res<UiScale>>,
+    mut duel: ResMut<Duel>,
+    edges: Option<Res<crate::hud::scale::SafeEdges>>,
+) {
     // The arrangement in effect is decided by `arrangement::choose`, which
     // runs just before this and seats the table again when it changes.
     let Ok(window) = windows.single() else {
@@ -1022,9 +1075,8 @@ pub fn track_canvas(windows: Query<&Window>, ui: Option<Res<UiScale>>, mut duel:
     };
     let space = crate::hud::scale::space(window, ui.as_deref());
     let aspect = Canvas::for_table(space, duel.arrangement)
-        .with_drawer(duel.hand_drawn_open)
-        .with_spectator(duel.watching && duel.replay.is_none() && !duel.hand_drawn_open)
-        .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open)
+        .with_hand(&duel)
+        .with_clearance(edges.as_deref(), window, ui.as_deref())
         .aspect();
     let frame = baylee_client_core::tableview::TableFrame::of(space.x, space.y);
     // A resize is a rebuild of the whole layout, so the comparison has to be
@@ -1081,21 +1133,19 @@ pub fn track_proposals(mut duel: ResMut<Duel>, mut scratch: Local<ProposalScratc
 /// standing — a visit re-fits rather than letting go. A visited seat that is
 /// no longer at the table sends the camera home.
 ///
-/// What the player chose is the pose, never a rig: there is no orbit, pan or
-/// zoom control, so nothing a hand does can leave the camera somewhere this
-/// system would have to respect. That is what replaced `camera_held`, a flag
-/// set by gestures that no longer exist.
+/// A deliberate close-up is applied only after the fit. Switching seats,
+/// changing arrangements or resizing the window restores automatic framing.
 pub fn frame_table(
     mut duel: ResMut<Duel>,
-    windows: Query<&Window>,
-    ui: Option<Res<UiScale>>,
+    edges: Option<Res<crate::hud::scale::SafeEdges>>,
+    (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
     settings: Option<Res<crate::settings::ClientSettings>>,
     mut rig: ResMut<CameraRig>,
-    (mut pose, prefs): (ResMut<CameraPose>, Option<Res<crate::prefs::Prefs>>),
+    mut pose: ResMut<CameraPose>,
+    panels: TableSpace,
 ) {
-    // The table a tear ends on, not the stage it is in: the camera stands
-    // still while the table tears and docks under it — but for a subtle
-    // shake with it (the owner's of 07.10.2026), none under reduced motion.
+    // Fit the final layout once. The camera stands still while Spotlight
+    // exchanges the far seat underneath it.
     let Some(layout) = duel.settled_layout() else {
         return;
     };
@@ -1107,9 +1157,9 @@ pub fn frame_table(
         crate::hud::scale::space(window, ui.as_deref()),
         duel.arrangement,
     )
-    .with_drawer(duel.hand_drawn_open)
-    .with_spectator(duel.watching && duel.replay.is_none() && !duel.hand_drawn_open)
-    .with_replay_hand(duel.replay.is_some(), duel.hand_drawn_open);
+    .with_hand(&duel)
+    .with_clearance(edges.as_deref(), window, ui.as_deref());
+    let canvas = panels.available(canvas, layout);
     // The device's lean and visit camera, and the arrangement in effect at
     // this table — not the device's default, which this game's switch, the
     // per-count memory and the offer may all have overruled.
@@ -1135,10 +1185,10 @@ pub fn frame_table(
         let (rig, binds) = CameraRig::home_shot(layout, canvas, shot);
         (rig, None, binds)
     };
-    if let Some(tear) = duel.tear.as_ref()
-        && !prefs.is_some_and(|p| p.all().reduce_motion)
-    {
-        next.target.y -= baylee_client_core::layout::transition::shake(tear.t) * CAMERA_SHAKE;
+    let inspection = duel.inspection;
+    let applies = inspection.applies(&duel, canvas.window, window.physical_size());
+    if applies && let Some(close) = inspection.pose(next) {
+        next = close;
     }
     // A seat no longer at the table is home again — for a layout
     // arrangement too, whose interest is a seat it brings across.
@@ -1148,6 +1198,9 @@ pub fn frame_table(
         || (visit.is_none() && duel.camera_visit().is_some())
     {
         duel.visiting = None;
+    }
+    if !applies {
+        duel.inspection.clear_close_up();
     }
     if *rig != next {
         *rig = next;
@@ -1162,10 +1215,6 @@ pub fn frame_table(
         };
     }
 }
-
-/// How much of the tear's shake the camera takes: a third, so the table is
-/// what shakes and the eye only feels it.
-const CAMERA_SHAKE: f32 = 0.35;
 
 /// What the camera is doing, for `/state.camera` and the dial: the pose it
 /// was asked for and what that shot took in.
@@ -1314,9 +1363,9 @@ fn between(from: CameraRig, to: CameraRig, t: f32) -> CameraRig {
 /// Two ways of following it. A **visit or a return** (the pose in
 /// [`Duel::visiting`] changed) is a timed orbit of [`ORBIT_SECS`], eased in
 /// and out, yaw the short way round, re-aimed every frame at the rig as it
-/// stands so a re-fit during the move is followed. Anything else — a resize,
-/// a seat joining — is the exponential settle at `CAMERA_SETTLE`, which is
-/// right for a few units of re-framing. Under reduced motion both are cuts.
+/// stands so a re-fit during the move is followed. Changes in table contents
+/// settle at `CAMERA_SETTLE`. Resizes, direct manipulation and reduced
+/// motion use the target immediately.
 pub fn apply_camera_rig(
     rig: Res<CameraRig>,
     time: Res<Time>,
@@ -1324,9 +1373,20 @@ pub fn apply_camera_rig(
     prefs: Res<crate::prefs::Prefs>,
     mut shown: ResMut<ShownRig>,
     mut cams: Query<(&mut Transform, Ref<TableCamera>)>,
+    (windows, mut size): (Query<&Window>, Local<Option<UVec2>>),
 ) {
     let target = *rig;
-    let still = prefs.all().reduce_motion;
+    // A previous aspect's target isn't a safe intermediate pose. In
+    // particular an orbit begun on a desktop can move every card off a
+    // landscape phone for most of a second after the surface changes.
+    let resized = windows.single().is_ok_and(|window| {
+        let next = window.physical_size();
+        size.replace(next).is_some_and(|old| old != next)
+    });
+    let still = resized
+        || prefs.all().reduce_motion
+        || duel.as_ref().is_some_and(|d| d.inspection.moving());
+    let elapsed = time.delta_secs() * prefs.all().motion_speed.factor();
     // Only a camera arrangement's visit is a pose: a layout arrangement's
     // interest moves cards, and an orbit started for it would run 0.55 s
     // from the rig to itself.
@@ -1348,7 +1408,7 @@ pub fn apply_camera_rig(
         (None, _) => target,
         (Some(_), _) if still => target,
         (Some(_), Some(mut journey)) => {
-            journey.elapsed += time.delta_secs();
+            journey.elapsed += elapsed;
             let t = journey.elapsed / ORBIT_SECS;
             orbit = (t < 1.0).then_some(journey);
             if t < 1.0 {
@@ -1358,7 +1418,7 @@ pub fn apply_camera_rig(
             }
         }
         (Some(current), None) => {
-            let t = 1.0 - (-CAMERA_SETTLE * time.delta_secs()).exp();
+            let t = 1.0 - (-CAMERA_SETTLE * elapsed).exp();
             let next = between(current, target, t);
             // The last thousandth of a unit is put on the mark, as a card's
             // is (`glide`'s SETTLED): an exponential left to run converges on

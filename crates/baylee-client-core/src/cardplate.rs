@@ -17,9 +17,10 @@
 //! that could block is the thing a player most needs off a card they cannot
 //! otherwise read: without a print, the plate is always written.
 //!
-//! Beside the plate stands the **chip**: the swing, the net power and
-//! toughness a permanent's ±1/±1 counters add, written out in the same
-//! numerals. It replaced a column of stamped chips —
+//! The strip's **chip** gives the net change since printing or the known
+//! counter swing when the printed body is missing. Marked damage keeps its
+//! own fraction so it cannot change the toughness on the plate.
+//! The chip replaced a column of stamped chips —
 //! pips to six, a colour per kind of counter — which the owner read as
 //! saying nothing, and which was hard to defend once the plate underneath it
 //! was writing the answer in figures. A green disc with three pips on it is
@@ -402,11 +403,48 @@ impl Corner {
         ]
     }
 
-    /// The chip's word, which the strip carries ([`crate::cardrail::Strip`]):
-    /// the swing without the tone, zero with no swing.
+    /// What all layers have done relative to the numbers on the print.
+    /// Without a comparable body, retain any known counter contribution,
+    /// including counters on a permanent that is no longer a creature.
+    #[must_use]
+    pub fn body_delta(self) -> Option<(i16, i16)> {
+        let (
+            Plate::Fight {
+                power, toughness, ..
+            },
+            Some((p, t)),
+        ) = (self.plate, self.printed)
+        else {
+            return self.swing;
+        };
+        let delta = (power.saturating_sub(p), toughness.saturating_sub(t));
+        (delta != (0, 0)).then_some(delta)
+    }
+
+    /// The chip's word, independent of the plate's ink.
     #[must_use]
     pub fn chip(self) -> u32 {
-        self.packed()[1] & (SWING_SET | ((1 << (2 * SLOT_BITS)) - 1))
+        let delta = Self {
+            swing: self.body_delta(),
+            ..self
+        };
+        delta.packed()[1] & (SWING_SET | ((1 << (2 * SLOT_BITS)) - 1))
+    }
+
+    /// Unmarked points and total toughness. Damage never modifies the
+    /// projected P/T, and zero remaining makes no claim about destruction.
+    #[must_use]
+    pub fn unmarked(self) -> Option<(u16, u16)> {
+        let Plate::Fight {
+            toughness,
+            damage: marked @ 1..,
+            ..
+        } = self.plate
+        else {
+            return None;
+        };
+        let total = u16::try_from(toughness).ok().filter(|n| *n > 0)?;
+        Some((total.saturating_sub(marked), total))
     }
 
     /// The plate object's two words ([`plate_rect`]): the plate, and the ink
@@ -487,12 +525,22 @@ pub const PLATE_H: f32 = PLATE_CAP + 2.0 * PLATE_PAD;
 /// The air between the plate and the chip, in card widths.
 pub const CHIP_GAP: f32 = 0.010;
 
-/// The chip's width, in card widths.
-///
-/// The chip is what the counters did: the net swing of a permanent's ±1/±1
-/// counters, on green stock for growth and violet for a shrink, standing
-/// beside the plate.
-pub const CHIP_W: f32 = 0.100;
+/// A symmetric body change such as +2/+2 is written once.
+pub const CHIP_W: f32 = 0.152;
+/// A lopsided change such as +2/−1 needs the two signs and the slash.
+pub const SPLIT_W: f32 = 0.276;
+/// Unmarked toughness and its total, with a heart on the left.
+pub const HEALTH_W: f32 = 0.267;
+
+/// The two encoded deltas determine how much room the strip gives them.
+#[must_use]
+pub const fn chip_width(word: u32) -> f32 {
+    if word & SLOT_MASK == (word >> SLOT_BITS) & SLOT_MASK {
+        CHIP_W
+    } else {
+        SPLIT_W
+    }
+}
 
 /// How wide the plate is on the strip with the chip beside it, for the
 /// plate's `kind` bits: a saga's page is square, every other plate
@@ -816,8 +864,8 @@ pub fn count_width(count: u32) -> f32 {
 /// The count badge's height, in card widths (#261).
 ///
 /// The badge is an object of its own, not paint on the card: `×N` in the
-/// plate's ink with its own drop shadow and no plate behind it (the owner,
-/// #298), standing at the card's top-right corner ([`BadgePlace`]). Taller
+/// plate's ink on a raised dark counter at the card's top-right corner
+/// ([`BadgePlace`]). Taller
 /// than the plate ([`PLATE_H`]) by the air a thing standing proud of the
 /// card wants round its figures.
 pub const BADGE_H: f32 = 0.12;

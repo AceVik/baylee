@@ -621,3 +621,91 @@ fn a_flashback_card_as_the_only_graveyard_card_is_not_reachable() {
         "another card in any graveyard makes Coffin Purge reachable via flashback"
     );
 }
+
+/// The click that arms a payment asks the Mana-AI, and the question is one
+/// the net answers: the price the client plans for is the price the net
+/// reads (`mana_ai::to_play`). A smoke check; the test plan has the rest.
+#[test]
+fn the_click_asks_the_mana_ai_and_the_net_answers() {
+    // The process has one engine: the tests that ask it take turns.
+    let _serial = crate::mana_ai_tests::engine_serial();
+    let card = ObjectId::new(50, 0);
+    let mut duel = duel_holding_a_sorcery();
+    duel.mana_format = Some(baylee_core::preset::FormatId::Commander as u8);
+    let planned = mana_for(&duel, card).expect("two Forests pay for it");
+    let before = mana_ai::with(|engine| *engine.ledger().counts());
+    let played = mana_ai::to_play(&duel, card).expect("a payment");
+    let after = mana_ai::with(|engine| *engine.ledger().counts());
+    assert!(
+        after.compared > before.compared,
+        "the net was not asked: {after:?}"
+    );
+    // One class of two Forests: one payment, so the net's pick is the plan.
+    assert_eq!(played.steps.len(), planned.steps.len());
+
+    duel.mana_payment = baylee_ai::mana::Payment::Heuristic;
+    let played = mana_ai::to_play(&duel, card).expect("a payment");
+    assert_eq!(played.steps.len(), planned.steps.len());
+    assert_eq!(played.cost, planned.cost);
+
+    // Without the game's format the heuristic pays and the reason is counted.
+    duel.mana_format = None;
+    let before = mana_ai::with(|engine| *engine.ledger().counts());
+    assert!(mana_ai::to_play(&duel, card).is_some());
+    let after = mana_ai::with(|engine| *engine.ledger().counts());
+    let unknown = baylee_ai::mana::Outside::FormatUnknown;
+    assert!(after.outside_of(unknown) > before.outside_of(unknown));
+}
+
+/// With a model that is sure to disagree (`model::contrary`) and two lands
+/// that pay alike, "Mana-AI" taps the land the planner did not, and
+/// "Heuristik" plays the planner's plan untouched while the disagreement is
+/// counted. A smoke check of the switch on the click path.
+#[test]
+fn the_switch_decides_whose_payment_is_played() {
+    use baylee_ai::mana::model::{LoadError, Model, contrary};
+    use baylee_ai::mana::{Engine, Payment};
+
+    let card = ObjectId::new(50, 0);
+    let mut duel = duel_holding_a_sorcery();
+    duel.mana_format = Some(baylee_core::preset::FormatId::Commander as u8);
+    // The second Forest becomes another permanent that pays the same.
+    let view = duel.view.as_mut().expect("a view");
+    let second = view
+        .battlefield
+        .iter_mut()
+        .filter(|object| &*object.name == "Forest")
+        .nth(1)
+        .expect("two Forests");
+    second.name = "Wald".into();
+    let planned = mana_for(&duel, card).expect("the lands pay for it");
+    if planned.steps.len() != 1 {
+        // A two-mana sorcery taps both lands: one payment, nothing to pick.
+        return;
+    }
+
+    let mut engine = Engine::with(Model::unverified(&contrary(16)));
+    duel.mana_payment = Payment::Heuristic;
+    let played = mana_ai::to_play_with(&mut engine, &duel, card).expect("a payment");
+    assert_eq!(played, planned);
+    let counts = *engine.ledger().counts();
+    assert_eq!(
+        (counts.decisions, counts.compared, counts.disagreements),
+        (1, 1, 1),
+        "{counts:?}"
+    );
+    assert_eq!((counts.played_net, counts.fallbacks), (0, 0));
+    assert_eq!(engine.ledger().waiting(), 1);
+
+    duel.mana_payment = Payment::Net;
+    let played = mana_ai::to_play_with(&mut engine, &duel, card).expect("a payment");
+    assert_eq!(played.steps.len(), 1);
+    assert_ne!(played.steps[0].source, planned.steps[0].source);
+    let counts = *engine.ledger().counts();
+    assert_eq!((counts.played_net, counts.fallbacks), (1, 0), "{counts:?}");
+
+    // No model: the heuristic pays, and it is counted as a fallback.
+    let mut none = Engine::with(Err(LoadError::NoneEmbedded));
+    assert_eq!(mana_ai::to_play_with(&mut none, &duel, card), Some(planned));
+    assert_eq!(none.ledger().counts().fallbacks, 1);
+}

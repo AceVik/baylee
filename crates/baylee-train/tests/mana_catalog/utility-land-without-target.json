@@ -1,0 +1,29 @@
+{
+  "category": "utility land",
+  "reason": "With no legendary creature Karakas has no ability to offer, so both payments read the same.",
+  "hand": [
+    "Savannah Lions"
+  ],
+  "board": [
+    "Karakas",
+    "Plains"
+  ],
+  "library": null,
+  "spell": "Savannah Lions",
+  "offered": [],
+  "asked": [],
+  "payments": [
+    {
+      "taps": [
+        "Plains"
+      ],
+      "keeps": []
+    },
+    {
+      "taps": [
+        "Karakas"
+      ],
+      "keeps": []
+    }
+  ]
+}

@@ -12,7 +12,11 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, mpsc};
 mod awards;
 mod draw;
+mod journal;
 mod model;
+mod ribbon;
+pub(super) use ribbon::ribbon;
+pub(in crate::lobby) mod table;
 pub(crate) use model::Profile;
 #[cfg(test)]
 mod tests;
@@ -21,13 +25,32 @@ pub(crate) use model::valid_handle;
 
 pub(crate) const ORDER: TabOrder = TabOrder {
     name: "ranked-profile",
-    stops: &["close", "refresh"],
+    stops: &[
+        "close",
+        "panel",
+        "season",
+        "format",
+        "match",
+        "record",
+        "reward",
+        "banner",
+        "pin",
+        "favourite",
+        "pages",
+        "retry",
+        "refresh",
+    ],
     modal: true,
 };
 
 /// Open a published record by its full Central handle or leaderboard account ID.
 #[derive(Component, Clone)]
 pub(crate) struct OpenProfile(pub String);
+
+/// Opens the owner's history in the format already selected at the desk.
+pub(super) fn open_history(format: Format) -> impl Bundle {
+    journal::Choice::Open(format)
+}
 
 impl OpenProfile {
     pub(crate) fn account(id: Id) -> Self {
@@ -131,6 +154,7 @@ fn delivered<T>(rx: &mut Inbox<T>, disconnected: impl FnOnce() -> T) -> Option<T
 
 #[derive(Resource, Default)]
 pub(crate) struct Book {
+    journal: journal::Journal,
     known: BTreeMap<String, Entry>,
     reading: Option<(String, Inbox<ReadResult>)>,
     repeat_read: bool,
@@ -201,6 +225,11 @@ impl Book {
     pub(crate) fn seed_own_for_test(&mut self, key: impl Into<String>, profile: Profile) {
         let key = key.into();
         self.mine = Some(key.clone());
+        self.seed_public(key, profile);
+    }
+
+    #[cfg(any(test, feature = "dev-control"))]
+    pub(crate) fn seed_public(&mut self, key: String, profile: Profile) {
         self.known.insert(
             key,
             Entry {
@@ -234,7 +263,7 @@ pub(super) fn install(app: &mut App) {
         .add_systems(Update, refresh_on_receipt.before(read))
         .add_systems(
             Update,
-            (act, read, draw::draw)
+            (act, read, journal::act, journal::poll, draw::draw)
                 .chain()
                 .run_if(resource_exists::<crate::hud::UiFonts>),
         )
@@ -246,7 +275,7 @@ pub(super) fn install(app: &mut App) {
         })
         .add_systems(
             PostUpdate,
-            (wear_frames, compact_ranks).before(bevy::ui::UiSystems::Prepare),
+            (wear_frames, compact_ranks, ribbon::refresh).before(bevy::ui::UiSystems::Prepare),
         );
 }
 
@@ -648,7 +677,11 @@ type FramedDiscs<'w, 's> = Query<
         Option<&'static PortraitKey>,
         Option<&'static Worn>,
     ),
-    (NeedsProfile, Without<crate::arrival::lineup::Portrait>),
+    (
+        NeedsProfile,
+        Without<crate::arrival::lineup::Portrait>,
+        Without<crate::rank_art::table::TablePortrait>,
+    ),
 >;
 
 fn wear_frames(

@@ -25,6 +25,9 @@ use baylee_core::deckrow::{PrintChoice, Row};
 use baylee_core::preset::Finish;
 use serde::{Deserialize, Serialize};
 
+mod sample;
+pub use sample::SampleSimulation;
+
 /// Hard cap on a deck's expanded card count, matching the gateway.
 pub const MAX_DECK_CARDS: u32 = 250;
 /// Hard cap on how many distinct lines a deck may have, matching the gateway.
@@ -1038,7 +1041,7 @@ impl BuildField {
 #[derive(Clone, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)] // independent facts: unsaved, naming, rules text, stubs shown
 pub struct DeckBuilder {
-    limited: Option<limited::Commander>,
+    limited: Option<limited::Collection>,
     pool_revision: u64,
     pool: Vec<PoolCard>,
     /// Indices into `pool`, filtered and sorted. Rebuilt whenever a filter
@@ -1187,7 +1190,9 @@ pub struct DeckBuilder {
     visit: u64,
 }
 
+pub mod advisor;
 mod builder;
+pub mod goldfish;
 pub mod legality;
 pub mod limited;
 pub mod saves;

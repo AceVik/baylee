@@ -3,6 +3,43 @@
 #[allow(clippy::wildcard_imports)] // the input module's shared vocabulary
 use super::*;
 
+mod choice_touch;
+use bevy::picking::pointer::{PointerButton, PointerId};
+use choice_touch::{ChoicePresses, ChoiceTouch, choice_spot};
+
+/// A deliberate request opens a pile. Hovering alone must never reflow the
+/// lane while a player is aiming a spell or tapping for mana.
+fn inspect_pile(duel: &mut Duel, object: ObjectId) {
+    use baylee_client_core::board::PermanentFan;
+    let fan = match duel.permanent_fan.as_ref() {
+        Some(open) if open.anchor() == object => open.next_page(),
+        Some(open) if open.pulled(object) => None,
+        _ if duel
+            .board
+            .as_ref()
+            .and_then(|b| b.group(object))
+            .is_some_and(baylee_client_core::CardGroup::is_stack) =>
+        {
+            Some(PermanentFan::first(object))
+        }
+        _ => None,
+    };
+    if fan.is_some() || duel.permanent_fan.is_some() {
+        duel.hovered = None;
+        duel.hovered_at = None;
+        duel.permanent_fan = fan;
+        crate::rebuild_board(duel);
+        // A pile on the last visible cell must also reveal the cards it
+        // just opened, even when its row is already scrolling.
+        if let (Some(board), Some(layout), Some(fan)) =
+            (&duel.board, &duel.layout, &duel.permanent_fan)
+            && let Some(last) = fan.last()
+        {
+            duel.rows.follow(board, layout, Some(last));
+        }
+    }
+}
+
 /// What a press on a seat can land on: a chip in the players' strip (or a
 /// peek), which may move the camera, and a seat's plate on the table, which
 /// never does.
@@ -10,6 +47,7 @@ use super::*;
 pub struct SeatPresses<'w, 's> {
     tabs: Query<'w, 's, &'static PlayerTab>,
     plates: Query<'w, 's, &'static crate::hud::PlateTab>,
+    touch: crate::hud::hint::seat::TouchInput<'w, 's>,
 }
 
 /// Pointer handling: clicking a card, a player tab, or a rail button.
@@ -23,7 +61,7 @@ pub fn pointer(
     mut clicks: MessageReader<PointerClick>,
     cards: Query<&CardVisual>,
     hand_cards: Query<&HandCardVisual>,
-    seats: SeatPresses,
+    mut seats: SeatPresses,
     (peek_chips, scrollbars, group_toggles): (
         Query<&crate::hud::peeks::PeekChip>,
         Query<&bevy::ui_widgets::Scrollbar>,
@@ -33,29 +71,52 @@ pub fn pointer(
     menu_buttons: Query<&MenuButton>,
     prompt_buttons: Query<&PromptButton>,
     sheet: SheetWidgets,
-    choice_buttons: Query<&ChoiceButton>,
+    choices: ChoicePresses,
     mut tray: TrayWidgets,
     parents: Query<&ChildOf>,
     mut duel: ResMut<Duel>,
     mut prefs: ResMut<crate::prefs::Prefs>,
     mut touched: ResMut<crate::touch::Touched>,
-    keys: Option<Res<ButtonInput<KeyCode>>>,
+    (keys, outer): (
+        Option<Res<ButtonInput<KeyCode>>>,
+        Option<Res<crate::outside::OuterKeys>>,
+    ),
 ) {
     let whole = shift_held(keys.as_deref());
     for click in clicks.read() {
+        if duel.inspection.consumed(click.pointer.id) || touched.reading.blocked(click.pointer.id) {
+            continue;
+        }
         let e = click.entity;
+        if let Some(card) = find_in_lineage(e, &cards, &parents) {
+            if duel.tear.is_some() || choices.dragged(click) {
+                continue;
+            }
+            if click.button == PointerButton::Secondary
+                || touched.reading.inspect_pile(click.pointer.id, card.object)
+                || (matches!(click.pointer.id, PointerId::Touch(_))
+                    && click.duration >= choice_touch::HOLD)
+            {
+                // Right-clicking a card with the chat composer focused
+                // inserts a link. Leave the layout under that click alone.
+                if !outer
+                    .as_ref()
+                    .is_some_and(|o| o.hold_the_table() || o.account)
+                {
+                    inspect_pile(&mut duel, card.object);
+                }
+                continue;
+            }
+        }
+        if click.button != PointerButton::Primary {
+            continue;
+        }
         // Every click disarms the concession, and the concede branch below
         // reads what it *was*. Taken here rather than in that branch so the
         // rule is one line and cannot be forgotten by a widget added later:
         // a half-pressed concession survives exactly nothing.
         let was_armed = std::mem::take(&mut duel.concede_armed);
         let was_leaving = std::mem::take(&mut duel.leave_armed);
-        // A board the tear is moving takes no press until it docks
-        // (DESIGN-v8 §2.4, the owner's tear): the card under the finger is
-        // on its way somewhere else.
-        if duel.tear.is_some() && find_in_lineage(e, &cards, &parents).is_some() {
-            continue;
-        }
         // A scrollbar or a group-fold button is pressed to scroll or fold,
         // never to choose: both lie inside a stack row, and the row stands
         // for its spell, so a press there would otherwise target the spell
@@ -63,6 +124,13 @@ pub fn pointer(
         if find_in_lineage(e, &scrollbars, &parents).is_some()
             || find_in_lineage(e, &group_toggles, &parents).is_some()
         {
+            continue;
+        }
+        if matches!(click.pointer.id, PointerId::Touch(_))
+            && (choices.dragged(click) || click.duration >= choice_touch::HOLD)
+            && find_in_lineage(e, &hand_cards, &parents).is_some()
+        {
+            touched.cancel_press(click.pointer.id);
             continue;
         }
         if let Some(object) = find_in_lineage(e, &cards, &parents)
@@ -76,26 +144,40 @@ pub fn pointer(
             // wears no touch, and the call is harmless there because the
             // release has already taken the finger off nothing.
             let answer = activate(&mut duel, object, whole);
-            crate::touch::answer(&mut touched, answer);
+            crate::touch::answer_click(&mut touched, click.pointer.id, click.button, answer);
             continue;
         }
         // A chip on a Focus ring peek stands for a permanent the table does
         // not draw (WA9): pressed, it answers as that card would.
         if let Some(chip) = find_in_lineage(e, &peek_chips, &parents) {
             let answer = activate(&mut duel, chip.object, whole);
-            crate::touch::answer(&mut touched, answer);
+            crate::touch::answer_click(&mut touched, click.pointer.id, click.button, answer);
             continue;
         }
-        // A seat's plate on the table (the owner, 08.10.2026): a press
-        // chooses the seat while a question can target it, and is nothing
-        // otherwise — never the camera, which the players' strip moves.
+        // A stationary hold requests the same player card as a desktop
+        // hover. Only a short tap may aim at a player or move the camera.
+        if seats.touch.control(click, choices.dragged(click), &duel) {
+            continue;
+        }
         if let Some(plate) = find_in_lineage(e, &seats.plates, &parents) {
+            if seats
+                .touch
+                .consumes(click, choices.dragged(click), plate.player, true, &duel)
+            {
+                continue;
+            }
             if let Some(i) = duel.interaction.as_mut() {
                 i.toggle_player(plate.player);
             }
             continue;
         }
         if let Some(tab) = find_in_lineage(e, &seats.tabs, &parents) {
+            if seats
+                .touch
+                .consumes(click, choices.dragged(click), tab.player, false, &duel)
+            {
+                continue;
+            }
             // A seat is a legal target of what is being cast ("any target",
             // CR 115.4), so the tab is how a player points at a face. It only
             // stops being a camera control while that is true — and a click
@@ -119,7 +201,8 @@ pub fn pointer(
             duel.show_from(tab.player);
             // Your own tab, or the one being visited, brings the camera
             // home; any other seat's tab visits it.
-            match baylee_client_core::tableview::press(duel.seat(), duel.visiting, tab.player) {
+            let visited = duel.visiting.filter(|_| !duel.inspection.overview(&duel));
+            match baylee_client_core::tableview::press(duel.seat(), visited, tab.player) {
                 Some(seat) => navigate_to_player(&mut duel, seat),
                 None => navigate_home(&mut duel),
             }
@@ -145,11 +228,10 @@ pub fn pointer(
         if sheet_click(&mut duel, e, &sheet, &parents) {
             continue;
         }
-        if let Some(button) = find_in_lineage(e, &choice_buttons, &parents) {
-            if button.decision_id != duel.interaction.as_ref().and_then(Interaction::decision_id) {
-                continue;
+        if let Some(button) = find_in_lineage(e, &choices.buttons, &parents) {
+            if choices.accepts(&duel, click, button, &parents) {
+                pick_choice(&mut duel, button.index);
             }
-            pick_choice(&mut duel, button.index);
             continue;
         }
         if browser_click(&mut duel, e, &mut tray, &parents) {
@@ -410,7 +492,7 @@ pub fn pointer_hover(
     mut overs: MessageReader<PointerOver>,
     mut outs: MessageReader<PointerOut>,
     mut moves: MessageReader<bevy::window::CursorMoved>,
-    mut grace: Local<u8>,
+    (mut grace, mut choice_touch): (Local<u8>, ChoiceTouch),
     mut source: Local<HoverSource>,
     mut zone: Local<Option<HoverZone>>,
     mut last: Local<Option<ObjectId>>,
@@ -457,14 +539,18 @@ pub fn pointer_hover(
     // that is the whole point.
     if let Some(object) = duel.hovered {
         let alive = match *source {
-            HoverSource::Hand => hand_cards.iter().any(|(h, s)| !s && h.object == object),
-            HoverSource::Stack => hand_cards.iter().any(|(h, s)| s && h.object == object),
+            HoverSource::Hand | HoverSource::HeldHand => {
+                hand_cards.iter().any(|(h, s)| !s && h.object == object)
+            }
+            HoverSource::Stack | HoverSource::HeldStack => {
+                hand_cards.iter().any(|(h, s)| s && h.object == object)
+            }
             // Drawn *and* still lying where the pointer found it. The second
             // half is [`HoverZone`]'s whole reason for existing: a permanent
             // that becomes the top of a graveyard keeps this very entity and
             // stays a `CardVisual`, so "is it drawn" answers yes about a card
             // that has crossed the table.
-            HoverSource::Table => {
+            HoverSource::Table | HoverSource::HeldTable => {
                 cards.iter().any(|v| v.object == object)
                     && duel.view.as_ref().is_none_or(|view| {
                         zone.is_none_or(|was| hover_zone(view, object) == Some(was))
@@ -476,7 +562,9 @@ pub fn pointer_hover(
             // firing an `Out`. Held against the tray's own rows for exactly
             // the reason the two above are held against theirs.
             HoverSource::Tray => tray_cards.iter().any(|t| t.object == object),
-            HoverSource::Choice => choice_previews.iter().any(|t| t.object == object),
+            HoverSource::Choice | HoverSource::HeldChoice => {
+                choice_previews.iter().any(|t| t.object == object)
+            }
             // Somebody else's write — the keyboard cursor, most often, and
             // the union is that cursor's own invariant rather than a
             // weakening of the two above. The two kinds of hover are valid
@@ -533,6 +621,9 @@ pub fn pointer_hover(
             // later than the card reports its `Over`.
             duel.hovered_pile = None;
             if let Some((card, v)) = lineage_bearer(over.entity, &cards, &parents) {
+                if matches!(over.pointer.id, PointerId::Touch(_)) {
+                    continue;
+                }
                 duel.hovered = Some(v.object);
                 // The card itself, when it can be projected: a permanent on
                 // the felt is a quad with a place in the world, so the
@@ -560,6 +651,9 @@ pub fn pointer_hover(
             } else if let Some((h, stack)) =
                 find_hand_in_lineage(over.entity, &hand_cards, &parents)
             {
+                if over.pointer.id.is_touch() {
+                    continue;
+                }
                 duel.hovered = Some(h.object);
                 duel.hovered_at = Some(HoverSpot::Point(at));
                 *source = if stack {
@@ -598,9 +692,12 @@ pub fn pointer_hover(
                     });
                 duel.hovered_at = Some(spot);
                 *source = HoverSource::Tray;
-            } else if let Some(t) = find_in_lineage(over.entity, &choice_previews, &parents) {
+            } else if let Some((row, t)) = lineage_bearer(over.entity, &choice_previews, &parents) {
+                if matches!(over.pointer.id, bevy::picking::pointer::PointerId::Touch(_)) {
+                    continue;
+                }
                 duel.hovered = Some(t.object);
-                duel.hovered_at = Some(HoverSpot::Point(at));
+                duel.hovered_at = Some(choice_spot(row, at, &ui_nodes, ui.as_deref()));
                 *source = HoverSource::Choice;
             } else if let Some(pile) = find_in_lineage(over.entity, &piles, &parents) {
                 // A *place* rather than a card, which in practice means a
@@ -658,6 +755,49 @@ pub fn pointer_hover(
         duel.hovered_pile = None;
     }
 
+    if let Some((row, object, at, held)) = choice_touch.held(
+        hovers.as_deref(),
+        &choice_previews,
+        &cards,
+        &parents,
+        &mut duel,
+        ui.as_deref(),
+    ) {
+        if duel.hovered != Some(object) || *source != held {
+            let spot = if held == HoverSource::HeldTable {
+                *zone = duel.view.as_ref().and_then(|view| hover_zone(view, object));
+                card_on_screen(row, &places, &table_camera)
+                    .map_or(HoverSpot::Point(at), HoverSpot::Card)
+            } else {
+                choice_spot(row, at, &ui_nodes, ui.as_deref())
+            };
+            duel.hovered = Some(object);
+            duel.hovered_at = Some(spot);
+            *source = held;
+        }
+    } else if matches!(
+        *source,
+        HoverSource::HeldTable
+            | HoverSource::HeldHand
+            | HoverSource::HeldStack
+            | HoverSource::HeldChoice
+    ) || (*source == HoverSource::Choice
+        && hovers.is_some()
+        && !still_over(
+            hovers.as_deref(),
+            &cards,
+            &hand_cards,
+            &tray_cards,
+            &choice_previews,
+            &parents,
+            duel.hovered,
+        ))
+    {
+        // A release, or a card scrolled out from under a stationary mouse.
+        duel.hovered = None;
+        duel.hovered_at = None;
+        *source = HoverSource::Elsewhere;
+    }
     *last = duel.hovered;
 }
 
@@ -682,6 +822,14 @@ pub enum HoverSource {
     Stack,
     /// A permanent on the table.
     Table,
+    /// One stationary touch on a permanent, until the finger is lifted.
+    HeldTable,
+    /// A hand or command card held to read, including during a sideways drag.
+    HeldHand,
+    /// A stack row held to read without selecting it.
+    HeldStack,
+    /// A choice tile held to read without answering the pending question.
+    HeldChoice,
     /// A row in the zone browser.
     Tray,
     /// A card named by a target or attacker choice row.
@@ -767,6 +915,8 @@ fn hover_zone(view: &baylee_view::PlayerView, object: ObjectId) -> Option<HoverZ
 /// on the next tick, from the layout and the window as they stand then, and
 /// [`crate::table::apply_camera_rig`] orbits there. My own seat is home.
 pub fn navigate_to_player(duel: &mut Duel, player: baylee_core::ids::PlayerId) {
+    duel.inspection.reset();
+    duel.follow_pending = None;
     if duel.seat() == Some(player)
         || duel
             .layout
@@ -783,12 +933,15 @@ pub fn navigate_to_player(duel: &mut Duel, player: baylee_core::ids::PlayerId) {
 
 /// Brings the camera home: the whole ring, behind the local seat.
 ///
-/// Clearing the visit is the whole of it — `frame_table` re-frames the home
-/// shot on the next tick and the camera orbits back. Nothing is rebuilt,
-/// because a visit never changed the layout.
+/// Return to the automatically framed shot, even after a manual close-up.
 pub fn navigate_home(duel: &mut Duel) {
+    duel.inspection.reset();
+    duel.follow_pending = None;
     if duel.visiting.is_some() {
         duel.visiting = None;
+    }
+    if duel.permanent_fan.take().is_some() {
+        crate::rebuild_board(duel);
     }
 }
 

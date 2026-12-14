@@ -14,6 +14,19 @@ impl Social {
         self.outbox.iter().any(|pending| pending.key.id == id)
     }
 
+    /// What an outstanding send is waiting for. There is deliberately no
+    /// recipient read or delivery state inferred from a server response.
+    #[must_use]
+    pub fn pending_status(&self, line: &LineKey) -> ChatPhrase {
+        match self.outbox.iter().find(|p| &p.key == line).map(|p| p.wait) {
+            Some(Wait::Link) => ChatPhrase::ChatOffline,
+            Some(Wait::Keys) => ChatPhrase::ChatAwaitKeys,
+            Some(Wait::Verification) => ChatPhrase::ChatVerifyKeys,
+            Some(Wait::RetryAt(_)) => ChatPhrase::ChatRateRetry,
+            Some(Wait::Answer) | None => ChatPhrase::MessagePending,
+        }
+    }
+
     /// The member tags of a conversation this account may write to now,
     /// itself included; `None` when it may not. A table's members are
     /// checked against the roster drawn (§5.4).
@@ -382,6 +395,17 @@ impl Social {
         let Some(mut line) = conv.line(&p.key.id).cloned() else {
             return;
         };
+        // A send receipt confirms service acceptance, not delivery to a
+        // reader. Neither an archive restore nor a self-echo plays this.
+        let sound = match conv.kind() {
+            ConvKind::Whisper => self.prefs.sounds.whisper,
+            ConvKind::Group => self.prefs.sounds.group,
+            ConvKind::Table | ConvKind::Team => self.prefs.sounds.table,
+            ConvKind::Global => true,
+        };
+        if line.state == LineState::Pending && sound && !conv.muted && !self.quiet {
+            out.push(Effect::Sound(ChatCue::Sent));
+        }
         line.state = LineState::Final;
         line.at = at;
         conv.insert(line.clone());

@@ -302,6 +302,13 @@ fn paste_into(host: &mut SocialHost, ui: &mut ChatUi, text: &str) {
             }
         }
         Field::Find => ui.find.replace_selection(&one_line(text)),
+        Field::History => {
+            if let Some(buffer) = ui.history_find.as_mut() {
+                let available = 64_usize.saturating_sub(buffer.text().chars().count());
+                buffer
+                    .replace_selection(&one_line(text).chars().take(available).collect::<String>());
+            }
+        }
         Field::Entry => {
             if let Some((_, buffer)) = ui.entry.as_mut() {
                 buffer.replace_selection(&one_line(text));
@@ -325,6 +332,12 @@ fn other_box(
 ) {
     let buffer: &mut TextBuffer = match ui.field {
         Field::Find => &mut ui.find,
+        Field::History => {
+            let Some(buffer) = ui.history_find.as_mut() else {
+                return;
+            };
+            buffer
+        }
         Field::Entry => {
             let Some((_, buffer)) = ui.entry.as_mut() else {
                 ui.typing = false;
@@ -336,6 +349,9 @@ fn other_box(
     };
     match &key.logical_key {
         Key::Escape => {
+            if ui.field == Field::History {
+                ui.history_find = None;
+            }
             if ui.field == Field::Entry {
                 ui.entry = None;
             }
@@ -368,6 +384,11 @@ fn other_box(
 /// Enter in the drawer's search or the small entry box.
 pub(crate) fn answer_box(host: &mut SocialHost, ui: &mut ChatUi) {
     match ui.field {
+        Field::History => {
+            ui.typing = false;
+            ui.swallow = true;
+            ui.field = Field::Composer;
+        }
         Field::Find => {
             let typed = ui.find.text().trim().to_string();
             if typed.contains('#') {

@@ -293,6 +293,12 @@ fn came_back_from_a_duel(duel: Option<crate::Duel>) -> App {
 #[test]
 fn a_finished_game_counts_for_the_deck_in_the_chair() {
     let mut app = headless();
+    // The device already has a deck with the same ID. The handover below
+    // bypasses the usual login frame, as a session restored at a seat can.
+    let mut device = crate::prefs::Prefs::default();
+    device.edit().record_deck_game("played", true);
+    device.edit().record_deck_game("played", true);
+    app.world_mut().insert_resource(device);
     let handover = SeatHandover {
         game_id: "g".to_string(),
         seat: 0,
@@ -337,7 +343,12 @@ fn a_finished_game_counts_for_the_deck_in_the_chair() {
     }
     let prefs = app.world().resource::<crate::prefs::Prefs>().all();
     assert_eq!(prefs.stats_for_deck("played").games_played, 1);
+    assert_eq!(prefs.stats_for_deck("played").wins, 0);
     assert_eq!(prefs.stats_for_deck("picked").games_played, 0);
+    let mut prefs = app.world_mut().resource_mut::<crate::prefs::Prefs>();
+    prefs.detach();
+    assert_eq!(prefs.all().stats_for_deck("played").games_played, 2);
+    assert_eq!(prefs.all().stats_for_deck("played").wins, 2);
 }
 
 /// A duel against the house offers one way out, and it is the lead answer.

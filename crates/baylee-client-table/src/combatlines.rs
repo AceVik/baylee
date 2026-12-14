@@ -31,6 +31,7 @@
 //! never crosses a card it passes under.
 
 use crate::Duel;
+mod focus_links;
 use crate::arrowmat::{ArrowMaterial, ArrowParams};
 use crate::hud::palette;
 use crate::table::{CardVisual, DuelStage, to_world};
@@ -146,6 +147,9 @@ fn tint(kind: LineKind, standing: bool) -> Color {
     let base = match kind {
         LineKind::Attack => palette::DANGER,
         LineKind::Block => palette::ACCENT,
+        LineKind::Target => palette::REACHABLE,
+        LineKind::Attachment => palette::ACTIVE,
+        LineKind::Source => palette::CANDLE,
     };
     base.with_alpha(if standing { STANDING } else { PROPOSED })
 }
@@ -186,6 +190,7 @@ pub fn sync_combat_lines(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ArrowMaterial>>,
     cards: Query<(&CardVisual, &Transform), Without<CombatLine>>,
+    rows: focus_links::StackRows,
     mut drawn: Query<
         (
             Entity,
@@ -202,7 +207,11 @@ pub fn sync_combat_lines(
         .zip(windows.single().ok())
         .map(|(rig, w)| crate::table::Lens::new(rig, Vec2::new(w.width(), w.height())));
     let step = settings.as_ref().map_or(1.0, |s| s.text_size.factor());
-    let wanted = wanted_lines(&duel, &cards, lens.as_ref(), step);
+    let stack_point = |id| {
+        let at = focus_links::row_point(&rows, id, windows.single().ok()?)?;
+        lens.as_ref()?.on_plane(at, LINE_Y)
+    };
+    let wanted = wanted_lines(&duel, &cards, lens.as_ref(), step, stack_point);
     let motion = crate::cardmat::motion_of(prefs.all().reduce_motion);
 
     // Reused in a stable order. Query iteration follows archetype order,
@@ -269,12 +278,14 @@ fn wanted_lines(
     cards: &Query<(&CardVisual, &Transform), Without<CombatLine>>,
     lens: Option<&crate::table::Lens>,
     step: f32,
+    stack_point: impl Fn(baylee_core::ids::ObjectId) -> Option<Vec3>,
 ) -> Vec<(Line, Vec3, Vec3)> {
     let (Some(view), Some(layout)) = (duel.view.as_ref(), duel.layout.as_ref()) else {
         return Vec::new();
     };
-    let combat = Combat::read(view, duel.interaction.as_ref());
-    if combat.lines.is_empty() {
+    let mut lines = Combat::read(view, duel.interaction.as_ref()).lines;
+    focus_links::append(duel, view, &mut lines);
+    if lines.is_empty() {
         return Vec::new();
     }
 
@@ -287,17 +298,25 @@ fn wanted_lines(
             })
     };
     let at_end = |end: LineEnd| match end {
-        LineEnd::Object(id) => at_object(id),
+        LineEnd::Object(id) => at_object(id).or_else(|| stack_point(id)),
         LineEnd::Seat(player) => layout
             .shown(player)
             .map(|slot| player_end(duel, slot, lens, step)),
     };
 
-    combat
-        .lines
+    lines
         .iter()
         .filter_map(|line| {
-            let tail = at_end(line.points_from())?;
+            let tail = at_end(line.points_from()).or_else(|| {
+                if line.kind != LineKind::Target || Some(line.from) != duel.hovered {
+                    return None;
+                }
+                let at = match duel.hovered_at? {
+                    crate::HoverSpot::Point(point) => point,
+                    crate::HoverSpot::Card(rect) => rect.center(),
+                };
+                lens?.on_plane(at, LINE_Y)
+            })?;
             let head = at_end(line.points_at())?;
             Some((*line, tail, head))
         })
@@ -332,7 +351,10 @@ fn arrow(line: Line, tail: Vec3, head: Vec3, motion: f32) -> (Transform, ArrowPa
     // Stop short of the card at the pointed-at end, so the head is not drawn
     // underneath it. Guarded against a zero span: two cards at the same place
     // are a frame of a glide, not a geometry error.
-    let head = if line.points_at().object().is_some() && span > f32::EPSILON {
+    let head = if line.kind != LineKind::Source
+        && line.points_at().object().is_some()
+        && span > f32::EPSILON
+    {
         head - reach / span * CLEAR.min(span * CLEAR_SHARE)
     } else {
         head

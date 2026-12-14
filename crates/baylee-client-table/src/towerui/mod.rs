@@ -82,7 +82,7 @@ pub fn kit_for_hud(fonts: &crate::hud::UiFonts, lang: Lang) -> Kit<'_> {
             crate::shellkit::Viewport::desktop(1280.0, 720.0),
             crate::shellkit::TextSize::default(),
         ),
-        german: lang == Lang::De,
+        language: lang,
     }
 }
 

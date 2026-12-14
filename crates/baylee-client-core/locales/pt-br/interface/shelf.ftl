@@ -1,0 +1,13 @@
+ShelfManage = Organizar
+ShelfFolder = Pasta
+ShelfTags = Tags separadas por vírgula
+ShelfLimits = Até 8 tags. Cada tag ou pasta pode ter 28 caracteres.
+ShelfCollections = Coleções
+ShelfUnfiled = Sem pasta
+ShelfUnplayed = Sem partidas
+ShelfWinning = Vencedores
+ShelfCheck = Revisar
+ShelfVariants = Com variantes
+ShelfBanner = Banner do deck
+ShelfZoom = Zoom
+ShelfPosition = Posição

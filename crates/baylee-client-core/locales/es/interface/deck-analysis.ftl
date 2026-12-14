@@ -1,0 +1,9 @@
+BuildAnalysisTitle = Tierras hasta el turno
+BuildAnalysisChance = Probabilidad de { $turn } tierras: { $chance } %
+BuildAnalysisAssumption = Siete cartas, saliendo primero y robando una por turno posterior; sin mulligans, aceleración ni robos extra. Robar tierras no garantiza jugarlas.
+BuildAnalysisSources = Fuentes estimadas a partir de habilidades de maná impresas; pueden faltar fuentes condicionales y buscadores. Una fuente puede producir varios colores.
+BuildAnalysisNoSource = { $colour }: no se detectó una fuente para estos costes. Revisa la base de maná.
+BuildAnalysisLowOdds = La probabilidad de robar suficientes tierras para este turno es inferior al 50 %. Revisa las tierras y la curva.
+BuildAnalysisCompare = Variantes guardadas · misma estimación
+BuildAnalysisVariant = { $name }: { $lands } tierras / { $cards } cartas · { $chance } %
+BuildAnalysisUnavailable = { $name }: estimación no disponible; resuelve primero las cartas que faltan.

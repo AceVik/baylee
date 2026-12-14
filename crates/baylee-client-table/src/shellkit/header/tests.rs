@@ -93,7 +93,7 @@ fn draw(
     let kit = Kit {
         fonts,
         m: ShellMetrics::of(Viewport::desktop(width, 800.0), step),
-        german: lang == Lang::De,
+        language: lang,
     };
     let nav = [
         Phrase::ShellPlay.text(lang),
@@ -384,7 +384,7 @@ fn assert_before_account_order(width: f32, step: TextSize, lang: Lang) {
     let kit = Kit {
         fonts: &fonts,
         m: ShellMetrics::of(Viewport::desktop(width, 800.0), step),
-        german: lang == Lang::De,
+        language: lang,
     };
     let nav = [
         Phrase::ShellPlay.text(lang),

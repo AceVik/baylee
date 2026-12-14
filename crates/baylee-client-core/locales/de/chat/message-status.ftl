@@ -1,0 +1,15 @@
+MessagePending = Warte auf Serverbestätigung
+MessageAccepted = Vom Server angenommen · Lesestatus unbekannt
+ChannelHidden = Deine Filter blenden diesen Kanal aus
+RevealMessages = Nachrichten anzeigen
+CompactChat = Kompaktansicht
+SearchHistory = Hier lokal suchen
+NoChatMatches = Keine passenden Nachrichten
+ShareInChat = Deck oder Replay teilen
+CopyChatDeck = Deckliste kopieren
+CopyChatReplay = Replay-ID kopieren
+ShareHint = Öffne ein Deck im Editor oder lade gemeinsame Replays und wechsle in den Privatchat.
+DeckContents = Nur Kartenliste, ohne Prints und Notizen
+ChatAwaitKeys = Verschlüsselung wird vorbereitet
+ChatVerifyKeys = Vor dem Versand Geräte über das Schloss prüfen
+ChatRateRetry = Sendelimit erreicht · automatischer Neuversuch

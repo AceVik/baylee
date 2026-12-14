@@ -2,7 +2,7 @@
 
 `crates/baylee-client-e2e` tests the desktop client the way a player uses
 it: a real `baylee-client` built with `dev-control`, one per test, driven
-through its loopback harness (pointer, wheel, keys, typed text, window size)
+through its loopback harness (pointer, touch, wheel, keys, typed text, window size)
 and read back through `/state`. A test checks that input does what it should
 and that the screen shows what it should, at the window sizes and text steps
 a player has. The harness itself is `docs/client.md` §"Driving the client
@@ -20,6 +20,139 @@ The tests open windows, so they are `#[ignore]`d: the gates compile them and
 run only the framework's unit tests. `cargo dev e2e` is local, like the
 development features (`docs/dev/commands.md`); CI does not run it. Run it
 after a change to anything a player sees or presses.
+
+## Reproducing desk and puzzle regressions
+
+| Filter for `cargo dev e2e` | What it exercises |
+| --- | --- |
+| `ranked_keeps` | The automatic rating before and after choosing a deck, while searching and after cancellation. The local fixture supplies a known rating and the queue replies. |
+| `ranked_page_searches` | Moving from the player ladder to a Highlander search, changing opponents during the countdown, cancelling on a narrow screen and showing a Commander result. All opponents are fixtures. |
+| `room_team_drag` | Creating, transferring and dissolving two teams by dragging the seat controls. |
+| `room_position` | The host handover, guest controls, seat exchanges, two aligned rows, eight teams and a reversible starting-position preview. |
+| `door_eight` | Casting Giant Growth, choosing the Hawk, resolving the stack and attacking twice. The engine must report a win with the drawn Forest still in hand. Only then does the test stage a reward preview. |
+
+These checks use isolated accounts or local games. The puzzle check does
+not submit a win. The independent replay check runs with
+`cargo test -p baylee-gamehost --lib door_eight` and also covers a refused
+second mana click, two pump timings, two priority settings and both land choices.
+
+## Multiplayer and visual checks
+
+`cargo dev e2e table_8_separate` seats eight players offline, drags the
+chairs onto eight sides and starts a real game. The other cases in
+`tests/multiplayer.rs` cover three to seven seats, including an unassigned
+chair, alternating partners, pairs, unequal teams and renaming. Each
+captures the room, mulligan, automatic camera and landscape overview. The
+test lets the house answer normally. It stops before playing a full match.
+
+`cargo dev e2e loading_lineups` holds the loading screen for ten different
+lineups at laptop and landscape-phone sizes. The digits in each image name
+are the teams in seat order, with zero for an independent player. These are
+synthetic previews. `cargo dev e2e offline_chat` uses a local conversation
+with fictional names and no credentials. `cargo dev e2e seek_and_open_history`
+uses the house-s7 bot recording to exercise replay seek, pause and the game
+log at both viewport sizes.
+
+`cargo dev e2e all_locales_fit` checks the front door in all eleven
+languages and saves a PNG per language. To repeat a visual comparison,
+set `BAYLEE_E2E_REFERENCE` to an independent directory of reviewed PNGs
+from the same monitor, scale and viewport. A missing image, different
+dimensions or more than 1/16 of pixels differing by over 24 values in any
+RGB channel fails the comparison. The threshold allows motion in the
+background. Text and hitboxes are also checked separately by the layout
+assertions. References are never updated by a test run.
+
+`cargo dev e2e lobby_settles_without_growing_its_tree` measures two-second
+intervals with `/perf`. Set `BAYLEE_E2E_SOAK_WINDOWS=300` for ten minutes
+of observations after warm-up. Inspect frame duration, allocation rates
+and live entity counts. A stable entity count alone cannot rule out a
+leak in a driver or native allocation.
+
+## A guest's first Adventure
+
+Finish building this stack and its test client before running the full
+desktop gate in the same checkout. Both use `target/gate`. The stack
+builds the Tower engine last, replacing the executable that the gate's
+engine tests launch. A separate `--state-dir` only isolates the running
+services. Once the stack is ready it uses staged copies of its engines.
+
+Start a private stack with the default Sonnenhain content. In the first
+terminal run
+
+```bash
+BAYLEE_TERMS_PATH=off cargo dev stack up --world --gate-profile --no-client --gateway-port 28776 --state-dir target/world-stack
+```
+
+After `STACK_READY`, run these in a second terminal at the same checkout.
+
+```bash
+BAYLEE_BUILD_STAMP=none cargo build --profile gate -p baylee-client --features dev-control
+BAYLEE_BUILD_STAMP=none cargo run --profile gate -p baylee-client-e2e --example adventure -- 28776
+cargo dev stack down --state-dir target/world-stack
+```
+
+Stop the stack with the last command even if the driver failed. The driver
+accepts a numeric port on `127.0.0.1` and verifies that the local guest
+gateway has no terms to accept and its realm is online. It uses a fresh,
+silent German client at 1920 × 1080. `BAYLEE_E2E_MONITOR` chooses the
+display. `BAYLEE_E2E_CLIENT` can supply another matching dev-control build.
+
+The driver checks the stack's loopback shortcut, captures the gateway
+picker and enters through that shortcut. It clicks the Adventure tile, names
+the hero, previews four ancestries, turns the model with the mouse and
+checks the appearance and starter the server returns.
+It accepts Mira's quest, opens the objective map, buys a ring and checks
+the guild and reputation panel. The buyer lists the ring at a chosen
+buyout, withdraws it and verifies the returned item and unchanged purse.
+The driver checks the bag tooltip, equips the ring with a right-click,
+reads its worn tooltip and the personal log, crosses the bridge, collects
+Juna's reward, accepts her follow-up in the same conversation and travels
+to the forest. Pressing T brings the hero home and opens a private portal.
+The driver photographs it, presses T again and checks the exact forest
+position, quests, equipment and gold on return. Pointer targets come from the
+HUD's focus stops and the camera projections in `/state.adventure`. Server
+responses confirm movement, gold, inventory, equipment and quest changes.
+On the default route the hero returns to Sol, purchases a spare card
+and sells both the spare and the unequipped ring. The driver checks
+gold after every step and verifies starter copies remain protected.
+Append `--duel` after the port to inspect the neutral forest scout instead. The
+driver checks that hovering shows the enemy card without opening a
+conversation and starts the duel with one click. It also checks the
+ring's bonus life at a real two-seat table, concedes through
+the game menu and verifies the return to the forest with progress intact.
+
+Use `--expedition` to follow two named heroes on the same guest account
+and check mouse rotation in the saved roster.
+The driver drags the height and fullness sliders in opposite directions
+for the two heroes. It checks each resulting appearance on arrival and
+the first hero's measurements again after rejoining. The first hero
+chooses a face, gender and build, walks with held movement keys
+and talks to Mira twice. The return greeting must be visible and the
+realm must remember one meeting partner. The driver opens the existing
+deck builder, checks that unowned cards are absent and saves a change.
+It checks the ordinary library is intact, switches decks with the bar
+and keyboard, buys Fen's mantle and
+equips it in the inventory. It travels through the forest into the vault
+and photographs the forge, gallery, cantor and Bellkeeper. It inspects
+the Bellkeeper's enemy card without starting a duel. Back in the
+hub, the driver creates a second hero with fresh gear and decks, checks
+both names on the roster and resumes the first hero in the vault with
+the saved deck, equipment and memories.
+
+Use `--party` instead for the two-player run. Leave the local stack free of
+other guests in town. Two passive windows with independent profiles warm
+up at 1280 × 720 before the characters meet at the fountain. The driver
+returns both windows to Full HD for the shared plaza, checks delivery of
+a zone message, sends and accepts an invitation, checks both party panels
+and sends a party message in the other direction. Both sides must see
+the group dissolve when the second player leaves.
+Each window's captures are in its own `leader` or `friend` directory.
+Each screenshot is checked for size and contrast. The example runs separately
+from `cargo dev e2e` because it needs a live Adventure stack.
+
+Each `target/world-preview/run-*` holds the PNGs and client logs. On failure
+it can also hold a state reading and a final screenshot. The driver checks
+that its client and harness closed, then removes the disposable profile.
 
 ## Writing a test
 
@@ -43,7 +176,8 @@ fn the_key_on_the_keep_button_keeps_the_hand() {
   starts it otherwise: `Launch::new().viewport(Viewport::PHONE)`,
   `.lang("de")`, `.text_step(TextStep::Xl)`,
   `.setting("key", json)` (written into `client-settings.json` before the
-  start), `.env(…)`, `.arg(…)` (an argument, as a launcher passes a
+  start), `.preference("reduce_motion", true.into())` (written to the
+  isolated profile's `preferences.json`), `.env(…)`, `.arg(…)` (as a launcher passes a
   `baylee:` link on a cold start).
 - **Acting**: `click`, `right_click`, `hover`, `drag`, `scroll` (lines
   down, negative up, as the harness's `/scroll` counts them), `press`
@@ -67,6 +201,14 @@ fn the_key_on_the_keep_button_keeps_the_hand() {
   Clicked blind, a control under a sheet's fold presses the footer drawn
   there (04.12.2026: the Create-table sheet's Adjust, a pixel above Open
   table).
+- **Touch** uses `client.tap(target)?` for one visible control, with the
+  same scrolling and gateway safeguards as a click. For a gesture call
+  `touch_start(id, x, y)`, then `touch_move(id, x, y)` with absolute logical
+  window coordinates and finish with `touch_end(id, x, y)` or
+  `touch_cancel(id, x, y)`. Each call waits for its input frame. Use
+  distinct IDs to overlap fingers, for instance during a pinch. A tap uses
+  ID 1. Leave the input class on automatic to check that the touch itself
+  switches the interface.
 - **Reading**: `client.screen()` is one reading; `settled()` waits until two
   readings draw the same lobby tree (`shell_nodes`) and the same controls
   and the front door is still. At the table that means the buttons hold

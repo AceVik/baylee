@@ -145,6 +145,21 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
+On 13.12.2026 we checked the table-presentation branch's Central pin
+`d8afa04951df3ff6f4b2e480f98cbf365c1a3d28` against `06a65f3f`. The diff
+is confined to the assistant's loop policies, their tests and documentation.
+Both revisions have the same `crates/central-crypto` Git tree
+(`247d20fd65e4bd0ee252b10e6ea5ab42bfd48e79`), manifests and lockfile.
+`cargo tree --locked --workspace --all-features -i crypto-bigint` shows
+the same versions and reverse paths as the review below. The source check
+now requires that exact Central commit.
+
+The waiting-room branch (12.12.2026) pins Central at
+`06a65f3f8871bd29080fe78cf36f1afda733182e` for the optional
+`room` assistant task. Against the 10.12 pin, the SDK diff comprises
+the assistant API and transport tests. The crypto tree is unchanged.
+Central instances without the task still support local starting positions.
+
 Since 10.12.2026 (0.3.4-beta.o2) Baylee pins Central at
 `8d67725ee0e51b64e4078c6f5de130c65224ca7d`. Against the pin below, the
 three SDK crates changed only their licence (`MIT OR Apache-2.0`, with
@@ -608,10 +623,10 @@ gateway; this integration does not relocate replay blobs or uploaded images.
 Native chat keys and complete retained private history are backed up in the
 client-encrypted Central account archive and restored without the source
 device. The sole active account session resumes the account-derived personal chat
-identity; gateway-scoped encrypted archives remain separate. An existing local vault is imported with a key derived from the
-master key, which a password sign-in attached to it without modifying it; the
-password is dropped after that sign-in and never kept for the chat
-(`password-vault.md` §"The account key").
+identity. The official gateway's two addresses share an archive. Other
+gateways remain separate. Sign-in drops the password without scanning local
+vaults. Chat restores only the authenticated account archive and its encrypted
+local cache (see [password vault](password-vault.md)).
 Synchronization is asynchronous; delivery acknowledgements wait for a
 confirmed backup, so a new installation can replay outstanding messages. See
 [encrypted chat synchronization](central-chat-sync.md) for the manifest
@@ -873,10 +888,8 @@ tries again.
   which wants a password proof of the last 30 minutes; a paired session's
   proof is the website's sign-in, which may be hours old.
 
-No password exists on a paired device, so its old local chat vaults gain no
-account wrapper there (`docs/password-vault.md` §"The account key"); the
-chat's import tries the account's key first, so a vault that has the
-wrapper from an earlier password sign-in opens. The session's 12 hours count
+Paired and password sessions restore the same account chat identity
+without opening standalone password vaults. The session's 12 hours count
 from the website's password proof, never from the pairing.
 
 **Tested** in `baylee-gateway`'s `e2e_central::pairing` (`cargo dev central

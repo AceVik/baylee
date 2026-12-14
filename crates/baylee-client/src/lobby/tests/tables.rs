@@ -2,6 +2,191 @@
 
 #[allow(clippy::wildcard_imports)] // this module's own vocabulary
 use super::*;
+use baylee_client_core::lobby::play::ClockChoice;
+
+mod drag;
+
+#[test]
+fn touch_create_explains_the_selected_template_and_rules_without_hover() {
+    use baylee_client_core::lobby::play::Template;
+    let mut app = headless();
+    stocked(&mut app);
+    let mut phone = Window::default();
+    phone.resolution.set(844., 390.);
+    app.world_mut().spawn(phone);
+    app.insert_resource(crate::shellkit::InputClass::Touch)
+        .insert_resource(UiScale(390. / 720.));
+    app.update();
+    press(&mut app, Press::Play(PlayPress::CreateTable));
+    let lang = app.world().resource::<LobbyState>().lobby.lang();
+    for action in [
+        PlayPress::Life(-1),
+        PlayPress::Life(1),
+        PlayPress::Mulligans(false),
+        PlayPress::StepClock(true),
+    ] {
+        let hit = press_target(&mut app, Press::Play(action));
+        let node = app.world().get::<Node>(hit).unwrap();
+        for size in [node.min_height, node.min_width] {
+            assert!(
+                matches!(size, Val::Px(n) if n * (390. / 720.) >= 32.),
+                "{action:?}: {size:?}"
+            );
+        }
+    }
+    let text = labels(&mut app);
+    for wanted in [
+        Phrase::TableWatchOn.text(lang),
+        Phrase::TableTimeFormat.text(lang),
+        "1–999",
+        "0–7",
+    ] {
+        assert!(text.iter().any(|label| label == wanted), "{wanted}");
+    }
+    press(&mut app, Press::Play(PlayPress::Spectators));
+    press(
+        &mut app,
+        Press::Play(PlayPress::Template(Template::FiveLand)),
+    );
+    let text = labels(&mut app);
+    for wanted in [Phrase::TableWatchOff, Phrase::CreateTemplateFiveLand] {
+        assert!(text.iter().any(|label| label == wanted.text(lang)));
+    }
+    assert!(
+        !text
+            .iter()
+            .any(|label| label == Phrase::TableWatchOn.text(lang))
+    );
+}
+
+#[test]
+fn create_shortcuts_use_the_gateways_order_and_keep_single_steps() {
+    let mut app = headless();
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.apply(LobbyEvent::LoggedIn {
+            token: "tok".into(),
+            username: None,
+        });
+        state.lobby.apply(LobbyEvent::Decks(Vec::new()));
+        state.lobby.apply(LobbyEvent::Games(GameListing::default()));
+        let mut clocks = baylee_client_core::lobby::play::known_clocks();
+        clocks.reverse();
+        clocks.truncate(6);
+        state.lobby.set_clocks(clocks);
+    }
+    app.update();
+    press(&mut app, Press::Play(PlayPress::CreateTable));
+    for action in [
+        PlayPress::LifePreset(60),
+        PlayPress::Life(-1),
+        PlayPress::ClockPreset(5),
+        PlayPress::StepClock(true),
+    ] {
+        tap_control(&mut app, &format!("visible {action:?}"), |p| {
+            *p == Press::Play(action)
+        });
+    }
+    let state = app.world().resource::<LobbyState>();
+    let (draft, _) = state.play.sheet.as_ref().unwrap();
+    assert_eq!(draft.life, 59);
+    assert_eq!(draft.clock, ClockChoice::Preset(4));
+    assert_eq!(state.lobby.field(Field::TableLife), "59");
+    assert_eq!(state.lobby.field(Field::TableTime), "15:00");
+}
+
+#[test]
+fn create_sends_the_exact_custom_duration_or_a_named_preset() {
+    use baylee_client_core::lobby::play::TableDraft;
+    for secs in [0, 10, 77, 180, 3599, 3600] {
+        let mut app = headless();
+        stocked(&mut app);
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let draft = TableDraft {
+            clock: ClockChoice::from_seconds(secs, &state.lobby.clocks()).unwrap(),
+            ..TableDraft::default()
+        };
+        let request = state.lobby.open_table(&draft).unwrap();
+        let (http, _) = build("http://gw", None, "de", request);
+        let json = body(&http);
+        if let Some(name) = match secs {
+            0 => Some("untimed"),
+            180 => Some("classic"),
+            3600 => Some("marathon"),
+            _ => None,
+        } {
+            assert_eq!(json["clock"], name);
+            assert!(json.get("decision_timeout_secs").is_none());
+        } else {
+            assert_eq!(json["decision_timeout_secs"], secs);
+            assert!(json.get("clock").is_none());
+        }
+        assert!(json.get("reconnect_window_secs").is_none());
+    }
+}
+
+#[test]
+fn create_values_replace_on_focus_and_reject_invalid_submissions() {
+    let mut app = headless();
+    stocked(&mut app);
+    app.update();
+    press(&mut app, Press::Play(PlayPress::CreateTable));
+    let enter = |app: &mut App, field: Field, input: &str| {
+        press(app, Press::Shared(SharedPress::Focus(field)));
+        for ch in input.chars() {
+            app.world_mut().write_message(typed(ch));
+        }
+        app.update();
+        app.world_mut()
+            .write_message(pressed(KeyCode::Enter, Key::Enter));
+        app.update();
+        assert!(app.world().resource::<LobbyState>().play.sheet.is_some());
+    };
+    enter(&mut app, Field::TableLife, "37");
+    enter(&mut app, Field::TableTime, "90");
+    enter(&mut app, Field::TableMulligans, "6");
+    let state = app.world().resource::<LobbyState>();
+    let (draft, _) = state.play.sheet.as_ref().unwrap();
+    assert!(draft.spectators);
+    assert_eq!((draft.life, draft.mulligans), (37, 6));
+    assert_eq!(draft.clock.seconds(&state.lobby.clocks()), Some(90));
+    assert_eq!(state.lobby.field(Field::TableTime), "1:30");
+    enter(&mut app, Field::TableTime, "1:17");
+    let state = app.world().resource::<LobbyState>();
+    let (draft, _) = state.play.sheet.as_ref().unwrap();
+    assert_eq!(draft.clock, ClockChoice::Seconds(77));
+    assert_eq!(state.lobby.field(Field::TableTime), "1:17");
+    press(&mut app, Press::Play(PlayPress::Spectators));
+    for (field, invalid, reset) in [
+        (Field::TableLife, "1000", PlayPress::LifePreset(40)),
+        (Field::TableTime, "1:xx", PlayPress::ClockPreset(0)),
+        (Field::TableMulligans, "8", PlayPress::MulliganPreset(2)),
+    ] {
+        enter(&mut app, field, invalid);
+        let open = press_target(&mut app, Press::Play(PlayPress::Open));
+        assert!(
+            app.world()
+                .get::<crate::shellkit::controls::Disabled>(open)
+                .is_some()
+        );
+        press(&mut app, Press::Play(PlayPress::Open));
+        assert!(app.world().resource::<LobbyState>().play.sheet.is_some());
+        press(&mut app, Press::Play(reset));
+        let open = press_target(&mut app, Press::Play(PlayPress::Open));
+        assert!(
+            app.world()
+                .get::<crate::shellkit::controls::Disabled>(open)
+                .is_none()
+        );
+    }
+    let state = app.world().resource::<LobbyState>();
+    let (draft, _) = state.play.sheet.as_ref().unwrap();
+    assert!(!draft.spectators);
+    assert_eq!(
+        (draft.life, draft.mulligans, draft.clock),
+        (40, 2, ClockChoice::Preset(0))
+    );
+}
 
 #[test]
 fn an_empty_search_has_a_working_way_back_to_all_tables() {
@@ -293,9 +478,11 @@ fn offline_play_can_be_pressed_all_the_way_to_a_table() {
 
     // A chair moved onto a side, to prove the room's own controls reach the
     // performer and not only the two buttons that open and close it.
-    press(&mut app, Press::Room(RoomPress::SetTeams));
+    tap_control(&mut app, "open chair details", |p| {
+        *p == Press::Room(RoomPress::Inspect(0))
+    });
     tap_control(&mut app, "chair one onto a side", |p| {
-        matches!(p, Press::Room(RoomPress::SeatTeam(0, 0, _)))
+        matches!(p, Press::Room(RoomPress::SeatTeam(0, 0, 1)))
     });
     assert_eq!(
         app.world().resource::<LobbyState>().lobby.games()[0].seats[0].team,
@@ -392,6 +579,129 @@ fn hold_the_clock(app: &mut App) {
     ));
 }
 
+#[test]
+fn keyboard_follows_the_player_and_a_custom_house_swap_waits_for_the_host() {
+    use crate::lobby::room::{places::Action, presets::Action as Preset};
+    use baylee_protocol::seating::SeatAction;
+    let mut app = seated_in_a_room();
+    hold_the_clock(&mut app);
+    for action in [
+        Preset::Open(None),
+        Preset::Target(0),
+        Preset::Life(30),
+        Preset::Take,
+    ] {
+        tap_control(&mut app, "prepare P1", |p| {
+            *p == Press::Room(RoomPress::Preset(action))
+        });
+    }
+    tap_control(&mut app, "save draft", |p| {
+        *p == Press::Room(RoomPress::SaveRoom(false))
+    });
+    for _ in 0..5 {
+        app.update();
+    }
+    let choose =
+        |app: &mut App, a| tap_control(app, "seating", |p| *p == Press::Room(RoomPress::Places(a)));
+    let submit = |app: &mut App, action| {
+        tap_control(
+            app,
+            "placement decision",
+            |p| matches!(p,Press::Room(RoomPress::Places(Action::Submit(cmd))) if cmd.action==action),
+        );
+        for _ in 0..5 {
+            app.update();
+        }
+    };
+    choose(&mut app, Action::Toggle);
+    choose(&mut app, Action::Destination(1));
+    submit(&mut app, SeatAction::Choose);
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.awaiting().unwrap().seat, 0);
+    assert!(state.lobby.games()[0].places.as_ref().unwrap().offers[0].setup);
+    submit(&mut app, SeatAction::Follow);
+    let state = app.world().resource::<LobbyState>();
+    let game = &state.lobby.games()[0];
+    assert_eq!(state.lobby.awaiting().unwrap().seat, 1);
+    assert!(game.seats[1].you && game.seats[1].host);
+    assert_eq!(game.seats[0].kind, baylee_client_core::lobby::SeatKind::Ai);
+    assert_eq!(game.setup.seats[1].life, Some(30));
+    assert!(!state.lobby.room_dirty());
+    choose(&mut app, Action::Destination(0));
+    submit(&mut app, SeatAction::SwapSetup);
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.games()[0].setup.seats[0].life, Some(30));
+    assert_eq!(state.lobby.awaiting().unwrap().seat, 1);
+    assert!(!state.lobby.room_dirty());
+    tap_control(&mut app, "start after moving", |p| {
+        *p == Press::Room(RoomPress::StartRoom(0))
+    });
+    let state = app.world().resource::<LobbyState>();
+    assert!(matches!(state.lobby.screen(),Screen::Seated(h) if h.local && h.seat==1));
+    assert!(app.world().contains_resource::<InstalledHost>());
+}
+
+#[test]
+fn host_splits_the_room_and_applies_starting_cards_to_one_team() {
+    use crate::lobby::room::presets::Action;
+    let mut app = headless();
+    hold_the_clock(&mut app);
+    app.world_mut().resource_mut::<LobbyState>().offline =
+        Some(super::offline::Offline::without_a_file());
+    tap_control(&mut app, "offline", |p| {
+        *p == Press::Front(FrontPress::PlayOffline)
+    });
+    open_a_table(&mut app);
+    press(&mut app, Press::Room(RoomPress::SetTeams));
+    tap_control(&mut app, "split into two teams", |p| {
+        *p == Press::Room(RoomPress::Balance(2))
+    });
+    for _ in 0..15 {
+        app.update();
+    }
+    let state = app.world().resource::<LobbyState>();
+    let teams = state.lobby.games()[0]
+        .seats
+        .iter()
+        .map(|s| s.team)
+        .collect::<Vec<_>>();
+    assert_eq!(teams, [Some(1), Some(2), Some(1), Some(2)]);
+    assert!(state.team_batch.is_none());
+    let pick = |app: &mut App, a| {
+        tap_control(app, "preset control", |p| {
+            *p == Press::Room(RoomPress::Preset(a))
+        });
+    };
+    pick(&mut app, Action::Open(None));
+    pick(&mut app, Action::Team(2));
+    pick(&mut app, Action::Lands);
+    assert!(!app.world().resource::<LobbyState>().lobby.room_dirty());
+    pick(&mut app, Action::Take);
+    let state = app.world().resource::<LobbyState>();
+    let setup = &state.lobby.room_draft().unwrap().setup;
+    assert_eq!(
+        setup
+            .seats
+            .iter()
+            .map(|s| s.permanents.len())
+            .collect::<Vec<_>>(),
+        [0, 5, 0, 5]
+    );
+    pick(&mut app, Action::Undo);
+    assert!(!app.world().resource::<LobbyState>().lobby.room_dirty());
+    pick(&mut app, Action::Life(30));
+    pick(&mut app, Action::Take);
+    tap_control(&mut app, "save draft", |p| {
+        *p == Press::Room(RoomPress::SaveRoom(false))
+    });
+    let state = app.world().resource::<LobbyState>();
+    let setup = &state.lobby.games()[0].setup;
+    assert_eq!(
+        setup.seats.iter().map(|s| s.life).collect::<Vec<_>>(),
+        [None, Some(30), None, Some(30)]
+    );
+}
+
 /// Opens (or shuts) a seat's drawer the way the host does: its `⋯`, then
 /// Starting position.
 fn open_drawer(app: &mut App, seat: u8) {
@@ -484,6 +794,18 @@ fn playing_the_house_offline_is_still_one_press() {
     let words = labels(&mut app);
     assert!(words.contains(&Phrase::OfflineReadyToPlay.text(Lang::En).to_string()));
     assert!(!words.contains(&Phrase::NoTablesOpen.text(Lang::En).to_string()));
+    let mut text = app.world_mut().query::<(&Text, &ChildOf)>();
+    let (_, parent) = text
+        .iter(app.world())
+        .find(|(t, _)| t.0 == Phrase::OfflineReadyToPlay.text(Lang::En))
+        .expect("one hint");
+    let panel = app.world().entity(parent.parent());
+    assert!(panel.contains::<BackgroundGradient>());
+    // Every Node requires ScrollPosition in Bevy 0.20. Overflow decides
+    // whether the hint actually scrolls or clips its contents.
+    let node = panel.get::<Node>().unwrap();
+    assert_eq!(node.overflow, Overflow::visible());
+    assert_eq!(node.height, Val::Auto);
     let mut controls = app.world_mut().query::<&Press>();
     assert_eq!(
         controls

@@ -563,6 +563,11 @@ connected is not unhealthy** — it hosts no games (`POST /lobby/games` answers
 legitimate thing to be running and is what the e2e suite spawns three dozen
 of. So `agents.connected: 0` is reported rather than escalated.
 
+An Adventure-enabled gateway also reports `"world":{"online":true,"workers":2}`.
+The count measures attached simulation sockets. Only the realm can declare
+that it has accepted enough workers to open for play. A missing or recovering
+realm leaves the health status code unchanged.
+
 `catalog.state` is four values because they want four different things done
 about them, and collapsing them to a bit hides the third:
 
@@ -2624,6 +2629,232 @@ cannot say, how many creatures may block one attacker (menace), is
   has to pay to obey a requirement (CR 509.1c), so it neither must block nor
   obeys one in another's place, and `obeying` never uses it.
 
+## Adventure relay
+
+This opt-in development service has its own protocol version. It shares the
+native player's session and the existing table infrastructure. Each process
+dials **out** to the gateway. A worker can sit behind NAT. The gateway holds
+one authenticated coordinator connection and never chooses which worker owns
+a region. Give access only to trusted operators. Account deletion currently
+requires [a separate realm erasure](privacy.md).
+
+`GET /world/status` expects the regular session bearer, including a guest's
+where enabled. It answers `{"version":6,"online":false}` with `no-store`
+when the relay is disabled, absent or recovering. `Ready(true)` opens player
+admission and `Ready(false)` pauses it. New sessions and connections remain
+subject to bans, terms and the ordinary account authorization checks.
+
+All three upgrades require `Authorization: Bearer …` in the HTTP header.
+Keep credentials out of URLs and logs. Use WSS outside numeric loopback.
+Only the required `version` query field is accepted. A version mismatch
+returns 409. Each WebSocket message is a single UTF-8 JSON text value in
+the [shared wire types](../crates/baylee-world-protocol/src/lib.rs). Binary
+messages, invalid envelopes and excess input close the offending socket.
+
+| Upgrade (GET) | Credential | To gateway → from gateway | Input rate/s and burst |
+|---|---|---|---|
+| `/world/realm?version=6` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
+| `/world/worker?version=6` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
+| `/world/ws?version=6` | player session | `Command` → `Event` | 30, 60 |
+
+- Operator credentials are disjoint, with no default or fallback to an agent
+  token. A missing or wrong credential returns 401. A second coordinator gets
+  409. A worker needs an attached coordinator, a player needs a ready realm
+  (503 while unavailable). Player links count against the 32 sockets per
+  account (429). One relay admits up to 160 player and 16 worker links.
+- A fresh UUIDv7 labels each connection. `Join` carries a gateway-derived
+  pseudonym and public display name. The gateway attaches the source link
+  to every player command and worker update. Neither peer can send an
+  outcome or choose its source. Signing out, a ban or expiry closes player
+  sockets through the existing session book. A stale reply to a departed
+  worker or player is discarded.
+- Maximum message size is 4096 bytes for a client command and 262144 bytes
+  for other messages, including routing on the coordinator link. Pings go
+  out every 10 seconds. A link silent for 30 seconds or a write stalled for
+  5 seconds is dropped. Queues hold up to 32 messages and 512 KiB per peer,
+  1024 and 8 MiB towards the coordinator. Admission reserves a departure
+  slot and its bytes so that a full queue still delivers `Leave` or `Lost`
+  on a live coordinator link. Losing the coordinator closes all its links.
+  Replacement links start with new identities and an empty routing table.
+- Only the coordinator can request `Launch` for one to four live players.
+  The gateway gives each admitted player their own `Seat` through their
+  authenticated socket. A seat credential never travels over the relay
+  or a worker link. A coordinator attempting to send one is disconnected.
+  `Launch` and `Reconcile` share a serial queue across reconnects. A full
+  queue reports `Active` to trigger a later check. Only a confirmed result
+  can settle a pending encounter.
+- Both `Launch` and the resulting `Seat` carry the challenged NPC's
+  `rival` with its zone and German and English name (64 bytes per language).
+  The realm supplies these from the active pack. The gateway labels the
+  opposing seats with the English name for ordinary roster consumers.
+  The Adventure client localizes that name and selects the arena by zone.
+  The enemy tier and each traveller's starter determine the opposing
+  decks independently of these display fields.
+
+**World version 6.** Update the gateway, coordinator, workers and clients
+together. A private character includes ordered bag slots, additional card
+counts, unclaimed drops and an optional return portal. Old receipts omit
+these fields. Load a legacy inventory as one copy of each unworn item in
+acquisition order. The first bag edit persists all 32 slots. `MoveItem`
+checks source, item, count and destination. `UnequipTo` requires a vacant
+slot. `Sell` and `SellCard` require a reachable merchant. The coordinator
+derives every price, using the resale value as the minimum purchase price.
+Only additional copies can be transferred, and each saved deck must still
+fit afterwards. The gateway checks the frozen counts and four-copy limit
+for nonbasic cards on launch.
+`TownPortal` carries no coordinates. The coordinator chooses both endpoints.
+
+`Market` commands are scoped to the current character in town. `Browse`
+returns a private `MarketView` with the latest 100 offers, the character's
+own additional offers and unclaimed gold. A listing carries its UUIDv7,
+one `Prize`, fixed price and a viewer-relative `mine` flag. `ListGear`
+names an exact bag slot and expected item. `ListCard` names a transferable
+catalogue copy. The store escrows one copy per listing at 1–9,999 gold
+and limits each character to five listings. `Buy` and `Cancel` target
+one immutable listing ID. A sale credits the seller's separate balance
+even while offline. `Collect` moves the proceeds into the seller's purse.
+The client reviews the exact offer and waits for a new projection after
+submission. A stale selection cannot automatically buy another listing.
+
+The coordinator freezes the enemy's position and tier in the reservation
+alongside the authored reward. A confirmed victory credits gold and worn
+bonuses automatically. It saves [personal drops](adventure.md#collecting-loot)
+in each winning character's revision, together with the settlement receipt.
+The encounter UUID, character UUID and reward slot determine each roll and
+drop ID so a retry cannot reroll the prizes. The card pool uses the same
+enemy tier and player starter slot as the gateway's house seat. Each
+eligible nonbasic copy in that list has equal weight within its pool.
+
+`Character.drops` holds up to 24 private `GroundDrop` records. Each has a
+distinct UUIDv7, zone, position in decimetres and either a bag item or a
+card catalogue index. `Pickup` carries just the UUID. The coordinator
+looks it up on the active hero, checks the same zone, three-metre reach
+and an unobstructed path, then grants the reward and removes its ID in one
+revision. Success returns `PickedUp`. A stale or foreign ID is
+`Unavailable`. An inaccessible position returns `TooFar`. A full bag
+(`BagFull`) or a card at the extra-copy limit (`Owned`) leaves the drop
+intact. If a pack change removes the region or blocks the saved point,
+the coordinator moves the reward to the hero on restoration.
+
+Since version 5 all appearances share two optional signed integers. `height`
+is a percentage change from −25 to +25 relative to the chosen ancestry
+and build. `fullness` runs from −50 to +50. Zero is omitted and is the
+default for older characters and packs. Both are cosmetic. Interaction
+reach, movement speed and collision footprints are independent of them.
+
+Since version 4 each `Npc` may have a [costume](../crates/baylee-world-protocol/src/costume.rs)
+with an NPC-only species, seven visible slots, dye and trim. Omitted
+fields use the existing appearance, occupation and equipment. An empty
+costume is omitted. This field cannot occur on a player or in a creation
+command.
+The [development realm](adventure.md) uses content schema 2. World wire
+versions and content schema versions are independent of table rules.
+
+* An empty account receives `Create`. A returning account receives a
+  private `Roster` of up to five heroes or resumes its reserved seat.
+  `CreateNamed` submits a 2–20 character name, an appearance and a deck
+  slot. Every new character requires a name unique within its owner's
+  roster, including the first character. The realm rejects the old
+  unnamed `Create` command. Previously saved unnamed heroes retain a
+  display name derived from the account and remain selectable.
+  `Select` is scoped to the authenticated roster. Changing heroes
+  requires returning to the lobby. Chat keeps the signed account identity.
+* `Actor.equipped` and `Npc.equipped` hold just the visible pieces. Each
+  slot contributes once. Equipping another item in that slot replaces it.
+  `UseDeck` and `SaveDeck` select one of three decks outside a challenge.
+  Nonempty counts are indexed by the Adventure catalogue and validated
+  against the character's own collection. Empty counts restore that starter.
+* `Steer(Point)` is a heading scaled to 100. Its squared length is
+  9801–10201, or zero to stop. Steering and click destinations supersede
+  one another. Each movement tick covers at most five decimetres and a
+  heading expires after three ticks without a refresh. Both use the same
+  swept collision geometry. Movement to an exit's edge may change zones.
+  `Travel` is still available at a nearby gate.
+* The snapshot carries exits, public collision footprints, a bounded list
+  of local model instances, and the region of the current objective.
+  Out-of-region actors, unavailable enemies and unrevealed personal story
+  steps are omitted. Only the interlocutor receives `Dialogue`, `Reunion`
+  or `Greeting`. The first two open the conversation. A `Greeting` updates
+  the plain-text line for the current speaker only. A successful handover
+  leaves the conversation open and advances the quest in the next snapshot.
+  The client releases the speaker with `EndDialogue(id)` on close.
+
+**NPC movement and encounters.** An omitted `Npc.disposition` means
+`Neutral`. Only an `Enemy` accepts `Aggressive`. A client sends `Talk(id)`
+to a friendly resident and `Challenge(id)` directly to an enemy. Hover
+needs no command. A speaker pauses until the last listener closes, leaves
+range, disconnects or enters a ready check or duel. A close for a
+different resident cannot cancel the current conversation.
+
+For each assignment the coordinator sends `WorkerDown::Orders {zone,
+epoch, orders}` when the set changes. This replaces all previous orders
+for that generation. Each resident receives at most one `Hold(id)` or
+`Pursue {enemy, target}` with a public character ID. A new assignment
+starts with no orders. The worker suspends a patrol during a hold, pursues
+at up to five decimetres per tick and returns to the interrupted patrol
+at up to two. The worker only reports positions through `Frame`.
+
+The coordinator chooses a visible target within four metres from accepted
+positions. Losing sight, exceeding 7.5 metres of separation or passing
+9.5 metres from the patrol departure breaks pursuit. Within 1.4 metres
+the coordinator initiates a challenge for a gathered party or reserves
+a solo encounter for the exposed player. Settled players receive 12
+seconds of protection from automatic encounters.
+
+**Guilds.** `Guild(Found(name))` signs the selected hero into a new guild.
+The name follows the character rules with a minimum of three characters
+and a realm-wide lowercase uniqueness key. Only the longest-serving member
+can send `Guild(Invite(character))`. The hero must be active in the same
+region. A session can receive one pending invitation and issue up to five.
+The recipient answers `Guild(Answer {invitation, accept})` with that exact
+UUIDv7. A reply is single-use, expires after 60 seconds and cannot survive
+either session or a change of keeper. At most 24 heroes can join.
+`Guild(Leave(guild))` relinquishes only that membership. The next oldest
+member succeeds automatically. `Event::Guild` addresses a single character
+and carries either a private directory with online status, an invitation
+or an empty membership, plus an optional response.
+
+**Adventure chat.** A player sends `Chat {channel, text}` for `Zone`,
+`Party` or `Guild`. A message is a single trimmed line of 1–240 Unicode scalars.
+The gateway keeps the text while asking the coordinator for the current
+recipients of a single-use request. The coordinator receives the channel
+and connection identifier. It resolves the speaker's public character and
+the active sessions in the same zone, party or guild. The gateway applies blocks
+and supplies the authenticated display name and tag. Only players receive
+`Event::Chat`. The client checks the sender against its current roster.
+See [privacy](privacy.md#adventure-development-realm) for retention.
+
+**Party challenges.** The leader's `Challenge(enemy)` starts a 30-second
+ready check. The leader counts as ready. Only the party sees
+`Snapshot.proposal` with `{id, enemy}`, where `id` is a fresh UUIDv7.
+Members reply with `Ready {check, accept}` for that exact ID. A refusal
+cancels the proposal. Answers to an expired or superseded check cannot
+approve or cancel a new one, even against the same enemy. On unanimous
+acceptance, the realm checks every member's proximity and availability
+again before reserving their characters.
+
+**Party trades.** `Barter {with, give, receive}` names a fellow party
+member's public character ID and one item on each side. Both players must
+be in the same zone and free of a pending or active challenge. Each may
+take part in one offer at a time. Only these two sessions see
+`Snapshot.trade` with `{id, other, give, receive, outgoing}`. The viewer
+always gives `give` and gets `receive`. The two views reverse these items
+and only the sender sees `outgoing: true`. Making an offer reveals nothing
+about the recipient's inventory.
+
+`Respond {offer, accept}` must name that exact single-use offer UUID. Either
+party may cancel. Only the recipient may accept. An offer expires after 60
+seconds or when either player leaves, changes zones or enters combat, the
+party breaks up, a challenge is proposed, or the sender can no longer make
+the proposed exchange. On acceptance the coordinator rechecks both inventories.
+Each side must own the unequipped item they give and have room for the item
+they receive without duplicating it. Both changes commit in a single
+transaction. Both players receive `Notice::Exchanged` after success.
+
+Set `RUST_LOG=baylee_gateway::world=debug` on the gateway for link admission,
+readiness, frame refusal, timeouts and encounter diagnostics. Keep raw traffic,
+authorization headers and private seat messages out of logs.
+
 ## The gateway runs no rules
 
 A game does not live in the gateway. It lives in an engine process that an
@@ -3043,6 +3274,16 @@ every game of the account, nothing without the key, which never leaves the
 gateway), the account's recorded games before this one, the seat's kind,
 the client the first batch named, and the terms version it was kept under.
 
+**Mana comparisons.** `POST /games/{game}/mana/compare` takes a
+`mana_compare_v1` batch under the same session, seat, terms and training
+key checks. The gateway adds the player key and terms version. A batch
+holds comparison counts and up to eight base64 samples, each at most
+3,072 bytes decoded and starting with `MCS1`. The request limit is 48 KiB.
+The gateway accepts up to 40 batches and 200 samples per game and seat
+(`409` when full) and up to 30 batches per account per hour (`429`).
+These also count towards the payment stream's rate limits. A `404` stops
+the client's comparison sender for that gateway session.
+
 **The export.** `baylee-gateway records export` writes, beside a game's
 `NNNNNN.jsonl.gz`, each kept seat's stream as `NNNNNN.mana.<seat>.jsonl.gz`:
 the head first, its `game` the file stem since the export keeps no game id,
@@ -3052,6 +3293,13 @@ streams along, and a stream whose client-written text (`build`, `planner`,
 lists every build the exported records were played on with the execution
 identity it names, the commit to check out to replay a record on its own
 build.
+The Mana-AI's comparison batches (`POST /games/{game}/mana/compare`, table
+`mana_compare`) go the same way, one file a seat, as
+`NNNNNN.manacompare.<seat>.jsonl.gz`: a line a batch (`contract`, `game` the
+file stem, `seat`, `client`, `model`, `mode`, `format`, `seats`, `counts`,
+`samples`), without the player key and the terms; a seat whose batches hold a
+seated account's name in `build`, `planner`, `format`, `mode`, `model` or a
+reason key in `counts.outside` is left out.
 Times in a stream are milliseconds since the stream began on the client's
 monotonic clock, never a wall clock, and stay as they are.
 
@@ -4955,6 +5203,7 @@ from a curl recipe into a contract:
 | sit down | `POST /lobby/games/{id}/join` `{deck_id, seat?}` | `{game_id, seat, seat_token}` |
 | take the chair you are in | `POST /lobby/games/{id}/seat` | `{game_id, seat, seat_token}` |
 | arrange a chair | `POST /lobby/games/{id}/seats/{seat}` `{kind?, ai?, deck_id?, team?}` | the seat |
+| choose or assign a seat | `POST /lobby/games/{id}/seating` `{revision,from,to,action}` | the caller's listing |
 | stand up | `POST /lobby/games/{id}/leave` | `204` |
 | hand a chair to a seat bridge | `POST /lobby/games/{id}/chairs/{seat}/ticket` (§"A host's chair for a seat bridge") | `{ticket, expires_in}` |
 
@@ -5674,6 +5923,19 @@ table — and the one arrangement refused is everyone on the same team, which
 `POST …/start` answers with a `409` because `GamePreset::validate` refuses it
 and the lobby refuses exactly what the engine would.
 
+Participants see an optional `team_names` object in the ordinary room listing,
+including while playing. Its `labels` array starts with team one. A missing
+or empty entry uses the localized number. The seated host of a waiting room
+may send `POST /lobby/games/{id}/team-name` with
+`{"team":2,"name":"Ravens","revision":4}`. A blank name resets the label.
+Names use NFC, collapsed spaces and at most 24 characters. Control and
+direction marks and case-insensitive duplicates are refused. Membership
+changes and renames advance this revision. An empty team loses its name.
+An outdated edit or absent team receives 409. Labels live only in the
+room's memory and leave seat consent, readiness and all engine data alone.
+Older gateways omit the object. A host may then label teams in memory for
+their own view without sending a command.
+
 The rules half is in `docs/engine-internals.md`: an opponent is a *side*, not a
 seat, so teammates cannot be attacked, are not "each opponent", and are not
 stopped by hexproof; and the game ends when one side is left standing, with
@@ -6161,6 +6423,25 @@ Starting cards are bounded registry-resolved permanents, never dev commands.
 Listings expose setup and each seat's deck format, never the password.
 A seated client's live listing query follows the room id, independent of search
 pagination. Existing join-order host succession applies unchanged.
+
+**Seating before play.** Joining without a seat takes the first free human
+chair. The listing gives participants in ordinary waiting rooms a `places`
+object. Its `locked` bit mask starts with P1 in bit zero. Commands use
+zero-based seat numbers and the displayed revision. The gateway resolves
+the caller from the authenticated account while holding the lobby lock.
+Each chair participates in at most one offer. Only the participants and
+the host see it. Leaving a room clears the departing player's lock.
+
+`choose` exchanges with an open chair or the house immediately. Another
+person must first `accept` or `cancel`. The sender can withdraw. The host
+may `lock`, `unlock` or `place` (move and lock the source at its destination).
+External bridges, hosted orders and rematch reservations are seat-bound.
+When either chair has an individual setup, the host decides `keep`,
+`follow`, `copy_from` or `copy_to` before the exchange can commit. The host
+may also `swap_setup` without moving anyone. An exchange keeps teams at
+the chairs and moves grants, decks and join order with the players.
+Exchanges and setup changes reset human readiness. A pending setup choice
+blocks Start. Changes in the table arrangement invalidate stale decisions.
 
 New ordinary tables use loop policy `Off`. A host may explicitly select
 `RunOnceThenBreak` (the existing house rule) or `CompRulesDraw` while waiting.

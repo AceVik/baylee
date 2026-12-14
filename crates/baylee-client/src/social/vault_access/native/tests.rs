@@ -248,79 +248,24 @@ fn explicit_creation_reopen_reset_and_change_keep_the_same_device() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-#[cfg(unix)]
 #[test]
-fn legacy_file_migration_preserves_source_history_and_is_idempotent() {
-    use baylee_client_core::social::ChatDisk as _;
-
+fn no_plaintext_or_history_fallback_when_a_vault_is_missing() {
     let (root, session) = fixture();
-    let cancelled = AtomicBool::new(false);
-    let slot = social::SecretSlot::new(&session.tag, &session.gateway);
-    let old_folder = root.join(social::disk::chat_folder(&session.gateway, &session.tag));
-    let old = social::vault::FileSecrets::new(old_folder.join(social::vault::KEY_FILE));
-    let device = baylee_seal::DeviceSecrets::generate(&mut OsEntropy);
-    let value = social::vault::encode_secrets(&device);
-    old.store(&slot, &value).unwrap();
-    let me = Me {
-        tag: session.tag.clone(),
-        handle: session.handle.clone(),
-        guest: false,
-        gateway: session.gateway.clone(),
-    };
-    let (_, effects) = Social::start(
-        me,
-        None,
-        Some(value.to_string()),
-        social::ChatPrefs::default(),
-        now_ms(),
-        &mut OsEntropy,
-    );
-    let mut old_disk = social::disk::DirDisk::new(&old_folder);
-    for effect in effects {
-        if let Some(result) = social::disk::apply(&effect, &mut old_disk) {
-            result.unwrap();
-        }
-    }
-    old_disk
-        .write(
-            "history/0123456789abcdef.log",
-            b"existing-encrypted-history",
-        )
-        .unwrap();
-    let before = std::fs::read(old_folder.join(social::disk::STATE_FILE)).unwrap();
-    let (disk, store) = prepare(
+    let old = root.join(social::disk::chat_folder(&session.gateway, &session.tag));
+    std::fs::create_dir_all(&old).unwrap();
+    let key = old.join("device.key");
+    std::fs::write(&key, b"synthetic old bytes").unwrap();
+    let result = prepare(
         &root,
         &session,
-        Choice::ImportFile,
-        "password",
+        Choice::Unlock,
+        "example",
         None,
         None,
-        &cancelled,
-    )
-    .unwrap();
-    assert_eq!(store.load(&slot).unwrap().as_deref(), Some(value.as_str()));
-    assert_eq!(disk.read(social::disk::STATE_FILE).unwrap(), before);
-    assert_eq!(
-        disk.read("history/0123456789abcdef.log").unwrap(),
-        b"existing-encrypted-history"
+        &AtomicBool::new(false),
     );
-    assert_eq!(old.load(&slot).unwrap().as_deref(), Some(value.as_str()));
-    assert_eq!(
-        std::fs::read(old_folder.join(social::disk::STATE_FILE)).unwrap(),
-        before
-    );
-    drop(store);
-    let (_, store) = prepare(
-        &root,
-        &session,
-        Choice::ImportFile,
-        "password",
-        None,
-        None,
-        &cancelled,
-    )
-    .unwrap();
-    drop(store);
+    assert!(matches!(result, Err(Error::Missing)));
+    assert_eq!(std::fs::read(key).unwrap(), b"synthetic old bytes");
     std::fs::remove_dir_all(root).unwrap();
 }
 

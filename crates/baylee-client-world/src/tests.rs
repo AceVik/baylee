@@ -1,0 +1,172 @@
+//! Run the actual reconciliation and scene transitions without a GPU, a
+//! gateway, an account, or time-dependent visual comparisons.
+
+use baylee_world_engine::World as Content;
+use baylee_world_protocol::{Appearance, Character, Event, Snapshot};
+use bevy::input::mouse::MouseWheel;
+use uuid::Uuid;
+
+use super::*;
+
+pub(super) fn snapshot(zone: Zone) -> Snapshot {
+    let source = Content::builtin().expect("shipped realm");
+    let area = source.zone(zone);
+    Snapshot {
+        exits: area.exits.clone(),
+        obstacles: area.obstacles.clone(),
+        scenery: area.scenery.clone(),
+        quest_zone: Some(Zone::Town),
+        me: Character {
+            name: String::new(),
+            decks: Default::default(),
+            met: vec![],
+            tale: vec![],
+            id: Uuid::now_v7(),
+            revision: 1,
+            appearance: Appearance::default(),
+            starter: 0,
+            zone,
+            at: area.spawn,
+            gold: 0,
+            inventory: vec![],
+            equipped: vec![],
+            completed: vec![],
+            active: None,
+            won: false,
+            earned: false,
+            victories: 0,
+            cards: vec![],
+            bag: vec![],
+            drops: vec![],
+            portal: None,
+        },
+        actors: vec![],
+        npcs: area.npcs.clone(),
+        exit: area.exit,
+        quest: source.quests().first().cloned(),
+        party: vec![],
+        invitation: None,
+        proposal: None,
+        trade: None,
+        battling: false,
+        paused: false,
+    }
+}
+
+fn count<T: Component>(app: &mut App) -> usize {
+    let world = app.world_mut();
+    world.query::<&T>().iter(world).count()
+}
+
+fn scene() -> App {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, TransformPlugin, WorldScenePlugin))
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .add_message::<MouseWheel>();
+    app
+}
+
+#[test]
+fn editor_zone_and_table_take_turns_holding_the_camera() {
+    let mut app = scene();
+    app.update();
+    assert_eq!(count::<WorldCamera>(&mut app), 0);
+    app.insert_resource(WorldClient {
+        phase: Phase::Editor,
+        ..default()
+    });
+    app.update();
+    assert_eq!(count::<WorldCamera>(&mut app), 1);
+    assert_eq!(count::<actors::Hero>(&mut app), 1);
+    for zone in [Zone::Town, Zone::Forest] {
+        let view = snapshot(zone);
+        let npcs = view.npcs.len();
+        app.world_mut()
+            .resource_mut::<WorldClient>()
+            .apply(Event::View(Box::new(view)));
+        app.update();
+        assert_eq!(count::<actors::Hero>(&mut app), 1);
+        assert_eq!(count::<actors::Person>(&mut app), 1 + npcs);
+        assert_eq!(count::<actors::Label>(&mut app), npcs);
+        assert_eq!(count::<WorldCamera>(&mut app), 1);
+    }
+    app.world_mut().resource_mut::<WorldClient>().phase = Phase::Duel;
+    app.update();
+    assert_eq!(count::<actors::Label>(&mut app), 0);
+    assert_eq!(count::<Mesh3d>(&mut app), 0);
+    assert_eq!(count::<WorldCamera>(&mut app), 0);
+    assert_eq!(count::<DirectionalLight>(&mut app), 0);
+    app.world_mut().resource_mut::<WorldClient>().phase = Phase::Editor;
+    app.update();
+    app.world_mut().remove_resource::<WorldClient>();
+    app.update();
+    assert_eq!(count::<actors::Hero>(&mut app), 0);
+    assert_eq!(count::<WorldCamera>(&mut app), 0);
+}
+
+#[test]
+fn projected_clicks_go_to_the_hud_then_the_inhabitant_or_terrain() {
+    use baylee_world_protocol::{Command as Intent, NpcRole, Point};
+    use bevy::camera::RenderTargetInfo;
+    use bevy::window::{PrimaryWindow, WindowResolution};
+    let mut app = scene();
+    let town = snapshot(Zone::Town);
+    let guide = town
+        .npcs
+        .iter()
+        .find(|npc| npc.role == NpcRole::Guide)
+        .unwrap();
+    let person = ground(guide.at) + Vec3::Y;
+    let guide_id = guide.id;
+    let target = Point { x: 0, z: 68 };
+    app.insert_resource(WorldClient {
+        phase: Phase::Exploring,
+        view: Some(Box::new(town)),
+        ..default()
+    });
+    let mut window = Window {
+        resolution: WindowResolution::new(1600, 1200).with_scale_factor_override(2.0),
+        ..default()
+    };
+    window.focused = false;
+    let surface = app.world_mut().spawn((window, PrimaryWindow)).id();
+    app.update();
+    let (screen, ground_pixel) = {
+        let w = app.world_mut();
+        let mut query = w
+            .query_filtered::<(&mut Camera, &GlobalTransform, &mut Projection), With<WorldCamera>>(
+            );
+        let (mut camera, global, mut projection) = query.single_mut(w).unwrap();
+        projection.update(800.0, 600.0);
+        camera.computed.clip_from_view = projection.get_clip_from_view();
+        camera.computed.target_info = Some(RenderTargetInfo {
+            physical_size: UVec2::new(1600, 1200),
+            scale_factor: 2.0,
+        });
+        let project = |p| camera.world_to_viewport(global, p).unwrap();
+        (project(person), project(ground(target)))
+    };
+    for (pos, blocked, expected) in [
+        (screen, true, None),
+        (screen, false, Some(Intent::Talk(guide_id))),
+        (ground_pixel, false, Some(Intent::Move(target))),
+    ] {
+        let w = app.world_mut();
+        w.get_mut::<Window>(surface)
+            .unwrap()
+            .set_cursor_position(Some(pos));
+        w.resource_mut::<WorldClient>().blocked = blocked;
+        w.resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        app.update();
+        let mut client = app.world_mut().resource_mut::<WorldClient>();
+        assert_eq!(client.outbox.pop_front(), expected);
+        assert!(client.outbox.is_empty());
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .reset_all();
+    }
+}

@@ -111,6 +111,10 @@ pub mod glow {
     /// legal thing to click. A steady, strong light independent of `choosable`.
     pub const SELECTED: u32 = 1 << 25;
 
+    /// Mint corner lights for a visible event reference, independent of all
+    /// legal action offers and the pointer cursor they enable.
+    pub const LOG_REFERENCE: u32 = 1 << 26;
+
     /// The six offers: what the felt round a card is lit with.
     pub const OFFERS: u32 = ACTIVATABLE | ARMED | WILL_TAP | REACHABLE | CHOOSABLE | SELECTED;
 }
@@ -381,6 +385,8 @@ pub struct CardParams {
     pub veil_at: f32,
     /// One over how long they take, or `0.0` once they have arrived.
     pub veil_rate: f32,
+    /// Atlas tile, glint period, division step and relief for library corners.
+    pub ranked_corner: Vec4,
 }
 
 /// A card's passing states, as `card_common.wesl` numbers them: what comes
@@ -607,6 +613,10 @@ pub struct CardMaterial {
     #[texture(0)]
     #[sampler(1)]
     pub art: Option<Handle<Image>>,
+    /// Only library reverses bind the ranked engraving atlas.
+    #[texture(3)]
+    #[sampler(4)]
+    pub engraving: Option<Handle<Image>>,
     /// Everything else.
     #[uniform(2)]
     pub params: CardParams,
@@ -840,6 +850,7 @@ impl UiCardMaterials {
                 veil: 0,
                 veil_at: 0.0,
                 veil_rate: 0.0,
+                ranked_corner: Vec4::ZERO,
             },
         });
         if self.previewed.len() >= 256 {
@@ -1067,6 +1078,7 @@ pub fn material(
     let has_art = if art.is_some() { 1.0 } else { 0.0 };
     let mut made = CardMaterial {
         art,
+        engraving: None,
         params: CardParams {
             finish: finish_code(look.finish),
             has_art,
@@ -1084,6 +1096,7 @@ pub fn material(
             veil: look.veil.code(),
             veil_at: f32::from_bits(look.veil.at),
             veil_rate: f32::from_bits(look.veil.rate),
+            ranked_corner: Vec4::ZERO,
         },
     };
     wear(&mut made.params, look.sweep, motion);

@@ -1,0 +1,15 @@
+GuideReverse = 순서 뒤집기
+GuidePriority = 우선권 정지
+GuideStopNote = 이번 게임에서만 우선권을 받으면 자동 패스를 멈춥니다.
+GuideTurns = 상대 턴 중
+GuideTargeted = 내가 목표가 됨
+GuideReset = 정지 해제
+GuideNoPriority = 우선권을 기다리세요
+GuidePayFirst = 현재 지불을 먼저 마치세요
+GuideMain = 내 본단계 · 비어 있는 스택
+GuideNoLand = 지금은 대지를 플레이할 수 없습니다
+GuideNoPlay = 지금은 가능한 행동이 없습니다
+GuideExtra = 추가 비용
+GuideOther = 다른 비용은 카드 참조
+GuideModes = 다른 비용
+GuideAdjust = 주문을 선택한 후 지불 전에 마나 원천을 변경하세요

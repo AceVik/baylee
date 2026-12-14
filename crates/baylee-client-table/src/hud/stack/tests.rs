@@ -1309,6 +1309,94 @@ fn hidden_stack_card_draws_card_back() {
     );
 }
 
+#[test]
+fn unpictured_current_targets_are_interactive_but_old_incarnations_are_not() {
+    use baylee_client_core::board::StackTarget;
+    use baylee_client_core::test_support::target;
+
+    let (_, view) = a_stack_of(&[None]);
+    let texts = crate::cardtext::CardTexts::default();
+    let mode = crate::face::FaceMode::default();
+    let settings = crate::settings::ClientSettings::default();
+    let faces = FaceCtx {
+        texts: &texts,
+        mode: &mode,
+        settings: &settings,
+        view: Some(&view),
+        widths: crate::face::Widths::of(None),
+    };
+    bevy::tasks::IoTaskPool::get_or_init(Default::default);
+    let mut app = App::new();
+    app.add_plugins(AssetPlugin::default())
+        .init_asset::<Image>();
+    let mut textures = {
+        let mut images = app.world_mut().resource_mut::<Assets<Image>>();
+        CardTextures::new(&mut images, 1 << 20)
+    };
+    let assets = app.world().resource::<AssetServer>().clone();
+    let fonts = empty_test_fonts();
+    let statics = baylee_client_core::test_support::statics(2);
+    let object = ObjectId::new(7, 0);
+    let mut target = StackTarget {
+        what: target(object),
+        is_current: true,
+        name: Some("Sheoldred".into()),
+        art: None,
+        share: None,
+    };
+    let mut draw = |app: &mut App, target: &StackTarget| {
+        cards::spawn_stack_target(
+            &mut app.world_mut().commands(),
+            Lang::En,
+            target,
+            StackKey::Panel,
+            (true, false),
+            &view,
+            &statics,
+            &mut textures,
+            &assets,
+            &fonts,
+            &faces,
+            None,
+        )
+    };
+    let current = draw(&mut app, &target);
+    target.is_current = false;
+    let old = draw(&mut app, &target);
+    app.world_mut().flush();
+    assert_eq!(
+        app.world().get::<HandCardVisual>(current).unwrap().object,
+        object
+    );
+    assert!(app.world().get::<HandCardVisual>(old).is_none());
+}
+
+#[test]
+fn stack_effects_keep_a_queued_sorcery_name_and_effect_on_separate_lines() {
+    use baylee_client_core::board::Openings;
+    use baylee_client_core::test_support::{ViewBuilder, printed, token};
+    let name = "Divination";
+    let card = crate::cardtext::fixture::card(name);
+    let mut spell = crate::cardtext::fixture::showing(printed(77, 0, name, 1), card);
+    spell.stack_item = Some(baylee_view::StackItem::Spell);
+    spell.types = baylee_core::types::TypeSet::SORCERY;
+    let view = ViewBuilder::new(2)
+        .with_stack(vec![spell, token(78, 0, "Response", 1, 1)])
+        .build();
+    let board = baylee_client_core::BoardModel::from_view(
+        &view,
+        Openings::none(),
+        &[],
+        crate::cardart::registry(),
+    );
+    let words = queued_texts(&board, &view);
+    assert!(
+        words.iter().any(|text| text == "Draw two cards."),
+        "{words:?}"
+    );
+    assert!(words.iter().any(|text| text.starts_with(name)), "{words:?}");
+}
+
 /// Every text the second entry of `board`'s stack draws as a queued row, in
 /// German, with seat 1 named `QaTester`.
 fn queued_texts(board: &baylee_client_core::BoardModel, view: &PlayerView) -> Vec<String> {
@@ -1373,6 +1461,13 @@ fn queued_texts(board: &baylee_client_core::BoardModel, view: &PlayerView) -> Ve
     );
     app.world_mut().flush();
     let world = app.world_mut();
+    assert!(
+        world
+            .query::<&StackEntryAnchor>()
+            .iter(world)
+            .any(|anchor| anchor.0 == board.stack[1].id),
+        "every visible row has a stable object anchor"
+    );
     let mut all_text: Vec<String> = world
         .query::<&Text>()
         .iter(world)

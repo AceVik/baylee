@@ -12,29 +12,12 @@
 //! tested. This module knows no transport and no renderer. It answers one
 //! question — *dial now?* — and the shell performs it.
 //!
-//! Backing off at all — rather than dialling every frame — is safe because
-//! the engine's *decision* clock does not run for a seat with no socket
-//! (`docs/protocol.md`, "The gateway runs no rules"): nobody loses a game on
-//! time while this waits.
-//!
-//! That is the wrong clock to reassure anybody with, and this module used it
-//! for both jobs. The **reconnect** clock is the one running here, and it is
-//! the one with a consequence: after `HouseRules::reconnect_window_secs` the
-//! house takes the chair (`Session::stand_in`) and answers for it until the
-//! player is back (`SeatAttached` -> `hand_back`). So dialling past that
-//! point is right — the chair does come back — and what has to change is the
-//! sentence over it, which went on promising that nothing was happening for
-//! as long as two minutes. [`Retry::PATIENCE`] is where the wording turns and
-//! carries the argument.
-//!
-//! *When* it turns is the table's to say and not this module's. The window
-//! is a per-table number, [`Window`] is what a client has been told about it,
-//! and the wording turns no later than the chair changes hands at whatever
-//! table this is.
+//! The reconnect window bounds how long the client keeps trying. The last
+//! view cannot establish whether the table pauses or a stand-in takes over
+//! after this connection drops, so the player is told only what is known.
 
 use crate::i18n::{Lang, Phrase};
-use baylee_core::ids::PlayerId;
-use baylee_view::{GameStatic, PlayerView};
+use baylee_view::GameStatic;
 use std::num::NonZeroU32;
 
 /// What the connection bar says: a sentence, and the table's wait where
@@ -67,55 +50,15 @@ impl LinkNote {
     }
 }
 
-/// Whether another player was at the table when this seat last heard from
-/// it: a chair other than `me` that a person answers (not the house AI, not
-/// held by the house) and whose connection was not lost too
-/// ([`PlayerView::lost`]). What the engine decides by between waiting for a
-/// lost seat and pausing the game (`docs/protocol.md` §"Leaving, and losing
-/// the connection"). `None` while no roster has arrived.
-#[must_use]
-pub fn others_here(
-    statics: Option<&GameStatic>,
-    view: Option<&PlayerView>,
-    me: PlayerId,
-) -> Option<bool> {
-    let statics = statics?;
-    Some(statics.seats.iter().any(|seat| {
-        seat.player != me
-            && !seat.is_ai
-            && !seat.away
-            && !view.is_some_and(|v| v.lost.iter().any(|l| l.seat == seat.player))
-            && !view.is_some_and(|v| {
-                v.seats
-                    .iter()
-                    .any(|s| s.player == seat.player && s.loss.is_some())
-            })
-    }))
-}
-
-/// Which sentence the bar carries while this seat's own link is down.
+/// What the bar can say while this seat's own link is down.
 ///
-/// `LinkLost` while the drop is short (or nothing about the table is
-/// known); then, with another player at the table, `LinkStandIn` naming the
-/// table's wait (`table` is [`Window::Secs`] there, [`Retry::brief`]); with
-/// nobody else, `LinkPaused`: the engine moves nothing until this seat is
-/// back, whatever the window says.
+/// The last roster and view can become stale as soon as the connection is
+/// lost. Another player may disconnect or return, so neither a pause nor a
+/// stand-in is confirmed by those snapshots. Only the connection state is
+/// known until the host sends a new view.
 #[must_use]
-pub fn link_note(schedule: &Retry, table: Window, others_here: Option<bool>) -> LinkNote {
-    if others_here == Some(false) && table != Window::Unknown {
-        return if schedule.brief(Window::Secs(NonZeroU32::MAX)) {
-            LinkNote::just(Phrase::LinkLost)
-        } else {
-            LinkNote::just(Phrase::LinkPaused)
-        };
-    }
-    match table {
-        Window::Secs(secs) if !schedule.brief(table) => LinkNote {
-            phrase: Phrase::LinkStandIn,
-            wait_secs: Some(secs.get()),
-        },
-        _ => LinkNote::just(Phrase::LinkLost),
-    }
+pub fn link_note() -> LinkNote {
+    LinkNote::just(Phrase::LinkLost)
 }
 
 /// What the bar says once the schedule has run out ([`Retry::exhausted`]).
@@ -313,6 +256,12 @@ impl Retry {
         *self = Self::new();
     }
 
+    /// Bring the next attempt forward when the OS resumes this process.
+    /// Preserve the attempt count, backoff, refusal history and final limit.
+    pub const fn wake(&mut self) {
+        self.left = 0.0;
+    }
+
     /// Whether the schedule is already settled at its initial state.
     ///
     /// The window and the refusals are what the table said, not where the
@@ -426,72 +375,10 @@ impl Retry {
 mod tests {
     use super::*;
 
-    fn roster(others: &[(u8, bool, bool)]) -> GameStatic {
-        let mut statics = crate::test_support::statics(0);
-        for &(player, is_ai, away) in others {
-            statics.seats.push(baylee_view::SeatIdentity {
-                player: PlayerId::new(player),
-                display_name: format!("P{player}"),
-                is_ai,
-                away,
-                team: None,
-                guest: false,
-            });
-        }
-        statics
-    }
-
-    fn down(secs: f32) -> Retry {
-        let mut retry = Retry::new();
-        retry.stayed_down(secs);
-        retry
-    }
-
-    /// The bar says which of the two rules holds (owner, 10.10.2026): with
-    /// another player at the table the house plays after the table's wait,
-    /// named; alone with the house the game is paused. A short drop says
-    /// neither.
+    /// A snapshot cannot establish what happened after our socket dropped.
     #[test]
-    fn the_bar_names_the_wait_or_the_pause() {
-        let three = Window::secs(180);
-        let me = PlayerId::new(0);
-        let human = roster(&[(1, false, false)]);
-        let ai = roster(&[(1, true, false)]);
-        let held = roster(&[(1, false, true)]);
-        let here = others_here(Some(&human), None, me);
-        assert_eq!(here, Some(true));
-        assert_eq!(others_here(Some(&ai), None, me), Some(false));
-        assert_eq!(others_here(Some(&held), None, me), Some(false));
-        assert_eq!(others_here(None, None, me), None);
-
-        assert_eq!(link_note(&down(1.0), three, here).phrase, Phrase::LinkLost);
-        let note = link_note(&down(20.0), three, here);
-        assert_eq!(note.phrase, Phrase::LinkStandIn);
-        assert_eq!(
-            note.text(Lang::En),
-            "Still reconnecting — the table waits 3:00 for you, then the house plays your seat until you are back."
-        );
-        assert_eq!(
-            note.text(Lang::De),
-            "Verbinde noch immer neu – der Tisch wartet 3:00 auf dich, dann übernimmt das Haus deinen Platz, bis du zurück bist."
-        );
-        let alone = others_here(Some(&ai), None, me);
-        assert_eq!(link_note(&down(1.0), three, alone).phrase, Phrase::LinkLost);
-        let paused = link_note(&down(20.0), three, alone);
-        assert_eq!(paused, LinkNote::just(Phrase::LinkPaused));
-        assert_eq!(
-            paused.text(Lang::De),
-            "Verbinde noch immer neu – das Spiel ist pausiert, bis du zurück bist."
-        );
-        // A table that waits forever pauses too, when nobody else is here.
-        assert_eq!(
-            link_note(&down(20.0), Window::Forever, alone).phrase,
-            Phrase::LinkPaused
-        );
-        assert_eq!(
-            link_note(&down(20.0), Window::Forever, here).phrase,
-            Phrase::LinkLost
-        );
+    fn a_stale_roster_never_claims_a_pause_or_handover() {
+        assert_eq!(link_note(), LinkNote::just(Phrase::LinkLost));
     }
 
     /// The first dial is prompt and every one after it waits longer, up to
@@ -600,7 +487,21 @@ mod tests {
         }
         assert_eq!(dials, Retry::GIVE_UP, "it stopped where it said it would");
         assert!(retry.exhausted());
+        retry.wake();
         assert!(!retry.tick(100.0), "and stays stopped");
+    }
+
+    #[test]
+    fn waking_advances_one_attempt_but_preserves_the_outage_history() {
+        let mut retry = Retry::new();
+        assert!(retry.tick(0.5));
+        retry.refusals(1);
+        retry.wake();
+        assert!(retry.tick(0.0));
+        assert_eq!(retry.attempts(), 2);
+        assert_eq!(retry.refused, 1);
+        assert!(!retry.tick(1.9));
+        assert!(retry.tick(0.2));
     }
 
     /// The dials go on until the table's window has passed (owner,

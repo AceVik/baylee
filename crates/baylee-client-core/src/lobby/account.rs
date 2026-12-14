@@ -291,12 +291,16 @@ impl Lobby {
         self.deleting = None;
         self.account_password.clear();
         self.close_library();
+        self.deck_search.clear();
+        self.deck_folder.clear();
+        self.deck_tags.clear();
         self.copied_deck = None;
         self.use_once_listed = None;
         // The shell flushes a waiting deletion before it signs out; one
         // that is left here belongs to an account that is gone.
         self.staged_delete = None;
         self.recent.clear();
+        self.observations.clear();
         self.pending_setup = None;
         self.performer = Performer::Nobody;
         self.decks.clear();

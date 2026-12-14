@@ -1,0 +1,9 @@
+BuildAnalysisTitle = 指定ターンまでの土地
+BuildAnalysisChance = 土地 { $turn } 枚を引く確率：{ $chance }%
+BuildAnalysisAssumption = 先攻で初手7枚、次のターンから毎ターン1枚ドロー。マリガン、加速、追加ドローなし。引いた土地をすべて出せるとは限りません。
+BuildAnalysisSources = 印刷されたマナ能力から推定。条件付きのマナ源やサーチは集計に入らない場合があります。1つのマナ源が複数色を出す場合もあります。
+BuildAnalysisNoSource = { $colour }：この色のコストに対応するマナ源が見つかりません。マナ基盤を確認してください。
+BuildAnalysisLowOdds = このターンまでに必要な土地を引く確率は50%未満です。土地枚数とマナ・カーブを確認してください。
+BuildAnalysisCompare = 保存済みの構成 · 同じ推定
+BuildAnalysisVariant = { $name }：土地 { $lands } / { $cards } 枚 · { $chance }%
+BuildAnalysisUnavailable = { $name }：推定できません。先に不足カードを解決してください。

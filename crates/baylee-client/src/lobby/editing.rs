@@ -64,6 +64,15 @@ pub(super) fn builder_keys(
     }
     let picking = state.lobby.builder().picker().is_some();
     if picking {
+        if crate::buildui::reader::room_slot(state).is_some() {
+            if codes.just_pressed(KeyCode::Escape) {
+                state.lobby.room_close_print();
+            } else if codes.just_pressed(KeyCode::KeyF) {
+                state.build.window_back = !state.build.window_back;
+            }
+            keys.clear();
+            return;
+        }
         let searching = state
             .lobby
             .builder()
@@ -155,7 +164,10 @@ pub(super) fn builder_keys(
             continue;
         }
         // Renaming the deck is the builder's; a dialog over it keeps its keys.
-        if key.key_code == KeyCode::F2 && state.lobby.builder().transfer().is_none() {
+        if key.key_code == KeyCode::F2
+            && !state.lobby.builder().adventure()
+            && state.lobby.builder().transfer().is_none()
+        {
             state.lobby.builder_mut().focus_on(BuildField::Name);
             state
                 .lobby
@@ -571,6 +583,14 @@ pub(super) fn transfer_keys(
     let enter = codes.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]);
     let escape = codes.just_pressed(KeyCode::Escape);
     if let Some(review) = state.lobby.builder().import_review() {
+        if review.reading().is_some() {
+            if escape {
+                state.lobby.builder_mut().import_stop_reading();
+            } else if codes.just_pressed(KeyCode::KeyF) {
+                state.lobby.builder_mut().import_flip();
+            }
+            return true;
+        }
         // The question stands over everything: back to the list, or import.
         if review.asking().is_some() {
             if escape {

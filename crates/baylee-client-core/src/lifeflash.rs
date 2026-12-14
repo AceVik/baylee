@@ -165,6 +165,13 @@ impl Flash {
     /// event this module exists to show.
     #[must_use]
     pub fn pose(&self, reduce_motion: bool) -> Pose {
+        self.timed_pose(reduce_motion, 1.)
+    }
+
+    /// Scale only the gesture. Reading time, audio and merging successive
+    /// damage are independent of the player's animation speed.
+    #[must_use]
+    pub fn timed_pose(&self, reduce_motion: bool, speed: f32) -> Pose {
         let t = (self.age / LIFE).clamp(0.0, 1.0);
         let fade = ((t - HOLD) / (1.0 - HOLD)).clamp(0.0, 1.0);
         let alpha = 1.0 - fade * fade;
@@ -175,8 +182,8 @@ impl Flash {
                 scale: 1.0,
             };
         }
-        let left = 1.0 - t;
-        let settle = (self.age / POP).clamp(0.0, 1.0);
+        let left = 1.0 - (t * speed).clamp(0., 1.);
+        let settle = (self.age * speed / POP).clamp(0.0, 1.0);
         Pose {
             rise: RISE * (1.0 - left * left * left),
             alpha,
@@ -461,6 +468,20 @@ mod tests {
         let late = ledger.of(who(0)).expect("flashing").pose(false);
         assert!(late.rise > born.rise + RISE / 2.0, "it did not rise");
         assert!(late.alpha < 0.35, "it did not fade: {}", late.alpha);
+    }
+
+    #[test]
+    fn faster_glow_does_not_shorten_the_time_to_read_the_number() {
+        let flash = Flash {
+            seat: who(0),
+            delta: 3,
+            age: 0.16,
+        };
+        let slow = flash.timed_pose(false, 0.5);
+        let fast = flash.timed_pose(false, 2.);
+        assert!(fast.rise > slow.rise);
+        assert!((fast.alpha - slow.alpha).abs() < f32::EPSILON);
+        assert_eq!(flash.pose(true), flash.timed_pose(true, 2.));
     }
 
     /// A player who asked for no motion still gets the number.

@@ -47,7 +47,8 @@ impl Social {
             conv: conv.clone(),
             id: id.to_string(),
         };
-        let reading = self.panel_open && self.active.as_ref() == Some(&conv);
+        let reading =
+            self.panel_open && !self.history_obscured && self.active.as_ref() == Some(&conv);
         let focused = self.focused;
         let entry = self.conv_entry(&conv, now_ms);
         entry.open = true;
@@ -66,7 +67,7 @@ impl Social {
             failure: None,
         });
         if !(mine || (reading && focused) || ignored) {
-            entry.unread += 1;
+            entry.note_unread(&key.id);
         }
         let record = Record {
             id: id.to_string(),
@@ -339,7 +340,8 @@ impl Social {
             self.state.whisperers.truncate(RECENT_KEPT);
         }
         let kind = ConvKind::of(&conv);
-        let reading = self.panel_open && self.active.as_ref() == Some(&conv);
+        let reading =
+            self.panel_open && !self.history_obscured && self.active.as_ref() == Some(&conv);
         let focused = self.focused;
         let entry = self.conv_entry(&conv, now_ms);
         entry.open = true;
@@ -358,7 +360,7 @@ impl Social {
             failure: None,
         });
         if !(mine || (reading && focused) || ignored) {
-            entry.unread += 1;
+            entry.note_unread(&key.id);
         }
         self.evidence.insert(key.clone(), evidence.clone());
         let record = Record {

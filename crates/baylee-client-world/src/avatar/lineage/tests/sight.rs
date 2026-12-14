@@ -1,0 +1,66 @@
+//! Eye visibility across faces, measured from the front of the editor portrait.
+
+use crate::avatar::{Avatar, Palette, SIDES, lineage};
+use baylee_world_protocol::{Appearance, NpcCostume, NpcRole, NpcSpecies};
+use bevy::mesh::{Indices, VertexAttributeValues::Float32x3};
+use bevy::prelude::*;
+
+/// Depth at one point of an orthographic portrait looking along -Z.
+/// Check the surfaces, since a pupil behind a brow still has valid bounds.
+fn front(mesh: &Mesh, probe: Vec2) -> f32 {
+    let Some(Float32x3(positions)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+        panic!("no positions");
+    };
+    let Some(Indices::U32(indices)) = mesh.indices() else {
+        panic!("no indices");
+    };
+    let mut depth = f32::NEG_INFINITY;
+    for &[a, b, c] in indices.as_chunks::<3>().0 {
+        let [first, second, third] = [a, b, c].map(|i| Vec3::from(positions[i as usize]));
+        let across = second - first;
+        let up = third - first;
+        let area = across.truncate().perp_dot(up.truncate());
+        if area <= 0. {
+            continue;
+        }
+        let offset = probe - first.truncate();
+        let width = offset.perp_dot(up.truncate()) / area;
+        let height = across.truncate().perp_dot(offset) / area;
+        if width >= 0. && height >= 0. && width + height <= 1. {
+            depth = depth.max(first.z + across.z * width + up.z * height);
+        }
+    }
+    assert!(depth.is_finite(), "no surface at {probe}");
+    depth
+}
+
+#[test]
+fn neither_socket_is_hidden_by_a_brow_or_muzzle() {
+    use NpcSpecies::{Angel, Demon, Dryad, Hawk, Owl, Raven, Satyr};
+    for species in NpcSpecies::ALL.into_iter().skip(1) {
+        let centre = match species {
+            Raven | Hawk => 0.15,
+            Owl => 0.12,
+            Satyr | Angel | Demon | Dryad => 0.083,
+            _ => 0.102,
+        };
+        for face in 0..4 {
+            let appearance = Appearance { face, ..default() };
+            let look = Avatar::npc(appearance, NpcRole::Villager).costumed(NpcCostume {
+                species,
+                ..default()
+            });
+            let mut palette = Palette::new(look.appearance);
+            lineage::palette(&mut palette, look);
+            let (skull, eyes) = lineage::head(&palette, look);
+            let (skull, eyes) = (skull.mesh(), eyes.mesh());
+            for side in SIDES {
+                let probe = vec2(side * centre, 0.002);
+                assert!(
+                    front(&eyes, probe) > front(&skull, probe),
+                    "{species:?}, face {face}, side {side}"
+                );
+            }
+        }
+    }
+}

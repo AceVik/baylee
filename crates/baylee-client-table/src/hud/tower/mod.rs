@@ -162,7 +162,7 @@ fn sync(
     }
     let kit = Kit {
         fonts: &fonts,
-        german: lang == Lang::De,
+        language: lang,
         m: shellkit::ShellMetrics::under(
             shellkit::Viewport::desktop(win_w, win_h),
             settings.text_size,

@@ -1,0 +1,12 @@
+ProfileJourney = Histórico de Elo
+ProfileShowcase = Personalizar perfil
+ProfileFavourite = Deck favorito
+ProfileBanner = Banner
+ProfilePins = Fixe até três emblemas conquistados
+ProfileBestElo = Elo mais alto
+ProfileBiggestGain = Maior ganho
+ProfileSeasonRewards = Recompensas ranqueadas desta temporada
+ProfileDeviceHistory = Apenas partidas confirmadas neste dispositivo. Os horários mostram quando o resultado chegou, em UTC.
+ProfileLeaguePosition = Posição na liga
+ProfileSaveFailed = Não foi possível salvar seu perfil local.
+ProfileNoHistory = Seu histórico começa com a primeira partida confirmada aqui.

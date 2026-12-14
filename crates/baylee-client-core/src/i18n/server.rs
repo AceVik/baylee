@@ -3,7 +3,7 @@ use super::{Lang, ServerPhrase};
 
 /// Translate server-owned status keys without changing card or player names.
 ///
-/// The words are `locales/<lang>/server.ftl`: a message there is matched by
+/// The words are in `locales/<lang>/server/`: a message there is matched by
 /// its English text exactly, and one the client does not know is shown as
 /// it came, so a newer server stays diagnosable by an older client.
 #[must_use]

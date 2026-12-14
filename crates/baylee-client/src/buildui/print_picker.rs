@@ -199,7 +199,7 @@ pub(crate) fn printing_picker(
                 line = format!("{} \u{2014} {line}", printing.set_name);
             }
             if !printing.artist.is_empty() {
-                line = format!("{line}\n{}", printing.artist);
+                line.push('\n');
             }
             line
         }
@@ -219,6 +219,23 @@ pub(crate) fn printing_picker(
         ))
         .id();
     commands.entity(body).add_child(label);
+    if let Some(printing) = current.filter(|p| !p.artist.is_empty()) {
+        let brush = commands
+            .spawn((
+                TextSpan::new(crate::hud::glyph::ARTIST.to_string()),
+                crate::hud::icon_tf(fonts, metrics.small * 0.8),
+                TextColor(crate::shellkit::tokens::GOLD),
+            ))
+            .id();
+        let artist = commands
+            .spawn((
+                TextSpan::new(format!(" {}", printing.artist)),
+                crate::hud::tf_italic(fonts, metrics.small),
+                TextColor(palette::INK),
+            ))
+            .id();
+        commands.entity(label).add_children(&[brush, artist]);
+    }
 
     let count = note(
         commands,

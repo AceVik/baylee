@@ -20,6 +20,8 @@ pub struct LedgeLayout {
     pub(in crate::hud) mid_x: f32,
     /// The window it was measured in.
     pub(in crate::hud) window_w: i32,
+    /// Extra room taken at the top by the current answer tray.
+    pub(super) controls: Controls,
 }
 
 impl Default for LedgeLayout {
@@ -30,6 +32,7 @@ impl Default for LedgeLayout {
         Self {
             mid_x: 600.0,
             window_w: 1200,
+            controls: Controls::default(),
         }
     }
 }

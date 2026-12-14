@@ -742,6 +742,7 @@ pub(crate) fn reset_section(
             let mut edit = prefs.edit();
             edit.atmosphere = defaults.atmosphere;
             edit.reduce_motion = defaults.reduce_motion;
+            edit.motion_speed = defaults.motion_speed;
             edit.sky = defaults.sky;
         }
         Section::Audio => {
@@ -766,6 +767,10 @@ pub(crate) fn reset_section(
             edit.shell_keys = defaults.shell_keys;
         }
         Section::Gameplay => {
+            if let Some(settings) = settings {
+                settings.mana_payment = baylee_client_core::tableview::ManaPayment::default();
+                settings.save();
+            }
             let mut edit = prefs.edit();
             edit.auto = defaults.auto;
             edit.orders = defaults.orders;
@@ -802,7 +807,8 @@ mod tests {
     /// the `ALL` constants: an action missing there is one nobody can bind.
     #[test]
     fn every_action_and_every_rule_has_a_row() {
-        assert_eq!(Action::ALL.len(), 52);
+        assert_eq!(Action::ALL.len(), 53);
+        assert!(Action::ALL.contains(&Action::UndoDraft));
         assert!(Action::ALL.contains(&Action::ToggleTowerItems));
         assert_eq!(AutoRule::ALL.len(), 4);
         for action in Action::ALL {

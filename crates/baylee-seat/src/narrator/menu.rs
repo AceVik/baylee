@@ -1331,7 +1331,8 @@ fn kicker_option_words(
 /// reads the `index`-th `CostPart::Either(first, second)` on `source` so the
 /// Yes and No choices always name the exact cost each branch actually pays.
 fn choose_cost_branch_words(index: u8, source: Option<AbilityRef>) -> (String, String, String) {
-    let pair = source.and_then(|src| find_either_cost_branch(src, usize::from(index)));
+    let pair =
+        source.and_then(|src| baylee_client_core::interaction::either_cost_branch(src, index));
     if let Some((first, second)) = pair {
         let first_desc = describe_cost(first);
         let second_desc = describe_cost(second);
@@ -1351,43 +1352,6 @@ fn choose_cost_branch_words(index: u8, source: Option<AbilityRef>) -> (String, S
         "pay the first cost option".into(),
         "pay the second cost option".into(),
     )
-}
-
-fn find_either_cost_branch(
-    source: AbilityRef,
-    index: usize,
-) -> Option<(
-    &'static baylee_cards_dsl::Cost,
-    &'static baylee_cards_dsl::Cost,
-)> {
-    use baylee_cards_dsl::{AbilityDef, CostPart};
-    let def = baylee_cards::by_index(source.card)?;
-    let pick = |parts: &[CostPart]| {
-        parts
-            .iter()
-            .filter_map(|part| match part {
-                CostPart::Either(a, b) => Some((*a, *b)),
-                _ => None,
-            })
-            .nth(index)
-    };
-    if let Some(ab) = def.abilities.get(source.index as usize) {
-        let parts = match ab {
-            AbilityDef::Activated { cost, .. }
-            | AbilityDef::ActivatedConditional { cost, .. }
-            | AbilityDef::ModalActivated { cost, .. } => Some(cost.parts),
-            _ => None,
-        };
-        if let Some(found) = parts.and_then(pick) {
-            return Some(found);
-        }
-    }
-    for face in def.faces {
-        if let Some(found) = pick(face.mandatory_additional_costs) {
-            return Some(found);
-        }
-    }
-    None
 }
 
 fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {

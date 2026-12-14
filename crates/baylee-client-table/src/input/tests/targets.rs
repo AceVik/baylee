@@ -99,6 +99,47 @@ fn a_click_on_a_stack_row_answers_the_question_it_was_asked() {
 }
 
 #[test]
+fn a_peek_chip_can_select_an_attached_permanent() {
+    use baylee_client_core::board::{BoardModel, Openings};
+    use baylee_client_core::test_support::{ViewBuilder, token};
+    use baylee_core::types::TypeSet;
+
+    let host = token(10, 1, "Bear", 2, 2);
+    let mut aura = token(11, 1, "Aura", 0, 0);
+    aura.types = TypeSet::ENCHANTMENT;
+    aura.attached_to = Some(host.id);
+    let view = ViewBuilder::new(3)
+        .with_battlefield(1, vec![host, aura])
+        .build();
+    let board = BoardModel::from_view(&view, Openings::none(), &[], crate::cardart::registry());
+    let mut app = hand_app();
+    {
+        let mut duel = app.world_mut().resource_mut::<crate::Duel>();
+        duel.board = Some(board);
+        duel.interaction = Some(Interaction::new(
+            Pending::ChooseTargets {
+                player: PlayerId::new(0),
+                options: vec![obj(11)],
+                player_options: vec![],
+                min: 1,
+                max: 1,
+                reason: baylee_engine::choice::TargetPrompt::Targets,
+            },
+            PlayerId::new(0),
+        ));
+    }
+    let chip = app
+        .world_mut()
+        .spawn(crate::hud::peeks::PeekChip { object: obj(11) })
+        .id();
+    click(&mut app, chip);
+    let duel = app.world().resource::<crate::Duel>();
+    let interaction = duel.interaction.as_ref().unwrap();
+    assert_eq!(interaction.selected().collect::<Vec<_>>(), vec![obj(11)]);
+    assert!(interaction.can_confirm());
+}
+
+#[test]
 fn clicking_stack_group_toggle_does_not_select_or_mark_stack_row() {
     use baylee_core::ids::PlayerId;
     use baylee_engine::choice::Pending;

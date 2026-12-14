@@ -1,0 +1,10 @@
+AdventureEntry = Adventure
+AdventureIntro = Explore the world solo or in a party of up to four.
+AdventureReturn = Return to the world
+AdventureChecking = Checking whether the local world is ready…
+AdventureUnavailable = Adventure is unavailable on the local gateway. Check the world server and try again.
+AdventureUnauthorized = The gateway rejected this session. If the problem persists, sign in again.
+AdventureForbidden = Access denied. Return to the lobby and check your account and the gateway’s terms.
+AdventureIncompatible = The world and client versions differ. Return to the lobby and check the gateway.
+AdventureBusy = Too many open connections. Baylee will retry shortly.
+AdventureOffline = The world is not accepting players right now. Baylee will retry automatically.

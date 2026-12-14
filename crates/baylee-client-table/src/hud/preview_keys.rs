@@ -8,12 +8,13 @@
 //! other way up, and which key shows it. A card with neither wears nothing;
 //! both keys stand in `docs/keyboard-map.md`.
 
-use super::{UiFonts, keycap, palette, tf};
+use super::{UiFonts, keycap, palette, tf, tf_bold};
 use baylee_client_core::{Lang, i18n::Phrase};
 use bevy::prelude::*;
 
 /// The pill's own height, in logical pixels.
 const PILL: f32 = 22.0;
+const TOUCH_PILL: f32 = 34.0;
 
 /// The room the pill takes under the card: itself and the gap above it.
 pub(super) const ROOM: f32 = PILL + 6.0;
@@ -36,6 +37,14 @@ pub(super) fn turn(reading: crate::flip::Reading, far: bool) -> Option<Phrase> {
 /// The room a preview keeps under its card for the hint.
 pub(super) fn room(turn: Option<Phrase>) -> f32 {
     if turn.is_some() { ROOM } else { 0.0 }
+}
+
+pub(super) fn hint_height(turn: Option<Phrase>, touch: bool) -> f32 {
+    if touch && turn.is_some() {
+        TOUCH_PILL + 6.
+    } else {
+        room(turn)
+    }
 }
 
 fn apple_keyboard() -> bool {
@@ -61,15 +70,21 @@ pub(super) fn spawn(
     lang: Lang,
     width: f32,
     turn: Phrase,
+    touch: bool,
 ) -> Entity {
+    let height = if touch { TOUCH_PILL } else { PILL };
     let row = commands
         .spawn((
             PreviewKeys,
             Node {
                 width: px(width),
-                height: px(ROOM),
+                height: px(hint_height(Some(turn), touch)),
                 flex_shrink: 0.0,
-                align_items: AlignItems::FlexEnd,
+                align_items: if touch {
+                    AlignItems::FlexStart
+                } else {
+                    AlignItems::FlexEnd
+                },
                 justify_content: JustifyContent::Center,
                 ..default()
             },
@@ -79,16 +94,20 @@ pub(super) fn spawn(
     let pill = commands
         .spawn((
             Node {
-                height: px(PILL),
-                column_gap: px(6),
+                height: px(height),
+                column_gap: px(if touch { 10. } else { 6. }),
                 padding: UiRect::horizontal(px(9)),
                 align_items: AlignItems::Center,
                 border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(PILL / 2.0)),
+                border_radius: BorderRadius::all(px(height / 2.0)),
                 ..default()
             },
-            BackgroundColor(palette::PANEL.with_alpha(0.94)),
-            BorderColor::all(palette::MUTED.with_alpha(0.22)),
+            BackgroundColor(palette::PANEL.with_alpha(if touch { 1. } else { 0.94 })),
+            BorderColor::all(if touch {
+                palette::ACTIVE.with_alpha(0.65)
+            } else {
+                palette::MUTED.with_alpha(0.22)
+            }),
             BoxShadow::new(
                 palette::SHADOW.with_alpha(0.45),
                 Val::Px(0.0),
@@ -99,13 +118,25 @@ pub(super) fn spawn(
             Pickable::IGNORE,
         ))
         .id();
-    let key = shift_keycap(commands, fonts, 10.0);
+    let key = if touch {
+        swipe_hint(commands, fonts)
+    } else {
+        shift_keycap(commands, fonts, 10.0)
+    };
     let words = commands
         .spawn((
             Text::new(turn.text(lang)),
             TextLayout::no_wrap(),
-            tf(fonts, 11.0),
-            TextColor(palette::MUTED),
+            if touch {
+                tf_bold(fonts, 16.)
+            } else {
+                tf(fonts, 11.0)
+            },
+            TextColor(if touch {
+                palette::DIALOG_INK
+            } else {
+                palette::MUTED
+            }),
             Node {
                 flex_shrink: 0.0,
                 ..default()
@@ -116,6 +147,30 @@ pub(super) fn spawn(
     commands.entity(pill).add_children(&[key, words]);
     commands.entity(row).add_child(pill);
     row
+}
+
+// Spaces are missing glyphs in the icon font. Space the icons with layout.
+fn swipe_hint(commands: &mut Commands, fonts: &UiFonts) -> Entity {
+    use super::glyph::{ARROW_LEFT, ARROW_RIGHT, HAND};
+    let icon = |glyph: char| {
+        (
+            Text::new(glyph.to_string()),
+            super::icon_tf(fonts, 16.),
+            TextColor(palette::ACTIVE),
+            Pickable::IGNORE,
+        )
+    };
+    commands
+        .spawn((
+            Node {
+                column_gap: px(5.),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+            children![icon(ARROW_LEFT), icon(HAND), icon(ARROW_RIGHT)],
+        ))
+        .id()
 }
 
 /// The Shift key as this keyboard prints it, in muted ink: the arrow mark on

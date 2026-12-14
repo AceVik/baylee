@@ -49,7 +49,7 @@ type PreviewSlot<'w> = (
 
 pub(super) fn install(app: &mut App) {
     app.add_plugins(UiMaterialPlugin::<Lacquer>::default())
-        .add_systems(Update, show);
+        .add_systems(Update, show.after(super::apply_previews));
 }
 
 fn show(

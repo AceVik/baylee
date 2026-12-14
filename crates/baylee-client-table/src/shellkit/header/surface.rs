@@ -2,9 +2,10 @@
 
 #[allow(clippy::wildcard_imports)] // the header module's shared vocabulary
 use super::*;
+use crate::shellkit::glass::{Density, tints};
 
-/// A restrained view of the ambient scene through every header and strip.
-pub(super) const OPACITY: f32 = 0.92;
+/// Fallback while the animated glass is being attached.
+pub(super) const OPACITY: f32 = 0.64;
 
 /// Marks the top header bar (`false`) or seated strip (`true`) to receive a
 /// continuously animated silk-aurora background shader surface.
@@ -14,6 +15,39 @@ pub struct HeaderSurface(pub bool);
 /// Marks a [`HeaderSurface`] whose shader child has already been attached.
 #[derive(Component)]
 pub struct HeaderSurfaceDressed;
+
+/// Extend the material, bottom rule and shadow across the cutout gutters.
+/// Equal inner padding keeps every control at its original safe coordinate.
+#[derive(Component)]
+pub(super) struct FullWidthBand(pub(super) f32);
+
+fn extend_bands(
+    windows: Query<&Window>,
+    scale: Option<Res<UiScale>>,
+    edges: Option<Res<crate::hud::scale::SafeEdges>>,
+    mut bands: Query<(&FullWidthBand, &mut Node)>,
+) {
+    let (Some(edges), Ok(window)) = (edges, windows.single()) else {
+        return;
+    };
+    let scale = scale.as_deref().map_or(1., |s| s.0.min(1.));
+    let inset = edges.margin(window, scale).x;
+    let width = if inset > 0. {
+        Val::Px(window.width() / scale)
+    } else {
+        Val::Percent(100.)
+    };
+    for (band, mut node) in &mut bands {
+        let edge = Val::Px(-inset);
+        if node.width != width || node.margin.left != edge {
+            node.width = width;
+            node.margin.left = edge;
+            node.margin.right = edge;
+            node.padding.left = Val::Px(band.0 + inset);
+            node.padding.right = Val::Px(band.0 + inset);
+        }
+    }
+}
 
 /// Attaches the silk-aurora shader child to `bar` in `world` if `AmbienceMaterial`
 /// assets are available and `bar` has not yet been dressed.
@@ -31,21 +65,8 @@ pub(super) fn dress_bar_world(world: &mut World, bar: Entity, is_strip: bool) {
     else {
         return;
     };
-    let (low, high, pad, seed) = if is_strip {
-        (
-            Color::srgba(0.08, 0.13, 0.19, OPACITY),
-            Color::srgba(0.19, 0.32, 0.43, OPACITY),
-            2.2,
-            2.1,
-        )
-    } else {
-        (
-            Color::srgba(0.08, 0.12, 0.17, OPACITY),
-            Color::srgba(0.18, 0.31, 0.42, OPACITY),
-            2.0,
-            1.7,
-        )
-    };
+    let [high, low, _] = tints(Density::Clear);
+    let (pad, seed) = if is_strip { (2.2, 2.1) } else { (2.0, 1.7) };
     let energy = if still { 0.0 } else { 1.0 };
     let handle = materials.add(crate::ambience::AmbienceMaterial {
         params: crate::ambience::AmbienceParams {
@@ -103,7 +124,7 @@ pub fn install(app: &mut App) {
     }
     app.add_systems(
         PostUpdate,
-        dress_header_surfaces
+        (dress_header_surfaces, extend_bands)
             .before(bevy::ui::UiSystems::Prepare)
             .before(bevy::ui::UiSystems::Content)
             .before(bevy::ui::UiSystems::Layout)
@@ -136,11 +157,12 @@ mod tests {
                 .get::<MaterialNode<crate::ambience::AmbienceMaterial>>(child)
                 .unwrap();
             let assets = world.resource::<Assets<crate::ambience::AmbienceMaterial>>();
-            let alpha = assets.get(&material.0).unwrap().params.low.w;
-            assert!(
-                (0.90..=0.95).contains(&alpha),
-                "slight transparency: {alpha}"
-            );
+            let params = &assets.get(&material.0).unwrap().params;
+            let [head, middle, _] =
+                crate::shellkit::glass::tints(crate::shellkit::glass::Density::Clear);
+            assert_eq!(params.low.w, middle.alpha());
+            assert_eq!(params.high.w, head.alpha());
+            assert!(params.low.w < params.high.w && params.high.w < 0.7);
         }
         // A retained header must keep its material and child on idle frames.
         app.update();

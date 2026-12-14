@@ -17,6 +17,8 @@ use baylee_client_core::social::{Body, Social};
 use baylee_core::ids::ObjectId;
 use baylee_protocol::social::{Down, Friend, Person, Presence, Sender, Shown, Snapshot};
 
+mod chat;
+
 /// Where `portraits` go: the pictures' work (`crate::portraits`).
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(super) type Pictures = crate::portraits::PictureWork;
@@ -35,14 +37,18 @@ const SEEDED_AT_MS: u64 = 1_790_000_000_000;
 struct Seed {
     friends: usize,
     lines: usize,
+    /// A short, linked conversation in an offline, memory-only social session.
+    chat_preview: bool,
     stack: usize,
     /// Pictures by tag: `"still"` or `"moving"`.
     portraits: std::collections::BTreeMap<String, String>,
     /// Optional 3D table theme override: `"standard"` or `"ranked:<0..=11>"`.
     table_theme: Option<String>,
-    /// Optional pre-table loading preview: `"ranked_1v1"`, `"ffa_3"`, `"ffa_4"` (`"multiplayer_4"`),
-    /// `"teams_4"`, `"ffa_6"`, `"teams_6"`, `"ffa_8"`, `"teams_8"`, or `"clear"`.
+    /// `ranked_1v1`, `ffa_N`, `teams_N`, `seats:12132000` (0 = solo) or `clear`.
     arrival_preview: Option<String>,
+    /// Optional seat names in order and team names indexed from team 1.
+    arrival_names: Vec<String>,
+    arrival_teams: Vec<String>,
 }
 
 /// Applies optional dev-control visual theme / arrival-preview overrides from `/seed`.
@@ -68,45 +74,7 @@ pub(super) fn apply_visual_overrides(
     if let (Some(spec), Some(journey), Some(preview)) =
         (seed.arrival_preview.as_deref(), journey, dev_preview)
     {
-        match spec {
-            "ranked_1v1" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Ranked1v1);
-                journey.hold_table_preview(true);
-            }
-            "ffa_3" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa3);
-                journey.hold_table_preview(true);
-            }
-            "ffa_4" | "multiplayer_4" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa4);
-                journey.hold_table_preview(true);
-            }
-            "teams_4" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Teams4);
-                journey.hold_table_preview(true);
-            }
-            "ffa_6" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa6);
-                journey.hold_table_preview(true);
-            }
-            "teams_6" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Teams6);
-                journey.hold_table_preview(true);
-            }
-            "ffa_8" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Ffa8);
-                journey.hold_table_preview(true);
-            }
-            "teams_8" => {
-                preview.mode = Some(crate::arrival::DevPreviewMode::Teams8);
-                journey.hold_table_preview(true);
-            }
-            "clear" => {
-                preview.mode = None;
-                journey.hold_table_preview(false);
-            }
-            _ => {}
-        }
+        preview.apply(journey, spec, seed.arrival_names, seed.arrival_teams);
     }
     #[cfg(target_arch = "wasm32")]
     let _ = journey;
@@ -128,8 +96,24 @@ pub(super) fn answer(
     let Ok(seed) = serde_json::from_str::<Seed>(body) else {
         return "{\"error\":\"not a seed\"}".to_string();
     };
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(spec) = seed.arrival_preview.as_deref()
+        && spec != "clear"
+        && crate::arrival::DevPreviewMode::parse(spec).is_none()
+    {
+        return r#"{"error":"expected ranked_1v1, ffa_N, teams_N, seats:012.. or clear"}"#.into();
+    }
     let mut social = 0;
-    if seed.friends + seed.lines > 0 {
+    if seed.chat_preview
+        && !(lobby.as_deref().is_some_and(|lobby| lobby.lobby.offline())
+            && host.as_deref().is_some_and(|host| {
+                host.machine()
+                    .is_none_or(|machine| machine.me().gateway.is_empty())
+            }))
+    {
+        return "{\"error\":\"chat preview requires offline mode\"}".to_owned();
+    }
+    if seed.friends > 0 || seed.lines > 0 || seed.chat_preview {
         let mut host = host;
         if let (Some(host), Some(lobby)) = (host.as_deref_mut(), lobby)
             && host.machine.is_none()
@@ -222,7 +206,7 @@ fn still() -> Vec<u8> {
 
 fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
     let mut frames = Vec::with_capacity(seed.lines + 1);
-    if seed.friends > 0 {
+    if seed.friends > 0 || seed.chat_preview {
         // A guest has no search over its friends, and offline everyone is one.
         frames.push(Down::Welcome {
             tag: machine.me().tag.clone(),
@@ -231,11 +215,18 @@ fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
             guest: false,
         });
         frames.push(Down::Snapshot(Snapshot {
-            friends: (0..seed.friends).map(friend).collect(),
+            friends: if seed.chat_preview {
+                chat::friends()
+            } else {
+                (0..seed.friends).map(friend).collect()
+            },
             ..Snapshot::default()
         }));
     }
     frames.extend((0..seed.lines).map(line));
+    if seed.chat_preview {
+        frames.extend(chat::lines());
+    }
     let taken = frames.len();
     for frame in frames {
         let _ = machine.on_frame(frame, SEEDED_AT_MS, &mut crate::social::OsEntropy);
@@ -291,9 +282,7 @@ fn line(n: usize) -> Down {
         },
         body: serde_json::to_string(&Body {
             text,
-            links: Vec::new(),
-            mentions: Vec::new(),
-            emote: false,
+            ..Body::default()
         })
         .unwrap_or_default(),
     }

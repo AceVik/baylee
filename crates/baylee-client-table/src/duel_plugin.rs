@@ -55,10 +55,13 @@ pub(super) fn add_present_systems(app: &mut App) {
     hud::tower::install(app);
     app.init_resource::<hud::StackFold>()
         .init_resource::<hud::HandArrival>()
+        .init_resource::<depart::draw::Draws>()
         .init_resource::<hud::PreviewPop>()
         .init_resource::<hud::TrayReveal>()
         .init_resource::<hud::MenuRevision>()
         .init_resource::<hud::LogRevision>()
+        .init_resource::<hud::logpanel::focus::Focus>()
+        .init_resource::<hud::log_search::LogSearch>()
         .init_resource::<hud::LogFolds>()
         .init_resource::<hud::StepPace>()
         .init_resource::<hud::WaitPace>()
@@ -70,7 +73,13 @@ pub(super) fn add_present_systems(app: &mut App) {
         Update,
         (
             (
-                table::track_canvas,
+                table::track_canvas
+                    .before(table::frame_table)
+                    .before(table::sync_scene),
+                hud::logpanel::focus::sync.before(table::sync_scene),
+                crate::mana_ai::refresh
+                    .before(table::track_proposals)
+                    .before(hud::sync_overlay),
                 table::track_proposals.before(table::sync_scene),
                 rowbar::follow_the_rows.before(table::sync_scene),
                 rowbar::sync_row_bars.after(table::sync_scene),
@@ -160,7 +169,9 @@ pub(super) fn add_present_systems(app: &mut App) {
                 // window position by `send_off` and moved from there by
                 // this, and a flight advanced before the hand had let go of
                 // it would spend its first frame twice.
-                depart::fly.after(hud::sync_overlay),
+                (depart::fly, depart::draw::track)
+                    .chain()
+                    .after(hud::sync_overlay),
                 // The seat bars are ink pinned to a rectangle of felt, so
                 // they are measured from the rig the camera was just set
                 // from and placed in the same schedule. `bevy_ui` runs its
@@ -249,14 +260,7 @@ pub(super) fn add_present_systems(app: &mut App) {
                 // panel `sync_drawer` has just sent away has to be able to
                 // leave, and a panel it has just spawned is drawn small on
                 // the frame it first appears rather than a frame later.
-                //
-                // And its slide off the creatures a combat question asks
-                // about, after the reading for the same reason. Nested with
-                // the movement because this tuple stands at twenty.
-                (
-                    hud::zoom_the_drawer.after(hud::sync_drawer),
-                    hud::keep_the_asked_clear.after(hud::sync_drawer),
-                ),
+                hud::zoom_the_drawer.after(hud::sync_drawer),
                 // After the shelf, because the cell it writes into is one
                 // `sync_ledge` spawns: ordered the other way, a countdown
                 // appearing would show an empty cell for its first frame.
@@ -286,6 +290,8 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // is the frame after they were spawned.
                     hud::keep_the_folds.before(hud::sync_log),
                     hud::sync_log.after(hud::sync_ledge),
+                    hud::logpanel::insights::update.after(hud::sync_log),
+                    hud::logpanel::media::load.after(hud::sync_log),
                     hud::grow_the_log.after(hud::sync_log),
                     hud::follow_the_log.after(hud::sync_log),
                     hud::hover_log_links.after(hud::sync_log),
@@ -319,7 +325,9 @@ pub(super) fn add_present_systems(app: &mut App) {
                     hud::show_priority_switch,
                     // A chip's or a plate's name in words, under a pointer
                     // resting on it.
-                    hud::show_hint.after(hud::sync_players),
+                    (hud::show_hint, hud::hint::seat::sync)
+                        .chain()
+                        .after(hud::sync_players),
                 ),
                 // The zone dialog, on a revision of its own for the same
                 // reason as the shelf and with a louder symptom: the dialog
@@ -371,15 +379,7 @@ pub(super) fn add_present_systems(app: &mut App) {
             .in_set(DuelSet::Present)
             .run_if(not(in_state(DuelPhase::Closed))),
     );
-    // The cues' buffers, synthesised off the main thread since startup,
-    // arrive whenever the last is done: the lobby is open by then.
-    app.add_systems(
-        Update,
-        (
-            sound::collect_the_voices.run_if(resource_exists::<sound::Voicing>),
-            sound::silence_effects,
-        ),
-    );
+    app.add_systems(Update, sound::silence_effects);
 }
 
 /// Everything a hand does, in the order the frame has to read it in.
@@ -399,6 +399,11 @@ pub(super) fn add_input_systems(app: &mut App) {
             // client must not also read raw keys, or a character is
             // entered twice.
             input::browser_softkeys,
+            hud::log_search::softkeys
+                .after(input::browser_softkeys)
+                .after(input::browser_takes_the_keyboard)
+                .after(crate::outside::TellTheTable)
+                .before(input::keyboard),
             // Before the key path, so the frame the sheet opens on is
             // already one the filter box owns. A letter that reached
             // `look_around` instead is a display toggle or an engine
@@ -423,13 +428,14 @@ pub(super) fn add_input_systems(app: &mut App) {
             // own button is spared so the click can toggle.
             input::close_the_menu_on_a_press_outside_it.before(input::pointer),
             input::pointer,
-            input::pointer_hover,
-            // `input::camera_controls` used to stand here, and its
-            // absence is the point: the owner asked for the general
-            // camera movement to go on 14.09.2026, keyboard included,
-            // so nothing a hand does reaches the rig any more.
-            // `hud::scrolls` no longer shares the wheel with anything
-            // and there is no order left to get wrong.
+            input::pointer_hover
+                .before(input::pointer)
+                .before(crate::flip::turn),
+            // Claim a two-finger gesture before either release can play a card.
+            table::inspect_table
+                .after(crate::outside::TellTheTable)
+                .before(input::pointer)
+                .before(input::pointer_hover),
             // Before the wheel, so a wheel over a card the pointer has just
             // reached scrolls that card's preview from its top (#259).
             hud::follow_the_hover
@@ -465,9 +471,16 @@ impl Plugin for DuelPlugin {
     #[allow(clippy::too_many_lines)] // the client plugins are registered together
     fn build(&self, app: &mut App) {
         crate::ui_button::install(app);
+        sound::install(app);
         crate::outside::install(app);
         face::world_text::install(app);
         add_present_systems(app);
+        #[cfg(target_os = "android")]
+        hud::scale::android::install(app);
+        #[cfg(target_os = "ios")]
+        softkeys::ios::install(app);
+        #[cfg(target_os = "android")]
+        app.add_systems(Update, softkeys::forward_keypad);
         app.init_resource::<UiScale>()
             .add_systems(PreUpdate, hud::scale::follow_the_window);
         arrangement::plugin(app);
@@ -487,6 +500,27 @@ impl Plugin for DuelPlugin {
             app.add_plugins(bevy::ui_widgets::ScrollbarPlugin);
         }
         crate::event_cosmetics::install(app);
+        crate::rank_art::table::install(app);
+        app.init_resource::<hud::hint::seat::TouchCard>()
+            .add_systems(OnExit(DuelPhase::Playing), hud::hint::seat::release);
+        app.init_resource::<hud::hint::seat::Request>().add_systems(
+            PostUpdate,
+            hud::hint::seat::place
+                .after(bevy::ui::UiSystems::Layout)
+                .before(bevy::ui::UiSystems::PostLayout),
+        );
+        app.add_systems(
+            PostUpdate,
+            depart::draw::begin.after(bevy::ui::UiSystems::PostLayout),
+        );
+        // The lobby's elision pass only runs while the table is closed.
+        // Resolve names against their actual glyph widths at the table too.
+        app.add_systems(
+            PostUpdate,
+            baylee_client_kit::elide::elide_cells
+                .after(bevy::ui::UiSystems::PostLayout)
+                .run_if(not(in_state(DuelPhase::Closed))),
+        );
         app.add_plugins(cardmat::CardMaterialPlugin)
             .add_plugins(markatlas::MarkAtlasPlugin)
             .add_plugins(marksmat::MarksMaterialPlugin)
@@ -543,6 +577,7 @@ impl Plugin for DuelPlugin {
             .init_resource::<table::CameraPose>()
             .init_resource::<dial::DialReport>()
             .init_resource::<Reconnect>()
+            .add_message::<bevy::window::AppLifecycle>()
             .init_resource::<sheen::Sheen>()
             .init_resource::<touch::Touched>()
             .init_resource::<hud::HudRevision>()
@@ -570,9 +605,16 @@ impl Plugin for DuelPlugin {
             // table has one text field of its own, the browser's filter box.
             .init_resource::<softkeys::SoftKeyboard>()
             .add_message::<DuelCommand>()
+            .add_message::<crate::OpeningFormat>()
             .add_message::<DuelReport>()
             .add_message::<crate::Sent>()
             .init_resource::<crate::manaui::ManaCoverage>()
+            .add_systems(
+                PostUpdate,
+                hud::scripts::register
+                    .after(bevy::text::load_font_assets_into_font_collection)
+                    .before(bevy::text::detect_text_needs_rerender),
+            )
             // The one door between a symbol's glyph and its fallback letters,
             // before UI and text layout so nothing flashes the other form.
             .add_systems(
@@ -589,11 +631,7 @@ impl Plugin for DuelPlugin {
                     textures::setup,
                     hud::setup_fonts,
                     hud::setup_sheets,
-                    // Once, on the frame the app opens: thirty-seven
-                    // buffers of arithmetic, started on the compute pool
-                    // and collected by `sound::collect_the_voices`. See
-                    // `sound`'s header for why they are computed and not
-                    // shipped, and what the count buys.
+                    // The shared recording cache is empty until first playback.
                     sound::voice_the_cues,
                 ),
             )
@@ -606,6 +644,7 @@ impl Plugin for DuelPlugin {
                     poll_host,
                     hud::spectators::sync_spectator_line,
                     hud::spectators::leave_watching,
+                    lifecycle::observe,
                     keep_the_table_connected.run_if(duel_is_live),
                     run_mana_plan,
                     // After the run and before the HUD is built, which is

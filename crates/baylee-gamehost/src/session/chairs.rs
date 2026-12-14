@@ -321,7 +321,12 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         // The same agent an AI chair at this table would get, teams included
         // — a stand-in that did not know who its allies were would play the
         // seat's own team as an enemy.
-        *kind = SeatKind::StandIn(HeuristicAgent::new(AIProfile::default()).with_teams(teams));
+        let mut agent = HeuristicAgent::new(AIProfile::default()).with_teams(teams);
+        // The house pays here as it does at its own chairs (`session/mana.rs`).
+        if let Some(mana) = &self.mana {
+            agent = agent.with_mana(mana.clone());
+        }
+        *kind = SeatKind::StandIn(agent);
         self.lost.retain(|(s, _)| *s != seat);
         self.roster_changed();
         self.log.note(LogEvent::StandIn { player: seat });

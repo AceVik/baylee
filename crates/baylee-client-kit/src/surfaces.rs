@@ -205,11 +205,17 @@ impl<'a, C> SheetHeader<'a, C> {
 }
 
 /// A compact `×` close button for sheet and dialog headers, wrapped in
-/// [`super::controls::hit`] so touch targets stay 44 × 44.
+/// [`super::controls::hit`]. A touch layout with larger targets also gets
+/// a larger visible close button without moving its neighbours.
 ///
 /// Uses a stationary optical [`crate::feel::ClickPulse`] (`lift: 0.0`, no
 /// scale or position shift on hover or click).
 pub fn sheet_close_button(commands: &mut Commands, kit: Kit, action: impl Bundle) -> Entity {
+    let (side, glyph_size) = if kit.m.touch() {
+        (px_fixed(kit.m.hit - 8.), kit.m.text.max(kit.m.hit * 0.32))
+    } else {
+        (kit.m.px(30.), kit.m.small)
+    };
     let rest_bg = Color::srgba(1.0, 1.0, 1.0, 0.04);
     let hot_bg = Color::srgba(0.12, 0.24, 0.32, 0.78);
     let rest_rim = tokens::BORDER.with_alpha(0.65);
@@ -217,8 +223,8 @@ pub fn sheet_close_button(commands: &mut Commands, kit: Kit, action: impl Bundle
         .spawn((
             Role::Button,
             Node {
-                width: kit.m.px(30.0),
-                height: kit.m.px(30.0),
+                width: side,
+                height: side,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px_fixed(1.0)),
@@ -246,7 +252,7 @@ pub fn sheet_close_button(commands: &mut Commands, kit: Kit, action: impl Bundle
     let glyph = commands
         .spawn((
             Text::new("\u{f00d}"),
-            icon_tf(kit.fonts, kit.m.small),
+            icon_tf(kit.fonts, glyph_size),
             TextColor(tokens::INK.with_alpha(0.86)),
             Pickable::IGNORE,
         ))
@@ -331,7 +337,7 @@ pub fn sheet_box_with(
         commands,
         kit,
         width,
-        title,
+        SheetHeader::new(title),
         body,
         SheetFooter::regular(footer),
         marker,
@@ -370,7 +376,7 @@ pub fn sheet_box_with_footer(
     commands: &mut Commands,
     kit: Kit,
     width: SheetWidth,
-    title: &str,
+    header: SheetHeader<'_>,
     body: &[Entity],
     footer: SheetFooter,
     marker: impl Bundle,
@@ -380,7 +386,7 @@ pub fn sheet_box_with_footer(
         commands,
         kit,
         width,
-        SheetHeader::new(title),
+        header,
         body,
         footer,
         (marker, footer_marker),
@@ -2283,7 +2289,7 @@ mod tests {
         Kit {
             fonts,
             m: ShellMetrics::of(Viewport::desktop(1440.0, 900.0), TextSize::default()),
-            german: false,
+            language: baylee_client_core::Lang::En,
         }
     }
 
@@ -2320,6 +2326,23 @@ mod tests {
         let card = elevation_card();
         assert_eq!(card.0.len(), 3);
         assert!(px_of(card.0[1].blur_radius) > px_of(hovered.0[1].blur_radius));
+    }
+
+    #[test]
+    fn touch_sheet_close_face_follows_the_larger_target() {
+        let mut world = World::new();
+        let fonts = UiFonts::default();
+        let mut kit = test_kit(&fonts);
+        kit.m.input = crate::InputClass::Touch;
+        kit.m.hit = 72.;
+        let hit = sheet_close_button(&mut world.commands(), kit, ());
+        world.flush();
+        let face = world.get::<Children>(hit).unwrap()[0];
+        let mark = world.get::<Node>(face).unwrap();
+        let wrapper = world.get::<Node>(hit).unwrap();
+        let fit = 390. / 720.;
+        assert!(px_of(wrapper.min_width).min(px_of(wrapper.min_height)) * fit >= 38.);
+        assert!(px_of(mark.width).min(px_of(mark.height)) * fit >= 32.);
     }
 
     #[test]
@@ -2400,7 +2423,7 @@ mod tests {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
-            german: true,
+            language: baylee_client_core::Lang::De,
         };
         let short_meta = "Grafik \u{b7} Kurz";
         let long_meta = "Grafik \u{b7} Wie steil die Kamera auf einen Tisch mit drei oder mehr Plätzen blickt. Steil zeichnet dein eigenes Brett etwa ein Drittel größer und die fernen Plätze etwas kleiner; flach hält sie ungefähr gleich groß";

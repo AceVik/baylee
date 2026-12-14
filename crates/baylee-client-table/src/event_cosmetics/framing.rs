@@ -92,7 +92,7 @@ impl Framing {
     /// the resident felt. Prefer filling the field, up to the magnification at
     /// which a protected edge would fall outside its pane.
     pub(super) fn viewport(self, quad: Vec2, pixels: Vec2, corner: f32) -> Vec4 {
-        let field = quad * Vec2::new(1.0, 1.0 - baylee_client_core::tabletop::LEDGE_FRAC);
+        let field = quad - Vec2::new(0.0, baylee_client_core::tabletop::MAT_SHELF_DEPTH);
         let ratio = field.x * pixels.y / (field.y * pixels.x);
         if !ratio.is_finite() || ratio <= 0.0 {
             return Vec4::new(0.0, 0.0, 1.0, 1.0);

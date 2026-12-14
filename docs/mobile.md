@@ -1,9 +1,93 @@
-# The client on a phone — coming soon
+# The client on a phone
 
-Android and iOS are not currently supported release targets (owner,
-24.10.2026); the browser/wasm client is also coming soon. This document
-describes the experimental design and build scaffolding. Mobile and wasm
-checks do not run in CI or block desktop landing and release promotion.
+## Signed ARM64 test builds
+
+From 0.4.0-beta.o1 the release includes a signed Android APK and an iOS
+Ad Hoc build for registered devices. Both require on-device PGO from the
+release commit. The desktop gates still run independently. Browser support
+remains experimental.
+
+### Prepare the signing host once
+
+Use an isolated, trusted Apple silicon host with Xcode, a signed-in Apple
+Developer team, an unlocked signing keychain and a paired, unlocked iPhone
+with Developer Mode enabled. Install the two Rust targets and LLVM tools.
+
+```text
+rustup target add aarch64-apple-ios aarch64-linux-android
+rustup component add llvm-tools
+```
+
+Install the Android dependencies below, SDK platform 35, build tools 35.0.0
+and JDK 17. Start one ARM64 device or emulator and authorize adb. The SDK
+debug keystore is used only for the disposable training app. Create a
+[release key](https://developer.android.com/studio/publish/app-signing)
+once and keep an encrypted offline backup. Retain the same key for updates.
+For a new installation only, run keytool in a private directory outside Git.
+It prompts for the password.
+
+```text
+keytool -genkeypair -storetype PKCS12 -keystore baylee-release.p12 -alias baylee-release -keyalg RSA -keysize 4096 -sigalg SHA256withRSA -validity 12000 -dname "CN=Baylee Android Release"
+```
+
+In the Apple developer account, [register the devices](https://developer.apple.com/help/account/devices/register-a-single-device/).
+Create explicit iOS identifiers and matching certificates in the same team.
+The host needs the identities with their private keys. Obtain public
+certificate fingerprints with `security find-identity -v -p codesigning`.
+
+| Purpose | Bundle ID | Certificate and provisioning profile |
+|---|---|---|
+| Training | `app.baylee.client.pgo` | Apple Development, [iOS App Development](https://developer.apple.com/help/account/provisioning-profiles/create-a-development-provisioning-profile/) including the training iPhone |
+| Testers | `app.baylee.client` | Apple Distribution, [Ad Hoc](https://developer.apple.com/help/account/provisioning-profiles/create-an-ad-hoc-provisioning-profile/) including the registered test devices |
+
+Store both profiles and the encrypted keystore outside the checkout, e.g.
+in `~/.config/baylee/signing` with directory mode 0700. Renew profiles before
+expiry and after changing the tester list. Keep the IPA private because
+its embedded profile identifies devices. Install it via Apple Configurator
+on the registered devices. No App Store or Play upload takes place.
+
+### Prepare both apps before a tag
+
+Use a private directory with mode 0700. The two builds must share a positive,
+increasing build number. From a clean checkout, build the tool before
+injecting credentials into its process. Set the environment as described in
+[the environment guide](dev/environment.md#mobile-release). Pass each device
+via `BAYLEE_MOBILE_DEVICE` in the relevant step. Add `--check` for preflight
+without installation. For a manual run replace 40001 with the build number.
+On a local terminal, `--interactive` on the Android build defers the password
+prompt to the SDK signer after training. No signing password is needed in
+the environment for that run. CI keeps the non-interactive preflight.
+If Android times out waiting for the first frame of the selected training
+activity, the host still waits up to ten minutes for the completed profile.
+
+```text
+cargo build --locked --profile tools -p baylee-dev -p baylee-tools --bin baylee-dev --bin baylee-tools
+target/tools/baylee-dev mobile-release ios --build 40001 --output "$HOME/.local/share/baylee/mobile-release"
+target/tools/baylee-dev mobile-release android --build 40001 --output "$HOME/.local/share/baylee/mobile-release"
+target/tools/baylee-tools release mobile-upload "$HOME/.local/share/baylee/mobile-release"
+```
+
+The trainer runs a local match for 600 frames, checks game progress and
+writes counts to private app storage. It installs and removes a separate
+training ID. Both shipping builds exclude the training mode and dev-control.
+The host merges the counts with the Rust toolchain's llvm-profdata, checks
+the renderer coverage limits, signs and verifies the result. The private
+directory contains one folder per commit and platform. Keep it through
+distribution. The uploader checks both binaries against their build records
+and sends only the APK and two records to the private client-profiles draft.
+
+For automation, configure the GitHub environment `mobile-release` for
+the branch `main` only. Prefer an isolated, ephemeral signing runner
+restricted to this trusted workflow. Never expose a signing host to pull
+requests or arbitrary jobs from the public repository. Set the repository
+variable `BAYLEE_MOBILE_RUNNER` to its unique label only once that isolation,
+the signing inputs and the devices are ready. The mobile workflow then runs
+on `chore(release):` pushes to main or manual dispatch, using the workflow
+run number as the shared build number. A rerun needs an unused destination
+for each build. Preserve any previous private package before retrying.
+Without that runner, use the local commands above. Neither route tags.
+
+## Development clients
 
 Three surfaces, one client, and one requirement that decided the whole shape:
 **dev-control has to reach the client while it runs on the phone.** That rules
@@ -64,23 +148,28 @@ gateway therefore means a rebuild, and `crates/baylee-client/build.rs` is what
 makes cargo notice: without its `rerun-if-env-changed` the phone would keep
 dialling the address from the previous build with nothing anywhere saying so.
 
-**Landscape belongs to the manifest, not to the client.** A table is played
+**Landscape and scaling.** Native mobile and desktop share a minimum layout
+area of 1280 × 720 logical pixels. Below either edge the smaller ratio scales
+the canvas and pointer coordinates together. At 844 × 390 this leaves the
+height at 720 layout units and keeps the extra width for the table. Mobile
+keeps touch input and the host OS keeps its original DPI.
+
+A table is played
 across and not down, and the activity is placed before a frame is ever drawn —
 so a client that asked for landscape once it was running would start portrait
 and turn. `[package.metadata.android.application.activity]` carries
 `orientation = "sensorLandscape"` (both landscape directions, neither portrait
 one, and the device's own rotation lock is not consulted); the iOS side is
 `UISupportedInterfaceOrientations` in `ios-sim-run.sh`'s plist, saying the
-same thing. What makes it safe on Android is cargo-apk's default
-`configChanges`, packaged as `0x4a0` —
-`orientation|keyboardHidden|screenSize` — which keeps the activity through a
-rotation rather than recreating it, and a recreated `NativeActivity` re-enters
-`android_main` in a process that still has an event loop. Read it back out of
-a built APK rather than trusting the manifest source:
+same thing. The Android activity handles configuration changes for
+`orientation|keyboardHidden|screenSize|smallestScreenSize|screenLayout|density`
+(`0x1da0`). Switching a foldable between displays can change several of
+these at once. A recreated `NativeActivity` would re-enter `android_main`
+in a process that still has an event loop. Check the packaged manifest:
 
 ```sh
 "$ANDROID_HOME"/build-tools/*/aapt2 dump xmltree \
-    --file AndroidManifest.xml target/debug/apk/baylee.apk | grep -i orientation
+    --file AndroidManifest.xml target/debug/apk/baylee.apk | grep -Ei 'orientation|configChanges'
 # android:screenOrientation(0x0101001e)=6      # 6 is sensorLandscape
 ```
 
@@ -158,7 +247,9 @@ No Xcode project, deliberately: a simulator app is a directory with a Mach-O
 binary and an `Info.plist`, nothing is signed, and `simctl install` takes it as
 it is. A project would be a second place for the build settings to live in.
 dev-control needs no forwarding here — the client binds *this* machine's
-loopback.
+loopback. With Xcode 27.2, open Device Hub from Xcode's Applications
+directory to see the running simulator. If the device is shown upright,
+use Rotate Left so the landscape client is upright in the device frame.
 
 **A phone's run loop is not a desktop's**, and this is the one line of code
 the two phone targets needed. `WinitSettings::default()` is `game()`, which
@@ -182,7 +273,110 @@ not one. Chrome on Android will treat it as one if the origin is listed under
 `chrome://flags/#unsafely-treat-insecure-origin-as-secure`; Safari has no such
 switch, so on iOS this needs HTTPS or the native build.
 
+## Touch operation in landscape
+
+A short tap activates a control. On a labelled control, a stationary hold
+of 380 ms reveals its explanation. It stays for five seconds after release
+or until the next gesture. Tapping a disabled control with a reason shows
+the reason immediately. The shell and table share this gesture and a
+finger-sized reading panel. Moving more than nine logical window points,
+bringing a second finger down, or cancelling disqualifies a tap even if the
+finger returns to the original point. Scrolling and drag/drop still receive
+their end events. These distances use window coordinates before the virtual
+1280 × 720 canvas is applied.
+
+On the hand, battlefield, stack and choice cards, holding reads the card.
+Slide sideways while reading to turn it. A swipe started before the hold
+scrolls the hand. A player's plate opens details on tap outside targeting.
+Holding the plate or the bottom player chip reads the details even when a
+player is a legal target. The overlay has previous, next and close controls.
+The short tap on a chip keeps its camera or targeting action.
+
+For a reproducible offline check, run the `mobile_touch` end-to-end tests
+with a dev-control client. They inject native contacts into Bevy at
+844 × 390. The development hook is excluded from release builds.
+
+## Android landscape layout and typing
+
+The Android activity draws behind the camera cutout. System bars hide on
+focus and can be recalled by swiping. On focus or resize, the UI thread
+measures the cutout after relayout. The larger inset on each axis applies
+to both opposing edges for controls and camera framing. Backgrounds and
+the main navigation strip still span the display. Modal scrims extend to
+the edges too, with matching inner padding to keep the dialog in place.
+The landscape minimum canvas fits inside that safe rectangle.
+
+A field activation opens a single transparent Android editor. It holds
+the IME connection across field changes. The lobby renders the text and
+selection, translating Android UTF-16 offsets to UTF-8. Android window
+panning is disabled. The lobby measures the covered height and lifts the
+form only as far as the caret needs, keeping the UI scale constant.
+Back dismisses the keyboard without submitting. Life and mulligans use
+numeric input and the clock requests time input. Android 11 and later use
+IME insets. Earlier versions have a best-effort system inset fallback.
+
+## Returning to a hosted game
+
+On iOS and Android the table listens for Bevy's `AppLifecycle` after
+processing outstanding host messages. At `WillSuspend` or `Suspended`
+it releases the socket and any unfinished ticket request, keeps the
+in-memory seat and board, and stops the local retry schedule. The first
+`Running` after suspension brings the next dial forward immediately.
+Repeated events, initial startup and changes in window focus trigger
+no additional dials. Local games, finished games and final refusals stay
+outside this path.
+
+The connection notice stays visible until a replacement view arrives.
+The player may need to choose again if the connection broke during a
+decision. The client never resends an ambiguous move. The server still
+decides how long the seat is available, and only Central can confirm a
+pause of both ranked clocks. This flow assumes the OS kept the process
+alive. See [the retry policy](client.md#when-the-socket-goes-away).
+
+## Login and lobby motion
+
+Android and iOS embed two 1280 × 720, 30 fps AVIF tracks in place of
+the desktop movies (`vista/loops/mobile.rs`). Both run for eight seconds.
+The first frame supplies the motion mask over the existing high-resolution
+still, so the background retains its detail in stationary regions. The
+player uses two decoder threads and four lookahead frames per scene,
+about 7 MiB per active ring including its reference frame. Reduced motion
+and Low ambient effects still stop playback.
+
+The decoder wakes as ring slots become available or playback changes.
+The renderer selects the nearest mobile frame and records the plane
+copies in Bevy's frame encoder. At most eight staging buffers are in
+flight or ready for reuse. After the menu settles, phones match the
+track's 30 fps until the next interaction. To measure this on a device,
+build with `CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_DEV_DEBUG=0 cargo dev android`
+and sample the activity's actual presentation timestamps after warm-up.
+
+The Android ARM64 packaging crate links its shared library with
+`-Wl,-Bsymbolic` so rav1d's NEON instructions can address their local
+lookup tables with PC-relative relocations. No external player is needed.
+
+On 12.12.2026 the Pixel 11 Pro XL showed changing wing poses at login
+and dancing figures in the offline tavern. A second pair of captures after
+backgrounding and resuming the same activity confirmed continued playback.
+The same checks passed on the iPhone 15 Pro simulator with iOS 17.5.
+Screenshots from `simctl io` showed different poses both before and after
+switching to Settings and returning to the same process. A physical iPhone
+has not been tested.
+
+Two artwork workers initially panicked when Android attempted to use
+`rustls-platform-verifier` without its Java bridge. With bundled roots
+the Pixel fetched and displayed the lobby deck image and populated the
+art cache without either panic. This test used the offline lobby and
+did not exercise a signed-in Android session.
+
 ## What is verified, and what is not
+
+On 12.12.2026 the Pixel 11 Pro XL ran the Bevy 0.20.1 development APK
+in landscape over wireless debugging. Login, offline setup and the table
+lobby rendered correctly. The PowerVR driver aborted with
+`spvcompiler: unexpected source language` when wgpu embedded shader debug
+metadata. The Android PowerVR path now omits that metadata while retaining
+validation. The notes below record the earlier build.
 
 Measured on 14.09.2026 on this machine:
 
@@ -334,37 +528,45 @@ Measured on 14.09.2026 on this machine:
   writes a 3840×2160 picture of the lobby. That took `WinitSettings::mobile()`
   — see above; before it, the same build drew one frame and stopped.
 
-The window is **not** the phone's screen, and the picture is not what a player
-would see. `/health` reports 1280×720 at scale 3, which is
-`WindowResolution::default()` — bevy's own 1280×720 — and not the iPhone 15
-Pro's 393×852 logical. So the lobby in that screenshot is laid out in
-`Metrics`' *desktop* frame, landscape, and what the simulator's own screen
-makes of it was not measured. The run loop is fixed and the harness reaches
-the app; window sizing on iOS is the next question, and it is a different one.
+The original windowed build asked for 1280×720 points at scale 3. The
+simulator displayed only the upper-left portion of that image. Since
+12.12.2026 the iOS window requests borderless fullscreen on the primary
+display. On the iPhone 15 Pro simulator `/health` now reports 852×393
+points at scale 3. The native canvas fit scales the entire landscape UI
+into those bounds. Verify this with `xcrun simctl io <UDID> screenshot
+<path.png>` to see the composited screen, including the home indicator.
 
-Two things do **not** work yet:
+In landscape, keep the controls clear of the larger of the two lateral
+safe insets. Reserve the home indicator at the bottom only. The glass
+header and modal shade reach the screen edges. On explicit activation,
+a main-thread UIKit `UITextField` handles composition, secure input and
+selection. The keyboard layout guide drives the same form lift as on
+Android. To check dismissal, type on the simulator's software keyboard,
+tap Done and verify that the value remains visible and the keyboard stays
+closed. The winit view can otherwise reclaim focus and open it again.
 
-- **The lobby is readable on Android but not yet usable by hand.** The panel
-  backgrounds do not draw and the two input fields come out smeared, so a
-  person cannot sign in on the phone even though every label is legible.
-  This is what is *left* after the multisampling fix below, and it is a much
-  smaller thing than what it started as.
-- **The Android emulator loses the device.** With `-gpu host` the guest gets
-  the host GPU through gfxstream (`AdapterInfo … "Apple M1 Max", driver:
-  "MoltenVK"`), and one frame after `Creating new window baylee` it reports
-  `DeviceLost … (driver implementation is at fault)`, then panics in
-  `wgpu-hal … swapchain: Trying to destroy a SwapchainAcquireSemaphore that is
-  still in use by a SurfaceTexture`. `-gpu swiftshader_indirect` did not help —
-  the emulator logged `option: host` anyway and then wedged at 0 % CPU without
-  ever opening its adb port. The physical Pixel was the thing to try instead,
-  and it worked — so this is a dead end that costs nothing, not a blocker.
+### Android emulator on Apple Silicon
 
-The `WinitSettings::mobile()` above is not a candidate fix for it: that was a
-run loop nobody woke, and this is a device the driver hands back. The obvious
-next lever is not one either, and that is worth writing down before someone
-spends an hour on it — `-feature -Vulkan` would push the guest onto GLES, which
-wgpu does support on Android, except that the SDK's own
-`emulator/lib/advancedFeatures.ini` already says `Vulkan = off` and there is no
-override in `~/.android/`, and the guest reported a Vulkan adapter anyway. So
-whatever turns it on comes from the system image or from gfxstream itself, and
-the flag is not the switch it looks like.
+Use one AVD at a time and prefer `-gpu host`. On this M1 Max, Android
+Emulator 37.3.10 with an API 35 ARM64 Pixel 8 Pro presented the full
+2992 × 1344 login, animated lobby and create-table dialog. A tap opened
+the native keyboard and 42 life persisted after closing it. The previous
+device loss on the first frame with MoltenVK was not reproduced in this
+configuration. Use `-read-only -no-snapshot` for disposable test sessions
+and `adb -s emulator-<port>` for every operation, especially when a real
+phone is also paired.
+
+On the API 35 Pixel Fold, switch between the inner (2208 × 1840) and
+cover (2092 × 1080) displays with the create-table dialog open. The
+dialog should reflow in both directions without restarting the process.
+The same PID and dialog survived an unfold and refold on 37.3.10.
+
+Software rendering is much slower and does not provide useful timing
+measurements. The API 35 ranchu bridge crashed while naming a Vulkan
+object with lavapipe on 37.1.11. On 37.3.10 with `-gpu host`, the Pixel
+9 Pro XL AVD reported the Apple M1 Max as an integrated Vulkan GPU.
+After 323 seconds with the deck picker open, the same bridge faulted in
+`vk_common_SetDebugUtilsObjectNameEXT` while wgpu named a swapchain
+image view. The client omits the wgpu DEBUG flag on Android software
+adapters and on Vulkan when `ro.hardware.vulkan` is `ranchu`. Validation
+stays enabled independently of debug names.

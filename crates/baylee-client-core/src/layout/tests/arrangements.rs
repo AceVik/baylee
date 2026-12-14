@@ -512,13 +512,13 @@ fn the_tear_runs_its_four_phases_in_order_and_ends_on_the_instant_layout() {
         match phase {
             Phase::Split => {
                 assert!(
-                    (mine - (home - OPENING * 0.5)).abs() < 0.2,
-                    "my piece toward me (and shaking)"
+                    (mine - (home - OPENING * 0.5)).abs() < 1e-5,
+                    "my piece toward me"
                 );
                 let old = laid.slot(PlayerId::new(2)).expect("seat 2").center;
                 let was = from.slot(PlayerId::new(2)).expect("seat 2").center;
                 assert!(
-                    (old - was - Vec2::new(0.0, OPENING * 0.5)).length() < 0.2,
+                    (old - was - Vec2::new(0.0, OPENING * 0.5)).length() < 1e-5,
                     "the old far piece away"
                 );
                 assert!(
@@ -782,19 +782,22 @@ fn the_pieces_never_meet() {
     assert!(checked > 1000, "{checked} frames checked");
 }
 
-/// The shake: a jolt as the table tears, a smaller one as it docks, and
-/// nothing from the settle on — the stages end on the instant layout.
 #[test]
-fn the_table_shakes_as_it_tears_and_is_still_when_it_settles() {
-    use super::super::transition::{DOCK_ENDS, ENDS, SWING_ENDS, shake, spill};
-    let most = |from: f32, to: f32| {
-        (0..200)
-            .map(|i| shake(from + (to - from) * i as f32 / 200.0).abs())
-            .fold(0.0, f32::max)
+fn spotlight_has_one_opening_and_one_closing_without_recoil() {
+    use super::super::transition::{
+        CLOSING, DIAL_LIFT, DOCK_ENDS, OPENING, Piece, SPLIT_ENDS, SWING_ENDS, dial_lift, spill,
     };
-    assert!(most(0.0, 0.1) > 0.08, "noticeably as it tears");
-    assert!(most(SWING_ENDS, DOCK_ENDS) > 0.03, "a little as it docks");
-    assert!(most(DOCK_ENDS, ENDS + 0.5) < 1e-6, "still once it settles");
+    let tear = spotlight_tear(4, 1).expect("a change");
+    for tick in 0..=220_u8 {
+        let t = f32::from(tick) / 200.;
+        let near = if t < CLOSING { -OPENING * 0.5 } else { 0. };
+        let far = if t < SPLIT_ENDS { OPENING * 0.5 } else { 0. };
+        let height = if t < SWING_ENDS { DIAL_LIFT } else { 0. };
+        assert!((tear.pose(Piece::Near, t).shift - near).abs() < 1e-6);
+        assert!((tear.pose(Piece::Leaving, t).shift - far).abs() < 1e-6);
+        assert!(tear.pose(Piece::Arriving, t).shift.abs() < 1e-6);
+        assert!((dial_lift(t) - height).abs() < 1e-6);
+    }
     assert!(
         spill(SWING_ENDS - 0.01) > 0.9,
         "the veins run out while it is open"

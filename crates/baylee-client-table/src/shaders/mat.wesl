@@ -29,7 +29,7 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::globals;
-import baylee_client_table::shaders::card_common::varnish;
+import baylee_client_table::shaders::card_common::{varnish, rank_corner};
 
 struct MatParams {
     /// The seat's colour, and `w` how brightly the mat is drawn at all — the
@@ -48,8 +48,7 @@ struct MatParams {
     /// 1 while nobody is sitting in this chair — the house is answering for a
     /// player who has gone. `board::SeatRole::Away`.
     held: f32,
-    /// The clock the travelling light runs on: `MOVING` or `STILL`, the same
-    /// two values the cards, the felt and the sky use.
+    /// Ambient time multiplier. Zero keeps a stationary light and no dust.
     motion: f32,
     /// 1 when this seat's shelf is on the mat's *outer* edge, 0 when it is on
     /// the centre-facing one: `layout::LEDGE_IS_OUTER`.
@@ -60,6 +59,7 @@ struct MatParams {
     /// turn round with it — where a card stands is the seat's own business —
     /// which is why this cannot be a flipped uv and has to be a flag.
     ledge_outer: f32,
+    phase_offset: f32,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> params: MatParams;
@@ -67,6 +67,8 @@ struct MatParams {
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var art_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var<uniform> decoration: vec4<u32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(4) var<uniform> viewport: vec4<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(5) var engravings: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(6) var engraving_sampler: sampler;
 
 const TAU: f32 = 6.2831855;
 
@@ -80,29 +82,15 @@ const LANE_MID: f32 = 0.0105;
 const LANE_FAR: f32 = 0.0080;
 
 /// The shelf at the mat's centre-facing edge that the seat's bar is written
-/// on: how much of white it carries, and where it ends as a fraction of the
-/// mat's depth. `tabletop::MAT_LEDGE_VALUE`, `tabletop::LEDGE_FRAC`.
+/// on: how much white it carries. The next three constants are table units,
+/// so the shelf and the row seams follow the geometry on wider duels too.
 ///
 /// Dimmer than the quietest lane, because the ink on it is meant to be the
 /// brightest thing on a seat's ground.
 const LANE_LEDGE: f32 = 0.0060;
-const LEDGE_FRAC: f32 = 0.220002328;
-
-/// One lane and one end of the printed border, as fractions of the same
-/// depth. `tabletop::LANE_FRAC`, `tabletop::MARGIN_FRAC`.
-///
-/// Every fraction here is over the mat that is **drawn**, which is
-/// `tabletop::MAT_MARGIN` deeper than the playing extent at each end. They
-/// were over the playing extent, which stretched all four bands by 18.5% and
-/// is why the shelf and the bar written on it disagreed by 0.46 units.
-/// `LEDGE_FRAC + 3·LANE_FRAC + MARGIN_FRAC` is 1: the shelf, the three rows
-/// and the border beyond the last of them are the whole mat.
-const LANE_FRAC: f32 = 0.200929782;
-const MARGIN_FRAC: f32 = 0.078065342;
-
-/// The hairline between two lanes, and how wide it runs as a fraction of the
-/// mat's depth. `tabletop::MAT_SEAM`, `tabletop::MAT_SEAM_WIDTH`.
-const COMBAT_FRAC: f32 = 0.099142984;
+const SHELF_DEPTH: f32 = 1.55;
+const BAND_MARGIN: f32 = 0.55;
+const STAGE_DEPTH: f32 = 0.30;
 
 const SEAM: f32 = 0.036;
 const SEAM_W: f32 = 0.0075;
@@ -206,8 +194,34 @@ fn mat_round_box(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
     return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
 
+// One soft light per patch of cloth. A mote fades before reaching the
+// edge of its cell and the next one starts elsewhere. No texture read or
+// particle entity; a printed mat supplies the colour at this very pixel.
+fn drifting_light(p: vec2<f32>, inset: f32, pixel: f32, time: f32) -> f32 {
+    if params.motion <= 0.0 || inset < 0.18 {
+        return 0.0;
+    }
+    let cell = p * vec2<f32>(0.62, 0.51) + params.accent.rg;
+    let hash = fract(floor(cell).xyx * vec3<f32>(0.1031, 0.1030, 0.0973));
+    let key = hash + vec3<f32>(dot(hash, hash.yzx + vec3<f32>(33.33)));
+    let seed = fract((key.xx + key.yz) * key.zy);
+    let phase = fract(seed.x + time * (0.084 + seed.y * 0.036));
+    let glow = 4.0 * phase * (1.0 - phase);
+    let direction = select(1.0, -1.0, params.ledge_outer > 0.5);
+    let wind = 0.065 * sin(phase * TAU + seed.x * TAU);
+    let point = vec2<f32>(0.23 + seed.y * 0.54 + wind, 0.5 + direction * (phase - 0.5) * 0.69);
+    let d = (fract(cell) - point) * vec2<f32>(1.61, 1.96);
+    let r2 = dot(d, d);
+    let radius = 0.010 + seed.y * 0.012;
+    let core = 1.0 - smoothstep(0.0, radius * radius + pixel * pixel, r2);
+    let halo = 1.0 - smoothstep(0.0, 0.010, r2);
+    return (core + 0.12 * halo * halo) * glow * glow * smoothstep(0.18, 0.46, inset)
+        * (1.0 - smoothstep(0.033, 0.067, pixel)) * params.accent.w;
+}
+
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
+    let time = globals.time * params.motion + params.phase_offset;
     let half = params.size * 0.5;
     // The mesh is a `Rectangle` and its uv runs corner to corner, so this is
     // the mat's own space in table units. Deliberately *not* the world
@@ -217,7 +231,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // The information band is outside the battlefield. Crop it before
     // constructing the rim so no outline encloses names, life or phases.
     // Lane coordinates remain unchanged: cards keep all three existing rows.
-    let band = params.size.y * LEDGE_FRAC;
+    let band = SHELF_DEPTH;
     let sign = select(1.0, -1.0, params.ledge_outer > 0.5);
     let field_half = vec2<f32>(half.x, half.y - band * 0.5);
     let field_p = p - vec2<f32>(0.0, band * sign * 0.5);
@@ -249,14 +263,15 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // The printed border is not a band of its own: at the shelf's end it is
     // the shelf, and past the last lane it is that lane running out to the
     // rim, which is what `LANE_FAR` being the default leaves it as.
-    let v = in.uv.y;
+    let v = in.uv.y * params.size.y;
     let outer = params.ledge_outer > 0.5;
-    let first = MARGIN_FRAC + select(LEDGE_FRAC - MARGIN_FRAC, 0.0, outer);
-    let from_shelf = select(v, 1.0 - v, outer);
-    let a = first + COMBAT_FRAC + LANE_FRAC;
-    let b = first + COMBAT_FRAC + LANE_FRAC * 2.0;
+    let first = select(SHELF_DEPTH, BAND_MARGIN, outer);
+    let from_shelf = select(v, params.size.y - v, outer);
+    let lane_depth = (params.size.y - SHELF_DEPTH - BAND_MARGIN - STAGE_DEPTH) / 3.0;
+    let a = first + STAGE_DEPTH + lane_depth;
+    let b = first + STAGE_DEPTH + lane_depth * 2.0;
     var lane = LANE_FAR;
-    if from_shelf < LEDGE_FRAC {
+    if from_shelf < SHELF_DEPTH {
         lane = LANE_LEDGE;
     } else if v < a {
         lane = LANE_NEAR;
@@ -264,7 +279,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         lane = LANE_MID;
     }
     let to_seam = min(abs(v - a), abs(v - b));
-    let lane_seam = clamp(1.0 - to_seam / SEAM_W, 0.0, 1.0) * SEAM;
+    let lane_seam = clamp(1.0 - to_seam / (SEAM_W * params.size.y), 0.0, 1.0) * SEAM;
     // The ledge's own boundary is a seam too, and a brighter one: it is where
     // a seat's ground stops being a place cards stand on and becomes a shelf
     // they are described on.
@@ -290,7 +305,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // own seven-second clock; and `TURN_BASE` is the light both of them move
     // over, which is what makes it a glow rather than a signal.
     let turn = atan2(field_p.y * field_half.x, field_p.x * field_half.y) / TAU + 0.5;
-    let lead = fract(globals.time * params.motion / TURN_SECONDS);
+    let lead = fract(time / TURN_SECONDS);
     // A circular distance gives the swell a soft front as well as a tail:
     // no jump from zero to full light when the travelling phase wraps.
     let distance = abs(fract(turn - lead + 0.5) - 0.5);
@@ -298,7 +313,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let breath = mix(
         BREATH_LOW,
         1.0,
-        0.5 + 0.5 * sin(globals.time * params.motion * TAU / BREATH_SECONDS)
+        0.5 + 0.5 * sin(time * TAU / BREATH_SECONDS)
     );
     let reach = smoothstep(0.0, TURN_REACH, falloff);
     let flow = TURN_BASE + (1.0 - TURN_BASE) * swell;
@@ -340,7 +355,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         * params.accent.w;
     let base_colour = mix(vec3<f32>(1.0), params.accent.rgb, hue);
     let signal_colour = mix(params.accent.rgb, vec3<f32>(0.25, 0.72, 0.82), params.awaited * 0.20);
-    let colour = mix(mix(base_colour, signal_colour, clamp(running * 12.0, 0.0, 1.0)), FRAME_INK, tooling * 0.5);
+    let design = vec4<f32>(bitcast<f32>(decoration.y), bitcast<f32>(decoration.z), 0.0, bitcast<f32>(decoration.w));
+    let ranked = rank_corner(engravings, engraving_sampler, (field_half - abs(field_p)) / min(1.65, field_half.y * 0.62), design, time);
+    let colour = mix(mix(mix(base_colour, signal_colour, clamp(running * 12.0, 0.0, 1.0)), FRAME_INK, tooling * 0.5), ranked.rgb, ranked.a);
     // The tray's shade lies under the mat's light: the cloth is darkened
     // first and the veil, the seams and the rim are laid over what is left,
     // which is one straight-alpha colour again once the two are folded.
@@ -351,8 +368,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         0.0,
         0.9
     );
-    let light = clamp(value, 0.0, 1.0);
+    let light = clamp(value + ranked.a * params.accent.w, 0.0, 1.0);
     let alpha = 1.0 - (1.0 - shade) * (1.0 - light);
+    let dust = drifting_light(field_p, inset, max(footprint.x, footprint.y), time) * (1.0 - ranked.a);
     if decoration.x > 0u {
         let surface_uv = field_p / (field_half * 2.0) + vec2<f32>(0.5);
         let uv = viewport.xy + surface_uv * viewport.zw;
@@ -360,11 +378,16 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let feather = max(fwidth(uv), vec2<f32>(0.00001));
         let ink_area = clamp(min(image_inset.x / feather.x, image_inset.y / feather.y) + 0.5, 0.0, 1.0);
         let art = textureSampleLevel(artwork, art_sampler, clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0);
-        let pigment = varnish(art.rgb, uv, globals.time * params.motion, decoration.x - 1u);
-        let paint = 0.74 * art.a * params.accent.w * ink_area;
+        let pigment = varnish(art.rgb, uv, time, decoration.x - 1u);
+        let paint = 0.86 * art.a * sqrt(params.accent.w) * ink_area;
         let opacity = alpha + (1.0 - alpha) * paint;
-        let rgb = colour * light + (1.0 - alpha) * paint * pigment;
+        // Warm fireflies on amber prints, cool crystals on blue prints.
+        let tint = mix(vec3<f32>(0.46, 0.84, 1.0), vec3<f32>(1.0, 0.68, 0.24), smoothstep(-0.08, 0.08, pigment.r - pigment.b));
+        let rgb = colour * light + (1.0 - alpha) * paint * (pigment + dust * tint * 0.43);
         return vec4<f32>(rgb / max(opacity, 1e-4), opacity * coverage);
     }
-    return vec4<f32>(colour * light / max(alpha, 1e-4), alpha * coverage);
+    let sparkle = dust * 0.20;
+    let lit_alpha = alpha + (1.0 - alpha) * sparkle;
+    let fleck = mix(params.accent.rgb, vec3<f32>(1.0, 0.85, 0.61), 0.68);
+    return vec4<f32>((colour * light + sparkle * fleck) / max(lit_alpha, 1e-4), lit_alpha * coverage);
 }

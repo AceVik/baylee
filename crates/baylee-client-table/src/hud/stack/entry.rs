@@ -1,279 +1,8 @@
-//! Stack controls and the entry layout.
+//! Stack entry layout.
 
 #[allow(clippy::wildcard_imports)] // the stack panel shares one drawing vocabulary
 use super::*;
 use crate::ui_button::UiButton;
-
-pub(in crate::hud) fn control_button(
-    commands: &mut Commands,
-    parent: Entity,
-    label: &str,
-    active: bool,
-    fonts: &UiFonts,
-) -> Entity {
-    let button = commands
-        .spawn((
-            UiButton,
-            Node {
-                min_height: px(24),
-                padding: UiRect::axes(px(8), px(3)),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(px(4)),
-                border: UiRect::all(px(1)),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            BackgroundColor(if active {
-                palette::CANDLE_WASH_LIT
-            } else {
-                palette::DIALOG_LIT
-            }),
-            BorderColor::all(if active {
-                palette::CANDLE
-            } else {
-                palette::DIALOG_LINE
-            }),
-            children![(
-                Text::new(label),
-                tf(fonts, 11.0),
-                TextColor(palette::INK),
-                Pickable::IGNORE
-            )],
-        ))
-        .id();
-    commands.entity(parent).add_child(button);
-    button
-}
-
-pub(in crate::hud) fn pass_check(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    enabled: bool,
-) -> Entity {
-    commands
-        .spawn((
-            Node {
-                width: px(14),
-                height: px(14),
-                margin: UiRect::right(px(6)),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(3)),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            BorderColor::all(palette::CANDLE),
-            Pickable::IGNORE,
-            children![(
-                Text::new(if enabled {
-                    glyph::CHECK.to_string()
-                } else {
-                    String::new()
-                }),
-                icon_tf(fonts, 10.0),
-                TextColor(palette::CANDLE),
-                Pickable::IGNORE,
-            )],
-        ))
-        .id()
-}
-
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
-pub(in crate::hud) fn spawn_controls(
-    commands: &mut Commands,
-    panel: Entity,
-    selected: Option<ObjectId>,
-    orders: &[baylee_client_core::automation::AbilityOrder],
-    lang: Lang,
-    view: &PlayerView,
-    fonts: &UiFonts,
-    phone: bool,
-) {
-    use baylee_client_core::automation::{ability_order, set_ability_order};
-    use baylee_engine::choice::StandingAnswer;
-    let marked = selected.and_then(|id| view.stack.iter().find(|item| item.id == id));
-    let ability = marked
-        .or_else(|| view.stack.last())
-        .filter(|item| item.controller == view.seat)
-        .and_then(|item| match item.stack_item {
-            Some(baylee_view::StackItem::Ability { ability, .. }) => ability,
-            _ => None,
-        });
-    // On a phone only the standing answers: the shelf already carries
-    // "resolve the stack" (with the marked stop: `Duel::hold_action`), and
-    // the hints are a desktop's room. Nothing left, nothing drawn.
-    if phone && ability.is_none() && orders.is_empty() {
-        return;
-    }
-    let controls = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(3),
-                // Under the list on a phone, and the first to give way: the
-                // entry is what the panel is for (`fold_the_stack` keeps the
-                // list a top row tall).
-                flex_shrink: if phone { 1.0 } else { 0.0 },
-                min_height: if phone { px(0) } else { Val::Auto },
-                max_height: if phone { px(0) } else { Val::Auto },
-                overflow: if phone {
-                    Overflow::clip()
-                } else {
-                    Overflow::visible()
-                },
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    if phone {
-        // Folded until `fold_the_stack` has measured that they fit.
-        commands
-            .entity(controls)
-            .insert((StackControls, Visibility::Hidden));
-    }
-    commands.entity(panel).add_child(controls);
-    if !phone {
-        let hint = if marked.is_some() {
-            Phrase::StackStopHint
-        } else {
-            Phrase::StackSelectHint
-        };
-        let text = commands
-            .spawn((
-                Text::new(hint.text(lang)),
-                tf(fonts, 10.0),
-                TextColor(palette::MUTED),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(controls).add_child(text);
-        let running = view.priority_held;
-        // "To the mark" only while the mark is still ahead: on top it has
-        // been reached, and the press resolves the stack
-        // (`Duel::hold_action`, report 01a2383b).
-        let label = if running {
-            Phrase::HoldRelease
-        } else if crate::duel::mark_ahead(selected, view).is_some() {
-            Phrase::StackRunTo
-        } else {
-            Phrase::StackRun
-        };
-        let button = control_button(commands, controls, label.text(lang), running, fonts);
-        commands.entity(button).insert(StackButton("StackRun"));
-        commands
-            .entity(button)
-            .observe(|mut click: On<PointerClick>, mut duel: ResMut<Duel>| {
-                click.propagate(false);
-                if let Some(action) = duel.hold_action(false) {
-                    duel.submit(action);
-                }
-            });
-    }
-    if let Some(ability) = ability {
-        let order = ability_order(orders, ability);
-        let title = commands
-            .spawn((
-                Text::new(Phrase::StackAbilityPolicy.text(lang)),
-                tf(fonts, 10.0),
-                TextColor(palette::MUTED),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(controls).add_child(title);
-        let pass = control_button(
-            commands,
-            controls,
-            Phrase::StackAlwaysPass.text(lang),
-            order.pass,
-            fonts,
-        );
-        commands.entity(pass).insert(StackButton("StackAlwaysPass"));
-        let mark = pass_check(commands, fonts, order.pass);
-        commands.entity(pass).insert_children(0, &[mark]);
-        commands.entity(pass).observe(
-            move |mut click: On<PointerClick>, mut prefs: ResMut<crate::prefs::Prefs>| {
-                click.propagate(false);
-                let mut order = ability_order(&prefs.all().ability_orders, ability);
-                order.pass = !order.pass;
-                set_ability_order(&mut prefs.edit().ability_orders, order);
-            },
-        );
-        let choices = commands
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Row,
-                    column_gap: px(4),
-                    flex_wrap: FlexWrap::Wrap,
-                    row_gap: px(4),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(controls).add_child(choices);
-        for (tag, label, answer) in [
-            ("StackAsk", Phrase::StackAsk, None),
-            (
-                "StackAlwaysYes",
-                Phrase::StackAlwaysYes,
-                Some(StandingAnswer::Yes),
-            ),
-            (
-                "StackAlwaysNo",
-                Phrase::StackAlwaysNo,
-                Some(StandingAnswer::No),
-            ),
-        ] {
-            let button = control_button(
-                commands,
-                choices,
-                label.text(lang),
-                order.answer == answer,
-                fonts,
-            );
-            commands.entity(button).insert(StackButton(tag));
-            commands.entity(button).observe(
-                move |mut click: On<PointerClick>, mut prefs: ResMut<crate::prefs::Prefs>| {
-                    click.propagate(false);
-                    let mut order = ability_order(&prefs.all().ability_orders, ability);
-                    order.answer = answer;
-                    set_ability_order(&mut prefs.edit().ability_orders, order);
-                },
-            );
-        }
-        if !phone {
-            let hint = commands
-                .spawn((
-                    Text::new(Phrase::StackPolicyHint.text(lang)),
-                    tf(fonts, 10.0),
-                    TextColor(palette::MUTED),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            commands.entity(controls).add_child(hint);
-        }
-    }
-    if !orders.is_empty() {
-        let reset = control_button(
-            commands,
-            controls,
-            Phrase::StackResetRules.text(lang),
-            false,
-            fonts,
-        );
-        commands
-            .entity(reset)
-            .insert(StackButton("StackResetRules"));
-        commands.entity(reset).observe(
-            |mut click: On<PointerClick>, mut prefs: ResMut<crate::prefs::Prefs>| {
-                click.propagate(false);
-                prefs.edit().ability_orders.clear();
-            },
-        );
-    }
-}
 
 /// A row's height: a queued row's is fixed, which is what the virtual window
 /// counts in; the full row's is its content, at least
@@ -282,8 +11,12 @@ pub(in crate::hud) fn spawn_controls(
 /// reached (the owner, 08.10.2026). The sentence is a bounded box now, so
 /// the content has a ceiling, and [`StackBody::full_height`] measures the
 /// row for the window.
-pub(in crate::hud) fn stack_entry_height(_full: bool) -> Val {
-    Val::Auto
+fn stack_entry_height(full: bool) -> Val {
+    if full {
+        Val::Auto
+    } else {
+        px(STACK_ROW_HEIGHT)
+    }
 }
 
 /// Resolves the Tower Run [`Goods`](baylee_client_core::echoes::domain::v2::shop::Goods)
@@ -351,6 +84,12 @@ pub(in crate::hud) fn spawn_stack_entry(
     // The top row on a phone (`panel_room`): a queued row's card, the name
     // and its targets on one line, the sentence's box under them.
     let compact = full && phone;
+    let effect = if full || matches!(item.kind, baylee_client_core::board::StackKind::Spell) {
+        stack_sentence(item, faces).or_else(|| source_context(item, faces))
+    } else {
+        None
+    };
+    let wide_title = full && !compact && effect.is_some();
     // The next thing to resolve is lit and railed; the one behind it carries
     // a hint of the same fill so "this resolves second" is visible, and
     // everything under *that* is flat. Depth is the only ordering a player
@@ -373,12 +112,12 @@ pub(in crate::hud) fn spawn_stack_entry(
         if hovered {
             palette::PANEL_HOT
         } else {
-            palette::DIALOG_LIT
+            palette::PANEL_LIT.with_alpha(0.73)
         }
     } else if item.depth == 1 {
-        palette::DIALOG_LIT.with_alpha(if hovered { 0.62 } else { 0.45 })
+        palette::PANEL_LIT.with_alpha(if hovered { 0.72 } else { 0.46 })
     } else if hovered {
-        palette::DIALOG_LIT.with_alpha(0.30)
+        palette::PANEL_HOT.with_alpha(0.52)
     } else {
         Color::NONE
     };
@@ -391,7 +130,12 @@ pub(in crate::hud) fn spawn_stack_entry(
     let row = commands
         .spawn((
             Node {
-                flex_direction: FlexDirection::Row,
+                flex_direction: if wide_title {
+                    FlexDirection::Column
+                } else {
+                    FlexDirection::Row
+                },
+                row_gap: px(4),
                 height: stack_entry_height(full),
                 min_height: px(if compact {
                     STACK_PHONE_FULL_HEIGHT
@@ -405,13 +149,18 @@ pub(in crate::hud) fn spawn_stack_entry(
                 column_gap: px(8),
                 padding: UiRect::all(px(if full { STACK_PHONE_ROW_PAD } else { 4.0 })),
                 border: UiRect::left(px(3)),
-                align_items: AlignItems::FlexStart,
-                border_radius: BorderRadius::all(px(5)),
+                align_items: if wide_title {
+                    AlignItems::Stretch
+                } else {
+                    AlignItems::FlexStart
+                },
+                border_radius: BorderRadius::all(px(9)),
                 ..default()
             },
             BackgroundColor(fill),
             BorderColor::all(rail),
             crate::hud::StackRowCard,
+            StackEntryAnchor(item.id),
             Arriving::fill(key, fill.alpha()),
             ArrivingRow {
                 lift: ARRIVE_LIFT,
@@ -495,7 +244,26 @@ pub(in crate::hud) fn spawn_stack_entry(
     if let Some(light) = picks.light(item.id) {
         commands.entity(art).insert(light);
     }
-    commands.entity(row).add_child(art);
+    // Effects get the full width for the name. Its left edge and the
+    // card's left edge share the same padding, even with a group badge.
+    let content = if wide_title {
+        let line = commands
+            .spawn((
+                Node {
+                    column_gap: px(8),
+                    min_width: px(0),
+                    align_items: AlignItems::FlexStart,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(row).add_child(line);
+        line
+    } else {
+        row
+    };
+    commands.entity(content).add_child(art);
 
     let body = commands
         .spawn((
@@ -510,7 +278,7 @@ pub(in crate::hud) fn spawn_stack_entry(
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(row).add_child(body);
+    commands.entity(content).add_child(body);
 
     let ink = if full { palette::CANDLE } else { palette::INK };
     let size = if full {
@@ -561,14 +329,23 @@ pub(in crate::hud) fn spawn_stack_entry(
         )
     };
     let title = if title.is_empty() || title == "Face-down" {
-        match lang {
-            Lang::De => "Verdeckt".to_string(),
-            Lang::En => "Face-down".to_string(),
-        }
+        Phrase::CardFaceDown.text(lang).to_owned()
     } else {
         title
     };
-    let title = heading(item, full, title, faces);
+    // Keep an effect visible even when the name alone would use the
+    // whole queue line. The subtitle retains the spell name and seat,
+    // just as it does for an ability and the source it came from.
+    let mut title = heading(item, full, title, faces);
+    let ordinal = resolution_number(item.depth, group_info.map_or(1, |(_, count)| count));
+    if compact {
+        title = format!("{ordinal} · {title}");
+    }
+    let spell_name = if !full && let Some(words) = effect.as_deref().and_then(ability_line) {
+        Some(std::mem::replace(&mut title, words))
+    } else {
+        None
+    };
     let mut name = commands.spawn((
         super::tf_serif(fonts, size, 400),
         TextColor(ink),
@@ -689,7 +466,13 @@ pub(in crate::hud) fn spawn_stack_entry(
             .id();
         let badge = spawn_group_badge(commands, fonts, key, group_id, count);
         commands.entity(head_row).add_children(&[name, badge]);
-        commands.entity(body).add_child(head_row);
+        if wide_title {
+            commands.entity(row).insert_children(0, &[head_row]);
+        } else {
+            commands.entity(body).add_child(head_row);
+        }
+    } else if wide_title {
+        commands.entity(row).insert_children(0, &[name]);
     } else {
         commands.entity(body).add_child(name);
     }
@@ -700,9 +483,9 @@ pub(in crate::hud) fn spawn_stack_entry(
     if !compact {
         let sub_size = if full { STACK_SENTENCE_PT } else { 11.0 };
         let kind = match item.kind {
-            baylee_client_core::board::StackKind::Spell => None,
+            baylee_client_core::board::StackKind::Spell => spell_name,
             baylee_client_core::board::StackKind::Ability { source, .. } => {
-                Some(view.object(source).map_or_else(
+                Some(view.object(source).filter(|_| !wide_title).map_or_else(
                     || Phrase::StackAbilityBare.text(lang).to_string(),
                     |o| {
                         let source_name = crate::itemart::identity::run_source(o).map_or_else(
@@ -723,6 +506,21 @@ pub(in crate::hud) fn spawn_stack_entry(
                 Pickable::IGNORE,
             ))
             .id();
+        let order = if full {
+            format!("{} · ", Phrase::TriggerOrderResolvesFirst.text(lang))
+        } else {
+            format!("{ordinal} · ")
+        };
+        let rank = commands
+            .spawn((
+                TextSpan::new(order),
+                tf_bold(fonts, sub_size - 1.0),
+                TextColor(palette::CANDLE),
+                Arriving::ink(key, palette::CANDLE.alpha()),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(subtitle).add_child(rank);
         if let Some(kind) = kind {
             let span = commands
                 .spawn((
@@ -772,7 +570,7 @@ pub(in crate::hud) fn spawn_stack_entry(
         commands.entity(body).add_child(targets);
     }
 
-    if full && let Some(blocks) = stack_sentence(item, faces) {
+    if full && let Some(blocks) = effect {
         let (line, text_box) =
             spawn_stack_sentence(commands, fonts, key, item.id, blocks, text_lines);
         commands.entity(body).add_child(line);
@@ -780,6 +578,16 @@ pub(in crate::hud) fn spawn_stack_entry(
     }
 
     row
+}
+
+/// Count real objects, including grouped copies, in resolution order.
+pub(super) fn resolution_number(depth: usize, count: usize) -> String {
+    let first = depth.saturating_add(1);
+    if count > 1 {
+        format!("{first}–{}", depth.saturating_add(count))
+    } else {
+        first.to_string()
+    }
 }
 
 fn spawn_group_badge(

@@ -1,7 +1,7 @@
 asyncapi: "3.0.0"
 info:
   title: Baylee gateway sockets
-  version: 0.3.4-beta.o2
+  version: 0.4.0-beta.o1
   description: >-
     The gateway's WebSockets. A seat's socket carries protobuf `Envelope`s the
     gateway forwards to the game's engine and back without decoding them; the lobby feed,
@@ -9843,6 +9843,93 @@ channels:
           - protocol
           - social
         bindingVersion: "0.1.0"
+  worldRealm:
+    address: /world/realm
+    messages:
+      RealmOut:
+        $ref: "#/components/messages/RealmOut"
+      GatewayIn:
+        $ref: "#/components/messages/GatewayIn"
+    bindings:
+      ws:
+        query:
+          type: object
+          properties:
+            version:
+              type: integer
+              format: int32
+              minimum: 0
+              maximum: 65535
+              description: World protocol version
+          required:
+          - version
+        headers:
+          type: object
+          properties:
+            Authorization:
+              type: string
+              description: Bearer `BAYLEE_REALM_TOKEN`
+          required:
+          - Authorization
+        bindingVersion: "0.1.0"
+  worldWorker:
+    address: /world/worker
+    messages:
+      WorkerUp:
+        $ref: "#/components/messages/WorkerUp"
+      WorkerDown:
+        $ref: "#/components/messages/WorkerDown"
+    bindings:
+      ws:
+        query:
+          type: object
+          properties:
+            version:
+              type: integer
+              format: int32
+              minimum: 0
+              maximum: 65535
+              description: World protocol version
+          required:
+          - version
+        headers:
+          type: object
+          properties:
+            Authorization:
+              type: string
+              description: Bearer `BAYLEE_WORLD_TOKEN`
+          required:
+          - Authorization
+        bindingVersion: "0.1.0"
+  worldPlayer:
+    address: /world/ws
+    messages:
+      WorldCommand:
+        $ref: "#/components/messages/WorldCommand"
+      WorldEvent:
+        $ref: "#/components/messages/WorldEvent"
+    bindings:
+      ws:
+        query:
+          type: object
+          properties:
+            version:
+              type: integer
+              format: int32
+              minimum: 0
+              maximum: 65535
+              description: World protocol version
+          required:
+          - version
+        headers:
+          type: object
+          properties:
+            Authorization:
+              type: string
+              description: Bearer gateway session
+          required:
+          - Authorization
+        bindingVersion: "0.1.0"
 operations:
   agent_ws_send:
     action: send
@@ -10381,6 +10468,82 @@ operations:
       socket counts its account as online and keeps its waiting-room chairs,
       as a lobby socket does. An account holding 32 sockets is refused `429`
       until one closes.
+  world_realm_send:
+    action: send
+    channel:
+      $ref: "#/channels/worldRealm"
+    messages:
+    - $ref: "#/channels/worldRealm/messages/GatewayIn"
+    summary: The single trusted Adventure coordinator
+    description: |-
+      Outbound from the realm. 401 on a disabled or incorrect role
+      credential, 409 on a protocol mismatch or occupied relay. Each message is
+      one JSON text frame of at most 262144 bytes. A disconnect ends every
+      player and worker link in that generation.
+  world_realm_receive:
+    action: receive
+    channel:
+      $ref: "#/channels/worldRealm"
+    messages:
+    - $ref: "#/channels/worldRealm/messages/RealmOut"
+    summary: The single trusted Adventure coordinator
+    description: |-
+      Outbound from the realm. 401 on a disabled or incorrect role
+      credential, 409 on a protocol mismatch or occupied relay. Each message is
+      one JSON text frame of at most 262144 bytes. A disconnect ends every
+      player and worker link in that generation.
+  world_worker_send:
+    action: send
+    channel:
+      $ref: "#/channels/worldWorker"
+    messages:
+    - $ref: "#/channels/worldWorker/messages/WorkerDown"
+    summary: One Adventure simulation worker
+    description: |-
+      An outbound connection from an operator-approved machine.
+      The worker speaks only the simulation protocol. Requires an attached
+      coordinator. Frames are JSON text of at most 262144 bytes including
+      the routing wrapper on the realm link.
+  world_worker_receive:
+    action: receive
+    channel:
+      $ref: "#/channels/worldWorker"
+    messages:
+    - $ref: "#/channels/worldWorker/messages/WorkerUp"
+    summary: One Adventure simulation worker
+    description: |-
+      An outbound connection from an operator-approved machine.
+      The worker speaks only the simulation protocol. Requires an attached
+      coordinator. Frames are JSON text of at most 262144 bytes including
+      the routing wrapper on the realm link.
+  world_player_send:
+    action: send
+    channel:
+      $ref: "#/channels/worldPlayer"
+    messages:
+    - $ref: "#/channels/worldPlayer/messages/WorldEvent"
+    summary: A signed-in player's Adventure link
+    description: |-
+      The native client uses a bearer header on upgrade. Refused
+      with 401 or 403 for an invalid session, 409 on version mismatch, 429
+      at the socket limit and 503 without a ready realm. Every frame is one
+      JSON value. Client intents are limited to 4096 bytes, 60 in a burst
+      and 30 per second thereafter. Only a public display name, owner
+      pseudonym and fresh link ID accompany admission to the coordinator.
+  world_player_receive:
+    action: receive
+    channel:
+      $ref: "#/channels/worldPlayer"
+    messages:
+    - $ref: "#/channels/worldPlayer/messages/WorldCommand"
+    summary: A signed-in player's Adventure link
+    description: |-
+      The native client uses a bearer header on upgrade. Refused
+      with 401 or 403 for an invalid session, 409 on version mismatch, 429
+      at the socket limit and 503 without a ready realm. Every frame is one
+      JSON value. Client intents are limited to 4096 bytes, 60 in a burst
+      and 30 per second thereafter. Only a public display name, owner
+      pseudonym and fresh link ID accompany admission to the coordinator.
 components:
   messages:
     ActionReceipt:
@@ -23451,6 +23614,25 @@ components:
       payload:
         $ref: "#/components/schemas/Frame"
       description: "What the gateway sends: `welcome` or `refused` after the `hello`, then `start_seat`, `stop_seat`, `profile_write`, `profile_delete`, `control` and `key_write`"
+    GatewayIn:
+      name: GatewayIn
+      contentType: application/json
+      payload:
+        type: object
+        minProperties: 1
+        maxProperties: 1
+        propertyNames:
+          enum:
+          - Join
+          - Input
+          - Leave
+          - Worker
+          - Lost
+          - Outcome
+          - Chat
+      description: >-
+        Routed by opaque link IDs or encounter ID. Chat requests carry only session,
+        channel and request ID.
     GuardedAction:
       name: GuardedAction
       contentType: application/x-protobuf
@@ -32157,6 +32339,26 @@ components:
           }
       description: Private execution evidence for independent certification.
       x-protobuf-message: baylee.v1.Envelope
+    RealmOut:
+      name: RealmOut
+      contentType: application/json
+      payload:
+        type: object
+        minProperties: 1
+        maxProperties: 1
+        propertyNames:
+          enum:
+          - Ready
+          - Player
+          - Disconnect
+          - Worker
+          - Launch
+          - Reconcile
+          - Chat
+      description: >-
+        Only the gateway can issue a Seat or Chat event. Chat resolves a one-use
+        request to live recipients. Launch requests carry an encounter ID, one to four entrants
+        and the encounter tier.
     RecordFlushed:
       name: RecordFlushed
       contentType: application/x-protobuf
@@ -46953,6 +47155,115 @@ components:
       payload:
         $ref: "#/components/schemas/Up"
       description: "What the client sends: `hello` first and once, then `send`, `global`, `ack` and `presence`"
+    WorkerDown:
+      name: WorkerDown
+      contentType: application/json
+      payload:
+        oneOf:
+        - type: string
+          enum:
+          - Heartbeat
+        - type: object
+          minProperties: 1
+          maxProperties: 1
+          propertyNames:
+            enum:
+            - Assign
+            - Revoke
+            - Enter
+            - Leave
+            - Move
+            - Steer
+            - Orders
+      description: Region assignments, movement, temporary NPC orders, or liveness probe.
+    WorkerUp:
+      name: WorkerUp
+      contentType: application/json
+      payload:
+        oneOf:
+        - type: string
+          enum:
+          - Heartbeat
+        - type: object
+          minProperties: 1
+          maxProperties: 1
+          propertyNames:
+            enum:
+            - Hello
+            - Frame
+      description: Capacity and content fingerprint, simulation update or liveness probe.
+    WorldCommand:
+      name: WorldCommand
+      contentType: application/json
+      payload:
+        oneOf:
+        - type: string
+          enum:
+          - Travel
+          - TownPortal
+          - LeaveParty
+        - type: object
+          minProperties: 1
+          maxProperties: 1
+          propertyNames:
+            enum:
+            - Create
+            - CreateNamed
+            - Select
+            - UseDeck
+            - SaveDeck
+            - Move
+            - Steer
+            - Talk
+            - EndDialogue
+            - Accept
+            - Complete
+            - Buy
+            - Pickup
+            - MoveItem
+            - UnequipTo
+            - Sell
+            - SellCard
+            - Equip
+            - Invite
+            - Answer
+            - Challenge
+            - Ready
+            - Barter
+            - Respond
+            - Chat
+            - Market
+            - Guild
+      description: >-
+        No owner, session, reward, seat or outcome can be supplied. Chat takes a Zone,
+        Party or Guild channel and up to 240 characters of plain text.
+    WorldEvent:
+      name: WorldEvent
+      contentType: application/json
+      payload:
+        oneOf:
+        - type: string
+          enum:
+          - Create
+        - type: object
+          minProperties: 1
+          maxProperties: 1
+          propertyNames:
+            enum:
+            - Roster
+            - View
+            - Motion
+            - Dialogue
+            - Reunion
+            - Greeting
+            - Notice
+            - Seat
+            - Chat
+            - Market
+            - Guild
+      description: >-
+        Updates for this player. Keep private seat credentials, conversations and chat
+        out of logs.
   schemas:
     Activity:
       type: string
@@ -48050,6 +48361,12 @@ components:
     LobbyTable:
       type: object
       properties:
+        team_names:
+          $ref: "#/components/schemas/TeamNames"
+          description: Team labels and revision for a participant in an ordinary room.
+        places:
+          $ref: "#/components/schemas/SeatLayout"
+          description: Seating controls and decisions for a seated reader in a waiting room.
         clock:
           $ref: "#/components/schemas/TableClock"
           description: The pace the table plays at.
@@ -48609,6 +48926,57 @@ components:
       - human
       - ai
       description: "What a chair is for: a person (`human`), once one takes it, or the house AI (`ai`), which fills it the moment it is configured."
+    SeatLayout:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Reject commands drawn for an earlier arrangement.
+        locked:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Bit zero locks chair one. Dedicated external bridges remain fixed.
+        offers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeatOffer"
+          description: Active requests relevant to the caller.
+      required:
+      - revision
+      - locked
+      - offers
+      description: Seating controls for a participant in an ordinary waiting room.
+    SeatOffer:
+      type: object
+      properties:
+        from:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Origin of the move.
+        to:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: Destination of the move.
+        setup:
+          type: boolean
+          description: The players agreed and the host must choose how to move the setups.
+        assign:
+          type: boolean
+          description: An explicit host assignment will fix the source occupant at the destination.
+      required:
+      - from
+      - to
+      - setup
+      - assign
+      description: A pending decision visible to the two participants and the host.
     SeatStatusKind:
       type: string
       enum:
@@ -48946,6 +49314,23 @@ components:
       description: >-
         What a table holds a deck to. A table with a list turns a deck it rejects away;
         one without takes every deck.
+    TeamNames:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Changes when a name or team membership changes.
+        labels:
+          type: array
+          items:
+            type: string
+          description: Name of team one first. Empty and missing entries use the numbered label.
+      required:
+      - revision
+      - labels
+      description: Team names for participants in this room.
     Up:
       type: object
       oneOf:

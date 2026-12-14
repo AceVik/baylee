@@ -51,7 +51,7 @@ pub(crate) struct VirtualList {
     tops: Vec<f32>,
     heights: Vec<f32>,
     m: ShellMetrics,
-    german: bool,
+    language: baylee_client_core::Lang,
     zone: Zone,
     mounted: BTreeMap<usize, Entity>,
     last_from: f32,
@@ -108,22 +108,75 @@ fn spawn_list(commands: &mut Commands, env: &Env, list: VirtualList, scroll_y: f
     entity
 }
 
+/// One pitch and column count for loading and live rows.
+fn pool_geometry(env: &Env) -> (f32, usize) {
+    let m = env.card_controls().kit.m;
+    let pitch = match env.ui().pool_view {
+        PoolView::List => env.pool_pitch(),
+        PoolView::Compact => (m.hit + m.scaled(3.0)).round(),
+        PoolView::Grid => m.scaled(264.0).round(),
+    };
+    let cols = match (env.ui().pool_view, m.frame) {
+        (PoolView::Grid, Frame::Wide) if m.touch() => 3,
+        (PoolView::Grid, Frame::Compact | Frame::Narrow) if m.touch() => 2,
+        (PoolView::Grid, Frame::Vast | Frame::Wide) => 4,
+        (PoolView::Grid, Frame::Phone) => 2,
+        (PoolView::Grid, _) => 3,
+        _ => 1,
+    };
+    (pitch, cols)
+}
+
+/// Keep the same rhythm during the first pool read. These passive cells
+/// live inside the clipped list box and never become keyboard stops.
+pub(super) fn loading_pool(commands: &mut Commands, env: &Env) -> Entity {
+    use crate::shellkit::{
+        px_fixed,
+        states::{CardShape, card_skeleton},
+    };
+    let (pitch, cols) = pool_geometry(env);
+    let m = env.kit.m;
+    let (shape, gap, rows) = match env.ui().pool_view {
+        PoolView::List => (CardShape::Row, m.scaled(4.), 10),
+        PoolView::Compact => (CardShape::Compact, m.scaled(3.), 14),
+        PoolView::Grid => (CardShape::Cover, m.scaled(8.), 3),
+    };
+    let slots = commands
+        .spawn((
+            Node {
+                display: Display::Grid,
+                width: percent(100.),
+                flex_shrink: 0.,
+                grid_template_columns: vec![RepeatedGridTrack::flex(
+                    u16::try_from(cols).unwrap_or(1),
+                    1.,
+                )],
+                column_gap: px_fixed(gap),
+                row_gap: px_fixed(gap),
+                padding: UiRect::top(px_fixed(if env.ui().pool_grouped {
+                    env.head_pitch()
+                } else {
+                    0.
+                })),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    for cell in 0..rows * cols {
+        let tile = card_skeleton(commands, env.kit, shape, cell / cols, pitch - gap);
+        commands.entity(slots).add_child(tile);
+    }
+    slots
+}
+
 /// The pool's rows, for `slots` in order (list, compact, or grid; optionally grouped by type).
 #[allow(clippy::too_many_lines)]
 pub(super) fn pool(commands: &mut Commands, env: &Env, slots: Vec<usize>) -> Entity {
     let view = env.ui().pool_view;
     let grouped = env.ui().pool_grouped;
     let head_h = env.head_pitch();
-    let pitch = match view {
-        PoolView::List => env.pool_pitch(),
-        PoolView::Compact => (env.kit.m.hit + env.kit.m.scaled(3.0)).round(),
-        PoolView::Grid => env.kit.m.scaled(264.0).round(),
-    };
-    let cols = match env.kit.m.frame {
-        Frame::Vast | Frame::Wide => 4,
-        Frame::Phone => 2,
-        _ => 3,
-    };
+    let (pitch, cols) = pool_geometry(env);
     let mut items = Vec::new();
     let mut tops = Vec::new();
     let mut heights = Vec::new();
@@ -217,7 +270,7 @@ pub(super) fn pool(commands: &mut Commands, env: &Env, slots: Vec<usize>) -> Ent
         tops,
         heights,
         m: env.kit.m,
-        german: env.kit.german,
+        language: env.kit.language,
         zone: Zone::Main,
         mounted: BTreeMap::new(),
         last_from: -1.0,
@@ -257,7 +310,7 @@ pub(super) fn deck(commands: &mut Commands, env: &Env, zone: Zone, sections: &[S
         tops,
         heights,
         m: env.kit.m,
-        german: env.kit.german,
+        language: env.kit.language,
         zone,
         mounted: BTreeMap::new(),
         last_from: -1.0,
@@ -295,7 +348,7 @@ pub(super) fn import_rows(
         tops,
         heights,
         m: env.kit.m,
-        german: env.kit.german,
+        language: env.kit.language,
         zone: Zone::Main,
         mounted: BTreeMap::new(),
         last_from: -1.0,
@@ -318,7 +371,7 @@ pub(super) fn import_found(commands: &mut Commands, env: &Env, slots: &[usize]) 
         heights: vec![pitch; slots.len()],
         tops,
         m: env.kit.m,
-        german: env.kit.german,
+        language: env.kit.language,
         zone: Zone::Main,
         mounted: BTreeMap::new(),
         last_from: -1.0,
@@ -336,6 +389,7 @@ fn mount(
     list: &mut VirtualList,
     i: usize,
 ) {
+    let kit = crate::lobby::table_controls(kit);
     let (top, height) = (list.tops[i], list.heights[i]);
     let row = match list.items[i] {
         Item::Pool(slot, order) => {
@@ -453,7 +507,7 @@ pub(crate) fn update(
         let kit = Kit {
             fonts: &fonts,
             m: list.m,
-            german: list.german,
+            language: list.language,
         };
         let view = (to - from).max(1.0);
         let seen = within(&list, from, to);
@@ -531,6 +585,11 @@ pub(crate) fn in_deck(
         return;
     }
     let deck = state.lobby.builder();
+    // Adventure reprojects both stock badges and disabled controls from
+    // the same retained list key after each edit.
+    if deck.adventure() {
+        return;
+    }
     for (badge, mut node, children) in &mut badges {
         let held = deck.count_of(badge.0, Zone::Main) + deck.count_of(badge.0, Zone::Side);
         let display = if held == 0 {
@@ -580,7 +639,7 @@ mod tests {
                 crate::shellkit::Viewport::desktop(1920.0, 1080.0),
                 crate::shellkit::TextSize::default(),
             ),
-            german: false,
+            language: baylee_client_core::Lang::En,
             zone: Zone::Main,
             mounted: BTreeMap::new(),
             last_from: -1.0,

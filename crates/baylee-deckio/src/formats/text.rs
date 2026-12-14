@@ -77,6 +77,22 @@ fn normalise(line: &str) -> String {
     {
         line = format!("{digits} {rest}");
     }
+    // Alternate finishes in exported lists. Only marked suffixes belong
+    // here: a bare "Foil" can itself be the name of a card.
+    let (body, note) = line
+        .split_once(deckrow::NOTE_FENCE)
+        .map_or((line.as_str(), ""), |(body, _)| (body, &line[body.len()..]));
+    if let Some((before, last)) = body.trim_end().rsplit_once(' ') {
+        let marker = match last.to_ascii_lowercase().as_str() {
+            "[foil]" | "(foil)" | "[f]" => "*F*",
+            "[etched]" | "(etched)" | "[e]" => "*E*",
+            "[nonfoil]" | "(nonfoil)" | "(non-foil)" => "*N*",
+            _ => return line,
+        };
+        if before.contains(' ') {
+            return format!("{before} {marker}{note}");
+        }
+    }
     line
 }
 
@@ -197,6 +213,21 @@ mod tests {
         assert_eq!(header("COMMANDER:"), Some(Header::Zone(Zone::Commander)));
         assert_eq!(header("Deck"), Some(Header::Zone(Zone::Main)));
         assert_eq!(header("1 Sideboard"), None);
+    }
+
+    #[test]
+    fn finish_suffixes_keep_the_number_and_do_not_rewrite_names_or_notes() {
+        use baylee_core::preset::Finish;
+        let result = read(
+            "2x Sol Ring (C21) 263 [Foil]\n1 Forest (etched)\n1 Foil\n1 Island # (foil)",
+            PLAIN,
+        );
+        let cards = &result.document.cards;
+        assert_eq!(cards[0].collector_number.as_deref(), Some("263"));
+        assert_eq!(cards[0].finish, Some(Finish::Foil));
+        assert_eq!(cards[1].finish, Some(Finish::Etched));
+        assert_eq!(cards[2].name, "Foil");
+        assert_eq!(cards[3].finish, None);
     }
 
     #[test]

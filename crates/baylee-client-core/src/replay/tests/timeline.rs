@@ -27,6 +27,46 @@ fn seven() -> Timeline {
     ])
 }
 
+#[test]
+fn log_jumps_land_on_the_first_frame_that_contains_the_row() {
+    let timeline = timeline_of(with_lines(&[0, 3, 0, 2, 0]));
+    assert_eq!(
+        (0..6)
+            .map(|row| timeline.step_for_line(row))
+            .collect::<Vec<_>>(),
+        [Some(1), Some(1), Some(1), Some(3), Some(3), None]
+    );
+    assert_eq!(timeline.step_for_line(usize::MAX), None);
+    assert_eq!(Timeline::default().step_for_line(0), None);
+}
+
+#[test]
+fn each_topic_has_one_stop_per_step_and_stops_before_divergence() {
+    use super::{Tape, entry, json};
+    use crate::gamelog::Topic;
+    use baylee_view::LogEvent;
+    let mut steps = with_lines(&[2, 0, 1, 1, 1]);
+    steps[3].check = Check::Unverified;
+    let mut script = Script::new(steps).text();
+    for i in 0..5 {
+        let mut row = entry(i);
+        let old = json(&row);
+        row.event = LogEvent::Life {
+            player: PlayerId::new(0),
+            old: 20,
+            new: 17,
+        };
+        script = script.replace(&old, &json(&row));
+    }
+    let tape = Tape::read_lines(script.as_bytes()).expect("valid tape");
+    let timeline = Timeline::of(&tape);
+    assert_eq!(timeline.events(Topic::Life), [0, 2]);
+    assert_eq!(timeline.nearby_event(Topic::Life, 0, true), Some(2));
+    assert_eq!(timeline.nearby_event(Topic::Life, 2, true), Some(0));
+    assert_eq!(timeline.nearby_event(Topic::Life, 0, false), Some(2));
+    assert_eq!(timeline.nearby_event(Topic::Damage, 0, true), None);
+}
+
 /// Consecutive steps of one turn number are one cell of the scrubber.
 #[test]
 fn consecutive_steps_of_a_turn_form_one_cell() {

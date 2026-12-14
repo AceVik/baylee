@@ -126,18 +126,18 @@ pub(super) fn sheet(
         let words = Phrase::SeatCliRemoved.fill(lang, &[names.as_str()]);
         body.push(form::status(commands, kit, Tone::Warn, &words));
     }
-    body.push(rows::adapter(commands, ctx, &mut hung));
+    let service = super::section(commands, kit, tokens::ACCENT);
+    let adapter = rows::adapter(commands, ctx, &mut hung);
     // The key kept, the server answering.
     let access = access::access(commands, state, m, kit, index);
-    body.push(form::row(
-        commands,
-        kit,
-        Phrase::ChairAccess.text(lang),
-        &access,
-    ));
-    body.push(rows::model(commands, ctx, &mut hung));
-    body.push(rows::effort(commands, ctx, draft, &mut hung));
-    body.push(rows::deck(commands, ctx, draft, game, &mut hung));
+    let access = form::row(commands, kit, Phrase::ChairAccess.text(lang), &access);
+    commands.entity(service).add_children(&[adapter, access]);
+    let setup = super::section(commands, kit, tokens::GOLD);
+    let model = rows::model(commands, ctx, &mut hung);
+    let effort = rows::effort(commands, ctx, draft, &mut hung);
+    let deck = rows::deck(commands, ctx, draft, game, &mut hung);
+    commands.entity(setup).add_children(&[model, effort, deck]);
+    body.extend([service, setup]);
 
     // What the last press came to, or what the chair's bridge says.
     let (tone, note) = llm.draft_said().map_or_else(

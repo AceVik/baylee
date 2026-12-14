@@ -14,6 +14,7 @@ use baylee_view::SeenIn;
 use crate::bugreport::refs::{self, Candidates, CardRef, RefPrint, Sigil, Span, Trigger};
 use crate::textbuf::{Dir, Step, TextBuffer};
 
+use super::ChatTab;
 use super::commands::Target;
 use super::convs::{Body, BodyLink, BodyMention, BodyPrint, COMPOSE_LIMIT, ConvId};
 use super::text::MAX_LINE_BREAKS;
@@ -143,6 +144,14 @@ pub struct LinkedCard {
     pub english: String,
 }
 
+/// A tab without a conversation must never carry its draft to the next
+/// recipient, particularly the public lobby.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Draft {
+    Addressed(ConvId),
+    Unaddressed(ChatTab),
+}
+
 /// The chat box.
 #[derive(Clone, Debug, Default)]
 pub struct Composer {
@@ -153,8 +162,9 @@ pub struct Composer {
     /// Where `↑` stands in `sent`, and the text that was typed before.
     recall: Option<(usize, String)>,
     target: Target,
+    quoted: Option<super::LineKey>,
     suggest: Option<Suggest>,
-    draft: BTreeMap<ConvId, String>,
+    draft: BTreeMap<Draft, String>,
     own_card_hinted: bool,
     /// Tab's last completion: the prefix typed and the index into the names.
     completing: Option<(String, usize)>,
@@ -195,7 +205,20 @@ impl Composer {
 
     /// Sets the target chip.
     pub fn set_target(&mut self, target: Target) {
+        if self.target != target {
+            self.quoted = None;
+        }
         self.target = target;
+    }
+
+    /// The live draft's reply, never transmitted to another conversation.
+    pub fn quoted(&self) -> Option<&super::LineKey> {
+        self.quoted.as_ref()
+    }
+
+    /// Select or dismiss a quote.
+    pub fn quote(&mut self, key: Option<super::LineKey>) {
+        self.quoted = key;
     }
 
     /// What `#` and `@` may name here.
@@ -256,19 +279,43 @@ impl Composer {
 
     /// Keeps what is typed as `conv`'s draft and empties the box.
     pub fn stash_draft(&mut self, conv: &ConvId) {
+        self.stash(Draft::Addressed(conv.clone()));
+    }
+
+    fn stash(&mut self, key: Draft) {
+        self.quoted = None;
         let text = self.buffer.text().to_string();
         if text.is_empty() {
-            self.draft.remove(conv);
+            self.draft.remove(&key);
         } else {
-            self.draft.insert(conv.clone(), text);
+            self.draft.insert(key, text);
         }
         self.buffer.clear();
         self.suggest = None;
+        self.recall = None;
+        self.completing = None;
+    }
+
+    pub(super) fn leave_tab(&mut self, active: Option<&ConvId>) {
+        if let Some(conv) = active {
+            self.stash_draft(conv);
+        } else if let Target::Unaddressed(tab) = self.target {
+            self.stash(Draft::Unaddressed(tab));
+        }
+    }
+
+    pub(super) fn await_recipient(&mut self, tab: ChatTab) {
+        self.target = Target::Unaddressed(tab);
+        self.restore(&Draft::Unaddressed(tab));
     }
 
     /// Puts `conv`'s draft back, if it has one.
     pub fn restore_draft(&mut self, conv: &ConvId) {
-        if let Some(text) = self.draft.remove(conv) {
+        self.restore(&Draft::Addressed(conv.clone()));
+    }
+
+    fn restore(&mut self, key: &Draft) {
+        if let Some(text) = self.draft.remove(key) {
             self.buffer = TextBuffer::new(&text);
             self.refresh();
         }
@@ -432,6 +479,7 @@ impl Composer {
             links: Vec::new(),
             mentions: Vec::new(),
             emote,
+            attachment: None,
         };
         for Span { at, target } in refs::parse(&text, &self.candidates, &self.picked) {
             let span = [chars(at.start), chars(at.end)];
@@ -472,6 +520,7 @@ impl Composer {
 
     /// The box after a send: empty, the line remembered for `↑`.
     pub fn sent(&mut self) {
+        self.quoted = None;
         let text = self.buffer.text().trim().to_string();
         if !text.is_empty() && self.sent.back() != Some(&text) {
             self.sent.push_back(text);
@@ -487,6 +536,7 @@ impl Composer {
 
     /// Empties the box without remembering it (a command that ran).
     pub fn clear(&mut self) {
+        self.quoted = None;
         self.buffer.clear();
         self.picked.clear();
         self.suggest = None;
@@ -711,7 +761,7 @@ impl Composer {
             (Some(i), true) => (i + 1) % n,
             (Some(i), false) => (i + n - 1) % n,
         };
-        self.target = ctx.targets[next].clone();
+        self.set_target(ctx.targets[next].clone());
         ComposerOutcome::Changed
     }
 

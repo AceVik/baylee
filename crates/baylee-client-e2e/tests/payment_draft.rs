@@ -18,7 +18,7 @@ const HAND: &str = "Sprouting Thrinax; Grizzly Bears; Putrefy";
 fn launch() -> Launch {
     Launch::new()
         .lang("de")
-        .setting("reduce_motion", true.into())
+        .preference("reduce_motion", true.into())
         .env("BAYLEE_DEV_SEAT_BOARD", BOARD)
         .env("BAYLEE_DEV_SEAT_HAND", HAND)
 }

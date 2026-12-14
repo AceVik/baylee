@@ -40,6 +40,12 @@ pub fn lan_address() -> Option<IpAddr> {
 /// `ANDROID_NDK_ROOT` set for every terminal is how a desktop build picks up a
 /// cross compiler by accident. Each value keeps a caller's own setting.
 pub fn android_env() -> Result<Vec<(String, String)>> {
+    let api = std::env::var("BAYLEE_ANDROID_API").unwrap_or_else(|_| ANDROID_API.into());
+    android_env_for(&api)
+}
+
+/// A release links against its actual minimum supported device API.
+pub(super) fn android_env_for(api: &str) -> Result<Vec<(String, String)>> {
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
@@ -52,7 +58,6 @@ pub fn android_env() -> Result<Vec<(String, String)>> {
         "ANDROID_NDK_ROOT",
         Path::new(&sdk).join("ndk").join(NDK_VERSION),
     );
-    let api = std::env::var("BAYLEE_ANDROID_API").unwrap_or_else(|_| ANDROID_API.into());
     let bin = Path::new(&ndk)
         .join("toolchains/llvm/prebuilt")
         .join(host_tag())
@@ -64,7 +69,7 @@ pub fn android_env() -> Result<Vec<(String, String)>> {
         ("ANDROID_HOME".into(), sdk.clone()),
         ("ANDROID_SDK_ROOT".into(), sdk.clone()),
         ("ANDROID_NDK_ROOT".into(), ndk.clone()),
-        ("BAYLEE_ANDROID_API".into(), api.clone()),
+        ("BAYLEE_ANDROID_API".into(), api.to_owned()),
         // `cc` for the C and C++ build scripts under this target: oboe-sys,
         // the Android audio backend behind bevy_audio, builds C++ via cmake.
         ("CC_aarch64_linux_android".into(), cc.clone()),

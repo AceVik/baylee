@@ -261,22 +261,10 @@ pub(in crate::hud) fn stack_choice_chips(
         chips.push((None, format!("X = {x}")));
     }
     if item.face_down && item.art.is_some() {
-        chips.push((
-            None,
-            match lang {
-                Lang::De => "Verdeckt".to_string(),
-                Lang::En => "Face-down".to_string(),
-            },
-        ));
+        chips.push((None, Phrase::CardFaceDown.text(lang).to_owned()));
     }
     if item.flashed_back {
-        chips.push((
-            None,
-            match lang {
-                Lang::De => "Rückblende".to_string(),
-                Lang::En => "Flashback".to_string(),
-            },
-        ));
+        chips.push((None, Phrase::CastFlashback.text(lang).to_owned()));
     }
     if item.copy_original.is_some() {
         let copied_name = view.object(item.id).map_or_else(
@@ -704,7 +692,16 @@ pub(in crate::hud) fn spawn_stack_target(
         ),
     };
     let size = if full { 12.0 } else { 11.0 };
-    spawn_choice_chip(commands, fonts, key, size, glyph, label)
+    let chip = spawn_choice_chip(commands, fonts, key, size, glyph, label);
+    // A visible object without artwork is still an object: give its name the
+    // same hover, preview and touch behaviour as an illustrated target. A
+    // previous incarnation must never point at the object's current ID.
+    if let Some(object) = target.object() {
+        commands
+            .entity(chip)
+            .insert((HandCardVisual { object }, Pickable::default()));
+    }
+    chip
 }
 
 pub(in crate::hud) fn spawn_choice_chip(

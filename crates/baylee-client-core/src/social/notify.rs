@@ -5,7 +5,7 @@
 use super::ChatPrefs;
 use super::convs::ConvKind;
 
-/// A synthesised cue (§11.11).
+/// A chat sound cue (§11.11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChatCue {
     /// Two soft rising notes.
@@ -16,6 +16,8 @@ pub enum ChatCue {
     FriendRequest,
     /// One quiet note.
     GroupLine,
+    /// The service accepted this client's outgoing line.
+    Sent,
 }
 
 /// Where the player is when a line arrives.

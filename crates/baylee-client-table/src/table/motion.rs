@@ -3,6 +3,8 @@
 #[allow(clippy::wildcard_imports)] // the table's shared vocabulary
 use super::*;
 use bevy::ecs::{entity::EntityHashSet, system::SystemParam};
+mod entry;
+pub(super) use entry::arrive;
 
 /// How quickly a card settles onto its mark, as a fraction of the remaining
 /// distance per second.
@@ -285,7 +287,7 @@ pub fn glide(
     // back to turn 2 would fly every card across the felt for nothing.
     let placed = placing.is_some_and(|mut placing| placing.frames > 0 && placing.spend());
     let still = prefs.all().reduce_motion || placed;
-    let t = 1.0 - (-SETTLE * time.delta_secs()).exp();
+    let t = 1.0 - (-SETTLE * prefs.all().motion_speed.factor() * time.delta_secs()).exp();
     let moving = cards.advance(still, t, time.elapsed_secs());
     if let Some(mut report) = report {
         report.note(moving);
@@ -500,6 +502,16 @@ pub struct Departing {
     pub left: f32,
 }
 
+impl Departing {
+    // Sample the speed at departure, just like the one-shot shader sweep.
+    // The effect and its host must always finish together.
+    pub(super) fn timed(speed: f32) -> Self {
+        Self {
+            left: EXIT_LIFE / speed.max(0.1),
+        }
+    }
+}
+
 /// A pile that is a *place* rather than a card — which is to say a library.
 ///
 /// Every other pile is drawn through its top card, and a top card is an object
@@ -612,7 +624,7 @@ pub(super) fn dress_the_exit(
     worn: &Handle<CardMaterial>,
     step: zones::Move,
     now: f32,
-    motion: f32,
+    speed: f32,
 ) -> Option<Handle<CardMaterial>> {
     let door = step.passage().filter(|door| door.is_departure())?;
     let mut leaving = materials.get(worn).cloned()?;
@@ -621,8 +633,12 @@ pub(super) fn dress_the_exit(
     // stopped clock.
     crate::cardmat::wear(
         &mut leaving.params,
-        Some(crate::sheen::Sweep::leaving(now, door, EXIT_LIFE)),
-        motion,
+        Some(crate::sheen::Sweep::leaving(
+            now,
+            door,
+            Departing::timed(speed).left,
+        )),
+        motion_of(speed <= 0.),
     );
     Some(materials.add(leaving))
 }

@@ -3,8 +3,8 @@
 //! `release resolve|verify-run|write|verify|installer-sums` replaces
 //! `scripts/release/ci_artifacts.py`, with the same positional arguments.
 //! `release pe-icon FILE...` replaces `scripts/release/pe_icon.py`.
-//! `release profile-notes|assets` write the client profile's part of the
-//! release notes and the list `publish` uploads (`release::profile`).
+//! `release profile-notes|mobile-assets|assets` assemble client release
+//! notes and the list `publish` uploads.
 //! API reads use the authenticated `gh` CLI; these commands never publish,
 //! tag, sign, or execute a downloaded package.
 
@@ -17,6 +17,7 @@ mod engine;
 mod glibc;
 mod legacy;
 mod mac_handoff;
+mod mobile;
 mod pe;
 mod policy;
 pub(crate) mod profile;
@@ -44,6 +45,11 @@ Commands:
                                   the rows built from them (under BUILDS), write their
                                   .sha256 and print the notes on rebuilding; an empty
                                   COMMIT is a release without a profile
+  mobile-upload PRIVATE_ROOT       Verify the two local signed packages and stage public inputs
+  preflight                       Verify main CI and all five platforms before tagging HEAD
+  mobile-assets INPUT OUT COMMIT VERSION
+                                  Verify both mobile builds, stage the APK and both
+                                  checksums in OUT and print the mobile release notes
   assets DIR                      List what a release publishes from DIR, a path a line
   timings OWNER/REPO RUN [ATTEMPT] Show workflow, queue, job and step durations
   pe-icon FILE...                 Verify Windows executable icon resources
@@ -107,6 +113,12 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             "{}",
             profile::notes(&root.join(directory), &root.join(builds), commit, tag)?
         ),
+        ["mobile-upload", dir] => mobile::handoff::upload(&root.join(dir))?,
+        ["preflight"] => mobile::handoff::preflight()?,
+        ["mobile-assets", input, out, commit, version] => print!(
+            "{}",
+            mobile::stage(&root.join(input), &root.join(out), commit, version)?
+        ),
         ["assets", directory] => print!("{}", profile::assets(&root.join(directory), directory)?),
         ["timings", repository, run] => print!("{}", timing::write(repository, run, None)?),
         ["timings", repository, run, attempt] => {
@@ -127,7 +139,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             }
         }
         _ => bail!(
-            "usage: release resolve|verify-run ID|write DIR VERSION TARGET|verify DIR VERSION TARGET RUN|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|assets DIR|pe-icon FILE...|glibc-floor MAX FILE..."
+            "usage: release resolve|verify-run ID|write DIR VERSION TARGET|verify DIR VERSION TARGET RUN|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|mobile-assets INPUT OUT COMMIT VERSION|assets DIR|pe-icon FILE...|glibc-floor MAX FILE..."
         ),
     }
     Ok(())

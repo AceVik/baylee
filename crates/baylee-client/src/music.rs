@@ -1,8 +1,8 @@
 //! One orchestra follows the player through the whole app. The conductor
 //! (`client-core::music::direct`, a pure function of the screen and the
 //! `PlayerView`) changes future notes; the audio player never restarts at a
-//! screen change. Only the user's own volume fades the master, and a
-//! priority cue ducks it for a moment. The recorded soundtrack (the default
+//! screen change. Important gameplay cues can briefly lower the music
+//! independently of the user's volume. The recorded soundtrack (the default
 //! theme) plays inside the same stream, decoded on a worker thread, so the
 //! volume, the mute, the pause and the duck reach it unchanged.
 use crate::ui_button::UiButton;
@@ -73,30 +73,20 @@ struct Playing {
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct Heard(pub ScoreRequest);
 
+/// Adventure uses the same stream and controls as the lobby and table.
+/// The desktop world supplies the relative level of audible speech (0 to 1).
+#[derive(Resource, Clone, Copy, Default, PartialEq)]
+pub(crate) struct AdventureMix {
+    pub place: Option<Place>,
+    pub speech: f32,
+}
+
 /// Temporary dev-control audition; removing it restores the game director.
 #[cfg(feature = "dev-control")]
 #[derive(Resource)]
 pub(crate) struct Audition(pub ScoreRequest);
 
 pub use crate::sound::Duck;
-
-/// How far the music is ducked, `since` seconds after a priority cue: down
-/// 6 dB in 30 ms, held while the cue speaks, back over 400 ms.
-fn ducked(since: f32) -> f32 {
-    const DOWN: f32 = 0.03;
-    const HOLD: f32 = 0.18;
-    const BACK: f32 = 0.4;
-    const FLOOR: f32 = 0.5;
-    if since < DOWN {
-        1.0 - (1.0 - FLOOR) * since / DOWN
-    } else if since < DOWN + HOLD {
-        FLOOR
-    } else if since < DOWN + HOLD + BACK {
-        FLOOR + (1.0 - FLOOR) * (since - DOWN - HOLD) / BACK
-    } else {
-        1.0
-    }
-}
 
 #[derive(Resource)]
 struct Installed;
@@ -122,7 +112,56 @@ pub fn install(app: &mut App) {
         .resource_mut::<Assets<LobbyTune>>()
         .add(LobbyTune(control.clone()));
     app.insert_resource(Conductor { handle, control })
-        .add_systems(Update, perform);
+        .add_systems(Update, perform.after(crate::sound::play_the_cues))
+        .add_systems(
+            PostUpdate,
+            (navigation, crate::settingsui::keys::preview_channel),
+        );
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Page {
+    Hub(crate::lobby::Hub),
+    Editor,
+    Settings(baylee_client_core::settings_map::Section),
+    Other,
+}
+
+/// Follow real navigation, never hover, typing or rebuilding the UI. Ignore
+/// startup, connection changes, replays and entering or leaving a game.
+fn navigation(
+    state: Option<Res<LobbyState>>,
+    mut last: Local<Option<Page>>,
+    mut effects: crate::sound::Effects,
+) {
+    let Some(state) = state.filter(DetectChanges::is_changed) else {
+        return;
+    };
+    let page = if state.settings_open() {
+        Page::Settings(state.settings_section())
+    } else {
+        match state.lobby.screen() {
+            Screen::Table => Page::Hub(state.hub),
+            Screen::Build => Page::Editor,
+            _ => Page::Other,
+        }
+    };
+    let Some(before) = last.replace(page) else {
+        return;
+    };
+    if before == page {
+        return;
+    }
+    match (before, page) {
+        (Page::Settings(_), Page::Settings(_)) | (Page::Hub(_), Page::Hub(_)) => {
+            effects.navigate(false);
+        }
+        (Page::Settings(_), _)
+        | (_, Page::Settings(_))
+        | (Page::Editor, Page::Hub(_))
+        | (Page::Hub(_), Page::Editor) => effects.navigate(true),
+        _ => {}
+    }
 }
 
 /// Whether the player has already stepped past the front-door sign-in into the
@@ -212,9 +251,9 @@ fn perform(
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     mut players: Query<(&mut Playing, Option<&mut AudioSink>)>,
     mut heard: ResMut<Heard>,
-    duck: Res<Duck>,
+    mut duck: ResMut<Duck>,
     mut memory: Local<Option<Memory>>,
-    mut ducking: Local<(u32, f32)>,
+    adventure: Option<Res<AdventureMix>>,
     #[cfg(feature = "dev-control")] audition: Option<Res<Audition>>,
 ) {
     let dt = time.delta_secs();
@@ -227,17 +266,25 @@ fn perform(
     let journey_active = journey
         .as_deref()
         .is_some_and(crate::arrival::Journey::active);
-    let mut request = direction(
-        phase.map_or(DuelPhase::Closed, |p| *p.get()),
-        lobby.as_deref().map(|lobby| lobby.lobby.screen()),
-        entered_lobby,
-        journey_active,
-        duel.as_deref(),
-        theme,
-        memory,
-        dt,
-        lobby.as_deref().is_some_and(LobbyState::in_tower_run),
-    );
+    let phase = phase.map_or(DuelPhase::Closed, |p| *p.get());
+    let screen = lobby.as_deref().map(|lobby| lobby.lobby.screen());
+    let adventure = adventure
+        .filter(|_| phase == DuelPhase::Closed && !matches!(screen, Some(Screen::Seated(_))));
+    let mut request = if let Some(place) = adventure.as_ref().and_then(|mix| mix.place) {
+        music::direct(place, None, None, theme, memory, dt)
+    } else {
+        direction(
+            phase,
+            screen,
+            entered_lobby,
+            journey_active,
+            duel.as_deref(),
+            theme,
+            memory,
+            dt,
+            lobby.as_deref().is_some_and(LobbyState::in_tower_run),
+        )
+    };
     request.samples = settings
         .as_ref()
         .map_or_else(music::SampleSet::default, |s| s.music.samples());
@@ -247,18 +294,15 @@ fn perform(
     if heard.0 != request {
         heard.0 = request;
     }
-    // A priority cue ducks the music from the frame it is heard.
-    if ducking.0 == duck.cues() {
-        ducking.1 += dt;
-    } else {
-        *ducking = (duck.cues(), 0.0);
-    }
-    let duck = ducked(ducking.1);
+    let duck = duck.advance(dt);
     let focused = crate::quality::focused(&windows);
-    let target = settings.map_or_else(
-        || music::MusicLevel::default().gain(),
-        |s| s.music.gain() * s.audio.master_gain(focused),
-    );
+    // Let the same gain envelope ease into and out of a spoken line.
+    let speech_gain = adventure.map_or(1.0, |mix| 1.0 - 0.55 * mix.speech);
+    let target = speech_gain
+        * settings.map_or_else(
+            || music::MusicLevel::default().gain(),
+            |s| s.music.gain() * s.audio.master_gain(focused),
+        );
     let mut any = false;
     for (mut playing, sink) in &mut players {
         any = true;
@@ -792,9 +836,7 @@ mod tests {
         assert_eq!(tune.position().movement, Movement::Lobby);
     }
 
-    #[test]
-    fn perform_switches_to_lobby_music_on_central_login_and_offline_mode() {
-        use baylee_client_core::music::Scene;
+    fn music_app() -> App {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_plugins(bevy::state::app::StatesPlugin)
@@ -811,6 +853,13 @@ mod tests {
                 Duration::from_millis(50),
             ))
             .add_systems(Update, perform);
+        app
+    }
+
+    #[test]
+    fn perform_switches_to_lobby_music_on_central_login_and_offline_mode() {
+        use baylee_client_core::music::Scene;
+        let mut app = music_app();
         app.update();
         assert_eq!(app.world().resource::<Heard>().0.scene, Scene::FrontDoor);
 
@@ -835,6 +884,46 @@ mod tests {
             .play_offline();
         app.update();
         assert_eq!(app.world().resource::<Heard>().0.scene, Scene::Lobby);
+    }
+
+    #[test]
+    fn adventure_hands_the_same_player_to_a_duel_and_back_to_the_lobby() {
+        use baylee_client_core::music::Scene;
+        let mut app = music_app();
+        app.world_mut()
+            .resource_mut::<LobbyState>()
+            .lobby
+            .play_offline();
+        app.insert_resource(AdventureMix {
+            place: Some(Place::Adventure),
+            speech: 0.0,
+        });
+        app.update();
+        assert_eq!(app.world().resource::<Heard>().0.scene, Scene::Adventure);
+        for (place, scene) in [
+            (Place::Whisperwood, Scene::Whisperwood),
+            (Place::EchoVault, Scene::EchoVault),
+        ] {
+            app.world_mut().resource_mut::<AdventureMix>().place = Some(place);
+            app.update();
+            assert_eq!(app.world().resource::<Heard>().0.scene, scene);
+        }
+        for (phase, scene) in [
+            (DuelPhase::Opening, Scene::Opening),
+            (DuelPhase::Playing, Scene::Table),
+            (DuelPhase::Closed, Scene::EchoVault),
+        ] {
+            app.world_mut()
+                .resource_mut::<NextState<DuelPhase>>()
+                .set(phase);
+            app.update();
+            assert_eq!(app.world().resource::<Heard>().0.scene, scene);
+        }
+        app.world_mut().remove_resource::<AdventureMix>();
+        app.update();
+        assert_eq!(app.world().resource::<Heard>().0.scene, Scene::Lobby);
+        let world = app.world_mut();
+        assert_eq!(world.query::<&Playing>().iter(world).count(), 1);
     }
 
     #[test]
@@ -910,17 +999,6 @@ mod tests {
         assert!(!tune.in_opening_hush());
         assert_eq!(tune.position().movement, Movement::Standard);
         assert_eq!(tune.position().phrase_bar, 0);
-    }
-
-    /// A priority cue ducks the music 6 dB within 30 ms and gives it back
-    /// within half a second.
-    #[test]
-    fn a_priority_cue_ducks_the_music() {
-        assert!((ducked(0.0) - 1.0).abs() < 1e-6);
-        assert!((ducked(0.03) - 0.5).abs() < 1e-6);
-        assert!((ducked(0.1) - 0.5).abs() < 1e-6);
-        assert!(ducked(0.4) > 0.5 && ducked(0.4) < 1.0);
-        assert!((ducked(0.7) - 1.0).abs() < 1e-6);
     }
 
     #[test]

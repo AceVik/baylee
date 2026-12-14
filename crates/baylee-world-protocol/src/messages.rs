@@ -1,0 +1,384 @@
+//! Player traffic. Commands are intents. They carry neither author nor outcome.
+use crate::{Appearance, Character, ChatChannel, ChatMessage, Item, Npc, Point, Quest, Zone};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+/// Gateway discovery.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Status {
+    /// World protocol version.
+    pub version: u16,
+    /// All regions are assigned.
+    pub online: bool,
+}
+
+/// Small, closed vocabulary of requests.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum Command {
+    /// Request or change a fixed-price listing in town.
+    Market(crate::MarketCommand),
+    /// Persistent fellowship and one-use invitations.
+    Guild(crate::GuildCommand),
+    /// Activate a loadout outside combat.
+    UseDeck(u8),
+    /// Replace a private loadout with checked collection counts.
+    SaveDeck {
+        /// Loadout to edit.
+        slot: u8,
+        /// Catalogue order, or empty to restore the starter.
+        counts: Vec<u8>,
+    },
+    /// Create a character while in the owner's roster.
+    CreateNamed {
+        /// Name validated by the realm.
+        name: String,
+        /// Previewed model.
+        appearance: Appearance,
+        /// Initial deck slot.
+        starter: u8,
+    },
+    /// Enter with an existing owned character.
+    Select(Uuid),
+    /// Old unnamed creation request. Kept decodable so the realm can refuse
+    /// it without dropping the player's connection. Use `CreateNamed`.
+    Create {
+        /// Appearance selected in the editor.
+        appearance: Appearance,
+        /// Adventure starter deck.
+        starter: u8,
+    },
+    /// Walk to a point within the current zone.
+    Move(Point),
+    /// Collect a nearby reward from the character's own ground drops.
+    Pickup(Uuid),
+    /// Use the local exit.
+    Travel,
+    /// Speak to a nearby inhabitant.
+    Talk(u16),
+    /// Release only this session's active conversation with this speaker.
+    EndDialogue(u16),
+    /// Accept the quest from its giver.
+    Accept(u16),
+    /// Turn in the quest to its recipient.
+    Complete(u16),
+    /// Buy an item at the server's price.
+    Buy {
+        /// Nearby vendor.
+        npc: u16,
+        /// Stock key.
+        item: Item,
+    },
+    /// Recall to town or use the personal portal at the landing site.
+    TownPortal,
+    /// Move, merge, split or swap an owned stack.
+    MoveItem {
+        /// Source slot.
+        from: u8,
+        /// Destination slot.
+        to: u8,
+        /// Amount to move.
+        count: u8,
+        /// Expected source item.
+        item: Item,
+    },
+    /// Store worn gear in the selected slot.
+    UnequipTo {
+        /// Expected worn item.
+        item: Item,
+        /// Empty destination.
+        slot: u8,
+    },
+    /// Sell bag contents to a nearby trader.
+    Sell {
+        /// Trader.
+        npc: u16,
+        /// Source slot.
+        slot: u8,
+        /// Quantity.
+        count: u8,
+        /// Expected item.
+        item: Item,
+    },
+    /// Sell one spare card.
+    SellCard {
+        /// Trader.
+        npc: u16,
+        /// Catalogue index.
+        index: u16,
+    },
+    /// Set an item slot. Repeating the same intent never toggles twice.
+    Equip {
+        /// Owned item.
+        item: Item,
+        /// Desired state.
+        equipped: bool,
+    },
+    /// Invite a nearby public actor.
+    Invite(Uuid),
+    /// Answer the current invitation from this leader.
+    Answer {
+        /// Leader's avatar ID.
+        leader: Uuid,
+        /// Whether to join.
+        accept: bool,
+    },
+    /// Leave the group.
+    LeaveParty,
+    /// Leader starts a challenge against a nearby enemy.
+    Challenge(u16),
+    /// Agree to or cancel a party challenge.
+    Ready {
+        /// A delayed answer cannot consent to a new challenge.
+        check: Uuid,
+        /// Whether to join the encounter.
+        accept: bool,
+    },
+    /// Offer an owned item for a specific item from a party member.
+    Barter {
+        /// Public character ID of the intended recipient.
+        with: Uuid,
+        /// Unequipped item currently held.
+        give: Item,
+        /// Requested item.
+        receive: Item,
+    },
+    /// Answer one exact offer. Either side may cancel.
+    Respond {
+        /// Unique one-use proposal identifier.
+        offer: Uuid,
+        /// Only the recipient can accept.
+        accept: bool,
+    },
+    /// Only the gateway can bind the public sender and the realm the audience.
+    Chat {
+        /// Local area or current group.
+        channel: ChatChannel,
+        /// Plain text. Never send this field to a worker or put it in a log.
+        text: String,
+    },
+    /// Direct ground-plane heading, scaled to 100. Zero cancels movement.
+    /// The worker sets the speed, clips against scenery and expires stale input.
+    Steer(Point),
+}
+
+/// Unique even if the party retries the same target immediately.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadyCheck {
+    /// Opaque one-use ID.
+    pub id: Uuid,
+    /// Specific opponent.
+    pub enemy: u16,
+}
+
+/// Private terms in the viewing character's perspective.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Trade {
+    /// One-use offer ID.
+    pub id: Uuid,
+    /// The other party member's public character ID.
+    pub other: Uuid,
+    /// Item the viewer would give up.
+    pub give: Item,
+    /// Item the viewer would receive.
+    pub receive: Item,
+    /// Viewer proposed this exchange.
+    pub outgoing: bool,
+}
+
+/// Information visible to other travellers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Actor {
+    /// Visible equipment only, never the contents of the bag.
+    pub equipped: Vec<Item>,
+    /// Character ID.
+    pub id: Uuid,
+    /// Gateway display name.
+    pub name: String,
+    /// Visible model.
+    pub appearance: Appearance,
+    /// Current position.
+    pub at: Point,
+    /// At a table.
+    pub busy: bool,
+}
+
+/// Group status. The leader is the first member.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Member {
+    /// Public avatar ID.
+    pub id: Uuid,
+    /// Display name.
+    pub name: String,
+    /// Current region.
+    pub zone: Zone,
+    /// Has agreed to the proposed challenge.
+    pub ready: bool,
+}
+
+/// A trail leading to the reciprocal gate of one neighbouring region.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Exit {
+    /// Interaction point and landing place for arrivals.
+    pub at: Point,
+    /// Destination region.
+    pub to: Zone,
+    /// Walk beyond the gate to this point to cross on foot. Coincides with
+    /// `at` for older packages where the gate requires explicit travel.
+    pub edge: Point,
+}
+
+/// Full owner projection on entry or a change to the roster, area or progress.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Snapshot {
+    /// Region of the current goal. Remains stable while an enemy respawns.
+    pub quest_zone: Option<Zone>,
+    /// Additional modular props selected by the realm.
+    pub scenery: Vec<crate::Prop>,
+    /// Validated footprints shared by the region map and 3D masonry.
+    pub obstacles: Vec<crate::Footprint>,
+    /// Personal character.
+    pub me: Character,
+    /// Public local actors, including self.
+    pub actors: Vec<Actor>,
+    /// Visible local inhabitants.
+    pub npcs: Vec<Npc>,
+    /// Primary gate for the current region.
+    pub exit: Point,
+    /// All local crossings including the primary gate.
+    pub exits: Vec<Exit>,
+    /// Offered or active story quest.
+    pub quest: Option<Quest>,
+    /// Current group in leader-first order, empty while solo.
+    pub party: Vec<Member>,
+    /// Pending group invitation.
+    pub invitation: Option<Member>,
+    /// Pending encounter NPC. Ready is required for a party.
+    pub proposal: Option<ReadyCheck>,
+    /// Only the two parties see an outstanding exchange.
+    #[serde(default)]
+    pub trade: Option<Trade>,
+    /// Waiting for an assigned encounter to settle.
+    pub battling: bool,
+    /// Zone is recovering or unavailable.
+    pub paused: bool,
+}
+
+/// Display-safe message keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Notice {
+    /// Move closer.
+    TooFar,
+    /// Content or action no longer available.
+    Unavailable,
+    /// Insufficient gold.
+    Poor,
+    /// Already claimed.
+    Owned,
+    /// Quest prerequisites missing.
+    Objective,
+    /// Group unavailable or wrong leader.
+    Party,
+    /// Pending combat.
+    Busy,
+    /// Temporary service failure.
+    Interrupted,
+    /// Team victory.
+    Victory,
+    /// Opposing team won.
+    Defeat,
+    /// Table draw.
+    Draw,
+    /// Purchase confirmed.
+    Purchased,
+    /// Merchant paid the character.
+    Sold,
+    /// No available bag slot or space in a stack.
+    BagFull,
+    /// The gear or card has been collected and saved.
+    PickedUp,
+    /// Quest turned in.
+    Completed,
+    /// Party invitation sent to another player.
+    Invited,
+    /// Both inventories committed.
+    Exchanged,
+    /// Empty, excessively long or unsafe text.
+    ChatInvalid,
+    /// Wait for the next send allowance.
+    ChatLimited,
+}
+
+/// Public movement delta for a single avatar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Position {
+    /// Avatar ID.
+    pub id: Uuid,
+    /// Current location.
+    pub at: Point,
+}
+
+/// Movement delta for an authored inhabitant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NpcPosition {
+    /// Content ID.
+    pub id: u16,
+    /// Current location.
+    pub at: Point,
+}
+
+/// Server-to-client updates. This can carry a credential, so never log it.
+#[derive(Clone, Serialize, Deserialize)]
+pub enum Event {
+    /// Town listings with private ownership markers and unclaimed proceeds.
+    Market(crate::MarketView),
+    /// Guild projection private to this character.
+    Guild(crate::GuildView),
+    /// Private choice of avatars on subsequent visits.
+    Roster(Vec<crate::Hero>),
+    /// No character yet.
+    Create,
+    /// State replaces all previous projections.
+    View(Box<Snapshot>),
+    /// Moving actors only.
+    Motion {
+        /// Ignore late deltas after travel.
+        zone: Zone,
+        /// Moving players.
+        actors: Vec<Position>,
+        /// Moving NPCs.
+        npcs: Vec<NpcPosition>,
+    },
+    /// The requested conversation is now available.
+    Dialogue(u16),
+    /// A remembered encounter, sent only to the current interlocutor.
+    Reunion {
+        /// Local inhabitant.
+        id: u16,
+        /// A short, server-selected personal aside.
+        greeting: crate::Words,
+    },
+    /// Display-safe status.
+    Notice(Notice),
+    /// Live text for an authenticated member of the audience.
+    Chat(ChatMessage),
+    /// Only the assigned player receives this ticket over their session.
+    Seat {
+        /// Gateway table ID.
+        game: String,
+        /// Secret seat credential.
+        token: String,
+        /// Seat number.
+        seat: u8,
+        /// Public display information for this particular encounter.
+        rival: crate::Rival,
+    },
+    /// Replace the line of an open conversation without opening a new one.
+    Greeting {
+        /// Speaker currently addressing this player.
+        id: u16,
+        /// Validated bilingual speech. Never a URL or voice asset selector.
+        greeting: crate::Words,
+    },
+}

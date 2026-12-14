@@ -124,6 +124,91 @@ pub(super) struct Caret {
 /// than read, and one blinking at a rate nothing else does reads as a fault.
 const BLINK_SECS: f32 = 0.530;
 
+/// Pan just enough to expose the focused row, retaining the full canvas
+/// and its hit regions. All inputs are in physical pixels.
+#[cfg(any(test, target_os = "android", target_os = "ios"))]
+fn keyboard_lift(height: f32, covered: f32, caret: f32, gap: f32) -> f32 {
+    if covered <= 0. || covered >= height || height <= 0. {
+        return 0.;
+    }
+    let visible = height - covered;
+    (caret + gap.min(visible * 0.5) - visible).clamp(0., covered)
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub(super) fn lift_form(
+    keys: Res<SoftKeyboard>,
+    windows: Query<&Window>,
+    ui: Res<UiScale>,
+    carets: Query<(&ComputedNode, &UiGlobalTransform), With<Caret>>,
+    fields: Query<(&Press, &ComputedNode, &UiGlobalTransform)>,
+    state: Res<LobbyState>,
+    mut roots: Query<&mut UiTransform, With<super::shell::LobbyRoot>>,
+    time: Res<Time<Real>>,
+    prefs: Res<crate::prefs::Prefs>,
+    mut pan: Local<Vec2>,
+) {
+    let (Ok(window), Ok(mut root)) = (windows.single(), roots.single_mut()) else {
+        *pan = Vec2::ZERO;
+        return;
+    };
+    let pixels = window.scale_factor() * ui.0;
+    let covered = keys.covered_height() as f32;
+    if covered <= 0. {
+        pan.y = 0.;
+    } else if let Ok((node, at)) = carets.single()
+        && node.size().y > 0.
+    {
+        // The last layout already includes the previous translation.
+        // Retain the target across text edits that recreate the field.
+        // Keep adjacent rows accessible together when the keyboard leaves
+        // room. The player can tap from name to password or life to mulligans
+        // without first dismissing the keyboard.
+        let next = match state.lobby.focus() {
+            Field::Username => Some(Field::Password),
+            Field::TableLife => Some(Field::TableMulligans),
+            _ => None,
+        };
+        let height = window.physical_height() as f32;
+        let gap = node.size().y * 0.5 + 32. * pixels;
+        let below = next
+            .and_then(|next| {
+                fields.iter().find_map(|(press, field, pos)| {
+                    let distance = pos.translation.y - at.translation.y;
+                    (*press == Press::Shared(SharedPress::Focus(next))
+                        && field.size().y > 0.
+                        && distance > 0.
+                        && distance + 2. * gap < height - covered)
+                        .then_some(distance)
+                })
+            })
+            .unwrap_or(0.);
+        pan.y = keyboard_lift(height, covered, at.translation.y + pan.x + below, gap);
+    }
+    let delta = pan.y - pan.x;
+    pan.x += if prefs.all().reduce_motion || delta.abs() < 0.75 {
+        delta
+    } else {
+        delta * (1. - (-26. * time.delta_secs()).exp())
+    };
+    let offset = Val::Px(-pan.x / pixels.max(f32::EPSILON));
+    if root.translation.y != offset {
+        root.translation.y = offset;
+    }
+}
+
+#[test]
+fn keyboard_moves_only_obscured_fields_and_releases_the_form_on_close() {
+    for (covered, caret, expected) in [
+        (0., 930., 0.),
+        (540., 360., 0.),
+        (540., 700., 220.),
+        (720., 700., 400.),
+    ] {
+        assert!((keyboard_lift(1080., covered, caret, 60.) - expected).abs() < 0.01);
+    }
+}
+
 /// Blinks the caret, and only the caret.
 ///
 /// Touches one `BackgroundColor` and no state, so a quiet frame still costs
@@ -313,6 +398,17 @@ pub(super) fn text_field_hinted(
                 flex_grow: 1.0,
                 flex_basis: px(0),
                 min_width: px(0),
+                justify_content: if matches!(
+                    look.press,
+                    Press::Shared(SharedPress::Focus(
+                        Field::TableLife | Field::TableTime | Field::TableMulligans
+                    ))
+                ) && look.buffer.text().len() <= 5
+                {
+                    JustifyContent::Center
+                } else {
+                    JustifyContent::FlexStart
+                },
                 height: percent(100),
                 align_items: AlignItems::Center,
                 padding: UiRect::horizontal(px(2)),

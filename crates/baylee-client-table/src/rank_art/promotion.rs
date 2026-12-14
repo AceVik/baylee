@@ -88,6 +88,75 @@ struct Celebrating {
 #[derive(Component)]
 struct Card;
 
+/// The two faces share one disc. Only one can be visible, even at low frame
+/// rates or if the player switches to reduced motion during the reveal.
+#[derive(Component)]
+struct Emblem {
+    since: f64,
+    step: Step,
+    tier: u8,
+    previous: bool,
+}
+
+impl Emblem {
+    fn pose(&self, age: f32, still: bool) -> Option<UiTransform> {
+        let (start, duration, weight) = match self.step {
+            Step::Division => (0.25, 0.44, 0.045),
+            Step::League => (0.34, 0.70, 0.105),
+            Step::Elite => (0.44, 0.86, 0.16),
+        };
+        let grade = f32::from(self.tier.min(10)) / 10.0;
+        let t = if still {
+            1.0
+        } else {
+            ((age - start) / (duration + grade * 0.2)).clamp(0.0, 1.0)
+        };
+        if self.previous != (t < 0.5) {
+            return None;
+        }
+        if t <= 0.0 || t >= 1.0 {
+            return Some(UiTransform::default());
+        }
+        // A struck medal rolls edge-on, then lands with a slight overshoot.
+        // Higher leagues carry more weight. The final pose is exactly upright.
+        let phase = (2.0 * t - 1.0).abs();
+        let opening = 1.0 - (1.0 - phase).powi(3);
+        let bounce = (phase * std::f32::consts::PI).sin();
+        let impact = weight * (0.75 + grade * 0.6);
+        let size = if self.previous {
+            1.0 - impact * bounce
+        } else {
+            1.0 + impact * bounce
+        };
+        Some(UiTransform {
+            scale: Vec2::new(opening.max(0.01) * size, size),
+            rotation: Rot2::radians((t - 0.5) * impact * 2.0 * bounce),
+            translation: Val2::new(Val::ZERO, percent(-35.0 * impact * bounce)),
+        })
+    }
+}
+
+fn reveal(
+    time: Res<Time>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    quality: Option<Res<crate::quality::InUse>>,
+    mut emblems: Query<(&Emblem, &mut UiTransform, &mut Visibility)>,
+) {
+    let still = crate::quality::ambient_still(
+        prefs.as_ref().is_some_and(|p| p.all().reduce_motion),
+        quality.as_deref(),
+    );
+    for (emblem, mut transform, mut shown) in &mut emblems {
+        let age = (time.elapsed_secs_f64() - emblem.since) as f32;
+        if let Some(pose) = emblem.pose(age, still) {
+            shown.set_if_neq(Visibility::Inherited);
+            transform.set_if_neq(pose);
+        } else {
+            shown.set_if_neq(Visibility::Hidden);
+        }
+    }
+}
+
 #[derive(Resource, Default)]
 struct Pending(std::collections::VecDeque<(Promotion, Step)>);
 
@@ -100,7 +169,7 @@ pub(super) fn install(app: &mut App) {
         })
         .add_systems(
             Update,
-            (receive, animate)
+            (receive, reveal, animate)
                 .chain()
                 .run_if(in_state(DuelPhase::Closed)),
         );
@@ -235,19 +304,38 @@ fn spawn_card(
             Pickable::IGNORE,
         ))
         .id();
-    commands.spawn((
-        ChildOf(disc),
-        art,
-        Node {
-            position_type: PositionType::Absolute,
-            left: percent(10),
-            top: percent(10),
-            width: percent(80),
-            height: percent(80),
-            ..default()
-        },
-        Pickable::IGNORE,
-    ));
+    for (previous, face) in [(true, promotion.before), (false, art)] {
+        commands.spawn((
+            ChildOf(disc),
+            Emblem {
+                since,
+                step,
+                tier: art.tier,
+                previous,
+            },
+            face,
+            Node {
+                position_type: PositionType::Absolute,
+                left: percent(10),
+                top: percent(10),
+                width: percent(80),
+                height: percent(80),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
+    }
+    spawn_caption(commands, panel, fonts, title, &promotion.label, accent);
+}
+
+fn spawn_caption(
+    commands: &mut Commands,
+    panel: Entity,
+    fonts: &hud::UiFonts,
+    title: &str,
+    label: &str,
+    accent: Color,
+) {
     let words = commands
         .spawn((
             ChildOf(panel),
@@ -269,7 +357,7 @@ fn spawn_card(
     ));
     commands.spawn((
         ChildOf(words),
-        Text::new(&promotion.label),
+        Text::new(label),
         hud::tf_serif(fonts, 22.0, 600),
         TextColor(tokens::INK),
         Pickable::IGNORE,
@@ -327,6 +415,37 @@ fn animate(
             && let Ok(mut transform) = cards.get_mut(child)
         {
             transform.set_if_neq(pose);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Emblem, Step, UiTransform};
+
+    #[test]
+    fn each_tier_shows_exactly_one_face_and_ends_upright() {
+        for tier in 0..=10 {
+            for step in [Step::Division, Step::League, Step::Elite] {
+                let new = Emblem {
+                    since: 0.,
+                    step,
+                    tier,
+                    previous: false,
+                };
+                let old = Emblem {
+                    previous: true,
+                    ..new
+                };
+                assert!(old.pose(0., false).is_some());
+                assert!(old.pose(0., true).is_none());
+                assert_eq!(new.pose(0., true), Some(UiTransform::default()));
+                for n in 0u8..100 {
+                    let t = f32::from(n) * 0.02;
+                    assert_ne!(old.pose(t, false).is_some(), new.pose(t, false).is_some());
+                }
+                assert_eq!(new.pose(2., false), Some(UiTransform::default()));
+            }
         }
     }
 }

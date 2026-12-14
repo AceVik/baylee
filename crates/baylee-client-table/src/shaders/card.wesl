@@ -17,7 +17,7 @@
 
 import bevy_pbr::render::forward_io::VertexOutput;
 import bevy_pbr::render::mesh_view_bindings::{view, globals};
-import baylee_client_table::shaders::card_common::{print_finish, corner_sdf, sweep_amount, door_layer, DOOR_NONE, text_face, FACE_ON, veiled, veil_amounts};
+import baylee_client_table::shaders::card_common::{print_finish, corner_sdf, sweep_amount, door_layer, DOOR_NONE, text_face, FACE_ON, veiled, veil_amounts, deck_inlay};
 
 struct CardParams {
     /// 0 plain, 1 foil, 2 etched, 3 holographic, 4 glitter, 5 galaxy.
@@ -50,11 +50,14 @@ struct CardParams {
     veil_at: f32,
     /// One over how long they take, or 0 once they have arrived.
     veil_rate: f32,
+    ranked_corner: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var art: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var art_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var<uniform> params: CardParams;
+@group(constants::MATERIAL_BIND_GROUP) @binding(3) var engravings: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(4) var engraving_sampler: sampler;
 
 
 /// The lamp over the table.
@@ -126,6 +129,10 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     let flat = select(params.tint, vec4<f32>(text_face(uv, params.face), 1.0), (params.face & FACE_ON) != 0u);
     var color = mix(flat, sampled, params.has_art);
     color = print_finish(color, uv, facing, t, params.finish, params.strength);
+    if params.ranked_corner.w > 0.0 {
+        let trim = deck_inlay(engravings, engraving_sampler, uv, params.ranked_corner, t);
+        color = vec4<f32>(mix(color.rgb, trim.rgb, trim.a), color.a);
+    }
 
     // ---- light passing over the whole card
     //

@@ -1,0 +1,83 @@
+//! A foreground transition is a chance to reattach the *same* seat.
+//! Window focus is intentionally irrelevant, including desktop Alt-Tab.
+
+use super::{Duel, DuelPhase, InstalledHost, LinkNote, LinkState, Reconnect};
+use bevy::{prelude::*, window::AppLifecycle};
+
+/// Run after the last socket drain and before the retry schedule. Bevy may
+/// deliver just Suspended/Running, or both edges in one frame.
+pub(super) fn observe(
+    mut events: MessageReader<AppLifecycle>,
+    host: Option<ResMut<InstalledHost>>,
+    phase: Res<State<DuelPhase>>,
+    mut retry: ResMut<Reconnect>,
+    mut duel: ResMut<Duel>,
+) {
+    let Some(mut host) =
+        host.filter(|_| matches!(phase.get(), DuelPhase::Opening | DuelPhase::Playing))
+    else {
+        if retry.suspended {
+            retry.suspended = false;
+        }
+        events.clear();
+        return;
+    };
+    for event in events.read() {
+        match event {
+            AppLifecycle::WillSuspend | AppLifecycle::Suspended if !retry.suspended => {
+                if matches!(
+                    host.0.link(),
+                    LinkState::Local | LinkState::Refused { .. } | LinkState::Closed(_)
+                ) || duel.ending().is_some()
+                    || duel.closed.is_some()
+                {
+                    continue;
+                }
+                retry.suspended = true;
+                host.0.suspend();
+                duel.interrupt_answer();
+                duel.link_note = Some(match host.0.link() {
+                    LinkState::RankedHold(phrase) => LinkNote::just(phrase),
+                    _ => baylee_client_core::reconnect::link_note(),
+                });
+            }
+            AppLifecycle::Running if retry.suspended => {
+                retry.suspended = false;
+                if host.0.link() == LinkState::Down {
+                    retry.schedule.wake();
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Duel {
+    /// Keep the last board on screen. An unconfirmed step of a mana plan
+    /// or batch cannot tell us whether the server already applied it.
+    pub(super) fn interrupt_answer(&mut self) {
+        self.outbox.clear();
+        self.seat_settings_outbox.clear();
+        self.interaction = None;
+        self.armed = None;
+        self.concede_armed = false;
+        self.leave_armed = false;
+        self.mana_run = None;
+        self.cast_answer = None;
+        self.cast_menu = None;
+        self.ability_menu = None;
+        self.ability_tap = None;
+        self.granted_menu = baylee_client_core::granted::Draft::default();
+        self.pay_staged.clear();
+        self.pay_for = None;
+        self.pay_first = None;
+        self.pay_colours = None;
+        self.owed_plan = None;
+        self.priority_legal = None;
+        self.combat_auto = None;
+        self.keep_targets = None;
+        self.yes_batch = crate::yes_batch::YesBatch::default();
+        self.trigger_answer = None;
+        self.trigger_sheet = None;
+    }
+}

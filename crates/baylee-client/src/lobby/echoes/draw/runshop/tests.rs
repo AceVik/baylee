@@ -52,7 +52,11 @@ fn opened() -> Ui {
 fn test_kit(fonts: &crate::hud::UiFonts, german: bool) -> Kit<'_> {
     Kit {
         fonts,
-        german,
+        language: if german {
+            baylee_client_core::Lang::De
+        } else {
+            baylee_client_core::Lang::En
+        },
         m: crate::shellkit::ShellMetrics::of(
             crate::shellkit::Viewport::desktop(1280.0, 720.0),
             crate::shellkit::TextSize::default(),

@@ -7,6 +7,12 @@ Baylee Central, a separate repository (`docs/central-login.md`). The
 normative detail of each part is in the document named beside it; this page
 is the frame they hang in.
 
+The opt-in desktop [Adventure mode](adventure.md) adds a single writer
+for characters and parties, a separate PostgreSQL database and workers
+serving entire zones. The coordinator and workers dial out to the gateway.
+Adventure encounters run in the existing game host and use the same seat
+and view boundaries as a regular table.
+
 Invariants that hold everywhere: determinism (seeded RNG, ordered
 structures, a journal), the engine never interprets a `PrintRef`, hidden
 information is unrepresentable in a view, and the gateway runs no rules.

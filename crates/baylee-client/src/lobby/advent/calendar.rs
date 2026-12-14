@@ -325,6 +325,9 @@ impl Book {
         reward: Option<api::Reward>,
     ) {
         if let Some(reward) = reward {
+            // The victory panel needs the picture before the collection opens.
+            self.media
+                .want(api::AssetScope::Owned { item: reward.id }, reward.asset);
             self.receive_reward(reward);
             self.touch();
             return;

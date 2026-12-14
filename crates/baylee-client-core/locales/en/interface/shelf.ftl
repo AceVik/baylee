@@ -1,0 +1,13 @@
+ShelfManage = Organize
+ShelfFolder = Folder
+ShelfTags = Tags, comma-separated
+ShelfLimits = Up to 8 tags. Each tag and folder can have 28 characters.
+ShelfCollections = Collections
+ShelfUnfiled = Unfiled
+ShelfUnplayed = Unplayed
+ShelfWinning = Winning decks
+ShelfCheck = Needs review
+ShelfVariants = With variants
+ShelfBanner = Deck banner
+ShelfZoom = Zoom
+ShelfPosition = Position

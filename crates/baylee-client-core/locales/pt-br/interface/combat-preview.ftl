@@ -1,0 +1,17 @@
+ForecastBase = Estimativa sem novos bloqueios ou efeitos
+ForecastSplit = Distribuição possível sem novos bloqueios ou efeitos
+ForecastUnknown = Resultado do combate incerto
+ForecastPoison = Veneno
+ForecastDeaths = Baixas
+ImpactPossible = Efeito possível
+ImpactUnknown = Veja o texto do card
+ImpactProtected = Protegido
+ImpactDestroy = Destruir
+ImpactReturn = Voltar para a mão
+ImpactCounter = Anular
+ImpactTap = Virar
+ImpactLethal = Provavelmente letal
+ImpactController = Controlador
+ImpactLeft = Restam
+ChoiceTap = Toque para escolher
+ChoiceHold = Segure a carta para ampliar

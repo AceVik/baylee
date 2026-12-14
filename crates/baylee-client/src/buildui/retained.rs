@@ -66,6 +66,7 @@ impl Default for Holders {
 #[derive(Clone, PartialEq, Debug)]
 struct Whole {
     lang: Lang,
+    adventure: bool,
     layout: Layout,
     /// The pane, where one pane stands at a time.
     pane: Option<Pane>,
@@ -78,6 +79,7 @@ impl Whole {
     fn of(env: &Env) -> Self {
         Self {
             lang: env.lang(),
+            adventure: env.deck().adventure(),
             layout: env.layout,
             pane: env.layout.one_pane().then_some(env.ui().pane),
             popover: format!("{:?}|{}", env.state.header_menu, env.state.front_menu),
@@ -89,6 +91,7 @@ impl Whole {
 #[derive(Clone, PartialEq)]
 #[allow(clippy::struct_excessive_bools)] // independent facts the bar shows
 struct HeaderKey {
+    adventure_edits: Option<u32>,
     editing: Option<String>,
     dirty: bool,
     saveable: bool,
@@ -146,7 +149,7 @@ struct ToolbarKey {
     loaded: bool,
     commander_pick: Option<bool>,
     /// The assistant's wand and the line its answer left.
-    assist: super::assist::BarKey,
+    assist: Option<super::assist::BarKey>,
 }
 
 /// The pool list's key.
@@ -154,6 +157,8 @@ struct ToolbarKey {
 #[allow(clippy::struct_excessive_bools)] // independent flags that affect the pool list
 struct ListKey {
     revision: u64,
+    // Adventure additions affect the availability of other rows at 80.
+    adventure_edits: Option<u32>,
     results: Vec<usize>,
     pool_len: usize,
     commander_pick: Option<bool>,
@@ -224,13 +229,16 @@ struct HeadKey {
 /// The deck body's key: the shown list, or the numbers.
 #[derive(Clone, PartialEq)]
 struct BodyKey {
+    advisor_off: Option<baylee_client_core::i18n::Phrase>,
     tab: DeckTab,
     entries: Vec<Entry>,
     main: Vec<Entry>,
     grouping: Grouping,
     collapsed: Vec<SectionKey>,
     lit: Option<baylee_client_core::deckbuilder::Group>,
-    hand: Vec<usize>,
+    stats_turn: u8,
+    observed_page: usize,
+    hand_sim: std::sync::Arc<baylee_client_core::deckbuilder::SampleSimulation>,
     revision: u64,
     commanders: Vec<usize>,
     /// What the check found, because a row wears it.
@@ -303,6 +311,8 @@ struct MenuKey {
 #[derive(Clone, PartialEq)]
 #[allow(clippy::struct_excessive_bools)] // one sheet at a time, each its own fact
 struct SheetKey {
+    advisor_off: Option<baylee_client_core::i18n::Phrase>,
+    stats_commanders: Vec<usize>,
     check: Option<CheckKey>,
     leaving: bool,
     confirm_sell: Option<(usize, super::TowerSellStatus)>,
@@ -313,7 +323,9 @@ struct SheetKey {
     tab: DeckTab,
     main: Vec<Entry>,
     lit: Option<baylee_client_core::deckbuilder::Group>,
-    hand: Vec<usize>,
+    stats_turn: u8,
+    observed_page: usize,
+    hand_sim: std::sync::Arc<baylee_client_core::deckbuilder::SampleSimulation>,
     kind: Option<String>,
     cmc: Option<u32>,
     rarity: Option<Rarity>,
@@ -602,6 +614,7 @@ fn header_key(env: &Env) -> HeaderKey {
     let deck = env.deck();
     let state = env.state;
     HeaderKey {
+        adventure_edits: deck.adventure().then(|| deck.changes()),
         editing: deck.editing().map(str::to_owned),
         dirty: deck.dirty(),
         saveable: deck.saveable(),
@@ -667,7 +680,7 @@ fn toolbar_key(env: &Env) -> ToolbarKey {
         facts: deck.pool_facts().is_some(),
         loaded: deck.loaded(),
         commander_pick: state.commander_pick,
-        assist: super::assist::bar_key(env),
+        assist: (!deck.adventure()).then(|| super::assist::bar_key(env)),
     }
 }
 
@@ -676,6 +689,7 @@ fn list_key(env: &Env) -> ListKey {
     let deck_key = deck.editing().unwrap_or("new");
     ListKey {
         revision: deck.pool_revision(),
+        adventure_edits: deck.adventure().then(|| deck.changes()),
         results: deck.results().to_vec(),
         pool_len: deck.pool().len(),
         commander_pick: env.state.commander_pick,
@@ -698,7 +712,7 @@ fn veil_key(env: &Env) -> VeilKey {
         gear: env.deck().pool_panel().is_some(),
         rail: env.ui().rail && env.layout != Layout::Rail && env.layout != Layout::PhoneSingle,
         syntax: env.ui().syntax,
-        assist: env.state.assist.search.open,
+        assist: !env.deck().adventure() && env.state.assist.search.open,
     }
 }
 
@@ -722,7 +736,11 @@ fn over_key(env: &Env) -> OverKey {
         filtered: deck.filtered(),
         facts: deck.pool_facts().is_some(),
         lists_known: deck.surface().lists().is_some(),
-        assist: super::assist::pop_key(env),
+        assist: if deck.adventure() {
+            None
+        } else {
+            super::assist::pop_key(env)
+        },
         main_nonempty: !deck.entries(Zone::Main).is_empty() || !deck.commanders().is_empty(),
         side_nonempty: !deck.entries(Zone::Side).is_empty(),
     }
@@ -762,6 +780,11 @@ fn body_key(env: &Env) -> BodyKey {
     let shown = super::deck::shown_zone(env);
     let deck_key = deck.editing().unwrap_or("new");
     BodyKey {
+        advisor_off: if super::deck::stats_shown(env) {
+            crate::lobby::assistant::search::advisor_off(env.state)
+        } else {
+            None
+        },
         tab: if env.layout.one_pane() && ui.pane == Pane::Stats {
             DeckTab::Stats
         } else {
@@ -772,7 +795,9 @@ fn body_key(env: &Env) -> BodyKey {
         grouping: ui.grouping,
         collapsed: ui.collapsed.clone(),
         lit: ui.lit,
-        hand: ui.hand.clone(),
+        stats_turn: ui.stats_turn,
+        observed_page: ui.observed_page,
+        hand_sim: std::sync::Arc::clone(&ui.hand_sim),
         revision: deck.pool_revision(),
         commanders: deck.commanders().to_vec(),
         faults: deck.report().problems.clone(),
@@ -871,6 +896,16 @@ fn sheet_key(env: &Env) -> SheetKey {
             )
         }),
         stats: ui.stats_sheet,
+        advisor_off: if ui.stats_sheet {
+            crate::lobby::assistant::search::advisor_off(env.state)
+        } else {
+            None
+        },
+        stats_commanders: if ui.stats_sheet {
+            deck.commanders().to_vec()
+        } else {
+            Vec::new()
+        },
         filters: phone_filters,
         tab: ui.tab,
         main: if ui.stats_sheet {
@@ -879,7 +914,9 @@ fn sheet_key(env: &Env) -> SheetKey {
             Vec::new()
         },
         lit: ui.lit,
-        hand: ui.hand.clone(),
+        stats_turn: ui.stats_turn,
+        observed_page: ui.observed_page,
+        hand_sim: std::sync::Arc::clone(&ui.hand_sim),
         kind: deck.kind().map(str::to_owned),
         cmc: deck.cmc(),
         rarity: deck.rarity(),

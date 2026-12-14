@@ -1,0 +1,339 @@
+//! The numbered place, portrait, honours and readiness of a player.
+#[allow(clippy::wildcard_imports)]
+use super::*;
+
+fn mcp_identity(
+    marker: String,
+    status: &str,
+    profile: Option<&str>,
+) -> (String, Option<(String, Color)>) {
+    let (name, subtitle) = if let Some(profile) = profile.filter(|value| !value.is_empty()) {
+        (profile.into(), format!("{marker} · {status}"))
+    } else {
+        (marker, status.into())
+    };
+    (name, Some((subtitle, tokens::MUTED)))
+}
+
+/// Keep the distinguishing suffix when players share a long prefix.
+pub(in crate::lobby::room) fn display_name(name: &str, limit: usize) -> String {
+    if name.chars().count() <= limit {
+        return name.to_owned();
+    }
+    let head: String = name.chars().take(limit - 4).collect();
+    let tail: String = name.chars().skip(name.chars().count() - 3).collect();
+    format!("{head}…{tail}")
+}
+
+#[allow(clippy::too_many_lines)]
+pub(super) fn draw(
+    commands: &mut Commands,
+    line: Entity,
+    header: Entity,
+    chair: Chair,
+    accent: Color,
+    online_status: Option<Phrase>,
+) -> (bool, String) {
+    let Chair {
+        state,
+        kit,
+        seat,
+        at,
+        compact,
+        ..
+    } = chair;
+    let lang = kit.lang();
+    let phone = matches!(kit.m.frame, ShellFrame::Phone | ShellFrame::Compact);
+    let tag = format!("P{}", at + 1);
+    let status = if seat.host {
+        Some(('\u{f521}', tokens::GOLD))
+    } else if seat.taken && !seat.you && seat.kind == SeatKind::Human {
+        Some(if seat.ready {
+            (crate::hud::glyph::CHECK, tokens::ACCENT)
+        } else {
+            ('\u{f017}', tokens::MUTED)
+        })
+    } else {
+        None
+    };
+    let number = if let Some((glyph, ink)) = status {
+        parts::badge_with(commands, kit, glyph, &tag, ink)
+    } else {
+        parts::badge(commands, kit, &tag, accent)
+    };
+    commands.entity(line).add_child(number);
+    // Who sits here.
+    let online_delegate = seat.delegated_by.is_some()
+        && seat
+            .player
+            .as_deref()
+            .is_some_and(|name| name.starts_with(baylee_protocol::MCP_CHAIR_PREFIX));
+    let planned = state.llm.planned(seat.seat);
+    let empty = seat.kind == SeatKind::Human
+        && !seat.taken
+        && online_status.is_none()
+        && planned.is_none()
+        && !seat
+            .hosted
+            .as_ref()
+            .is_some_and(client_core::lobby::hosted::HostedChair::standing);
+    let size = if compact { 62. } else { 88. };
+    let identity = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                width: percent(100),
+                flex_shrink: 0.,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let portrait_slot = frame::portrait(commands, chair);
+    commands.entity(identity).add_child(portrait_slot);
+    let who = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                max_width: percent(100),
+                min_height: kit.m.px(if chair.two_rows { 36. } else { 52. }),
+                flex_shrink: 1.0,
+                min_width: px(0),
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    // A person in the chair: their name opens their card (`social::card`).
+    // The house and a language model have none.
+    let mut person = None;
+    let (name, under): (String, Option<(String, Color)>) =
+        if online_delegate || online_status.is_some() {
+            let status = online_status.unwrap_or(if seat.ready {
+                Phrase::Ready
+            } else {
+                Phrase::RoomMcpNotReady
+            });
+            let marker = Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()]);
+            let profile = seat
+                .player
+                .as_deref()
+                .filter(|_| online_delegate)
+                .and_then(|label| label.split_once(' '))
+                .map(|(_, profile)| profile);
+            mcp_identity(marker, status.text(lang), profile)
+        } else if seat.kind == SeatKind::Ai {
+            (
+                crate::lobby::ai_name(lang, seat.ai.as_deref().unwrap_or("steady")).to_string(),
+                Some((Phrase::RoomHouseAi.text(lang).to_string(), tokens::MUTED)),
+            )
+        } else if state.offline.is_some() && !seat.you && seat.kind == SeatKind::Human {
+            #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            let status = state
+                .offline
+                .as_ref()
+                .and_then(|offline| {
+                    if offline.mcp_opening() == Some(at) {
+                        return Some(Phrase::RoomMcpOpening);
+                    }
+                    offline.mcp()?.pairing(at).as_ref().map(mcp::status)
+                })
+                .unwrap_or(Phrase::RoomMcpNotReady);
+            #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+            let status = Phrase::RoomMcpNotReady;
+            let marker = Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()]);
+            let profile = seat
+                .player
+                .as_deref()
+                .and_then(|label| label.strip_prefix(marker.as_str()))
+                .and_then(|suffix| suffix.strip_prefix(' '));
+            mcp_identity(marker, status.text(lang), profile)
+        } else if let Some(hosted) = seat.hosted.as_ref().filter(|h| h.standing()) {
+            (
+                hosted.label.clone(),
+                Some((
+                    format!("{} · {}", Phrase::HostedEntry.text(lang), hosted.vendor),
+                    tokens::MUTED,
+                )),
+            )
+        } else if let Some(model) = planned.filter(|_| !seat.taken || seat.delegated_by.is_some()) {
+            (
+                model.model.clone(),
+                Some((
+                    Phrase::RoomLanguageModel.text(lang).to_string(),
+                    tokens::MUTED,
+                )),
+            )
+        } else if empty {
+            (Phrase::RoomEmptySeat.text(lang).to_string(), None)
+        } else {
+            let player = seat.player.as_deref().unwrap_or_default();
+            let player = player
+                .rsplit_once('#')
+                .map_or(player, |(name, _)| name)
+                .to_owned();
+            person.clone_from(&seat.player);
+            let guest = (seat.guest && !seat.you).then(|| ChatPhrase::GuestTag.text(lang));
+            let under = if seat.host {
+                let host = Phrase::RoomHost.text(lang);
+                let said = guest.map_or_else(|| host.to_string(), |tag| format!("{host} · {tag}"));
+                Some((said, tokens::GOLD))
+            } else if let Some(tag) = guest {
+                Some((tag.to_string(), tokens::MUTED))
+            } else {
+                seat.delegated_by
+                    .as_ref()
+                    .map(|by| (Phrase::RoomFor.fill(lang, &[by]), tokens::MUTED))
+            };
+            (player, under)
+        };
+    let mcp =
+        online_delegate || (state.offline.is_some() && !seat.you && seat.kind == SeatKind::Human);
+    let mut name = name;
+    let mut profile_glyph = None;
+    if mcp && let Some((glyph, profile_name)) = crate::hud::glyph::mcp_profile(&name) {
+        name = if profile_name.is_empty() {
+            Phrase::RoomMcpSeat.fill(lang, &[&(seat.seat + 1).to_string()])
+        } else {
+            profile_name
+        };
+        profile_glyph = Some(glyph);
+    }
+    if person.is_none() || seat.guest {
+        let glyph = if empty {
+            '\u{f234}'
+        } else if seat.guest {
+            '\u{f007}'
+        } else {
+            '\u{f544}'
+        };
+        let ink = if empty { tokens::MUTED } else { tokens::GOLD };
+        let ring = commands
+            .spawn((
+                Node {
+                    width: kit.m.px(size),
+                    height: kit.m.px(size),
+                    flex_shrink: 0.,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border: UiRect::all(px_fixed(1.)),
+                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                    ..default()
+                },
+                BorderColor::all(ink.with_alpha(0.42)),
+                BackgroundColor(ink.with_alpha(0.08)),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let symbol = commands
+            .spawn((
+                Text::new(profile_glyph.unwrap_or(glyph).to_string()),
+                crate::hud::icon_tf(kit.fonts, kit.m.scaled(size * 0.39)),
+                TextColor(ink),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(ring).add_child(symbol);
+        commands.entity(portrait_slot).add_child(ring);
+    }
+    let title = commands
+        .spawn((
+            Text::new(display_name(
+                &name,
+                if phone {
+                    11
+                } else if compact {
+                    16
+                } else {
+                    19
+                },
+            )),
+            crate::hud::tf_bold(kit.fonts, if compact { kit.m.text } else { kit.m.head }),
+            TextColor(if empty { tokens::MUTED } else { tokens::INK }),
+            Node {
+                max_width: percent(100),
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(who).add_child(title);
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(handle) = &person
+        && !seat.guest
+    {
+        let portrait =
+            crate::shellkit::avatar::disc(commands, kit.fonts, handle, kit.m.scaled(size));
+        commands.entity(portrait).insert(Pickable::IGNORE);
+        commands.entity(portrait_slot).add_child(portrait);
+        let honours = crate::lobby::ranked_profile::ribbon(commands, kit, handle);
+        commands.entity(honours).insert(Pickable::IGNORE);
+        commands.entity(who).add_child(honours);
+    }
+    if let Some((said, ink)) = under.filter(|_| !seat.host || seat.guest) {
+        let l = parts::line(commands, kit, &said, kit.m.small, ink);
+        commands.entity(who).add_child(l);
+    }
+    commands.entity(identity).add_child(who);
+    commands.entity(header).add_child(identity);
+    let game = &state.lobby.games()[chair.index];
+    let side = seat.team.map_or_else(
+        || Phrase::RoomTeamFree.text(lang).to_owned(),
+        |t| teams::label(game, lang, t),
+    );
+    let setup = state
+        .lobby
+        .room_draft()
+        .filter(|_| game.yours)
+        .map_or(&game.setup, |d| &d.setup);
+    let life = setup
+        .seats
+        .get(usize::from(at))
+        .and_then(|s| s.life)
+        .unwrap_or(setup.starting_life);
+    let deck = if seat.deck.is_empty() {
+        Phrase::RoomNoDeck.text(lang)
+    } else {
+        &seat.deck
+    };
+    let hint = format!(
+        "{tag}    ·    {}\n{side}    ·    {}\n{deck}\n{}",
+        person.as_deref().unwrap_or(&name),
+        Phrase::RoomSeatLife.fill(lang, &[&life.to_string()]),
+        if game.yours {
+            Phrase::RoomTeamMoveHint
+        } else {
+            Phrase::RoomPlayerDetails
+        }
+        .text(lang)
+    );
+    let inspect = commands
+        .spawn((
+            frame::inspect_area(kit),
+            Pickable::default(),
+            crate::ui_button::UiButton,
+            Press::Room(RoomPress::Inspect(at)),
+        ))
+        .id();
+    commands.entity(header).add_child(inspect);
+    frame::affordance(commands, portrait_slot, kit, game.yours);
+    if !kit.m.touch() {
+        commands
+            .entity(inspect)
+            .insert(crate::lobby::hint::HoverHint(hint));
+    }
+    if game.yours {
+        commands.entity(inspect).insert((
+            baylee_client_kit::scroll::DragHandle,
+            crate::ui_button::OwnTouch,
+        ));
+    }
+    (empty, name)
+}

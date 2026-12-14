@@ -70,14 +70,13 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
             }
         }
         BuildMenu::Pool(slot) => {
-            let other = match super::deck::shown_zone(env) {
-                Zone::Main => (Phrase::BuildAddToSide, true),
-                Zone::Side => (Phrase::BuildAddToMain, true),
-            };
-            items.push(item(
-                other.0.text(lang),
-                BuildPress::AddFromPool(slot, other.1),
-            ));
+            if !deck.adventure() {
+                let other = match super::deck::shown_zone(env) {
+                    Zone::Main => Phrase::BuildAddToSide,
+                    Zone::Side => Phrase::BuildAddToMain,
+                };
+                items.push(item(other.text(lang), BuildPress::AddFromPool(slot, true)));
+            }
             if deck.limited().is_none() {
                 items.push(item(
                     Phrase::BuildChoosePrinting.text(lang),
@@ -88,7 +87,9 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
                 Phrase::BuildOpenCard.text(lang),
                 BuildPress::Inspect(slot),
             ));
-            if let Some(card) = deck.card(slot) {
+            if !deck.adventure()
+                && let Some(card) = deck.card(slot)
+            {
                 let deck_key = deck.editing().unwrap_or("new");
                 let is_deck_fav = env.prefs.deck_card_favourite(deck_key, &card.english_name);
                 let is_global_fav = env.prefs.card_favourite(&card.english_name);
@@ -136,14 +137,18 @@ pub(super) fn menu(commands: &mut Commands, holder: Entity, env: &Env) {
                 Zone::Main => Phrase::BuildMoveToSide,
                 Zone::Side => Phrase::BuildMoveToMain,
             };
-            items.push(item(to.text(lang), BuildPress::MoveRow(at)));
+            if !deck.adventure() {
+                items.push(item(to.text(lang), BuildPress::MoveRow(at)));
+            }
             if deck.limited().is_none() {
                 items.push(item(
                     Phrase::BuildChoosePrinting.text(lang),
                     BuildPress::PickRowPrint(at),
                 ));
             }
-            if let Some(entry) = deck.entries(zone).get(at) {
+            if !deck.adventure()
+                && let Some(entry) = deck.entries(zone).get(at)
+            {
                 if deck.card(entry.slot).is_some_and(|c| c.commander)
                     && !deck.is_commander(entry.slot)
                 {

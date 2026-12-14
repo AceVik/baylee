@@ -71,9 +71,21 @@ fn open(machine: &mut Social, game: bool, rng: &mut Seeded) {
     machine.act(Intent::OpenConv(id.parse().unwrap()), 100, rng);
 }
 
+fn verify_peer(machine: &mut Social, rng: &mut Seeded, expected: Vec<([u8; 32], [u8; 32])>) {
+    machine.act(
+        Intent::Verify {
+            tag: "0009".into(),
+            expected,
+        },
+        100,
+        rng,
+    );
+}
+
 #[test]
 fn gateway_rotation_cannot_change_personal_safety_or_confirm_personal_keys() {
     let (mut machine, own, mut rng) = start();
+    assert!(!machine.safety_verified("0009"));
     let (personal, _) = registered("0009", 81);
     let (gateway, _) = registered("0009", 82);
     let (replacement, _) = registered("0009", 83);
@@ -91,29 +103,16 @@ fn gateway_rotation_cannot_change_personal_safety_or_confirm_personal_keys() {
     );
     open(&mut machine, false, &mut rng);
     let personal_safety = machine.safety("0009").unwrap();
+    assert_eq!(machine.safety_verified("0009"), personal_safety.verified);
     assert_eq!(
         personal_safety.groups.join(""),
         baylee_seal::safety_number(("0007", &[own.ik()]), ("0009", &[personal.ik()]))
     );
-    machine.act(
-        Intent::Verify {
-            tag: "0009".into(),
-            expected: personal_safety.expected.clone(),
-        },
-        100,
-        &mut rng,
-    );
+    verify_peer(&mut machine, &mut rng, personal_safety.expected.clone());
     open(&mut machine, true, &mut rng);
     let game_safety = machine.safety("0009").unwrap();
     assert_ne!(game_safety.groups, personal_safety.groups);
-    machine.act(
-        Intent::Verify {
-            tag: "0009".into(),
-            expected: game_safety.expected,
-        },
-        100,
-        &mut rng,
-    );
+    verify_peer(&mut machine, &mut rng, game_safety.expected);
     let effects = answer(
         &mut machine,
         true,
@@ -121,20 +120,15 @@ fn gateway_rotation_cannot_change_personal_safety_or_confirm_personal_keys() {
         &mut rng,
     );
     assert!(!machine.safety("0009").unwrap().verified);
-    machine.act(
-        Intent::Verify {
-            tag: "0009".into(),
-            expected: personal_safety.expected,
-        },
-        100,
-        &mut rng,
-    );
+    assert!(!machine.safety_verified("0009"));
+    verify_peer(&mut machine, &mut rng, personal_safety.expected);
     assert!(
         !machine.safety("0009").unwrap().verified,
         "another context's confirmation never approves these keys"
     );
     open(&mut machine, false, &mut rng);
     assert!(machine.safety("0009").unwrap().verified);
+    assert!(machine.safety_verified("0009"));
     assert_eq!(
         machine.safety("0009").unwrap().groups,
         personal_safety.groups

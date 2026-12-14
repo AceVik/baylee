@@ -271,9 +271,34 @@ impl ReplaysPress {
     }
 }
 
+/// A settlement ID is not a replay ID. Only a game this account actually
+/// sees in the active gateway's library may open from its private profile.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn for_ranked(state: &LobbyState, game: Option<[u8; 16]>, seat: u8) -> Option<usize> {
+    if !SHOWN
+        || !state.can_use_server_replays()
+        || state.lobby.awaiting().is_some()
+        || !matches!(state.lobby.screen(), Screen::Table)
+    {
+        return None;
+    }
+    let id = uuid::Uuid::from_bytes(game?).to_string();
+    state.replays.library.entries().iter().position(|entry| {
+        matches!(&entry.source, EntrySource::Hosted {gateway,game} if gateway==&state.gateway && game==&id)
+        && entry.seat==seat && entry.players.iter().any(|p|p.seat==seat && p.you)
+    })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn refresh_for_ranked(state: &mut LobbyState, mailbox: &Mailbox) {
+    if SHOWN && state.replays.online == Online::Unasked {
+        ask_online(state, mailbox, 0);
+    }
+}
+
 /// Opens entry `i` (the list's own index) from `perspective`, or the
 /// viewer's seat.
-fn watch(state: &mut LobbyState, i: usize, perspective: Option<Perspective>) {
+pub(crate) fn watch(state: &mut LobbyState, i: usize, perspective: Option<Perspective>) {
     let Some(entry) = state.replays.library.entries().get(i).cloned() else {
         return;
     };
@@ -1208,6 +1233,44 @@ pub(super) fn draw(
     let stats_bar = spawn_replays_stats_bar(commands, kit, ui.library.entries(), lang, can_online);
     commands.entity(panel).add_child(stats_bar);
 
+    // The list holds only the pages fetched so far, not every game. Group by
+    // public commanders rather than pretending a commander identifies a deck.
+    let pairs = super::replay_matchups::matchups(ui.library.entries());
+    let lines: Vec<String> = pairs
+        .iter()
+        .filter_map(|pair| {
+            let own = card_name(pair.own)?;
+            let opponent = card_name(pair.opponent)?;
+            let rate = pair.wins * 100 / pair.games();
+            Some(format!(
+                "{own} → {opponent}: {} / {} / {} · {rate}%",
+                pair.wins, pair.losses, pair.draws
+            ))
+        })
+        .take(3)
+        .collect();
+    if !lines.is_empty() {
+        let summary = format!(
+            "{}\n{}\n{}",
+            Phrase::ReplayCommanderMatchups.text(lang),
+            Phrase::ReplayMatchupRecord.text(lang),
+            lines.join("   ·   ")
+        );
+        let node = commands
+            .spawn((
+                Text::new(summary),
+                crate::hud::tf(kit.fonts, kit.m.small),
+                TextColor(tokens::MUTED),
+                Node {
+                    width: percent(100),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(panel).add_child(node);
+    }
+
     // ---- 3. Filter, Sort & View Toolbar
     let bar = parts::row(commands, kit, true);
     commands.entity(bar).entry::<Node>().and_modify(|mut n| {
@@ -1398,29 +1461,8 @@ fn day_heading(day: i64, today: i64, ms: u64, offset: i32, lang: Lang) -> String
     match today - day {
         0 => ReplayPhrase::Today.text(lang).to_uppercase(),
         1 => ReplayPhrase::Yesterday.text(lang).to_uppercase(),
-        _ => {
-            let at = local_time(ms, offset);
-            at.map_or_else(String::new, |at| match lang {
-                Lang::De => format!("{}. {}", at.day(), month(lang, at.month())),
-                Lang::En => format!("{} {}", at.day(), month(lang, at.month())),
-            })
-            .to_uppercase()
-        }
-    }
-}
-
-fn month(lang: Lang, month: time::Month) -> &'static str {
-    let at = u8::from(month).saturating_sub(1) as usize;
-    let en = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    let de = [
-        "Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sep.", "Okt.", "Nov.",
-        "Dez.",
-    ];
-    match lang {
-        Lang::De => de[at.min(11)],
-        Lang::En => en[at.min(11)],
+        _ => local_time(ms, offset)
+            .map_or_else(String::new, |at| lang.month_day(at.date()).to_uppercase()),
     }
 }
 

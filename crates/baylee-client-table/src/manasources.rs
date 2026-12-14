@@ -272,9 +272,15 @@ fn plan_spend(
     plain: &[Source],
     life: Option<i32>,
     except: Option<baylee_core::ids::ObjectId>,
+    admit: Option<&dyn Fn(baylee_core::ids::ObjectId) -> bool>,
 ) -> Option<baylee_client_core::manaplan::Plan> {
-    let restricted = restricted_sources(view, legal);
+    let mut restricted = restricted_sources(view, legal);
     let mut plain = plain.to_vec();
+    // The Mana-AI's pick is planned over its permanents alone (`mana_ai`).
+    if let Some(admit) = admit {
+        plain.retain(|source| admit(source.id));
+        restricted.retain(|source| admit(source.id));
+    }
     baylee_ai::spend::repeat_counter_sources(view, &mut plain);
     let keep = match spend {
         Spend::Activate(source) => baylee_ai::spend::keepers(view, legal, Some(source)),
@@ -326,6 +332,36 @@ pub fn plan_for_spell(
         &sources(view, legal),
         None,
         None,
+        None,
+    )
+}
+
+/// [`plan_for_spell`] over only the permanents `admit` admits, with `life` to
+/// settle a Phyrexian symbol where given: how the Mana-AI's pick becomes
+/// taps (`mana_ai::to_play`). The planner is the same one; it is only shown
+/// fewer permanents.
+#[must_use]
+#[allow(clippy::too_many_arguments)] // `plan_for_spell`'s, the life and the pick
+pub fn plan_for_spell_among(
+    cost: &ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &LegalActions,
+    spell: baylee_core::ids::ObjectId,
+    way: CastModeKind,
+    life: Option<i32>,
+    admit: &dyn Fn(baylee_core::ids::ObjectId) -> bool,
+) -> Option<baylee_client_core::manaplan::Plan> {
+    plan_spend(
+        Spend::cast(spell, way),
+        cost,
+        pool,
+        view,
+        legal,
+        &sources(view, legal),
+        life,
+        None,
+        Some(admit),
     )
 }
 
@@ -349,6 +385,7 @@ pub fn plan_with_life_for_spell(
         legal,
         &sources(view, legal),
         Some(life),
+        None,
         None,
     )
 }
@@ -378,6 +415,7 @@ pub fn plan_for_activation(
         &plain,
         None,
         Some(source),
+        None,
     )
 }
 

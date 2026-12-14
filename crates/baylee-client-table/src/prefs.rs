@@ -16,13 +16,16 @@
 //! not been signed into yet has no account to ask. Signing in replaces the
 //! local copy with the account's, which is the only ordering that does not
 //! quietly upload one machine's defaults over a player's real bindings.
+//! Private deck data is the exception. Each account sees only its own shelf.
 //!
 //! Writes are debounced: a settings screen where every keystroke costs a
 //! request would send a dozen while a player drags one slider.
 
 use baylee_client_core::automation::PhaseOrders;
-use baylee_client_core::prefs::{AutoRules, Keymap, Preferences};
+use baylee_client_core::lobby::shelf::labels::Labels;
+use baylee_client_core::prefs::{AutoRules, DeckFormatVariant, DeckPlayStats, Keymap, Preferences};
 use bevy::prelude::*;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 /// The document the local copy is stored under.
@@ -40,7 +43,27 @@ const DEBOUNCE: f32 = 1.5;
 /// A slot rather than a channel for the same reason as the card text: a
 /// `Receiver` is not `Sync`, a Bevy resource must be, and there is only ever
 /// one answer in flight.
-type Slot = Arc<Mutex<Option<Preferences>>>;
+type Slot = Arc<Mutex<Loading>>;
+
+/// A restored seat can finish before the gateway's settings arrive. Keep
+/// those results in the same slot so a change of account discards both.
+#[derive(Default)]
+struct Loading {
+    answer: Option<Result<Preferences, ()>>,
+    games: Vec<(String, bool)>,
+}
+
+impl Loading {
+    fn take(&mut self) -> Option<Result<Preferences, ()>> {
+        let mut answer = self.answer.take()?;
+        if let Ok(prefs) = &mut answer {
+            for (id, won) in self.games.drain(..) {
+                prefs.record_deck_game(&id, won);
+            }
+        }
+        Some(answer)
+    }
+}
 #[cfg(not(target_arch = "wasm32"))]
 type CentralSave = Arc<Mutex<Option<Result<(), baylee_account::Error>>>>;
 
@@ -58,6 +81,30 @@ pub trait CentralPrefs: Send + Sync {
     ) -> bool;
 }
 
+/// Only the offline library belongs in local settings, even when storing
+/// a recovery copy after a failed account save.
+#[derive(Default)]
+struct DeviceShelf {
+    labels: BTreeMap<String, Labels>,
+    variants: BTreeMap<String, Vec<DeckFormatVariant>>,
+    stats: BTreeMap<String, DeckPlayStats>,
+    favourites: Vec<String>,
+    cards: BTreeMap<String, Vec<String>>,
+    global_cards: Vec<String>,
+}
+
+impl DeviceShelf {
+    fn swap(&mut self, prefs: &mut Preferences) {
+        use std::mem::swap;
+        swap(&mut self.labels, &mut prefs.deck_labels);
+        swap(&mut self.variants, &mut prefs.deck_variants);
+        swap(&mut self.stats, &mut prefs.deck_stats);
+        swap(&mut self.favourites, &mut prefs.favourites);
+        swap(&mut self.cards, &mut prefs.deck_card_favourites);
+        swap(&mut self.global_cards, &mut prefs.card_favourites);
+    }
+}
+
 /// The account's preferences, as this client holds them.
 #[derive(Resource, Default)]
 pub struct Prefs {
@@ -70,10 +117,14 @@ pub struct Prefs {
     pub central_save_failed: bool,
     /// The preferences themselves.
     value: Preferences,
+    /// Kept separate while signed in, restored on sign-out.
+    device_shelf: Option<DeviceShelf>,
     /// Gateway base URL and account bearer token, once signed in.
     account: Option<(String, String)>,
     /// A `GET /settings` in flight.
     loading: Option<Slot>,
+    /// A failed read must never let a partial shelf replace account data.
+    gateway_read_failed: bool,
     /// Whether an edit is waiting to be written back.
     dirty: bool,
     /// Seconds left before the pending edit is written back.
@@ -88,6 +139,7 @@ impl Prefs {
         self.central_saving = None;
         self.central_save_failed = false;
         self.detach();
+        self.restore_device_shelf();
     }
     /// Takes `handle` as the Central store the preferences are saved to, drops any account link and its save, and delivers `preferences` as the truth.
     #[cfg(not(target_arch = "wasm32"))]
@@ -96,6 +148,7 @@ impl Prefs {
         handle: impl CentralPrefs + 'static,
         preferences: Preferences,
     ) {
+        self.enter_account();
         self.central = Some(Box::new(handle));
         self.central_saving = None;
         self.central_save_failed = false;
@@ -176,6 +229,17 @@ impl Prefs {
         Edit { prefs: self }
     }
 
+    /// Show the result immediately. If this account is still loading, also
+    /// apply it to the incoming totals before the first write-back.
+    pub fn record_deck_game(&mut self, id: &str, won: bool) {
+        if let Some(slot) = &self.loading
+            && let Ok(mut loading) = slot.lock()
+        {
+            loading.games.push((id.to_owned(), won));
+        }
+        self.edit().record_deck_game(id, won);
+    }
+
     /// The session the preferences are kept under, while signed in: a copy
     /// of the lobby's, which a report must not carry either.
     #[must_use]
@@ -201,6 +265,8 @@ impl Prefs {
         if self.central.is_some() {
             return;
         }
+        self.enter_account();
+        self.gateway_read_failed = false;
         // Anything this machine had queued belongs to nobody now: the account
         // is about to say what the preferences are.
         self.dirty = false;
@@ -225,8 +291,8 @@ impl Prefs {
                     None
                 }
             };
-            if let (Some(prefs), Ok(mut slot)) = (prefs, target.lock()) {
-                *slot = Some(prefs);
+            if let Ok(mut slot) = target.lock() {
+                slot.answer = Some(prefs.ok_or(()));
             }
         });
         self.loading = Some(slot);
@@ -244,12 +310,40 @@ impl Prefs {
         }
         self.account = None;
         self.loading = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.central.is_some() {
+            return;
+        }
+        self.restore_device_shelf();
+    }
+
+    fn enter_account(&mut self) {
+        let mut previous = DeviceShelf::default();
+        previous.swap(&mut self.value);
+        self.device_shelf.get_or_insert(previous);
+    }
+
+    fn restore_device_shelf(&mut self) {
+        if let Some(mut shelf) = self.device_shelf.take() {
+            shelf.swap(&mut self.value);
+        }
+    }
+
+    fn device_json(&mut self) -> String {
+        let Some(shelf) = &mut self.device_shelf else {
+            return self.value.to_json();
+        };
+        // Avoid cloning every list and card note for a volume adjustment.
+        shelf.swap(&mut self.value);
+        let json = self.value.to_json();
+        shelf.swap(&mut self.value);
+        json
     }
 
     /// Writes the local copy. Best effort — a read-only home directory is not
     /// worth interrupting a game for.
-    fn store_locally(&self) {
-        crate::settings::store::write_named(LOCAL, &self.value.to_json());
+    fn store_locally(&mut self) {
+        crate::settings::store::write_named(LOCAL, &self.device_json());
     }
 
     /// Sends the account's copy to the gateway.
@@ -285,6 +379,9 @@ impl Prefs {
         let Some((gateway, token)) = self.account.as_ref() else {
             return;
         };
+        if self.gateway_read_failed {
+            return;
+        }
         let body = self.value.to_json().into_bytes();
         let mut request = ehttp::Request::post(format!("{gateway}/settings"), body);
         request.method = ehttp::Method::PUT;
@@ -373,21 +470,26 @@ pub fn sync(mut prefs: ResMut<Prefs>, time: Res<Time>) {
                 // Keep a separate recovery copy: a later successful login may replace LOCAL.
                 crate::settings::store::write_named(
                     "preferences-unsynced.json",
-                    &prefs.value.to_json(),
+                    &prefs.device_json(),
                 );
                 prefs.dirty = true;
                 prefs.save_in = 10.0;
             }
         }
     }
-    if let Some(slot) = prefs.loading.clone()
-        && let Some(arrived) = slot.lock().ok().and_then(|mut s| s.take())
-    {
+    if let Some(slot) = prefs.loading.clone() {
+        // Never send the interim totals over the account's still-unread
+        // history. A failed read leaves the current session's values intact.
+        let Some(answer) = slot.lock().ok().and_then(|mut s| s.take()) else {
+            return;
+        };
         prefs.loading = None;
-        // The account's copy is now this machine's too, so an offline launch
-        // starts where the player left off rather than at the defaults.
-        prefs.deliver(arrived);
-        bevy::log::info!("preferences loaded from the gateway");
+        if let Ok(arrived) = answer {
+            prefs.deliver(arrived);
+            bevy::log::info!("preferences loaded from the gateway");
+        } else {
+            prefs.gateway_read_failed = true;
+        }
     }
     if !prefs.dirty {
         return;
@@ -407,6 +509,54 @@ pub fn sync(mut prefs: ResMut<Prefs>, time: Res<Time>) {
 mod tests {
     use super::*;
     use baylee_client_core::automation::{RailRow, RailSide};
+
+    #[test]
+    fn an_account_shelf_never_enters_device_files_or_the_next_account() {
+        let mut p = Prefs::default();
+        p.value.edit_labels("device", |l| l.folder = "Local".into());
+        p.value.favourites.push("device".into());
+        p.enter_account();
+        assert!(p.value.deck_labels.is_empty());
+        assert!(p.value.favourites.is_empty());
+        p.value
+            .edit_labels("private", |l| l.folder = "Secret".into());
+        p.value.favourites.push("private".into());
+        p.value
+            .deck_stats
+            .insert("private".into(), DeckPlayStats::default());
+        p.value.card_favourites.push("Island".into());
+        p.value
+            .deck_card_favourites
+            .insert("private".into(), vec!["Island".into()]);
+        p.value.capture_deck_variant(
+            "private",
+            DeckFormatVariant {
+                label: "Private list".into(),
+                format: "freeform".into(),
+                cards: vec!["1 Forest".into()],
+                sideboard: Vec::new(),
+                commanders: Vec::new(),
+                banlist_id: None,
+            },
+        );
+        assert!(p.value.to_json().contains("Secret"));
+        let device = p.device_json();
+        assert!(!device.contains("Secret"));
+        assert!(!device.contains("private"));
+        assert!(!device.contains("Forest"));
+        assert!(!device.contains("Island"));
+        assert_eq!(Preferences::from_json(&device).favourites, ["device"]);
+        assert_eq!(p.value.variants_for_deck("private").len(), 1);
+        assert_eq!(p.value.favourites, ["private"]);
+        p.enter_account();
+        assert!(p.value.deck_labels.is_empty());
+        assert!(p.value.deck_variants.is_empty());
+        assert!(p.value.deck_stats.is_empty());
+        assert!(p.value.favourites.is_empty());
+        p.restore_device_shelf();
+        assert_eq!(p.value.favourites, ["device"]);
+        assert_eq!(p.value.deck_labels["device"].folder, "Local");
+    }
     use baylee_client_core::prefs::{Action, Chord};
 
     #[test]
@@ -436,6 +586,28 @@ mod tests {
         // …but toggling a button is.
         prefs.edit().orders.toggle(RailSide::Mine, RailRow::Upkeep);
         assert!(prefs.dirty);
+    }
+
+    #[test]
+    fn a_late_gateway_read_preserves_games_in_order() {
+        let slot: Slot = Arc::default();
+        let mut prefs = Prefs {
+            loading: Some(slot.clone()),
+            ..Prefs::default()
+        };
+        prefs.record_deck_game("played", true);
+        assert_eq!(prefs.all().stats_for_deck("played").wins, 1);
+        let mut prior = Preferences::default();
+        prior.record_deck_game("played", true);
+        slot.lock().unwrap().answer = Some(Ok(prior));
+        prefs.record_deck_game("played", false);
+        let arrived = slot.lock().unwrap().take().unwrap().unwrap();
+        let stats = arrived.stats_for_deck("played");
+        assert_eq!(stats.games_played, 3);
+        assert_eq!(stats.wins, 2);
+        assert_eq!(stats.best_streak, 2);
+        assert_eq!(stats.current_streak, 0);
+        assert!(slot.lock().unwrap().take().is_none());
     }
 
     /// Signing in must not upload this machine's defaults over the account's

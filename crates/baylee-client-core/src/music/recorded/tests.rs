@@ -4,11 +4,14 @@ use super::*;
 /// decimals), and the frames `ffmpeg -i <file> -f s16le` decodes from it
 /// (libavcodec's own Opus decoder and Ogg demuxer, 18.11.2026), which is the
 /// last granule position less the pre-skip.
-const LENGTHS: [(Track, f64, usize); 9] = [
+const LENGTHS: [(Track, f64, usize); Track::ALL.len()] = [
     (Track::Title, 112.12, 5_381_643),
     (Track::Lobby, 174.90, 8_394_711),
     (Track::Combat, 174.61, 8_380_918),
     (Track::Tower, 154.47, 7_414_178),
+    (Track::Adventure, 60.01, 2_880_000),
+    (Track::Whisperwood, 60.01, 2_880_000),
+    (Track::EchoVault, 60.01, 2_880_000),
     (Track::Victory, 43.97, 2_110_443),
     (Track::Defeat, 61.24, 2_939_089),
     (Track::Draw, 19.92, 956_043),
@@ -229,11 +232,17 @@ fn a_malformed_buffer_is_an_error() {
 /// music itself does.
 #[test]
 fn a_looping_bed_wraps_without_a_gap_or_a_step() {
-    let track = Track::Title;
+    assert_loop(Scene::FrontDoor, Track::Title);
+    assert_loop(Scene::Adventure, Track::Adventure);
+    assert_loop(Scene::Whisperwood, Track::Whisperwood);
+    assert_loop(Scene::EchoVault, Track::EchoVault);
+}
+
+fn assert_loop(scene: Scene, track: Track) {
     let length = track.stream().length as f32 / RATE as f32;
     let mut mixer = Mixer::new();
-    // Up to six seconds before the overlap, then through the wrap.
-    let before = render(&mut mixer, request(Scene::FrontDoor), length - 12.0);
+    // Begin measuring before the overlap, then through the wrap.
+    let before = render(&mut mixer, request(scene), length - 12.0);
     let largest_step = |frames: &[[f32; 2]]| {
         frames
             .windows(2)
@@ -241,7 +250,7 @@ fn a_looping_bed_wraps_without_a_gap_or_a_step() {
             .fold(0.0f32, f32::max)
     };
     let music_step = largest_step(&before[RATE as usize * 2..]);
-    let wrap = render(&mut mixer, request(Scene::FrontDoor), 20.0);
+    let wrap = render(&mut mixer, request(scene), 20.0);
     assert!(
         mixer
             .beds

@@ -49,26 +49,10 @@ pub(super) fn cover_padding(canvas: Vec2) -> (f32, f32) {
 
 pub(crate) use crate::journey::{Destination, Journey};
 
-/// Optional dev-control visual preview state for inspecting the pre-table
-/// loading screen across resolutions without a live Central matchmaking server.
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
-#[derive(Resource, Default, Clone, PartialEq, Eq)]
-pub(crate) struct DevPreview {
-    pub(crate) mode: Option<DevPreviewMode>,
-}
-
+mod preview;
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum DevPreviewMode {
-    Ranked1v1,
-    Ffa3,
-    Ffa4,
-    Teams4,
-    Ffa6,
-    Teams6,
-    Ffa8,
-    Teams8,
-}
+pub(crate) use preview::{DevPreview, DevPreviewMode};
 
 /// A generation-tagged request prevents a render acknowledgement from a
 /// previous scene from releasing a newly opened table. Shared atomics only
@@ -178,7 +162,7 @@ pub(crate) fn install(app: &mut App) {
     #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(
         PostUpdate,
-        (cover_requests, paint, lineup::sync)
+        (cover_requests, paint, lineup::sync, lineup::motion::animate)
             .chain()
             .before(crate::rank_art::Dress)
             .before(bevy::ui::UiSystems::Prepare),
@@ -186,7 +170,7 @@ pub(crate) fn install(app: &mut App) {
     #[cfg(target_arch = "wasm32")]
     app.add_systems(
         PostUpdate,
-        (cover_requests, paint, lineup::sync)
+        (cover_requests, paint, lineup::sync, lineup::motion::animate)
             .chain()
             .before(bevy::ui::UiSystems::Prepare),
     );
@@ -249,7 +233,12 @@ fn begin_table(mut journey: ResMut<Journey>, mut prepared: ResMut<Prepared>) {
     prepared.reset();
 }
 
-fn close_table(mut journey: ResMut<Journey>, mut prepared: ResMut<Prepared>) {
+fn close_table(
+    mut commands: Commands,
+    mut journey: ResMut<Journey>,
+    mut prepared: ResMut<Prepared>,
+) {
+    commands.remove_resource::<crate::hud::hint::seat::TableTeams>();
     if journey.destination == Destination::Table {
         journey.destination = Destination::Hidden;
         prepared.reset();
@@ -772,27 +761,13 @@ fn paint(
                         );
                         (true, 7u8, Some(label))
                     }
-                    Some(DevPreviewMode::Ffa3) => {
-                        (false, 11u8, Some("COMMANDER  ·  3P FFA".to_owned()))
-                    }
-                    Some(DevPreviewMode::Ffa4) => {
-                        (false, 11u8, Some("COMMANDER  ·  4P FFA".to_owned()))
-                    }
-                    Some(DevPreviewMode::Teams4) => {
-                        (true, 5u8, Some("COMMANDER  ·  2V2 TEAMS".to_owned()))
-                    }
-                    Some(DevPreviewMode::Ffa6) => {
-                        (false, 11u8, Some("COMMANDER  ·  6P FFA".to_owned()))
-                    }
-                    Some(DevPreviewMode::Teams6) => {
-                        (true, 6u8, Some("COMMANDER  ·  3V3 TEAMS".to_owned()))
-                    }
-                    Some(DevPreviewMode::Ffa8) => {
-                        (false, 11u8, Some("COMMANDER  ·  8P FFA".to_owned()))
-                    }
-                    Some(DevPreviewMode::Teams8) => {
-                        (true, 8u8, Some("COMMANDER  ·  4V4 TEAMS".to_owned()))
-                    }
+                    Some(DevPreviewMode::Seats { count, .. }) => (
+                        false,
+                        11u8,
+                        Some(
+                            Phrase::RoomRulesPlayers.fill(lang, &["Commander", &count.to_string()]),
+                        ),
+                    ),
                     None => (false, 11u8, None),
                 }
                 #[cfg(not(feature = "dev-control"))]

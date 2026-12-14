@@ -1,0 +1,209 @@
+//! Two separately framed, numbered bags. Slot identity stays the same in
+//! the shop, on the character sheet and in move, split and sale requests.
+use baylee_client_core::Phrase;
+use baylee_client_kit::{Role, glyph, px_fixed, tokens};
+use baylee_world_protocol::{BAG_SIZE, Character, Item, Stack};
+use bevy::{
+    prelude::*,
+    ui::{ColorStop, LinearGradient},
+};
+
+use super::{Sale, details::Preview, gestures::Cell, sale::Goods};
+use crate::{
+    input::{Action, choice},
+    shell::Canvas,
+};
+
+const PER_BAG: usize = 16;
+
+impl Canvas<'_, '_, '_> {
+    pub(super) fn bags(&mut self, parent: Entity, me: &Character, npc: Option<u16>) {
+        let m = self.kit.m;
+        let slots = me.bag_slots();
+        let occupied = slots.iter().flatten().count();
+        self.section(
+            parent,
+            self.tr(Phrase::WorldBag),
+            &format!("{occupied} / {BAG_SIZE}"),
+        );
+        let width = (0.96 * self.size.x / m.factor).min(1208.) - 62.;
+        let space = width * if npc.is_some() { 0.5 } else { 0.61 } - 20.;
+        let together = space >= 470.;
+        let side = ((space - 104.) / 8.).clamp(44., 72.);
+        let rack = if together {
+            self.row(parent, 12.)
+        } else {
+            self.column(parent, 8.)
+        };
+        for (number, page) in slots.chunks(PER_BAG).enumerate() {
+            let bag = self.bag_frame(rack, side);
+            let row = self.row(bag, 8.);
+            self.icon(row, glyph::ZONES, m.small, tokens::BRONZE);
+            let name = Phrase::WorldPouch.fill(self.lang(), &[&(number + 1).to_string()]);
+            self.cmd.spawn((
+                Text::new(name),
+                baylee_client_kit::fonts::tf_bold(self.kit.fonts, m.text),
+                TextColor(tokens::GOLD),
+                TextLayout::no_wrap(),
+                Node {
+                    flex_shrink: 0.,
+                    ..default()
+                },
+                Pickable::IGNORE,
+                ChildOf(row),
+            ));
+            self.spacer(row);
+            let count = page.iter().flatten().count();
+            self.badge(row, &format!("{count} / {PER_BAG}"), tokens::SILVER);
+            self.rule(bag);
+            for (line, row) in page.chunks(4).enumerate() {
+                let items = self.row(bag, 6.);
+                for (column, &stack) in row.iter().enumerate() {
+                    let i = number * PER_BAG + line * 4 + column;
+                    let slot = u8::try_from(i).expect("bounded bag");
+                    let cell = Cell::Bag { slot, stack };
+                    let tile = self.bag_cell(items, side, cell);
+                    let Some(stack) = stack else { continue };
+                    self.cmd.entity(tile).insert(Preview::Bag(stack));
+                    if let Some(npc) = npc {
+                        let goods = Goods::Stack {
+                            slot,
+                            stack,
+                            count: 1,
+                        };
+                        let selected = self.selection.sale.is_some_and(
+                            |sale| matches!(sale.goods, Goods::Stack{slot:at,..} if at == slot),
+                        );
+                        self.cmd.entity(tile).insert(choice(
+                            "bag-item",
+                            slot,
+                            selected,
+                            Action::Sale(Sale { npc, goods }),
+                        ));
+                        if selected {
+                            self.cmd.entity(tile).insert(BorderColor::all(tokens::GOLD));
+                        }
+                    } else if let Some(intent) = cell.equip() {
+                        // Only the first copy of a template receives its
+                        // catalogue shortcut. Extra drops keep slot identity.
+                        if me.equipped.contains(&stack.item)
+                            || slots[..i]
+                                .iter()
+                                .flatten()
+                                .any(|other| other.item == stack.item)
+                        {
+                            self.cmd.entity(tile).insert(choice(
+                                "bag-item",
+                                slot,
+                                false,
+                                Action::Send(intent),
+                            ));
+                        } else {
+                            self.equipment_button(tile, stack.item, cell);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn equipment_button(&mut self, entity: Entity, item: Item, cell: Cell) {
+        let Some(request) = cell.equip() else { return };
+        let index = (0u8..)
+            .zip(Item::ALL)
+            .find(|(_, key)| *key == item)
+            .expect("catalogue item")
+            .0;
+        self.cmd
+            .entity(entity)
+            .insert(choice("equipment", index, false, Action::Send(request)));
+    }
+
+    fn bag_frame(&mut self, parent: Entity, side: f32) -> Entity {
+        let m = self.kit.m;
+        let bag = self.node(
+            parent,
+            Node {
+                flex_grow: 1.,
+                // Four cells, three six-pixel gutters, padding and rim.
+                // Keep the frame at full width during text measurement.
+                min_width: m.px(side * 4. + 38.),
+                flex_shrink: 0.,
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Stretch,
+                row_gap: m.px(6.),
+                padding: UiRect::all(m.px(9.)),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::all(m.px(7.)),
+                ..default()
+            },
+        );
+        self.cmd.entity(bag).insert((
+            BackgroundGradient::from(LinearGradient::to_bottom(vec![
+                ColorStop::percent(Color::srgb(0.134, 0.105, 0.087), 0.),
+                ColorStop::percent(Color::srgb(0.055, 0.055, 0.07), 27.),
+                ColorStop::percent(Color::srgb(0.089, 0.076, 0.079), 100.),
+            ])),
+            BorderColor::all(tokens::BRONZE.with_alpha(0.55)),
+        ));
+        bag
+    }
+
+    fn bag_cell(&mut self, row: Entity, side: f32, cell: Cell) -> Entity {
+        let m = self.kit.m;
+        let tile = self.node(
+            row,
+            Node {
+                width: m.px(side),
+                height: m.px(side),
+                border: UiRect::all(px_fixed(1.5)),
+                border_radius: BorderRadius::all(m.px(6.)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                flex_shrink: 0.,
+                ..default()
+            },
+        );
+        self.cmd.entity(tile).insert((
+            cell,
+            Role::Tile,
+            Pickable::default(),
+            BackgroundColor(Color::srgb(0.026, 0.028, 0.043)),
+            BorderColor {
+                top: Color::srgb(0.015, 0.013, 0.019),
+                bottom: Color::srgb(0.282, 0.228, 0.181),
+                left: Color::srgb(0.050, 0.048, 0.052),
+                right: Color::srgb(0.192, 0.151, 0.119),
+            },
+        ));
+        if let Cell::Bag {
+            stack: Some(stack), ..
+        } = cell
+        {
+            self.item_art(tile, stack.item, side - 5., true);
+            if stack.item.stackable() {
+                self.stack_label(tile, stack);
+            }
+        }
+        tile
+    }
+
+    fn stack_label(&mut self, parent: Entity, stack: Stack) {
+        let m = self.kit.m;
+        let badge = self.node(
+            parent,
+            Node {
+                position_type: PositionType::Absolute,
+                right: m.px(1.),
+                bottom: m.px(1.),
+                padding: UiRect::horizontal(m.px(4.)),
+                border_radius: BorderRadius::all(m.px(3.)),
+                ..default()
+            },
+        );
+        self.cmd
+            .entity(badge)
+            .insert(BackgroundColor(tokens::OPAQUE.with_alpha(0.96)));
+        self.badge(badge, &stack.count.to_string(), tokens::INK);
+    }
+}

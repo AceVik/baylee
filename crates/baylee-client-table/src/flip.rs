@@ -222,7 +222,13 @@ pub fn turn(
     keys: Res<ButtonInput<KeyCode>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     claimed: Option<Res<ShiftClaimed>>,
-    mut flips: Query<(&mut Flip, &mut UiTransform, &Children)>,
+    touch: Option<Res<crate::touch::Touched>>,
+    mut flips: Query<(
+        &mut Flip,
+        &mut UiTransform,
+        &Children,
+        Option<&crate::touch::ReadSide>,
+    )>,
     mut sides: Query<(&Side, &mut Visibility, &mut UiTransform), Without<Flip>>,
 ) {
     let wants_back = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight])
@@ -233,7 +239,7 @@ pub fn turn(
     } else {
         (TURN_RATE * time.delta_secs()).min(1.0)
     };
-    for (mut flip, mut transform, children) in &mut flips {
+    for (mut flip, mut transform, children, touch_card) in &mut flips {
         // A card with nothing on the other side does not turn. Without this
         // the frame still rotated, the front hid at the quarter turn and the
         // preview simply went blank for as long as shift was held — which is
@@ -250,7 +256,9 @@ pub fn turn(
         } else {
             reading.rest != reading.turned
         };
-        let target = if (wants_back || flip.held) && turns {
+        let slide =
+            touch_card.is_some_and(|card| touch.as_ref().is_some_and(|t| t.reading.back(card.0)));
+        let target = if (wants_back || slide || flip.held) && turns {
             1.0
         } else {
             0.0

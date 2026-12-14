@@ -1226,7 +1226,7 @@ fn on_a_phone_a_volume_stands_beside_its_words() {
             .collect()
     };
     let wide = sliders(&mut app);
-    assert_eq!(wide.len(), 3, "the three volumes");
+    assert_eq!(wide.len(), 7, "master, music, effects and four groups");
     assert!(wide.iter().all(|n| n.width == Val::Percent(100.0)));
     {
         let mut windows = app.world_mut().query::<&mut Window>();
@@ -1236,12 +1236,71 @@ fn on_a_phone_a_volume_stands_beside_its_words() {
     app.update();
     app.update();
     let phone = sliders(&mut app);
-    assert_eq!(phone.len(), 3);
+    assert_eq!(phone.len(), 7);
     for node in &phone {
         assert_ne!(node.width, Val::Percent(100.0), "a line of its own");
         assert!(
             node.flex_grow > 0.0 && node.flex_basis != Val::Auto,
             "{node:?}"
+        );
+    }
+}
+
+#[test]
+fn mixer_sliders_are_independent_device_controls_and_reset_together() {
+    use crate::settings::ClientSettings;
+    use crate::settingsui::rows::Volume;
+    use crate::shellkit::controls::Slider;
+    use baylee_client_core::{audiomix::Channel, settings_map::Section};
+    let mut app = settings_at(Section::Audio);
+    let mut sliders = app.world_mut().query::<(&Volume, &mut Slider)>();
+    let mut changed = 0;
+    for (volume, mut slider) in sliders.iter_mut(app.world_mut()) {
+        slider.value = match volume {
+            Volume::Master => 85,
+            Volume::Music => 25,
+            Volume::Effects => 66,
+            Volume::Channel(Channel::Interface) => 11,
+            Volume::Channel(Channel::Chat) => 32,
+            Volume::Channel(Channel::Battlefield) => 53,
+            Volume::Channel(Channel::Atmosphere) => 74,
+        };
+        changed += 1;
+    }
+    assert_eq!(changed, 7);
+    app.update();
+    press(&mut app, Press::Settings(SettingsPress::LowerMusic));
+    let mix = app.world().resource::<ClientSettings>().audio;
+    assert!(!mix.lower_music);
+    assert!((mix.channel(Channel::Interface) - 0.11).abs() < 1e-6);
+    assert!((mix.channel(Channel::Chat) - 0.32).abs() < 1e-6);
+    assert!((mix.channel(Channel::Battlefield) - 0.53).abs() < 1e-6);
+    assert!((mix.channel(Channel::Atmosphere) - 0.74).abs() < 1e-6);
+    assert!((mix.master() - 0.85).abs() < 1e-6);
+    assert!((mix.effects() - 0.66).abs() < 1e-6);
+    assert!((app.world().resource::<ClientSettings>().music.volume() - 0.25).abs() < 1e-6);
+    press(
+        &mut app,
+        Press::Settings(SettingsPress::ResetSection(Section::Audio)),
+    );
+    press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+    // Both the confirmation frame and the remounted controls must agree.
+    for _ in 0..2 {
+        let settings = app.world().resource::<ClientSettings>();
+        assert_eq!(
+            settings.audio,
+            baylee_client_core::audiomix::AudioMix::default()
+        );
+        assert!((settings.music.volume() - 0.5).abs() < 1e-6);
+        app.update();
+    }
+    let mut sliders = app.world_mut().query::<(&Volume, &Slider)>();
+    let values = sliders.iter(app.world()).collect::<Vec<_>>();
+    assert_eq!(values.len(), 7);
+    for (volume, slider) in values {
+        assert_eq!(
+            slider.value,
+            if *volume == Volume::Music { 50 } else { 100 }
         );
     }
 }
@@ -1538,5 +1597,62 @@ fn settings_search_jump_scrolls_target_row_into_view() {
     assert!(
         (after - 120.0).abs() < 1.0,
         "jump must not fight later scrolling, got {after}"
+    );
+}
+
+/// I5 (`MANA-CLIENT-TESTPLAN.md`): a press on "Heuristik" sets the device's
+/// mana payment and the form it saves says so; a press on "Mana-AI" sets it
+/// back; resetting Gameplay puts the net back. (A test process writes no
+/// file: the store's door is shut under test, `settings::store::path`.)
+#[test]
+fn the_mana_payment_is_pressed_saved_and_reset() {
+    use baylee_client_core::settings_map::Section;
+    use baylee_client_core::tableview::ManaPayment;
+    let mut app = settings_at(Section::Gameplay);
+    let payment = |app: &App| {
+        app.world()
+            .resource::<crate::settings::ClientSettings>()
+            .mana_payment
+    };
+    let saved = |app: &App| {
+        serde_json::to_value(app.world().resource::<crate::settings::ClientSettings>())
+            .expect("the settings encode")
+            .get("mana_payment")
+            .cloned()
+    };
+    assert_eq!(payment(&app), ManaPayment::Net);
+    assert!(labels(&mut app).iter().any(|l| l == "Mana payment"));
+    press(
+        &mut app,
+        Press::Settings(SettingsPress::ManaPayment(ManaPayment::Heuristic)),
+    );
+    assert_eq!(payment(&app), ManaPayment::Heuristic);
+    assert_eq!(saved(&app), Some("heuristic".into()));
+    let back: crate::settings::ClientSettings = serde_json::from_value(
+        serde_json::to_value(app.world().resource::<crate::settings::ClientSettings>())
+            .expect("the settings encode"),
+    )
+    .expect("the saved form reads back");
+    assert_eq!(back.mana_payment, ManaPayment::Heuristic);
+    press(
+        &mut app,
+        Press::Settings(SettingsPress::ManaPayment(ManaPayment::Net)),
+    );
+    assert_eq!(payment(&app), ManaPayment::Net);
+    assert_eq!(saved(&app), None, "the default is left out of the file");
+
+    press(
+        &mut app,
+        Press::Settings(SettingsPress::ManaPayment(ManaPayment::Heuristic)),
+    );
+    press(
+        &mut app,
+        Press::Settings(SettingsPress::ResetSection(Section::Gameplay)),
+    );
+    press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+    assert_eq!(
+        payment(&app),
+        ManaPayment::Net,
+        "the reset puts the net back"
     );
 }

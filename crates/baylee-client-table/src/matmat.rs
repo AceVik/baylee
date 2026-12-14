@@ -63,8 +63,8 @@ pub struct MatParams {
     /// what a seat is *doing* — a held chair drawn quieter would be read as a
     /// seat that is merely waiting, or as one that has lost.
     pub held: f32,
-    /// The clock the travelling light runs on: [`MOVING`](crate::cardmat::MOVING)
-    /// or [`STILL`](crate::cardmat::STILL).
+    /// Time multiplier for the rim and airborne light. Zero on Low and
+    /// under reduced motion, leaving the turn and priority signals lit.
     pub motion: f32,
     /// 1 when this seat's shelf is on the mat's outer edge, 0 when it is on
     /// the centre-facing one:
@@ -75,6 +75,9 @@ pub struct MatParams {
     /// creatures nearest the middle of the table — since that is where the
     /// cards stand, and cards do not turn round because the ink did.
     pub ledge_outer: f32,
+    /// Seconds added to the scaled shader clock. Changes only when the
+    /// player's pace changes or Bevy wraps its time uniform.
+    pub phase_offset: f32,
 }
 
 /// One seat's mat.
@@ -87,12 +90,16 @@ pub struct MatMaterial {
     #[texture(1)]
     #[sampler(2)]
     pub artwork: Option<Handle<Image>>,
-    /// 0 selects resident felt, 1–3 select ordinary, special and finale ink.
+    /// X selects felt or a print. Y, Z and W give the tile, period and relief.
     #[uniform(3)]
     pub decoration: UVec4,
     /// The 1v1 composition projected into this seat's battlefield (UV origin/span).
     #[uniform(4)]
     pub viewport: Vec4,
+    /// The table's shared rank engravings.
+    #[texture(5)]
+    #[sampler(6)]
+    pub engraving: Option<Handle<Image>>,
 }
 
 #[cfg(feature = "dev-control")]

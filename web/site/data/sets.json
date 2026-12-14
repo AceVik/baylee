@@ -1,4 +1,4 @@
-{"corpus":34240,"generated_at":"2026-12-10T09:20:57Z","rev":"f25e28e86c62c199501b0e52fb5291b9f3a5e077","totals":{"absent":6143,"generated":13399,"implemented":13935,"never":128,"partial":184,"unimplemented":451},"sets":[
+{"corpus":34240,"generated_at":"2026-12-14T13:19:48Z","rev":"7f948a0d4e224b4ce2017f965cb9766cabf04d8a","totals":{"absent":6143,"generated":13399,"implemented":13935,"never":128,"partial":184,"unimplemented":451},"sets":[
 {"absent":0,"code":"lea","generated":0,"implemented":286,"name":"Limited Edition Alpha","never":4,"partial":0,"position":0,"released":"1993-08-05","total":290,"unimplemented":0},
 {"absent":0,"code":"leb","generated":0,"implemented":2,"name":"Limited Edition Beta","never":0,"partial":0,"position":1,"released":"1993-10-04","total":2,"unimplemented":0},
 {"absent":0,"code":"arn","generated":0,"implemented":75,"name":"Arabian Nights","never":2,"partial":0,"position":2,"released":"1993-12-17","total":77,"unimplemented":0},
@@ -64,7 +64,7 @@
 {"absent":0,"code":"lgn","generated":0,"implemented":133,"name":"Legions","never":0,"partial":0,"position":62,"released":"2003-02-03","total":141,"unimplemented":8},
 {"absent":0,"code":"pscg","generated":0,"implemented":1,"name":"Scourge Promos","never":0,"partial":0,"position":63,"released":"2003-05-26","total":1,"unimplemented":0},
 {"absent":0,"code":"scg","generated":2,"implemented":121,"name":"Scourge","never":0,"partial":0,"position":64,"released":"2003-05-26","total":140,"unimplemented":17},
-{"absent":0,"code":"pmrd","generated":0,"implemented":1,"name":"Mirrodin Promos","never":0,"partial":0,"position":65,"released":"2003-10-02","total":1,"unimplemented":0},
+{"absent":0,"code":"pmrd","generated":0,"implemented":1,"name":"Mirrodin Promos","never":0,"partial":0,"position":65,"released":"2004-06-04","total":1,"unimplemented":0},
 {"absent":10,"code":"mrd","generated":9,"implemented":248,"name":"Mirrodin","never":0,"partial":0,"position":66,"released":"2003-10-02","total":267,"unimplemented":0},
 {"absent":4,"code":"pal04","generated":0,"implemented":3,"name":"Arena League 2004","never":2,"partial":0,"position":67,"released":"2004-01-01","total":9,"unimplemented":0},
 {"absent":0,"code":"pdst","generated":0,"implemented":1,"name":"Darksteel Promos","never":0,"partial":0,"position":68,"released":"2004-02-06","total":1,"unimplemented":0},

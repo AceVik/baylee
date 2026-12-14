@@ -1,4 +1,5 @@
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
+import baylee_client::lobby::advent::common::{cell_hash, rounded_box_sdf};
 
 // Dual-mode Winter Sanctum shader:
 // - Mode 0 (params.w < 1.5): Lobby Advent entry plaque (carved dark-oak & wrought-brass crest)
@@ -8,23 +9,8 @@ import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 //     x: time (s), y: motion (0/1), z: opening_glow (0..1), w: 2.0
 @group(1) @binding(0) var<uniform> params: vec4<f32>;
 
-fn hash_u32(x: u32) -> f32 {
-    var v = x * 747796405u + 2891336453u;
-    v = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
-    v = (v >> 22u) ^ v;
-    return f32(v) * (1.0 / 4294967295.0);
-}
-
 fn hash_cell(ix: i32, iy: i32, salt: u32) -> f32 {
-    let ux = u32(ix + 8192);
-    let uy = u32(iy + 8192);
-    return hash_u32(ux * 374761393u + uy * 668265263u + salt * 1442695041u);
-}
-
-fn rounded_box_sdf(p: vec2<f32>, half_size: vec2<f32>, radius: f32) -> f32 {
-    let r = min(radius, min(half_size.x, half_size.y));
-    let q = abs(p) - half_size + vec2<f32>(r);
-    return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
+    return cell_hash(ix, iy, salt, 8192);
 }
 
 fn segment(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {

@@ -197,6 +197,64 @@ fn type_in(app: &mut App, text: &str) {
 }
 
 #[test]
+fn touch_reads_import_rows_and_hits_without_taking_a_card() {
+    let mut app = headless();
+    stocked(&mut app);
+    let mut phone = Window::default();
+    phone.resolution.set(844., 390.);
+    app.world_mut().spawn(phone);
+    app.insert_resource(crate::shellkit::InputClass::Touch)
+        .insert_resource(UiScale(390. / 720.));
+    app.update();
+    to_decks(&mut app);
+    press(&mut app, Press::Decks(DecksPress::Import));
+    paste(&mut app, "4 Llanowar Elves\n1 Nowhere Card\n");
+
+    let row = presses(&mut app)
+        .into_iter()
+        .find(|p| matches!(p, Press::Build(BuildPress::ImportRead(_, Some(0)))))
+        .expect("a resolved row can be read");
+    // Scrolling over the row should not open a preview under the finger.
+    let target = press_target(&mut app, row);
+    let bounds = app.world().get::<Node>(target).unwrap();
+    assert!(matches!(bounds.height, Val::Px(h) if h * 390. / 720. >= 32.));
+    let hit = bevy::picking::backend::HitData::new(Entity::PLACEHOLDER, 0.0, None, None);
+    let mut over = aimed(target, crate::test_pointer::Over { hit });
+    over.pointer.id = bevy::picking::pointer::PointerId::Touch(7);
+    app.world_mut().write_message(over);
+    app.update();
+    assert!(
+        app.world()
+            .resource::<crate::lobby::preview::Hovered>()
+            .card()
+            .is_none()
+    );
+    press(&mut app, row);
+    assert!(!presses(&mut app).contains(&Press::Build(BuildPress::ImportTake)));
+    key(&mut app, None, KeyCode::Enter);
+    assert_eq!(review_counts(&app), [4, 1]);
+    press(&mut app, Press::Build(BuildPress::ImportReadClose));
+
+    press(
+        &mut app,
+        Press::Build(BuildPress::FocusBuild(BuildField::ImportSearch)),
+    );
+    type_in(&mut app, "forest");
+    let slot = presses(&mut app)
+        .into_iter()
+        .find_map(|p| match p {
+            Press::Build(BuildPress::ImportRead(slot, None)) => Some(slot),
+            _ => None,
+        })
+        .expect("a touch search hit opens the inspector");
+    press(&mut app, Press::Build(BuildPress::ImportRead(slot, None)));
+    key(&mut app, None, KeyCode::Escape);
+    assert_eq!(review_counts(&app), [4, 1]);
+    press(&mut app, Press::Build(BuildPress::ImportPick(slot, true)));
+    assert_eq!(review_counts(&app), [4, 1, 1]);
+}
+
+#[test]
 fn a_name_the_pool_does_not_know_is_answered_in_the_review() {
     let mut app = headless();
     stocked(&mut app);

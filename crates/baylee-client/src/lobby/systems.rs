@@ -76,14 +76,27 @@ fn lend_the_facts(
     }
 }
 
+/// A seat can be handed over without a mailbox frame first. Both the
+/// mailbox and the end-of-game writer must bind the same account before
+/// touching its shelf. Central keeps its binding across gateway changes.
+fn follow_session(state: &LobbyState, prefs: &mut crate::prefs::Prefs) {
+    match state.lobby.token() {
+        Some(token) => prefs.attach(&state.gateway, token),
+        None => prefs.detach(),
+    }
+}
+
 /// Drains the mailbox, advances the lobby, and takes the seat it is granted.
-#[allow(clippy::too_many_lines)] // request outcomes and seat handover share the mailbox
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)] // request outcomes and seat handover share the mailbox
 pub(super) fn poll(
     mut commands: Commands,
     mut state: ResMut<LobbyState>,
+    destination: Option<Res<State<super::destination::Destination>>>,
     mailbox: Res<Mailbox>,
     mut prefs: ResMut<crate::prefs::Prefs>,
     mut opens: MessageWriter<DuelCommand>,
+    // Absent in a headless test, which has no duel to tell.
+    mut formats: Option<MessageWriter<baylee_client_table::OpeningFormat>>,
     // Absent in a headless test, which has no settings file to write to.
     mut settings: Option<ResMut<crate::settings::ClientSettings>>,
 ) {
@@ -321,7 +334,19 @@ pub(super) fn poll(
                     }
                     let deleted = matches!(event, LobbyEvent::AccountDeleted);
                     let guest_deleted = deleted && state.lobby.guest();
+                    let teams_refreshed =
+                        state.team_batch.is_some() && matches!(event, LobbyEvent::Games(_));
+                    if matches!(event, LobbyEvent::Failed(_)) {
+                        state.team_batch = None;
+                    }
                     let next = state.lobby.apply(event);
+                    if state.lobby.awaiting().is_none() {
+                        state.place_picker = None;
+                        state.room_detail = None;
+                        state.room_target = None;
+                        state.teams_edit = false;
+                        state.team_batch = None;
+                    }
                     if deleted {
                         state.gateway_epoch = state.gateway_epoch.wrapping_add(1);
                     }
@@ -354,6 +379,9 @@ pub(super) fn poll(
                     // The Create-table sheet's rules, once its room is open.
                     let setup = state.lobby.take_pending_setup();
                     dispatch(&mut state, &mailbox, setup);
+                    if teams_refreshed {
+                        super::room::teams::advance(&mut state, &mailbox);
+                    }
                 }
                 Reply::Replays(page) => super::replays::online_page(&mut state, &page),
                 Reply::ReplaysArchived(page) => super::replays::archived_page(&mut state, &page),
@@ -468,13 +496,11 @@ pub(super) fn poll(
     // fetches them and signing out is what stops writing them back. Both are
     // idempotent, which is why this can simply follow the token every frame
     // the mailbox delivers something.
-    match state.lobby.token() {
-        // Account attachment changes transport bookkeeping, not visible preferences.
-        // Their asynchronous arrival is marked changed by prefs::sync.
-        Some(token) => prefs
-            .bypass_change_detection()
-            .attach(&state.gateway, token),
-        None => prefs.bypass_change_detection().detach(),
+    follow_session(&state, prefs.bypass_change_detection());
+    // The realm owns the handoff throughout a visit. Leave any pending
+    // ordinary lobby invitation for the shell to handle on return.
+    if super::destination::away(destination) {
+        return;
     }
     let Screen::Seated(handover) = state.lobby.screen().clone() else {
         return;
@@ -488,6 +514,7 @@ pub(super) fn poll(
     // — the duel, its views, its questions — is the same code either way,
     // which is the whole reason `DuelHost` exists.
     if handover.local {
+        let keyboard = u8::try_from(handover.seat).unwrap_or_default();
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         let mcp = state
             .offline
@@ -495,6 +522,7 @@ pub(super) fn poll(
             .filter(|o| o.mcp_seats().next().is_some())
             .and_then(|o| o.mcp())
             .cloned();
+        let mut format = None;
         let host = state
             .offline
             .as_mut()
@@ -506,6 +534,7 @@ pub(super) fn poll(
                 let mut preset = preset;
                 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
                 crate::host::deal_the_dev_board(&mut preset);
+                format = Some(preset.format as u8);
                 // The seat names are drawn for the rest of the game, so they
                 // are written in the player's language here and never again:
                 // `GameStatic` is sent once, and a gateway's table names its
@@ -514,7 +543,7 @@ pub(super) fn poll(
                     .as_ref()
                     .map_or(Lang::En, |s| baylee_client_core::Lang::of(&s.lang));
                 #[allow(unused_mut)] // only desktop builds can pair a companion
-                let mut names = super::offline::seat_names(&preset, lang);
+                let mut names = super::offline::names_at(&preset, lang, usize::from(keyboard));
                 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
                 if let Some(table) = mcp.as_ref() {
                     for (seat, name) in names.iter_mut().enumerate() {
@@ -528,18 +557,21 @@ pub(super) fn poll(
                 if let Some(table) = mcp {
                     return crate::host::process::ProcessHost::with_mcp(
                         &preset,
-                        PlayerId::new(0),
+                        PlayerId::new(keyboard),
                         &refs,
                         table,
                     )
                     .ok()
                     .map(|host| crate::InstalledHost(Box::new(host)));
                 }
-                crate::host::install(&preset, PlayerId::new(0), &refs)
+                crate::host::install(&preset, PlayerId::new(keyboard), &refs)
             });
         if let Some(host) = host {
             state.connected = true;
             commands.insert_resource(host);
+            if let Some(formats) = formats.as_mut() {
+                formats.write(baylee_client_table::OpeningFormat(format));
+            }
             opens.write(DuelCommand::Open);
         } else {
             if let Some(offline) = state.offline.as_mut() {
@@ -552,6 +584,20 @@ pub(super) fn poll(
         return;
     }
     let watch = handover.watching();
+    // The format the table's listing names, for the Mana AI; a spectator
+    // pays for nobody, and an unlisted or unknown format stays `None`.
+    let format = if watch {
+        baylee_client_table::OpeningFormat(None)
+    } else {
+        baylee_client_table::OpeningFormat::of_key(
+            state
+                .lobby
+                .games()
+                .iter()
+                .find(|g| g.id == handover.game_id)
+                .and_then(|g| g.rules.format.as_deref()),
+        )
+    };
     let ticket = SeatTicket {
         gateway: state.gateway.clone(),
         game_id: handover.game_id,
@@ -573,6 +619,9 @@ pub(super) fn poll(
             }
             state.connected = true;
             commands.insert_resource(InstalledHost(Box::new(host)));
+            if let Some(formats) = formats.as_mut() {
+                formats.write(format);
+            }
             opens.write(DuelCommand::Open);
         }
         Err(reason) => state
@@ -599,7 +648,13 @@ pub(super) fn watch(
     feed: Res<super::feed::Feed>,
     mailbox: Res<Mailbox>,
 ) {
-    if feed.live() || state.lobby.awaiting().is_none() {
+    // Local edits, including MCP events, already refresh the room on change.
+    // A timer here disabled the action buttons for a few frames every 2s.
+    if state.offline.is_some()
+        || state.gateway.is_empty()
+        || feed.live()
+        || state.lobby.awaiting().is_none()
+    {
         *since = 0.0;
         return;
     }
@@ -614,7 +669,7 @@ pub(super) fn watch(
 
 /// Hands the sign-in form to the platform's own text input, where there is one.
 ///
-/// Only the browser has one. Focusing a field there focuses a real `<input>`,
+/// Android, iOS and the browser focus a real platform input,
 /// which is what raises a phone's keyboard and what makes autofill, paste and
 /// an IME work at all; the value comes back whole rather than as keystrokes.
 /// The keyboard is *not* raised on arrival — only when a field is tapped —
@@ -623,17 +678,53 @@ pub(super) fn watch(
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)] // Platform input routing across lobby and editor fields.
 pub(super) fn softkeys(
     mut keys: ResMut<SoftKeyboard>,
+    input: Res<crate::shellkit::InputClass>,
     mut state: ResMut<LobbyState>,
     mut scrolled: ResMut<Scrolled>,
     mailbox: Res<Mailbox>,
     mut epoch: Local<u64>,
     mut build_epoch: Local<u64>,
+    #[cfg(any(target_os = "android", target_os = "ios"))] mut owner: Local<Option<Press>>,
+    #[cfg(any(target_os = "android", target_os = "ios"))] touches: Res<Touches>,
+    #[cfg(any(target_os = "android", target_os = "ios"))] mouse: Res<ButtonInput<MouseButton>>,
     entrance: Res<super::entrance::Entrance>,
     journey: Option<Res<crate::arrival::Journey>>,
 ) {
     if !SoftKeyboard::owns_typing() {
         return;
     }
+    // Focus also moves on arrival, on rebuild and when the navigation
+    // ring follows the caret. Never create an IME session for those moves,
+    // or feed the previous editor's text into a different field.
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let activated = {
+        let request = state.bypass_change_detection().ime_request.take();
+        let target = if matches!(state.lobby.screen(), Screen::Build)
+            || state.lobby.builder().picker().is_some()
+        {
+            Press::Build(BuildPress::FocusBuild(state.lobby.builder().focus()))
+        } else {
+            Press::Shared(SharedPress::Focus(state.lobby.focus()))
+        };
+        let tapped = request == Some(target);
+        if tapped {
+            *owner = Some(target);
+        } else if owner.is_some()
+            && (touches.iter().next().is_some()
+                || touches.any_just_released()
+                || mouse.pressed(MouseButton::Left)
+                || mouse.just_released(MouseButton::Left))
+        {
+            // The ring moves on touch-down, but a field activates on
+            // release. Keep the connection alive without accepting edits
+            // into a different field during that interval.
+            return;
+        } else if *owner != Some(target) {
+            keys.close();
+            *owner = None;
+        }
+        tapped
+    };
     if journey.as_ref().is_some_and(|j| j.active())
         || entrance.active()
         || state.lobby.library().page.is_some()
@@ -658,7 +749,9 @@ pub(super) fn softkeys(
             *build_epoch = builder.focus_epoch();
             return;
         }
-        if *build_epoch != builder.focus_epoch() {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        let activated = *build_epoch != builder.focus_epoch();
+        if activated {
             *build_epoch = builder.focus_epoch();
             keys.open(builder.focus().kind(), builder.focused_text());
             return;
@@ -717,10 +810,20 @@ pub(super) fn softkeys(
     // A tap on a field is what opens it — including a tap on the field the
     // caret is already in, which is why this counts placements rather than
     // watching which field is focused.
-    if *epoch != state.lobby.focus_epoch() {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let activated = *epoch != state.lobby.focus_epoch();
+    if activated {
         *epoch = state.lobby.focus_epoch();
         if state.lobby.typing_here() {
             let field = state.lobby.focus();
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            if matches!(
+                field,
+                Field::TableLife | Field::TableMulligans | Field::TableTime
+            ) {
+                keys.open_number(state.lobby.field(field), field == Field::TableTime);
+                return;
+            }
             keys.open(state.lobby.field_kind(field), state.lobby.field(field));
         } else {
             keys.close();
@@ -728,6 +831,8 @@ pub(super) fn softkeys(
         return;
     }
     if !state.lobby.typing_here() {
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        keys.close();
         keys.drain();
         return;
     }
@@ -750,7 +855,11 @@ pub(super) fn softkeys(
             }
             SoftKey::Submit => {
                 if let Field::RoomBoard(seat) = state.lobby.focus() {
-                    if let Some(slot) = state.lobby.room_matches(seat).first().copied() {
+                    // Done on the touch keyboard uncovers the results. Only
+                    // the explicit + controls put a permanent onto the board.
+                    if *input == crate::shellkit::InputClass::Pointer
+                        && let Some(slot) = state.lobby.room_matches(seat).first().copied()
+                    {
                         state.lobby.room_add_card(seat, slot);
                     }
                     keys.close();
@@ -1059,13 +1168,22 @@ pub(super) fn came_back(
         Some((result, seat, team, own)) => {
             // Play's Recent games (this session), before the seat goes.
             super::play::remember(&mut state, duel.as_deref(), result, seat, team);
+            if let Some(duel) = duel.as_deref()
+                && !tower_duel
+                && !duel.watching
+                && let Some(view) = duel.view.as_ref().filter(|v| v.seat == seat)
+            {
+                let won = client_core::interaction::outcome(&result, seat, team).won();
+                state.lobby.remember_plays(&duel.log, view, won);
+            }
             if let Some(prefs) = prefs.as_mut()
                 && let Some(deck) = state.lobby.played_deck().cloned()
             {
                 let won = client_core::interaction::outcome(&result, seat, team)
                     .won()
                     .unwrap_or(false);
-                prefs.edit().record_deck_game(&deck.id, won);
+                follow_session(&state, prefs);
+                prefs.record_deck_game(&deck.id, won);
             }
             state
                 .lobby
@@ -1194,6 +1312,7 @@ mod tests {
         app.init_resource::<Mailbox>()
             .init_resource::<crate::prefs::Prefs>()
             .add_message::<DuelCommand>()
+            .add_message::<baylee_client_table::OpeningFormat>()
             .insert_resource(state)
             .add_systems(Update, poll);
 

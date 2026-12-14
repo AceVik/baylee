@@ -36,8 +36,8 @@ fn footer_button(
                 width: Val::Percent(100.0),
                 flex_grow: 1.0,
                 min_height: px_fixed(28.0),
-                padding: UiRect::axes(kit.m.px(10.0), px_fixed(0.0)),
-                column_gap: kit.m.px(6.0),
+                padding: UiRect::axes(kit.m.px(5.0), px_fixed(0.0)),
+                column_gap: kit.m.px(4.0),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border: UiRect::all(px_fixed(1.0)),
@@ -198,15 +198,41 @@ pub(super) fn form_foot(
     commands.entity(send.face).insert(SendFace);
     commands.entity(send.words).insert(SendWords);
     if let Some(icon) = send.icon {
-        commands.entity(icon).insert(SendMark);
+        send_indicator(commands, kit, send.face, icon);
     }
+    footer.push(send.root);
+    footer
+}
+
+/// Both states share a single slot. A hidden spinner in the row would still
+/// take its own width and push the send icon beyond the pill on a four-button footer.
+fn send_indicator(commands: &mut Commands, kit: Kit, face: Entity, icon: Entity) {
+    let slot = commands
+        .spawn((
+            Node {
+                width: px_fixed(kit.m.small),
+                height: px_fixed(kit.m.small),
+                flex_shrink: 0.,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
     let spinner = crate::card_loading::spinner(commands, kit.m.small);
     commands
         .entity(spinner)
-        .insert((SendSpinner, Visibility::Hidden));
-    commands.entity(send.face).add_child(spinner);
-    footer.push(send.root);
-    footer
+        .insert((SendSpinner, Visibility::Hidden))
+        .entry::<Node>()
+        .and_modify(|mut n| {
+            n.position_type = PositionType::Absolute;
+            n.top = px_fixed(0.);
+            n.left = px_fixed(0.);
+        });
+    commands.entity(icon).insert(SendMark);
+    commands.entity(slot).add_children(&[icon, spinner]);
+    commands.entity(face).insert_children(0, &[slot]);
 }
 
 /// Locks every report-changing control while its one request is in flight.

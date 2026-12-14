@@ -134,6 +134,15 @@ pub(super) fn pick_ability(duel: &mut Duel, index: usize) {
 /// press, and a test that built the answer by hand would pass just as loudly
 /// with no button behind it.
 pub fn pick_choice(duel: &mut Duel, index: usize) {
+    if index == baylee_client_core::interaction::UNDO {
+        if duel.cast_menu.is_none()
+            && !duel.outbox.iter().any(crate::answers_the_question)
+            && let Some(i) = duel.interaction.as_mut().filter(|i| i.is_mine())
+        {
+            i.undo_last_edit();
+        }
+        return;
+    }
     // This client's own chooser first, because while it stands it *is* the
     // question on the bar — the engine is still holding an ordinary priority
     // window behind it. See [`take_cast_row`].
@@ -141,7 +150,8 @@ pub fn pick_choice(duel: &mut Duel, index: usize) {
         take_cast_row(duel, index);
         return;
     }
-    if pick_attack_choice(duel, index) || pick_block_choice(duel, index) {
+    if page_draft(duel, index) || pick_attack_choice(duel, index) || pick_block_choice(duel, index)
+    {
         return;
     }
     if page_damage_choice(duel, index) {
@@ -159,22 +169,6 @@ pub fn pick_choice(duel: &mut Duel, index: usize) {
             return;
         }
         let options = baylee_client_core::targeting::options(i.pending());
-        let visible = duel.view.as_ref().map_or(options.len(), |v| {
-            baylee_client_core::targeting::filtered(i.pending(), v, duel.target_filter).len()
-        });
-        if index == baylee_client_core::targeting::PREVIOUS {
-            duel.target_page = duel.target_page.saturating_sub(1);
-            return;
-        }
-        if index == baylee_client_core::targeting::NEXT {
-            duel.target_page = crate::choices::Page::of(
-                visible,
-                duel.target_page + 1,
-                baylee_client_core::targeting::PAGE_SIZE,
-            )
-            .index;
-            return;
-        }
         match options.get(index) {
             Some(baylee_client_core::targeting::Target::Object(id)) => {
                 i.toggle(*id);
@@ -275,9 +269,42 @@ fn page_damage_choice(duel: &mut Duel, index: usize) -> bool {
     false
 }
 
+/// Navigation uses the same grouped list as the drawer. An edit or a new
+/// blocker aim may have shortened it since the last frame.
+fn page_draft(duel: &mut Duel, index: usize) -> bool {
+    use baylee_client_core::{
+        interaction::piles::TOGGLE,
+        targeting::{NEXT, PREVIOUS},
+    };
+    if !matches!(index, NEXT | PREVIOUS | TOGGLE) {
+        return false;
+    }
+    let Some(i) = duel.interaction.as_mut().filter(|i| {
+        i.is_mine()
+            && (i.is_combat()
+                || matches!(
+                    i.pending(),
+                    baylee_engine::choice::Pending::ChooseTargets { .. }
+                ))
+    }) else {
+        return false;
+    };
+    let rows = i.offers(duel.view.as_ref(), duel.target_filter);
+    let last = rows.pages() - 1;
+    match index {
+        TOGGLE if rows.switch => {
+            i.toggle_choice_detail();
+            duel.target_page = 0;
+        }
+        PREVIOUS => duel.target_page = duel.target_page.min(last).saturating_sub(1),
+        NEXT => duel.target_page = duel.target_page.saturating_add(1).min(last),
+        _ => {}
+    }
+    true
+}
+
 /// Combat rows edit a draft; the ordinary confirmation remains the only send.
 fn pick_attack_choice(duel: &mut Duel, index: usize) -> bool {
-    use baylee_client_core::targeting::{NEXT, PREVIOUS};
     let Some(i) = duel.interaction.as_mut() else {
         return false;
     };
@@ -287,19 +314,10 @@ fn pick_attack_choice(duel: &mut Duel, index: usize) -> bool {
     ) {
         return false;
     }
-    let options = i.attack_options();
-    match index {
-        crate::hud::ATTACK_LIST_FOLD => duel.fold_decision(),
-        PREVIOUS => duel.target_page = duel.target_page.saturating_sub(1),
-        NEXT => {
-            duel.target_page = (duel.target_page + 1)
-                .min(crate::choices::attack_page_count(&options).saturating_sub(1));
-        }
-        _ => {
-            if let Some(option) = options.get(index) {
-                i.edit_attack(*option);
-            }
-        }
+    if index == crate::hud::ATTACK_LIST_FOLD {
+        duel.fold_decision();
+    } else if let Some(option) = i.attack_options().get(index) {
+        i.edit_attack(*option);
     }
     true
 }
@@ -307,7 +325,6 @@ fn pick_attack_choice(duel: &mut Duel, index: usize) -> bool {
 /// The block list's rows edit the draft as the table's clicks do
 /// (report 31); the ordinary confirmation remains the only send.
 fn pick_block_choice(duel: &mut Duel, index: usize) -> bool {
-    use baylee_client_core::targeting::{NEXT, PAGE_SIZE, PREVIOUS};
     let Some(i) = duel.interaction.as_mut() else {
         return false;
     };
@@ -317,22 +334,8 @@ fn pick_block_choice(duel: &mut Duel, index: usize) -> bool {
     ) {
         return false;
     }
-    let rows = i.block_rows();
-    match index {
-        PREVIOUS => duel.target_page = duel.target_page.saturating_sub(1),
-        NEXT => {
-            let creatures = rows
-                .iter()
-                .filter(|o| matches!(o, baylee_client_core::interaction::BlockRow::Toggle(_)))
-                .count();
-            duel.target_page =
-                crate::choices::Page::of(creatures, duel.target_page + 1, PAGE_SIZE).index;
-        }
-        _ => {
-            if let Some(row) = rows.get(index) {
-                i.edit_block(*row);
-            }
-        }
+    if let Some(row) = i.block_rows().get(index) {
+        i.edit_block(*row);
     }
     true
 }

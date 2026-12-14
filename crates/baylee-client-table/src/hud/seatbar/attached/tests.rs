@@ -34,6 +34,7 @@ fn plates_over(view: &PlayerView) -> App {
             seat,
             SeatRole::Present,
             None,
+            false,
             &PhaseOrders::default(),
             &fonts,
             &mut EmblemArt::default(),
@@ -52,7 +53,7 @@ fn words(app: &mut App) -> Vec<String> {
 }
 
 /// Every seat's floating mana is on its own plate, plain and restricted,
-/// and an empty pool draws no third line (and no "Manavorrat: 0").
+/// and an empty pool draws no strip (and no "Manavorrat: 0").
 #[test]
 fn every_seats_pool_is_on_its_plate_and_an_empty_pool_draws_nothing() {
     let mut view = baylee_client_core::test_support::ViewBuilder::new(3).build();
@@ -72,7 +73,7 @@ fn every_seats_pool_is_on_its_plate_and_an_empty_pool_draws_nothing() {
         .iter(app.world())
         .filter(|m| m.kind == PlateMarkKind::Pool)
         .count();
-    assert_eq!(pools, 2, "a third line on the two seats with mana only");
+    assert_eq!(pools, 2, "a strip on the two seats with mana only");
 }
 
 /// The owner's ∞: a hand with no maximum size shows the mark and no
@@ -137,6 +138,11 @@ fn nothing_on_a_plate_takes_the_pointer_from_it() {
         .collect();
     assert_eq!(plates.len(), 2);
     for plate in plates {
+        assert!(
+            world
+                .entity(plate)
+                .contains::<crate::shellkit::pointer::Clickable>()
+        );
         assert!(
             world.entity(plate).get::<Pickable>() != Some(&Pickable::IGNORE),
             "the plate itself must be pickable"
@@ -406,10 +412,9 @@ fn a_packed_ring_covers_no_seat_s_plate_or_steps() {
                         "{what}: {:?}'s steps lie on another seat's place",
                         slot.player
                     );
-                    let (at, tilt, scale) =
-                        plate_on(&layout, &lens, slot.player, |_| 2, (1.0, hand_top))
-                            .unwrap_or_else(|| panic!("{what}: {:?} has no plate", slot.player));
-                    let plate = drawn_quad(at, plate_size(2), tilt, scale);
+                    let (at, tilt, scale) = plate_on(&layout, &lens, slot.player, (1.0, hand_top))
+                        .unwrap_or_else(|| panic!("{what}: {:?} has no plate", slot.player));
+                    let plate = drawn_quad(at, PLATE_SIZE, tilt, scale);
                     assert!(
                         !on_another_seat(&plate, &layout, slot.player, &lens),
                         "{what}: {:?}'s plate lies on another seat's place",
@@ -490,11 +495,11 @@ fn every_plate_is_flush_with_its_battlefield_and_meets_no_other() {
                     );
                     steps.push((slot.player, quad));
                     let Some((at, tilt, scale)) =
-                        plate_on(&layout, &lens, slot.player, |_| 2, (1.0, hand_top))
+                        plate_on(&layout, &lens, slot.player, (1.0, hand_top))
                     else {
                         continue;
                     };
-                    let quad = drawn_quad(at, plate_size(2), tilt, scale);
+                    let quad = drawn_quad(at, PLATE_SIZE, tilt, scale);
                     let MatEdge {
                         left: corner, away, ..
                     } = mat_edge(slot, &lens).expect("the edge is in front");
@@ -595,7 +600,13 @@ fn the_plates_anchor_is_where_the_plate_is_drawn() {
         let (at, tilt, scale) =
             pose(&duel, Some(&lens), player, Panel::Identity, 1.0).expect("the plate is drawn");
         let beside = plate_beside(&duel, &lens, player, 1.0).expect("and so is its anchor");
-        assert_eq!(beside.quad, drawn_quad(at, plate_size(2), tilt, scale));
+        let target = life_anchor(&duel, player, &lens, 1.0).expect("life is shown");
+        let mid = at + PLATE_SIZE * 0.5;
+        // The life setting is always the end towards the phase track.
+        let toward_steps = beside.along * ((PLATE_W - HEADER_H) * 0.5 * scale);
+        assert!(target.distance(mid + toward_steps) < 0.01);
+        assert_eq!(target.x < mid.x, player == seats[1]);
+        assert_eq!(beside.quad, drawn_quad(at, PLATE_SIZE, tilt, scale));
         assert_eq!((beside.tilt, beside.scale), (tilt, scale));
         assert!((beside.along.length() - 1.0).abs() < 1e-4);
         assert!(
@@ -735,6 +746,11 @@ fn the_plate_holds_its_widest_lines() {
             ..default()
         })
         .id();
+    let mut statics = baylee_client_core::test_support::statics(0);
+    let mut player = statics.seats[0].clone();
+    player.player = PlayerId::new(1);
+    player.display_name = "AnExceptionallyLongPlayerHandle#0002".into();
+    statics.seats.push(player);
     let mut commands = app.world_mut().commands();
     spawn(
         &mut commands,
@@ -742,10 +758,11 @@ fn the_plate_holds_its_widest_lines() {
         Lang::De,
         Some(view.seat),
         &view,
-        None,
+        Some(&statics),
         &view.seats[1],
         SeatRole::House,
         None,
+        false,
         &PhaseOrders::default(),
         &fonts,
         &mut EmblemArt::default(),
@@ -759,19 +776,52 @@ fn the_plate_holds_its_widest_lines() {
     world.get_mut::<Node>(plate).expect("a node").display = Display::Flex;
     app.update();
     app.update();
+    assert!(words(&mut app).iter().all(|text| !text.contains("#0002")));
     let world = app.world();
+    assert!(
+        world
+            .get::<crate::hud::Hint>(plate)
+            .unwrap()
+            .0
+            .contains("#0002")
+    );
     let width = |e: Entity| {
         let c = world.get::<ComputedNode>(e).expect("laid out");
         c.size().x * c.inverse_scale_factor()
     };
-    // The column of lines is the plate's second child, after the spine.
-    let column = world.get::<Children>(plate).expect("a spine and a column")[1];
-    let lines: Vec<Entity> = world
+    check_plate_lines(world, plate, width);
+}
+
+fn check_plate_lines(world: &World, plate: Entity, width: impl Fn(Entity) -> f32) {
+    let column = world
+        .get::<Children>(plate)
+        .expect("a plate with content")
+        .iter()
+        .find(|&child| {
+            world.get::<Node>(child).is_some_and(|node| {
+                node.flex_direction == FlexDirection::Column && node.flex_grow > 0.0
+            })
+        })
+        .expect("the column of lines");
+    let mut lines: Vec<Entity> = world
         .get::<Children>(column)
         .expect("lines")
         .iter()
         .collect();
-    assert_eq!(lines.len(), 3, "name, details and the pool");
+    assert_eq!(lines.len(), 2, "mana must not move either of the two lines");
+    let mount = world
+        .get::<Children>(plate)
+        .unwrap()
+        .iter()
+        .find(|&child| world.get::<PoolMount>(child).is_some())
+        .unwrap();
+    assert_eq!(
+        world.get::<Node>(mount).unwrap().position_type,
+        PositionType::Absolute
+    );
+    let pool = world.get::<Children>(mount).unwrap()[0];
+    assert!(width(pool) <= width(plate));
+    lines.push(pool);
     for (at, line) in lines.into_iter().enumerate() {
         let room = width(line);
         let gap = match world.get::<Node>(line).expect("a node").column_gap {
@@ -1018,8 +1068,8 @@ fn emblem_strip_is_centered_flush_with_battlefield_and_clear_of_plate_and_steps(
 
             // Never overlaps the nameplate or the phase bar.
             let (p_at, p_tilt, p_scale) =
-                plate_on(&layout, &lens, player, |_| 2, (1.0, hand_top)).expect("plate");
-            let p_quad = drawn_quad(p_at, plate_size(2), p_tilt, p_scale);
+                plate_on(&layout, &lens, player, (1.0, hand_top)).expect("plate");
+            let p_quad = drawn_quad(p_at, PLATE_SIZE, p_tilt, p_scale);
             assert!(
                 !overlaps(&e_quad, &p_quad),
                 "{window}, {player:?}: emblem strip overlaps nameplate"
@@ -1075,27 +1125,20 @@ fn a_plate_keeps_off_the_open_stacks_room() {
     };
     let lens = crate::table::Lens::new(CameraRig::home_shot(&layout, canvas, shot).0, window);
     for slot in layout.on_felt() {
-        let Some((at, tilt, scale)) = plate_on(&layout, &lens, slot.player, |_| 2, (1.0, hand_top))
-        else {
+        let Some((at, tilt, scale)) = plate_on(&layout, &lens, slot.player, (1.0, hand_top)) else {
             continue;
         };
-        let free = drawn_quad(at, plate_size(2), tilt, scale);
+        let free = drawn_quad(at, PLATE_SIZE, tilt, scale);
         // A stack standing exactly where this plate stood.
         let (lo, hi) = free.iter().fold(
             (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY)),
             |(lo, hi), p| (lo.min(*p), hi.max(*p)),
         );
         let stack = Rect::from_corners(lo, hi);
-        let (at, tilt, scale) = plate_clear_of(
-            &layout,
-            &lens,
-            slot.player,
-            |_| 2,
-            (1.0, hand_top),
-            Some(stack),
-        )
-        .unwrap_or_else(|| panic!("{:?}'s plate is still drawn", slot.player));
-        let moved = drawn_quad(at, plate_size(2), tilt, scale);
+        let (at, tilt, scale) =
+            plate_clear_of(&layout, &lens, slot.player, (1.0, hand_top), Some(stack))
+                .unwrap_or_else(|| panic!("{:?}'s plate is still drawn", slot.player));
+        let moved = drawn_quad(at, PLATE_SIZE, tilt, scale);
         assert!(
             !overlaps(&moved, &rect_quad(stack)),
             "{:?}'s plate stands under the stack",
@@ -1140,27 +1183,18 @@ fn every_plate_stays_drawn_beside_the_stacks_room_and_a_duels_clear_it() {
                 for slot in layout.on_felt() {
                     let what = format!("{window}, {arrangement:?}, {n} seats, {:?}", slot.player);
                     let Some((at, tilt, scale)) =
-                        plate_on(&layout, &lens, slot.player, |_| 2, (1.0, hand_top))
+                        plate_on(&layout, &lens, slot.player, (1.0, hand_top))
                     else {
                         continue;
                     };
-                    if overlaps(
-                        &drawn_quad(at, plate_size(2), tilt, scale),
-                        &rect_quad(room),
-                    ) {
+                    if overlaps(&drawn_quad(at, PLATE_SIZE, tilt, scale), &rect_quad(room)) {
                         covered_before += usize::from(n == 2);
                     }
-                    let (at, tilt, scale) = plate_clear_of(
-                        &layout,
-                        &lens,
-                        slot.player,
-                        |_| 2,
-                        (1.0, hand_top),
-                        Some(room),
-                    )
-                    .unwrap_or_else(|| panic!("{what}: the plate is no longer drawn"));
+                    let (at, tilt, scale) =
+                        plate_clear_of(&layout, &lens, slot.player, (1.0, hand_top), Some(room))
+                            .unwrap_or_else(|| panic!("{what}: the plate is no longer drawn"));
                     if n == 2 {
-                        let plate = drawn_quad(at, plate_size(2), tilt, scale);
+                        let plate = drawn_quad(at, PLATE_SIZE, tilt, scale);
                         assert!(
                             !overlaps(&plate, &rect_quad(room)),
                             "{what}: the plate stands under the stack"

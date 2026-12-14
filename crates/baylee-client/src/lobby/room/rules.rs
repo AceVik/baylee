@@ -33,12 +33,12 @@ pub(super) fn draw(
     game: &GameSummary,
 ) {
     let lang = state.lobby.lang();
-    let said = super::super::parts::line(
+    let said = super::super::parts::glyph_line(
         commands,
         kit,
+        '\u{f05e}',
         &line_of(state, game),
-        kit.m.text,
-        tokens::INK,
+        tokens::MUTED,
     );
     commands.entity(rail).add_child(said);
     if let Some(list) = game.rules.list.as_ref().filter(|list| list.frozen)

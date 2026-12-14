@@ -5,6 +5,12 @@
 # Content-Security-Policy (`scripts/server/play.caddy`, #327) allows no inline
 # script. So the tag it writes there loads `web/boot.js` instead, and carries
 # the hashed names of the wasm-bindgen module and the wasm for it to start.
-# Trunk's preload links (with their integrity hashes) are unchanged.
+# Keep the module preload. The hook moves the wasm digest onto the script
+# so only the checked bootstrap request downloads the game.
 [build]
 pattern_script = '<script type="module" src="{base}boot.js" data-js="{base}{js}" data-wasm="{base}{wasm}"></script>'
+
+[[hooks]]
+stage = "post_build"
+command = "cargo"
+command_arguments = ["dev", "web-staging"]

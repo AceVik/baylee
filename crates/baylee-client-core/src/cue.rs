@@ -8,20 +8,8 @@
 //! it; **making a noise** needs a device, a sample rate and a user gesture,
 //! and belongs in the shell.
 //!
-//! So this module ends at a queue. Nothing here opens an audio stream,
-//! chooses a waveform or names an asset, and
-//! [`baylee_client_core`](crate) links no audio crate at all. What the sink
-//! does with a drained cue is the shell's business, and today it is a
-//! documented silence — see `docs/client.md`, "The sounds are decided before
-//! anything can play them".
-//!
-//! # Why a cue and not a sample name
-//!
-//! A sample name is an answer to a question nobody has asked yet: where the
-//! sounds come from is undecided (`docs/legal.md` has four clauses and none
-//! of them is about audio), and a client that spelled `"life_lost.ogg"` into
-//! its decision layer would have decided it by accident. A cue survives every
-//! answer — shipped files, generated tones, or a player's own pack.
+//! This module ends at a queue. The shell selects a recording and applies
+//! the device mix. A client without a sound device drains the same events.
 //!
 //! # One event, one cue
 //!
@@ -110,17 +98,31 @@ pub enum Cue {
     /// rather than two, because they are the same thing said twice and a
     /// player who has heard the first knows the second.
     ClockLow,
+    /// A player played a land.
+    LandPlayed,
+    /// A spell was cast, including a copy cast as a spell.
+    SpellCast,
+    /// A player activated an ability that went on the stack.
+    Activated,
+    /// A spell was countered, distinct from leaving the stack without resolving.
+    Countered,
+    /// A player discarded a card. Several simultaneous discards share one cue.
+    Discarded,
+    /// The table switched to day.
+    Day,
+    /// The table switched to night.
+    Night,
+    /// A seat became the monarch.
+    Crowned,
+    /// A seat took the initiative.
+    Initiative,
 }
 
 impl Cue {
     /// Every cue, in no particular order but in *all* of them.
     ///
-    /// The sink synthesises one sound per entry at startup, so a variant
-    /// missing here is a variant that is silent at runtime and loud in no
-    /// test. `every_cue_is_in_all` holds the two together by counting the
-    /// arms of [`Cue::name`], which the compiler already forces to be
-    /// exhaustive.
-    pub const ALL: [Self; 16] = [
+    /// Tests use this list to check every voice and each supported count.
+    pub const ALL: [Self; 25] = [
         Self::FirstStrike,
         Self::CombatStrike,
         Self::MyLifeLost,
@@ -137,6 +139,15 @@ impl Cue {
         Self::CreatureShrank,
         Self::ClockLow,
         Self::TurnPassed,
+        Self::LandPlayed,
+        Self::SpellCast,
+        Self::Activated,
+        Self::Countered,
+        Self::Discarded,
+        Self::Day,
+        Self::Night,
+        Self::Crowned,
+        Self::Initiative,
     ];
 
     /// Its own name, for `/state` and for whatever ends up playing it.
@@ -162,6 +173,15 @@ impl Cue {
             Self::CreatureShrank => "CreatureShrank",
             Self::ClockLow => "ClockLow",
             Self::TurnPassed => "TurnPassed",
+            Self::LandPlayed => "LandPlayed",
+            Self::SpellCast => "SpellCast",
+            Self::Activated => "Activated",
+            Self::Countered => "Countered",
+            Self::Discarded => "Discarded",
+            Self::Day => "Day",
+            Self::Night => "Night",
+            Self::Crowned => "Crowned",
+            Self::Initiative => "Initiative",
         }
     }
 
@@ -182,9 +202,7 @@ impl Cue {
     /// out anyway. **Five** for counters, because each of those is a two-note
     /// gesture rather than one tap and a run of gestures is counted less far.
     ///
-    /// It is a number rather than a `bool` because the *sink* needs exactly
-    /// this: it synthesises one buffer per count, so a cue on the wrong side
-    /// of the line is either silent above one or six buffers nobody plays.
+    /// The sink uses this count to end a recording between gestures.
     #[must_use]
     pub const fn most(self) -> u8 {
         match self {
@@ -296,6 +314,23 @@ impl Loudness {
     }
 }
 
+/// What the player can locate on the visible table. A cue shared by several
+/// seats stays centred, so a simultaneous life change never favours a seat.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Origin {
+    /// Global, unlocated or shared by more than one seat.
+    Centre,
+    /// The player whose life, turn or play this is.
+    Seat(PlayerId),
+    /// The contact point of a combat animation on the table.
+    Impact {
+        /// Across the table, in world units.
+        x: f32,
+        /// Down the table, in world units.
+        z: f32,
+    },
+}
+
 /// A cue, and how many of it.
 ///
 /// The one thing this module's first draft said it would not do, done — and
@@ -308,19 +343,30 @@ impl Loudness {
 ///
 /// [`Cue::most`] says how far a given cue can count. For everything else
 /// `count` is 1 and means nothing.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Beat {
     /// What happened.
     pub cue: Cue,
     /// How many of it, from 1 to [`Cue::most`].
     pub count: u8,
+    /// A public location to project through the current camera.
+    pub origin: Origin,
+    /// Magnitude of a life change. It changes the timbre, never the count.
+    pub life: u32,
 }
 
 impl Beat {
     /// One of something.
     #[must_use]
     pub const fn once(cue: Cue) -> Self {
-        Self { cue, count: 1 }
+        Self::of(cue, 1)
+    }
+
+    const fn seated(cue: Cue, player: PlayerId) -> Self {
+        Self {
+            origin: Origin::Seat(player),
+            ..Self::once(cue)
+        }
     }
 
     /// `count` of something, clamped into the range [`Cue::most`] allows.
@@ -333,6 +379,8 @@ impl Beat {
         let most = cue.most();
         Self {
             cue,
+            origin: Origin::Centre,
+            life: 0,
             count: if count < 1 {
                 1
             } else if count > most {
@@ -385,6 +433,8 @@ pub struct Cues {
     over: bool,
     /// The turn last seen, as `(active, turn)`, for [`Cue::TurnPassed`].
     turn: Option<(PlayerId, u32)>,
+    /// Sequence being retold from the beginning of the log, possibly in chunks.
+    retold: Option<u64>,
 }
 
 /// The shortest gap between two [`Cue::YourMove`]s, in seconds: two grants
@@ -411,6 +461,66 @@ impl Cues {
         self.push_many(cue, 1);
     }
 
+    /// Sound a strike where the combat gesture landed. A corrupt transform
+    /// must never propagate non-finite coordinates into playback.
+    pub fn push_impact(&mut self, cue: Cue, x: f32, z: f32) {
+        let mut beat = Beat::once(cue);
+        if x.is_finite() && z.is_finite() {
+            beat.origin = Origin::Impact { x, z };
+        }
+        self.enqueue(beat);
+    }
+
+    /// Hear only fresh projected events. `added` comes from
+    /// [`crate::reveals::Reveals::take`]. Like the reveal sheet, stay quiet
+    /// through a reconnect or seek that replays history over several frames.
+    pub fn note_plays(&mut self, tail: &baylee_view::LogTail, added: usize, seq: u64) {
+        use baylee_view::LogEvent;
+        if tail.entries.is_empty() {
+            return;
+        }
+        if tail.from == 0 {
+            self.retold = Some(seq);
+        }
+        if self.retold == Some(seq) || self.over || added > tail.entries.len() {
+            return;
+        }
+        for line in &tail.entries[tail.entries.len() - added..] {
+            match line.event {
+                LogEvent::LandPlayed { player, .. } => {
+                    self.enqueue(Beat::seated(Cue::LandPlayed, player));
+                }
+                LogEvent::Cast { player, .. } => self.enqueue(Beat::seated(Cue::SpellCast, player)),
+                LogEvent::Ability {
+                    activated: Some(true),
+                    controller,
+                    ..
+                } => self.enqueue(Beat::seated(Cue::Activated, controller)),
+                LogEvent::Countered { .. } => self.push(Cue::Countered),
+                LogEvent::Discarded { player, .. } => {
+                    self.enqueue(Beat::seated(Cue::Discarded, player));
+                }
+                LogEvent::DayNight { now } => {
+                    // A chain can move the dial more than once in one frame.
+                    // The player only sees its final designation.
+                    let (now, before) = match now {
+                        baylee_view::DayNight::Day => (Cue::Day, Cue::Night),
+                        baylee_view::DayNight::Night => (Cue::Night, Cue::Day),
+                    };
+                    self.retract(before);
+                    self.push(now);
+                }
+                LogEvent::BecameMonarch { player } => {
+                    self.enqueue(Beat::seated(Cue::Crowned, player));
+                }
+                LogEvent::TookInitiative { player } => {
+                    self.enqueue(Beat::seated(Cue::Initiative, player));
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// Adds a cue `count` of which happened at once.
     ///
     /// A cue already decided on this frame is **raised** to the larger count
@@ -422,9 +532,16 @@ impl Cues {
     /// The count is clamped by [`Beat::of`]; see [`Cue::most`] for the
     /// ceilings and why they are the ear's numbers.
     pub fn push_many(&mut self, cue: Cue, count: u8) {
-        let beat = Beat::of(cue, count);
-        if let Some(already) = self.queue.iter_mut().find(|b| b.cue == cue) {
+        self.enqueue(Beat::of(cue, count));
+    }
+
+    fn enqueue(&mut self, beat: Beat) {
+        if let Some(already) = self.queue.iter_mut().find(|b| b.cue == beat.cue) {
             already.count = already.count.max(beat.count);
+            already.life = already.life.max(beat.life);
+            if already.origin != beat.origin {
+                already.origin = Origin::Centre;
+            }
         } else {
             self.queue.push(beat);
         }
@@ -452,11 +569,15 @@ impl Cues {
     /// sound does not either.
     pub fn note_life(&mut self, changes: &[Change], mine: PlayerId) {
         for change in changes.iter().filter(|c| c.started) {
-            self.push(match (change.seat == mine, change.delta < 0) {
+            let cue = match (change.seat == mine, change.delta < 0) {
                 (true, true) => Cue::MyLifeLost,
                 (true, false) => Cue::MyLifeGained,
                 (false, true) => Cue::TheirLifeLost,
                 (false, false) => Cue::TheirLifeGained,
+            };
+            self.enqueue(Beat {
+                life: change.delta.unsigned_abs(),
+                ..Beat::seated(cue, change.seat)
             });
         }
     }
@@ -524,7 +645,7 @@ impl Cues {
     /// and the first turn seen is not a turn passing.
     pub fn note_turn(&mut self, active: PlayerId, turn: u32) {
         if self.turn.is_some_and(|seen| seen != (active, turn)) && !self.over {
-            self.push(Cue::TurnPassed);
+            self.enqueue(Beat::seated(Cue::TurnPassed, active));
         }
         self.turn = Some((active, turn));
     }
@@ -795,8 +916,7 @@ mod tests {
 
     /// [`Cue::ALL`] is every variant and each of them once.
     ///
-    /// It cannot be derived, so it can go stale — and a stale entry is a
-    /// sound the sink never synthesises and nothing ever complains about.
+    /// A stale entry leaves the corresponding recording unchecked.
     /// The names are the check because [`Cue::name`] is a `match` the
     /// compiler makes exhaustive: a tenth variant breaks that function, and
     /// a duplicate here shows up as a short set.
@@ -806,6 +926,137 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), Cue::ALL.len(), "two entries name one cue");
+    }
+
+    #[test]
+    fn new_plays_are_quiet_during_history_repeats_and_trigger_chains() {
+        use baylee_view::{LogEntry, LogEvent, LogObject, LogTail};
+        let player = PlayerId::new(0);
+        let entry = |event| LogEntry {
+            event,
+            turn: 1,
+            repeat: 1,
+            at: 0,
+            phase: None,
+            step: None,
+        };
+        let ability = |activated| {
+            entry(LogEvent::Ability {
+                controller: player,
+                source: LogObject::Hidden,
+                ability: None,
+                activated,
+            })
+        };
+        let mut tail = LogTail {
+            from: 0,
+            entries: vec![
+                entry(LogEvent::LandPlayed {
+                    player,
+                    land: LogObject::Hidden,
+                    from: None,
+                }),
+                entry(LogEvent::Cast {
+                    player,
+                    spell: LogObject::Hidden,
+                    from: None,
+                }),
+                ability(Some(false)),
+                ability(None),
+            ],
+        };
+        let mut queue = Cues::new();
+        queue.note_plays(&tail, 4, 17);
+        tail.from = 4;
+        queue.note_plays(&tail, 4, 17);
+        queue.note_plays(&tail, 0, 18);
+        queue.note_plays(&tail, 2, 19);
+        assert!(queue.pending().is_empty());
+        queue.note_plays(&tail, 3, 20);
+        assert_eq!(queue.take(), [Beat::seated(Cue::SpellCast, player)]);
+        tail.entries
+            .extend([ability(Some(true)), ability(Some(true))]);
+        queue.note_plays(&tail, 6, 21);
+        assert_eq!(
+            queue.take(),
+            [Cue::LandPlayed, Cue::SpellCast, Cue::Activated].map(|cue| Beat::seated(cue, player)),
+        );
+    }
+
+    #[test]
+    fn public_context_cues_ignore_history_and_consolidate_a_busy_resolution() {
+        use baylee_view::{DayNight, LogEntry, LogEvent, LogObject, LogTail};
+        let player = who(2);
+        let discard = LogEvent::Discarded {
+            player,
+            card: LogObject::Hidden,
+        };
+        let events = [
+            LogEvent::DayNight { now: DayNight::Day },
+            discard.clone(),
+            discard,
+            LogEvent::DayNight {
+                now: DayNight::Night,
+            },
+            LogEvent::DidNotResolve {
+                object: LogObject::Hidden,
+                ability: true,
+            },
+            LogEvent::Countered {
+                spell: LogObject::Hidden,
+            },
+            LogEvent::BecameMonarch { player },
+            LogEvent::TookInitiative { player },
+        ];
+        let mut tail = LogTail {
+            from: 0,
+            entries: events
+                .into_iter()
+                .map(|event| LogEntry {
+                    event,
+                    turn: 3,
+                    repeat: 1,
+                    at: 0,
+                    phase: None,
+                    step: None,
+                })
+                .collect(),
+        };
+        let mut cues = Cues::new();
+        cues.note_plays(&tail, tail.entries.len(), 10);
+        assert!(cues.pending().is_empty());
+        tail.from = 8;
+        cues.note_plays(&tail, tail.entries.len(), 11);
+        assert_eq!(
+            cues.take(),
+            [
+                Beat::seated(Cue::Discarded, player),
+                Beat::once(Cue::Night),
+                Beat::once(Cue::Countered),
+                Beat::seated(Cue::Crowned, player),
+                Beat::seated(Cue::Initiative, player),
+            ]
+        );
+    }
+
+    #[test]
+    fn one_location_follows_the_action_and_a_shared_hit_stays_central() {
+        let mut cues = Cues::new();
+        let loss = |seat, delta| Change {
+            seat: who(seat),
+            delta,
+            started: true,
+        };
+        cues.note_life(&[loss(1, -3)], who(0));
+        assert_eq!(cues.pending()[0].origin, Origin::Seat(who(1)));
+        cues.note_life(&[loss(2, i32::MIN)], who(0));
+        assert_eq!(cues.pending()[0].origin, Origin::Centre);
+        assert_eq!(cues.pending()[0].life, i32::MIN.unsigned_abs());
+        assert_eq!(cues.take().len(), 1);
+        cues.push_impact(Cue::FirstStrike, -1.0, 0.3);
+        assert_eq!(cues.take()[0].origin, Origin::Impact { x: -1.0, z: 0.3 });
+        cues.push_impact(Cue::CombatStrike, f32::NAN, 1.0);
+        assert_eq!(cues.take(), [Beat::once(Cue::CombatStrike)]);
     }
 
     /// The endings are exactly what an outcome produces, and nothing else.

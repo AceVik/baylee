@@ -23,7 +23,6 @@
 //! `LEDGE_H + HAND_HEADROOM` down from the zone's top edge and the zone ends
 //! at the window's bottom — and a departure that stayed inside that clip
 //! would be a card sliding under an invisible line.
-//! stayed inside that clip would be a card sliding under an invisible line.
 //!
 //! # Z-order, and the one thing it costs
 //!
@@ -40,6 +39,8 @@ use baylee_client_core::depart::{Flight, toward};
 use bevy::prelude::*;
 use bevy::ui::{ComputedNode, UiGlobalTransform};
 
+pub(crate) mod draw;
+
 /// Root of every departing card. A sibling of `HudRoot`, not a child.
 #[derive(Component)]
 pub struct DepartRoot;
@@ -54,6 +55,7 @@ pub struct DepartRoot;
 pub struct Leaving {
     /// Where it is going and how long it has to get there.
     pub flight: Flight,
+    hand: Option<baylee_core::ids::ObjectId>,
 }
 
 /// Notices that a card has left the hand, and takes its node with it.
@@ -74,8 +76,11 @@ pub fn send_off(
     mut commands: Commands,
     duel: Res<crate::Duel>,
     prefs: Option<Res<crate::prefs::Prefs>>,
-    windows: Query<&Window>,
-    ui: Option<Res<UiScale>>,
+    (windows, ui, shown): (
+        Query<&Window>,
+        Option<Res<UiScale>>,
+        Option<Res<crate::table::ShownRig>>,
+    ),
     roots: Query<Entity, With<DepartRoot>>,
     mut row: Query<
         (
@@ -100,6 +105,10 @@ pub fn send_off(
         return;
     };
     let size = crate::hud::scale::space(window, ui.as_deref());
+    let lens = shown
+        .as_deref()
+        .and_then(|shown| shown.rig())
+        .map(|rig| crate::table::Lens::new(rig, size));
     let mut root = roots.iter().next();
     for (entity, card, mut node, computed, place) in &mut row {
         if board.hand.iter().any(|held| held.id == card.object) {
@@ -112,17 +121,29 @@ pub fn send_off(
         // is looking at — it already carries the scroll offset, the centring
         // lead and whatever `touch` had the card doing at the time.
         let at = place.translation * computed.inverse_scale_factor;
+        let pile = lens
+            .as_ref()
+            .and_then(|lens| public_destination(&duel, card.object, lens));
         let root = *root.get_or_insert_with(|| spawn_root(&mut commands));
         node.left = Val::Px(at.x - crate::hud::HAND_CARD_W / 2.0);
         node.top = Val::Px(at.y - crate::hud::HAND_CARD_H / 2.0);
         commands
             .entity(entity)
-            .remove::<(crate::hud::HandRowCard, crate::hud::HandCardVisual)>()
+            .remove::<(
+                crate::hud::HandRowCard,
+                crate::hud::HandCardVisual,
+                draw::InFlight,
+            )>()
             .insert((
                 Leaving {
-                    flight: Flight::new(at, toward(at, size)),
+                    flight: pile.map_or_else(
+                        || Flight::new(at, toward(at, size)),
+                        |to| Flight::to_pile(at, to),
+                    ),
+                    hand: None,
                 },
                 UiTransform::IDENTITY,
+                Visibility::Inherited,
             ))
             // Every node of it and not only the root: the art and the face
             // are children, and a child answers the pointer on its own
@@ -131,6 +152,27 @@ pub fn send_off(
             .insert_recursive::<Children>(Pickable::IGNORE);
         commands.entity(root).add_child(entity);
     }
+}
+
+fn public_destination(
+    duel: &crate::Duel,
+    card: baylee_core::ids::ObjectId,
+    lens: &crate::table::Lens,
+) -> Option<Vec2> {
+    use baylee_client_core::layout::PileKind;
+    use baylee_core::ids::PlayerId;
+    let view = duel.view.as_ref()?;
+    let zones = [
+        (PileKind::Graveyard, &view.graveyards),
+        (PileKind::Exile, &view.exile),
+    ];
+    let (kind, seat) = zones.into_iter().find_map(|(kind, zones)| {
+        let seat = zones
+            .iter()
+            .position(|zone| zone.iter().any(|object| object.id == card))?;
+        Some((kind, PlayerId::new(seat.try_into().ok()?)))
+    })?;
+    lens.project(duel.drawn_slot(seat)?.pile_center(kind))
 }
 
 /// The root every departing card is flown in.
@@ -158,14 +200,27 @@ fn spawn_root(commands: &mut Commands) -> Entity {
 /// A countdown rather than a settled test, for `table::retire`'s reason: this
 /// exit ends at a fiftieth of a card, and "has it arrived" is the wrong
 /// question about a card whose destination is nowhere.
-pub fn fly(
+pub(crate) fn fly(
     time: Res<Time>,
     mut commands: Commands,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    mut draws: Option<ResMut<draw::Draws>>,
     mut flights: Query<(Entity, &mut Leaving, &mut Node, &mut UiTransform)>,
 ) {
     for (entity, mut leaving, mut node, mut transform) in &mut flights {
         leaving.flight.advance(time.delta_secs());
-        if leaving.flight.done() {
+        let cancelled = leaving
+            .hand
+            .is_some_and(|card| draws.as_ref().is_some_and(|draws| !draws.contains(card)));
+        if leaving.flight.done()
+            || cancelled
+            || prefs.as_ref().is_some_and(|p| p.all().reduce_motion)
+        {
+            if let Some(card) = leaving.hand
+                && let Some(draws) = draws.as_deref_mut()
+            {
+                draws.release(card);
+            }
             commands.entity(entity).despawn();
             continue;
         }

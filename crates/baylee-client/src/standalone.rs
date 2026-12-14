@@ -23,11 +23,30 @@ use crate::host::DuelHost;
 use crate::{
     DuelCommand, DuelConfig, DuelPlugin, InstalledHost, LobbyPlugin, NetworkHost, SeatTicket,
 };
+use bevy::ecs::error::{BevyError, ContextExt};
 use bevy::prelude::*;
 
+mod errors;
+#[cfg(any(test, baylee_mobile_pgo))]
+mod mobile_pgo;
+
 /// Builds the app and runs it. Returns when the window closes.
-#[allow(clippy::too_many_lines)] // the app's assembly, in start-up order
 pub fn run() {
+    #[cfg(baylee_mobile_pgo)]
+    {
+        // Keep the normal entry and its cold paths in the instrumented
+        // image. Otherwise the linker drops the lobby, and LLVM cannot
+        // distinguish code never executed from functions missing entirely.
+        // Never invoke it here: the training app cannot open player stores,
+        // check seat tickets or start the lobby's background services.
+        let _ = std::hint::black_box(run_player as fn());
+        mobile_pgo::run();
+    }
+    #[cfg(not(baylee_mobile_pgo))]
+    run_player();
+}
+
+fn run_player() {
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
     if let Err(reason) = crate::devctl::monitor_selection() {
         baylee_client_core::say_err!("{reason}");
@@ -66,7 +85,7 @@ pub fn run() {
     };
     // A ticket means somebody is already waiting at a table; anything else
     // starts at the lobby.
-    let seated = match seated_host() {
+    let seated = match seated_host().context("Could not start the requested game") {
         Ok(host) => host,
         Err(reason) => {
             baylee_client_core::say_err!("{reason}");
@@ -94,6 +113,43 @@ pub fn run() {
     #[cfg(windows)]
     crate::window_icon::claim_taskbar_identity();
 
+    let mut app = client_app(false);
+    // The dev-control harness, when this build has it and the environment
+    // asks for it. Added before the front door so a lobby session can be
+    // driven too, not only a seated duel.
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    if let Some(control) = crate::devctl::DevControlPlugin::from_env() {
+        app.add_plugins(control);
+    }
+    if let Some(host) = seated {
+        app.insert_resource(InstalledHost(host))
+            .add_systems(Startup, open_duel);
+    } else {
+        app.add_plugins((crate::links::LinksPlugin, LobbyPlugin));
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        crate::world::install(&mut app);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(config) = auto_login {
+            app.insert_resource(crate::lobby::auto_login::AutoLogin::new(config));
+        }
+        // The card cache's fill: only here, only with a lobby to steer it.
+        // A seat ticket's client has no settled art base and fills nothing.
+        crate::cachefill::start();
+        // A debug build's panel for changing a language-model chair during
+        // the game (`crate::tablellm`); a release build has none.
+        if baylee_client_core::llmseat::seating::LIVE_CHANGES {
+            app.add_plugins(crate::tablellm::TableLlmPlugin);
+        }
+    }
+    // The updater's face, after the lobby, so its card stands over it.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    app.add_plugins(updater);
+    app.run();
+}
+
+/// Shared window, renderer and table, before the front door chooses a host.
+#[allow(clippy::too_many_lines)] // the app's assembly, in start-up order
+fn client_app(training: bool) -> App {
     let assets = asset_root();
     let plugins = DefaultPlugins
         .set(WindowPlugin {
@@ -136,8 +192,11 @@ pub fn run() {
     // `/`. Before `AssetPlugin`, which builds its sources from what has been
     // registered by then. A browser build keeps bevy's reader.
     #[cfg(not(target_arch = "wasm32"))]
-    let plugins = plugins
-        .add_before::<bevy::asset::AssetPlugin>(crate::artreader::ArtReaderPlugin::default());
+    let plugins = if training {
+        plugins
+    } else {
+        plugins.add_before::<bevy::asset::AssetPlugin>(crate::artreader::ArtReaderPlugin::default())
+    };
     // What this build refuses to let a driver do. Empty everywhere but on a
     // phone, where one feature bit keeps bevy off a compute shader PowerVR's
     // compiler aborts on; `crate::gpu::disabled_features` has the whole
@@ -161,12 +220,11 @@ pub fn run() {
     };
 
     let mut app = App::new();
-    // A queued command whose entity a rebuild despawned in the same frame
-    // panics under bevy's default handler. A test or debug build keeps that,
-    // so the race is found; a player's release build logs a warning and
-    // plays on (09.10.2026: a kept guest's sign-in crashed a release build).
-    #[cfg(not(debug_assertions))]
-    app.set_error_handler(bevy::ecs::error::warn);
+    errors::install(&mut app);
+    #[cfg(baylee_mobile_pgo)]
+    if training {
+        mobile_pgo::art::install(&mut app);
+    }
     app.insert_resource(ClearColor(Color::srgb(0.009, 0.013, 0.029)));
     app.add_plugins(plugins).add_plugins(DuelPlugin {
         config: DuelConfig::default(),
@@ -181,7 +239,11 @@ pub fn run() {
     // its game as behind the lobby: they follow the lobby's screens too, so
     // they stand above the duel and are not its to install.
     crate::music::install(&mut app);
-    crate::arrival::install(&mut app);
+    // Let the embedded training table play while its synthetic textures
+    // upload, without waiting at the cover's image-readiness gate.
+    if !training {
+        crate::arrival::install(&mut app);
+    }
     // How often a frame is drawn, and the device's other graphics and sound
     // knobs (`crate::quality`). After the plugins: it writes `WinitSettings`,
     // which `WinitPlugin` installs.
@@ -205,6 +267,8 @@ pub fn run() {
         crate::window_icon::install.run_if(not(resource_exists::<crate::window_icon::IconSet>)),
     );
     crate::arrival::start_login(&mut app);
+    #[cfg(target_arch = "wasm32")]
+    app.add_systems(PostStartup, || errors::notify_page("baylee-ready"));
     // After the plugins, because `LogPlugin` is what installs the logger.
     // The one line that tells a packaged build reading its own fonts from a
     // build reading the build machine's: both start, and look, the same.
@@ -219,35 +283,7 @@ pub fn run() {
     // names "default settings for mobile".
     #[cfg(any(target_os = "android", target_os = "ios"))]
     app.insert_resource(bevy::winit::WinitSettings::mobile());
-    // The dev-control harness, when this build has it and the environment
-    // asks for it. Added before the front door so a lobby session can be
-    // driven too, not only a seated duel.
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
-    if let Some(control) = crate::devctl::DevControlPlugin::from_env() {
-        app.add_plugins(control);
-    }
-    if let Some(host) = seated {
-        app.insert_resource(InstalledHost(host))
-            .add_systems(Startup, open_duel);
-    } else {
-        app.add_plugins((crate::links::LinksPlugin, LobbyPlugin));
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(config) = auto_login {
-            app.insert_resource(crate::lobby::auto_login::AutoLogin::new(config));
-        }
-        // The card cache's fill: only here, only with a lobby to steer it.
-        // A seat ticket's client has no settled art base and fills nothing.
-        crate::cachefill::start();
-        // A debug build's panel for changing a language-model chair during
-        // the game (`crate::tablellm`); a release build has none.
-        if baylee_client_core::llmseat::seating::LIVE_CHANGES {
-            app.add_plugins(crate::tablellm::TableLlmPlugin);
-        }
-    }
-    // The updater's face, after the lobby, so its card stands over it.
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    app.add_plugins(updater);
-    app.run();
+    app
 }
 
 /// The game's one window, as `run` opens it.
@@ -267,7 +303,15 @@ fn primary_window() -> Window {
     };
     // Starts maximized (decorations kept). A phone has no
     // window manager to ask, and ignores it.
+    #[cfg(not(target_os = "ios"))]
     window.set_maximized(true);
+    // On iOS a windowed request creates a 1280 × 720 point Metal layer
+    // clipped by the phone. Let UIKit choose the landscape display bounds.
+    #[cfg(target_os = "ios")]
+    {
+        window.mode =
+            bevy::window::WindowMode::BorderlessFullscreen(bevy::window::MonitorSelection::Primary);
+    }
     // Hidden until it has frames to show (`show_the_window`):
     // bevy shows a window at its default size and maximizes it
     // on the first frame, so a slow first frame stood as a white,
@@ -317,9 +361,11 @@ fn primary_window() -> Window {
 /// fall back to the lobby: somebody is waiting at that table, and offering to
 /// sign in somewhere else would be the worst possible answer to "the network
 /// is down".
-fn seated_host() -> Result<Option<Box<dyn DuelHost>>, String> {
+fn seated_host() -> Result<Option<Box<dyn DuelHost>>, BevyError> {
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
-    if let Some(host) = crate::host::snapshot::from_env()? {
+    if let Some(host) =
+        crate::host::snapshot::from_env().context("Loading a local test snapshot")?
+    {
         return Ok(Some(host));
     }
     // A record or tape file a developer opens by hand (`BAYLEE_REPLAY`,
@@ -328,7 +374,7 @@ fn seated_host() -> Result<Option<Box<dyn DuelHost>>, String> {
     if let Some(path) = std::env::var_os("BAYLEE_REPLAY").filter(|p| !p.is_empty()) {
         let path = std::path::PathBuf::from(path);
         let (source, offers) = crate::replay::local::open_file(&path)
-            .map_err(|why| format!("BAYLEE_REPLAY {}: {why}", path.display()))?;
+            .context("Opening the local replay selected by BAYLEE_REPLAY")?;
         let host = crate::replay::ReplayHost::new(
             source,
             baylee_client_core::replay::Perspective::Seat(baylee_core::ids::PlayerId::new(0)),
@@ -349,11 +395,10 @@ fn seated_host() -> Result<Option<Box<dyn DuelHost>>, String> {
         return Ok(None);
     };
     // Never the URL: it carries the seat token.
-    let table = ticket.gateway.clone();
-    match NetworkHost::connect(ticket) {
-        Ok(host) => Ok(Some(Box::new(host))),
-        Err(reason) => Err(format!("could not reach the table at {table}: {reason}")),
-    }
+    let host = NetworkHost::connect(ticket)
+        .map_err(|_| BevyError::error("Table connection unavailable"))
+        .context("Connecting the assigned seat")?;
+    Ok(Some(Box::new(host)))
 }
 
 fn open_duel(mut commands: MessageWriter<DuelCommand>) {

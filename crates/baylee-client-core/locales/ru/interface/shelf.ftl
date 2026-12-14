@@ -1,0 +1,13 @@
+ShelfManage = Организовать
+ShelfFolder = Папка
+ShelfTags = Метки через запятую
+ShelfLimits = До 8 меток. Не более 28 знаков в метке или названии папки.
+ShelfCollections = Коллекции
+ShelfUnfiled = Без папки
+ShelfUnplayed = Без игр
+ShelfWinning = Победители
+ShelfCheck = Проверить
+ShelfVariants = С вариантами
+ShelfBanner = Баннер колоды
+ShelfZoom = Масштаб
+ShelfPosition = Позиция

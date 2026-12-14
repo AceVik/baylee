@@ -1,0 +1,47 @@
+//! Adventure in the existing game window. Creation choices and open panels
+//! are local drafts. Inventory, parties and progress only come from the realm.
+
+#![forbid(unsafe_code)]
+// Bevy's scheduled function parameters belong to Bevy.
+#![allow(clippy::needless_pass_by_value)]
+
+mod chat;
+mod creator;
+mod hud;
+mod icons;
+mod input;
+mod line;
+mod map;
+mod projection;
+mod shell;
+#[cfg(test)]
+mod tests;
+
+use baylee_client_table::shellkit::focus;
+use baylee_world_client_core::WorldUiSet;
+use bevy::prelude::*;
+
+/// Toggle the same setting as the music control in the lobby.
+#[derive(Message, Clone, Copy)]
+pub struct ToggleMusic;
+
+/// World-only head-up display, character creation and interactions.
+pub struct WorldUiPlugin;
+
+impl Plugin for WorldUiPlugin {
+    fn build(&self, app: &mut App) {
+        focus::register(app, &[&input::ORDER]);
+        app.init_resource::<input::Draft>()
+            .init_resource::<icons::ItemArt>()
+            .add_plugins(hud::inventory::BagPlugin)
+            .add_plugins((chat::WorldChatPlugin, map::MapPlugin, creator::NamePlugin))
+            .add_message::<ToggleMusic>()
+            .add_systems(
+                Update,
+                (creator::adjust, input::handle, shell::draw)
+                    .chain()
+                    .after(focus::FocusSystems)
+                    .in_set(WorldUiSet),
+            );
+    }
+}

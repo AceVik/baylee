@@ -43,6 +43,7 @@ use bevy::prelude::*;
 
 pub(crate) mod cardwindow;
 pub(crate) mod print_picker;
+pub(crate) mod reader;
 pub(crate) mod transfer;
 pub(crate) mod virtual_rows;
 
@@ -58,7 +59,10 @@ mod retained;
 mod rows;
 pub(crate) mod sample_hand;
 mod sheets;
-mod stats;
+pub(crate) mod stats;
+
+#[cfg(test)]
+mod adventure_tests;
 
 pub(crate) use baylee_client_kit::elide::ElideText;
 pub(crate) use deck::order as deck_order;
@@ -104,14 +108,27 @@ pub(crate) const BUILDER_ORDER: TabOrder = TabOrder {
         "sort",
         "clear",
         "assist-undo",
+        "assist-examples",
         "pool",
         "commander",
         "tabs",
         "group",
         "collapse",
         "deck",
+        "advisor",
+        "goldfish",
+        "lab-card",
         "lit",
+        "curve-bucket",
+        "stats-turn",
+        "observed-page",
+        "observed-card",
         "draw",
+        "sample-statistics",
+        "sample-mulligan",
+        "sample-card",
+        "sample-keep",
+        "sample-draw",
         "rail",
         "check",
         "problem",
@@ -136,6 +153,20 @@ pub(crate) const BUILDER_SHEET_ORDER: TabOrder = TabOrder {
         "commander",
         "item",
         "format",
+        "advisor",
+        "goldfish",
+        "lab-card",
+        "lit",
+        "curve-bucket",
+        "stats-turn",
+        "observed-page",
+        "observed-card",
+        "draw",
+        "sample-statistics",
+        "sample-mulligan",
+        "sample-card",
+        "sample-keep",
+        "sample-draw",
         "save-variant",
         "list",
         "sheet-problem",
@@ -286,10 +317,14 @@ pub(crate) struct BuildUi {
     pub(crate) menu: Option<BuildMenu>,
     /// The type the Stats curve lights.
     pub(crate) lit: Option<Group>,
-    /// The last sample hand, as pool slots.
-    pub(crate) hand: Vec<usize>,
+    /// Turn selected in the statistics view (zero means the first turn).
+    pub(crate) stats_turn: u8,
+    /// Zero-based page of this deck's confirmed card plays.
+    pub(crate) observed_page: usize,
     /// One requested scroll after Draw seven, consumed once geometry is ready.
     pub(crate) reveal_hand: bool,
+    /// State of the opening-hand experiment.
+    pub(crate) hand_sim: std::sync::Arc<baylee_client_core::deckbuilder::SampleSimulation>,
     /// The header's save state.
     pub(crate) save: SaveState,
     /// Whether the phone's Stats sheet is up.
@@ -336,6 +371,9 @@ pub(crate) enum TowerSellStatus {
 /// Queries authoritative + local Tower card-sale eligibility for pool `slot`.
 #[must_use]
 pub(crate) fn tower_sell_status(state: &LobbyState, slot: usize) -> TowerSellStatus {
+    if state.lobby.builder().adventure() {
+        return TowerSellStatus::Hidden;
+    }
     #[cfg(not(target_arch = "wasm32"))]
     {
         crate::lobby::echoes::builder::sell_status(state, slot)
@@ -350,6 +388,9 @@ pub(crate) fn tower_sell_status(state: &LobbyState, slot: usize) -> TowerSellSta
 /// Compact revision/busy signature of the Tower Run session for retained keys.
 #[must_use]
 pub(crate) fn tower_sell_signature(state: &LobbyState) -> (u64, bool, u32) {
+    if state.lobby.builder().adventure() {
+        return (0, false, 0);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     {
         crate::lobby::echoes::builder::sell_signature(state)
@@ -499,24 +540,32 @@ impl Env<'_> {
         lobby_metrics_of(self.kit.m)
     }
 
+    /// Keep a finger-sized row even when the 720-high canvas is scaled
+    /// down. The virtualizer needs the same kit as the mounted controls.
+    fn card_controls(&self) -> Self {
+        Self {
+            kit: crate::lobby::table_controls(self.kit),
+            ..*self
+        }
+    }
+
     /// A pool row's pitch: the kit's row, never under a finger's target.
     pub(crate) fn pool_pitch(&self) -> f32 {
-        self.kit.m.row.max(self.kit.m.hit + 6.0)
+        let m = self.card_controls().kit.m;
+        m.row.max(m.hit + m.scaled(4.).max(6.))
     }
 
     /// A deck row's pitch: three quarters of a pool row, never under a
     /// finger's target.
     pub(crate) fn deck_pitch(&self) -> f32 {
-        (self.kit.m.row * 0.75).max(self.kit.m.hit + 6.0)
+        let m = self.card_controls().kit.m;
+        (m.row * 0.75).max(m.hit + m.scaled(4.).max(6.))
     }
 
     /// A deck section heading's height.
     pub(crate) fn head_pitch(&self) -> f32 {
-        (self.kit.m.small * 2.6).max(if self.kit.m.touch() {
-            self.kit.m.hit
-        } else {
-            0.0
-        })
+        let m = self.card_controls().kit.m;
+        (m.small * 2.6).max(if m.touch() { m.hit } else { 0.0 })
     }
 }
 
@@ -542,6 +591,7 @@ pub(crate) fn builder(
     );
     let body = commands
         .spawn((
+            crate::lobby::PageBody::Builder,
             Node {
                 width: Val::Percent(100.0),
                 flex_grow: 1.0,
@@ -645,7 +695,7 @@ pub(crate) fn print_hover(
     print.map_or_else(
         || crate::lobby::hover_of_card(card),
         |print| {
-            if deck.limited().is_some() {
+            if deck.limited().is_some() && !deck.adventure() {
                 crate::lobby::hover_of_entry(card, &crate::towerprints::choice(print, lang))
             } else {
                 crate::lobby::hover_of_entry(card, print)
@@ -1141,5 +1191,19 @@ mod tests {
                 assert!(seen.insert(*id), "{id} twice in {}", order.name);
             }
         }
+    }
+
+    #[test]
+    fn the_phone_stats_sheet_keeps_the_same_controls_in_tab_order() {
+        let stats = |order: &TabOrder| {
+            let first = order.stops.iter().position(|&id| id == "advisor").unwrap();
+            let last = order
+                .stops
+                .iter()
+                .position(|&id| id == "sample-draw")
+                .unwrap();
+            &order.stops[first..=last]
+        };
+        assert_eq!(stats(&BUILDER_ORDER), stats(&BUILDER_SHEET_ORDER));
     }
 }

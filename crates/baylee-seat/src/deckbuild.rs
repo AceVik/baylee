@@ -25,6 +25,7 @@ pub mod exclude;
 pub mod facts;
 pub mod file;
 pub mod history;
+pub mod league;
 pub mod lend;
 pub mod pool;
 pub mod talk;

@@ -176,6 +176,7 @@ fn body(text: &str, links: &[[usize; 2]], mentions: &[[usize; 2]]) -> Body {
             })
             .collect(),
         emote: false,
+        attachment: None,
     }
 }
 
@@ -416,6 +417,69 @@ fn a_team_line_carries_the_team_prefix() {
         rows::plain_text(&social, &conv, &l),
         format!("{} [Team] Bob#0012: hold the blocker", rows::clock(AT))
     );
+}
+
+#[test]
+fn only_my_visible_messages_show_a_send_status_and_the_clipboard_omits_it() {
+    let social = machine(false);
+    let conv = Conv::dm(ME, BOB).unwrap();
+    for (mine, hidden, state, hint) in [
+        (
+            true,
+            false,
+            LineState::Pending,
+            Some(ChatPhrase::MessagePending),
+        ),
+        (
+            true,
+            false,
+            LineState::Final,
+            Some(ChatPhrase::MessageAccepted),
+        ),
+        (true, false, LineState::Failed, Some(ChatPhrase::SendFailed)),
+        (false, false, LineState::Final, None),
+        (true, true, LineState::Final, None),
+    ] {
+        let mut app = App::new();
+        let mut message = line(&conv, "m1", AT, said("hello", mine));
+        message.state = state;
+        message.hidden = hidden;
+        rows::spawn_row(
+            &mut app.world_mut().commands(),
+            &crate::hud::UiFonts::default(),
+            Lang::De,
+            &social,
+            &conv,
+            &message,
+            &rows::LOBBY_INKS,
+            rows::RowStyle {
+                compact: false,
+                prefix: false,
+                timestamps: false,
+            },
+            None,
+        );
+        app.world_mut().flush();
+        let mut q = app
+            .world_mut()
+            .query::<(&crate::lobby::HoverHint, &crate::hud::Hint)>();
+        let shown = q
+            .iter(app.world())
+            .map(|(lobby, hud)| {
+                assert_eq!(lobby.0, hud.0);
+                lobby.0.as_str()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(shown, hint.map(|phrase| phrase.text(Lang::De)).as_slice());
+        if mine && !hidden {
+            assert_eq!(
+                rows::plain_text(&social, &conv, &message),
+                format!("{} To Bob: hello", rows::clock(AT))
+            );
+        } else if hidden {
+            assert!(!rows::plain_text(&social, &conv, &message).contains("hello"));
+        }
+    }
 }
 
 #[test]
@@ -2015,6 +2079,58 @@ mod pane {
         assert_eq!(arriving, 0, "a tab opened shows its lines standing still");
     }
 
+    #[test]
+    fn a_new_whisper_never_steals_a_draft_addressed_to_another_player() {
+        use baylee_client_core::social::Intent;
+        let mut rig = Rig::new(true);
+        rig.open(ChatTab::Private);
+        rig.frames(4);
+        assert_eq!(rig.machine().panel(), (true, None));
+        let carol = baylee_protocol::social::Conv::dm(ALICE, "0c11").unwrap();
+        rig.app
+            .world_mut()
+            .resource_mut::<SocialHost>()
+            .act(Intent::OpenConv(carol.clone()));
+        rig.frames(2);
+        rig.composer_says("for Carol");
+        rig.bob_says("from Bob");
+        rig.frames(3);
+        assert_eq!(rig.machine().last_whisper_partner(), Some(BOB));
+        assert_eq!(rig.machine().panel(), (true, Some(&carol)));
+        assert_eq!(rig.machine().composer().text(), "for Carol");
+    }
+
+    #[test]
+    fn incoming_chat_and_typing_preserve_a_reader_scrolled_up_until_submit() {
+        use crate::hud::logpanel::LogFollow;
+
+        let mut rig = Rig::new(true);
+        rig.bob_says("first");
+        rig.open(ChatTab::Private);
+        rig.frames(4);
+        let list = rig.part(Part::List);
+        let first = rig.rows()[0].0;
+        assert!(!rig.ui().follow);
+        rig.app
+            .world_mut()
+            .get_mut::<LogFollow>(list)
+            .unwrap()
+            .stuck = false;
+        rig.composer_says("one moment");
+        rig.frames(2);
+        rig.bob_says("second");
+        rig.frames(3);
+        let follow = rig.app.world().get::<LogFollow>(list).unwrap();
+        assert!(!follow.stuck && follow.unseen);
+        assert_eq!(rig.rows().len(), 2);
+        assert_eq!(rig.rows()[0].0, first);
+        rig.ui().follow = true;
+        rig.frames(2);
+        let follow = rig.app.world().get::<LogFollow>(list).unwrap();
+        assert!(follow.stuck && !follow.unseen);
+        assert!(!rig.ui().follow);
+    }
+
     /// Lines unread when a tab is opened get a "New" divider right above the
     /// first of them; a line that arrives while the tab is read does not move
     /// or add one; another tab has none.
@@ -2504,6 +2620,8 @@ mod stacking {
                     include_str!("window/head.rs"),
                     include_str!("window/list.rs"),
                     include_str!("window/composer.rs"),
+                    include_str!("window/composer/draft.rs"),
+                    include_str!("window/paint.rs"),
                     include_str!("window/peek.rs"),
                     include_str!("window/filter.rs"),
                 ),

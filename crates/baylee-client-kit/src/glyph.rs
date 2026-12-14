@@ -61,6 +61,8 @@ pub const HEART: char = '\u{f004}';
 pub const HAND: char = '\u{f256}';
 /// Layer group (library).
 pub const LIBRARY: char = '\u{f5fd}';
+/// Paintbrush beside a printing's illustration credit.
+pub const ARTIST: char = '\u{f1fc}';
 /// Skull (graveyard).
 pub const SKULL: char = '\u{f54c}';
 /// Ban (exile).
@@ -101,6 +103,8 @@ pub const AI_NET: char = '\u{e4e2}';
 pub const AI_OTHER: char = '\u{f2db}';
 /// A person: a search that waits for people only.
 pub const PERSON: char = '\u{f007}';
+/// Dragon silhouette for a creature in a table choice.
+pub const CREATURE: char = '\u{f6d5}';
 /// Person walking (a player who stepped away, whose chair is held).
 pub const AWAY: char = '\u{f554}';
 /// Times (close a panel). The text font has no U+2715, so the cross has

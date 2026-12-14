@@ -540,6 +540,7 @@ fn give_up(state: &Shared, placed: &Placed, order: &str, note: &str) {
             .is_some_and(|h| h.order == order && h.standing());
         if ours {
             let mut hosted = chair.hosted.clone();
+            game.places.vacate(placed.seat);
             chair.vacate();
             if let Some(hosted) = hosted.as_mut() {
                 hosted.note = Some(note.chars().take(200).collect());
@@ -990,10 +991,12 @@ fn seat_it(
         Some(order),
         Instant::now(),
     );
-    if minted.is_err()
-        && let Some(game) = lobby.games.get_mut(id)
-    {
-        game.seats[seat].hosted = None;
+    if let Some(game) = lobby.games.get_mut(id) {
+        if minted.is_err() {
+            game.seats[seat].hosted = None;
+        } else {
+            game.places.vacate(seat);
+        }
     }
     minted
 }
@@ -1084,6 +1087,7 @@ pub(crate) async fn cancel(
             return Err(err(StatusCode::NOT_FOUND, "no hosted model at that chair"));
         };
         if hosted.standing() {
+            game.places.vacate(seat);
             chair.vacate();
         }
         hosted.order

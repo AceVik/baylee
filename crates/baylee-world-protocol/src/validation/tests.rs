@@ -1,0 +1,291 @@
+use crate::{
+    Actor, Appearance, Character, Event, Item, Member, Npc, NpcRole, PARTY_LIMIT, Point, Position,
+    Snapshot, Trade, Words, ZONE_LIMIT, Zone,
+};
+use uuid::Uuid;
+
+#[test]
+fn shared_measurements_are_optional_bounded_and_persist_for_both_kinds_of_actor() {
+    use serde_json::{from_value, to_value};
+    let old = to_value(Appearance::default()).unwrap();
+    assert!(old.get("height").is_none() && old.get("fullness").is_none());
+    assert_eq!(
+        from_value::<Appearance>(old).unwrap(),
+        Appearance::default()
+    );
+    for (height, fullness) in [(-25, 50), (25, -50), (0, 0)] {
+        let mut scene = snapshot();
+        let look = Appearance {
+            height,
+            fullness,
+            ..Appearance::default()
+        };
+        scene.npcs[0].appearance = look;
+        scene.actors[0].appearance = look;
+        scene.me.appearance = look;
+        assert!(scene.valid());
+        let saved = from_value::<Snapshot>(to_value(&scene).unwrap()).unwrap();
+        assert_eq!(saved.npcs[0].appearance, look);
+        assert_eq!(saved.actors[0].appearance, look);
+        assert_eq!(saved.me.appearance, look);
+    }
+    for (height, fullness) in [(-26, 0), (26, 0), (0, -51), (0, 51), (i8::MIN, i8::MAX)] {
+        let look = Appearance {
+            height,
+            fullness,
+            ..Appearance::default()
+        };
+        let mut scene = snapshot();
+        scene.npcs[0].appearance = look;
+        assert!(!scene.valid());
+        scene.npcs[0].appearance = Appearance::default();
+        scene.actors[0].appearance = look;
+        assert!(!scene.valid());
+    }
+}
+
+#[test]
+fn costumes_round_trip_on_residents_but_cannot_be_requested_by_a_player() {
+    use crate::{Coat, Command, NpcSpecies};
+    use serde_json::{from_value, json, to_value};
+    let mut scene = snapshot();
+    let resident = &mut scene.npcs[0];
+    let mut old = to_value(&*resident).unwrap();
+    assert!(old.get("costume").is_none());
+    assert_eq!(from_value::<Npc>(old.clone()).unwrap(), *resident);
+    for species in NpcSpecies::ALL {
+        resident.costume.species = species;
+        resident.costume.coat = Coat::Scale;
+        let value = to_value(&*resident).unwrap();
+        assert_eq!(value["costume"]["coat"], "Scale");
+        assert!(value["costume"].get("legs").is_none());
+        assert_eq!(from_value::<Npc>(value).unwrap(), *resident);
+    }
+    assert!(scene.valid());
+    for invalid in [
+        json!({"species":"Missing"}),
+        json!({"coat":"Unknown"}),
+        json!({"file":"x"}),
+    ] {
+        old["costume"] = invalid;
+        assert!(from_value::<Npc>(old.clone()).is_err());
+    }
+    let mut create = to_value(Command::CreateNamed {
+        name: "Runa".into(),
+        appearance: Appearance::default(),
+        starter: 0,
+    })
+    .unwrap();
+    create["CreateNamed"]["appearance"]["people"] = json!("Goblin");
+    assert!(from_value::<Command>(create.clone()).is_err());
+    create["CreateNamed"]["appearance"]["people"] = json!("Human");
+    create["CreateNamed"]["appearance"]["costume"] = json!({"species":"Angel"});
+    assert!(from_value::<Command>(create).is_err());
+}
+
+#[test]
+fn headings_are_stops_or_rounded_unit_vectors_only() {
+    for (x, z) in [(0, 0), (100, 0), (71, -71), (-40, 92), (99, 0), (0, -101)] {
+        assert!(Point { x, z }.valid_steering());
+    }
+    for (x, z) in [(1, 0), (98, 0), (100, 100), (i16::MIN, i16::MAX)] {
+        assert!(!Point { x, z }.valid_steering());
+    }
+}
+
+fn snapshot() -> Snapshot {
+    let id = Uuid::now_v7();
+    let me = Character {
+        name: String::new(),
+        decks: Default::default(),
+        met: vec![],
+        tale: vec![],
+        id,
+        revision: 1,
+        appearance: Appearance::default(),
+        starter: 1,
+        zone: Zone::Town,
+        at: Point::default(),
+        gold: 0,
+        inventory: vec![],
+        equipped: vec![],
+        completed: vec![],
+        active: None,
+        won: false,
+        earned: false,
+        victories: 0,
+        cards: vec![],
+        bag: vec![],
+        drops: vec![],
+        portal: None,
+    };
+    Snapshot {
+        exits: vec![crate::Exit {
+            at: Point::default(),
+            to: Zone::Forest,
+            edge: Point { x: 0, z: -235 },
+        }],
+        scenery: vec![],
+        obstacles: vec![],
+        quest_zone: None,
+        me,
+        actors: vec![Actor {
+            equipped: vec![],
+            id,
+            name: "Rin".into(),
+            appearance: Appearance::default(),
+            at: Point::default(),
+            busy: false,
+        }],
+        npcs: vec![Npc {
+            id: 1,
+            name: Words {
+                en: "Scout".into(),
+                de: "Späher".into(),
+            },
+            role: NpcRole::Guide,
+            disposition: crate::Disposition::Neutral,
+            appearance: Appearance::default(),
+            costume: crate::NpcCostume::default(),
+            equipped: vec![],
+            at: Point::default(),
+            dialogue: Words {
+                en: "Hello!".into(),
+                de: "Hallo!".into(),
+            },
+            voice: Some("scout.hello".into()),
+            offers: vec![],
+        }],
+        exit: Point::default(),
+        quest: None,
+        party: vec![],
+        invitation: None,
+        proposal: None,
+        trade: None,
+        battling: false,
+        paused: false,
+    }
+}
+
+#[test]
+fn async_greetings_are_short_bilingual_and_bound_to_a_speaker() {
+    let update = |id, line: &str| Event::Greeting {
+        id,
+        greeting: Words {
+            de: line.into(),
+            en: "Welcome back!".into(),
+        },
+    };
+    assert!(update(3, "Willkommen zurück!").valid());
+    assert!(!update(0, "Hallo!").valid());
+    for invalid in ["", "Hallo\n", "Hallo\u{202e}", &"a".repeat(181)] {
+        assert!(!update(3, invalid).valid());
+    }
+}
+
+#[test]
+fn npc_costumes_preserve_legacy_records_and_require_distinct_slots() {
+    let mut view = snapshot();
+    let old = serde_json::to_value(&view.npcs[0]).unwrap();
+    assert!(old.get("equipped").is_none());
+    assert_eq!(serde_json::from_value::<Npc>(old).unwrap(), view.npcs[0]);
+    view.npcs[0].equipped = vec![Item::Crown, Item::Pauldrons];
+    assert!(view.valid());
+    let data = serde_json::to_vec(&view.npcs[0]).unwrap();
+    assert_eq!(serde_json::from_slice::<Npc>(&data).unwrap(), view.npcs[0]);
+    for duplicate in [Item::Hood, Item::Mantle, Item::Pauldrons] {
+        view.npcs[0].equipped.push(duplicate);
+        assert!(!view.valid());
+        view.npcs[0].equipped.pop();
+    }
+}
+
+#[test]
+fn owner_ids_locations_and_every_portrait_are_checked_before_drawing() {
+    let mut view = snapshot();
+    assert!(view.valid());
+    view.me.id = Uuid::now_v7();
+    assert!(!view.valid());
+    view.me.id = view.actors[0].id;
+    view.actors[0].appearance.hair = 6;
+    assert!(!view.valid());
+    view.actors[0].appearance.hair = 5;
+    view.npcs[0].voice = Some("../../not-a-recording".into());
+    assert!(!view.valid());
+    view.npcs[0].voice = None;
+    view.npcs[0].dialogue.en = "x".repeat(513);
+    assert!(!view.valid());
+    view.npcs[0].dialogue.en = "Welcome".into();
+    view.exit.z = 241;
+    assert!(!view.valid());
+    view.exit.z = 240;
+    assert!(!view.valid(), "primary gate must match the first crossing");
+    view.exits[0].at = view.exit;
+    assert!(view.valid());
+    view.actors.push(view.actors[0].clone());
+    assert!(!view.valid());
+}
+
+#[test]
+fn private_offer_requires_a_different_member_in_the_same_region() {
+    let mut view = snapshot();
+    let other = Uuid::now_v7();
+    let trade = Trade {
+        id: Uuid::now_v7(),
+        other,
+        give: Item::Band,
+        receive: Item::Charm,
+        outgoing: false,
+    };
+    view.trade = Some(trade);
+    assert!(!view.valid());
+    view.party.push(Member {
+        id: other,
+        name: "Kai".into(),
+        zone: view.me.zone,
+        ready: false,
+    });
+    assert!(view.valid());
+    view.trade = Some(Trade {
+        other: view.me.id,
+        ..trade
+    });
+    assert!(!view.valid());
+    view.trade = Some(trade);
+    view.party[0].zone = Zone::Forest;
+    assert!(!view.valid());
+}
+
+#[test]
+fn oversized_groups_and_motion_updates_or_duplicate_ids_fail_as_a_whole() {
+    let mut view = snapshot();
+    for _ in 0..PARTY_LIMIT {
+        view.party.push(Member {
+            id: Uuid::now_v7(),
+            name: "Kai".into(),
+            zone: Zone::Forest,
+            ready: false,
+        });
+    }
+    assert!(view.valid());
+    view.party.push(view.party[0].clone());
+    assert!(!view.valid());
+    let delta = |actors| Event::Motion {
+        zone: Zone::Town,
+        actors,
+        npcs: vec![],
+    };
+    let mut positions = (0..ZONE_LIMIT)
+        .map(|_| Position {
+            id: Uuid::now_v7(),
+            at: Point::default(),
+        })
+        .collect::<Vec<_>>();
+    assert!(delta(positions.clone()).valid());
+    positions.push(Position {
+        id: Uuid::now_v7(),
+        at: Point::default(),
+    });
+    assert!(!delta(positions.clone()).valid());
+    assert!(!delta(vec![positions[0], positions[0]]).valid());
+}

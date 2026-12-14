@@ -1,0 +1,15 @@
+GuideReverse = 順番を反転
+GuidePriority = 優先権で停止
+GuideStopNote = このゲームのみ。優先権を得ると自動パスを停止します。
+GuideTurns = 相手のターン中
+GuideTargeted = あなたが対象
+GuideReset = 停止を解除
+GuideNoPriority = 優先権を待ってください
+GuidePayFirst = 先に支払いを完了してください
+GuideMain = 自分のメイン・フェイズ · スタックが空
+GuideNoLand = 今は土地をプレイできません
+GuideNoPlay = 今はプレイできません
+GuideExtra = 追加コスト
+GuideOther = その他のコストはカードを参照
+GuideModes = その他のコスト
+GuideAdjust = 呪文を選び、支払う前にマナ源を変更できます

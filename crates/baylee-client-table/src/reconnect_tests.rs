@@ -1,5 +1,6 @@
 use super::*;
 use baylee_client_core::reconnect::{Retry, Window};
+use bevy::window::AppLifecycle;
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -25,6 +26,9 @@ impl DuelHost for FakeHost {
     }
     fn link(&self) -> LinkState {
         *self.state.lock().unwrap()
+    }
+    fn suspend(&mut self) {
+        *self.state.lock().unwrap() = LinkState::Down;
     }
     fn reconnect(&mut self) -> Result<(), String> {
         *self.dials.lock().unwrap() += 1;
@@ -119,16 +123,14 @@ fn opponent(is_ai: bool) -> baylee_view::SeatIdentity {
     }
 }
 
-/// Alone with the house the engine pauses the game instead of handing the
-/// chair over (owner, 10.10.2026), and the bar says so; with another player
-/// it names the table's wait.
+/// A stale roster cannot confirm either a pause or a handover.
 #[test]
-fn a_player_alone_with_the_house_is_told_the_game_is_paused() {
+fn a_disconnected_player_is_not_promised_a_pause_or_handover() {
     let (mut app, _link, _dials) = app_with(LinkState::Down, ORDINARY);
     advance(&mut app, Retry::PATIENCE + 1.0);
     let note = app.world().resource::<Duel>().link_note.expect("a note");
-    assert_eq!(note.phrase, Phrase::LinkStandIn);
-    assert_eq!(note.wait_secs, Some(60), "the table's wait is named");
+    assert_eq!(note.phrase, Phrase::LinkLost);
+    assert_eq!(note.wait_secs, None);
 
     let (mut app, _link, _dials) = app_with(LinkState::Down, ORDINARY);
     app.world_mut()
@@ -146,7 +148,7 @@ fn a_player_alone_with_the_house_is_told_the_game_is_paused() {
     advance(&mut app, Retry::PATIENCE + 1.0);
     assert_eq!(
         app.world().resource::<Duel>().link_note.map(|n| n.phrase),
-        Some(Phrase::LinkPaused)
+        Some(Phrase::LinkLost)
     );
 }
 
@@ -156,6 +158,107 @@ fn advance(app: &mut App, seconds: f32) {
         .resource_mut::<Time<()>>()
         .advance_by(Duration::from_secs_f32(seconds));
     app.update();
+}
+
+fn with_lifecycle(app: &mut App, phase: DuelPhase) {
+    app.add_message::<AppLifecycle>()
+        .add_message::<Sent>()
+        .insert_resource(State::new(phase))
+        .add_systems(Update, lifecycle::observe.before(keep_the_table_connected))
+        .add_systems(Update, flush_outbox.after(keep_the_table_connected));
+}
+
+#[test]
+fn background_time_costs_no_dials_and_resume_tries_once_immediately() {
+    let (mut app, link, dials) = app_with(LinkState::Up, ORDINARY);
+    with_lifecycle(&mut app, DuelPhase::Playing);
+    app.world_mut().write_message(AppLifecycle::Running);
+    advance(&mut app, 0.1);
+    assert_eq!(*link.lock().unwrap(), LinkState::Up);
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.curtain_up = true;
+        duel.submit(PlayerAction::YesNo(true));
+        duel.submit_seat_setting(baylee_view::SeatSetting::RequestHand(PlayerId::new(1)));
+        duel.concede_armed = true;
+    }
+    for event in [
+        AppLifecycle::WillSuspend,
+        AppLifecycle::Suspended,
+        AppLifecycle::WillResume,
+    ] {
+        app.world_mut().write_message(event);
+        advance(&mut app, 240.0);
+    }
+    assert_eq!(*link.lock().unwrap(), LinkState::Down);
+    assert_eq!(*dials.lock().unwrap(), 0);
+    let duel = app.world().resource::<Duel>();
+    assert!(!duel.concede_armed);
+    assert!(duel.outbox.is_empty() && duel.seat_settings_outbox.is_empty());
+    assert_eq!(
+        duel.link_note.map(|note| note.phrase),
+        Some(Phrase::LinkLost)
+    );
+    app.world_mut().write_message(AppLifecycle::Running);
+    advance(&mut app, 0.0);
+    assert_eq!(*dials.lock().unwrap(), 1);
+    app.world_mut().write_message(AppLifecycle::Running);
+    advance(&mut app, 0.0);
+    assert_eq!(*dials.lock().unwrap(), 1);
+    assert_eq!(app.world().resource::<Unreachables>().0, 0);
+    *link.lock().unwrap() = LinkState::Up;
+    advance(&mut app, 0.1);
+    assert!(app.world().resource::<Duel>().link_note.is_none());
+    assert!(app.world().resource::<Messages<Sent>>().is_empty());
+}
+
+#[test]
+fn connectivity_loss_drops_both_previously_queued_and_new_input_until_a_view_arrives() {
+    let (mut app, link, _) = app_with(LinkState::Down, ORDINARY);
+    with_lifecycle(&mut app, DuelPhase::Playing);
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.curtain_up = true;
+        duel.submit(PlayerAction::YesNo(false));
+    }
+    advance(&mut app, 0.1);
+    *link.lock().unwrap() = LinkState::Connecting;
+    advance(&mut app, 0.1);
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        duel.submit(PlayerAction::YesNo(true));
+        duel.submit_seat_setting(baylee_view::SeatSetting::RequestHand(PlayerId::new(1)));
+        assert!(duel.outbox.is_empty() && duel.seat_settings_outbox.is_empty());
+    }
+    *link.lock().unwrap() = LinkState::Up;
+    advance(&mut app, 0.1);
+    assert!(app.world().resource::<Messages<Sent>>().is_empty());
+    app.world_mut()
+        .resource_mut::<Duel>()
+        .submit(PlayerAction::YesNo(true));
+    advance(&mut app, 0.1);
+    assert_eq!(app.world().resource::<Messages<Sent>>().len(), 1);
+}
+
+#[test]
+fn local_finished_and_terminal_hosts_are_left_alone_on_app_switch() {
+    for (state, phase) in [
+        (LinkState::Local, DuelPhase::Playing),
+        (LinkState::Up, DuelPhase::Finished),
+        (LinkState::Refused { table: 99 }, DuelPhase::Opening),
+        (
+            LinkState::Closed(Phrase::LinkSignInEnded),
+            DuelPhase::Playing,
+        ),
+    ] {
+        let (mut app, link, dials) = app_with(state, ORDINARY);
+        with_lifecycle(&mut app, phase);
+        app.world_mut().write_message(AppLifecycle::Suspended);
+        app.world_mut().write_message(AppLifecycle::Running);
+        advance(&mut app, 1.0);
+        assert_eq!(*link.lock().unwrap(), state);
+        assert_eq!(*dials.lock().unwrap(), 0);
+    }
 }
 
 /// The whole point: nothing outside the client asks for this. A socket
@@ -195,17 +298,7 @@ fn a_local_host_is_never_dialled() {
     );
 }
 
-/// A dial in flight is not a reason to dial again. Without this the
-/// system would fire once per frame for as long as the socket took to
-/// open, which is every frame of the two seconds a bad network needs.
-///
-/// The second half of this test used to assert `LinkLost` after a full
-/// minute inside `Connecting`, and that assertion was the defect written
-/// down: the schedule does not advance during a dial, so a client that
-/// measured the outage by the schedule would have gone on saying the
-/// connection had just dropped for as long as one socket took to fail.
-/// `stayed_down` is what it is measured by now, and this is the case that
-/// separates the two.
+/// A dial in flight is not a reason to dial again or claim a table state.
 #[test]
 fn a_dial_in_flight_is_left_alone_but_still_counts() {
     let (mut app, _link, dials) = app_with(LinkState::Connecting, ORDINARY);
@@ -221,27 +314,20 @@ fn a_dial_in_flight_is_left_alone_but_still_counts() {
     assert_eq!(*dials.lock().unwrap(), 0, "it is already dialling");
     assert_eq!(
         app.world().resource::<Duel>().link_note.map(|n| n.phrase),
-        Some(Phrase::LinkStandIn),
-        "a minute inside one dial is not a hiccup, whatever the schedule did"
+        Some(Phrase::LinkLost),
+        "a long dial still cannot confirm the table's state"
     );
 }
 
-/// The sentence turns once and stays turned.
-///
-/// `Connecting` and `Down` alternate for the whole of a long outage — one
-/// arm for the dial, the other for the wait after it — so the two have to
-/// answer the question the same way. The `Connecting` arm named `LinkLost`
-/// outright, which on a capped schedule would have flipped the bar back to
-/// the short sentence once every fifteen seconds for as long as the drop
-/// lasted.
+/// Connecting and waiting between dials show the same known state.
 #[test]
 fn the_sentence_does_not_flicker_as_dials_come_and_go() {
     let (mut app, link, _dials) = app_with(LinkState::Down, ORDINARY);
     advance(&mut app, Retry::PATIENCE + 1.0);
     assert_eq!(
         app.world().resource::<Duel>().link_note.map(|n| n.phrase),
-        Some(Phrase::LinkStandIn),
-        "the drop has outlived its patience"
+        Some(Phrase::LinkLost),
+        "the last view cannot confirm the table's current state"
     );
 
     for _ in 0..3 {
@@ -249,14 +335,14 @@ fn the_sentence_does_not_flicker_as_dials_come_and_go() {
         advance(&mut app, 0.1);
         assert_eq!(
             app.world().resource::<Duel>().link_note.map(|n| n.phrase),
-            Some(Phrase::LinkStandIn),
+            Some(Phrase::LinkLost),
             "a dial going out took the bar back to the first sentence"
         );
         *link.lock().unwrap() = LinkState::Down;
         advance(&mut app, 0.1);
         assert_eq!(
             app.world().resource::<Duel>().link_note.map(|n| n.phrase),
-            Some(Phrase::LinkStandIn),
+            Some(Phrase::LinkLost),
             "and the wait after it took the bar back"
         );
     }
@@ -511,16 +597,9 @@ fn a_client_that_was_never_told_its_table_promises_nothing() {
     );
 }
 
-/// The other half of the same defect, and the one the ticket's title names: a
-/// window the gateway would refuse and the engine accepts.
-///
-/// `clock::MIN_RECONNECT_SECS` is ten and holds for a room; nothing holds for
-/// a table a harness seats, so five seconds is legal and the chair is gone at
-/// five. The old code compared the drop with `Retry::PATIENCE` alone and kept
-/// the first sentence until eight — three seconds of telling a player their
-/// seat was still waiting for them after the house had sat down in it.
+/// Even a short configured window does not confirm what happened remotely.
 #[test]
-fn a_five_second_table_turns_the_wording_at_five_and_not_at_eight() {
+fn a_five_second_window_does_not_confirm_a_handover() {
     let (mut app, _link, _dials) = app_with(LinkState::Down, Window::secs(5));
     advance(&mut app, 4.0);
     assert_eq!(
@@ -531,8 +610,8 @@ fn a_five_second_table_turns_the_wording_at_five_and_not_at_eight() {
     advance(&mut app, 2.0);
     assert_eq!(
         app.world().resource::<Duel>().link_note.map(|n| n.phrase),
-        Some(Phrase::LinkStandIn),
-        "six seconds is past it, whatever PATIENCE says"
+        Some(Phrase::LinkLost),
+        "the local timer cannot confirm the handover"
     );
 }
 

@@ -1,0 +1,11 @@
+SettingsChannels = Mixer degli effetti
+RowInterfaceLevel = Interfaccia
+HelpInterfaceLevel = Menu, priorità, timer e avvisi
+RowChatLevel = Chat
+HelpChatLevel = Messaggi, menzioni e richieste di amicizia
+RowBattlefieldLevel = Campo di battaglia
+HelpBattlefieldLevel = Carte, magie, combattimento e variazioni dei punti vita
+RowAtmosphereLevel = Atmosfera
+HelpAtmosphereLevel = Cambi di turno, fine partita e ricompense
+RowLowerMusic = Abbassa la musica in automatico
+HelpLowerMusic = La musica si abbassa per un attimo durante gli effetti importanti

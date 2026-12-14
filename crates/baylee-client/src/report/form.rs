@@ -242,7 +242,7 @@ pub(super) fn kit_for(
             TextSize::L,
             ui,
         ),
-        german: lang == Lang::De,
+        language: lang,
     }
 }
 
@@ -400,6 +400,9 @@ pub(super) fn draw(
             .iter()
             .any(|(bar, node)| bar.target == list && node.display != Display::None);
     }
+    if std::mem::take(&mut desk.reveal_outcome) {
+        desk.panel_scroll = 0.0;
+    }
     let foot_now = footer_signature(&settings, &route, window, input, ui_scale);
     let keep_foot =
         desk.drawn_form && desk.open && !desk.form.confirming && *last_foot == Some(foot_now);
@@ -493,7 +496,11 @@ fn scrim(commands: &mut Commands, kit: Kit, surface: Entity) -> Entity {
             GlobalZIndex(1000),
         ))
         .id();
-    commands.entity(surface).insert(ReportAnchor::Form);
+    commands.entity(surface).insert((
+        ReportAnchor::Form,
+        BackgroundColor(Color::srgb(0.030, 0.051, 0.078)),
+        BorderColor::all(tokens::ACCENT.with_alpha(0.48)),
+    ));
     commands.entity(shade).add_child(surface);
     shade
 }
@@ -651,10 +658,15 @@ fn checkbox(
                 column_gap: px_fixed(kit.m.gap),
                 align_items: AlignItems::Center,
                 flex_shrink: 0.0,
-                padding: UiRect::axes(px_fixed(0.0), kit.m.px(4.0)),
+                padding: UiRect::axes(kit.m.px(8.0), kit.m.px(5.0)),
                 border_radius: BorderRadius::all(px_fixed(RADIUS_CONTROL)),
                 ..default()
             },
+            BackgroundColor(tokens::CONTROL.with_alpha(0.35)),
+            crate::ambience::Feel::tinting_to(
+                tokens::CONTROL.with_alpha(0.35),
+                tokens::ACCENT.with_alpha(0.14),
+            ),
             press,
             Stop::new(REPORT.name, stop),
         ))
@@ -755,7 +767,7 @@ fn form(
     lang: Lang,
     retained: bool,
 ) -> Entity {
-    let mut body = Vec::new();
+    let mut body = status_lines(commands, desk, kit, lang);
     let selected = Kind::OFFERED
         .iter()
         .position(|k| *k == desk.form.kind)
@@ -778,11 +790,48 @@ fn form(
     {
         body.push(chip_row(commands, desk, kit, lang, list));
     }
+    body.push(report_meta(commands, kit, lang, desk, route));
+    body.push(attachments(commands, desk, settings, kit, lang));
+    if desk.form.preview {
+        body.push(preview_pane(commands, desk, settings, route, kit, lang));
+    }
+    let footer = if retained {
+        Vec::default()
+    } else {
+        form_foot(commands, desk, route, kit, lang)
+    };
+    let footer = SheetFooter::compact(&footer);
+    let footer = if retained { footer.retained() } else { footer };
+    surfaces::sheet_box_with_footer(
+        commands,
+        kit,
+        SheetWidth::Medium,
+        surfaces::SheetHeader::new(Phrase::ReportButton.text(lang))
+            .icon(crate::hud::glyph::ENVELOPE),
+        &body,
+        footer,
+        (
+            DeskScroll,
+            Role::Scroll,
+            ScrollPosition(Vec2::new(0.0, desk.panel_scroll)),
+            crate::lobby::scrollbars::BarWasUp(desk.panel_bar),
+        ),
+        DeskFoot,
+    )
+}
+
+fn report_meta(
+    commands: &mut Commands,
+    kit: Kit,
+    lang: Lang,
+    desk: &ReportDesk,
+    route: &Route,
+) -> Entity {
     let small = Phrase::ReportSmallLine.fill(
         lang,
         &[&desk.form.chars().to_string(), &MAX_TEXT_CHARS.to_string()],
     );
-    body.push(words(
+    let counter = words(
         commands,
         tf(kit.fonts, kit.m.small),
         small,
@@ -791,8 +840,11 @@ fn form(
         } else {
             tokens::MUTED
         },
-    ));
+    );
     let (said, ink) = match route {
+        Route::Gateway(at) if at.trim().is_empty() => {
+            (Phrase::RowGateway.text(lang).to_owned(), tokens::MUTED)
+        }
         Route::Gateway(at) => (
             Phrase::ReportGoesGateway.fill(lang, &[&service_of(at)]),
             tokens::MUTED,
@@ -808,34 +860,28 @@ fn form(
     };
     let route_line = words(commands, tf(kit.fonts, kit.m.small), said, ink);
     commands.entity(route_line).insert(ReportAnchor::Route);
-    body.push(route_line);
-    body.push(attachments(commands, desk, settings, kit, lang));
-    body.extend(status_lines(commands, desk, kit, lang));
-    if desk.form.preview {
-        body.push(preview_pane(commands, desk, settings, route, kit, lang));
+    let meta = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: kit.m.px(12.),
+                row_gap: kit.m.px(4.),
+                flex_shrink: 0.,
+                justify_content: JustifyContent::SpaceBetween,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[counter, route_line])
+        .id();
+    for line in [counter, route_line] {
+        commands
+            .entity(line)
+            .entry::<Node>()
+            .and_modify(|mut n| n.max_width = percent(100));
     }
-    let footer = if retained {
-        Vec::default()
-    } else {
-        form_foot(commands, desk, route, kit, lang)
-    };
-    let footer = SheetFooter::compact(&footer);
-    let footer = if retained { footer.retained() } else { footer };
-    surfaces::sheet_box_with_footer(
-        commands,
-        kit,
-        SheetWidth::Medium,
-        Phrase::ReportButton.text(lang),
-        &body,
-        footer,
-        (
-            DeskScroll,
-            Role::Scroll,
-            ScrollPosition(Vec2::new(0.0, desk.panel_scroll)),
-            crate::lobby::scrollbars::BarWasUp(desk.panel_bar),
-        ),
-        DeskFoot,
-    )
+    meta
 }
 
 /// The Attachments disclosure (remembered per device): its head counts
@@ -854,8 +900,13 @@ fn attachments(
                 flex_direction: FlexDirection::Column,
                 row_gap: kit.m.px(4.0),
                 flex_shrink: 0.0,
+                padding: UiRect::all(kit.m.px(8.)),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::all(px_fixed(RADIUS_CONTROL)),
                 ..default()
             },
+            BackgroundColor(tokens::PANEL.with_alpha(0.9)),
+            BorderColor::all(tokens::BORDER.with_alpha(0.55)),
             Pickable::IGNORE,
             ReportAnchor::Attachments,
         ))
@@ -885,7 +936,7 @@ fn attachments(
     let name = controls::label(
         commands,
         kit,
-        &format!("{} \u{b7}", Phrase::ReportAttachments.text(lang)),
+        Phrase::ReportAttachments.text(lang),
         kit.m.text,
         tokens::INK,
     );
@@ -893,11 +944,35 @@ fn attachments(
         commands,
         kit,
         &attached_words(desk, settings, lang),
-        kit.m.text,
-        tokens::INK,
+        kit.m.small,
+        tokens::ACCENT,
     );
     commands.entity(count).insert(AttachedCount);
-    commands.entity(head).add_children(&[chevron, name, count]);
+    let badge = commands
+        .spawn((
+            Node {
+                padding: UiRect::axes(kit.m.px(9.), kit.m.px(3.)),
+                border_radius: BorderRadius::all(px_fixed(RADIUS_PILL)),
+                flex_shrink: 0.,
+                ..default()
+            },
+            BackgroundColor(tokens::ACCENT.with_alpha(0.13)),
+            Pickable::IGNORE,
+        ))
+        .add_child(count)
+        .id();
+    let space = commands
+        .spawn((
+            Node {
+                flex_grow: 1.,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands
+        .entity(head)
+        .add_children(&[chevron, name, space, badge]);
     commands.entity(column).add_child(head);
     if open {
         let rows = consent_rows(commands, desk, settings, kit, lang);
@@ -933,19 +1008,16 @@ fn consent_rows(
             ));
         }
         let coming = category == Category::Screenshot && desk.shooting;
-        if !there && !coming {
-            label.push_str("  ");
-            label.push_str(
-                category
-                    .nothing_where(super::shot::TAKES_PICTURES)
-                    .text(lang),
-            );
-        }
+        let detail = if there || coming {
+            category.hint_where(super::shot::TAKES_PICTURES)
+        } else {
+            category.nothing_where(super::shot::TAKES_PICTURES)
+        };
         let row = checkbox(
             commands,
             kit,
             &label,
-            Some(category.hint_where(super::shot::TAKES_PICTURES).text(lang)),
+            Some(detail.text(lang)),
             DeskPress::Toggle(category),
             category_stop(category),
             settings.reports.allows(category),

@@ -63,6 +63,7 @@ mod terms;
 mod termsadmin;
 mod texts;
 mod tower;
+mod world;
 mod wsticket;
 
 use axum::Router;

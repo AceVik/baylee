@@ -49,6 +49,7 @@ pub(super) struct Presented {
 
 pub(super) fn participant(game: &LobbyGame, seat: usize) -> bool {
     game.ranked.is_none()
+        && game.world.is_none()
         && game.challenge.is_none()
         && game.state == LobbyState::Playing
         && game

@@ -79,6 +79,25 @@ fn header(perspective: Perspective, drawn: u8, own: bool) -> Header {
     }
 }
 
+#[test]
+fn card_plays_need_a_loaded_personal_projection() {
+    let mut game = status(1, 2, Perspective::Seat(seat(1)), EVERYTHING);
+    game.header = Some(header(game.perspective, 1, true));
+    assert!(!game.can_review_cards());
+    game.timeline = Some(super::SharedTimeline(std::sync::Arc::default()));
+    assert!(game.can_review_cards());
+    game.loading = Some(super::Loading::Here { percent: None });
+    assert!(!game.can_review_cards());
+    game.loading = None;
+    game.offers = Perspectives::default(); // A tape file opened by hand.
+    assert!(!game.can_review_cards());
+    game.offers = EVERYTHING;
+    game.perspective = Perspective::Seat(seat(0));
+    assert!(!game.can_review_cards());
+    game.header = Some(header(game.perspective, 0, true));
+    assert!(!game.can_review_cards());
+}
+
 // ------------------------------------------------------------ choices
 
 /// The viewer's seat first, then every other seat in seat order, then the

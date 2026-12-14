@@ -231,7 +231,7 @@ impl Sheen {
         previewing: Option<ObjectId>,
         reduce_motion: bool,
     ) {
-        let _ = self.observe_inner(now, hand, table, previewing, reduce_motion);
+        let _ = self.observe_inner(now, hand, table, previewing, reduce_motion, 1.);
     }
 
     fn observe_inner(
@@ -241,6 +241,7 @@ impl Sheen {
         table: impl Iterator<Item = ObjectId>,
         previewing: Option<ObjectId>,
         reduce_motion: bool,
+        speed: f32,
     ) -> bool {
         self.next_hand.clear();
         self.next_hand.extend(hand);
@@ -288,7 +289,7 @@ impl Sheen {
             }
             for i in 0..self.arrived.len() {
                 let (id, surface) = self.arrived[i];
-                let sweep = self.begin(now);
+                let sweep = self.begin(now, speed);
                 self.running.insert((id, surface), sweep);
                 changed = true;
             }
@@ -350,7 +351,7 @@ impl Sheen {
     }
 
     /// The next sweep in the current burst.
-    fn begin(&mut self, now: f32) -> Sweep {
+    fn begin(&mut self, now: f32, speed: f32) -> Sweep {
         // Absolute, because the clock wraps: an hour into a session `now`
         // restarts at zero and every later comparison would say "no gap".
         if (now - self.last).abs() > GAP {
@@ -361,7 +362,7 @@ impl Sheen {
         self.last = now;
         Sweep {
             at_ms: (now * 1000.0) as u32,
-            ms: (seconds * 1000.0) as u32,
+            ms: ((seconds * 1000.0 / speed) as u32).max(1),
             // The burst is arrivals, and an arrival with a door of its own
             // is stamped by `usher` a moment later, from the moves.
             door: None,
@@ -398,7 +399,8 @@ pub fn watch_for_arrivals(
         }
         return;
     };
-    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    let still = prefs.as_ref().is_some_and(|p| p.all().reduce_motion);
+    let speed = prefs.as_ref().map_or(1., |p| p.all().motion_speed.factor());
     // Every permanent on every seat's board, not only this one's: an
     // opponent's creature resolving is exactly as new to the player as their
     // own, and is the arrival they most need to see.
@@ -418,6 +420,7 @@ pub fn watch_for_arrivals(
         table,
         duel.hovered,
         still,
+        speed,
     );
     // And which door the ones that came from somewhere in particular came
     // through. Read after `observe`, because it stamps the sweeps `observe`

@@ -1,5 +1,15 @@
 # Database and catalog
 
+## Adventure
+
+The [development realm](../adventure.md) owns a separate PostgreSQL 18
+database (`baylee_realm_dev` in the local stack). Its coordinator installs
+the versioned `baylee_realm` schema. The gateway's migration 39 stores
+only the encounter-to-game correlation and party size in `world_encounter`.
+No cross-database queries are needed. Give the workers neither database
+credential. Read the [realm store runbook](../../crates/baylee-realm-store/README.md)
+before recovery, maintenance or erasure.
+
 ## Tower Echoes authority (implementation in progress)
 
 `baylee-tower-store` is a separate PostgreSQL 18+ adapter in Baylee. Its production
@@ -157,3 +167,9 @@ nothing (`mana::Kept::Gap`), so a stream has neither holes nor doubles.
 Both tables go with the game's record (`ON DELETE CASCADE`); an account's
 deletion empties its key (`mana::forget_player`). The export reads them
 through `mana::streams_of` only. The `schema::mana` test exercises it.
+
+`mana_compare` (migration 38) holds one row per accepted comparison
+batch. The game record owns these rows through `ON DELETE CASCADE`.
+Account deletion clears their pseudonymous player key through
+`mana_compare::forget_player`. The comparison export omits the key and
+the terms version.

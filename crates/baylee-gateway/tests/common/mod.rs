@@ -406,6 +406,8 @@ fn gateway_command(place: &Place<'_>) -> std::process::Command {
         .env_remove("BAYLEE_TOWER_ORIGIN")
         .env_remove("BAYLEE_TOWER_HOST_TOKEN")
         .env_remove("BAYLEE_TOWER_DEVELOPMENT")
+        .env_remove("BAYLEE_REALM_TOKEN")
+        .env_remove("BAYLEE_WORLD_TOKEN")
         // Two, not the default eight. What binds is the other end: a stock
         // PostgreSQL allows a hundred connections in total, and this suite
         // has three dozen gateways alive at once. At eight apiece it would

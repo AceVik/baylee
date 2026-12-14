@@ -191,6 +191,7 @@ pub(super) fn install(app: &mut App) {
     {
         return;
     }
+    bevy::shader::load_shader_library!(app, "common.wesl");
     embedded_asset!(app, "light.wesl");
     embedded_asset!(app, "door.wesl");
     embedded_asset!(app, "winter_sanctum.jpg");
@@ -1204,8 +1205,23 @@ mod tests {
     #[test]
     fn the_advent_door_shader_accepts_the_native_ui_vertex_input() {
         let prelude = "struct UiVertexOutput { @location(0) uv: vec2<f32>, @location(1) border_widths: vec4<f32>, @location(2) border_radius_x: vec4<f32>, @location(3) border_radius_y: vec4<f32>, @location(4) @interpolate(flat) size: vec2<f32>, @builtin(position) position: vec4<f32> };";
-        crate::cardmat::testing::check_wgsl(include_str!("light.wesl"), prelude);
-        crate::cardmat::testing::check_wgsl(include_str!("door.wesl"), prelude);
+        let libraries = [
+            ("bevy_ui_render/ui_vertex_output.wesl", prelude),
+            (
+                "baylee_client/lobby/advent/common.wesl",
+                include_str!("common.wesl"),
+            ),
+        ];
+        for (name, body) in [
+            ("light", include_str!("light.wesl")),
+            ("door", include_str!("door.wesl")),
+        ] {
+            crate::cardmat::testing::check_wesl(
+                &libraries,
+                &format!("baylee_client/lobby/advent/{name}.wesl"),
+                body,
+            );
+        }
     }
 
     #[test]
@@ -1213,6 +1229,7 @@ mod tests {
         for (name, src) in [
             ("door.wesl", include_str!("door.wesl")),
             ("light.wesl", include_str!("light.wesl")),
+            ("common.wesl", include_str!("common.wesl")),
         ] {
             assert!(
                 !src.contains("fract(sin("),

@@ -1,3 +1,5 @@
+use super::super::Session;
+use super::super::cache::Repairs;
 use super::*;
 use crate::social::OsEntropy;
 use baylee_account::chat::{DeviceKey, HistorySnapshot};
@@ -30,6 +32,106 @@ fn session() -> Session {
         token: "synthetic token".into(),
         guest: false,
     }
+}
+
+#[test]
+fn corrupt_replica_is_preserved_and_rebuilt_only_after_central_acknowledgement() {
+    let temp = Temp::new();
+    let session = session();
+    let keys = DeviceSecrets::generate(&mut OsEntropy);
+    let mut device = ChatDevice {
+        gateway: session.gateway.clone(),
+        tag: session.tag.clone(),
+        installation: uuid::Uuid::now_v7().to_string(),
+        device: keys.device_id().into(),
+        key: DeviceKey::new(keys.to_bytes()),
+        retired: false,
+        history: None,
+    };
+    let (mut machine, mut disk, _) = super::super::start_shared(
+        MemoryDisk::default(),
+        &device,
+        &session,
+        ChatPrefs::default(),
+        30,
+    )
+    .unwrap();
+    let path = temp.0.join("central-test.chat");
+    let state = path.join(social::disk::STATE_FILE);
+    std::fs::create_dir(&path).unwrap();
+    std::fs::write(&state, b"truncated").unwrap();
+    let mut repairs = Repairs::default();
+    assert!(matches!(
+        repairs.merge_local(&mut machine, &device, path.clone(), &mut disk),
+        Err(Error::Authentication)
+    ));
+    device.history = Some(HistorySnapshot {
+        generation: 1,
+        files: vec![],
+    });
+    assert!(matches!(
+        repairs.merge_local(&mut machine, &device, path.clone(), &mut disk),
+        Err(Error::Authentication)
+    ));
+    device
+        .history
+        .as_mut()
+        .unwrap()
+        .files
+        .push(baylee_account::chat::HistoryFile {
+            name: social::disk::STATE_FILE.into(),
+            chunks: vec![],
+        });
+    repairs
+        .merge_local(&mut machine, &device, path.clone(), &mut disk)
+        .unwrap();
+    assert!(matches!(
+        repairs.publish(&path, disk.clone(), |_| Err(Error::Busy)),
+        Err(Error::Busy)
+    ));
+    assert_eq!(std::fs::read(&state).unwrap(), b"truncated");
+    assert_eq!(std::fs::read_dir(&temp.0).unwrap().count(), 1);
+
+    // A login after a successful recovery must not produce another backup.
+    for _ in 0..2 {
+        let mut repairs = Repairs::default();
+        repairs
+            .merge_local(&mut machine, &device, path.clone(), &mut disk)
+            .unwrap();
+        repairs.publish(&path, disk.clone(), |_| Ok(())).unwrap();
+        assert_eq!(sync::snapshot(&path).unwrap(), disk.files);
+        assert_eq!(std::fs::read_dir(&temp.0).unwrap().count(), 2);
+    }
+    let backup = std::fs::read_dir(&temp.0)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p != &path)
+        .unwrap();
+    assert_eq!(
+        std::fs::read(backup.join(social::disk::STATE_FILE)).unwrap(),
+        b"truncated"
+    );
+    let history = path.join(social::disk::HISTORY_DIR);
+    std::fs::create_dir_all(&history).unwrap();
+    std::fs::write(history.join("0000000000000000.log"), b"orphaned").unwrap();
+    std::fs::remove_file(&state).unwrap();
+    assert!(matches!(sync::snapshot(&path), Err(Error::Format)));
+    let mut repairs = Repairs::default();
+    repairs
+        .merge_local(&mut machine, &device, path.clone(), &mut disk)
+        .unwrap();
+    repairs.publish(&path, disk.clone(), |_| Ok(())).unwrap();
+    assert_eq!(sync::snapshot(&path).unwrap(), disk.files);
+    assert_eq!(std::fs::read_dir(&temp.0).unwrap().count(), 3);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_dangling_state_symlink_is_not_a_missing_cache() {
+    let temp = Temp::new();
+    std::os::unix::fs::symlink(temp.0.join("absent"), temp.0.join(social::disk::STATE_FILE))
+        .unwrap();
+    assert!(matches!(sync::local_snapshot(&temp.0), Err(Error::Io)));
 }
 
 #[test]

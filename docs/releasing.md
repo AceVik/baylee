@@ -122,7 +122,13 @@ the client release.
    from the workspace version. A green PR run is insufficient, and so is the
    run of a docs-only push, which skips the release jobs (§"CI"); the version
    bump touches `Cargo.toml`, so its own run is always a full one.
-3. `git tag -a v0.2.0 -m "Baylee 0.2.0" && git push origin v0.2.0`.
+3. Train and upload the three desktop profiles for the exact commit. Complete
+   [both signed mobile builds](mobile.md#signed-arm64-test-builds) and verify
+   that the private IPA is accessible for the registered devices. Run
+   `cargo tools release preflight` from that commit. It checks main CI, the
+   three draft profile entries and the APK and mobile build records. A tag
+   also triggers the live deploy watcher, so resolve any failures first.
+4. `git tag -a v0.2.0 -m "Baylee 0.2.0" && git push origin v0.2.0`.
 
 To dry-run, start `release` by hand (`gh workflow run release.yml`). It does
 the same builds and uploads them as workflow artifacts, versioned
@@ -373,10 +379,9 @@ runs held runners at once that day. It is off
 `not-configured`) and must stay off, since GitHub refuses the workflow's
 uploads while it is on.
 
-Current client releases support Windows, macOS and Linux. Android, iOS and
-browser/wasm are **coming soon** (owner, 24.10.2026). Their target-specific
-checks are outside CI, landing and release promotion: the Android dev-control
-check and wasm job are removed, and wasm is no longer a required release job.
+Desktop CI and landing cover Windows, macOS and Linux. Release tags
+also require the signed Android and iOS PGO handoff. The APK and both
+mobile checksums ship with the desktop packages. The IPA stays private.
 `cargo dev gate wasm` remains an explicit experimental command.
 
 Development-feature builds and tests run **only locally** through
@@ -441,12 +446,19 @@ eight minutes into the tests. Its five main pushes before took 31–52 minutes.
 A new stable toolchain changes the key, but the second run had the same key
 as the run before it. The repository's caches sat at GitHub's 10 GB limit,
 seven entries of 1.1–1.9 GB, and least-recently-used eviction dropped
-`tests-optimized` whenever the package rows saved theirs. The job limit is
-now 90 minutes, and the repository's cache limit is 25 GB. Space above 10 GB
+`tests-optimized` whenever the package rows saved theirs. The job limit rose
+to 90 minutes, and the repository's cache limit to 25 GB. Space above 10 GB
 is billed to the owner's account, and a budget caps it. A cold
 `test-release` now means a lockfile or toolchain change, or the limit is full
 again: `gh cache list` and `gh api repos/AceVik/baylee/actions/cache/usage`
 show it.
+
+On 14.12.2026, [run 49326626570](https://github.com/AceVik/baylee/actions/runs/49326626570)
+spent 33 minutes rebuilding the second debug partition. The 65-minute limit
+cancelled it after 18,257 of 18,258 tests. The optimized builds each took
+over an hour just to compile. Each debug partition now has 100 minutes and
+each optimized partition 150, including build, cache and test time. Both
+partitions of both suites still have to pass.
 
 The former feature job passed in 32 minutes in run `39966346270`, including
 795 seconds for `dev-table-test`. Run `40019996413` spent almost seven minutes
@@ -737,10 +749,11 @@ Windows/Linux tools (each download pinned by version and SHA-256), `cargo tools 
 `cargo tools release check-installers --install` installs each one on the
 throwaway runner, checks it and removes it again: the dmg's app is copied to
 `/Applications` and started from there until it logs `assets from
-/Applications/Baylee.app/…` (60 seconds; the log is read once more after the
+/Applications/Baylee.app/…` (60 seconds for native builds, 180 seconds for
+an Intel build on an Arm host under Rosetta 2). The log is read once more after the
 limit, so a runner that stalls past it does not fail a client that logged
 the line, and the launcher's whole process group is killed afterwards, so the
-client never outlives the check); the setup installs for the runner's user and
+client never outlives the check. The setup installs for the runner's user and
 uninstalls; the `.deb` goes in with `apt`, which proves its dependencies
 resolve. Without `--install` the check only mounts, extracts and lists,
 which also works on a Mac. The pictures (dmg background, `.ico`, Linux icon)
@@ -1365,15 +1378,13 @@ A release with a profile, from the top:
    the command writes the same section and the same `.sha256` from that profile,
    and its list is that release's 45 assets.
 
-The repository variable `BAYLEE_CLIENT_PROFILE` set to `off` makes a tag skip
-steps 1 and 3: every row, the profiled ones too, runs `cargo build-client` in
-`dist`, and the run says so in a warning. Unset is the rule above. It was set for
+Tags always require the listed profiles. The former repository variable
+`BAYLEE_CLIENT_PROFILE` no longer overrides this. It was set for
 `0.2.0-beta.o1` and `0.2.2-beta.o1` (27.11.2026), when the training stopped at its
 first scene: the header has three tabs since the client's polish and the lobby
 scene still pressed a fourth, and an offline client has no social session for the
 friends and chat lines the long lists and the whole game seed. The scenes play
-again since the same day's fix (every scene on the M1 Max); unset it for the next
-release with a profile.
+again since the same day's fix (every scene on the M1 Max).
 
 A dry run builds no profile, with `promote-ci` or without, and CI itself never
 builds one. Its `notes` run all the same and write the notes and the list of
@@ -1393,9 +1404,12 @@ frame's time is in `bevy` and `wgpu` as much as in this workspace; a build scrip
 a macro gets none.
 
 Training needs the harness and what ships must not have it. A feature changes its
-crate's hash, and with it every name in that crate. `dev-control` forwards to no
-dependency, so that one crate is all it changes, and the wrapper gives
-`baylee_client`'s library the same `-C metadata` in both builds (`PIN`). The shipped
+crate's hash, and with it every name in that crate. The shell forwards
+`dev-control` to the table, MCP and world libraries. The world UI depends on
+the world library and inherits a different hash too. The wrapper gives each
+of these five libraries its own stable `-C metadata` in both builds
+(`PINNED_CRATES`). Recheck this list when moving renderer code or changing
+the feature graph. The shipped
 binary holds none of the harness (`strings` finds neither `BAYLEE_DEV_CONTROL` nor
 `BAYLEE_DEV_SEED`).
 

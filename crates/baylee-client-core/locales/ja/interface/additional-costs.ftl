@@ -1,0 +1,12 @@
+CostChoiceHeading = 追加コストを選ぶ
+CostChoiceMana = { $mana }を支払う
+CostChoiceCreature = クリーチャー１体を生け贄に捧げる
+CostChoiceArtifact = アーティファクト１つを生け贄に捧げる
+CostChoiceCreatureEnchantment = クリーチャーかエンチャント１つを生け贄に捧げる
+CostChoiceCreatureWalker = クリーチャーかプレインズウォーカー１体を生け贄に捧げる
+CostChoiceArtifactCreature = アーティファクトかクリーチャー１つを生け贄に捧げる
+CostChoiceTapArtifact = アーティファクト１つをタップ
+CostChoiceReveal = 手札から{ $subtype }・カード１枚を公開
+CostChoiceExileTwo = 自分の墓地のカード２枚を追放
+CostChoiceForage = 給餌する
+CostChoiceBlight = 自分のクリーチャーに−1/−1カウンター{ $amount }個

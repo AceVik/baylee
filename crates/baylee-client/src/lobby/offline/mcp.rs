@@ -32,7 +32,12 @@ impl Offline {
         };
         let mut edited = false;
         if let Some(room) = self.room.as_mut() {
-            for (at, chair) in room.chairs.iter().enumerate().skip(1) {
+            for (at, chair) in room
+                .chairs
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != room.keyboard)
+            {
                 let seat = u8::try_from(at).expect("a room seat fits in a byte");
                 let Some(request) = table.take_setup(seat) else {
                     continue;
@@ -77,7 +82,7 @@ impl Offline {
                         .and_then(|setup| setup.life)
                         .unwrap_or(room.setup.starting_life),
                     controller: match (at, chair.kind) {
-                        (0, _) => Controller::Player,
+                        (i, _) if i == room.keyboard => Controller::Player,
                         (_, SeatKind::Ai) => Controller::House,
                         _ => Controller::Mcp,
                     },
@@ -91,8 +96,8 @@ impl Offline {
                 mode: Mode::from_seats(&seats),
                 deck_format: room
                     .chairs
-                    .first()
-                    .and_then(|chair| self.chair_deck(room, 0, chair))
+                    .get(room.keyboard)
+                    .and_then(|chair| self.chair_deck(room, room.keyboard, chair))
                     .map(super::StoredDeck::format),
                 engine_format: room.format,
                 decision_secs: None,
@@ -100,7 +105,12 @@ impl Offline {
                 ban_list: None,
                 seats,
             };
-            for (at, chair) in room.chairs.iter().enumerate().skip(1) {
+            for (at, chair) in room
+                .chairs
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != room.keyboard)
+            {
                 if chair.kind == SeatKind::Human {
                     table.publish_setup(
                         at as u8,
@@ -123,7 +133,9 @@ impl Offline {
             .iter()
             .flat_map(|r| &r.chairs)
             .enumerate()
-            .filter(|(at, c)| *at != 0 && c.kind == SeatKind::Human)
+            .filter(|(at, c)| {
+                self.room.as_ref().is_some_and(|r| *at != r.keyboard) && c.kind == SeatKind::Human
+            })
             .filter_map(|(at, _)| u8::try_from(at).ok())
     }
 
@@ -135,7 +147,7 @@ impl Offline {
         let room = self
             .room
             .as_mut()
-            .filter(|r| r.pairing.is_none() && seat != 0)
+            .filter(|r| r.pairing.is_none() && seat != 0 && usize::from(seat) != r.keyboard)
             .ok_or(())?;
         let chair = room.chairs.get_mut(usize::from(seat)).ok_or(())?;
         if room.playing && chair.kind != SeatKind::Human
@@ -165,6 +177,7 @@ impl Offline {
             seat,
             result: Arc::new(Mutex::new(receiver)),
         });
+        room.places.vacate(usize::from(seat));
         chair.kind = SeatKind::Human;
         chair.ready = false;
         Ok(())

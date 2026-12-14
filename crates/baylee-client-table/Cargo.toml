@@ -53,6 +53,9 @@ naga = { workspace = true, optional = true }
 # The keyword rail's marks, baked from the Mana font at startup; see
 # `markatlas.rs`.
 swash.workspace = true
+# Script identifiers for Bevy Text's fallback font collection.
+parlance.workspace = true
+unicode-width.workspace = true
 # The felt's baked slow fields are half floats; see `feltmat::warp_image`.
 half.workspace = true
 prost.workspace = true
@@ -119,6 +122,8 @@ dev-control = []
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 baylee-account = { workspace = true, features = ["client"] }
+# Embedded login and lobby movies. Phones ship lower-resolution AVIF tracks.
+baylee-avif.workspace = true
 # The report form's screenshot (`src/report/shot.rs`, #309) and the
 # `dev-control` harness's, and the size a card picture says it has
 # (`src/artreader.rs`), which is why it reads JPEG too.
@@ -141,9 +146,6 @@ sha2.workspace = true
 baylee-engine-local = { workspace = true, optional = true }
 baylee-local-host.workspace = true
 baylee-client-mcp.workspace = true
-# The front door's two loops (`src/vista/loops.rs`): AVIF sequences the
-# client ships and decodes itself. Desktop only; elsewhere the stills stand.
-baylee-avif.workspace = true
 # The cache fill stops before the disk is full (`src/cachefill.rs`): how much
 # room the cache's disk has left, on every desktop.
 sysinfo = { workspace = true, features = ["disk"] }
@@ -157,6 +159,9 @@ sysinfo = { workspace = true, features = ["disk"] }
 # should not carry it to find that out.
 [target.'cfg(target_os = "android")'.dependencies]
 bevy = { workspace = true, features = ["android-native-activity"] }
+# Identify the emulator's Vulkan bridge even when it reports the host GPU.
+android_system_properties = "0.1.7"
+jni.workspace = true
 
 # The system clipboard, for `Ctrl`/`Cmd`+`V` into the report form and the
 # lobby's fields. Without it `bevy_clipboard` keeps an in-process buffer, and
@@ -184,6 +189,15 @@ windows-sys = { version = "0.101", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString"] }
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
+    "std", "objc2-core-foundation", "UIApplication", "UIControl", "UIGeometry",
+    "UIFeedbackGenerator", "UISelectionFeedbackGenerator", "UIKeyboardLayoutGuide", "UILayoutGuide", "UIResponder", "UITextField",
+    "UITextInput", "UITextInputTraits", "UITrackingLayoutGuide", "UIView", "UIViewController", "UIWindow",
 ] }
 
 # Dock identity for direct/cargo launches as well as packaged .app launches.

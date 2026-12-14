@@ -11,6 +11,7 @@ use baylee_client_core::automation::{RAIL_PHASES, RAIL_ROWS, RailPreset, RailSid
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::prefs::AutoRule;
 use baylee_client_core::settings_map::Row;
+use baylee_client_core::tableview::ManaPayment;
 use bevy::prelude::*;
 
 use crate::lobby::{Press, SettingsPress};
@@ -18,6 +19,7 @@ use crate::shellkit::controls::{self, Weight};
 
 use super::View;
 use super::rows::{Out, item};
+use super::sections::{index, labels};
 
 /// The section.
 pub(crate) fn gameplay(out: &mut Out, view: &View) {
@@ -128,6 +130,24 @@ pub(crate) fn gameplay(out: &mut Out, view: &View) {
     }
     out.block(Row::AbilityAnswers, &lines);
     sorted_triggers(out, view);
+    mana_payment(out, view);
+}
+
+/// Who proposes the lands a spell taps (this device's).
+fn mana_payment(out: &mut Out, view: &View) {
+    let lang = out.lang;
+    let now = view.settings.map_or_default(|s| s.mana_payment);
+    let names = labels(
+        lang,
+        &[Phrase::ManaPaymentNet, Phrase::ManaPaymentHeuristic],
+    );
+    let control = out.seg(
+        "mana-payment",
+        &names,
+        index(&ManaPayment::ALL, &now),
+        |i| Press::Settings(SettingsPress::ManaPayment(ManaPayment::ALL[i])),
+    );
+    out.row(Row::ManaPayment, control);
 }
 
 /// What the client remembers about sorting triggers.

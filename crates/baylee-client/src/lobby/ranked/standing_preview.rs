@@ -35,7 +35,7 @@ impl StandingPreview {
         let kit = Kit {
             fonts,
             m: self.metrics,
-            german: self.lang == Lang::De,
+            language: self.lang,
         };
         let accent = parts::medal(self.position).unwrap_or(tokens::ACCENT);
         let panel = commands
@@ -301,6 +301,7 @@ pub(super) struct PointerPreview(Vec2);
 /// Place the measured card next to the current mouse position. Moving the
 /// pointer across the same row changes only the transform.
 pub(super) fn place(
+    touch: Option<Res<crate::ui_button::TouchHelp>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     ui: Option<Res<UiScale>>,
     mut panel: Query<(
@@ -326,6 +327,7 @@ pub(super) fn place(
         crate::hud::scale::space(w, ui.as_deref())
     });
     let pointer = window
+        .filter(|_| !touch.is_some_and(|t| t.active()))
         .and_then(Window::cursor_position)
         .map_or(fallback.0, |p| {
             p / ui.as_deref().map_or(1.0, |scale| scale.0)

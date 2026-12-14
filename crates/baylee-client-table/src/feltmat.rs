@@ -118,8 +118,20 @@ pub struct FeltParams {
     pub trail: Vec4,
     /// Shared table theme hook (`ActiveTableTheme` / `TableTheme::to_uniform`).
     /// `Vec4::ZERO` is Standard (zero visual change); `x == 1.0` is Advent;
-    /// `x == 2.0` is Ranked (`z` carries the `rank_art` tier index `0..=11`).
+    /// `x == 2.0` is Ranked (`z` carries the `rank_art` tier index `0..=11`),
+    /// and `x == 3.0` is Adventure (`z` selects the local landscape).
     pub theme: Vec4,
+}
+
+/// Adventure landscapes. The shell selects one from the seat ticket.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Landscape {
+    /// Sonnenhain's lantern court.
+    Town,
+    /// The whispering forest.
+    Forest,
+    /// The subterranean Echo Vault.
+    Vault,
 }
 
 /// Which visual theme the 3D table and sky wear for the currently open game.
@@ -131,6 +143,8 @@ pub enum TableTheme {
     /// Default unstyled tabletop for casual, Tower, and replay games.
     #[default]
     Standard,
+    /// Arena of a private Adventure encounter.
+    Adventure(Landscape),
     /// Seasonal Advent puzzle tabletop decoration.
     Advent {
         /// Advent calendar door number (`1..=24`).
@@ -150,6 +164,16 @@ impl TableTheme {
     pub fn to_uniform(self) -> Vec4 {
         match self {
             Self::Standard => Vec4::ZERO,
+            Self::Adventure(place) => Vec4::new(
+                3.0,
+                1.0,
+                match place {
+                    Landscape::Town => 0.0,
+                    Landscape::Forest => 1.0,
+                    Landscape::Vault => 2.0,
+                },
+                0.0,
+            ),
             Self::Advent { door } => Vec4::new(1.0, 1.0, f32::from(door), 0.0),
             Self::Ranked { tier } => Vec4::new(2.0, 1.0, f32::from(tier), 0.0),
         }
@@ -322,8 +346,8 @@ impl BakeWarp {
     #[must_use]
     pub fn start(span: Vec2, pattern: Vec4) -> Self {
         let (span, pattern) = (span.to_array(), pattern.to_array());
-        // `get_or_init`, as `sound.rs` does: an app's `TaskPoolPlugin` has made
-        // the pool already, and a system run alone in a test has none.
+        // An app's TaskPoolPlugin has made the pool already. A system run
+        // alone in a test may need to initialise it here.
         let pool = bevy::tasks::AsyncComputeTaskPool::get_or_init(bevy::tasks::TaskPool::new);
         Self(pool.spawn(async move {
             let field = baylee_client_core::feltwarp::WarpField::for_table(span, pattern);
@@ -567,6 +591,16 @@ mod pattern_tests {
         let ranked = TableTheme::Ranked { tier: 7 };
         assert!(!ranked.is_advent());
         assert_eq!(ranked.to_uniform(), Vec4::new(2.0, 1.0, 7.0, 0.0));
+        for (place, index) in [
+            (Landscape::Town, 0.0),
+            (Landscape::Forest, 1.0),
+            (Landscape::Vault, 2.0),
+        ] {
+            assert_eq!(
+                TableTheme::Adventure(place).to_uniform(),
+                Vec4::new(3.0, 1.0, index, 0.0)
+            );
+        }
     }
 }
 

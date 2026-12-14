@@ -96,6 +96,7 @@ pub struct PeeksRevision {
     /// The left column, bottom up, and the right, top down; empty when the
     /// Focus ring is not the table's arrangement.
     pub columns: (Vec<PeekFacts>, Vec<PeekFacts>),
+    margin: Vec2,
     width: f32,
     lang: Option<Lang>,
 }
@@ -170,6 +171,9 @@ pub fn columns(duel: &Duel, lang: Lang) -> (Vec<PeekFacts>, Vec<PeekFacts>) {
 #[allow(clippy::needless_pass_by_value, clippy::too_many_arguments)] // a Bevy system
 pub fn sync_peeks(
     mut commands: Commands,
+    windows: Query<&Window>,
+    ui: Option<Res<UiScale>>,
+    edges: Option<Res<crate::hud::scale::SafeEdges>>,
     phase: Option<Res<State<DuelPhase>>>,
     fonts: Option<Res<UiFonts>>,
     duel: Res<Duel>,
@@ -187,6 +191,13 @@ pub fn sync_peeks(
     let next = if up {
         PeeksRevision {
             columns: columns(&duel, lang),
+            margin: windows
+                .single()
+                .ok()
+                .zip(edges.as_deref())
+                .map_or(Vec2::ZERO, |(window, edges)| {
+                    edges.margin(window, ui.as_deref().map_or(1., |s| s.0))
+                }),
             width: column_width(measured.class()),
             lang: Some(lang),
         }
@@ -213,9 +224,17 @@ pub fn sync_peeks(
                 PeekColumn,
                 Node {
                     position_type: PositionType::Absolute,
-                    left: if side < 0.0 { px(0.0) } else { Val::Auto },
-                    right: if side > 0.0 { px(0.0) } else { Val::Auto },
-                    top: px(crate::hud::TOP_CLEAR),
+                    left: if side < 0.0 {
+                        px(next.margin.x)
+                    } else {
+                        Val::Auto
+                    },
+                    right: if side > 0.0 {
+                        px(next.margin.x)
+                    } else {
+                        Val::Auto
+                    },
+                    top: px(crate::hud::TOP_CLEAR.max(next.margin.y)),
                     bottom: px(crate::hud::HAND_ZONE_H),
                     width: px(next.width),
                     padding: UiRect::all(px(GAP)),
@@ -262,6 +281,8 @@ fn spawn_peek(commands: &mut Commands, fonts: &UiFonts, facts: &PeekFacts) -> En
             crate::hud::PlayerTab {
                 player: facts.player,
             },
+            crate::hud::Hint(facts.name.clone()),
+            crate::hud::HintSeat(facts.player),
             Node {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
@@ -286,7 +307,11 @@ fn spawn_peek(commands: &mut Commands, fonts: &UiFonts, facts: &PeekFacts) -> En
             .id();
         commands.entity(peek).add_child(id);
     };
-    line(facts.name.clone(), tf_bold(fonts, 12.0), facts.colour);
+    line(
+        crate::rank_art::table::name_parts(&facts.name).0,
+        tf_bold(fonts, 12.0),
+        facts.colour,
+    );
     line(facts.life.to_string(), tf_bold(fonts, 18.0), ink);
     let hand = commands
         .spawn((

@@ -138,6 +138,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             fair_scouting: preset.house_rules.challenge_policy_seed.is_some(),
             #[cfg(any(test, feature = "foresight"))]
             foresight: foresight::Desk::new(preset.seats.len()),
+            mana: None,
             last_attempt: None,
             frames_read: true,
         };

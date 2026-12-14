@@ -1,4 +1,4 @@
-//! The authenticated participant's local presentation of a ranked duel. The
+//! The authenticated participant's presentation of ranked or Adventure seats. The
 //! original `GameStatic` stays untouched for gameplay, diagnostics and records.
 //!
 //! Central says two things of a ranked game's seats that the host does not:
@@ -29,6 +29,8 @@ pub struct Roster {
 #[derive(Default)]
 pub struct Names {
     source: Option<Roster>,
+    /// Localized NPC labels in opposing team order for one Adventure game.
+    opponent: Option<(String, Vec<String>)>,
     display: Option<GameStatic>,
     revision: u64,
 }
@@ -37,6 +39,28 @@ impl Names {
     /// Only host static messages and a new Central answer refresh this snapshot.
     /// All UI frames borrow it. Reports and replays continue to read the raw one.
     pub(super) fn refresh(&mut self, raw: &GameStatic) {
+        if let Some((_, labels)) = self
+            .opponent
+            .as_ref()
+            .filter(|(game, _)| *game == raw.game_id)
+        {
+            let party = raw.seats.len() / 2;
+            // House stand-ins for absent humans still belong to team 0.
+            // Seat IDs, not the order of the static frame, identify opponents.
+            if party == 0 || party > labels.len() || raw.seats.len() != 2 * party {
+                self.forget_display();
+                return;
+            }
+            let mut shown = raw.clone();
+            for seat in &mut shown.seats {
+                let id = usize::from(seat.player.get());
+                if seat.is_ai && seat.team == Some(1) && (party..2 * party).contains(&id) {
+                    seat.display_name.clone_from(&labels[id - party]);
+                }
+            }
+            self.display = Some(shown);
+            return;
+        }
         let Some(roster) = self.source.as_ref().filter(|r| r.game == raw.game_id) else {
             self.forget_display();
             return;
@@ -68,6 +92,18 @@ impl Names {
 }
 
 impl Duel {
+    /// Bind the realm's translated name to the game on the accepted ticket.
+    /// Each host refresh rebuilds the projection, leaving the raw roster intact.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn adventure_opponents(&mut self, game: String, labels: Vec<String>) {
+        let names = &mut self.participant_names;
+        names.opponent = Some((game, labels));
+        names.revision = names.revision.wrapping_add(1);
+        if let Some(raw) = &self.statics {
+            names.refresh(raw);
+        }
+    }
+
     /// Game state used solely for local presentation. An unbound or watching
     /// session sees the original host roster, including on replay.
     pub fn display_statics(&self) -> Option<&GameStatic> {
@@ -174,6 +210,48 @@ mod tests {
             handles: [Some("Laurel#1234".into()), None],
             ai: [None, None],
         }
+    }
+
+    #[test]
+    fn adventure_opponents_keep_party_order_and_never_rename_a_traveller() {
+        let mut raw = roster("one");
+        raw.seats = [2, 0, 3, 1]
+            .map(|n| SeatIdentity {
+                player: PlayerId::new(n),
+                display_name: format!("Seat {n}"),
+                is_ai: n >= 2,
+                away: n == 1,
+                team: Some(n / 2),
+                guest: false,
+            })
+            .into();
+        let mut duel = Duel {
+            statics: Some(raw),
+            ..Duel::default()
+        };
+        duel.adventure_opponents(
+            "one".into(),
+            vec!["Glockenhüter".into(), "Glockenhüter II".into()],
+        );
+        let seat = |duel: &Duel, n| {
+            duel.display_statics()
+                .unwrap()
+                .seat_name(PlayerId::new(n))
+                .to_owned()
+        };
+        assert_eq!(seat(&duel, 0), "Seat 0");
+        assert_eq!(seat(&duel, 1), "Seat 1");
+        assert_eq!(seat(&duel, 2), "Glockenhüter");
+        assert_eq!(seat(&duel, 3), "Glockenhüter II");
+        assert_eq!(
+            duel.statics.as_ref().unwrap().seat_name(PlayerId::new(2)),
+            "Seat 2"
+        );
+        duel.watching = true;
+        assert_eq!(seat(&duel, 2), "Seat 2");
+        duel.watching = false;
+        duel.statics.as_mut().unwrap().game_id = "two".into();
+        assert_eq!(seat(&duel, 3), "Seat 3");
     }
 
     #[test]

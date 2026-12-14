@@ -97,6 +97,8 @@ pub fn sync_overlay(
     // that cannot hear you makes every other line on the bar moot.
     let link_note = duel.link_note.filter(|_| !over);
     let hovered = duel.hovered.filter(|_| !over);
+    let held =
+        duel.hovered_log.is_none() && hovered.is_some_and(|id| motion.touch.reading.held(id));
     let selected: Vec<ObjectId> = duel
         .interaction
         .as_ref()
@@ -151,12 +153,15 @@ pub fn sync_overlay(
         && revision.lang == Some(lang)
         && revision.stack_selected == duel.stack_selected
         && revision.ability_orders == prefs.all().ability_orders
+        && revision.game_orders == duel.game_orders
         && revision.stack_window == stack_window
         && revision.hand_order == duel.hand_order
         && revision.prompt == prompt
         && revision.error == error
         && revision.link_note == link_note
         && revision.hovered == hovered
+        && revision.reading_by_touch == held
+        && revision.mana_preview == duel.mana_preview
         && revision.hovered_log == duel.hovered_log
         && revision.selected == selected
         && revision.orders.as_ref().is_some_and(|o| o.same_as(&orders))
@@ -182,6 +187,7 @@ pub fn sync_overlay(
     revision.seq = seq;
     revision.lang = Some(lang);
     revision.stack_selected = duel.stack_selected;
+    revision.game_orders.clone_from(&duel.game_orders);
     revision
         .ability_orders
         .clone_from(&prefs.all().ability_orders);
@@ -191,6 +197,8 @@ pub fn sync_overlay(
     revision.error.clone_from(&error);
     revision.link_note = link_note;
     revision.hovered = hovered;
+    revision.reading_by_touch = held;
+    revision.mana_preview.clone_from(&duel.mana_preview);
     revision.hovered_log = duel.hovered_log;
     revision.selected.clone_from(&selected);
     revision.orders = Some(orders);
@@ -500,7 +508,20 @@ pub fn sync_overlay(
                 duel.hovered_at,
             ),
         };
-        let anchor = anchor.map(|(art, at)| (art, at.in_ui(ui.as_deref().map_or(1.0, |ui| ui.0))));
+        let anchor = anchor.map(|(art, at)| {
+            // A finger covers part of the screen above its contact. Even a
+            // hand card opens beside that finger, leaving its swipe free.
+            let at = if held && matches!(at, PreviewAt::Hand(_)) {
+                match duel.hovered_at {
+                    Some(crate::HoverSpot::Card(rect)) => PreviewAt::Card(rect),
+                    Some(crate::HoverSpot::Point(point)) => PreviewAt::Pointer(point),
+                    None => at,
+                }
+            } else {
+                at
+            };
+            (art, at.in_ui(ui.as_deref().map_or(1.0, |ui| ui.0)))
+        });
         if let Some((art, anchor)) = anchor {
             let scale = settings.preview_scale;
             let window = crate::hud::scale::window_space(&windows, ui.as_deref())
@@ -545,7 +566,16 @@ pub fn sync_overlay(
             // The face first: it only borrows the cache, and the image below
             // needs it mutably. Asked about `shown`, so the stopgap counts as
             // art having arrived and the text card stays off the screen.
-            let built = hovered.and_then(|id| preview_face(&faces, view, &textures, id, shown));
+            let object = hovered.and_then(|id| view.object(id));
+            let hidden = crate::event_cosmetics::shown_back(
+                object.and_then(crate::event_cosmetics::concealed),
+                shown,
+                &mode,
+                &settings,
+            );
+            let built = hovered
+                .filter(|_| hidden.is_none())
+                .and_then(|id| preview_face(&faces, view, &textures, id, shown));
             // How the picture is read (owner, 13.10.2026): a split card and a
             // battle lie across their box, and a flip card or an Aftermath
             // card rotates to its other half under shift. Only a scan is
@@ -565,11 +595,26 @@ pub fn sync_overlay(
             // The one hint a preview wears, and only where it says something
             // about this card: the key that shows its other side. Part of the
             // bubble's size, like the sheet. See `super::preview_keys`.
-            let turn = super::preview_keys::turn(
-                reading,
-                far_face(key, has_back_image(view, hovered)).is_some(),
-            );
-            let keys_h = super::preview_keys::room(turn);
+            let has_back = match duel.hovered_log {
+                Some(log) => log
+                    .link
+                    .card
+                    .is_some_and(|card| baylee_cards::sides::has_back_image(card.index)),
+                None => has_back_image(view, hovered),
+            };
+            let reverse = far_face(key, has_back);
+            let turn = super::preview_keys::turn(reading, reverse.is_some() || held);
+            let guidance = hovered
+                .and_then(|id| super::mana::Guidance::for_hover(&duel, id, &texts, lang, window.y));
+            let hint_h = super::preview_keys::hint_height(turn, held);
+            let keys_h = hint_h + guidance.as_ref().map_or(0.0, super::mana::Guidance::height);
+            let impact = hovered
+                .filter(|_| !over && duel.hovered_log.is_none() && duel.is_my_turn_to_act())
+                .and_then(|id| {
+                    use baylee_client_core::targeting::{Target, preview::Impact};
+                    Impact::read(view, duel.interaction.as_ref()?, Target::Object(id))
+                });
+            let impact_h = impact.map_or(0.0, |_| super::preview::impact::HEIGHT);
             let slip = super::slip::says(board, view, statics, lang, &faces, hovered);
             let runs = slip.as_ref().map_or_default(super::slip::runs);
             // Twice, at two widths, and the first one is the estimate that
@@ -579,7 +624,44 @@ pub fn sync_overlay(
             let asked = slip.as_ref().map_or(0.0, |s| {
                 super::slip::height(&runs, want.x, s.kind.is_some())
             });
-            let art_size = preview_with_footer_size(want, window, asked + keys_h);
+            // Count, marks and combat figures share the edge above the
+            // print. Measure their visible rows before scaling the picture,
+            // including while a constructed face stands in for the scan.
+            let group = hovered.and_then(|id| board.group(id));
+            let count = baylee_client_core::cardplate::count_word(
+                group.map_or(1, baylee_client_core::board::CardGroup::count),
+            );
+            let badge = if count == 0 {
+                None
+            } else {
+                surfaces.badge(count)
+            };
+            let shells = group.map_or_default(crate::shellmat::Shells::of);
+            let edge = object
+                .map(crate::marksmat::strip_of)
+                .filter(|strip| !strip.is_empty())
+                .and_then(|strip| {
+                    let material = surfaces.strip(strip)?;
+                    Some(super::preview::rail::EdgeRail::new(
+                        strip,
+                        material,
+                        badge.is_some(),
+                    ))
+                });
+            let plate = object.and_then(crate::platemat::words_of);
+            let fit_window = if held {
+                super::preview::rail::reading_space(window, keep_out, plate.is_some())
+            } else {
+                window
+            };
+            let art_size = super::preview::rail::fit(
+                want,
+                fit_window,
+                asked + keys_h + impact_h,
+                edge.as_ref(),
+                badge.is_some(),
+                shells.reach_off_the_card(),
+            );
             let (img_w, img_h) = (art_size.x, art_size.y);
             // The box the card stands in: landscape for one that lies across
             // it, which is the card's own size turned.
@@ -594,35 +676,15 @@ pub fn sync_overlay(
             // The panel is the picture plus its six pixels of padding on
             // every side, the sheet under it when there is one, and the
             // hint's room when it wears one.
-            let panel = card_box + Vec2::splat(12.0) + Vec2::new(0.0, slip_h + keys_h);
-            // And the same count: the ×12 on the table is the one thing the
-            // art under it cannot say. A badge over the card's top-right
-            // corner, as it stands over it on a duel's felt (#261), so the
-            // panel is placed with the badge's reach above it — a preview at
-            // the window's top edge would stand its count off the screen —
-            // and the bubble's clip lets it out as far.
-            let count = baylee_client_core::cardplate::count_word(
-                hovered
-                    .and_then(|id| board.group(id))
-                    .map_or(1, baylee_client_core::board::CardGroup::count),
-            );
-            let badge = if count == 0 {
-                None
-            } else {
-                surfaces.badge(count)
-            };
-            let reach = if badge.is_some() {
-                badge_reach(img_w)
-            } else {
-                0.0
-            };
+            let panel = card_box + Vec2::splat(12.0) + Vec2::new(0.0, slip_h + keys_h + impact_h);
+            let reach = edge
+                .as_ref()
+                .map_or(0.0, |row| row.reach(img_w))
+                .max(badge.as_ref().map_or(0.0, |_| badge_reach(img_w)));
             // And the plate, where the print cannot say the numbers (the
             // owner, 25.09): beside the printed box over the black border,
             // so a little of it hangs past the card's right edge. The panel
             // is placed as one that much wider, and the clip lets it out.
-            let plate = hovered
-                .and_then(|id| view.object(id))
-                .and_then(crate::platemat::words_of);
             let plate_over = if plate.is_some() {
                 plate_reach(img_w)
             } else {
@@ -632,10 +694,11 @@ pub fn sync_overlay(
             // door the table asks: a border's foot off every edge. The panel
             // is placed as one that much bigger all round, and the clip lets
             // them out as far.
-            let shells = hovered
-                .and_then(|id| board.group(id))
-                .map_or_default(crate::shellmat::Shells::of);
-            let shell = shell_reach(img_w, shells);
+            let mut shell = shell_reach(img_w, shells);
+            // On a rotated print the edge can be at a side or the foot.
+            if reading.rest != 0 {
+                shell[0] = shell[0].max(reach);
+            }
             let [shell_side, shell_top] = shell;
             let place = place_around(anchor, panel, window, keep_out, [reach, plate_over], shell);
             let standing = shells.standing();
@@ -682,50 +745,10 @@ pub fn sync_overlay(
                 cards.as_mut(),
                 &faces.widths,
             );
-            if built.is_none()
-                && key.is_none()
-                && let Some(seat) = hovered
-                    .and_then(|id| view.object(id))
-                    .and_then(crate::event_cosmetics::concealed)
-            {
+            if let Some(seat) = hidden {
                 commands
                     .entity(visual)
                     .insert(crate::event_cosmetics::HiddenPreview(seat));
-            }
-            // The strip, lying on the art where it lies on the table (#274,
-            // #298): an object of its own over the card, at the same place in
-            // card widths, saying what it says there. The preview is the
-            // same permanent drawn larger, so it says the same numbers, on
-            // its plate and in its chip: a 2/2 under an anthem is a 3/3 on
-            // the table, and a preview showing the printed 2/2 would put two
-            // answers for one creature on one screen. A card in hand has no view object and so no strip,
-            // which is right — its printed body is what it is. Over the art
-            // only: a card showing its text face says it in words.
-            let strip = hovered
-                .and_then(|id| view.object(id))
-                .map(crate::marksmat::strip_of)
-                .filter(|strip| !strip.is_empty());
-            if let Some(strip) = strip
-                && built.is_none()
-                && let Some(material) = surfaces.strip(strip)
-            {
-                let [x0, y0, x1, y1] = baylee_client_core::cardrail::quad_rect();
-                let down = img_h / baylee_client_core::cardrail::CARD_TALL;
-                let node = commands
-                    .spawn((
-                        MaterialNode(material),
-                        Node {
-                            position_type: PositionType::Absolute,
-                            left: px(x0 * img_w),
-                            top: px(y0 * down),
-                            width: px((x1 - x0) * img_w),
-                            height: px((y1 - y0) * down),
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ))
-                    .id();
-                commands.entity(visual).add_child(node);
             }
             // The preview comes up from what it describes and is the same
             // preview across a rebuild (`pop`): spawned at the pose its
@@ -760,8 +783,16 @@ pub fn sync_overlay(
                         left: px(place.x),
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
+                        border_radius: preview_radius(img_w),
                         ..default()
                     },
+                    // The held reader can stand over the hand. Its footer
+                    // stays opaque even above the brightest seat details.
+                    BackgroundColor(if held {
+                        palette::PANEL.with_alpha(1.)
+                    } else {
+                        Color::NONE
+                    }),
                     ZIndex(Z_PREVIEW),
                     Pickable::IGNORE,
                 ))
@@ -798,9 +829,10 @@ pub fn sync_overlay(
                         // middle of a sentence.
                         PreviewResize,
                         Node {
+                            display: if held { Display::None } else { Display::Flex },
                             position_type: PositionType::Absolute,
                             right: px(4),
-                            bottom: px(4.0 + slip_h),
+                            bottom: px(4.0 + slip_h + impact_h + keys_h - hint_h),
                             padding: UiRect::all(px(4)),
                             border_radius: btn_radius(),
                             ..default()
@@ -837,6 +869,9 @@ pub fn sync_overlay(
                     Pickable::IGNORE,
                 ))
                 .id();
+            if let Some(id) = hovered {
+                commands.entity(frame).insert(crate::touch::ReadSide(id));
+            }
             commands.entity(visual).insert((
                 crate::flip::Side::Front,
                 Visibility::Inherited,
@@ -851,7 +886,6 @@ pub fn sync_overlay(
             // A card read by rotating has no back to turn to: the owner's
             // rule for a card with two faces on its front (13.10.2026).
             if reading.over {
-                let reverse = far_face(key, has_back_image(view, hovered));
                 let (art, look) = match reverse {
                     Some(back) => (
                         textures.get(back, statics, &assets),
@@ -875,7 +909,7 @@ pub fn sync_overlay(
                     cards.as_mut(),
                     &faces.widths,
                 );
-                if reverse.is_none()
+                if !has_back
                     && let Some(owner) =
                         hovered.and_then(|id| crate::event_cosmetics::visible_owner(view, id))
                 {
@@ -902,6 +936,9 @@ pub fn sync_overlay(
             for look in standing {
                 spawn_shell(&mut commands, &mut surfaces, frame, look, img_w, img_h);
             }
+            if let Some(edge) = edge {
+                edge.spawn(&mut commands, frame, img_w);
+            }
             // The badge hangs off the frame and not off the face, whose node
             // clips to the card: it is one side's, so it turns with the front
             // and is hidden with it at the quarter turn.
@@ -926,8 +963,7 @@ pub fn sync_overlay(
                     .id();
                 commands.entity(frame).add_child(node);
             }
-            // The plate hangs off the frame for the badge's reason, and over
-            // the art only, for the strip's: a text face says it in words.
+            // A constructed face already states the current P/T.
             if let Some(words) = plate
                 && built.is_none()
                 && let Some(material) = surfaces.plate(words)
@@ -1002,6 +1038,11 @@ pub fn sync_overlay(
             // The sheet, under the card and inside the same bubble — so the
             // two move together, are clipped together, and read as one thing
             // held up rather than as a panel that opened beside a panel.
+            if let Some(effect) = impact {
+                let info =
+                    super::preview::impact::spawn(&mut commands, &fonts, effect, lang, card_box.x);
+                commands.entity(bubble).add_child(info);
+            }
             if let Some(slip) = slip {
                 let sheet = super::slip::spawn(
                     &mut commands,
@@ -1014,9 +1055,13 @@ pub fn sync_overlay(
                 );
                 commands.entity(bubble).add_child(sheet);
             }
+            if let Some(guide) = guidance {
+                let info = guide.spawn(&mut commands, &fonts, &faces.widths, card_box.x);
+                commands.entity(bubble).add_child(info);
+            }
             if let Some(turn) = turn {
                 let hint =
-                    super::preview_keys::spawn(&mut commands, &fonts, lang, card_box.x, turn);
+                    super::preview_keys::spawn(&mut commands, &fonts, lang, card_box.x, turn, held);
                 commands.entity(tooltip).add_child(hint);
             }
             crate::hud::add_child_if_alive(&mut commands, root, tooltip);
@@ -1327,7 +1372,7 @@ pub fn sync_overlay(
         let stack = spawn_stack_panel(
             &mut commands,
             duel.stack_selected,
-            &prefs.all().ability_orders,
+            (&prefs.all().ability_orders, &duel.game_orders),
             stack_scroll,
             (full_height, text_lines, room),
             lang,

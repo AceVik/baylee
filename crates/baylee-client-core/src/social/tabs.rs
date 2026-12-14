@@ -13,6 +13,56 @@ use baylee_protocol::social::Conv;
 
 use super::convs::{ChatLine, ConvId, LineKind};
 
+/// Global was inserted at index one. An older account therefore read the
+/// Group filter under Private and could neither see its own whispers nor
+/// get an unread count there. The old wire shape has no `global` at all.
+/// A client that re-saved those settings filled that field with false and
+/// sometimes appended a seventh (Group) entry. Repair that case only with
+/// the old, distinctive channel sequence, preserving display choices.
+pub(super) fn read_filters<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<TabFilter>, D::Error> {
+    let rows = Vec::<serde_json::Value>::deserialize(deserializer)?;
+    let old_wire = rows.len() == 6 && rows.iter().all(|row| row.get("global").is_none());
+    let mut tabs = rows
+        .into_iter()
+        .map(serde_json::from_value)
+        .collect::<Result<Vec<TabFilter>, _>>()
+        .map_err(serde::de::Error::custom)?;
+    if old_wire || shifted_channels(&tabs) {
+        if tabs.len() == 7 {
+            // An edited seventh slot is a newer Group choice. A default
+            // padding slot must not discard an older custom group list.
+            let padding = tabs[6] == TabFilter::standard(ChatTab::Group);
+            tabs.remove(if padding { 6 } else { 5 });
+        }
+        tabs.insert(
+            ChatTab::Global.index(),
+            TabFilter::standard(ChatTab::Global),
+        );
+        let all = &mut tabs[ChatTab::All.index()];
+        if all.log && all.table && all.team && all.whispers && all.groups == GroupPick::All {
+            all.global = true;
+        }
+    }
+    Ok(tabs)
+}
+
+fn shifted_channels(tabs: &[TabFilter]) -> bool {
+    let [_, log, table, team, private, group, rest @ ..] = tabs else {
+        return false;
+    };
+    let channels = |f: &TabFilter| (f.log, f.table, f.team, f.whispers);
+    rest.len() <= 1
+        && !tabs.iter().any(|tab| tab.global)
+        && channels(log) == (true, false, false, false)
+        && channels(table) == (false, true, false, false)
+        && channels(team) == (false, false, true, false)
+        && channels(private) == (false, false, false, true)
+        && group.groups != GroupPick::None
+        && !group.whispers
+}
+
 /// One of the chat window's tabs, in drawn order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -93,7 +143,7 @@ impl ChatTab {
 }
 
 /// Which groups a tab shows.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GroupPick {
     /// Every group.
@@ -120,7 +170,7 @@ impl GroupPick {
 /// What one tab shows (§3.5): a set of kinds of line, and whether its
 /// lines carry their time.
 #[allow(clippy::struct_excessive_bools)] // one tick box each, as the dialog draws them
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TabFilter {
     /// Global lobby chat.

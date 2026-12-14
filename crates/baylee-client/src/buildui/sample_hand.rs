@@ -20,7 +20,7 @@ pub(crate) fn reveal(
     if !state.build.reveal_hand {
         return;
     }
-    if state.build.hand.is_empty() {
+    if state.build.hand_sim.hand.is_empty() {
         state.bypass_change_detection().build.reveal_hand = false;
         return;
     }
@@ -66,7 +66,7 @@ mod tests {
     fn drawing_reveals_the_sample_once_without_fighting_later_scrolling() {
         let mut app = App::new();
         let mut state = LobbyState::default();
-        state.build.hand = vec![0];
+        std::sync::Arc::make_mut(&mut state.build.hand_sim).hand = vec![0];
         state.build.reveal_hand = true;
         app.insert_resource(state).add_systems(Update, reveal);
         let list = app

@@ -1,0 +1,12 @@
+ProfileJourney = Elo 历史
+ProfileShowcase = 自定义个人资料
+ProfileFavourite = 最喜爱的套牌
+ProfileBanner = 横幅
+ProfilePins = 最多置顶三个已获得的徽章
+ProfileBestElo = 最高 Elo
+ProfileBiggestGain = 最大增幅
+ProfileSeasonRewards = 本赛季获得的排位奖励
+ProfileDeviceHistory = 仅显示此设备上已确认的对局。时间为收到结果的 UTC 时间。
+ProfileLeaguePosition = 联赛排名
+ProfileSaveFailed = 无法保存本地个人资料。
+ProfileNoHistory = 在此设备上确认首场对局后即可查看历史记录。

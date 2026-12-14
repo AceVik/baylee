@@ -28,6 +28,12 @@ use std::{
     time::Duration,
 };
 
+// Also used as a file-name component by `look`. Accept only canonical
+// picker tags. The standalone driver does not link the game client.
+const LANGUAGES: [&str; 11] = [
+    "en", "de", "fr", "es", "it", "pt-br", "ru", "ja", "ko", "zh-hans", "zh-hant",
+];
+
 #[derive(Parser)]
 #[command(
     name = "shell",
@@ -74,7 +80,7 @@ enum Command {
         sizes: String,
         #[arg(long)]
         touch: bool,
-        #[arg(long,default_value="en",value_parser=["en","de"])]
+        #[arg(long, default_value = "en", value_parser = LANGUAGES)]
         lang: String,
     },
     /// Hover rebuild counts, counted setup presses, or macOS close/Undo flush.
@@ -86,7 +92,7 @@ enum Command {
     Probe {
         screen: String,
         size: String,
-        #[arg(value_parser=["en","de"])]
+        #[arg(value_parser = LANGUAGES)]
         lang: String,
         #[arg(value_parser=["pointer","touch","auto"])]
         input: String,

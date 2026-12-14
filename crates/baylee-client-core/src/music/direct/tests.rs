@@ -96,11 +96,23 @@ fn a_request_packs_into_one_word() {
         stinger_epic: true,
     };
     assert_eq!(ScoreRequest::unpack(request.pack()), request);
-    // The new fields and the ninth scene stand on their own bits: each one
+    // The new fields and the higher scenes stand on their own bits: each one
     // alone round-trips and leaves every other field at its default.
     for alone in [
         ScoreRequest {
             scene: Scene::Tower,
+            ..ScoreRequest::default()
+        },
+        ScoreRequest {
+            scene: Scene::Adventure,
+            ..ScoreRequest::default()
+        },
+        ScoreRequest {
+            scene: Scene::Whisperwood,
+            ..ScoreRequest::default()
+        },
+        ScoreRequest {
+            scene: Scene::EchoVault,
             ..ScoreRequest::default()
         },
         ScoreRequest {
@@ -125,7 +137,7 @@ fn a_request_packs_into_one_word() {
     }
     // Every field at its widest still fits the word.
     let full = ScoreRequest {
-        scene: Scene::Tower,
+        scene: Scene::EchoVault,
         tension: 1.0,
         hunts: 15,
         monarchs: 15,
@@ -152,6 +164,10 @@ fn a_request_packs_into_one_word() {
         .pack(),
         "the stinger counter wraps at eight"
     );
+}
+
+#[test]
+fn packed_score_clamps_invalid_readings() {
     let nan = ScoreRequest {
         tension: f32::NAN,
         action_intensity: f32::NAN,
@@ -183,6 +199,9 @@ fn every_place_has_its_scene() {
         (Place::Lobby, Scene::Lobby),
         (Place::Build, Scene::Build),
         (Place::Tower, Scene::Tower),
+        (Place::Adventure, Scene::Adventure),
+        (Place::Whisperwood, Scene::Whisperwood),
+        (Place::EchoVault, Scene::EchoVault),
         (Place::Opening, Scene::Opening),
     ] {
         assert_eq!(

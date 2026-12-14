@@ -603,6 +603,7 @@ fn panel_with(entries: &LogTail, statics: Option<GameStatic>) -> (App, Entity) {
         .insert_resource(fonts())
         .insert_resource(crate::settings::ClientSettings::default())
         .init_resource::<LogRevision>()
+        .init_resource::<search::LogSearch>()
         .add_systems(Update, sync_log);
     let mut queue = bevy::ecs::world::CommandQueue::default();
     let panel = {
@@ -774,6 +775,49 @@ fn an_empty_log_says_so_until_its_first_line() {
         rows(&mut app).len(),
         2,
         "the empty log's sentence stayed under the lines that ended it"
+    );
+}
+
+#[test]
+fn an_empty_filter_keeps_its_list_until_and_after_the_first_match() {
+    let (mut app, _) = panel_over(3);
+    app.world_mut().resource_mut::<search::LogSearch>().topic =
+        Some(baylee_client_core::gamelog::Topic::Life);
+    app.update();
+    let note = rows(&mut app);
+    assert_eq!(note.len(), 1);
+    let list = app
+        .world()
+        .get::<ChildOf>(note[0])
+        .expect("the list")
+        .parent();
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        let view = duel.view.clone().expect("a view");
+        duel.log.append(&tail(3, 5), &view);
+    }
+    app.update();
+    assert_eq!(rows(&mut app), note, "unrelated lines rebuilt the panel");
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        let view = duel.view.clone().expect("a view");
+        let life = LogEvent::Life {
+            player: PlayerId::new(0),
+            old: 20,
+            new: 19,
+        };
+        duel.log.append(&book(8, vec![dawn(), life]), &view);
+    }
+    app.update();
+    let hits = rows(&mut app);
+    assert_eq!(hits.len(), 1);
+    assert_ne!(hits, note);
+    assert_eq!(
+        app.world()
+            .get::<ChildOf>(hits[0])
+            .expect("the list")
+            .parent(),
+        list
     );
 }
 

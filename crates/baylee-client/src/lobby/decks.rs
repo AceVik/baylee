@@ -3,8 +3,8 @@
 //! history of a deck in a sheet over it, a house deck's cards in another.
 //!
 //! - A tile pictures its deck with Scryfall's `art_crop` and credits the
-//!   artist under it; without a known artist it shows the identity gradient
-//!   alone (`shelf::DeckArt`).
+//!   artist under it. A placeholder reserves the same space until the
+//!   artist is known (`shelf::DeckArt`).
 //! - Its primary is **Use for next game** (S-5); the next game's own tile
 //!   has none and offers Edit. `⋯` holds Duplicate · History… · Favourite ·
 //!   Delete. Delete takes the deck off the shelf at once and sends nothing
@@ -16,6 +16,7 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) mod migration;
+pub(super) mod organizer;
 
 use super::menus::{self, ShellMenu};
 use super::orders;
@@ -68,6 +69,8 @@ pub(crate) struct DecksUi {
     pub(crate) colors: Vec<char>,
     /// Show only starred/favourite decks (`Meine Decks`).
     pub(crate) favourites_only: bool,
+    /// Personal folders, tags and adaptive collection filter.
+    pub(crate) filing: organizer::Filing,
     /// Show only decks with 0 unplayable/blocked cards.
     pub(crate) playable_only: bool,
     /// The house deck whose cards the preview sheet shows.
@@ -90,6 +93,7 @@ impl DecksUi {
         !self.colors.is_empty()
             || self.format.is_some()
             || (self.tab == DecksTab::Mine && self.favourites_only)
+            || (self.tab == DecksTab::Mine && self.filing.selected.is_some())
             || self.playable_only
     }
 
@@ -98,6 +102,7 @@ impl DecksUi {
         self.colors.clear();
         self.format = None;
         self.favourites_only = false;
+        self.filing.selected = None;
         self.playable_only = false;
     }
 }
@@ -126,6 +131,8 @@ pub(crate) const UNDO_SECS: f32 = 6.0;
 /// A control of the Decks screen.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum DecksPress {
+    /// Manage folders, tags and smart collections.
+    Filing(organizer::Action),
     /// Show a tab.
     Tab(DecksTab),
     /// Order the shelf.
@@ -199,9 +206,9 @@ pub(crate) enum DecksPress {
 
 /// All play modes / formats selectable in the Decks format dropdown:
 /// `(wire_id, icon, label)`.
-pub(crate) const DECK_FORMATS: [(&str, char, Phrase); 9] = [
+pub(crate) const DECK_FORMATS: [(&str, char, Phrase); 10] = [
     ("commander", '\u{f521}', Phrase::PlayFormatCommander),
-    ("highlander", '\u{f3ed}', Phrase::PlayFormatHighlander),
+    ("highlander", '\u{f3ed}', Phrase::PlayFormatBayleeHighlander),
     ("standard", '\u{f005}', Phrase::PlayFormatStandard),
     ("pioneer", '\u{f14e}', Phrase::PlayFormatPioneer),
     ("modern", '\u{f0e7}', Phrase::PlayFormatModern),
@@ -209,6 +216,11 @@ pub(crate) const DECK_FORMATS: [(&str, char, Phrase); 9] = [
     ("vintage", '\u{f51f}', Phrase::PlayFormatVintage),
     ("pauper", '\u{f51e}', Phrase::PlayFormatPauper),
     ("freeform", '\u{f534}', Phrase::FormatFreeform),
+    (
+        "euhighlander",
+        '\u{f3ed}',
+        Phrase::PlayFormatEuropeanHighlander,
+    ),
 ];
 
 /// Returns the localized name and icon for a format index (`None` = Alle Formate).
@@ -236,6 +248,7 @@ pub(super) fn draw(
     let ui = &state.decks;
     let body = commands
         .spawn((
+            super::PageBody::Decks,
             Node {
                 width: percent(100),
                 flex_grow: 1.0,
@@ -322,6 +335,9 @@ pub(super) fn draw(
         scroll,
         kit.m.frame == ShellFrame::Phone,
     );
+    if ui.tab == DecksTab::Mine {
+        organizer::panel(commands, scroll, state, prefs, kit);
+    }
     let grid = grid(commands, kit, ui.view);
     commands.entity(scroll).add_child(grid);
 
@@ -395,24 +411,6 @@ const CROWN: char = '\u{f521}';
 /// The cup before a deck's record, in the icon face.
 const CUP: char = '\u{f091}';
 
-/// A tile's subtitle: the commanders behind their crown, or the signature
-/// card's name alone.
-fn subtitle_line(
-    commands: &mut Commands,
-    kit: Kit,
-    look: &TileLook,
-    most: usize,
-    size: f32,
-) -> Option<Entity> {
-    let sub = shortened(look.subtitle.as_deref()?, most);
-    let ink = tokens::INK.with_alpha(0.82);
-    Some(if look.crowned {
-        parts::marked_line(commands, kit, CROWN, &sub, size, ink)
-    } else {
-        parts::line(commands, kit, &sub, size, ink)
-    })
-}
-
 /// A tile's record: "3 W / 5 G (60 %)" behind the cup, or "no games yet".
 fn stats_label(
     commands: &mut Commands,
@@ -438,12 +436,56 @@ fn tile_art(
     lang: Lang,
     look: &TileLook,
     width: f32,
-) -> Option<(Entity, Entity)> {
-    let art = look.art.as_ref()?;
-    Some((
-        parts::art_picture(commands, kit, art, width),
-        parts::art_credit(commands, kit, lang, art),
-    ))
+) -> (Entity, Entity) {
+    let credit = commands
+        .spawn((
+            Node {
+                min_width: px_fixed(0.0),
+                height: parts::credit_height(kit),
+                flex_shrink: 0.0,
+                max_width: percent(100),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let picture = if let Some(art) = &look.art {
+        let label = parts::art_credit(commands, kit, lang, art);
+        commands.entity(credit).add_child(label);
+        parts::art_picture(commands, kit, art, width)
+    } else {
+        // The illustration and credit arrive together. Reserving the exact
+        // crop ahead of time keeps adjacent tiles and the scroll offset still.
+        let blank = commands
+            .spawn((
+                Node {
+                    width: kit.m.px(width),
+                    height: kit.m.px(width * 457.0 / 626.0),
+                    border: UiRect::all(px_fixed(1.0)),
+                    border_radius: BorderRadius::all(px_fixed(6.0)),
+                    flex_shrink: 0.0,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                BackgroundColor(tokens::OPAQUE),
+                BorderColor::all(tokens::BORDER),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let icon = commands
+            .spawn((
+                Text::new(crate::hud::glyph::LIBRARY.to_string()),
+                crate::hud::icon_tf(kit.fonts, kit.m.text * 1.30),
+                TextColor(tokens::MUTED),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(blank).add_child(icon);
+        blank
+    };
+    (picture, credit)
 }
 
 /// A deck tile's minimum width at the default step, before the big-screen scale.
@@ -647,6 +689,9 @@ fn toolbar(
     }
     let mut sort_anchor = None;
     let mut format_anchor = None;
+    if phone && ui.tab == DecksTab::Mine {
+        organizer::opener(commands, bar, kit, state);
+    }
     if phone {
         let (_, fmt_label) = format_filter_display(lang, ui.format);
         let fmt_btn = parts::menu_button_open(
@@ -878,6 +923,7 @@ fn filter_strip(
     commands.entity(strip).add_child(format_btn);
 
     if ui.tab == DecksTab::Mine {
+        organizer::opener(commands, strip, kit, state);
         let fav_label = Phrase::DecksFavouritesFilter.text(lang);
         let fav_chip = quick_filter_pill(
             commands,
@@ -901,11 +947,7 @@ fn filter_strip(
     );
     commands.entity(strip).add_child(playable_chip);
 
-    let has_filters = !lobby.field(Field::DeckSearch).trim().is_empty()
-        || !ui.colors.is_empty()
-        || ui.format.is_some()
-        || (ui.tab == DecksTab::Mine && ui.favourites_only)
-        || ui.playable_only;
+    let has_filters = !lobby.field(Field::DeckSearch).trim().is_empty() || ui.has_active_filters();
     if has_filters {
         let reset_label = Phrase::DecksResetFilters.text(lang);
         let reset = quick_filter_pill(
@@ -1157,37 +1199,49 @@ fn filtered_mine_indices(
         .format
         .and_then(|i| DECK_FORMATS.get(usize::from(i)))
         .map(|(f, ..)| *f);
-    shelf::order(
-        lobby.decks(),
-        lobby.field(Field::DeckSearch),
-        ui.sort,
-        lobby.staged_delete(),
-    )
-    .into_iter()
-    .filter(|&index| {
-        let deck = &lobby.decks()[index];
-        if !matches_colors(&deck.identity, &ui.colors) {
-            return false;
-        }
-        if let Some(f) = format {
-            let matches_primary = deck.format.eq_ignore_ascii_case(f);
-            let matches_variant = prefs
-                .variants_for_deck(&deck.id)
-                .iter()
-                .any(|v| v.format.eq_ignore_ascii_case(f));
-            if !matches_primary && !matches_variant {
+    let query = shelf::fold(lobby.field(Field::DeckSearch).trim());
+    shelf::order(lobby.decks(), "", ui.sort, lobby.staged_delete())
+        .into_iter()
+        .filter(|&index| {
+            let deck = &lobby.decks()[index];
+            if ui
+                .filing
+                .selected
+                .as_ref()
+                .is_some_and(|group| !group.accepts(deck, prefs))
+            {
                 return false;
             }
-        }
-        if ui.favourites_only && !prefs.favourite(&deck.id) {
-            return false;
-        }
-        if ui.playable_only && (deck.unplayable > 0 || !deck.blocked.is_empty()) {
-            return false;
-        }
-        true
-    })
-    .collect()
+            if !shelf::matches(deck, &query, lobby.lang())
+                && !prefs
+                    .deck_labels
+                    .get(&deck.id)
+                    .is_some_and(|labels| labels.matches(&query))
+            {
+                return false;
+            }
+            if !matches_colors(&deck.identity, &ui.colors) {
+                return false;
+            }
+            if let Some(f) = format {
+                let matches_primary = deck.format.eq_ignore_ascii_case(f);
+                let matches_variant = prefs
+                    .variants_for_deck(&deck.id)
+                    .iter()
+                    .any(|v| v.format.eq_ignore_ascii_case(f));
+                if !matches_primary && !matches_variant {
+                    return false;
+                }
+            }
+            if ui.favourites_only && !prefs.favourite(&deck.id) {
+                return false;
+            }
+            if ui.playable_only && (deck.unplayable > 0 || !deck.blocked.is_empty()) {
+                return false;
+            }
+            true
+        })
+        .collect()
 }
 
 /// Computes the filtered indices for `Vorlagen` (`Haus-Decks`).
@@ -1296,7 +1350,7 @@ fn mine(
     for index in order {
         let deck = &lobby.decks()[index];
         let favourite = prefs.favourite(&deck.id);
-        let actions: Vec<Entity> = Vec::new();
+        let actions = organizer::actions(commands, kit, state, index, walked);
         let more = spawn_vertical_more(
             commands,
             kit,
@@ -1321,6 +1375,19 @@ fn mine(
         if !variants.is_empty() {
             let v_label = Phrase::DecksVariantsBadge.fill(lang, &[&variants.len().to_string()]);
             badges.push((v_label, tokens::ACCENT));
+        }
+        if let Some(labels) = prefs.deck_labels.get(&deck.id) {
+            if !labels.folder.is_empty() {
+                badges.push((shortened(&labels.folder, 19), tokens::GOLD));
+            }
+            if let Some(first) = labels.tags.first() {
+                let mut label = format!("#{}", shortened(first, 17));
+                if labels.tags.len() > 1 {
+                    use std::fmt::Write as _;
+                    let _ = write!(label, " +{}", labels.tags.len() - 1);
+                }
+                badges.push((label, tokens::ACCENT));
+            }
         }
         let stats = prefs.stats_for_deck(&deck.id);
         let rank = stats.rank_tier();
@@ -1378,7 +1445,10 @@ fn mine(
             crowned: !deck.commanders.is_empty(),
             identity: &deck.identity,
             art: deck.art(),
+            #[cfg(not(target_arch = "wasm32"))]
+            banner: prefs.deck_labels.get(&deck.id).and_then(|l| l.banner),
             meta: shelf::meta_line(lang, deck, now),
+            style: deck.style.and_then(shelf::portrait::Style::label),
             badges,
             star: favourite,
             star_action: Some(Press::Decks(DecksPress::Favourite(index))),
@@ -1414,6 +1484,10 @@ fn mine(
                 menus::item(
                     Phrase::DecksDuplicate.text(lang),
                     Press::Decks(DecksPress::Duplicate(index)),
+                ),
+                menus::item(
+                    Phrase::ShelfManage.text(lang),
+                    Press::Decks(DecksPress::Filing(organizer::Action::File(index))),
                 ),
             ];
             if state.can_use_deck_history() {
@@ -1557,16 +1631,40 @@ fn empty_shelf(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity 
     card
 }
 
+fn tile_height(kit: Kit, view: DecksView) -> f32 {
+    match view {
+        DecksView::Gallery => kit.m.tile,
+        DecksView::List => kit.m.scaled(74.0),
+        DecksView::Compact => kit.m.scaled(132.0),
+    }
+}
+
+/// Fill the same grid that will receive the deck tiles. Lists keep their
+/// single track and the phone gallery keeps its two columns.
+fn loading_tiles(commands: &mut Commands, grid: Entity, kit: Kit, view: DecksView) {
+    use crate::shellkit::states::{CardShape, card_skeleton};
+    let shape = if view == DecksView::List {
+        CardShape::Row
+    } else {
+        CardShape::Deck
+    };
+    let count = match kit.m.frame {
+        ShellFrame::Phone => 4,
+        ShellFrame::Wide | ShellFrame::Vast => 8,
+        _ => 6,
+    };
+    for index in 0..count {
+        let tile = card_skeleton(commands, kit, shape, index, tile_height(kit, view));
+        commands.entity(grid).add_child(tile);
+    }
+}
+
 /// The New deck tile: clean, prominent card last on the shelf with an accent
 /// `+` badge, title, and subtitle.
 #[allow(clippy::too_many_lines)] // Gallery/Compact card and List-row layout in one tile constructor
 fn new_tile(commands: &mut Commands, kit: Kit, lang: Lang, view: DecksView) -> Entity {
     let is_list = view == DecksView::List;
-    let min_h = match view {
-        DecksView::Gallery => kit.m.tile,
-        DecksView::List => kit.m.scaled(74.0),
-        DecksView::Compact => kit.m.scaled(132.0),
-    };
+    let min_h = tile_height(kit, view);
     let rest_bg = tokens::CONTROL.with_alpha(0.24);
     let rest_border = tokens::ACCENT.with_alpha(0.38);
     let face = commands
@@ -1689,16 +1787,16 @@ fn house(
     let lang = lobby.lang();
     let lib = lobby.library();
     if lib.house.is_empty() {
-        let said = if lib.loading {
-            Phrase::LibraryLoading.text(lang)
-        } else {
-            Phrase::LibraryEmpty.text(lang)
-        };
         if lib.loading {
-            let skeleton = crate::shellkit::states::skeleton(commands, kit, 3);
-            commands.entity(scroll).add_child(skeleton);
+            loading_tiles(commands, grid, kit, state.decks.view);
         } else if lib.error.is_none() {
-            let line = parts::line(commands, kit, said, kit.m.text, tokens::MUTED);
+            let line = parts::line(
+                commands,
+                kit,
+                Phrase::LibraryEmpty.text(lang),
+                kit.m.text,
+                tokens::MUTED,
+            );
             commands.entity(scroll).add_child(line);
         }
         return;
@@ -1806,6 +1904,9 @@ fn house(
             identity: &deck.identity,
             art: deck.art(),
             meta: Phrase::DeckMeta.fill(lang, &[&copies, &deck.sideboard.to_string()]),
+            #[cfg(not(target_arch = "wasm32"))]
+            banner: None,
+            style: None,
             badges,
             star: false,
             star_action: None,
@@ -1855,6 +1956,9 @@ pub(super) struct TileLook<'a> {
     pub(super) crowned: bool,
     pub(super) identity: &'a str,
     pub(super) art: Option<shelf::DeckArt>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) banner: Option<shelf::labels::Banner>,
+    pub(super) style: Option<Phrase>,
     pub(super) meta: String,
     pub(super) badges: Vec<(String, Color)>,
     pub(super) star: bool,
@@ -1873,6 +1977,11 @@ pub(super) struct TileLook<'a> {
 /// or a static star glyph when `star` is true.
 fn spawn_star(commands: &mut Commands, kit: Kit, lang: Lang, look: &TileLook) -> Option<Entity> {
     if let Some(press) = look.star_action {
+        let edge = if kit.m.touch() {
+            px_fixed(44.0)
+        } else {
+            kit.m.px(28.0)
+        };
         let tip = if look.star {
             Phrase::DecksUnfavourite.text(lang)
         } else {
@@ -1882,8 +1991,8 @@ fn spawn_star(commands: &mut Commands, kit: Kit, lang: Lang, look: &TileLook) ->
             .spawn((
                 Role::Button,
                 Node {
-                    width: kit.m.px(28.0),
-                    height: kit.m.px(28.0),
+                    width: edge,
+                    height: edge,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
                     border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
@@ -1945,13 +2054,18 @@ fn spawn_star(commands: &mut Commands, kit: Kit, lang: Lang, look: &TileLook) ->
 /// Spawns a compact 28×28 vertical `⋮` menu button placed right beside the
 /// favourite star in the top-right header of a deck or template tile.
 fn spawn_vertical_more(commands: &mut Commands, kit: Kit, lang: Lang, press: Press) -> Entity {
+    let edge = if kit.m.touch() {
+        px_fixed(44.0)
+    } else {
+        kit.m.px(28.0)
+    };
     let tip = Phrase::MoreActions.text(lang);
     let btn = commands
         .spawn((
             Role::Button,
             Node {
-                width: kit.m.px(28.0),
-                height: kit.m.px(28.0),
+                width: edge,
+                height: edge,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
@@ -2024,550 +2138,12 @@ fn decorate_tile_card(
     super::deck_frame::attach(commands, card, card, look.rank_tier, look.star, room);
 }
 
-/// A deck tile (§2.4 Tile), rendered in the active `DecksView` (`Gallery`,
-/// `List`, or `Compact`).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn tile(
-    commands: &mut Commands,
-    kit: Kit,
-    lang: Lang,
-    view: DecksView,
-    look: &TileLook,
-    actions: &[Entity],
-    more: Entity,
-    open: Option<Press>,
-) -> Entity {
-    match view {
-        DecksView::Gallery => tile_gallery(commands, kit, lang, look, actions, more, open),
-        DecksView::List => tile_list(commands, kit, lang, look, actions, more, open),
-        DecksView::Compact => tile_compact(commands, kit, lang, look, actions, more, open),
-    }
-}
-
-/// Gallery view tile: balanced header band with artwork + artist credit, title + star,
-/// commander/signature subtitle, mana identity discs, stats & meta row, achievement
-/// rank badge, format badges, and footer actions.
-#[allow(clippy::too_many_lines)]
-fn tile_gallery(
-    commands: &mut Commands,
-    kit: Kit,
-    lang: Lang,
-    look: &TileLook,
-    actions: &[Entity],
-    more: Entity,
-    open: Option<Press>,
-) -> Entity {
-    let phone = kit.m.frame == ShellFrame::Phone;
-    let border_px = if look.star || look.rank_tier >= 4 {
-        1.5
-    } else {
-        1.0
-    };
-    let card = commands
-        .spawn((
-            Role::Tile,
-            Node {
-                flex_direction: FlexDirection::Column,
-                min_height: px_fixed(kit.m.tile),
-                min_width: px(0),
-                border: UiRect::all(px_fixed(border_px)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
-                ..default()
-            },
-            BackgroundColor(tokens::PANEL),
-        ))
-        .id();
-    let pad = kit.m.scaled(if phone { 8.0 } else { 12.0 });
-    decorate_tile_card(commands, card, look, open, pad - 3.0);
-
-    // The band: the picture beside the words, and the picture's credit as a
-    // line under both, so every tile's words start at the same place and no
-    // artist's name decides how tall the band is.
-    let band = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(5.0),
-                padding: UiRect::all(px_fixed(pad)),
-                border: UiRect::bottom(px_fixed(1.0)),
-                border_radius: BorderRadius::top(px_fixed(tokens::RADIUS_PANEL - 1.0)),
-                ..default()
-            },
-            BorderColor::all(tokens::BORDER.with_alpha(0.55)),
-            parts::identity_gradient(look.identity),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let lead = commands
-        .spawn((
-            Node {
-                column_gap: kit.m.px(12.0),
-                align_items: AlignItems::FlexStart,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(band).add_child(lead);
-    if let Some((picture, credit)) = tile_art(commands, kit, lang, look, 90.0) {
-        commands.entity(lead).add_child(picture);
-        commands.entity(band).add_child(credit);
-    }
-    let words = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                min_width: px(0),
-                row_gap: kit.m.px(5.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let title_row = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::FlexStart,
-                justify_content: JustifyContent::SpaceBetween,
-                column_gap: kit.m.px(6.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let name = commands
-        .spawn((
-            Text::new(look.name),
-            crate::hud::tf_bold(kit.fonts, kit.m.text * 1.12),
-            TextColor(tokens::INK),
-            Node {
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                min_width: px(0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(title_row).add_child(name);
-    let tools = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(2.0),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    if let Some(star) = spawn_star(commands, kit, lang, look) {
-        commands.entity(tools).add_child(star);
-    }
-    commands.entity(tools).add_child(more);
-    commands.entity(title_row).add_child(tools);
-    commands.entity(words).add_child(title_row);
-
-    if let Some(sub) = subtitle_line(commands, kit, look, 44, kit.m.small * 0.96) {
-        commands.entity(words).add_child(sub);
-    }
-    if !phone && !look.identity.is_empty() {
-        let discs = parts::identity_discs(commands, kit, look.identity);
-        commands.entity(words).add_child(discs);
-    }
-    commands.entity(lead).add_child(words);
-
-    let inside = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                flex_grow: 1.0,
-                row_gap: kit.m.px(if phone { 5.0 } else { 8.0 }),
-                padding: UiRect::all(px_fixed(pad)),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    if let Some(blurb) = look.blurb {
-        let said = commands
-            .spawn((
-                Text::new(shortened(blurb, 84)),
-                crate::hud::tf(kit.fonts, kit.m.small),
-                TextColor(tokens::MUTED),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(inside).add_child(said);
-    }
-
-    // Meta + Central Statistics line
-    let meta_row = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceBetween,
-                column_gap: kit.m.px(8.0),
-                row_gap: kit.m.px(3.0),
-                flex_wrap: FlexWrap::Wrap,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let meta = parts::line(commands, kit, &look.meta, kit.m.small, tokens::MUTED);
-    commands.entity(meta_row).add_child(meta);
-    if let Some(stat_lbl) = stats_label(commands, kit, look, 64, kit.m.small * 0.94) {
-        commands.entity(meta_row).add_child(stat_lbl);
-    }
-    commands.entity(inside).add_child(meta_row);
-
-    let badges = parts::row(commands, kit, true);
-    if phone && !look.identity.is_empty() {
-        let letters = parts::badge(commands, kit, look.identity, tokens::INK);
-        commands.entity(badges).add_child(letters);
-    }
-    for (said, ink) in &look.badges {
-        let b = parts::badge(commands, kit, said, *ink);
-        commands.entity(badges).add_child(b);
-    }
-    if let Some(rank_pill) = spawn_rank_badge(commands, kit, look) {
-        commands.entity(badges).add_child(rank_pill);
-    }
-    commands.entity(inside).add_child(badges);
-
-    if !actions.is_empty() {
-        let row = commands
-            .spawn((
-                Node {
-                    margin: UiRect::top(Val::Auto),
-                    padding: UiRect::top(kit.m.px(4.0)),
-                    column_gap: kit.m.px(6.0),
-                    row_gap: kit.m.px(6.0),
-                    align_items: AlignItems::Center,
-                    flex_wrap: FlexWrap::NoWrap,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(row).add_children(actions);
-        commands.entity(inside).add_child(row);
-    }
-    commands.entity(card).add_children(&[band, inside]);
-    card
-}
-
-/// List view tile: sleek horizontal row with artwork thumbnail on the left,
-/// deck name + commander/blurb + identity discs in the middle, badges & stats,
-/// and action buttons on the right.
-#[allow(clippy::too_many_lines)]
-fn tile_list(
-    commands: &mut Commands,
-    kit: Kit,
-    lang: Lang,
-    look: &TileLook,
-    actions: &[Entity],
-    more: Entity,
-    open: Option<Press>,
-) -> Entity {
-    let phone = kit.m.frame == ShellFrame::Phone;
-    let border_px = if look.star || look.rank_tier >= 4 {
-        1.5
-    } else {
-        1.0
-    };
-    let card = commands
-        .spawn((
-            Role::Tile,
-            Node {
-                width: percent(100),
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(14.0),
-                row_gap: kit.m.px(8.0),
-                flex_wrap: if phone {
-                    FlexWrap::Wrap
-                } else {
-                    FlexWrap::NoWrap
-                },
-                padding: UiRect::axes(kit.m.px(14.0), kit.m.px(10.0)),
-                border: UiRect::all(px_fixed(border_px)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
-                ..default()
-            },
-            BackgroundColor(tokens::PANEL),
-            parts::identity_gradient(look.identity),
-        ))
-        .id();
-    decorate_tile_card(commands, card, look, open, kit.m.scaled(8.0));
-
-    let lead = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(12.0),
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                min_width: kit.m.px(200.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    // The row is as tall as its picture: the credit is the last of the three
-    // lines beside it, not a box under a 74-px thumbnail.
-    let art = tile_art(commands, kit, lang, look, 84.0);
-    if let Some((picture, _)) = art {
-        commands.entity(lead).add_child(picture);
-    }
-    let info = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                min_width: px(0),
-                row_gap: kit.m.px(4.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let title_row = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(8.0),
-                flex_wrap: FlexWrap::Wrap,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let name = commands
-        .spawn((
-            Text::new(look.name),
-            crate::hud::tf_bold(kit.fonts, kit.m.text * 1.08),
-            TextColor(tokens::INK),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(title_row).add_child(name);
-    if !look.identity.is_empty() {
-        let discs = parts::identity_discs(commands, kit, look.identity);
-        commands.entity(title_row).add_child(discs);
-    }
-    for (said, ink) in &look.badges {
-        let b = parts::badge(commands, kit, said, *ink);
-        commands.entity(title_row).add_child(b);
-    }
-    if let Some(rank_pill) = spawn_rank_badge(commands, kit, look) {
-        commands.entity(title_row).add_child(rank_pill);
-    }
-    commands.entity(info).add_child(title_row);
-
-    let mut sub_parts = Vec::new();
-    if let Some(sub) = &look.subtitle {
-        sub_parts.push(shortened(sub, 48));
-    }
-    sub_parts.push(look.meta.clone());
-    if let Some((_, stats_text, _)) = &look.stats_line {
-        sub_parts.push(stats_text.clone());
-    }
-    if let Some(blurb) = look.blurb {
-        sub_parts.push(shortened(blurb, 64));
-    }
-    let meta = parts::line(
-        commands,
-        kit,
-        &sub_parts.join("  ·  "),
-        kit.m.small,
-        tokens::MUTED,
-    );
-    commands.entity(info).add_child(meta);
-    if let Some((_, credit)) = art {
-        commands.entity(info).add_child(credit);
-    }
-    commands.entity(lead).add_child(info);
-    commands.entity(card).add_child(lead);
-
-    let row = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(6.0),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(row).add_children(actions);
-    if let Some(star) = spawn_star(commands, kit, lang, look) {
-        commands.entity(row).add_child(star);
-    }
-    commands.entity(row).add_child(more);
-    commands.entity(card).add_child(row);
-    card
-}
-
-/// Compact view tile: dense mini-card for large deck collections, showing
-/// identity gradient, artwork thumbnail, deck name, badges, stats, and actions
-/// in a tight footprint.
-#[allow(clippy::too_many_lines)]
-fn tile_compact(
-    commands: &mut Commands,
-    kit: Kit,
-    lang: Lang,
-    look: &TileLook,
-    actions: &[Entity],
-    more: Entity,
-    open: Option<Press>,
-) -> Entity {
-    let border_px = if look.star || look.rank_tier >= 4 {
-        1.5
-    } else {
-        1.0
-    };
-    let card = commands
-        .spawn((
-            Role::Tile,
-            Node {
-                flex_direction: FlexDirection::Column,
-                min_width: px(0),
-                row_gap: kit.m.px(6.0),
-                padding: UiRect::all(kit.m.px(10.0)),
-                border: UiRect::all(px_fixed(border_px)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
-                ..default()
-            },
-            BackgroundColor(tokens::PANEL),
-            parts::identity_gradient(look.identity),
-        ))
-        .id();
-    decorate_tile_card(commands, card, look, open, kit.m.scaled(8.0));
-
-    let head = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Start,
-                column_gap: kit.m.px(8.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let art = tile_art(commands, kit, lang, look, 50.0);
-    if let Some((picture, _)) = art {
-        commands.entity(head).add_child(picture);
-    }
-    let words = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                min_width: px(0),
-                row_gap: kit.m.px(3.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let name = commands
-        .spawn((
-            Text::new(shortened(look.name, 28)),
-            crate::hud::tf_bold(kit.fonts, kit.m.text),
-            TextColor(tokens::INK),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(words).add_child(name);
-    if !look.identity.is_empty() {
-        let discs = parts::identity_discs(commands, kit, look.identity);
-        commands.entity(words).add_child(discs);
-    }
-    commands.entity(head).add_child(words);
-    let tools = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(2.0),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    if let Some(star) = spawn_star(commands, kit, lang, look) {
-        commands.entity(tools).add_child(star);
-    }
-    commands.entity(tools).add_child(more);
-    commands.entity(head).add_child(tools);
-    commands.entity(card).add_child(head);
-    // Keep metadata and art credit full-width below the header so narrow
-    // columns beside the thumbnail never wrap them into tall multi-line slits.
-    let meta = parts::line(
-        commands,
-        kit,
-        &shortened(&look.meta, 40),
-        kit.m.small * 0.92,
-        tokens::MUTED,
-    );
-    commands.entity(card).add_child(meta);
-    if let Some(stat_lbl) = stats_label(commands, kit, look, 36, kit.m.small * 0.88) {
-        commands.entity(card).add_child(stat_lbl);
-    }
-    if let Some((_, credit)) = art {
-        commands.entity(card).add_child(credit);
-    }
-
-    let badges = parts::row(commands, kit, true);
-    for (said, ink) in &look.badges {
-        let b = parts::badge(commands, kit, said, *ink);
-        commands.entity(badges).add_child(b);
-    }
-    if let Some(rank_pill) = spawn_rank_badge(commands, kit, look) {
-        commands.entity(badges).add_child(rank_pill);
-    }
-    commands.entity(card).add_child(badges);
-
-    if !actions.is_empty() {
-        let row = commands
-            .spawn((
-                Node {
-                    margin: UiRect::top(Val::Auto),
-                    column_gap: kit.m.px(6.0),
-                    row_gap: kit.m.px(6.0),
-                    align_items: AlignItems::Center,
-                    flex_wrap: FlexWrap::Wrap,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(row).add_children(actions);
-        commands.entity(card).add_child(row);
-    }
-    card
-}
+mod tiles;
+pub(super) use tiles::tile;
 
 /// `text` cut to at most `most` characters at a word, with an ellipsis
 /// when anything was cut.
-fn shortened(text: &str, most: usize) -> String {
+pub(super) fn shortened(text: &str, most: usize) -> String {
     if text.chars().count() <= most {
         return text.to_string();
     }
@@ -3283,8 +2859,13 @@ impl DecksPress {
             settings: _,
         } = cx;
         match self {
+            DecksPress::Filing(action) => {
+                action.handle(state, prefs);
+                scrolled.set(List::Library, 0.0);
+            }
             DecksPress::Tab(tab) => {
                 if state.decks.tab != tab {
+                    organizer::close(state);
                     state.decks.tab = tab;
                     state.decks.preview = None;
                     scrolled.set(List::Library, 0.0);
@@ -3441,6 +3022,10 @@ impl DecksPress {
             DecksPress::AddAndUse(index) => {
                 state.decks.preview = None;
                 let request = state.lobby.copy_house_then(index, AfterCopy::Use);
+                if request.is_some() && state.play.picker {
+                    super::deck_picker::finish(state);
+                    state.play.picker = false;
+                }
                 dispatch(state, mailbox, request);
             }
             DecksPress::Format(at) => {
@@ -3738,6 +3323,72 @@ mod tests {
     use crate::shellkit::{ShellMetrics, TextSize, Viewport};
 
     #[test]
+    fn late_art_uses_the_reserved_area_and_credits_the_artist_once() {
+        let (mut app, fonts) = crate::face::testing::layout_app();
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(Viewport::desktop(1440.0, 900.0), TextSize::M),
+            language: Lang::En,
+        };
+        let mut look = TileLook {
+            name: "Cats",
+            subtitle: None,
+            crowned: false,
+            identity: "GW",
+            art: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            banner: None,
+            style: None,
+            meta: String::new(),
+            badges: Vec::new(),
+            star: false,
+            star_action: None,
+            blurb: None,
+            rank_tier: 0,
+            rank_badge: None,
+            stats_line: None,
+        };
+        let mut commands = app.world_mut().commands();
+        let first = tile_art(&mut commands, kit, Lang::En, &look, 103.0);
+        look.art = Some(shelf::DeckArt {
+            artist: "Example Artist".into(),
+            url: "test/portrait".into(),
+        });
+        let ready = tile_art(&mut commands, kit, Lang::En, &look, 103.0);
+        for (picture, credit) in [first, ready] {
+            commands
+                .spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    width: px_fixed(304.0),
+                    ..default()
+                })
+                .add_children(&[picture, credit]);
+        }
+        app.world_mut().flush();
+        for _ in 0..4 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let measured = |id| world.get::<ComputedNode>(id).unwrap().size();
+        assert!(measured(first.0).x > 0.0);
+        assert_eq!(measured(first.0), measured(ready.0));
+        assert!((measured(first.1).y - measured(ready.1).y).abs() < 0.1);
+        let credits: Vec<_> = world
+            .query::<(&Role, &Text)>()
+            .iter(world)
+            .filter_map(|(role, text)| (*role == Role::Credit).then_some(text.0.as_str()))
+            .collect();
+        assert_eq!(credits, ["Example Artist"]);
+        let brush = crate::hud::glyph::ARTIST.to_string();
+        assert!(
+            world
+                .query::<&Text>()
+                .iter(world)
+                .any(|text| text.0 == brush)
+        );
+    }
+
+    #[test]
     fn decks_toolbar_places_new_and_import_right_of_search_with_short_label() {
         for (lang, expected_hint) in [(Lang::En, "New deck"), (Lang::De, "Neues Deck")] {
             let (mut app, fonts) = crate::face::testing::layout_app();
@@ -3750,7 +3401,7 @@ mod tests {
             let kit = Kit {
                 fonts: &fonts,
                 m: ShellMetrics::of(Viewport::desktop(1440.0, 900.0), TextSize::M),
-                german: lang == Lang::De,
+                language: lang,
             };
             let mut commands = app.world_mut().commands();
             let root = commands

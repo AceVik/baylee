@@ -70,7 +70,11 @@ use bevy::ui::ScrollPosition;
 use bevy::ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb};
 use std::collections::BTreeMap;
 
+pub mod focus;
+pub(crate) mod insights;
 pub mod items;
+pub(crate) mod media;
+pub mod search;
 pub mod virtual_list;
 
 /// How wide the panel is at least, where the window has the room.
@@ -230,6 +234,18 @@ pub struct LogRevision {
     run: PhaseRun,
     /// The bounded window of mounted rows.
     rows: virtual_list::VirtualLog,
+    query: String,
+    filter: search::LogFilter,
+    topic: Option<baylee_client_core::gamelog::Topic>,
+    projected: Option<(
+        baylee_client_core::replay::Perspective,
+        Option<crate::replay::SharedTimeline>,
+        bool,
+    )>,
+    focused: bool,
+    caret: (usize, Option<std::ops::Range<usize>>),
+    /// Keep a search with no hits mounted while unrelated events arrive.
+    empty_note: Option<Entity>,
 }
 
 impl LogRevision {
@@ -243,6 +259,12 @@ impl LogRevision {
             && self.texts == next.texts
             && self.seat == next.seat
             && self.rewrites == next.rewrites
+            && self.query == next.query
+            && self.filter == next.filter
+            && self.topic == next.topic
+            && self.projected == next.projected
+            && self.focused == next.focused
+            && self.caret == next.caret
             // An empty book drew its empty line, which the first line
             // replaces rather than follows. Two empty frames still extend.
             && (self.drawn > 0 || len == 0)
@@ -426,6 +448,7 @@ pub fn sync_log(
     nodes: Query<&ComputedNode>,
     mut spacers: Query<&mut Node, With<virtual_list::LogSpacer>>,
     folds: Option<Res<LogFolds>>,
+    search: Res<search::LogSearch>,
 ) {
     let Ok((panel, standing, mut fold, mut node)) = panel.single_mut() else {
         return;
@@ -466,6 +489,19 @@ pub fn sync_log(
         drawn: revision.drawn,
         run: revision.run,
         rows: virtual_list::VirtualLog::default(),
+        query: search.query().to_owned(),
+        filter: search.filter(),
+        topic: search.topic,
+        projected: duel.replay.as_ref().map(|r| {
+            (
+                r.perspective,
+                r.timeline.clone(),
+                r.loading.is_none() && r.problem.is_none(),
+            )
+        }),
+        focused: search.focused(),
+        caret: search.caret(),
+        empty_note: revision.empty_note,
     };
     if next.open == fold.closing {
         fold.closing = !next.open;
@@ -492,21 +528,36 @@ pub fn sync_log(
         if len > revision.drawn {
             let from = revision.drawn;
             let mut run = revision.run;
-            let lines = duel.log.lines_since(from, &wording);
-            revision
-                .rows
-                .append(virtual_list::append_entries(&lines, from, &mut run));
-            if !next_follow.stuck {
-                next_follow.unseen = true;
+            let entries = if search.active() {
+                search.results(
+                    &duel,
+                    duel.log.lines_whole_since(from, &wording),
+                    texts.as_deref(),
+                    &settings,
+                )
+            } else {
+                let lines = duel.log.lines_since(from, &wording);
+                virtual_list::append_entries(&lines, from, &mut run)
+            };
+            if !entries.is_empty() {
+                if let Some(note) = revision.empty_note.take() {
+                    commands.entity(note).try_despawn();
+                }
+                if !next_follow.stuck {
+                    next_follow.unseen = true;
+                }
             }
+            revision.rows.append(entries);
             revision.drawn = len;
             revision.run = run;
         }
         let rev = revision.bypass_change_detection();
-        if let Some(folds) = &folds {
+        if !search.active()
+            && let Some(folds) = &folds
+        {
             rev.rows.fold_with(folds, next_scroll.y);
         }
-        if len > 0 {
+        if len > 0 && rev.empty_note.is_none() {
             rev.rows.sync(
                 &mut commands,
                 list,
@@ -518,7 +569,7 @@ pub fn sync_log(
                 &mut next_scroll,
                 &nodes,
                 &mut spacers,
-                &mut |_, _, _, _| {},
+                &mut |_, line, _, row| media::draw(row, line, &duel, &fonts, &wording),
             );
         }
         follow.set_if_neq(next_follow);
@@ -538,16 +589,37 @@ pub fn sync_log(
     }
     let lookup = LogTexts(texts.as_deref());
     let wording = wording(&duel, lang, &lookup);
-    let lines = duel.log.lines(&wording);
-    let (entries, run) = virtual_list::entries(&lines);
-    let (parts, list) = draw_all(&mut commands, &fonts, &wording, &lines);
+    let (entries, run) = if search.active() {
+        (
+            search.results(
+                &duel,
+                duel.log.lines_whole(&wording),
+                texts.as_deref(),
+                &settings,
+            ),
+            PhaseRun::default(),
+        )
+    } else {
+        virtual_list::entries(&duel.log.lines(&wording))
+    };
+    let no_results = entries.is_empty();
+    let (parts, list, empty_note) = draw_all(
+        &mut commands,
+        &fonts,
+        &wording,
+        duel.log.is_empty(),
+        &search,
+        no_results,
+    );
     crate::hud::add_children_if_alive(&mut commands, panel, &parts);
     let mut rows = std::mem::take(&mut revision.rows);
     rows.replace(entries);
-    if let Some(folds) = &folds {
+    if !search.active()
+        && let Some(folds) = &folds
+    {
         rows.fold_with(folds, 0.0);
     }
-    if len > 0 {
+    if len > 0 && !no_results {
         let mut follow = LogFollow::default();
         let mut scroll = ScrollPosition::default();
         rows.sync(
@@ -561,13 +633,14 @@ pub fn sync_log(
             &mut scroll,
             &nodes,
             &mut spacers,
-            &mut |_, _, _, _| {},
+            &mut |_, line, _, row| media::draw(row, line, &duel, &fonts, &wording),
         );
         commands.entity(list).insert((follow, scroll));
     }
     *revision = LogRevision {
         drawn: len,
         run,
+        empty_note,
         ..next
     };
     revision.rows = rows;
@@ -579,10 +652,14 @@ fn draw_all(
     commands: &mut Commands,
     fonts: &UiFonts,
     wording: &Wording,
-    lines: &[LogLine],
-) -> ([Entity; 3], Entity) {
+    empty: bool,
+    search: &search::LogSearch,
+    no_results: bool,
+) -> ([Entity; 5], Entity, Option<Entity>) {
     let lang = wording.lang;
     let head = head(commands, fonts, lang);
+    let controls = search::controls(commands, fonts, lang, search);
+    let topics = insights::topics(commands, fonts, lang, search.topic);
     let body = commands
         .spawn((
             Node {
@@ -613,17 +690,22 @@ fn draw_all(
             },
         ))
         .id();
-    if lines.is_empty() {
+    let note = (empty || no_results).then(|| {
         let empty = commands
             .spawn((
-                Text::new(Phrase::GameLogEmpty.text(lang)),
+                Text::new(if empty {
+                    Phrase::GameLogEmpty.text(lang)
+                } else {
+                    Phrase::PanelLogNoMatches.text(lang)
+                }),
                 tf(fonts, LOG_LINE_PT),
                 TextColor(palette::LOG_SOFT),
                 Pickable::IGNORE,
             ))
             .id();
         commands.entity(list).add_child(empty);
-    }
+        empty
+    });
     let track = scrollbar(
         commands,
         list,
@@ -644,7 +726,7 @@ fn draw_all(
             px(STRIP_R),
         ))
         .id();
-    ([head, body, rim], list)
+    ([head, controls, topics, body, rim], list, note)
 }
 
 /// The catalog's text as the log reads it: card names, and the words of a
@@ -1458,9 +1540,9 @@ pub fn clock_bundle(fonts: &UiFonts, line_pt: f32, soft: Color, clock: String) -
 /// Where the platform will not say, the time is UTC, which is what the host
 /// stamped.
 pub fn local_clock(line: &LogLine) -> Option<String> {
-    let offset = i64::try_from(line.at / 1000)
+    let secs = baylee_client_core::gamelog::wall_time_seconds(line.at)?;
+    let offset = time::OffsetDateTime::from_unix_timestamp(secs)
         .ok()
-        .and_then(|secs| time::OffsetDateTime::from_unix_timestamp(secs).ok())
         .and_then(|utc| time::UtcOffset::local_offset_at(utc).ok())
         .map_or(0, time::UtcOffset::whole_seconds);
     line.clock(offset)

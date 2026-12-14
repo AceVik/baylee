@@ -1,0 +1,13 @@
+ShelfManage = 整理
+ShelfFolder = 資料夾
+ShelfTags = 標籤 (例如 Cats, Dogs)
+ShelfLimits = 最多8個標籤。標籤和資料夾名稱各限28個字元。
+ShelfCollections = 收藏
+ShelfUnfiled = 未分類
+ShelfUnplayed = 尚未使用
+ShelfWinning = 勝多敗少
+ShelfCheck = 待檢查
+ShelfVariants = 有其他版本
+ShelfBanner = 套牌橫幅
+ShelfZoom = 縮放
+ShelfPosition = 位置

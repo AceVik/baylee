@@ -1,0 +1,540 @@
+//! Exercise the same native Bevy tree and focus-activation path as the
+//! desktop. No gateway, GPU or running shell is required here.
+mod dialogue;
+pub(crate) mod layout;
+mod trade;
+use baylee_client_kit::{InputClass, fonts::UiFonts};
+use baylee_client_table::{
+    settings::ClientSettings,
+    shellkit::{
+        KitHolds,
+        focus::{Activated, Stop},
+    },
+    ui_button::UiButtonPlugin,
+};
+use baylee_world_client_core::{Phase, WorldClient};
+use baylee_world_protocol::{
+    Actor, Appearance, Character, Command as Intent, Event as UpdateEvent, Item, Member, Notice,
+    Npc, NpcRole, Offer, People, Point, Position, Quest, Snapshot, Words, Zone,
+};
+use bevy::{input::keyboard::KeyboardInput, prelude::*, window::PrimaryWindow};
+use uuid::Uuid;
+
+use crate::{
+    WorldUiPlugin,
+    input::{Action, Draft, ORDER, Panel},
+    shell::Surface,
+};
+
+pub(crate) fn app() -> App {
+    let mut app = App::new();
+    app.init_resource::<Time>()
+        .init_resource::<KitHolds>()
+        .init_resource::<UiScale>()
+        .init_resource::<InputClass>()
+        .init_resource::<UiFonts>()
+        .init_resource::<ClientSettings>()
+        .init_resource::<WorldClient>()
+        .add_message::<Activated>()
+        .add_message::<KeyboardInput>()
+        .add_plugins((UiButtonPlugin, WorldUiPlugin));
+    app.world_mut().spawn((Window::default(), PrimaryWindow));
+    app
+}
+
+pub(crate) fn show(app: &mut App, event: UpdateEvent) {
+    app.world_mut().resource_mut::<WorldClient>().apply(event);
+    app.update();
+}
+
+fn client(app: &App) -> &WorldClient {
+    app.world().resource()
+}
+
+pub(crate) fn control(app: &mut App, id: &'static str, index: u8) -> Option<Entity> {
+    let world = app.world_mut();
+    let mut controls = world.query_filtered::<(Entity, &Stop), With<Action>>();
+    let mut found = None;
+    for (entity, stop) in controls.iter(world) {
+        assert_eq!(stop.table, ORDER.name);
+        assert!(ORDER.stops.contains(&stop.id), "unknown stop {stop:?}");
+        if (stop.id, stop.item) == (id, index) {
+            assert!(found.replace(entity).is_none(), "repeated stop {stop:?}");
+        }
+    }
+    found
+}
+
+pub(crate) fn press(app: &mut App, id: &'static str, item: u8) {
+    let entity = control(app, id, item).unwrap_or_else(|| panic!("missing {id} {item}"));
+    app.world_mut().write_message(Activated {
+        entity,
+        stop: Stop::item(ORDER.name, id, item),
+        by_key: true,
+    });
+    app.update();
+}
+
+fn sent(app: &mut App) -> Intent {
+    app.world_mut()
+        .resource_mut::<WorldClient>()
+        .outbox
+        .pop_front()
+        .expect("sent intent")
+}
+
+fn words(name: &str) -> Words {
+    Words {
+        en: name.to_owned(),
+        de: name.to_owned(),
+    }
+}
+
+pub(crate) fn snapshot() -> Box<Snapshot> {
+    Box::new(Snapshot {
+        exits: vec![baylee_world_protocol::Exit {
+            at: Point { x: 0, z: -100 },
+            to: Zone::Forest,
+            edge: Point { x: 0, z: -235 },
+        }],
+        obstacles: vec![],
+        scenery: vec![],
+        quest_zone: Some(Zone::Town),
+        me: Character {
+            name: String::new(),
+            decks: Default::default(),
+            met: vec![],
+            tale: vec![],
+            id: Uuid::now_v7(),
+            revision: 1,
+            appearance: default(),
+            starter: 0,
+            zone: Zone::Town,
+            at: Point { x: 0, z: 100 },
+            gold: 8,
+            inventory: vec![],
+            equipped: vec![],
+            completed: vec![],
+            active: None,
+            won: false,
+            earned: false,
+            victories: 0,
+            cards: vec![],
+            bag: vec![],
+            drops: vec![],
+            portal: None,
+        },
+        actors: vec![Actor {
+            equipped: vec![],
+            id: Uuid::now_v7(),
+            name: "Rae".into(),
+            appearance: default(),
+            at: default(),
+            busy: false,
+        }],
+        npcs: vec![Npc {
+            id: 18,
+            name: words("Nera"),
+            role: NpcRole::Merchant,
+            disposition: default(),
+            appearance: default(),
+            costume: default(),
+            equipped: vec![],
+            at: default(),
+            dialogue: words("Welcome"),
+            voice: None,
+            offers: vec![
+                Offer {
+                    item: Item::Band,
+                    price: 5,
+                },
+                Offer {
+                    item: Item::Boots,
+                    price: 16,
+                },
+            ],
+        }],
+        exit: Point { x: 0, z: -100 },
+        quest: Some(Quest {
+            enemy: None,
+            id: 21,
+            title: words("Lanterns"),
+            description: words("Find the light"),
+            from: 18,
+            to: 18,
+            win: true,
+            gold: 7,
+            card: true,
+        }),
+        party: vec![],
+        invitation: None,
+        proposal: None,
+        trade: None,
+        battling: false,
+        paused: false,
+    })
+}
+
+#[test]
+fn admission_errors_redraw_the_reason_and_keep_the_lobby_exit() {
+    use baylee_client_core::{Lang, Phrase};
+    use baylee_world_client_core::ConnectionFailure;
+    let mut game = app();
+    game.world_mut().resource_mut::<ClientSettings>().lang = "de".into();
+    game.world_mut().resource_mut::<WorldClient>().phase = Phase::Failed;
+    for (failure, message) in [
+        (
+            Some(ConnectionFailure::Unauthorized),
+            Phrase::AdventureUnauthorized,
+        ),
+        (
+            Some(ConnectionFailure::Forbidden),
+            Phrase::AdventureForbidden,
+        ),
+        (
+            Some(ConnectionFailure::Incompatible),
+            Phrase::AdventureIncompatible,
+        ),
+        (Some(ConnectionFailure::Busy), Phrase::AdventureBusy),
+        (
+            Some(ConnectionFailure::Unavailable),
+            Phrase::AdventureOffline,
+        ),
+        (None, Phrase::WorldDisconnected),
+    ] {
+        game.world_mut()
+            .resource_mut::<WorldClient>()
+            .connection_failure = failure;
+        game.update();
+        let world = game.world_mut();
+        assert!(
+            world
+                .query::<&Text>()
+                .iter(world)
+                .any(|label| label.0 == message.text(Lang::De))
+        );
+        assert!(control(&mut game, "exit", 0).is_some());
+        assert!(control(&mut game, "enter", 0).is_none());
+    }
+    press(&mut game, "exit", 0);
+    assert!(client(&game).exit);
+}
+
+#[test]
+fn editor_projects_the_selected_preview_then_sends_a_single_create() {
+    let mut game = app();
+    game.world_mut().resource_mut::<ClientSettings>().lang = "de".into();
+    show(&mut game, UpdateEvent::Create);
+    press(&mut game, "enter", 0);
+    assert!(client(&game).outbox.is_empty());
+    game.world_mut().resource_mut::<WorldClient>().name = "Lina".into();
+    for (index, people) in [
+        (0, People::Human),
+        (2, People::Elf),
+        (3, People::Dwarf),
+        (1, People::Catfolk),
+    ] {
+        press(&mut game, "people", index);
+        assert_eq!(client(&game).appearance.people, people);
+    }
+    press(&mut game, "cut-before", 0);
+    press(&mut game, "skin", 3);
+    press(&mut game, "hair", 5);
+    press(&mut game, "eyes", 4);
+    press(&mut game, "cloak", 2);
+    press(&mut game, "deck-before", 0);
+    press(&mut game, "zoom", 0);
+    press(&mut game, "rotate", 0);
+    let preview = Appearance {
+        people: People::Catfolk,
+        style: 3,
+        skin: 3,
+        hair: 5,
+        eyes: 4,
+        cloak: 2,
+        ..Default::default()
+    };
+    assert_eq!(client(&game).appearance, preview);
+    assert!(client(&game).preview_zoom > 1.0 && client(&game).preview_yaw > 0.);
+    assert!(client(&game).outbox.is_empty());
+    press(&mut game, "enter", 0);
+    assert_eq!(
+        sent(&mut game),
+        Intent::CreateNamed {
+            name: "Lina".into(),
+            appearance: preview,
+            starter: 2
+        }
+    );
+    assert!(client(&game).outbox.is_empty());
+}
+
+#[test]
+fn panel_shortcuts_toggle_without_sending_or_interrupting_a_conversation() {
+    use bevy::input::{ButtonState, keyboard::Key};
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(snapshot()));
+    let key = |game: &mut App, code, letter: &str| {
+        game.world_mut().write_message(KeyboardInput {
+            key_code: code,
+            logical_key: Key::Character(letter.into()),
+            state: ButtonState::Pressed,
+            text: Some(letter.into()),
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        game.update();
+        game.world().resource::<Draft>().panel
+    };
+    for (code, letter, panel) in [
+        (KeyCode::KeyI, "i", Panel::Inventory),
+        (KeyCode::KeyJ, "j", Panel::Journal),
+        (KeyCode::KeyM, "m", Panel::Map),
+        (KeyCode::KeyP, "p", Panel::Party),
+    ] {
+        assert_eq!(key(&mut game, code, letter), panel);
+        assert!(client(&game).blocked);
+        assert_eq!(key(&mut game, code, letter), Panel::None);
+        assert!(client(&game).blocked);
+    }
+    show(&mut game, UpdateEvent::Dialogue(18));
+    assert_eq!(key(&mut game, KeyCode::KeyI, "i"), Panel::None);
+    assert_eq!(client(&game).dialogue, Some(18));
+    assert!(client(&game).outbox.is_empty());
+}
+
+#[test]
+fn missing_gear_points_to_the_best_offer_in_the_current_zone() {
+    let mut view = snapshot();
+    let mut vendor = view.npcs[0].clone();
+    vendor.id = 19;
+    vendor.offers = vec![Offer {
+        item: Item::Boots,
+        price: 8,
+    }];
+    view.npcs.push(vendor);
+    let quote = |item| {
+        crate::projection::local_offer(&view, item).map(|(vendor, price)| (vendor.id, price))
+    };
+    assert_eq!(quote(Item::Band), Some((18, 5)));
+    assert_eq!(quote(Item::Boots), Some((19, 8)));
+    assert_eq!(quote(Item::Charm), None);
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(view));
+    press(&mut game, "character", 0);
+    assert_eq!(game.world().resource::<Draft>().panel, Panel::Inventory);
+    assert!(control(&mut game, "equipment", 2).is_none());
+    assert!(client(&game).outbox.is_empty());
+}
+
+#[test]
+fn movement_uses_live_reach_without_replacing_unaffected_controls() {
+    let mut game = app();
+    let view = snapshot();
+    let id = view.me.id;
+    show(&mut game, UpdateEvent::View(view));
+    assert!(control(&mut game, "interact", 0).is_none());
+    let motion = |z| UpdateEvent::Motion {
+        zone: Zone::Town,
+        actors: vec![Position {
+            id,
+            at: Point { x: 0, z },
+        }],
+        npcs: vec![],
+    };
+    show(&mut game, motion(30));
+    let button = control(&mut game, "interact", 0).unwrap();
+    show(&mut game, motion(29));
+    assert_eq!(control(&mut game, "interact", 0), Some(button));
+    press(&mut game, "interact", 0);
+    assert_eq!(sent(&mut game), Intent::Talk(18));
+    assert!(client(&game).dialogue.is_none());
+    show(&mut game, motion(-100));
+    press(&mut game, "interact", 0);
+    assert_eq!(sent(&mut game), Intent::Travel);
+}
+
+#[test]
+fn shop_and_quest_respect_authority_even_after_keyboard_activation() {
+    let mut game = app();
+    let mut view = snapshot();
+    view.me.at = view.npcs[0].at;
+    show(&mut game, UpdateEvent::View(view.clone()));
+    show(&mut game, UpdateEvent::Dialogue(18));
+    assert!(client(&game).blocked);
+    press(&mut game, "offers", 1);
+    assert!(client(&game).outbox.is_empty(), "insufficient gold");
+    press(&mut game, "offers", 0);
+    assert_eq!(
+        sent(&mut game),
+        Intent::Buy {
+            npc: 18,
+            item: Item::Band
+        }
+    );
+    assert_eq!(client(&game).view.as_ref().unwrap().me, view.me);
+    press(&mut game, "quests", 0);
+    assert_eq!(sent(&mut game), Intent::Accept(21));
+    assert_eq!(sent(&mut game), Intent::EndDialogue(18));
+    assert!(client(&game).dialogue.is_none());
+    view.me.active = Some(21);
+    view.me.inventory.push(Item::Band);
+    show(&mut game, UpdateEvent::View(view.clone()));
+    press(&mut game, "inventory", 0);
+    press(&mut game, "equipment", 0);
+    assert_eq!(
+        sent(&mut game),
+        Intent::Equip {
+            item: Item::Band,
+            equipped: true
+        }
+    );
+    assert!(client(&game).view.as_ref().unwrap().me.equipped.is_empty());
+    press(&mut game, "close", 0);
+    assert!(
+        client(&game).blocked,
+        "modal close consumes its input frame"
+    );
+    game.update();
+    assert!(!client(&game).blocked);
+    show(&mut game, UpdateEvent::Dialogue(18));
+    assert!(control(&mut game, "offers", 0).is_none(), "already owned");
+    assert!(control(&mut game, "quests", 0).is_none(), "not yet won");
+    view.me.won = true;
+    show(&mut game, UpdateEvent::View(view));
+    press(&mut game, "quests", 0);
+    assert_eq!(sent(&mut game), Intent::Complete(21));
+}
+
+#[test]
+fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
+    let nearby_heading = |game: &mut App| {
+        let world = game.world_mut();
+        world
+            .query::<&Text>()
+            .iter(world)
+            .any(|t| t.0 == "In der Nähe")
+    };
+    let mut game = app();
+    game.world_mut().resource_mut::<ClientSettings>().lang = "de".into();
+    let mut view = snapshot();
+    let leader = Member {
+        id: view.actors[0].id,
+        name: "Rae".into(),
+        zone: Zone::Town,
+        ready: true,
+    };
+    show(&mut game, UpdateEvent::View(view.clone()));
+    press(&mut game, "party", 0);
+    assert!(nearby_heading(&mut game));
+    press(&mut game, "invite", 0);
+    assert_eq!(sent(&mut game), Intent::Invite(leader.id));
+    show(&mut game, UpdateEvent::Notice(Notice::Invited));
+    assert_eq!(
+        game.world().resource::<Draft>().message,
+        Some(Notice::Invited)
+    );
+    view.invitation = Some(leader.clone());
+    show(&mut game, UpdateEvent::View(view.clone()));
+    press(&mut game, "answer", 0);
+    assert_eq!(
+        sent(&mut game),
+        Intent::Answer {
+            leader: leader.id,
+            accept: true
+        }
+    );
+    view.invitation = None;
+    view.party = vec![
+        leader,
+        Member {
+            id: view.me.id,
+            name: "Sky".into(),
+            zone: Zone::Town,
+            ready: false,
+        },
+    ];
+    view.npcs[0].role = NpcRole::Enemy;
+    view.npcs[0].offers.clear();
+    show(&mut game, UpdateEvent::View(view.clone()));
+    assert!(control(&mut game, "answer", 0).is_none());
+    assert!(control(&mut game, "invite", 0).is_none());
+    assert!(control(&mut game, "leave", 0).is_some());
+    assert!(!nearby_heading(&mut game));
+    assert!(game.world().resource::<Draft>().message.is_none());
+    press(&mut game, "close", 0);
+    show(&mut game, UpdateEvent::Dialogue(18));
+    assert!(control(&mut game, "interact", 0).is_none(), "non-leader");
+    let check = Uuid::now_v7();
+    view.proposal = Some(baylee_world_protocol::ReadyCheck {
+        id: check,
+        enemy: 18,
+    });
+    show(&mut game, UpdateEvent::View(view));
+    assert_eq!(client(&game).dialogue, None);
+    assert_eq!(sent(&mut game), Intent::EndDialogue(18));
+    assert!(client(&game).outbox.is_empty());
+    press(&mut game, "answer", 0);
+    assert_eq!(
+        sent(&mut game),
+        Intent::Ready {
+            check,
+            accept: true
+        }
+    );
+    game.world_mut().resource_mut::<WorldClient>().phase = Phase::Duel;
+    game.update();
+    let world = game.world_mut();
+    assert_eq!(world.query::<&Stop>().iter(world).count(), 0);
+    assert_eq!(world.query::<&Surface>().iter(world).count(), 0);
+}
+
+#[test]
+fn hover_over_a_hud_control_blocks_world_picking_until_the_pointer_leaves() {
+    use bevy::picking::{backend::HitData, hover::HoverMap, pointer::PointerId};
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(snapshot()));
+    assert!(!client(&game).blocked);
+    let target = control(&mut game, "inventory", 0).unwrap();
+    let mut hover = HoverMap::default();
+    hover.insert(
+        PointerId::Mouse,
+        [(target, HitData::new(Entity::PLACEHOLDER, 0., None, None))]
+            .into_iter()
+            .collect(),
+    );
+    game.insert_resource(hover);
+    game.update();
+    assert!(client(&game).blocked);
+    game.world_mut().resource_mut::<HoverMap>().clear();
+    game.update();
+    assert!(!client(&game).blocked);
+}
+
+#[test]
+fn escape_belongs_to_the_frontmost_surface() {
+    use bevy::input::{ButtonState, keyboard::Key};
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(snapshot()));
+    show(&mut game, UpdateEvent::Dialogue(18));
+    let escape = KeyboardInput {
+        key_code: KeyCode::Escape,
+        logical_key: Key::Escape,
+        state: ButtonState::Pressed,
+        text: None,
+        repeat: false,
+        window: Entity::PLACEHOLDER,
+    };
+    game.world_mut().resource_mut::<KitHolds>().0 = true;
+    game.world_mut().write_message(escape.clone());
+    game.update();
+    assert_eq!(client(&game).dialogue, Some(18));
+    game.world_mut().resource_mut::<KitHolds>().0 = false;
+    game.world_mut().write_message(escape.clone());
+    game.update();
+    assert_eq!(client(&game).dialogue, None);
+    assert!(!client(&game).exit);
+    game.world_mut().write_message(escape);
+    game.update();
+    assert!(client(&game).exit);
+}

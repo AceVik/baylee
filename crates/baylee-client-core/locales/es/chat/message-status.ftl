@@ -1,0 +1,15 @@
+MessagePending = Esperando confirmación del servidor
+MessageAccepted = Aceptado por el servidor · lectura sin confirmar
+ChannelHidden = Tus filtros ocultan este canal
+RevealMessages = Mostrar mensajes
+CompactChat = Vista compacta
+SearchHistory = Buscar aquí en este dispositivo
+NoChatMatches = No se encontraron mensajes
+ShareInChat = Compartir mazo o repetición
+CopyChatDeck = Copiar lista del mazo
+CopyChatReplay = Copiar ID de repetición
+ShareHint = Abre un mazo en el editor o carga partidas en común en Repeticiones y abre un chat privado.
+DeckContents = Solo lista de cartas, sin ediciones ni notas
+ChatAwaitKeys = Preparando el cifrado
+ChatVerifyKeys = Abre el candado para verificar los dispositivos antes del envío
+ChatRateRetry = Límite de envío alcanzado · reintento automático

@@ -17,6 +17,9 @@ struct Preview {
     /// The Tower's scene (a lobby movement only): the Tower's bed.
     #[serde(default)]
     tower: bool,
+    /// The Adventure world uses the lobby movement with its own recording.
+    #[serde(default)]
+    adventure: bool,
     /// Fire a stinger over the table's bed: `"call"` or `"epic"`.
     #[serde(default)]
     stinger: Option<Stinger>,
@@ -37,6 +40,12 @@ pub(super) fn preview(body: &str, commands: &mut Commands) -> String {
             let mut request = preview.movement.request(preview.theme);
             request.samples = preview.samples;
             request.recorded = preview.recorded && baylee_client_core::music::RECORDED;
+            if preview.adventure {
+                if preview.tower || request.scene != Scene::Lobby {
+                    return serde_json::json!({"error":"adventure requires the lobby movement without tower"}).to_string();
+                }
+                request.scene = Scene::Adventure;
+            }
             if preview.tower && request.scene == Scene::Lobby {
                 request.scene = Scene::Tower;
             }
@@ -53,5 +62,39 @@ pub(super) fn preview(body: &str, commands: &mut Commands) -> String {
             .to_string()
         }
         Err(error) => serde_json::json!({"error":error.to_string()}).to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::music::Audition;
+
+    #[test]
+    fn preview_the_town_until_the_director_resumes() {
+        let mut world = World::new();
+        let mut send = |body: &str| {
+            let reply = preview(body, &mut world.commands());
+            world.flush();
+            let scene = world.get_resource::<Audition>().map(|a| a.0.scene);
+            (
+                serde_json::from_str::<serde_json::Value>(&reply).unwrap(),
+                scene,
+            )
+        };
+        let (reply, scene) =
+            send(r#"{"theme":"ember","movement":"lobby","recorded":true,"adventure":true}"#);
+        assert_eq!(scene, Some(Scene::Adventure));
+        assert_eq!(reply["scene"], "Adventure");
+        assert_eq!(reply["recorded"], baylee_client_core::music::RECORDED);
+        for invalid in [
+            r#"{"theme":"ember","movement":"lobby","tower":true,"adventure":true}"#,
+            r#"{"theme":"ember","movement":"combat","adventure":true}"#,
+        ] {
+            let (reply, scene) = send(invalid);
+            assert!(reply["error"].is_string());
+            assert_eq!(scene, Some(Scene::Adventure));
+        }
+        assert_eq!(send(r#"{"auto":true}"#).1, None);
     }
 }

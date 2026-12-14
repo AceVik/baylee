@@ -23,10 +23,9 @@
 //!   already is.
 //! - **The fold** ([`baylee_client_core::decisionfold`]) is the sheet's own
 //!   control at the head's right, and `X` (`Action::FoldDecision`). Folded,
-//!   the sheet is a pill at the window's right edge over the strips — the
-//!   source's picture, the question, the restore mark and its cap — and the
-//!   table under it is the table, every target on it pickable. The question
-//!   stands; the fold is the question's and the next one opens unfolded.
+//!   the sheet is a compact bar along the centred bottom anchor. It keeps
+//!   the question and its restore key visible while the table remains
+//!   available for picking. The fold belongs to the current question.
 //!
 //! The same head, fold, pill and footer button hold up another seat's
 //! reveal (`hud::revealed`, the owner's word of 08.10.2026): one sheet
@@ -133,8 +132,8 @@ pub fn sheet_asked(duel: &Duel) -> bool {
         })
 }
 
-/// Whether the sheet stands open over the shelf, which is what takes the
-/// shelf's own sentence away (the head says it).
+/// Whether the expanded sheet stands open over the shelf.
+#[cfg(test)]
 pub fn sheet_up(duel: &Duel) -> bool {
     sheet_asked(duel) && !duel.decision_fold.is_folded(duel.decision_seq())
 }
@@ -221,6 +220,26 @@ pub(in crate::hud) fn spawn_head(
     (fold, cap): (MenuAction, Option<&str>),
     close: Option<MenuAction>,
 ) -> Entity {
+    spawn_choice_head(
+        commands,
+        fonts,
+        head,
+        picture,
+        (fold, cap),
+        close,
+        (Controls::default(), None),
+    )
+}
+
+pub(super) fn spawn_choice_head(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    head: &Head,
+    picture: Option<Handle<Image>>,
+    (fold, cap): (MenuAction, Option<&str>),
+    close: Option<MenuAction>,
+    (controls, gestures): (Controls, Option<Entity>),
+) -> Entity {
     let row = commands
         .spawn((
             Node {
@@ -237,7 +256,14 @@ pub(in crate::hud) fn spawn_head(
         ))
         .id();
     if let Some(source) = head.source {
-        let thumb = thumbnail(commands, source.object, picture, THUMB_W, THUMB_H);
+        let width = THUMB_W.max(controls.hit);
+        let thumb = thumbnail(
+            commands,
+            source.object,
+            picture,
+            width,
+            width * THUMB_H / THUMB_W,
+        );
         commands.entity(row).add_child(thumb);
     }
     let words = commands
@@ -256,7 +282,7 @@ pub(in crate::hud) fn spawn_head(
         .spawn((
             SheetTitle,
             Text::new(head.title.clone()),
-            tf_bold(fonts, TITLE_PT),
+            tf_bold(fonts, controls.size(TITLE_PT)),
             TextColor(crate::shellkit::tokens::INK),
             Pickable::IGNORE,
         ))
@@ -267,13 +293,16 @@ pub(in crate::hud) fn spawn_head(
             commands,
             fonts,
             line,
-            DETAIL_PT,
+            controls.size(DETAIL_PT),
             crate::shellkit::tokens::MUTED,
         );
         commands.entity(said).insert(Pickable::IGNORE);
         commands.entity(words).add_child(said);
     }
-    let fold = fold_button(commands, fonts, fold, cap, false);
+    if let Some(gestures) = gestures {
+        commands.entity(words).add_child(gestures);
+    }
+    let fold = fold_button(commands, fonts, fold, cap, controls);
     commands.entity(row).add_children(&[words, fold]);
     if let Some(action) = close {
         let cross = square_button(commands, fonts, action, glyph::CLOSE);
@@ -432,15 +461,15 @@ fn fold_button(
     fonts: &UiFonts,
     action: MenuAction,
     cap: Option<&str>,
-    folded: bool,
+    controls: Controls,
 ) -> Entity {
     let (fill, edge, ink) = PANEL_KEY;
     let button = commands
         .spawn((
             MenuButton { action },
             Node {
-                height: px(FOLD),
-                min_width: px(FOLD),
+                height: px(FOLD.max(controls.hit)),
+                min_width: px(FOLD.max(controls.hit)),
                 flex_shrink: 0.0,
                 padding: UiRect::horizontal(px(6)),
                 column_gap: px(5),
@@ -459,15 +488,8 @@ fn fold_button(
         .id();
     let mark = commands
         .spawn((
-            Text::new(
-                if folded {
-                    glyph::CHEVRON_UP
-                } else {
-                    glyph::CHEVRON_DOWN
-                }
-                .to_string(),
-            ),
-            icon_tf(fonts, 11.0),
+            Text::new(glyph::CHEVRON_DOWN.to_string()),
+            icon_tf(fonts, controls.size(11.0)),
             TextColor(ink),
             Pickable::IGNORE,
         ))

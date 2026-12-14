@@ -1,0 +1,12 @@
+ProfileJourney = Cronologia Elo
+ProfileShowcase = Personalizza profilo
+ProfileFavourite = Mazzo preferito
+ProfileBanner = Banner
+ProfilePins = Metti in evidenza fino a tre distintivi ottenuti
+ProfileBestElo = Elo massimo
+ProfileBiggestGain = Aumento maggiore
+ProfileSeasonRewards = Ricompense Ranked ottenute in questa stagione
+ProfileDeviceHistory = Solo partite confermate su questo dispositivo. Gli orari indicano la ricezione del risultato in UTC.
+ProfileLeaguePosition = Posizione nella lega
+ProfileSaveFailed = Impossibile salvare il profilo locale.
+ProfileNoHistory = La cronologia inizia con la prima partita confermata qui.

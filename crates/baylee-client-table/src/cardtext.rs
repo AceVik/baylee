@@ -158,6 +158,7 @@ impl std::fmt::Debug for SignedIn {
 /// carrying it. None without a session, which the gateway would refuse.
 fn text_request(gateway: Option<&SignedIn>, lang: &str, ids: &[&str]) -> Option<ehttp::Request> {
     let gateway = gateway?;
+    let lang = baylee_client_core::Lang::of(lang).catalog_code();
     let mut request = ehttp::Request::get(format!(
         "{}/catalog/text?lang={lang}&oracle_ids={}",
         gateway.base.trim_end_matches('/'),
@@ -297,6 +298,37 @@ impl CardTexts {
             .or_else(|| english(card, usize::from(face)))
     }
 
+    /// Full effect for a projected face. Reuse the same pre-aligned Scryfall
+    /// lines as individual abilities, with the Oracle as a per-line floor.
+    /// A complete printed face is usable even if no *single* line aligns.
+    pub(crate) fn effect(&self, card: CardIndex, face: u8) -> Option<String> {
+        let face = usize::from(face);
+        let filed = self.by_card.get(&card);
+        let lines = filed.and_then(|file| file.lines.get(face));
+        if lines.is_none_or(|lines| lines.iter().all(Option::is_none))
+            && let Some(text) = filed
+                .and_then(|file| file.entry.faces.get(face))
+                .and_then(|face| face.printed.as_deref())
+                .filter(|text| !text.trim().is_empty())
+        {
+            return Some(text.to_owned());
+        }
+        let oracle = baylee_cards::oracle::face(card, face)?;
+        let mut text = String::new();
+        for (i, english) in baylee_core::oracle::sentences(oracle).enumerate() {
+            let line = lines
+                .and_then(|lines| lines.get(i))
+                .and_then(Option::as_deref)
+                .filter(|line| !line.trim().is_empty())
+                .unwrap_or(english);
+            if !text.is_empty() {
+                text.push('\n');
+            }
+            text.push_str(line);
+        }
+        (!text.is_empty()).then_some(text)
+    }
+
     /// Which filing this table is at; see the field.
     #[must_use]
     pub const fn generation(&self) -> u64 {
@@ -426,7 +458,8 @@ impl CardTexts {
     /// Scryfall is not down, nothing is out, the pace allows, and the view
     /// names a card with no text that has not been tried and that the
     /// gateway cannot answer — every card while it is down, else the ones it
-    /// left out — the lowest index, so the same view asks in the same order.
+    /// left out. Read the stack from the top first, then the lowest index,
+    /// so the same view asks in the same order.
     fn next_for_scryfall(&self, view: &PlayerView, now: f64) -> Option<CardIndex> {
         let door = &self.scryfall;
         if self.lang == "en"
@@ -438,13 +471,25 @@ impl CardTexts {
         {
             return None;
         }
-        wanted(view)
-            .filter(|card| {
-                (self.down || self.left_out.contains(card))
-                    && !self.by_card.contains_key(card)
-                    && !door.tried.contains(card)
+        let needed = |card: &CardIndex| {
+            (self.down || self.left_out.contains(card))
+                && !self.by_card.contains_key(card)
+                && !door.tried.contains(card)
+        };
+        // These are the same visible identities as PlayerView::cards. Use
+        // the next paced request on the effect currently being decided.
+        view.stack
+            .iter()
+            .rev()
+            .filter_map(|item| match item.stack_item {
+                Some(baylee_view::StackItem::Ability { rules, .. }) => rules.map(|r| r.card),
+                _ => item
+                    .rules
+                    .map(|r| r.card)
+                    .or_else(|| item.card.map(|c| c.index)),
             })
-            .min()
+            .find(needed)
+            .or_else(|| wanted(view).filter(needed).min())
     }
 
     /// Takes the Scryfall door's reply for `card`, and answers whether
@@ -583,11 +628,12 @@ pub fn request(
     gateway: Res<TextGateway>,
     time: Res<Time<Real>>,
 ) {
-    if texts.lang != settings.lang || gateway.is_changed() {
-        let shelf = shelf_of(&settings.lang, gateway.0.as_ref());
-        if texts.lang != settings.lang || texts.shelf != shelf {
+    let lang = baylee_client_core::Lang::of(&settings.lang).code();
+    if texts.lang != lang || gateway.is_changed() {
+        let shelf = shelf_of(lang, gateway.0.as_ref());
+        if texts.lang != lang || texts.shelf != shelf {
             texts.shelf = shelf;
-            texts.relang(&settings.lang);
+            texts.relang(lang);
         }
     }
     let (Some(statics), Some(view)) = (duel.statics.as_ref(), duel.view.as_ref()) else {
@@ -730,12 +776,12 @@ fn ask_scryfall(texts: &mut ResMut<CardTexts>, view: &PlayerView, now: f64) {
     };
     texts.scryfall.tried.insert(card);
     texts.scryfall.next_at = now + PACE;
-    let Some(request) =
-        baylee_cards::by_index(card).and_then(|def| scryfall::search(def.oracle_id, &texts.lang))
+    let language = baylee_client_core::Lang::of(&texts.lang);
+    let Some((request, lang)) = baylee_cards::by_index(card)
+        .and_then(|def| scryfall::localized_search(def.oracle_id, language))
     else {
         return;
     };
-    let lang = texts.lang.clone();
     let slot: Slot = Arc::default();
     let target = Arc::clone(&slot);
     crate::transport::fetch(request, move |result| {
@@ -743,7 +789,7 @@ fn ask_scryfall(texts: &mut ResMut<CardTexts>, view: &PlayerView, now: f64) {
             Ok(response) if response.ok => Reply::Answered(
                 response
                     .text()
-                    .and_then(|body| scryfall::entry(&lang, body))
+                    .and_then(|body| scryfall::entry(lang, body))
                     .into_iter()
                     .collect(),
             ),
@@ -801,6 +847,17 @@ pub mod scryfall {
     /// Who is asking, which Scryfall asks every client to say. The art
     /// reader says it too (`crate::artreader`).
     pub const AGENT: &str = concat!("baylee-client/", env!("CARGO_PKG_VERSION"));
+
+    /// Pair the request with the catalogue code needed to read its reply.
+    /// UI and cache keys such as `pt-br` and `zh-hant` are not printing codes.
+    #[must_use]
+    pub fn localized_search(
+        oracle_id: &str,
+        language: baylee_client_core::Lang,
+    ) -> Option<(ehttp::Request, &'static str)> {
+        let code = language.catalog_code();
+        Some((search(oracle_id, code)?, code))
+    }
 
     /// The search for every printing of one card in one language.
     ///
@@ -1301,6 +1358,28 @@ mod tests {
         assert_eq!(texts.scryfall.walked, None);
     }
 
+    #[test]
+    fn regional_languages_use_one_printing_code_for_search_and_reply() {
+        use baylee_client_core::Lang;
+        let (_, oracle_id) = mind_stone_card();
+        for (lang, code, name) in [
+            (Lang::PtBr, "pt", "Ilha"),
+            (Lang::ZhHans, "zhs", "海岛"),
+            (Lang::ZhHant, "zht", "海島"),
+        ] {
+            let (request, read_as) = scryfall::localized_search(oracle_id, lang).unwrap();
+            assert!(request.url.ends_with(&format!("lang%3A{code}")));
+            assert_eq!(read_as, code);
+            let answer = format!(
+                r#"{{"data":[{{"id":"local","lang":"{code}","name":"Island","printed_name":"{name}","type_line":"Basic Land — Island"}}]}}"#
+            );
+            assert_eq!(
+                scryfall::entry(read_as, &answer).unwrap().faces[0].name,
+                name
+            );
+        }
+    }
+
     /// The search names the card and the language and nothing else, says
     /// `Accept` once and who is asking, and refuses what it would have to
     /// escape.
@@ -1479,6 +1558,41 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn stack_effects_get_the_next_paced_lookup_before_other_cards() {
+        use baylee_client_core::test_support::{ViewBuilder, printed, token};
+        let mut spell = printed(5, 0, "A spell", 8);
+        spell.stack_item = Some(baylee_view::StackItem::Spell);
+        let mut trigger = token(7, 0, "A trigger", 0, 0);
+        let grantor = CardIndex::new(12);
+        trigger.stack_item = Some(baylee_view::StackItem::Ability {
+            source: spell.id,
+            ability: None,
+            rules: Some(baylee_view::RulesFace {
+                card: grantor,
+                face: 0,
+            }),
+            text: None,
+            token: None,
+        });
+        let view = ViewBuilder::new(2)
+            .with_battlefield(0, vec![printed(2, 0, "A land", 1)])
+            .with_stack(vec![spell, trigger])
+            .build();
+        let mut texts = CardTexts {
+            lang: "de".into(),
+            down: true,
+            ..Default::default()
+        };
+        assert_eq!(texts.next_for_scryfall(&view, 0.0), Some(grantor));
+        texts.scryfall.tried.insert(grantor);
+        texts.scryfall.next_at = 0.1;
+        assert_eq!(texts.next_for_scryfall(&view, 0.0), None);
+        assert_eq!(texts.next_for_scryfall(&view, 0.1), Some(CardIndex::new(8)));
+        texts.scryfall.tried.insert(CardIndex::new(8));
+        assert_eq!(texts.next_for_scryfall(&view, 0.1), Some(CardIndex::new(1)));
     }
 
     /// The door opens where the gateway is down, or for the cards it left

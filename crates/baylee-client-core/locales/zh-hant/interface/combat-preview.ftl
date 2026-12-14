@@ -1,0 +1,17 @@
+ForecastBase = 預估結果，不計額外阻擋或效應
+ForecastSplit = 分配範例，不計額外阻擋或效應
+ForecastUnknown = 無法預估戰鬥結果
+ForecastPoison = 中毒
+ForecastDeaths = 死亡
+ImpactPossible = 可能的效應
+ImpactUnknown = 請見牌面文字
+ImpactProtected = 受到保護
+ImpactDestroy = 消滅
+ImpactReturn = 移回手上
+ImpactCounter = 反擊
+ImpactTap = 橫置
+ImpactLethal = 預計致命
+ImpactController = 操控者
+ImpactLeft = 剩餘
+ChoiceTap = 點按選擇
+ChoiceHold = 長按卡牌預覽

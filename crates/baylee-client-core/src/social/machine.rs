@@ -243,6 +243,7 @@ pub struct Social {
     card_candidates: Vec<CardRef>,
     active: Option<ConvId>,
     panel_open: bool,
+    history_obscured: bool,
     focused: bool,
     revision: u64,
     own_devices: Vec<DeviceRow>,
@@ -369,6 +370,7 @@ impl Social {
             card_candidates: Vec::new(),
             active: None,
             panel_open: false,
+            history_obscured: false,
             focused: true,
             revision: 1,
             own_devices: Vec::new(),
@@ -1349,20 +1351,45 @@ impl Social {
         filter: &super::TabFilter,
         limit: usize,
     ) -> Vec<(&ConvId, &ChatLine)> {
-        let mut lines: Vec<(&ConvId, &ChatLine)> = self
-            .convs
-            .iter()
-            .filter(|c| filter.admits_conv(&c.id))
-            .flat_map(|c| {
-                c.lines
+        self.search_where(filter, limit, "")
+    }
+
+    /// Search the decrypted in-memory history, before applying the display
+    /// limit. No searches are sent to the server or stored in preferences.
+    #[must_use]
+    pub fn search_where(
+        &self,
+        filter: &super::TabFilter,
+        limit: usize,
+        query: &str,
+    ) -> Vec<(&ConvId, &ChatLine)> {
+        let needle = query.trim().to_lowercase();
+        let mut lines: Vec<(&ConvId, &ChatLine)> =
+            self.convs
+                .iter()
+                .filter(|c| filter.admits_conv(&c.id))
+                .flat_map(|c| {
+                    c.lines
                     .iter()
                     .filter(|l| filter.admits(&c.id, l))
+                    .filter(|l| needle.is_empty() || (!l.hidden && matches!(
+                        &l.kind, super::LineKind::Message { from, body, .. }
+                        if body.text.to_lowercase().contains(&needle)
+                            || from.handle.to_lowercase().contains(&needle)
+                            || self.shown_name(from).to_lowercase().contains(&needle)
+                    )))
                     .map(move |l| (&c.id, l))
-            })
-            .collect();
+                })
+                .collect();
         lines.sort_by(|a, b| (a.1.at, &a.1.key.id).cmp(&(b.1.at, &b.1.key.id)));
         let skip = lines.len().saturating_sub(limit);
         lines.split_off(skip)
+    }
+
+    /// Search, a filter, a modal or a scrolled-back viewport can hide new
+    /// arrivals even though the conversation is open.
+    pub fn set_history_obscured(&mut self, obscured: bool) {
+        self.history_obscured = obscured;
     }
 
     /// Unread lines of the conversations `filter` admits that are not
@@ -1377,10 +1404,8 @@ impl Social {
                 continue;
             }
             count += conv.unread;
-            let unread = usize::try_from(conv.unread).unwrap_or(usize::MAX);
-            let fresh = conv.lines.iter().rev().take(unread);
             urgent |=
-                matches!(conv.id, Conv::Dm { .. }) || fresh.into_iter().any(|l| l.mentions_me);
+                matches!(conv.id, Conv::Dm { .. }) || conv.unread_lines().any(|l| l.mentions_me);
         }
         (count, urgent)
     }
@@ -1463,11 +1488,27 @@ impl Social {
         self.resolve(target).ok()
     }
 
+    fn safety_pair(&self, tag: &str) -> Option<(&ContactKeys, &ContactKeys, bool)> {
+        let keys = self.display_keys();
+        let mine = keys.get(&self.me.tag)?;
+        let theirs = keys.get(tag)?;
+        let verified = theirs.verified() && self.confirmed_keyset(tag, theirs);
+        Some((mine, theirs, verified))
+    }
+
+    /// The lock indicator needs the same check as the safety sheet, but
+    /// should never compute the two numerical fingerprints on each frame.
+    /// Re-evaluate the current key set instead of caching a trust decision.
+    #[must_use]
+    pub fn safety_verified(&self, tag: &str) -> bool {
+        self.safety_pair(tag)
+            .is_some_and(|(_, _, verified)| verified)
+    }
+
     /// A contact's safety number, when both accounts' keys are known.
     #[must_use]
     pub fn safety(&self, tag: &str) -> Option<SafetyView> {
-        let theirs = self.display_keys().get(tag)?;
-        let mine = self.display_keys().get(&self.me.tag)?;
+        let (mine, theirs, verified) = self.safety_pair(tag)?;
         let digits = baylee_seal::safety_number((&self.me.tag, &mine.iks()), (tag, &theirs.iks()));
         Some(SafetyView {
             expected: theirs.public_keys(),
@@ -1476,7 +1517,7 @@ impl Social {
                 .chunks(5)
                 .map(|c| String::from_utf8_lossy(c).into_owned())
                 .collect(),
-            verified: theirs.verified() && self.confirmed_keyset(tag, theirs),
+            verified,
             devices: theirs
                 .devices
                 .iter()
@@ -1831,6 +1872,10 @@ impl Social {
     /// A notice in the active conversation (a command's answer), or the
     /// table's, or the first one there is.
     fn answer(&mut self, phrase: ChatPhrase, args: Vec<String>, now_ms: u64) {
+        if matches!(self.composer.target(), Target::Unaddressed(_)) {
+            self.queued.push(toast(phrase, args));
+            return;
+        }
         let conv = self
             .active
             .clone()

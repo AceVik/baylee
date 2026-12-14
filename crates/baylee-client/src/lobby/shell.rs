@@ -17,6 +17,88 @@ pub(super) struct LobbyScreen;
 #[derive(Component)]
 pub(crate) struct LobbyRoot;
 
+pub(super) fn safe_padding(margin: Vec2) -> UiRect {
+    let mut inset = UiRect::axes(px(margin.x), px(margin.y));
+    if cfg!(target_os = "ios") {
+        inset.top = px(0.);
+    }
+    inset
+}
+
+/// Let the veil paint and intercept taps all the way to the glass.
+/// Equal padding on the inside keeps the sheet's layout in safe bounds.
+/// A change of safe area rebuilds the lobby and its modal stack.
+pub(super) fn extend_scrims(
+    roots: Query<
+        &Node,
+        (
+            With<LobbyRoot>,
+            Without<crate::shellkit::surfaces::ModalScrim>,
+        ),
+    >,
+    parents: Query<&ChildOf>,
+    mut scrims: Query<(Entity, &mut Node), Added<crate::shellkit::surfaces::ModalScrim>>,
+) {
+    for (entity, mut node) in &mut scrims {
+        let Some(root) = parents
+            .iter_ancestors(entity)
+            .find_map(|e| roots.get(e).ok())
+        else {
+            continue;
+        };
+        let (Val::Px(x), Val::Px(y)) = (root.left, root.top) else {
+            continue;
+        };
+        expand_veil(&mut node, x, y);
+        // On iPhone the home indicator is internal padding. The scrim
+        // already spans that area, only its contents have to clear it.
+        #[cfg(target_os = "ios")]
+        if let (Val::Px(inset), Val::Px(pad)) = (root.padding.bottom, node.padding.bottom)
+            && inset > 0.
+        {
+            node.padding.bottom = px(pad + inset);
+        }
+    }
+}
+
+fn expand_veil(node: &mut Node, x: f32, y: f32) {
+    let pad = |v, extra| match v {
+        Val::Px(p) => Val::Px(p + extra),
+        _ => v,
+    };
+    if x > 0. {
+        node.left = px(-x);
+        node.right = px(-x);
+        node.width = Val::Auto;
+        node.padding.left = pad(node.padding.left, x);
+        node.padding.right = pad(node.padding.right, x);
+    }
+    if y > 0. {
+        node.top = px(-y);
+        node.bottom = px(-y);
+        node.height = Val::Auto;
+        node.padding.top = pad(node.padding.top, y);
+        node.padding.bottom = pad(node.padding.bottom, y);
+    }
+}
+
+#[test]
+fn veil_reaches_both_edges_without_moving_the_sheet() {
+    let mut node = Node {
+        width: percent(100),
+        height: percent(100),
+        padding: UiRect::axes(px(18), px(12)),
+        ..default()
+    };
+    expand_veil(&mut node, 53., 0.);
+    assert_eq!(
+        (node.left, node.right, node.width),
+        (px(-53), px(-53), Val::Auto)
+    );
+    assert_eq!(node.padding, UiRect::axes(px(71), px(12)));
+    assert_eq!(node.height, percent(100));
+}
+
 /// How often [`ui`] has rebuilt the tree, and why (§10 of the shell design).
 ///
 /// The measurement every perf claim about the lobby is held to: a rebuild
@@ -45,62 +127,8 @@ pub(crate) struct UiRebuilds {
     pub(crate) frame: u64,
 }
 
-/// Tracks smooth navigation transitions between main Lobby screens/tabs
-/// (`Play` ↔ `Decks` ↔ `Replays` ↔ `Build` ↔ `Settings`) so the content body
-/// glides into place while the top `RetainedHeader` remains stationary.
-#[derive(Resource, Default)]
-pub(crate) struct ScreenTransition {
-    key: Option<(std::mem::Discriminant<Screen>, super::Hub, bool)>,
-    progress: f32,
-}
-
-/// Animates the main screen body under [`LobbyRoot`] when navigating between
-/// tabs or screens (`Play`, `Decks`, `Replays`, `Build`, `Settings`).
-#[allow(clippy::type_complexity)]
-pub(super) fn animate_screen_transition(
-    time: Res<Time>,
-    state: Res<LobbyState>,
-    mut transition: ResMut<ScreenTransition>,
-    roots: Query<&Children, With<LobbyRoot>>,
-    headers: Query<
-        (),
-        Or<(
-            With<super::header::RetainedHeader>,
-            With<super::front::door::InfoPill>,
-        )>,
-    >,
-    roles: Query<&crate::shellkit::Role>,
-    mut transforms: Query<&mut UiTransform>,
-) {
-    let now = (
-        std::mem::discriminant(state.lobby.screen()),
-        state.hub,
-        state.settings.is_open(),
-    );
-    if transition.key != Some(now) {
-        let had_prev = transition.key.is_some();
-        transition.key = Some(now);
-        transition.progress = if had_prev && !cfg!(test) { 0.0 } else { 1.0 };
-    }
-    if transition.progress >= 1.0 {
-        return;
-    }
-    let dt = time.delta_secs().min(0.05);
-    if dt > 0.0 {
-        transition.progress = (transition.progress + dt / 0.11).min(1.0);
-    }
-    for children in &roots {
-        for child in children.iter() {
-            if headers.contains(child) || roles.get(child) == Ok(&crate::shellkit::Role::Header) {
-                continue;
-            }
-            if let Ok(mut transform) = transforms.get_mut(child) {
-                transform.translation = Val2::ZERO;
-                transform.scale = Vec2::ONE;
-            }
-        }
-    }
-}
+mod transition;
+pub(crate) use transition::{PageBody, ScreenTransition, animate_screen_transition};
 
 /// How much room there is: the shell's five size classes (§2.7), one enum
 /// for the lobby and the kit.
@@ -261,6 +289,7 @@ pub(super) type KitInputs<'w> = (
     Option<Res<'w, crate::settings::ClientSettings>>,
     Option<Res<'w, crate::quality::InUse>>,
     Option<Res<'w, crate::quality::DisplayTrial>>,
+    Option<Res<'w, crate::hud::scale::SafeEdges>>,
 );
 
 /// What the lobby's tree was last built for, on the kit's side: the size
@@ -268,6 +297,7 @@ pub(super) type KitInputs<'w> = (
 /// whether a seated strip stands (the builder's patch path draws none).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) struct KitDrawn {
+    margins: [u32; 2],
     frame: Frame,
     step: crate::shellkit::TextSize,
     input: crate::shellkit::InputClass,
@@ -366,9 +396,20 @@ pub(super) fn ui(
     mut rebuilds: ResMut<UiRebuilds>,
 ) {
     let (root, headers, desks, community_rows) = roots;
-    let (width, height) = windows.iter().next().map_or((1280.0, 800.0), |w| {
-        crate::hud::scale::desktop_dimensions(w, ui.as_deref())
-    });
+    let (width, height, margin) = windows
+        .iter()
+        .next()
+        .map_or((1280., 800., Vec2::ZERO), |w| {
+            let full = crate::hud::scale::desktop_space(w, ui.as_deref());
+            let margin = kit_inputs
+                .4
+                .as_deref()
+                .copied()
+                .unwrap_or_default()
+                .margin(w, ui.as_deref().map_or(1., |s| s.0.min(1.)));
+            let content = crate::hud::scale::SafeEdges::content_size(full, margin);
+            (content.x, content.y, margin)
+        });
     let metrics = Metrics::of(width);
     let step = kit_inputs
         .1
@@ -379,14 +420,13 @@ pub(super) fn ui(
     // Only what the header draws from the kit's side; compared, never read
     // off a change flag (a settings save is not a rebuild).
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let games_window =
-        if matches!(state.hub, Hub::Play | Hub::Tables) && state.lobby.games().len() > 24 {
-            (scrolled_to.get(List::Games).max(0.0)
-                / (super::play::discovery::row_stride(shell_m.frame) * shell_m.scale * 4.0))
-                as usize
-        } else {
-            0
-        };
+    let games_window = if state.showing_play() && state.lobby.games().len() > 24 {
+        (scrolled_to.get(List::Games).max(0.0)
+            / (shell_m.scaled(super::play::discovery::row_stride(shell_m.frame)) * 4.0))
+            as usize
+    } else {
+        0
+    };
     let on_front = !state.settings.is_open()
         && (matches!(state.lobby.screen(), Screen::SignIn { .. }) || state.showing_gateway_hub());
     let tall = height >= super::front::door::FULL_COLOPHON_HEIGHT;
@@ -398,6 +438,7 @@ pub(super) fn ui(
         0
     };
     let kit_now = KitDrawn {
+        margins: margin.to_array().map(f32::to_bits),
         frame: shell_m.frame,
         step,
         input: *kit_inputs.0,
@@ -466,7 +507,7 @@ pub(super) fn ui(
     let kit = crate::shellkit::controls::Kit {
         fonts: &fonts,
         m: shell_m,
-        german: state.lobby.lang() == Lang::De,
+        language: state.lobby.lang(),
     };
     // The builder's Save key cap, from the account's keymap.
     let save_keys = prefs.all().shell_keys.hint(
@@ -568,16 +609,27 @@ pub(super) fn ui(
     // soft keyboard takes the bottom half of the screen, and a centred form
     // ends up underneath it.
     let top = full_bleed || metrics.frame == Frame::Compact;
+    let inset = safe_padding(margin);
     let root = commands
         .spawn((
             LobbyScreen,
             LobbyRoot,
             Node {
                 position_type: PositionType::Absolute,
-                left: px(0),
-                top: px(0),
-                width: percent(100),
-                height: percent(100),
+                left: px(margin.x),
+                top: inset.top,
+                right: px(margin.x),
+                bottom: inset.top,
+                width: if margin.x > 0. {
+                    Val::Auto
+                } else {
+                    percent(100)
+                },
+                height: if inset.top == px(0.) {
+                    percent(100)
+                } else {
+                    Val::Auto
+                },
                 flex_direction: FlexDirection::Column,
                 align_items: if full_bleed {
                     AlignItems::Stretch
@@ -590,7 +642,9 @@ pub(super) fn ui(
                     JustifyContent::Center
                 },
                 overflow: Overflow::scroll_y(),
-                padding: if full_bleed {
+                padding: if cfg!(target_os = "ios") {
+                    UiRect::bottom(px(margin.y))
+                } else if full_bleed {
                     UiRect::ZERO
                 } else {
                     UiRect::all(px(metrics.pad))
@@ -615,7 +669,7 @@ pub(super) fn ui(
     // the player left — including halfway through a deck.
     if state.settings.is_open() {
         super::header::draw(&mut commands, root, &state, kit, retained_header.as_ref());
-        let (_, _, in_use, trial) = &kit_inputs;
+        let (_, _, in_use, trial, _) = &kit_inputs;
         let settings = kit_inputs.1.as_deref();
         let view = crate::settingsui::View {
             state: &state,
@@ -756,7 +810,9 @@ pub(super) fn ui(
         // The persistent preparation cover takes over in the same frame.
         Screen::Seated(_) | Screen::Replay(_) => {}
     }
-    if state.lobby.screen() == &Screen::Table
+    if let Some(slot) = crate::buildui::reader::room_slot(&state) {
+        crate::buildui::reader::preset(&mut commands, root, &build_env, slot);
+    } else if state.lobby.screen() == &Screen::Table
         && let Some(picker) = state.lobby.builder().picker()
     {
         let dialog = crate::buildui::print_picker::printing_picker(

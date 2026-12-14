@@ -56,7 +56,7 @@ fn drawer_omits_opponent_potions_even_if_an_invalid_view_contains_them() {
     let fonts = UiFonts::default();
     let kit = Kit {
         fonts: &fonts,
-        german: false,
+        language: baylee_client_core::Lang::En,
         m: shellkit::ShellMetrics::of(
             shellkit::Viewport::desktop(1280.0, 720.0),
             shellkit::TextSize::M,
@@ -119,7 +119,7 @@ fn owned_item_opens_regular_ability_chooser_without_spending_and_rejects_stale_o
         &mut world.commands(),
         Kit {
             fonts: &fonts,
-            german: false,
+            language: baylee_client_core::Lang::En,
             m: shellkit::ShellMetrics::of(
                 shellkit::Viewport::desktop(1280.0, 720.0),
                 shellkit::TextSize::M,
@@ -285,7 +285,7 @@ fn drawer_wears_wooden_frame_omits_empty_opponent_slots_and_separates_rarity() {
     let fonts = UiFonts::default();
     let kit = Kit {
         fonts: &fonts,
-        german: true,
+        language: baylee_client_core::Lang::De,
         m: shellkit::ShellMetrics::of(
             shellkit::Viewport::desktop(1280.0, 720.0),
             shellkit::TextSize::M,
@@ -420,7 +420,7 @@ fn tower_drawer_steps_left_of_open_stack_panel_and_restores_when_stack_empties()
     ] {
         let kit = Kit {
             fonts: &fonts,
-            german: false,
+            language: baylee_client_core::Lang::En,
             m: shellkit::ShellMetrics::of(
                 shellkit::Viewport::desktop(canvas.x, canvas.y),
                 shellkit::TextSize::M,
@@ -485,7 +485,7 @@ fn tower_drawer_max_height_keeps_top_clearance_at_720p() {
     let canvas = Vec2::new(1280.0, 720.0);
     let kit = Kit {
         fonts: &fonts,
-        german: true,
+        language: baylee_client_core::Lang::De,
         m: shellkit::ShellMetrics::of(
             shellkit::Viewport::desktop(canvas.x, canvas.y),
             shellkit::TextSize::M,

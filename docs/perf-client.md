@@ -6,6 +6,22 @@ draws little; the measurements below say why: every screen was bound by the
 GPU's fragment work at native Retina resolution, and bevy's default drew as
 many frames as the display offered.
 
+## Automatic quality on small devices (13 December 2026)
+
+Android, iOS and the browser track interactive lobby and table frames
+separately. A 2.5 s sample below 43 fps enables relief. At least 12 s of
+successive samples at 56 fps or above restores the initial choice. Paused
+scenes, targets under 60 Hz and stalls above 250 ms cannot trigger relief.
+Explicit graphics settings take precedence. At the table this can replace
+multisampling with FXAA. In the lobby it can skip the film's extra detail
+pass. Text and controls keep their normal resolution.
+
+The small-device card image budget is 96 MiB. Six speculative loads can
+run at a time, reduced to two from 72 MiB onward. Visible requests do not
+wait in this speculative queue. These are policy thresholds, not measured
+frame rates. The optional `render_health` checks are described in
+[`dev/e2e.md`](dev/e2e.md).
+
 ## How it was measured
 
 - **Machine.** M1 Max, 64 GB, macOS. Two displays were used on the day and the

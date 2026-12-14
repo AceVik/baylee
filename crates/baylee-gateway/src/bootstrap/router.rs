@@ -8,11 +8,15 @@ use super::{
     start_room, take_seat, tower, watch_ws, whole_body, ws_ticket,
 };
 
-pub(super) fn build(state: &Shared) -> Router {
+fn discovery() -> Router<Shared> {
     Router::new()
         .route("/health", get(health))
         .route("/source", get(source))
         .route("/info", get(info))
+}
+
+pub(super) fn build(state: &Shared) -> Router {
+    discovery()
         .merge(account_routes())
         .merge(deck_routes())
         .merge(banlists::routes())
@@ -33,6 +37,7 @@ pub(super) fn build(state: &Shared) -> Router {
         )
         .route("/tower", get(tower::routes::available))
         .route("/tower/{run}/play", post(tower::routes::play))
+        .merge(crate::world::routes())
         .route("/lobby/seats", get(list_seats))
         .route("/lobby/stats", get(lobby_stats))
         // Replays (`docs/protocol.md` §"Replays"): the games an account sat
@@ -50,6 +55,11 @@ pub(super) fn build(state: &Shared) -> Router {
         )
         .route("/lobby/games/{id}/seat", post(take_seat))
         .route("/lobby/games/{id}/seats/{seat}", post(set_seat))
+        .route("/lobby/games/{id}/seating", post(routes::seating::change))
+        .route(
+            "/lobby/games/{id}/team-name",
+            post(routes::seating::rename_team),
+        )
         .route("/lobby/games/{id}/ready", post(set_ready))
         .route("/lobby/games/{id}/start", post(start_room))
         .route("/lobby/games/{id}/host", post(hand_over))

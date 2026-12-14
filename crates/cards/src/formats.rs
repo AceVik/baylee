@@ -12,6 +12,7 @@
 //! named …") has none here because none is in the pool: a new one means a
 //! limit per card in [`shape_problems`].
 
+mod highlander;
 mod rules;
 #[cfg(test)]
 mod rules_tests;
@@ -25,7 +26,8 @@ use baylee_core::types::{SupertypeSet, TypeSet};
 use crate::decks::{leader_of, may_lead_together};
 
 pub use baylee_cardtext::{ListRules, ListStatus, PoolFacts, Problem, Report, Standing, Unchecked};
-pub use rules::{DeckCards, Rules, validate, validate_loaded};
+pub use highlander::{EUROPEAN_BANS, EUROPEAN_HIGHLANDER, HIGHLANDER, card_legality, catalog_key};
+pub use rules::{DeckCards, Rules, validate, validate_highlander, validate_loaded};
 
 /// A deck's shape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,7 +54,7 @@ pub const SIDEBOARD_MAX: usize = 15;
 /// The format of a deck that keeps to none, as the store spells it.
 pub const FREEFORM: &str = "freeform";
 
-/// The formats whose deck shape this build knows, by Scryfall's key.
+/// The formats whose deck shape this build knows, by their stored key.
 ///
 /// `brawl`, `standardbrawl`, `competitivebrawl`, `oathbreaker` and `tlr` are
 /// not here on purpose. A Brawl deck may be led by a planeswalker (CR
@@ -64,8 +66,10 @@ pub const SHAPES: &[(&str, Shape)] = &[
     ("alchemy", Shape::Constructed),
     ("commander", Shape::Commander),
     ("duel", Shape::Commander),
+    (EUROPEAN_HIGHLANDER, Shape::Highlander),
     ("future", Shape::Constructed),
     ("gladiator", Shape::Highlander),
+    (HIGHLANDER, Shape::Highlander),
     ("historic", Shape::Constructed),
     ("legacy", Shape::Constructed),
     ("modern", Shape::Constructed),
@@ -81,7 +85,8 @@ pub const SHAPES: &[(&str, Shape)] = &[
     ("vintage", Shape::Constructed),
 ];
 
-/// The shape a format asks for, by Scryfall's key; `None` for one this build
+/// The shape family a format asks for. See [`limits_of`] for size differences
+/// within a family. Returns `None` for one this build
 /// does not know, [`FREEFORM`] included.
 #[must_use]
 pub fn shape_of(format: &str) -> Option<Shape> {
@@ -89,6 +94,57 @@ pub fn shape_of(format: &str) -> Option<Shape> {
         .iter()
         .find(|(key, _)| key.eq_ignore_ascii_case(format))
         .map(|(_, shape)| *shape)
+}
+
+/// Deck construction limits for the format picker, library and validator.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// Main count, including commanders.
+    pub main: usize,
+    /// Maximum sideboard count.
+    pub side: usize,
+    /// Whether the main count is fixed. Otherwise it is a minimum.
+    pub exact: bool,
+}
+
+impl Shape {
+    const fn limits(self) -> Limits {
+        match self {
+            Self::Constructed => Limits {
+                main: CONSTRUCTED_MIN,
+                side: SIDEBOARD_MAX,
+                exact: false,
+            },
+            Self::Highlander => Limits {
+                main: SINGLETON_SIZE,
+                side: SIDEBOARD_MAX,
+                exact: true,
+            },
+            Self::Commander => Limits {
+                main: SINGLETON_SIZE,
+                side: 0,
+                exact: true,
+            },
+        }
+    }
+
+    fn limits_for(self, format: &str) -> Limits {
+        if format.eq_ignore_ascii_case(EUROPEAN_HIGHLANDER) {
+            Limits {
+                main: SINGLETON_SIZE,
+                side: 0,
+                exact: false,
+            }
+        } else {
+            self.limits()
+        }
+    }
+}
+
+/// Size constraints for a named format, where known.
+#[must_use]
+pub fn limits_of(format: &str) -> Option<Limits> {
+    shape_of(format).map(|shape| shape.limits_for(format))
 }
 
 /// Whether `card` is a basic land, which every shape takes any number of.
@@ -119,14 +175,14 @@ fn count(n: usize) -> u32 {
 }
 
 /// [`check`] with a sideboard. The copy limit runs over deck and sideboard
-/// together (CR 100.4a), and a Commander deck has no sideboard (CR 903.5e).
+/// together (CR 100.4a), and a Commander deck has no sideboard (CR 903.5f).
 pub(crate) fn shape_problems(
     shape: Shape,
     main: &[CardIndex],
     side: &[CardIndex],
     leaders: &[CardIndex],
 ) -> Vec<Problem> {
-    shape_problems_at_size(shape, main, side, leaders, SINGLETON_SIZE)
+    shape_problems_at_size(shape, main, side, leaders, shape.limits())
 }
 
 /// Internal limited Commander builder: share every eligibility/copy/identity check.
@@ -135,7 +191,11 @@ pub(crate) fn commander_at_size(
     leaders: &[CardIndex],
     size: usize,
 ) -> Vec<Problem> {
-    shape_problems_at_size(Shape::Commander, main, &[], leaders, size)
+    let limits = Limits {
+        main: size,
+        ..Shape::Commander.limits()
+    };
+    shape_problems_at_size(Shape::Commander, main, &[], leaders, limits)
 }
 
 fn shape_problems_at_size(
@@ -143,7 +203,7 @@ fn shape_problems_at_size(
     main: &[CardIndex],
     side: &[CardIndex],
     leaders: &[CardIndex],
-    singleton_size: usize,
+    limits: Limits,
 ) -> Vec<Problem> {
     let mut problems = Vec::new();
     for card in main.iter().chain(side).chain(leaders) {
@@ -169,32 +229,21 @@ fn shape_problems_at_size(
             });
         }
     }
-    match shape {
-        Shape::Constructed => {
-            if size < CONSTRUCTED_MIN {
-                problems.push(Problem::TooFew {
-                    have: count(size),
-                    need: count(CONSTRUCTED_MIN),
-                });
-            }
-        }
-        Shape::Highlander | Shape::Commander => {
-            if size != singleton_size {
-                problems.push(Problem::WrongSize {
-                    have: count(size),
-                    need: count(singleton_size),
-                });
-            }
-        }
+    if limits.exact && size != limits.main {
+        problems.push(Problem::WrongSize {
+            have: count(size),
+            need: count(limits.main),
+        });
+    } else if size < limits.main {
+        problems.push(Problem::TooFew {
+            have: count(size),
+            need: count(limits.main),
+        });
     }
-    let side_limit = match shape {
-        Shape::Constructed | Shape::Highlander => SIDEBOARD_MAX,
-        Shape::Commander => 0,
-    };
-    if side.len() > side_limit {
+    if side.len() > limits.side {
         problems.push(Problem::SideboardTooBig {
             have: count(side.len()),
-            limit: count(side_limit),
+            limit: count(limits.side),
         });
     }
     if shape != Shape::Commander {

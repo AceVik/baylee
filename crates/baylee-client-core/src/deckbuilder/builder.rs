@@ -5,6 +5,8 @@
 //! what `POST \/decks` enforces, split into blocking and advisory, so a live
 //! save button means the deck will save.
 
+mod restore;
+
 #[allow(clippy::wildcard_imports)] // the builder's own vocabulary
 use super::*;
 
@@ -155,7 +157,7 @@ impl DeckBuilder {
     }
 
     /// Whether cards already in the main deck (`Zone::Main` / commander) are
-    /// hidden from the pool. Defaults to `true`.
+    /// hidden from the pool. Adventure shows all owned cards by default.
     #[must_use]
     pub const fn hide_in_deck(&self) -> bool {
         !self.show_in_deck
@@ -250,7 +252,7 @@ impl DeckBuilder {
     /// Whether the gateway's table should be asked for now, which is once a
     /// session: the shell keeps its own copy by version between sessions.
     pub const fn ask_pool_facts(&mut self) -> bool {
-        if self.pool_facts_asked {
+        if self.adventure() || self.pool_facts_asked {
             return false;
         }
         self.pool_facts_asked = true;
@@ -343,9 +345,9 @@ impl DeckBuilder {
     pub fn localize_types(&mut self, lang: crate::i18n::Lang) -> bool {
         let mut changed = false;
         for card in &mut self.pool {
-            let translated = super::types::translated(&card.type_line, lang);
+            let translated = crate::type_names::translated_line(&card.type_line, lang);
             if translated != card.type_line {
-                card.type_line = translated;
+                card.type_line = translated.into_owned();
                 changed = true;
             }
         }
@@ -631,7 +633,7 @@ impl DeckBuilder {
         self.kind = None;
         self.cmc = None;
         self.rarity = None;
-        self.show_in_deck = false;
+        self.show_in_deck = self.adventure();
         self.show_in_sideboard = false;
         self.retext();
     }
@@ -788,7 +790,7 @@ impl DeckBuilder {
             || self.kind.is_some()
             || self.cmc.is_some()
             || self.rarity.is_some()
-            || self.show_in_deck
+            || self.show_in_deck != self.adventure()
             || self.show_in_sideboard
     }
 
@@ -933,6 +935,9 @@ impl DeckBuilder {
     /// pool row already names: a picker that appeared only once the network
     /// answered would feel like a dropped tap.
     pub fn open_picker(&mut self, slot: usize, zone: Zone) -> Option<LobbyRequest> {
+        if self.adventure() && zone == Zone::Side {
+            return None;
+        }
         let card = self.pool.get(slot)?;
         let reference = Printing {
             scryfall_id: card.scryfall_id.clone(),
@@ -960,13 +965,14 @@ impl DeckBuilder {
             loading: true,
             ..Picker::default()
         });
-        if let Some(limits) = &self.limited
+        if let Some(collection) = &self.limited
             && let Some(picker) = &mut self.picker
         {
             picker.loading = false;
             picker.door = Door::Row;
             picker.force_finish = true;
-            picker.finish = limits
+            picker.finish = collection
+                .limits()
                 .stock
                 .get(&index)
                 .and_then(|held| held.print.finish)
@@ -1364,7 +1370,32 @@ impl DeckBuilder {
 
     /// Which list the next add goes to.
     pub fn set_zone(&mut self, zone: Zone) {
-        self.zone = zone;
+        if !self.adventure() {
+            self.zone = zone;
+        }
+    }
+
+    /// Whether another copy fits the zone and its collection. A particular
+    /// printing may still require an extra choice before it can be added.
+    #[must_use]
+    pub fn can_add(&self, slot: usize, zone: Zone) -> bool {
+        let Some(card) = self.pool.get(slot) else {
+            return false;
+        };
+        if !self.limited_add(slot, zone) {
+            return false;
+        }
+        // The realm's only copy limit is the owned stock. It applies
+        // to spells and basic lands alike.
+        if self.adventure() {
+            return true;
+        }
+        let counts = self.counts();
+        let filled = match zone {
+            Zone::Main => counts.main,
+            Zone::Side => counts.side,
+        };
+        filled < MAX_DECK_CARDS && (card.basic_land || self.count_of(slot, zone) < MAX_COPIES)
     }
 
     /// Adds one copy, up to what the format allows.
@@ -1382,15 +1413,14 @@ impl DeckBuilder {
     /// on the *card*: four Lightning Bolts are four Lightning Bolts however
     /// many different pieces of cardboard they are.
     pub fn add_print(&mut self, slot: usize, zone: Zone, print: PrintChoice) -> bool {
-        if !self.limited_add(slot, zone) {
+        if !self.can_add(slot, zone) {
             return false;
         }
         let Some(card) = self.pool.get(slot) else {
             return false;
         };
         let print = self
-            .limited
-            .as_ref()
+            .limited()
             .and_then(|limits| limits.stock.get(&card.index))
             .map_or(print, |holding| holding.print.clone());
         let spires = card.index == baylee_core::generated::index::CRYPTIC_SPIRES.get();
@@ -1401,21 +1431,6 @@ impl DeckBuilder {
                 .circled_colors
                 .is_some_and(|pair| !self.circles_allowed(pair))
         {
-            return false;
-        }
-        let limit = if card.basic_land {
-            u16::MAX
-        } else {
-            MAX_COPIES
-        };
-        // The gateway caps each list on its own, so this does too: a full
-        // main deck must not be what stops a sideboard being built.
-        let counts = self.counts();
-        let filled = match zone {
-            Zone::Main => counts.main,
-            Zone::Side => counts.side,
-        };
-        if filled >= MAX_DECK_CARDS || self.count_of(slot, zone) >= limit {
             return false;
         }
         let entries = match zone {
@@ -1489,18 +1504,11 @@ impl DeckBuilder {
         }
     }
 
-    /// Empties both lists, keeping the name and the deck being edited.
-    pub fn clear_deck(&mut self) {
-        self.main.clear();
-        self.side.clear();
-        self.commanders.clear();
-        self.pending.clear();
-        self.missing.clear();
-        self.touch();
-    }
-
     /// Sets the deck's name.
     pub fn set_name(&mut self, name: &str) {
+        if self.adventure() {
+            return;
+        }
         self.name = crate::textbuf::TextBuffer::new(name);
         self.touch_name();
     }
@@ -1519,12 +1527,18 @@ impl DeckBuilder {
 
     /// Types one character into the name.
     pub fn type_name(&mut self, ch: char) {
+        if self.adventure() {
+            return;
+        }
         self.name.insert(&ch.to_string());
         self.touch_name();
     }
 
     /// Deletes the last character of the name.
     pub fn backspace_name(&mut self) {
+        if self.adventure() {
+            return;
+        }
         self.name.delete_back();
         self.touch_name();
     }
@@ -1712,6 +1726,9 @@ impl DeckBuilder {
 
     /// Puts the caret in a box.
     pub fn focus_on(&mut self, field: BuildField) {
+        if self.adventure() && field != BuildField::Search {
+            return;
+        }
         self.focus = field;
         if field == BuildField::PickerSet
             && let Some(p) = &mut self.picker
@@ -1800,6 +1817,9 @@ impl DeckBuilder {
         field: BuildField,
         edit: impl FnOnce(&mut crate::textbuf::TextBuffer),
     ) {
+        if self.adventure() && field != BuildField::Search {
+            return;
+        }
         if matches!(field, BuildField::ImportName | BuildField::ImportSearch) {
             // The review keeps its own boxes, and its own rules for them.
             self.edit_review_buffer(field, edit);
@@ -1903,7 +1923,7 @@ impl DeckBuilder {
     /// Same-card entries sort next to each other and then by the printing, so
     /// the plain copies come before the foils and the order does not shuffle
     /// between saves.
-    fn sort_zone(&mut self, zone: Zone) {
+    pub(super) fn sort_zone(&mut self, zone: Zone) {
         let pool = &self.pool;
         let entries = match zone {
             Zone::Main => &mut self.main,
@@ -2032,6 +2052,17 @@ impl DeckBuilder {
     /// deck saves.
     #[must_use]
     pub fn problems(&self, lang: Lang) -> Vec<Problem> {
+        if self.adventure() {
+            return self
+                .overview(lang)
+                .problems
+                .into_iter()
+                .map(|line| Problem {
+                    blocking: true,
+                    message: line.text,
+                })
+                .collect();
+        }
         let mut out = Vec::new();
         let counts = self.counts();
         let name = self.name.text().trim();
@@ -2127,6 +2158,11 @@ impl DeckBuilder {
     /// Whether the deck would save.
     #[must_use]
     pub fn saveable(&self) -> bool {
+        // A loadout's name is just a localized label. The realm saves a
+        // bounded count vector and never receives that name.
+        if self.adventure() {
+            return self.standing() == baylee_cardtext::Standing::Legal;
+        }
         // English, because nothing is shown: only whether the list is empty
         // is being asked, and that answer is the same in every language.
         !self.problems(Lang::En).iter().any(|p| p.blocking)
@@ -2183,7 +2219,7 @@ impl DeckBuilder {
     ///
     /// Replaces the commander selection. Use `add_partner` to keep the first leader.
     pub fn set_commander(&mut self, slot: usize) -> bool {
-        if !self.pool.get(slot).is_some_and(|card| card.commander) {
+        if self.adventure() || !self.pool.get(slot).is_some_and(|card| card.commander) {
             return false;
         }
         if self.commanders == [slot] {
@@ -2324,6 +2360,9 @@ impl DeckBuilder {
 
     /// Marks the deck as saved.
     pub fn saved(&mut self, deck_id: Option<&str>) {
+        if self.adventure() && deck_id.is_some() {
+            return;
+        }
         self.dirty = false;
         self.changes = 0;
         self.naming = false;
@@ -2348,6 +2387,9 @@ impl DeckBuilder {
     /// change count cannot tell, since a run of letters is one change.
     /// `archived`: the gateway kept the state the save replaced.
     pub fn mark_auto_saved(&mut self, sent: &Draft, deck_id: Option<&str>, archived: bool) {
+        if self.adventure() {
+            return;
+        }
         if let Some(id) = deck_id {
             self.editing = Some(id.to_string());
         }
@@ -2377,201 +2419,6 @@ impl DeckBuilder {
     #[must_use]
     pub const fn saves_in_place(&self) -> bool {
         self.in_place
-    }
-
-    /// Starts a new, empty deck.
-    pub fn start_new(&mut self) {
-        self.main.clear();
-        self.side.clear();
-        self.commanders.clear();
-        self.pending.clear();
-        self.missing.clear();
-        self.name.clear();
-        self.editing = None;
-        self.in_place = true;
-        self.visit = self.visit.wrapping_add(1);
-        self.zone = Zone::Main;
-        self.dirty = false;
-        self.changes = 0;
-        self.naming = false;
-        self.last_added.clear();
-        self.picker = None;
-        self.commanders.clear();
-        self.pending_commander.clear();
-        self.stale_commander = None;
-        self.format.clear();
-        self.recheck();
-        // A nameless deck cannot be saved, so that is where the caret starts.
-        self.focus_on(BuildField::Name);
-    }
-
-    /// Loads a stored deck for editing.
-    ///
-    /// The rows are card *names*; resolving them takes the pool, and the pool
-    /// may not have arrived yet — the two requests race. So a row that cannot
-    /// be resolved is held, not dropped, and [`DeckBuilder::set_pool`] tries
-    /// again. What is still unresolved once the pool is here is genuinely
-    /// missing, and [`DeckBuilder::problems`] refuses to save over it: losing
-    /// a card silently is the one outcome a deck builder must not have.
-    pub fn load(
-        &mut self,
-        id: &str,
-        name: &str,
-        cards: &[String],
-        sideboard: &[String],
-        commanders: &[String],
-    ) {
-        self.start_new();
-        self.in_place = false;
-        self.editing = Some(id.to_string());
-        self.name = crate::textbuf::TextBuffer::new(name);
-        // A commander is a name too, and races the pool the same way its
-        // rows do.
-        self.pending_commander = commanders.to_vec();
-        for (rows, zone) in [(cards, Zone::Main), (sideboard, Zone::Side)] {
-            for row in rows {
-                match baylee_core::deckrow::parse(row) {
-                    // The printing travels with the row: a deck reopened and
-                    // saved again has to come back out the way it went in, or
-                    // editing one line would quietly strip every other line's
-                    // foils.
-                    Ok(parsed) => self.hold_rows(vec![parsed], zone),
-                    // A malformed row will never resolve, whatever the pool
-                    // holds, so it is missing right away.
-                    Err(_) => self.missing.push(row.clone()),
-                }
-            }
-        }
-        self.resolve_pending();
-        self.dirty = false;
-        self.changes = 0;
-        self.naming = false;
-        // This one already has a name; what is wanted is the next card.
-        self.focus_on(BuildField::Search);
-    }
-
-    /// Replaces the working deck's format, main deck, sideboard, and commanders
-    /// with a saved format variant while keeping the deck's ID and name.
-    pub fn apply_variant(
-        &mut self,
-        format: &str,
-        cards: &[String],
-        sideboard: &[String],
-        commanders: &[String],
-    ) {
-        self.main.clear();
-        self.side.clear();
-        self.commanders.clear();
-        self.pending.clear();
-        self.missing.clear();
-        self.pending_commander = commanders.to_vec();
-        for (rows, zone) in [(cards, Zone::Main), (sideboard, Zone::Side)] {
-            for row in rows {
-                match baylee_core::deckrow::parse(row) {
-                    Ok(parsed) => self.hold_rows(vec![parsed], zone),
-                    Err(_) => self.missing.push(row.clone()),
-                }
-            }
-        }
-        self.resolve_rows();
-        self.format = format.to_string();
-        self.touch();
-    }
-
-    /// Turns held rows into deck entries, as far as the pool allows, and
-    /// asks the deck's standing again.
-    pub(super) fn resolve_pending(&mut self) {
-        self.resolve_rows();
-        self.recheck();
-    }
-
-    fn resolve_rows(&mut self) {
-        let pair = self.commanders.len() + self.pending_commander.len() == 2;
-        for name in std::mem::take(&mut self.pending_commander) {
-            let Some(slot) = self.slot_of(&name) else {
-                // No pool yet, or no such card: keep holding the name.
-                self.pending_commander.push(name);
-                continue;
-            };
-            // A Background can be one of two stored commanders in either
-            // position. The format check validates the combination.
-            if self.pool[slot].commander || (pair && !self.pool[slot].partners.is_empty()) {
-                // Pushed rather than `set_commander`ed: a stored deck's
-                // leaders are already in its rows, and re-adding them here
-                // would put a second copy of each in the library. The pair's
-                // legality is the check's to tell; a deck that is already
-                // stored is not the place to start arguing about it, or
-                // reopening one would silently drop a commander.
-                if !self.commanders.contains(&slot) {
-                    self.commanders.push(slot);
-                }
-            } else {
-                self.stale_commander = Some(name);
-            }
-        }
-        if !self.pending.is_empty() {
-            let held = std::mem::take(&mut self.pending);
-            for Held {
-                count,
-                name,
-                zone,
-                print,
-                note,
-            } in held
-            {
-                match self.slot_of(&name) {
-                    Some(slot) => {
-                        let entries = match zone {
-                            Zone::Main => &mut self.main,
-                            Zone::Side => &mut self.side,
-                        };
-                        // Rows merge only when they name the same printing; two
-                        // that do not are two lines in the list they came from.
-                        match entries
-                            .iter_mut()
-                            .find(|e| e.slot == slot && e.print == print)
-                        {
-                            Some(entry) => entry.count = entry.count.saturating_add(count),
-                            None => entries.push(Entry {
-                                slot,
-                                count,
-                                print,
-                                note,
-                            }),
-                        }
-                    }
-                    None if self.loaded() => self.missing.push(name),
-                    // No pool yet: keep holding it.
-                    None => self.pending.push(Held {
-                        count,
-                        name,
-                        zone,
-                        print,
-                        note,
-                    }),
-                }
-            }
-        }
-        // Repair stored or built-in decks that recorded their commander in
-        // `commanders` without duplicating it in `cards`: the builder seats
-        // the commander among the rows of `Zone::Main` so its printing can be
-        // chosen and the 100-card total is accurate.
-        if self.pending.is_empty() && self.loaded() {
-            for &slot in &self.commanders {
-                if self.main.iter().all(|e| e.slot != slot)
-                    && self.side.iter().all(|e| e.slot != slot)
-                {
-                    self.main.push(Entry {
-                        slot,
-                        count: 1,
-                        print: PrintChoice::default(),
-                        note: None,
-                    });
-                }
-            }
-        }
-        self.sort_zone(Zone::Main);
-        self.sort_zone(Zone::Side);
     }
 }
 

@@ -1,4 +1,4 @@
-//! Native vault unlock and explicit migration. Passwords are masked, bounded,
+//! Native password vault creation and unlock. Passwords are masked, bounded,
 //! zeroed when submitted/closed, and never included in render/debug state.
 
 use baylee_client_core::{
@@ -174,13 +174,11 @@ fn typing(
                 act(Press::Close, &mut form, &mut host, &mut ui);
                 break;
             }
-            Key::Tab => form.focus = (form.focus + if shift { 7 } else { 1 }) % 8,
+            Key::Tab => form.focus = (form.focus + if shift { 5 } else { 1 }) % 6,
             Key::Enter => {
                 let press = match form.focus {
-                    3 => Press::Action(Choice::ImportFile),
-                    4 => Press::Action(Choice::ImportKeychain),
-                    5 => Press::Action(Choice::Create),
-                    6 => Press::Close,
+                    3 => Press::Action(Choice::Create),
+                    4 => Press::Close,
                     _ => Press::Action(Choice::Unlock),
                 };
                 act(press, &mut form, &mut host, &mut ui);
@@ -226,10 +224,7 @@ fn action_disabled_reason(choice: Choice, form: &Form, host: &SocialHost) -> Opt
     if host.vault.busy() {
         return Some(ChatPhrase::VaultWorking);
     }
-    let creating = matches!(
-        choice,
-        Choice::Create | Choice::ImportFile | Choice::ImportKeychain
-    );
+    let creating = choice == Choice::Create;
     let chosen = if creating && !form.new_password.is_empty() {
         form.new_password.text()
     } else {
@@ -648,26 +643,6 @@ fn draw(
     let reason_text = |choice: Choice| {
         action_disabled_reason(choice, &form, &host).map(|p| p.text(lang).to_string())
     };
-    let import_file = styled_button(
-        &mut commands,
-        &fonts,
-        ChatPhrase::VaultImportFile.text(lang),
-        Press::Action(Choice::ImportFile),
-        form.focus == 3,
-        true,
-        reason_text(Choice::ImportFile),
-    );
-    let import_keychain = styled_button(
-        &mut commands,
-        &fonts,
-        ChatPhrase::VaultImportKeychain.text(lang),
-        Press::Action(Choice::ImportKeychain),
-        form.focus == 4,
-        true,
-        reason_text(Choice::ImportKeychain),
-    );
-    children.push(button_row(&mut commands, &[import_file, import_keychain]));
-
     let create_phrase = if form.create_armed {
         ChatPhrase::VaultConfirmCreate
     } else {
@@ -678,7 +653,7 @@ fn draw(
         &fonts,
         create_phrase.text(lang),
         Press::Action(Choice::Create),
-        form.focus == 5,
+        form.focus == 3,
         true,
         reason_text(Choice::Create),
     );
@@ -689,7 +664,7 @@ fn draw(
         &fonts,
         ChatPhrase::VaultLater.text(lang),
         Press::Close,
-        form.focus == 6,
+        form.focus == 4,
         true,
         None,
     );
@@ -698,18 +673,16 @@ fn draw(
         &fonts,
         ChatPhrase::VaultUnlock.text(lang),
         Press::Action(Choice::Unlock),
-        form.focus == 7,
+        form.focus == 5,
         true,
         reason_text(Choice::Unlock),
     );
     children.push(button_row(&mut commands, &[later, unlock]));
 
     let want_focus = match form.focus {
-        3 => Some(import_file),
-        4 => Some(import_keychain),
-        5 => Some(create_btn),
-        6 => Some(later),
-        7 => Some(unlock),
+        3 => Some(create_btn),
+        4 => Some(later),
+        5 => Some(unlock),
         _ => None,
     };
     if let Some(focus) = input_focus.as_mut()
@@ -883,28 +856,27 @@ mod tests {
     }
 
     #[test]
-    fn create_and_import_require_confirmation_of_the_actual_wrapping_password() {
-        for choice in [Choice::Create, Choice::ImportFile, Choice::ImportKeychain] {
-            let mut form = Form::default();
-            form.password.set("password", 8, None);
-            let mut host = SocialHost::default();
-            act(
-                Press::Action(choice),
-                &mut form,
-                &mut host,
-                &mut ChatUi::default(),
-            );
-            assert!(form.mismatch && !form.create_armed && !host.vault.busy());
-            form.again.set("password", 8, None);
-            form.new_password.set("different", 9, None);
-            act(
-                Press::Action(choice),
-                &mut form,
-                &mut host,
-                &mut ChatUi::default(),
-            );
-            assert!(form.mismatch && !form.create_armed && !host.vault.busy());
-        }
+    fn creation_requires_confirmation_of_the_actual_wrapping_password() {
+        let choice = Choice::Create;
+        let mut form = Form::default();
+        form.password.set("password", 8, None);
+        let mut host = SocialHost::default();
+        act(
+            Press::Action(choice),
+            &mut form,
+            &mut host,
+            &mut ChatUi::default(),
+        );
+        assert!(form.mismatch && !form.create_armed && !host.vault.busy());
+        form.again.set("password", 8, None);
+        form.new_password.set("different", 9, None);
+        act(
+            Press::Action(choice),
+            &mut form,
+            &mut host,
+            &mut ChatUi::default(),
+        );
+        assert!(form.mismatch && !form.create_armed && !host.vault.busy());
     }
 
     #[test]
@@ -1086,7 +1058,7 @@ mod tests {
         use bevy::input_focus::InputFocus;
 
         let mut app = open_vault_app();
-        // While empty, Tab onto ImportFile focuses the disabled button with its Hint.
+        // While empty, Tab onto Create focuses the disabled button with its Hint.
         app.world_mut().resource_mut::<Form>().focus = 3;
         app.update();
         let disabled_focus = app
@@ -1101,7 +1073,7 @@ mod tests {
                 .is_some()
         );
 
-        // With matching passwords, visual Tab order 3..=7 focuses each action in order.
+        // With matching passwords, visual Tab order 3..=5 focuses each action in order.
         {
             let mut form = app.world_mut().resource_mut::<Form>();
             form.password.set("secret", 6, None);
@@ -1109,11 +1081,9 @@ mod tests {
             form.again.set("secret", 6, None);
         }
         let expected = [
-            (3, Press::Action(Choice::ImportFile)),
-            (4, Press::Action(Choice::ImportKeychain)),
-            (5, Press::Action(Choice::Create)),
-            (6, Press::Close),
-            (7, Press::Action(Choice::Unlock)),
+            (3, Press::Action(Choice::Create)),
+            (4, Press::Close),
+            (5, Press::Action(Choice::Unlock)),
         ];
         for (idx, expected_press) in expected {
             app.world_mut().resource_mut::<Form>().focus = idx;

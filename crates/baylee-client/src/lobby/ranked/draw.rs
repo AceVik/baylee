@@ -152,6 +152,7 @@ pub(in crate::lobby) fn draw(
     scrolled: &Scrolled,
     kept: Option<&crate::shellkit::retain::Kept>,
 ) {
+    super::picker::layer(commands, root, kit);
     if let Some(kept) = kept {
         kept.attach(commands, root);
         return;
@@ -724,7 +725,7 @@ pub(super) fn patch(
     let kit = Kit {
         fonts,
         m: slots.metrics,
-        german: state.lobby.lang() == Lang::De,
+        language: state.lobby.lang(),
     };
     let viewport = Viewport {
         format: ui.format,

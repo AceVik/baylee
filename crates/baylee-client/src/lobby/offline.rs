@@ -22,6 +22,7 @@
 
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+use client_core::lobby::shelf::portrait::Portrait;
 use client_core::lobby::{DeckSummary, GameListing, GameSeat, SeatHandover};
 
 use baylee_core::preset::{AIProfile, GamePreset, SeatController};
@@ -33,6 +34,7 @@ use baylee_core::preset::{AIProfile, GamePreset, SeatController};
 /// own settings already use, so offline decks survive a restart everywhere
 /// the client runs and nothing new had to be invented to hold them.
 const DECKS: &str = "offline-decks.json";
+const PORTRAITS: &str = "offline-portraits.json";
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod mcp;
@@ -79,9 +81,32 @@ struct StoredDeck {
     playmat: Option<String>,
     #[serde(default)]
     updated_at: u64,
+    /// Derived data can never make a deck unreadable or break its import.
+    #[serde(skip)]
+    portrait: std::sync::OnceLock<Portrait>,
 }
 
 impl StoredDeck {
+    fn portrait_key(&self) -> String {
+        Portrait::key(
+            &self.format(),
+            &self.cards,
+            &self.sideboard,
+            &self.commanders,
+        )
+    }
+
+    fn portrait(&self) -> &Portrait {
+        self.portrait.get_or_init(|| {
+            Portrait::of(
+                &self.format(),
+                &self.cards,
+                &self.sideboard,
+                &self.commanders,
+            )
+        })
+    }
+
     /// What it plays: what it says, else the gateway's reading of a deck
     /// that says nothing.
     fn format(&self) -> String {
@@ -146,8 +171,18 @@ fn read_decks() -> Vec<StoredDeck> {
     let Some(rows) = raw.get("decks").and_then(serde_json::Value::as_array) else {
         return Vec::new();
     };
+    let cached = crate::settings::store::read_named(PORTRAITS)
+        .and_then(|text| {
+            serde_json::from_str::<std::collections::BTreeMap<String, Portrait>>(&text).ok()
+        })
+        .unwrap_or_default();
     rows.iter()
         .filter_map(|row| serde_json::from_value::<StoredDeck>(row.clone()).ok())
+        .inspect(|deck| {
+            if let Some(hit) = cached.get(&deck.portrait_key()) {
+                let _ = deck.portrait.set(hit.clone());
+            }
+        })
         .collect()
 }
 
@@ -169,6 +204,9 @@ struct Chair {
 /// A table arranged offline, before it starts.
 #[derive(Clone)]
 struct Room {
+    keyboard: usize,
+    places: baylee_protocol::seating::SeatLayout,
+    team_names: baylee_protocol::seating::TeamNames,
     /// Decks submitted by paired seats for this room only.
     mcp_decks: std::collections::BTreeMap<usize, StoredDeck>,
     /// Engine format of the running game.
@@ -189,14 +227,65 @@ struct Room {
 impl Room {
     fn ready(&self, at: usize, chair: &Chair) -> bool {
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-        if at != 0 && chair.kind == SeatKind::Human {
+        if at != self.keyboard && chair.kind == SeatKind::Human {
             return self
                 .mcp
                 .as_ref()
                 .and_then(|table| table.pairing(u8::try_from(at).ok()?))
                 .is_some_and(|pair| pair.ready);
         }
-        at == 0 || chair.ready
+        at == self.keyboard || chair.ready
+    }
+
+    fn seating(&mut self, command: baylee_protocol::seating::SeatCommand) -> Option<()> {
+        use baylee_protocol::seating::{Occupant, Outcome, Seating};
+        if self.playing {
+            return None;
+        }
+        let chairs: Vec<_> = self
+            .chairs
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                if i == self.keyboard {
+                    return Occupant::Player;
+                }
+                #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+                if self
+                    .pairing
+                    .as_ref()
+                    .is_some_and(|p| usize::from(p.seat) == i)
+                {
+                    return Occupant::Bound;
+                }
+                if c.kind == SeatKind::Ai {
+                    Occupant::House
+                } else {
+                    Occupant::Bound
+                }
+            })
+            .collect();
+        let authority = Seating {
+            actor: u8::try_from(self.keyboard).ok()?,
+            host: true,
+            chairs: &chairs,
+        };
+        let result = self
+            .places
+            .apply(authority, command, &mut self.setup.seats)?;
+        if result == Outcome::Exchange {
+            let (a, b) = (usize::from(command.from), usize::from(command.to));
+            let teams = (self.chairs[a].team, self.chairs[b].team);
+            self.chairs.swap(a, b);
+            self.chairs[a].team = teams.0;
+            self.chairs[b].team = teams.1;
+            if self.keyboard == a {
+                self.keyboard = b;
+            } else if self.keyboard == b {
+                self.keyboard = a;
+            }
+        }
+        Some(())
     }
 }
 
@@ -289,6 +378,14 @@ impl Offline {
         };
         if let Ok(text) = serde_json::to_string_pretty(&file) {
             crate::settings::store::write_named(DECKS, &text);
+            let portraits: std::collections::BTreeMap<_, _> = file
+                .decks
+                .iter()
+                .map(|deck| (deck.portrait_key(), deck.portrait()))
+                .collect();
+            if let Ok(text) = serde_json::to_string(&portraits) {
+                crate::settings::store::write_named(PORTRAITS, &text);
+            }
         }
     }
 
@@ -314,13 +411,12 @@ impl Offline {
                             })
                     })
                     .map(|d| {
-                        // The same reading the gateway lists, so a deck says
-                        // the same thing here as it would there.
-                        let mut digest =
-                            baylee_cards::digest::digest(&d.cards, &d.sideboard, &d.commanders);
+                        let portrait = d.portrait();
+                        let mut digest = portrait.digest.clone();
                         credit_cached_artists(&mut digest, &artists);
                         DeckSummary {
-                            legality: client_core::lobby::DeckLegality::default(),
+                            legality: portrait.legality.clone(),
+                            style: Some(portrait.style),
                             id: d.id.clone(),
                             name: d.name.clone(),
                             format: d.format(),
@@ -436,6 +532,25 @@ impl Offline {
                 }
             }
             LobbyRequest::ConfigureRoom { update, .. } => self.configure_room(update),
+            LobbyRequest::Seating { game_id, command } => {
+                if game_id == ROOM
+                    && self.room.as_mut().and_then(|r| r.seating(command)).is_some()
+                {
+                    LobbyEvent::Moved
+                } else {
+                    LobbyEvent::Failed(Phrase::PlaceChanged.text(lang).into())
+                }
+            }
+            LobbyRequest::RenameTeam { game_id, command } => {
+                if game_id == ROOM
+                    && let Some(room) = self.room.as_mut().filter(|r| !r.playing)
+                    && room.team_names.rename(&command, room.chairs.iter().filter_map(|s| s.team)).is_ok()
+                {
+                    LobbyEvent::Moved
+                } else {
+                    LobbyEvent::Failed(Phrase::PlaceChanged.text(lang).into())
+                }
+            }
             LobbyRequest::SetSeat {
                 seat,
                 kind,
@@ -446,7 +561,7 @@ impl Offline {
             } => self.set_seat(seat, kind, ai, deck_id, team),
             LobbyRequest::SetReady { ready, .. } => {
                 if let Some(room) = self.room.as_mut()
-                    && let Some(chair) = room.chairs.first_mut()
+                    && let Some(chair) = room.chairs.get_mut(room.keyboard)
                 {
                     chair.ready = ready;
                 }
@@ -529,7 +644,9 @@ impl Offline {
             sleeve: None,
             playmat: None,
             updated_at: now_secs,
+            portrait: std::sync::OnceLock::new(),
         };
+        deck.portrait();
         match self.decks.iter_mut().find(|d| d.id == id) {
             Some(slot) => *slot = deck,
             None => self.decks.push(deck),
@@ -577,8 +694,7 @@ impl Offline {
                         .iter()
                         .filter(|d| d.id.starts_with(BUILTIN))
                         .map(|d| {
-                            let mut digest =
-                                baylee_cards::digest::digest(&d.cards, &d.sideboard, &d.commanders);
+                            let mut digest = d.portrait().digest.clone();
                             credit_cached_artists(&mut digest, &artists);
                             HouseDeck {
                                 id: d.id.clone(),
@@ -662,6 +778,9 @@ impl Offline {
             });
         }
         self.room = Some(Room {
+            keyboard: 0,
+            places: baylee_protocol::seating::SeatLayout::default(),
+            team_names: baylee_protocol::seating::TeamNames::default(),
             mcp_decks: std::collections::BTreeMap::new(),
             format: None,
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
@@ -696,10 +815,10 @@ impl Offline {
         let Some(chair) = room.chairs.get_mut(seat as usize) else {
             return LobbyEvent::Failed("no such chair".to_string());
         };
-        // The local keyboard owns chair zero. Only the pairing workflow can
+        // The local keyboard follows its player. Only the pairing workflow can
         // assign an opponent to an external controller with its own readiness.
         if let Some(kind) = kind {
-            let house = seat != 0;
+            let house = seat as usize != room.keyboard;
             if (kind == SeatKind::Ai) != house {
                 return LobbyEvent::Failed(
                     "the keyboard controls your chair and an external chair needs pairing".into(),
@@ -733,11 +852,16 @@ impl Offline {
         }
         // Zero means "off a side", which is how the gateway spells it too, so
         // that "leave it alone" stays the absent field it is everywhere else.
-        if let Some(team) = team {
+        if let Some(team) = team
+            && chair.team != (team != 0).then_some(team)
+        {
             chair.team = (team != 0).then_some(team);
+            room.team_names
+                .membership_changed(room.chairs.iter().filter_map(|s| s.team));
         }
         if changed {
-            room.chairs[0].ready = false;
+            room.chairs[room.keyboard].ready = false;
+            room.places.changed();
         }
         LobbyEvent::Moved
     }
@@ -751,6 +875,9 @@ impl Offline {
         };
         if room.playing {
             return LobbyEvent::Failed("game already started".into());
+        }
+        if update.chairs <= room.keyboard {
+            return LobbyEvent::Failed("someone is sitting there".into());
         }
         let empty = baylee_cards::decks::LoadedDeck {
             name: String::new(),
@@ -778,6 +905,14 @@ impl Offline {
                 table.revoke(u8::try_from(at).expect("a room seat fits in a byte"));
             }
         }
+        if room.chairs.len() != update.chairs {
+            room.team_names.membership_changed(
+                room.chairs
+                    .iter()
+                    .take(update.chairs)
+                    .filter_map(|s| s.team),
+            );
+        }
         room.chairs.truncate(update.chairs);
         room.mcp_decks.retain(|seat, _| *seat < update.chairs);
         while room.chairs.len() < update.chairs {
@@ -792,7 +927,9 @@ impl Offline {
         room.name = update.name;
         room.setup = update.setup;
         if changed {
-            room.chairs[0].ready = false;
+            room.chairs[room.keyboard].ready = false;
+            room.places.changed();
+            room.places.locked &= u8::MAX >> (8 - update.chairs.min(8));
         }
         LobbyEvent::Moved
     }
@@ -802,9 +939,12 @@ impl Offline {
         let Some(room) = self.room.as_ref() else {
             return LobbyEvent::Failed("no table is open".to_string());
         };
+        if room.places.offers.iter().any(|o| o.setup) {
+            return LobbyEvent::Failed(Phrase::RoomResolveSeats.text(lang).into());
+        }
         let mut loaded = Vec::with_capacity(room.chairs.len());
         for (at, chair) in room.chairs.iter().enumerate() {
-            if at != 0 && chair.kind == SeatKind::Human && !room.ready(at, chair) {
+            if at != room.keyboard && chair.kind == SeatKind::Human && !room.ready(at, chair) {
                 return LobbyEvent::Failed(Phrase::RoomMcpNotReady.text(lang).into());
             }
             let Some(deck) = self.chair_deck(room, at, chair) else {
@@ -860,6 +1000,9 @@ impl Offline {
     /// The room as the game list describes it.
     fn summary(&self, room: &Room, lang: Lang) -> GameSummary {
         GameSummary {
+            places: (!room.playing).then(|| room.places.clone()),
+            team_names: Some(room.team_names.clone()),
+            local_team_names: None,
             rules: client_core::lobby::TableRules::default(),
             id: ROOM.to_string(),
             name: room.name.clone(),
@@ -893,7 +1036,7 @@ impl Offline {
                     // chairs occupied hides the host's difficulty controls.
                     taken: chair.kind == SeatKind::Human,
                     player: (chair.kind == SeatKind::Human).then(|| {
-                        let label = offline_player_name(at, lang);
+                        let label = player_name(at, room.keyboard, lang);
                         #[cfg(not(any(
                             target_arch = "wasm32",
                             target_os = "android",
@@ -906,8 +1049,8 @@ impl Offline {
                         }
                         label
                     }),
-                    you: at == 0,
-                    host: at == 0,
+                    you: at == room.keyboard,
+                    host: at == room.keyboard,
                     delegated_by: None,
                     hosted: None,
                     deck: self
@@ -965,6 +1108,7 @@ fn builtin_decks() -> Vec<StoredDeck> {
                 sleeve: None,
                 playmat: None,
                 updated_at: 0,
+                portrait: std::sync::OnceLock::new(),
             })
         })
         .collect()
@@ -1075,6 +1219,10 @@ fn profile(name: &str) -> AIProfile {
 /// difficulty, because a chair drawn confidently as the wrong strength is
 /// worse than one drawn as none.
 pub(crate) fn seat_names(preset: &GamePreset, lang: Lang) -> Vec<String> {
+    names_at(preset, lang, 0)
+}
+
+pub(super) fn names_at(preset: &GamePreset, lang: Lang, keyboard: usize) -> Vec<String> {
     preset
         .seats
         .iter()
@@ -1086,15 +1234,16 @@ pub(crate) fn seat_names(preset: &GamePreset, lang: Lang) -> Vec<String> {
                     .find(|(_, known)| known == profile)
                     .and_then(|(name, _)| baylee_client_core::i18n::ai_name(lang, name))
                     .unwrap_or("AI");
-                format!("{level} {at}")
+                let number = if at < keyboard { at + 1 } else { at };
+                format!("{level} {number}")
             }
-            _ => offline_player_name(at, lang),
+            _ => player_name(at, keyboard, lang),
         })
         .collect()
 }
 
-fn offline_player_name(at: usize, lang: Lang) -> String {
-    if at == 0 {
+fn player_name(at: usize, keyboard: usize, lang: Lang) -> String {
+    if at == keyboard {
         Phrase::You.text(lang).to_owned()
     } else {
         Phrase::RoomMcpSeat.fill(lang, &[&(at + 1).to_string()])
@@ -1504,6 +1653,40 @@ mod tests {
             team: None,
         });
         assert_eq!(listed(&offline).seats[0].kind, SeatKind::Human);
+    }
+
+    #[test]
+    fn offline_team_names_follow_the_side_and_disappear_after_the_last_member_leaves() {
+        let mut offline = with_a_room(4);
+        let side = |team| LobbyRequest::SetSeat {
+            game_id: ROOM.into(),
+            seat: 1,
+            kind: None,
+            ai: None,
+            deck_id: None,
+            team: Some(team),
+        };
+        offline.ask(side(2));
+        let before = listed(&offline);
+        let command = baylee_protocol::seating::TeamNameCommand {
+            team: 2,
+            name: "Ravens".into(),
+            revision: before.team_name_book().unwrap().revision,
+        };
+        assert_eq!(
+            offline.ask(LobbyRequest::RenameTeam {
+                game_id: ROOM.into(),
+                command
+            }),
+            LobbyEvent::Moved
+        );
+        let after = listed(&offline);
+        assert_eq!(after.team_name(2), Some("Ravens"));
+        assert_eq!(after.seats, before.seats);
+        assert_eq!(after.places, before.places);
+        offline.ask(side(0));
+        offline.ask(side(2));
+        assert_eq!(listed(&offline).team_name(2), None);
     }
 
     /// The chairs' teams reach the preset the game is played from.

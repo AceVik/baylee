@@ -29,6 +29,7 @@ mod growth;
 mod held;
 pub mod intelligence;
 mod land;
+pub mod mana;
 pub mod noted;
 mod optional;
 mod policy;
@@ -74,6 +75,10 @@ pub struct HeuristicAgent {
     /// The last priority action given and where from ([`stall`]), shared
     /// by every clone.
     stall: StallMemory,
+    /// The Mana-AI, where the host seated one ([`Self::with_mana`]): it says
+    /// which permanents pay for the spell the agent chose. Without one the
+    /// planner pays, as it always did.
+    mana: Option<mana::ManaSeat>,
     /// What this agent's combat searches have cost and may still cost
     /// ([`WorkMeter`]). Its own and unbounded unless a host that seats many
     /// copies gives them one between them ([`Self::metered`]).
@@ -91,6 +96,7 @@ impl HeuristicAgent {
             strategy: intelligence::Strategy::default(),
             fallbacks: std::sync::Arc::default(),
             stall: StallMemory::default(),
+            mana: None,
             work: std::sync::Arc::default(),
         }
     }
@@ -152,6 +158,30 @@ impl HeuristicAgent {
     pub fn with_teams(mut self, teams: Vec<Option<u8>>) -> Self {
         self.teams = teams.into();
         self
+    }
+
+    /// Seats the Mana-AI beside the planner: `seat` says whose payment is
+    /// played and which format the game is in. The choice of *what* to cast
+    /// does not change; only which permanents are tapped for it may.
+    #[must_use]
+    pub fn with_mana(mut self, seat: mana::ManaSeat) -> Self {
+        self.mana = Some(seat);
+        self
+    }
+
+    /// This agent paying with the planner alone: what a host seats in a
+    /// fork, where play is imagined.
+    #[must_use]
+    pub fn without_mana(mut self) -> Self {
+        self.mana = None;
+        self
+    }
+
+    /// The Mana-AI this agent was seated with, for a host that reads its
+    /// ledger.
+    #[must_use]
+    pub const fn mana(&self) -> Option<&mana::ManaSeat> {
+        self.mana.as_ref()
     }
 
     /// Seeds near-equal choices independently for each game. Identical
@@ -1492,7 +1522,24 @@ pub fn plan_for_spell(
     spell: ObjectId,
     way: baylee_engine::choice::CastModeKind,
 ) -> Option<baylee_client_core::manaplan::Plan> {
+    plan_for_spell_among(cost, pool, view, legal, spell, way, &|_| true)
+}
+
+/// [`plan_for_spell`] over only the permanents `admit` lets through: how the
+/// Mana-AI's pick of permanents becomes taps ([`mana::Engine::decide`]). What
+/// floats in the pool pays as before.
+#[must_use]
+pub fn plan_for_spell_among(
+    cost: &baylee_core::mana::ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    spell: ObjectId,
+    way: baylee_engine::choice::CastModeKind,
+    admit: &dyn Fn(ObjectId) -> bool,
+) -> Option<baylee_client_core::manaplan::Plan> {
     let mut plain = seat_mana_sources(view, legal);
+    plain.retain(|source| admit(source.id));
     spend::repeat_counter_sources(view, &mut plain);
     if let Some(x_colors) = spell_x_colors(view, spell, way) {
         plain.sort_by_key(|s| {
@@ -1504,7 +1551,8 @@ pub fn plan_for_spell(
             (s.priced || s.dear.is_some(), makes_x)
         });
     }
-    let restricted = policy::seat_restricted_sources(view, legal);
+    let mut restricted = policy::seat_restricted_sources(view, legal);
+    restricted.retain(|source| admit(source.id));
     let spend = baylee_engine::choice::Spend::cast(spell, way);
     let life = view
         .seat(baylee_client_core::decision::resource_player(view))

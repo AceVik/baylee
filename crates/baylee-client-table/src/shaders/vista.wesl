@@ -49,11 +49,18 @@ fn linear_of(y: f32, u: f32, v: f32) -> vec3<f32> {
 // it: the scene stays as sharp as its 3840 × 2160 painting wherever it holds
 // still, and is the loop only where the loop moves.
 fn moving(still: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
+    if params.moving.x <= 0.0 {
+        return still;
+    }
     let now = linear_of(
         textureSample(loop_y, sanctuary_sampler, uv).r,
         textureSample(loop_u, sanctuary_sampler, uv).r,
         textureSample(loop_v, sanctuary_sampler, uv).r,
     );
+    // At native film resolution the three reference planes are unnecessary.
+    if params.moving.y >= 1.0 {
+        return mix(still, now, clamp(params.moving.x, 0.0, 1.0));
+    }
     let first = linear_of(
         textureSample(first_y, sanctuary_sampler, uv).r,
         textureSample(first_u, sanctuary_sampler, uv).r,
@@ -62,7 +69,7 @@ fn moving(still: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
     let change = abs(now - first);
     let holds = 1.0 - smoothstep(MOVE_FROM, MOVE_TO, max(change.r, max(change.g, change.b)));
     let drawn = max(now + (still - first) * holds, vec3<f32>(0.0));
-    return mix(still, drawn, clamp(params.moving.x, 0.0, 1.0));
+    return mix(still, mix(drawn, now, params.moving.y), clamp(params.moving.x, 0.0, 1.0));
 }
 
 @fragment

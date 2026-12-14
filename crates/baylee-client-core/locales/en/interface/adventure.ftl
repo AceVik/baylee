@@ -1,0 +1,194 @@
+### Adventure · character creation, travel and encounters
+
+WorldCreate = Your adventurer
+WorldHuman = Human
+WorldCatfolk = Catfolk
+WorldStyle = Hairstyle
+WorldSweep = Windswept
+WorldBob = Bob
+WorldKnot = High knot
+WorldBraid = Braid
+WorldSkin = Skin
+WorldFur = Fur
+WorldHair = Hair
+WorldEyes = Eyes
+WorldCloak = Cloak
+WorldStarter = Starting deck
+WorldGreen = Mighty beasts
+WorldWhite = Loyal guard
+WorldBlue = Sky dancers
+WorldGreenTip = Green · Overrun your rivals with powerful creatures.
+WorldWhiteTip = White · Rally a host of small creatures.
+WorldBlueTip = Blue · Delay your rivals and strike from the air.
+WorldEnter = Begin adventure
+WorldWardrobe = Appearance
+WorldBag = Inventory
+WorldParty = Party
+WorldNearby = Nearby
+WorldInvite = Invite
+# Arguments: name
+WorldPartyInvite = { $name } invites you to a party.
+WorldAlone = No one else is here yet.
+WorldLeaveParty = Leave party
+WorldQuest = Quest
+WorldAccept = Accept quest
+WorldFinish = Claim reward
+WorldComplete = All quests complete
+# Arguments: name
+WorldSpeak = Talk to { $name }
+WorldDefeat = Win a duel in the forest.
+# Arguments: name
+WorldDefeatEnemy = Defeat { $name }
+WorldEnemyReturns = Waiting for your opponent to return…
+WorldEncounter = Start duel
+WorldTown = Sonnenhain
+# Open a town portal and remember the current position.
+WorldTownPortal = Town portal
+# The hero's personal one-use gate.
+WorldReturnPortal = Return portal
+# Walk to the gate when outside interaction range.
+WorldApproachPortal = Walk to portal
+WorldForest = Whisperwood
+# Arguments: zone
+WorldTravel = Travel to { $zone }
+WorldBuy = Buy
+WorldOwned = Owned
+WorldBand = Ring of Dew
+WorldCharm = Lantern Charm
+WorldBoots = Trail Boots
+WorldBonus = +1 starting life
+WorldEmpty = Empty slot
+WorldEquip = Equip
+WorldUnequip = Unequip
+WorldInsufficient = You need more gold.
+WorldConnecting = Entering the realm…
+WorldDisconnected = The realm is unreachable. Baylee is trying to reconnect…
+WorldGather = Everyone in your party must be close to this opponent to duel together.
+WorldInvited = Party invitation sent
+WorldPaused = Waiting for the region to reopen…
+WorldTooFar = Move closer first.
+WorldObjective = Finish the quest objective first.
+WorldPartyError = Check the leader, party size and location.
+WorldBusy = Waiting for the duel table… If you disconnected, return to the lobby to check whether you can resume.
+WorldInterrupted = The action failed. Try again in a moment.
+WorldPurchased = Purchase complete.
+WorldCompleted = Quest complete
+WorldRotate = Rotate
+WorldProposed = Ready for a duel?
+WorldLead = Only your party leader can start a duel.
+WorldWalk = Click to move. Select someone to talk.
+WorldTrade = Trade
+# Arguments: name
+WorldWith = Trade with { $name }
+WorldGive = You give
+WorldReceive = You get
+WorldOffer = Send offer
+WorldExpires = The offer expires after one minute.
+WorldTradeRule = Trade one item from your bag for treasure or a piece of gear you don’t own.
+WorldExchanged = Trade complete
+WorldSent = Offer sent
+
+WorldElf = Elf
+WorldDwarf = Dwarf
+WorldPeople = Ancestry
+WorldCharacter = Character
+WorldEquipment = Equipment
+WorldEquipped = Equipped
+WorldStock = Merchant’s wares
+WorldSlotRing = Ring
+WorldSlotNeck = Neck
+WorldSlotFeet = Feet
+WorldCompletedQuests = Quests completed
+WorldMap = Map
+WorldMapSelf = You
+WorldMapPlayer = Traveller
+WorldMapTarget = Quest objective
+WorldMapMerchant = Merchant
+WorldMapEnemy = Enemy
+WorldMapLocal = Local
+WorldMapGate = Gate
+WorldMapRegions = Regions
+WorldMapNorth = N
+WorldChatZone = Zone
+WorldChatLog = Log
+WorldChatPrompt = Press Enter to chat
+WorldChatPartyOnly = Join a party to chat here.
+WorldChatLatest = Latest
+# Arguments: zone
+WorldChatEntered = Entered { $zone }
+WorldChatEmpty = No messages yet
+WorldChatInvalid = Check your message and try again.
+WorldChatLimited = Wait a moment before sending another message.
+# Arguments: quest
+WorldLogAccepted = Accepted { $quest }
+# Arguments: quest
+WorldLogObjective = Objective met · { $quest }
+# Arguments: quest
+WorldLogCompleted = Completed { $quest }
+# Arguments: item, gold
+WorldLogPurchased = Bought { $item } for { $gold } gold
+# Arguments: item
+WorldLogEquipped = Equipped { $item }
+# Arguments: item
+WorldLogUnequipped = Unequipped { $item }
+# Arguments: give, receive
+WorldLogExchange = Traded { $give } for { $receive }
+# Arguments: gold
+WorldLogGold = +{ $gold } gold
+WorldLogCard = Received a card
+# Arguments: name
+WorldLogJoined = { $name } joined the party.
+# Arguments: name
+WorldLogLeft = { $name } left the party.
+WorldLogEnded = Party disbanded
+# Arguments: enemy
+WorldLogChallenge = Challenged { $enemy }
+
+### Adventure · deck construction and quick selection
+
+WorldDeckSave = Save and use
+WorldDeckGuide = Build with 60–80 cards from your three starters and rewards.
+WorldDeckCopies = In deck / owned
+WorldDeckLimit = All available copies are in this deck.
+
+# Equipment and encounter loot
+WorldMantle = Amberleaf Mantle
+WorldPauldrons = Duskwing Pauldrons
+WorldCrown = Dawn Crown
+WorldHood = Starfall Hood
+WorldSlotHead = Head
+WorldSlotShoulders = Shoulders
+WorldSwitchGear = Swap
+WorldGearLoot = Encounter loot
+# Arguments: life
+WorldGearBonus = +{ $life } starting life
+# Arguments: item
+WorldLogLoot = Found { $item }
+
+## Adventurer selection and creation
+WorldRoster = Your adventurers
+WorldHeroNew = New adventurer
+WorldHeroName = Name
+WorldHeroDefault = Use account name
+WorldHeroRequired = Choose a name
+WorldHeroInvalid = Use 2–20 characters. Start with a letter. Separate words with a space, hyphen or apostrophe.
+WorldHeroTaken = Another adventurer of yours already has this name.
+WorldGender = Gender
+WorldGenderMasculine = Masculine
+WorldGenderFeminine = Feminine
+WorldGenderNeutral = Neutral
+WorldFace = Face
+WorldBalanced = Balanced
+WorldFaceAngular = Angular
+WorldFaceSoft = Soft
+WorldFaceWeathered = Weathered
+WorldBuild = Build
+WorldBuildSlim = Slim
+WorldBuildSturdy = Sturdy
+WorldDungeon = Echo Vault
+WorldHeight = Height
+WorldFullness = Body fullness
+WorldNeutralEnemy = Neutral
+WorldAggressiveEnemy = Aggressive
+WorldNeutralTip = Click this opponent to challenge them to a duel.
+WorldAggressiveTip = Gives chase on sight. Contact starts a duel.

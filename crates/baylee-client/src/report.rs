@@ -41,11 +41,14 @@ use crate::lobby::LobbyState;
 use crate::settings::ClientSettings;
 
 mod corner;
+mod diagnostics;
 mod field;
 pub(crate) mod form;
 mod keys;
+mod preferences;
 mod refs;
 mod shot;
+mod transition;
 #[cfg(test)]
 pub(crate) use corner::ReportCorner;
 #[cfg(test)]
@@ -122,6 +125,9 @@ pub struct ReportDesk {
     /// down, and a form that jumped back to its top on each would hide the
     /// box just ticked.
     panel_scroll: f32,
+    /// Reveal the outcome once, even when the last action was at the
+    /// bottom of the attachment list. Later edits keep the chosen offset.
+    reveal_outcome: bool,
     /// Whether the form's scrollbar stood in the layout when it was last
     /// rebuilt, so the next tree starts with it there too
     /// (`scrollbars::BarWasUp`).
@@ -278,6 +284,7 @@ pub(crate) fn install(app: &mut App) {
     if app.world().contains_resource::<ReportDesk>() {
         return;
     }
+    diagnostics::install(app);
     // A headless test builds the lobby without a settings file, and the
     // consent lives there: no settings, no form.
     let settled = resource_exists::<ClientSettings>;
@@ -313,6 +320,7 @@ pub(crate) fn install(app: &mut App) {
                 form::sync_footer,
                 form::sync_touch_reason,
                 form::retick,
+                transition::animate,
                 keys::scroll,
                 field::blink,
             )
@@ -412,6 +420,7 @@ fn open_when_asked(
     prefs: Option<Res<crate::prefs::Prefs>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     adapter: Option<Res<bevy::render::renderer::RenderAdapterInfo>>,
+    readings: diagnostics::Readings,
     phase: Option<Res<State<crate::DuelPhase>>>,
     texts: Option<Res<crate::cardtext::CardTexts>>,
     lobby: Option<Res<LobbyState>>,
@@ -437,6 +446,7 @@ fn open_when_asked(
     desk.form.preview = false;
     desk.form.opened();
     desk.panel_scroll = 0.0;
+    desk.reveal_outcome = false;
     desk.panel_bar = false;
     desk.hover = None;
     desk.copied = None;
@@ -451,6 +461,9 @@ fn open_when_asked(
         windows.single().ok(),
         adapter.as_deref(),
     );
+    if let Some(system) = &mut desk.gathered.system {
+        system.runtime = readings.snapshot(windows.single().ok());
+    }
     desk.at_table = at_table;
     desk.me = duel.and_then(|d| d.view.as_ref()).map(|v| v.seat);
     desk.seat_names = duel.and_then(|d| d.statics.as_ref()).map_or_default(|s| {
@@ -602,13 +615,13 @@ fn gather(
         game,
         log,
         settings: Some(Settings {
-            lang: settings.lang.clone(),
+            lang: Lang::of(&settings.lang).code().into(),
             preview_scale: settings.preview_scale,
             prefer_text_view: settings.prefer_text_view,
             zone_view: format!("{:?}", settings.zone_view),
             music: format!("{:?}", settings.music),
             saved_gateways: settings.gateways.len(),
-            preferences: prefs.and_then(|p| serde_json::from_str(&p.all().to_json()).ok()),
+            preferences: prefs.map(|p| preferences::summary(p.all())),
         }),
         screenshot: None,
         local_record: None,
@@ -712,7 +725,8 @@ fn system(
             )
         }),
         scale: window.map_or(1.0, |w| w.resolution.scale_factor()),
-        lang: lang.to_string(),
+        lang: Lang::of(lang).code().into(),
+        runtime: None,
     }
 }
 
@@ -919,6 +933,7 @@ fn send(
     }
     let keyring = holders.keyring(settings);
     let gathered = desk.gathered.clone();
+    desk.reveal_outcome = true;
     match route(holders.lobby.as_deref(), settings) {
         Route::Gateway(_) => {
             let Some((gateway, token)) = session(holders.lobby.as_deref()) else {
@@ -997,7 +1012,10 @@ fn answers(answers: Res<Answers>, mut desk: ResMut<ReportDesk>) {
         .map_or_default(|mut slot| slot.drain(..).collect());
     for answer in drained {
         match answer {
-            Answer::Form(status, body) => desk.form.answered(status, &body),
+            Answer::Form(status, body) => {
+                desk.form.answered(status, &body);
+                desk.reveal_outcome = true;
+            }
             Answer::Crash(status) => {
                 // Received, or refused for good: either way this crash is
                 // done. Anything else keeps the file for the next start.
@@ -1011,6 +1029,29 @@ fn answers(answers: Res<Answers>, mut desk: ResMut<ReportDesk>) {
 }
 
 // ------------------------------------------------------------------ crashes
+
+/// Keep the same consent and destination checks as a panic. Driver messages
+/// can contain paths and shader source. Only a fixed classification belongs
+/// in this record, and a pending report from an earlier failure wins.
+#[cfg(not(test))]
+pub(crate) fn record_render_failure(reason: &'static str) {
+    if crate::settings::store::read_named(CRASH_FILE).is_some() {
+        return;
+    }
+    let file = CrashFile {
+        gateway: SIGNED_IN_AT.try_lock().ok().and_then(|g| g.clone()),
+        build: build(),
+        record: bugreport::CrashRecord {
+            message: reason.to_owned(),
+            at_unix: web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs()),
+            platform: format!("{}/{}", std::env::consts::OS, std::env::consts::ARCH),
+            ..default()
+        },
+    };
+    crate::settings::store::write_named(CRASH_FILE, &file.to_text());
+}
 
 /// Writes a crash down where the next start will find it (#310).
 ///

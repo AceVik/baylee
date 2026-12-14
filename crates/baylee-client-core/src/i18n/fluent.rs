@@ -1,5 +1,4 @@
-//! The phrase tables at runtime: each language's Fluent file, parsed once,
-//! and every phrase rendered once per language for [`Table::text`].
+//! Parse each language on demand and cache only templates actually shown.
 //!
 //! A message a language lacks reads in English (and the parity test refuses
 //! the build that would ship it). Placeables are not wrapped in Unicode
@@ -24,15 +23,12 @@ pub(crate) struct Table {
     ids: &'static [&'static str],
     /// Each message's argument names, in the order they are passed.
     args: &'static [&'static [&'static str]],
-    loaded: OnceLock<Loaded>,
+    loaded: [OnceLock<Loaded>; Lang::SUPPORTED.len()],
 }
 
 struct Loaded {
-    /// By [`Lang::ALL`]'s order; `None` for a language with no file.
-    bundles: Vec<Option<FluentBundle<FluentResource>>>,
-    /// Every phrase rendered with `{0}`, `{1}`, … as its arguments, by
-    /// [`Lang::ALL`]'s order, then by variant.
-    texts: Vec<Vec<&'static str>>,
+    bundle: Option<FluentBundle<FluentResource>>,
+    texts: Box<[OnceLock<String>]>,
 }
 
 impl Table {
@@ -47,7 +43,7 @@ impl Table {
             sources,
             ids,
             args,
-            loaded: OnceLock::new(),
+            loaded: [const { OnceLock::new() }; Lang::SUPPORTED.len()],
         }
     }
 
@@ -69,67 +65,41 @@ impl Table {
         self.ids
     }
 
-    fn loaded(&self) -> &Loaded {
-        self.loaded.get_or_init(|| {
-            let bundles: Vec<Option<FluentBundle<FluentResource>>> = Lang::ALL
+    fn loaded(&self, lang: Lang) -> &Loaded {
+        self.loaded[lang_index(lang)].get_or_init(|| Loaded {
+            bundle: self
+                .sources
                 .iter()
-                .map(|lang| {
-                    let (_, source) = self.sources.iter().find(|(code, _)| *code == lang.code())?;
-                    Some(bundle(*lang, source))
-                })
-                .collect();
-            let mut loaded = Loaded {
-                bundles,
-                texts: Vec::new(),
-            };
-            for lang in Lang::ALL {
-                let texts = (0..self.ids.len())
-                    .map(|index| {
-                        let slots = slots(self.args[index].len());
-                        let slots: Vec<&str> = slots.iter().map(String::as_str).collect();
-                        let text = self.render(&loaded, index, lang, &slots, None);
-                        &*Box::leak(text.into_boxed_str())
-                    })
-                    .collect();
-                loaded.texts.push(texts);
-            }
-            loaded
+                .find(|(code, _)| *code == lang.code())
+                .map(|(_, source)| bundle(lang, source)),
+            texts: (0..self.ids.len()).map(|_| OnceLock::new()).collect(),
         })
     }
 
     /// Phrase `index` in `lang`, its arguments as `{0}`, `{1}`, ….
-    pub(crate) fn text(&self, index: usize, lang: Lang) -> &'static str {
-        self.loaded().texts[lang_index(lang)][index]
+    pub(crate) fn text(&self, index: usize, lang: Lang) -> &str {
+        self.loaded(lang).texts[index].get_or_init(|| self.render(index, lang, &[], None))
     }
 
     /// Phrase `index` in `lang` with `args` in their order; a missing one is
     /// left as `{N}`, so a forgotten argument is seen rather than swallowed.
     pub(crate) fn fill(&self, index: usize, lang: Lang, args: &[&str]) -> String {
-        self.render(self.loaded(), index, lang, args, None)
+        self.render(index, lang, args, None)
     }
 
     /// As [`Self::fill`], with the argument named `count` set to `count`
     /// as a number, which is what picks a plural form.
     pub(crate) fn count(&self, index: usize, lang: Lang, count: usize, args: &[&str]) -> String {
-        self.render(self.loaded(), index, lang, args, Some(count))
+        self.render(index, lang, args, Some(count))
     }
 
     /// As [`Self::text`], with `$count` set to `count`: the form a counted
     /// phrase takes for that number, its other arguments as `{0}`, `{1}`, …
     pub(crate) fn count_text(&self, index: usize, lang: Lang, count: usize) -> String {
-        let slots = slots(self.args[index].len());
-        let slots: Vec<&str> = slots.iter().map(String::as_str).collect();
-        self.render(self.loaded(), index, lang, &slots, Some(count))
+        self.render(index, lang, &[], Some(count))
     }
 
-    fn render(
-        &self,
-        loaded: &Loaded,
-        index: usize,
-        lang: Lang,
-        args: &[&str],
-        count: Option<usize>,
-    ) -> String {
+    fn render(&self, index: usize, lang: Lang, args: &[&str], count: Option<usize>) -> String {
         let id = self.ids[index];
         let names = self.args[index];
         let mut fluent = FluentArgs::new();
@@ -142,9 +112,8 @@ impl Table {
             };
             fluent.set(*name, value);
         }
-        let english = lang_index(Lang::En);
-        let found = [lang_index(lang), english].into_iter().find_map(|at| {
-            let bundle = loaded.bundles[at].as_ref()?;
+        let found = [lang, Lang::En].into_iter().find_map(|at| {
+            let bundle = self.loaded(at).bundle.as_ref()?;
             let pattern = bundle.get_message(id)?.value()?;
             Some((bundle, pattern))
         });
@@ -175,13 +144,31 @@ fn value(arg: &str) -> FluentValue<'static> {
     }
 }
 
-/// `{0}`, `{1}`, … for `n` arguments.
-fn slots(n: usize) -> Vec<String> {
-    (0..n).map(|i| format!("{{{i}}}")).collect()
+const fn lang_index(lang: Lang) -> usize {
+    // A supported language may not yet be selectable. Never initialise
+    // English's OnceLock with a missing bundle for that other language.
+    lang as usize
 }
 
-fn lang_index(lang: Lang) -> usize {
-    Lang::ALL.iter().position(|l| *l == lang).unwrap_or(0)
+#[test]
+fn templates_are_lazy_and_fallback_cannot_overwrite_the_selected_language() {
+    let table = Table::new(
+        "example",
+        &[
+            ("de", "First = Hallo { $name }\n"),
+            ("en", "First = Hello { $name }\nSecond = Ready\n"),
+        ],
+        &["First", "Second"],
+        &[&["name"], &[]],
+    );
+    assert_eq!(table.text(0, Lang::De), "Hallo {0}");
+    assert!(table.loaded[lang_index(Lang::En)].get().is_none());
+    assert!(table.loaded(Lang::De).texts[1].get().is_none());
+    assert_eq!(table.text(1, Lang::Ja), "Ready");
+    assert_eq!(table.text(1, Lang::De), "Ready");
+    assert_eq!(table.fill(0, Lang::De, &["X"]), "Hallo X");
+    assert_eq!(table.text(0, Lang::En), "Hello {0}");
+    assert_eq!(table.text(0, Lang::De), "Hallo {0}");
 }
 
 /// A language's bundle of one table.

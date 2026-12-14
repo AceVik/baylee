@@ -343,6 +343,8 @@ pub struct LobbyGame {
     pub(crate) event_looks: crate::routes::event_looks::Looks,
     /// Present only on a two-account table admitted by Central.
     pub(crate) ranked: Option<crate::ranked::Binding>,
+    /// Private Adventure table. Only its realm can initiate another encounter.
+    pub(crate) world: Option<crate::world::duel::Binding>,
     /// Private Central attempt; never included in room listings or game views.
     pub(crate) challenge: Option<[u8; 16]>,
     /// Public task identity, carried only in its player's authenticated seat grant.
@@ -372,6 +374,10 @@ pub struct LobbyGame {
     pub name: String,
     /// Seats, in turn order. Two or more.
     pub seats: Vec<LobbySeat>,
+    /// Ephemeral waiting-room seat assignments. Never travels to a rematch.
+    pub(crate) places: baylee_protocol::seating::SeatLayout,
+    /// Display names for this room only. Never copied into the engine preset.
+    pub(crate) team_names: baylee_protocol::seating::TeamNames,
     /// The preset the engine is asked to build the game from (present once
     /// both seats are decided).
     pub preset: Option<GamePreset>,
@@ -497,7 +503,7 @@ impl LobbyGame {
     /// Whether this game belongs in public lobby listings ([`Lobby::page`] and
     /// [`Lobby::tables`]).
     ///
-    /// Finished tables, ranked matches, private Central challenges, solo Tower
+    /// Finished tables, ranked matches, Adventure, private Central challenges, solo Tower
     /// runs, and frozen games restored after a restart (not yet attached to a
     /// live engine) stay hidden from public lobby listings while remaining
     /// resumable for their seated players through [`Lobby::resumable`].
@@ -505,6 +511,7 @@ impl LobbyGame {
     pub(crate) fn public_in_lobby(&self) -> bool {
         self.state != LobbyState::Over
             && self.ranked.is_none()
+            && self.world.is_none()
             && self.challenge.is_none()
             && !self.restored()
             && !self.is_tower()
@@ -592,7 +599,8 @@ impl LobbyGame {
     /// Whether every occupied chair can enter the game.
     #[must_use]
     pub fn all_ready(&self) -> bool {
-        self.seats.iter().all(|seat| self.seat_ready(seat))
+        !self.places.offers.iter().any(|o| o.setup)
+            && self.seats.iter().all(|seat| self.seat_ready(seat))
     }
 
     /// A room: `chairs` seats, the host in the first one, the rest open.
@@ -682,6 +690,7 @@ impl LobbyGame {
         else {
             return false;
         };
+        self.places.vacate(chair.seat);
         chair.vacate();
         // A seat bridge it seated goes with it: nobody is left at the table
         // to answer for the chair (`chair.rs`).
@@ -713,6 +722,7 @@ impl LobbyGame {
         Self {
             id,
             ranked: None,
+            world: None,
             event_looks: crate::routes::event_looks::Looks::default(),
             challenge: None,
             challenge_task: None,
@@ -725,6 +735,8 @@ impl LobbyGame {
             host: None,
             name: String::new(),
             seats: Vec::new(),
+            places: baylee_protocol::seating::SeatLayout::default(),
+            team_names: baylee_protocol::seating::TeamNames::default(),
             preset: None,
             house_rules: baylee_core::preset::HouseRules::new_table(),
             setup: baylee_core::preset::RoomSetup::default(),
@@ -809,6 +821,18 @@ impl LobbyGame {
         // `send_replace` for the same reason as the attach path: a game that
         // ends while nobody is watching must still read "not ready".
         self.ready.send_replace(false);
+        self.notify_world_if_finished();
+    }
+
+    /// The table and its record writer can finish in either order. The realm
+    /// must never settle against an earlier, partial record.
+    pub(crate) fn notify_world_if_finished(&mut self) {
+        if self.state == LobbyState::Over
+            && !self.record_finalizing
+            && let Some(binding) = &mut self.world
+        {
+            binding.notify();
+        }
     }
 
     /// Seat `seat`'s channel from the engine, made the first time a socket
@@ -1060,6 +1084,7 @@ impl Lobby {
                 // to answer for it.
                 let vouched = chair.delegate.as_ref().is_some_and(|d| d.by == account_id);
                 if chair.account_id.as_deref() == Some(account_id) || vouched {
+                    game.places.vacate(chair.seat);
                     chair.vacate();
                     sat = true;
                 }
@@ -1238,6 +1263,13 @@ impl Lobby {
         let now = crate::auth::now_secs();
         LobbyTable {
             id: g.id.clone(),
+            team_names: (g.host.is_some() && g.parent.is_none() && g.resumable_seat(me).is_some())
+                .then(|| g.team_names.clone()),
+            places: (g.state == LobbyState::Waiting && g.host.is_some() && g.parent.is_none())
+                .then(|| g.resumable_seat(me))
+                .flatten()
+                .and_then(|i| u8::try_from(i).ok())
+                .map(|i| g.places.visible(i, g.hosted_by(me))),
             name: g.name.clone(),
             setup: g.setup.clone(),
             rules: TableRules::of(g, me),
@@ -1360,6 +1392,12 @@ fn as_json<T: serde::Serialize>(rows: Vec<T>) -> Vec<serde_json::Value> {
     reason = "a table's facts the listing states side by side"
 )]
 pub struct LobbyTable {
+    /// @description Team labels and revision for a participant in an ordinary room.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    team_names: Option<baylee_protocol::seating::TeamNames>,
+    /// @description Seating controls and decisions for a seated reader in a waiting room.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    places: Option<baylee_protocol::seating::SeatLayout>,
     // In key order: the bytes the `json!` it replaced wrote (serde_json sorts keys).
     /// @description The pace the table plays at.
     clock: TableClock,
@@ -1652,6 +1690,31 @@ mod tests {
         rows.iter()
             .map(|r| r["id"].as_str().unwrap_or_default().to_string())
             .collect()
+    }
+
+    #[test]
+    fn team_names_only_reach_participants_in_their_room_and_game() {
+        let lobby = Lobby::default();
+        let mut game = LobbyGame::blank("g".into(), 0);
+        game.host = Some("host".into());
+        game.seats = vec![occupied(0, "host", 1), occupied(1, "guest", 2)];
+        game.seats[0].team = Some(2);
+        let cmd = baylee_protocol::seating::TeamNameCommand {
+            team: 2,
+            name: "Ravens".into(),
+            revision: 0,
+        };
+        assert_eq!(game.team_names.rename(&cmd, [2].into_iter()), Ok(true));
+        let names = crate::namebook::Names::default();
+        for state in [LobbyState::Waiting, LobbyState::Playing] {
+            game.state = state;
+            for me in ["host", "guest"] {
+                let row = serde_json::to_value(lobby.row(&game, me, &names)).unwrap();
+                assert_eq!(row["team_names"]["labels"][1], "Ravens");
+            }
+            let other = serde_json::to_value(lobby.row(&game, "observer", &names)).unwrap();
+            assert!(other.get("team_names").is_none());
+        }
     }
 
     #[test]

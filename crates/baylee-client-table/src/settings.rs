@@ -263,6 +263,23 @@ pub struct ClientSettings {
     /// request, and again when Central names another provider. Empty: never.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub assistant_told: String,
+    /// Who proposes the lands a spell taps: the Mana AI (the default) or the
+    /// heuristic. This device's; an unknown or missing value reads as the net.
+    #[serde(
+        default,
+        deserialize_with = "baylee_client_core::graphics::lenient",
+        skip_serializing_if = "is_default_payment"
+    )]
+    pub mana_payment: baylee_client_core::tableview::ManaPayment,
+}
+
+/// Whether the payment is the default, which a saved file leaves out.
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "The signature serde asks of `skip_serializing_if`"
+)]
+fn is_default_payment(p: &baylee_client_core::tableview::ManaPayment) -> bool {
+    *p == baylee_client_core::tableview::ManaPayment::default()
 }
 
 fn yes() -> bool {
@@ -301,6 +318,7 @@ impl Default for ClientSettings {
             ranked_gateway_terms: std::collections::BTreeMap::new(),
             ranked_last_format: std::collections::BTreeMap::new(),
             assistant_told: String::new(),
+            mana_payment: baylee_client_core::tableview::ManaPayment::default(),
         }
     }
 }
@@ -604,16 +622,76 @@ pub mod store {
         resolve(name)
     }
 
-    /// Where `name` lives in the platform config dir, door or no door:
-    /// `baylee_client_core::userdirs` decides which directory that is on
-    /// this system (`%APPDATA%\Baylee` on Windows since #324).
+    /// Resolve only after the store gate. `NativeActivity` supplies the
+    /// app-private directory even when neither HOME nor XDG exists.
     fn resolve(name: &str) -> Option<std::path::PathBuf> {
         use baylee_client_core::userdirs::{Kind, Os, real_env, user_dir};
-        Some(user_dir(Kind::Config, Os::current(), &real_env)?.join(name))
+        let base = user_dir(Kind::Config, Os::current(), &real_env);
+        #[cfg(target_os = "android")]
+        let base = android_config(
+            base,
+            bevy::android::ANDROID_APP
+                .get()?
+                .internal_data_path()?
+                .as_path(),
+        );
+        Some(base?.join(name))
+    }
+
+    /// `NativeActivity` gives us the application's internal `files` directory.
+    /// As for the sibling art cache, never infer a package or Android user ID.
+    /// Session-bearing documents belong under the private no-backup directory.
+    #[cfg(any(target_os = "android", test))]
+    fn android_config(
+        previous: Option<std::path::PathBuf>,
+        files: &std::path::Path,
+    ) -> Option<std::path::PathBuf> {
+        use std::path::Component;
+        if !files.is_absolute() || !files.ends_with("files") {
+            return None;
+        }
+        let app = files.parent().filter(|dir| dir.parent().is_some())?;
+        // Keep a previously configured app-private location, but ignore
+        // Android's placeholder HOME=/ and any path escaping the sandbox.
+        if let Some(dir) = previous
+            && dir.starts_with(app)
+            && !dir.components().any(|c| c == Component::ParentDir)
+        {
+            return Some(dir);
+        }
+        Some(app.join("no_backup").join("baylee"))
     }
 
     #[cfg(test)]
     mod tests {
+        #[test]
+        fn android_settings_stay_private_across_missing_or_placeholder_home() {
+            let app = std::env::temp_dir().join("user-12").join("example.app");
+            let files = app.join("files");
+            let expected = app.join("no_backup").join("baylee");
+            for previous in [
+                None,
+                Some("/.config/baylee".into()),
+                Some(app.join("../outside/baylee")),
+                Some(app.with_file_name("example.app.other").join("baylee")),
+            ] {
+                assert_eq!(
+                    super::android_config(previous, &files).as_ref(),
+                    Some(&expected)
+                );
+            }
+            let existing = files.join(".config/baylee");
+            assert_eq!(
+                super::android_config(Some(existing.clone()), &files),
+                Some(existing)
+            );
+            assert_eq!(super::android_config(None, &app.join("cache")), None);
+            assert_eq!(
+                super::android_config(None, std::path::Path::new("files")),
+                None
+            );
+        }
+
         /// A test process reads and writes none of the player's files.
         ///
         /// `resolve` answers first, so the `None`s below are the door's and
@@ -947,6 +1025,7 @@ mod tests {
                 "commander".to_string(),
             )]),
             assistant_told: "DeepSeek".to_string(),
+            mana_payment: baylee_client_core::tableview::ManaPayment::Heuristic,
         };
         let text = serde_json::to_string_pretty(&written).expect("serializes");
         let read: ClientSettings = serde_json::from_str(&text).expect("decodes");
@@ -1056,5 +1135,51 @@ mod tests {
         let url = super::gateway_url();
         assert!(!url.ends_with('/'), "{url}");
         assert!(url.starts_with("http"), "{url}");
+    }
+
+    /// I1 (`MANA-CLIENT-TESTPLAN.md`): the Mana-AI pays unless this device
+    /// says otherwise.
+    #[test]
+    fn the_mana_payment_defaults_to_the_net() {
+        use baylee_client_core::tableview::ManaPayment;
+        assert_eq!(ClientSettings::default().mana_payment, ManaPayment::Net);
+        assert_eq!(ManaPayment::default(), ManaPayment::Net);
+    }
+
+    /// I2: "heuristic" reads as `Heuristic` and writes back as it was; the
+    /// default is left out of a saved file.
+    #[test]
+    fn the_mana_payment_round_trips() {
+        use baylee_client_core::tableview::ManaPayment;
+        let settings: ClientSettings =
+            serde_json::from_str(r#"{"mana_payment":"heuristic"}"#).expect("decodes");
+        assert_eq!(settings.mana_payment, ManaPayment::Heuristic);
+        let json = serde_json::to_value(&settings).expect("encodes");
+        assert_eq!(json["mana_payment"], "heuristic");
+        let back: ClientSettings = serde_json::from_value(json).expect("decodes again");
+        assert_eq!(back.mana_payment, ManaPayment::Heuristic);
+        let default = serde_json::to_value(ClientSettings::default()).expect("encodes");
+        assert!(
+            default.get("mana_payment").is_none(),
+            "the default is left out"
+        );
+    }
+
+    /// I3: a missing, unknown or mistyped value reads as the net, and the
+    /// file's other settings stay.
+    #[test]
+    fn an_unreadable_mana_payment_reads_as_the_net() {
+        use baylee_client_core::tableview::ManaPayment;
+        for value in ["", r#","mana_payment":"quatsch""#, r#","mana_payment":7"#] {
+            let text = format!(r#"{{"preview_scale":1.25,"lang":"de"{value}}}"#);
+            let settings: ClientSettings = serde_json::from_str(&text)
+                .unwrap_or_else(|e| panic!("{text} does not decode: {e}"));
+            assert_eq!(settings.mana_payment, ManaPayment::Net, "{text}");
+            assert!(
+                (settings.preview_scale - 1.25).abs() < f32::EPSILON,
+                "{text}"
+            );
+            assert_eq!(settings.lang, "de", "{text}");
+        }
     }
 }

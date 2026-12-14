@@ -4,11 +4,11 @@
 //! page and says in one line how the queue stands, so nothing in the lobby
 //! unfolds and pushes the tiles under it down.
 use super::{
-    Action, Cx, Format, Hub, Kit, Lang, League, LobbyRequest, LobbyState, OwnRank, Phrase, api,
-    choice, draw, format_name, join, native, orders, queue,
+    Action, Cx, Format, Hub, Kit, League, LobbyRequest, LobbyState, OwnRank, Phrase, api, choice,
+    draw, format_name, join, native, orders, queue,
 };
 use crate::{
-    lobby::{Mailbox, ranked_profile::Book},
+    lobby::{Mailbox, deck_picker, ranked_profile::Book},
     shellkit::ShellMetrics,
 };
 use bevy::prelude::*;
@@ -67,7 +67,7 @@ pub(super) fn follow_format(state: &mut LobbyState, format: Format) {
     state.ranked.queue_format = format;
     state.ranked.deck_id = None;
     state.ranked.deck_page = 0;
-    state.ranked.show_decks = false;
+    escape(state);
 }
 
 /// Aligns the desk with the page's format once no search holds it.
@@ -129,6 +129,7 @@ pub(super) fn escape(state: &mut LobbyState) -> bool {
     if !state.ranked.show_decks {
         return false;
     }
+    deck_picker::finish(state);
     state.ranked.show_decks = false;
     state.ranked.revision = state.ranked.revision.wrapping_add(1);
     true
@@ -162,21 +163,39 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
         return;
     }
     match action {
-        Action::ToggleDecks => state.ranked.show_decks = !state.ranked.show_decks,
-        Action::DeckPage(page) => state.ranked.deck_page = page,
-        Action::Deck(id) => {
-            if Some(id) != state.ranked.deck_id {
+        Action::ToggleDecks if state.ranked.show_decks => {
+            escape(state);
+            return;
+        }
+        Action::ToggleDecks if !locked(state) || state.ranked_net.needs_deck => {
+            deck_picker::begin(
+                state,
+                cx.scrolled,
+                deck_picker::State {
+                    only_legal: true,
+                    ..default()
+                },
+            );
+            state.ranked.deck_page = 0;
+            state.ranked.show_decks = true;
+        }
+        Action::DeckPage(page) if state.ranked.show_decks => {
+            state.ranked.deck_page = page;
+            cx.scrolled.set(super::List::DeckPicker, 0.0);
+        }
+        Action::Deck(id)
+            if state.ranked.show_decks
+                && (!locked(state) || state.ranked_net.needs_deck)
+                && queue::choices(state).any(|(known, _)| id == known) =>
+        {
+            if queue::selected(state).is_none_or(|(current, _)| current != id) {
                 native::clear_preview(state);
                 state.ranked_net.clear_deck_rejection();
             }
             state.ranked.deck_id = Some(id);
-            state.ranked.show_decks = false;
+            escape(state);
         }
-        Action::Preview if !locked(state) => {
-            if let Some((id, _)) = queue::selected(state) {
-                native::preview(state, queue::effective_format(state), &id.to_string());
-            }
-        }
+        Action::Preview => native::preview(state),
         Action::Join if !locked(state) || state.ranked_net.needs_deck => join(state),
         Action::Cancel => native::cancel(state),
         Action::Resume => native::resume(state),
@@ -186,8 +205,8 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
     state.ranked.revision = state.ranked.revision.wrapping_add(1);
 }
 
-/// Follows keyboard navigation inside the activity rail. Wheel and thumb input
-/// retain their own offset until focus actually moves to another control.
+/// Follows keyboard navigation in the activity rail, desk and picker. Wheel
+/// and thumb input keep their offset until focus moves to another control.
 pub(super) fn reveal_focus(
     focus: Res<bevy::input_focus::InputFocus>,
     visible: Res<bevy::input_focus::InputFocusVisible>,
@@ -210,7 +229,9 @@ pub(super) fn reveal_focus(
         .get()
         .filter(|_| visible.0)
         .and_then(|e| controls.get(e).ok().map(|value| (e, value)))
-        .filter(|(_, (stop, _, _))| stop.table == orders::PLAY.name)
+        .filter(|(_, (stop, _, _))| {
+            [orders::PLAY.name, super::ORDER.name, orders::PICKER.name].contains(&stop.table)
+        })
     else {
         *last = None;
         return;
@@ -223,7 +244,11 @@ pub(super) fn reveal_focus(
         let Ok((list, view, origin, mut scroll)) = rails.get_mut(ancestor) else {
             continue;
         };
-        if list.0 != crate::lobby::List::Discovery || view.size().y <= 0.0 {
+        if !matches!(
+            list.0,
+            super::List::Discovery | super::List::RankedDesk | super::List::DeckPicker
+        ) || view.size().y <= 0.0
+        {
             continue;
         }
         let top = at.translation.y - control.size().y * 0.5;
@@ -341,6 +366,16 @@ pub(super) fn patch(
         return;
     }
     sync_format(state.bypass_change_detection());
+    if state.ranked.show_decks
+        && (!state.has_central_account()
+            || (!state.ranked_net.needs_deck
+                && matches!(
+                    state.ranked_net.shown_queue(),
+                    api::QueueState::Waiting { .. } | api::QueueState::Assigned { .. }
+                )))
+    {
+        escape(state.bypass_change_detection());
+    }
     let format = queue::effective_format(&state);
     let own = book
         .as_deref()
@@ -397,13 +432,13 @@ pub(super) fn patch(
     let kit = Kit {
         fonts,
         m: desk.metrics,
-        german: state.lobby.lang() == Lang::De,
+        language: state.lobby.lang(),
     };
     let view = queue::look(&state, own, settings.as_deref());
     if painted.queue.as_ref() != Some(&view) {
         commands.entity(desk.queue).despawn_children();
         commands.entity(desk.footer).despawn_children();
-        let has_action = queue::draw(&mut commands, desk.queue, desk.footer, kit, &state, &view);
+        let has_action = queue::draw(&mut commands, desk.queue, desk.footer, kit, &view);
         commands
             .entity(desk.footer)
             .entry::<Node>()

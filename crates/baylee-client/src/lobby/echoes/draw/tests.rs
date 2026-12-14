@@ -68,7 +68,7 @@ fn mounted(ui: &Ui) -> World {
     let fonts = UiFonts::default();
     let kit = Kit {
         fonts: &fonts,
-        german: false,
+        language: baylee_client_core::Lang::En,
         m: crate::shellkit::ShellMetrics::of(
             crate::shellkit::Viewport::desktop(1280.0, 720.0),
             crate::shellkit::TextSize::default(),

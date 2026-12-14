@@ -209,7 +209,7 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
     // (`reachable` in lib.rs), and then the lands are tapped first so the
     // engine asks how to pay rather than taking the life.
     if duel.reachable.contains(&object)
-        && let Some(plan) = crate::mana_for(duel, object)
+        && let Some(plan) = crate::mana_ai::to_play(duel, object)
     {
         duel.last_error = None;
         arm(
@@ -314,9 +314,15 @@ fn members_of(duel: &Duel, object: ObjectId) -> Vec<ObjectId> {
 /// targets, a sacrifice. Anywhere else a card is one card, and the gesture
 /// is an ordinary tap on it.
 pub fn activate(duel: &mut Duel, object: ObjectId, whole: bool) -> Answer {
-    let members = members_of(duel, object);
-    let answered = whole
-        && members.len() > 1
+    if !whole {
+        return activate_card(duel, object);
+    }
+    let members = duel
+        .permanent_fan
+        .as_ref()
+        .and_then(|fan| fan.whole(duel.board.as_ref()?, object))
+        .unwrap_or_else(|| members_of(duel, object));
+    let answered = members.len() > 1
         && duel.interaction.as_mut().is_some_and(|i| {
             i.legal_actions().is_none() && i.toggle_all(&members) != SelectionOutcome::Rejected
         });
@@ -328,7 +334,7 @@ pub fn activate(duel: &mut Duel, object: ObjectId, whole: bool) -> Answer {
 }
 
 /// Explain a refused hand-card gesture using facts visible to this seat.
-fn hand_refusal(duel: &Duel, object: ObjectId) -> Option<Phrase> {
+pub(crate) fn hand_refusal(duel: &Duel, object: ObjectId) -> Option<Phrase> {
     use baylee_client_core::perspective::ControlLine;
     let view = duel.view.as_ref()?;
     // Whoever decides for this seat is why, and not the card's timing or its
@@ -431,7 +437,7 @@ pub(super) fn cast_rows_for(duel: &Duel, object: ObjectId) -> Option<crate::Cast
 
 /// Opens a chooser when there are competing plays or the sole route needs
 /// to be named before confirmation.
-pub(super) fn cast_menu_for(duel: &Duel, object: ObjectId) -> Option<crate::CastMenu> {
+pub(crate) fn cast_menu_for(duel: &Duel, object: ObjectId) -> Option<crate::CastMenu> {
     let menu = cast_rows_for(duel, object)?;
     (menu.row_count() > 1
         || menu.modes.first().is_some_and(|m| {

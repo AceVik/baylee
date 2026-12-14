@@ -34,6 +34,12 @@ pub enum Place {
     Build,
     /// A Tower run's screens outside a duel: its overview, shop and reward.
     Tower,
+    /// Creating a character or exploring Sonnenhain.
+    Adventure,
+    /// Following the northern trail in Whisperwood.
+    Whisperwood,
+    /// Below the ruins, in the Echo Vault.
+    EchoVault,
     /// A table being prepared beneath its loading cover (hushed bridge; table music waits).
     Opening,
     /// A game on screen after the loading screen has cleared.
@@ -90,6 +96,12 @@ pub enum Scene {
     /// A Tower run outside a duel: its own recorded bed; the synthesised
     /// themes play the lobby's music here.
     Tower = 8,
+    /// Sonnenhain, with the lobby movement for synthesised themes.
+    Adventure = 9,
+    /// Whisperwood, with the lobby movement for synthesised themes.
+    Whisperwood = 10,
+    /// Echo Vault, with the lobby movement for synthesised themes.
+    EchoVault = 11,
 }
 
 impl Scene {
@@ -103,6 +115,9 @@ impl Scene {
             6 => Self::Draw,
             7 => Self::Defeat,
             8 => Self::Tower,
+            9 => Self::Adventure,
+            10 => Self::Whisperwood,
+            11 => Self::EchoVault,
             _ => Self::FrontDoor,
         }
     }
@@ -520,6 +535,20 @@ fn listen_for_stingers(request: &ScoreRequest, theme: MusicTheme, memory: &mut M
     }
 }
 
+fn scene_for(place: Place) -> Scene {
+    match place {
+        Place::FrontDoor => Scene::FrontDoor,
+        Place::Lobby => Scene::Lobby,
+        Place::Build => Scene::Build,
+        Place::Tower => Scene::Tower,
+        Place::Adventure => Scene::Adventure,
+        Place::Whisperwood => Scene::Whisperwood,
+        Place::EchoVault => Scene::EchoVault,
+        Place::Opening => Scene::Opening,
+        Place::Table | Place::Finished => Scene::Table,
+    }
+}
+
 /// The score's request for this frame. `dt` is the frame's length in
 /// seconds; the activity and spell flurry decay over it.
 pub fn direct(
@@ -545,14 +574,7 @@ pub fn direct(
         memory.played = Peaks::default();
     }
     memory.opening = place == Place::Opening;
-    request.scene = match place {
-        Place::FrontDoor => Scene::FrontDoor,
-        Place::Lobby => Scene::Lobby,
-        Place::Build => Scene::Build,
-        Place::Tower => Scene::Tower,
-        Place::Opening => Scene::Opening,
-        Place::Table | Place::Finished => Scene::Table,
-    };
+    request.scene = scene_for(place);
     if !matches!(place, Place::Table | Place::Finished | Place::Opening) {
         // A game left behind: the next one starts from nothing.
         let (arrivals, rotation) = (memory.arrivals, memory.rotation);

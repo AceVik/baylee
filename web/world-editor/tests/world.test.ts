@@ -1,0 +1,124 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  blocker,
+  decode,
+  encode,
+  History,
+  move,
+  nextId,
+  place,
+  point,
+  remove,
+} from "../compiled/world.js";
+import { localPrompt, promptFor, propose } from "../compiled/draft.js";
+
+const starter = readFileSync(
+  new URL("../../../crates/baylee-world-engine/content/sonnenhain.json", import.meta.url),
+  "utf8",
+);
+const scene = () => ({ world: decode(starter), selected: null, zone: "town", page: "actors" });
+
+test("current package and untouched legacy v1 packages round trip", () => {
+  assert.deepEqual(JSON.parse(encode(decode(starter))), JSON.parse(starter));
+  const old = JSON.parse(starter);
+  old.version = 1;
+  delete old.dungeon;
+  delete old.town.exits;
+  delete old.forest.exits;
+  const w = decode(JSON.stringify(old));
+  assert.equal(w.town.exits[0].to, "Forest");
+  assert.deepEqual(JSON.parse(encode(w)), old);
+  assert.match(promptFor(w, "town", "Lied"), /Lied/);
+});
+
+test("dragging and reshaping retain valid rectangles and the primary gate alias", () => {
+  const r = scene().world.town;
+  r.obstacles = [{ Rect: { min: point(-20, 10), max: point(10, 30) } }];
+  move(r, { kind: "obstacle", index: 0 }, point(240, -240));
+  assert.deepEqual(r.obstacles[0].Rect, { min: point(210, -240), max: point(240, -220) });
+  move(r, { kind: "obstacle", index: 0, part: "min" }, point(240, -200));
+  assert.deepEqual(r.obstacles[0].Rect.min, point(239, -221));
+  move(r, { kind: "exit", index: 0 }, point(-15, -200));
+  assert.deepEqual(r.exit, r.exits[0].at);
+});
+
+test("kit footprints account for rotation, map edges, openings and tree trunks", () => {
+  const house = { model: "House", at: point(10, 10), yaw: 90, scale: 100 };
+  assert.deepEqual(blocker(house), { Rect: { min: point(-15, -20), max: point(35, 40) } });
+  assert.deepEqual(blocker({ ...house, at: point(240, 240) }).Rect.max, point(240, 240));
+  assert.equal(blocker({ ...house, model: "Arch" }), undefined);
+  const tree = blocker({ ...house, model: "Pine", scale: 200 });
+  assert.deepEqual(tree, { Disc: { center: point(10, 10), radius: 7 } });
+  house.at.x = 15;
+  assert.equal(tree.Disc.center.x, 10);
+});
+
+test("history and explicit authoring keep simulation links intact", () => {
+  const s = scene(),
+    history = new History();
+  const original = structuredClone(s);
+  place(s, "Enemy", point(10, 5));
+  place(s, "waypoint", point(20, 1));
+  assert.equal(s.world.town.patrols.at(-1).id, s.world.town.npcs.at(-1).id);
+  history.record(original, s);
+  const old = history.travel(s, false);
+  assert.deepEqual(old, original);
+  assert.deepEqual(history.travel(old, true), s);
+  remove(s);
+  assert.deepEqual(s.world.town.npcs, original.world.town.npcs);
+  s.selected = {
+    kind: "npc",
+    index: s.world.town.npcs.findIndex((n) => n.id === s.world.quests[0].from),
+  };
+  assert.throws(() => remove(s), /Quest/);
+  assert.equal(nextId([{ id: 64999 }, { id: 1 }], 64999), 2);
+});
+
+test("local writing context includes active and named biographies and excludes other detail", () => {
+  const w = decode(starter);
+  const text = localPrompt(w, "town", "Besuch bei Glockengießerin Oda", 2, false);
+  const context = JSON.parse(text);
+  assert.equal(context.steps, 2);
+  assert.equal(context.reviseProfiles, false);
+  assert.ok(text.includes(w.town.profiles[0].history.de));
+  assert.ok(text.includes(w.dungeon.profiles[0].history.de));
+  assert.ok(!text.includes(w.dungeon.profiles[1].history.de));
+  assert.doesNotMatch(text, /equipped|voice|offers|obstacles|scenery/);
+});
+
+test("proposals build a detached candidate and cannot rewrite the world or mint IDs", () => {
+  const w = decode(starter);
+  const words = { de: "Ein Brief", en: "A letter" };
+  const q = {
+    title: words,
+    description: words,
+    from: 1,
+    to: 2,
+    win: true,
+    enemy: 21,
+    gold: 3,
+    card: false,
+  };
+  const proposed = { quests: [q], profiles: [{ id: 1, history: words, personality: words }] };
+  const out = propose(w, JSON.stringify(proposed));
+  assert.equal(out.changes.length, 2);
+  assert.equal(out.world.quests.length, w.quests.length + 1);
+  assert.deepEqual(w, decode(starter));
+  for (const bad of [
+    { quests: [{ ...q, id: 77 }] },
+    { town: {} },
+    { quests: [{ ...q, from: 21 }] },
+    { quests: [{ ...q, enemy: 1 }] },
+    { quests: Array(9).fill(q) },
+    {},
+  ]) {
+    assert.throws(() => propose(w, JSON.stringify(bad)));
+  }
+  assert.throws(() => propose(w, '{"__proto__":{"bad":true}}'));
+  const prompt = promptFor(out.world, "town", "Brief");
+  assert.match(prompt, /personality/);
+  assert.match(prompt, /history/);
+  assert.doesNotMatch(prompt, /voice|patrols|offers|obstacles/);
+});

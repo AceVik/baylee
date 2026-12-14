@@ -27,6 +27,23 @@ diagnostics go to stderr. CLI arguments, especially account passwords, must
 not be copied into transcripts. No command is automatically authorised to
 contact production or run a release.
 
+## European Highlander check
+
+`cargo tools highlander` compares the checked-in
+[European Highlander bans](banlists-and-formats.md#european-highlander-in-the-deck-builder)
+with the [council rules](https://europeanhighlander.eu/rules/). It reads
+only that HTTPS page and the local snapshot. Missing entries, an unexpected
+page layout, a changed ruling or an expired trial fail the check. Review the
+council decision and its effective date before updating the snapshot, trial
+checks and tests together.
+
+`.github/workflows/highlander.yml` runs the check on the 1st and 15th of
+each month at 17:29 UTC and supports manual dispatch. The workflow has
+read-only permissions and uses no deployment credentials. No network
+access to the council site occurs in a game or a unit test.
+
+## Script replacements
+
 | Former script | Rust command |
 | --- | --- |
 | `scripts/devctl/recording.py` | `cargo tools recording record`, `encode`, `status`, `stop` |
@@ -58,12 +75,29 @@ and talks to it over stdin and stdout (`docs/dev/commands.md` §"Running"): it
 fills Central's and the Tower's databases, and then signs the stack's one
 account in with the client's own code, up to the gateway's answer about its
 Tower hosting. It is loopback development only and no shipped binary links
-it. The cheap-model card
+it.
+
+`cargo dev stack up --world` stages the Adventure realm and world worker
+binaries beside the gateway. Startup waits for `GET /health` to report
+the realm online and both workers connected. Each worker can host all three
+starter zones. The supervisor generates separate realm and worker credentials
+for this run and gives the gateway both in its environment. Each outbound
+service gets its own credential. The realm also receives the connection
+string for its database. The worker logs have distinct names. `stack fail-worker` sends
+a request to the running supervisor, which kills and reaps exactly one
+owned worker by child handle. It never signals a PID from a file. Unexpected
+exits still fail the run. See [running the local stack](dev/commands.md#running).
+
+The cheap-model card
 lanes (`scripts/llm/`, `tools/cardbatch/`, `baylee-tools llm` and `cardbatch`)
 were removed on 20.10.2026; cards are written by the batch's author model and
 reviewed by another (`docs/cards.md`). Python remains only in `tools/trainer`.
 Historical reports retain original command names as evidence of how their
 measurements were made; they are not current instructions.
+
+Trunk calls the internal `cargo dev web-staging` hook on the staged index.
+It moves the WebAssembly integrity digest to the bootstrap script before
+publication. The hook fails if Trunk's generated markup no longer matches.
 
 Current landing runs the full and desktop/server feature gates. Android,
 iOS and browser/wasm support are coming soon: mobile commands and

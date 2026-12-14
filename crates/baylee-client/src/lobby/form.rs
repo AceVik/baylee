@@ -11,12 +11,43 @@ use crate::shellkit::controls::{self, Kit};
 use crate::shellkit::{Frame, px_fixed, tokens};
 use bevy::prelude::*;
 
-/// The width of the captions' column, at factor 1: the longest caption in
-/// either language ("Denkaufwand", "Startregeln") and a little air.
+/// Width at factor 1. Long translations wrap within this column, leaving
+/// the same space for inputs and presets in every language.
 const CAPTION_W: f32 = 124.0;
 
 /// Font Awesome's warning triangle.
 const WARNING: char = '\u{f071}';
+
+/// Table controls on the 720-high canvas. At a 390-point window height each
+/// 60-unit target is still 32.5 points across. Enlarging the controls alone
+/// preserves the four columns and leaves portrait and card art unscaled.
+pub(crate) fn table_controls(mut kit: Kit) -> Kit {
+    if kit.m.touch() {
+        kit.m.hit = kit.m.hit.max(60.);
+        kit.m.control = kit.m.control.max(60.);
+        kit.m.small = kit.m.small.max(15.);
+        kit.m.text = kit.m.text.max(17.);
+    }
+    kit
+}
+
+/// Keep the table's editable fields aligned with its buttons.
+pub(super) fn table_targets(kit: Kit, mut fields: super::Metrics) -> (Kit, super::Metrics) {
+    let kit = table_controls(kit);
+    if kit.m.touch() {
+        fields.tap = fields.tap.max(kit.m.hit);
+        fields.text = fields.text.max(kit.m.text);
+    }
+    (kit, fields)
+}
+
+/// A separate corner target can use more room than a row of eight presets.
+pub(crate) fn table_sheet(mut kit: Kit) -> Kit {
+    if kit.m.touch() {
+        kit.m.hit = kit.m.hit.max(72.);
+    }
+    kit
+}
 
 /// How a line under a control reads.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -39,7 +70,25 @@ fn stacked(kit: Kit) -> bool {
 
 /// A row's caption in words: the body's size, in muted ink.
 pub(super) fn caption(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
-    controls::label(commands, kit, text, kit.m.text, tokens::MUTED)
+    let words = controls::label(commands, kit, text, kit.m.text, tokens::MUTED);
+    fit_label(commands, words, Justify::Left);
+    words
+}
+
+/// Bound the text, not the row height. Prefer whole words but allow a
+/// long compound to break before it can cover a neighbouring control.
+pub(super) fn fit_label(commands: &mut Commands, words: Entity, alignment: Justify) {
+    commands.entity(words).insert((
+        Node {
+            min_width: px_fixed(0.0),
+            width: percent(100),
+            ..default()
+        },
+        TextLayout::new(alignment, bevy::text::LineBreak::WordOrCharacter),
+        bevy::ui::LayoutConfig {
+            use_rounding: false,
+        },
+    ));
 }
 
 /// One row of the form: `text` in the captions' column and `content`
@@ -210,25 +259,4 @@ pub(super) fn said(commands: &mut Commands, kit: Kit, tone: Tone, text: &str) ->
             node.align_items = AlignItems::Center;
         });
     line
-}
-
-/// A quiet box inside a row: what a disclosure opens, what this machine
-/// has. One look for both sheets.
-pub(super) fn inset(commands: &mut Commands, kit: Kit) -> Entity {
-    commands
-        .spawn((
-            Node {
-                width: percent(100),
-                flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(6.0),
-                padding: UiRect::axes(kit.m.px(12.0), kit.m.px(8.0)),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                ..default()
-            },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.32)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.78)),
-            Pickable::IGNORE,
-        ))
-        .id()
 }

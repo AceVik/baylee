@@ -59,6 +59,8 @@ pub mod housedeck;
 pub mod live4;
 #[cfg(feature = "llm")]
 pub mod llmchair;
+#[cfg(feature = "mana")]
+pub mod mana4;
 #[cfg(feature = "onnx")]
 pub mod netplay;
 #[cfg(feature = "onnx")]

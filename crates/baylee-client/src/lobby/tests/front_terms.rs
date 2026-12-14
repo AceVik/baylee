@@ -776,7 +776,7 @@ fn the_terms_scroller_ends_at_the_last_block_and_accepts_there() {
         let kit = crate::shellkit::controls::Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(w, h), step),
-            german: true,
+            language: baylee_client_core::Lang::De,
         };
         let state = german_gateway_terms_state(false, false);
         let root = spawn_laid_out_sheet(&mut app, state, kit, w, h);
@@ -929,7 +929,7 @@ fn delete_my_data_on_this_gateway_has_room_without_clipping() {
         let kit = crate::shellkit::controls::Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(w, h), step),
-            german: true,
+            language: baylee_client_core::Lang::De,
         };
         let state = german_gateway_terms_state(true, true);
         let root = spawn_laid_out_sheet(&mut app, state, kit, w, h);
@@ -1150,7 +1150,7 @@ fn refusal_toast_stands_above_the_terms_modal_foot() {
         let kit = crate::shellkit::controls::Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(fw, fh), TextSize::M),
-            german: true,
+            language: baylee_client_core::Lang::De,
         };
         let _ = spawn_laid_out_sheet(&mut app, state, kit, fw, fh);
         app.update();

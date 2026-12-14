@@ -90,6 +90,121 @@ fn verify(client: &mut Client, gw: &mut Gateway, tag: &str) {
 // ---------------------------------------------------------------------------
 
 #[test]
+fn history_search_applies_before_the_limit_on_the_visible_tab() {
+    use crate::social::{ChatTab, TabFilter};
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.say(&mut gw, "/w Bob Frühe Karte");
+    alice.say(&mut gw, "/w Bob second message");
+    bob.deliver(&mut gw);
+    let private = TabFilter::standard(ChatTab::Private);
+    let result = bob.social.search_where(&private, 1, "  FRÜHE ");
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].1.body().expect("message").text, "Frühe Karte");
+    assert_eq!(bob.social.search_where(&private, 3, "alice").len(), 2);
+    assert!(
+        bob.social
+            .search_where(&TabFilter::standard(ChatTab::Global), 3, "alice")
+            .is_empty()
+    );
+}
+
+#[test]
+fn share_requires_a_stable_recipient_and_round_trips_as_encrypted_metadata() {
+    use crate::social::{Attachment, Body};
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.say(&mut gw, "/w Bob deck?");
+    bob.deliver(&mut gw);
+    let conv = only_key(&bob, DM_AB).conv;
+    let deck = Body {
+        text: "deck".to_owned(),
+        attachment: Some(Attachment::Deck {
+            main: vec![(20, 1), (29, 10)],
+            side: vec![(35, 1)],
+            commanders: vec![20],
+        }),
+        ..Body::default()
+    };
+    bob.act(&mut gw, Intent::Panel(Some(conv.clone())));
+    bob.act(&mut gw, Intent::Share(conv.clone(), deck.clone()));
+    alice.deliver(&mut gw);
+    assert_eq!(
+        alice.message_lines(DM_AB).last().expect("received").body(),
+        Some(&deck)
+    );
+    bob.act(&mut gw, Intent::Panel(Some(crate::social::ConvId::Global)));
+    bob.act(&mut gw, Intent::Share(conv, deck));
+    alice.deliver(&mut gw);
+    assert_eq!(
+        alice.message_lines(DM_AB).len(),
+        2,
+        "a stale confirmation cannot send"
+    );
+}
+
+#[test]
+fn replies_and_reactions_survive_encrypted_delivery_without_copying_the_original() {
+    use crate::social::{Attachment, Reaction};
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.say(&mut gw, "/w Bob The first line");
+    bob.deliver(&mut gw);
+    let key = only_key(&bob, DM_AB);
+    bob.act(&mut gw, Intent::Quote(key.clone()));
+    bob.say(&mut gw, "reply");
+    assert!(bob.social.composer().quoted().is_none());
+    bob.act(&mut gw, Intent::React(key.clone(), Reaction::Heart));
+    alice.deliver(&mut gw);
+    let lines = alice.message_lines(DM_AB);
+    assert_eq!(lines.len(), 3);
+    let context = |text: &str| {
+        lines
+            .iter()
+            .filter_map(|line| line.body())
+            .find(|body| body.text == text)
+            .unwrap()
+            .attachment
+            .clone()
+            .unwrap()
+    };
+    let reply = context("reply");
+    assert_eq!(reply, Attachment::Reply { id: key.id.clone() });
+    assert_eq!(reply.original(&alice.social, &key.conv).unwrap().key, key);
+    assert!(reply.original(&alice.social, &Conv::Global).is_none());
+    assert_eq!(
+        context("♥"),
+        Attachment::Reaction {
+            id: key.id,
+            mark: Reaction::Heart
+        }
+    );
+}
+
+#[test]
+fn sent_cue_waits_for_acceptance_and_never_plays_for_a_self_echo_or_quiet_chat() {
+    let (mut gw, mut alice, bob) = pair();
+    let confirmations = |client: &Client| {
+        client
+            .log
+            .iter()
+            .filter(|e| matches!(e, Effect::Sound(crate::social::ChatCue::Sent)))
+            .count()
+    };
+    alice.say(&mut gw, "/w Bob a line while you are away");
+    assert_eq!(confirmations(&alice), 1);
+    assert_eq!(gw.waiting(&bob.device()).len(), 1);
+    alice.deliver(&mut gw);
+    assert_eq!(confirmations(&alice), 1);
+    alice.act(&mut gw, Intent::Quiet(true));
+    alice.say(&mut gw, "/w Bob silent");
+    assert_eq!(last_state(&alice, DM_AB), LineState::Final);
+    assert_eq!(confirmations(&alice), 1);
+    alice.act(&mut gw, Intent::Quiet(false));
+    alice.drop_answers = true;
+    alice.say(&mut gw, "/w Bob still pending");
+    assert_eq!(last_state(&alice, DM_AB), LineState::Pending);
+    assert_eq!(confirmations(&alice), 1);
+}
+
+#[test]
 fn a_whisper_reaches_the_friend_once_with_the_gateways_handle_and_the_acks_clear_the_slot() {
     let (mut gw, mut alice, mut bob) = pair();
     let bob_dev = bob.device();
@@ -1782,6 +1897,35 @@ fn a_line_in_a_conversation_not_open_counts_unread_and_opening_the_panel_clears_
     alice.say(&mut gw, "/w Bob four");
     bob.deliver(&mut gw);
     assert_eq!(bob.conv(DM_AB).unwrap().unread, 1);
+    bob.act(&mut gw, Intent::MarkRead(conv));
+    assert_eq!(bob.social.unread_total(), 0);
+}
+
+#[test]
+fn searching_or_reading_history_keeps_new_messages_unread_despite_own_echoes() {
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.say(&mut gw, "/w Bob first");
+    bob.deliver(&mut gw);
+    let conv = only_key(&bob, DM_AB).conv;
+    bob.act(&mut gw, Intent::Panel(Some(conv.clone())));
+    bob.social.set_history_obscured(true);
+    alice.say(&mut gw, "/w Bob unread");
+    bob.deliver(&mut gw);
+    bob.say(&mut gw, "/w Alice my reply");
+    bob.act(&mut gw, Intent::Panel(Some(conv.clone())));
+    let pending = bob.conv(DM_AB).expect("dm");
+    assert_eq!(pending.unread, 1);
+    assert_eq!(
+        pending
+            .unread_lines()
+            .next()
+            .expect("unread")
+            .body()
+            .expect("message")
+            .text,
+        "unread"
+    );
+    bob.social.set_history_obscured(false);
     bob.act(&mut gw, Intent::MarkRead(conv));
     assert_eq!(bob.social.unread_total(), 0);
 }

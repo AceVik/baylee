@@ -78,11 +78,11 @@ fn tiers(ladder: &str) -> Result<Vec<Tier<'_>>> {
     Ok(tiers)
 }
 
-fn render(opts: &usvg::Options, width: u32, height: u32, body: &str) -> Result<RgbaImage> {
+fn render(opts: &usvg::Resolvers<'_>, width: u32, height: u32, body: &str) -> Result<RgbaImage> {
     let svg = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">{body}</svg>"#
     );
-    let tree = usvg::Tree::from_str(&svg, opts)?;
+    let tree = usvg::Tree::from_str(&svg, &usvg::Options::default(), opts)?;
     let mut pixels = tiny_skia::Pixmap::new(width, height).ok_or("invalid art dimensions")?;
     resvg::render(
         &tree,
@@ -154,7 +154,7 @@ fn master(path: &Path, tier: usize) -> Result<RgbaImage> {
 }
 
 fn division(
-    opts: &usvg::Options,
+    opts: &usvg::Resolvers<'_>,
     base: &RgbaImage,
     tier: &Tier,
     family: &str,
@@ -197,6 +197,11 @@ fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     if let [action] = args.as_slice()
+        && action == "table"
+    {
+        return frames::table::write(&root);
+    }
+    if let [action] = args.as_slice()
         && action == "frames"
     {
         return frames::write(&root);
@@ -207,17 +212,22 @@ fn main() -> Result<()> {
         return shaders::gallery(&root, Path::new(ladder), Path::new(output));
     }
     if !(1..=2).contains(&args.len()) {
-        return Err("usage: baylee-rank-art LADDER_CSV [ORIGINAL_PAINTINGS_DIR] | shaders LADDER_CSV OUTPUT.html | frames".into());
+        return Err("usage: baylee-rank-art LADDER_CSV [ORIGINAL_PAINTINGS_DIR] | shaders LADDER_CSV OUTPUT.html | frames | table".into());
     }
     let out = root.join("art/baylee/ranks");
     let ladder = fs::read_to_string(&args[0])?;
     let tiers = tiers(&ladder)?;
-    let mut opts = usvg::Options::default();
+    let mut db = usvg::fontdb::Database::new();
     for font in ["Faustina.ttf", "AlegreyaSans-Regular.ttf"] {
-        opts.fontdb_mut().load_font_data(fs::read(
+        db.load_font_data(fs::read(
             root.join("crates/baylee-client/assets/fonts").join(font),
         )?);
     }
+    let fonts = usvg::FontdbResolver::new(move || db);
+    let opts = usvg::Resolvers {
+        font: &fonts,
+        ..Default::default()
+    };
     for family in FAMILIES {
         let dir = out.join(family);
         fs::create_dir_all(&dir)?;

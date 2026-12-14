@@ -237,6 +237,38 @@ fn a_pool_row_offers_a_way_to_choose_its_printing() {
     );
 }
 
+#[test]
+fn touch_reads_pool_and_deck_pictures_without_changing_copies_or_prints() {
+    let mut app = headless();
+    stocked(&mut app);
+    sized(&mut app, 1400.0);
+    app.insert_resource(crate::shellkit::InputClass::Touch);
+    let original = {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.build_deck();
+        assert!(state.lobby.builder_mut().add(0, Zone::Main));
+        state.lobby.builder().entries(Zone::Main).to_vec()
+    };
+    app.update();
+    let controls = presses(&mut app);
+    // Slot 0 is now hidden by the default "not in deck" pool filter.
+    for action in [BuildPress::Inspect(1), BuildPress::InspectRow(0)] {
+        assert!(
+            controls
+                .iter()
+                .filter(|p| **p == Press::Build(action))
+                .count()
+                >= 2,
+            "both the name and the picture should inspect {action:?} in {controls:?}"
+        );
+        press(&mut app, Press::Build(action));
+        press(&mut app, Press::Build(BuildPress::PickerClose));
+        let state = app.world().resource::<LobbyState>();
+        assert!(state.lobby.builder().picker().is_none());
+        assert_eq!(state.lobby.builder().entries(Zone::Main), original);
+    }
+}
+
 /// A deck row previews the printing it names, not the one the registry
 /// happens to point at — that is the whole point of having chosen one.
 #[test]
@@ -805,6 +837,57 @@ fn bubbled_pointer_press_on_modal_button_preserves_deepest_press_across_rebuild(
         Finish::Foil,
         "deepest pressed Foil button must be recovered across rebuild"
     );
+}
+
+#[test]
+fn touch_reads_a_starting_card_without_editing_a_seat_or_the_deck() {
+    let mut app = headless();
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::ZERO,
+    ));
+    app.world_mut().resource_mut::<LobbyState>().offline =
+        Some(super::offline::Offline::without_a_file());
+    tap_control(&mut app, "play offline", |p| {
+        *p == Press::Front(FrontPress::PlayOffline)
+    });
+    open_a_table(&mut app);
+    press(
+        &mut app,
+        Press::Shared(SharedPress::OpenMenu(ShellMenu::Seat(0))),
+    );
+    app.update();
+    tap_control(&mut app, "starting position", |p| {
+        *p == Press::Room(RoomPress::RoomSetup(0))
+    });
+    sized(&mut app, 1400.);
+    app.insert_resource(crate::shellkit::InputClass::Touch);
+    let before = {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.builder_mut().set_pool(pool_cards(), false);
+        state.lobby.focus_on(Field::RoomBoard(0));
+        state.lobby.set_field(Field::RoomBoard(0), "Llanowar");
+        state.lobby.room_draft().expect("host draft").clone()
+    };
+    app.update();
+    press(&mut app, Press::Build(BuildPress::Inspect(0)));
+    let add = Press::Room(RoomPress::RoomCardAdd(0, 0, false));
+    {
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(crate::buildui::reader::room_slot(state), Some(0));
+    }
+    // A second finger can still release the now covered button.
+    press(&mut app, add);
+    press(&mut app, Press::Build(BuildPress::PickerClose));
+    {
+        let state = app.world().resource::<LobbyState>();
+        assert_eq!(state.lobby.room_draft(), Some(&before));
+        assert_eq!(state.lobby.field(Field::RoomBoard(0)), "Llanowar");
+        assert_eq!(state.lobby.builder().counts().main, 0);
+    }
+    press(&mut app, add);
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.lobby.room_card(0, 0).unwrap().name, "Llanowar Elves");
+    assert_eq!(state.lobby.builder().counts().main, 0);
 }
 
 /// The Room `printing_picker` overlay (`Screen::Table`) must support refresh,

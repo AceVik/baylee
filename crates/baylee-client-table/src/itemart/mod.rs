@@ -166,8 +166,9 @@ impl UiMaterial for Material {
 #[derive(Resource, Default)]
 struct Cache(BTreeMap<(usize, usize, usize), Handle<Material>>);
 
-/// Keeps all 31 portrait/atlas textures resident from startup so rebuilt or
-/// newly opened Tower surfaces render on Frame 0 with zero async pop-in.
+/// Native installs have the paintings on disk and keep them ready for the
+/// first Tower frame. Browsers request a painting when a material needs it.
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Resource)]
 struct Preloaded(#[expect(dead_code)] Vec<Handle<Image>>);
 
@@ -308,19 +309,20 @@ pub fn install(app: &mut App) {
     {
         return;
     }
-    let preloaded = {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
         let server = app.world().resource::<AssetServer>();
-        PICTURES
+        let preloaded = PICTURES
             .into_iter()
             .chain(ATLASES)
             .map(|path| server.load(path))
-            .collect()
-    };
+            .collect();
+        app.insert_resource(Preloaded(preloaded));
+    }
     embedded_asset!(app, "ui.wesl");
     bevy::shader::load_shader_library!(app, "common.wesl");
     world::install(app);
-    app.insert_resource(Preloaded(preloaded))
-        .init_resource::<Cache>()
+    app.init_resource::<Cache>()
         .add_plugins(UiMaterialPlugin::<Material>::default())
         .add_systems(
             PostUpdate,

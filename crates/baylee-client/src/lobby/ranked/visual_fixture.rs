@@ -25,14 +25,214 @@ pub(crate) fn fixture_session(state: &LobbyState) -> bool {
             .is_some_and(|h| h.public_id == Some([0; 16]))
 }
 
+/// The isolated QA desk has no account worker. Exercise the same projection
+/// and attribution layout without sending even synthetic cards to Central.
+pub(super) fn deck_rating(state: &LobbyState) -> Option<(Format, Uuid, api::DeckPreview)> {
+    if !enabled()
+        || !fixture_session(state)
+        || std::env::var_os("BAYLEE_CENTRAL_DEV_ENDPOINT").is_some()
+    {
+        return None;
+    }
+    let format = queue::effective_format(state);
+    let (id, _) = queue::selected(state)?;
+    Some((
+        format,
+        id,
+        api::DeckPreview {
+            format,
+            elo: 1463,
+            source: api::PreviewSource::Inherited,
+            edit_loss: 7,
+            changed_copies: 2,
+            compared_copies: 60,
+            rank: Rank {
+                league: League::Gold,
+                division: Some(2),
+                champion_place: None,
+            },
+            placement_games: 10,
+        },
+    ))
+}
+
+/// Exercise a real import dialog without borrowing the user's clipboard.
+pub(crate) fn deck_sample(state: &mut LobbyState, sample: &str) -> bool {
+    if !enabled() || !fixture_session(state) {
+        return false;
+    }
+    if sample == "pool" {
+        // Keep real print IDs, costs and layout so the review exercises the
+        // exact same thumbnail loader and hover preview as an ordinary deck.
+        let cards = baylee_cards::pool::rows()
+            .iter()
+            .filter(|card| matches!(card.english_name.as_str(), "Forest" | "Island" | "Sol Ring"))
+            .map(baylee_client_core::PoolCard::from_registry)
+            .collect();
+        state.lobby.apply(LobbyEvent::Pool {
+            cards,
+            has_text: true,
+        });
+        seed_editions(state);
+        return true;
+    }
+    let text = match sample {
+        "list" => {
+            "4 Forest (MDD) 301 [Foil]\n2 Island (MDD) 294 (etched)\n1 Sol Ring (FRC) 21\n\nSideboard\n1 Forest"
+        }
+        "prose" => {
+            "Bitte vier Forest aus M11, Nummer 247, in Foil und einen Sol Ring ins Sideboard."
+        }
+        "file" => "https://github.com/example/decks/blob/main/cats.txt",
+        _ => return false,
+    };
+    let builder = state.lobby.builder_mut();
+    if !matches!(
+        builder.transfer(),
+        Some(baylee_client_core::deckbuilder::transfer::Transfer::Import(
+            _
+        ))
+    ) {
+        return false;
+    }
+    builder.import_paste(text);
+    true
+}
+
+/// Use known catalogue IDs for the choices above, leaving the sideboard
+/// Forest on the compiled reference so both prints can be compared.
+fn seed_editions(state: &mut LobbyState) {
+    use baylee_client_core::deckbuilder::{Printing, Zone};
+    let deck = state.lobby.builder_mut();
+    for (name, set, number, id) in [
+        (
+            "Forest",
+            "mdd",
+            "301",
+            "2e781bfd-f8cb-4d20-b977-4359f3a21311",
+        ),
+        (
+            "Island",
+            "mdd",
+            "294",
+            "1335d293-3dd2-4f13-bd2c-22181f4528ee",
+        ),
+        (
+            "Sol Ring",
+            "frc",
+            "21",
+            "8ee443cc-e17a-493b-9c93-1f9e141a30e4",
+        ),
+    ] {
+        let Some(slot) = deck.pool().iter().position(|c| c.english_name == name) else {
+            continue;
+        };
+        let index = deck.pool()[slot].index;
+        let _ = deck.open_picker(slot, Zone::Main);
+        deck.set_printings(
+            index,
+            vec![Printing {
+                scryfall_id: id.into(),
+                set: set.into(),
+                collector_number: number.into(),
+                lang: "en".into(),
+                ..default()
+            }],
+            true,
+        );
+        deck.close_picker();
+    }
+}
+
 pub(super) fn install(app: &mut App) {
     if enabled() {
         app.add_systems(
             Update,
             (
                 seat_an_ai,
+                room_profiles,
                 dev_own_profile.before(super::apply_player_defaults),
             ),
+        );
+    }
+}
+
+/// Cover the podium, ordinary divisions, and missing profiles without
+/// accepting handles from outside the fixture's isolated waiting room.
+fn room_profiles(state: Res<LobbyState>, mut book: ResMut<crate::lobby::ranked_profile::Book>) {
+    if !fixture_session(&state) || std::env::var_os("BAYLEE_CENTRAL_DEV_ENDPOINT").is_some() {
+        return;
+    }
+    let Some(ticket) = state.lobby.awaiting() else {
+        return;
+    };
+    let Some(game) = state
+        .lobby
+        .games()
+        .iter()
+        .find(|g| g.id == ticket.game_id && g.name == "Abendrunde")
+    else {
+        return;
+    };
+    let ranks = [
+        (League::Champion, None, Some(1)),
+        (League::Diamond, Some(2), None),
+        (League::Champion, None, Some(2)),
+        (League::Gold, Some(4), None),
+        (League::Champion, None, Some(3)),
+        (League::Master, None, None),
+        (League::Platinum, Some(1), None),
+        (League::Bronze, Some(3), None),
+    ];
+    for ((seat, (league, division, champion_place)), elo) in game
+        .seats
+        .iter()
+        .zip(ranks)
+        .zip([2710, 1830, 2675, 1550, 2660, 2200, 1790, 1210])
+    {
+        let Some(key) = seat
+            .player
+            .as_ref()
+            .filter(|h| book.arrival_profile(h).is_none())
+        else {
+            continue;
+        };
+        let games = 120 + seat.seat;
+        book.seed_public(
+            key.clone(),
+            crate::lobby::ranked_profile::Profile {
+                account: *Uuid::now_v7().as_bytes(),
+                season: api::Season {
+                    id: [1; 16],
+                    name: "S1".into(),
+                    starts: 0,
+                    ends: None,
+                },
+                formats: vec![api::Standing {
+                    format: Format::Commander,
+                    track: api::Track::Player,
+                    deck: None,
+                    rank: Rank {
+                        league,
+                        division,
+                        champion_place,
+                    },
+                    elo,
+                    placement_games: 10,
+                    games,
+                    wins: 77,
+                    losses: games - 77,
+                    draws: 0,
+                    career: api::Record {
+                        games,
+                        wins: 77,
+                        losses: games - 77,
+                        draws: 0,
+                    },
+                }],
+                awards: Vec::new(),
+                ai: None,
+            },
         );
     }
 }
@@ -166,20 +366,32 @@ pub(crate) fn populate(state: &mut LobbyState) -> bool {
         username: Some("Laurel".into()),
     });
     let decks = [
-        ("Morgenrot", Format::Standard),
-        ("Waldwache", Format::Standard),
-        ("Sternenmeer", Format::Highlander),
-        ("Solstice", Format::Commander),
+        ("Morgenrot", Format::Standard, "Lightning Strike"),
+        ("Waldwache", Format::Standard, "Llanowar Elves"),
+        ("Sternenmeer", Format::Highlander, "Counterspell"),
+        ("Solstice", Format::Commander, "Giada, Font of Hope"),
     ];
     state.lobby.apply(LobbyEvent::Decks(
         decks
             .into_iter()
-            .map(|(name, format)| DeckSummary {
-                id: Uuid::now_v7().to_string(),
-                name: name.into(),
-                format: format.as_str().into(),
-                copies: if format == Format::Standard { 60 } else { 100 },
-                ..default()
+            .map(|(name, format, lead)| {
+                let commanders: Vec<String> = (format == Format::Commander)
+                    .then(|| lead.to_owned())
+                    .into_iter()
+                    .collect();
+                let digest = baylee_cards::digest::digest(&[format!("1 {lead}")], &[], &commanders);
+                DeckSummary {
+                    id: Uuid::now_v7().to_string(),
+                    name: name.into(),
+                    format: format.as_str().into(),
+                    copies: if format == Format::Standard { 60 } else { 100 },
+                    side_copies: if format == Format::Standard { 15 } else { 0 },
+                    identity: digest.identity,
+                    commanders,
+                    leaders: digest.leaders,
+                    signature: digest.signature,
+                    ..default()
+                }
             })
             .collect(),
     ));
@@ -212,26 +424,29 @@ pub(crate) fn populate(state: &mut LobbyState) -> bool {
     true
 }
 
-/// Seats the fixture's account as the host of a waiting room with one guest
-/// and two open chairs: the room page and its chair sheets, with no gateway
-/// behind them. Only after [`populate`].
-pub(crate) fn host_room(state: &mut LobbyState) -> bool {
-    if !enabled() || !fixture_session(state) {
-        return false;
-    }
-    let seat = |n: u32, who: Option<&str>, you: bool| GameSeat {
+fn seat(n: u32, who: Option<&str>, you: bool) -> GameSeat {
+    GameSeat {
         seat: n,
         host: you,
         taken: who.is_some(),
         player: who.map(str::to_string),
         you,
-        ready: who.is_some() && !you,
         ..default()
-    };
+    }
+}
+
+/// Seats the fixture's account as the host of a waiting room with one guest
+/// and two open chairs: the room page and its chair sheets, with no gateway
+/// behind them. Only after [`populate`].
+pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
+    if !enabled() || !fixture_session(state) {
+        return false;
+    }
     let id = Uuid::now_v7().to_string();
-    let room = GameSummary {
+    let mut room = GameSummary {
         id: id.clone(),
         name: "Abendrunde".into(),
+        places: Some(baylee_protocol::seating::SeatLayout::default()),
         host: Some("Laurel#0001".into()),
         yours: true,
         state: "waiting".into(),
@@ -243,9 +458,65 @@ pub(crate) fn host_room(state: &mut LobbyState) -> bool {
         ],
         ..default()
     };
-    state
-        .lobby
-        .apply(LobbyEvent::Games(GameListing::of(vec![room])));
+    if scene == "two" {
+        room.seats.truncate(2);
+    }
+    if scene == "guest" {
+        room.yours = false;
+        room.host.clone_from(&room.seats[1].player);
+        room.seats[0].host = false;
+        room.seats[1].host = true;
+    }
+    if matches!(scene, "swap" | "incoming") {
+        use baylee_core::preset::{RoomSeatSetup, StartingCounter};
+        room.setup.seats = vec![
+            RoomSeatSetup {
+                life: Some(30),
+                permanents: vec!["Forest".into(), "Sol Ring".into()],
+                counters: vec![
+                    vec![],
+                    vec![StartingCounter {
+                        kind: "charge".into(),
+                        amount: 2,
+                    }],
+                ],
+            },
+            RoomSeatSetup {
+                life: Some(25),
+                permanents: vec!["Island".into()],
+                ..default()
+            },
+        ];
+        room.places
+            .get_or_insert_default()
+            .offers
+            .push(baylee_protocol::seating::SeatOffer {
+                from: 1,
+                to: 0,
+                setup: scene == "swap",
+                assign: false,
+            });
+    }
+    if matches!(scene, "eight" | "eight_teams") {
+        room.seats = (0..8)
+            .map(|i| {
+                let mut s = seat(
+                    i,
+                    Some(&format!("NachtwandererAmSilbersee{}#1234", i + 1)),
+                    i == 0,
+                );
+                s.team = if scene == "eight_teams" {
+                    u8::try_from(i + 1).ok()
+                } else {
+                    Some(if i % 2 == 0 { 1 } else { 2 })
+                };
+                s.ready = i != 0;
+                s.deck = "Ein ausgesprochen langer Name für ein Commander-Deck".into();
+                s.format = "commander".into();
+                s
+            })
+            .collect();
+    }
     state.lobby.apply(LobbyEvent::Seated(
         baylee_client_core::lobby::SeatHandover {
             game_id: id,
@@ -254,6 +525,17 @@ pub(crate) fn host_room(state: &mut LobbyState) -> bool {
             local: false,
         },
     ));
+    let next = state
+        .lobby
+        .apply(LobbyEvent::Games(GameListing::of(vec![room])));
+    // A real host gets this reply after opening a room. Leaving the request
+    // unanswered here would keep every network action disabled forever.
+    if matches!(
+        next,
+        Some(baylee_client_core::lobby::LobbyRequest::HostedProfiles)
+    ) {
+        state.lobby.apply(LobbyEvent::HostedProfiles(Vec::new()));
+    }
     true
 }
 

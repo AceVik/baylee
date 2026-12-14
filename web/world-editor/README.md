@@ -1,0 +1,291 @@
+# Baylee Adventure world editor
+
+This German-language development client runs independently of the game.
+The [Rust binary](../../tools/world-editor/) embeds the UI, the project's
+[portraits and landscape](../../art/baylee/world/README.md) and the
+[starter world](../../crates/baylee-world-engine/content/sonnenhain.json).
+A desktop browser and the binary are sufficient to edit a world. No player
+account, database, running realm, JavaScript package manager or model is
+required.
+
+## Start a project
+
+From the repository root run
+
+```console
+cargo run -p baylee-world-editor -- --file target/world-editor/my-world.json
+```
+
+Open [the local editor](http://127.0.0.1:28796/). Use the exact numeric
+address printed at startup. `--port 0` chooses an available port. Without
+`--file`, the project path is `target/world-editor/sonnenhain.json`. Keep
+lasting projects outside `target`, which a clean build may remove.
+
+* A missing file starts with a working copy of the bundled world. A file
+  appears on disk only after **Speichern**. The server writes a temporary
+  file in the same directory, checks the last opened revision and renames
+  it into place. A stale browser tab gets a conflict. Export its draft
+  before refreshing. Run only one editor server per project.
+* **Importieren** validates a JSON package and replaces the in-memory
+  draft. **Speichern** still targets the path selected at startup.
+  **Exportieren** downloads the validated draft without changing that file.
+* **Prüfen** uses the actual [world loader](../../crates/baylee-world-engine/).
+  The same check runs after edits and before import, save and export. A
+  package may be at most 512 KiB. Editing can change JSON formatting.
+  Validate the exact output that will run on all hosts.
+
+```console
+cargo run -p baylee-world-editor -- --check --file target/world-editor/my-world.json
+```
+
+The command prints the SHA-256 digest on success. Follow the
+[deployment guide](../../docs/adventure.md#authoring-worlds) to use the
+same bytes with the realm and its workers. Edits do not hot-reload a live
+game. Preserve existing quest and speaker IDs for saved characters.
+
+## Edit the map
+
+The canvas is a schematic top-down view. The muted landscape, original
+buildings, market and water help orient the author. The **Objekte** list
+identifies the package's editable placements, blocked areas, spawn and
+gates, even where they overlap. Verify the final appearance in the game.
+
+1. Select **Sonnenhain**, **Flüsterwald** or **Echogewölbe**. Older version
+   1 projects retain their two original regions. The coordinates in the
+   inspector are integer decimetres, increasing east and south.
+2. In **Bauen**, choose a model and click the map to place it. Edit the
+   angle, position and scale in **Eigenschaften**. Hatched areas represent
+   collision. Draw a rectangle or circle, or select **Sperrfläche ableiten**
+   for an approximate solid footprint. Trees use a trunk-sized circle.
+   Gates with an open arch and roofs leave the passage free. Each blocked
+   area moves independently, and rectangular bounds stay axis-aligned.
+   The dungeon also builds its walls and pillars from blocked areas.
+3. In **Figuren**, choose a role, click **+ Setzen**, then click the map.
+   Use **DE** and **EN** to edit both translations of authored text.
+   Changing dialogue clears the recording key. Edit appearance, clothing,
+   personality, history and patrols in the same inspector. Merchants have
+   a stock list. Enemies have a tier, loot, and respawn delay. Choose
+   **Verhalten** to make enemies neutral (yellow) or aggressive (red).
+   Selecting an aggressive enemy shows its four-metre sight radius at
+   home. Obstacles block sight in play. Use **+
+   Wegpunkt auf Karte** for up to 16 stops. The path closes at home.
+   Dashed lines link stops. The game calculates actual routes around walls.
+4. In **Quests**, append, edit and reorder steps. Select friendly senders
+   and recipients. A win can target a specific opponent or any forest
+   opponent. The editor assigns IDs below 65000. The
+   [content reference](../../crates/baylee-world-engine/README.md) lists
+   all budgets, gate clearances and movement rules.
+
+Drag objects and gold handles. Right-drag pans, the wheel zooms and
+`0` fits the map. `H` pans and `V` or Escape returns to selection.
+Arrow keys move a selection by the snap interval. Delete removes a
+selection. Use Command or Control with S to save, Z to undo and Shift-Z
+to redo. The 50-step history includes whole imports and accepted proposals.
+
+## Dress a cast of characters
+
+Open **Garderobe** in the top bar for complete styles. Selecting a resident
+and clicking **Charakter bearbeiten** in the inspector opens the body
+controls directly. Find characters across all regions by name, number or people.
+Drag to turn the figure, use the wheel to zoom and frame the head, chest
+or entire body. **Original ansehen** compares the current draft with the
+figure as it looked when the wardrobe opened.
+
+* **Stile** offers twelve full outfits. Use **Kleidung kopieren** and
+  **Einfügen** to dress several characters alike. Only garments and
+  colours transfer. Each character keeps their body, people and equipment.
+* **Völker** offers the four original peoples and nineteen NPC-only options.
+  The latter store a species in `costume` with `Human` as the base.
+  **Körper** adjusts gender, build, face, hairstyle and individual colours.
+  **Größe** scales the selected build from 75 to 125 percent. **Körperfülle**
+  adjusts width and depth from −50 to +50. A reset arrow beside either
+  slider restores the unmodified build. A single drag is one undo step.
+  Use the full-body camera to compare heights on a fixed floor.
+  Skin, fur and scale swatches follow the selected people.
+* **Kleidung** controls seven independent slots. Explicit choices override
+  the appearance of equipped items. **Automatisch** uses the role and
+  equipment again. **Farben** changes the cloth dye and trim.
+
+The browser sends only role, appearance, costume and equipped items to
+the editor's local `/api/figure` endpoint. The game’s Rust mesh builder
+provides the geometry. The browser renders it with WebGL 2 or a software
+fallback, so the preview lighting can differ from the game scene.
+
+Undo and redo work across the cast within the dialog. **Figur zurücksetzen**
+restores one character. **Abbrechen** discards every staged change.
+**Prüfen & übernehmen** validates the package and adds all changes as one
+step to the main history. Use **Speichern** to write them to disk.
+
+## Manage equipment
+
+Open **Gegenstände** below the library to browse all 39 item templates.
+Search by name, slot or rarity. For example, **Mythisch** shows the
+violet pieces, **Schatz** the seven stackable treasures and **Karte**
+the four available shop cards. Tick a merchant to add stock, edit its price in gold
+or untick it to remove the offer. Each merchant needs at least one item.
+The enemy list shows the current reward. Selecting a different piece
+replaces that reward and preserves gold, card and respawn settings.
+Only wearable equipment can be a guaranteed reward. Treasures come from
+the [bonus roll](../../crates/baylee-world-engine/README.md#shops-and-victory-rewards)
+and card drops come from the opposing deck. Clothing worn by a
+character is independent of loot.
+
+Switch templates to stage several edits. **Prüfen & übernehmen** validates
+the whole package before applying the changes in one undo step. Escape or
+**Abbrechen** discards the dialog's changes. Saving remains separate.
+
+## Build a row or a whole structure
+
+Open **Bauen → Baureihe & Baugruppen**. Pick one of the 13 individual
+parts or a gatehouse, guarded passage, market stand with supplies or
+avenue. Click to move the first anchor. Drag to set direction and length.
+For precise alignment edit **Start X**, **Start Z**, **Winkel** and
+**Abstand**. Spacing refers to successive anchor centres in decimetres.
+**Regelabstand** restores the template's suggested spacing.
+
+The preview accepts 1–24 repetitions within the current region's budgets.
+Gold marks the starting point. Green outlines show the candidate pieces.
+**Sperrflächen ergänzen** adds independent collision footprints, shown in
+amber. Contiguous axis-aligned wall or fence segments share one rectangle.
+Check diagonal runs carefully, since their boxes follow the map axes.
+Use **Änderungen anzeigen** to inspect all placements and collision bounds.
+**Prüfen und bauen** validates the complete world and inserts all the pieces
+as one undo step. Escape cancels the preview. The final JSON contains only
+ordinary editable objects.
+
+**KI-Bauvorschlag** is optional. Its manual prompt export describes the
+region's geometry, existing scenery and positions. The editor sends nothing
+to a model for construction. Paste a single JSON suggestion up to 4 KiB
+and click **Vorschau laden**. This only changes the preview. For example,
+the following plan creates a double row of trees along the east–west axis.
+
+```json
+{"kit":"Avenue","x":-110,"z":160,"count":6,"spacing":40,"yaw":0}
+```
+
+Only a known kit and the five numeric parameters are accepted. Collision
+starts unchecked for imported plans. Review, adjust and validate the plan
+as above. Saving is a separate action.
+
+## Questwerkstatt
+
+**Quest-KI** opens a proposal review. **Auftrag exportieren** downloads a
+text prompt with the current region, the author's idea, fictional speakers,
+greetings, personalities, histories and the ordered quest summaries. It
+also documents the exact JSON contract for a proposal. Treat project
+writing as private. Only enter fictional material, with no secrets or
+personal information. The editor reads no player records.
+
+For optional local inference, start a trusted local model service with a
+loaded model. Choose one command and substitute its installed alias.
+For LM Studio with [just-in-time loading](https://lmstudio.ai/docs/developer/core/ttl-and-auto-evict),
+use the installed model ID as `lmstudio:publisher/model` to keep drafting
+after the model has unloaded. The editor requests a 15-minute idle timeout.
+
+```console
+cargo run -p baylee-world-editor -- --model lmstudio:baylee-story
+cargo run -p baylee-world-editor -- --model example:3b
+```
+
+**Lokal entwerfen** requests one to three linked steps. Enable **Profile
+überarbeiten** for one or two proposed biography changes. To reduce model
+load, local requests include the full cast, earlier quest titles and
+the biographies of the current region and named characters. Requests use the
+[shared model transport](../../crates/baylee-world-model/). It uses
+LM Studio on `127.0.0.1:1234` with the `lmstudio:` prefix, or Ollama on
+`127.0.0.1:11434` for a plain name. Use an offline model and verify the
+service's own settings. The editor does not provision models. Its endpoint,
+project and model are fixed at launch. Only one generation runs at a time,
+with a two-minute deadline.
+
+### Optional DeepSeek drafts
+
+The editor defaults to manual review. A key alone enables nothing.
+Choose a model explicitly when starting the editor. Configure the key
+locally for the editor process only. Keep it out of the browser, world
+pack, prompts, shell history and command arguments.
+
+For a local Unix setup, set `BAYLEE_ADVENTURE_ENV_FILE` to the absolute
+path to a private [Adventure.env](../../docs/adventure-stories.md#local-adventureenv-on-unix)
+outside the project. It must be a regular file owned by the current user,
+mode `0600`, at most 4096 bytes, with no symlink. In a private editor,
+enter a single line beginning with `BAYLEE_ADVENTURE_DEEPSEEK_KEY=`
+followed by the key without quotes. You can include blank lines and
+`#` comment lines. An invalid file stops the selected writer from starting.
+The editor never tries another source on failure.
+
+Build the executable first. To use V4 Pro, pass the file path only to
+the editor invocation.
+
+```sh
+cargo build -p baylee-world-editor
+BAYLEE_ADVENTURE_ENV_FILE="$HOME/.config/baylee/adventure/Adventure.env" \
+  target/debug/baylee-world-editor --model deepseek:deepseek-v4-pro
+```
+
+The other supported alias is `deepseek:deepseek-flash`. If you omit the
+file path, choose one of the following sources.
+
+* On macOS, use a generic password in Keychain with service
+  `Baylee Adventure` and account `DeepSeek`. Set `BAYLEE_ADVENTURE_KEYCHAIN=1`
+  for the editor process. With this setting, a missing or inaccessible
+  Keychain entry stops startup. The editor will not try an environment key.
+* Otherwise supply `BAYLEE_ADVENTURE_DEEPSEEK_KEY` through the process
+  environment from a secret manager.
+
+In **Quest-KI**, click **DeepSeek-Auftrag prüfen** to inspect the data
+locally. The preview includes your idea, active region, cast names, IDs,
+roles, selected biographies or greetings, previous quest titles and
+generation settings. **Einmal an DeepSeek senden** sends that context
+and the writing and output-format instructions to `api.deepseek.com`
+through the local Rust service. API charges may apply. **Abbrechen** or
+Escape cancels without sending. Every attempt requires a fresh confirmation.
+Opening the editor, exporting a prompt and checking a proposal never contact
+DeepSeek. Restart without `--model` to return to manual review.
+
+### Review a proposal
+
+Alternatively paste a proposal or use **Datei öffnen**. Each proposal can
+append up to eight bilingual quests and replace or add up to eight
+bilingual profiles for known NPCs. Arbitrary patch paths and new NPCs are
+rejected. **Änderungen prüfen** constructs a separate candidate, checks
+roles and references and sends the complete candidate to the Rust
+validator. Inspect every change and reward. Only **In Entwurf übernehmen**
+modifies the draft. Saving remains a separate action.
+
+## Develop the web client
+
+The TypeScript in `src/` is the source. Commit the regenerated ES modules
+in `compiled/` alongside changes. This keeps Cargo builds independent of
+npm. Rebuild the Rust binary after changes to the UI or starter pack.
+
+```console
+npm --prefix web/world-editor ci
+npm --prefix web/world-editor run build
+npm --prefix web/world-editor run check
+cargo test -p baylee-world-editor
+```
+
+Use a recent Node version that runs TypeScript tests directly. The browser
+suite uses Chrome when installed at its standard macOS location, otherwise
+Playwright Chromium. Install the latter with
+`npm --prefix web/world-editor exec -- playwright install chromium` if needed.
+The default suite intercepts all web requests, exercises edits and reviews a
+model fixture without accessing a server or writing a world.
+
+Two opt-in browser checks use a separately started binary.
+
+* With a fresh disposable file named `editor-qa.json` and port 28797,
+  `npm --prefix web/world-editor run live` edits and **saves** that
+  package, reads it back and compares its bytes with an export. The test
+  checks the filename and requires an unsaved starter copy. The same
+  run exercises every species and outfit on the live geometry endpoint,
+  checks an exported costume and opens the software preview with WebGL
+  disabled. The wardrobe tests only edit the browser draft.
+* With the starter world, port 28796 and a configured local model,
+  `npm --prefix web/world-editor run story` requests a draft, captures its
+  preview and closes the dialog. The test requires the local provider label
+  before requesting a draft and blocks requests to save a file.
+
+Playwright writes screenshots to `web/world-editor/test-results/`. Each
+run replaces that directory. Stop the test server with Control-C.

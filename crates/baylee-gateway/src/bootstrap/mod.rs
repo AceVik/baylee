@@ -50,13 +50,17 @@ pub(super) async fn run() {
         // on the host for a host that lets no guest read them.
         launch::Command::PoolFacts(rest) => std::process::exit(factsexport::cli(rest).await),
     }
-    // The transport logs values taken directly from malformed requests. Keep
-    // only the Gateway's own fixed-cardinality measurements for MCP traffic.
+    // Transport diagnostics can reproduce malformed MCP requests and entire
+    // WebSocket frames, including private table credentials. Use the
+    // gateway's own fixed-cardinality diagnostics for these paths.
     tracing_subscriber::registry()
         .with(EnvFilter::from_default_env())
         .with(
             tracing_subscriber::fmt::layer().with_filter(filter_fn(|metadata| {
-                !metadata.target().starts_with("rmcp::")
+                !matches!(
+                    metadata.target().split("::").next(),
+                    Some("rmcp" | "tungstenite" | "tokio_tungstenite")
+                )
             })),
         )
         .init();
@@ -134,6 +138,8 @@ pub(super) async fn run() {
             var("BAYLEE_FEEDBACK_TOKEN").as_deref(),
             var("BAYLEE_FEEDBACK_KEY").as_deref(),
             var("BAYLEE_SEATHOST_TOKEN").as_deref(),
+            var("BAYLEE_REALM_TOKEN").as_deref(),
+            var("BAYLEE_WORLD_TOKEN").as_deref(),
         ],
     )
     .unwrap_or_else(|why| panic!("{why}"));
@@ -167,6 +173,7 @@ pub(super) async fn run() {
         ],
     )
     .unwrap_or_else(|why| panic!("{why}"));
+    let (world, encounters) = crate::world::Hub::from_env().unwrap_or_else(|why| panic!("{why}"));
     let store_path = std::env::var("STORE_PATH")
         .map_or_else(|_| PathBuf::from("gateway-store.json"), PathBuf::from);
     let db = open_database(&store_path).await;
@@ -206,6 +213,7 @@ pub(super) async fn run() {
     let (lobby_changed, _) = tokio::sync::broadcast::channel(16);
     let state = Arc::new(AppState {
         hosted_mcp,
+        world,
         tower: tower::Tower::from_env()
             .unwrap_or_else(|()| panic!("Tower host configuration rejected")),
         central: central::Link::from_env()
@@ -335,6 +343,7 @@ pub(super) async fn run() {
     let _central_heartbeat = central::Heartbeat::start(state.clone());
     let _tower_heartbeat = tower::Heartbeat::start(state.clone());
     let _ranked_host = crate::ranked::worker(state.clone());
+    encounters.start(&state);
     let _challenge_delivery = challenges::start_delivery(state.clone());
     central::spawn_terms_publisher(state.clone());
     social::sweep::sweep(&state).await;

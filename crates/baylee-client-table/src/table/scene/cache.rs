@@ -11,6 +11,7 @@ use super::{
 /// Reusable storage owned by the scene synchronization system.
 #[derive(Default)]
 pub struct SceneWork {
+    pub(super) previous_fan: Option<baylee_client_core::board::PermanentFan>,
     pub(super) wanted: Vec<Placement>,
     pub(super) live: HashSet<ObjectId>,
     pub(super) hidden: HashSet<ObjectId>,
@@ -59,6 +60,7 @@ impl DecorationReady {
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct CardInput {
+    pub(super) reverse: Option<baylee_core::ids::PlayerId>,
     pub(super) sleeve: Option<bevy::asset::AssetId<crate::cardmat::CardMaterial>>,
     pub(super) decorations: DecorationReady,
     pub(super) placement: Placement,
@@ -83,6 +85,10 @@ pub(super) struct CardStamp {
 }
 
 impl CardStamp {
+    pub(super) fn reverse(&self) -> Option<baylee_core::ids::PlayerId> {
+        self.input.reverse
+    }
+
     pub(super) fn new(
         entity: Entity,
         input: &CardInput,

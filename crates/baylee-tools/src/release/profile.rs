@@ -12,6 +12,7 @@
 //! on 27.11.2026 that was 1.100.1 on the runners and 1.100.0 on the Mac.
 
 use super::artifacts::{checksum, digest};
+use super::mobile;
 use super::policy::TARGETS;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -341,26 +342,50 @@ fn and(words: &[&str]) -> String {
     }
 }
 
-/// What `publish` uploads, one path a line: every archive, installer, checksum,
-/// signature and profile in `out`, by name. `out` is named as given, so the
+/// A checksum or signature alone is not a reason to publish a file. Only
+/// desktop targets publish their profiles; the mobile profiles stay private.
+fn desktop_asset(name: &str) -> bool {
+    let file = name
+        .strip_suffix(".sha256")
+        .or_else(|| name.strip_suffix(".sig"))
+        .unwrap_or(name);
+    if let Some(profile) = file.strip_suffix(".profdata") {
+        return profile
+            .strip_prefix("client-")
+            .and_then(|name| name.rsplit_once('-'))
+            .is_some_and(|(target, commit)| {
+                TARGETS.iter().any(|(known, _)| *known == target)
+                    && commit.len() == 40
+                    && commit.bytes().all(|b| b.is_ascii_hexdigit())
+            });
+    }
+    // The updater and the case-sensitive GitHub URLs require the exact spelling.
+    [
+        ("baylee-client-", ".zip"),
+        ("baylee-client-", ".tar.gz"),
+        ("Baylee-", ".dmg"),
+        ("Baylee-", ".exe"),
+        ("Baylee-", ".AppImage"),
+        ("baylee_", ".deb"),
+    ]
+    .iter()
+    .any(|(prefix, suffix)| file.starts_with(prefix) && file.ends_with(suffix))
+}
+
+/// What `publish` uploads, one path a line. `out` is named as given, so the
 /// lines are paths in the job that reads them.
 pub(super) fn assets(out: &Path, given: &str) -> Result<String> {
-    const KINDS: [&str; 9] = [
-        ".zip",
-        ".tar.gz",
-        ".dmg",
-        ".exe",
-        ".AppImage",
-        ".deb",
-        ".sha256",
-        ".sig",
-        ".profdata",
-    ];
     let mut names = BTreeSet::new();
+    let mut mobile_files = BTreeSet::new();
     for entry in fs::read_dir(out)? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if entry.file_type()?.is_file() && KINDS.iter().any(|kind| name.ends_with(kind)) {
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        if mobile::candidate(&name) {
+            mobile_files.insert(name);
+        } else if desktop_asset(&name) {
             ensure!(
                 !name.contains(char::is_whitespace),
                 "a file name with a space: {name:?}"
@@ -368,6 +393,8 @@ pub(super) fn assets(out: &Path, given: &str) -> Result<String> {
             names.insert(name);
         }
     }
+    mobile::verify_assets(out, &mobile_files)?;
+    names.append(&mut mobile_files);
     ensure!(!names.is_empty(), "nothing to publish in {}", out.display());
     let given = given.trim_end_matches('/');
     let mut list = String::new();

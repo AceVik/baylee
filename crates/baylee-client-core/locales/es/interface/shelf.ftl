@@ -1,0 +1,13 @@
+ShelfManage = Organizar
+ShelfFolder = Carpeta
+ShelfTags = Etiquetas con comas
+ShelfLimits = Hasta 8 etiquetas. Máximo 28 caracteres por etiqueta o carpeta.
+ShelfCollections = Colecciones
+ShelfUnfiled = Sin carpeta
+ShelfUnplayed = Sin jugar
+ShelfWinning = Ganadores
+ShelfCheck = Por revisar
+ShelfVariants = Con variantes
+ShelfBanner = Banner del mazo
+ShelfZoom = Zoom
+ShelfPosition = Posición

@@ -453,7 +453,7 @@ pub(super) fn identity(state: &LobbyState, kit: Kit) -> String {
         kit.m.text,
         kit.m.header,
         kit.m.hit,
-        kit.german,
+        kit.lang().code(),
         state.showing_gateway_hub()
     )
 }
@@ -598,16 +598,7 @@ fn header_lang_pill(commands: &mut Commands, state: &LobbyState, kit: Kit) -> En
             crate::ambience::FeelShadow,
         ))
         .id();
-    let flag = super::front::door::flag_icon(commands, lang);
-    let code = commands
-        .spawn((
-            Text::new(lang.code().to_ascii_uppercase()),
-            crate::hud::tf_bold(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
+    let code = crate::lobby::languages::badge(commands, kit, lang);
     let caret = commands
         .spawn((
             Text::new("\u{f078}"),
@@ -616,7 +607,7 @@ fn header_lang_pill(commands: &mut Commands, state: &LobbyState, kit: Kit) -> En
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(face).add_children(&[flag, code, caret]);
+    commands.entity(face).add_children(&[code, caret]);
     crate::shellkit::controls::hit(
         commands,
         kit,
@@ -1048,148 +1039,6 @@ fn gateway_popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Ent
     card
 }
 
-/// Builds the flag-and-name language popover card for the Lobby header.
-#[allow(clippy::too_many_lines)]
-fn language_popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
-    let lang = state.lobby.lang();
-    let card = commands
-        .spawn((
-            crate::shellkit::role::Role::Opaque,
-            Node {
-                min_width: kit.m.px(196.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(4.0),
-                padding: UiRect::all(kit.m.px(8.0)),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
-            crate::shellkit::glass::rim(),
-            surfaces::popover_shadow(),
-            GlobalZIndex(tokens::z::POPOVER),
-            Press::Shared(SharedPress::PickerNothing),
-        ))
-        .id();
-    let head = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                padding: UiRect::axes(kit.m.px(8.0), kit.m.px(4.0)),
-                column_gap: kit.m.px(6.0),
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let head_icon = commands
-        .spawn((
-            Text::new("\u{f0ac}"),
-            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.82),
-            TextColor(tokens::ACCENT),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let head_title = commands
-        .spawn((
-            Text::new(Phrase::Language.text(lang)),
-            crate::hud::tf_bold(kit.fonts, kit.m.small * 0.88),
-            TextColor(tokens::MUTED),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(head).add_children(&[head_icon, head_title]);
-    commands.entity(card).add_child(head);
-    for offered in Lang::ALL {
-        let on = offered == lang;
-        let row_bg = if on {
-            tokens::SELECTED
-        } else {
-            Color::srgba(1.0, 1.0, 1.0, 0.02)
-        };
-        let row_border = if on {
-            tokens::ACCENT.with_alpha(0.45)
-        } else {
-            Color::NONE
-        };
-        let face = commands
-            .spawn((
-                crate::shellkit::role::Role::MenuItem,
-                Node {
-                    width: Val::Percent(100.0),
-                    min_height: px_fixed(kit.m.control * 0.82),
-                    padding: UiRect::axes(kit.m.px(10.0), px_fixed(0.0)),
-                    column_gap: kit.m.px(8.0),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::FlexStart,
-                    border: UiRect::all(px_fixed(1.0)),
-                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                    ..default()
-                },
-                BackgroundColor(row_bg),
-                BorderColor::all(row_border),
-                crate::ambience::Feel::tinting_to(row_bg, tokens::HOVER),
-                crate::ambience::FeelBorder {
-                    rest: row_border,
-                    hot: tokens::ACCENT.with_alpha(0.60),
-                    press: tokens::ACCENT,
-                },
-            ))
-            .id();
-        let flag = super::front::door::flag_icon(commands, offered);
-        let words = commands
-            .spawn((
-                Text::new(offered.name()),
-                if on {
-                    crate::hud::tf_bold(kit.fonts, kit.m.small)
-                } else {
-                    crate::hud::tf(kit.fonts, kit.m.small)
-                },
-                TextColor(if on { tokens::INK } else { tokens::MUTED }),
-                Node {
-                    flex_grow: 1.0,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        let code = commands
-            .spawn((
-                Text::new(offered.code().to_ascii_uppercase()),
-                crate::hud::tf(kit.fonts, kit.m.small * 0.78),
-                TextColor(tokens::MUTED.with_alpha(0.75)),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(face).add_children(&[flag, words, code]);
-        if on {
-            let check = commands
-                .spawn((
-                    Text::new("\u{f00c}"),
-                    crate::hud::icon_tf(kit.fonts, kit.m.small * 0.82),
-                    TextColor(tokens::ACCENT),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            commands.entity(face).add_child(check);
-        }
-        let item = controls::hit(
-            commands,
-            kit,
-            face,
-            Press::Shared(SharedPress::PickLang(offered)),
-        );
-        commands
-            .entity(item)
-            .entry::<Node>()
-            .and_modify(|mut node| node.width = Val::Percent(100.0));
-        commands.entity(card).add_child(item);
-    }
-    card
-}
-
 /// An open header popover, centered under its trigger button with a
 /// speech-bubble pointer (`Sprechblasen-Nippel`) and full-screen click-catcher.
 #[allow(clippy::too_many_lines)]
@@ -1236,7 +1085,7 @@ pub(super) fn popover(
             }],
         ),
         HeaderMenu::Gateway => gateway_popover(commands, state, kit),
-        HeaderMenu::Language => language_popover(commands, state, kit),
+        HeaderMenu::Language => super::languages::header(commands, state, kit),
         HeaderMenu::CardFill => {
             let body = super::card_fill::popover(commands, lang, kit, interactive);
             let card = commands
@@ -1399,112 +1248,8 @@ pub(super) fn popover(
     root
 }
 
-/// Centers any open [`HeaderPopover`] beneath its trigger button in the header,
-/// aligns the speech-bubble pointer (`PopoverNipple`) directly under the
-/// button's horizontal center, and eases its open animation.
-#[allow(clippy::type_complexity)]
-pub(super) fn place_header_popovers(
-    time: Res<Time>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
-    mut motion: ResMut<PopoverMotion>,
-    (windows, ui): (Query<&Window>, Option<Res<UiScale>>),
-    triggers: Query<
-        (
-            &kit_header::HeaderTrigger,
-            &ComputedNode,
-            &UiGlobalTransform,
-        ),
-        Without<HeaderPopover>,
-    >,
-    mut popovers: Query<(
-        &HeaderPopover,
-        &ComputedNode,
-        &mut Node,
-        &mut UiTransform,
-        &mut Visibility,
-    )>,
-    mut nipples: Query<&mut Node, Without<HeaderPopover>>,
-) {
-    if popovers.is_empty() {
-        motion.last_trigger = None;
-        motion.progress = 0.0;
-        return;
-    }
-    let still = prefs.is_some_and(|p| p.all().reduce_motion);
-    let win_width = windows.iter().next().map_or(1280.0, |w| {
-        crate::hud::scale::desktop_dimensions(w, ui.as_deref()).0
-    });
-    for (pop, computed, mut node, mut transform, mut shown) in &mut popovers {
-        if motion.last_trigger != Some(pop.trigger) {
-            motion.last_trigger = Some(pop.trigger);
-            motion.progress = if still { 1.0 } else { 0.0 };
-        }
-        if motion.progress < 1.0 {
-            let step = if still {
-                1.0
-            } else {
-                1.0 - (-22.0 * time.delta_secs()).exp()
-            };
-            motion.progress = (motion.progress + (1.0 - motion.progress) * step).min(1.0);
-            if (1.0 - motion.progress) < 0.005 {
-                motion.progress = 1.0;
-            }
-        }
-        let t = motion.progress;
-        let scale = Vec2::splat(0.985 + 0.015 * t);
-        let y_offset = (1.0 - t) * -6.0;
-        if transform.scale != scale || transform.translation != Val2::px(0.0, y_offset) {
-            transform.scale = scale;
-            transform.translation = Val2::px(0.0, y_offset);
-        }
-
-        let Some((_, trig_node, trig_global)) =
-            triggers.iter().find(|(trig, ..)| **trig == pop.trigger)
-        else {
-            continue;
-        };
-        let trig_scale = trig_node.inverse_scale_factor;
-        let trig_size = trig_node.size() * trig_scale;
-        if trig_size.x <= 0.0 {
-            continue;
-        }
-        let trig_center = trig_global.translation * trig_scale;
-        let anchor_x = trig_center.x;
-        let anchor_bottom = trig_center.y + trig_size.y * 0.5;
-        let measured_width = computed.size().x * computed.inverse_scale_factor;
-        if measured_width <= 0.0 {
-            continue;
-        }
-        let pop_width = measured_width;
-        let margin = 12.0;
-        let max_left = (win_width - pop_width - margin).max(margin);
-        let left = (anchor_x - pop_width * 0.5).clamp(margin, max_left);
-        let top = anchor_bottom + 8.0;
-        let nipple_left = (anchor_x - left - 7.0).clamp(16.0, (pop_width - 30.0).max(16.0));
-        let mut nip_changed = false;
-        if let Ok(mut nip) = nipples.get_mut(pop.nipple)
-            && (nip.left != px_fixed(nipple_left) || nip.right != Val::Auto)
-        {
-            nip.left = px_fixed(nipple_left);
-            nip.right = Val::Auto;
-            nip_changed = true;
-        }
-        if node.left != px_fixed(left)
-            || node.right != Val::Auto
-            || node.top != px_fixed(top)
-            || nip_changed
-        {
-            node.left = px_fixed(left);
-            node.right = Val::Auto;
-            node.top = px_fixed(top);
-            // Layout must consume this position before any pixels are shown.
-            continue;
-        }
-        if *shown != Visibility::Inherited {
-            *shown = Visibility::Inherited;
-        }
-    }
-}
+mod placement;
+pub(super) use placement::place_header_popovers;
 
 /// The kit's measures for the lobby's window, at the device's text step and
 /// input class.
@@ -2007,7 +1752,7 @@ pub(super) fn toast_lane(
     let kit = Kit {
         fonts: &fonts,
         m: kit_metrics(width, height, step, *input),
-        german: lang == Lang::De,
+        language: lang,
     };
     let phone = kit.m.frame == Frame::Phone;
     let rest = LaneRest {
@@ -2426,22 +2171,22 @@ pub(super) fn install(app: &mut App) {
                     super::front::faces::animate_status_banners,
                     super::feed::follow_the_feed.after(super::feed::feed),
                 )
-                    .run_if(in_state(DuelPhase::Closed)),
+                    .run_if(in_state(super::destination::LobbyShown)),
                 // Over a table too: the settings' Report a problem and Chat
                 // privacy rows ask through it (`table_settings`); the header's
                 // other asks have no control drawn there.
                 carry_out.run_if(super::table_settings::lobby_or_over_table),
             ),
         )
-        .add_systems(OnExit(DuelPhase::Closed), put_the_toasts_away)
+        .add_systems(OnExit(super::destination::LobbyShown), put_the_toasts_away)
         .add_systems(
             PostUpdate,
             (
                 discard_detached,
-                place_header_popovers,
+                place_header_popovers.before(bevy::ui::UiSystems::PostLayout),
                 stand_over_the_update_card.before(bevy::ui::UiSystems::PostLayout),
             )
                 .after(bevy::ui::UiSystems::Layout)
-                .run_if(in_state(DuelPhase::Closed)),
+                .run_if(in_state(super::destination::LobbyShown)),
         );
 }

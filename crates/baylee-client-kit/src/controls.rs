@@ -24,27 +24,22 @@ pub use compact::{
     segmented_icons_compact,
 };
 
-/// What every maker needs: the fonts, the sizes, and whether the labels are
-/// German (which takes 10 px of side padding instead of 12, §2.3).
+/// Fonts, sizing and the active interface language.
 #[derive(Clone, Copy)]
 pub struct Kit<'a> {
     /// The interface's faces.
     pub fonts: &'a UiFonts,
     /// The sizes.
     pub m: ShellMetrics,
-    /// Whether the interface speaks German.
-    pub german: bool,
+    /// Locale used to resolve labels, hints and actions together.
+    pub language: baylee_client_core::Lang,
 }
 
 impl Kit<'_> {
     /// The language the labels are in.
     #[must_use]
     pub const fn lang(self) -> baylee_client_core::i18n::Lang {
-        if self.german {
-            baylee_client_core::i18n::Lang::De
-        } else {
-            baylee_client_core::i18n::Lang::En
-        }
+        self.language
     }
 }
 
@@ -132,6 +127,16 @@ fn cleanup_tooltip(
 /// Marker on the root-level floating tooltip box spawned by [`attach_tooltip`].
 #[derive(Component)]
 pub struct FloatingTooltip;
+
+/// Touch-mode authorisation for one attached help panel, including the
+/// reading interval after the finger lifts. The client owns gesture timing.
+#[derive(Resource, Default, PartialEq, Eq)]
+pub struct TouchTooltip {
+    /// Hide incidental hover and stale pointer focus between contacts.
+    pub active: bool,
+    /// The one control inspected by touch.
+    pub owner: Option<Entity>,
+}
 
 /// Wraps `visual` in a hit area at least [`ShellMetrics::hit`] square, and
 /// puts the action on the wrapper.
@@ -424,7 +429,11 @@ fn shaped(
     action: impl Bundle,
     wide: bool,
 ) -> Entity {
-    let side = if kit.german { 10.0 } else { 12.0 };
+    let side = if kit.lang() == baylee_client_core::Lang::De {
+        10.0
+    } else {
+        12.0
+    };
     let dead = matches!(live, Live::No(_));
     let ink = if dead { tokens::DISABLED } else { weight.ink() };
     let ground = if dead {
@@ -695,6 +704,7 @@ fn effective_global_z(
 /// [`InputFocus`] rests on a [`Disabled`] owner.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn show_tooltips(
+    touch: Option<Res<TouchTooltip>>,
     owners: Query<(
         Entity,
         &Tooltip,
@@ -737,8 +747,12 @@ pub fn show_tooltips(
         let by_focus = (is_disabled || keyboard_tip) && focused == Some(owner);
         let above_modal = modal_floor
             .is_none_or(|floor| effective_global_z(owner, &parents, &global_zs) >= floor);
+        let requested = match touch.as_deref() {
+            Some(t) if t.active => t.owner == Some(owner),
+            _ => by_pick || by_hover || by_focus,
+        };
         let active = above_modal
-            && (by_pick || by_hover || by_focus)
+            && requested
             && tooltip_owner_visible(owner, &parents, &owner_vis, &owner_nodes);
         let Ok((mut shown, mut node, tip_size)) = tips.get_mut(tip.0) else {
             continue;
@@ -1016,6 +1030,20 @@ pub fn chip(
 /// rail that stops even while the client skips ahead (report 01a23872).
 pub fn hard_chip(commands: &mut Commands, kit: Kit, text: &str, action: impl Bundle) -> Entity {
     let face = chip_face(commands, kit, text, true, Some(tokens::DANGER), None, false);
+    hit(commands, kit, face, action)
+}
+
+/// A choice that keeps its category colour even when another option is
+/// selected. Selection is indicated by the filled surface and typography.
+pub fn category_chip(
+    commands: &mut Commands,
+    kit: Kit,
+    text: &str,
+    on: bool,
+    ink: Color,
+    action: impl Bundle,
+) -> Entity {
+    let face = chip_face(commands, kit, text, on, Some(ink), None, false);
     hit(commands, kit, face, action)
 }
 
@@ -1690,6 +1718,36 @@ fn knob_shadow() -> BoxShadow {
 
 /// A slider: 0–100, a value label, a 44-tall track and a 20-px knob (§2.4).
 pub fn slider(commands: &mut Commands, kit: Kit, value: u8, action: impl Bundle) -> Entity {
+    slider_with_readout(commands, kit, value, action, |v| format!("{v} %"))
+}
+
+#[derive(Component)]
+struct SliderReadout(fn(u8) -> String);
+
+impl SliderReadout {
+    fn mount(self, commands: &mut Commands, kit: Kit, value: u8) -> Entity {
+        let text = (self.0)(value);
+        let readout = label(commands, kit, &text, kit.m.small, tokens::INK);
+        commands.entity(readout).insert((
+            self,
+            Node {
+                min_width: kit.m.px(44.0),
+                ..default()
+            },
+        ));
+        readout
+    }
+}
+
+/// A standard slider whose readout displays the caller's units. The input
+/// and track still use 0–100, including at the keyboard and under UI scaling.
+pub fn slider_with_readout(
+    commands: &mut Commands,
+    kit: Kit,
+    value: u8,
+    action: impl Bundle,
+    format_value: fn(u8) -> String,
+) -> Entity {
     let value = value.min(100);
     // On a phone it stands beside its row's words where they leave room, so
     // three rows still show in the 390-px height (§2.7, M4-6); a narrower
@@ -1757,17 +1815,7 @@ pub fn slider(commands: &mut Commands, kit: Kit, value: u8, action: impl Bundle)
         ))
         .id();
     commands.entity(rail).add_child(fill);
-    let readout = label(
-        commands,
-        kit,
-        &format!("{value} %"),
-        kit.m.small,
-        tokens::INK,
-    );
-    commands.entity(readout).insert(Node {
-        min_width: kit.m.px(44.0),
-        ..default()
-    });
+    let readout = SliderReadout(format_value).mount(commands, kit, value);
     let track = commands
         .spawn((
             Role::Slider,
@@ -1852,7 +1900,7 @@ fn slide_on_drag(
 fn draw_sliders(
     sliders: Query<&Slider, Changed<Slider>>,
     mut nodes: Query<&mut Node>,
-    mut texts: Query<&mut Text>,
+    mut texts: Query<(&mut Text, &SliderReadout)>,
 ) {
     for slider in &sliders {
         let share = Val::Percent(f32::from(slider.value));
@@ -1862,8 +1910,8 @@ fn draw_sliders(
         if let Ok(mut knob) = nodes.get_mut(slider.knob) {
             knob.left = share;
         }
-        if let Ok(mut text) = texts.get_mut(slider.readout) {
-            text.0 = format!("{} %", slider.value);
+        if let Ok((mut text, readout)) = texts.get_mut(slider.readout) {
+            text.0 = (readout.0)(slider.value);
         }
     }
 }
@@ -2081,7 +2129,7 @@ mod tests {
                 super::super::size::Viewport::desktop(1920.0, 1080.0),
                 super::super::size::TextSize::M,
             ),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let made = {
             let mut commands = app.world_mut().commands();
@@ -2093,6 +2141,25 @@ mod tests {
 
     fn face_of(app: &App, wrapper: Entity) -> Entity {
         app.world().get::<Children>(wrapper).expect("a face")[0]
+    }
+
+    #[test]
+    fn sliders_keep_their_own_units_when_a_drag_repaints_them() {
+        let mut app = App::new();
+        app.add_systems(Update, draw_sliders);
+        let default_row = make(&mut app, |cmd, kit| slider(cmd, kit, 50, ()));
+        let custom = make(&mut app, |cmd, kit| {
+            slider_with_readout(cmd, kit, 50, (), |v| format!("{} cm", 100 + v))
+        });
+        for (row, initial, changed) in [(default_row, "50 %", "75 %"), (custom, "150 cm", "175 cm")]
+        {
+            let track = face_of(&app, row);
+            let label = app.world().get::<Slider>(track).unwrap().readout;
+            assert_eq!(app.world().get::<Text>(label).unwrap().0, initial);
+            app.world_mut().get_mut::<Slider>(track).unwrap().value = 75;
+            app.update();
+            assert_eq!(app.world().get::<Text>(label).unwrap().0, changed);
+        }
     }
 
     fn point(app: &mut App, wrapper: Entity, how: PickingInteraction) {
@@ -2512,7 +2579,7 @@ mod tests {
                 let kit = Kit {
                     fonts: &fonts,
                     m: ShellMetrics::of(view, step),
-                    german: false,
+                    language: baylee_client_core::Lang::En,
                 };
                 let (root, btn, seg, icons) =
                     spawn_row_for_height_check(&mut app.world_mut().commands(), kit);
@@ -2574,7 +2641,7 @@ mod tests {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1440.0, 900.0), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let (col_root, col_seg, row_root, row_seg) = {
             let mut commands = app.world_mut().commands();
@@ -2690,7 +2757,7 @@ mod tests {
                     },
                     TextSize::M,
                 ),
-                german: false,
+                language: baylee_client_core::Lang::En,
             };
             let (root, btn) = {
                 let mut commands = app.world_mut().commands();
@@ -2859,7 +2926,7 @@ mod tests {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1280.0, 800.0), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
 
         // 1. Short dialog with 2 buttons: symmetric 50%/50% split and hidden scrollbar.
@@ -3104,7 +3171,7 @@ mod tests {
                 crate::Viewport::desktop(1280.0, 800.0),
                 crate::TextSize::default(),
             ),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
 
         let bg_tip = app
@@ -3207,7 +3274,7 @@ mod tests {
         let desktop = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let phone = Kit {
             fonts: &fonts,
@@ -3220,7 +3287,7 @@ mod tests {
                 },
                 TextSize::M,
             ),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let (desktop_sheet_scrim, desktop_dialog_scrim, phone_sheet_scrim) = {
             let mut commands = app.world_mut().commands();
@@ -3295,7 +3362,7 @@ mod tests {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1728.0, 1052.0), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         {
             let mut commands = app.world_mut().commands();
@@ -3394,7 +3461,7 @@ mod tests {
                 super::super::size::Viewport::desktop(1440.0, 900.0),
                 super::super::size::TextSize::M,
             ),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let mut wrappers = Vec::new();
         {

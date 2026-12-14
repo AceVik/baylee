@@ -28,6 +28,9 @@ use crate::card_face::{CardText, shown_name};
 use crate::i18n::{Lang, Phrase, seat_name};
 use crate::interaction::loss_phrases;
 
+mod impact;
+pub use impact::{Impact, Topic};
+
 /// Where the log finds the text of a card it names.
 ///
 /// The renderer holds the catalog's text, in the served language or else in
@@ -121,6 +124,17 @@ pub struct LogLine {
     pub follows: bool,
 }
 
+/// Wall-clock time for display only. Bot records can use a relative clock
+/// starting at 1000 ms, with one tick per input. No Baylee recording can
+/// predate 2000. Preserve the original stamps for ordering and playback.
+#[must_use]
+pub fn wall_time_seconds(ms: u64) -> Option<i64> {
+    let seconds = i64::try_from(ms / 1000).ok()?;
+    (946_684_800..=253_402_300_799)
+        .contains(&seconds)
+        .then_some(seconds)
+}
+
 impl LogLine {
     /// When it was written, as a clock on the wall says it: "14:05", `offset`
     /// seconds from UTC (#300). `None` for a line the host never dated.
@@ -131,10 +145,7 @@ impl LogLine {
     /// to summer time keeps the hour it was written at.
     #[must_use]
     pub fn clock(&self, offset: i32) -> Option<String> {
-        if self.at == 0 {
-            return None;
-        }
-        let secs = i64::try_from(self.at / 1000).ok()? + i64::from(offset);
+        let secs = wall_time_seconds(self.at)? + i64::from(offset);
         let day = secs.rem_euclid(86_400);
         Some(format!("{:02}:{:02}", day / 3600, day % 3600 / 60))
     }
@@ -193,6 +204,7 @@ pub struct PlayerSpan {
 #[derive(Clone, Debug, Default)]
 pub struct LogBook {
     entries: Vec<LogEntry>,
+    totals: impact::Totals,
     /// How many entries a reader has taken with [`Self::take_unread`].
     read: usize,
     gaps: u32,
@@ -251,6 +263,10 @@ impl LogBook {
             .count();
         if agree < held.len().min(tail.entries.len()) {
             self.entries.truncate(from + agree);
+            self.totals = impact::Totals::default();
+            for entry in &self.entries {
+                self.totals.add(entry);
+            }
             self.read = self.read.min(self.entries.len());
             self.defenders.clear();
             self.rewrites = self.rewrites.saturating_add(1);
@@ -258,6 +274,7 @@ impl LogBook {
         let skip = self.entries.len() - from;
         let new = tail.entries.get(skip..).unwrap_or_default();
         for entry in new {
+            self.totals.add(entry);
             if let LogEvent::Attacked {
                 defending: Defender::Planeswalker(id) | Defender::Battle(id),
                 ..
@@ -351,6 +368,13 @@ impl LogBook {
     /// and without the panel's indent, such as a language-model seat.
     #[must_use]
     pub fn lines_whole(&self, wording: &Wording<'_>) -> Vec<LogLine> {
+        self.lines_whole_since(0, wording)
+    }
+
+    /// Append to a filtered view. A target or mode must still name its
+    /// source even when the previous entry was filtered out.
+    #[must_use]
+    pub fn lines_whole_since(&self, index: usize, wording: &Wording<'_>) -> Vec<LogLine> {
         let writer = Writer {
             wording,
             defenders: &self.defenders,
@@ -358,6 +382,7 @@ impl LogBook {
         self.entries
             .iter()
             .enumerate()
+            .skip(index)
             .map(|(at, entry)| writer.line(at, entry, None))
             .collect()
     }
@@ -426,6 +451,39 @@ struct Piece {
 }
 
 impl Piece {
+    /// Only sentence-initial words owned by the translation can change
+    /// case. A Unicode uppercase mapping may move later byte offsets.
+    fn capitalize(&mut self) {
+        if !self.lower {
+            return;
+        }
+        if let Some(first) = self.text.get_mut(..1) {
+            first.make_ascii_uppercase();
+            return;
+        }
+        let Some(first) = self.text.chars().next().filter(|c| c.is_lowercase()) else {
+            return;
+        };
+        let upper = first.to_uppercase().to_string();
+        let old = first.len_utf8();
+        self.text.replace_range(..old, &upper);
+        if old != upper.len() {
+            for range in self
+                .names
+                .iter_mut()
+                .map(|n| &mut n.range)
+                .chain(self.players.iter_mut().map(|p| &mut p.range))
+            {
+                if range.start >= old {
+                    range.start = range.start - old + upper.len();
+                }
+                if range.end >= old {
+                    range.end = range.end - old + upper.len();
+                }
+            }
+        }
+    }
+
     /// The same text and spans, as a new argument.
     fn copy(&self) -> Self {
         Self {
@@ -555,8 +613,8 @@ const fn log_loss(cause: LossCause) -> Option<Phrase> {
     }
 }
 
-/// `n` as an ordinal in `lang`: "2nd", "3rd", "11th" in English; the bare
-/// number in German, whose sentence writes the full stop after it.
+/// English uses a number-dependent suffix. Other translations put the
+/// number in a phrase such as "position 2" or add their own suffix.
 fn ordinal(lang: Lang, n: u32) -> String {
     match lang {
         Lang::En => {
@@ -569,7 +627,7 @@ fn ordinal(lang: Lang, n: u32) -> String {
             };
             format!("{n}{suffix}")
         }
-        Lang::De => n.to_string(),
+        _ => n.to_string(),
     }
 }
 

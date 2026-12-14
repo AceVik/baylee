@@ -1,5 +1,9 @@
-use super::{AssetMeta, AssetScope, Library, Pending, decode};
+use super::{
+    AssetMeta, AssetScope, Book, DecodeCasual, ForgetMatch, Library, LoadReward, LoadScoped,
+    Pending, decode, poll,
+};
 use baylee_account::advent::{Finish, Kind, Mime};
+use bevy::prelude::*;
 use sha2::{Digest as _, Sha256};
 use std::sync::{
     Arc, Mutex,
@@ -78,4 +82,110 @@ fn replacing_or_revoking_a_scope_cancels_pending_pages_without_crossing_table_or
     library.retain(|s| *s != scope);
     assert_eq!(library.queue.len(), 1);
     assert_eq!(library.queue[0].scope, owned);
+}
+
+#[test]
+fn a_full_art_queue_replaces_an_existing_slot_without_growing() {
+    let (meta, _) = synthetic();
+    let mut media = Library::default();
+    let scope = |i| AssetScope::Owned { item: [i; 16] };
+    for i in 0..20 {
+        media.want(scope(i), meta);
+    }
+    let new = AssetMeta {
+        digest: [3; 32],
+        ..meta
+    };
+    media.want(scope(3), new);
+    media.want(scope(20), meta);
+    assert_eq!(media.queue.len(), 20);
+    assert!(
+        media
+            .queue
+            .iter()
+            .any(|q| q.scope == scope(3) && q.meta == new)
+    );
+    assert!(!media.queue.iter().any(|q| q.scope == scope(20)));
+}
+
+#[test]
+fn a_ready_equipped_playmat_notifies_the_table_catalogue() {
+    #[derive(Resource, Default)]
+    struct Borrowed(bool);
+
+    let (meta, bytes) = synthetic();
+    let table = *uuid::Uuid::now_v7().as_bytes();
+    let scope = AssetScope::Equipped {
+        match_id: table,
+        seat: 1,
+        kind: Kind::Playmat,
+    };
+    let mut app = App::new();
+    app.init_resource::<Book>()
+        .init_resource::<Borrowed>()
+        .insert_resource(Assets::<Image>::default())
+        .insert_resource(crate::event_cosmetics::MatchLooks::participant(
+            table,
+            [(1, Kind::Playmat, meta)],
+        ))
+        .add_message::<LoadReward>()
+        .add_message::<LoadScoped>()
+        .add_message::<DecodeCasual>()
+        .add_message::<ForgetMatch>()
+        .add_systems(
+            Update,
+            (
+                poll,
+                move |book: Res<Book>, mut borrowed: ResMut<Borrowed>| {
+                    borrowed.0 = book.is_changed() && book.scoped_image(&scope, &meta).is_some();
+                },
+            )
+                .chain(),
+        );
+    app.update();
+
+    let (send, receive) = mpsc::sync_channel(1);
+    app.world_mut()
+        .resource_mut::<Book>()
+        .bypass_change_detection()
+        .media
+        .pending = Some(Pending {
+        scope,
+        meta,
+        cancelled: Arc::new(AtomicBool::new(false)),
+        rx: Mutex::new(receive),
+    });
+    send.send(Ok(decode(&bytes, meta).unwrap())).unwrap();
+
+    app.update();
+    assert!(app.world().resource::<Borrowed>().0);
+
+    // A cache hit needs neither a second worker nor another texture.
+    let image = app
+        .world()
+        .resource::<Book>()
+        .media
+        .image(&scope, &meta)
+        .unwrap()
+        .id();
+    app.world_mut()
+        .write_message(LoadScoped { scope, asset: meta });
+    app.update();
+    let media = &app.world().resource::<Book>().media;
+    assert_eq!(media.image(&scope, &meta).unwrap().id(), image);
+    assert!(media.pending.is_none());
+
+    // Entering another game revokes the first texture, even with the
+    // same seat, deck and picture. A late old request cannot revive it.
+    app.insert_resource(crate::event_cosmetics::MatchLooks::participant(
+        *uuid::Uuid::now_v7().as_bytes(),
+        [(1, Kind::Playmat, meta)],
+    ));
+    app.world_mut()
+        .write_message(LoadScoped { scope, asset: meta });
+    app.update();
+    assert!(!app.world().resource::<Borrowed>().0);
+    let media = &app.world().resource::<Book>().media;
+    assert!(media.image(&scope, &meta).is_none());
+    assert!(media.pending.is_none());
 }

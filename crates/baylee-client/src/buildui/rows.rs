@@ -29,6 +29,28 @@ pub(crate) struct DeckRowAt(pub(crate) usize);
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct InDeck(pub(crate) usize);
 
+/// Adventure has finite stock even for basic lands.
+pub(super) fn available(deck: &DeckBuilder, slot: usize) -> Option<u16> {
+    if !deck.adventure() {
+        return None;
+    }
+    let card = deck.card(slot)?;
+    deck.limited()?.stock.get(&card.index).map(|h| h.copies)
+}
+
+pub(super) fn add_limit(deck: &DeckBuilder, slot: usize) -> Option<Phrase> {
+    if !deck.adventure() || deck.can_add(slot, Zone::Main) {
+        return None;
+    }
+    Some(
+        if available(deck, slot).is_some_and(|owned| deck.count_of(slot, Zone::Main) >= owned) {
+            Phrase::WorldDeckLimit
+        } else {
+            Phrase::WorldDeckGuide
+        },
+    )
+}
+
 /// The ground a row rests at.
 pub(crate) const ROW_GROUND: Color = Color::srgba(1.0, 1.0, 1.0, 0.03);
 /// The ground a row is lit to under the pointer.
@@ -214,7 +236,7 @@ mod tests {
         let kit = Kit {
             fonts: &fonts,
             m: ShellMetrics::of(Viewport::desktop(1600.0, 900.0), TextSize::M),
-            german: false,
+            language: baylee_client_core::Lang::En,
         };
         let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
         state.lobby.builder_mut().set_pool(

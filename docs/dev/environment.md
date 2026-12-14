@@ -1,5 +1,28 @@
 # Environment variables
 
+## Mobile release
+
+The [mobile workflow](../mobile.md#signed-arm64-test-builds) uses these
+inputs only on the dedicated signing host. Environment variables in the
+GitHub environment `mobile-release` are distinct from its secrets.
+
+| Environment variables | Value |
+|---|---|
+| `BAYLEE_ANDROID_KEYSTORE`, `BAYLEE_ANDROID_ALIAS` | Absolute local path to the release keystore and its key alias |
+| `BAYLEE_IOS_TEAM`, `BAYLEE_IOS_BUNDLE` | Team ID and base bundle ID without the training suffix |
+| `BAYLEE_IOS_TRAIN_PROFILE`, `BAYLEE_IOS_PROFILE` | Absolute paths to the Development and Ad Hoc mobileprovision files |
+| `BAYLEE_IOS_TRAIN_IDENTITY`, `BAYLEE_IOS_IDENTITY` | 40-hex public fingerprints of the Development and Distribution certificates |
+
+Provide `BAYLEE_ANDROID_STORE_PASSWORD` as an environment secret. Optional
+`BAYLEE_ANDROID_KEY_PASSWORD` defaults to the store password. Use environment
+secrets `BAYLEE_ANDROID_DEVICE` and `BAYLEE_IOS_DEVICE` for the adb serial and
+registered hardware UDID respectively. The workflow passes the selected
+value as `BAYLEE_MOBILE_DEVICE`. Keep passwords out of command lines and
+files. Only the mobile workflow reads the repository runner label
+`BAYLEE_MOBILE_RUNNER`. An unset label disables automatic preparation.
+
+## Process configuration
+
 The optional workstation dashboard `baylee-monitor` has no service-specific
 environment variables; its CLI flags and user unit are described in
 [`../workstation-monitor.md`](../workstation-monitor.md).
@@ -182,6 +205,16 @@ intervals are service policy, not caller-selected leases or rules deadlines.
 - `BAYLEE_GUEST_CAP` (live guests, default 1000, `0` = no cap; guests sign in with a display name only, are purged when their last session lapses, 30-day sliding, and may not upload images).
 - `BAYLEE_TRUSTED_PROXIES` (comma-separated proxy addresses whose `X-Forwarded-For` the per-address limiters believe; a proxy not on the list makes every client its one address, so on the official gateway all direct reports then share one address's 10 an hour, and every client counts as this machine, which the bound on sockets that have said no hello leaves out).
 - `BAYLEE_AGENT_TOKEN` (none = no agent).
+- `BAYLEE_REALM_TOKEN` and `BAYLEE_WORLD_TOKEN` opt a development gateway into
+  Adventure. Leave both unset to disable it. The first is shared only with
+  the trusted coordinator, the second only with approved simulation workers.
+  Supply two independent random values of 32–512 printable ASCII bytes each,
+  excluding spaces. A partial pair, identical values, or reuse of the
+  gateway's other role credentials refuses startup. Pass them in the process
+  environment. Use authenticated TLS outside numeric loopback. Restart the
+  gateway and affected processes together to rotate. Read
+  [Adventure relay](../protocol.md#adventure-relay) and the separate erasure
+  requirements in [privacy](../privacy.md) before enabling the realm.
 - `BAYLEE_PUBLIC_URL` (what the gateway calls its own address in a bug report). The gateway sends no mail since the cutover; `BAYLEE_SMTP_URL` and `BAYLEE_MAIL_FROM` are not read.
 - `BAYLEE_ENGINE_URL` (set for a remote agent).
 - `BAYLEE_UNIX_SOCKET` (a path: also serve every route on a unix socket, `0660`, a stale file removed; an agent on it is local, and so are its games, `/health` `games.local_running`; `docs/protocol.md` §"On the same machine: the unix socket").
@@ -219,6 +252,28 @@ starts takes that seed, so a scene plays the same game again
 A `dev-table` gateway reads `BAYLEE_DEV_SEAT_BOARD` (`0:Card;1:Card`, `baylee_cards::decks::deal_named`) and `BAYLEE_DEV_SEAT_HAND` (the same list; it replaces the opening hand of the seats it names, as in the client); a bad spec refuses startup. Keep board and hand seeding behind the feature.
 
 CORS is `Access-Control-Allow-Origin: *` without `Allow-Credentials`: keep bearer-header auth, never set cookies.
+
+## Adventure coordinator and workers
+
+The [local stack](../adventure.md) supplies these automatically. For a
+separate development installation provision them per process.
+
+| Variable | Process | Meaning |
+| --- | --- | --- |
+| `BAYLEE_WORLD_GATEWAY` | both | Gateway origin without credentials, path or query. Use WSS or HTTPS. Plain WS or HTTP is allowed on numeric loopback. Required by the coordinator, defaults to `ws://127.0.0.1:28766` on workers. |
+| `BAYLEE_REALM_TOKEN` | coordinator | Match the gateway's coordinator credential. |
+| `BAYLEE_WORLD_TOKEN` | worker | Match the gateway's worker credential. |
+| `DATABASE_URL` | coordinator and erase utility | Dedicated realm database. See [database](database.md#adventure). |
+| `BAYLEE_WORLD_CONTENT` | both | Optional path to the same validated JSON pack on all hosts. Defaults to bundled Sonnenhain. |
+| `BAYLEE_REALM_STORY_MODEL` | coordinator | Optional installed Ollama name, `lmstudio:baylee-story`, `deepseek:deepseek-flash` or `deepseek:deepseek-v4-pro` for [NPC dialogue and personal epilogues](../adventure-stories.md). Unset by default. Without it, both use authored text and send no requests. |
+| `BAYLEE_REALM_STORY_REMOTE_LIMIT` | coordinator | Maximum DeepSeek attempts per process, default 10, zero disables. A gateway reconnect retains the count. |
+| `BAYLEE_ADVENTURE_ENV_FILE` | local stack, coordinator, standalone editor | Absolute path to a private [Adventure.env on Unix](../adventure-stories.md#local-adventureenv-on-unix), for example `$HOME/.config/baylee/adventure/Adventure.env` after shell expansion. Requires an explicit DeepSeek model such as `deepseek:deepseek-v4-pro`. A regular file owned by the user, mode `0600`, no symlinks, at most 4096 bytes. Exactly one unquoted `BAYLEE_ADVENTURE_DEEPSEEK_KEY=` assignment with its value and optional `#` comment lines. An invalid file disables this source without fallback. |
+| `BAYLEE_ADVENTURE_KEYCHAIN` | coordinator, editor | Set to `1` with an explicit DeepSeek selection to read the [macOS Keychain entry](../adventure-stories.md#other-credential-sources). No fallback to a process key. Use only one credential source. |
+| `BAYLEE_ADVENTURE_DEEPSEEK_KEY` | standalone coordinator or editor only | Process-scoped credential for an explicit DeepSeek selection without Keychain or a credential file. Keep unset for `cargo dev stack` to avoid inheritance by unrelated processes. |
+| `BAYLEE_TEST_LIVE_DIALOGUE` | ignored realm test only | `1` permits the explicitly invoked `live_deepseek_greeting` test to send one paid V4 Pro request with fictional context. No effect during normal gameplay. |
+| `BAYLEE_DEV_WORLD_GATEWAY` | desktop debug client | The local `--world` launcher sets this to its own numeric loopback origin. Enables a picker shortcut only when it matches `BAYLEE_GATEWAY`. |
+| `BAYLEE_WORLD_CAPACITY` | worker | Maximum number of simultaneous zones, 1–3 (default 3). |
+| `BAYLEE_WORLD_LOG`, `BAYLEE_REALM_LOG` | worker, coordinator respectively | A single tracing level for service diagnostics, default `info`. |
 
 ## Gateway: friends and chat
 

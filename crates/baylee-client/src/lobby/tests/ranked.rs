@@ -1,4 +1,6 @@
 //! Regression coverage for retained public standings and validated result notifications.
+mod picker;
+
 use super::{headless, press, presses, settle, sized};
 use crate::shellkit::focus::Stop;
 use crate::{

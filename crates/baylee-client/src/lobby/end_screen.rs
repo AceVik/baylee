@@ -47,6 +47,7 @@ pub(crate) struct DuelExit;
 pub(super) fn spawn_leave_button(
     mut commands: Commands,
     mut state: ResMut<LobbyState>,
+    destination: Option<Res<State<super::destination::Destination>>>,
     fonts: Option<Res<UiFonts>>,
     placed: Query<Entity, With<DuelExit>>,
     exits: Query<Entity, With<crate::hud::FinishExits>>,
@@ -121,7 +122,9 @@ pub(super) fn spawn_leave_button(
             ));
         }
         ways.push((
-            if super::echoes::current(&state) {
+            if super::destination::away(destination) {
+                Phrase::AdventureReturn
+            } else if super::echoes::current(&state) {
                 Phrase::EchoesReturnShop
             } else if challenge {
                 Phrase::ChallengeNav

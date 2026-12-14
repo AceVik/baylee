@@ -10,8 +10,11 @@ the pointers, because line numbers move.
 
 ## Global ranked games and private decks
 
-Requesting a private deck Elo preview sends the selected format, normalized
-card-identity digests and copy counts to Central. Central compares them with
+The signed-in Ranked desk automatically requests a private Elo preview for
+the selected deck, initially the first eligible deck in the format. This
+sends the format, normalized card-identity digests and copy counts from the
+deck and sideboard to Central. Filtering the picker sends no additional
+decks. Central compares these counts and identities with
 the signed-in player's ranked versions in a read-only transaction. The answer
 contains the projected rating and placement progress. The request creates
 no match, deck version or public leaderboard entry.
@@ -22,6 +25,17 @@ decorate the portrait and retains up to 512 profiles in memory. A leaderboard
 row already carries its own rank. Challenge, weekly Tower and Tower Echoes medal
 progress on the owner's profile is read separately over the authenticated
 account connection. Changing accounts clears these in-memory collections.
+
+The native client keeps the latest 512 Ranked results observed by this
+installation for each account in an encrypted `ranked-journal-*.sealed` file
+in its settings directory. The file records match and optional game IDs,
+seat, format, reception time, result, rank, Elo and changes for player and
+deck. It also stores a private banner choice, a favourite deck ID and up to
+three earned badges. The key is derived locally from the account vault.
+Changing account clears the in-memory copy. The file remains until the
+local copy is removed. The client never uploads these preferences or this
+history. Looking up season standings, leaderboard positions and replay
+availability uses existing account requests.
 
 Competitive Ranked games publish the participating account's public handle, league, division and seasonal results. Deck leaderboard rows use an opaque ID. Central stores the match and seat identities, confirmed result, rating changes, timestamps and card-identity digests with copy counts for version restoration and edit calculation. Those digests can be compared with the known card catalogue. The assigned host receives the selected playable deck. The private deck library uses Central's client-encrypted account objects. Personal chat keys and account vault keys stay on the client. A ranked account's private queue and rating rows are removed by account-deletion foreign-key cascades.
 
@@ -101,6 +115,13 @@ The following gateway rows continue to describe legacy accounts and game chat;
 old gateway data is preserved during the transition. See
 [Central chat synchronization](central-chat-sync.md) for cutover limits.
 
+On native devices a Central account can recover a damaged local chat cache
+from an authenticated backup. The client preserves the damaged files under
+`vault/<scope>/central-<device>.damaged-<uuid>` on that device. They may
+include encrypted messages that never reached Central. The client cannot
+apply message-level expiry to unreadable data. These folders are excluded
+from sync and normal history pruning and remain until removed locally.
+
 
 | What | Where | Kept | Removed by |
 | --- | --- | --- | --- |
@@ -120,6 +141,9 @@ old gateway data is preserved during the transition. See
 | Uploaded sleeve or mat | disk, `BAYLEE_DECK_IMAGE_PATH`; its owners in Postgres `upload` | while an account claims it or a deck shows it | the deletion of the last account that claims it, or the sweep at the gateway's next start |
 | Lobby tables | gateway memory | ≤ 2 h waiting, 1 h after a game ends | the lobby sweep, a restart |
 | Who has a lobby socket open (account ids, for a count) | gateway memory | while the socket is open | the socket closing, a restart |
+| Adventure routing (opt-in development only) | gateway memory, bound to the session and a per-connection UUID | while the socket is open | departure, sign-out, session revocation, realm disconnect or restart |
+| Adventure character, guild membership, inventory, equipment, quest and encounter progress | separate realm database, indexed by owner pseudonym | until manually erased or membership ends | [realm operator procedure](#adventure-development-realm) |
+| Adventure encounter correlation | gateway `world_encounter` (encounter UUID, game UUID, party size), realm encounter UUID and roster until settlement, then a receipt digest in place of the roster | retained to prevent duplicate launches and rewards | settlement removes the roster, no automatic expiry for the identifiers and receipt |
 | Socket ticket (hash only) | gateway memory | ≤ 45 s (`BAYLEE_WS_TICKET_SECS`), or until used | use, the ticket sweep, a restart |
 | Chair ticket (hash only), with the room, chair and host account it is for | gateway memory | ≤ 120 s (`BAYLEE_CHAIR_TICKET_SECS`), or until used | use, its host leaving the room or being deleted, the ticket sweep, a restart |
 | Rate-limit keys (IP, typed login name) | gateway memory | a window (300 s), then until the next check | the limiter itself |
@@ -133,6 +157,7 @@ old gateway data is preserved during the transition. See
 | Chat history and state (encrypted) | registered native accounts: `vault/<scope>/chat/` beside settings; guests/browser tabs: memory only; legacy `chat/` sources remain after import | 30 days by default (the player chooses off, 7, 30 or 365), bounded by memory-session lifetime for guests/browser tabs | the client's pruning, or the player; legacy import sources require explicit removal |
 | A reported chat message (its text, whether its signature checked and, when it checked, the sender's public tag) | leaves the device for the gateway (`POST /social/reports`), then the feedback service | as other reports | as other reports |
 | Game state | engine process memory | the game | the process exits |
+| Deck editor observations from completed games, including game and deck IDs, own card counts, turn sums, final hand counts and estimated duel strategy and result. Opponent identities and card lists are excluded. | Client session memory only | Latest 48 eligible games | Oldest first, session reset, new sign-in or process exit |
 | A language-model seat's game data (its seat's view: board, its own hand, log lines, card text, seat numbers; no display name, handle, tag, account, game id or deck name) | leaves the machine its bridge runs on (the seat agent's, or the player's own) for the profile's provider | the provider's own terms | — |
 | A ranked game against a language-model AI player, only when the person's search accepts "All AIs": the AI seat's view of it (the board, the person's moves and the cards they show, as `P1…Pn`; no name, handle, tag, account or game id) | leaves the operator's seat agent for that model's provider | the provider's own terms | choosing "People only" or "Local AIs" beside the ranked search, at any time |
 | Whom an account's ranked searches accept (people only, local AIs, all AIs) | the device's `client-settings.json` (`ranked_opponents`, by Central public id), and Central beside each ticket | until changed; on Central, with the ticket | the player, at the ranked desk |
@@ -204,6 +229,80 @@ those seats have no account.
 requests, blocks, group memberships and every message still waiting for or
 from it. Its groups pass to the member who joined first. Signing a guest
 out deletes it, and the client deletes its local chat folder and keys.
+
+## Adventure development realm
+
+The opt-in [Adventure relay](protocol.md#adventure-relay) links a native
+player session to a separately operated realm. The coordinator receives
+the public display name, a connection UUID and an owner pseudonym. The
+gateway hashes the signed Central UUID or the gateway-local account UUID
+in [separate domains](../crates/baylee-world-protocol/src/owner.rs).
+This identifier persists across sessions. Anyone who knows the source UUID
+and domain can recompute it. Treat it as personal data.
+
+Other players can see a character ID, character name, appearance,
+equipped items and position. The authenticated chat identity remains
+separate. Only an owner receives their list of characters.
+With social features enabled, a traveller can send a line of text with
+their public name and tag to their current zone, party or guild. Adventure chat
+does not use the store-and-forward mailbox. The gateway holds pending
+messages in memory and requests an audience from the coordinator without
+sending it the message body. World workers receive no chat. The desktop
+keeps up to 100 chat lines and 100 personal events in memory. It clears
+zone messages on travel, party or guild messages on leaving that group, and
+chat on disconnect. Leaving Adventure discards both histories.
+
+The realm stores a guild name and its lowercase lookup key until the last
+member leaves. Each membership saves the hero ID, the hero's name on joining
+and admission order. Only members receive the roster and online status.
+An invitation shows the guild and keeper names to its recipient for up to
+one minute. Invitations and online status stay in memory. Erasing an owner
+removes the memberships of all their characters.
+Only the two participants see a pending trade and its terms. The coordinator
+holds the one-use offer in memory for up to 60 seconds. A completed exchange
+updates the characters' inventories together.
+
+The Auction House saves up to five listings per character and a separate
+balance for uncollected gold. A listing records its UUID, seller character
+ID, slot, order, item or card and price. Town visitors see the UUID, goods
+and price. They can identify their own listings and see their own balance.
+A purchase or cancellation removes the listing. The market keeps no buyer
+identity or transaction history. Erasing a character also deletes their
+listings and balance.
+
+Simulation workers receive region assignments, character IDs, positions and
+movement targets. They receive no account identifiers, display names or
+session keys. For each of up to five characters the realm saves a name,
+appearance, position, three deck configurations, possessions, progress,
+IDs of speakers previously met, a personal story and a revision. It does
+not save a transcript of conversations. See [personal stories](adventure-stories.md)
+for the optional local model, the separately enabled DeepSeek service and
+the offline fallback. Remote writing sends the final recipient ID, up to
+six fictional NPC profiles and IDs, per-NPC meeting flags, gold and the
+number of quests finished to DeepSeek for an epilogue. A greeting uses
+the fictional speaker's name, role and authored profile, the current
+meeting and quest context, a small variation number and relevant authored
+quest titles. The realm keeps speaker rotation counters in memory for
+this visit and discards them on departure. Both prompts exclude player and
+character names, owner and session identifiers, chat and inventory.
+The [development editor](../web/world-editor/README.md#optional-deepseek-drafts)
+has a separate review step for author-supplied text and world content.
+No remote writing is enabled by default.
+Settling an encounter removes the roster
+from its reservation. An encounter can remain linked to the gateway's usual
+game records through its game ID. Existing game record policies still apply.
+
+**Erasure is separate.** A gateway account deletion, expired guest or guest
+sign-out currently leaves the owner's characters in the realm database. Use test
+accounts in a controlled development deployment. Before removing the account
+mapping, establish which Central UUID or local UUID owns the character.
+Revoke access and let any active encounter settle. Run the
+[realm erasure command](../crates/baylee-realm-store/README.md) with
+`--central` for the signed Central UUID or `--local` for a guest or local
+account UUID. Supply the identifier through protected standard input. A
+known owner digest can be supplied the same way without a flag. Retry a
+reservation conflict after settlement. No automatic cross-store deletion
+or expiry job is installed.
 
 ## Language-model seats
 
@@ -329,9 +428,12 @@ configured. What goes out, by place:
 - **A new table**: the sentence and the clocks the form lists (and the house
   AI's levels, a list the form sends empty today); never the table's name,
   password or anything else already typed into the form.
-- **The import dialog**: the pasted text as it is, up to 60,000 characters,
-  and only when the player presses "Read with the assistant". No link is
-  ever fetched.
+- **The import dialog** sends the text, up to 60,000 characters, only
+  when the player presses "Read with the assistant". An optional preceding
+  **Load file** action contacts GitHub directly for a public export. GitHub
+  sees the requested repository, file, revision and the device's network
+  address. The request carries no account credentials. Neither Central
+  nor the AI receives the file URL.
 
 Each carries the client's language and the chosen tier, nothing else. The
 provider learns no one (Central's `docs/assistant.md` §6): no account id,
@@ -620,6 +722,15 @@ own.
   started under for as long as the game.
 
 ## Settings
+
+Deck folders, tags, favourite decks and cards, play statistics, saved
+variants (including notes) and banner choices are private preferences.
+The banner stores an owned item's identifier and framing values. These
+preferences are excluded from game submissions. Central accounts save them
+with their account document. Gateway accounts use the settings store below.
+Offline play uses the device's shelf. While signed in, writes to the local
+settings file and its recovery copy retain the offline shelf. Signing out
+clears the search and filing drafts and restores the offline shelf.
 
 - **Stored:** `client_settings(account_id, doc, updated_at)`. The gateway
   treats `doc` as opaque JSON of at most 16 KiB (`MAX_SETTINGS_BYTES`). The
@@ -963,6 +1074,11 @@ hashes, which stay in the file only.
   it fetched. A seat token may arrive in the page's URL. The hosted page
   (`https://gateway.baylee.app/play/`, #327) sets no cookie and its policy
   lets it talk only to its own gateway and the three Scryfall hosts below.
+- **Printing previews.** For a visible deck or import row with a set and no
+  printing ID, the client may ask the active gateway for that registry
+  index's printing catalogue. This can reveal individual cards before an
+  import is accepted. The lookup sends no deck text, URL or copy counts
+  and does not request an AI reading.
 - **Third parties:**
   - the client fetches card images from `cards.scryfall.io` and
     `backs.scryfall.io`;
@@ -1009,6 +1125,7 @@ Kept apart from the table above so the two strands' rows merge cleanly.
 | Who sat in which seat of a recorded game | gateway Postgres `game_record_seat` (account id) | until the account is deleted | the account's deletion sets it to `NULL`; the record stays |
 | A seat's mana stream (#574): how its player paid for spells and abilities, as the game client wrote it (each payment's suggestion, the sources, the hand, the taps and how each was chosen, the corrections, their times in milliseconds since the stream began, the record lines they became; the client's build and planner; the Elo Central showed the client, when it showed one) | gateway Postgres `mana_stream`, `mana_line` (game, seat, lines; no account id) | with the record, without a limit | the record's removal; nothing else deletes it |
 | The player key of a mana stream: HMAC-SHA256 of the account id under `BAYLEE_TRAINING_KEY`, the same for every game of the account, and how many recorded games the account had played before | gateway Postgres `mana_stream.player_key` and its head | until the account is deleted | the account's deletion empties the key wherever a stream holds it (`mana::forget_player`); the stream stays, tied to no other game |
+| Mana comparison counts, model, mode, client, format, seat count, disagreement samples and terms version | gateway Postgres `mana_compare` | with the game record, without a time limit | removing the record deletes the batches. Account deletion clears the pseudonymous player key (`mana_compare::forget_player`) |
 | A seat's choice to show its hidden cards in that game's replays (`shared`; no row = the default: yes for a game recorded from the beta.7 deploy on, no before) | gateway Postgres `game_record_share` (game, seat, yes/no, when) | with the record, also after the account is deleted (the seat is anonymous then) | nothing; the player changes it (`PUT /replays/{game}/share`) |
 | The moment from which an unsaid choice reads yes (the beta.7 deploy) | gateway Postgres `replay_share_cutoff` (one time) | indefinitely | nothing |
 | A game an account archived in its replay list | gateway Postgres `replay_archived` (account id, game id, when) | while archived, at most until the account is deleted | unarchiving, or the account's deletion |
@@ -1211,7 +1328,13 @@ report once it has it is theirs to describe.
   before Send, and "Show what is sent" shows every byte):
   - *System and hardware:* platform (OS/architecture), logical CPU count,
     graphics adapter and backend, window size and scale, interface
-    language.
+    language. Manual reports may include whether the UI reserves space at
+    each axis, recent aggregate frame rate, frame time and slow frame count,
+    plus the number and memory budget of cached card textures and their
+    accounted size. The client keeps up to 240 frame intervals in memory.
+    Only the summary enters the attachment. No frame series, timestamps,
+    card keys, image URLs or new device identifiers are included. Automatic
+    crash reports omit this runtime summary.
   - *The table as you see it:* the seat's `PlayerView` (which holds nothing
     hidden from that seat and names no player), the open question, the
     half-built answer, the turn and step.
@@ -1221,8 +1344,10 @@ report once it has it is theirs to describe.
     in it.
   - *Settings:* language, preview size, text view, zone view, music level,
     the number (not the addresses) of saved gateways, and the account's
-    preferences (key bindings, standing answers, automation). Never the
-    username, a gateway address or a token.
+    recognized key bindings, phase stops, automation switches, count of
+    per-ability answers, and display and sound preferences. This is an
+    explicit selection. It excludes deck variants, folders, tags, favourites,
+    card lists, chat, unknown account fields, addresses and credentials.
   - *Picture of the Baylee window* (`Category::Screenshot`): a PNG of the
     client's own window as it was when the form opened (Bevy's
     `Screenshot::primary_window`, the frame the client rendered), at most

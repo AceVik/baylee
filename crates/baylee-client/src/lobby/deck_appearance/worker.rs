@@ -1,5 +1,5 @@
 //! The account worker applies one cosmetic slot to the exact private deck.
-use super::central::Handle;
+use super::central::{Handle, decks};
 use baylee_account::{
     Account, Error,
     advent::{AssetMeta, AssetScope, Equipment, Id, Kind, Request, Response},
@@ -26,7 +26,7 @@ pub(super) enum Job {
 }
 
 pub(super) enum Reply {
-    Decks(Vec<(Uuid, String)>),
+    Decks(Vec<baylee_client_core::lobby::DeckSummary>),
     Loaded(Deck),
     Saved(Deck),
 }
@@ -89,6 +89,7 @@ fn apply(
     if changed {
         let saved = account.save_deck(Some(deck), Some(current.revision), draft)?;
         owner.appearance_saved(deck, current.revision, saved.revision);
+        decks::portraits::appearance_saved(account, deck, current.revision, saved.revision);
     }
     Ok(Reply::Saved(result))
 }
@@ -98,11 +99,9 @@ pub(super) fn submit(owner: &Handle, job: Job) -> Result<Receiver<Result<Reply, 
     let handle = owner.clone();
     let accepted = owner.submit(move |account| {
         let result = match job {
-            Job::List => account.list_decks().map(|rows| {
-                let mut decks: Vec<_> = rows.into_iter().map(|d| (d.id, d.name)).collect();
-                decks.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
-                Reply::Decks(decks)
-            }),
+            Job::List => account
+                .list_decks()
+                .map(|rows| Reply::Decks(decks::summaries(account, rows))),
             Job::Read(id) => account.load_deck(id).map(|s| {
                 Reply::Loaded(Deck {
                     id,

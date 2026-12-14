@@ -35,6 +35,20 @@ fn unreadable(generation: u64) -> Reply {
 }
 
 #[test]
+fn adventure_waits_for_actual_central_blocks_even_after_a_welcome() {
+    let mut host = host();
+    host.central.as_mut().unwrap().welcomed = true;
+    assert!(!host.central_contacts_loaded());
+    complete(&mut host, poll(0), Ok(unreadable(0)), 1);
+    assert!(!host.central_contacts_loaded());
+    complete(&mut host, poll(0), Ok(answer(0)), 2);
+    assert!(host.central_contacts_loaded());
+    assert!(host.machine().unwrap().contacts().is_blocked("0009"));
+    host.central.as_mut().unwrap().pause();
+    assert!(!host.central_contacts_loaded());
+}
+
+#[test]
 fn only_a_refused_contacts_read_is_taken_for_one_this_build_cannot_read() {
     let read =
         |result| worker::judged(result).map(|metadata| matches!(metadata, Metadata::Unreadable));

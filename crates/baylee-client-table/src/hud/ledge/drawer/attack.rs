@@ -24,7 +24,7 @@ pub(super) fn reading(
     let card = |id| {
         view.object(id).map_or_else(
             || Phrase::NounCards.fill_count(lang, 1, &[]),
-            |o| crate::face::name_of(o, view, texts),
+            |o| crate::face::name_in(o, view, texts, lang),
         )
     };
     let defender = |d| match d {
@@ -44,7 +44,8 @@ pub(super) fn reading(
         return;
     }
 
-    let page_count = crate::choices::attack_page_count(&options);
+    let offers = i.offers(Some(view), None);
+    let page_count = offers.pages();
     let page = duel.target_page.min(page_count - 1);
     if page_count > 1 {
         lines.push(Line {
@@ -62,7 +63,7 @@ pub(super) fn reading(
             _ => None,
         })
         .collect();
-    // Each group clamps to its own last page (`attack_page_count`).
+    // Each group clamps to its own last page.
     let shown = crate::choices::Page::of(defenders.len(), page, targeting::PAGE_SIZE);
     let mut groups: Vec<(String, char, Vec<crate::choices::ChoiceOption>)> = Vec::new();
     for &(index, d) in &defenders[shown.start..shown.end] {
@@ -71,11 +72,7 @@ pub(super) fn reading(
             .iter()
             .filter(|(_, f)| *f == CombatFocus::Defender(d))
             .count();
-        let option = crate::choices::ChoiceOption::text(
-            index,
-            Phrase::AttackAim.fill(lang, &[&defender(d), &count.to_string()]),
-        )
-        .chosen(d == aim);
+        let name = defender(d);
         let (category, icon) = match d {
             Defender::Player(_) => (Phrase::SheetPlayers.text(lang).to_string(), glyph::FRIENDS),
             Defender::Planeswalker(id) | Defender::Battle(id) => {
@@ -98,6 +95,22 @@ pub(super) fn reading(
                 )
             }
         };
+        let mut option = crate::choices::ChoiceOption::text(
+            index,
+            Phrase::AttackAim.fill(lang, &[&name, &count.to_string()]),
+        )
+        .marked(
+            if matches!(d, Defender::Player(_)) {
+                glyph::PERSON
+            } else {
+                icon
+            },
+            Some(format!("{name} · {count}")),
+        )
+        .chosen(d == aim);
+        if let Defender::Planeswalker(id) | Defender::Battle(id) = d {
+            option = option.pictured(id, 1, format!("→ {count}"));
+        }
         if let Some((_, _, group)) = groups.iter_mut().find(|(heading, group_icon, _)| {
             heading.as_str() == category.as_str() && *group_icon == icon
         }) {
@@ -115,14 +128,7 @@ pub(super) fn reading(
         rows.extend(group);
     }
 
-    let creatures: Vec<(usize, baylee_core::ids::ObjectId)> = options
-        .iter()
-        .enumerate()
-        .filter_map(|(index, option)| match *option {
-            AttackOption::Toggle(id) => Some((index, id)),
-            _ => None,
-        })
-        .collect();
+    let creatures = &offers.choices;
     let sent = crate::choices::Page::of(creatures.len(), page, targeting::PAGE_SIZE);
     let creature_heading = crate::choices::ChoiceHeading {
         label: if sent.count > 1 {
@@ -136,7 +142,14 @@ pub(super) fn reading(
         } else {
             Phrase::GroupCreatures.text(lang).to_string()
         },
-        icon: glyph::SEND,
+        icon: glyph::CREATURE,
+    };
+    let remaining = match i.pending() {
+        baylee_engine::choice::Pending::ChooseAttackers { attackers, .. } => attackers
+            .iter()
+            .filter(|&&id| !i.is_selected(id) && i.is_selectable(id))
+            .count(),
+        _ => 0,
     };
     let mut creature_headed = false;
 
@@ -146,12 +159,20 @@ pub(super) fn reading(
             AttackOption::AddRemaining | AttackOption::WithdrawAll
         )
     }) {
-        let label = match option {
-            AttackOption::AddRemaining => Phrase::AttackRemaining.fill(lang, &[&aim_name]),
-            AttackOption::WithdrawAll => Phrase::AttackWithdrawAll.text(lang).into(),
+        let (label, icon, caption) = match option {
+            AttackOption::AddRemaining => (
+                Phrase::AttackRemaining.fill(lang, &[&aim_name]),
+                glyph::SEND,
+                format!("{} · {remaining}", Phrase::BrowseAll.text(lang)),
+            ),
+            AttackOption::WithdrawAll => (
+                Phrase::AttackWithdrawAll.text(lang).into(),
+                glyph::ARROW_LEFT,
+                i.declared().to_string(),
+            ),
             AttackOption::Aim(_) | AttackOption::Toggle(_) => unreachable!(),
         };
-        let row = crate::choices::ChoiceOption::text(index, label);
+        let row = crate::choices::ChoiceOption::text(index, label).marked(icon, Some(caption));
         rows.push(if creature_headed {
             row
         } else {
@@ -160,14 +181,28 @@ pub(super) fn reading(
         });
     }
 
-    for &(index, id) in &creatures[sent.start..sent.end] {
-        let assigned = i.assignment(id).is_some();
-        let label = if let Some(CombatFocus::Defender(d)) = i.assignment(id) {
-            Phrase::AttackWithdraw.fill(lang, &[&card(id), &defender(d)])
-        } else {
-            Phrase::AttackSend.fill(lang, &[&card(id), &aim_name])
+    for offer in &creatures[sent.start..sent.end] {
+        let targeting::Target::Object(id) = offer.target else {
+            continue;
         };
-        let row = crate::choices::ChoiceOption::text(index, label).assigned(assigned);
+        let assigned = i.assignment(id).is_some();
+        let name = card(id);
+        let (label, destination) = if let Some(CombatFocus::Defender(d)) = i.assignment(id) {
+            let destination = defender(d);
+            (
+                Phrase::AttackWithdraw.fill(lang, &[&name, &destination]),
+                destination,
+            )
+        } else {
+            (
+                Phrase::AttackSend.fill(lang, &[&name, &aim_name]),
+                aim_name.clone(),
+            )
+        };
+        let row = crate::choices::ChoiceOption::text(offer.index, label)
+            .marked(glyph::CREATURE, None)
+            .assigned(assigned)
+            .pictured(id, offer.copies, format!("→ {destination}"));
         rows.push(if creature_headed {
             row
         } else {
@@ -175,6 +210,7 @@ pub(super) fn reading(
             row.headed(creature_heading.clone())
         });
     }
+    super::chooser::detail_switch(rows, lang, offers.switch, i.choice_detail());
     crate::choices::page_arrows(rows, lang, page > 0, page + 1 < page_count);
 }
 
@@ -269,12 +305,41 @@ mod tests {
         assert!(duel.outbox.is_empty());
     }
     #[test]
+    fn token_stack_exposes_the_count_bulk_icons_and_reversible_single_picks() {
+        let mut duel = duel();
+        let first = rows(&duel, Lang::De);
+        assert_eq!(
+            first.len(),
+            6,
+            "two seats, two bulk buttons, a stack and detail"
+        );
+        assert_eq!(first[2].glyph.as_ref().unwrap().glyph, glyph::SEND);
+        assert_eq!(first[3].glyph.as_ref().unwrap().glyph, glyph::ARROW_LEFT);
+        assert_eq!(first[4].picture.as_ref().unwrap().copies, 50);
+        crate::input::pick_choice(&mut duel, first[4].index);
+        let second = rows(&duel, Lang::De);
+        assert_eq!(second[4].picture.as_ref().unwrap().copies, 49);
+        assert!(!second[4].assigned);
+        assert!(second[5].assigned);
+        crate::input::pick_choice(&mut duel, second[5].index);
+        assert_eq!(rows(&duel, Lang::De), first);
+        crate::input::pick_choice(&mut duel, first[2].index);
+        let all = rows(&duel, Lang::De);
+        assert_eq!(all[4].picture.as_ref().unwrap().copies, 50);
+        assert!(all[4].assigned);
+        crate::input::pick_choice(&mut duel, all[4].index);
+        assert_eq!(duel.interaction.as_ref().unwrap().declared(), 49);
+        assert!(duel.outbox.is_empty());
+    }
+
+    #[test]
     fn pagination_reaches_all_fifty_creatures_and_invalid_rows_do_nothing() {
         let mut duel = duel();
+        crate::input::pick_choice(&mut duel, baylee_client_core::interaction::piles::TOGGLE);
         let mut seen = Vec::new();
         loop {
             let page = rows(&duel, Lang::En);
-            // Four controls, a page of creatures, two arrows and the fold.
+            // Four controls, a page of creatures, two arrows and the detail switch.
             assert!(page.len() <= targeting::PAGE_SIZE + 7);
             assert_eq!(
                 page.iter().take(4).map(|r| r.index).collect::<Vec<_>>(),
@@ -335,6 +400,7 @@ mod tests {
             ..Duel::default()
         };
         let option_count = duel.interaction.as_ref().unwrap().attack_options().len();
+        crate::input::pick_choice(&mut duel, baylee_client_core::interaction::piles::TOGGLE);
         let mut seen = Vec::new();
         let mut pages = 0;
         for _ in 0..4 {

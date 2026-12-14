@@ -111,6 +111,11 @@ pub trait DuelHost: Send + Sync + 'static {
         LinkState::Local
     }
 
+    /// Releases the live transport before the OS can freeze the app. A
+    /// network host keeps its seat, but never carries an unconfirmed answer
+    /// over to the next connection. Local and replay hosts need no action.
+    fn suspend(&mut self) {}
+
     /// Opens the connection again, resuming the seat where it left off.
     ///
     /// Only ever called on a [`LinkState::Down`] host, and deliberately not called

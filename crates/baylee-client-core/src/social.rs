@@ -14,6 +14,7 @@
 //! device's vault key, and the device's secrets leave only as
 //! [`Effect::StoreSecrets`] for the OS credential store.
 
+mod attachment;
 pub mod card;
 pub mod commands;
 pub mod compose;
@@ -37,6 +38,7 @@ mod table;
 #[cfg(test)]
 mod tests;
 
+pub use attachment::{Attachment, Reaction};
 pub use baylee_seal::Entropy;
 /// Baylee Central's status types: what a person chose, what the client is
 /// doing, and how a friend is shown (`docs/client.md` §"The contact status").
@@ -93,8 +95,9 @@ pub struct ChatPrefs {
     /// The encryption notice was shown and answered "Got it".
     pub notice_seen: bool,
     /// What each fixed tab shows, in [`ChatTab::ALL`]'s order (the chat
-    /// window design §3.5). A stored list of another length is read as
-    /// far as it goes; [`ChatPrefs::filter`] fills the rest.
+    /// window design §3.5). The original six-tab order is migrated on read.
+    /// Short current lists are completed by [`ChatPrefs::filter`].
+    #[serde(deserialize_with = "tabs::read_filters")]
     pub tabs: Vec<TabFilter>,
 }
 
@@ -574,6 +577,14 @@ pub enum Intent {
     NoticeSeen,
     /// Open or close the chat panel, and which tab it shows; `None` closes.
     Panel(Option<ConvId>),
+    /// The private or group tab is open but has no conversation yet.
+    AwaitRecipient(ChatTab),
+    /// Compose a reply to this line in its original conversation.
+    Quote(LineKey),
+    /// React to a visible line, through the normal send path.
+    React(LineKey, Reaction),
+    /// Share a decklist or a replay with the destination the player reviewed.
+    Share(ConvId, Body),
 }
 
 /// A contact's safety number and devices (§4.4, §11.8).

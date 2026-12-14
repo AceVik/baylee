@@ -62,7 +62,7 @@ pub struct Chip {
 /// The chips of one seat, and what they leave out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SeatChips {
-    /// The chips shown, at most the limit asked for.
+    /// The chips shown. Legal targets remain visible even beyond the limit.
     pub chips: Vec<Chip>,
     /// How many chips there were past the limit: the `+n` chip.
     pub folded: usize,
@@ -94,8 +94,8 @@ fn chip_of(group: &CardGroup, target: bool) -> Chip {
     }
 }
 
-/// The chips `pod` shows, at most `limit` of them; `target` says whether a
-/// permanent is a legal target of the question open now.
+/// The chips `pod` shows; `limit` caps ordinary chips, never legal targets.
+/// `target` says whether a permanent is a legal target of the open question.
 #[must_use]
 pub fn seat_chips(pod: &SeatPod, limit: usize, target: impl Fn(ObjectId) -> bool) -> SeatChips {
     let groups = |kind: LaneKind| {
@@ -106,10 +106,17 @@ pub fn seat_chips(pod: &SeatPod, limit: usize, target: impl Fn(ObjectId) -> bool
     };
     let aimed = |group: &CardGroup| group.members.iter().any(|m| target(*m));
     let mut all: Vec<Chip> = Vec::new();
-    // Targets first, from every lane.
+    // Targets first, including cards tucked under their host. They have no
+    // lane of their own, but are still distinct legal targets.
     for kind in LaneKind::ALL {
-        all.extend(groups(kind).filter(|g| aimed(g)).map(|g| chip_of(g, true)));
+        all.extend(
+            groups(kind)
+                .flat_map(CardGroup::with_attached)
+                .filter(|g| aimed(g))
+                .map(|g| chip_of(g, true)),
+        );
     }
+    let target_count = all.len();
     // Then planeswalkers, then creatures, that are not targets already.
     all.extend(
         groups(LaneKind::Support)
@@ -127,8 +134,9 @@ pub fn seat_chips(pod: &SeatPod, limit: usize, target: impl Fn(ObjectId) -> bool
             .map(|g| g.members.len().max(1))
             .sum()
     };
-    let folded = all.len().saturating_sub(limit);
-    all.truncate(limit);
+    let visible = limit.max(target_count);
+    let folded = all.len().saturating_sub(visible);
+    all.truncate(visible);
     SeatChips {
         chips: all,
         folded,
@@ -233,5 +241,39 @@ mod tests {
         let tight = seat_chips(&pod, 2, |_| false);
         assert_eq!(tight.chips.len(), 2);
         assert_eq!(tight.folded, quiet.chips.len() - 2, "the rest fold into +n");
+    }
+
+    #[test]
+    fn every_legal_target_remains_reachable_including_attached_cards() {
+        let host = token(1, 1, "Bear", 2, 2);
+        let mut aura = token(2, 1, "Aura", 0, 0);
+        aura.types = TypeSet::ENCHANTMENT;
+        aura.power = None;
+        aura.toughness = None;
+        aura.attached_to = Some(host.id);
+        let mut first_land = token(3, 1, "Forest", 0, 0);
+        first_land.types = TypeSet::LAND;
+        first_land.power = None;
+        first_land.toughness = None;
+        let mut second_land = first_land.clone();
+        second_land.id = ObjectId::new(4, 0);
+        // Different states prevent the two lands forming one chip.
+        second_land.status = ObjectStatus::TAPPED;
+        let view = ViewBuilder::new(3)
+            .with_battlefield(1, vec![host, aura, first_land, second_land])
+            .build();
+        let pod = pod_of(&view, 1);
+        let targets = [2, 3, 4].map(|id| ObjectId::new(id, 0));
+        let result = seat_chips(&pod, 2, |id| targets.contains(&id));
+
+        let shown: Vec<_> = result.chips.iter().map(|chip| chip.object).collect();
+        assert_eq!(
+            shown.len(),
+            3,
+            "all three targets exceed the ordinary limit"
+        );
+        assert!(targets.iter().all(|target| shown.contains(target)));
+        assert!(result.chips.iter().all(|chip| chip.target));
+        assert_eq!(result.folded, 1, "only the non-target host is folded");
     }
 }

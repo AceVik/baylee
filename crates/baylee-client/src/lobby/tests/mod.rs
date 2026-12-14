@@ -10,6 +10,8 @@
 //! parent's private items through `use super::*` and a **sibling** reaches
 //! nothing at all.
 
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+mod adventure;
 mod builder;
 mod builder_wp4;
 mod card_fill;
@@ -318,7 +320,7 @@ pub(in crate::lobby) fn sized(app: &mut App, width: f32) {
 }
 
 /// Two cards, in the shape `GET /pool` sends them.
-fn pool_cards() -> Vec<baylee_client_core::PoolCard> {
+pub(in crate::lobby) fn pool_cards() -> Vec<baylee_client_core::PoolCard> {
     serde_json::from_value(serde_json::json!([
         {
             "index": 1,

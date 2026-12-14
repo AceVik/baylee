@@ -1,0 +1,216 @@
+//! A trade is a single-use offer between two live sessions. Only consent to
+//! these exact terms can change either inventory. No escrow or partial debit.
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use baylee_world_protocol::{Character, Item, Notice, Trade};
+use tokio::time::Instant;
+use uuid::Uuid;
+
+use crate::{
+    groups::Groups,
+    player::ResultOf,
+    realm::{Player, Realm},
+};
+
+#[derive(Default)]
+pub(super) struct Trades(BTreeMap<Uuid, Terms>);
+
+#[derive(Clone, Copy)]
+struct Terms {
+    from: Uuid,
+    to: Uuid,
+    give: Item,
+    receive: Item,
+    until: Instant,
+}
+
+impl Terms {
+    fn includes(self, session: Uuid) -> bool {
+        session == self.from || session == self.to
+    }
+
+    fn verify(self, session: Uuid, accept: bool, now: Instant) -> Result<(), Notice> {
+        if now >= self.until || !self.includes(session) || (accept && session != self.to) {
+            return Err(Notice::Unavailable);
+        }
+        Ok(())
+    }
+
+    fn project(self, id: Uuid, viewer: Uuid, peer: Uuid) -> Trade {
+        let outgoing = self.from == viewer;
+        Trade {
+            id,
+            other: peer,
+            give: if outgoing { self.give } else { self.receive },
+            receive: if outgoing { self.receive } else { self.give },
+            outgoing,
+        }
+    }
+
+    fn valid(self, groups: &Groups, players: &BTreeMap<Uuid, Player>) -> bool {
+        let (Some(a), Some(b)) = (players.get(&self.from), players.get(&self.to)) else {
+            return false;
+        };
+        // Do not probe the other player's inventory until they explicitly accept.
+        self.from != self.to
+            && groups.roster(self.from).contains(&self.to)
+            && groups.proposed(self.from).is_none()
+            && !a.busy
+            && !b.busy
+            && a.c.zone == b.c.zone
+            && can_swap(&a.c, self.give, self.receive)
+    }
+}
+
+fn can_swap(c: &Character, give: Item, receive: Item) -> bool {
+    c.barter(give, receive).is_some()
+}
+
+impl Realm<'_> {
+    pub fn trade(&self, session: Uuid) -> Option<Trade> {
+        let (&id, terms) = self.trades.0.iter().find(|(_, t)| t.includes(session))?;
+        let peer = if session == terms.from {
+            terms.to
+        } else {
+            terms.from
+        };
+        Some(terms.project(id, session, self.players.get(&peer)?.c.id))
+    }
+
+    /// Revoke on logout, party breakup, travel, challenge or loss of the offered item.
+    pub fn prune_trades(&mut self, now: Instant) {
+        let mut affected = Vec::new();
+        self.trades.0.retain(|_, t| {
+            if now < t.until && t.valid(&self.groups, &self.players) {
+                return true;
+            }
+            affected.extend([t.from, t.to]);
+            false
+        });
+        for id in affected {
+            self.refresh(id);
+        }
+    }
+
+    pub fn offer(
+        &mut self,
+        from: Uuid,
+        with: Uuid,
+        give: Item,
+        receive: Item,
+        now: Instant,
+    ) -> Result<(), Notice> {
+        let to = self.session_for(with).ok_or(Notice::Party)?;
+        let terms = Terms {
+            from,
+            to,
+            give,
+            receive,
+            until: now + Duration::from_secs(60),
+        };
+        if !terms.valid(&self.groups, &self.players)
+            || self.trade(from).is_some()
+            || self.trade(to).is_some()
+        {
+            return Err(Notice::Unavailable);
+        }
+        self.trades.0.insert(Uuid::now_v7(), terms);
+        self.refresh(from);
+        self.refresh(to);
+        Ok(())
+    }
+
+    pub async fn respond(
+        &mut self,
+        session: Uuid,
+        id: Uuid,
+        accept: bool,
+        now: Instant,
+    ) -> ResultOf<()> {
+        let terms = *self.trades.0.get(&id).ok_or(Notice::Unavailable)?;
+        terms.verify(session, accept, now)?;
+        self.trades.0.remove(&id);
+        let Terms {
+            from,
+            to,
+            give,
+            receive,
+            ..
+        } = terms;
+        self.refresh(from);
+        self.refresh(to);
+        if !accept {
+            return Ok(());
+        }
+        if !terms.valid(&self.groups, &self.players)
+            || !can_swap(&self.players[&to].c, receive, give)
+        {
+            return Err(Notice::Unavailable.into());
+        }
+        self.checkpoint(from, now).await?;
+        self.checkpoint(to, now).await?;
+        let (a, b) = (&self.players[&from], &self.players[&to]);
+        let (first, second) = self
+            .db
+            .exchange(
+                (&a.identity.owner, &a.c),
+                (&b.identity.owner, &b.c),
+                give,
+                receive,
+            )
+            .await?;
+        for (person, state) in [(from, first), (to, second)] {
+            if let Some(player) = self.players.get_mut(&person) {
+                player.c = state;
+            }
+            self.notify(person, Notice::Exchanged);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baylee_world_protocol::{Appearance, Point};
+
+    #[test]
+    fn only_a_live_recipient_can_commit_the_exact_reversed_terms() {
+        let [from, to, other, id] = std::array::from_fn(|_| Uuid::now_v7());
+        let now = Instant::now();
+        let t = Terms {
+            from,
+            to,
+            give: Item::Boots,
+            receive: Item::Band,
+            until: now + Duration::from_secs(60),
+        };
+        assert!(t.verify(from, true, now).is_err());
+        assert!(t.verify(other, false, now).is_err());
+        assert!(t.verify(other, true, now).is_err());
+        assert!(t.verify(to, true, t.until).is_err());
+        t.verify(from, false, now).unwrap();
+        t.verify(to, true, now).unwrap();
+        let outgoing = t.project(id, from, other);
+        let incoming = t.project(id, to, other);
+        assert!(outgoing.outgoing && !incoming.outgoing);
+        assert_eq!(outgoing.give, incoming.receive);
+        assert_eq!(outgoing.receive, incoming.give);
+        assert_eq!(outgoing.id, incoming.id);
+    }
+
+    #[test]
+    fn both_sides_must_own_spare_gear_and_have_an_empty_target_slot() {
+        let mut c = crate::progression::create(Appearance::default(), 0, Point::default()).unwrap();
+        let allowed = |c: &Character| can_swap(c, Item::Boots, Item::Band);
+        assert!(!allowed(&c));
+        c.inventory.push(Item::Boots);
+        assert!(allowed(&c));
+        c.equipped.push(Item::Boots);
+        assert!(!allowed(&c));
+        c.equipped.clear();
+        c.inventory.push(Item::Band);
+        assert!(!allowed(&c));
+    }
+}

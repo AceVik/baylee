@@ -68,6 +68,79 @@ fn full_public_handle_must_match_both_name_and_tag() {
 }
 
 #[test]
+fn seat_details_pair_current_ratings_with_the_highest_earned_badge() {
+    use crate::hud::{UiFonts, hint::seat::Ranks};
+    use baylee_account::ranked::{Award, AwardKind, DeckPreview, PreviewSource};
+    use baylee_core::ids::PlayerId;
+    let mut profile = profile();
+    let player = rank(League::Diamond, Some(2));
+    let best = rank(League::Master, None);
+    profile.formats = vec![
+        standing(Track::Player, player, 2130),
+        standing(Track::Deck, best, 1920),
+    ];
+    let podium = |place| Rank {
+        league: League::Champion,
+        division: None,
+        champion_place: place,
+    };
+    profile.awards = [None, Some(3), Some(1), Some(2)]
+        .map(|place| Award {
+            kind: AwardKind::Peak,
+            format: Format::Commander,
+            season: [1; 16],
+            track: Track::Player,
+            rank: podium(place),
+        })
+        .to_vec();
+    let record =
+        |preview| table::Record::from_profile(Some(&profile), Some(Format::Standard), preview);
+    let active = rank(League::Gold, Some(4));
+    let local = record(Some(DeckPreview {
+        format: Format::Standard,
+        source: PreviewSource::Recorded,
+        elo: 1745,
+        edit_loss: 0,
+        rank: active,
+        placement_games: 10,
+        changed_copies: 0,
+        compared_copies: 60,
+    }));
+    assert_eq!(local.decoration().player, model::frame(player));
+    assert_eq!(local.decoration().deck, model::deck_frame(active));
+    assert_eq!(record(None).decoration().deck, model::deck_frame(best));
+    let mut records = table::Records::default();
+    records.0[0] = local;
+    let mut app = App::new();
+    app.init_resource::<UiFonts>()
+        .init_resource::<crate::settings::ClientSettings>()
+        .insert_resource(records)
+        .add_systems(Update, table::mount);
+    let row = app
+        .world_mut()
+        .spawn((Node::default(), Ranks(PlayerId::new(0))))
+        .id();
+    app.update();
+    let mut badges = app.world_mut().query::<&RankArt>();
+    let mut words = app.world_mut().query::<&Text>();
+    assert_eq!(badges.iter(app.world()).count(), 3);
+    assert!(
+        badges
+            .iter(app.world())
+            .any(|art| Some(*art) == model::badge(podium(Some(1)), Track::Player))
+    );
+    let mut says = |app: &App, value: &str| words.iter(app.world()).any(|t| t.0.contains(value));
+    assert!(says(&app, "2130") && says(&app, "1745") && !says(&app, "1920"));
+    app.world_mut().resource_mut::<table::Records>().0[0] = record(None);
+    app.update();
+    assert!(says(&app, "1920") && says(&app, "Best deck") && !says(&app, "1745"));
+    app.world_mut().resource_mut::<table::Records>().0[0] = table::Record::default();
+    app.update();
+    assert_eq!(app.world().get::<Node>(row).unwrap().display, Display::None);
+    assert_eq!(badges.iter(app.world()).count(), 0);
+}
+
+#[test]
 fn published_account_id_resolves_an_unnamed_row_only_for_that_account() {
     let id = uuid::Uuid::now_v7().into_bytes();
     let key = OpenProfile::account(id).0;

@@ -1,0 +1,195 @@
+//! Validate the shape and rendering cost of an entire projection before any
+//! part reaches the scene, audio or HUD. The authority still checks game rules.
+
+use crate::{
+    Actor, Event, Member, NPC_LIMIT, Npc, NpcRole, PARTY_LIMIT, Point, Quest, Snapshot, Words,
+    ZONE_LIMIT,
+};
+use std::collections::BTreeSet;
+use uuid::Uuid;
+
+#[cfg(test)]
+mod tests;
+
+impl Point {
+    /// A stop, or a unit heading scaled by 100. Rounding each component
+    /// to the nearest integer can change length by less than one unit.
+    #[must_use]
+    pub fn valid_steering(self) -> bool {
+        matches!(self.distance_squared(Self::default()), 0 | 9_801..=10_201)
+    }
+}
+
+fn text(value: &str, max: usize) -> bool {
+    value.len() <= max && !value.trim().is_empty() && !value.chars().any(char::is_control)
+}
+
+impl Words {
+    /// Both translations contain plain displayable text of at most `max` bytes.
+    #[must_use]
+    pub fn valid(&self, max: usize) -> bool {
+        text(&self.de, max) && text(&self.en, max)
+    }
+}
+
+impl Npc {
+    /// Validate model, location, stock, text and recording key. A valid key
+    /// can select an installed recording, never a path supplied by a peer.
+    #[must_use]
+    pub fn valid(&self) -> bool {
+        self.id != 0
+            && self.at.in_bounds()
+            && self.appearance.valid()
+            && (self.role == NpcRole::Enemy || self.disposition == crate::Disposition::Neutral)
+            && crate::valid_equipment(&self.equipped)
+            && self.name.valid(64)
+            && self.dialogue.valid(512)
+            && self.voice.as_deref().is_none_or(|key| {
+                !key.is_empty()
+                    && key.len() <= 48
+                    && key.bytes().all(|b| {
+                        b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.')
+                    })
+            })
+            && self.offers.len() <= crate::Item::ALL.len()
+            && (self.role == NpcRole::Merchant) != self.offers.is_empty()
+            && self.offers.iter().all(|offer| offer.price > 0)
+            && distinct(self.offers.iter().map(|offer| offer.item))
+    }
+}
+
+impl Quest {
+    /// The content loader also checks references against its NPC registry.
+    #[must_use]
+    pub fn valid(&self) -> bool {
+        self.id != 0
+            && self.from != 0
+            && self.enemy.is_none_or(|id| self.win && id != 0)
+            && self.to != 0
+            && self.title.valid(96)
+            && self.description.valid(512)
+    }
+}
+
+impl Actor {
+    /// Public avatar data suitable for a local scene.
+    #[must_use]
+    pub fn valid(&self) -> bool {
+        self.id.get_version_num() == 7
+            && self.at.in_bounds()
+            && self.appearance.valid()
+            && crate::valid_equipment(&self.equipped)
+            && text(&self.name, 128)
+    }
+}
+
+impl Member {
+    /// Group members can be in a different zone.
+    #[must_use]
+    pub fn valid(&self) -> bool {
+        self.id.get_version_num() == 7 && text(&self.name, 128)
+    }
+}
+
+fn distinct<T: Ord>(mut ids: impl Iterator<Item = T>) -> bool {
+    let mut seen = BTreeSet::new();
+    ids.all(|id| seen.insert(id))
+}
+
+impl Snapshot {
+    /// Check every visible collection before committing the new projection.
+    #[must_use]
+    pub fn valid(&self) -> bool {
+        self.actors.len() <= ZONE_LIMIT
+            && crate::valid_scenery(&self.scenery)
+            && self.obstacles.len() <= 32
+            && self.obstacles.iter().copied().all(crate::Footprint::valid)
+            && (1..crate::Zone::ALL.len()).contains(&self.exits.len())
+            && self.exits.first().is_some_and(|gate| gate.at == self.exit)
+            && distinct(self.exits.iter().map(|gate| gate.to))
+            && self
+                .exits
+                .iter()
+                .all(|gate| gate.to != self.me.zone && gate.at.in_bounds() && gate.edge.in_bounds())
+            && self.npcs.len() <= NPC_LIMIT
+            && self.party.len() <= PARTY_LIMIT
+            && self.me.valid()
+            && self.exit.in_bounds()
+            && self.actors.iter().all(Actor::valid)
+            && self.actors.iter().any(|a| a.id == self.me.id)
+            && distinct(self.actors.iter().map(|a| a.id))
+            && self.npcs.iter().all(Npc::valid)
+            && distinct(self.npcs.iter().map(|n| n.id))
+            && self.party.iter().all(Member::valid)
+            && distinct(self.party.iter().map(|m| m.id))
+            && self.invitation.as_ref().is_none_or(Member::valid)
+            && self.quest.as_ref().is_none_or(Quest::valid)
+            && self
+                .proposal
+                .is_none_or(|check| check.id.get_version_num() == 7 && check.enemy != 0)
+            && self.trade.is_none_or(|t| {
+                t.id.get_version_num() == 7
+                    && t.other != self.me.id
+                    && t.give != t.receive
+                    && self
+                        .party
+                        .iter()
+                        .any(|m| m.id == t.other && m.zone == self.me.zone)
+            })
+    }
+}
+
+impl Event {
+    /// Validate one complete decoded event. The caller must enforce the
+    /// encoded size limit before deserialization and never log seat payloads.
+    #[must_use]
+    pub fn valid(&self) -> bool {
+        match self {
+            Self::Create | Self::Notice(_) => true,
+            Self::Roster(heroes) => {
+                (1..=crate::HERO_LIMIT).contains(&heroes.len())
+                    && heroes.iter().all(crate::Hero::valid)
+                    && distinct(heroes.iter().map(|hero| hero.id))
+                    && distinct(heroes.iter().map(|hero| hero.name.to_lowercase()))
+            }
+            Self::Dialogue(id) => *id != 0,
+            Self::Reunion { id, greeting } => *id != 0 && greeting.valid(640),
+            Self::Greeting { id, greeting } => {
+                *id != 0
+                    && greeting.valid(180)
+                    && crate::valid_chat(&greeting.de)
+                    && crate::valid_chat(&greeting.en)
+            }
+            Self::View(snapshot) => snapshot.valid() && snapshot.me.tale.is_empty(),
+            Self::Chat(message) => message.valid(),
+            Self::Guild(view) => view.valid(),
+            Self::Market(view) => view.valid(),
+            Self::Motion { actors, npcs, .. } => {
+                actors.len() <= ZONE_LIMIT
+                    && npcs.len() <= NPC_LIMIT
+                    && actors
+                        .iter()
+                        .all(|p| p.id.get_version_num() == 7 && p.at.in_bounds())
+                    && npcs.iter().all(|p| p.id != 0 && p.at.in_bounds())
+                    && distinct(actors.iter().map(|p| p.id))
+                    && distinct(npcs.iter().map(|p| p.id))
+            }
+            Self::Seat {
+                game,
+                token,
+                seat,
+                rival,
+            } => {
+                usize::from(*seat) < PARTY_LIMIT
+                    && rival.name.valid(64)
+                    && game.len() == 36
+                    && Uuid::try_parse(game)
+                        .is_ok_and(|id| id.get_version_num() == 7 && id.to_string() == *game)
+                    && token.len() == 64
+                    && token
+                        .bytes()
+                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+            }
+        }
+    }
+}

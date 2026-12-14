@@ -84,7 +84,7 @@ pub(super) fn sync(
     let kit = Kit {
         fonts,
         m,
-        german: lang == Lang::De,
+        language: lang,
     };
     let key = Key {
         metrics: m,

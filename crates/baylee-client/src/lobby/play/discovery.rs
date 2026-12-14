@@ -2,12 +2,15 @@
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 
+/// The row pitch, spacer and viewport must all count the same gap.
+pub(super) const GAP: f32 = 8.;
+
 /// Fixed virtual-list pitch, including the gap between entries.
 pub(in crate::lobby) const fn row_stride(frame: ShellFrame) -> f32 {
-    if matches!(frame, ShellFrame::Phone) {
-        92.0
+    if matches!(frame, ShellFrame::Phone | ShellFrame::Compact) {
+        80.
     } else {
-        112.0
+        84.
     }
 }
 
@@ -109,21 +112,28 @@ pub(super) fn seat_marks(commands: &mut Commands, parent: Entity, kit: Kit, game
     commands
         .entity(marks)
         .entry::<Node>()
-        .and_modify(move |mut n| n.column_gap = kit.m.px(4.0));
-    for seat in &game.seats {
+        .and_modify(move |mut n| {
+            n.column_gap = kit.m.px(4.0);
+            n.width = kit.m.px(116.);
+        });
+    for seat in game.seats.iter().take(8) {
+        let ink = if seat.open() {
+            tokens::MUTED.with_alpha(0.26)
+        } else if seat.kind == SeatKind::Ai {
+            tokens::GOLD
+        } else {
+            tokens::ACCENT
+        };
         let mark = commands
             .spawn((
                 Node {
-                    width: kit.m.px(13.0),
+                    flex_grow: 1.,
+                    flex_basis: px_fixed(0.),
                     height: kit.m.px(5.0),
                     border_radius: BorderRadius::all(px(3)),
                     ..default()
                 },
-                BackgroundColor(if seat.taken || seat.kind == SeatKind::Ai {
-                    tokens::ACCENT
-                } else {
-                    tokens::SKELETON
-                }),
+                BackgroundColor(ink),
                 Pickable::IGNORE,
             ))
             .id();
@@ -139,7 +149,13 @@ pub(crate) struct ListLoading;
 #[derive(Component)]
 pub(crate) struct LoadingDot(f32);
 
-pub(super) fn loading_notice(commands: &mut Commands, parent: Entity, kit: Kit, count: usize) {
+pub(super) fn loading_notice(
+    commands: &mut Commands,
+    parent: Entity,
+    kit: Kit,
+    state: &LobbyState,
+    order: &[usize],
+) {
     let lang = kit.lang();
     let row = parts::row(commands, kit, false);
     commands
@@ -150,13 +166,38 @@ pub(super) fn loading_notice(commands: &mut Commands, parent: Entity, kit: Kit, 
             node.height = kit.m.px(26.0);
             node.flex_shrink = 0.0;
         });
-    let summary = parts::line(
-        commands,
-        kit,
-        &Phrase::DiscoveryResults.fill(lang, &[&count.to_string()]),
-        kit.m.small,
-        tokens::MUTED,
-    );
+    let mut caption = Phrase::DiscoveryResults.fill(lang, &[&order.len().to_string()]);
+    if kit.m.frame == ShellFrame::Phone {
+        if state.play.sort != TableSort::default() {
+            caption.push_str(" · ");
+            caption.push_str(state.play.sort.phrase().text(lang));
+        }
+    } else if !order.is_empty() {
+        let rooms = state.lobby.games();
+        let waiting = order
+            .iter()
+            .filter(|&&i| rooms[i].state == "waiting")
+            .count();
+        let open = order
+            .iter()
+            .map(|&i| &rooms[i])
+            .filter(|g| g.joinable())
+            .flat_map(|g| &g.seats)
+            .filter(|s| s.open())
+            .count();
+        caption.push_str("   ·   ");
+        caption.push_str(&Phrase::ShellTablesWaiting.fill(lang, &[&waiting.to_string()]));
+        caption.push_str("   ·   ");
+        caption.push_str(Phrase::ShellOpenSeats.text(lang));
+        caption.push(' ');
+        caption.push_str(&open.to_string());
+    }
+    let summary = controls::label(commands, kit, &caption, kit.m.small, tokens::MUTED);
+    commands.entity(summary).insert(Node {
+        min_width: px_fixed(0.),
+        overflow: Overflow::clip_x(),
+        ..default()
+    });
     let space = parts::grow(commands);
     commands.entity(row).add_children(&[summary, space]);
     let line = commands

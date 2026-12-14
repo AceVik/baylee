@@ -162,6 +162,7 @@ fn metrics(
 pub(super) fn show_toast(
     mut commands: Commands,
     notice: Res<UpdateNotice>,
+    destination: Option<Res<State<crate::lobby::destination::Destination>>>,
     place: Res<UpdatePlace>,
     phase: Option<Res<State<DuelPhase>>>,
     duel: Option<Res<crate::Duel>>,
@@ -192,7 +193,10 @@ pub(super) fn show_toast(
     } else {
         offer.step(ready, notice.hidden, duel.as_deref().and_then(asked))
     };
-    let in_corner = in_lobby && !notice.hidden && (notice.shown.is_some() || place.moved.is_some());
+    let in_corner = in_lobby
+        && !crate::lobby::destination::away(destination)
+        && !notice.hidden
+        && (notice.shown.is_some() || place.moved.is_some());
     let m = metrics(
         windows.iter().next(),
         ui.as_deref(),
@@ -225,7 +229,7 @@ pub(super) fn show_toast(
     let kit = Kit {
         fonts: &fonts,
         m,
-        german: want.lang == Lang::De,
+        language: want.lang,
     };
     let card = Card {
         shown: want.shown.as_ref(),

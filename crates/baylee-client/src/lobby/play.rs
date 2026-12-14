@@ -18,6 +18,7 @@ mod create_assist;
 pub(super) mod discovery;
 mod hero;
 mod tables;
+pub(super) mod values;
 
 use super::decks::DecksPress;
 use super::menus::{self, ShellMenu};
@@ -44,6 +45,8 @@ use tables::tables;
 pub(crate) struct PlayUi {
     /// The table list's chips.
     pub(crate) filter: TableFilter,
+    /// A phone opens wrapping filter chips below the search bar.
+    filters_open: bool,
     /// The table list's order.
     pub(crate) sort: TableSort,
     /// Play the house's difficulty, by its place in `AIProfile::NAMED`.
@@ -64,6 +67,7 @@ impl Default for PlayUi {
     fn default() -> Self {
         Self {
             filter: TableFilter::default(),
+            filters_open: false,
             sort: TableSort::default(),
             // `steady`: the one-tap game's own, as before the caret.
             difficulty: 2,
@@ -99,6 +103,7 @@ pub(crate) enum PlayPress {
     EditNext,
     /// A table filter chip.
     Chip(Chip),
+    ToggleFilters,
     /// The tables' order.
     Sort(TableSort),
     /// Join a listed table (its index in the listing).
@@ -123,15 +128,16 @@ pub(crate) enum PlayPress {
     StepPlayers(bool),
     /// The sheet: a template.
     Template(Template),
-    /// The sheet: Adjust unfolds the rules.
-    Adjust,
     /// The sheet: starting life up or down.
     Life(i32),
+    LifePreset(i32),
     /// The sheet: free mulligans up or down.
     Mulligans(bool),
+    MulliganPreset(u8),
     /// The sheet's clock stepper: the next slower clock in the gateway's
     /// list (`true`) or the next faster one.
     StepClock(bool),
+    ClockPreset(usize),
     /// The sheet's primary: Open table, or Apply over a room.
     Open,
     /// Close a sheet without doing anything.
@@ -148,6 +154,10 @@ pub(crate) enum PlayPress {
     PlayAgain(usize),
 }
 
+fn offline_home(state: &LobbyState) -> bool {
+    state.lobby.offline() && state.lobby.games().is_empty() && strips::strip(&state.lobby).is_none()
+}
+
 /// Draws the Play screen under the header.
 pub(super) fn draw(
     commands: &mut Commands,
@@ -160,8 +170,15 @@ pub(super) fn draw(
     let frame = kit.m.frame;
     let phone = frame == ShellFrame::Phone;
     let side = phone || matches!(frame, ShellFrame::Wide | ShellFrame::Vast);
+    let activities = state.draws_activities();
+    let solo = !activities && offline_home(state);
     let body = commands
         .spawn((
+            if state.hub == Hub::Tables {
+                PageBody::Tables
+            } else {
+                PageBody::Play
+            },
             Node {
                 width: percent(100),
                 flex_grow: 1.0,
@@ -171,7 +188,11 @@ pub(super) fn draw(
                 } else {
                     FlexDirection::Column
                 },
-                justify_content: JustifyContent::Center,
+                justify_content: if solo {
+                    JustifyContent::Start
+                } else {
+                    JustifyContent::Center
+                },
                 align_items: if side {
                     AlignItems::Start
                 } else {
@@ -186,13 +207,14 @@ pub(super) fn draw(
         ))
         .id();
     commands.entity(root).add_child(body);
-    let lane = activity_lane(commands, body, metrics, kit, scrolled);
-    let activities = state.draws_activities();
+    let lane = activity_lane(commands, body, metrics, kit, scrolled, solo);
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    activities::adventure(commands, lane, state, kit);
     // A guest at a gateway has the ranked tile alone; an account has it in
     // the modes' rows (`activities::draw`).
     #[cfg(not(target_arch = "wasm32"))]
     if !state.lobby.offline() && !activities {
-        activities::ranked(commands, lane, kit);
+        activities::guest_mode(commands, lane, kit);
     }
     let hero_more = if activities {
         activities::draw(commands, lane, state, kit);
@@ -206,12 +228,17 @@ pub(super) fn draw(
         discovery::sidebar(commands, lane, state, kit);
         HeroAnchors::default()
     };
-    if side && !phone && !activities {
+    if side && !activities {
         recent(commands, lane, state, kit);
     }
-    let tables_more = tables(commands, body, state, metrics, kit, scrolled);
-    if (!side || phone) && !activities {
-        // Narrow and Phone: Recent games is a row under the list.
+    let tables_more = if solo {
+        None
+    } else {
+        tables(commands, body, state, metrics, kit, scrolled)
+    };
+    if !side && !activities {
+        // A landscape phone keeps recent games in its scrollable activity
+        // lane, so they never form a third column beside the table list.
         recent(commands, body, state, kit);
     }
     menu(commands, root, state, kit, hero_more, tables_more);
@@ -234,6 +261,7 @@ fn activity_lane(
     metrics: Metrics,
     kit: Kit,
     scrolled: &Scrolled,
+    solo: bool,
 ) -> Entity {
     let phone = kit.m.frame == ShellFrame::Phone;
     let wide = matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast);
@@ -270,23 +298,35 @@ fn activity_lane(
         .entity(band)
         .entry::<Node>()
         .and_modify(move |mut n| {
-            n.width = if phone {
+            n.width = if solo && side {
+                percent(if phone { 68 } else { 46 })
+            } else if phone {
                 px(if metrics.frame == Frame::Compact {
                     220
                 } else {
                     280
                 })
             } else if wide {
-                percent(34)
+                percent(32)
             } else {
                 percent(100)
             };
-            n.max_width = if wide { kit.m.px(560.0) } else { Val::Auto };
+            n.max_width = if solo && side {
+                kit.m.px(560.)
+            } else if wide {
+                kit.m.px(500.0)
+            } else {
+                Val::Auto
+            };
             if side {
                 n.height = percent(100);
                 n.align_self = AlignSelf::Stretch;
             }
-            n.max_height = if side { percent(100) } else { Val::Vh(42.0) };
+            n.max_height = if side || solo {
+                percent(100)
+            } else {
+                Val::Vh(42.0)
+            };
             if fold_gap > 0.0 {
                 n.margin.right = px_fixed(-fold_gap);
             }
@@ -561,230 +601,8 @@ fn menu(
     }
 }
 
-/// The deck picker (Change deck): the shelf's tiles, one press chooses.
-#[allow(clippy::too_many_lines)] // one sheet, drawn top to bottom
-fn picker(
-    commands: &mut Commands,
-    root: Entity,
-    state: &LobbyState,
-    kit: Kit,
-    scrolled: &Scrolled,
-) {
-    let lobby = &state.lobby;
-    let lang = lobby.lang();
-    let bar = super::deck_picker::toolbar(commands, kit, state, lang, None, true);
-    let grid = commands
-        .spawn((
-            Node {
-                display: Display::Grid,
-                grid_template_columns: vec![RepeatedGridTrack::minmax(
-                    GridTrackRepetition::AutoFill,
-                    MinTrackSizingFunction::Px(kit.m.scaled(260.0)),
-                    MaxTrackSizingFunction::Fraction(1.0),
-                )],
-                column_gap: px_fixed(kit.m.gap),
-                row_gap: px_fixed(kit.m.gap),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let shown = super::deck_picker::filter_and_sort(
-        lobby.decks(),
-        lobby.staged_delete(),
-        None,
-        lobby.field(Field::DeckSearch),
-        &state.deck_picker,
-    );
-    for (walked, index) in shown.into_iter().enumerate() {
-        let deck = &lobby.decks()[index];
-        let chosen = lobby.selected() == Some(index);
-        let tile = super::deck_picker::deck_tile(
-            commands,
-            kit,
-            lang,
-            deck,
-            super::deck_picker::TileConfig {
-                selected: chosen,
-                enabled: true,
-                press: Press::Play(PlayPress::PickDeck(index)),
-                disabled_hint: None,
-                rank_badge: None,
-                extra_badge: None,
-                compact: false,
-            },
-        );
-        orders::item(commands, tile, &orders::PICKER, "tiles", walked);
-        commands.entity(grid).add_child(tile);
-    }
-    let mut sheet_body = vec![bar, grid];
-    let house = &lobby.library().house;
-    if !house.is_empty() {
-        let head = parts::caption(commands, kit, Phrase::ShellHouseDecks.text(lang));
-        let house_grid = commands
-            .spawn((
-                Node {
-                    display: Display::Grid,
-                    grid_template_columns: vec![RepeatedGridTrack::minmax(
-                        GridTrackRepetition::AutoFill,
-                        MinTrackSizingFunction::Px(kit.m.scaled(240.0)),
-                        MaxTrackSizingFunction::Fraction(1.0),
-                    )],
-                    column_gap: px_fixed(kit.m.gap),
-                    row_gap: px_fixed(kit.m.gap),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        for (h_idx, deck) in house.iter().enumerate() {
-            let tile = commands
-                .spawn((
-                    Role::Tile,
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: kit.m.px(4.0),
-                        align_items: AlignItems::Stretch,
-                        padding: UiRect::all(px_fixed(kit.m.scaled(8.0))),
-                        border: UiRect::all(px_fixed(1.0)),
-                        border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                        overflow: Overflow::clip(),
-                        ..default()
-                    },
-                    BorderColor::all(tokens::BORDER),
-                    parts::identity_gradient(&deck.identity),
-                    surfaces::elevation_control(),
-                    Press::Decks(super::decks::DecksPress::AddAndUse(h_idx)),
-                    crate::ambience::Feel::new(Color::NONE),
-                    crate::ambience::FeelShadow,
-                ))
-                .id();
-            let art = deck.art();
-            let format = shelf::format_label(lang, &deck.format);
-            picker_tile_body(
-                commands,
-                kit,
-                lang,
-                tile,
-                art.as_ref(),
-                (&deck.name, &format, None),
-            );
-            commands.entity(house_grid).add_child(tile);
-        }
-        sheet_body.push(head);
-        sheet_body.push(house_grid);
-    }
-    let cancel = controls::button(
-        commands,
-        kit,
-        Phrase::ShellClose.text(lang),
-        Weight::Secondary,
-        Live::Yes,
-        None,
-        Press::Play(PlayPress::CloseSheet),
-    );
-    // A shelf of decks can run past the sheet: the wheel moves it and a bar
-    // says so (report 30.10.2026: neither did).
-    let surface = surfaces::sheet_box_listed(
-        commands,
-        kit,
-        SheetWidth::Medium,
-        Phrase::PlayChangeDeck.text(lang),
-        &sheet_body,
-        &[cancel],
-        (
-            Scrollable(List::DeckPicker),
-            ScrollPosition(Vec2::new(0.0, scrolled.get(List::DeckPicker))),
-        ),
-    );
-    orders::stop(commands, cancel, &orders::PICKER, "cancel");
-    let scrim = surfaces::sheet(commands, surface);
-    commands
-        .entity(scrim)
-        .insert(Press::Play(PlayPress::CloseSheet));
-    commands
-        .entity(surface)
-        .insert(Press::Shared(SharedPress::PickerNothing));
-    commands.entity(root).add_child(scrim);
-}
-
-/// Fills one Change-deck tile: artwork beside the eliding title/format lines,
-/// with the artist credit on its own full-width line underneath so a long
-/// artist name never pushes the format label outside the tile's border.
-fn picker_tile_body(
-    commands: &mut Commands,
-    kit: Kit,
-    lang: Lang,
-    tile: Entity,
-    art: Option<&shelf::DeckArt>,
-    (name, format, blocked): (&str, &str, Option<&str>),
-) {
-    let top = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                align_items: AlignItems::Center,
-                column_gap: kit.m.px(10.0),
-                min_width: px_fixed(0.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    if let Some(art) = art {
-        let picture = parts::art_picture(commands, kit, art, 74.0);
-        commands.entity(top).add_child(picture);
-    }
-    let words = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
-                flex_basis: px_fixed(0.0),
-                min_width: px_fixed(0.0),
-                overflow: Overflow::clip_x(),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let line_node = || Node {
-        min_width: px_fixed(0.0),
-        flex_shrink: 1.0,
-        ..default()
-    };
-    let name_node = parts::line(commands, kit, name, kit.m.text, tokens::INK);
-    commands.entity(name_node).insert((
-        line_node(),
-        TextLayout::no_wrap(),
-        crate::buildui::ElideText::new(name),
-    ));
-    let format_node = parts::line(commands, kit, format, kit.m.small, tokens::MUTED);
-    commands.entity(format_node).insert((
-        line_node(),
-        TextLayout::no_wrap(),
-        crate::buildui::ElideText::new(format),
-    ));
-    commands
-        .entity(words)
-        .add_children(&[name_node, format_node]);
-    if let Some(said) = blocked {
-        let blocked_node = parts::line(commands, kit, said, kit.m.small, tokens::DANGER);
-        commands.entity(blocked_node).insert((
-            line_node(),
-            TextLayout::no_wrap(),
-            crate::buildui::ElideText::new(said),
-        ));
-        commands.entity(words).add_child(blocked_node);
-    }
-    commands.entity(top).add_child(words);
-    commands.entity(tile).add_child(top);
-    if let Some(art) = art {
-        let credit = parts::art_credit(commands, kit, lang, art);
-        commands.entity(tile).add_child(credit);
-    }
-}
+mod picker;
+use picker::picker;
 
 /// The Create-table sheet where it is up: over Play, and over the room for
 /// Edit rules.
@@ -830,6 +648,31 @@ pub(super) fn open_sheet(
     state.lobby.focus_on(Field::RoomName);
     state.play.sheet_opener = Some(opener);
     state.play.sheet = Some((draft, editing));
+    values::write_all(state);
+}
+
+/// Both Enter and the primary button must validate the current text.
+pub(super) fn submit_sheet(state: &mut LobbyState, mailbox: &Mailbox) {
+    if state.lobby.busy() || !values::read(state) {
+        return;
+    }
+    let Some((draft, editing)) = state.play.sheet.take() else {
+        return;
+    };
+    let request = if editing {
+        state.lobby.apply_table(&draft)
+    } else {
+        state.room_setup_seat = None;
+        state.room_card_edit = None;
+        state.room_deck_seat = None;
+        state.lobby.open_table(&draft)
+    };
+    if request.is_none() {
+        state.play.sheet = Some((draft, editing));
+    } else {
+        state.lobby.park_caret();
+    }
+    dispatch(state, mailbox, request);
 }
 
 impl PlayPress {
@@ -861,9 +704,13 @@ impl PlayPress {
                     );
                 }
             }
-            PlayPress::ChangeDeck => state.play.picker = true,
+            PlayPress::ChangeDeck => {
+                super::deck_picker::begin(state, scrolled, super::deck_picker::State::default());
+                state.play.picker = true;
+            }
             PlayPress::PickDeck(index) => {
                 state.lobby.select_deck(index);
+                super::deck_picker::finish(state);
                 state.play.picker = false;
             }
             PlayPress::EditNext => {
@@ -878,7 +725,11 @@ impl PlayPress {
                 state.play.filter.toggle(chip);
                 scrolled.set(List::Games, 0.0);
             }
-            PlayPress::Sort(sort) => state.play.sort = sort,
+            PlayPress::ToggleFilters => state.play.filters_open = !state.play.filters_open,
+            PlayPress::Sort(sort) => {
+                state.play.sort = sort;
+                scrolled.set(List::Games, 0.);
+            }
             PlayPress::Join(index) => {
                 let game = state
                     .lobby
@@ -974,16 +825,25 @@ impl PlayPress {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
                     draft.pick(template);
                 }
+                values::write(state, Field::TableLife);
             }
-            PlayPress::Adjust => {
+            PlayPress::MulliganPreset(value) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.adjust = !draft.adjust;
+                    draft.mulligans = value.min(7);
                 }
+                values::write(state, Field::TableMulligans);
             }
             PlayPress::Life(delta) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
                     draft.life = (draft.life + delta).clamp(1, 999);
                 }
+                values::write(state, Field::TableLife);
+            }
+            PlayPress::LifePreset(value) => {
+                if let Some((draft, _)) = state.play.sheet.as_mut() {
+                    draft.life = value.clamp(1, 999);
+                }
+                values::write(state, Field::TableLife);
             }
             PlayPress::Mulligans(more) => {
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
@@ -993,40 +853,41 @@ impl PlayPress {
                         draft.mulligans.saturating_sub(1)
                     };
                 }
+                values::write(state, Field::TableMulligans);
+            }
+            PlayPress::ClockPreset(index) => {
+                if state.can_play_online()
+                    && index < state.lobby.clocks().len()
+                    && let Some((draft, false)) = state.play.sheet.as_mut()
+                {
+                    draft.clock = model::ClockChoice::Preset(index);
+                }
+                values::write(state, Field::TableTime);
             }
             PlayPress::StepClock(later) => {
-                let count = state.lobby.clocks().len();
+                let clocks = state.lobby.clocks();
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.clock = model::step_clock(draft.clock, count, later);
+                    draft.clock = draft.clock.step(&clocks, later);
                 }
+                values::write(state, Field::TableTime);
             }
-            PlayPress::Open => {
-                let Some((draft, editing)) = state.play.sheet.take() else {
-                    return;
-                };
-                let request = if editing {
-                    state.lobby.apply_table(&draft)
-                } else {
-                    state.room_setup_seat = None;
-                    state.room_card_edit = None;
-                    state.room_deck_seat = None;
-                    state.lobby.open_table(&draft)
-                };
-                if request.is_none() {
-                    // Refused (the status line says why): the sheet stays.
-                    state.play.sheet = Some((draft, editing));
-                } else {
-                    // The name box is gone with the sheet; park the caret so
-                    // focus returns to the opener without trapping shortcuts.
-                    state.lobby.park_caret();
-                }
-                dispatch(state, mailbox, request);
-            }
+            PlayPress::Open => submit_sheet(state, mailbox),
             PlayPress::CloseSheet => {
                 state.play.sheet = None;
+                if state.play.picker {
+                    super::deck_picker::finish(state);
+                }
                 state.play.picker = false;
                 state.play.password_for = None;
-                if matches!(state.lobby.focus(), Field::RoomName | Field::RoomPassword) {
+                if matches!(
+                    state.lobby.focus(),
+                    Field::RoomName
+                        | Field::RoomPassword
+                        | Field::TableLife
+                        | Field::TableTime
+                        | Field::TableMulligans
+                        | Field::TableAssist
+                ) {
                     state.lobby.park_caret();
                 }
             }
@@ -1108,13 +969,50 @@ pub(super) fn follow_the_room(mut state: ResMut<LobbyState>) {
         state.play.password_for = None;
         state.lobby.park_caret();
     }
-    if state.lobby.awaiting().is_some() {
+    if state.starts.open() && !super::room::presets::here(&state) {
+        super::room::presets::close(&mut state);
+    }
+    if state
+        .room_target
+        .as_ref()
+        .is_some_and(|editor| !editor.current(&state))
+    {
+        state.room_target = None;
+        state.lobby.park_caret();
+    }
+    if let Some(ticket) = state.lobby.awaiting() {
+        if state.room_detail.as_ref().is_some_and(|(id, seat)| {
+            *id != ticket.game_id
+                || state
+                    .lobby
+                    .games()
+                    .iter()
+                    .find(|g| g.id == *id)
+                    .and_then(|g| g.seats.get(seat.seat as usize))
+                    != Some(seat)
+        }) {
+            state.room_detail = None;
+        }
         return;
+    }
+    if state.team_batch.is_some() {
+        state.team_batch = None;
     }
     if state.room_away {
         state.room_away = false;
     }
-    if state.invite_copied || state.teams_edit || state.chair_sheet.is_some() {
+    if state.invite_copied
+        || state.room_target.is_some()
+        || state.room_options
+        || state.room_detail.is_some()
+        || state.teams_edit
+        || state.place_picker.is_some()
+        || state.chair_sheet.is_some()
+    {
+        state.place_picker = None;
+        state.room_detail = None;
+        state.room_target = None;
+        state.room_options = false;
         state.invite_copied = false;
         state.teams_edit = false;
         state.close_chair();

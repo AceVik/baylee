@@ -156,6 +156,7 @@ pub fn scrolls(
     mut wheels: MessageReader<PointerScroll>,
     parents: Query<&ChildOf>,
     mut panels: Query<Scrolled, Panel>,
+    player_strip: Query<(), With<super::ledge::players::PlayersStrip>>,
     hand: Query<(), With<HandScroll>>,
     hand_cards: Query<&HandCardVisual>,
     table: Query<&crate::table::CardVisual>,
@@ -166,10 +167,13 @@ pub fn scrolls(
     mut preview: ResMut<PreviewScroll>,
 ) {
     for wheel in wheels.read() {
-        let travel = match wheel.unit {
-            MouseScrollUnit::Line => wheel.y * WHEEL_LINE,
-            MouseScrollUnit::Pixel => wheel.y,
+        let sideways = wheel.x.abs() > wheel.y.abs();
+        let axis = if sideways { wheel.x } else { wheel.y };
+        let unit = match wheel.unit {
+            MouseScrollUnit::Line => WHEEL_LINE,
+            MouseScrollUnit::Pixel => 1.0,
         };
+        let travel = wheel.y * unit;
         let mut current = Some(wheel.entity);
         // Eight is the lobby's depth and the reason is the same: a row sits
         // a few nodes inside the list it belongs to, and a walk with no
@@ -180,7 +184,7 @@ pub fn scrolls(
                 // A sideways wheel over a card on the felt scrolls its row,
                 // if the row scrolls (#298): the upright one is the
                 // preview's.
-                if wheel.x.abs() > wheel.y.abs() {
+                if sideways {
                     if let Some(board) = duel.board.as_ref()
                         && let Some((row, _)) =
                             baylee_client_core::rowscroll::row_of(board, card.object)
@@ -231,25 +235,29 @@ pub fn scrolls(
                 break;
             }
             if let Ok((mut position, computed)) = panels.get_mut(entity) {
-                // A wheel pushed away from the reader moves the content up,
-                // which is an *increase* in the offset.
-                position.y = scrolled(
-                    position.y,
-                    -travel,
-                    computed.size().y,
-                    computed.content_size().y,
-                    computed.inverse_scale_factor(),
-                );
+                if player_strip.contains(entity) {
+                    position.x = scrolled(
+                        position.x,
+                        -axis * unit,
+                        computed.size().x,
+                        computed.content_size().x,
+                        computed.inverse_scale_factor(),
+                    );
+                } else {
+                    // A wheel away from the reader moves the content up.
+                    position.y = scrolled(
+                        position.y,
+                        -travel,
+                        computed.size().y,
+                        computed.content_size().y,
+                        computed.inverse_scale_factor(),
+                    );
+                }
                 break;
             }
             if let Ok(bar) = bars.get(entity) {
                 // A scrolled row's felt or its bar: either way of the
                 // wheel scrolls the row.
-                let axis = if wheel.x.abs() > wheel.y.abs() {
-                    wheel.x
-                } else {
-                    wheel.y
-                };
                 wheel_the_row(&mut duel, bar.row, axis, wheel.unit);
                 break;
             }
@@ -262,11 +270,6 @@ pub fn scrolls(
                 // Clamped by `apply_hand_scroll` against the layout it just
                 // measured, which is the only place the row's real width is
                 // known.
-                let axis = if wheel.x.abs() > wheel.y.abs() {
-                    wheel.x
-                } else {
-                    wheel.y
-                };
                 let delta = match wheel.unit {
                     MouseScrollUnit::Line => axis * HAND_LINE,
                     MouseScrollUnit::Pixel => axis,

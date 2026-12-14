@@ -164,12 +164,12 @@ pub struct SceneIndex {
     /// every face every frame.
     pub(super) faces: HashMap<ObjectId, ShownFace>,
     /// The strip lying on each card with something to say (#274, #298): what
-    /// it says and the row step it was put on for, and the strip itself.
+    /// it says, row step and lateral placement as bits, and the strip itself.
     ///
     /// Held here for the reason [`Self::faces`] is: a strip comes and goes
     /// with what the rules do to the card, and has to be taken off as cheaply
     /// as it was put on.
-    pub(super) marks: HashMap<ObjectId, (cardrail::Strip, f32, Entity)>,
+    pub(super) marks: HashMap<ObjectId, (cardrail::Strip, [u32; 2], Entity)>,
     /// One strip material per thing a strip says, shared by every card
     /// saying it — a lane of twelve Soldiers with the same keywords is one.
     pub(super) marks_materials: HashMap<cardrail::Strip, Handle<MarksMaterial>>,

@@ -1,0 +1,21 @@
+[package]
+name = "baylee-client-world-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Character creation and in-world controls for Baylee Adventure"
+
+[lints]
+workspace = true
+
+[dependencies]
+baylee-client-core.workspace = true
+baylee-client-kit.workspace = true
+baylee-client-table.workspace = true
+baylee-client-world.workspace = true
+baylee-world-client-core.workspace = true
+baylee-world-protocol.workspace = true
+bevy.workspace = true
+uuid.workspace = true

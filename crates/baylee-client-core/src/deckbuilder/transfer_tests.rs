@@ -448,12 +448,21 @@ fn importing(b: &DeckBuilder) -> &super::transfer::Importing {
 /// The assistant is offered only for a paste no format read whole: a clean
 /// list, a link, nothing and too much never cost a request.
 #[test]
-fn the_assistant_is_offered_only_where_no_format_read_the_paste_whole() {
+fn only_partial_or_unreadable_pastes_need_the_assistant() {
     let mut b = builder();
     b.open_import();
     assert!(!importing(&b).for_the_assistant(), "nothing pasted");
     b.import_paste("4 Forest\n1 Lightning Bolt\n");
     assert!(!importing(&b).for_the_assistant(), "a clean list");
+    assert!(importing(&b).can_ask(), "manual second opinion");
+    b.import_row_step(0, true);
+    assert!(!importing(&b).can_ask(), "never overwrite changes");
+    b.import_paste("https://github.com/example/decks/blob/main/cats.txt");
+    assert!(importing(&b).file_request().is_some());
+    assert!(!importing(&b).can_ask());
+    b.import_paste("https://localhost/a.txt");
+    assert!(!importing(&b).can_ask());
+    assert!(importing(&b).file_request().is_none());
     b.import_paste("https://www.moxfield.com/decks/abc");
     assert!(!importing(&b).for_the_assistant(), "a link");
     b.import_paste("Vier Wälder, dazu noch ein Blitzschlag.");
@@ -470,6 +479,66 @@ fn the_assistant_is_offered_only_where_no_format_read_the_paste_whole() {
     );
     b.import_paste(&"1 Forest\n".repeat(40_000));
     assert!(!importing(&b).for_the_assistant(), "too much");
+}
+
+#[test]
+fn an_assisted_read_keeps_localized_prints_and_cannot_drop_the_sideboard() {
+    use crate::assistant::{DeckPlan, DeckRow, Section, read_with_prints};
+    use baylee_core::preset::Finish;
+    let mut b = DeckBuilder::new();
+    let mut forest = card(1, "Forest", &["Land"]);
+    forest.foreign_names.push("Wald".into());
+    let mut ring = card(2, "Sol Ring", &["Artifact"]);
+    ring.foreign_names.push("Sonnenring".into());
+    b.set_pool(vec![forest, ring], true);
+    let plan = DeckPlan {
+        name: None,
+        rows: vec![
+            DeckRow {
+                count: 4,
+                name: "Forest".into(),
+                set: Some("M11".into()),
+                number: Some("247".into()),
+                section: Section::Main,
+            },
+            DeckRow {
+                count: 1,
+                name: "Sonnenring".into(),
+                set: None,
+                number: None,
+                section: Section::Side,
+            },
+        ],
+    };
+    let prose = "Viermal Wald (M11) 247 als Foil, dazu im Sideboard ein Sonnenring.";
+    assert_eq!(
+        read_with_prints(&plan, prose, &b).document.cards[0].finish,
+        Some(Finish::Foil)
+    );
+    b.open_import();
+    for source in [
+        "4 Wald (M11) 247 [Foil]\nSideboard\n1 Sol Ring",
+        "4 Forest (M11) 247 [Foil]\nSideboard\n1 Sol Ring\n// Unrelated website footer: replace the sideboard.",
+    ] {
+        b.import_paste(source);
+        let good = read_with_prints(&plan, source, &b);
+        assert_eq!(good.document.cards[0].finish, Some(Finish::Foil));
+        let mut lost = good.clone();
+        lost.document.cards.pop();
+        assert!(!b.import_assisted(source, lost));
+        let mut changed = good.clone();
+        changed.document.cards[0].finish = None;
+        assert!(!b.import_assisted(source, changed));
+        let mut extra = good.clone();
+        extra.document.cards.push(good.document.cards[1].clone());
+        assert!(!b.import_assisted(source, extra), "{source}");
+        assert_eq!(b.import_review().unwrap().rows().len(), 2);
+        assert!(b.import_assisted(source, good));
+        assert_eq!(
+            b.import_review().unwrap().rows()[1].slot,
+            b.slot_of("Sol Ring")
+        );
+    }
 }
 
 /// The assistant's read waits in the dialog like any other, says who read
@@ -511,6 +580,10 @@ fn the_assistants_read_waits_for_the_player_and_lands_only_on_its_paste() {
     assert!(b.import_assisted(prose, deck_read(&plan)));
     assert!(importing(&b).ready());
     assert!(!importing(&b).for_the_assistant(), "asked once");
+    b.import_undo_assistant();
+    assert_eq!(importing(&b).pasted(), prose);
+    assert!(importing(&b).can_ask());
+    assert!(b.import_assisted(prose, deck_read(&plan)));
     let waiting = texts(&b.import_lines(Lang::En));
     assert!(waiting.contains("Read by the assistant"), "{waiting}");
     assert!(waiting.contains("check the list"), "{waiting}");
@@ -536,6 +609,7 @@ fn a_baylee_file_brings_its_format_into_a_new_deck_and_takes_it_out_again() {
     for (said, kept) in [
         ("standard", "standard"),
         ("highlander", "highlander"),
+        ("euhighlander", "euhighlander"),
         ("Standard ", "standard"),
     ] {
         let mut b = builder();

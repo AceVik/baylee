@@ -1,4 +1,5 @@
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
+import baylee_client::lobby::advent::common::{cell_hash, rounded_box_sdf};
 
 struct DoorUniform {
     // x: time (s), y: hover (0..1), z: open_progress (0..1), w: motion (0 or 1)
@@ -9,17 +10,8 @@ struct DoorUniform {
 
 @group(1) @binding(0) var<uniform> u: DoorUniform;
 
-fn hash_u32(x: u32) -> f32 {
-    var v = x * 747796405u + 2891336453u;
-    v = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
-    v = (v >> 22u) ^ v;
-    return f32(v) * (1.0 / 4294967295.0);
-}
-
 fn hash_cell(ix: i32, iy: i32, salt: u32) -> f32 {
-    let ux = u32(ix + 4096);
-    let uy = u32(iy + 4096);
-    return hash_u32(ux * 374761393u + uy * 668265263u + salt * 1442695041u);
+    return cell_hash(ix, iy, salt, 4096);
 }
 
 fn vnoise(p: vec2<f32>, salt: u32) -> f32 {
@@ -33,12 +25,6 @@ fn vnoise(p: vec2<f32>, salt: u32) -> f32 {
     let c = hash_cell(ix, iy + 1, salt);
     let d = hash_cell(ix + 1, iy + 1, salt);
     return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
-}
-
-fn rounded_box_sdf(p: vec2<f32>, half_size: vec2<f32>, radius: f32) -> f32 {
-    let r = min(radius, min(half_size.x, half_size.y));
-    let q = abs(p) - half_size + vec2<f32>(r);
-    return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
 
 fn ease_out_cubic(t: f32) -> f32 {

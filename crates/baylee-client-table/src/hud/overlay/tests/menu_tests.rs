@@ -149,7 +149,7 @@ fn refusals_follow_the_selected_client_language() {
         );
         let other = Phrase::DeedWithdrawn.text(match lang {
             Lang::De => Lang::En,
-            Lang::En => Lang::De,
+            _ => Lang::De,
         });
         assert!(
             !lines.iter().any(|l| l.contains(other)),
@@ -219,9 +219,9 @@ fn the_panel_survives_the_rebuild_the_arming_press_causes() {
     let (panel, shown, rows) = menu_panel(&mut app).expect("a panel");
     assert!(shown, "the menu is open");
     assert_eq!(
-        rows, 12,
+        rows, 13,
         "three ways out and what leaving costs, the report row, the \
-         settings' row, music controls, the priority sound's switch, the \
+         settings' row, music controls, priority stops, the priority sound's switch, the \
          updater's row (hidden with nothing to say), a rule, the version \
          and Scryfall's attribution"
     );
@@ -614,7 +614,8 @@ fn the_menu_s_settings_row_asks_the_lobby_and_is_dead_without_one() {
 /// engine hears as its sender's.
 #[test]
 fn a_controlled_turn_offers_only_this_seats_own_concession() {
-    let mut duel = duel_with(false);
+    // A disconnected seat cannot submit any action until it resyncs.
+    let mut duel = duel_saying(false, false);
     duel.view = Some(
         baylee_client_core::test_support::ViewBuilder::new(2)
             .controlling(1, vec![("Their card", 1, 20)])

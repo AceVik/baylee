@@ -289,7 +289,11 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
         body.push(surfaces::prose(
             commands,
             kit,
-            Phrase::EchoesRunDeckRules.text(lang),
+            if deck.adventure() {
+                Phrase::WorldDeckGuide.text(lang)
+            } else {
+                Phrase::EchoesRunDeckRules.text(lang)
+            },
             false,
         ));
     } else {
@@ -316,11 +320,21 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
             .collect();
         let fmt_head = caption(commands, kit, Phrase::CheckFormat.text(lang));
         let fmt_wrap = wrapped(commands, kit, &chips);
-        body.push(section_card(commands, kit, &[fmt_head, fmt_wrap]));
+        let mut format_items = vec![fmt_head, fmt_wrap];
+        let note = match chosen {
+            baylee_cards::formats::HIGHLANDER => Some(Phrase::CheckBayleeHighlander),
+            baylee_cards::formats::EUROPEAN_HIGHLANDER => Some(Phrase::CheckEuropeanHighlander),
+            _ => None,
+        };
+        if let Some(note) = note {
+            format_items.push(surfaces::prose(commands, kit, note.text(lang), false));
+        }
+        body.push(section_card(commands, kit, &format_items));
 
         // 1b. Multi-Format Deck Variants Section Card
         let deck_key = deck.editing().unwrap_or("new");
         let variants = env.prefs.variants_for_deck(deck_key);
+        let current = baylee_client_core::prefs::DeckFormatVariant::from_editor(deck);
         let var_title = caption(commands, kit, Phrase::BuildVariantsTitle.text(lang));
         let save_var_label = Phrase::BuildVariantSave.fill(lang, &[format_name(chosen, lang)]);
         let save_var_btn = controls::chip(
@@ -340,20 +354,9 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
         let var_desc = surfaces::prose(commands, kit, Phrase::BuildVariantsNote.text(lang), true);
         let mut var_items = vec![var_head_row, var_desc];
         for (idx, variant) in variants.iter().enumerate() {
-            let report = deck.validate_variant(variant);
+            let active = variant.same_contents(&current);
+            let (report, counts) = deck.variant_overview(variant);
             let (v_mark, v_ink) = sign(report.standing());
-            let main_cnt: u32 = variant
-                .cards
-                .iter()
-                .filter_map(|r| baylee_core::deckrow::parse(r).ok())
-                .map(|r| r.count)
-                .sum();
-            let side_cnt: u32 = variant
-                .sideboard
-                .iter()
-                .filter_map(|r| baylee_core::deckrow::parse(r).ok())
-                .map(|r| r.count)
-                .sum();
             let status_word = match report.standing() {
                 Standing::Legal => Phrase::BuildVariantLegal.text(lang).to_string(),
                 Standing::Illegal => {
@@ -367,12 +370,14 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
                         width: Val::Percent(100.0),
                         align_items: AlignItems::Center,
                         column_gap: m.px(8.0),
+                        row_gap: m.px(4.0),
+                        flex_wrap: FlexWrap::Wrap,
                         padding: UiRect::axes(m.px(10.0), m.px(6.0)),
                         border: UiRect::all(px_fixed(1.0)),
                         border_radius: BorderRadius::all(px_fixed(8.0)),
                         ..default()
                     },
-                    BackgroundColor(if variant.format == chosen {
+                    BackgroundColor(if active {
                         tokens::SELECTED.with_alpha(0.55)
                     } else {
                         tokens::CONTROL.with_alpha(0.55)
@@ -383,27 +388,37 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
                 ))
                 .id();
             let v_sign = glyph(commands, kit, v_mark, m.small, v_ink);
-            let v_name = cell(
-                commands,
-                kit,
-                format_name(&variant.format, lang),
-                m.small,
-                tokens::INK,
-                true,
-            );
-            let v_meta = cell(
-                commands,
-                kit,
-                &format!("{main_cnt} / {side_cnt} \u{b7} {status_word}"),
-                m.small * 0.9,
-                v_ink,
-                false,
-            );
+            let format = format_name(&variant.format, lang);
+            let label = if variant.label.eq_ignore_ascii_case(&variant.format) {
+                format.to_owned()
+            } else if let Some(number) = variant.label.strip_prefix(variant.format.as_str())
+                && number.starts_with(" #")
+            {
+                format!("{format}{number}")
+            } else {
+                format!("{format} · {}", variant.label)
+            };
+            let v_name = cell(commands, kit, &label, m.small, tokens::INK, true);
+            let mut meta = match counts {
+                Some([main, side]) => format!("{main} / {side} \u{b7} {status_word}"),
+                None => status_word,
+            };
+            if !active && counts.is_some() {
+                use std::fmt::Write as _;
+                let delta = baylee_core::deckdiff::deck_delta(
+                    [&current.cards, &current.sideboard, &current.commanders],
+                    [&variant.cards, &variant.sideboard, &variant.commanders],
+                );
+                if delta.added > 0 || delta.removed > 0 {
+                    let _ = write!(meta, " · +{} −{}", delta.added, delta.removed);
+                }
+            }
+            let v_meta = cell(commands, kit, &meta, m.small * 0.9, v_ink, false);
             let load_chip = controls::chip(
                 commands,
                 kit,
                 Phrase::BuildVariantActivate.text(lang),
-                variant.format == chosen,
+                active,
                 None,
                 false,
                 Press::Build(BuildPress::LoadFormatVariant(idx)),
@@ -473,10 +488,14 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
         commands,
         kit,
         SheetWidth::Medium,
-        surfaces::SheetHeader::new(Phrase::CheckTitle.text(lang))
-            .icon('\u{f24e}')
-            .subtitle_colored(&sub_line, ink)
-            .close((Press::Build(BuildPress::CloseCheck), sheet_stop("close"))),
+        surfaces::SheetHeader::new(if deck.adventure() {
+            Phrase::EchoesDeckCheck.text(lang)
+        } else {
+            Phrase::CheckTitle.text(lang)
+        })
+        .icon('\u{f24e}')
+        .subtitle_colored(&sub_line, ink)
+        .close((Press::Build(BuildPress::CloseCheck), sheet_stop("close"))),
         &body,
         &[],
         crate::lobby::Scrollable(crate::lobby::List::Check),

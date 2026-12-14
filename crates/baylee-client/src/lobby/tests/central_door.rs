@@ -560,6 +560,73 @@ fn central_gateway_selection_stays_on_gateway_panel_with_note_tone_and_lazy_grou
 }
 
 #[test]
+fn adventure_shortcut_at_a_different_gateway_is_only_a_way_back_to_the_picker() {
+    let mut app = headless();
+    let _jobs = in_a_central_session(&mut app);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.gateway = "http://127.0.0.1:8".into();
+        state.hub = Hub::Play;
+        state.stack_gateway = Some("http://127.0.0.1:9".into());
+    }
+    settle(&mut app);
+    assert!(!presses(&mut app).contains(&Press::Hub(HubPress::Adventure)));
+    assert!(
+        labels(&mut app)
+            .iter()
+            .any(|label| label.contains("127.0.0.1:9"))
+    );
+    press(&mut app, Press::Header(HeaderPress::SwitchGateway));
+    app.update();
+    settle(&mut app);
+    assert!(app.world().resource::<LobbyState>().showing_gateway_hub());
+    assert!(presses(&mut app).contains(&Press::Front(FrontPress::StackGateway { save: true })));
+}
+
+#[test]
+fn adventure_shortcut_targets_the_launched_stack_after_central_restores_an_older_gateway() {
+    use baylee_client_core::lobby::gateway_info::GatewayInfo;
+    let mut app = headless();
+    let (handle, _jobs) = super::super::central::Handle::queued_for_test();
+    let target = "http://127.0.0.1:9".to_string();
+    let old = "http://127.0.0.1:8".to_string();
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.stack_gateway = Some(target.clone());
+        super::super::central::restored_for_test(&mut state, vec![old.clone()]);
+        state.central.as_mut().unwrap().handle = Some(handle);
+    }
+    settle(&mut app);
+    let save = Press::Front(FrontPress::StackGateway { save: true });
+    let select = Press::Front(FrontPress::StackGateway { save: false });
+    assert!(presses(&mut app).contains(&save));
+    assert_eq!(
+        app.world().resource::<LobbyState>().gateways.as_slice(),
+        std::slice::from_ref(&old)
+    );
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        // The ordinary add flow has confirmed that this is a gateway.
+        state.ask_gateway(target.clone());
+        assert!(state.gateway_answered(target.clone(), Probe::Known(GatewayInfo::default())));
+    }
+    settle(&mut app);
+    assert!(presses(&mut app).contains(&select));
+    assert!(
+        labels(&mut app)
+            .iter()
+            .any(|label| label.contains("127.0.0.1:9"))
+    );
+    press(&mut app, select);
+    app.update();
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.gateway, target);
+    assert_eq!(state.gateways, [old, target]);
+    assert!(state.central_admitting());
+    assert!(!state.can_adventure());
+}
+
+#[test]
 fn central_sign_in_wears_lobby_header_allows_decks_before_gateway_and_refreshes_without_flicker() {
     use baylee_client_core::lobby::gateway_info::GatewayInfo;
     let mut app = headless();

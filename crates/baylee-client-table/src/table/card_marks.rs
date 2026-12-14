@@ -8,12 +8,32 @@ use super::*;
 #[derive(Component)]
 pub struct KeywordStrip;
 
-/// Where a card's keyword strip lies, in the card's own space: at
-/// [`cardrail::quad_rect`], a share of its row's step over the face.
-pub(super) fn strip_transform(rung: f32) -> Transform {
+/// Use the same clear margin as the P/T plate. Empty area in the shader's
+/// shared mesh costs no space. A tapped strip must not turn into the next
+/// lane, and a crowded fan keeps its first cells on the exposed left edge.
+pub(super) fn strip_offset(strip: cardrail::Strip, placement: &Placement) -> f32 {
+    if placement.tapped
+        || placement.covered
+        || placement.fan.is_some()
+        || placement.room.right <= 1.0
+    {
+        return 0.0;
+    }
+    let offset = cardplate::PLATE_BESIDE - cardrail::quad_rect()[0];
+    let end = offset + strip.rect()[2] + cardrail::SHADOW_MARGIN;
+    if end + cardplate::PLATE_AIR <= placement.room.right {
+        offset
+    } else {
+        0.0
+    }
+}
+
+/// Where a card's keyword strip lies in its own space. The face and its
+/// border share the same vertical anchor and sorting height.
+pub(super) fn strip_transform(rung: f32, offset: f32) -> Transform {
     let [x0, y0, x1, y1] = cardrail::quad_rect();
     Transform::from_xyz(
-        (f32::midpoint(x0, x1) - 0.5) * CARD_WIDTH,
+        (f32::midpoint(x0, x1) - 0.5 + offset) * CARD_WIDTH,
         CARD_HEIGHT * 0.5 - f32::midpoint(y0, y1) * DOWN_THE_CARD,
         CARD_THICKNESS + rung * STRIP_STEP_SHARE,
     )
@@ -32,13 +52,10 @@ pub(super) fn sync_strip(
     index: &mut SceneIndex,
     materials: &mut Assets<MarksMaterial>,
     card: Entity,
-    (object, strip, rung): (ObjectId, cardrail::Strip, f32),
+    (placement, strip): (&Placement, cardrail::Strip),
     motion: f32,
 ) {
-    let current = index.marks.get(&object).copied();
-    if current.is_some_and(|(said, at, _)| said == strip && at.to_bits() == rung.to_bits()) {
-        return;
-    }
+    let object = placement.object;
     if strip.is_empty() {
         if let Some((.., entity)) = index.marks.remove(&object) {
             commands.entity(entity).despawn();
@@ -48,12 +65,18 @@ pub(super) fn sync_strip(
     let Some(quad) = index.marks_quad.clone() else {
         return;
     };
+    let offset = strip_offset(strip, placement);
+    let key = [placement.rung.to_bits(), offset.to_bits()];
+    let current = index.marks.get(&object).copied();
+    if current.is_some_and(|(said, at, _)| said == strip && at == key) {
+        return;
+    }
     let material = index
         .marks_materials
         .entry(strip)
         .or_insert_with(|| materials.add(MarksMaterial::new(strip, motion)))
         .clone();
-    let transform = strip_transform(rung);
+    let transform = strip_transform(placement.rung, offset);
     let entity = if let Some((.., entity)) = current {
         commands
             .entity(entity)
@@ -72,7 +95,7 @@ pub(super) fn sync_strip(
         commands.entity(card).add_child(entity);
         entity
     };
-    index.marks.insert(object, (strip, rung, entity));
+    index.marks.insert(object, (strip, key, entity));
 }
 
 /// The count badge at a merged card's corner (#261): a marker, so a badge
@@ -406,7 +429,7 @@ pub(super) fn sync_floor(
     glow: u32,
     motion: f32,
 ) {
-    let offers = glow & crate::cardmat::glow::OFFERS;
+    let offers = glow & (crate::cardmat::glow::OFFERS | crate::cardmat::glow::LOG_REFERENCE);
     let depth = if placement.fan.is_some() {
         0.0
     } else {

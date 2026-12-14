@@ -150,6 +150,21 @@ pub struct ReplayStatus {
 }
 
 impl ReplayStatus {
+    /// A tape opened by hand offers no seat, even if the embedded header
+    /// identifies a seat on a gateway. Only the player's own view qualifies.
+    pub(crate) fn can_review_cards(&self) -> bool {
+        let viewer = self.origin.viewer;
+        self.offers.seat
+            && self.perspective == Perspective::Seat(viewer)
+            && self
+                .header
+                .as_ref()
+                .is_some_and(|header| baylee_client_core::replay::cards::own_seat(header, viewer))
+            && self.timeline.is_some()
+            && self.loading.is_none()
+            && self.problem.is_none()
+    }
+
     /// Every perspective this replay offers, in the order the picker lists
     /// them and `V` steps through them: the viewer's seat, every other
     /// seat, the table, all hands.
@@ -260,20 +275,23 @@ pub fn perspective_words(perspective: Perspective, lang: baylee_client_core::Lan
 #[must_use]
 pub fn when_words(ms: Option<u64>, lang: baylee_client_core::Lang) -> String {
     use baylee_client_core::replay::words::ReplayPhrase;
-    let Some(ms) = ms else {
+    let Some(secs) = ms.and_then(baylee_client_core::gamelog::wall_time_seconds) else {
         return String::new();
     };
-    let Ok(utc) = time::OffsetDateTime::from_unix_timestamp(i64::try_from(ms / 1000).unwrap_or(0))
-    else {
+    let Ok(utc) = time::OffsetDateTime::from_unix_timestamp(secs) else {
         return String::new();
     };
     let offset = time::UtcOffset::local_offset_at(utc).unwrap_or(time::UtcOffset::UTC);
-    let at = utc.to_offset(offset);
+    // A manually opened recording may date a game at the very last UTC
+    // second in range. An eastward offset could push it into year 10000.
+    let Some(at) = utc.checked_to_offset(offset) else {
+        return String::new();
+    };
     let now = web_time::SystemTime::now()
         .duration_since(web_time::UNIX_EPOCH)
         .ok()
         .and_then(|d| time::OffsetDateTime::from_unix_timestamp(d.as_secs() as i64).ok())
-        .map(|now| now.to_offset(offset));
+        .and_then(|now| now.checked_to_offset(offset));
     let clock = format!("{:02}:{:02}", at.hour(), at.minute());
     match now.map(|now| (now.date() - at.date()).whole_days()) {
         Some(0) => format!("{} {clock}", ReplayPhrase::Today.text(lang)),
@@ -303,4 +321,13 @@ pub fn top_line(status: &ReplayStatus, lang: baylee_client_core::Lang) -> String
     );
     // An empty part leaves no empty slot between its dots.
     line.replace(" \u{b7}  \u{b7} ", " \u{b7} ")
+}
+
+#[test]
+fn replay_title_omits_relative_times_from_bot_recordings() {
+    let lang = baylee_client_core::Lang::De;
+    for at in [None, Some(0), Some(1_000), Some(1_319), Some(u64::MAX)] {
+        assert!(when_words(at, lang).is_empty());
+    }
+    assert!(!when_words(Some(1_790_339_696_789), lang).is_empty());
 }

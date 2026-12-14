@@ -154,7 +154,7 @@ pub(super) fn connect(
         opponent_ai: play.assignment.opponent_ai.clone(),
         format: play.assignment.format,
         arrival_deck: frozen.map(|deck| super::ArrivalDeck {
-            name: deck.name.clone(),
+            name: deck.summary.name.clone(),
             rating: super::preview::for_frozen(worker, deck),
             pool: deck.rating_pool.clone(),
         }),

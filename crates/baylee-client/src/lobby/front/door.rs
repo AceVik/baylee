@@ -15,7 +15,7 @@ use super::super::*;
 use super::keys;
 use super::{FAN_CONTENT_NOTICE, FrontPress, source_address};
 use crate::shellkit::controls::{self, Kit, Live, Weight};
-use crate::shellkit::focus::{Current, Stop};
+use crate::shellkit::focus::Stop;
 use crate::shellkit::metrics::px_fixed;
 use crate::shellkit::role::Role;
 use crate::shellkit::{surfaces, tokens};
@@ -518,9 +518,16 @@ pub(in crate::lobby) fn header_icon_btn(
 pub(super) fn top_right_controls(
     commands: &mut Commands,
     state: &LobbyState,
-    kit: Kit,
+    mut kit: Kit,
     music_on: bool,
 ) -> Entity {
+    if kit.m.touch() {
+        // Keep the five adjacent targets separate on the scaled landscape
+        // canvas and size the language badge to match its neighbours.
+        kit.m.hit = kit.m.hit.max(66.);
+        kit.m.control = kit.m.control.max(74.);
+        kit.m.small = kit.m.small.max(20.);
+    }
     let holder = commands
         .spawn((
             Node {
@@ -632,110 +639,7 @@ pub(super) fn header_controls(
     cluster
 }
 
-/// Mini painted flag icon (`18x12` px) for the language selector, matching
-/// the flag badges used on `baylee-central`.
-pub(in crate::lobby) fn flag_icon(commands: &mut Commands, lang: Lang) -> Entity {
-    let flag = commands
-        .spawn((
-            Node {
-                width: px_fixed(18.0),
-                height: px_fixed(12.0),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                overflow: Overflow::clip(),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(2.5)),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.22)),
-            BackgroundColor(match lang {
-                Lang::De => Color::srgb(0.08, 0.08, 0.08),
-                Lang::En => Color::srgb(0.01, 0.13, 0.41),
-            }),
-            Pickable::IGNORE,
-        ))
-        .id();
-    match lang {
-        Lang::De => {
-            for color in [
-                Color::srgb(0.10, 0.10, 0.10),
-                Color::srgb(0.86, 0.05, 0.05),
-                Color::srgb(1.0, 0.81, 0.0),
-            ] {
-                let stripe = commands
-                    .spawn((
-                        Node {
-                            width: Val::Percent(100.0),
-                            flex_grow: 1.0,
-                            ..default()
-                        },
-                        BackgroundColor(color),
-                        Pickable::IGNORE,
-                    ))
-                    .id();
-                commands.entity(flag).add_child(stripe);
-            }
-        }
-        Lang::En => {
-            let h_white = commands
-                .spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Percent(100.0),
-                        height: px_fixed(4.0),
-                        ..default()
-                    },
-                    BackgroundColor(Color::WHITE),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            let v_white = commands
-                .spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: px_fixed(4.0),
-                        height: Val::Percent(100.0),
-                        ..default()
-                    },
-                    BackgroundColor(Color::WHITE),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            let h_red = commands
-                .spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Percent(100.0),
-                        height: px_fixed(2.0),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgb(0.78, 0.06, 0.18)),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            let v_red = commands
-                .spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: px_fixed(2.0),
-                        height: Val::Percent(100.0),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgb(0.78, 0.06, 0.18)),
-                    Pickable::IGNORE,
-                ))
-                .id();
-            commands
-                .entity(flag)
-                .add_children(&[h_white, v_white, h_red, v_red]);
-        }
-    }
-    flag
-}
-
-/// Language dropdown button + animated downward popover menu with flag icons.
+/// Language dropdown button and animated downward popover menu.
 pub(in crate::lobby) fn lang_dropdown(
     commands: &mut Commands,
     state: &LobbyState,
@@ -793,16 +697,7 @@ pub(in crate::lobby) fn lang_dropdown(
             super::super::hint::HoverHint(Phrase::Language.text(lang).to_string()),
         ))
         .id();
-    let flag = flag_icon(commands, lang);
-    let code = commands
-        .spawn((
-            Text::new(lang.code().to_ascii_uppercase()),
-            crate::hud::tf_bold(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
+    let code = crate::lobby::languages::badge(commands, kit, lang);
     let chevron = commands
         .spawn((
             Text::new(if open { "\u{f077}" } else { "\u{f078}" }),
@@ -811,7 +706,7 @@ pub(in crate::lobby) fn lang_dropdown(
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(face).add_children(&[flag, code, chevron]);
+    commands.entity(face).add_children(&[code, chevron]);
     let trigger = controls::hit(
         commands,
         kit,
@@ -822,193 +717,9 @@ pub(in crate::lobby) fn lang_dropdown(
         ),
     );
     commands.entity(holder).add_child(trigger);
-    let menu = lang_menu_popover(commands, kit, table, lang, open);
+    let menu = crate::lobby::languages::front(commands, kit, table, lang, open);
     commands.entity(holder).add_child(menu);
     holder
-}
-
-fn lang_menu_popover(
-    commands: &mut Commands,
-    kit: Kit,
-    table: &'static str,
-    lang: Lang,
-    open: bool,
-) -> Entity {
-    let mut menu_cmd = commands.spawn((
-        Role::Opaque,
-        Node {
-            display: if open { Display::Flex } else { Display::None },
-            position_type: PositionType::Absolute,
-            top: px_fixed(kit.m.hit + 4.0),
-            right: px_fixed(0.0),
-            min_width: px_fixed(184.0),
-            flex_direction: FlexDirection::Column,
-            row_gap: px_fixed(3.0),
-            padding: UiRect::all(px_fixed(6.0)),
-            border: UiRect::all(px_fixed(1.0)),
-            border_radius: BorderRadius::all(px_fixed(12.0)),
-            ..default()
-        },
-        if open {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        },
-        BackgroundColor(Color::srgba(0.05, 0.09, 0.14, 0.98)),
-        BorderColor::all(tokens::PRIMARY_EDGE.with_alpha(0.65)),
-        surfaces::popover_shadow(),
-        GlobalZIndex(tokens::z::POPOVER),
-        Press::Shared(SharedPress::PickerNothing),
-    ));
-    if open {
-        menu_cmd.insert((
-            crate::lobby::menus::Opening::default(),
-            UiTransform::from_translation(Val2::new(px_fixed(0.0), px_fixed(-5.0))),
-        ));
-    }
-    let menu = menu_cmd.id();
-
-    let header = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                padding: UiRect::axes(px_fixed(8.0), px_fixed(4.0)),
-                column_gap: px_fixed(6.0),
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let header_icon = commands
-        .spawn((
-            Text::new("\u{f0ac}"),
-            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.78),
-            TextColor(tokens::ACCENT),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let header_text = commands
-        .spawn((
-            Text::new(Phrase::Language.text(lang)),
-            crate::hud::tf_bold(kit.fonts, kit.m.small * 0.84),
-            TextColor(tokens::MUTED),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands
-        .entity(header)
-        .add_children(&[header_icon, header_text]);
-    commands.entity(menu).add_child(header);
-
-    for (i, offered) in Lang::ALL.into_iter().enumerate() {
-        let item = lang_menu_item(commands, kit, table, i, offered, offered == lang);
-        commands.entity(menu).add_child(item);
-    }
-    menu
-}
-
-fn lang_menu_item(
-    commands: &mut Commands,
-    kit: Kit,
-    table: &'static str,
-    i: usize,
-    offered: Lang,
-    on: bool,
-) -> Entity {
-    let row_bg = if on {
-        tokens::SELECTED
-    } else {
-        Color::srgba(1.0, 1.0, 1.0, 0.02)
-    };
-    let row_border = if on {
-        tokens::ACCENT.with_alpha(0.45)
-    } else {
-        Color::NONE
-    };
-    let item_face = commands
-        .spawn((
-            Role::MenuItem,
-            Node {
-                width: Val::Percent(100.0),
-                min_height: px_fixed(kit.m.control * 0.82),
-                padding: UiRect::axes(kit.m.px(10.0), px_fixed(0.0)),
-                column_gap: kit.m.px(8.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::FlexStart,
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                ..default()
-            },
-            BackgroundColor(row_bg),
-            BorderColor::all(row_border),
-            BoxShadow::default(),
-            crate::ambience::Feel::tinting_to(row_bg, tokens::HOVER),
-            crate::ambience::FeelBorder {
-                rest: row_border,
-                hot: tokens::ACCENT.with_alpha(0.60),
-                press: tokens::ACCENT,
-            },
-            crate::ambience::ClickPulse::ghost(),
-        ))
-        .id();
-    let item_flag = flag_icon(commands, offered);
-    let item_words = commands
-        .spawn((
-            Text::new(offered.name()),
-            if on {
-                crate::hud::tf_bold(kit.fonts, kit.m.small)
-            } else {
-                crate::hud::tf(kit.fonts, kit.m.small)
-            },
-            TextColor(if on { tokens::INK } else { tokens::MUTED }),
-            TextLayout::no_wrap(),
-            Node {
-                flex_grow: 1.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let code_pill = commands
-        .spawn((
-            Text::new(offered.code().to_ascii_uppercase()),
-            crate::hud::tf(kit.fonts, kit.m.small * 0.78),
-            TextColor(tokens::MUTED.with_alpha(0.75)),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands
-        .entity(item_face)
-        .add_children(&[item_flag, item_words, code_pill]);
-    if on {
-        let check = commands
-            .spawn((
-                Text::new("\u{f00c}"),
-                crate::hud::icon_tf(kit.fonts, kit.m.small * 0.82),
-                TextColor(tokens::ACCENT),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(item_face).add_child(check);
-    }
-    let item = controls::hit(
-        commands,
-        kit,
-        item_face,
-        (
-            Press::Shared(SharedPress::PickLang(offered)),
-            Stop::item(table, "lang", u8::try_from(i).unwrap_or(u8::MAX)),
-            Current(on),
-        ),
-    );
-    commands
-        .entity(item)
-        .entry::<Node>()
-        .and_modify(|mut node| node.width = Val::Percent(100.0));
-    item
 }
 
 /// How a door under the sign-in reads: its ground at rest and under the

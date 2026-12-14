@@ -3,6 +3,7 @@
 //! sliders, the sidebar's arrows and type-ahead, and the display mode's
 //! 15-s trial.
 
+use baylee_client_core::audiomix::Channel;
 use baylee_client_core::graphics::Graphics;
 use baylee_client_core::settings_map::Section;
 use bevy::input::ButtonState;
@@ -42,14 +43,20 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "ambient",
         "atmosphere",
         "hold-still",
+        "motion-speed",
         "sky",
         // Audio
         "mute-audio",
         "master",
-        "effects",
         "mute-unfocused",
+        "effects",
+        "interface-level",
+        "chat-level",
+        "battlefield-level",
+        "atmosphere-level",
         "priority-cue",
         "music",
+        "lower-music",
         "music-theme",
         "music-samples",
         "table-sounds",
@@ -137,7 +144,7 @@ pub(crate) fn settings_over(mut state: ResMut<LobbyState>) {
 
 /// A slider moved: its volume, written once it differs.
 pub(crate) fn apply_sliders(
-    sliders: Query<(&Slider, &Volume), Changed<Slider>>,
+    sliders: Query<(Ref<Slider>, &Volume), Changed<Slider>>,
     settings: Option<ResMut<crate::settings::ClientSettings>>,
 ) {
     let Some(mut settings) = settings else {
@@ -145,11 +152,19 @@ pub(crate) fn apply_sliders(
     };
     let mut wrote = false;
     for (slider, which) in &sliders {
+        // Mounting the confirmation sheet recreates the sliders with the old
+        // mix. Bevy marks insertion as a change, so writing that snapshot
+        // back can undo a reset. A real edit can already have happened by
+        // our first read, even when is_added() is still true.
+        if !slider.is_changed_after(slider.added()) {
+            continue;
+        }
         let want = f32::from(slider.value) / 100.0;
         let now = match which {
             Volume::Master => settings.audio.master(),
             Volume::Music => settings.music.volume(),
             Volume::Effects => settings.audio.effects(),
+            Volume::Channel(channel) => settings.audio.channel(*channel),
         };
         if (now - want).abs() < 0.004 {
             continue;
@@ -157,6 +172,7 @@ pub(crate) fn apply_sliders(
         match which {
             Volume::Master => settings.audio.set_master(want),
             Volume::Effects => settings.audio.set_effects(want),
+            Volume::Channel(channel) => settings.audio.set_channel(*channel, want),
             Volume::Music => {
                 settings.music.set_volume(want);
                 if want > 0.0 {
@@ -168,6 +184,38 @@ pub(crate) fn apply_sliders(
     }
     if wrote {
         settings.save();
+    }
+}
+
+/// Let a drag or repeated arrow keys settle before playing a single example.
+/// A newly mounted control is silent, including after resetting the section.
+pub(crate) fn preview_channel(
+    changes: Query<(Ref<Slider>, &Volume), Changed<Slider>>,
+    state: Option<Res<LobbyState>>,
+    time: Res<Time<Real>>,
+    mut effects: crate::sound::Effects,
+    mut pending: Local<Option<(Channel, f64)>>,
+) {
+    if !state.is_some_and(|s| s.settings_open() && s.settings_section() == Section::Audio) {
+        *pending = None;
+        return;
+    }
+    let now = time.elapsed_secs_f64();
+    for (slider, volume) in &changes {
+        if slider.is_changed_after(slider.added()) {
+            *pending = match volume {
+                Volume::Channel(channel) if slider.value > 0 => Some((*channel, now + 0.18)),
+                _ => None,
+            };
+        }
+    }
+    if let Some((channel, due)) = *pending
+        && now >= due
+    {
+        *pending = None;
+        if now - due < 0.5 {
+            effects.preview(channel);
+        }
     }
 }
 
@@ -435,12 +483,18 @@ mod tests {
             "ambient",
             "atmosphere",
             "hold-still",
+            "motion-speed",
             "sky",
             "master",
             "music",
             "music-theme",
             "music-samples",
             "effects",
+            "interface-level",
+            "chat-level",
+            "battlefield-level",
+            "atmosphere-level",
+            "lower-music",
             "mute-unfocused",
             "priority-cue",
             "table-sounds",

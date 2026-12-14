@@ -283,11 +283,17 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             .enumerate()
             .map(|(at, kind)| {
                 let seed = house_seed(policy_seed, at);
+                // A fork is imagined play: its house pays with the planner
+                // alone, so the Mana-AI's ledger counts payments that were
+                // made and no fork shares the table's engine.
+                let forked = |agent: &baylee_ai::HeuristicAgent| {
+                    agent.clone().without_mana().with_seed(seed)
+                };
                 match kind {
                     SeatKind::Human => SeatKind::Human,
-                    SeatKind::Ai(agent) => SeatKind::Ai(agent.clone().with_seed(seed)),
-                    SeatKind::Driven(agent) => SeatKind::Driven(agent.clone().with_seed(seed)),
-                    SeatKind::StandIn(agent) => SeatKind::StandIn(agent.clone().with_seed(seed)),
+                    SeatKind::Ai(agent) => SeatKind::Ai(forked(agent)),
+                    SeatKind::Driven(agent) => SeatKind::Driven(forked(agent)),
+                    SeatKind::StandIn(agent) => SeatKind::StandIn(forked(agent)),
                 }
             })
             .collect();

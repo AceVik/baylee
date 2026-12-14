@@ -1,0 +1,208 @@
+//! One touch geometry for the answer tray and its decision sheet.
+#[allow(clippy::wildcard_imports)] // the ledge's vocabulary
+use super::*;
+use crate::shellkit::tokens::HIT;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(in crate::hud) struct Controls {
+    pub(super) hit: f32,
+    pub(super) gestures: bool,
+}
+
+impl Controls {
+    pub(super) const PHONE: Self = Self {
+        hit: HIT,
+        gestures: false,
+    };
+
+    pub(super) fn touch(ui: f32) -> Self {
+        Self {
+            // Round outward and leave one layout pixel for snapping. Bound
+            // the compensation below even a 640 × 360 fit.
+            hit: if ui < 1. {
+                (HIT / ui.max(0.5)).ceil() + 1.
+            } else {
+                HIT
+            },
+            gestures: true,
+        }
+    }
+
+    pub(super) fn roomy(self) -> bool {
+        self.hit > 56.
+    }
+
+    pub(super) fn size(self, normal: f32) -> f32 {
+        if self.roomy() { normal * 1.32 } else { normal }
+    }
+
+    pub(super) fn panel_width(self) -> f32 {
+        if self.roomy() { 876. } else { drawer::MAX_W }
+    }
+
+    /// The hand keeps its resting position. Only the middle of the rail
+    /// rises, taking the sheet above it along.
+    pub(super) fn rise(self) -> f32 {
+        (self.hit + 10. - hand::LEDGE_H).max(0.)
+    }
+
+    pub(super) fn middle(
+        self,
+        commands: &mut Commands,
+        parent: Entity,
+        available: f32,
+        sheet: bool,
+    ) -> Entity {
+        if !self.gestures {
+            return parent;
+        }
+        let rise = self.rise();
+        commands
+            .entity(parent)
+            .entry::<Node>()
+            .and_modify(move |mut n| {
+                n.top = px(-rise - LIP);
+                n.bottom = px(0);
+                n.padding = UiRect::default();
+            });
+        let max_width = available.max(self.hit);
+        let panel = commands
+            .spawn((
+                Node {
+                    max_width: px(max_width),
+                    min_width: px(if sheet {
+                        self.panel_width().min(max_width)
+                    } else {
+                        0.
+                    }),
+                    height: px(self.hit + 10.),
+                    padding: UiRect::axes(px(8), px(4)),
+                    column_gap: px(12),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border: UiRect::all(px(1)),
+                    border_radius: BorderRadius::top(px(10)),
+                    ..default()
+                },
+                BackgroundColor(palette::DOCK_GROUND),
+                BorderColor::all(palette::DOCK_EDGE),
+                palette::elevation_upward(),
+                Pickable::default(),
+            ))
+            .id();
+        commands.entity(parent).add_child(panel);
+        panel
+    }
+
+    pub(super) fn answer(
+        self,
+        commands: &mut Commands,
+        fonts: &UiFonts,
+        label: &str,
+        weight: Weight,
+        cap: Option<&str>,
+    ) -> Entity {
+        if !self.gestures {
+            return answer(commands, fonts, label, weight, cap);
+        }
+        let label_is_empty = label.is_empty();
+        let button = answer_sized(
+            commands,
+            fonts,
+            label,
+            weight,
+            None,
+            self.hit,
+            self.size(LABEL_PT),
+        );
+        commands
+            .entity(button)
+            .entry::<Node>()
+            .and_modify(move |mut n| {
+                n.min_width = px(if label_is_empty {
+                    self.hit
+                } else {
+                    self.hit.max(self.size(84.))
+                });
+                n.height = px(self.hit);
+                n.flex_shrink = 1.;
+                n.justify_content = JustifyContent::Center;
+                n.border_radius = BorderRadius::all(px(7));
+            });
+        button
+    }
+}
+
+#[test]
+fn both_opening_hand_actions_clear_the_hand_at_phone_scale() {
+    use crate::shellkit::header::testing::{bounds, layout_app};
+    use crate::shellkit::{InputClass, Platform};
+    use baylee_client_core::{Interaction, test_support::ViewBuilder};
+    use baylee_engine::choice::Pending;
+
+    let view = ViewBuilder::new(2).build();
+    let pending = Pending::Mulligan {
+        player: view.seat,
+        taken: 0,
+        next_is_free: false,
+        can_take: true,
+    };
+    let duel = Duel {
+        interaction: Some(Interaction::new(pending, view.seat)),
+        view: Some(view),
+        ..Duel::default()
+    };
+    let (mut app, fonts) = layout_app();
+    let size = Vec2::new(844., 390.);
+    let scale = crate::hud::scale::fit_scale(size, Platform::Mobile);
+    app.insert_resource(duel)
+        .insert_resource(fonts)
+        .insert_resource(UiScale(scale))
+        .insert_resource(InputClass::Touch)
+        .init_resource::<LedgeRevision>()
+        .init_resource::<LedgeLayout>()
+        .init_resource::<crate::settings::ClientSettings>()
+        .init_resource::<crate::prefs::Prefs>()
+        .init_resource::<crate::cardtext::CardTexts>()
+        .add_systems(Update, sync_ledge);
+    app.world_mut().spawn(Window {
+        resolution: bevy::window::WindowResolution::new(844, 390).with_scale_factor_override(1.),
+        ..default()
+    });
+    let mut commands = app.world_mut().commands();
+    let frame = commands
+        .spawn(Node {
+            width: px(size.x / scale),
+            height: px(size.y / scale),
+            ..default()
+        })
+        .id();
+    let shelf = spawn_ledge(&mut commands, None);
+    commands.entity(frame).add_child(shelf);
+    app.world_mut().flush();
+    for _ in 0..3 {
+        app.update();
+    }
+    let world = app.world_mut();
+    let frame = bounds(world, frame);
+    let to_window = size.x / frame.width();
+    let mut buttons = world.query::<(Entity, &PromptButton)>();
+    let mut right = frame.min.x;
+    for action in [PromptAction::Keep, PromptAction::Mulligan] {
+        let (entity, _) = buttons
+            .iter(world)
+            .find(|(_, button)| button.action == action)
+            .expect("opening hand action");
+        let rect = bounds(world, entity);
+        assert!(
+            rect.size().min_element() * to_window >= HIT - 0.1,
+            "{action:?} at {rect:?}"
+        );
+        assert!(rect.min.x > right && rect.max.x < frame.max.x);
+        assert!(
+            rect.max.y <= bounds(world, shelf).max.y,
+            "{action:?} obscures the hand"
+        );
+        right = rect.max.x;
+    }
+}

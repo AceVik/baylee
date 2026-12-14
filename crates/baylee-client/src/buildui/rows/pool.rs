@@ -13,6 +13,9 @@ pub(crate) fn fav_flags(
     prefs: Option<&baylee_client_core::prefs::Preferences>,
     english_name: &str,
 ) -> (bool, bool) {
+    if state.lobby.builder().adventure() {
+        return (false, false);
+    }
     let deck_key = state.lobby.builder().editing().unwrap_or("new");
     let is_deck = prefs.is_some_and(|p| p.deck_card_favourite(deck_key, english_name));
     let is_global = prefs.is_some_and(|p| p.card_favourite(english_name));
@@ -177,7 +180,11 @@ pub(crate) fn pool_row_at(
         (height - m.scaled(4.0)).min(m.scaled(67.0)),
     );
     commands.entity(thumb).insert((
-        Press::Build(BuildPress::PickPrint(slot)),
+        Press::Build(if m.touch() || deck.adventure() {
+            BuildPress::Inspect(slot)
+        } else {
+            BuildPress::PickPrint(slot)
+        }),
         Pickable::default(),
     ));
 
@@ -306,12 +313,11 @@ pub(crate) fn pool_row_at(
     if let Some(sell) = sell_pill(commands, kit, state, slot) {
         kids.push(sell);
     }
-    kids.push(icon_button(
+    kids.push(quantity::add_button(
         commands,
         kit,
-        '\u{f067}',
-        false,
         Press::Build(BuildPress::AddFromPool(slot, false)),
+        add_limit(deck, slot),
     ));
     // The picker has already filtered these rows for the selected role.
     if let Some(partner) = state.commander_pick {
@@ -351,6 +357,7 @@ pub(crate) fn pool_row_at(
 /// at none.
 fn badge(commands: &mut Commands, kit: Kit, slot: usize, deck: &DeckBuilder) -> Entity {
     let held = deck.count_of(slot, Zone::Main) + deck.count_of(slot, Zone::Side);
+    let owned = available(deck, slot);
     let m = kit.m;
     let disc = commands
         .spawn((
@@ -362,7 +369,7 @@ fn badge(commands: &mut Commands, kit: Kit, slot: usize, deck: &DeckBuilder) -> 
                 justify_content: JustifyContent::Center,
                 flex_shrink: 0.0,
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                display: if held == 0 {
+                display: if held == 0 && owned.is_none() {
                     Display::None
                 } else {
                     Display::Flex
@@ -376,7 +383,7 @@ fn badge(commands: &mut Commands, kit: Kit, slot: usize, deck: &DeckBuilder) -> 
         .id();
     let n = commands
         .spawn((
-            Text::new(held.to_string()),
+            Text::new(owned.map_or_else(|| held.to_string(), |max| format!("{held}/{max}"))),
             tf_bold(kit.fonts, m.small),
             TextColor(tokens::GOLD),
             TextLayout::no_wrap(),
@@ -474,12 +481,11 @@ pub(crate) fn pool_compact_row(
     if let Some(sell) = sell_pill(commands, kit, state, slot) {
         kids.push(sell);
     }
-    kids.push(icon_button(
+    kids.push(quantity::add_button(
         commands,
         kit,
-        '\u{f067}',
-        false,
         Press::Build(BuildPress::AddFromPool(slot, false)),
+        add_limit(deck, slot),
     ));
     kids.push(icon_button(
         commands,
@@ -528,7 +534,12 @@ pub(crate) fn pool_grid_row(
             Pickable::IGNORE,
         ))
         .id();
-    let art_h = (height - m.scaled(68.0)).max(96.0).round();
+    let controls_h = if m.touch() {
+        m.hit + m.small * 1.5 + m.scaled(24.)
+    } else {
+        m.scaled(68.)
+    };
+    let art_h = (height - controls_h).max(96.0).round();
     let art_w = (art_h * 5.0 / 7.0).round();
     for cell_item in cells.iter().take(cols) {
         let Some((slot, at)) = *cell_item else {
@@ -595,7 +606,11 @@ pub(crate) fn pool_grid_row(
             px_fixed(6.0),
         );
         commands.entity(thumb).insert((
-            Press::Build(BuildPress::PickPrint(slot)),
+            Press::Build(if m.touch() || deck.adventure() {
+                BuildPress::Inspect(slot)
+            } else {
+                BuildPress::PickPrint(slot)
+            }),
             Pickable::default(),
         ));
         let count_badge = badge(commands, kit, slot, deck);
@@ -697,12 +712,11 @@ pub(crate) fn pool_grid_row(
             ))
             .id();
         actions.push(spacer);
-        let add = icon_button(
+        let add = quantity::add_button(
             commands,
             kit,
-            '\u{f067}',
-            false,
             Press::Build(BuildPress::AddFromPool(slot, false)),
+            add_limit(deck, slot),
         );
         let more = icon_button(
             commands,

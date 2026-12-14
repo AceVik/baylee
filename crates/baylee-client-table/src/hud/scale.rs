@@ -9,18 +9,60 @@ use crate::DuelPhase;
 use crate::shellkit::Platform;
 use bevy::prelude::*;
 
+#[cfg(target_os = "android")]
+pub(crate) mod android;
+
+/// Maximum inset on each axis, in physical pixels.
+/// The scene, picking and the projection keep the entire window.
+#[derive(Resource, Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct SafeEdges(UVec2);
+
+impl SafeEdges {
+    #[cfg(any(test, target_os = "android", target_os = "ios"))]
+    pub(crate) fn from_cutout(left: u32, top: u32, right: u32, bottom: u32) -> Self {
+        Self(UVec2::new(left.max(right), top.max(bottom)))
+    }
+
+    /// Margin in Bevy UI units. Clamp stale insets during
+    /// surface recreation so that the layout always has positive dimensions.
+    #[must_use]
+    pub fn margin(self, window: &Window, scale: f32) -> Vec2 {
+        self.0.min(window.physical_size() / 4).as_vec2()
+            / (window.scale_factor() * scale.max(f32::EPSILON))
+    }
+
+    /// Keep the camera cutout symmetric in landscape. The iPhone home
+    /// indicator only consumes space below the content.
+    #[must_use]
+    pub fn content_size(size: Vec2, margin: Vec2) -> Vec2 {
+        inset_size(size, margin, cfg!(target_os = "ios"))
+    }
+}
+
+fn inset_size(size: Vec2, margin: Vec2, bottom_only: bool) -> Vec2 {
+    let vertical = if bottom_only { margin.y } else { margin.y * 2. };
+    size - Vec2::new(2. * margin.x, vertical)
+}
+
 /// Applies the desktop canvas fit and, at a table, the big-screen step.
 /// Writes only on change: changing this resource relays out every UI tree.
 pub fn follow_the_window(
     phase: Option<Res<State<DuelPhase>>>,
     windows: Query<&Window>,
     mut ui: ResMut<UiScale>,
+    edges: Option<Res<SafeEdges>>,
 ) {
     let open = phase.is_some_and(|p| *p.get() != DuelPhase::Closed);
     let want = match windows.single() {
         Ok(window) => {
             let size = Vec2::new(window.width(), window.height());
-            let fit = fit_scale(size, Platform::current());
+            let margin = edges
+                .as_deref()
+                .copied()
+                .unwrap_or_default()
+                .margin(window, 1.);
+            let usable = SafeEdges::content_size(size, margin);
+            let fit = fit_scale(usable, Platform::current());
             fit * if open { table_scale(size / fit) } else { 1.0 }
         }
         _ => 1.0,
@@ -35,7 +77,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn desktop_canvas_shrinks_uniformly_and_keeps_other_platforms_unchanged() {
+    fn landscape_home_indicator_leaves_the_top_edge_free() {
+        let size = Vec2::new(852., 393.);
+        let margin = Vec2::new(59., 21.);
+        assert_eq!(inset_size(size, margin, true), Vec2::new(734., 372.));
+        assert_eq!(inset_size(size, margin, false), Vec2::new(734., 351.));
+        assert_eq!(inset_size(size, Vec2::ZERO, true), size);
+    }
+
+    #[test]
+    fn cutouts_leave_the_lobby_centred_in_either_landscape_orientation() {
+        let window = Window {
+            resolution: bevy::window::WindowResolution::new(2404, 1080)
+                .with_scale_factor_override(2.4375),
+            ..default()
+        };
+        let scale = window.height() / 720.;
+        let edges = SafeEdges::from_cutout(161, 0, 0, 0);
+        assert_eq!(edges, SafeEdges::from_cutout(0, 0, 161, 0));
+        let margin = edges.margin(&window, scale);
+        let canvas = space(&window, Some(&UiScale(scale)));
+        assert!((margin.x * scale * window.scale_factor() - 161.).abs() < 0.001);
+        assert!((canvas.x - 2. * margin.x - 1388.).abs() < 0.001);
+        assert_eq!(SafeEdges::default().margin(&window, scale), Vec2::ZERO);
+        assert_eq!(SafeEdges::from_cutout(12, 8, 24, 3).0, UVec2::new(24, 8));
+    }
+
+    #[test]
+    fn native_canvas_shrinks_uniformly_and_preserves_web_layout() {
         for (size, want) in [
             (Vec2::new(1280.0, 720.0), 1.0),
             (Vec2::new(960.0, 540.0), 0.75),
@@ -43,15 +112,15 @@ mod tests {
             (Vec2::new(800.0, 600.0), 0.625),
             (Vec2::new(1920.0, 540.0), 0.75),
             (Vec2::new(1920.0, 1080.0), 1.0),
+            (Vec2::new(844., 390.), 390. / 720.),
         ] {
             let scale = fit_scale(size, Platform::Desktop);
             assert!((scale - want).abs() < 1e-6);
             let canvas = size / scale;
             assert!(canvas.x >= DESKTOP_MIN.x && canvas.y >= DESKTOP_MIN.y);
             assert!(((canvas.x / canvas.y) - size.x / size.y).abs() < 1e-6);
-            for platform in [Platform::Web, Platform::Mobile] {
-                assert!((fit_scale(size, platform) - 1.0).abs() < 1e-6);
-            }
+            assert!((fit_scale(size, Platform::Mobile) - want).abs() < 1e-6);
+            assert!((fit_scale(size, Platform::Web) - 1.0).abs() < 1e-6);
         }
         for size in [Vec2::ZERO, Vec2::new(0.0, 720.0), Vec2::NAN] {
             assert!((fit_scale(size, Platform::Desktop) - 1.0).abs() < 1e-6);

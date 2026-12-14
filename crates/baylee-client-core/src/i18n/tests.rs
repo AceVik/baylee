@@ -1,5 +1,55 @@
 use super::*;
 
+/// A translation belongs beside its English message, not merely somewhere
+/// in the same concatenated table. Each fragment must parse independently.
+#[test]
+fn fluent_fragments_match_their_english_counterparts() {
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    fn ids(path: &Path) -> BTreeSet<String> {
+        let text = std::fs::read_to_string(path).unwrap();
+        let resource = fluent_syntax::parser::parse(text.as_str())
+            .unwrap_or_else(|(_, errors)| panic!("{}: {errors:?}", path.display()));
+        let mut ids = BTreeSet::new();
+        for entry in resource.body {
+            if let fluent_syntax::ast::Entry::Message(message) = entry {
+                assert!(
+                    ids.insert(message.id.name.to_owned()),
+                    "{}: duplicate {}",
+                    path.display(),
+                    message.id.name
+                );
+            }
+        }
+        ids
+    }
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("locales");
+    for table in ["interface", "replay", "chat", "server"] {
+        let english = root.join("en").join(table);
+        let names = |dir: &Path| -> BTreeSet<_> {
+            std::fs::read_dir(dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect()
+        };
+        let expected = names(&english);
+        for lang in Lang::ALL {
+            let dir = root.join(lang.code()).join(table);
+            assert_eq!(names(&dir), expected, "{}", dir.display());
+            for name in &expected {
+                assert_eq!(
+                    ids(&dir.join(name)),
+                    ids(&english.join(name)),
+                    "{}",
+                    dir.join(name).display()
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn tower_reward_counts_render_without_fluent_placeholders() {
     for lang in Lang::ALL {
@@ -232,7 +282,7 @@ fn filling_a_phrase_puts_the_arguments_where_the_language_wants_them() {
     assert!(Phrase::PageOf.fill(Lang::En, &["1"]).contains("{1}"));
     assert_eq!(
         Phrase::EchoesRankingScore.fill(Lang::De, &["8", "1"]),
-        "Siege: 8 · Niederlagen/Remis: 1"
+        "Siege: 8 · Niederlagen/Unentschieden: 1"
     );
     assert_eq!(
         Phrase::EchoesRankingScore.fill(Lang::En, &["8", "1"]),
@@ -380,14 +430,45 @@ fn every_level_is_named_and_the_one_that_peeks_says_it_is_unfair() {
     for (wire, profile) in baylee_core::preset::AIProfile::NAMED {
         for lang in Lang::ALL {
             let label = ai_name(lang, wire).unwrap_or_else(|| panic!("{wire} has no label"));
+            let warning = match lang {
+                Lang::En | Lang::De => "unfair",
+                Lang::Fr => "déloyal",
+                Lang::Es | Lang::PtBr => "injusto",
+                Lang::It => "sleale",
+                Lang::Ru => "нечестный",
+                Lang::Ja | Lang::ZhHans | Lang::ZhHant => "不公平",
+                Lang::Ko => "불공정",
+            };
             assert_eq!(
-                label.contains("unfair"),
+                label.contains(warning),
                 profile.peeks(),
                 "{wire} in {lang:?}: {label}"
             );
         }
     }
     assert_eq!(ai_name(Lang::De, "seer"), Some("Seher (unfair)"));
+}
+
+#[test]
+fn regional_plural_rules_apply_even_after_switching_languages() {
+    let streams = Phrase::UpdateStatStreams;
+    for (count, noun) in [
+        (1, "соединение"),
+        (2, "соединения"),
+        (5, "соединений"),
+        (11, "соединений"),
+        (21, "соединение"),
+    ] {
+        assert_eq!(
+            streams.text_count(Lang::Ru, count),
+            format!("{count} {noun}")
+        );
+        assert_eq!(streams.text_count(Lang::Ja, count), format!("{count}接続"));
+        assert_eq!(
+            streams.text_count(Lang::ZhHans, count),
+            format!("{count} 个连接")
+        );
+    }
 }
 
 /// Deck builder legality and stats counts use Fluent plural selectors in both

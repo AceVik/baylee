@@ -13,7 +13,7 @@ use super::*;
 /// puts the strip on the ledge and this goes red.
 #[test]
 fn the_strip_stands_on_the_seam() {
-    let at = strip_transform(0.0).translation;
+    let at = strip_transform(0.0, 0.0).translation;
     let size = crate::marksmat::quad_size();
     let (w, h) = (size.x * CARD_WIDTH, size.y * DOWN_THE_CARD);
     let bottom = (CARD_HEIGHT * 0.5 - (at.y - h * 0.5)) / DOWN_THE_CARD;
@@ -53,7 +53,7 @@ fn a_strip_lies_on_its_card_and_under_the_next_one() {
         for (i, card) in placed.iter().enumerate() {
             assert_eq!(card.marks, word, "the placement carries the strip's word");
             let face = card.lift + CARD_THICKNESS;
-            let strip = card.lift + strip_transform(card.rung).translation.z;
+            let strip = card.lift + strip_transform(card.rung, 0.0).translation.z;
             assert!(
                 strip > face,
                 "in a row of {n}, strip {i} is not above its card"
@@ -67,4 +67,25 @@ fn a_strip_lies_on_its_card_and_under_the_next_one() {
             }
         }
     }
+}
+
+#[test]
+fn a_strip_uses_the_outer_border_only_when_it_clears_the_next_print() {
+    let mut card = placements(&duel(vec![creature(1, vec![KeywordBadge::Trample])])).remove(0);
+    let strip = cardrail::Strip::new(card.marks, None, [None; 2]);
+    card.room = cardplate::PlateRoom::OPEN;
+    let shift = strip_offset(strip, &card);
+    let [left, top, right, bottom] = strip.rect();
+    assert!(left + shift - cardrail::SHADOW_MARGIN >= cardplate::PLATE_BESIDE - 1e-6);
+    assert!(top > cardplate::BADGE_TOP + cardplate::BADGE_H);
+    assert!(bottom < cardplate::PLATE_FOOT * cardrail::CARD_TALL - cardplate::PLATE_H);
+    card.room.right = shift + right + cardrail::SHADOW_MARGIN + cardplate::PLATE_AIR - 0.001;
+    assert!(strip_offset(strip, &card).abs() < 1e-6);
+    card.room.right += 0.002;
+    assert!((strip_offset(strip, &card) - shift).abs() < 1e-6);
+    card.tapped = true;
+    assert!(strip_offset(strip, &card).abs() < 1e-6);
+    card.tapped = false;
+    card.covered = true;
+    assert!(strip_offset(strip, &card).abs() < 1e-6);
 }

@@ -72,13 +72,12 @@ uses_cleartext_traffic = true
 # client because the activity is placed before a frame is ever drawn — a
 # client that asked for landscape afterwards would start portrait and turn.
 #
-# What makes it safe is cargo-apk's default `configChanges`
-# (`orientation|keyboardHidden|screenSize`): the activity survives a rotation
-# instead of being recreated. A recreated `NativeActivity` re-enters
-# `android_main` in a process that still has an event loop, which is the
-# `RecreationAttempt` that a relaunch needs `am force-stop` to avoid.
+# A fold can change the smallest width, layout and density as well as size.
+# Let winit resize the existing surface. Recreating NativeActivity would
+# enter android_main again in a process that already owns an event loop.
 [package.metadata.android.application.activity]
 orientation = "sensorLandscape"
+config_changes = "orientation|keyboardHidden|screenSize|smallestScreenSize|screenLayout|density"
 
 [[package.metadata.android.uses_permission]]
 name = "android.permission.INTERNET"

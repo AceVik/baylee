@@ -317,6 +317,17 @@ pub(super) fn frame(
     best.map(|(_, framed)| framed)
 }
 
+/// Three teams of at least two players otherwise require a whole flank
+/// two boards deep, with an entire edge left bare. A landscape table can
+/// fit both opposing teams along its far edge, each in its own run.
+pub(super) fn opposite_teams(seats: &[Seat], half: Vec2, aspect: f32) -> Option<Framed> {
+    let parties = super::sides_of(seats);
+    if parties.len() != 3 || parties.iter().any(|side| side.len() < 2) {
+        return None;
+    }
+    solve(seats, &parties, [0, 0, 2, 0, 0], 0., half, aspect)
+}
+
 /// The sides on each edge for one split, in the order each edge is laid out
 /// from its own low end (left on a row, bottom on a column).
 fn runs(t: usize, split: Split) -> Option<[(Edge, Vec<usize>); 4]> {
@@ -421,6 +432,12 @@ fn lay(
         let first = placed.len();
         let mut at = 0.0_f32;
         for &side in &run {
+            if parties.len() == 3 && placed.len() > first {
+                // Only opposite_teams places two teams on one of three
+                // sides. Separate the teams by a pair of pile strips in
+                // addition to the ordinary one-card gap between allies.
+                at += 2. * PILE_STRIP;
+            }
             let members: Vec<usize> = if matches!(edge, Edge::Far | Edge::Left) {
                 parties[side].iter().rev().copied().collect()
             } else {

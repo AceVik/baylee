@@ -54,7 +54,7 @@ pub(crate) fn item(id: &'static str, i: usize) -> Stop {
 pub(crate) fn row_answers(row: Row, signed_in: bool) -> bool {
     settings_map::of(row).scope != Scope::Account
         || signed_in
-        || matches!(row, Row::TriggerOrder | Row::HoldStill)
+        || matches!(row, Row::TriggerOrder | Row::HoldStill | Row::MotionSpeed)
 }
 
 impl Out<'_, '_, '_> {
@@ -76,7 +76,7 @@ impl Out<'_, '_, '_> {
         };
         // Accessibility remains adjustable before admission to a gateway.
         // Until then preferences are kept by the existing local prefs store.
-        let scope = if row == Row::HoldStill && !self.signed_in {
+        let scope = if matches!(row, Row::HoldStill | Row::MotionSpeed) && !self.signed_in {
             Scope::Device
         } else {
             def.scope
@@ -377,6 +377,8 @@ pub(crate) enum Volume {
     Master,
     /// The music's own level.
     Music,
-    /// The table's cues, under the account's ceiling.
+    /// Master level for all four effects groups.
     Effects,
+    /// Independent trim for a single effects group.
+    Channel(baylee_client_core::audiomix::Channel),
 }

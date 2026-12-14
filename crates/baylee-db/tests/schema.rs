@@ -44,6 +44,8 @@ mod old_friends;
 mod ranked;
 #[path = "schema/running.rs"]
 mod running;
+#[path = "schema/world_encounter.rs"]
+mod world_encounter;
 
 /// A database to run against, and the schema to run in.
 struct Sandbox {

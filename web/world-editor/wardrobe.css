@@ -1,0 +1,559 @@
+#openWardrobe {
+  color: #efd5a8;
+  border-color: #766447;
+  background: #312e26;
+  padding-inline: 14px;
+}
+#openWardrobe:hover {
+  background: #494232;
+}
+#fitActor {
+  min-height: 38px;
+  gap: 9px;
+}
+.identity canvas,
+.entry canvas {
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.identity canvas {
+  width: 54px;
+}
+.entry canvas {
+  width: 27px;
+}
+.identity img,
+.identity canvas,
+.entry canvas,
+.entry img {
+  flex-shrink: 0;
+}
+
+#wardrobe {
+  width: min(1470px, 96vw);
+  height: min(960px, 94dvh);
+  max-height: calc(100dvh - 26px);
+  max-width: calc(100vw - 26px);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #766448;
+  box-shadow: 0 24px 96px #000b;
+}
+#wardrobe[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+#wardrobe::backdrop {
+  background: #040b0edf;
+}
+#wardrobe > * {
+  margin: 0;
+}
+#wardrobe :is(header, footer) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 62px;
+  padding: 12px 22px;
+  background: #101a1d;
+}
+#wardrobe header {
+  border-bottom: 1px solid #544733;
+}
+#wardrobe header h2 {
+  margin-right: auto;
+  color: var(--gold);
+  font-size: 26px;
+}
+#wardrobe footer {
+  border-top: 1px solid var(--rim);
+}
+#wardStatus {
+  flex: 1;
+}
+#wardClose {
+  font-size: 20px;
+  line-height: 1;
+  width: 34px;
+  padding: 4px;
+  margin-left: 10px;
+}
+#wardApply {
+  padding-inline: 19px;
+}
+#wardrobe :is(button, input, select) {
+  transition:
+    background 0.12s,
+    border-color 0.12s;
+}
+#wardrobe button {
+  font-size: 12px;
+}
+#wardrobe button.active {
+  border-color: #b99654;
+  background: #3d3628;
+  color: #f6cb83;
+}
+#wardrobe button.active:hover {
+  background: #564935;
+}
+.ward-workspace {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: clamp(196px, 17vw, 248px) minmax(0, 1fr) clamp(398px, 34vw, 508px);
+}
+.ward-workspace > * {
+  min-width: 0;
+  min-height: 0;
+}
+.ward-library {
+  background: #121f22;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--rim);
+}
+#wardSearch {
+  flex: none;
+  margin: 15px 13px 10px;
+  width: calc(100% - 26px);
+  padding-inline: 12px;
+}
+#wardSearch::placeholder {
+  font-size: 12px;
+  color: #8ca5a1;
+}
+#wardRoster,
+#wardChoices {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #4b645e transparent;
+}
+#wardRoster {
+  padding: 0 10px 12px;
+}
+#wardRoster small {
+  display: block;
+  margin: 10px 7px 8px;
+  color: #98bfb1;
+}
+#wardRoster button {
+  width: 100%;
+  gap: 10px;
+  justify-content: start;
+  text-align: left;
+  min-height: 53px;
+  margin-bottom: 2px;
+}
+#wardRoster button:not(.active, :hover) {
+  background: transparent;
+  border-color: transparent;
+}
+#wardRoster :is(img, canvas) {
+  width: 33px;
+  height: 33px;
+  border-radius: 50%;
+  flex: none;
+}
+#wardRoster img {
+  border: 1px solid #9a8059;
+}
+#wardRoster b {
+  margin-left: auto;
+  color: var(--mint);
+  font-size: 9px;
+}
+#wardRoster p {
+  padding: 12px;
+}
+#wardRoster span,
+.look-grid span {
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+#wardRoster span span,
+.look-grid span span {
+  display: block;
+  color: #a8b7b2;
+  font:
+    11px/1.3 system-ui,
+    sans-serif;
+  margin-top: 3px;
+}
+#wardRoster .active span span,
+.look-grid .active span span {
+  color: #dfc59c;
+}
+.fitting {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: #0b151a;
+}
+.fitting-heading {
+  min-height: 82px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 22px;
+  background: linear-gradient(115deg, #182829, #112125);
+  border-bottom: 1px solid #394941;
+}
+#wardName {
+  font-size: clamp(22px, 2.1vw, 30px);
+  margin-top: 5px;
+}
+#wardOrigin {
+  color: #dbbd84;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+#wardCompare {
+  flex-shrink: 0;
+}
+.fitting-body {
+  position: relative;
+  overflow: hidden;
+}
+#figure {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+#figure:active {
+  cursor: grabbing;
+}
+#figureStatus {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border: 1px solid var(--rim);
+  border-radius: 6px;
+  background: #091718ea;
+  color: var(--gold);
+  pointer-events: none;
+  text-align: center;
+}
+.fitting-controls {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 13px 6px;
+  border-top: 1px solid var(--line);
+}
+.fitting-controls > div {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+.fitting-controls button {
+  height: 32px;
+  min-width: 32px;
+  padding: 4px 8px;
+}
+.fitting-controls button:not(:last-child) {
+  border-top-right-radius: 2px;
+  border-bottom-right-radius: 2px;
+}
+.fitting-controls button:not(:first-child) {
+  border-top-left-radius: 2px;
+  border-bottom-left-radius: 2px;
+}
+#wardrobe .fitting-controls [aria-label="Kamera"] button {
+  font-size: 17px;
+}
+.ward-catalog {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  border-left: 1px solid var(--rim);
+}
+#wardTabs {
+  gap: 4px;
+  border-bottom: 1px solid var(--rim);
+  background: #121f22;
+  justify-content: space-between;
+  padding: 0 16px;
+}
+#wardrobe #wardTabs button {
+  min-height: 52px;
+  color: var(--dim);
+  font-size: 13px;
+  padding: 0 6px;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+}
+#wardrobe #wardTabs button:hover {
+  color: #e2eee8;
+}
+#wardrobe #wardTabs button.active {
+  border-bottom-color: var(--gold);
+  color: var(--gold);
+}
+#wardChoices {
+  padding: 18px 19px;
+}
+#wardChoices h3 {
+  margin-top: 20px;
+  color: #c2d0c7;
+  margin-bottom: 10px;
+}
+#wardChoices h3:first-child {
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  color: var(--gold);
+}
+#wardChoices p {
+  margin-bottom: 13px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ward-copy {
+  display: flex;
+  gap: 8px;
+  padding: 13px 17px;
+  border-top: 1px solid var(--rim);
+  background: #152124;
+}
+#wardCopy {
+  flex: 1.5;
+}
+#wardPaste {
+  flex: 1;
+}
+.look-grid,
+.species-grid,
+.color-grid,
+.cloth-grid,
+.body-swatches {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.look-grid {
+  margin-bottom: 12px;
+}
+.look-grid button {
+  min-height: 75px;
+  padding: 4px 7px;
+  text-align: left;
+  justify-content: start;
+  gap: 7px;
+  background: radial-gradient(ellipse at left, #35413d, #202f31 75%);
+  border-color: #405150;
+}
+.look-grid button canvas {
+  width: 35%;
+  max-width: 68px;
+  aspect-ratio: 90/94;
+  flex-shrink: 0;
+  filter: drop-shadow(0 3px 4px #0710139c);
+}
+.species-grid,
+.color-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.species-grid button,
+.color-grid button {
+  flex-direction: column;
+  padding: 9px 2px;
+  min-height: 72px;
+  gap: 6px;
+}
+#wardrobe .species-grid button,
+#wardrobe .color-grid button {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.species-grid :is(img, canvas) {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+}
+.species-grid img {
+  border: 1px solid #b69a62;
+}
+.color-grid canvas {
+  width: 35px;
+  height: 35px;
+}
+.cloth-grid {
+  gap: 14px 12px;
+}
+.cloth-grid label {
+  font-size: 12px;
+  color: #b1c2bd;
+}
+.cloth-grid select {
+  padding: 10px 7px;
+}
+.cloth-sample {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  grid-column: span 2;
+  padding: 10px 17px 10px 10px;
+  background: linear-gradient(120deg, #35413d, #203032);
+  border-radius: 6px;
+  border: 1px solid #405150;
+}
+.cloth-sample label {
+  flex: 1;
+}
+.cloth-sample canvas {
+  width: 80px;
+}
+.body-swatches {
+  grid-template-columns: repeat(6, 1fr);
+}
+.body-swatches button {
+  padding: 5px 2px;
+}
+.body-swatches canvas {
+  width: 28px;
+  height: 28px;
+}
+.measure {
+  display: grid;
+  grid-template-columns: 1fr auto 26px;
+  column-gap: 9px;
+  align-items: center;
+  margin: 0 0 12px;
+  border: 1px solid #384948;
+  border-radius: 7px;
+  padding: 8px 13px 10px;
+  background: linear-gradient(110deg, #213133, #152427);
+}
+.measure label {
+  color: #e7e5d6;
+  font-size: 13px;
+  font-weight: 600;
+}
+.measure output {
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+  font-size: 14px;
+}
+.measure button {
+  min-height: 24px;
+  padding: 0;
+  font-size: 16px;
+}
+.measure input[type="range"] {
+  cursor: pointer;
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+  padding: 2px 0;
+  background: transparent;
+  accent-color: var(--gold);
+  border: 0;
+  height: 26px;
+}
+.measure-ends {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  grid-column: 1 / -1;
+  color: #b2c4c0;
+  font-size: 11px;
+}
+.measure-ends::before {
+  content: "";
+  width: 1px;
+  height: 5px;
+  margin: 2px auto -7px;
+  background: #99afa5;
+  position: absolute;
+  left: 50%;
+}
+@media (max-width: 1120px) {
+  .ward-workspace {
+    grid-template-columns: 186px minmax(0, 1fr) 354px;
+  }
+  #wardRoster button {
+    gap: 6px;
+    padding: 5px;
+  }
+  #wardChoices {
+    padding: 12px;
+  }
+  #wardTabs {
+    padding: 0 5px;
+  }
+  #wardrobe #wardTabs button {
+    font-size: 12px;
+  }
+  .fitting-heading {
+    padding: 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .fitting-controls {
+    padding: 7px 3px;
+    gap: 5px;
+  }
+  .fitting-controls button {
+    padding: 4px 5px;
+  }
+  #wardrobe .look-grid button {
+    font-size: 11px;
+  }
+  .look-grid button {
+    gap: 4px;
+    min-height: 60px;
+    padding: 5px;
+  }
+  .look-grid button canvas {
+    width: 30%;
+  }
+  #openWardrobe {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 960px) {
+  .ward-workspace {
+    grid-template-columns: 154px minmax(0, 1fr) 317px;
+  }
+  .ward-library #wardSearch {
+    margin: 9px;
+    width: calc(100% - 18px);
+  }
+  #wardRoster {
+    padding: 0 5px;
+  }
+  #wardRoster :is(img, canvas) {
+    width: 26px;
+    height: 26px;
+  }
+  #wardrobe #wardRoster button {
+    font-size: 11px;
+  }
+  #wardrobe #wardTabs button {
+    font-size: 11px;
+    padding: 0 4px;
+  }
+  .species-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .actions {
+    gap: 4px;
+  }
+  .actions button:is(.primary, .magic) {
+    padding-inline: 6px;
+  }
+  #regions {
+    gap: 4px;
+  }
+  .brand {
+    gap: 5px;
+  }
+}

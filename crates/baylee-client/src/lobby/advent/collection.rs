@@ -8,7 +8,7 @@ use baylee_client_core::{Lang, Phrase};
 #[cfg(test)]
 pub(in crate::lobby) mod tests;
 
-pub(in crate::lobby) fn title(item: &Item, lang: Lang) -> &str {
+pub(crate) fn title(item: &Item, lang: Lang) -> &str {
     if lang == Lang::De {
         &item.title.de
     } else {
@@ -16,7 +16,7 @@ pub(in crate::lobby) fn title(item: &Item, lang: Lang) -> &str {
     }
 }
 
-pub(super) fn source_label(source: Source, lang: Lang) -> Option<String> {
+pub(crate) fn source_label(source: Source, lang: Lang) -> Option<String> {
     match source {
         Source::Advent { year, door } if year > 0 && (1..=24).contains(&door) => Some(format!(
             "{year} · {}",

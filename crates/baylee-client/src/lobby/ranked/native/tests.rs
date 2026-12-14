@@ -3,9 +3,15 @@ use baylee_account::{RankedDeck, RankedSeat, ranked::Assignment};
 use baylee_client_core::aiplayers::Opponents;
 
 fn frozen() -> deck::Frozen {
+    let id = Uuid::now_v7();
     deck::Frozen {
-        name: "Test deck".into(),
-        version: (Uuid::now_v7(), 1),
+        summary: Box::new(baylee_client_core::lobby::DeckSummary {
+            id: id.to_string(),
+            name: "Test deck".into(),
+            format: "standard".into(),
+            ..default()
+        }),
+        version: (id, 1),
         rating_pool: Arc::from([]),
         look: baylee_account::advent::Equipment::default(),
         deck: RankedDeck {
@@ -99,8 +105,12 @@ fn another_devices_queue_with_identical_cards_does_not_wear_this_devices_frozen_
     };
     worker.observe(assigned(key));
     assert!(worker.frozen.is_some());
+    let (id, shown) = worker.registered_deck().unwrap();
+    assert_eq!(id.to_string(), shown.id);
+    assert_eq!(shown.name, "Test deck");
     worker.observe(assigned(*Uuid::now_v7().as_bytes()));
     assert!(worker.frozen.is_none() && worker.needs_deck);
+    assert!(worker.registered_deck().is_none());
 }
 
 #[test]
@@ -252,8 +262,24 @@ fn inline_play_presses_freeze_the_chosen_deck_once_and_cancel_the_joined_ticket(
     };
     tap(&mut app, Action::Open);
     tap(&mut app, Action::Format(Format::Highlander));
+    {
+        let state = app.world().resource::<LobbyState>();
+        assert!(
+            state.ranked_net.preview_busy,
+            "the owner sees a rating without a reveal click"
+        );
+    }
     tap(&mut app, Action::ToggleDecks);
+    {
+        let world = app.world_mut();
+        let mut query =
+            world.query_filtered::<Entity, With<crate::shellkit::surfaces::ModalScrim>>();
+        assert_eq!(query.iter(world).count(), 1);
+        let state = world.resource::<LobbyState>();
+        assert!(state.ranked.show_decks && state.deck_picker.only_legal);
+    }
     tap(&mut app, Action::Deck(wanted));
+    assert!(!app.world().resource::<LobbyState>().ranked.show_decks);
     // Direct two-choice toggle on the desk — no modal dialog opens on Join.
     tap(&mut app, Action::Opponents(Opponents::Any));
     tap(&mut app, Action::Join);
@@ -272,6 +298,9 @@ fn inline_play_presses_freeze_the_chosen_deck_once_and_cancel_the_joined_ticket(
         assert!(worker.intent.is_none());
         let mut answer = frozen();
         answer.deck.format = format;
+        answer.version = (wanted, 3);
+        answer.summary.id = wanted.to_string();
+        answer.summary.format = format.as_str().into();
         // This is the authenticated freeze completion the account job delivers.
         finish(worker, epoch, Reply::Frozen(epoch, Ok(answer)));
         worker.intent.clone().unwrap()
@@ -315,6 +344,15 @@ fn inline_play_presses_freeze_the_chosen_deck_once_and_cancel_the_joined_ticket(
         );
     }
     settle(&mut app);
+    {
+        let state = app.world().resource::<LobbyState>();
+        let (registered, summary) = super::super::queue::selected(state).unwrap();
+        assert_eq!(registered, wanted);
+        assert_eq!(
+            summary.name, "Test deck",
+            "the search shows the frozen name, not a shelf row"
+        );
+    }
     tap(&mut app, Action::Cancel);
     tap(&mut app, Action::Back);
     tap(&mut app, Action::Open);

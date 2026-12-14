@@ -1,0 +1,17 @@
+ForecastBase = 追加のブロックや効果がない場合の予測
+ForecastSplit = 追加のブロックや効果がない場合の割り振り例
+ForecastUnknown = 戦闘結果を予測できません
+ForecastPoison = 毒
+ForecastDeaths = 死亡
+ImpactPossible = 効果の予測
+ImpactUnknown = カード本文を参照
+ImpactProtected = 保護される
+ImpactDestroy = 破壊
+ImpactReturn = 手札に戻す
+ImpactCounter = 打ち消す
+ImpactTap = タップ
+ImpactLethal = 死亡の見込み
+ImpactController = コントローラー
+ImpactLeft = 残り
+ChoiceTap = タップで選択
+ChoiceHold = カードを長押しして拡大

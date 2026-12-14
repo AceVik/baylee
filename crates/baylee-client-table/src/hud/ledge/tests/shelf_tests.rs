@@ -73,8 +73,11 @@ fn drawn() -> String {
         .expect("the tests are still where they were")
         .0;
     format!(
-        "{shelf}{}{}",
-        include_str!("../drawer.rs"),
+        "{shelf}{}{}{}{}{}",
+        include_str!("../drawer/mod.rs"),
+        include_str!("../drawer/cards.rs"),
+        include_str!("../drawer/chooser.rs"),
+        include_str!("../drawer/targets.rs"),
         include_str!("../payrow.rs")
     )
 }

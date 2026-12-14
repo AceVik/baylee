@@ -8,7 +8,7 @@ use super::super::commands::{self, Command, CommandFault, GroupRef, Target};
 use super::super::convs::{ConvId, ConvKind, LineState};
 use super::super::table::tag_of;
 use super::super::words::ChatPhrase;
-use super::super::{Effect, HttpTag, Intent, Method};
+use super::super::{Attachment, Body, Effect, HttpTag, Intent, Method};
 use super::{Social, http, segment};
 
 impl Social {
@@ -75,7 +75,7 @@ impl Social {
             Intent::UnmuteConv(id) => self.mute(&id, false),
             Intent::MarkRead(id) => {
                 if let Some(conv) = self.convs.iter_mut().find(|c| c.id == id) {
-                    conv.unread = 0;
+                    conv.mark_read();
                 }
             }
             Intent::CloseConv(id) => {
@@ -84,7 +84,7 @@ impl Social {
                 });
                 if !seated && let Some(conv) = self.convs.iter_mut().find(|c| c.id == id) {
                     conv.open = false;
-                    conv.unread = 0;
+                    conv.mark_read();
                 }
                 if self.active.as_ref() == Some(&id) {
                     self.active = None;
@@ -99,12 +99,22 @@ impl Social {
             Intent::Panel(Some(id)) => {
                 self.panel_open = true;
                 self.switch_tab(&id);
-                if let Some(conv) = self.convs.iter_mut().find(|c| c.id == id) {
-                    conv.unread = 0;
+                if self.focused
+                    && !self.history_obscured
+                    && let Some(conv) = self.convs.iter_mut().find(|c| c.id == id)
+                {
+                    conv.mark_read();
                 }
             }
             Intent::Panel(None) => {
                 self.panel_open = false;
+            }
+            Intent::AwaitRecipient(tab) => {
+                self.panel_open = true;
+                if self.active.is_some() || self.composer.target() != &Target::Unaddressed(tab) {
+                    self.composer.leave_tab(self.active.take().as_ref());
+                    self.composer.await_recipient(tab);
+                }
             }
             Intent::NewGroup { name } => {
                 if guest_refused(self) {
@@ -374,6 +384,54 @@ impl Social {
                 }
             }
             Intent::NoticeSeen => self.prefs.notice_seen = true,
+            Intent::Share(conv, body) => {
+                if guest_refused(self) {
+                    return;
+                }
+                let approved = self.target_conv(self.composer.target()).as_ref() == Some(&conv)
+                    && body.attachment.as_ref().is_some_and(|a| {
+                        a.valid()
+                            && match a {
+                                Attachment::Deck { .. } => true,
+                                Attachment::Replay { .. } => matches!(conv, Conv::Dm { .. }),
+                                _ => false,
+                            }
+                    });
+                let Some(body) = body.checked().filter(|_| approved) else {
+                    self.answer(ChatPhrase::SendNotAllowed, Vec::new(), now_ms);
+                    return;
+                };
+                if !serde_json::to_vec(&body)
+                    .is_ok_and(|data| data.len() <= baylee_protocol::social::MAX_BODY_BYTES)
+                {
+                    self.answer(ChatPhrase::SendTooLarge, Vec::new(), now_ms);
+                    return;
+                }
+                self.send(&conv, body, now_ms, rng, out);
+            }
+            Intent::Quote(key) => {
+                let context = Attachment::Reply { id: key.id.clone() };
+                if context.original(self, &key.conv).is_some()
+                    && !(self.me.guest && key.conv == Conv::Global)
+                {
+                    self.open_conv(&key.conv, now_ms, out);
+                    self.composer.set_target(self.target_for(&key.conv));
+                    self.composer.quote(Some(key));
+                }
+            }
+            Intent::React(key, mark) => {
+                let context = Attachment::Reaction { id: key.id, mark };
+                if context.original(self, &key.conv).is_some()
+                    && !(self.me.guest && key.conv == Conv::Global)
+                {
+                    let body = Body {
+                        text: mark.text().to_owned(),
+                        attachment: Some(context),
+                        ..Body::default()
+                    };
+                    self.send(&key.conv, body, now_ms, rng, out);
+                }
+            }
         }
     }
 
@@ -517,7 +575,7 @@ impl Social {
                     && let Some(conv) = self.convs.iter_mut().find(|c| c.id == id)
                 {
                     conv.lines.clear();
-                    conv.unread = 0;
+                    conv.mark_read();
                     self.notice(&id, ChatPhrase::Cleared, Vec::new(), now_ms);
                 }
                 Ran::Done
@@ -646,7 +704,17 @@ impl Social {
             self.answer(ChatPhrase::GuestNoLobbyChat, Vec::new(), now_ms);
             return Ran::Kept;
         }
-        let body = self.composer.body_of(text, emote);
+        let mut body = self.composer.body_of(text, emote);
+        if let Some(key) = self.composer.quoted() {
+            if key.conv != conv {
+                self.answer(ChatPhrase::SendNotAllowed, Vec::new(), now_ms);
+                return Ran::Kept;
+            }
+            let context = Attachment::Reply { id: key.id.clone() };
+            if context.original(self, &conv).is_some() {
+                body.attachment = Some(context);
+            }
+        }
         if !matches!(to, Target::Sticky) && !matches!(to, Target::Whisper(_)) {
             // `/t`, `/team`, `/g`: WoW keeps the channel for the next line.
             self.composer.set_target(to.clone());
@@ -696,6 +764,7 @@ impl Social {
                     .ok_or(CommandFault::NotHere(target.clone()))?;
                 Conv::dm(&self.me.tag, &tag).ok_or(CommandFault::NotHere(target.clone()))
             }
+            Target::Unaddressed(_) => Err(CommandFault::NotHere(target.clone())),
             Target::Sticky => match self.composer.target() {
                 Target::Sticky => self
                     .active
@@ -815,12 +884,15 @@ impl Social {
         if self.active.as_ref() == Some(id) {
             return;
         }
-        if let Some(old) = self.active.clone() {
-            self.composer.stash_draft(&old);
-        }
+        self.composer.leave_tab(self.active.as_ref());
         self.composer.restore_draft(id);
         self.active = Some(id.clone());
-        let target = match id {
+        // An explicit choice moves the chip. Merely receiving a message does not.
+        self.composer.set_target(self.target_for(id));
+    }
+
+    fn target_for(&self, id: &ConvId) -> Target {
+        match id {
             Conv::Global => Target::Global,
             Conv::Table { .. } => Target::Table,
             Conv::Team { .. } => Target::Team,
@@ -836,10 +908,7 @@ impl Social {
                 .map_or(Target::Sticky, |n| {
                     Target::Group(GroupRef::Number(n as u8 + 1))
                 }),
-        };
-        // At a table a whisper arriving doesn't move the chip (§11.6); a
-        // tab the player chose does.
-        self.composer.set_target(target);
+        }
     }
 
     fn mute(&mut self, id: &ConvId, muted: bool) {
@@ -861,6 +930,9 @@ impl Social {
                 if line.from_tag() == Some(tag) {
                     line.hidden = hidden;
                 }
+            }
+            if hidden {
+                conv.remove_hidden_unread();
             }
         }
     }

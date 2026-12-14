@@ -4,6 +4,57 @@ use super::*;
 use crate::{challenge_art::Scene, hud::glyph};
 use baylee_client_core::challenges::{Action, api};
 
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+pub(super) fn adventure(commands: &mut Commands, parent: Entity, state: &LobbyState, kit: Kit) {
+    let switch;
+    let mut title = Phrase::AdventureEntry.text(kit.lang());
+    let mut live = Live::Yes;
+    let mut icon = glyph::COMPASS;
+    let (description, action) = if state.can_adventure() {
+        (
+            Phrase::AdventureIntro.text(kit.lang()),
+            Press::Hub(HubPress::Adventure),
+        )
+    } else if state.checking_local_world() {
+        let description = if state.can_retry_local_world() {
+            title = Phrase::ShellRetry.text(kit.lang());
+            icon = glyph::REFRESH;
+            Phrase::AdventureUnavailable.text(kit.lang())
+        } else {
+            let checking = Phrase::AdventureChecking.text(kit.lang());
+            live = Live::No(checking);
+            checking
+        };
+        (description, Press::Hub(HubPress::RetryAdventure))
+    } else if let Some(target) = state.adventure_switch() {
+        switch = format!(
+            "{} · {}",
+            Phrase::ShellSwitchGateway.text(kit.lang()),
+            target.trim_start_matches("http://")
+        );
+        (switch.as_str(), Press::Header(HeaderPress::SwitchGateway))
+    } else {
+        return;
+    };
+    let panel = pair(commands, parent, kit);
+    tile(
+        commands,
+        panel,
+        kit,
+        Tile {
+            stop: "adventure",
+            trailing: &[],
+            title,
+            description,
+            scene: Scene::Adventure,
+            icon,
+            action,
+            live,
+            accent: tokens::GOLD,
+        },
+    );
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn leaderboards(commands: &mut Commands, parent: Entity, kit: Kit) {
     let link = controls::button_compact(
@@ -19,10 +70,16 @@ pub(super) fn leaderboards(commands: &mut Commands, parent: Entity, kit: Kit) {
     commands.entity(parent).add_child(link);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn guest_mode(commands: &mut Commands, parent: Entity, kit: Kit) {
+    let panel = pair(commands, parent, kit);
+    ranked(commands, panel, kit);
+}
+
 /// The ranked mode's tile: it opens the Ranked page, where the queue and the
 /// ladder stand, and says in its line how the queue stands meanwhile.
 #[cfg(not(target_arch = "wasm32"))]
-pub(super) fn ranked(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
+fn ranked(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
     let (card, caption) = tile(
         commands,
         parent,
@@ -90,12 +147,16 @@ pub(super) fn draw(commands: &mut Commands, parent: Entity, state: &LobbyState, 
     }
 }
 
-/// A row of two tiles, each taking half of it; both as tall as the taller.
+/// A shared glass surface per pair, with a single rim and shadow.
 fn pair(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
     let row = commands
         .spawn((
+            Role::Panel,
             Node {
                 width: percent(100),
+                padding: UiRect::all(kit.m.px(10.)),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
                 flex_shrink: 0.0,
                 flex_direction: if kit.m.frame == crate::shellkit::Frame::Phone {
                     FlexDirection::Column
@@ -107,6 +168,7 @@ fn pair(commands: &mut Commands, parent: Entity, kit: Kit) -> Entity {
                 row_gap: kit.m.px(12.0),
                 ..default()
             },
+            crate::shellkit::glass::pane(crate::shellkit::glass::Density::Clear),
             Pickable::IGNORE,
         ))
         .id();
@@ -178,7 +240,7 @@ fn challenges(
         };
         let description = task.map_or(unavailable, |task| match lang {
             Lang::De => task.description.title.de.as_str(),
-            Lang::En => task.description.title.en.as_str(),
+            _ => task.description.title.en.as_str(),
         });
         let (card, _) = tile(
             commands,
@@ -250,39 +312,47 @@ struct Tile<'a> {
 }
 
 fn tile(commands: &mut Commands, parent: Entity, kit: Kit, tile: Tile<'_>) -> (Entity, Entity) {
-    let card = surfaces::panel(commands, kit, percent(100));
-    commands
-        .entity(card)
-        .entry::<Node>()
-        .and_modify(move |mut node| {
-            node.min_height = kit.m.px(164.0);
-            node.padding = UiRect::all(kit.m.px(12.0));
-            node.row_gap = kit.m.px(6.0);
-            node.flex_shrink = 0.0;
-        });
+    let card = commands
+        .spawn((
+            Role::Tile,
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: kit.m.px(4.),
+                flex_shrink: 0.,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
     let picture = commands
         .spawn((
             tile.scene,
             Node {
                 width: percent(100),
-                height: Val::Vh(10.0),
-                min_height: kit.m.px(64.0),
-                max_height: kit.m.px(128.0),
+                height: Val::Vh(8.),
+                min_height: kit.m.px(52.0),
+                max_height: kit.m.px(86.0),
                 min_width: px(0),
                 border_radius: BorderRadius::all(kit.m.px(9.0)),
+                border: UiRect::all(px_fixed(1.)),
                 overflow: Overflow::clip(),
                 flex_shrink: 0.0,
                 ..default()
             },
+            BorderColor::all(tile.accent.with_alpha(0.42)),
             Pickable::IGNORE,
         ))
         .id();
     let copy = surfaces::prose(commands, kit, tile.description, true);
     commands
         .entity(copy)
+        .insert(TextLayout::default().with_justify(Justify::Center))
         .entry::<Node>()
         .and_modify(|mut node| {
-            node.flex_grow = 0.0;
+            node.flex_grow = 1.;
+            node.width = percent(100);
             node.min_width = px(0);
         });
     let button = controls::button_compact_with(
@@ -290,7 +360,7 @@ fn tile(commands: &mut Commands, parent: Entity, kit: Kit, tile: Tile<'_>) -> (E
         kit,
         Some(tile.icon),
         tile.title,
-        if tile.stop == "tower" {
+        if matches!(tile.stop, "tower" | "adventure") {
             Weight::Gold
         } else {
             Weight::Secondary
@@ -300,9 +370,6 @@ fn tile(commands: &mut Commands, parent: Entity, kit: Kit, tile: Tile<'_>) -> (E
         tile.action,
     );
     orders::stop(commands, button, &orders::PLAY, tile.stop);
-    commands
-        .entity(card)
-        .insert(BorderColor::all(tile.accent.with_alpha(0.4)));
     commands.entity(card).add_children(&[picture, button, copy]);
     commands.entity(parent).add_child(card);
     (card, copy)

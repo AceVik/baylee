@@ -70,6 +70,64 @@ fn mat(app: &App, seat: u8) -> crate::matmat::MatParams {
         .params
 }
 
+#[test]
+fn mat_light_keeps_its_phase_through_tempo_and_accessibility_changes() {
+    let mut app = table(ME, false);
+    let phase = |app: &App| {
+        let params = mat(app, ME);
+        app.world().resource::<Time>().elapsed_secs_wrapped() * params.motion + params.phase_offset
+    };
+    frame(&mut app, None);
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_secs(1234));
+    app.update();
+    let before = phase(&app);
+    app.world_mut()
+        .resource_mut::<crate::prefs::Prefs>()
+        .edit()
+        .motion_speed = baylee_client_core::prefs::MotionSpeed::Double;
+    frame(&mut app, None);
+    let faster = phase(&app);
+    assert!((faster - before - FRAME * 2.).abs() < 0.001);
+    app.world_mut()
+        .resource_mut::<crate::prefs::Prefs>()
+        .edit()
+        .reduce_motion = true;
+    for _ in 0..10 {
+        frame(&mut app, None);
+    }
+    assert!((phase(&app) - faster).abs() < 0.001);
+    app.world_mut()
+        .resource_mut::<crate::prefs::Prefs>()
+        .edit()
+        .reduce_motion = false;
+    frame(&mut app, None);
+    assert!((phase(&app) - faster - FRAME * 2.).abs() < 0.001);
+}
+
+#[test]
+fn ambient_motion_can_change_at_a_settled_table_without_waiting_for_a_turn() {
+    let mut app = table(ME, false);
+    frame(&mut app, None);
+    assert!(mat(&app, ME).motion > 0.);
+    let mut q = crate::quality::InUse::default();
+    q.0.effects = baylee_client_core::graphics::Effects::Low;
+    app.insert_resource(q);
+    frame(&mut app, None);
+    assert!(mat(&app, ME).motion.abs() < f32::EPSILON);
+    q.0.effects = baylee_client_core::graphics::Effects::High;
+    app.insert_resource(q);
+    frame(&mut app, None);
+    assert!(mat(&app, ME).motion > 0.);
+    app.world_mut()
+        .resource_mut::<crate::prefs::Prefs>()
+        .edit()
+        .reduce_motion = true;
+    frame(&mut app, None);
+    assert!(mat(&app, ME).motion.abs() < f32::EPSILON);
+}
+
 /// Every seat passes, a frame or two apart, for two seconds: the far mat
 /// never lights for the house and this seat's never dims; then the house
 /// really is asked, and its mat fades up a little each frame instead of

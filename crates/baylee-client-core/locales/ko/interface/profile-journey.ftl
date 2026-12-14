@@ -1,0 +1,12 @@
+ProfileJourney = Elo 기록
+ProfileShowcase = 프로필 꾸미기
+ProfileFavourite = 즐겨찾는 덱
+ProfileBanner = 배너
+ProfilePins = 획득한 배지를 최대 3개까지 고정하세요
+ProfileBestElo = 최고 Elo
+ProfileBiggestGain = 최대 상승폭
+ProfileSeasonRewards = 이번 시즌 랭크 보상
+ProfileDeviceHistory = 이 기기에서 확정된 경기만 표시합니다. 시각은 결과를 받은 시간(UTC)입니다.
+ProfileLeaguePosition = 리그 순위
+ProfileSaveFailed = 로컬 프로필을 저장하지 못했습니다.
+ProfileNoHistory = 이 기기에서 첫 경기가 확정되면 기록이 표시됩니다.

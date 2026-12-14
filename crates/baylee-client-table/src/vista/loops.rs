@@ -5,7 +5,8 @@
 //! `loops/tavern.avif`: 3840 × 2160, 60/1 frames a second, `2 × 4` tiles,
 //! low-delay 1-frame-per-sample; `art/baylee/README.md` has their provenance
 //! and the Topaz Video AI + `ffmpeg` commands that made them), shipped inside
-//! the binary and decoded by `baylee-avif` with ARM64 NEON on Apple Silicon.
+//! desktop binaries. Phones embed the 720p30 tracks instead. Both paths use
+//! `baylee-avif` with NEON on `AArch64`.
 //!
 //! How a loop plays:
 //!
@@ -16,17 +17,17 @@
 //!   Whether the window renders at 30, 60 or 120 fps, both the world and the
 //!   tavern run at `1.0×` wall-clock tempo.
 //! - **Lazy, duel-evictable lock-free SPSC lookahead.** One background worker
-//!   per loop decodes `256`-byte row-aligned 4K YUV420 planes directly into an
-//!   8-slot single-producer/single-consumer ring (`133.3` ms lookahead at
-//!   60 fps, four full 2-sample ticks at 30 fps idle; `0` per-frame heap
+//!   per loop decodes `256`-byte row-aligned YUV420 planes directly into a
+//!   single-producer/single-consumer ring (`133.3` ms lookahead at either
+//!   resolution, four ticks at 30 fps idle; `0` per-frame heap
 //!   allocations after warm-up, no `Mutex`), parking whenever the ring is full
 //!   or the window is paused. Unseen loops hold `0` bytes of YUV plane memory
 //!   at startup and release all ring + `first` buffers back to `0` bytes in
 //!   [`evict_player`] after [`KEEP`] unseen during a duel.
-//! - **Zero-churn GPU upload.** In `RenderSystems::PrepareAssets`, [`copy`]
+//! - **Zero-churn GPU upload.** In `RenderGraphSystems::Begin`, [`copy`]
 //!   writes the due frame into a persistent pool of reusable `MAP_WRITE |
-//!   COPY_SRC` staging buffers and issues a single `CommandEncoder` with three
-//!   256-byte pitch-aligned `copy_buffer_to_texture` DMA transfers, releasing
+//!   COPY_SRC` staging buffers and records three pitch-aligned plane copies
+//!   in Bevy's normal frame submission before the UI pass, releasing
 //!   idle mapped staging buffers once all loops are evicted.
 //! - **Pre-warmed transitions & clean eviction.** Entering the sign-in form or
 //!   auth wait pre-warms `tavern.avif` off-thread before the portal opens. An
@@ -48,18 +49,24 @@ use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_asset::RenderAssets;
 use bevy::render::render_resource::{
-    Buffer, BufferDescriptor, BufferUsages, CommandEncoderDescriptor, Extent3d, MapMode, PollType,
-    TexelCopyBufferInfo, TexelCopyBufferLayout, TextureDimension, TextureFormat,
+    Buffer, BufferDescriptor, BufferUsages, Extent3d, MapMode, TexelCopyBufferInfo,
+    TexelCopyBufferLayout, TextureDimension, TextureFormat,
 };
-use bevy::render::renderer::{RenderDevice, RenderQueue};
+use bevy::render::renderer::{RenderContext, RenderDevice, RenderGraph, RenderGraphSystems};
 use bevy::render::texture::GpuImage;
 
 use super::{FrontScene, Vista, VistaClock, VistaMaterial};
 
-/// The world behind the sign-in.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const WORLD: &[u8] = include_bytes!("loops/world.avif");
-/// The tavern behind the lobby.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const TAVERN: &[u8] = include_bytes!("loops/tavern.avif");
+
+#[cfg(any(test, target_os = "android", target_os = "ios"))]
+mod mobile;
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+use mobile::{TAVERN, THREADS as DECODE_THREADS, WORLD};
 
 /// How long a loop takes to come in over its still.
 const FADE_IN: f32 = 0.6;
@@ -67,18 +74,19 @@ const FADE_IN: f32 = 0.6;
 /// How long a loop nobody sees keeps its decoder before freeing it.
 const KEEP: Duration = Duration::from_secs(4);
 
-/// Lookahead slots in the lock-free SPSC ring (`133.3` ms at 60 fps; 4 full
-/// 2-sample render ticks at the 30 fps idle rate).
-const RING_CAP: usize = 8;
+/// Both tracks keep 133 ms of lookahead, four frames on mobile or eight on desktop.
+const RING_CAP: usize = if cfg!(any(target_os = "android", target_os = "ios")) {
+    4
+} else {
+    8
+};
 
 /// Tile- and postfilter-parallel worker threads (`2 × 4` 4K AV1 tiles on NEON).
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const DECODE_THREADS: u32 = 8;
 
 /// Maximum lag (`250` ms) before re-anchoring stream ticks to `playhead_ns`.
 const MAX_BEHIND_NS: u64 = 250_000_000;
-
-/// Fallback park timeout when waiting on a full ring.
-const NAP: Duration = Duration::from_millis(250);
 
 const FIRST_EMPTY: u8 = 0;
 const FIRST_READY: u8 = 1;
@@ -149,7 +157,7 @@ impl Drop for ConsumerBorrow<'_> {
 }
 
 // SAFETY: `FrameRing` enforces single-producer (the `Loop`'s sole worker
-// thread) and single-consumer (`loops::copy` in `RenderSystems::PrepareAssets`,
+// thread) and single-consumer (`loops::copy` in `RenderGraphSystems::Begin`,
 // or the single test thread in headless unit tests) ownership via `Acquire` /
 // `Release` atomic cursors `write_pos`, `read_pos`, and `first_state`, gated by
 // `consumer_state` (`ConsumerBorrow` vs `evict_buffers`) so worker-side buffer
@@ -456,7 +464,7 @@ fn decode_into_slot(
     true
 }
 
-/// Background decode worker: fills the 8-slot lookahead ring while active or
+/// Background decode worker: fills the lookahead ring while active or
 /// warming, parks immediately when full or paused, and frees its decoder and
 /// plane buffers after `keep` unseen.
 fn work(lp: &std::sync::Weak<Loop>, bytes: &'static [u8], keep: Duration) {
@@ -513,7 +521,9 @@ fn work(lp: &std::sync::Weak<Loop>, bytes: &'static [u8], keep: Duration) {
         let r = lp.ring.read_pos.load(Ordering::Acquire);
         if (w.saturating_sub(r) as usize) >= RING_CAP {
             drop(lp);
-            std::thread::park_timeout(NAP);
+            // Every read_pos advance and lifecycle transition unparks us.
+            // A racing unpark leaves a token, so a full ring needs no timer.
+            std::thread::park();
             continue;
         }
         if let Some(decoder) = player.as_mut() {
@@ -549,20 +559,18 @@ pub(super) fn install(app: &mut App) {
     app.insert_resource(loops.clone())
         .add_systems(Update, (step, light).chain().after(super::paint));
     if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp) {
-        render.insert_resource(loops).add_systems(
-            bevy::render::Render,
-            copy.in_set(bevy::render::RenderSystems::PrepareAssets)
-                .after(bevy::render::render_asset::prepare_assets::<GpuImage>),
-        );
+        render
+            .insert_resource(loops)
+            .add_systems(RenderGraph, copy.in_set(RenderGraphSystems::Begin));
     }
 }
 
 /// Advances `lp`'s generation-keyed playhead from `clock_ns`, anchoring at `0`
 /// on a new `generation` and shifting `origin_clock_ns` across `< KEEP` unseen
 /// gaps so re-entering a still-loaded loop resumes seamlessly without freezing.
-fn advance_playhead(lp: &Loop, visible: bool, was_visible: bool, clock_ns: u64) -> bool {
+fn advance_playhead(lp: &Loop, visible: bool, was_visible: bool, clock_ns: u64) {
     if !visible {
-        return false;
+        return;
     }
     let cur_gen = lp.generation.load(Ordering::Acquire);
     let seen_gen = lp.anchored_gen.load(Ordering::Acquire);
@@ -579,9 +587,8 @@ fn advance_playhead(lp: &Loop, visible: bool, was_visible: bool, clock_ns: u64) 
         lp.origin_clock_ns.load(Ordering::Acquire)
     };
     let playhead = clock_ns.saturating_sub(origin);
-    let changed = lp.playhead_ns.swap(playhead, Ordering::AcqRel) != playhead;
+    lp.playhead_ns.store(playhead, Ordering::Release);
     lp.playhead_gen.store(cur_gen, Ordering::Release);
-    changed
 }
 
 /// Updates each loop's visibility, pre-warm hint, pause state, and exact
@@ -635,12 +642,11 @@ fn step(
         let was_visible = lp.active.swap(visible, Ordering::AcqRel);
         wake |= was_visible != visible;
         wake |= lp.warm.swap(warm, Ordering::AcqRel) != warm;
-        wake |= advance_playhead(lp, visible, was_visible, clock_val.nanos);
+        // A clock tick alone frees no slots. The consumer wakes the producer
+        // only after it has consumed a frame, even on a 120 Hz display.
+        advance_playhead(lp, visible, was_visible, clock_val.nanos);
 
-        if wake
-            && !is_paused
-            && let Some(worker) = lp.worker.get()
-        {
+        if wake && let Some(worker) = lp.worker.get() {
             worker.unpark();
         }
     }
@@ -704,8 +710,8 @@ struct StagingPool {
 }
 
 impl StagingPool {
-    fn reclaim(&mut self, device: &RenderDevice) {
-        let _ = device.poll(PollType::Poll);
+    fn reclaim(&mut self) {
+        // Bevy already submits each frame, driving the map callbacks.
         self.chunks
             .retain(|c| c.state.load(Ordering::Acquire) != CHUNK_FAILED);
     }
@@ -718,13 +724,18 @@ impl StagingPool {
             .retain(|c| c.state.load(Ordering::Acquire) == CHUNK_PENDING);
     }
 
-    fn acquire(&mut self, device: &RenderDevice, size: u64) -> usize {
+    fn acquire(&mut self, device: &RenderDevice, size: u64) -> Option<usize> {
         if let Some(idx) = self
             .chunks
             .iter()
             .position(|c| c.size == size && c.state.load(Ordering::Acquire) == CHUNK_MAPPED)
         {
-            return idx;
+            return Some(idx);
+        }
+        // Two scenes, up to three in-flight frames and a reference apiece.
+        // Under GPU pressure leave the frame in the ring for the next draw.
+        if self.chunks.len() >= 8 {
+            return None;
         }
         let buffer = device.create_buffer(&BufferDescriptor {
             label: Some("vista-avif-staging"),
@@ -737,7 +748,7 @@ impl StagingPool {
             size,
             state: Arc::new(AtomicU8::new(CHUNK_MAPPED)),
         });
-        self.chunks.len() - 1
+        Some(self.chunks.len() - 1)
     }
 }
 
@@ -746,7 +757,7 @@ impl StagingPool {
 fn upload_aligned(
     images: &RenderAssets<GpuImage>,
     device: &RenderDevice,
-    queue: &RenderQueue,
+    context: &mut RenderContext,
     pool: &mut StagingPool,
     targets: &[Handle<Image>],
     planes: &AlignedPlanes,
@@ -792,7 +803,9 @@ fn upload_aligned(
         return false;
     }
 
-    let idx = pool.acquire(device, size);
+    let Some(idx) = pool.acquire(device, size) else {
+        return false;
+    };
     let chunk = &pool.chunks[idx];
     let Ok(mut mapped) = chunk.buffer.slice(..size).get_mapped_range_mut() else {
         chunk.state.store(CHUNK_FAILED, Ordering::Release);
@@ -803,9 +816,7 @@ fn upload_aligned(
     chunk.buffer.unmap();
     chunk.state.store(CHUNK_PENDING, Ordering::Relaxed);
 
-    let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor {
-        label: Some("vista-avif-upload"),
-    });
+    let encoder = context.command_encoder();
     for (handle, offset, stride, width, height) in specs {
         let Some(gpu) = images.get(handle.id()) else {
             return false;
@@ -827,10 +838,8 @@ fn upload_aligned(
             },
         );
     }
-    queue.submit(std::iter::once(encoder.finish()));
-
     let flag = Arc::clone(&chunk.state);
-    device.map_buffer(&chunk.buffer.slice(..size), MapMode::Write, move |res| {
+    encoder.map_buffer_on_submit(&chunk.buffer, MapMode::Write, ..size, move |res| {
         flag.store(
             if res.is_ok() {
                 CHUNK_MAPPED
@@ -881,6 +890,8 @@ fn select_due_slot_with_wake(
         return None;
     }
     let playhead = lp.playhead_for(cur_gen);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let playhead = mobile::deadline(playhead);
     let mut chosen = None;
     let mut pos = r;
     while pos < w {
@@ -909,13 +920,13 @@ fn copy(
     loops: Option<Res<Loops>>,
     images: Res<RenderAssets<GpuImage>>,
     device: Res<RenderDevice>,
-    queue: Res<RenderQueue>,
+    mut context: RenderContext,
     mut pool: Local<StagingPool>,
 ) {
     let Some(loops) = loops else {
         return;
     };
-    pool.reclaim(&device);
+    pool.reclaim();
     let any_live = loops.0.iter().any(|lp| {
         lp.active.load(Ordering::Acquire) || lp.warm.load(Ordering::Acquire) || lp.showing()
     });
@@ -939,7 +950,14 @@ fn copy(
             // `Acquire` synchronizes-with the worker's `Release` store after
             // writing `ring.first`.
             let first = unsafe { &*lp.ring.first.get() };
-            if upload_aligned(&images, &device, &queue, &mut pool, &lp.planes[3..], first) {
+            if upload_aligned(
+                &images,
+                &device,
+                &mut context,
+                &mut pool,
+                &lp.planes[3..],
+                first,
+            ) {
                 lp.ring.first_state.store(FIRST_UPLOADED, Ordering::Release);
                 first_done = true;
             }
@@ -957,7 +975,7 @@ fn copy(
             upload_aligned(
                 &images,
                 &device,
-                &queue,
+                &mut context,
                 &mut pool,
                 &lp.planes[..3],
                 &slot.planes,
@@ -975,7 +993,7 @@ fn copy(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
 mod tests {
     use super::*;
 
@@ -1244,7 +1262,8 @@ mod tests {
 
         // Go unseen for 2.5s (`< KEEP`, no eviction).
         let was_visible = lp.active.swap(false, Ordering::AcqRel);
-        assert!(!advance_playhead(&lp, false, was_visible, 3_700_000_000));
+        advance_playhead(&lp, false, was_visible, 3_700_000_000);
+        assert_eq!(lp.playhead_for(gen1), 200_000_000);
         assert_eq!(lp.generation.load(Ordering::Acquire), gen1);
 
         // Re-enter at the prior playhead and select slot 13 on the next 60 fps tick.
