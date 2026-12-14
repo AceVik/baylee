@@ -518,6 +518,13 @@ fn version_in(body: &str) -> Option<String> {
     (!version.is_empty() && !version.contains('\\')).then(|| version.to_owned())
 }
 
+impl UpConfig {
+    fn gateway_name(&self) -> String {
+        let mode = if self.world { "Adventure" } else { "Local Dev" };
+        format!("Baylee {mode} · {}", self.gateway_port)
+    }
+}
+
 fn spawn_backend_services(
     cfg: &UpConfig,
     bin_dir: &Path,
@@ -564,14 +571,7 @@ fn spawn_backend_services(
         .env("BAYLEE_ADMIN_BIND", format!("127.0.0.1:{admin_port}"))
         .env("BAYLEE_ADMIN_TOKEN", &admin_token)
         .env("DATABASE_URL", pg.url("baylee"))
-        .env(
-            "BAYLEE_GATEWAY_NAME",
-            if cfg.world {
-                format!("Baylee Adventure · {}", cfg.gateway_port)
-            } else {
-                format!("Baylee Local Dev · {}", cfg.gateway_port)
-            },
-        )
+        .env("BAYLEE_GATEWAY_NAME", cfg.gateway_name())
         .env("BAYLEE_AGENT_TOKEN", &agent_token)
         .env(
             "BAYLEE_FEEDBACK_URL",

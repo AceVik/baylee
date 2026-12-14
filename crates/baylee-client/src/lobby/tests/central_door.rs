@@ -585,6 +585,7 @@ fn adventure_shortcut_at_a_different_gateway_is_only_a_way_back_to_the_picker() 
 
 #[test]
 fn adventure_shortcut_targets_the_launched_stack_after_central_restores_an_older_gateway() {
+    use baylee_client_core::lobby::gateway_info::GatewayInfo;
     let mut app = headless();
     let (handle, _jobs) = super::super::central::Handle::queued_for_test();
     let target = "http://127.0.0.1:9".to_string();
@@ -599,12 +600,15 @@ fn adventure_shortcut_targets_the_launched_stack_after_central_restores_an_older
     let save = Press::Front(FrontPress::StackGateway { save: true });
     let select = Press::Front(FrontPress::StackGateway { save: false });
     assert!(presses(&mut app).contains(&save));
-    assert_eq!(app.world().resource::<LobbyState>().gateways, [old.clone()]);
+    assert_eq!(
+        app.world().resource::<LobbyState>().gateways.as_slice(),
+        std::slice::from_ref(&old)
+    );
     {
         let mut state = app.world_mut().resource_mut::<LobbyState>();
         // The ordinary add flow has confirmed that this is a gateway.
         state.ask_gateway(target.clone());
-        assert!(state.gateway_answered(target.clone(), Probe::Known(Default::default())));
+        assert!(state.gateway_answered(target.clone(), Probe::Known(GatewayInfo::default())));
     }
     settle(&mut app);
     assert!(presses(&mut app).contains(&select));
