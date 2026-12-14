@@ -88,8 +88,8 @@ pub(super) fn body(p: &Palette, avatar: Avatar) -> Sculpt {
     if !matches!(avatar.costume.shoulders, Shoulders::Scarf | Shoulders::Fur) {
         collar(&mut m, p, coat);
     }
-    if avatar.worn.charm {
-        outfit::charm(&mut m, p);
+    if let Some(item) = avatar.worn.charm {
+        outfit::charm(&mut m, p, item);
     }
     m
 }

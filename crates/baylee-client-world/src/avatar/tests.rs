@@ -1,3 +1,4 @@
+mod finishes;
 mod proportions;
 mod stride;
 
@@ -369,7 +370,7 @@ fn inventory_uses_the_hero_costume_and_releases_the_private_camera_on_close() {
         .init_resource::<Assets<StandardMaterial>>()
         .add_plugins(AvatarPlugin);
     let mut snapshot = crate::tests::snapshot(Zone::Town);
-    snapshot.me.inventory = vec![Item::Hood, Item::Crown];
+    snapshot.me.inventory = vec![Item::Hood, Item::BoarCap];
     snapshot.me.equipped = vec![Item::Hood];
     let hero = Avatar::player(snapshot.me.appearance);
     let traveller = app
@@ -407,11 +408,15 @@ fn inventory_uses_the_hero_costume_and_releases_the_private_camera_on_close() {
         .as_mut()
         .unwrap()
         .me
-        .equipped = vec![Item::Crown];
+        .equipped = vec![Item::BoarCap];
     app.update();
     let world = app.world_mut();
     assert_eq!(world.resource::<CharacterPortrait>().0, image);
-    assert!(world.get::<Rig>(doll).unwrap().costume.avatar == hero.equipped(&[Item::Crown]));
+    assert!(world.get::<Rig>(doll).unwrap().costume.avatar == hero.equipped(&[Item::BoarCap]));
+    assert!(!Arc::ptr_eq(
+        &world.get::<Rig>(doll).unwrap().costume,
+        &world.get::<Rig>(traveller).unwrap().costume
+    ));
     world.resource_mut::<WorldClient>().bag_open = false;
     app.update();
     assert!(!app.world().contains_resource::<CharacterPortrait>());

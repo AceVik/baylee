@@ -23,7 +23,9 @@ The eight meshes contain 118,703 triangles in total. The client shares
 the mesh between instances of a landmark. The stonework, roof slates,
 leadwork, ivy and fittings are part of each mesh. The lantern's glass
 spans 1.73 to 2.13 m above its pivot. The fountain's lower pool sits
-0.41 m above ground, with the eight streams landing 1.08 m from the axis.
+0.41 m above ground. The eight streams land 1.16 m from the axis, at
+22.5° offsets from the cardinal and diagonal directions. The splash and
+ripple centres in the renderer follow those same endpoints.
 
 ## Editing and re-export
 

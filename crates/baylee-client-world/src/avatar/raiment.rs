@@ -14,8 +14,8 @@ mod tests;
 use baylee_world_protocol::{Back, Coat, Dye, Item, NpcSpecies, Shoulders, Trim};
 
 use super::{
-    Avatar, Joint, Palette, SIDES, Sculpt, finery, limbs, motion::Build, outfit, palette::Paint,
-    tailoring,
+    Avatar, Joint, Palette, SIDES, Sculpt, finery, finish::Mantle, limbs, motion::Build, outfit,
+    palette::Paint, tailoring,
 };
 
 /// Dye acts on textiles and the stain on hide. The trim metal colours the
@@ -59,7 +59,10 @@ pub(super) fn dress(parts: &mut Vec<(Joint, Sculpt)>, p: &Palette, avatar: Avata
     let clothes = avatar.costume;
     let fitted = Build::for_avatar(avatar);
     let inherited = clothes.shoulders == Shoulders::Auto;
-    let mantle = inherited && avatar.worn.shoulders == Some(Item::Mantle);
+    let shoulders = avatar.worn.shoulders.filter(|_| inherited);
+    let mantle = shoulders
+        .filter(|item| item.model() == Some(Item::Mantle))
+        .map(|item| Mantle::new(p, item));
     let (mut body, hem) = if clothes.coat == Coat::Auto {
         (
             outfit::tunic(p, avatar.role, avatar.worn, inherited),
@@ -68,8 +71,8 @@ pub(super) fn dress(parts: &mut Vec<(Joint, Sculpt)>, p: &Palette, avatar: Avata
     } else {
         (coat::body(p, avatar), drape::hem(p, clothes, fitted))
     };
-    if mantle {
-        finery::mantle(&mut body, p);
+    if let Some(finish) = mantle {
+        finery::mantle(&mut body, p, finish);
     } else if matches!(clothes.shoulders, Shoulders::Scarf | Shoulders::Fur) {
         gear::collar(&mut body, p, avatar);
     }
@@ -101,8 +104,8 @@ pub(super) fn dress(parts: &mut Vec<(Joint, Sculpt)>, p: &Palette, avatar: Avata
             coat::sleeve(p, clothes.coat)
         };
         if inherited {
-            if avatar.worn.shoulders == Some(Item::Pauldrons) {
-                finery::pauldron(&mut sleeve, p, side);
+            if let Some(item) = shoulders.filter(|item| item.model() == Some(Item::Pauldrons)) {
+                finery::pauldron(&mut sleeve, p, side, item);
             }
         } else if clothes.shoulders != Shoulders::Bare {
             gear::shoulders(&mut sleeve, p, avatar, side);

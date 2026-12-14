@@ -5,6 +5,7 @@
 mod face;
 mod features;
 mod finery;
+mod finish;
 mod gait;
 mod grain;
 mod hair;
@@ -71,9 +72,9 @@ impl Plugin for AvatarPlugin {
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 struct Equipment {
-    band: bool,
-    charm: bool,
-    boots: bool,
+    band: Option<Item>,
+    charm: Option<Item>,
+    boots: Option<Item>,
     head: Option<Item>,
     shoulders: Option<Item>,
 }
@@ -132,17 +133,13 @@ impl Avatar {
     }
 
     pub(crate) fn equipped(mut self, items: &[Item]) -> Self {
-        let worn = |slot| {
-            items
-                .iter()
-                .copied()
-                .filter_map(Item::model)
-                .find(|item| item.slot() == slot)
-        };
+        // Keep the template in the wardrobe key. Two items can share a cut
+        // but require different paint on the actor and on the paper doll.
+        let worn = |slot| items.iter().copied().find(|item| item.slot() == slot);
         self.worn = Equipment {
-            band: worn(Slot::Ring).is_some(),
-            charm: worn(Slot::Neck).is_some(),
-            boots: worn(Slot::Feet).is_some(),
+            band: worn(Slot::Ring),
+            charm: worn(Slot::Neck),
+            boots: worn(Slot::Feet),
             head: worn(Slot::Head),
             shoulders: worn(Slot::Shoulders),
         };
@@ -160,14 +157,16 @@ impl Avatar {
         };
         match self.costume.head {
             Headdress::Auto => match self.worn.head {
-                Some(Item::Hood) => finery::hood(&mut head, &p),
-                Some(Item::Crown) => finery::crown(&mut head, &p),
-                _ if self.costume.species == NpcSpecies::Base => {
+                Some(item) if item.model() == Some(Item::Hood) => {
+                    finery::hood(&mut head, &p, item);
+                }
+                Some(item) => finery::crown(&mut head, &p, item),
+                None if self.costume.species == NpcSpecies::Base => {
                     if let Some(role) = self.role {
                         headwear::add(&mut head, &p, role);
                     }
                 }
-                _ => {}
+                None => {}
             },
             Headdress::Bare => {}
             _ => raiment::hat(&mut head, &p, self),
@@ -183,7 +182,7 @@ impl Avatar {
     fn base_head(self, p: &Palette) -> Sculpt {
         let mut head = face::head(p);
         match self.costume.head {
-            Headdress::Auto if self.worn.head != Some(Item::Hood) => {
+            Headdress::Auto if self.worn.head.and_then(Item::model) != Some(Item::Hood) => {
                 let hat = self.role.filter(|_| self.worn.head.is_none());
                 hair::dress(&mut head, p, self.appearance.style, hat);
             }

@@ -6,7 +6,7 @@ mod fur;
 mod horns;
 mod scales;
 
-use baylee_world_protocol::{Headdress, Item, NpcSpecies};
+use baylee_world_protocol::{Headdress, NpcSpecies};
 use bevy::prelude::*;
 
 use crate::avatar::{
@@ -50,8 +50,7 @@ pub(super) fn head(p: &Palette, avatar: Avatar) -> (Sculpt, Sculpt) {
 
 fn uncovered(avatar: Avatar) -> bool {
     avatar.costume.head == Headdress::Bare
-        || (avatar.costume.head == Headdress::Auto
-            && !matches!(avatar.worn.head, Some(Item::Hood | Item::Crown)))
+        || (avatar.costume.head == Headdress::Auto && avatar.worn.head.is_none())
 }
 
 fn cranium(p: &Palette, jaw: f32, blaze: f32) -> Sculpt {

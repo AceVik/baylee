@@ -262,7 +262,7 @@ pub(super) fn weather(draw: &mut Painter, zone: Zone) {
         );
         let leaf = i % 4 == 0 && zone != Zone::Dungeon;
         let paint = if leaf {
-            rng.pick(&[0xc0_71_24, 0xff_ad_32, 0xc0_b3_44])
+            rng.pick(&[0xc0_71_24, 0xff_ad_32u32, 0xc0_b3_44])
         } else {
             rng.pick(&palette)
         };

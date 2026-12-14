@@ -2,11 +2,11 @@
 //! The band takes its axis from the first bone of the ring finger. Its setting
 //! therefore follows the finger through every pose, including a bent elbow.
 
-use baylee_world_protocol::Cuffs;
+use baylee_world_protocol::{Cuffs, Item};
 use bevy::prelude::*;
 use std::f32::consts::TAU;
 
-use super::{Palette, Sculpt, palette::Paint};
+use super::{Palette, Sculpt, finish::Setting, palette::Paint};
 
 struct Glove {
     palm: Paint,
@@ -38,7 +38,7 @@ impl Glove {
     }
 }
 
-pub(super) fn add(mesh: &mut Sculpt, p: &Palette, side: f32, kind: Cuffs, band: bool) {
+pub(super) fn add(mesh: &mut Sculpt, p: &Palette, side: f32, kind: Cuffs, band: Option<Item>) {
     let glove = Glove::new(p, kind);
     mesh.profile(
         glove.palm,
@@ -102,8 +102,8 @@ pub(super) fn add(mesh: &mut Sculpt, p: &Palette, side: f32, kind: Cuffs, band: 
         }
         let nail = at(3.37, 0.95) - Vec3::Y * (0.74 * radius);
         mesh.bead(glove.nail, nail, vec3(0.82, 0.19, 0.59) * radius);
-        if index == 1 && band && side > 0. {
-            signet(mesh, p, root, middle, radius);
+        if let Some(item) = band.filter(|_| index == 1 && side > 0.) {
+            signet(mesh, Setting::new(p, item), root, middle, radius);
         }
     }
     // The thumb starts inside the heel of the palm and crosses slightly
@@ -127,18 +127,19 @@ pub(super) fn add(mesh: &mut Sculpt, p: &Palette, side: f32, kind: Cuffs, band: 
     );
 }
 
-fn signet(mesh: &mut Sculpt, p: &Palette, root: Vec3, joint: Vec3, radius: f32) {
+fn signet(mesh: &mut Sculpt, finish: Setting, root: Vec3, joint: Vec3, radius: f32) {
+    let Setting { metal, gem, glint } = finish;
     let center = root.lerp(joint, 0.63);
     let axis = (joint - root).normalize();
     let outward = Vec3::X.reject_from(axis).normalize();
     let across = axis.cross(outward);
-    let ink = p.gold.tone(0.43);
-    let edge = p.gold.tone(1.83);
+    let ink = metal.tone(0.43);
+    let edge = metal.tone(1.83);
     let shank = [
         (-0.45, radius - 0.12, ink),
         (-0.52, radius + 0.23, edge),
-        (-0.32, radius + 0.42, p.gold),
-        (0.32, radius + 0.42, p.gold),
+        (-0.32, radius + 0.42, metal),
+        (0.32, radius + 0.42, metal),
         (0.52, radius + 0.23, edge),
         (0.45, radius - 0.12, ink),
         (-0.45, radius - 0.12, ink),
@@ -158,16 +159,11 @@ fn signet(mesh: &mut Sculpt, p: &Palette, root: Vec3, joint: Vec3, radius: f32) 
     }
     let setting = center + outward * (radius + 0.46);
     let turn = Quat::from_rotation_arc(Vec3::Y, axis);
-    mesh.oval(p.gold, setting, vec3(0.47, 1.27, 1.04), turn);
+    mesh.oval(metal, setting, vec3(0.47, 1.27, 1.04), turn);
     let stone = setting + outward * 0.39;
-    mesh.oval(
-        Paint::from([71, 183, 226]),
-        stone,
-        vec3(0.45, 0.98, 0.76),
-        turn,
-    );
+    mesh.oval(gem, stone, vec3(0.45, 0.98, 0.76), turn);
     mesh.bead(
-        Paint::from([222, 251, 255]),
+        glint,
         stone + outward * 0.36 - axis * 0.39,
         Vec3::splat(0.23),
     );

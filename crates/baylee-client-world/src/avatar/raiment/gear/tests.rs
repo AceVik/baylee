@@ -91,7 +91,11 @@ fn equipped_band_encircles_only_the_fourth_finger_with_every_cuff() {
         let worn = checked(wrist(&p, equipped, 1.));
         // The entire bracer, glove, thumb and all four fingers are
         // unchanged. Jewellery is inserted at the ring finger's knuckle.
-        let start = plain.iter().zip(&worn).take_while(|(a, b)| a == b).count();
+        let start = plain
+            .iter()
+            .zip(&worn)
+            .take_while(|(a, b)| a.map(f32::to_bits) == b.map(f32::to_bits))
+            .count();
         let end = start + worn.len() - plain.len();
         assert!(end > start);
         assert_eq!(&plain[start..], &worn[end..]);

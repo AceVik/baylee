@@ -46,7 +46,7 @@ pub enum MarketCommand {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Listing {
-    /// UUIDv7 of the listing.
+    /// `UUIDv7` of the listing.
     pub id: Uuid,
     /// One item or one catalogue card.
     pub prize: Prize,

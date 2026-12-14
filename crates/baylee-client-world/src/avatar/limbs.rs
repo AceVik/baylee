@@ -2,7 +2,8 @@ use baylee_world_protocol::{Cuffs, NpcRole, People};
 use bevy::prelude::*;
 
 use super::Equipment;
-use super::palette::{Paint, Palette};
+use super::finish::Boots;
+use super::palette::Palette;
 use super::sculpt::Sculpt;
 
 pub(super) fn sleeve(p: &Palette, s: f32, role: Option<NpcRole>) -> Sculpt {
@@ -158,13 +159,9 @@ pub(super) fn trousers(p: &Palette) -> Sculpt {
 
 pub(super) fn gaiter(p: &Palette, s: f32, wear: Equipment) -> Sculpt {
     let mut m = Sculpt::default();
-    let leather = if wear.boots {
-        p.leather.tone(1.41)
-    } else {
-        p.leather
-    };
+    let boots = Boots::new(p, wear.boots);
     m.profile(
-        leather,
+        boots.leather,
         &[
             [-37., 6.2, 7.2, 0.],
             [-33., 7., 7.6, 0.],
@@ -179,38 +176,32 @@ pub(super) fn gaiter(p: &Palette, s: f32, wear: Equipment) -> Sculpt {
         ],
     );
     m.profile(
-        if wear.boots {
-            Paint::from([132, 41, 40])
-        } else {
-            leather.tone(1.43)
-        },
+        boots.cuff,
         &[
             [-13., 9.48, 10., -0.8],
             [-11., 10., 11., -0.3],
             [-5., 10.7, 11.3, 0.],
         ],
     );
-    let trim = if wear.boots {
-        Paint::from([168, 64, 46])
-    } else {
-        p.leather.tone(0.57)
-    };
-    m.trim(trim, &[[-7., 10.75, 11.4, 0.], [-4.8, 10.93, 11.54, 0.]]);
-    m.bead(p.gold, vec3(s * 9.15, -10., 5.), Vec3::splat(1.5));
-    m.trim(trim, &[[-30., 7.8, 8.3, 0.], [-27., 8.1, 8.5, 0.]]);
+    m.trim(
+        boots.trim,
+        &[[-7., 10.75, 11.4, 0.], [-4.8, 10.93, 11.54, 0.]],
+    );
+    m.bead(boots.metal, vec3(s * 9.15, -10., 5.), Vec3::splat(1.5));
+    m.trim(boots.trim, &[[-30., 7.8, 8.3, 0.], [-27., 8.1, 8.5, 0.]]);
     for i in 0..4_u8 {
         let height = -26. + f32::from(i) * 3.5;
         let z = 7.21 + (height + 26.) * 0.063;
         for side in super::SIDES {
             m.cord(
-                p.leather.tone(2.1),
+                boots.lace,
                 0.4,
                 vec3(2.86 * side, height, z),
                 vec3(-2.87 * side, height + 3.4, z + 0.29),
             );
         }
     }
-    if wear.boots {
+    if wear.boots.is_some() {
         // Brass frame and tongue sit on the outside of each boot.
         for (y, width) in [(-15., 9.1), (-28., 7.3)] {
             let center = vec3(s * width * 0.82, y, width * 0.56);
@@ -219,10 +210,10 @@ pub(super) fn gaiter(p: &Palette, s: f32, wear: Equipment) -> Sculpt {
             for side in super::SIDES {
                 let edge = center + side * along;
                 let rail = center + side * up;
-                m.cord(p.gold, 0.57, edge - up, edge + up);
-                m.cord(p.gold, 0.57, rail - along, rail + along);
+                m.cord(boots.metal, 0.57, edge - up, edge + up);
+                m.cord(boots.metal, 0.57, rail - along, rail + along);
             }
-            m.cord(p.gold, 0.41, center - along, center + 0.26 * along);
+            m.cord(boots.metal, 0.41, center - along, center + 0.26 * along);
         }
     }
     m
@@ -230,11 +221,8 @@ pub(super) fn gaiter(p: &Palette, s: f32, wear: Equipment) -> Sculpt {
 
 pub(super) fn shoe(p: &Palette, wear: Equipment) -> Sculpt {
     let mut m = Sculpt::default();
-    let leather = if wear.boots {
-        p.leather.tone(1.41)
-    } else {
-        p.leather
-    };
+    let boots = Boots::new(p, wear.boots);
+    let leather = boots.leather;
     m.profile(
         p.ink,
         &[
@@ -275,12 +263,8 @@ pub(super) fn shoe(p: &Palette, wear: Equipment) -> Sculpt {
         leather.tone(1.38),
         &[[-8., 9.6, 16.4, 6.], [-6.6, 9.6, 16.32, 6.]],
     );
-    if wear.boots {
-        m.bead(
-            p.leather.tone(1.02),
-            vec3(0., -4., 16.8),
-            vec3(7.7, 3.36, 5.79),
-        );
+    if wear.boots.is_some() {
+        m.bead(boots.toe, vec3(0., -4., 16.8), vec3(7.7, 3.36, 5.79));
     }
     m
 }

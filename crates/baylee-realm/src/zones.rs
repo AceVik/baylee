@@ -1,7 +1,9 @@
 //! Fenced inbound movement and explicit enter/leave on area and lease changes.
 use baylee_realm_store::Error;
 use baylee_world_engine::WALK_STEP;
-use baylee_world_protocol::{Event, NpcPosition, Position, RealmOut, WorkerDown, WorkerUp, Zone};
+use baylee_world_protocol::{
+    Event, NpcPosition, Point, Position, RealmOut, WorkerDown, WorkerUp, Zone,
+};
 use tokio::time::Instant;
 use tracing::{info, warn};
 use uuid::Uuid;
@@ -134,7 +136,7 @@ impl Realm<'_> {
                     zone: c.zone,
                     epoch,
                     id: c.id,
-                    direction: Default::default(),
+                    direction: Point::default(),
                 },
             });
         }
@@ -229,11 +231,7 @@ impl Realm<'_> {
     }
 }
 
-fn valid_step(
-    area: &baylee_world_engine::ZoneSpec,
-    from: baylee_world_protocol::Point,
-    to: baylee_world_protocol::Point,
-) -> bool {
+fn valid_step(area: &baylee_world_engine::ZoneSpec, from: Point, to: Point) -> bool {
     from.distance_squared(to) <= i64::from(WALK_STEP).pow(2)
         && to.in_bounds()
         && area.traversable(from, to)

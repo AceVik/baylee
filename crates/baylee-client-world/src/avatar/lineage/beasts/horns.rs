@@ -246,7 +246,8 @@ pub(super) fn stag(mesh: &mut Sculpt, p: &Palette) {
 pub(super) fn satyr(p: &Palette, avatar: Avatar) -> (Sculpt, Sculpt) {
     let mut skull = face::head(p);
     if matches!(avatar.costume.head, Headdress::Bare | Headdress::Circlet)
-        || (avatar.costume.head == Headdress::Auto && avatar.worn.head != Some(Item::Hood))
+        || (avatar.costume.head == Headdress::Auto
+            && avatar.worn.head.and_then(Item::model) != Some(Item::Hood))
     {
         hair::dress(&mut skull, p, avatar.appearance.style, None);
     }

@@ -32,15 +32,21 @@ fn automatic_pieces_preserve_the_original_profession_and_equipment() {
         let avatar = model(default()).equipped(&[shoulders, Item::Band, Item::Boots, Item::Charm]);
         let palette = Palette::new(avatar.appearance);
         let p = &palette;
-        let mantle = shoulders == Item::Mantle;
+        let mantle = (shoulders == Item::Mantle).then(|| Mantle {
+            dye: Paint::from([172, 75, 27]),
+            fur: p.ivory,
+            metal: p.gold,
+            gem: p.jewel,
+            sheen: 0.,
+        });
         let parts = garments(avatar);
         assert_eq!(parts.len(), 13);
         for (joint, piece) in parts {
             let legacy = match joint {
                 Joint::Body => {
                     let mut torso = outfit::tunic(p, avatar.role, avatar.worn, true);
-                    if mantle {
-                        finery::mantle(&mut torso, p);
+                    if let Some(finish) = mantle {
+                        finery::mantle(&mut torso, p, finish);
                     }
                     torso.fit_waist(Build::from(avatar.appearance));
                     torso
@@ -49,8 +55,8 @@ fn automatic_pieces_preserve_the_original_profession_and_equipment() {
                 Joint::Mantle => outfit::mantle(p, avatar.role, mantle),
                 Joint::Sleeve(i) => {
                     let mut sleeve = limbs::sleeve(p, SIDES[i], avatar.role);
-                    if !mantle {
-                        finery::pauldron(&mut sleeve, p, SIDES[i]);
+                    if mantle.is_none() {
+                        finery::pauldron(&mut sleeve, p, SIDES[i], shoulders);
                     }
                     sleeve
                 }

@@ -70,7 +70,7 @@ pub(super) fn ripples() -> Image {
         let k = Vec2::new(x as f32, z as f32);
         let gain = 0.166 / k.length();
         let direction = (k * gain).extend(0.);
-        for (row, line) in field.chunks_exact_mut(SIZE).enumerate() {
+        for (row, line) in field.as_chunks_mut::<SIZE>().0.iter_mut().enumerate() {
             let phase = i as i32 * 47 + row as i32 * z;
             for (col, value) in line.iter_mut().enumerate() {
                 let angle = (phase + col as i32 * x).rem_euclid(SIZE as i32) as usize;

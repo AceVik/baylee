@@ -164,6 +164,10 @@ fn a_request_packs_into_one_word() {
         .pack(),
         "the stinger counter wraps at eight"
     );
+}
+
+#[test]
+fn packed_score_clamps_invalid_readings() {
     let nan = ScoreRequest {
         tension: f32::NAN,
         action_intensity: f32::NAN,

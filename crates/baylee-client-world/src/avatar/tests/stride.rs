@@ -11,7 +11,7 @@ fn contact_rolls_from_heel_to_toe_and_the_elbow_counters_the_knee() {
             let frame = |progress: f32| {
                 let offset = if side == 0 { 0.5 } else { 0. };
                 let phase = (progress + offset) * TAU;
-                Pose::sample(avatar, &ActorMotion { phase, speed }, 1., false)
+                Pose::sample(avatar, &ActorMotion { speed, phase }, 1., false)
             };
             let shoe = |progress| frame(progress).at(Joint::Shoe(side));
             let contact = |progress, z| shoe(progress).transform_point(vec3(0., -0.1, z)).y;
@@ -51,7 +51,7 @@ fn changing_step_does_not_snap_the_boot_at_landing_or_lift() {
         let support = Gait::support_fraction(Build::for_avatar(avatar), speed);
         let sole = |cycle: f32| {
             let phase = cycle * TAU;
-            let pose = Pose::sample(avatar, &ActorMotion { phase, speed }, 0., false);
+            let pose = Pose::sample(avatar, &ActorMotion { speed, phase }, 0., false);
             pose.at(Joint::Shoe(1))
                 .transform_point(vec3(0., -0.1, 0.22))
         };

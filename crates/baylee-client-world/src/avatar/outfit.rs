@@ -1,10 +1,11 @@
 //! Clothes are cut around the same joint locations for the traveller and
 //! the town professions. Cloth, trim and fasteners share the skin's draw call.
 
-use baylee_world_protocol::{NpcRole, People};
+use baylee_world_protocol::{Item, NpcRole, People};
 use bevy::prelude::*;
 
-use super::palette::{Paint, Palette};
+use super::finish::{Mantle, Setting};
+use super::palette::Palette;
 use super::sculpt::Sculpt;
 use super::{Equipment, SIDES, tailoring};
 
@@ -58,19 +59,20 @@ pub(super) fn tunic(
     if with_scarf {
         tailoring::scarf(&mut m, p, scarf);
     }
-    if wear.charm {
-        charm(&mut m, p);
+    if let Some(item) = wear.charm {
+        charm(&mut m, p, item);
     }
     m
 }
 
-pub(super) fn charm(m: &mut Sculpt, p: &Palette) {
+pub(super) fn charm(m: &mut Sculpt, p: &Palette, item: Item) {
+    let Setting { metal, gem, glint } = Setting::new(p, item);
     // The Lantern Charm's oak-leaf cage surrounds an amber core.
     let here = vec3(0., 24., 17.6);
     for s in SIDES {
-        m.cord(p.gold, 0.48, vec3(10. * s, 38., 15.5), here + Vec3::Y * 4.);
+        m.cord(metal, 0.48, vec3(10. * s, 38., 15.5), here + Vec3::Y * 4.);
         m.sweep(
-            p.gold,
+            metal,
             0.87,
             &[
                 (here + Vec3::Y * 4.7, 0.72),
@@ -81,19 +83,15 @@ pub(super) fn charm(m: &mut Sculpt, p: &Palette) {
             ],
         );
         m.oval(
-            p.gold,
+            metal,
             here + vec3(s * 1.76, 2.77, 2.13),
             vec3(1., 2.61, 0.65),
             Quat::from_rotation_z(s * 0.81),
         );
     }
-    m.bead(Paint::from([254, 172, 44]), here, vec3(3.26, 3.88, 2.86));
-    m.bead(
-        Paint::from([255, 242, 165]),
-        here + Vec3::Z * 2.46,
-        vec3(1.34, 1.72, 0.74),
-    );
-    m.bead(p.gold, here - Vec3::Y * 4.66, vec3(1.27, 1.88, 1.27));
+    m.bead(gem, here, vec3(3.26, 3.88, 2.86));
+    m.bead(glint, here + Vec3::Z * 2.46, vec3(1.34, 1.72, 0.74));
+    m.bead(metal, here - Vec3::Y * 4.66, vec3(1.27, 1.88, 1.27));
 }
 
 pub(super) fn hem(p: &Palette, job: Option<NpcRole>) -> Sculpt {
@@ -182,15 +180,11 @@ fn satchel(m: &mut Sculpt, p: &Palette) {
 
 /// Cut the cape in a shallow arc. Opening width, folds, trim and the split
 /// hem use a common surface so the coloured bands follow the waving cloth.
-pub(super) fn mantle(p: &Palette, job: Option<NpcRole>, amberleaf: bool) -> Sculpt {
+pub(super) fn mantle(p: &Palette, job: Option<NpcRole>, finish: Option<Mantle>) -> Sculpt {
     let mut m = Sculpt::default();
     let short = matches!(job, Some(NpcRole::Merchant | NpcRole::Villager));
-    let dye = if amberleaf {
-        Paint::from(super::finery::AMBER)
-    } else {
-        p.cloth
-    };
-    let trim = if amberleaf { p.ivory } else { p.hem };
+    let (dye, trim, metal) = finish.map_or((p.cloth, p.hem, p.gold), |f| (f.dye, f.fur, f.metal));
+    let sheen = finish.map_or(0., |f| f.sheen);
     let length = if short {
         28.
     } else {
@@ -214,9 +208,9 @@ pub(super) fn mantle(p: &Palette, job: Option<NpcRole>, amberleaf: bool) -> Scul
         (0.15, 0.31, dye),
         (0.31, 0.58, dye),
         (0.58, 0.83, dye),
-        (0.83, 0.86, p.gold),
+        (0.83, 0.86, metal),
         (0.86, 0.97, trim),
-        (0.97, 1., p.gold),
+        (0.97, 1., metal),
     ] {
         for s in SIDES {
             m.painted_panel(36, |f| {
@@ -224,7 +218,14 @@ pub(super) fn mantle(p: &Palette, job: Option<NpcRole>, amberleaf: bool) -> Scul
                 [from, to].map(|t| {
                     let ridge = (x * 15. + t * 0.72).cos();
                     let shadow = 0.98 - 0.42 * (t - 0.33).abs() - 0.12 * x.abs();
-                    (point(t, x, s), dye.tone(shadow + ridge * 0.29))
+                    // The hanging cloth picks up its lining colour on the
+                    // ridges, most strongly near the split hem.
+                    let thread = if sheen > 0. && from < 0.83 {
+                        dye.mix(trim, sheen * t * t * (0.32 + 0.56 * ridge.max(0.)))
+                    } else {
+                        dye
+                    };
+                    (point(t, x, s), thread.tone(shadow + ridge * 0.29))
                 })
             });
             m.panel(1, dye, |f| {
@@ -233,7 +234,7 @@ pub(super) fn mantle(p: &Palette, job: Option<NpcRole>, amberleaf: bool) -> Scul
             });
         }
     }
-    for (t, side, color) in [(0., 1., dye), (1., -1., p.gold)] {
+    for (t, side, color) in [(0., 1., dye), (1., -1., metal)] {
         m.panel(36, color, |f| {
             let x = 2. * f - 1.;
             [point(t, x, side), point(t, x, -side)]
@@ -248,13 +249,13 @@ pub(super) fn mantle(p: &Palette, job: Option<NpcRole>, amberleaf: bool) -> Scul
         for i in 0..8_u8 {
             let axis = Vec2::from_angle(f32::from(i) * std::f32::consts::FRAC_PI_4);
             let reach = if i % 2 == 0 { 14. } else { 9. };
-            m.panel(6, p.gold, |f| {
+            m.panel(6, metal, |f| {
                 let mid = axis * (5. + f * (reach - 5.));
                 let edge = axis.perp() * (2.1 - f * 2.);
                 [stitch(mid + edge), stitch(mid - edge)]
             });
         }
-        m.bead(p.gold, stitch(Vec2::ZERO), vec3(4., 4., 1.5));
+        m.bead(metal, stitch(Vec2::ZERO), vec3(4., 4., 1.5));
         m.bead(p.ivory, stitch(Vec2::ZERO) - Vec3::Z, vec3(2.4, 2.4, 1.3));
     }
     m

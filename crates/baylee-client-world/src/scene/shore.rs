@@ -73,7 +73,9 @@ impl Spout {
 }
 
 pub(super) fn impacts() -> impl Iterator<Item = Vec3> {
-    let pool = (0..8).map(|i| radial(i, 8) * 1.08 + Vec3::Y * POOL);
+    // The jets bisect successive eighths. The visible ends of the baked
+    // streams sit just under the surface, on a circle 2.32 metres across.
+    let pool = (0..8).map(|i| radial(2 * i + 1, 16) * 1.16 + Vec3::Y * POOL);
     pool.chain(spouts().map(|s| s.stream(1.)))
 }
 
@@ -183,6 +185,25 @@ pub(super) fn dress(canal: &mut Patch) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::mesh::VertexAttributeValues::Float32x3;
+
+    #[test]
+    fn spray_starts_at_the_eight_streams_in_the_baked_fountain() {
+        let fountain =
+            Patch::from_blender(super::super::MODELS[super::super::Landmark::Fountain as usize])
+                .unwrap()
+                .mesh();
+        let Some(Float32x3(positions)) = fountain.attribute(Mesh::ATTRIBUTE_POSITION) else {
+            panic!("fountain vertices");
+        };
+        for impact in impacts().take(8) {
+            assert!(
+                positions
+                    .iter()
+                    .any(|&v| Vec3::from(v).distance(impact) < 0.024)
+            );
+        }
+    }
 
     #[test]
     fn every_falling_sheet_ends_on_a_splash_in_the_canal() {

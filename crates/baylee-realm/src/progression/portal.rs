@@ -87,9 +87,11 @@ pub(crate) fn use_portal(world: &World, c: &Character) -> Result<Character, Noti
 #[cfg(test)]
 mod tests {
     use super::*;
+    use baylee_world_protocol::Appearance;
 
     fn outside(world: &World, zone: Zone) -> Character {
-        let mut hero = super::super::create(Default::default(), 0, world.zone(zone).spawn).unwrap();
+        let mut hero =
+            super::super::create(Appearance::default(), 0, world.zone(zone).spawn).unwrap();
         hero.zone = zone;
         hero
     }
@@ -108,7 +110,7 @@ mod tests {
             let place = loaded.portal.unwrap();
             assert!(near(loaded.at, place.town));
             assert!(world.zone(Zone::Town).traversable(loaded.at, place.town));
-            assert!(use_portal(&world, &loaded).unwrap() == away);
+            assert_eq!(use_portal(&world, &loaded).unwrap(), away);
             let walked = trail(&world, &loaded, Zone::Forest).unwrap();
             assert!(walked.valid() && walked.portal.is_none());
             assert!(loaded.portal.is_some());

@@ -82,8 +82,8 @@ fn waves(p: vec2<f32>, t: f32, tail: f32) -> vec3<f32> {
 fn fountain_delta(p: vec2<f32>, upper: bool) -> vec2<f32> {
     let q = abs(p);
     let sector = vec2(max(q.x,q.y),min(q.x,q.y));
-    let axis = select(vec2(1.,0.),vec2(0.707107),sector.y > 0.414214*sector.x);
-    return select(sector-axis*1.08,p,upper);
+    // Components of the jet at 22.5 degrees on the 1.16 m circle.
+    return select(sector-vec2(1.071700,0.443913),p,upper);
 }
 
 // The horizontal face is opaque. Refract the reflected landmarks rather

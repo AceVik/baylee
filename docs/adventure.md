@@ -66,6 +66,11 @@ per piece. Right-click a piece to put it on or take it off, or drag it to
 the matching slot. Switching gear puts the previous piece in the vacated
 bag slot even with a full bag. Other players see the change.
 
+Outside town, press **T** to return to the fountain in Sonnenhain. A golden
+portal remembers your exact departure point. Click it to walk back to the
+portal and return, or press **T** again beside it. Only your hero can use
+this portal. Using it or leaving town by a regular exit closes it.
+
 Head, shoulders, neck, ring and feet each accept one item. The 28 pieces
 give up to two starting life and four extra gold on victory per piece,
 with a combined life bonus capped at seven. Hover for details. White,
@@ -294,7 +299,8 @@ one crowded zone.
 The map uses three fixed region identities with explicit handoffs. Terrain
 themes and the original settlement are built into the renderer. The editor
 can add modular props and geometry. New mesh types, arbitrary new regions,
-instanced dungeons and trading individual cards require further development.
+instanced dungeons and direct card swaps require further development.
+Use the Auction House for player-to-player card sales.
 World text and recorded dialogue currently use German and English.
 Account and guest erasure still need a separate
 [operator procedure](privacy.md#adventure-development-realm). Keep this
