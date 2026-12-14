@@ -7,6 +7,7 @@ mod h2b_launch;
 mod highlander;
 mod hooks;
 mod installers;
+mod gate_play;
 mod k2_collect;
 mod package;
 mod perf;
@@ -124,6 +125,12 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Mirror-pair play gate: eval4 chunks of nets against the house, resumable (the H2 play gate's flags, other seeds).
+    #[command(name = "gate-play", disable_help_flag = true)]
+    GatePlay {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Kritiker 2 collection control: blocks of eval4 games, resumable, filed on Drive.
     #[command(name = "k2-collect", disable_help_flag = true)]
     K2Collect {
@@ -177,6 +184,7 @@ fn main() -> anyhow::Result<()> {
         Command::GpuLaunch { args } => gpu_launch::run(root, &args),
         Command::H2bLaunch { args } => gpu_launch::run_h2b(root, &args),
         Command::Pgo { args } => pgo::run(root, &args),
+        Command::GatePlay { args } => gate_play::run(&args),
         Command::K2Collect { args } => k2_collect::run(root, &args),
     };
     if let Err(error) = &result

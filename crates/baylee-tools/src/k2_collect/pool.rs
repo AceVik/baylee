@@ -26,6 +26,8 @@ pub const BLOCKED_SEEDS: &[(u64, u64)] = &[
     (98_000_001, 98_100_000),
     // the play gate of RL generation 1 (`plan::G1_GATE_SEEDS`)
     (98_200_001, 98_300_000),
+    // the statistics gate of terra12b (`gate-play`)
+    (98_300_001, 98_400_000),
 ];
 
 /// One deck manifest of a pool.
