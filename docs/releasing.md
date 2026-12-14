@@ -749,10 +749,11 @@ Windows/Linux tools (each download pinned by version and SHA-256), `cargo tools 
 `cargo tools release check-installers --install` installs each one on the
 throwaway runner, checks it and removes it again: the dmg's app is copied to
 `/Applications` and started from there until it logs `assets from
-/Applications/Baylee.app/…` (60 seconds; the log is read once more after the
+/Applications/Baylee.app/…` (60 seconds for native builds, 180 seconds for
+an Intel build on an Arm host under Rosetta 2). The log is read once more after the
 limit, so a runner that stalls past it does not fail a client that logged
 the line, and the launcher's whole process group is killed afterwards, so the
-client never outlives the check); the setup installs for the runner's user and
+client never outlives the check. The setup installs for the runner's user and
 uninstalls; the `.deb` goes in with `apt`, which proves its dependencies
 resolve. Without `--install` the check only mounts, extracts and lists,
 which also works on a Mac. The pictures (dmg background, `.ico`, Linux icon)
