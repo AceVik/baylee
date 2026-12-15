@@ -1671,6 +1671,38 @@ it and "Take back: … → …" for each already blocking; a row is the click th
 table takes (`Interaction::toggle`), the blockers page and the attackers stay,
 and the ordinary confirmation still sends.
 
+**A creature pressed before its defender (15.12.2026).** In a five-seat
+Commander game three players' attacks went to the same player, whom none
+of them had picked (reports 01a27b18b198, 01a27b283da7, 01a27b2b9c9b). The
+record settled it: the declarations already named that seat on the wire.
+A declaration starts aimed at the engine's first defender, which at a
+table of several opponents is the first of them in seat order and nobody's
+choice. The players pressed the creature and then the planeswalker or
+player meant for it; the press only moved the aim, so the creature stayed
+at the first opponent, and two creatures pressed in turn with a defender
+after each went one defender late each. A seat's plate refused the press
+outright, and a seat's tab moved the camera to that seat instead, a
+sudden change of view in the middle of the declaration. Now
+`interaction::attack::Lead`
+holds the creatures sent at an aim the player did not choose, and the next
+defender chosen takes them there, through `attack::aim`, the one door
+every way of choosing goes through: a planeswalker or battle on the table,
+a seat's plate or tab (`Interaction::toggle_player`, which aims during an
+attack as it targets during a spell, so the tab leaves the camera home),
+the list's *Aim* row and the aim keys. Aiming first works as it always
+did: a defender chosen with nothing waiting is the aim, and creatures sent
+at it wait for nothing. A defender that took creatures is spent, so the
+next creature waits anew and a second defender pressed before it corrects
+the first. With one player to attack the first aim is a choice already
+made and nothing waits, so a duel declares as before, report 24's re-press
+included. A lead the rules keep from a defender (`AttackLimit`) stays
+where it is and waits on. Undo takes a carried lead back with its aim, and
+the same question asked again (a re-sent view) keeps the draft, aim and
+lead with it (`Interaction::new_keeping`), where it used to put the aim
+back on the first defender unannounced. Pinned by
+`interaction::tests::attack_lead` and, through the real `pointer`,
+`input::tests::combat::at_five_seats_each_creature_attacks_what_was_pressed_after_it`.
+
 **The three action dialogs read alike (30.10.2026).** The owner, 29.10.2026:
 unify the dialogs for targets, attackers and blockers where possible, fix
 their glitches, and play them several times. Played on a dealt board

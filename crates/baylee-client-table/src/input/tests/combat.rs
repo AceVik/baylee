@@ -226,3 +226,105 @@ fn a_combat_step_with_no_candidate_still_answers_to_the_confirm_key() {
         "nothing could attack, so nothing is lost by saying so"
     );
 }
+
+/// At a table of five, every creature attacks what was pressed after it:
+/// a planeswalker on another seat's board, a seat's plate on the table, a
+/// seat's tab in the strip. The declaration starts aimed at the first
+/// opponent in seat order, and that is no choice of the player's; until
+/// 15.12.2026 each of these presses only moved the aim (the plate and the
+/// tab not even that, the tab moving the camera instead), and every one of
+/// these creatures attacked the first opponent.
+///
+/// Through the real `pointer` system and `Duel::receive_view` and
+/// `receive_choice`, because the rule is in the model and the doors to it
+/// are here: a plate refused, or a tab that visits, passes every model test.
+#[test]
+fn at_five_seats_each_creature_attacks_what_was_pressed_after_it() {
+    use baylee_client_core::test_support::{ViewBuilder, token};
+    use baylee_core::types::TypeSet;
+
+    let mut walker = token(350, 3, "Walker", 0, 0);
+    walker.types = TypeSet::PLANESWALKER;
+    let view = ViewBuilder::new(5)
+        .with_battlefield(
+            0,
+            vec![
+                token(10, 0, "Bear", 2, 2),
+                token(11, 0, "Giant", 3, 3),
+                token(12, 0, "Wolf", 2, 2),
+            ],
+        )
+        .with_battlefield(3, vec![walker])
+        .build();
+    let mut duel = crate::Duel::default();
+    duel.receive_view(view);
+    crate::rebuild_board(&mut duel);
+    duel.receive_choice(Pending::ChooseAttackers {
+        alone: Vec::new(),
+        minimum_required: None,
+        player: PlayerId::new(0),
+        attackers: vec![obj(10), obj(11), obj(12)],
+        defenders: vec![
+            Defender::Player(PlayerId::new(1)),
+            Defender::Player(PlayerId::new(2)),
+            Defender::Player(PlayerId::new(3)),
+            Defender::Player(PlayerId::new(4)),
+            Defender::Planeswalker(obj(350)),
+        ],
+        required: Vec::new(),
+        limits: Vec::new(),
+    });
+    let mut app = App::new();
+    app.init_resource::<crate::prefs::Prefs>()
+        .init_resource::<crate::table::CameraRig>()
+        .init_resource::<crate::touch::Touched>()
+        .init_resource::<crate::settings::ClientSettings>()
+        .add_message::<bevy::picking::events::PointerClick>()
+        .insert_resource(duel)
+        .init_resource::<crate::input::TrayGlide>()
+        .add_systems(Update, pointer);
+    let mut card = |object: u32| {
+        app.world_mut()
+            .spawn(crate::table::CardVisual {
+                object: obj(object),
+                count: 1,
+            })
+            .id()
+    };
+    let (bear, giant, wolf, walker) = (card(10), card(11), card(12), card(350));
+    let plate = app
+        .world_mut()
+        .spawn(crate::hud::PlateTab {
+            player: PlayerId::new(2),
+        })
+        .id();
+    let tab = app
+        .world_mut()
+        .spawn(crate::hud::PlayerTab {
+            player: PlayerId::new(4),
+        })
+        .id();
+
+    for pressed in [bear, walker, giant, plate, wolf, tab] {
+        click(&mut app, pressed);
+    }
+
+    let duel = app.world().resource::<crate::Duel>();
+    assert_eq!(
+        duel.interaction
+            .as_ref()
+            .and_then(baylee_client_core::Interaction::confirm),
+        Some(PlayerAction::DeclareAttackers {
+            attackers: vec![
+                (obj(10), Defender::Planeswalker(obj(350))),
+                (obj(11), Defender::Player(PlayerId::new(2))),
+                (obj(12), Defender::Player(PlayerId::new(4))),
+            ]
+        }),
+        "no creature attacks the first opponent, whom nobody pressed"
+    );
+    assert!(
+        duel.visiting.is_none(),
+        "a seat's tab pressed to attack it aims there and leaves the camera home"
+    );
+}

@@ -272,6 +272,9 @@ mod tests {
         let first = rows(&duel, Lang::En);
         assert!(first[0].chosen && first[0].label.starts_with("Aim:"));
         assert!(!first[1].chosen, "one defender is aimed at");
+        // Two players to attack: the first aim is the engine's order until
+        // it is chosen, and a creature sent before that waits for one.
+        crate::input::pick_choice(&mut duel, 0); // aim the first defender
         crate::input::pick_choice(&mut duel, 4); // first creature, first defender
         crate::input::pick_choice(&mut duel, 1); // second defender
         crate::input::pick_choice(&mut duel, 2); // remaining creatures
