@@ -52,6 +52,20 @@ fn words(object: &baylee_view::PublicObject, lang: Lang, detail: bool) -> Option
     if object.suspected {
         parts.push(Phrase::HudSuspected.text(lang).to_string());
     }
+    // Card types its print no longer says (report 01a27b3afa14): a creature
+    // card Vraska, the Silencer brought back as a Treasure artifact stood in
+    // the artifacts' row with a creature's print and nothing to say why.
+    // Against the face its rules come from, which is the print a copy is
+    // drawn as (CR 707.2), and its own card's where it is no copy.
+    if let Some(rules) = object
+        .rules
+        .or(object.card.map(baylee_view::RulesFace::from))
+        && let Some(face) =
+            baylee_cards::by_index(rules.card).and_then(|d| d.faces.get(usize::from(rules.face)))
+        && let Some(line) = baylee_client_core::card_face::changed_type_line(object, face.types)
+    {
+        parts.push(Phrase::HudNowTypes.fill(lang, &[&type_names::type_line(&line, lang)]));
+    }
     // Why a tapped permanent will still be tapped next turn: Ojutai's
     // trigger, an exert, a Paralyze (report 01a23845). The stun counter's
     // reason is named with the counters below.
@@ -606,6 +620,42 @@ mod tests {
         statics.seats.push(opponent);
         duel.statics = Some(statics);
         assert_eq!(wanted_labels(&duel, Lang::En, false)[0].1, "Mira");
+    }
+
+    /// Report 01a27b3afa14: Vraska, the Silencer returned an opponent's
+    /// Voice of Resurgence as a Treasure artifact. The table laid it in the
+    /// artifacts' row, rightly, under a creature's print; the label says
+    /// what it is now. A creature still a creature says nothing, and a
+    /// face-down one nothing of its card.
+    #[test]
+    fn a_permanent_whose_card_types_changed_says_what_it_is_now() {
+        use baylee_core::types::{SubtypeSet, TypeSet};
+        let mut voice = crate::registry_printed(106, 2, "Voice of Resurgence");
+        voice.types = TypeSet::CREATURE;
+        assert_eq!(words(&voice, Lang::En, false), None);
+        voice.types = TypeSet::ARTIFACT;
+        voice.subtypes = SubtypeSet::EMPTY;
+        voice
+            .subtypes
+            .insert(baylee_core::generated::subtypes::artifact::TREASURE);
+        assert_eq!(
+            words(&voice, Lang::En, false).as_deref(),
+            Some("Now: Artifact — Treasure")
+        );
+        let german = words(&voice, Lang::De, false).unwrap_or_default();
+        assert!(german.starts_with("Jetzt: Artefakt"), "{german}");
+        voice.status = baylee_view::ObjectStatus::FACE_DOWN;
+        assert_eq!(words(&voice, Lang::En, false), None);
+        // A Clone copying an artifact creature is drawn as that creature,
+        // whose print says what it is: nothing to add.
+        let mut clone = crate::registry_printed(107, 0, "Clone");
+        let simulacrum = baylee_cards::decks::by_name("Solemn Simulacrum").expect("in the pool");
+        clone.rules = Some(baylee_view::RulesFace {
+            card: simulacrum,
+            face: 0,
+        });
+        clone.types = TypeSet::ARTIFACT.union(TypeSet::CREATURE);
+        assert_eq!(words(&clone, Lang::En, false), None);
     }
 
     /// Quest counters (Quest for the Holy Relic) and credit counters

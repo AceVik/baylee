@@ -1111,6 +1111,33 @@ accident, and arithmetic borrows nothing.
   from four seats (`a_phone_s_home_holds_the_dial_s_hub`; at three only its
   centre, where the hub's far half turns the circle's second seat under the
   report button).
+- **A live ring keeps its shape** (reports 01a27b44d4ec, 01a27b892711,
+  15.12.2026). Since 13.12 a ring at play sizes every board to its busiest
+  row (`TableLayout::playing_ring`: room for an opening hand, then four
+  cards a step up to a duel's width), and the camera stands back each time
+  a board grows; that zoom is the point of it, and it comes back in only
+  when the busiest row empties again. Two things made it move when nothing
+  had grown. The row was counted as drawn, where a pile splits for a
+  tapped land, a damaged or a summoning-sick creature: one Forest of two
+  tapped for a spell made a ninth group on a board of eight, every board
+  grew to twelve cells as the spell was cast, and stayed until the land
+  untapped a round later. It is counted at rest now
+  (`camera::space::stable_cells`, `at_rest`;
+  `a_tapped_damaged_or_new_card_does_not_grow_the_ring`). And it chose
+  ellipse or frame, and which frame, afresh at every step: five seats on a
+  1920 × 1009 window went from three boards along the near edge to two
+  turned flanks when one board reached thirteen groups, mid-game, every
+  seat to another place. The shape (`layout::Shape`: the ellipse, a
+  frame's split and tilt, or two team runs) is now chosen once per seats
+  and canvas (`TableLayout::steadiest_shape`: of the opening's shape and
+  the full boards' shape, the one whose worst width costs the least
+  favoured board the least against the other, `frame::price`) and laid at
+  every width (`frame::reframe`); only a shape that cannot seat the wider
+  boards is chosen again. Five seats on a desktop keep the near edge of
+  three, at most 13 % smaller cards than the turned flanks once full, where
+  the flanks would have cost the opening 26 %
+  (`a_growing_board_keeps_the_table_s_shape`,
+  `five_seats_on_a_desktop_keep_three_boards_along_the_near_edge`).
 - Lanes fan when crowded, and a row that cannot fan legibly with its merged
   cards' cells held whole scrolls (§"A row that does not fit scrolls").
 - A seat's tab carries a **second life total** when one applies. Twenty-one
@@ -14101,6 +14128,17 @@ chosen").
   every annotation does. The strip's marks stay keywords only: a new mark is
   a new glyph through `MARK_GLYPHS`, which docs/legal.md §2a would have to
   allow first.
+- **A permanent whose card types changed says so (report 01a27b3afa14,
+  15.12.2026).** A creature card Vraska, the Silencer returned as a Treasure
+  artifact stood in the support row, as it should, under a creature's print,
+  and the owner asked why it was not with the creatures. The row is decided
+  by the view's types (`board::lane_of`), which were right; what was missing
+  is the sentence. Where an object's card types differ from its face's
+  printed ones, the same label says "Now: Artifact — Treasure"
+  (`Phrase::HudNowTypes`, `card_face::changed_type_line`, the line
+  translated by `type_names`): a crewed Vehicle and an animated land say it
+  too. Card types only, never a subtype gained, and nothing on a face-down
+  permanent.
 - **Leaving a table (report 33).** The game menu's *Leave the table*
   (`MenuAction::LeaveGame`, two presses like the concession, disarmed by the
   same things) closes the table without conceding. At a networked table the

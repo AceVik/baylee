@@ -2136,6 +2136,11 @@ pub fn registry_printed(slot: u32, controller: u8, name: &str) -> baylee_view::P
     if let Some(card) = object.card.as_mut() {
         card.index = index;
     }
+    // Its card types are its print's, as a view's are until an effect
+    // changes them: a label says so where they differ (report 01a27b3afa14).
+    if let Some(face) = baylee_cards::by_index(index).and_then(|d| d.faces.first()) {
+        object.types = face.types;
+    }
     object.rules = object.card.map(baylee_view::RulesFace::from);
     object
 }
