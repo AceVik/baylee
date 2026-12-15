@@ -1262,12 +1262,17 @@ enum PlanKind {
         /// The commander asked about.
         card: ObjectId,
     },
-    /// A rebounding card offered at its owner's upkeep (CR 702.88a, "you may
-    /// cast this card from exile without paying its mana cost"; rules
-    /// revision 2 on): yes casts it, no leaves it in exile.
-    Rebound {
+    /// A rebounding card at its owner's upkeep (CR 702.88a, "you may cast
+    /// this card from exile without paying its mana cost") or a suspended one
+    /// whose last time counter was removed (CR 702.62a, "you may play it
+    /// without paying its mana cost if able"), offered from rules revision 2:
+    /// yes casts it, no leaves it in exile.
+    ExileFreeCast {
         /// The card, in exile.
         card: ObjectId,
+        /// Whether suspend casts it, so a creature spell gains haste
+        /// (CR 702.62a).
+        from_suspend: bool,
     },
 }
 
@@ -2949,6 +2954,8 @@ mod static_flow_tests;
 mod static_loop_tests;
 #[cfg(test)]
 mod strike_flow_tests;
+#[cfg(test)]
+mod suspend_cast_tests;
 #[cfg(test)]
 pub(crate) mod synthetic;
 #[cfg(test)]

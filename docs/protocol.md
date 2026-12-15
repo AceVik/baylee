@@ -339,8 +339,9 @@ Warping Wurm, Rhox, Thorn Elemental and Balduvian Dead play every printed
 rule. Mask of the Mimic and Bifurcate, stubs below it, put the card they find
 onto the battlefield before the library is shuffled.
 Revision 2 asks a rebounding card's owner at their upkeep whether to cast it
-(CR 702.88a, `YesNoPrompt::CastWithoutPaying`, report 01a27b0ee69b); below
-it the cast begins at once. The revision is folded into the continuation hash
+(CR 702.88a, `YesNoPrompt::CastWithoutPaying`, report 01a27b0ee69b), and a
+suspended card's owner as its last time counter is removed (CR 702.62a); a
+no leaves the card in exile. Below it the cast begins at once. The revision is folded into the continuation hash
 only when non-zero.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
