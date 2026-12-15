@@ -9131,3 +9131,14 @@ main of 09.12.2026:
   printing of Valakut, the Molten Pinnacle, which the pool has implemented
   and tested. The catalog files flavor names as English local names, so a
   pasted deck line resolves through the pool row's `alt_names`.
+- Played in the client (dev-control, a dealt board), every card's main
+  sentence answered. One defect was the client's, not the card's: Sigarda's
+  Aid's flash for Equipment was refused with "This card cannot be played in
+  this window" while the engine listed the card as payable, because the
+  client's reach checks timing a second time and knows only printed flash
+  and the card types of `flash_types`, not `Modifier::GrantFlash` by a
+  filter (24 cards of the pool print one). Fixed in `reach.rs` by taking the
+  engine's `payable` where such a permanent is out. Still awkward, not
+  fixed: Akiri's "choose up to one Equipment" lists no rows, and the
+  Equipment tucked under its creature shows a strip of a few pixels to
+  click.
