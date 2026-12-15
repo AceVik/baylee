@@ -122,11 +122,13 @@ the client release.
    from the workspace version. A green PR run is insufficient, and so is the
    run of a docs-only push, which skips the release jobs (§"CI"); the version
    bump touches `Cargo.toml`, so its own run is always a full one.
-3. Train and upload the three desktop profiles for the exact commit. Complete
+3. Train and upload the three desktop profiles for the exact commit. While
+   `MOBILE_RELEASE` in `release.yml` is `on`, complete
    [both signed mobile builds](mobile.md#signed-arm64-test-builds) and verify
    that the private IPA is accessible for the registered devices. Run
    `cargo tools release preflight` from that commit. It checks main CI, the
-   three draft profile entries and the APK and mobile build records. A tag
+   three draft profile entries and, with the mobile switch on, the APK and
+   mobile build records. A tag
    also triggers the live deploy watcher, so resolve any failures first.
 4. `git tag -a v0.2.0 -m "Baylee 0.2.0" && git push origin v0.2.0`.
 

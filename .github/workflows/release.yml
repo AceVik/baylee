@@ -1,4 +1,5 @@
-# Publishes desktop packages and Android together with a private iOS handoff.
+# Publishes desktop packages and, while `MOBILE_RELEASE` below is `on`, Android
+# together with a private iOS handoff.
 #
 # A tag `v<version>` publishes; it must name the workspace version and a
 # commit `ci` passed on, or nothing is published. `workflow_dispatch` is the dry
@@ -57,6 +58,14 @@ env:
   # official gateway (docs/feedback.md §"To Baylee Central instead"); unset =
   # the feedback service above.
   BAYLEE_REPORT_PUBLIC_URL: ${{ vars.BAYLEE_REPORT_PUBLIC_URL }}
+  # `on`: a tag needs the signed Android package and the iOS record of its
+  # commit in the draft `client-profiles` and publishes the APK. `off`: the
+  # release is desktop only, and neither is fetched. `cargo tools release
+  # preflight` reads the same switch (a test holds the two together).
+  # 0.4.0-beta.o1 ships desktop only (owner, 15.12.2026): iOS signing is not
+  # set up yet, and Android follows together with it. Quoted: YAML 1.1 reads
+  # a bare on or off as a boolean.
+  MOBILE_RELEASE: 'off'
 
 jobs:
   # `version`, `legacy-archives` and `notes` hold no write token and no
@@ -174,7 +183,7 @@ jobs:
           retention-days: 3
       # Each exact download fails independently. Never request an IPA, profile
       # or provisioning data. The staging job verifies both build records.
-      - if: needs.version.outputs.client-profile != ''
+      - if: needs.version.outputs.client-profile != '' && env.MOBILE_RELEASE == 'on'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -183,7 +192,7 @@ jobs:
           gh release download client-profiles --pattern "mobile-android-$COMMIT.apk" --dir mobile-input
           gh release download client-profiles --pattern "mobile-android-$COMMIT.json" --dir mobile-input
           gh release download client-profiles --pattern "mobile-ios-$COMMIT.json" --dir mobile-input
-      - if: needs.version.outputs.client-profile != ''
+      - if: needs.version.outputs.client-profile != '' && env.MOBILE_RELEASE == 'on'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mobile-input
@@ -371,12 +380,12 @@ jobs:
 
           $rebuild
           EOF
-      - if: needs.version.outputs.client-profile != ''
+      - if: needs.version.outputs.client-profile != '' && env.MOBILE_RELEASE == 'on'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mobile-input
           path: mobile-input
-      - if: needs.version.outputs.client-profile != ''
+      - if: needs.version.outputs.client-profile != '' && env.MOBILE_RELEASE == 'on'
         env:
           VERSION: ${{ needs.version.outputs.version }}
           COMMIT: ${{ needs.version.outputs.client-profile }}
