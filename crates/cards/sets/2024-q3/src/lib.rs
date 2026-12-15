@@ -321,6 +321,8 @@ pub mod essence_channeler;
 pub mod etched_cornfield;
 #[path = "blc/evercoat_ursine.rs"]
 pub mod evercoat_ursine;
+#[path = "acr/excalibur_sword_of_eden.rs"]
+pub mod excalibur_sword_of_eden;
 #[path = "dsk/exorcise.rs"]
 pub mod exorcise;
 #[path = "acr/ezio_blade_of_vengeance.rs"]

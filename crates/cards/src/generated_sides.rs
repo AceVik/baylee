@@ -9523,7 +9523,7 @@ pub static UNCOMMON: [CardIndex; 8761] = [
 ];
 
 /// Cards whose reference printing is rare.
-pub static RARE: [CardIndex; 7639] = [
+pub static RARE: [CardIndex; 7645] = [
     CardIndex::new(5),
     CardIndex::new(7),
     CardIndex::new(8),
@@ -11545,6 +11545,7 @@ pub static RARE: [CardIndex; 7639] = [
     CardIndex::new(7036),
     CardIndex::new(7039),
     CardIndex::new(7043),
+    CardIndex::new(7044),
     CardIndex::new(7048),
     CardIndex::new(7049),
     CardIndex::new(7054),
@@ -13340,6 +13341,7 @@ pub static RARE: [CardIndex; 7639] = [
     CardIndex::new(15970),
     CardIndex::new(15974),
     CardIndex::new(15977),
+    CardIndex::new(15980),
     CardIndex::new(15989),
     CardIndex::new(15990),
     CardIndex::new(15999),
@@ -13557,6 +13559,7 @@ pub static RARE: [CardIndex; 7639] = [
     CardIndex::new(17058),
     CardIndex::new(17064),
     CardIndex::new(17068),
+    CardIndex::new(17069),
     CardIndex::new(17072),
     CardIndex::new(17074),
     CardIndex::new(17077),
@@ -15898,6 +15901,7 @@ pub static RARE: [CardIndex; 7639] = [
     CardIndex::new(28472),
     CardIndex::new(28473),
     CardIndex::new(28481),
+    CardIndex::new(28483),
     CardIndex::new(28488),
     CardIndex::new(28490),
     CardIndex::new(28498),
@@ -16240,6 +16244,7 @@ pub static RARE: [CardIndex; 7639] = [
     CardIndex::new(30320),
     CardIndex::new(30329),
     CardIndex::new(30330),
+    CardIndex::new(30331),
     CardIndex::new(30337),
     CardIndex::new(30339),
     CardIndex::new(30348),
@@ -16269,6 +16274,7 @@ pub static RARE: [CardIndex; 7639] = [
     CardIndex::new(30411),
     CardIndex::new(30412),
     CardIndex::new(30413),
+    CardIndex::new(30424),
     CardIndex::new(30426),
     CardIndex::new(30436),
     CardIndex::new(30440),
@@ -17166,7 +17172,7 @@ pub static RARE: [CardIndex; 7639] = [
 ];
 
 /// Cards whose reference printing is mythic rare.
-pub static MYTHIC: [CardIndex; 1346] = [
+pub static MYTHIC: [CardIndex; 1348] = [
     CardIndex::new(6),
     CardIndex::new(10),
     CardIndex::new(14),
@@ -17357,6 +17363,7 @@ pub static MYTHIC: [CardIndex; 1346] = [
     CardIndex::new(11635),
     CardIndex::new(11644),
     CardIndex::new(11674),
+    CardIndex::new(11770),
     CardIndex::new(11779),
     CardIndex::new(11788),
     CardIndex::new(11797),
@@ -17424,6 +17431,7 @@ pub static MYTHIC: [CardIndex; 1346] = [
     CardIndex::new(12881),
     CardIndex::new(12938),
     CardIndex::new(12942),
+    CardIndex::new(12981),
     CardIndex::new(13014),
     CardIndex::new(13022),
     CardIndex::new(13029),
@@ -66401,6 +66409,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
+        CardIndex::new(7044),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
         CardIndex::new(7045),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
@@ -94443,6 +94458,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
+        CardIndex::new(11770),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
         CardIndex::new(11771),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
@@ -101810,6 +101832,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         CardIndex::new(12979),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[Some("boros")],
+            is_un: false,
+        },
+    ),
+    (
+        CardIndex::new(12981),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
             is_un: false,
         },
     ),
@@ -120224,6 +120253,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
+        CardIndex::new(15980),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
         CardIndex::new(15981),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
@@ -126770,6 +126806,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
     ),
     (
         CardIndex::new(17068),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
+        CardIndex::new(17069),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
             is_un: false,
@@ -184715,6 +184758,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
+        CardIndex::new(28483),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
         CardIndex::new(28485),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
@@ -193577,6 +193627,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
+        CardIndex::new(30331),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
         CardIndex::new(30332),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
@@ -194047,6 +194104,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
     ),
     (
         CardIndex::new(30422),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
+        CardIndex::new(30424),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
             is_un: false,

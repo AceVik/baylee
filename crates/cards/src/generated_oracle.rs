@@ -21874,7 +21874,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     // Glimpse of Nature
     &["Whenever you cast a creature spell this turn, draw a card."],
-    &[],
+    // Godo, Bandit Warlord
+    &[
+        "When Godo enters, you may search your library for an Equipment card, put it onto the battlefield, then shuffle.\nWhenever Godo attacks for the first time each turn, untap it and all Samurai you control. After this phase, there is an additional combat phase.",
+    ],
     // Graceful Adept
     &["You have no maximum hand size."],
     // Guardian of Solitude
@@ -35903,7 +35906,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Whenever another creature you control enters, you may gain 1 life.\nWhenever a creature an opponent controls enters, you may have that player lose 1 life.",
     ],
-    &[],
+    // Sword of War and Peace
+    &[
+        "Equipped creature gets +2/+2 and has protection from red and from white.\nWhenever equipped creature deals combat damage to a player, this Equipment deals damage to that player equal to the number of cards in their hand and you gain 1 life for each card in your hand.\nEquip {2}",
+    ],
     // Tezzeret's Gambit
     &[
         "({U/P} can be paid with either {U} or 2 life.)\nDraw two cards, then proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
@@ -39508,7 +39514,10 @@ pub static ORACLE: &[&[&str]] = &[
         "At the beginning of your upkeep, put a muster counter on this enchantment. Then create a 1/1 red and white Soldier creature token with haste for each muster counter on this enchantment.",
     ],
     &[],
-    &[],
+    // Aurelia, the Warleader
+    &[
+        "Flying, vigilance, haste\nWhenever Aurelia attacks for the first time each turn, untap all creatures you control. After this phase, there is an additional combat phase.",
+    ],
     // Balustrade Spy
     &[
         "Flying\nWhen this creature enters, target player reveals cards from the top of their library until they reveal a land card, then puts those cards into their graveyard.",
@@ -48975,7 +48984,10 @@ pub static ORACLE: &[&[&str]] = &[
         "Creatures with power less than this creature's power can't block it.\n{5}{G}: Transform this creature.",
         "Creatures with power less than this creature's power can't block it.\nWhenever this creature deals combat damage to a player, create a 3/2 colorless Eldrazi Horror creature token.",
     ],
-    &[],
+    // Sigarda's Aid
+    &[
+        "You may cast Aura and Equipment spells as though they had flash.\nWhenever an Equipment you control enters, you may attach it to target creature you control.",
+    ],
     // Sigardian Priest
     &["{1}, {T}: Tap target non-Human creature."],
     // Skirsdag Supplicant
@@ -52432,7 +52444,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Tap an untapped Wizard you control: Return target nonland permanent you don't control to its owner's hand.",
     ],
-    &[],
+    // Hammer of Nazahn
+    &[
+        "Whenever Hammer of Nazahn or another Equipment you control enters, you may attach that Equipment to target creature you control.\nEquipped creature gets +2/+0 and has indestructible.\nEquip {4}",
+    ],
     &[],
     // Herald's Horn
     &[
@@ -86213,7 +86228,10 @@ pub static ORACLE: &[&[&str]] = &[
         "Defender (This creature can't attack.)\nReach (This creature can block creatures with flying.)\nOther creatures you control get +1/+0.\nWhenever you attack with two or more creatures, draw a card.",
     ],
     &[],
-    &[],
+    // Excalibur, Sword of Eden
+    &[
+        "This spell costs {X} less to cast, where X is the total mana value of historic permanents you control. (Artifacts, legendaries, and Sagas are historic.)\nEquipped creature gets +10/+0 and has vigilance.\nEquip legendary creature {2}",
+    ],
     &[],
     // Ezio, Blade of Vengeance
     &[
@@ -91579,7 +91597,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "When General Leo Cristophe enters, return up to one target creature card with mana value 3 or less from your graveyard to the battlefield. Then put a +1/+1 counter on General Leo Cristophe for each creature you control.",
     ],
-    &[],
+    // Genji Glove
+    &[
+        "Equipped creature has double strike.\nWhenever equipped creature attacks, if it's the first combat phase of the turn, untap it. After this phase, there is an additional combat phase.\nEquip {3}",
+    ],
     // Gigantoad
     &["As long as you control seven or more lands, this creature gets +2/+2."],
     &[],
@@ -91854,7 +91875,10 @@ pub static ORACLE: &[&[&str]] = &[
         "Choose one —\n• All creatures get -1/-1 until end of turn.\n• Target player reveals their hand. You choose an artifact or creature card from it. That player discards that card.",
     ],
     &[],
-    &[],
+    // Professor Hojo
+    &[
+        "The first activated ability you activate during your turn that targets a creature you control costs {2} less to activate.\nWhenever one or more creatures you control become the target of an activated ability, draw a card. This ability triggers only once each turn.",
+    ],
     &[],
     // Protection Magic
     &[

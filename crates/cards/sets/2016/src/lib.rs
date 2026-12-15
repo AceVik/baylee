@@ -1321,6 +1321,8 @@ pub mod sidar_kondo_of_jamuraa;
 pub mod sifter_of_skulls;
 #[path = "psoi/sigarda_heron_s_grace.rs"]
 pub mod sigarda_heron_s_grace;
+#[path = "emn/sigarda_s_aid.rs"]
+pub mod sigarda_s_aid;
 #[path = "emn/sigardian_priest.rs"]
 pub mod sigardian_priest;
 #[path = "c16/silas_renn_seeker_adept.rs"]

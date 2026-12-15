@@ -647,6 +647,8 @@ pub mod grisly_survivor;
 pub mod growing_rites_of_itlimoc;
 #[path = "akh/gust_walker.rs"]
 pub mod gust_walker;
+#[path = "c17/hammer_of_nazahn.rs"]
+pub mod hammer_of_nazahn;
 #[path = "akh/hapatra_s_mark.rs"]
 pub mod hapatra_s_mark;
 #[path = "akh/hapatra_vizier_of_poisons.rs"]
