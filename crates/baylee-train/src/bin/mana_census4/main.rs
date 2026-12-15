@@ -28,9 +28,9 @@ use clap::Parser;
 use rayon::prelude::*;
 
 mod agree;
-mod labels3;
 #[cfg(test)]
 mod harabaz;
+mod labels3;
 mod records;
 mod replay;
 mod rollout;
@@ -97,6 +97,13 @@ struct Args {
     /// question the resolution asks, `default` answers every payment alike.
     #[arg(long, value_enum)]
     resolve: Option<Resolve>,
+    /// Writes the format byte the client sends at runtime, by the shape the
+    /// run was planned as (`a-hl2` and `h-hl2-*` carry Highlander, 1), not the
+    /// byte of the record's preset (Freeform for those). On for `--resolve`
+    /// (v3 rows); for v2 rows only with this flag, so a plain census stays
+    /// byte for byte what it was (#609).
+    #[arg(long)]
+    planned_format: bool,
     /// New report path; an existing report is never overwritten.
     #[arg(long)]
     out: PathBuf,
@@ -119,10 +126,18 @@ fn main() -> anyhow::Result<()> {
     let mut paired = args
         .split_out
         .as_deref()
-        .map(|directory| shards::Split::new(directory, args.shard_rows, args.val_percent, resolve.is_some()))
+        .map(|directory| {
+            shards::Split::new(
+                directory,
+                args.shard_rows,
+                args.val_percent,
+                resolve.is_some(),
+            )
+        })
         .transpose()?;
     let options = replay::Options {
         resolve,
+        format: None,
         emit: writer.is_some() || paired.is_some(),
         rollouts: args.rollouts,
         alternatives: args.alternatives,
@@ -143,6 +158,15 @@ fn main() -> anyhow::Result<()> {
     for root in &args.runs {
         for directory in records::directories(root)? {
             let entries = records::entries(&directory)?;
+            let set = directory
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+            let options = replay::Options {
+                format: (args.planned_format || resolve.is_some())
+                    .then(|| replay::planned_format(&set))
+                    .flatten(),
+                ..options
+            };
             let mut run = stats::Stats::default();
             let entries = &entries[..entries.len().min(args.max_games)];
             // In chunks, so that rows reach the disk as they are made.

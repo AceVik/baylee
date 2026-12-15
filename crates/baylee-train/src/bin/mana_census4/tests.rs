@@ -108,6 +108,7 @@ fn census() -> &'static Stats {
         situation::set_runtime(None);
         let options = replay::Options {
             resolve: None,
+            format: None,
             emit: true,
             rollouts: 0,
             alternatives: 2,
@@ -213,7 +214,8 @@ fn census_of_run(directory: &Path, games: usize) -> Stats {
     situation::set_net(net);
     situation::set_runtime(None);
     let options = replay::Options {
-            resolve: None,
+        resolve: None,
+        format: None,
         emit: true,
         rollouts: 0,
         alternatives: 2,
@@ -269,4 +271,126 @@ fn the_200_game_slice_holds_its_floors() {
     ] {
         assert!(count(name) >= floor, "{name} {} under {floor}", count(name));
     }
+}
+
+/// #609: the rows carry the format byte the planned shape gives, not the
+/// record's preset. The sample is `a-cmd2` (records say Commander, 0); asked
+/// to write a Highlander table's byte, every row carries 1, and without the
+/// override every row carries the record's 0.
+#[test]
+fn rows_carry_the_planned_format_byte() {
+    use baylee_mana_net::shape2::{OFFSETS, ROW_BYTES};
+    let entries = records::entries(sample()).expect("the sample's index");
+    let rows_of = |format: Option<u8>| {
+        let options = replay::Options {
+            resolve: None,
+            format,
+            emit: true,
+            rollouts: 0,
+            alternatives: 2,
+            worlds: 2,
+        };
+        let mut bytes = Vec::new();
+        for entry in &entries[..8] {
+            let mut stats = Stats::default();
+            stats.emit = true;
+            records::record(sample(), entry)
+                .and_then(|lines| replay::game(&lines, options, &mut stats))
+                .expect("the game replays");
+            bytes.extend_from_slice(&stats.rows);
+        }
+        bytes
+    };
+    let (record, planned) = (rows_of(None), rows_of(Some(1)));
+    assert!(
+        !record.is_empty() && record.len() % ROW_BYTES == 0,
+        "rows were written"
+    );
+    assert_eq!(record.len(), planned.len());
+    let at = OFFSETS[2] + 17;
+    for (own, (kept, changed)) in record
+        .chunks(ROW_BYTES)
+        .zip(planned.chunks(ROW_BYTES))
+        .enumerate()
+    {
+        assert_eq!(kept[at], 0, "row {own}: the record's own byte");
+        assert_eq!(changed[at], 1, "row {own}: the planned byte");
+        // Nothing else of a row depends on the format byte.
+        let (mut a, mut b) = (kept.to_vec(), changed.to_vec());
+        a[at] = 0;
+        b[at] = 0;
+        assert_eq!(a, b, "row {own} differs beyond the format byte");
+    }
+}
+
+/// v2 byte equality (#609, A2 step 1): with `--resolve` off the census writes
+/// the v2 shards of origin/main's census, byte for byte. Runs both programs
+/// over the same games and compares every file they write (the shards, their
+/// sidecars with the SHA-256, the catalogue).
+///
+/// `MANA_BASE_CENSUS`: a `mana_census4` built from origin/main;
+/// `MANA_NEW_CENSUS`: one built from this branch; `MANA_CENSUS_SETS`: the
+/// game sets, separated by `:`; `MANA_CENSUS_GAMES`: games of each (default 70);
+/// `MANA_EQUALITY_OUT`: a new directory for both outputs.
+#[test]
+#[ignore = "needs two census binaries and recorded sets: MANA_BASE_CENSUS, MANA_NEW_CENSUS, MANA_CENSUS_SETS, MANA_EQUALITY_OUT"]
+fn v2_rows_equal_the_baseline_census() {
+    use std::process::Command;
+    let var = |name: &str| std::env::var_os(name).unwrap_or_else(|| panic!("{name} is not set"));
+    let sets: Vec<std::path::PathBuf> = std::env::split_paths(&var("MANA_CENSUS_SETS")).collect();
+    let games = std::env::var("MANA_CENSUS_GAMES").unwrap_or_else(|_| "70".into());
+    let out = std::path::PathBuf::from(var("MANA_EQUALITY_OUT"));
+    let mut sides = Vec::new();
+    for (side, binary) in [("base", "MANA_BASE_CENSUS"), ("new", "MANA_NEW_CENSUS")] {
+        let split = out.join(side).join("split");
+        let status = Command::new(var(binary))
+            .arg("--runs")
+            .args(&sets)
+            .args(["--max-games", &games, "--threads", "6"])
+            .arg("--split-out")
+            .arg(&split)
+            .arg("--out")
+            .arg(out.join(side).join("report.json"))
+            .stdout(std::process::Stdio::null())
+            .status()
+            .expect("the census starts");
+        assert!(status.success(), "{side} census failed");
+        sides.push(split);
+    }
+    fn files(root: &Path, at: &Path, into: &mut Vec<std::path::PathBuf>) {
+        for child in std::fs::read_dir(at).expect("directory") {
+            let path = child.expect("entry").path();
+            if path.is_dir() {
+                files(root, &path, into);
+            } else {
+                into.push(path.strip_prefix(root).expect("inside").to_path_buf());
+            }
+        }
+    }
+    let (mut base, mut new) = (Vec::new(), Vec::new());
+    files(&sides[0], &sides[0], &mut base);
+    files(&sides[1], &sides[1], &mut new);
+    base.sort();
+    new.sort();
+    assert_eq!(base, new, "the same files");
+    assert!(!base.is_empty(), "the census wrote nothing");
+    let mut bytes = 0;
+    for name in &base {
+        let (a, b) = (
+            std::fs::read(sides[0].join(name)).expect("base file"),
+            std::fs::read(sides[1].join(name)).expect("new file"),
+        );
+        assert!(
+            a == b,
+            "{} differs ({} against {} bytes)",
+            name.display(),
+            a.len(),
+            b.len()
+        );
+        bytes += a.len();
+    }
+    eprintln!(
+        "v2 byte equality: {} files, {bytes} bytes identical",
+        base.len()
+    );
 }
