@@ -790,6 +790,8 @@ fn presses(
                 }
             }
             ChatPress::Tab(tab) => {
+                // A tab of the folded head opens the window on it.
+                ui.unfold();
                 select_tab(&mut host, ui, tab);
                 ui.filters = None;
             }
@@ -838,8 +840,10 @@ fn presses(
                 host.act(Intent::Panel(None));
             }
             ChatPress::Minimise => {
-                ui.minimised = true;
-                ui.typing = false;
+                // The same button folds the window and unfolds it again:
+                // a folded head had no other way back but the pill, which
+                // stands only while the window is shut.
+                ui.toggle_minimised();
             }
             ChatPress::Restore => {
                 if ui.open && !ui.minimised {

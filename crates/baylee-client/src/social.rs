@@ -447,6 +447,20 @@ impl ChatUi {
     pub fn holds_keyboard(&self) -> bool {
         self.typing || self.swallow || self.vault_open
     }
+
+    /// The head's minimise button: it folds the open window to its head and,
+    /// pressed on the folded head, unfolds it again. (Only the pill stood
+    /// for a way back, and the pill is drawn only while the window is
+    /// shut, so a folded window could not be opened any more.)
+    pub fn toggle_minimised(&mut self) {
+        self.minimised = !self.minimised;
+        self.typing = false;
+    }
+
+    /// A tab pressed on the folded head opens the window on that tab.
+    pub fn unfold(&mut self) {
+        self.minimised = false;
+    }
 }
 
 /// Which of the chat's text boxes has the keys while [`ChatUi::typing`].

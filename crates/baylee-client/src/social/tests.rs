@@ -772,6 +772,24 @@ mod header_ask {
         header_ask(&mut host, &mut ui, ShellAsk::Chat);
         assert!(ui.open && !ui.minimised && ui.typing);
     }
+
+    #[test]
+    fn a_folded_window_unfolds_by_the_same_button_and_by_a_tab() {
+        let mut ui = ChatUi {
+            open: true,
+            typing: true,
+            ..ChatUi::default()
+        };
+        ui.toggle_minimised();
+        assert!(ui.open && ui.minimised && !ui.typing, "folded, caret gone");
+        ui.toggle_minimised();
+        assert!(ui.open && !ui.minimised, "the second press unfolds it");
+        ui.toggle_minimised();
+        ui.unfold();
+        assert!(ui.open && !ui.minimised, "a tab press unfolds it too");
+        ui.unfold();
+        assert!(!ui.minimised, "unfolding an open window changes nothing");
+    }
 }
 
 mod swallowed_key {
