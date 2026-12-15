@@ -202,7 +202,7 @@ fn the_model_file_is_what_the_sidecar_says() {
         model::parse_sum(EMBEDDED_SUM)
     );
     let embedded = Model::embedded().expect("the built-in model verifies");
-    assert_eq!(embedded.id().to_string(), "bmn2-w64r2-e533e3c377728309");
+    assert_eq!(embedded.id().to_string(), "bmn2-w64r2-a7385770381a5040");
     assert_eq!(embedded.id().bytes, 81_160);
     assert_eq!(EMBEDDED, common::NET, "the built-in model is the fixture's");
     for bytes in [EMBEDDED, common::NET, b"", b"BMN2"] {

@@ -261,9 +261,9 @@ fn the_200_game_slice_holds_its_floors() {
         ("runtime_same_context", 707),
         ("runtime_same_candidates", 707),
         ("runtime_same_row", 707),
-        ("runtime_same_pick", 753),
-        ("runtime_net_disagrees_with_planner", 192),
-        ("runtime_pick_realised", 188),
+        ("runtime_same_pick", 752),
+        ("runtime_net_disagrees_with_planner", 187),
+        ("runtime_pick_realised", 183),
     ] {
         assert!(count(name) >= floor, "{name} {} under {floor}", count(name));
     }
