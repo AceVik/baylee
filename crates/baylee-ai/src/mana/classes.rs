@@ -250,3 +250,203 @@ pub(crate) fn features(
     out[22] = u8::from(legal.unpaid_abilities.iter().any(|(of, ..)| *of == id));
     out
 }
+
+/// What one untapped member of `class` pours into the pool at `view`: the
+/// planner's amount where the ability is fixed, and a fresh count of the
+/// board where it is not (Harabaz Druid's Allies, Gaea's Cradle's creatures,
+/// `baylee_ai::mana_poured`). At least one: a permanent the engine offers a
+/// tap on makes mana, whatever the planner could not count.
+///
+/// Read off the view alone, so it answers on any table position, the
+/// opponent's turn included, where the seat has no `LegalActions`.
+#[must_use]
+pub fn pours(view: &PlayerView, class: &Class, member: ObjectId) -> u8 {
+    let base = class.features[12].max(1);
+    let mut read: Option<u8> = None;
+    for tap in &class.taps {
+        let TapKind::Ability(index) = tap else {
+            continue;
+        };
+        let Some(effects) = mana_effects(view, member, *index) else {
+            continue;
+        };
+        if variable_amount(effects).is_some() {
+            if let Some(now) = crate::mana_poured(view, member, effects) {
+                read = Some(read.map_or(now, |best| best.max(now)));
+            }
+        }
+    }
+    read.map_or(base, |read| read.max(1))
+}
+
+/// The effects of the mana ability `index` of `member`, when it is a printed
+/// activated one.
+fn mana_effects(
+    view: &PlayerView,
+    member: ObjectId,
+    index: u32,
+) -> Option<&'static [baylee_cards_dsl::Effect]> {
+    match crate::activate::printed(view, member, index)? {
+        baylee_cards_dsl::AbilityDef::Activated { effects, .. }
+        | baylee_cards_dsl::AbilityDef::ActivatedConditional { effects, .. } => Some(effects),
+        _ => None,
+    }
+}
+
+/// The amount of the one `AddMana` of `effects` when it is not a fixed number.
+fn variable_amount(effects: &[baylee_cards_dsl::Effect]) -> Option<baylee_cards_dsl::Amount> {
+    let mut amounts = effects.iter().filter_map(|effect| match effect {
+        baylee_cards_dsl::Effect::AddMana { amount, .. } => Some(*amount),
+        _ => None,
+    });
+    let amount = amounts.next()?;
+    amounts.next().is_none().then_some(amount)?;
+    (!matches!(amount, baylee_cards_dsl::Amount::Fixed(_))).then_some(amount)
+}
+
+/// The hand card `id` as the permanent it becomes once it resolves, for the
+/// filters a count-scaling mana ability reads (types, subtypes, colours,
+/// supertypes, power). `None` for a card the catalogue does not know.
+fn as_permanent(view: &PlayerView, id: ObjectId) -> Option<baylee_view::PublicObject> {
+    use baylee_core::types::{SubtypeSet, SupertypeSet};
+    let hand = view.hand.iter().find(|hand| hand.id == id)?;
+    let def = baylee_cards::by_index(hand.card.index)?;
+    let face = def.faces.get(usize::from(hand.card.face)).or(def.faces.first())?;
+    let controller = view.decision_player.unwrap_or(view.seat);
+    let mut subtypes = SubtypeSet::EMPTY;
+    for &subtype in face.subtypes {
+        subtypes.insert(subtype);
+    }
+    Some(baylee_view::PublicObject {
+        battle_protector: None,
+        id,
+        card: Some(hand.card),
+        rules: None,
+        prepared_spell: None,
+        name: hand.name.as_str().into(),
+        controller,
+        owner: controller,
+        commander: false,
+        status: baylee_view::ObjectStatus::default(),
+        types: hand.types,
+        supertypes: SupertypeSet::from(face.supertypes),
+        subtypes,
+        chosen_subtype: None,
+        second_chosen_subtype: None,
+        chosen_card_type: None,
+        chosen_number: None,
+        chosen_name: None,
+        chosen_opponent: None,
+        chosen_color: None,
+        chosen_x: None,
+        linked_exile: Vec::new(),
+        unlocked_doors: None,
+        suspended: false,
+        plotted: false,
+        warped: false,
+        suspected: false,
+        class_level: None,
+        token: None,
+        colors: hand.colors,
+        mana_value: hand.mana_value,
+        keywords: 0,
+        power: face.power,
+        toughness: face.toughness,
+        base_power: face.power,
+        base_toughness: face.toughness,
+        loyalty: None,
+        damage: 0,
+        counters: Vec::new(),
+        attached_to: None,
+        targets: Vec::new(),
+        stack_item: None,
+        times_kicked: 0,
+        bought_back: false,
+        summoning_sick: true,
+        does_not_untap: false,
+        ability_mana_spending: baylee_core::mana::ManaSpending::EXACT,
+        granted_mana: None,
+        board_mana: None,
+        flashback: None,
+        grants: Vec::new(),
+        ability_sources: Vec::new(),
+        word_changes: Vec::new(),
+    })
+}
+
+/// Per class: what one untapped member pours once the permanent spell `spell`
+/// of the hand has resolved. [`pours`] now, plus one where the ability counts
+/// the battlefield by a filter the spell's own types and subtypes match.
+///
+/// Exact for exactly that: not for tokens or permanents an enter trigger
+/// makes, not for a count that is not a plain `CountOf` of the battlefield
+/// (a devotion, a `Times`), and not for a spell that is no permanent (it
+/// leaves the count as it is, which is also what it does).
+#[must_use]
+pub fn amounts_after(view: &PlayerView, classes: &[Class], spell: ObjectId) -> Vec<u8> {
+    let object = as_permanent(view, spell).filter(|object| {
+        object.types.intersects(
+            TypeSet::CREATURE
+                .union(TypeSet::ARTIFACT)
+                .union(TypeSet::ENCHANTMENT)
+                .union(TypeSet::LAND)
+                .union(TypeSet::PLANESWALKER)
+                .union(TypeSet::BATTLE),
+        )
+    });
+    let agent = crate::HeuristicAgent::new(crate::AIProfile::STEADY);
+    classes
+        .iter()
+        .map(|class| {
+            let Some(&member) = class.members.first() else {
+                return 0;
+            };
+            let now = pours(view, class, member);
+            let Some(object) = &object else {
+                return now;
+            };
+            let mut after = now;
+            for tap in &class.taps {
+                let TapKind::Ability(index) = tap else {
+                    continue;
+                };
+                let Some(effects) = mana_effects(view, member, *index) else {
+                    continue;
+                };
+                if let Some(baylee_cards_dsl::Amount::CountOf { filter, zone }) =
+                    variable_amount(effects)
+                    && matches!(zone, baylee_cards_dsl::ZoneSel::Battlefield)
+                    && agent.filter_matches(
+                        filter,
+                        view,
+                        object,
+                        baylee_cards_dsl::ZoneRef::Battlefield,
+                        Some(member),
+                    ) == Some(true)
+                {
+                    after = after.max(now.saturating_add(1));
+                }
+            }
+            after
+        })
+        .collect()
+}
+
+/// The static estimate of the mana a payment leaves once the spell has
+/// resolved: every untapped member of every class at its amount after
+/// (`after`, as [`amounts_after`] reads it), plus the mana the taps made
+/// beyond the spell's `cost` (it floats). From the classes alone, so the
+/// runtime reads the same number the labeler's input holds; the labeler's own
+/// answer is the engine's (`baylee_train::mana4::resolve`).
+#[must_use]
+pub fn static_left(classes: &[Class], after: &[u8], used: &[u16], cost: u32) -> i32 {
+    let (mut left, mut made) = (0_i64, 0_i64);
+    for ((class, &grown), &used) in classes.iter().zip(after).zip(used) {
+        let members = i64::try_from(class.members.len()).unwrap_or(i64::MAX);
+        let untapped = (members - i64::from(used)).max(0);
+        left += untapped * i64::from(grown.max(1));
+        made += i64::from(used) * i64::from(class.features[12].max(1));
+    }
+    let floating = (made - i64::from(cost)).max(0);
+    i32::try_from(left + floating).unwrap_or(i32::MAX)
+}

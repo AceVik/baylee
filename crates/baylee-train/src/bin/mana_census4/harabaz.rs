@@ -820,3 +820,141 @@ fn planner_front() {
         }
     }
 }
+
+/// One scene read the v3 way: the census's row with the spell's resolution
+/// followed (`Stats::resolve`), as text per candidate and as the row.
+struct Read3 {
+    lines: Vec<String>,
+    row: Option<Vec<u8>>,
+    /// The kind of the stops that sent the row back to the taps, by count.
+    stops: Vec<(String, u64)>,
+}
+
+impl Read3 {
+    /// The slot of the candidate that taps exactly `taps` (as `taps_text`
+    /// writes it, in the row's class order), where there is one.
+    fn slot_of(&self, names: &[String], taps: &str) -> Option<usize> {
+        let row = self.row.as_ref()?;
+        baylee_mana_net::shape3::candidates_of(row)
+            .position(|(bytes, _)| taps_text(names, &bytes[..mana4::CLASSES]) == taps)
+    }
+}
+
+fn read3(scene: &Scene, format: u8, answers: mana4::Answers) -> (Read3, Vec<String>) {
+    use baylee_mana_net::shape3;
+    let mut session = table(
+        (&scene.hand, &scene.board),
+        (&[], &scene.opponent_board),
+        None,
+    );
+    let (view, legal) = reach(&mut session, scene.when);
+    let card = find(&view, scene.spell);
+    let names = class_names(&view, &legal);
+    let mut stats = Stats::default();
+    stats.emit = true;
+    stats.format = format;
+    stats.resolve = Some(answers);
+    analyse(&session, &view, &legal, card, None, &mut stats);
+    let row_bytes = shape3::ROW_BYTES;
+    let row: Option<Vec<u8>> = (stats.rows.len() >= row_bytes).then(|| stats.rows[..row_bytes].to_vec());
+    let stops: Vec<(String, u64)> = stats
+        .counts
+        .iter()
+        .filter(|(key, _)| key.starts_with("v3_stop") || key.starts_with("skip") || *key == "trivial" || *key == "v3_rows_fallback" || *key == "v3_rows_resolved")
+        .map(|(key, &count)| (key.clone(), count))
+        .collect();
+    let mut lines = vec![format!(
+        "== {} [{:?}, format {format}, {answers:?}] spell {} | classes {names:?}",
+        scene.name, scene.when, scene.spell
+    )];
+    for (key, count) in &stops {
+        lines.push(format!("   census: {key} = {count}"));
+    }
+    if let Some(row) = &row {
+        let net = Net::from_bytes(baylee_mana_net::model::EMBEDDED).expect("the built-in model");
+        let pick = net.row_pick(shape3::v2_row(row)).map(|(slot, _)| slot);
+        let fell = shape3::fell_back(row);
+        lines.push(format!(
+            "   v3 row: {} (amounts after {:?})",
+            if fell { "FALLBACK to the taps" } else { "resolved" },
+            &shape3::amounts_after(row)[..names.len()]
+        ));
+        for (slot, (bytes, extra)) in shape3::candidates_of(row).enumerate() {
+            let v2 = shape2::walk_vector(bytes);
+            let v3 = shape3::walk_vector(bytes, extra);
+            let base = shape2::DEMANDS - 1 + shape2::PAIRS;
+            let bits = v2[..base].iter().filter(|&&bit| bit != 0).count();
+            lines.push(format!(
+                "   cand {slot}: taps [{}]{} | v2: pay+pair {bits} creat {} power {} taps {} | v3: mana left {} (static {}){} | v2 {} v3 {}{}",
+                taps_text(&names, &bytes[..mana4::CLASSES]),
+                if shape3::planner(bytes) { " PLANNER" } else { "" },
+                v2[base],
+                v2[base + 1],
+                -v2[base + 4],
+                v3[base + 4],
+                extra[shape3::extra::STATIC_LEFT],
+                if fell { " [fallback: taps]" } else { "" },
+                if bytes[at::LABEL_FLAGS] == FLAG_DOMINATED { "DOMINATED" } else { "front" },
+                if shape3::dominated(extra) { "DOMINATED" } else { "front" },
+                if pick == Some(slot) { " <- C1 PICK" } else { "" },
+            ));
+        }
+    } else {
+        lines.push("   (no v3 row: trivial or skipped)".to_owned());
+    }
+    (Read3 { lines, row, stops }, names)
+}
+
+/// Prints every scene's v3 vectors beside its v2 ones, strict and default.
+#[test]
+#[ignore = "a report: cargo test ... harabaz_v3 -- --ignored --nocapture"]
+fn harabaz_v3() {
+    let filter = std::env::var("HARABAZ_ONLY").ok();
+    for scene in scenes() {
+        if filter.as_deref().is_some_and(|f| !scene.name.contains(f)) {
+            continue;
+        }
+        for answers in [mana4::Answers::Strict, mana4::Answers::Default] {
+            for line in read3(&scene, 0, answers).0.lines {
+                println!("{line}");
+            }
+        }
+    }
+}
+
+/// The two rows the fix is for: the land payment dominates the source that
+/// grows with the spell. In the mode that follows the resolution to its end.
+#[test]
+fn the_payment_that_keeps_the_growing_source_dominates() {
+    use baylee_mana_net::shape3;
+    let all = scenes();
+    let scene = |name: &str| all.iter().find(|s| s.name == name).unwrap_or_else(|| panic!("{name}"));
+    for (name, keeps, spends) in [
+        ("main1: druid + 1 ally, 2 Plains, ally cost 2", "2:2xPlains", "1:1xHarabaz Druid"),
+        (
+            "cradle: Gaea's Cradle + Grizzly Bears on board + 2 Forest, cast Grizzly Bears",
+            "2:2xForest",
+            "1:2xForest+1:1xGaea's Cradle",
+        ),
+    ] {
+        let mut read = None;
+        for answers in [mana4::Answers::Strict, mana4::Answers::Default] {
+            let (got, names) = read3(scene(name), 0, answers);
+            for line in &got.lines {
+                println!("{line}");
+            }
+            let resolved = got.row.as_ref().is_some_and(|row| !shape3::fell_back(row));
+            if resolved {
+                read = Some((got, names, answers));
+                break;
+            }
+        }
+        let (got, names, answers) = read.unwrap_or_else(|| panic!("{name}: no mode resolved the row"));
+        println!("{name}: resolved with {answers:?}");
+        let row = got.row.as_ref().expect("a row");
+        let keeps_slot = got.slot_of(&names, keeps).unwrap_or_else(|| panic!("no candidate {keeps}"));
+        let spends_slot = got.slot_of(&names, spends).unwrap_or_else(|| panic!("no candidate {spends}"));
+        assert!(!shape3::dominated(shape3::slot(row, keeps_slot).1), "{name}: {keeps} is dominated");
+        assert!(shape3::dominated(shape3::slot(row, spends_slot).1), "{name}: {spends} is not dominated");
+    }
+}

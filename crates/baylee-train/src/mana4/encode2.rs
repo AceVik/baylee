@@ -98,6 +98,22 @@ impl Candidate {
     }
 }
 
+/// The candidates a row keeps, by index, in slot order: the first
+/// [`CANDIDATES`], and a planner's payment past them replaces the last slot
+/// when none of those is the planner's.
+#[must_use]
+pub fn kept_indices<'a>(candidates: impl IntoIterator<Item = &'a Candidate>) -> Vec<usize> {
+    let candidates: Vec<&Candidate> = candidates.into_iter().collect();
+    let mut kept: Vec<usize> = (0..candidates.len().min(CANDIDATES)).collect();
+    if candidates.len() > CANDIDATES
+        && !kept.iter().any(|&at| candidates[at].planner)
+        && let Some(at) = (CANDIDATES..candidates.len()).find(|&at| candidates[at].planner)
+    {
+        kept[CANDIDATES - 1] = at;
+    }
+    kept
+}
+
 /// One row; `None` when the situation has more classes than a row holds.
 /// Demands past a row's slots are left out. Candidates past its slots are cut
 /// in the order given (the caller's order must not depend on the labels); the
@@ -131,20 +147,10 @@ pub fn row(
         );
     }
     out.extend_from_slice(&context);
-    let mut kept: Vec<[u8; CANDIDATE_BYTES]> = candidates
-        .iter()
-        .take(CANDIDATES)
-        .map(Candidate::bytes)
+    let mut kept: Vec<[u8; CANDIDATE_BYTES]> = kept_indices(candidates)
+        .into_iter()
+        .map(|at| candidates[at].bytes())
         .collect();
-    // A planner's payment past the last slot replaces the last candidate.
-    if candidates.len() > CANDIDATES
-        && let Some(planner) = candidates.iter().skip(CANDIDATES).find(|c| c.planner)
-        && !kept
-            .iter()
-            .any(|bytes| bytes[at::FLAGS] & FLAG_PLANNER != 0)
-    {
-        kept[CANDIDATES - 1] = planner.bytes();
-    }
     let vectors: Vec<[i32; VECTOR]> = kept
         .iter()
         .map(|bytes| shape2::walk_vector(bytes))

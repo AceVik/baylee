@@ -13,6 +13,8 @@ use sha2::{Digest as _, Sha256};
 
 pub(super) struct Writer {
     directory: PathBuf,
+    /// Rows are `mana4-shard-v3` (the v2 row and a trailer).
+    v3: bool,
     shard_rows: usize,
     next: usize,
     open: Vec<u8>,
@@ -21,8 +23,16 @@ pub(super) struct Writer {
 }
 
 impl Writer {
+    fn row_bytes(&self) -> usize {
+        if self.v3 {
+            baylee_mana_net::shape3::ROW_BYTES
+        } else {
+            mana4::ROW_BYTES
+        }
+    }
+
     /// A writer into `directory`, which must not hold shards yet.
-    pub fn new(directory: &Path, shard_rows: usize) -> anyhow::Result<Self> {
+    pub fn new(directory: &Path, shard_rows: usize, v3: bool) -> anyhow::Result<Self> {
         std::fs::create_dir_all(directory)?;
         let catalogue = std::fs::OpenOptions::new()
             .write(true)
@@ -31,6 +41,7 @@ impl Writer {
             .with_context(|| format!("{} already holds a run", directory.display()))?;
         Ok(Self {
             directory: directory.to_path_buf(),
+            v3,
             shard_rows,
             next: 0,
             open: Vec::new(),
@@ -51,13 +62,19 @@ impl Writer {
             serde_json::to_writer(&mut self.catalogue, &line)?;
             self.catalogue.write_all(b"\n")?;
         }
-        for row in rows.as_chunks::<{ mana4::ROW_BYTES }>().0 {
+        let row_bytes = self.row_bytes();
+        anyhow::ensure!(rows.len() % row_bytes == 0, "rows are not whole rows");
+        for row in rows.chunks_exact(row_bytes) {
             // The writer recomputes dominance from the row's own walk fields.
-            baylee_mana_net::shape2::check_labels(row)
-                .map_err(|why| anyhow::anyhow!("row {}: {why}", self.rows))?;
+            if self.v3 {
+                baylee_mana_net::shape3::check_labels(row)
+            } else {
+                baylee_mana_net::shape2::check_labels(row)
+            }
+            .map_err(|why| anyhow::anyhow!("row {}: {why}", self.rows))?;
             self.open.extend_from_slice(row);
             self.rows += 1;
-            if self.open.len() >= self.shard_rows * mana4::ROW_BYTES {
+            if self.open.len() >= self.shard_rows * row_bytes {
                 self.flush()?;
             }
         }
@@ -75,8 +92,8 @@ impl Writer {
             write!(sha, "{byte:02x}").expect("write to String");
         }
         let header = json!({
-            "layout": mana4::layout(),
-            "rows": self.open.len() / mana4::ROW_BYTES,
+            "layout": if self.v3 { mana4::layout3() } else { mana4::layout() },
+            "rows": self.open.len() / self.row_bytes(),
             "sha256": sha,
             "engine_revision": baylee_build::COMMIT,
         });
@@ -102,6 +119,7 @@ impl Writer {
 /// run's name and the deck's, the same as P2b and P2c used.
 pub(super) struct Split {
     root: PathBuf,
+    v3: bool,
     shard_rows: usize,
     val_percent: u64,
     runs: std::collections::BTreeMap<String, [Writer; 2]>,
@@ -110,10 +128,11 @@ pub(super) struct Split {
 }
 
 impl Split {
-    pub fn new(root: &Path, shard_rows: usize, val_percent: u64) -> anyhow::Result<Self> {
+    pub fn new(root: &Path, shard_rows: usize, val_percent: u64, v3: bool) -> anyhow::Result<Self> {
         std::fs::create_dir_all(root)?;
         Ok(Self {
             root: root.to_path_buf(),
+            v3,
             shard_rows,
             val_percent,
             runs: std::collections::BTreeMap::new(),
@@ -141,8 +160,13 @@ impl Split {
         rows: &[u8],
         seats: &[u8],
     ) -> anyhow::Result<()> {
+        let row_bytes = if self.v3 {
+            baylee_mana_net::shape3::ROW_BYTES
+        } else {
+            mana4::ROW_BYTES
+        };
         anyhow::ensure!(
-            rows.len() == seats.len() * mana4::ROW_BYTES,
+            rows.len() == seats.len() * row_bytes,
             "rows and seats are not aligned"
         );
         for (at, &seat) in seats.iter().enumerate() {
@@ -156,13 +180,13 @@ impl Split {
                 .insert(deck.clone());
             if !self.runs.contains_key(run) {
                 let make =
-                    |half: &str| Writer::new(&self.root.join(run).join(half), self.shard_rows);
+                    |half: &str| Writer::new(&self.root.join(run).join(half), self.shard_rows, self.v3);
                 let writers = [make("train")?, make("val")?];
                 self.runs.insert(run.to_owned(), writers);
             }
             let writer = &mut self.runs.get_mut(run).expect("just made")[usize::from(held)];
             writer.add(
-                &rows[at * mana4::ROW_BYTES..(at + 1) * mana4::ROW_BYTES],
+                &rows[at * row_bytes..(at + 1) * row_bytes],
                 &[],
                 &Value::Null,
             )?;

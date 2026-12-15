@@ -10,7 +10,9 @@
 
 mod encode;
 mod encode2;
+mod encode3;
 mod explore;
+mod resolve;
 
 pub mod scenario;
 
@@ -23,4 +25,6 @@ pub use encode2::{
     CANDIDATES, CLASSES, Candidate, DEMANDS, Demand, FLAG_DOMINATED, FLAG_FRONT, FLAG_PLANNER,
     FORMAT, Fields, ROW_BYTES, context, input_twins_disagree, layout, row,
 };
+pub use encode3::{After, Candidate3, layout as layout3, row3};
+pub use resolve::{Answers, Resolved, Stopped, resolve};
 pub use explore::{Class, Edge, Exploration, Limits, Node, TapKind, classes, explore};

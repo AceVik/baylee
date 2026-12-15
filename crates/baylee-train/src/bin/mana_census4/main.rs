@@ -28,6 +28,7 @@ use clap::Parser;
 use rayon::prelude::*;
 
 mod agree;
+mod labels3;
 #[cfg(test)]
 mod harabaz;
 mod records;
@@ -38,6 +39,13 @@ mod situation;
 mod stats;
 #[cfg(test)]
 mod tests;
+
+/// How a resolution's questions are answered (`--resolve`).
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Resolve {
+    Strict,
+    Default,
+}
 
 #[derive(Parser)]
 #[command(about = "Census of payment situations in recorded games (Mana-AI M0)")]
@@ -84,6 +92,11 @@ struct Args {
     /// census's (`runtime_*` counts).
     #[arg(long)]
     runtime: bool,
+    /// Continue every payment through the resolution of its spell and write
+    /// `mana4-shard-v3` rows (`baylee_mana_net::shape3`): `strict` stops at any
+    /// question the resolution asks, `default` answers every payment alike.
+    #[arg(long, value_enum)]
+    resolve: Option<Resolve>,
     /// New report path; an existing report is never overwritten.
     #[arg(long)]
     out: PathBuf,
@@ -94,17 +107,22 @@ fn main() -> anyhow::Result<()> {
     rayon::ThreadPoolBuilder::new()
         .num_threads(args.threads)
         .build_global()?;
+    let resolve = args.resolve.map(|how| match how {
+        Resolve::Strict => baylee_train::mana4::Answers::Strict,
+        Resolve::Default => baylee_train::mana4::Answers::Default,
+    });
     let mut writer = args
         .shards_out
         .as_deref()
-        .map(|directory| shards::Writer::new(directory, args.shard_rows))
+        .map(|directory| shards::Writer::new(directory, args.shard_rows, resolve.is_some()))
         .transpose()?;
     let mut paired = args
         .split_out
         .as_deref()
-        .map(|directory| shards::Split::new(directory, args.shard_rows, args.val_percent))
+        .map(|directory| shards::Split::new(directory, args.shard_rows, args.val_percent, resolve.is_some()))
         .transpose()?;
     let options = replay::Options {
+        resolve,
         emit: writer.is_some() || paired.is_some(),
         rollouts: args.rollouts,
         alternatives: args.alternatives,
@@ -134,6 +152,7 @@ fn main() -> anyhow::Result<()> {
                     .map(|entry| {
                         let mut stats = stats::Stats::default();
                         stats.emit = options.emit;
+                        stats.resolve = options.resolve;
                         match records::record(&directory, entry)
                             .and_then(|lines| replay::game(&lines, options, &mut stats))
                         {

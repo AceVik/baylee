@@ -35,6 +35,8 @@ pub(super) struct Stats {
     pub examples: Vec<String>,
     /// Whether situations are written as rows and catalogue cases.
     pub emit: bool,
+    /// Whether payments are continued through the spell's resolution (v3 rows), and how its questions are answered.
+    pub resolve: Option<baylee_train::mana4::Answers>,
     /// The record input and seat of the situation being read.
     pub at: (u64, u8),
     /// The rows of this game (`mana4::ROW_BYTES` each).

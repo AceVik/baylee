@@ -107,6 +107,7 @@ fn census() -> &'static Stats {
         situation::set_net(net);
         situation::set_runtime(None);
         let options = replay::Options {
+            resolve: None,
             emit: true,
             rollouts: 0,
             alternatives: 2,
@@ -212,6 +213,7 @@ fn census_of_run(directory: &Path, games: usize) -> Stats {
     situation::set_net(net);
     situation::set_runtime(None);
     let options = replay::Options {
+            resolve: None,
         emit: true,
         rollouts: 0,
         alternatives: 2,

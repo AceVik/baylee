@@ -25,6 +25,7 @@ pub mod options;
 pub mod options_fast;
 pub mod shape;
 pub mod shape2;
+pub mod shape3;
 
 mod net;
 pub mod net2;

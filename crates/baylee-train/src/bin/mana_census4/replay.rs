@@ -11,6 +11,7 @@ use super::stats::Stats;
 
 #[derive(Clone, Copy)]
 pub(super) struct Options {
+    pub resolve: Option<baylee_train::mana4::Answers>,
     pub emit: bool,
     pub rollouts: usize,
     pub alternatives: usize,

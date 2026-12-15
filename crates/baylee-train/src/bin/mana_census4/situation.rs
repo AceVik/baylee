@@ -28,6 +28,7 @@ use baylee_view::PlayerView;
 use baylee_ai::mana::{card_spec, price_of};
 
 use super::agree;
+use super::labels3;
 use super::rollout;
 use super::stats::Stats;
 
@@ -320,7 +321,7 @@ pub(super) const PART_NAMES: [&str; 8] = [
 ];
 
 /// What a vector asks about, fixed for one situation.
-struct Asked {
+pub(super) struct Asked {
     cards: Vec<ObjectId>,
     abilities: Vec<(ObjectId, u32)>,
     pairs: Vec<(ObjectId, ObjectId)>,
@@ -350,7 +351,7 @@ impl Asked {
     }
 
     /// The afterstate of the payment `node`.
-    fn vector(&self, walk: &Exploration, node: &Node) -> Vec<i32> {
+    pub(super) fn vector(&self, walk: &Exploration, node: &Node) -> Vec<i32> {
         let (used, life, permanents) = (&node.used[..], node.life, node.permanents);
         let left = walk.left(used);
         let mut vector = Vec::new();
@@ -913,6 +914,45 @@ fn compare_static(
     all
 }
 
+/// The static pay bits of each of `nodes` with every class pouring what
+/// `amounts` says (`baylee_ai::mana::amounts_after`): what the payment leaves
+/// payable once the spell has resolved, by the static function.
+#[allow(clippy::too_many_arguments, reason = "One situation's read-only pieces")]
+pub(super) fn input_after(
+    view: &PlayerView,
+    legal: &LegalActions,
+    card: ObjectId,
+    asked: &Asked,
+    walk: &Exploration,
+    features: Features,
+    amounts: &[u8],
+    nodes: &[&Node],
+) -> Vec<u16> {
+    let sources = baylee_ai::seat_mana_sources(view, legal);
+    let restricted = baylee_ai::spend::restricted_sources(view, legal);
+    let specs = demand_specs(view, legal, asked, walk);
+    let spell = card_spec(view, legal, card);
+    let prices = tap_prices(walk);
+    let facts = Facts {
+        view,
+        legal,
+        sources: &sources,
+        restricted: &restricted,
+        walk: &walk.classes,
+        prices: &prices,
+        spell: Some(&spell),
+        life: walk.nodes[0].life,
+    };
+    let input = StaticInput::new_after(&facts, &specs, features, Some(amounts));
+    nodes
+        .iter()
+        .map(|node| {
+            let out = input.outcome(&node.used, node.priced);
+            fields(asked, &asked.static_vector(&out, node), None).pay
+        })
+        .collect()
+}
+
 /// A vector of [`Asked`] as the fields of a row candidate; `delta` is the life
 /// and permanents change where the vector holds them as totals (the walk's).
 fn fields(asked: &Asked, vector: &[i32], delta: Option<(i32, i32)>) -> mana4::Fields {
@@ -990,6 +1030,44 @@ pub(super) fn abilities_asked(
         })
         .take(cap)
         .collect()
+}
+
+/// The C1-style judge on one v3 row, for the net given to the census
+/// (`--net`, a `BMN2` net that reads the v2 prefix): the same worst-tie rule
+/// as `check2`, once with the v2 labels and once with the v3 ones.
+fn judge3(stats: &mut Stats, row: &[u8]) {
+    use baylee_mana_net::shape2::{FLAG_DOMINATED, at};
+    use baylee_mana_net::shape3;
+    let Some(net) = NET.get() else {
+        return;
+    };
+    let Some((first, scores)) = net.row_pick(shape3::v2_row(row)) else {
+        return;
+    };
+    let Some(best) = scores[first] else {
+        return;
+    };
+    let present: Vec<usize> = (0..scores.len()).filter(|&slot| scores[slot].is_some()).collect();
+    let tied: Vec<usize> = present
+        .iter()
+        .copied()
+        .filter(|&slot| scores[slot] == Some(best))
+        .collect();
+    let kind = if shape3::fell_back(row) { "fallback" } else { "resolved" };
+    for (version, flag_of) in [
+        ("v2", &(|slot: usize| shape3::slot(row, slot).0[at::LABEL_FLAGS] & FLAG_DOMINATED != 0) as &dyn Fn(usize) -> bool),
+        ("v3", &|slot: usize| shape3::dominated(shape3::slot(row, slot).1)),
+    ] {
+        if !present.iter().any(|&slot| flag_of(slot)) {
+            continue;
+        }
+        stats.bump(&format!("judge_{version}_open"));
+        stats.bump(&format!("judge_{version}_open_{kind}"));
+        if tied.iter().any(|&slot| flag_of(slot)) {
+            stats.bump(&format!("judge_{version}_errors"));
+            stats.bump(&format!("judge_{version}_errors_{kind}"));
+        }
+    }
 }
 
 fn dominates(a: &[i32], b: &[i32]) -> bool {
@@ -1254,6 +1332,36 @@ pub(super) fn analyse(
         stats,
     );
 
+    // The v3 reading: the same payments continued through the resolution.
+    let labels = stats.resolve.and_then(|answers| {
+        let seed_ten = seed % 10 == 0;
+        labels3::read(
+            session,
+            view,
+            legal,
+            card,
+            &price,
+            answers,
+            &walk,
+            &asked,
+            &payments,
+            &planner,
+            &vectors,
+            &planner_vector,
+            seed,
+            stats.emit && seed_ten,
+            stats,
+        )
+    });
+    if let Some(labels) = &labels {
+        let v2: Vec<Vec<i32>> = vectors
+            .iter()
+            .cloned()
+            .chain([planner_vector.clone()])
+            .collect();
+        labels3::compare(stats, &v2, labels);
+    }
+
     let bucket = match payments.len() {
         1 => "1",
         2 => "2",
@@ -1264,7 +1372,12 @@ pub(super) fn analyse(
         _ => "64+",
     };
     stats.bump(&format!("payments_{bucket}"));
-    let distinct: BTreeSet<&Vec<i32>> = vectors.iter().collect();
+    // What tells payments apart: the v3 vectors where the situation was
+    // continued through the resolution, else the v2 ones.
+    let label_vectors: &[Vec<i32>] = labels
+        .as_ref()
+        .map_or(&vectors[..], |labels| &labels.vectors[..payments.len()]);
+    let distinct: BTreeSet<&Vec<i32>> = label_vectors.iter().collect();
     // The row: the spell's demand, the cards, the abilities; the payments in
     // the walk's order (no label chooses it), the planner's own flagged, or
     // added where no payment is it.
@@ -1328,7 +1441,7 @@ pub(super) fn analyse(
                     - i32::try_from(root.permanents).unwrap_or(0),
             )
         };
-        let mut candidates: Vec<mana4::Candidate> = Vec::new();
+        let mut candidates: Vec<(mana4::Candidate, Option<mana4::After>)> = Vec::new();
         let planner_at = payments
             .iter()
             .enumerate()
@@ -1353,35 +1466,42 @@ pub(super) fn analyse(
             }));
         for (at, (node, vector, stat)) in nodes.enumerate() {
             let (life, permanents) = walk_delta(node);
-            candidates.push(mana4::Candidate {
-                used: node.used.clone(),
-                priced: node.priced,
-                planner: planner_at == Some(at) || (planner_at.is_none() && at == payments.len()),
-                statik: fields(&asked, stat, None),
-                walk: fields(&asked, vector, Some((life, permanents))),
-            });
+            candidates.push((
+                mana4::Candidate {
+                    used: node.used.clone(),
+                    priced: node.priced,
+                    planner: planner_at == Some(at)
+                        || (planner_at.is_none() && at == payments.len()),
+                    statik: fields(&asked, stat, None),
+                    walk: fields(&asked, vector, Some((life, permanents))),
+                },
+                labels.as_ref().map(|labels| labels.after[at]),
+            ));
         }
         // Payments that tap the same permanents and leave the same, by both
         // answers, are one candidate; those that differ in either stay apart.
-        let mut unique: Vec<mana4::Candidate> = Vec::new();
-        for candidate in candidates {
-            match unique.iter_mut().find(|other| {
-                (&other.used, other.priced, other.statik, other.walk)
+        let mut unique: Vec<(mana4::Candidate, Option<mana4::After>)> = Vec::new();
+        for (candidate, after) in candidates {
+            match unique.iter_mut().find(|(other, other_after)| {
+                (&other.used, other.priced, other.statik, other.walk, *other_after)
                     == (
                         &candidate.used,
                         candidate.priced,
                         candidate.statik,
                         candidate.walk,
+                        after,
                     )
             }) {
-                Some(same) => {
+                Some((same, _)) => {
                     same.planner |= candidate.planner;
                     stats.bump("v2_duplicates_merged");
                 }
-                None => unique.push(candidate),
+                None => unique.push((candidate, after)),
             }
         }
-        let candidates = unique;
+        let afters: Vec<Option<mana4::After>> = unique.iter().map(|(_, after)| *after).collect();
+        let candidates: Vec<mana4::Candidate> =
+            unique.into_iter().map(|(candidate, _)| candidate).collect();
         if candidates.len() > mana4::CANDIDATES {
             stats.bump("row_candidates_cut");
         }
@@ -1396,10 +1516,37 @@ pub(super) fn analyse(
             candidates.len(),
         );
         let row_started = Instant::now();
-        let made = mana4::row(&walk.classes, &demands, context, &candidates);
+        let made = match &labels {
+            Some(labels) => {
+                let with: Vec<mana4::Candidate3> = candidates
+                    .iter()
+                    .zip(&afters)
+                    .map(|(base, after)| mana4::Candidate3 {
+                        base: base.clone(),
+                        after: after.expect("a v3 candidate has its trailer"),
+                    })
+                    .collect();
+                mana4::row3(&walk.classes, &labels.amounts, &demands, context, &with)
+            }
+            None if stats.resolve.is_some() => {
+                stats.bump("v3_no_labels_no_row");
+                return;
+            }
+            None => mana4::row(&walk.classes, &demands, context, &candidates),
+        };
         let row_ns = row_started.elapsed();
         match made {
             Ok(Some(row)) => {
+                // A v3 row is the v2 row and a trailer: everything v2 reads the prefix.
+                let v3_row = row.clone();
+                let row: Vec<u8> = if labels.is_some() {
+                    baylee_mana_net::shape3::v2_row(&row).to_vec()
+                } else {
+                    row
+                };
+                if labels.is_some() {
+                    judge3(stats, &v3_row);
+                }
                 runtime_probe(
                     view,
                     legal,
@@ -1451,7 +1598,7 @@ pub(super) fn analyse(
                 if flags.iter().any(|&dominated| dominated) {
                     stats.bump("v2_rows_open");
                 }
-                stats.rows.extend_from_slice(&row);
+                stats.rows.extend_from_slice(if labels.is_some() { &v3_row } else { &row });
                 stats.row_seats.push(actor.get());
                 stats.bump("rows");
             }
@@ -1473,7 +1620,8 @@ pub(super) fn analyse(
     if stats.emit {
         emit(stats);
     }
-    let row_in_game = (stats.rows.len() > rows_before).then_some(rows_before / mana4::ROW_BYTES);
+    let row_in_game = (stats.rows.len() > rows_before)
+        .then_some(rows_before / if labels.is_some() { baylee_mana_net::shape3::ROW_BYTES } else { mana4::ROW_BYTES });
     stats.bump("nontrivial");
     let front: Vec<usize> = (0..payments.len())
         .filter(|&at| !vectors.iter().any(|other| dominates(other, &vectors[at])))
