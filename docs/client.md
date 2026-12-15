@@ -1699,9 +1699,21 @@ included. A lead the rules keep from a defender (`AttackLimit`) stays
 where it is and waits on. Undo takes a carried lead back with its aim, and
 the same question asked again (a re-sent view) keeps the draft, aim and
 lead with it (`Interaction::new_keeping`), where it used to put the aim
-back on the first defender unannounced. Pinned by
-`interaction::tests::attack_lead` and, through the real `pointer`,
-`input::tests::combat::at_five_seats_each_creature_attacks_what_was_pressed_after_it`.
+back on the first defender unannounced; once the declaration is sent
+(`Duel::submit` marks it, `Interaction::mark_sent`) the same question is a
+new one and starts empty. Pinned by `interaction::tests::attack_lead` and,
+through the real `pointer`, `input::tests::combat`'s
+`at_five_seats_each_creature_attacks_what_was_pressed_after_it` and
+`an_attack_re_sent_keeps_its_draft_until_it_is_sent`.
+
+Choices this makes, for the owner to weigh: with one player to attack (a
+duel, or the last opponent standing) a creature pressed before a planeswalker
+stays at the player, and pressing it again moves it (report 24). At a
+table of several, a creature sent and confirmed without any defender
+chosen still attacks the first opponent in seat order; a creature
+pressed again where it now goes is withdrawn; and while an attack is
+declared a seat's tab aims instead of visiting, so a parked board in
+Spotlight or the Focus ring is reached by the seat keys (`F`, `⇧F`) then.
 
 **The three action dialogs read alike (30.10.2026).** The owner, 29.10.2026:
 unify the dialogs for targets, attackers and blockers where possible, fix

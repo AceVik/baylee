@@ -254,4 +254,15 @@ fn an_attack_asked_again_keeps_its_draft() {
     );
     assert_eq!(fewer.declared(), 0, "other creatures, another question");
     assert_eq!(fewer.combat_focus(), CombatFocus::Defender(seat(0)));
+
+    // Once sent it is an answer: the same question after it (a refusal, a
+    // second combat with the same creatures) starts with nothing declared.
+    i.mark_sent();
+    let anew = Interaction::new_keeping(i.pending().clone(), ATTACKER, Some(&i));
+    assert_eq!(
+        anew.declared(),
+        0,
+        "a sent declaration is never offered again"
+    );
+    assert_eq!(anew.combat_focus(), CombatFocus::Defender(seat(0)));
 }

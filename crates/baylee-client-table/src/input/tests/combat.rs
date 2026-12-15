@@ -227,6 +227,39 @@ fn a_combat_step_with_no_candidate_still_answers_to_the_confirm_key() {
     );
 }
 
+/// Five seats, this one first: three creatures of its own and a
+/// planeswalker on the fourth seat's board, its attack question standing
+/// as `receive_view` and `receive_choice` install it.
+fn five_seats_attacking() -> crate::Duel {
+    use baylee_client_core::test_support::{ViewBuilder, token};
+    use baylee_core::types::TypeSet;
+
+    let mut walker = token(350, 3, "Walker", 0, 0);
+    walker.types = TypeSet::PLANESWALKER;
+    let own = [(10, "Bear"), (11, "Giant"), (12, "Wolf")];
+    let view = ViewBuilder::new(5)
+        .with_battlefield(0, own.map(|(id, name)| token(id, 0, name, 2, 2)).to_vec())
+        .with_battlefield(3, vec![walker])
+        .build();
+    let mut duel = crate::Duel::default();
+    duel.receive_view(view);
+    crate::rebuild_board(&mut duel);
+    let mut defenders: Vec<Defender> = (1..=4)
+        .map(|p| Defender::Player(PlayerId::new(p)))
+        .collect();
+    defenders.push(Defender::Planeswalker(obj(350)));
+    duel.receive_choice(Pending::ChooseAttackers {
+        alone: Vec::new(),
+        minimum_required: None,
+        player: PlayerId::new(0),
+        attackers: vec![obj(10), obj(11), obj(12)],
+        defenders,
+        required: Vec::new(),
+        limits: Vec::new(),
+    });
+    duel
+}
+
 /// At a table of five, every creature attacks what was pressed after it:
 /// a planeswalker on another seat's board, a seat's plate on the table, a
 /// seat's tab in the strip. The declaration starts aimed at the first
@@ -240,47 +273,13 @@ fn a_combat_step_with_no_candidate_still_answers_to_the_confirm_key() {
 /// are here: a plate refused, or a tab that visits, passes every model test.
 #[test]
 fn at_five_seats_each_creature_attacks_what_was_pressed_after_it() {
-    use baylee_client_core::test_support::{ViewBuilder, token};
-    use baylee_core::types::TypeSet;
-
-    let mut walker = token(350, 3, "Walker", 0, 0);
-    walker.types = TypeSet::PLANESWALKER;
-    let view = ViewBuilder::new(5)
-        .with_battlefield(
-            0,
-            vec![
-                token(10, 0, "Bear", 2, 2),
-                token(11, 0, "Giant", 3, 3),
-                token(12, 0, "Wolf", 2, 2),
-            ],
-        )
-        .with_battlefield(3, vec![walker])
-        .build();
-    let mut duel = crate::Duel::default();
-    duel.receive_view(view);
-    crate::rebuild_board(&mut duel);
-    duel.receive_choice(Pending::ChooseAttackers {
-        alone: Vec::new(),
-        minimum_required: None,
-        player: PlayerId::new(0),
-        attackers: vec![obj(10), obj(11), obj(12)],
-        defenders: vec![
-            Defender::Player(PlayerId::new(1)),
-            Defender::Player(PlayerId::new(2)),
-            Defender::Player(PlayerId::new(3)),
-            Defender::Player(PlayerId::new(4)),
-            Defender::Planeswalker(obj(350)),
-        ],
-        required: Vec::new(),
-        limits: Vec::new(),
-    });
     let mut app = App::new();
     app.init_resource::<crate::prefs::Prefs>()
         .init_resource::<crate::table::CameraRig>()
         .init_resource::<crate::touch::Touched>()
         .init_resource::<crate::settings::ClientSettings>()
         .add_message::<bevy::picking::events::PointerClick>()
-        .insert_resource(duel)
+        .insert_resource(five_seats_attacking())
         .init_resource::<crate::input::TrayGlide>()
         .add_systems(Update, pointer);
     let mut card = |object: u32| {
@@ -326,5 +325,46 @@ fn at_five_seats_each_creature_attacks_what_was_pressed_after_it() {
     assert!(
         duel.visiting.is_none(),
         "a seat's tab pressed to attack it aims there and leaves the camera home"
+    );
+}
+
+/// The question re-sent with a view keeps the draft being built, the aim
+/// and the creature still waiting for a defender; once the declaration is
+/// sent, the same question asked again starts empty.
+#[test]
+fn an_attack_re_sent_keeps_its_draft_until_it_is_sent() {
+    let mut duel = five_seats_attacking();
+    activate_card(&mut duel, obj(10));
+    activate_card(&mut duel, obj(350));
+    activate_card(&mut duel, obj(11));
+    let asked = duel.interaction.as_ref().unwrap().pending().clone();
+    duel.receive_choice(asked.clone());
+    let aimed = duel
+        .interaction
+        .as_mut()
+        .map(|i| i.toggle_player(PlayerId::new(2)));
+    assert_eq!(aimed, Some(baylee_client_core::SelectionOutcome::Added));
+    let sent = duel
+        .interaction
+        .as_ref()
+        .and_then(baylee_client_core::Interaction::confirm)
+        .expect("a declaration confirms");
+    assert_eq!(
+        sent,
+        PlayerAction::DeclareAttackers {
+            attackers: vec![
+                (obj(10), Defender::Planeswalker(obj(350))),
+                (obj(11), Defender::Player(PlayerId::new(2))),
+            ]
+        },
+        "the re-sent question kept both, and the second still waited for its defender"
+    );
+    duel.submit(sent);
+    duel.receive_choice(asked);
+    assert!(
+        duel.interaction
+            .as_ref()
+            .is_some_and(|i| i.assignments().is_empty()),
+        "a sent declaration is not offered again"
     );
 }

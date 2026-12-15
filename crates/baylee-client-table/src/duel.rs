@@ -244,6 +244,14 @@ impl Duel {
                 ))
             .then_some(*prompt);
         }
+        // An answer leaves its draft behind: the same question asked again
+        // after it is a new one (`Interaction::new_keeping`). A setting is
+        // no answer, and the question it leaves standing keeps its draft.
+        if !action.is_automation_setting()
+            && let Some(i) = self.interaction.as_mut()
+        {
+            i.mark_sent();
+        }
         self.outbox.push(action);
     }
 

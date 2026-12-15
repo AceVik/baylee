@@ -552,6 +552,8 @@ pub struct Interaction {
     /// Local detail view of this question. Never part of an answer.
     split_choices: bool,
     history: undo::History,
+    /// The answer built here went to the host ([`Self::mark_sent`]).
+    sent: bool,
 }
 
 impl Interaction {
@@ -574,6 +576,7 @@ impl Interaction {
             choice_index: matches!(mode, Mode::Prevention(_)).then_some(0),
             split_choices: false,
             history: undo::History::default(),
+            sent: false,
             mode,
             picks: Vec::new(),
             number,
@@ -635,8 +638,10 @@ impl Interaction {
         // An attack declaration asked again keeps its pairs, its aim and
         // its lead. Built afresh it put the aim back on the first defender
         // with nothing said, and a creature pressed next went there: at a
-        // table of several opponents, a seat the player never chose.
-        if let Some(old) = previous.filter(|old| old.seat == seat)
+        // table of several opponents, a seat the player never chose. Only
+        // a draft still being built: one already sent is an answer, and the
+        // same question after it (a refusal, a second combat) starts over.
+        if let Some(old) = previous.filter(|old| old.seat == seat && !old.sent)
             && same_attack_question(&old.pending, &next.pending)
             && let (fresh @ Mode::Attackers { .. }, built @ Mode::Attackers { .. }) =
                 (&mut next.mode, &old.mode)
@@ -644,6 +649,13 @@ impl Interaction {
             *fresh = built.clone();
         }
         next
+    }
+
+    /// The answer built here has gone to the host. The same question asked
+    /// again is then a new one, and [`Self::new_keeping`] keeps none of
+    /// this draft for it.
+    pub const fn mark_sent(&mut self) {
+        self.sent = true;
     }
 
     fn mode_for(pending: &Pending, seat: PlayerId) -> Mode {
