@@ -79,11 +79,36 @@ impl Stopped {
 
 fn kind(pending: &Pending) -> String {
     let text = format!("{pending:?}");
-    text.split([' ', '{', '(']).next().unwrap_or_default().to_owned()
+    text.split([' ', '{', '('])
+        .next()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The options of a question in the order they are taken. When every option
+/// is a land the seat controls (a bounce land's or a Noggle Bridgebreaker's
+/// "return a land you control to its owner's hand"), the lands the payment
+/// already tapped go first, which is what a player who bounces a land does:
+/// the first-listed land would otherwise cost the payment that left it
+/// untapped a mana the other payments keep. Any other question keeps its order.
+fn bounce_order(view: &PlayerView, player: PlayerId, options: &[ObjectId]) -> Vec<ObjectId> {
+    let mut order = options.to_vec();
+    let lands = options.iter().all(|&id| {
+        on_battlefield(view, id).is_some_and(|object| {
+            object.controller == player && object.types.contains(baylee_core::types::TypeSet::LAND)
+        })
+    });
+    if lands {
+        order.sort_by_key(|&id| {
+            on_battlefield(view, id)
+                .is_some_and(|object| !object.status.contains(ObjectStatus::TAPPED))
+        });
+    }
+    order
 }
 
 /// The default answer to `pending`, where there is one.
-fn default_answer(pending: &Pending) -> Option<PlayerAction> {
+fn default_answer(pending: &Pending, view: &PlayerView, player: PlayerId) -> Option<PlayerAction> {
     match pending {
         Pending::ChooseTargets {
             options,
@@ -99,16 +124,23 @@ fn default_answer(pending: &Pending) -> Option<PlayerAction> {
                 },
             })
         }
-        Pending::ChooseNumber { min, max, .. } => Some(PlayerAction::ChooseNumber(1.clamp(*min, *max))),
+        Pending::ChooseNumber { min, max, .. } => {
+            Some(PlayerAction::ChooseNumber(1.clamp(*min, *max)))
+        }
         Pending::YesNo { .. } => Some(PlayerAction::YesNo(false)),
-        Pending::ChooseColor { options, .. } => options.first().map(|&c| PlayerAction::ChooseColor(c)),
+        Pending::ChooseColor { options, .. } => {
+            options.first().map(|&c| PlayerAction::ChooseColor(c))
+        }
         Pending::ChooseCastMode { .. } => Some(PlayerAction::ChooseMode(0)),
         Pending::ChooseCards {
             options, min, max, ..
         } if !options.is_empty() => {
             let count = usize::from(*min).min(usize::from(*max)).min(options.len());
             Some(PlayerAction::ChooseObjects {
-                objects: options.iter().take(count).copied().collect(),
+                objects: bounce_order(view, player, options)
+                    .into_iter()
+                    .take(count)
+                    .collect(),
             })
         }
         _ => None,
@@ -153,7 +185,9 @@ pub fn resolve(
             if !view.stack.is_empty() {
                 if !on_stack {
                     uncounterable = fork.state().object(card).is_some_and(|spell| {
-                        spell.riders.contains(&baylee_engine::object::Rider::Uncounterable)
+                        spell
+                            .riders
+                            .contains(&baylee_engine::object::Rider::Uncounterable)
                     });
                 }
                 on_stack = true;
@@ -165,7 +199,7 @@ pub fn resolve(
             }
             PlayerAction::PassPriority
         } else if answers == Answers::Default
-            && let Some(action) = default_answer(&pending)
+            && let Some(action) = default_answer(&pending, &fork.observe_view(player), player)
         {
             action
         } else {
@@ -184,27 +218,21 @@ fn on_battlefield(view: &PlayerView, id: ObjectId) -> Option<&baylee_view::Publi
 }
 
 /// What `view` shows `player` has left.
-fn read(
-    view: &PlayerView,
-    classes: &[Class],
-    card: ObjectId,
-    uncounterable: bool,
-) -> Resolved {
-    let haste = view.object(card).is_some_and(|object| {
-        object.keywords & baylee_cards_dsl::KeywordSet::HASTE.bits() != 0
-    });
+fn read(view: &PlayerView, classes: &[Class], card: ObjectId, uncounterable: bool) -> Resolved {
+    let haste = view
+        .object(card)
+        .is_some_and(|object| object.keywords & baylee_cards_dsl::KeywordSet::HASTE.bits() != 0);
     let mut mana_left = 0_i32;
     let mut unread = 0_u32;
     let mut future = 0_i32;
     for class in classes {
-        if let Some(first) = class.members.iter().copied().find(|&id| on_battlefield(view, id).is_some()) {
-            let each = i32::from(baylee_ai::mana::pours(view, class, first));
-            for &id in &class.members {
-                if let Some(object) = on_battlefield(view, id)
-                    && !(object.status.contains(ObjectStatus::TAPPED) && object.does_not_untap)
-                {
-                    future += each;
-                }
+        // Per member: the counters it holds decide whether, and how much, it
+        // pours next turn (depletion and mining counters, stored mana).
+        for &id in &class.members {
+            if let Some(object) = on_battlefield(view, id)
+                && !(object.status.contains(ObjectStatus::TAPPED) && object.does_not_untap)
+            {
+                future += i32::from(baylee_ai::mana::pours_next(view, class, id));
             }
         }
         let untapped: Vec<ObjectId> = class
@@ -245,6 +273,86 @@ mod tests {
         legacy_order: false,
     };
 
+    /// Every smallest casting payment of `spell` as the taps it makes (in
+    /// words) and what its resolution leaves, answered by default.
+    fn defaults(hand: &[&str], board: &[&str], spell: &str) -> Vec<(String, Resolved)> {
+        let mut session = table((hand, board), (&[], &[]), None);
+        let (_, view) = first_main(&mut session);
+        let card = find(&view, spell);
+        let walk = explore(&session, ME, 1, LIMITS, &|_| false).expect("a walk");
+        let casting: Vec<_> = walk
+            .nodes
+            .iter()
+            .filter(|node| node.castable.contains(&card))
+            .collect();
+        casting
+            .iter()
+            .filter(|node| {
+                !casting.iter().any(|other| {
+                    other.used != node.used
+                        && other.used.iter().zip(&node.used).all(|(a, b)| a <= b)
+                })
+            })
+            .map(|node| {
+                let taps: Vec<String> = walk
+                    .classes
+                    .iter()
+                    .zip(&node.used)
+                    .filter(|&(_, &used)| used > 0)
+                    .map(|(class, used)| format!("{used}x{}", class.name))
+                    .collect();
+                let resolved = resolve(
+                    &session,
+                    ME,
+                    1,
+                    &node.actions,
+                    card,
+                    &walk.classes,
+                    Answers::Default,
+                )
+                .unwrap_or_else(|why| panic!("{taps:?}: {why:?}"));
+                (format!("{taps:?}"), resolved)
+            })
+            .collect()
+    }
+
+    /// "Return a land you control to its owner's hand" (Noggle Bridgebreaker,
+    /// the bounce lands' effect) takes a land the payment tapped: every
+    /// payment leaves one untapped land and four on the table.
+    #[test]
+    fn a_bounced_land_is_one_the_payment_tapped() {
+        let all = defaults(
+            &["Noggle Bridgebreaker"],
+            &["Forest", "Mountain", "Mountain", "Island", "Island"],
+            "Noggle Bridgebreaker",
+        );
+        assert!(all.len() > 1, "{all:?}");
+        for (taps, resolved) in &all {
+            assert_eq!(
+                (resolved.mana_left, resolved.future),
+                (1, 4),
+                "{taps}: {resolved:?}"
+            );
+        }
+    }
+
+    /// A mine with counters left is there next turn, one on its last counter
+    /// is sacrificed by the payment; Hickory Woodlot (two mana a tap) too.
+    #[test]
+    fn counters_decide_what_a_source_pours_next_turn() {
+        let later = |board: &[&str], source: &str| {
+            let all = defaults(&["Llanowar Elves"], board, "Llanowar Elves");
+            let (_, resolved) = all
+                .iter()
+                .find(|(taps, _)| taps.contains(source))
+                .unwrap_or_else(|| panic!("no payment from {source}: {all:?}"));
+            resolved.future
+        };
+        // Gemstone Mine enters with three counters, Hickory Woodlot with two.
+        assert_eq!(later(&["Gemstone Mine", "Forest"], "Gemstone Mine"), 2);
+        assert_eq!(later(&["Hickory Woodlot", "Forest"], "Hickory Woodlot"), 3);
+    }
+
     /// Every smallest casting payment of `spell`, resolved both ways, in words.
     fn payments(hand: &[&str], board: &[&str], spell: &str) -> Vec<String> {
         let mut session = table((hand, board), (&[], &[]), None);
@@ -274,8 +382,24 @@ mod tests {
                     .collect();
                 format!(
                     "{taps:?}: strict {:?}, default {:?}",
-                    resolve(&session, ME, 1, &node.actions, card, &walk.classes, Answers::Strict),
-                    resolve(&session, ME, 1, &node.actions, card, &walk.classes, Answers::Default),
+                    resolve(
+                        &session,
+                        ME,
+                        1,
+                        &node.actions,
+                        card,
+                        &walk.classes,
+                        Answers::Strict
+                    ),
+                    resolve(
+                        &session,
+                        ME,
+                        1,
+                        &node.actions,
+                        card,
+                        &walk.classes,
+                        Answers::Default
+                    ),
                 )
             })
             .collect()
@@ -285,9 +409,21 @@ mod tests {
     #[ignore = "a spike: prints what a resolution asks"]
     fn spike_scenes() {
         for (hand, board, spell) in [
-            (&["Ondu Cleric"][..], &["Harabaz Druid", "Hada Freeblade", "Plains", "Plains"][..], "Ondu Cleric"),
-            (&["Grizzly Bears"], &["Gaea's Cradle", "Grizzly Bears", "Forest", "Forest"], "Grizzly Bears"),
-            (&["Llanowar Elves"], &["Elvish Archdruid", "Forest", "Forest"], "Llanowar Elves"),
+            (
+                &["Ondu Cleric"][..],
+                &["Harabaz Druid", "Hada Freeblade", "Plains", "Plains"][..],
+                "Ondu Cleric",
+            ),
+            (
+                &["Grizzly Bears"],
+                &["Gaea's Cradle", "Grizzly Bears", "Forest", "Forest"],
+                "Grizzly Bears",
+            ),
+            (
+                &["Llanowar Elves"],
+                &["Elvish Archdruid", "Forest", "Forest"],
+                "Llanowar Elves",
+            ),
         ] {
             println!("== {spell} with {board:?}");
             for line in payments(hand, board, spell) {

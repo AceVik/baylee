@@ -279,6 +279,51 @@ pub fn pours(view: &PlayerView, class: &Class, member: ObjectId) -> u8 {
     read.map_or(base, |read| read.max(1))
 }
 
+/// What `member` pours into the pool the next time it is tapped, read off the
+/// counters it holds now: [`pours`] where the counters allow a tap, 0 where a
+/// counter cost can no longer be paid (a depletion land or Gemstone Mine with
+/// its last counter used is already sacrificed, and a missing member counts
+/// nothing at the caller), and for a storage land (Calciform Pools: "remove X
+/// storage counters: add X mana") the larger of its plain tap and the counters
+/// it holds. Not what the tap *now* pours: that is [`pours`].
+#[must_use]
+pub fn pours_next(view: &PlayerView, class: &Class, member: ObjectId) -> u8 {
+    use baylee_cards_dsl::{AbilityDef, CostPart};
+    let base = pours(view, class, member);
+    let Some(object) = view.object(member) else {
+        return base;
+    };
+    let held = |kind| object.counter_count(crate::worth::counter_view(kind));
+    let mut best: Option<u8> = None;
+    for tap in &class.taps {
+        let TapKind::Ability(index) = tap else {
+            best = best.max(Some(base));
+            continue;
+        };
+        let cost = match crate::activate::printed(view, member, *index) {
+            Some(
+                AbilityDef::Activated { cost, .. } | AbilityDef::ActivatedConditional { cost, .. },
+            ) => cost,
+            _ => {
+                best = best.max(Some(base));
+                continue;
+            }
+        };
+        let mut amount = base;
+        for part in cost.parts {
+            match part {
+                CostPart::RemoveCounterSelf { kind, n } if held(*kind) < *n => amount = 0,
+                CostPart::RemoveCounterSelfX { kind } => {
+                    amount = amount.max(u8::try_from(held(*kind)).unwrap_or(u8::MAX));
+                }
+                _ => {}
+            }
+        }
+        best = best.max(Some(amount));
+    }
+    best.unwrap_or(base)
+}
+
 /// The effects of the mana ability `index` of `member`, when it is a printed
 /// activated one.
 fn mana_effects(
@@ -311,7 +356,10 @@ fn as_permanent(view: &PlayerView, id: ObjectId) -> Option<baylee_view::PublicOb
     use baylee_core::types::{SubtypeSet, SupertypeSet};
     let hand = view.hand.iter().find(|hand| hand.id == id)?;
     let def = baylee_cards::by_index(hand.card.index)?;
-    let face = def.faces.get(usize::from(hand.card.face)).or(def.faces.first())?;
+    let face = def
+        .faces
+        .get(usize::from(hand.card.face))
+        .or(def.faces.first())?;
     let controller = view.decision_player.unwrap_or(view.seat);
     let mut subtypes = SubtypeSet::EMPTY;
     for &subtype in face.subtypes {

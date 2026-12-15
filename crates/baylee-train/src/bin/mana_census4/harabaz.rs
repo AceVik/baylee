@@ -39,12 +39,22 @@ enum When {
 /// Passes (keeping every hand, attacking with nothing) until `ME` has
 /// priority at `when` with an empty stack.
 fn reach(session: &mut Session, when: When) -> (PlayerView, baylee_engine::choice::LegalActions) {
+    reach_after(session, when, 0)
+}
+
+/// [`reach`], on a turn after `turn` (the turn number of the view).
+fn reach_after(
+    session: &mut Session,
+    when: When,
+    turn: u32,
+) -> (PlayerView, baylee_engine::choice::LegalActions) {
     for _ in 0..400 {
         if let Pending::Priority { player, legal, .. } = session.pending()
             && *player == ME
         {
             let (_, view) = session.view_for_with_context(ME).expect("view");
             let here = view.stack.is_empty()
+                && view.turn > turn
                 && match when {
                     When::Main1 => view.active == ME && matches!(view.phase, Phase::FirstMain),
                     When::Main2 => view.active == ME && matches!(view.phase, Phase::SecondMain),
@@ -74,6 +84,56 @@ fn reach(session: &mut Session, when: When) -> (PlayerView, baylee_engine::choic
     panic!("{when:?} was not reached");
 }
 
+/// Uses the mana ability of each `(name, times)` permanent of `ME`, once on
+/// each of its next `times` turns, so that its counters run down. The table is
+/// left wherever it was: the scene's own `reach` follows, on a later turn.
+fn spend(session: &mut Session, spent: &[(&str, u8)]) -> u32 {
+    let rounds = spent.iter().map(|&(_, times)| times).max().unwrap_or(0);
+    let mut turn = 0;
+    for round in 0..rounds {
+        let (view, legal) = reach_after(session, When::Main1, turn);
+        turn = view.turn;
+        for &(name, times) in spent {
+            if round >= times {
+                continue;
+            }
+            let id = view
+                .battlefield
+                .iter()
+                .find(|o| {
+                    &*o.name == name
+                        && o.controller == ME
+                        && !o.status.contains(baylee_view::ObjectStatus::TAPPED)
+                })
+                .unwrap_or_else(|| panic!("no untapped {name} to spend"))
+                .id;
+            // The permanent's own ability, as the table lists it.
+            let action = if legal.mana_abilities.contains(&id) {
+                PlayerAction::ActivateManaAbility { source: id }
+            } else {
+                let (_, ability_index) = *legal
+                    .abilities
+                    .iter()
+                    .find(|(source, _)| *source == id)
+                    .unwrap_or_else(|| panic!("{name} offers no ability"));
+                PlayerAction::ActivateAbility {
+                    source: id,
+                    ability_index,
+                }
+            };
+            session.act(ME, action).expect("the ability");
+            // Any colour, the first.
+            while let Pending::ChooseColor { options, .. } = session.pending() {
+                let color = options[0];
+                session
+                    .act(ME, PlayerAction::ChooseColor(color))
+                    .expect("colour");
+            }
+        }
+    }
+    turn
+}
+
 /// One scenario: what is in `ME`'s hand and on its board, and when.
 struct Scene {
     name: &'static str,
@@ -81,6 +141,9 @@ struct Scene {
     board: Vec<&'static str>,
     opponent_board: Vec<&'static str>,
     when: When,
+    /// Mana abilities of these permanents (name, times) are used in earlier
+    /// turns first, to spend counters (Gemstone Mine down to one).
+    spent: &'static [(&'static str, u8)],
     /// The hand card whose payment is read.
     spell: &'static str,
 }
@@ -120,7 +183,8 @@ fn read(scene: &Scene, format: u8) -> Read {
         (&[], &scene.opponent_board),
         None,
     );
-    let (view, legal) = reach(&mut session, scene.when);
+    let after = spend(&mut session, scene.spent);
+    let (view, legal) = reach_after(&mut session, scene.when, after);
     let card = find(&view, scene.spell);
     let names = class_names(&view, &legal);
     let mut lines = vec![format!(
@@ -355,6 +419,7 @@ fn scenes() -> Vec<Scene> {
                         board,
                         opponent_board: Vec::new(),
                         when,
+                        spent: &[],
                         spell,
                     });
                 }
@@ -374,6 +439,7 @@ fn scenes() -> Vec<Scene> {
                 board,
                 opponent_board: Vec::new(),
                 when: When::Main1,
+        spent: &[],
                 spell,
             });
         }
@@ -391,6 +457,7 @@ fn scenes() -> Vec<Scene> {
             board,
             opponent_board: Vec::new(),
             when: When::OpponentsTurn,
+        spent: &[],
             spell: "Invasion Reinforcements",
         });
     }
@@ -402,6 +469,7 @@ fn scenes() -> Vec<Scene> {
             board,
             opponent_board: Vec::new(),
             when: When::Main1,
+            spent: &[],
             spell,
         };
     out.push(other(
@@ -453,6 +521,50 @@ fn scenes() -> Vec<Scene> {
         vec!["Gemstone Mine", "Forest"],
         "Llanowar Elves",
     ));
+    // Counters that run out: the mine pays its last counter and is sacrificed
+    // (gone next turn), where a mine with counters left is still there.
+    for (name, board, spent) in [
+        (
+            "later: Gemstone Mine (1 counter) + Forest, cast Llanowar Elves",
+            vec!["Gemstone Mine", "Forest"],
+            &[("Gemstone Mine", 2)][..],
+        ),
+        (
+            "later: Gemstone Mine (2 counters) + Forest, cast Llanowar Elves",
+            vec!["Gemstone Mine", "Forest"],
+            &[("Gemstone Mine", 1)][..],
+        ),
+        (
+            "later: Hickory Woodlot (1 counter) + Forest, cast Llanowar Elves",
+            vec!["Hickory Woodlot", "Forest"],
+            &[("Hickory Woodlot", 1)][..],
+        ),
+        (
+            "later: Calciform Pools (no counter) + Forest, cast Llanowar Elves",
+            vec!["Calciform Pools", "Forest"],
+            &[][..],
+        ),
+    ] {
+        out.push(Scene {
+            name,
+            hand: vec!["Llanowar Elves"],
+            board,
+            opponent_board: Vec::new(),
+            when: When::Main1,
+            spent,
+            spell: "Llanowar Elves",
+        });
+    }
+    // A spell that bounces a land (the Karoo effect): five lands, four pay.
+    out.push(Scene {
+        name: "karoo: Noggle Bridgebreaker, Forest + 2 Mountain + 2 Island",
+        hand: vec!["Noggle Bridgebreaker"],
+        board: vec!["Forest", "Mountain", "Mountain", "Island", "Island"],
+        opponent_board: Vec::new(),
+        when: When::Main1,
+        spent: &[],
+        spell: "Noggle Bridgebreaker",
+    });
     out.push(other(
         "coffers: Cabal Coffers + 3 Swamp, cast Dread Wanderer",
         vec!["Dread Wanderer"],
@@ -872,7 +984,8 @@ fn read3(scene: &Scene, format: u8, answers: mana4::Answers) -> (Read3, Vec<Stri
         (&[], &scene.opponent_board),
         None,
     );
-    let (view, legal) = reach(&mut session, scene.when);
+    let after = spend(&mut session, scene.spent);
+    let (view, legal) = reach_after(&mut session, scene.when, after);
     let card = find(&view, scene.spell);
     let names = class_names(&view, &legal);
     let mut stats = Stats::default();
@@ -881,17 +994,30 @@ fn read3(scene: &Scene, format: u8, answers: mana4::Answers) -> (Read3, Vec<Stri
     stats.resolve = Some(answers);
     analyse(&session, &view, &legal, card, None, &mut stats);
     let row_bytes = shape3::ROW_BYTES;
-    let row: Option<Vec<u8>> = (stats.rows.len() >= row_bytes).then(|| stats.rows[..row_bytes].to_vec());
+    let row: Option<Vec<u8>> =
+        (stats.rows.len() >= row_bytes).then(|| stats.rows[..row_bytes].to_vec());
     let stops: Vec<(String, u64)> = stats
         .counts
         .iter()
-        .filter(|(key, _)| key.starts_with("v3_stop") || key.starts_with("skip") || *key == "trivial" || *key == "v3_rows_fallback" || *key == "v3_rows_resolved")
+        .filter(|(key, _)| {
+            key.starts_with("v3_stop")
+                || key.starts_with("skip")
+                || *key == "trivial"
+                || *key == "v3_rows_fallback"
+                || *key == "v3_rows_resolved"
+        })
         .map(|(key, &count)| (key.clone(), count))
         .collect();
     let mut lines = vec![format!(
         "== {} [{:?}, format {format}, {answers:?}] spell {} | classes {names:?}",
         scene.name, scene.when, scene.spell
     )];
+    for object in view.battlefield.iter().filter(|o| !o.counters.is_empty()) {
+        lines.push(format!(
+            "   on the table: {} {:?}",
+            object.name, object.counters
+        ));
+    }
     for (key, count) in &stops {
         lines.push(format!("   census: {key} = {count}"));
     }
@@ -901,7 +1027,11 @@ fn read3(scene: &Scene, format: u8, answers: mana4::Answers) -> (Read3, Vec<Stri
         let fell = shape3::fell_back(row);
         lines.push(format!(
             "   v3 row: {} (amounts after {:?})",
-            if fell { "FALLBACK to the taps" } else { "resolved" },
+            if fell {
+                "FALLBACK to the taps"
+            } else {
+                "resolved"
+            },
             &shape3::amounts_after(row)[..names.len()]
         ));
         for (slot, (bytes, extra)) in shape3::candidates_of(row).enumerate() {
@@ -910,7 +1040,7 @@ fn read3(scene: &Scene, format: u8, answers: mana4::Answers) -> (Read3, Vec<Stri
             let base = shape2::DEMANDS - 1 + shape2::PAIRS;
             let bits = v2[..base].iter().filter(|&&bit| bit != 0).count();
             lines.push(format!(
-                "   cand {slot}: taps [{}]{} | v2: pay+pair {bits} creat {} power {} taps {} | v3: mana left {} (static {}){} | v2 {} v3 {}{}",
+                "   cand {slot}: taps [{}]{} | v2: pay+pair {bits} creat {} power {} taps {} | v3: mana left {} (static {}){} later {} | v2 {} v3 {}{}",
                 taps_text(&names, &bytes[..mana4::CLASSES]),
                 if shape3::planner(bytes) { " PLANNER" } else { "" },
                 v2[base],
@@ -919,6 +1049,7 @@ fn read3(scene: &Scene, format: u8, answers: mana4::Answers) -> (Read3, Vec<Stri
                 v3[base + 4],
                 extra[shape3::extra::STATIC_LEFT],
                 if fell { " [fallback: taps]" } else { "" },
+                extra[shape3::extra::FUTURE],
                 if bytes[at::LABEL_FLAGS] == FLAG_DOMINATED { "DOMINATED" } else { "front" },
                 if shape3::dominated(extra) { "DOMINATED" } else { "front" },
                 if pick == Some(slot) { " <- C1 PICK" } else { "" },
@@ -953,9 +1084,17 @@ fn harabaz_v3() {
 fn the_payment_that_keeps_the_growing_source_dominates() {
     use baylee_mana_net::shape3;
     let all = scenes();
-    let scene = |name: &str| all.iter().find(|s| s.name == name).unwrap_or_else(|| panic!("{name}"));
+    let scene = |name: &str| {
+        all.iter()
+            .find(|s| s.name == name)
+            .unwrap_or_else(|| panic!("{name}"))
+    };
     for (name, keeps, spends) in [
-        ("main1: druid + 1 ally, 2 Plains, ally cost 2", "2:2xPlains", "1:1xHarabaz Druid"),
+        (
+            "main1: druid + 1 ally, 2 Plains, ally cost 2",
+            "2:2xPlains",
+            "1:1xHarabaz Druid",
+        ),
         (
             "cradle: Gaea's Cradle + Grizzly Bears on board + 2 Forest, cast Grizzly Bears",
             "2:2xForest",
@@ -974,13 +1113,24 @@ fn the_payment_that_keeps_the_growing_source_dominates() {
                 break;
             }
         }
-        let (got, names, answers) = read.unwrap_or_else(|| panic!("{name}: no mode resolved the row"));
+        let (got, names, answers) =
+            read.unwrap_or_else(|| panic!("{name}: no mode resolved the row"));
         println!("{name}: resolved with {answers:?}");
         let row = got.row.as_ref().expect("a row");
-        let keeps_slot = got.slot_of(&names, keeps).unwrap_or_else(|| panic!("no candidate {keeps}"));
-        let spends_slot = got.slot_of(&names, spends).unwrap_or_else(|| panic!("no candidate {spends}"));
-        assert!(!shape3::dominated(shape3::slot(row, keeps_slot).1), "{name}: {keeps} is dominated");
-        assert!(shape3::dominated(shape3::slot(row, spends_slot).1), "{name}: {spends} is not dominated");
+        let keeps_slot = got
+            .slot_of(&names, keeps)
+            .unwrap_or_else(|| panic!("no candidate {keeps}"));
+        let spends_slot = got
+            .slot_of(&names, spends)
+            .unwrap_or_else(|| panic!("no candidate {spends}"));
+        assert!(
+            !shape3::dominated(shape3::slot(row, keeps_slot).1),
+            "{name}: {keeps} is dominated"
+        );
+        assert!(
+            shape3::dominated(shape3::slot(row, spends_slot).1),
+            "{name}: {spends} is not dominated"
+        );
     }
 }
 
@@ -996,6 +1146,7 @@ fn the_cavern_payment_that_makes_the_spell_uncounterable_dominates() {
         board: vec!["Cavern of Souls", "Forest"],
         opponent_board: Vec::new(),
         when: When::Main1,
+        spent: &[],
         spell: "Grizzly Bears",
     };
     let (got, _) = read3(&scene, 0, mana4::Answers::Strict);
@@ -1022,8 +1173,14 @@ fn the_payment_that_spends_a_source_that_is_gone_next_turn_is_dominated() {
     use baylee_mana_net::shape3;
     let all = scenes();
     for (name, source) in [
-        ("later: Mana Vault + 2 Forest, cast Grizzly Bears", "Mana Vault"),
-        ("later: Lotus Petal + Forest, cast Llanowar Elves", "Lotus Petal"),
+        (
+            "later: Mana Vault + 2 Forest, cast Grizzly Bears",
+            "Mana Vault",
+        ),
+        (
+            "later: Lotus Petal + Forest, cast Llanowar Elves",
+            "Lotus Petal",
+        ),
     ] {
         let scene = all.iter().find(|s| s.name == name).expect("scene");
         let (got, names) = read3(scene, 0, mana4::Answers::Strict);

@@ -63,7 +63,9 @@ use baylee_mana_net::shape2::{
 };
 use baylee_view::PlayerView;
 
-pub use classes::{Class, TapKind, amounts_after, classes, classes_of, pours, static_left};
+pub use classes::{
+    Class, TapKind, amounts_after, classes, classes_of, pours, pours_next, static_left,
+};
 pub use encode::{Demand, Fields, byte, candidate_input, context, cost_features, offset};
 pub use ledger::{
     Counts, INPUT_BYTES, Ledger, Outside, Parted, SAMPLE_MAGIC, SAMPLE_MOST, SAMPLES_KEPT, Sample,
