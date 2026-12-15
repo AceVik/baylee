@@ -212,6 +212,28 @@ pub(super) fn compare(stats: &mut Stats, v2: &[Vec<i32>], labels: &Labels) {
     if flags3.iter().any(|&d| d) {
         stats.bump("v3cmp_v3_open");
     }
+    // Which component decides: the flags change when it is left out.
+    let width = labels.vectors.first().map_or(0, Vec::len);
+    if width >= 4 {
+        for (name, at) in [
+            ("mana_left", width - 4),
+            ("riders", width - 2),
+            ("mana_later", width - 1),
+        ] {
+            let without: Vec<Vec<i32>> = labels
+                .vectors
+                .iter()
+                .map(|vector| {
+                    let mut vector = vector.clone();
+                    vector.remove(at);
+                    vector
+                })
+                .collect();
+            if dominated_flags(&without) != flags3 {
+                stats.bump(&format!("v3cmp_decided_by_{name}"));
+            }
+        }
+    }
     if front2 > 1 && front3 > 1 {
         stats.bump("v3cmp_still_incomparable");
     }
