@@ -1782,6 +1782,7 @@ pub use ledge::players::{
     TagKind, control_badge, glow_the_players, show_the_control_badges, show_the_tags, sync_players,
 };
 pub use ledge::replay_bar;
+pub use ledge::switches::{ShelfSwitch, press_switches};
 pub use ledge::tray::{StripRevision, TrayZones, sync_tray_strip};
 pub use ledge::{
     DecisionClockLabel, LedgeLayout, LedgeRevision, LedgeShelf, count_down_the_decision, sync_ledge,

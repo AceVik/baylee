@@ -427,6 +427,10 @@ pub(super) fn add_input_systems(app: &mut App) {
             // ordering: a press outside it shuts it, and a press on its
             // own button is spared so the click can toggle.
             input::close_the_menu_on_a_press_outside_it.before(input::pointer),
+            // On the press, before the click: the shelf rebuilds on every
+            // view, and a switch must not lose the press that turns it off
+            // (`hud::ledge::switches`).
+            hud::press_switches.before(input::pointer),
             input::pointer,
             input::pointer_hover
                 .before(input::pointer)

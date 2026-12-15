@@ -810,7 +810,7 @@ mod tests {
         assert_eq!(Action::ALL.len(), 53);
         assert!(Action::ALL.contains(&Action::UndoDraft));
         assert!(Action::ALL.contains(&Action::ToggleTowerItems));
-        assert_eq!(AutoRule::ALL.len(), 4);
+        assert_eq!(AutoRule::ALL.len(), 5);
         for action in Action::ALL {
             assert!(!action.label().text(Lang::En).is_empty());
             assert!(!action.group().text(Lang::En).is_empty());

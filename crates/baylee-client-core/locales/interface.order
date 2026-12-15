@@ -4514,3 +4514,9 @@ AdventureIncompatible
 AdventureBusy
 AdventureOffline
 HudNowTypes
+AutoPassStackLabel
+AutoPassStackDetail
+AutoPassTurnsSwitch
+AutoPassStackSwitch
+AutoPassTurnsHint
+AutoPassStackHint

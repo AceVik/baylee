@@ -10486,6 +10486,21 @@ only where `skip` is off and left out of a blob that has none: a client from
 before it reads a hard stop as a stop, and drops it when it saves the
 account's preferences, after which it is a stop.
 
+**The shelf's two switches** (owner, 15.12.2026; `docs/keyboard-map.md`
+§"The shelf's two switches"). While this seat is not being asked, the
+answers' row holds *Auto-pass turns* (`skip_opponent_turns`, the row above
+on this page) and *Auto-pass stack* (`AutoRules::pass_stack`, appended last
+to the stored blob, so a client from before reads it as off and drops it
+when it saves, as with `hard`), each drawn on or off and flipped on its
+press (`hud/ledge/switches.rs`, `Says::Switch` in the row, `ShelfSwitch`,
+`press_switches`). They take the answers' height (`BUTTON_H`, the touch
+hit), so the shelf neither grows nor moves when the question comes back,
+and their state is in `LedgeRevision::switches`, so a press on this page
+redraws them. `automation::auto_answer` passes for them only
+`Pending::Priority`, above the opposing-stack guard and below the payment
+and run-item ones; every decision is still asked
+(`automation::shelf_switches`).
+
 **A fresh account starts with three red steps** (owner, 09.12.2026, for
 0.3.4): its own two main phases and an opponent's end step
 (`automation::STANDARD_HARD`, part of `RailPreset::Standard`, so the default

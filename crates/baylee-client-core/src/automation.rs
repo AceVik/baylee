@@ -11,6 +11,9 @@ use baylee_view::{Phase, Step};
 pub mod stack;
 pub mod stops;
 
+#[cfg(test)]
+mod shelf_switches;
+
 /// A remembered policy for one printed card ability, across printings and games.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AbilityOrder {
@@ -816,6 +819,9 @@ pub struct Situation {
     /// *wants*; an opponent's is the one thing a standing order must not
     /// answer for them.
     pub opposing_stack: bool,
+    /// Whether anything at all is on the stack, whoever's it is: what
+    /// [`crate::prefs::AutoRules::pass_stack`] answers to.
+    pub stack: bool,
     /// A run-equipment ability is waiting on the stack. Its visible resolution
     /// is part of understanding the run; only explicit engine yields skip it.
     pub item_stack: bool,
@@ -858,6 +864,13 @@ pub struct Situation {
 /// `pass_when_nothing_to_do`. Nor does it reach an engine hold (F6, F7),
 /// which the engine keeps and under which this is never asked.
 ///
+/// `pass_stack` passes any window with something on the stack, on either
+/// side's turn, and outranks the hard stop and the opposing stack that hold
+/// every other pass; together with `skip_opponent_turns` it is the shelf's
+/// pair of switches (`docs/keyboard-map.md` §Automation), and the pair asks
+/// a seat only for its own turn's empty windows, its red steps and its
+/// decisions.
+///
 /// One line that is deliberately *not* here: `skip_opponent_turns` passes
 /// priority on an opponent's turn and nothing more. It never declines a
 /// block. Losing a creature you would have blocked with is exactly the kind
@@ -899,6 +912,17 @@ pub fn auto_answer(
         // which is exactly where a miracle is revealed.
         Pending::Priority { .. } if at.owing => AutoAnswer::None,
         Pending::Priority { .. } if at.item_stack => AutoAnswer::None,
+        // The shelf's stack switch (owner, 15.12.2026): whatever is on the
+        // stack, whoever's it is and whatever the turn, the seat lets it
+        // resolve. Above the line below on purpose, because an opposing
+        // spell is exactly what this switch was asked for. Below the two
+        // above, which are not stacks to let go: a payment window settles a
+        // cost, and a run's equipment wants its resolution seen. A red rail
+        // stop does not hold here: it names a step, and the step's own
+        // window with an empty stack still asks. Priority alone, as
+        // everywhere in this function: every other question falls through
+        // to the arms below, and none of them reads this switch.
+        Pending::Priority { .. } if rules.pass_stack && at.stack => AutoAnswer::Pass,
         Pending::Priority { legal, .. }
             if rules.pass_when_nothing_to_do && !at.offering && nothing_to_do(legal) =>
         {
@@ -982,6 +1006,7 @@ mod tests {
         skip_opponent_turns: false,
         skip_empty_attacks: true,
         skip_empty_blocks: true,
+        pass_stack: false,
     };
 
     /// The grouping and the list are two spellings of one turn.
@@ -1022,6 +1047,7 @@ mod tests {
             phase,
             step,
             opposing_stack: false,
+            stack: false,
             item_stack: false,
             offering: false,
             owing: false,

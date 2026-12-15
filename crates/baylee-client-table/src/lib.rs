@@ -1558,6 +1558,8 @@ fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>) {
                         hud::same_team(duel.statics.as_ref(), a, b)
                     })
                 }),
+                // Anything at all, for the shelf's stack switch.
+                stack: !view.stack.is_empty(),
                 item_stack: view.stack.iter().any(itemart::identity::run_ability),
                 // What this client is offering that the engine's list does
                 // not name. Without it `pass_when_nothing_to_do` reads an

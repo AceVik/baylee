@@ -275,6 +275,7 @@ impl WakeFilter {
                 skip_opponent_turns: false,
                 skip_empty_attacks: true,
                 skip_empty_blocks: true,
+                pass_stack: false,
             },
             paying: None,
             until: None,
@@ -563,6 +564,7 @@ impl WakeFilter {
             phase: view.phase,
             step: view.step,
             opposing_stack,
+            stack: !view.stack.is_empty(),
             // The bridge has no visual stack to keep open. Its own wake rules
             // already ask the mind about opposing effects and legal responses.
             item_stack: false,
