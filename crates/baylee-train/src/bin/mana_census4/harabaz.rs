@@ -683,3 +683,124 @@ fn slice_g1() {
         );
     }
 }
+
+/// How often the net leaves the planner's payment where the walk cannot tell
+/// them apart, and which head decides it: the measurement before a planner
+/// prior (HARABAZ.md option C1). A row counts when the planner's candidate is
+/// undominated and the undominated candidates hold at least two distinct walk
+/// vectors ("incomparable"). A departure is a pick in another vector group
+/// than the planner's; it is "M separated" when the planner's M is below the
+/// pick's, else "M tied" (F decided). `HARABAZ_NET` names another `.bmn`
+/// (default: the embedded model).
+#[test]
+#[ignore = "a report: HARABAZ_SHARDS=dir:dir [HARABAZ_NET=x.bmn] cargo test ... planner_front -- --ignored --nocapture"]
+fn planner_front() {
+    use baylee_mana_net::shape2::{CLASS_FEATURES, OFFSETS, ROW_BYTES};
+    use rayon::prelude::*;
+    let dirs = std::env::var("HARABAZ_SHARDS").expect("HARABAZ_SHARDS");
+    let bytes = std::env::var("HARABAZ_NET").map_or_else(
+        |_| baylee_mana_net::model::EMBEDDED.to_vec(),
+        |path| std::fs::read(path).expect("net"),
+    );
+    let net = Net::from_bytes(&bytes).expect("model");
+    println!("net reads_planner {}", net.reads_planner());
+    const SLICES: [&str; 2] = ["all", "amount>1 creature class"];
+    const COUNTS: [&str; 9] = [
+        "rows",
+        "planner flags 1",
+        "planner flags 0",
+        "planner flags >1",
+        "planner undominated, incomparable front",
+        "  departures (pick in another group)",
+        "    M separated",
+        "    M tied (F decided)",
+        "planner dominated",
+    ];
+    let mut totals = vec![[0_u64; COUNTS.len()]; SLICES.len()];
+    for dir in dirs.split(':') {
+        let mut shards = Vec::new();
+        let mut open = vec![std::path::PathBuf::from(dir)];
+        while let Some(next) = open.pop() {
+            for entry in std::fs::read_dir(&next).expect("dir").flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    open.push(path);
+                } else if path.extension().is_some_and(|e| e == "bin")
+                    && path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("shard-"))
+                {
+                    shards.push(path);
+                }
+            }
+        }
+        shards.sort();
+        let mut sets = vec![[0_u64; COUNTS.len()]; SLICES.len()];
+        for shard in shards {
+            let bytes = std::fs::read(&shard).expect("shard");
+            let parts: Vec<Vec<[u64; COUNTS.len()]>> = bytes
+                .par_chunks(ROW_BYTES * 512)
+                .map(|rows| {
+                    let mut part = vec![[0_u64; COUNTS.len()]; SLICES.len()];
+                    for row in rows.as_chunks::<ROW_BYTES>().0 {
+                        let tokens = row[OFFSETS[0]..OFFSETS[1]].as_chunks::<CLASS_FEATURES>().0;
+                        let creature_amount = tokens.iter().any(|t| t[0] > 0 && t[12] > 1 && t[1] != 0);
+                        let cand = |s: usize| &row[OFFSETS[3] + s * shape2::CANDIDATE_BYTES..][..shape2::CANDIDATE_BYTES];
+                        let present: Vec<usize> = (0..mana4::CANDIDATES)
+                            .filter(|&s| cand(s)[at::FLAGS] & shape2::FLAG_PRESENT != 0)
+                            .collect();
+                        let dominated = |s: usize| cand(s)[at::LABEL_FLAGS] & FLAG_DOMINATED != 0;
+                        let planners: Vec<usize> =
+                            present.iter().copied().filter(|&s| cand(s)[at::FLAGS] & FLAG_PLANNER != 0).collect();
+                        let mut c = [0_u64; COUNTS.len()];
+                        c[0] = 1;
+                        c[1 + usize::from(planners.is_empty()) + 2 * usize::from(planners.len() > 1)] = 1;
+                        if let [planner] = planners[..] {
+                            if dominated(planner) {
+                                c[8] = 1;
+                            } else {
+                                let groups: BTreeSet<u8> =
+                                    present.iter().filter(|&&s| !dominated(s)).map(|&s| cand(s)[at::GROUP]).collect();
+                                if groups.len() > 1 {
+                                    c[4] = 1;
+                                    if let Some((pick, scores)) = net.row_pick(row)
+                                        && cand(pick)[at::GROUP] != cand(planner)[at::GROUP]
+                                    {
+                                        c[5] = 1;
+                                        let (p, q) = (scores[planner].expect("planner scored"), scores[pick].expect("pick scored"));
+                                        c[6 + usize::from(p.m == q.m)] = 1;
+                                    }
+                                }
+                            }
+                        }
+                        for (slice, yes) in [true, creature_amount].into_iter().enumerate() {
+                            if yes {
+                                for k in 0..COUNTS.len() {
+                                    part[slice][k] += c[k];
+                                }
+                            }
+                        }
+                    }
+                    part
+                })
+                .collect();
+            for part in parts {
+                for (slice, counts) in part.iter().enumerate() {
+                    for k in 0..COUNTS.len() {
+                        sets[slice][k] += counts[k];
+                    }
+                }
+            }
+        }
+        println!("set {dir}: {:?}", sets[0]);
+        for (slice, counts) in sets.iter().enumerate() {
+            for k in 0..COUNTS.len() {
+                totals[slice][k] += counts[k];
+            }
+        }
+    }
+    for (name, c) in SLICES.iter().zip(&totals) {
+        println!("SLICE {name}");
+        for (label, n) in COUNTS.iter().zip(c) {
+            println!("  {label}: {n}");
+        }
+    }
+}
