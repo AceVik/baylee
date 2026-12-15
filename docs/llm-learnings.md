@@ -9094,3 +9094,40 @@ main of 09.12.2026:
 - 562 cards were promoted (`codegen --promote-generated`, only the coverage
   line changes), six more precons became playable in training, and Endrek
   Sahr's wave 5 test (the sacrifice at seven Thrulls) joined its existing one.
+
+## 2026-12-15 — The owner's twelve cards (Equipment, extra combats, Hojo)
+
+- Three of the twelve were held back for reasons that had gone away.
+  Sigarda's Aid and Hammer of Nazahn were held as "`AttachObject {
+  object: EventObject }` unread by the engine"; the engine had read it all
+  along (`resolve_spec_attachments`, played in
+  `animate_and_attach.rs`), and only the census
+  `every_event_object_in_the_pool_is_one_the_engine_reads` lacked the
+  spelling. Sword of War and Peace was held for a `DamagedPlayer` recipient
+  the reader has written since a later fix (Furnace Scamp's entry is stale
+  the same way). Render the card before trusting a hold: `xtask explain`
+  now prints what the reader makes of it, not only that it reads it.
+- "Attacks for the first time each turn" is not "triggers only once each
+  turn": a creature that attacked before it had the ability, or a blinked
+  one (CR 400.7), answers differently. `PerTurn::attacked` already held one
+  entry per declaration, so the condition needed no new state, only to be
+  read as the trigger triggers (`Condition::TriggerOnly`), since the
+  ability resolves after Aurelia or Godo has left.
+- "The first combat phase of the turn" needed a count the engine did not
+  keep, and a count of every game's combats would have changed the hash of
+  every recorded game. It is counted always and hashed only where a card
+  reads it (`PerTurnCombatPhases`, the `PerTurnTracked` pattern), and an
+  engine test holds both halves.
+- Professor Hojo's static had a modifier written for it already
+  (`FirstActivatedAbilityEachTurnCostLess`); the trigger was refused only
+  because `TargetSourceKind::Ability` also matches triggered abilities.
+  Look for a card's name in the DSL's doc comments before building.
+- Akiri and Armored Skyhunter are hand-owned: their reference scripts chain
+  remembered choices the reader does not follow. Both compose existing
+  pieces (`CaptureAffected` + `ChooseCard` + `CaptureMatching` with
+  `AttachedHostOfRemembered` for "that creature"; `PeekAndReveal` +
+  `IfEventObjectMatches` + `RelocateAttachment`).
+- "Volcano of Roku's Island" is no card: it is the flavor name of the TLE
+  printing of Valakut, the Molten Pinnacle, which the pool has implemented
+  and tested. The catalog files flavor names as English local names, so a
+  pasted deck line resolves through the pool row's `alt_names`.
