@@ -3,8 +3,8 @@
 //! Oracle: {W}: You may unattach an Equipment from a creature you control. If you do, tap that creature and it gains indestructible until end of turn.
 //! Set: CMM #335 — Commander Masters | Scryfall ID: fa135775-abcd-4a21-abb7-3aeb5a39df28 | Oracle ID: c03ae426-2536-4c20-a73a-a24e816f76b0
 // IMPLEMENTED — one draw per player attacked with an equipped creature you
-// control (CR 508.1); the Equipment to unattach is chosen on resolution, not
-// targeted (CR 701.3d), and "that creature" is the one it was attached to.
+// control; the Equipment to unattach (CR 701.3d) is chosen on resolution, as
+// the sentence names no target, and "that creature" is the one it was on.
 
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;

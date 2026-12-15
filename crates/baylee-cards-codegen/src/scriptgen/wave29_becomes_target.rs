@@ -9,7 +9,18 @@ impl Tx<'_> {
     /// Lowers `T:Mode$ BecomesTarget`, preserving legacy `Trigger::BecomesTarget`,
     /// `Trigger::EnchantedBecomesTarget`, and `Trigger::TargetedByOpponent` forms
     /// when exact so existing pool definitions stay unchanged.
-    pub(super) fn wave29_becomes_target_trigger(&mut self, p: &mut Params) -> Option<String> {
+    ///
+    /// `once` is `Mode$ BecomesTargetOnce`, "whenever one or more … become the
+    /// target": one trigger per targeting (CR 603.2c), which only a
+    /// once-each-turn limit makes the same as the one per target written here.
+    pub(super) fn wave29_becomes_target_trigger(
+        &mut self,
+        p: &mut Params,
+        once: bool,
+    ) -> Option<String> {
+        if once && p.peek("ActivationLimit") != Some("1") {
+            return self.deny("`BecomesTargetOnce` without `ActivationLimit$ 1`".to_string());
+        }
         let Some(valid_target) = p.take("ValidTarget") else {
             return self.deny("a `BecomesTarget` trigger not on `Card.Self`".to_string());
         };

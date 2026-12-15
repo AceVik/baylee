@@ -1028,12 +1028,8 @@ impl Tx<'_> {
             "AttackersDeclared" => self.attackers_declared_trigger(p),
             "AttackerUnblocked" => self.attacker_unblocked_trigger(p),
             "Blocks" => self.blocks_trigger(p),
-            "BecomesTarget" => self.wave29_becomes_target_trigger(p),
-            // "Whenever one or more … become the target": one trigger per
-            // targeting (CR 603.2c), which only a once-each-turn limit makes
-            // the same as one per target.
-            "BecomesTargetOnce" if p.peek("ActivationLimit") == Some("1") => {
-                self.wave29_becomes_target_trigger(p)
+            "BecomesTarget" | "BecomesTargetOnce" => {
+                self.wave29_becomes_target_trigger(p, mode == "BecomesTargetOnce")
             }
             "SpellCast" => self.spell_cast_trigger(p, zoned),
             "TapsForMana" => self.taps_for_mana_trigger(p),

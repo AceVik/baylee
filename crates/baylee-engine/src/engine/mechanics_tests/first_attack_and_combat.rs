@@ -13,6 +13,10 @@
 //! 3. `TargetSourceKind::AbilityMatching` with `Filter::ActivatedAbilityFrom`
 //!    (CR 602.1): an activated ability's target triggers, a spell's and a
 //!    triggered ability's do not.
+//! 4. The same watch limited to once each turn hears one activation aimed at
+//!    two of your creatures once ("one or more … become the target", CR
+//!    603.2c), and a second activation that turn not at all.
+#![allow(clippy::too_many_lines)]
 
 use super::*;
 use crate::turn::Step;
@@ -334,5 +338,80 @@ fn only_an_activated_ability_s_target_triggers_the_activated_ability_watch() {
         life(&engine, me()),
         start + 1,
         "a triggered ability's does not"
+    );
+}
+
+#[test]
+fn a_once_each_turn_watch_hears_two_targets_of_one_activation_once() {
+    // "Whenever one or more creatures you control become the target of an
+    // activated ability, you gain 1 life. This ability triggers only once
+    // each turn."
+    static WATCH: &[AbilityDef] = &[triggered!(
+        Trigger::BecomesTargetEx {
+            target: Some(&Filter::YOUR_CREATURE),
+            you: false,
+            any_player: false,
+            source: TargetSourceKind::AbilityMatching(&Filter::ActivatedAbilityFrom(&Filter::Any)),
+            source_controller: None,
+            first_time_each_turn: false,
+        },
+        &[Effect::gain_life(1)],
+        once_per_turn = true,
+    )];
+    static TWO_CREATURES: TargetReq = TargetReq::exactly(TargetSpec::Object(&Filter::CREATURE), 2);
+    // "{0}: Untap two target creatures."
+    static PROD_ABILITY: &[AbilityDef] = &[free(&[Effect::UntapTarget], Some(TWO_CREATURES))];
+    let watcher = card(
+        WATCHER,
+        face("Wary Watcher", "{1}", TypeSet::ENCHANTMENT),
+        KeywordSet::EMPTY,
+        WATCH,
+    );
+    let prod = card(
+        PROD,
+        face("Double Prod", "{0}", TypeSet::ARTIFACT),
+        KeywordSet::EMPTY,
+        PROD_ABILITY,
+    );
+    let bear = card(
+        BEAR,
+        creature_face("Plain Bear", "{2}", 2, 2),
+        KeywordSet::EMPTY,
+        &[],
+    );
+    let caller = card(
+        CALLER,
+        creature_face("Second Bear", "{2}", 2, 2),
+        KeywordSet::EMPTY,
+        &[],
+    );
+    let mut engine = bench(
+        1505,
+        vec![watcher, prod, bear, caller],
+        [Seat::with(&[WATCHER, PROD, BEAR, CALLER]), Seat::default()],
+    );
+    to_main(&mut engine, me());
+    let start = life(&engine, me());
+    let both = vec![
+        the(&engine, ZoneLocation::Battlefield, BEAR),
+        the(&engine, ZoneLocation::Battlefield, CALLER),
+    ];
+    let prod_id = the(&engine, ZoneLocation::Battlefield, PROD);
+    for _ in 0..2 {
+        activate(&mut engine, me(), prod_id, 0);
+        engine
+            .apply(
+                me(),
+                PlayerAction::ChooseObjects {
+                    objects: both.clone(),
+                },
+            )
+            .expect("both bears are legal targets");
+        settle(&mut engine, me());
+    }
+    assert_eq!(
+        life(&engine, me()),
+        start + 1,
+        "one trigger for two targets, and none for the second activation"
     );
 }
