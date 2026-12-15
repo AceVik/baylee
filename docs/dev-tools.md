@@ -216,7 +216,13 @@ connection. `run` appends one JSON line per table to the manifest, writes
 the program pilots' output under `<manifest dir>/logs/<game>-<seat>.log`, and
 at the end prints and writes `<manifest>.summary.json`.
 
-**The session.** The gateway session bearer comes from `--session-file` (on
+**The session.** With `--auto-login-env <file>` the tool signs in at the live Central as the
+account the `.env` file names (as the client's `--auto-login-env`: the tool
+reads the file, nobody types or copies it), is admitted at the job's gateway
+and admitted again whenever the gateway answers `401`, so a job longer than
+one gateway session goes on. `baylee-lab whoami --auto-login-env <file>`
+prints that account's gateway id, the value `BAYLEE_LAB_ACCOUNTS` lists.
+Otherwise: The gateway session bearer comes from `--session-file` (on
 Unix a file readable by group or other is refused) or the first line of stdin
 with `--session-stdin`; never from an argument or the environment, and it is
 never printed. Run the tool as a Unix user the pilots cannot read: a pilot

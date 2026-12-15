@@ -14,8 +14,13 @@ const LIMIT: u64 = 1 << 20;
 pub struct Gateway {
     agent: ureq::Agent,
     base: String,
-    session: Session,
+    session: std::sync::Mutex<Session>,
+    /// A fresh session when the gateway says the one held has lapsed (`401`).
+    renew: Option<Renew>,
 }
+
+/// How a lapsed session is replaced.
+type Renew = Box<dyn Fn() -> Result<Session> + Send + Sync>;
 
 /// What an answer said: its status and body.
 pub struct Reply {
@@ -68,8 +73,39 @@ impl Gateway {
         Self {
             agent,
             base: base.to_owned(),
-            session,
+            session: std::sync::Mutex::new(session),
+            renew: None,
         }
+    }
+
+    /// This client, replacing its session with `renew` once whenever the
+    /// gateway answers `401`.
+    #[must_use]
+    pub fn renewing(mut self, renew: impl Fn() -> Result<Session> + Send + Sync + 'static) -> Self {
+        self.renew = Some(Box::new(renew));
+        self
+    }
+
+    fn header(&self) -> String {
+        self.session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .header()
+    }
+
+    /// `call` with the session's header, and once more with a renewed one
+    /// after a `401`.
+    fn authorized(&self, call: impl Fn(&str) -> Result<Reply>) -> Result<Reply> {
+        let reply = call(&self.header())?;
+        let Some(renew) = self.renew.as_ref().filter(|_| reply.status == 401) else {
+            return Ok(reply);
+        };
+        let fresh = renew()?;
+        *self
+            .session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = fresh;
+        call(&self.header())
     }
 
     /// The base address, for a pilot's `{gateway}`.
@@ -101,13 +137,15 @@ impl Gateway {
     /// # Errors
     /// When the gateway cannot be reached (a refusal is a [`Reply`]).
     pub fn get(&self, path: &str) -> Result<Reply> {
-        let response = self
-            .agent
-            .get(self.url(path))
-            .header("Authorization", self.session.header())
-            .call()
-            .map_err(|e| anyhow!("GET {path}: {e}"))?;
-        Self::reply(response)
+        self.authorized(|auth| {
+            let response = self
+                .agent
+                .get(self.url(path))
+                .header("Authorization", auth)
+                .call()
+                .map_err(|e| anyhow!("GET {path}: {e}"))?;
+            Self::reply(response)
+        })
     }
 
     /// `POST path` with no body.
@@ -115,13 +153,15 @@ impl Gateway {
     /// # Errors
     /// As [`Gateway::get`].
     pub fn post_empty(&self, path: &str) -> Result<Reply> {
-        let response = self
-            .agent
-            .post(self.url(path))
-            .header("Authorization", self.session.header())
-            .send_empty()
-            .map_err(|e| anyhow!("POST {path}: {e}"))?;
-        Self::reply(response)
+        self.authorized(|auth| {
+            let response = self
+                .agent
+                .post(self.url(path))
+                .header("Authorization", auth)
+                .send_empty()
+                .map_err(|e| anyhow!("POST {path}: {e}"))?;
+            Self::reply(response)
+        })
     }
 
     /// `POST path` with a JSON body.
@@ -129,14 +169,16 @@ impl Gateway {
     /// # Errors
     /// As [`Gateway::get`].
     pub fn post_json(&self, path: &str, body: &Value) -> Result<Reply> {
-        let response = self
-            .agent
-            .post(self.url(path))
-            .header("Authorization", self.session.header())
-            .content_type("application/json")
-            .send(body.to_string().as_bytes())
-            .map_err(|e| anyhow!("POST {path}: {e}"))?;
-        Self::reply(response)
+        self.authorized(|auth| {
+            let response = self
+                .agent
+                .post(self.url(path))
+                .header("Authorization", auth)
+                .content_type("application/json")
+                .send(body.to_string().as_bytes())
+                .map_err(|e| anyhow!("POST {path}: {e}"))?;
+            Self::reply(response)
+        })
     }
 }
 

@@ -2487,6 +2487,7 @@ name = "baylee-lab"
 version = "0.4.0-beta.o1"
 dependencies = [
  "anyhow",
+ "baylee-account",
  "baylee-deckio",
  "clap",
  "getrandom 0.4.4",
@@ -2496,6 +2497,7 @@ dependencies = [
  "tempfile",
  "ureq",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]

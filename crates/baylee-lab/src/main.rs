@@ -3,6 +3,7 @@
 //! table and a summary per pilot (`docs/dev-tools.md` §"baylee-lab").
 
 mod api;
+mod central;
 mod deck;
 mod job;
 mod mcp;
@@ -26,7 +27,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Play a job and write its manifest and summary.
-    #[command(group(ArgGroup::new("session").required(true).args(["session_file", "session_stdin"])))]
+    #[command(group(ArgGroup::new("session").required(true).args(["session_file", "session_stdin", "auto_login_env"])))]
     Run {
         /// The job file.
         #[arg(long)]
@@ -40,6 +41,21 @@ enum Command {
         /// Read the gateway session from the first line of stdin.
         #[arg(long)]
         session_stdin: bool,
+        /// Sign in at the live Central as the account this `.env` file names
+        /// (as the client's `--auto-login-env`), admitted at the job's
+        /// gateway and admitted again whenever that session lapses.
+        #[arg(long)]
+        auto_login_env: Option<PathBuf>,
+    },
+    /// Sign in as `--auto-login-env` would and print the gateway's id of the
+    /// account (what `BAYLEE_LAB_ACCOUNTS` lists).
+    Whoami {
+        /// The `.env` file.
+        #[arg(long)]
+        auto_login_env: PathBuf,
+        /// The gateway.
+        #[arg(long, default_value = "https://gateway.baylee.app")]
+        gateway: String,
     },
     /// Parse a job and print its schedule; no network.
     Check {
@@ -67,15 +83,31 @@ fn real_main() -> Result<()> {
             out,
             session_file,
             session_stdin,
+            auto_login_env,
         } => {
             let job = job::Job::load(&job)?;
-            let session = match (session_file, session_stdin) {
-                (Some(file), false) => session::Session::from_file(&file)?,
-                (None, true) => session::Session::from_stdin()?,
-                _ => anyhow::bail!("give the session once: --session-file or --session-stdin"),
+            let gateway = match (session_file, session_stdin, auto_login_env) {
+                (Some(file), false, None) => {
+                    api::Gateway::new(&job.gateway, session::Session::from_file(&file)?)
+                }
+                (None, true, None) => {
+                    api::Gateway::new(&job.gateway, session::Session::from_stdin()?)
+                }
+                (None, false, Some(env)) => {
+                    let signer = central::Signer::sign_in(&env, &job.gateway)?;
+                    let session = signer.admit()?;
+                    api::Gateway::new(&job.gateway, session).renewing(move || signer.admit())
+                }
+                _ => anyhow::bail!(
+                    "give the session once: --session-file, --session-stdin or --auto-login-env"
+                ),
             };
-            play(&job, session, &out)
+            play(&job, &gateway, &out)
         }
+        Command::Whoami {
+            auto_login_env,
+            gateway,
+        } => whoami(&auto_login_env, &gateway),
     }
 }
 
@@ -111,9 +143,19 @@ fn check(path: &std::path::Path) -> Result<()> {
     Ok(())
 }
 
-fn play(job: &job::Job, session: session::Session, out: &std::path::Path) -> Result<()> {
-    let gateway = api::Gateway::new(&job.gateway, session);
-    let outcome = run::run(job, &gateway, out)?;
+fn whoami(env: &std::path::Path, gateway: &str) -> Result<()> {
+    let signer = central::Signer::sign_in(env, gateway)?;
+    let client = api::Gateway::new(gateway, signer.admit()?);
+    let reply = client.get("/me")?;
+    anyhow::ensure!(reply.ok(), "GET /me: {}", reply.status);
+    let me: serde_json::Value = serde_json::from_str(&reply.body).context("reading /me")?;
+    let id = me["id"].as_str().context("/me names no id")?;
+    println!("{id}");
+    Ok(())
+}
+
+fn play(job: &job::Job, gateway: &api::Gateway, out: &std::path::Path) -> Result<()> {
+    let outcome = run::run(job, gateway, out)?;
     let summary = summary::summarize(
         &job.tag,
         &outcome.results,
