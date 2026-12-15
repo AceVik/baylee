@@ -143,6 +143,7 @@ mod seal_of_removal;
 mod seal_of_strength;
 mod seam_rip;
 mod serra_s_hymn;
+mod sigarda_s_aid;
 mod storm_front;
 mod storm_world;
 mod sunspring_expedition;

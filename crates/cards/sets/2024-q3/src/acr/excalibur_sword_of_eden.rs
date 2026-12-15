@@ -20,7 +20,7 @@ card!(
     index = index::EXCALIBUR_SWORD_OF_EDEN,
     oracle_id = "9fb6bd72-031b-40a1-83c5-8a1c82f84e12",
     scryfall_id = "26dbf574-3193-413e-a982-4b9d27dafaf5",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Excalibur, Sword of Eden",
         mana_cost = mana!("{12}"),

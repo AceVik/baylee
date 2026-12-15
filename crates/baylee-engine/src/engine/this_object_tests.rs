@@ -530,6 +530,8 @@ const EVENT_OBJECT_READ: &[&str] = &[
     // `resolve::attachments::resolve_spec_attachments` (Hammer of Nazahn,
     // Sigarda's Aid: "attach that Equipment").
     "AttachObject { object: EventObject",
+    // The same reader, for "you may attach it" (Armored Skyhunter).
+    "RelocateAttachment { attachment: Spec(EventObject),",
     "PutOnBottomOfLibraryFromGraveyard { target: EventObject",
     "Destroy { target: EventObject",
     "Exile { target: EventObject",

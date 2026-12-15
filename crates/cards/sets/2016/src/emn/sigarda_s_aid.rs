@@ -22,7 +22,7 @@ card!(
     oracle_id = "4f5f2792-0cc4-4caa-b798-2ee9597f2524",
     scryfall_id = "531da950-dc96-4050-94a8-e01b73ddd965",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sigarda's Aid",
         mana_cost = mana!("{W}"),

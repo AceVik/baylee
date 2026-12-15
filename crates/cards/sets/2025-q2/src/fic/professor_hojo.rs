@@ -19,7 +19,7 @@ card!(
     scryfall_id = "107ffe2e-47eb-43de-bc9e-c68013b62912",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Professor Hojo",
         mana_cost = mana!("{1}{G}"),

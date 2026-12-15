@@ -21,7 +21,7 @@ card!(
     index = index::HAMMER_OF_NAZAHN,
     oracle_id = "e3955573-3db5-490e-903e-65e0172a9202",
     scryfall_id = "e77a8ac1-f40d-423e-a0b3-0a8e236a6c1e",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hammer of Nazahn",
         mana_cost = mana!("{4}"),

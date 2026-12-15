@@ -25,7 +25,7 @@ card!(
     scryfall_id = "01d566cf-cb32-461d-8afe-b0f3f4c24160",
     color_identity = ColorSet::from_slice(&[Color::Red]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Godo, Bandit Warlord",
         mana_cost = mana!("{5}{R}"),

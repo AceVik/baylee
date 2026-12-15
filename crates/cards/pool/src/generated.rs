@@ -78508,6 +78508,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2020::apex_devastator::CARD,
     ),
     (
+        "b4dbbf56-d7df-4183-bb48-cfc6b4d0468f",
+        &baylee_cards_2020::armored_skyhunter::CARD,
+    ),
+    (
         "b4de9edd-4a5b-4858-8454-38381df8b9a2",
         &baylee_cards_2017::ghirapur_osprey::CARD,
     ),
@@ -83534,6 +83538,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "c030ca14-33cb-40b3-a1f5-b6d0cb0efd49",
         &baylee_cards_1994::jacques_le_vert::CARD,
+    ),
+    (
+        "c03ae426-2536-4c20-a73a-a24e816f76b0",
+        &baylee_cards_2020::akiri_fearless_voyager::CARD,
     ),
     (
         "c03d073e-ea59-4873-952a-bcf2730f1115",
@@ -132276,7 +132284,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2020::acquisitions_expert::CARD),
     Some(&baylee_cards_2020::adventure_awaits::CARD),
     Some(&baylee_cards_2020::agadeem_s_awakening::CARD),
-    None,
+    Some(&baylee_cards_2020::akiri_fearless_voyager::CARD),
     Some(&baylee_cards_2020::akoum_hellhound::CARD),
     Some(&baylee_cards_2020::akoum_warrior::CARD),
     Some(&baylee_cards_2020::allied_assault::CARD),
@@ -132557,7 +132565,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     Some(&baylee_cards_2020::ardenn_intrepid_archaeologist::CARD),
     Some(&baylee_cards_2020::armix_filigree_thrasher::CARD),
-    None,
+    Some(&baylee_cards_2020::armored_skyhunter::CARD),
     None,
     None,
     None,
@@ -146163,7 +146171,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
 ];
 
 /// FNV-1a hash over the registry content.
-pub const POOL_HASH: u64 = 0xd284017d9131b29;
+pub const POOL_HASH: u64 = 0xbeb5b579f86df108;
 
 pub fn by_oracle_id(oracle_id: &str) -> Option<&'static CardDef> {
     ALL.binary_search_by(|(id, _)| (*id).cmp(oracle_id))

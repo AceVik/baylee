@@ -8,4 +8,5 @@ use super::mv_2::{
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod genji_glove;
 mod pariah_s_shield;

@@ -62696,7 +62696,10 @@ pub static ORACLE: &[&[&str]] = &[
         "Return from your graveyard to the battlefield any number of target creature cards that each have a different mana value X or less.",
         "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {B}.",
     ],
-    &[],
+    // Akiri, Fearless Voyager
+    &[
+        "Whenever you attack a player with one or more equipped creatures, draw a card.\n{W}: You may unattach an Equipment from a creature you control. If you do, tap that creature and it gains indestructible until end of turn.",
+    ],
     // Akoum Hellhound
     &["Landfall — Whenever a land you control enters, this creature gets +2/+2 until end of turn."],
     // Akoum Warrior
@@ -63629,7 +63632,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Whenever Armix attacks, you may discard a card. When you do, target creature defending player controls gets -X/-X until end of turn, where X is the number of artifacts you control plus the number of artifact cards in your graveyard.\nPartner (You can have two commanders if both have partner.)",
     ],
-    &[],
+    // Armored Skyhunter
+    &[
+        "Flying\nWhenever this creature attacks, look at the top six cards of your library. You may put an Aura or Equipment card from among them onto the battlefield. If an Equipment is put onto the battlefield this way, you may attach it to a creature you control. Put the rest of those cards on the bottom of your library in a random order.",
+    ],
     &[],
     &[],
     &[],

@@ -14,7 +14,7 @@ card!(
     index = index::SWORD_OF_WAR_AND_PEACE,
     oracle_id = "b10ad415-0aae-4d70-82e6-a4055a40cbe4",
     scryfall_id = "46e6f50b-4b18-4aab-a7b0-869f25bc4c40",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sword of War and Peace",
         mana_cost = mana!("{3}"),

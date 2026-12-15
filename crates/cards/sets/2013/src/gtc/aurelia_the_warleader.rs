@@ -18,7 +18,7 @@ card!(
     keywords = KeywordSet::FLYING
         .union(KeywordSet::VIGILANCE)
         .union(KeywordSet::HASTE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Aurelia, the Warleader",
         mana_cost = mana!("{2}{R}{R}{W}{W}"),

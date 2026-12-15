@@ -8,6 +8,7 @@ mod academy_researchers;
 mod adarkar_unicorn;
 mod adept_watershaper;
 mod aeronaut_tinkerer;
+mod akiri_fearless_voyager;
 mod akki_coalflinger;
 mod akki_drillmaster;
 mod alaborn_veteran;

@@ -12,7 +12,7 @@ card!(
     index = index::GENJI_GLOVE,
     oracle_id = "8242cd78-6675-43b5-8924-0a88c3aa6f76",
     scryfall_id = "f724dde1-84b0-4e3b-a9b8-44cd22bb9f79",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Genji Glove",
         mana_cost = mana!("{5}"),

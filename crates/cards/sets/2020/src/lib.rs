@@ -29,6 +29,8 @@ pub mod aegis_turtle;
 pub mod aesi_tyrant_of_gyre_strait;
 #[path = "pznr/agadeem_s_awakening.rs"]
 pub mod agadeem_s_awakening;
+#[path = "pznr/akiri_fearless_voyager.rs"]
+pub mod akiri_fearless_voyager;
 #[path = "znr/akoum_hellhound.rs"]
 pub mod akoum_hellhound;
 #[path = "znr/akoum_warrior.rs"]
@@ -105,6 +107,8 @@ pub mod ardent_electromancer;
 pub mod arena_trickster;
 #[path = "cmr/armix_filigree_thrasher.rs"]
 pub mod armix_filigree_thrasher;
+#[path = "cmr/armored_skyhunter.rs"]
+pub mod armored_skyhunter;
 #[path = "pznr/ashaya_soul_of_the_wild.rs"]
 pub mod ashaya_soul_of_the_wild;
 #[path = "pthb/ashiok_nightmare_muse.rs"]
