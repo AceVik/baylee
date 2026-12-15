@@ -197,6 +197,10 @@ pub(super) fn reachable(duel: &Duel) -> std::collections::HashSet<ObjectId> {
                     face.optional_cost_grants_flash
                         && baylee_client_core::timing::allows(view, card.types, true)
                 })
+                // Flash a permanent grants by what a spell is (Sigarda's
+                // Aid: "Aura and Equipment spells") rides on no field of
+                // the view; the engine asked the timing with it.
+                || (legal.payable.contains(&card.id) && grants_flash_by_filter(view))
         })
         // And it has to print a cost at all (CR 202.1b). A blank cost is
         // payable by an empty pool, so a suspend-only card was "reachable"
@@ -532,6 +536,28 @@ pub(super) fn printed_face(
 ) -> Option<&'static baylee_cards_dsl::FaceDef> {
     let def = baylee_cards::by_index(card.index)?;
     def.faces.get(card.face as usize).or(def.faces.first())
+}
+
+/// Whether a permanent on the battlefield has a printed static that lets
+/// spells matching a filter be cast as though they had flash (`Modifier::GrantFlash`,
+/// CR 702.8a; Sigarda's Aid's "Aura and Equipment spells", Quick Sliver's
+/// "Sliver spells"). The view carries the card types an effect gives flash
+/// to (`PlayerView::flash_types`) but not such a filter, so where one is in
+/// play the engine's `payable`, which asked the timing with it, decides.
+pub(super) fn grants_flash_by_filter(view: &baylee_view::PlayerView) -> bool {
+    view.battlefield
+        .iter()
+        .filter_map(|obj| obj.rules.map(|r| (r.card, usize::from(r.face))))
+        .filter_map(|(index, face)| baylee_cards::by_index(index).map(|def| (def, face)))
+        .any(|(def, face)| {
+            def.abilities_for_face(face).iter().any(|ability| {
+                matches!(
+                    ability,
+                    baylee_cards_dsl::AbilityDef::Static(sa)
+                        if matches!(sa.modifier, baylee_cards_dsl::Modifier::GrantFlash { .. })
+                )
+            })
+        })
 }
 
 /// Whether the card behind a view's handle prints flash (CR 702.8a).

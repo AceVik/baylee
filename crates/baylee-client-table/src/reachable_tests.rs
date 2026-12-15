@@ -709,3 +709,38 @@ fn the_switch_decides_whose_payment_is_played() {
     assert_eq!(mana_ai::to_play_with(&mut none, &duel, card), Some(planned));
     assert_eq!(none.ledger().counts().fallbacks, 1);
 }
+
+/// Sigarda's Aid: "You may cast Aura and Equipment spells as though they
+/// had flash" (`Modifier::GrantFlash`). The engine offers a held Equipment
+/// as payable on somebody else's turn, and the view has no field that says
+/// why; with a permanent of that kind out, the engine's word is taken, and
+/// without one the Equipment waits for a main phase as before.
+#[test]
+fn a_flash_grant_by_kind_of_spell_lets_the_engine_s_payable_through() {
+    use baylee_core::generated::index;
+    let bonesplitter = baylee_cards::by_index(index::BONESPLITTER).expect("Bonesplitter");
+    let mut without = duel_holding(bonesplitter);
+    without.view.as_mut().expect("the view").active = PlayerId::new(1);
+    assert!(
+        reachable(&without).is_empty(),
+        "an Equipment is cast as a sorcery"
+    );
+
+    let mut with = duel_holding(bonesplitter);
+    let view = with.view.as_mut().expect("the view");
+    view.active = PlayerId::new(1);
+    let mut aid = token(60, 0, "Sigarda's Aid", 0, 0);
+    aid.types = TypeSet::ENCHANTMENT;
+    aid.power = None;
+    aid.toughness = None;
+    aid.rules = Some(baylee_view::RulesFace {
+        card: index::SIGARDA_S_AID,
+        face: 0,
+    });
+    view.battlefield.push(aid);
+    assert_eq!(
+        reachable(&with).len(),
+        1,
+        "with Sigarda's Aid out the Equipment is reached for at instant speed"
+    );
+}
