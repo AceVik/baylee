@@ -127,7 +127,7 @@ def test_the_rust_fixture_scores_are_the_integer_forward() -> None:
     rows = np.fromfile(FIXTURE / "rows.bin", dtype=np.uint8).reshape(-1, LAYOUT.row_bytes)
     raw = (FIXTURE / "net.bmn").read_bytes()
     assert raw[:4] == b"BMN2"
-    version, width, rounds, _ = np.frombuffer(raw[4:20], "<u4")
+    version, width, rounds, reads = np.frombuffer(raw[4:20], "<u4")
     assert version == 1
     shape = model.Shape(int(width), int(rounds))
     at, layers = 20, []
@@ -141,7 +141,7 @@ def test_the_rust_fixture_scores_are_the_integer_forward() -> None:
         layers.append((jnp.asarray(weights), jnp.asarray(bias)))
     assert len(layers) == len(model2.layer_sizes(shape, LAYOUT))
     theirs = np.fromfile(FIXTURE / "scores.bin", dtype="<i4").reshape(len(rows), LAYOUT.candidates, 2)
-    m, f = model2.forward(model.INT, layers, jnp.asarray(rows), LAYOUT, shape, 0)
+    m, f = model2.forward(model.INT, layers, jnp.asarray(rows), LAYOUT, shape, int(reads))
     present, _, _ = train2.decode(rows, LAYOUT)
     assert np.array_equal(np.where(present, np.asarray(m), 0), theirs[..., 0])
     assert np.array_equal(np.where(present, np.asarray(f), 0), theirs[..., 1])
