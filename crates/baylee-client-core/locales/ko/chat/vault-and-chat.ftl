@@ -106,6 +106,7 @@ ToastReported = 신고되었습니다. 감사합니다.
 ToastWhisper = { $player } 님의 귓속말: { $message }
 ToastWhisperQuiet = { $player } 님이 귓속말을 보냈습니다
 ToastMention = { $player } 님이 나를 멘션했습니다
+ToastGroupLine = { $player } 님이 { $group }에 글을 남겼습니다
 ToastOnline = { $player } 님이 온라인입니다
 ToastTooManyDevices = 이 Account의 Chat 기기가 최대 개수에 도달했습니다. 설정 → Chat 및 개인정보에서 하나를 제거하세요
 ToastRegisterFailed = 이 기기에서 Chat을 시작하지 못했습니다

@@ -106,6 +106,7 @@ ToastReported = 已檢舉。謝謝。
 ToastWhisper = { $player } 私訊：{ $message }
 ToastWhisperQuiet = { $player } 私訊了你
 ToastMention = { $player } 提及了你
+ToastGroupLine = { $player } 在 { $group } 中發言
 ToastOnline = { $player } 已上線
 ToastTooManyDevices = 此 Account 的 Chat 裝置已達上限；請在「設定 → Chat 與隱私」移除一台
 ToastRegisterFailed = 此裝置無法啟動 Chat

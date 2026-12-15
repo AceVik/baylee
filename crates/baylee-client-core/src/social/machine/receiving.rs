@@ -66,7 +66,9 @@ impl Social {
             mentions_me,
             failure: None,
         });
-        if !(mine || (reading && focused) || ignored) {
+        // The public lobby channel is a crowd: its lines count only when
+        // they mention this player (owner, 15.12.2026).
+        if !(mine || (reading && focused) || ignored) && mentions_me {
             entry.note_unread(&key.id);
         }
         let record = Record {
@@ -385,8 +387,14 @@ impl Social {
             let notify = notify::on_line(kind, muted, ignored, &self.prefs, ctx);
             if notify.toast {
                 let name = self.shown_name(&from);
+                let group = match &conv {
+                    Conv::Group { id } => self.contacts.group(id).map(|g| g.name.clone()),
+                    _ => None,
+                };
                 let (phrase, args) = if mentions_me {
                     (ChatPhrase::ToastMention, vec![name])
+                } else if let Some(group) = group {
+                    (ChatPhrase::ToastGroupLine, vec![name, group])
                 } else if self.prefs.toast_text {
                     (ChatPhrase::ToastWhisper, vec![name, body.preview().text])
                 } else {

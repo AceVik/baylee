@@ -11494,6 +11494,15 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   3.68 ms of fragment work a frame with it and 3.59 and 3.56 ms without
   (`/hide chat_glass`, two interleaved rounds of Metal System Trace at
   Retina, 30.10.2026), the rounds differing more than the switch.
+- **What counts as unread** (owner, 15.12.2026). The public lobby channel adds
+  to no count (header bubble, pill, tab, bell) unless the line mentions this
+  player (`Body::mentions_tag`): whispers, team, groups and table chat do.
+  Opening a tab clears its count. A line in a group the window is not
+  reading toasts as well (`ChatPhrase::ToastGroupLine`; at a table the peek
+  line stands for it). The head's minus folds the lobby window to its head
+  and unfolds it again, and a tab pressed on the folded head opens it
+  (`ChatUi::toggle_minimised`, `unfold`); before, the folded head had no way
+  back.
 - **Where things stand** (played 29.10.2026). The header's chat count is a
   badge on the bubble's shoulder, out of the row (it lay over the word's
   last letter). Unlocked, nothing floats and nothing locks the chat again:
