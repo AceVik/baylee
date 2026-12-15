@@ -1,0 +1,55 @@
+# An Adventure zone worker (docs/adventure.md §"On the production server",
+# crates/baylee-world-server/README.md); two instances, baylee-world@1 and
+# baylee-world@2, so either can take the other's zones. Installed once to
+# /etc/systemd/system/; a new binary is installed by hand to
+# /opt/baylee-world/bin, built from the commit the gateway runs.
+#
+# /etc/baylee-world/worker.env (root 0600) holds BAYLEE_WORLD_GATEWAY (the
+# gateway on numeric loopback), BAYLEE_WORLD_TOKEN (the gateway's worker
+# credential) and BAYLEE_WORLD_CAPACITY. A worker has no database access and
+# no account data: it simulates movement for the zones the realm assigns.
+[Unit]
+Description=Baylee: Adventure zone worker %i
+After=network-online.target baylee-gateway.service
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+EnvironmentFile=/etc/baylee-world/worker.env
+ExecStart=/opt/baylee-world/bin/baylee-world-server
+StandardOutput=journal
+StandardError=journal
+# A refused admission (400, 401, 403, 426) stops the worker too; it then
+# says so in the journal every ten seconds until the credential or the
+# gateway is put right.
+Restart=always
+RestartSec=10
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryMax=512M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

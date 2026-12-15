@@ -292,6 +292,33 @@ before accepting further commands.
   The [desktop check](dev/e2e.md#a-guests-first-adventure) separately drives
   the actual client and takes screenshots.
 
+## On the production server
+
+The owner had Adventure set up on the official gateway with 0.4.0-beta.o1
+(15.12.2026), so it can be seen before it is finished. One host runs it
+all, beside the gateway:
+
+* PostgreSQL holds the realm in its own database `baylee_realm`, owned by
+  the role `baylee_realm`, reachable only over TLS (`hostssl`, the same
+  rules as Tower's). The gateway's database stays separate.
+* `/etc/baylee/gateway.env` sets `BAYLEE_REALM_TOKEN` and
+  `BAYLEE_WORLD_TOKEN`, two independent random values; the same values
+  stand in `/etc/baylee-world/realm.env` and `/etc/baylee-world/worker.env`
+  (root `0600`), beside the loopback gateway origin and the realm's
+  `DATABASE_URL`.
+* `scripts/server/baylee-realm.service` runs the coordinator and
+  `scripts/server/baylee-world@.service` the workers `@1` and `@2`, each
+  under a dynamic user and with no inbound port. Their binaries
+  (`baylee-realm`, `baylee-world-server`, `baylee-realm-erase`) are built by
+  hand from the commit the gateway runs and installed to
+  `/opt/baylee-world/bin`; `baylee-deploy` does not build them yet, so
+  rebuild and restart them after every gateway deploy that changes the
+  world protocol or content.
+
+Erasure is still the manual procedure in the
+[realm store runbook](../crates/baylee-realm-store/README.md#manual-erasure-for-opt-in-development):
+a deleted account's characters stay in the realm until an operator runs it.
+
 ## Current limits
 
 This is a trusted development installation. Workers share a role secret
