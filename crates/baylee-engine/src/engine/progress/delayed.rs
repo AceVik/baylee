@@ -110,6 +110,27 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         true
     }
 
+    /// Rebound's cast at its owner's upkeep (CR 702.88a): "you may cast this
+    /// card from exile without paying its mana cost", asked as cascade's
+    /// offer is (`YesNoPrompt::CastWithoutPaying`). A card that cannot be
+    /// cast now is not asked about and stays in exile, as a no leaves it.
+    /// Returns `true` when the question is out.
+    fn offer_rebound(&mut self, player: PlayerId, card: ObjectId) -> bool {
+        if !crate::casting::may_begin_casting(&self.state, player)
+            || !self.free_cast_possible(player, card)
+        {
+            return false;
+        }
+        self.pending_plan = Some(PlanKind::Rebound { card });
+        self.pending = Pending::YesNo {
+            player,
+            prompt: crate::choice::YesNoPrompt::CastWithoutPaying { card },
+            source: None,
+        };
+        self.awaiting_answer = true;
+        true
+    }
+
     /// A discovered card that is not cast goes to its owner's hand
     /// (CR 701.57a), if it is still in exile.
     ///
@@ -292,6 +313,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 };
                 let owner = object.owner;
                 let from_suspend = self.object_has_suspend(object);
+                let rebound = object.riders.contains(&crate::object::Rider::Rebound);
+                // COMPAT(rules_revision 2): below it rebound's cast is begun
+                // at once, without asking whether its owner wants it.
+                if rebound && !from_suspend && self.state.rules_revision >= 2 {
+                    return self.offer_rebound(owner, card);
+                }
                 let _ = self.start_exile_free_cast(owner, card, from_suspend);
                 self.awaiting_answer
             }

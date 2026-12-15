@@ -1262,6 +1262,13 @@ enum PlanKind {
         /// The commander asked about.
         card: ObjectId,
     },
+    /// A rebounding card offered at its owner's upkeep (CR 702.88a, "you may
+    /// cast this card from exile without paying its mana cost"; rules
+    /// revision 2 on): yes casts it, no leaves it in exile.
+    Rebound {
+        /// The card, in exile.
+        card: ObjectId,
+    },
 }
 
 impl<L: CardLookup> Engine<L> {
@@ -2878,6 +2885,8 @@ mod priority_tests;
 mod protection_flow_tests;
 #[cfg(test)]
 mod pump_flow_tests;
+#[cfg(test)]
+mod rebound_tests;
 #[cfg(test)]
 mod recorded_lockstep_tests;
 #[cfg(test)]
