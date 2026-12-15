@@ -30,6 +30,8 @@ use rayon::prelude::*;
 mod agree;
 #[cfg(test)]
 mod harabaz;
+#[cfg(test)]
+mod outside;
 mod records;
 mod replay;
 mod rollout;
