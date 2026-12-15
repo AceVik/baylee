@@ -726,7 +726,9 @@ fn planner_front() {
                 if path.is_dir() {
                     open.push(path);
                 } else if path.extension().is_some_and(|e| e == "bin")
-                    && path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("shard-"))
+                    && path
+                        .file_name()
+                        .is_some_and(|n| n.to_string_lossy().starts_with("shard-"))
                 {
                     shards.push(path);
                 }
@@ -742,30 +744,44 @@ fn planner_front() {
                     let mut part = vec![[0_u64; COUNTS.len()]; SLICES.len()];
                     for row in rows.as_chunks::<ROW_BYTES>().0 {
                         let tokens = row[OFFSETS[0]..OFFSETS[1]].as_chunks::<CLASS_FEATURES>().0;
-                        let creature_amount = tokens.iter().any(|t| t[0] > 0 && t[12] > 1 && t[1] != 0);
-                        let cand = |s: usize| &row[OFFSETS[3] + s * shape2::CANDIDATE_BYTES..][..shape2::CANDIDATE_BYTES];
+                        let creature_amount =
+                            tokens.iter().any(|t| t[0] > 0 && t[12] > 1 && t[1] != 0);
+                        let cand = |s: usize| {
+                            &row[OFFSETS[3] + s * shape2::CANDIDATE_BYTES..]
+                                [..shape2::CANDIDATE_BYTES]
+                        };
                         let present: Vec<usize> = (0..mana4::CANDIDATES)
                             .filter(|&s| cand(s)[at::FLAGS] & shape2::FLAG_PRESENT != 0)
                             .collect();
                         let dominated = |s: usize| cand(s)[at::LABEL_FLAGS] & FLAG_DOMINATED != 0;
-                        let planners: Vec<usize> =
-                            present.iter().copied().filter(|&s| cand(s)[at::FLAGS] & FLAG_PLANNER != 0).collect();
+                        let planners: Vec<usize> = present
+                            .iter()
+                            .copied()
+                            .filter(|&s| cand(s)[at::FLAGS] & FLAG_PLANNER != 0)
+                            .collect();
                         let mut c = [0_u64; COUNTS.len()];
                         c[0] = 1;
-                        c[1 + usize::from(planners.is_empty()) + 2 * usize::from(planners.len() > 1)] = 1;
+                        c[1 + usize::from(planners.is_empty())
+                            + 2 * usize::from(planners.len() > 1)] = 1;
                         if let [planner] = planners[..] {
                             if dominated(planner) {
                                 c[8] = 1;
                             } else {
-                                let groups: BTreeSet<u8> =
-                                    present.iter().filter(|&&s| !dominated(s)).map(|&s| cand(s)[at::GROUP]).collect();
+                                let groups: BTreeSet<u8> = present
+                                    .iter()
+                                    .filter(|&&s| !dominated(s))
+                                    .map(|&s| cand(s)[at::GROUP])
+                                    .collect();
                                 if groups.len() > 1 {
                                     c[4] = 1;
                                     if let Some((pick, scores)) = net.row_pick(row)
                                         && cand(pick)[at::GROUP] != cand(planner)[at::GROUP]
                                     {
                                         c[5] = 1;
-                                        let (p, q) = (scores[planner].expect("planner scored"), scores[pick].expect("pick scored"));
+                                        let (p, q) = (
+                                            scores[planner].expect("planner scored"),
+                                            scores[pick].expect("pick scored"),
+                                        );
                                         c[6 + usize::from(p.m == q.m)] = 1;
                                     }
                                 }
