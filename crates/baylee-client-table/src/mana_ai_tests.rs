@@ -335,6 +335,10 @@ fn the_opening_format_is_the_duels_and_does_not_leak() {
         OpeningFormat::of_key(Some("freeform")),
         OpeningFormat(Some(2))
     );
+    assert_eq!(
+        OpeningFormat::of_key(Some("Standard")),
+        OpeningFormat(Some(2))
+    );
     assert_eq!(OpeningFormat::of_key(Some("modern")), OpeningFormat(None));
     assert_eq!(OpeningFormat::of_key(None), OpeningFormat(None));
 

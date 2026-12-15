@@ -979,13 +979,10 @@ pub(crate) fn poll(
             // Only the seat capability is installed in the duel. The separate
             // admission and all its rights are dropped here.
             // The gateway's own pairing of ranked format and engine format
-            // (`ranked/deck.rs` `mode`): Standard plays Freeform.
-            let format = match play.assignment.format.as_str() {
-                "commander" => Some(baylee_core::preset::FormatId::Commander as u8),
-                "highlander" => Some(baylee_core::preset::FormatId::Highlander as u8),
-                "standard" => Some(baylee_core::preset::FormatId::Freeform as u8),
-                _ => None,
-            };
+            // (`ranked/deck.rs` `mode`): Standard plays Freeform. One mapping
+            // for ranked and lobby tables.
+            let format =
+                baylee_client_table::OpeningFormat::of_key(Some(play.assignment.format.as_str())).0;
             if let Ok((host, marker)) =
                 replication::connect(worker, play, live.map(|live| live.protected))
             {
