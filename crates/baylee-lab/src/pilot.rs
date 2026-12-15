@@ -167,10 +167,16 @@ impl Pilots {
         let stdin = child.stdin.take();
         self.children.push((vars.seat, child, None));
         let mut stdin = stdin.context("the pilot has no stdin")?;
-        stdin
+        match stdin
             .write_all(input.as_bytes())
             .and_then(|()| stdin.flush())
-            .context("handing the pilot its input")?;
+        {
+            // A pilot that is already gone closed its end first: it is one
+            // that exited, which `exited` reports and its table answers for,
+            // not a start that failed.
+            Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => return Ok(()),
+            result => result.context("handing the pilot its input")?,
+        }
         if keep && let Some(last) = self.children.last_mut() {
             last.2 = Some(stdin);
         }
