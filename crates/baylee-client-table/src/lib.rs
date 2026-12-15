@@ -194,15 +194,17 @@ pub struct OpeningFormat(pub Option<u8>);
 
 impl OpeningFormat {
     /// The format a lobby table's rules name by key (`"commander"`,
-    /// `"highlander"`, `"freeform"`); any other key (a Scryfall format the
-    /// host picked) is not a format the engine plays by, so `None`.
+    /// `"highlander"`, `"freeform"`, `"standard"`); any other key (a Scryfall
+    /// format the host picked) is not a format the engine plays by, so `None`.
+    /// Standard plays Freeform, as in the gateway's ranked pairing
+    /// (`ranked/deck.rs`) and the Mana net's training rows (#604).
     #[must_use]
     pub fn of_key(key: Option<&str>) -> Self {
         use baylee_core::preset::FormatId;
         let id = match key.map(str::to_ascii_lowercase).as_deref() {
             Some("commander") => Some(FormatId::Commander),
             Some("highlander") => Some(FormatId::Highlander),
-            Some("freeform") => Some(FormatId::Freeform),
+            Some("freeform" | "standard") => Some(FormatId::Freeform),
             _ => None,
         };
         Self(id.map(|id| id as u8))
