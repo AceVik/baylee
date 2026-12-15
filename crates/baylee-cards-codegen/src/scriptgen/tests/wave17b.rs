@@ -318,3 +318,20 @@ fn wave17b_mayhem_keyword_and_mayhem_cost_paid_condition() {
     // Costed Mayhem on a Land MUST stay refused (`K:Mayhem` without cost is land-only).
     assert!(refused_w17b("Name:BadMayhemLand\nTypes:Land\nK:Mayhem:2 U"));
 }
+
+#[test]
+fn the_total_mana_value_of_permanents_is_read_over_the_battlefield() {
+    let blade = read_w17b(
+        "Name:Heirloom Blade\nManaCost:9\nTypes:Artifact Equipment\n\
+         S:Mode$ ReduceCost | ValidCard$ Card.Self | Type$ Spell | Amount$ X | EffectZone$ All | Description$ This spell costs {X} less to cast.\n\
+         SVar:X:Count$Valid Artifact.YouCtrl$CardManaCost\n\
+         K:Equip:2",
+    );
+    assert!(
+        blade.abilities.iter().any(|a| a.contains(
+            "Amount::TotalManaValueInZone { zone: ZoneSel::Battlefield, filter: &Filter::YOUR_ARTIFACT }"
+        )),
+        "{:?}",
+        blade.abilities
+    );
+}

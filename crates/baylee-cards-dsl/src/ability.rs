@@ -929,6 +929,18 @@ pub enum Condition {
         /// Which historical recipient counts.
         on: CounterPlacementSubject,
     },
+    /// "Whenever ~ attacks for the first time each turn": this source was
+    /// declared as an attacker (CR 508.1) exactly once this turn, as the
+    /// object it is now (CR 400.7), so the declaration that triggered is its
+    /// first. Part of the trigger event rather than an intervening `if`, so a
+    /// card writes it inside [`Self::TriggerOnly`]: the ability still
+    /// resolves after its source has left. Appended to preserve replay
+    /// identities.
+    SourceAttackingForTheFirstTimeThisTurn,
+    /// "If it's the first combat phase of the turn": the combat phase now
+    /// under way is the first one this turn has begun (CR 506.1; CR 500.8
+    /// adds the others). Appended to preserve replay identities.
+    FirstCombatPhaseOfTurn,
 }
 
 /// Trigger conditions for triggered abilities.
@@ -1703,6 +1715,10 @@ pub enum TargetSourceKind {
     /// Only a spell on the stack matching the given filter (e.g. Aura,
     /// Instant/Sorcery).
     SpellMatching(&'static Filter),
+    /// Only an ability on the stack matching the given filter: "the target
+    /// of an activated ability" is `Filter::ActivatedAbilityFrom(&Filter::Any)`
+    /// (CR 602.1; *Professor Hojo*). Appended to preserve replay identities.
+    AbilityMatching(&'static Filter),
 }
 
 impl Trigger {

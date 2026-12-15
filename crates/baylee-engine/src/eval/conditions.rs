@@ -289,6 +289,24 @@ pub fn condition_holds_with_context(
                     version: object.version,
                 })
         }),
+        // One entry per declaration (CR 508.1), so a second combat's
+        // declaration of the same object makes two (CR 400.7: a new object
+        // starts over).
+        Condition::SourceAttackingForTheFirstTimeThisTurn => {
+            state.object(source).is_some_and(|object| {
+                state
+                    .per_turn
+                    .attacked
+                    .iter()
+                    .filter(|&&(id, version, _)| id == source && version == object.version)
+                    .count()
+                    == 1
+            })
+        }
+        Condition::FirstCombatPhaseOfTurn => {
+            state.turn.phase == crate::turn::Phase::Combat
+                && state.per_turn.combat_phases.begun == 1
+        }
         Condition::AttackedWithAtLeast(minimum) => {
             let mut seen = std::collections::BTreeSet::new();
             state

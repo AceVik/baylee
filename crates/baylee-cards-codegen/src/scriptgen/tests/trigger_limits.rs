@@ -41,3 +41,62 @@ fn spell_cast_single_target_keeps_caster_and_spell_types() {
         "static TRIGGER2: Filter = Filter::And(&[Filter::Or(&[Filter::And(&[Filter::HasType(TypeSet::INSTANT), Filter::WithSingleTarget]), Filter::And(&[Filter::HasType(TypeSet::SORCERY), Filter::WithSingleTarget])]), Filter::ControlledByYou]);"
     ));
 }
+
+#[test]
+fn a_first_attack_each_turn_is_read_as_it_triggers_and_never_again() {
+    let first = read(
+        "Name:Eager Duelist\nTypes:Creature Human Warrior\nPT:2/2\n\
+         T:Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | FirstAttack$ True | Execute$ Rally\n\
+         SVar:Rally:DB$ GainLife | LifeAmount$ 1",
+    );
+    let ability = &first.abilities[0];
+    assert!(
+        ability.contains("Trigger::Attacks(&Filter::This)"),
+        "{ability}"
+    );
+    assert!(
+        ability.contains(
+            "condition = Some(Condition::TriggerOnly(&Condition::SourceAttackingForTheFirstTimeThisTurn))"
+        ),
+        "{ability}"
+    );
+    // Another creature's first attack is not this source's: refused.
+    let other = "Name:Watching Duelist\nTypes:Creature Human Warrior\nPT:2/2\n\
+         T:Mode$ Attacks | ValidCard$ Creature.YouCtrl | TriggerZones$ Battlefield | FirstAttack$ True | Execute$ Rally\n\
+         SVar:Rally:DB$ GainLife | LifeAmount$ 1";
+    let reason = refusal_reason(&parse(other), &cats(), None);
+    assert!(reason.is_some_and(|reason| reason.contains("FirstAttack")));
+}
+
+#[test]
+fn the_first_combat_phase_is_an_intervening_if() {
+    let body = read(
+        "Name:Opening Gambit\nTypes:Creature Human Soldier\nPT:2/2\n\
+         T:Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | FirstCombat$ True | Execute$ Rally\n\
+         SVar:Rally:DB$ GainLife | LifeAmount$ 1",
+    );
+    let ability = &body.abilities[0];
+    assert!(
+        ability.contains("condition = Some(Condition::FirstCombatPhaseOfTurn)"),
+        "{ability}"
+    );
+}
+
+#[test]
+fn one_or_more_targets_of_an_activated_ability_need_the_once_each_turn_limit() {
+    let watch = "Name:Wary Steward\nTypes:Creature Human\nPT:2/2\n\
+         T:Mode$ BecomesTargetOnce | ValidTarget$ Creature.YouCtrl | ValidSource$ Activated | TriggerZones$ Battlefield | ActivationLimit$ 1 | Execute$ Note\n\
+         SVar:Note:DB$ Draw | NumCards$ 1";
+    let ability = &read(watch).abilities[0];
+    assert!(
+        ability.contains(
+            "source: TargetSourceKind::AbilityMatching(&Filter::ActivatedAbilityFrom(&Filter::Any))"
+        ),
+        "{ability}"
+    );
+    assert!(ability.contains("once_per_turn = true"), "{ability}");
+    // Without the limit "one or more" is one trigger per targeting, which
+    // the per-target trigger cannot say.
+    let unlimited = watch.replace(" | ActivationLimit$ 1", "");
+    assert!(refused(&unlimited));
+}

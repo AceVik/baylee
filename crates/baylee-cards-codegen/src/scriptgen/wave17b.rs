@@ -174,6 +174,19 @@ impl Tx<'_> {
                 "Amount::TotalManaValueInZone {{ zone: {zone}, filter: {filter_ref} }}"
             ));
         }
+        // "The total mana value of [permanents]" (CR 202.3): the same sum
+        // over the battlefield (Excalibur, Sword of Eden).
+        if let Some(rest) = def.strip_prefix("Count$Valid ")
+            && let Some(valid) = rest.strip_suffix("$CardManaCost")
+            && !valid.contains(['$', ' '])
+            && !valid.contains("inZone")
+        {
+            let expr = self.filter_expr(valid)?;
+            let filter_ref = Self::wave17b_filter_ref(&mut self.body, "COUNT", &expr);
+            return Some(format!(
+                "Amount::TotalManaValueInZone {{ zone: ZoneSel::Battlefield, filter: {filter_ref} }}"
+            ));
+        }
         if let Some(valid) = def.strip_prefix("Count$ExactManaCostGraveyard ") {
             let (zone, stripped) = Self::wave17b_graveyard_zone_and_filter(valid)?;
             let expr = self.filter_expr_in_zone(&stripped, true)?;

@@ -527,6 +527,9 @@ const EVENT_OBJECT_READ: &[&str] = &[
     "GraveyardToBattlefieldModified { target: EventObject",
     "GraveyardToTop { target: EventObject",
     "AttachSelf { target: EventObject",
+    // `resolve::attachments::resolve_spec_attachments` (Hammer of Nazahn,
+    // Sigarda's Aid: "attach that Equipment").
+    "AttachObject { object: EventObject",
     "PutOnBottomOfLibraryFromGraveyard { target: EventObject",
     "Destroy { target: EventObject",
     "Exile { target: EventObject",

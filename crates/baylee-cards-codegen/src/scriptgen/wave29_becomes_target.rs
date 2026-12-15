@@ -107,6 +107,12 @@ impl Tx<'_> {
                 "Some(PlayerRel::Opponent)",
             )),
             Some("Ability") => Some(("TargetSourceKind::Ability".into(), "None")),
+            // "The target of an activated ability" (CR 602.1).
+            Some("Activated") => Some((
+                "TargetSourceKind::AbilityMatching(&Filter::ActivatedAbilityFrom(&Filter::Any))"
+                    .into(),
+                "None",
+            )),
             Some("Ability.YouCtrl") => {
                 Some(("TargetSourceKind::Ability".into(), "Some(PlayerRel::You)"))
             }

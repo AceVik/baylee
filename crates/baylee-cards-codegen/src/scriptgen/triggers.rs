@@ -1029,6 +1029,12 @@ impl Tx<'_> {
             "AttackerUnblocked" => self.attacker_unblocked_trigger(p),
             "Blocks" => self.blocks_trigger(p),
             "BecomesTarget" => self.wave29_becomes_target_trigger(p),
+            // "Whenever one or more … become the target": one trigger per
+            // targeting (CR 603.2c), which only a once-each-turn limit makes
+            // the same as one per target.
+            "BecomesTargetOnce" if p.peek("ActivationLimit") == Some("1") => {
+                self.wave29_becomes_target_trigger(p)
+            }
             "SpellCast" => self.spell_cast_trigger(p, zoned),
             "TapsForMana" => self.taps_for_mana_trigger(p),
             "DamageDone" => self.damage_trigger(p, false),
@@ -2867,6 +2873,20 @@ impl Tx<'_> {
             {
                 p.take("Phase");
                 always_trigger_only_clauses.push(phase_cond.to_string());
+            }
+            // "Whenever ~ attacks for the first time each turn" (CR 508.1):
+            // part of the trigger event, so read as it triggers and never
+            // again; the ability resolves after its source has left.
+            if mode == "Attacks" && raw_valid_is_self && p.peek("FirstAttack") == Some("True") {
+                p.take("FirstAttack");
+                always_trigger_only_clauses
+                    .push("Condition::SourceAttackingForTheFirstTimeThisTurn".to_string());
+            }
+            // "If it's the first combat phase of the turn" (CR 603.4): an
+            // intervening `if`, true again as it resolves in the same phase.
+            if p.peek("FirstCombat") == Some("True") {
+                p.take("FirstCombat");
+                tagged_clauses.push((true, "Condition::FirstCombatPhaseOfTurn".to_string()));
             }
             if mode == "AttackerBlocked"
                 && trigger.starts_with("Trigger::BlocksCreature(")
