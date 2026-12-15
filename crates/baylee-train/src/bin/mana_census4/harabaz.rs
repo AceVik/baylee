@@ -990,6 +990,7 @@ fn read3(scene: &Scene, format: u8, answers: mana4::Answers) -> (Read3, Vec<Stri
     let names = class_names(&view, &legal);
     let mut stats = Stats::default();
     stats.emit = true;
+    stats.outside = true;
     stats.format = format;
     stats.resolve = Some(answers);
     analyse(&session, &view, &legal, card, None, &mut stats);

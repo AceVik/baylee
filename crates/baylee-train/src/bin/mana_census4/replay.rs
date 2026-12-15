@@ -14,6 +14,8 @@ pub(super) struct Options {
     pub resolve: Option<baylee_train::mana4::Answers>,
     /// The format byte rows carry instead of the record's preset (`planned_format`).
     pub format: Option<u8>,
+    /// Spells cast from outside the hand are read too (v3 rows).
+    pub outside: bool,
     pub emit: bool,
     pub rollouts: usize,
     pub alternatives: usize,

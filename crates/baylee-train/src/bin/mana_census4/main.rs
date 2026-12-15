@@ -104,6 +104,12 @@ struct Args {
     /// byte for byte what it was (#609).
     #[arg(long)]
     planned_format: bool,
+    /// Also reads spells cast from outside the hand: a commander from the
+    /// command zone (its tax in the price), flashback, exile and other casts the
+    /// table offers. Their rows carry the source in the v3 header. On for
+    /// `--resolve`; off, the census is what it was.
+    #[arg(long)]
+    outside: bool,
     /// New report path; an existing report is never overwritten.
     #[arg(long)]
     out: PathBuf,
@@ -138,6 +144,7 @@ fn main() -> anyhow::Result<()> {
     let options = replay::Options {
         resolve,
         format: None,
+        outside: false,
         emit: writer.is_some() || paired.is_some(),
         rollouts: args.rollouts,
         alternatives: args.alternatives,
@@ -165,6 +172,7 @@ fn main() -> anyhow::Result<()> {
                 format: (args.planned_format || resolve.is_some())
                     .then(|| replay::planned_format(&set))
                     .flatten(),
+                outside: args.outside || resolve.is_some(),
                 ..options
             };
             let mut run = stats::Stats::default();
@@ -176,6 +184,7 @@ fn main() -> anyhow::Result<()> {
                     .map(|entry| {
                         let mut stats = stats::Stats::default();
                         stats.emit = options.emit;
+                        stats.outside = options.outside;
                         stats.resolve = options.resolve;
                         match records::record(&directory, entry)
                             .and_then(|lines| replay::game(&lines, options, &mut stats))

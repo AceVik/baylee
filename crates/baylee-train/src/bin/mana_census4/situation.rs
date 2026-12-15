@@ -1168,6 +1168,143 @@ fn planner_node(
     Err("no end in 128 answers".to_owned())
 }
 
+/// The spell of a situation: what it is and where it is cast from.
+pub(super) struct Spell {
+    pub name: String,
+    pub mana_value: u32,
+    pub types: TypeSet,
+    pub price: ManaCost,
+    /// `baylee_mana_net::shape3::from`.
+    pub source: u8,
+}
+
+fn source_name(source: u8) -> &'static str {
+    use baylee_mana_net::shape3::from;
+    match source {
+        from::HAND => "hand",
+        from::COMMAND => "command",
+        from::GRAVEYARD => "graveyard",
+        from::EXILE => "exile",
+        _ => "other",
+    }
+}
+
+/// Where the card `card`, which is not in the hand, is cast from.
+fn zone_source(view: &PlayerView, card: ObjectId) -> u8 {
+    use baylee_mana_net::shape3::from;
+    let held = |zones: &Vec<Vec<baylee_view::PublicObject>>| {
+        zones.iter().flatten().any(|object| object.id == card)
+    };
+    if held(&view.graveyards) {
+        from::GRAVEYARD
+    } else if held(&view.exile) {
+        from::EXILE
+    } else {
+        from::OTHER
+    }
+}
+
+/// The spell `card` the seat goes on to cast, priced as the client prices it
+/// (`mana_run::spell_cost`): a hand card by its printed price and what the
+/// table changes; with `Stats::outside`, a commander from the command zone by
+/// its printed price and `{2}` more for each earlier cast, and any other
+/// card the table offers a cast of by the cheapest way it lists. `None` (with
+/// the reason counted) where there is no price to read or the price has an `{X}`.
+pub(super) fn spell_of(
+    view: &PlayerView,
+    legal: &LegalActions,
+    card: ObjectId,
+    actor: PlayerId,
+    stats: &mut Stats,
+) -> Option<Spell> {
+    use baylee_mana_net::shape3::from;
+    if let Some(hand) = view.hand.iter().find(|hand| hand.id == card) {
+        let Some((price, variable)) = price_of(view, legal, hand) else {
+            stats.bump("skip_no_card_definition");
+            return None;
+        };
+        if variable {
+            stats.bump("skip_x_cost");
+            return None;
+        }
+        return Some(Spell {
+            name: hand.name.clone(),
+            mana_value: hand.mana_value,
+            types: hand.types,
+            price,
+            source: from::HAND,
+        });
+    }
+    if !stats.outside {
+        stats.bump("skip_not_cast_from_hand");
+        return None;
+    }
+    let commander = view
+        .seat(actor)
+        .and_then(|seat| seat.commanders.iter().find(|c| c.object == card));
+    let spell = if let Some(commander) = commander {
+        let face = commander.card.and_then(|identity| {
+            let def = baylee_cards::by_index(identity.index)?;
+            let face = def
+                .faces
+                .get(usize::from(identity.face))
+                .or(def.faces.first())?;
+            Some((identity, face))
+        });
+        let Some((identity, face)) = face else {
+            stats.bump("skip_outside_no_card_definition");
+            return None;
+        };
+        if face.mana_cost.has_variable() {
+            stats.bump("skip_outside_x_cost");
+            return None;
+        }
+        Spell {
+            name: commander.name.clone(),
+            mana_value: face.mana_cost.cmc(),
+            types: face.types,
+            // The tax is `{2}` for each earlier cast from the command zone.
+            price: baylee_ai::spell_price(
+                view,
+                card,
+                Some(identity),
+                legal,
+                CastModeKind::Normal,
+                face.mana_cost.with_more_generic(2 * commander.casts),
+            ),
+            source: from::COMMAND,
+        }
+    } else {
+        let Some(object) = view.object(card) else {
+            stats.bump("skip_outside_unknown_card");
+            return None;
+        };
+        let cheapest = legal
+            .cast_ways
+            .iter()
+            .filter(|(id, _)| *id == card)
+            .map(|(_, way)| way.cost)
+            .min_by_key(ManaCost::cmc);
+        let Some(price) = cheapest else {
+            stats.bump("skip_outside_no_price");
+            return None;
+        };
+        if price.has_variable() {
+            stats.bump("skip_outside_x_cost");
+            return None;
+        }
+        Spell {
+            name: object.name.to_string(),
+            mana_value: object.mana_value,
+            types: object.types,
+            price,
+            source: zone_source(view, card),
+        }
+    };
+    stats.bump(&format!("outside_{}_seen", source_name(spell.source)));
+    Some(spell)
+}
+
 /// Analyses the situation at `view` where the seat went on to cast `card`.
 /// With `roll`, plays the planner's payment and that many alternatives out
 /// in so many worlds. Returns whether it was played out.
@@ -1185,18 +1322,10 @@ pub(super) fn analyse(
 ) -> bool {
     let actor = view.decision_player.unwrap_or(view.seat);
     let player = PlayerId::new(actor.get());
-    let Some(hand) = view.hand.iter().find(|hand| hand.id == card) else {
-        stats.bump("skip_not_cast_from_hand");
+    let Some(spell) = spell_of(view, legal, card, actor, stats) else {
         return false;
     };
-    let Some((price, variable)) = price_of(view, legal, hand) else {
-        stats.bump("skip_no_card_definition");
-        return false;
-    };
-    if variable {
-        stats.bump("skip_x_cost");
-        return false;
-    }
+    let price = spell.price;
     let Some(pool) = view.seat(actor).map(|seat| seat.mana_pool) else {
         return false;
     };
@@ -1288,7 +1417,7 @@ pub(super) fn analyse(
             "NOT CASTABLE after the planner's taps: turn {} {:?}, {} for {price:?}, taps [{}], pool before {pool_before:?}: {why}",
             view.turn,
             view.phase,
-            hand.name,
+            spell.name,
             taps.join(", ")
         ));
             return false;
@@ -1399,8 +1528,8 @@ pub(super) fn analyse(
         let mut demands = vec![Demand {
             kind: 1,
             cost: Some(price),
-            mana_value: hand.mana_value,
-            types: hand.types,
+            mana_value: spell.mana_value,
+            types: spell.types,
             class: None,
             source_kind: 0,
             tap_only: false,
@@ -1545,7 +1674,14 @@ pub(super) fn analyse(
                         after: after.expect("a v3 candidate has its trailer"),
                     })
                     .collect();
-                mana4::row3(&walk.classes, &labels.amounts, &demands, context, &with)
+                mana4::row3(
+                    &walk.classes,
+                    &labels.amounts,
+                    &demands,
+                    context,
+                    spell.source,
+                    &with,
+                )
             }
             None if stats.resolve.is_some() => {
                 stats.bump("v3_no_labels_no_row");
@@ -1622,6 +1758,12 @@ pub(super) fn analyse(
                     .extend_from_slice(if labels.is_some() { &v3_row } else { &row });
                 stats.row_seats.push(actor.get());
                 stats.bump("rows");
+                if spell.source != baylee_mana_net::shape3::from::HAND {
+                    stats.bump(&format!("rows_from_{}", source_name(spell.source)));
+                    if baylee_mana_net::shape3::fell_back(&v3_row) {
+                        stats.bump(&format!("rows_from_{}_fallback", source_name(spell.source)));
+                    }
+                }
             }
             Ok(None) => stats.bump("row_classes_over_32"),
             // The row's labels do not read back from its own walk fields: a bug, not data.
@@ -1732,7 +1874,7 @@ pub(super) fn analyse(
             stats.catalogue.push(serde_json::json!({
                 "input": stats.at.0, "seat": stats.at.1, "turn": view.turn,
                 "row": row_in_game,
-                "spell": hand.name, "cost": format!("{price:?}"),
+                "spell": spell.name, "cost": format!("{price:?}"),
                 "planner_taps": taps(&planner.used),
                 "better_taps": taps(&payments[best].used),
                 "keeps": kept,
@@ -1744,7 +1886,7 @@ pub(super) fn analyse(
             "turn {} {:?}, casting {} for {price:?}: planner taps [{}], better [{}], keeps: {}",
             view.turn,
             view.phase,
-            hand.name,
+            spell.name,
             taps(&planner.used),
             taps(&payments[best].used),
             kept.join("; ")

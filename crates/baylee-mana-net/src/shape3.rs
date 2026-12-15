@@ -9,6 +9,7 @@
 //! |---|---|---|
 //! | v2 row | [`shape2::ROW_BYTES`] | as before; its labels are the vector read **before** the resolution |
 //! | amounts after | [`CLASSES`] | per class: what one untapped member pours once the spell has resolved (input) |
+//! | header | [`HEADER_BYTES`] | byte 0: where the spell is cast from ([`from`]); the rest 0 |
 //! | candidates | [`CANDIDATES`] × [`EXTRA_BYTES`] | the trailer of each candidate slot |
 //!
 //! Candidate trailer, [`EXTRA_BYTES`] bytes:
@@ -47,8 +48,27 @@ pub const EXTRA_BYTES: usize = 8;
 pub const VECTOR3: usize = VECTOR + 2;
 /// Where the amounts after begin.
 pub const AMOUNTS_AT: usize = ROW_BYTES2;
+/// Where the row header begins (one byte used: the spell's source, see [`source`]).
+pub const HEADER_AT: usize = AMOUNTS_AT + CLASSES;
+/// Bytes of the row header; the unused ones are 0.
+pub const HEADER_BYTES: usize = 8;
 /// Where the candidates' trailers begin.
-pub const EXTRAS_AT: usize = AMOUNTS_AT + CLASSES;
+pub const EXTRAS_AT: usize = HEADER_AT + HEADER_BYTES;
+
+/// Where the spell was cast from (header byte 0). A hand cast is 0, which is
+/// what every row without the field says.
+pub mod from {
+    /// The hand.
+    pub const HAND: u8 = 0;
+    /// The command zone (a commander, its tax in the price).
+    pub const COMMAND: u8 = 1;
+    /// The graveyard (flashback and the like).
+    pub const GRAVEYARD: u8 = 2;
+    /// Exile (foretell, adventure, plot, cascade-like casts).
+    pub const EXILE: u8 = 3;
+    /// The top of a library, or any other zone the table offers a cast from.
+    pub const OTHER: u8 = 4;
+}
 /// Bytes of a v3 row.
 pub const ROW_BYTES: usize = EXTRAS_AT + CANDIDATES * EXTRA_BYTES;
 
@@ -80,10 +100,16 @@ pub fn v2_row(row: &[u8]) -> &[u8] {
     &row[..ROW_BYTES2]
 }
 
+/// Where the spell of the row is cast from ([`from`]).
+#[must_use]
+pub fn source(row: &[u8]) -> u8 {
+    row[HEADER_AT]
+}
+
 /// The class amounts after the resolution.
 #[must_use]
 pub fn amounts_after(row: &[u8]) -> &[u8] {
-    &row[AMOUNTS_AT..EXTRAS_AT]
+    &row[AMOUNTS_AT..HEADER_AT]
 }
 
 /// Slot `slot`'s v2 candidate bytes and its trailer.
@@ -272,7 +298,14 @@ mod tests {
 
     #[test]
     fn a_v3_row_is_the_v2_row_and_a_trailer() {
-        assert_eq!(ROW_BYTES, ROW_BYTES2 + 32 + 32 * 8);
+        assert_eq!(
+            ROW_BYTES,
+            ROW_BYTES2 + CLASSES + HEADER_BYTES + CANDIDATES * EXTRA_BYTES
+        );
+        let mut row = vec![0; ROW_BYTES];
+        row[HEADER_AT] = from::COMMAND;
+        assert_eq!(source(&row), from::COMMAND);
+        assert_eq!(amounts_after(&row).len(), CLASSES);
         assert_eq!(v2_row(&vec![7; ROW_BYTES]).len(), ROW_BYTES2);
     }
 

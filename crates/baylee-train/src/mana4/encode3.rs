@@ -50,6 +50,7 @@ pub fn row3(
     amounts_after: &[u8],
     demands: &[Demand],
     context: [u8; CONTEXT],
+    source: u8,
     candidates: &[Candidate3],
 ) -> Result<Option<Vec<u8>>, String> {
     let bases: Vec<Candidate> = candidates.iter().map(|c| c.base.clone()).collect();
@@ -62,6 +63,9 @@ pub fn row3(
         *slot = amount;
     }
     out.extend_from_slice(&amounts);
+    let mut header = [0_u8; shape3::HEADER_BYTES];
+    header[0] = source;
+    out.extend_from_slice(&header);
     let kept = kept_indices(candidates.iter().map(|c| &c.base));
     let mut extras = vec![[0_u8; EXTRA_BYTES]; CANDIDATES];
     for (slot, &at_index) in kept.iter().enumerate() {
@@ -120,6 +124,8 @@ pub fn layout() -> Value {
     layout["v2_row_bytes"] = json!(shape2::ROW_BYTES);
     layout["trailer"] = json!({
         "amounts_after": [shape3::AMOUNTS_AT, CLASSES],
+        "header": [shape3::HEADER_AT, shape3::HEADER_BYTES],
+        "header_columns": {"source": 0, "source_values": {"hand": 0, "command": 1, "graveyard": 2, "exile": 3, "other": 4}},
         "candidate_extras": [shape3::EXTRAS_AT, CANDIDATES, EXTRA_BYTES],
         "extra_columns": {
             "static_left": slot_at::STATIC_LEFT, "static_pay": slot_at::STATIC_PAY,
@@ -160,7 +166,7 @@ mod tests {
     }
 
     fn row_of(candidates: &[Candidate3]) -> Vec<u8> {
-        row3(&[], &[], &[], [0; CONTEXT], candidates)
+        row3(&[], &[], &[], [0; CONTEXT], 0, candidates)
             .unwrap()
             .unwrap()
     }

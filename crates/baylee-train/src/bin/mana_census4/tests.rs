@@ -109,6 +109,7 @@ fn census() -> &'static Stats {
         let options = replay::Options {
             resolve: None,
             format: None,
+            outside: false,
             emit: true,
             rollouts: 0,
             alternatives: 2,
@@ -120,6 +121,7 @@ fn census() -> &'static Stats {
         for entry in &entries {
             let mut stats = Stats::default();
             stats.emit = options.emit;
+            stats.outside = options.outside;
             records::record(sample(), entry)
                 .and_then(|lines| replay::game(&lines, options, &mut stats))
                 .unwrap_or_else(|error| panic!("{} at {}: {error:#}", entry.shard, entry.offset));
@@ -216,6 +218,7 @@ fn census_of_run(directory: &Path, games: usize) -> Stats {
     let options = replay::Options {
         resolve: None,
         format: None,
+        outside: false,
         emit: true,
         rollouts: 0,
         alternatives: 2,
@@ -228,6 +231,7 @@ fn census_of_run(directory: &Path, games: usize) -> Stats {
         .map(|entry| {
             let mut stats = Stats::default();
             stats.emit = options.emit;
+            stats.outside = options.outside;
             records::record(directory, entry)
                 .and_then(|lines| replay::game(&lines, options, &mut stats))
                 .unwrap_or_else(|error| panic!("{} at {}: {error:#}", entry.shard, entry.offset));
@@ -285,6 +289,7 @@ fn rows_carry_the_planned_format_byte() {
         let options = replay::Options {
             resolve: None,
             format,
+            outside: false,
             emit: true,
             rollouts: 0,
             alternatives: 2,
@@ -393,4 +398,189 @@ fn v2_rows_equal_the_baseline_census() {
         "v2 byte equality: {} files, {bytes} bytes identical",
         base.len()
     );
+}
+
+/// Lets the table pass, and answers what it asks with the plainest answer,
+/// until `ME` has priority in a precombat main phase of a turn after `after`
+/// with an empty stack.
+fn main_after(
+    session: &mut baylee_gamehost::Session,
+    after: u32,
+) -> (baylee_view::PlayerView, baylee_engine::choice::LegalActions) {
+    use baylee_engine::choice::{Pending, PlayerAction};
+    use baylee_train::mana4::scenario::ME;
+    for _ in 0..600 {
+        if let Pending::Priority { player, legal, .. } = session.pending()
+            && *player == ME
+        {
+            let (_, view) = session.view_for_with_context(ME).expect("view");
+            if view.stack.is_empty()
+                && view.turn > after
+                && view.active == ME
+                && matches!(view.phase, baylee_view::Phase::FirstMain)
+            {
+                return (view, (**legal).clone());
+            }
+        }
+        let player = session.pending().asked().expect("someone is asked");
+        let action = match session.pending() {
+            Pending::Mulligan { .. } => PlayerAction::MulliganKeep,
+            Pending::Priority { .. } => PlayerAction::PassPriority,
+            Pending::ChooseAttackers { .. } => PlayerAction::DeclareAttackers {
+                attackers: Vec::new(),
+            },
+            Pending::YesNo { .. } => PlayerAction::YesNo(true),
+            other => panic!("unexpected decision {other:?}"),
+        };
+        session.act(player, action).expect("answer");
+    }
+    panic!("no main phase after turn {after}");
+}
+
+/// A commander cast from the command zone, with the tax of its earlier casts
+/// (#610 scope: the command zone is read like the hand): the price carries
+/// `{2}` for each earlier cast, the census labels the situation, and the v3
+/// row says where the spell came from.
+#[test]
+fn a_commander_is_labelled_with_its_tax() {
+    use baylee_engine::choice::{Pending, PlayerAction};
+    use baylee_mana_net::shape3::{self, from};
+    use baylee_train::mana4::scenario::{ME, table_with};
+    let lands = [
+        "Plains", "Plains", "Plains", "Mountain", "Mountain", "Mountain",
+    ];
+    let mut session = table_with(
+        (
+            &["Lightning Bolt", "Lightning Bolt", "Lightning Bolt"],
+            &lands,
+        ),
+        (&[], &[]),
+        None,
+        Some("Isamaru, Hound of Konda"),
+    );
+    let mut turn = 0;
+    for casts in 0..3_u32 {
+        let (view, legal) = main_after(&mut session, turn);
+        turn = view.turn;
+        let commander = view.seat(ME).expect("seat").commanders[0].clone();
+        assert_eq!(commander.casts, casts, "casts so far");
+        let mut stats = Stats::default();
+        stats.outside = true;
+        stats.emit = true;
+        stats.format = 0;
+        stats.resolve = Some(baylee_train::mana4::Answers::Default);
+        let mut probe = Stats::default();
+        probe.outside = true;
+        let spell = situation::spell_of(&view, &legal, commander.object, ME, &mut probe)
+            .unwrap_or_else(|| panic!("no spell at tax {}: {:?}", 2 * casts, probe.counts));
+        assert_eq!(spell.source, from::COMMAND);
+        assert_eq!(spell.price.cmc(), 1 + 2 * casts, "tax {}", 2 * casts);
+        // The situation, with a Bolt in the hand that the payment may or may not keep castable.
+        let analysed =
+            situation::analyse(&session, &view, &legal, commander.object, None, &mut stats);
+        let _ = analysed;
+        let count = |name: &str| stats.counts.get(name).copied().unwrap_or(0);
+        assert_eq!(count("outside_command_seen"), 1, "{:?}", stats.counts);
+        assert!(
+            count("analysed") == 1,
+            "tax {}: {:?}",
+            2 * casts,
+            stats.counts
+        );
+        if stats.rows.len() >= shape3::ROW_BYTES {
+            assert_eq!(
+                shape3::source(&stats.rows[..shape3::ROW_BYTES]),
+                from::COMMAND
+            );
+            assert_eq!(count("rows_from_command"), 1);
+            eprintln!("tax {}: row written, source command", 2 * casts);
+        } else {
+            eprintln!(
+                "tax {}: trivial situation, no row ({:?})",
+                2 * casts,
+                stats.counts
+            );
+        }
+        if casts == 2 {
+            break;
+        }
+        // Cast it for real, let a Bolt kill it, send it home: the tax grows.
+        let tapped = |session: &mut baylee_gamehost::Session, name: &str, times: usize| {
+            for _ in 0..times {
+                let (_, seen) = session.view_for_with_context(ME).expect("view");
+                let source = seen
+                    .battlefield
+                    .iter()
+                    .find(|o| {
+                        &*o.name == name
+                            && o.controller == ME
+                            && !o.status.contains(baylee_view::ObjectStatus::TAPPED)
+                    })
+                    .unwrap_or_else(|| panic!("no untapped {name}"))
+                    .id;
+                session
+                    .act(ME, PlayerAction::ActivateManaAbility { source })
+                    .expect("tap");
+            }
+        };
+        tapped(&mut session, "Plains", 1);
+        tapped(&mut session, "Plains", 2 * casts as usize);
+        session
+            .act(
+                ME,
+                PlayerAction::CastSpell {
+                    card: commander.object,
+                },
+            )
+            .expect("cast the commander");
+        settle(&mut session);
+        let (seen, _) = (session.view_for_with_context(ME).expect("view").1, ());
+        let bolt = seen
+            .hand
+            .iter()
+            .find(|h| h.name == "Lightning Bolt")
+            .expect("a Bolt")
+            .id;
+        tapped(&mut session, "Mountain", 1);
+        session
+            .act(ME, PlayerAction::CastSpell { card: bolt })
+            .expect("cast the Bolt");
+        let Pending::ChooseTargets { .. } = session.pending() else {
+            panic!("the Bolt asks for a target: {:?}", session.pending());
+        };
+        session
+            .act(
+                ME,
+                PlayerAction::ChooseTargets {
+                    objects: vec![commander.object],
+                    players: Vec::new(),
+                },
+            )
+            .expect("target the commander");
+        settle(&mut session);
+    }
+}
+
+/// Passes (and says yes to a replacement) until `ME` has priority with an
+/// empty stack.
+fn settle(session: &mut baylee_gamehost::Session) {
+    use baylee_engine::choice::{Pending, PlayerAction};
+    use baylee_train::mana4::scenario::ME;
+    for _ in 0..80 {
+        let who = session.pending().asked().expect("someone is asked");
+        match session.pending() {
+            Pending::Priority { .. } => {
+                let (_, view) = session.view_for_with_context(who).expect("view");
+                if who == ME && view.stack.is_empty() {
+                    return;
+                }
+                session.act(who, PlayerAction::PassPriority).expect("pass");
+            }
+            Pending::YesNo { .. } => {
+                session.act(who, PlayerAction::YesNo(true)).expect("yes");
+            }
+            other => panic!("while the stack resolves: {other:?}"),
+        }
+    }
+    panic!("the stack did not empty");
 }

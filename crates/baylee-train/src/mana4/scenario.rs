@@ -20,6 +20,20 @@ pub const THEM: PlayerId = PlayerId::new(1);
 /// On a card name the catalogue does not know, or a table the host refuses.
 #[must_use]
 pub fn table(me: (&[&str], &[&str]), them: (&[&str], &[&str]), library: Option<usize>) -> Session {
+    table_with(me, them, library, None)
+}
+
+/// [`table`], and `commander` (a card name) waits in `ME`'s command zone.
+///
+/// # Panics
+/// As [`table`].
+#[must_use]
+pub fn table_with(
+    me: (&[&str], &[&str]),
+    them: (&[&str], &[&str]),
+    library: Option<usize>,
+    commander: Option<&str>,
+) -> Session {
     let deck = crate::housedeck::HouseDeck::named("victory").expect("house deck");
     let mut preset = crate::selfplay::table_for(915, &[&deck, &deck], &[AIProfile::STEADY; 2], &[]);
     preset.format = FormatId::Freeform;
@@ -38,8 +52,14 @@ pub fn table(me: (&[&str], &[&str]), them: (&[&str], &[&str]), library: Option<u
             board.iter().map(|name| card(name)).collect::<Vec<_>>(),
         )
     });
-    for (spec, (hand, board)) in preset.seats.iter_mut().zip(sides) {
+    let leader = commander.map(card);
+    for (at, (spec, (hand, board))) in preset.seats.iter_mut().zip(sides).enumerate() {
         spec.commanders.clear();
+        if at == 0
+            && let Some(leader) = leader
+        {
+            spec.commanders.push(leader);
+        }
         spec.starting_hand = Some(hand);
         spec.starting_battlefield = board;
     }
