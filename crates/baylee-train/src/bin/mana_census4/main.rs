@@ -28,14 +28,14 @@ use clap::Parser;
 use rayon::prelude::*;
 
 mod agree;
+#[cfg(test)]
+mod harabaz;
 mod records;
 mod replay;
 mod rollout;
 mod shards;
 mod situation;
 mod stats;
-#[cfg(test)]
-mod harabaz;
 #[cfg(test)]
 mod tests;
 
