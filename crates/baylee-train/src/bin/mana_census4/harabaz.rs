@@ -61,6 +61,12 @@ fn reach(session: &mut Session, when: When) -> (PlayerView, baylee_engine::choic
             Pending::ChooseAttackers { .. } => PlayerAction::DeclareAttackers {
                 attackers: Vec::new(),
             },
+            // Mana Vault's upkeep tax and the like: declined.
+            Pending::YesNo { .. } => PlayerAction::YesNo(false),
+            // A Cavern of Souls on the starting battlefield: the Bears' own type.
+            Pending::ChooseSubtype { .. } => {
+                PlayerAction::ChooseSubtype(baylee_core::generated::subtypes::creature::BEAR)
+            }
             other => panic!("unexpected setup decision {other:?}"),
         };
         session.act(player, action).expect("answer");
@@ -427,6 +433,25 @@ fn scenes() -> Vec<Scene> {
         vec!["Elvish Visionary"],
         vec!["Priest of Titania", "Llanowar Elves", "Forest", "Forest"],
         "Elvish Visionary",
+    ));
+    // Sources that do not make mana again next turn.
+    out.push(other(
+        "later: Mana Vault + 2 Forest, cast Grizzly Bears",
+        vec!["Grizzly Bears"],
+        vec!["Mana Vault", "Forest", "Forest"],
+        "Grizzly Bears",
+    ));
+    out.push(other(
+        "later: Lotus Petal + Forest, cast Llanowar Elves",
+        vec!["Llanowar Elves"],
+        vec!["Lotus Petal", "Forest"],
+        "Llanowar Elves",
+    ));
+    out.push(other(
+        "later: Gemstone Mine (3 counters) + Forest, cast Llanowar Elves",
+        vec!["Llanowar Elves"],
+        vec!["Gemstone Mine", "Forest"],
+        "Llanowar Elves",
     ));
     out.push(other(
         "coffers: Cabal Coffers + 3 Swamp, cast Dread Wanderer",
@@ -956,5 +981,64 @@ fn the_payment_that_keeps_the_growing_source_dominates() {
         let spends_slot = got.slot_of(&names, spends).unwrap_or_else(|| panic!("no candidate {spends}"));
         assert!(!shape3::dominated(shape3::slot(row, keeps_slot).1), "{name}: {keeps} is dominated");
         assert!(shape3::dominated(shape3::slot(row, spends_slot).1), "{name}: {spends} is not dominated");
+    }
+}
+
+/// Cavern of Souls: one basic land beside it, a two-mana creature of its
+/// chosen type. Both payments pay; the one that spends the Cavern's restricted
+/// mana makes the spell uncounterable and must dominate the one that spends
+/// its colourless mana (the same taps otherwise).
+#[test]
+fn the_cavern_payment_that_makes_the_spell_uncounterable_dominates() {
+    let scene = Scene {
+        name: "cavern: Cavern of Souls + Forest, cast Grizzly Bears (a Bear)",
+        hand: vec!["Grizzly Bears"],
+        board: vec!["Cavern of Souls", "Forest"],
+        opponent_board: Vec::new(),
+        when: When::Main1,
+        spell: "Grizzly Bears",
+    };
+    let (got, _) = read3(&scene, 0, mana4::Answers::Strict);
+    for line in &got.lines {
+        println!("{line}");
+    }
+    let row = got.row.expect("a v3 row");
+    let riders: Vec<u8> = baylee_mana_net::shape3::candidates_of(&row)
+        .map(|(_, extra)| extra[baylee_mana_net::shape3::extra::RIDERS])
+        .collect();
+    let dominated: Vec<bool> = baylee_mana_net::shape3::candidates_of(&row)
+        .map(|(_, extra)| baylee_mana_net::shape3::dominated(extra))
+        .collect();
+    assert_eq!(riders.len(), 2);
+    // Exactly the payment with the rider is on the front, the other dominated.
+    assert_eq!(dominated.iter().filter(|&&d| d).count(), 1);
+    assert!(riders.iter().zip(&dominated).all(|(&r, &d)| (r == 0) == d));
+}
+
+/// Sources that are gone or stay tapped next turn: the payment that taps them
+/// is dominated by the one that does not, in the mode that resolves.
+#[test]
+fn the_payment_that_spends_a_source_that_is_gone_next_turn_is_dominated() {
+    use baylee_mana_net::shape3;
+    let all = scenes();
+    for (name, source) in [
+        ("later: Mana Vault + 2 Forest, cast Grizzly Bears", "Mana Vault"),
+        ("later: Lotus Petal + Forest, cast Llanowar Elves", "Lotus Petal"),
+    ] {
+        let scene = all.iter().find(|s| s.name == name).expect("scene");
+        let (got, names) = read3(scene, 0, mana4::Answers::Strict);
+        for line in &got.lines {
+            println!("{line}");
+        }
+        let row = got.row.as_ref().expect("a row");
+        assert!(!shape3::fell_back(row), "{name}");
+        let mut spends = 0;
+        for (bytes, extra) in shape3::candidates_of(row) {
+            let text = taps_text(&names, &bytes[..mana4::CLASSES]);
+            let uses = text.contains(source);
+            assert_eq!(shape3::dominated(extra), uses, "{name}: {text}");
+            spends += usize::from(uses);
+        }
+        assert_eq!(spends, 1, "{name}");
     }
 }

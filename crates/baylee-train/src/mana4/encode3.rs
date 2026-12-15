@@ -3,9 +3,9 @@
 //! as it was, and a trailer whose labels look past the resolution of the
 //! spell.
 use baylee_ai::mana::{byte, offset};
-use baylee_mana_net::shape2::{self, CANDIDATES, CLASSES, CONTEXT, VECTOR, at};
+use baylee_mana_net::shape2::{self, CANDIDATES, CLASSES, CONTEXT, at};
 use baylee_mana_net::shape3::{
-    self, EXTRA_BYTES, FLAG_FALLBACK, ROW_BYTES, extra as slot_at,
+    self, EXTRA_BYTES, FLAG_FALLBACK, ROW_BYTES, VECTOR3, extra as slot_at,
 };
 use serde_json::{Value, json};
 
@@ -22,6 +22,12 @@ pub struct After {
     /// The mana left in the fork that resolved the spell; `None` where the
     /// fork could not be followed to the end.
     pub walk_left: Option<i32>,
+    /// The riders the cast gained (uncounterable, haste), 0 where the fork
+    /// did not resolve.
+    pub riders: u8,
+    /// What the surviving mana permanents pour next turn, 0 where the fork
+    /// did not resolve.
+    pub future: i32,
 }
 
 /// A v2 candidate and what v3 adds.
@@ -73,16 +79,18 @@ pub fn row3(
             offset(after.walk_left.unwrap_or(0))
         };
         extra[slot_at::LABEL_FLAGS] = if fallback { FLAG_FALLBACK } else { 0 };
+        extra[slot_at::RIDERS] = if fallback { 0 } else { after.riders };
+        extra[slot_at::FUTURE] = if fallback { 0 } else { byte(after.future.max(0)) };
     }
     // The v3 labels, from the vectors of the candidates kept.
-    let vectors: Vec<[i32; VECTOR]> = (0..kept.len())
+    let vectors: Vec<[i32; VECTOR3]> = (0..kept.len())
         .map(|slot| {
             let first = shape2::OFFSETS[3] + slot * shape2::CANDIDATE_BYTES;
             shape3::walk_vector(&out[first..first + shape2::CANDIDATE_BYTES], &extras[slot])
         })
         .collect();
-    let flags = shape2::dominated(&vectors);
-    let groups = shape2::groups(&vectors);
+    let flags = shape3::dominated_among(&vectors);
+    let groups = shape3::groups_among(&vectors);
     for (slot, extra) in extras.iter_mut().enumerate().take(kept.len()) {
         extra[slot_at::LABEL_FLAGS] |= if flags[slot] { FLAG_DOMINATED } else { FLAG_FRONT };
         extra[slot_at::GROUP] = groups[slot];
@@ -137,6 +145,8 @@ mod tests {
                 static_left: 0,
                 static_pay: 0,
                 walk_left,
+                riders: 0,
+                future: 0,
             },
         }
     }

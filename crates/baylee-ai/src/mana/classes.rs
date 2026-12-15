@@ -434,19 +434,16 @@ pub fn amounts_after(view: &PlayerView, classes: &[Class], spell: ObjectId) -> V
 
 /// The static estimate of the mana a payment leaves once the spell has
 /// resolved: every untapped member of every class at its amount after
-/// (`after`, as [`amounts_after`] reads it), plus the mana the taps made
-/// beyond the spell's `cost` (it floats). From the classes alone, so the
+/// (`after`, as [`amounts_after`] reads it). From the classes alone, so the
 /// runtime reads the same number the labeler's input holds; the labeler's own
-/// answer is the engine's (`baylee_train::mana4::resolve`).
+/// answer is the engine's (`baylee_train::mana4::resolve`). Mana the taps made
+/// beyond the cost floats and is not counted, as in the labeler.
 #[must_use]
-pub fn static_left(classes: &[Class], after: &[u8], used: &[u16], cost: u32) -> i32 {
-    let (mut left, mut made) = (0_i64, 0_i64);
+pub fn static_left(classes: &[Class], after: &[u8], used: &[u16]) -> i32 {
+    let mut left = 0_i64;
     for ((class, &grown), &used) in classes.iter().zip(after).zip(used) {
         let members = i64::try_from(class.members.len()).unwrap_or(i64::MAX);
-        let untapped = (members - i64::from(used)).max(0);
-        left += untapped * i64::from(grown.max(1));
-        made += i64::from(used) * i64::from(class.features[12].max(1));
+        left += (members - i64::from(used)).max(0) * i64::from(grown.max(1));
     }
-    let floating = (made - i64::from(cost)).max(0);
-    i32::try_from(left + floating).unwrap_or(i32::MAX)
+    i32::try_from(left).unwrap_or(i32::MAX)
 }

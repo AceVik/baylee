@@ -35,12 +35,23 @@ pub enum Answers {
 /// The table after the spell resolved, for the seat.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Resolved {
-    /// Mana left: what floats in the pool, and what each untapped mana
-    /// permanent of the classes would pour now.
+    /// Mana left: what each untapped mana permanent of the classes would
+    /// pour now. Mana floating in the pool is not counted: an overpaid tap
+    /// (a Lotus Petal's three for one) empties at the end of the step, and
+    /// counting it would make a spent source look like one kept.
     pub mana_left: i32,
     /// Untapped members of classes whose amount the planner did not read
     /// (counted as one mana each).
     pub unread: u32,
+    /// Riders the cast gained: the spell can't be countered (read on the
+    /// stack object, which the view does not show), and haste (read on the
+    /// resolved permanent).
+    pub riders: u8,
+    /// Mana later: what every mana permanent of the classes that is still on
+    /// the battlefield pours next turn: all of them but a tapped one that does
+    /// not untap (Mana Vault). A source that was sacrificed to pay, or ran out
+    /// of counters, is gone and counts nothing.
+    pub future: i32,
 }
 
 /// Why a resolution gave no table.
@@ -131,6 +142,7 @@ pub fn resolve(
             .map_err(|_| Stopped::Refused("tap or cast".to_owned()))?;
     }
     let mut on_stack = false;
+    let mut uncounterable = false;
     for _ in 0..ANSWER_CAP {
         let pending = fork.pending().clone();
         let Some(asked) = pending.asked() else {
@@ -139,9 +151,14 @@ pub fn resolve(
         let action = if let Pending::Priority { .. } = pending {
             let view = fork.observe_view(player);
             if !view.stack.is_empty() {
+                if !on_stack {
+                    uncounterable = fork.state().object(card).is_some_and(|spell| {
+                        spell.riders.contains(&baylee_engine::object::Rider::Uncounterable)
+                    });
+                }
                 on_stack = true;
             } else if on_stack {
-                return Ok(read(&view, player, classes));
+                return Ok(read(&view, classes, card, uncounterable));
             } else {
                 // The spell is on no stack: it was not cast.
                 return Err(Stopped::NoEnd);
@@ -160,26 +177,42 @@ pub fn resolve(
     Err(Stopped::NoEnd)
 }
 
+/// The permanent `id` on the battlefield (the view's `object` also finds
+/// cards in a graveyard: a Lotus Petal that was sacrificed is still there).
+fn on_battlefield(view: &PlayerView, id: ObjectId) -> Option<&baylee_view::PublicObject> {
+    view.battlefield.iter().find(|object| object.id == id)
+}
+
 /// What `view` shows `player` has left.
-fn read(view: &PlayerView, player: PlayerId, classes: &[Class]) -> Resolved {
-    let pool = view.seat(player).map(|seat| seat.mana_pool);
-    let floating = pool.map_or(0, |pool| {
-        i64::from(pool.white)
-            + i64::from(pool.blue)
-            + i64::from(pool.black)
-            + i64::from(pool.red)
-            + i64::from(pool.green)
-            + i64::from(pool.colorless)
+fn read(
+    view: &PlayerView,
+    classes: &[Class],
+    card: ObjectId,
+    uncounterable: bool,
+) -> Resolved {
+    let haste = view.object(card).is_some_and(|object| {
+        object.keywords & baylee_cards_dsl::KeywordSet::HASTE.bits() != 0
     });
-    let mut mana_left = i32::try_from(floating).unwrap_or(i32::MAX);
+    let mut mana_left = 0_i32;
     let mut unread = 0_u32;
+    let mut future = 0_i32;
     for class in classes {
+        if let Some(first) = class.members.iter().copied().find(|&id| on_battlefield(view, id).is_some()) {
+            let each = i32::from(baylee_ai::mana::pours(view, class, first));
+            for &id in &class.members {
+                if let Some(object) = on_battlefield(view, id)
+                    && !(object.status.contains(ObjectStatus::TAPPED) && object.does_not_untap)
+                {
+                    future += each;
+                }
+            }
+        }
         let untapped: Vec<ObjectId> = class
             .members
             .iter()
             .copied()
             .filter(|&id| {
-                view.object(id)
+                on_battlefield(view, id)
                     .is_some_and(|object| !object.status.contains(ObjectStatus::TAPPED))
             })
             .collect();
@@ -195,6 +228,8 @@ fn read(view: &PlayerView, player: PlayerId, classes: &[Class]) -> Resolved {
     Resolved {
         mana_left,
         unread,
+        riders: u8::from(uncounterable) + u8::from(haste),
+        future,
     }
 }
 

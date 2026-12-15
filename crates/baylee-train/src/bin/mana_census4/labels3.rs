@@ -7,10 +7,9 @@ use std::time::Instant;
 
 use baylee_ai::mana::{amounts_after, static_left};
 use baylee_core::ids::{ObjectId, PlayerId};
-use baylee_core::mana::ManaCost;
 use baylee_engine::choice::LegalActions;
 use baylee_gamehost::Session;
-use baylee_train::mana4::{self, Answers, Exploration, Features, Node, Resolved, Stopped, resolve};
+use baylee_train::mana4::{self, Answers, Exploration, Features, Node, Resolved, Stopped, TapKind, resolve};
 use baylee_view::PlayerView;
 
 use super::situation::{Asked, input_after};
@@ -43,7 +42,6 @@ pub(super) fn read(
     view: &PlayerView,
     legal: &LegalActions,
     card: ObjectId,
-    price: &ManaCost,
     answers: Answers,
     walk: &Exploration,
     asked: &Asked,
@@ -57,10 +55,24 @@ pub(super) fn read(
 ) -> Option<Labels> {
     let player = PlayerId::new(view.decision_player.unwrap_or(view.seat).get());
     let nodes: Vec<&Node> = payments.iter().copied().chain([planner]).collect();
-    let mut distinct: Vec<&Vec<u16>> = Vec::new();
+    // Payments that tap the same permanents by the same abilities are one
+    // continuation (their colour answers do not change what is left); a land
+    // tapped for its restricted mana is not the same as tapped for its other.
+    let key = |node: &Node| -> Vec<(usize, TapKind)> {
+        let mut taps: Vec<(usize, TapKind)> = node
+            .actions
+            .iter()
+            .filter_map(TapKind::of_action)
+            .filter_map(|(id, tap)| walk.class_of(id).map(|class| (class, tap)))
+            .collect();
+        taps.sort();
+        taps
+    };
+    let mut distinct: Vec<Vec<(usize, TapKind)>> = Vec::new();
     for node in &nodes {
-        if !distinct.contains(&&node.used) {
-            distinct.push(&node.used);
+        let key = key(node);
+        if !distinct.contains(&key) {
+            distinct.push(key);
         }
     }
     if distinct.len() < 2 && !want_trivial {
@@ -68,9 +80,9 @@ pub(super) fn read(
         return None;
     }
     let started = Instant::now();
-    let mut resolved: BTreeMap<&Vec<u16>, Result<Resolved, Stopped>> = BTreeMap::new();
+    let mut resolved: BTreeMap<Vec<(usize, TapKind)>, Result<Resolved, Stopped>> = BTreeMap::new();
     for node in &nodes {
-        resolved.entry(&node.used).or_insert_with(|| {
+        resolved.entry(key(node)).or_insert_with(|| {
             resolve(session, player, seed, &node.actions, card, &walk.classes, answers)
         });
     }
@@ -93,17 +105,18 @@ pub(super) fn read(
     }
     let amounts = amounts_after(view, &walk.classes, card);
     let statics = input_after(view, legal, card, asked, walk, Features::ALL, &amounts, &nodes);
-    let cost = u32::try_from(price.len()).unwrap_or(u32::MAX);
     let after: Vec<mana4::After> = nodes
         .iter()
         .zip(&statics)
         .map(|(node, &static_pay)| mana4::After {
-            static_left: static_left(&walk.classes, &amounts, &node.used, cost),
+            static_left: static_left(&walk.classes, &amounts, &node.used),
             static_pay,
-            walk_left: resolved[&node.used]
+            walk_left: resolved[&key(node)]
                 .as_ref()
                 .ok()
                 .map(|done| done.mana_left),
+            riders: resolved[&key(node)].as_ref().map_or(0, |done| done.riders),
+            future: resolved[&key(node)].as_ref().map_or(0, |done| done.future),
         })
         .collect();
     let vectors: Vec<Vec<i32>> = vectors
@@ -117,6 +130,8 @@ pub(super) fn read(
                 let at = taps_at(&vector);
                 vector[at] = left;
             }
+            vector.push(if fallback { 0 } else { i32::from(after.riders) });
+            vector.push(if fallback { 0 } else { after.future.clamp(0, 255) });
             vector
         })
         .collect();

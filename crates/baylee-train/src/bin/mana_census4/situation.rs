@@ -1340,7 +1340,6 @@ pub(super) fn analyse(
             view,
             legal,
             card,
-            &price,
             answers,
             &walk,
             &asked,

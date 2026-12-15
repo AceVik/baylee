@@ -20,6 +20,8 @@
 //! | 3 | walk component that replaces the taps: mana left + 128 where the fork resolved the spell, else the taps' negative + 128 |
 //! | 4 | label flags: [`FLAG_DOMINATED`], [`FLAG_FRONT`] (the v3 vector's), [`FLAG_FALLBACK`] |
 //! | 5 | label group of equal v3 vectors |
+//! | 6 | riders the cast gained (uncounterable, haste): a component of the v3 vector that is never worse to have |
+//! | 7 | mana later: what the seat's mana permanents that are still there will pour next turn (they untap, or were not tapped) |
 //!
 //! The v3 walk vector is the v2 vector with one component changed: the
 //! `-taps` slot holds the mana left once the spell has resolved (the byte at
@@ -40,7 +42,9 @@ pub const FORMAT: &str = "mana4-shard-v3";
 /// Label flag: the row's vectors are the pre-resolution ones (`-taps`).
 pub const FLAG_FALLBACK: u8 = 8;
 /// Bytes of one candidate's trailer.
-pub const EXTRA_BYTES: usize = 6;
+pub const EXTRA_BYTES: usize = 8;
+/// Components of a v3 vector: the v2 ones, the taps slot read as mana left, and the riders.
+pub const VECTOR3: usize = VECTOR + 2;
 /// Where the amounts after begin.
 pub const AMOUNTS_AT: usize = ROW_BYTES2;
 /// Where the candidates' trailers begin.
@@ -60,6 +64,10 @@ pub mod extra {
     pub const LABEL_FLAGS: usize = 4;
     /// Label group.
     pub const GROUP: usize = 5;
+    /// Riders gained.
+    pub const RIDERS: usize = 6;
+    /// Mana later.
+    pub const FUTURE: usize = 7;
 }
 
 /// What a class token's amount-after byte and the trailer's static mana left
@@ -98,10 +106,43 @@ pub fn candidates_of(row: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
 
 /// The vector of the walk's answer, the v3 reading.
 #[must_use]
-pub fn walk_vector(candidate: &[u8], extra: &[u8]) -> [i32; VECTOR] {
-    let mut out = shape2::walk_vector(candidate);
+pub fn walk_vector(candidate: &[u8], extra: &[u8]) -> [i32; VECTOR3] {
+    let v2 = shape2::walk_vector(candidate);
+    let mut out = [0; VECTOR3];
+    out[..VECTOR].copy_from_slice(&v2);
     out[VECTOR - 2] = shape2::signed(extra[extra::WALK_LEFT]);
+    out[VECTOR] = i32::from(extra[extra::RIDERS]);
+    out[VECTOR + 1] = i32::from(extra[extra::FUTURE]);
     out
+}
+
+/// Per vector: whether another dominates it.
+#[must_use]
+pub fn dominated_among(vectors: &[[i32; VECTOR3]]) -> Vec<bool> {
+    vectors
+        .iter()
+        .map(|own| vectors.iter().any(|other| shape2::dominates(other, own)))
+        .collect()
+}
+
+/// Per vector: the number of the first with the same vector.
+#[must_use]
+pub fn groups_among(vectors: &[[i32; VECTOR3]]) -> Vec<u8> {
+    let mut firsts: Vec<usize> = Vec::new();
+    vectors
+        .iter()
+        .enumerate()
+        .map(|(index, own)| {
+            let group = firsts
+                .iter()
+                .position(|&at| vectors[at] == *own)
+                .unwrap_or_else(|| {
+                    firsts.push(index);
+                    firsts.len() - 1
+                });
+            u8::try_from(group).unwrap_or(u8::MAX)
+        })
+        .collect()
 }
 
 /// The vector of the static answer the net's monotone head sums, the v3
@@ -143,9 +184,9 @@ pub fn check_labels(row: &[u8]) -> Result<(), String> {
     }
     shape2::check_labels(v2_row(row))?;
     let present: Vec<(&[u8], &[u8])> = candidates_of(row).collect();
-    let vectors: Vec<[i32; VECTOR]> = present.iter().map(|&(c, e)| walk_vector(c, e)).collect();
-    let flags = shape2::dominated(&vectors);
-    let group = shape2::groups(&vectors);
+    let vectors: Vec<[i32; VECTOR3]> = present.iter().map(|&(c, e)| walk_vector(c, e)).collect();
+    let flags = dominated_among(&vectors);
+    let group = groups_among(&vectors);
     let fallback = present
         .first()
         .is_some_and(|(_, e)| e[extra::LABEL_FLAGS] & FLAG_FALLBACK != 0);
@@ -198,7 +239,7 @@ mod tests {
         let v3: Vec<_> = (0..slots)
             .map(|s| walk_vector(slot(row, s).0, slot(row, s).1))
             .collect();
-        let (flags3, groups3) = (shape2::dominated(&v3), shape2::groups(&v3));
+        let (flags3, groups3) = (dominated_among(&v3), groups_among(&v3));
         for s in 0..slots {
             let first = OFFSETS[3] + s * CANDIDATE_BYTES;
             row[first + at::LABEL_FLAGS] = if flags2[s] { FLAG_DOMINATED } else { FLAG_FRONT };
@@ -212,7 +253,7 @@ mod tests {
 
     #[test]
     fn a_v3_row_is_the_v2_row_and_a_trailer() {
-        assert_eq!(ROW_BYTES, ROW_BYTES2 + 32 + 32 * 6);
+        assert_eq!(ROW_BYTES, ROW_BYTES2 + 32 + 32 * 8);
         assert_eq!(v2_row(&vec![7; ROW_BYTES]).len(), ROW_BYTES2);
     }
 
@@ -250,6 +291,18 @@ mod tests {
         put(&mut row, 1, 2, 0, 1, -2, 0);
         label(&mut row, 2);
         assert!(check_labels(&row).is_err());
+    }
+
+    #[test]
+    fn a_rider_makes_a_payment_that_is_otherwise_equal_dominate() {
+        let mut row = vec![0; ROW_BYTES];
+        put(&mut row, 0, 1, 0, 0, 2, 0);
+        put(&mut row, 1, 1, 0, 0, 2, 0);
+        row[EXTRAS_AT + EXTRA_BYTES + extra::RIDERS] = 1;
+        label(&mut row, 2);
+        assert_eq!(check_labels(&row), Ok(()));
+        assert!(dominated(slot(&row, 0).1));
+        assert!(!dominated(slot(&row, 1).1));
     }
 
     #[test]
