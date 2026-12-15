@@ -60,6 +60,15 @@ enum Cmd {
         kit: PathBuf,
         #[arg(long, default_value_t = 14.0)]
         max_vm_hours: f64,
+        /// Hard cost stop in USD (VM-hours x 64 vCPU x the assumed price).
+        #[arg(long, default_value_t = 35.0)]
+        max_usd: f64,
+        /// VM-hours already spent by an earlier watcher run (counted in budget and cost).
+        #[arg(long, default_value_t = 0.0)]
+        prior_vm_hours: f64,
+        /// Attach to the VM that already runs (created at this epoch second) instead of creating one.
+        #[arg(long)]
+        adopt_since: Option<u64>,
         #[arg(long, default_value_t = 6)]
         max_recreate: u32,
         #[arg(long, default_value_t = 120)]
@@ -84,8 +93,8 @@ fn main() -> anyhow::Result<()> {
             println!("gcloud {}", create_args(ZONES[0], 14 * 3600).join(" "));
             Ok(())
         }
-        Cmd::Run { kit, max_vm_hours, max_recreate, poll_secs, log_dir } => {
-            watch(&kit, max_vm_hours, max_recreate, poll_secs, &log_dir)
+        Cmd::Run { kit, max_vm_hours, max_usd, prior_vm_hours, adopt_since, max_recreate, poll_secs, log_dir } => {
+            watch(&kit, max_vm_hours, max_usd, prior_vm_hours, adopt_since, max_recreate, poll_secs, &log_dir)
         }
         Cmd::Delete => delete(),
         Cmd::VmKeygen => vm_keygen(),
@@ -268,11 +277,20 @@ fn decide(state: Option<&str>, vm: Option<&str>, artifacts: bool) -> Action {
     }
 }
 
-fn watch(kit: &Path, max_vm_hours: f64, max_recreate: u32, poll_secs: u64, log_dir: &Path) -> anyhow::Result<()> {
+#[allow(clippy::too_many_arguments)]
+fn watch(kit: &Path, max_vm_hours: f64, max_usd: f64, prior_vm_hours: f64, adopt_since: Option<u64>, max_recreate: u32, poll_secs: u64, log_dir: &Path) -> anyhow::Result<()> {
     std::fs::create_dir_all(log_dir)?;
-    let _ = rclone(&["deletefile", STATUS]); // never read the status of an earlier run
     let mut intervals: Vec<(u64, u64)> = Vec::new(); // (created, deleted) epoch seconds
+    if prior_vm_hours > 0.0 {
+        intervals.push((0, (prior_vm_hours * 3600.0) as u64));
+    }
     let mut started: Option<u64> = None;
+    match adopt_since {
+        Some(since) if vm_state()?.is_some() => started = Some(since),
+        _ => {
+            let _ = rclone(&["deletefile", STATUS]); // never read the status of an earlier run
+        }
+    }
     let mut recreated = 0_u32;
     let mut progress = (0.0_f64, 0_u64, 0_u64); // (work, done_jobs, since)
     let result = (|| -> anyhow::Result<()> {
@@ -302,6 +320,9 @@ fn watch(kit: &Path, max_vm_hours: f64, max_recreate: u32, poll_secs: u64, log_d
             println!("[{}] vm={here:?} state={state:?} work={:.0} done_jobs={} vm_h={up_h:.2} cost~{:.2} USD action={action:?}", now(), progress.0, progress.1, up_h * VCPUS * USD_PER_VCPU_H);
             if up_h > max_vm_hours && action != Action::Finish {
                 action = Action::Abort(format!("VM-hour budget of {max_vm_hours} h reached"));
+            }
+            if up_h * VCPUS * USD_PER_VCPU_H > max_usd && action != Action::Finish {
+                action = Action::Abort(format!("cost stop of {max_usd} USD reached"));
             }
             match action {
                 Action::Finish => return Ok(()),
