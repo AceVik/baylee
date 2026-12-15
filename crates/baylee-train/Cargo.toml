@@ -307,6 +307,11 @@ path = "src/bin/mana_census4/main.rs"
 required-features = ["mana"]
 
 [[bin]]
+name = "mana_a2_launch"
+path = "src/bin/mana_a2_launch.rs"
+required-features = ["mana"]
+
+[[bin]]
 name = "mana_a2_run"
 path = "src/bin/mana_a2_run.rs"
 required-features = ["mana"]
