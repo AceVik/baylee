@@ -192,9 +192,15 @@ pub fn check_labels(row: &[u8]) -> Result<(), String> {
         .is_some_and(|(_, e)| e[extra::LABEL_FLAGS] & FLAG_FALLBACK != 0);
     for (at, &(candidate, extra)) in present.iter().enumerate() {
         let bits = extra[extra::LABEL_FLAGS];
-        let want = if flags[at] { FLAG_DOMINATED } else { FLAG_FRONT };
+        let want = if flags[at] {
+            FLAG_DOMINATED
+        } else {
+            FLAG_FRONT
+        };
         if bits & (FLAG_DOMINATED | FLAG_FRONT) != want {
-            return Err(format!("candidate {at}: v3 label flags {bits} where the vectors give {want}"));
+            return Err(format!(
+                "candidate {at}: v3 label flags {bits} where the vectors give {want}"
+            ));
         }
         if extra[extra::GROUP] != group[at] {
             return Err(format!(
@@ -204,10 +210,14 @@ pub fn check_labels(row: &[u8]) -> Result<(), String> {
             ));
         }
         if (bits & FLAG_FALLBACK != 0) != fallback {
-            return Err(format!("candidate {at}: the fallback flag differs inside a row"));
+            return Err(format!(
+                "candidate {at}: the fallback flag differs inside a row"
+            ));
         }
         if fallback && shape2::signed(extra[extra::WALK_LEFT]) != -i32::from(candidate[at::TAPS]) {
-            return Err(format!("candidate {at}: a fallback row holds a resolved component"));
+            return Err(format!(
+                "candidate {at}: a fallback row holds a resolved component"
+            ));
         }
     }
     Ok(())
@@ -242,11 +252,20 @@ mod tests {
         let (flags3, groups3) = (dominated_among(&v3), groups_among(&v3));
         for s in 0..slots {
             let first = OFFSETS[3] + s * CANDIDATE_BYTES;
-            row[first + at::LABEL_FLAGS] = if flags2[s] { FLAG_DOMINATED } else { FLAG_FRONT };
+            row[first + at::LABEL_FLAGS] = if flags2[s] {
+                FLAG_DOMINATED
+            } else {
+                FLAG_FRONT
+            };
             row[first + at::GROUP] = groups2[s];
             let extra = EXTRAS_AT + s * EXTRA_BYTES;
             let keep = row[extra + extra::LABEL_FLAGS] & FLAG_FALLBACK;
-            row[extra + extra::LABEL_FLAGS] = keep | if flags3[s] { FLAG_DOMINATED } else { FLAG_FRONT };
+            row[extra + extra::LABEL_FLAGS] = keep
+                | if flags3[s] {
+                    FLAG_DOMINATED
+                } else {
+                    FLAG_FRONT
+                };
             row[extra + extra::GROUP] = groups3[s];
         }
     }

@@ -80,7 +80,11 @@ pub fn row3(
         };
         extra[slot_at::LABEL_FLAGS] = if fallback { FLAG_FALLBACK } else { 0 };
         extra[slot_at::RIDERS] = if fallback { 0 } else { after.riders };
-        extra[slot_at::FUTURE] = if fallback { 0 } else { byte(after.future.max(0)) };
+        extra[slot_at::FUTURE] = if fallback {
+            0
+        } else {
+            byte(after.future.max(0))
+        };
     }
     // The v3 labels, from the vectors of the candidates kept.
     let vectors: Vec<[i32; VECTOR3]> = (0..kept.len())
@@ -92,7 +96,11 @@ pub fn row3(
     let flags = shape3::dominated_among(&vectors);
     let groups = shape3::groups_among(&vectors);
     for (slot, extra) in extras.iter_mut().enumerate().take(kept.len()) {
-        extra[slot_at::LABEL_FLAGS] |= if flags[slot] { FLAG_DOMINATED } else { FLAG_FRONT };
+        extra[slot_at::LABEL_FLAGS] |= if flags[slot] {
+            FLAG_DOMINATED
+        } else {
+            FLAG_FRONT
+        };
         extra[slot_at::GROUP] = groups[slot];
     }
     for extra in &extras {
@@ -152,7 +160,9 @@ mod tests {
     }
 
     fn row_of(candidates: &[Candidate3]) -> Vec<u8> {
-        row3(&[], &[], &[], [0; CONTEXT], candidates).unwrap().unwrap()
+        row3(&[], &[], &[], [0; CONTEXT], candidates)
+            .unwrap()
+            .unwrap()
     }
 
     #[test]
@@ -162,10 +172,14 @@ mod tests {
             candidate(vec![0, 2], 1, Some(3)),
         ]);
         assert_eq!(row.len(), ROW_BYTES);
-        let flags: Vec<bool> = shape3::candidates_of(&row).map(|(_, e)| shape3::dominated(e)).collect();
+        let flags: Vec<bool> = shape3::candidates_of(&row)
+            .map(|(_, e)| shape3::dominated(e))
+            .collect();
         assert_eq!(flags, vec![true, false]);
         // The v2 labels of the same row stay what they were: incomparable.
-        assert!(shape2::candidates_of(shape3::v2_row(&row)).all(|c| c[at::LABEL_FLAGS] == FLAG_FRONT));
+        assert!(
+            shape2::candidates_of(shape3::v2_row(&row)).all(|c| c[at::LABEL_FLAGS] == FLAG_FRONT)
+        );
         assert!(!shape3::fell_back(&row));
     }
 
@@ -182,9 +196,8 @@ mod tests {
 
     #[test]
     fn the_planner_past_the_last_slot_keeps_its_trailer() {
-        let mut candidates: Vec<Candidate3> = (0..40)
-            .map(|i| candidate(vec![1], 0, Some(i)))
-            .collect();
+        let mut candidates: Vec<Candidate3> =
+            (0..40).map(|i| candidate(vec![1], 0, Some(i))).collect();
         candidates[37].base.planner = true;
         let row = row_of(&candidates);
         let (bytes, extra) = shape3::slot(&row, CANDIDATES - 1);

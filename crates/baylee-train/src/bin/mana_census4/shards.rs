@@ -179,8 +179,9 @@ impl Split {
                 .or_default()
                 .insert(deck.clone());
             if !self.runs.contains_key(run) {
-                let make =
-                    |half: &str| Writer::new(&self.root.join(run).join(half), self.shard_rows, self.v3);
+                let make = |half: &str| {
+                    Writer::new(&self.root.join(run).join(half), self.shard_rows, self.v3)
+                };
                 let writers = [make("train")?, make("val")?];
                 self.runs.insert(run.to_owned(), writers);
             }

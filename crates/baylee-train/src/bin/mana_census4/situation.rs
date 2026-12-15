@@ -917,7 +917,10 @@ fn compare_static(
 /// The static pay bits of each of `nodes` with every class pouring what
 /// `amounts` says (`baylee_ai::mana::amounts_after`): what the payment leaves
 /// payable once the spell has resolved, by the static function.
-#[allow(clippy::too_many_arguments, reason = "One situation's read-only pieces")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "One situation's read-only pieces"
+)]
 pub(super) fn input_after(
     view: &PlayerView,
     legal: &LegalActions,
@@ -1047,16 +1050,28 @@ fn judge3(stats: &mut Stats, row: &[u8]) {
     let Some(best) = scores[first] else {
         return;
     };
-    let present: Vec<usize> = (0..scores.len()).filter(|&slot| scores[slot].is_some()).collect();
+    let present: Vec<usize> = (0..scores.len())
+        .filter(|&slot| scores[slot].is_some())
+        .collect();
     let tied: Vec<usize> = present
         .iter()
         .copied()
         .filter(|&slot| scores[slot] == Some(best))
         .collect();
-    let kind = if shape3::fell_back(row) { "fallback" } else { "resolved" };
+    let kind = if shape3::fell_back(row) {
+        "fallback"
+    } else {
+        "resolved"
+    };
     for (version, flag_of) in [
-        ("v2", &(|slot: usize| shape3::slot(row, slot).0[at::LABEL_FLAGS] & FLAG_DOMINATED != 0) as &dyn Fn(usize) -> bool),
-        ("v3", &|slot: usize| shape3::dominated(shape3::slot(row, slot).1)),
+        (
+            "v2",
+            &(|slot: usize| shape3::slot(row, slot).0[at::LABEL_FLAGS] & FLAG_DOMINATED != 0)
+                as &dyn Fn(usize) -> bool,
+        ),
+        ("v3", &|slot: usize| {
+            shape3::dominated(shape3::slot(row, slot).1)
+        }),
     ] {
         if !present.iter().any(|&slot| flag_of(slot)) {
             continue;
@@ -1482,14 +1497,19 @@ pub(super) fn analyse(
         let mut unique: Vec<(mana4::Candidate, Option<mana4::After>)> = Vec::new();
         for (candidate, after) in candidates {
             match unique.iter_mut().find(|(other, other_after)| {
-                (&other.used, other.priced, other.statik, other.walk, *other_after)
-                    == (
-                        &candidate.used,
-                        candidate.priced,
-                        candidate.statik,
-                        candidate.walk,
-                        after,
-                    )
+                (
+                    &other.used,
+                    other.priced,
+                    other.statik,
+                    other.walk,
+                    *other_after,
+                ) == (
+                    &candidate.used,
+                    candidate.priced,
+                    candidate.statik,
+                    candidate.walk,
+                    after,
+                )
             }) {
                 Some((same, _)) => {
                     same.planner |= candidate.planner;
@@ -1597,7 +1617,9 @@ pub(super) fn analyse(
                 if flags.iter().any(|&dominated| dominated) {
                     stats.bump("v2_rows_open");
                 }
-                stats.rows.extend_from_slice(if labels.is_some() { &v3_row } else { &row });
+                stats
+                    .rows
+                    .extend_from_slice(if labels.is_some() { &v3_row } else { &row });
                 stats.row_seats.push(actor.get());
                 stats.bump("rows");
             }
@@ -1619,8 +1641,14 @@ pub(super) fn analyse(
     if stats.emit {
         emit(stats);
     }
-    let row_in_game = (stats.rows.len() > rows_before)
-        .then_some(rows_before / if labels.is_some() { baylee_mana_net::shape3::ROW_BYTES } else { mana4::ROW_BYTES });
+    let row_in_game = (stats.rows.len() > rows_before).then_some(
+        rows_before
+            / if labels.is_some() {
+                baylee_mana_net::shape3::ROW_BYTES
+            } else {
+                mana4::ROW_BYTES
+            },
+    );
     stats.bump("nontrivial");
     let front: Vec<usize> = (0..payments.len())
         .filter(|&at| !vectors.iter().any(|other| dominates(other, &vectors[at])))

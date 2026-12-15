@@ -9,7 +9,9 @@ use baylee_ai::mana::{amounts_after, static_left};
 use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_engine::choice::LegalActions;
 use baylee_gamehost::Session;
-use baylee_train::mana4::{self, Answers, Exploration, Features, Node, Resolved, Stopped, TapKind, resolve};
+use baylee_train::mana4::{
+    self, Answers, Exploration, Features, Node, Resolved, Stopped, TapKind, resolve,
+};
 use baylee_view::PlayerView;
 
 use super::situation::{Asked, input_after};
@@ -36,7 +38,10 @@ const fn taps_at(vector: &[i32]) -> usize {
 /// Reads the v3 labels. `None` where every payment taps the same
 /// permanents (nothing to compare and no fork made), unless a row is wanted
 /// anyway (`want_trivial`).
-#[allow(clippy::too_many_arguments, reason = "One situation's read-only pieces")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "One situation's read-only pieces"
+)]
 pub(super) fn read(
     session: &Session,
     view: &PlayerView,
@@ -83,7 +88,15 @@ pub(super) fn read(
     let mut resolved: BTreeMap<Vec<(usize, TapKind)>, Result<Resolved, Stopped>> = BTreeMap::new();
     for node in &nodes {
         resolved.entry(key(node)).or_insert_with(|| {
-            resolve(session, player, seed, &node.actions, card, &walk.classes, answers)
+            resolve(
+                session,
+                player,
+                seed,
+                &node.actions,
+                card,
+                &walk.classes,
+                answers,
+            )
         });
     }
     stats.sum("v3_resolve_seconds", started.elapsed().as_secs_f64());
@@ -104,7 +117,16 @@ pub(super) fn read(
         }
     }
     let amounts = amounts_after(view, &walk.classes, card);
-    let statics = input_after(view, legal, card, asked, walk, Features::ALL, &amounts, &nodes);
+    let statics = input_after(
+        view,
+        legal,
+        card,
+        asked,
+        walk,
+        Features::ALL,
+        &amounts,
+        &nodes,
+    );
     let after: Vec<mana4::After> = nodes
         .iter()
         .zip(&statics)
@@ -131,7 +153,11 @@ pub(super) fn read(
                 vector[at] = left;
             }
             vector.push(if fallback { 0 } else { i32::from(after.riders) });
-            vector.push(if fallback { 0 } else { after.future.clamp(0, 255) });
+            vector.push(if fallback {
+                0
+            } else {
+                after.future.clamp(0, 255)
+            });
             vector
         })
         .collect();
