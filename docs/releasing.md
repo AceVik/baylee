@@ -219,9 +219,11 @@ GitHub's image of the row's platform and checks the client crates for the
 target (`cargo check-client`). The key names the machine an engine is built
 on (its compiler and image), so for a tag `engine key (<target>)` computes it
 on a runner like the engine's (`release engine-key`) and the renderer half,
-wherever it builds, compiles with that one. The two Mac rows build both
-halves in one job (`all`): on the owner's Mac a second job would only wait for
-the one VM. Every half hands on its programs, the renderer's symbols and who
+wherever it builds, compiles with that one. A Mac row on the owner's Mac
+builds both halves in one job (`all`), since its one VM would only run a
+second job after the first; on GitHub's image it splits like the others. A
+first step decides each leg's part (`HALF`), and a test holds the condition
+the same wherever an expression asks it. Every half hands on its programs, the renderer's symbols and who
 built it in one archive (`release handoff pack`, artifacts
 `handoff-<part>-<target>`, kept for a day). `package (<target>)` then runs on
 GitHub's image of the platform: `release handoff stage` takes only parts of

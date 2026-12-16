@@ -41,16 +41,17 @@ jobs:
   # handshake). The key names the machine the engine is built on (its rustc,
   # its image), so it comes from a runner like the engine's and reaches the
   # renderer before that compiles, wherever the renderer is built. Only a
-  # release has one; a main push's halves pair by commit and run.
+  # release has one; a main push's halves pair by commit and run. A Mac row
+  # on the owner's Mac builds its engine beside its renderer (`HALF` below)
+  # and needs none: its leg here does nothing, on Linux.
   engine-key:
     name: engine key (${{ matrix.target }})
     if: inputs.source-run == '' && inputs.release
-    runs-on: ${{ matrix.part == 'all' && 'ubuntu-24.04' || matrix.os }}
+    runs-on: ${{ matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && 'ubuntu-24.04' || matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [engine]
         target: &targets
           - x86_64-unknown-linux-gnu
           - aarch64-unknown-linux-gnu
@@ -58,11 +59,6 @@ jobs:
           - aarch64-pc-windows-msvc
           - aarch64-apple-darwin
           - x86_64-apple-darwin
-        # The Mac rows are whole builds (`all`, below): no engine half and no
-        # key of their own; their legs here do nothing.
-        exclude: &whole-rows
-          - target: aarch64-apple-darwin
-          - target: x86_64-apple-darwin
         include: &rows
           # Trained on acenb's GPU (docs/releasing.md §"The Linux and Windows
           # runners"); first trial 02.12.2026, 1.7 % of functions without counts.
@@ -94,7 +90,6 @@ jobs:
           # without its profile stops the release.
           - os: macos-latest
             target: aarch64-apple-darwin
-            part: all
             mac: true
             profile: aarch64-apple-darwin
             timeout: 150
@@ -106,7 +101,6 @@ jobs:
           # the arm runner is the faster machine of the two.
           - os: macos-latest
             target: x86_64-apple-darwin
-            part: all
             mac: true
             timeout: 150
     env: &row-env
@@ -123,28 +117,35 @@ jobs:
       # profile is switched off (`BAYLEE_CLIENT_PROFILE`) still ships `dist`.
       PACKAGE_PROFILE: ${{ (inputs.release || inputs.client-profile != '') && 'dist' || 'package-check' }}
     steps:
-      - if: matrix.part != 'all'
+      # A Mac row on the owner's Mac builds its engine beside its renderer
+      # (`build`'s first step) and needs no key from here.
+      - name: Decide what this leg does
+        shell: bash
+        env:
+          HALF: ${{ matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && 'none' || 'engine' }}
+        run: echo "HALF=$HALF" >> "$GITHUB_ENV"
+      - if: env.HALF != 'none'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: matrix.part != 'all'
+      - if: env.HALF != 'none'
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
           toolchain: stable
           targets: ${{ matrix.target }}
-      - if: matrix.part != 'all'
+      - if: env.HALF != 'none'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}
           save-if: false
-      - if: matrix.part != 'all'
+      - if: env.HALF != 'none'
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
         run: |
           mkdir -p "$RUNNER_TEMP/engine-key"
           cargo tools release engine-key "$PACKAGE_TARGET" > "$RUNNER_TEMP/engine-key/key"
-      - if: matrix.part != 'all'
+      - if: env.HALF != 'none'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: engine-key-${{ matrix.target }}
@@ -159,12 +160,10 @@ jobs:
   # share no build even in one job: the engine step and the renderer step of
   # a 0.4.0 release row compiled 163 crates each (card pool, engine, AI and
   # their dependencies), one after the other. Apart, the engine's 8 to 16
-  # minutes leave the row's critical path. The engine half always runs on
-  # GitHub's image of the row's platform, which also checks the client crates
-  # for the target (`cargo check-client`). The two Mac rows build both
-  # halves in one job (`all`): on the owner's Mac a second job would only
-  # wait for its one VM (`Settings::max_vms`, docs/releasing.md §"The macOS
-  # runner").
+  # minutes leave the row's critical path. The engine half runs on GitHub's
+  # image of the row's platform, which also checks the client crates for the
+  # target (`cargo check-client`). A Mac row on the owner's Mac builds both
+  # halves in one job (`HALF` is `all`).
   #
   # Where the renderer is built: a promotion builds nothing. The macOS rows
   # build on the owner's Mac, each in a throwaway Tart VM, in two cases. While
@@ -188,7 +187,7 @@ jobs:
     name: build (${{ matrix.target }}, ${{ matrix.part }})
     needs: engine-key
     if: ${{ !cancelled() && inputs.source-run == '' && (needs.engine-key.result == 'success' || needs.engine-key.result == 'skipped') }}
-    runs-on: ${{ matrix.part == 'engine' && matrix.os || (matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) && fromJSON('["self-hosted","macOS","ARM64","baylee-vm"]') || matrix.target == 'x86_64-pc-windows-msvc' && vars.WINDOWS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && fromJSON('["self-hosted","Windows","X64","baylee-bigace"]') || matrix.target == 'x86_64-unknown-linux-gnu' && vars.LINUX_CLIENT_RUNNER == 'self-hosted' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && fromJSON('["self-hosted","Linux","X64","baylee-acenb-jammy"]') || matrix.os }}
+    runs-on: ${{ matrix.part == 'engine' && (matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && 'ubuntu-24.04' || matrix.os) || (matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) && fromJSON('["self-hosted","macOS","ARM64","baylee-vm"]') || matrix.target == 'x86_64-pc-windows-msvc' && vars.WINDOWS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && fromJSON('["self-hosted","Windows","X64","baylee-bigace"]') || matrix.target == 'x86_64-unknown-linux-gnu' && vars.LINUX_CLIENT_RUNNER == 'self-hosted' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && fromJSON('["self-hosted","Linux","X64","baylee-acenb-jammy"]') || matrix.os }}
     # A build's p95 ×1.5 (06.–08.10.2026, before the build was narrowed to the
     # shipped desktop programs). Those bounds are `package-check`'s: a
     # release builds `dist` cold (no release writes a cache), which took the
@@ -202,34 +201,47 @@ jobs:
       matrix:
         part: [engine, renderer]
         target: *targets
-        exclude: *whole-rows
         include: *rows
     env: *row-env
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # What this leg builds: `engine`, `renderer`, `all` or `none`. A Mac row
+      # on the owner's Mac (the condition of `runs-on`) builds both halves in
+      # its renderer leg, since its one VM (`Settings::max_vms`,
+      # docs/releasing.md §"The macOS runner") would only run a second job
+      # after the first, and its engine leg does nothing, on Linux.
+      - name: Decide what this leg builds
+        shell: bash
+        env:
+          HALF: ${{ matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && (matrix.part == 'renderer' && 'all' || 'none') || matrix.part }}
+        run: echo "HALF=$HALF" >> "$GITHUB_ENV"
+      - if: env.HALF != 'none'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/linux-deps
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      - if: env.HALF != 'none'
+        uses: ./.github/actions/linux-deps
+      - if: env.HALF != 'none'
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
           toolchain: stable
           targets: ${{ matrix.target }}
       # One cache a row, written by the half that holds most of it; the
       # engine half reads it. The VM is not GitHub's image (another macOS,
       # another SDK), so it keeps a cache of its own.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - if: env.HALF != 'none'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ runner.environment == 'self-hosted' && '-vm' || '' }}
           cache-on-failure: true
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.part != 'engine' }}
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HALF != 'engine' }}
       # A release's renderer half takes the engine's key; a whole build and
       # the engine half prepare the engine and print theirs.
-      - if: inputs.release && matrix.part == 'renderer'
+      - if: inputs.release && env.HALF == 'renderer'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: engine-key-${{ matrix.target }}
           path: ${{ runner.temp }}/engine-key
-      - if: inputs.release && matrix.part == 'renderer'
+      - if: inputs.release && env.HALF == 'renderer'
         name: Take the engine's key
         shell: bash
         run: |
@@ -249,28 +261,28 @@ jobs:
       # and stops here without one: nothing builds a plain client in its
       # place, unless the release switched the profile off
       # (`BAYLEE_CLIENT_PROFILE`), when no row receives one.
-      - if: inputs.release && matrix.part != 'renderer'
+      - if: inputs.release && (env.HALF == 'engine' || env.HALF == 'all')
         name: Prepare the independently built local engine
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           PACKAGE_TARGET: ${{ matrix.target }}
         run: cargo tools release engine-prepare "$PACKAGE_TARGET" >> "$GITHUB_ENV"
-      - if: ${{ !inputs.release && matrix.part == 'engine' }}
+      - if: ${{ !inputs.release && env.HALF == 'engine' }}
         name: Build the local engine
         shell: bash
         env:
           BAYLEE_RELEASE_BUILD: '1'
           PACKAGE_TARGET: ${{ matrix.target }}
         run: cargo build-engine --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET"
-      - if: matrix.part != 'engine' && inputs.client-profile != '' && matrix.profile
+      - if: (env.HALF == 'renderer' || env.HALF == 'all') && inputs.client-profile != '' && matrix.profile
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: client-profile
           path: ${{ runner.temp }}/client-profile
       # `--target`: the Intel Mac rows cross-compile on an arm runner, where
       # the host is not the row's target.
-      - if: matrix.part != 'engine' && inputs.client-profile != '' && matrix.profile
+      - if: (env.HALF == 'renderer' || env.HALF == 'all') && inputs.client-profile != '' && matrix.profile
         name: Build the profile-guided renderer
         shell: bash
         env:
@@ -284,29 +296,28 @@ jobs:
       # it: the profile's name and SHA-256 and this row's own rustc, which no
       # other job knows (`release profile-notes`). An artifact of its own, so
       # the row's packages stay as they are.
-      - if: matrix.part != 'engine' && inputs.client-profile != '' && matrix.profile
+      - if: (env.HALF == 'renderer' || env.HALF == 'all') && inputs.client-profile != '' && matrix.profile
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: profile-build-${{ env.PACKAGE_NAME }}
           path: target/${{ matrix.target }}/dist/profile-build.json
           if-no-files-found: error
           retention-days: 3
-      - if: matrix.part != 'engine' && !(inputs.client-profile != '' && matrix.profile)
+      - if: (env.HALF == 'renderer' || env.HALF == 'all') && !(inputs.client-profile != '' && matrix.profile)
         name: Build the desktop programs
         shell: bash
         env:
           BAYLEE_RELEASE_BUILD: '1'
-          PART: ${{ matrix.part }}
           PACKAGE_TARGET: ${{ matrix.target }}
         run: |
-          if [[ -n "${BAYLEE_RELEASE_ENGINE_KEY:-}" || "$PART" == renderer ]]; then
+          if [[ -n "${BAYLEE_RELEASE_ENGINE_KEY:-}" || "$HALF" == renderer ]]; then
             cargo build-client-front --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET"
           else
             cargo build-client --profile "$PACKAGE_PROFILE" --target "$PACKAGE_TARGET"
           fi
       # On GitHub's image, beside the build; on the owner's Mac the VM is the
       # row's bottleneck, and `package` checks instead (the handoff says so).
-      - if: matrix.part != 'renderer' && runner.environment != 'self-hosted'
+      - if: (env.HALF == 'engine' || env.HALF == 'all') && runner.environment != 'self-hosted'
         name: Check client and engine targets
         shell: bash
         env:
@@ -314,20 +325,22 @@ jobs:
         run: |
           cargo check-client --target "$PACKAGE_TARGET"
           echo "BAYLEE_CLIENT_CHECKED=1" >> "$GITHUB_ENV"
-      - name: Hand on what this half built
+      - if: env.HALF != 'none'
+        name: Hand on what this half built
         shell: bash
         env:
-          PART: ${{ matrix.part }}
           PACKAGE_TARGET: ${{ matrix.target }}
-        run: cargo tools release handoff pack "$PART" "$PACKAGE_TARGET" "$PACKAGE_PROFILE"
+        run: cargo tools release handoff pack "$HALF" "$PACKAGE_TARGET" "$PACKAGE_PROFILE"
       # Not `client-*`: release.yml downloads that pattern.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: env.HALF != 'none'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: handoff-${{ matrix.part }}-${{ matrix.target }}
-          path: target/handoff-${{ matrix.part }}-${{ matrix.target }}.tar.gz
+          name: handoff-${{ env.HALF }}-${{ matrix.target }}
+          path: target/handoff-${{ env.HALF }}-${{ matrix.target }}.tar.gz
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
+
 
   # Packs each row on GitHub's image of its platform from what its halves
   # built, or for a promotion verifies a source run's packages instead. The

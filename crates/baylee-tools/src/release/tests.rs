@@ -531,12 +531,30 @@ fn only_packages_and_engine_components_are_client_artifacts() {
         ])
     );
     for name in [
-        "handoff-${{ matrix.part }}-${{ matrix.target }}",
+        "handoff-${{ env.HALF }}-${{ matrix.target }}",
         "engine-key-${{ matrix.target }}",
     ] {
         assert!(names.contains(name), "{name}");
     }
     assert!(workflow.contains("pattern: handoff-*-${{ matrix.target }}"));
+}
+
+/// Whether a Mac row builds on the owner's Mac decides where its legs run
+/// and what each builds (`HALF`); one condition, written out wherever an
+/// expression needs it, so a leg can never think the row runs elsewhere.
+#[test]
+fn the_mac_vm_is_one_condition_wherever_a_job_asks() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let workflow = fs::read_to_string(root.join(".github/workflows/client-packages.yml")).unwrap();
+    let vm = "matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' \
+              && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || \
+              vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && \
+              startsWith(github.ref, 'refs/tags/v'))";
+    let asked = workflow.matches("vars.MACOS_RUNNER").count();
+    assert_eq!(workflow.matches(vm).count(), asked);
+    // `runs-on` of both jobs (the engine leg's and the renderer's in
+    // `build`) and the step that decides each job's `HALF`.
+    assert_eq!(asked, 5);
 }
 
 #[cfg(unix)]
