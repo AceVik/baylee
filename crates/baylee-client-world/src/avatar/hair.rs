@@ -83,7 +83,7 @@ pub(super) fn dress(m: &mut Sculpt, p: &Palette, avatar: Avatar) {
         )
     });
 
-    if !hat && !cropped {
+    if !hat && !cropped && style != 8 {
         flow::crown(m, p, style);
     }
 

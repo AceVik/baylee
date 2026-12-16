@@ -243,7 +243,13 @@ impl Wardrobe {
         let pieces = avatar
             .parts()
             .into_iter()
-            .map(|(joint, part)| (joint, meshes.add(part.mesh())))
+            .map(|(joint, part)| {
+                let mesh = match joint {
+                    Joint::Head | Joint::Locks(_) => part.portrait_mesh(),
+                    _ => part.mesh(),
+                };
+                (joint, meshes.add(mesh))
+            })
             .collect();
         let model = Arc::new(Costume { avatar, pieces });
         self.live.push(Arc::downgrade(&model));
@@ -304,6 +310,7 @@ fn dress(
             .get_or_insert_with(|| {
                 materials.add(StandardMaterial {
                     base_color: Color::linear_rgb(0.88, 0.88, 0.88),
+                    base_color_texture: Some(images.add(grain::fibres())),
                     perceptual_roughness: 0.61,
                     reflectance: 0.29,
                     ..default()

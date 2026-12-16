@@ -10,6 +10,34 @@ use bevy::mesh::VertexAttributeValues::Float32x3;
 use super::*;
 
 #[test]
+fn hair_fibres_stay_off_the_face_including_at_the_lock_tips() {
+    let paint = Palette::new(default());
+    let mut head = Sculpt::default();
+    head.bead(paint.skin, Vec3::ZERO, Vec3::ONE);
+    let mut skin = Sculpt::default();
+    skin.bead(paint.skin, Vec3::ZERO, Vec3::ONE);
+    let start = skin.mesh().count_vertices();
+    head.lock(
+        paint.hair,
+        1.,
+        &[(Vec3::ZERO, 1.), (Vec3::Y, 1.), (Vec3::Y * 2., 0.1)],
+    );
+    let mesh = head.portrait_mesh();
+    let Some(bevy::mesh::VertexAttributeValues::Float32x2(uv)) =
+        mesh.attribute(Mesh::ATTRIBUTE_UV_0)
+    else {
+        panic!()
+    };
+    assert!(start > 0 && uv.len() > start);
+    assert!(uv[..start].iter().all(|p| p[1].abs() < f32::EPSILON));
+    assert!(
+        uv[start..]
+            .iter()
+            .all(|p| (0.2..=1.).contains(&p[1]) && (0.0..=1.).contains(&p[0]))
+    );
+}
+
+#[test]
 fn narrow_trim_reflects_radially_without_pull_from_the_end_caps() {
     let mut cuff = Sculpt::default();
     cuff.profile(
@@ -506,7 +534,8 @@ fn editor_replaces_only_the_rig_and_releases_an_unworn_look() {
     let b = app.world_mut().spawn((look, ActorMotion::default())).id();
     let name = app.world_mut().spawn(ChildOf(a)).id();
     app.update();
-    assert_eq!(app.world().resource::<Assets<Image>>().len(), 1);
+    // Both actors share a fabric weave and a hair texture.
+    assert_eq!(app.world().resource::<Assets<Image>>().len(), 2);
     let outfit = |actor| Arc::downgrade(&app.world().get::<Rig>(actor).unwrap().costume);
     let old = outfit(a);
     assert!(old.ptr_eq(&outfit(b)));
@@ -534,6 +563,7 @@ fn editor_replaces_only_the_rig_and_releases_an_unworn_look() {
         }));
     app.update();
     let replaced = app.world().get::<Rig>(a).unwrap();
+    assert_eq!(app.world().resource::<Assets<Image>>().len(), 2);
     assert_eq!(
         app.world().get::<Children>(a).unwrap().len(),
         replaced.joints.len() + 1
