@@ -11,7 +11,9 @@ import { localPrompt, promptFor, propose } from "./draft.js";
 import {
   allNpcs,
   bytes,
+  captions,
   decode,
+  destination,
   encode,
   equal,
   History,
@@ -19,6 +21,7 @@ import {
   models,
   move,
   nextId,
+  oppositeGate,
   place,
   point,
   position,
@@ -101,6 +104,16 @@ function failure(message: string) {
       "Zwischen Tor oder Start und Grenzpunkt mehr als 1,5 m Abstand halten.",
     "duplicate destination or overlapping gates":
       "Übergänge liegen zu dicht oder führen in dieselbe Region.",
+    "missing return gate in neighbouring region":
+      "In der Nachbarregion fehlt das passende Gegentor.",
+    "expected a primary gate and at most one gate per neighbour":
+      "Ein Haupttor und höchstens ein Tor pro Nachbarregion eintragen.",
+    "region unreachable from starting town":
+      "Von Sonnenhain aus fehlt eine durchgehende Verbindung zu dieser Region.",
+    "missing region required by package version": "Diese Region fehlt im Weltpaket.",
+    "unexpected region for package version":
+      "Diese Region gehört nicht zu dieser Paketversion.",
+    "enemy level must be 1..50": "Die Gegnerstufe muss zwischen 1 und 50 liegen.",
     "expected 1 to 128 quests": "Zwischen 1 und 128 Quests anlegen.",
     "unavailable quest giver or recipient":
       "Auftraggeber und Empfänger müssen freundliche Figuren sein.",
@@ -112,7 +125,7 @@ function failure(message: string) {
     "invalid title or description": "Titel und Beschreibung in beiden Sprachen prüfen.",
   };
   const match = message.match(
-    /^(Town, content ID|Forest, content ID|Dungeon, content ID|quest) (\d+): (.+)$/,
+    /^([A-Z][a-z]+, content ID|quest) (\d+): (.+)$/,
   );
   if (!match)
     return message.replace(
@@ -120,6 +133,7 @@ function failure(message: string) {
       "Ungültiges Weltpaket, Zeile $1, Spalte $2.",
     );
   const region = match[1].split(",")[0].toLowerCase();
+  if (region !== "quest" && !Object.hasOwn(zones, region)) return message;
   const label = region === "quest" ? "Quest" : zones[region as Zone];
   return (
     label + (match[2] === "0" ? "" : " #" + match[2]) + " · " + (reasons[match[3]] ?? match[3])
@@ -238,14 +252,24 @@ function select(target: Target | null) {
   render();
   if (changed) revealPanel(get("details"));
 }
-function region(key: Zone) {
+function region(key: Zone, gateIndex?: number) {
+  if (map.drag) return;
   const changed = key !== scene.zone;
   scene.zone = key;
   scene.selected = null;
-  scene.page = "actors";
+  scene.page = gateIndex === undefined ? "actors" : "objects";
+  get("catalog").scrollTop = 0;
   map.fit();
-  select(scene.world[key].npcs.length ? { kind: "npc", index: 0 } : null);
+  if (gateIndex === undefined) select(scene.world[key].npcs.length ? { kind: "npc", index: 0 } : null);
+  else select({ kind: "exit", index: gateIndex });
   if (changed) revealPanel(get("catalog"));
+}
+function followGate() {
+  if (scene.selected?.kind !== "exit") return;
+  const reverse = oppositeGate(scene.world, scene.zone, scene.selected.index);
+  if (!reverse) return status("Das Gegentor fehlt.", true);
+  region(reverse.zone, reverse.index);
+  get("oppositeGate")?.focus({ preventScroll: true });
 }
 function newQuest() {
   const qs = scene.world.quests;
@@ -359,7 +383,7 @@ function catalog() {
     heading("Übergänge");
     entry({ kind: "spawn", index: 0 }, "Startpunkt", "✦");
     region.exits.forEach((g, index) =>
-      entry({ kind: "exit", index }, "Nach " + zones[g.to.toLowerCase() as Zone], "◇"),
+      entry({ kind: "exit", index }, "Nach " + zones[destination(g)], "◇"),
     );
     heading("Bauteile");
     region.scenery?.forEach((m, index) =>
@@ -375,12 +399,16 @@ function catalog() {
 function render() {
   lastField = undefined;
   const region = scene.world[scene.zone];
+  document.body.classList.toggle("expanded-world", scene.world.version >= 3);
+  get("regionBanner").dataset.zone = scene.zone;
   get("regionTitle").textContent = zones[scene.zone];
   get("regionInfo").textContent =
     region.npcs.length + " Figuren   ·   " + region.obstacles.length + " Sperrflächen";
   for (const k of keys) {
     active(k, k === scene.zone);
     get(k).hidden = !scene.world[k];
+    if (k === scene.zone) get(k).setAttribute("aria-current", "location");
+    else get(k).removeAttribute("aria-current");
   }
   for (const k in pages) active(k, k === scene.page);
   for (const k of ["de", "en"]) active(k, lang === k);
@@ -426,7 +454,7 @@ function render() {
       download: (prompt) => download(prompt, "bau-auftrag.txt", "text/plain"),
     });
   } else {
-    inspector(details, scene, lang, edit, choose, trash, () => (input("solids").checked = true), fitActor);
+    inspector(details, scene, lang, edit, choose, trash, () => (input("solids").checked = true), fitActor, followGate);
   }
   details.scrollTop = scroll;
   map.draw();
@@ -659,8 +687,10 @@ async function start() {
   scene = { world, zone: "town", page: "actors", selected: null };
   saved = encode(world);
   for (const k of keys) {
-    const node = button(zones[k], () => region(k));
+    const node = button(captions[k], () => region(k));
     node.id = k;
+    node.title = zones[k];
+    node.setAttribute("aria-label", zones[k]);
     get("regions").append(node);
   }
   for (const [k, title] of Object.entries(pages)) {

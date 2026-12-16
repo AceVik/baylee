@@ -1,7 +1,18 @@
 // The server validates exact pack bytes. Keep optional sections absent until authored.
 import type { Costume } from "./costume.js";
-export const zones = { town: "Sonnenhain", forest: "Flüsterwald", dungeon: "Echogewölbe" };
+export const zones = {
+  town: "Sonnenhain",
+  forest: "Flüsterwald",
+  dungeon: "Echogewölbe",
+  meadow: "Goldauen",
+  fen: "Schilfbruch",
+  ridge: "Glutkamm",
+  capital: "Sternhafen · Oberstadt",
+  harbor: "Sternhafen · Hafenviertel",
+};
 export type Zone = keyof typeof zones;
+// Keep the full names for search, inspectors and accessible button names.
+export const captions = { ...zones, capital: "Oberstadt", harbor: "Hafenviertel" };
 export const keys = Object.keys(zones) as Zone[];
 export const roles = {
   Guide: "Wegweiser",
@@ -165,7 +176,7 @@ export type Quest = {
 export type Region = {
   spawn: Point;
   exit: Point;
-  exits: { at: Point; to: "Town" | "Forest" | "Dungeon"; edge: Point }[];
+  exits: { at: Point; to: Capitalize<Zone>; edge: Point }[];
   obstacles: Obstacle[];
   npcs: Npc[];
   scenery?: Scenery[];
@@ -191,6 +202,15 @@ export const coord = (n: number) => clamp(Math.round(n));
 export const equal = (a: Target | null, b: Target) => a?.kind === b.kind && a.index === b.index;
 export const available = (w: World) => keys.filter((k) => w[k]);
 export const allNpcs = (w: World) => available(w).flatMap((k) => w[k].npcs);
+export const destination = (gate: Region["exits"][number]) => gate.to.toLowerCase() as Zone;
+
+/** Match by name. Exits can be listed in different orders on the two banks. */
+export function oppositeGate(world: World, from: Zone, index: number) {
+  const zone = destination(world[from].exits[index]);
+  const reverse = world[zone]?.exits.findIndex((gate) => destination(gate) === from);
+  if (reverse === undefined || reverse < 0) return;
+  return { zone, index: reverse };
+}
 
 // Visual extents of the client's modular kit in decimetres. Tree canopies
 // extend beyond their collidable trunk, arches and roofs remain passable.

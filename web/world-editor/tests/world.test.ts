@@ -2,12 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  allNpcs,
+  available,
   blocker,
   decode,
   encode,
   History,
   move,
   nextId,
+  oppositeGate,
   place,
   point,
   remove,
@@ -20,7 +23,8 @@ const starter = readFileSync(
 );
 const scene = () => ({ world: decode(starter), selected: null, zone: "town", page: "actors" });
 
-test("current package and untouched legacy v1 packages round trip", () => {
+test("legacy v2 and untouched v1 packages round trip with their original regions", () => {
+  assert.deepEqual(available(decode(starter)), ["town", "forest", "dungeon"]);
   assert.deepEqual(JSON.parse(encode(decode(starter))), JSON.parse(starter));
   const old = JSON.parse(starter);
   old.version = 1;
@@ -28,9 +32,42 @@ test("current package and untouched legacy v1 packages round trip", () => {
   delete old.town.exits;
   delete old.forest.exits;
   const w = decode(JSON.stringify(old));
+  assert.deepEqual(available(w), ["town", "forest"]);
+  assert.deepEqual(oppositeGate(w, "town", 0), { zone: "forest", index: 0 });
   assert.equal(w.town.exits[0].to, "Forest");
   assert.deepEqual(JSON.parse(encode(w)), old);
   assert.match(promptFor(w, "town", "Lied"), /Lied/);
+});
+
+test("the return gate is matched by its zone even after reordering", () => {
+  const world = decode(starter);
+  world.forest.exits.reverse();
+  assert.deepEqual(oppositeGate(world, "town", 0), { zone: "forest", index: 1 });
+  assert.deepEqual(oppositeGate(world, "dungeon", 0), { zone: "forest", index: 0 });
+  world.forest.exits.pop();
+  assert.equal(oppositeGate(world, "town", 0), undefined);
+});
+
+test("the complete cast participates in ID allocation and editing a district leaves other areas alone", () => {
+  const source = JSON.parse(starter);
+  source.version = 3;
+  for (const zone of ["meadow", "fen", "ridge", "capital", "harbor"]) {
+    const url = new URL(`../../../crates/baylee-world-engine/content/${zone}.json`, import.meta.url);
+    source[zone] = JSON.parse(readFileSync(url, "utf8"));
+  }
+  const scene = { world: decode(JSON.stringify(source)), selected: null, zone: "harbor", page: "actors" };
+  assert.deepEqual(available(scene.world),
+    ["town", "forest", "dungeon", "meadow", "fen", "ridge", "capital", "harbor"]);
+  const cast = allNpcs(scene.world);
+  const known = new Set(cast.map((n) => n.id));
+  assert.equal(known.size, cast.length);
+  place(scene, "Villager", point(0, 0));
+  assert.ok(!known.has(scene.world.harbor.npcs.at(-1).id));
+  const after = decode(encode(scene.world));
+  assert.equal(allNpcs(after).length, cast.length + 1);
+  for (const key of available(scene.world).filter((k) => k !== "harbor"))
+    assert.deepEqual(after[key], scene.world[key]);
+  assert.deepEqual(after.quests, source.quests);
 });
 
 test("dragging and reshaping retain valid rectangles and the primary gate alias", () => {

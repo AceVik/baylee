@@ -1,4 +1,6 @@
-import { center, clamp, coord, equal, footprint, models, move, point, position, zones, } from "./world.js";
+import { captions, center, clamp, coord, destination, equal, footprint, models, move, point, position, } from "./world.js";
+import { landscape } from "./landscape.js";
+import { Labels } from "./labels.js";
 import { origin } from "./costume.js";
 import { portrait as thumbnail } from "./emblem.js";
 const gold = "#ffd888";
@@ -279,7 +281,7 @@ function backdrop(zone) {
             circle(c, 0, z, 22, "#312c29", "#917659");
         }
     }
-    else {
+    else if (zone === "town" || zone === "forest") {
         for (let i = 0; i < 1650; i++) {
             const x = random() * 480 - 240, z = random() * 480 - 240;
             if (Math.abs(x) < (zone === "town" ? 125 : 67))
@@ -333,6 +335,8 @@ function backdrop(zone) {
             }
         }
     }
+    else
+        landscape(c, zone, random);
     for (let i = 0; i < 18500; i++) {
         c.fillStyle = random() > 0.4 ? "#081b1d21" : "#f5e1a619";
         c.fillRect(random() * 480 - 240, random() * 480 - 240, random() * 3 + 0.3, 1.1);
@@ -570,9 +574,24 @@ export class Atlas {
         c.scale(dpi, dpi);
         c.translate(width / 2 + this.offset.x, height / 2 + this.offset.z);
         c.scale(unit, unit);
-        if (!this.backgrounds.has(zone))
-            this.backgrounds.set(zone, backdrop(zone));
-        c.drawImage(this.backgrounds.get(zone), -240, -240, 480, 480);
+        // Keep the last pair of neighbouring maps ready for gate inspection.
+        // Eight 1440² backing stores would otherwise occupy at least 63 MiB.
+        let image = this.backgrounds.get(zone);
+        if (!image) {
+            if (this.backgrounds.size === 2) {
+                const [first, canvas] = this.backgrounds.entries().next().value;
+                this.backgrounds.delete(first);
+                canvas.width = canvas.height = 1;
+            }
+            this.backgrounds.set(zone, image = backdrop(zone));
+        }
+        else if (this.backgrounds.keys().next().value === zone && this.backgrounds.size > 1) {
+            this.backgrounds.delete(zone);
+            this.backgrounds.set(zone, image);
+        }
+        c.drawImage(image, -240, -240, 480, 480);
+        if (zone === "forest" && region.exits.some((gate) => destination(gate) === "fen"))
+            line(c, point(10, 65), point(240, 65), "#6a674b", 20);
         c.strokeStyle = "#b19a67";
         c.lineWidth = 1 / unit;
         c.strokeRect(-240, -240, 480, 480);
@@ -667,17 +686,9 @@ export class Atlas {
         }
         c.save();
         c.scale(1 / unit, 1 / unit);
-        const label = (p, s, color, dy) => {
-            c.font = "600 11px system-ui";
-            const width = c.measureText(s).width + 11;
-            c.fillStyle = "#101e20e6";
-            c.beginPath();
-            c.roundRect(p.x * unit - width / 2, p.z * unit + dy - 9, width, 18, 4);
-            c.fill();
-            c.fillStyle = color;
-            c.fillText(s, p.x * unit, p.z * unit + dy);
-        };
+        const labels = new Labels();
         const marker = (p, active, color, s) => {
+            labels.reserve(p.x * unit, p.z * unit, 9);
             c.lineWidth = 1.6;
             circle(c, p.x * unit, p.z * unit, 9, ink, active ? gold : color);
             c.fillStyle = color;
@@ -686,8 +697,16 @@ export class Atlas {
         };
         region.exits.forEach((e, index) => {
             const active = equal(selected, { kind: "exit", index });
+            if (layers.paths && scene.world.version > 1) {
+                const edge = point(e.edge.x * unit, e.edge.z * unit);
+                line(c, point(e.at.x * unit, e.at.z * unit), edge, active ? gold : mint, 1.5);
+                circle(c, edge.x, edge.z, 3, mint);
+                labels.reserve(edge.x, edge.z, 3);
+            }
             marker(e.at, active, mint, "◇");
-            label(e.at, zones[e.to.toLowerCase()], mint, e.at.z > 0 ? 21 : -21);
+            const towards = Math.sign(e.edge.z - e.at.z);
+            const dy = towards ? -21 * towards : e.at.z > 0 ? 21 : -21;
+            labels.add(e.at.x * unit, e.at.z * unit, captions[destination(e)], mint, dy, active ? 2 : 1);
         });
         marker(region.spawn, selected?.kind === "spawn", mint, "✦");
         c.restore();
@@ -717,6 +736,7 @@ export class Atlas {
             const x = n.at.x * unit, y = n.at.z * unit;
             const highlighted = active || (quest && [quest.from, quest.to, quest.enemy].includes(n.id));
             const radius = highlighted ? 16 : 12;
+            labels.reserve(x, y, highlighted ? radius + 4 : radius);
             const aggressive = n.role === "Enemy" && n.disposition === "Aggressive";
             const color = aggressive ? coral : n.role === "Enemy" ? gold : n.role === "Merchant" ? "#f1bb70" : "#89cbb4";
             if (active && aggressive) {
@@ -750,13 +770,15 @@ export class Atlas {
                 c.restore();
             }
             if (highlighted || this.zoom > 1.45 || region.npcs.length < 10)
-                label(n.at, n.name.de, highlighted ? gold : "#e3eee6", radius + 14);
+                labels.add(x, y, n.name.de, highlighted ? gold : "#e3eee6", radius + 16, highlighted ? 2 : 0);
         }
         for (const handle of this.handles(region)) {
             const p = position(region, handle);
+            labels.reserve(p.x * unit, p.z * unit, 6);
             c.lineWidth = 1;
             circle(c, p.x * unit, p.z * unit, 6, gold, ink);
         }
+        labels.paint(c);
         c.restore();
         if (this.controls.tool() in models && canvas.className !== "place")
             canvas.className = "place";
