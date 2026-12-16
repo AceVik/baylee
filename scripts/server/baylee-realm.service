@@ -1,6 +1,7 @@
 # Adventure's realm coordinator (docs/adventure.md §"On the production
-# server"). Installed once to /etc/systemd/system/; a new binary is installed
-# by hand to /opt/baylee-world/bin, built from the commit the gateway runs.
+# server"). Installed once to /etc/systemd/system/; baylee-deploy installs
+# each release's binary to /opt/baylee-world/bin and restarts it (docs/deploy-hooks.md
+# §"Release packages").
 #
 # /etc/baylee-world/realm.env (root 0600) holds BAYLEE_WORLD_GATEWAY (the
 # gateway on numeric loopback), BAYLEE_REALM_TOKEN (the gateway's coordinator

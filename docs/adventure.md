@@ -309,11 +309,15 @@ all, beside the gateway:
 * `scripts/server/baylee-realm.service` runs the coordinator and
   `scripts/server/baylee-world@.service` the workers `@1` and `@2`, each
   under a dynamic user and with no inbound port. Their binaries
-  (`baylee-realm`, `baylee-world-server`, `baylee-realm-erase`) are built by
-  hand from the commit the gateway runs and installed to
-  `/opt/baylee-world/bin`; `baylee-deploy` does not build them yet, so
-  rebuild and restart them after every gateway deploy that changes the
-  world protocol or content.
+  (`baylee-realm`, `baylee-world-server`, `baylee-realm-erase`) live in
+  `/opt/baylee-world/bin`. A `baylee-deploy` of 0.4.2 or later (so from the
+  deploy of 0.4.3, the deployer being one deploy late, or earlier where it is
+  installed by hand) brings them with every release where the `baylee-realm`
+  unit is installed (built with the rest or from the release's server
+  package), installs them right after the gateway switched and restarts the coordinator and the
+  workers (`docs/deploy-hooks.md` §"Release packages"); the rebuild by hand
+  is gone. A world that did not switch says why in the deploy's log and
+  never stops the deploy.
 
 Erasure is still the manual procedure in the
 [realm store runbook](../crates/baylee-realm-store/README.md#manual-erasure-for-opt-in-development):

@@ -67,7 +67,7 @@ install -o root -g root -m 0755 ./10-example /etc/baylee/deploy-hooks.d/10-examp
 
 | phase | when | what is guaranteed |
 | --- | --- | --- |
-| `prepare` | the target is resolved to its full commit and built; nothing has been staged, stopped or installed | the old system runs untouched and keeps admitting games |
+| `prepare` | the target is resolved to its full commit and built, or its release package fetched and verified (§"Release packages"); nothing has been staged, stopped or installed | the old system runs untouched and keeps admitting games |
 | `before-switch` | admission is held, the agent is stopped, and **no game is running on any agent** (unless the deploy was forced); a deploy that keeps games (§"Keeping games across a deploy") has stopped the gateway too, with every running game stored | the old gateway still runs (keeping games: is stopped, and starts again if the hook stops the deploy); the new seat bridge, gateway and browser client are not installed yet |
 | `after-switch` | the new gateway answers `/info` with the target commit and `dirty: false`; where `baylee-tower.service` is installed, the Tower has been switched to the target too, or said why not (`docs/tower-operations.md` §"Production on one server", step 9) | admission is still held; the agent and the seat agents have not started; nothing is recorded as deployed |
 
@@ -316,6 +316,112 @@ operator's own choice and is not checked.
 `baylee-deploy` and `baylee-reboot` (crate baylee-ops) read the gateway's
 JSON themselves. Malformed or missing counts are "unknown" and continue to
 block switching and rebooting.
+
+## Release packages
+
+From 0.4.2 the server may take the programs the release pipeline built and
+signed instead of building a tag itself (owner, 16.12.2026; the pipeline's
+side, the key and the trust this changes are `docs/releasing.md` §"The
+server package"). One line in `/etc/baylee/deploy.env` chooses:
+
+```sh
+BAYLEE_DEPLOY_FROM=release   # the tag's signed server package
+BAYLEE_DEPLOY_FROM=source    # build the tag here: the default, as before 0.4.2
+```
+
+Any other value stops every deploy until it is one of the two, so a typo
+never decides it. `baylee-deploy status` says which (`from:`).
+
+**The key.** `/etc/baylee/server-release-keys`: one base64 Ed25519 public
+key a line, `#` lines and blank lines ignored (the repository's copy is
+`scripts/server/server-release-keys`). It must be root's, not a link and
+not group/other-writable, in an `/etc/baylee` that is the same, as
+`release-signers` must be. Missing, loose or malformed, it refuses every
+package before anything is downloaded: a server set to `release` takes
+nothing unsigned.
+
+```sh
+install -o root -g root -m 0644 scripts/server/server-release-keys /etc/baylee/server-release-keys
+```
+
+**What a deploy of a tag does.** `watch` (or `stage <tag>`) resolves the tag
+in `/opt/baylee/src` as before, verified against `release-signers` or
+`release-keyring.gpg` where they exist, so with them both the owner's tag
+key and the pipeline's key are needed. Then, before the checkout moves, it
+downloads `baylee-server-<version>-x86_64-unknown-linux-gnu.manifest.json`,
+its `.sig` and the `.tar.gz` from
+`https://github.com/AceVik/baylee/releases/download/<tag>/` (curl, HTTPS
+only, also after redirects, each file size-bounded, written beside as
+`.part` and renamed once whole) into `/opt/baylee/state/package/`, and
+holds them, in this order (crate baylee-ops, `package.rs`):
+
+1. the signature over the manifest's exact bytes, by a pinned key
+   (`verify_strict`), before a byte of the manifest is read;
+2. the manifest: its kind and schema, the repository, the tag, the version,
+   the commit (equal to the one git says the tag names), the target, a
+   glibc no newer than this machine's (`getconf GNU_LIBC_VERSION`) and
+   every program this deployer installs;
+3. the archive's size and SHA-256, before any of it is parsed;
+4. every entry: a plain file the manifest names, once, written out as a
+   new file and held to its size and SHA-256.
+
+Then the programs are the stage's, as a build's were, and everything else
+goes on unchanged: the catalog's preparation, `prepare`, the hold, the
+drain, `before-switch`, the switch, `after-switch`. The checkout still moves
+to the tag, for the hooks' sudoers rule, the feedback web UI (npm) and the
+browser client (only where trunk is installed, as before).
+
+**Not yet.** No manifest on the release (`404`), or a download that failed
+on the way: nothing changes, the log says it waits, and the next run asks
+again. The release is published whole (`gh release create` uploads to a
+draft) and the server package is added to it after, the manifest last, so a
+manifest without its signature or archive is a refusal, not a wait.
+
+**Refused.** Anything else that does not verify is logged once with its
+reason (`refusing the server package of <tag>: …`), kept for `status`
+(`refused:`), and not tried again every minute (`last-release` moves on);
+with hooks the transaction stops at `package`, before `prepare`. Nothing is
+built in its place. Once the cause is fixed, `baylee-deploy stage <tag>`
+tries the package again; `baylee-deploy stage <tag> --from-source` builds
+the tag here.
+
+**Building by hand.** `--from-source`, or `stage` of a commit rather than a
+tag (as `cargo dev deploy` does), builds here whatever the setting says, and
+says so. Where a deploy's programs come from is decided where it starts and
+kept in the stage (`staged/from`, `staged/tag`) and the transaction (`from=`,
+`tag=`): a transaction stopped after `prepare`, or by a hook's `75`, is
+staged again from its package, never rebuilt from its commit, and one that
+was to take a package but lost its tag refuses.
+
+**Going back.** `watch` never stages a tag older than the release deployed
+last (`/opt/baylee/state/deployed-tag`), in either setting: a newer release
+taken away, or an older one offered again, waits for an operator's
+`baylee-deploy stage <tag>`.
+
+**Adventure.** Where the `baylee-realm` unit is installed
+(`docs/adventure.md` §"On the production server"), its programs come with
+the release in either setting (from the package, or built here in a cargo
+run of their own): staged with the rest, installed root-owned to
+`/opt/baylee-world/bin` right after the gateway and the Tower switched, and
+restarted with `systemctl try-restart baylee-realm 'baylee-world@*'` (a unit
+an operator stopped stays stopped), before the agent starts again. Like the
+Tower's, a world that did not switch never stops the deploy; the log says
+why.
+
+**Switching on, and back.**
+
+1. Check that nothing is under way (`baylee-deploy status`: no `staged`, no
+   `hooks:` target).
+2. The key file as above, then `BAYLEE_DEPLOY_FROM=release` in
+   `deploy.env`.
+3. The deployer that stages a release is the one the release before
+   installed (one deploy late, as with the engine's profile). The first
+   release this code is in is therefore still built here, unless its
+   `baylee-deploy` is installed by hand first.
+
+Back: `BAYLEE_DEPLOY_FROM=source`, or the line removed. The build toolchain
+stays installed for that (`docs/releasing.md` §"What the server builds
+with").
 
 ## Priority on a live host
 

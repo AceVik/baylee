@@ -21,7 +21,9 @@ together with their licences),
 `LICENSE`, `NOTICE` and a `README.txt`. `cargo tools package client` builds the
 archive and also runs locally. Beside each archive stand its installers (a
 dmg, a setup `.exe`, an AppImage and a `.deb`, §"Installers"), made from the
-same tree in the same CI job.
+same tree in the same CI job. From 0.4.2 a tag also carries the server
+package, the production server's programs with a signed manifest
+(§"The server package").
 
 A release's binaries are built with `--profile dist` (`Cargo.toml`), which is
 `release` plus line tables and no strip, so a crash report keeps file and line.
@@ -395,6 +397,7 @@ Local checks for pipeline changes:
 ```sh
 cargo test -p baylee-tools release
 cargo test --locked -p baylee-update --test sign_script
+cargo test --locked -p baylee-ops   # the server package, its deploy and release.yml's wiring of it
 actionlint
 ```
 
@@ -794,6 +797,10 @@ machines below are for releases that should not wait at all.
   GitHub's Linux runner has 4 cores and 16 GB for this public repository, and
   the profiled Linux client needed 7.9 GB resident and 7.2 GB in swap under
   acenb's 10 GB cap (02.12.2026), about as much as Windows' 15.45 GB.
+  While `SERVER_RELEASE_RUNNER` is `self-hosted` the same container builds
+  a tag's or a dispatch's server package (§"The server package") for the
+  same glibc reason. One runner is registered there (`acenb-jammy`,
+  16.12.2026), so the server package and the Linux client row take turns.
 - **bigace** (the owner's PC, its Windows boot, label `baylee-bigace`) builds
   a tag's `x86_64-pc-windows-msvc` row while `WINDOWS_RELEASE_RUNNER` is
   `self-hosted`. On GitHub's image that row took 92 minutes in
@@ -1054,6 +1061,157 @@ The seed never enters the repository, a log or an issue.
 A key that leaked is removed from the list at once instead, and players on
 older builds update by hand once.
 
+## The server package
+
+The owner decided on 16.12.2026 that from 0.4.2 the production server may
+deploy server programs the release pipeline built and signed, instead of
+building every tag itself. That build took 1 h 18 min to 2 h after a tag
+(§"Build reuse and caches"), on the machine that hosts the games meanwhile.
+The server's side, and how to switch it on or back, is
+`docs/deploy-hooks.md` §"Release packages".
+
+**What a tag publishes besides the clients**, while `SERVER_PACKAGES` in
+`release.yml` is `on`:
+
+- `baylee-server-<version>-x86_64-unknown-linux-gnu.tar.gz`: the eighteen
+  programs the server installs (`baylee_ops::package::PROGRAMS`: gateway,
+  catalog, agent, the three engine variants, seat bridge and agent, feedback,
+  the deploy commands and the hooks' dispatcher, the Tower's two and
+  Adventure's three), flat, plain files at mode 0755, dated 1970;
+- `….manifest.json`: kind and schema, repository, tag, version, commit,
+  target, the glibc they need at most (2.35), the workflow run, `rustc -vV`,
+  the archive's and every program's SHA-256 and size, and each engine
+  variant's merged profile by SHA-256 and size (the profiles' identities; the
+  profiles themselves are not published);
+- `….manifest.json.sig`: an Ed25519 signature over the manifest's exact
+  bytes, in the client `.sig`'s format.
+
+**How it is built** (`server-package`, beside the client rows, needing none
+of them). `baylee-server-package build` (crate baylee-ops) runs the code
+`baylee-deploy stage` runs on the server (`deploy/build.rs`), so the two
+cannot drift: one `cargo build --release --locked` of the server's packages
+and the Tower's, the three engine variants each trained, built and proven
+from its own profile of the commit (§"Profile-guided builds"), then
+Adventure's programs in a cargo run of their own. No `RUSTFLAGS`, no target
+CPU, as on the server. It refuses a checkout that is not the commit with
+nothing tracked changed, so every program's build stamp names the commit,
+built clean, which a deploy checks on the new gateway's `/info`; and a
+gateway whose stamp does not name it. `cargo tools release glibc-floor 2.35`
+then reads every program, and `selftest` puts the package through a
+deploy's whole check with a key made for the moment. A dry run does all of
+this and stops there.
+
+**Where, and the glibc.** The newest glibc a program needs is set by the
+machine that links it. The production server runs Ubuntu 26.04 with glibc
+2.43. A build on 26.04 (acenb itself) may need up to 2.43: it would run there
+today, but would tie the server to never being older than the build machine.
+Ubuntu 22.04 gives 2.35, which every newer glibc runs, so the job builds in
+acenb's 22.04 container (label `baylee-acenb-jammy`) while the repository
+variable `SERVER_RELEASE_RUNNER` is `self-hosted`, and on GitHub's
+`ubuntu-22.04` (the same floor, 4 cores, about 14 GB of disk; unmeasured, a
+fallback) otherwise. The container has one runner, which the Linux client
+row also uses: the two take turns. For both at once, register a second
+runner (its own container of the same image, same label) and mind that the
+runner slice's 10 GB then holds two builds (§"The Linux and Windows
+runners"). The programs link `libsecret-1` and GLib dynamically, so the
+server keeps their runtime libraries.
+
+**A key of its own.** The package is not signed with the client's update key:
+
+- that key is compiled into every installed client; a second job reading it
+  widens where it can leak, and replacing it takes a release cycle and
+  players who update. The server's public key is pinned in one root-owned
+  file and replaced in minutes;
+- one key over two kinds of file would make a server archive a validly
+  signed `.tar.gz` in the updater's eyes, and a client archive one in the
+  deploy's. Two keys make that question moot;
+- `release` admits `main` too, so that a dry run signs client archives. The
+  server key lives in its own environment `server-release`, which admits
+  `v*` tags only: no branch and no dispatch can make a package a server
+  takes.
+
+`server-sign` runs on GitHub's image, checks nothing out and compiles
+nothing (the signer is built in `signer`, where no secret is). It checks the
+package against the tag and `GITHUB_SHA` first (the manifest's fields, the
+archive's digest, every program unpacked and hashed), then signs the
+manifest with `BAYLEE_SERVER_SIGNING_KEY` and holds the signature to the
+public keys in `scripts/server/server-release-keys`, which the signer is
+compiled with: a secret that is not a listed key fails the release, not
+every deploy. The seed is read from the environment, never printed and never
+written to disk. `crates/baylee-ops/tests/release_workflow.rs` holds this
+wiring.
+
+**Publishing.** `publish-server` runs after `publish` and uploads the
+archive, then the signature, the manifest last, one at a time, so a deploy
+that finds the manifest finds the others (a manifest is what a deploy waits
+for). It is a job apart, so a server package that failed holds no client
+release back; `--clobber` lets a re-run replace what a failed attempt left.
+The server waits for the package, or builds the tag itself by hand.
+
+**When the server goes live.** The package exists only once the client
+release is published, so a server deploy starts at the later of the client
+rows and the server package, plus a few minutes to fetch and verify. The
+tag run of 0.2.6-beta.o2 took 2 h 44 min while the server staged the same tag
+in 1 h 18 min: going live may come later than a build on the server did,
+while the server no longer spends one to two hours building beside live
+games. `baylee-deploy stage <tag> --from-source` stays the way to go first.
+Not measured yet.
+
+### The server key, once
+
+The owner does this once, on their own machine, before the first tag with
+`SERVER_PACKAGES` on:
+
+1. `cargo run -p baylee-ops --bin baylee-server-package -- key` writes a new
+   seed to `~/.config/baylee-release/server-signing.key` (mode `0600`, never
+   overwritten) and prints the public key.
+2. The public key in front of `scripts/server/server-release-keys`, landed
+   on `main` before the tag.
+3. The environment `server-release` (Settings → Environments): deployment
+   branches and tags *Selected*, one tag rule `v*`, no branch. Then
+   `gh secret set BAYLEE_SERVER_SIGNING_KEY --env server-release < ~/.config/baylee-release/server-signing.key`.
+   A required reviewer there makes every signing wait for an approval; that
+   holds the server package, not the clients.
+4. On the server, the same public key in `/etc/baylee/server-release-keys`
+   (`docs/deploy-hooks.md` §"Release packages").
+5. The seed backed up offline. A lost seed is replaced, never recovered:
+   rotate as below.
+
+Without the secret or with no listed key, a tag still publishes its clients;
+`server-sign` fails and the server package is not published.
+
+### Rotating the server key
+
+1. A new key: `baylee-server-package key --out <new file>`.
+2. Its public key added to `/etc/baylee/server-release-keys` on the server
+   (both keys, one a line) and in front of the repository's list; land it.
+3. The secret switched to the new seed; the next tag is signed by it.
+4. Once a package signed by the new key has been deployed, the old line goes
+   from both files.
+
+A key that leaked leaves the server's file at once: from then on the server
+refuses every package it signed. Make a new one as above; until it is in
+place, deploy with `baylee-deploy stage <tag> --from-source`.
+
+### What the server trusts now
+
+Building every tag itself, the server trusted the tag (with
+`release-signers`, the owner's signature on it), its own toolchain and the
+crates `Cargo.lock` names. Taking a package, it trusts instead the machine
+that built it (acenb's container, or GitHub's image), GitHub Actions (its
+artifact store and the signing job's image) and whoever can use
+`BAYLEE_SERVER_SIGNING_KEY`. The signer checks that a package is what its
+manifest says, not how each byte was compiled: a compromised build machine
+can make bad programs that are then signed honestly. What bounds that: the
+runners' job guard (main pushes, `v*` tags and dispatches only), a fresh
+build directory for every job, signing only on GitHub's image in a tag-only
+environment, and on the server the pinned key, the commit the manifest must
+name and every digest. With `release-signers` set up, that commit comes from
+a tag the owner signed, so a stolen server key alone cannot make the server
+take anything but a signed tag's commit. Building here again is one line
+(`BAYLEE_DEPLOY_FROM=source`) or one flag (`--from-source`); the server keeps
+its build toolchain for it (§"What the server builds with").
+
 ## Desktop launcher and recovery
 
 `cargo tools package client` requires the renderer, launcher, local engine and
@@ -1202,7 +1360,9 @@ platform security dialogs, or the macOS bundle's runtime behavior.
 
 The server deploys itself: a timer runs `baylee-deploy watch` every minute
 (crate baylee-ops, run by `scripts/server/baylee-deploy.service` and `.timer`), stages the newest
-`v*` tag the first time it sees one, holds admission while the owner agent
+`v*` tag the first time it sees one (built there, or with
+`BAYLEE_DEPLOY_FROM=release` from the tag's signed server package,
+§"The server package"), holds admission while the owner agent
 keeps playing, and replaces the agent, engine and gateway only after no game
 of this machine is running;
 `BAYLEE_DEPLOY_HOST=user@host cargo dev deploy [--force]` does the same for a
@@ -1319,7 +1479,9 @@ with the profile but without counts of its own.
 ### What the server builds with
 
 The server builds each release itself, as the deploy user, in its checkout
-(`baylee-deploy stage`). It needs:
+(`baylee-deploy stage`), unless it takes the release's server package
+(§"The server package"). Even then it keeps all of this, for
+`--from-source`, and the runtime libraries the programs link. It needs:
 
 - `rustup`'s `stable` at least the workspace's `rust-version` (`Cargo.toml`).
   A release that raises it needs `rustup update stable` there first; the
@@ -1378,7 +1540,7 @@ build: 6 minutes (two cold builds of the engine's crates, then the proof).
 
 | What | Built | Profile |
 | --- | --- | --- |
-| Engine server | `baylee-deploy stage`, on the server | yes |
+| Engine server | `baylee-deploy stage` on the server, or the same code in the release's `server-package` job (§"The server package") | yes |
 | Gateway | as before | none: it links no engine, so the games teach it nothing. A profile of its own would need a load that stands for live traffic, and a database to run it against, on the machine that is deploying |
 | Agent | as before | none, for the same reason, and it supervises processes rather than computing |
 | Seat bridge, seat agent, catalog, feedback, deploy tools | as before | none: not in the owner's list, and off the games' hot path |
