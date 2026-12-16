@@ -19,7 +19,7 @@ fn zariel_pumps_your_creatures_and_makes_a_devil_that_pings_when_it_dies() {
         SEED,
         &[zariel(), index::GRIZZLY_BEARS],
         &[index::GOBLIN_PIKER],
-        &[index::LIGHTNING_BOLT],
+        &[index::LIGHTNING_BOLT, index::SAVANNAH_LIONS],
         &[],
     );
     let walker = lk::obj(&e, lk::P0, zariel());
@@ -34,6 +34,13 @@ fn zariel_pumps_your_creatures_and_makes_a_devil_that_pings_when_it_dies() {
     assert!(keywords(&e, bears).contains(KeywordSet::HASTE));
     assert_eq!(pt(&e, theirs), (2, 1), "not their creature");
     assert!(!keywords(&e, theirs).contains(KeywordSet::HASTE));
+    // A creature that arrives afterwards is not among them (CR 611.2c).
+    lk::float(&mut e, lk::P0, &[(ManaColor::White, 1)]);
+    cast_with_floating(&mut e, lk::P0, index::SAVANNAH_LIONS);
+    lk::settle(&mut e);
+    let lions = lk::obj(&e, lk::P0, index::SAVANNAH_LIONS);
+    assert_eq!(pt(&e, lions), (2, 1), "the Lions came later");
+    assert!(!keywords(&e, lions).contains(KeywordSet::HASTE));
 
     reach_their_main_phase(&mut e, lk::P1);
     reach_their_main_phase(&mut e, lk::P0);

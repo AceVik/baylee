@@ -62,13 +62,29 @@ fn karlach_untaps_and_arms_the_attackers_of_your_first_combat_and_adds_one() {
     assert_eq!(lk::life(&e, lk::P1), 20 - 2 - 2 - 5);
     assert!(keywords(&e, bears).contains(KeywordSet::FIRST_STRIKE));
 
-    // The next turn: the first strike is gone, and the first attack
-    // triggers again.
+    // Their turn: their attack is not ours.
     reach_their_main_phase(&mut e, lk::P1);
+    pass_until(
+        &mut e,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == lk::P1),
+    );
+    lk::declare(&mut e, &[theirs]);
+    assert!(lk::tapped(&e, theirs), "their attacker is not untapped");
+    assert!(!keywords(&e, theirs).contains(KeywordSet::FIRST_STRIKE));
+    lk::block(&mut e, &[]);
+    pass_until(&mut e, |e| e.state().turn.phase == Phase::SecondMain);
+    assert_eq!(e.state().per_turn.combat_phases.begun, 1, "no extra combat");
+
+    // Our next turn: the first strike is gone, and Karlach attacking
+    // alone triggers her.
     pass_until(&mut e, |e| {
         e.state().turn.active == lk::P0 && matches!(e.pending(), Pending::ChooseAttackers { .. })
     });
     assert!(!keywords(&e, bears).contains(KeywordSet::FIRST_STRIKE));
-    lk::declare(&mut e, &[lions]);
-    assert!(!lk::tapped(&e, lions), "a new turn, a new first combat");
+    lk::declare(&mut e, &[karlach_id]);
+    assert!(
+        !lk::tapped(&e, karlach_id),
+        "a new turn, a new first combat"
+    );
+    assert!(keywords(&e, karlach_id).contains(KeywordSet::FIRST_STRIKE));
 }

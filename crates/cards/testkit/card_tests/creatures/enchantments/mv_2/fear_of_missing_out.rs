@@ -4,6 +4,8 @@
 use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
 use baylee_core::generated::index;
+use baylee_engine::event::Cause;
+use baylee_engine::zone::ZonePosition;
 
 fn fear_of_missing_out() -> CardIndex {
     card_index("236ce592-1321-4a7c-b695-fd84496f8924")
@@ -137,4 +139,45 @@ fn fear_of_missing_out_untaps_and_adds_a_combat_with_delirium_on_its_first_attac
     assert_eq!(e.state().per_turn.combat_phases.begun, 2, "one more combat");
     // The first attack was made under Glorious Anthem, as a 3/4.
     assert_eq!(lk::life(&e, lk::P1), 20 - 3 - 2 - 2);
+
+    // The next turn it triggers again, and the graveyard drops to three
+    // types before it resolves: the "if" is asked again (CR 603.4), and
+    // nothing happens.
+    reach_their_main_phase(&mut e, lk::P1);
+    pass_until(&mut e, |e| {
+        e.state().turn.active == lk::P0 && matches!(e.pending(), Pending::ChooseAttackers { .. })
+    });
+    e.apply(
+        lk::P0,
+        PlayerAction::DeclareAttackers {
+            attackers: vec![(fomo, Defender::Player(lk::P1))],
+        },
+    )
+    .unwrap();
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseTargets { .. })
+    });
+    lk::aim(&mut e, &[fomo], &[]);
+    let anthem = in_graveyard(&e, lk::P0, index::GLORIOUS_ANTHEM).unwrap();
+    e.dev_state_mut(lk::P0)
+        .unwrap()
+        .move_object(
+            anthem,
+            ZoneLocation::Exile(lk::P0),
+            ZonePosition::Top,
+            Cause::Effect,
+        )
+        .unwrap();
+    e.refresh_offer();
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseBlockers { .. })
+    });
+    assert!(lk::tapped(&e, fomo), "no delirium on resolution: no untap");
+    lk::block(&mut e, &[]);
+    lk::through_combat(&mut e);
+    assert_eq!(
+        e.state().per_turn.combat_phases.begun,
+        1,
+        "and no extra combat"
+    );
 }

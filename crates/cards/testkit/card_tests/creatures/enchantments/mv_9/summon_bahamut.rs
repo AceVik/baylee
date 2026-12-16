@@ -48,6 +48,10 @@ fn summon_bahamut_destroys_twice_up_to_one_nonland_permanent_then_draws_two() {
     assert_eq!(counters_on(&e, bahamut, CounterKind::Lore), 1);
     assert!(options.contains(&their_bears) && options.contains(&their_millstone));
     assert!(
+        options.contains(&bahamut),
+        "any nonland permanent, ours too"
+    );
+    assert!(
         !options.contains(&their_forest) && !options.contains(&our_forest),
         "nonland: {options:?}"
     );
@@ -96,9 +100,11 @@ fn summon_bahamut_mega_flare_hits_each_opponent_for_your_other_permanents() {
         .start();
     keep_mulligans(&mut e);
     let bahamut = lk::obj(&e, p0, summon_bahamut());
-    // It entered with its first lore counter; chapter I asks, and is
-    // declined.
+    // It entered with its first lore counter; chapter I asks before the
+    // first main phase, and is declined.
     chapter_targets(&mut e);
+    assert_eq!(counters_on(&e, bahamut, CounterKind::Lore), 1);
+    assert_ne!(e.state().turn.phase, Phase::FirstMain);
     lk::aim(&mut e, &[], &[]);
     e.dev_state_mut(p0)
         .unwrap()
