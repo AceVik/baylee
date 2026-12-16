@@ -61,6 +61,18 @@ pub struct ChatWindowPlace {
     pub bottom: f32,
 }
 
+/// Where the player put the stack panel at a table on this device: its
+/// top-left corner, in the HUD's logical pixels (`hud::stack` drag). Read
+/// through a clamp into whatever window the table has now, and never
+/// written back for a smaller window.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StackPanelPlace {
+    /// From the window's left edge.
+    pub left: f32,
+    /// From the window's top edge.
+    pub top: f32,
+}
+
 /// Everything the client remembers.
 #[derive(Resource, Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -106,6 +118,12 @@ pub struct ClientSettings {
     /// docked on the window's foot, where it always stood.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_window_at: Option<ChatWindowPlace>,
+    /// Where the stack panel was dragged to on this device (the owner,
+    /// 16.12.2026); `None` keeps it in its column under the report button,
+    /// where it always stood. Here and not in `Preferences` for
+    /// [`Self::zone_browser`]'s reason: a place is a fact about this screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack_panel_at: Option<StackPanelPlace>,
     /// The address that last signed in here, to fill the sign-in box with.
     ///
     /// Here for the reason the zone browser above is, said from the other
@@ -296,6 +314,7 @@ impl Default for ClientSettings {
             zone_view: baylee_client_core::browser::ViewMode::default(),
             chat_window: None,
             chat_window_at: None,
+            stack_panel_at: None,
             last_username: String::new(),
             gateways: Vec::new(),
             gateway_uses: baylee_client_core::lobby::gateway_use::GatewayUses::default(),
@@ -939,6 +958,10 @@ mod tests {
                 left: 220.0,
                 bottom: 96.0,
             }),
+            stack_panel_at: Some(super::StackPanelPlace {
+                left: 64.0,
+                top: 300.0,
+            }),
             last_username: "player@example.invalid".to_string(),
             gateway_uses: {
                 let mut uses = baylee_client_core::lobby::gateway_use::GatewayUses::default();
@@ -1041,6 +1064,7 @@ mod tests {
         assert_eq!(read.table, written.table);
         assert_eq!(read.chat_window, written.chat_window);
         assert_eq!(read.chat_window_at, written.chat_window_at);
+        assert_eq!(read.stack_panel_at, written.stack_panel_at);
         assert_eq!(read.ranked_opponents, written.ranked_opponents);
         assert_eq!(read.ranked_against_ai, written.ranked_against_ai);
         assert_eq!(read.ranked_gateway_terms, written.ranked_gateway_terms);

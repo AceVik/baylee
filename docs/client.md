@@ -2457,6 +2457,28 @@ wrapped, smaller thumbnails, no arrow and no subtitle. The size ramp **is**
 the depth cue, which is why there is no numeral beside the rows — position
 already carries the order and the badge already carries the count.
 
+**On a desktop the player moves it** (the owner, 16.12.2026: *"Gib dem
+Stack die Möglichkeit, frei verschoben zu werden"*). The panel's head — the
+title, the count and whose answer is awaited — is its grip
+(`stack::StackGrip`; the fold button on it stays a button): pressed and
+dragged, the panel follows the hand anywhere in the window, held whole
+inside it at the height it is drawn (`stack::place::placed`), and the
+release keeps the place on this device (`ClientSettings::stack_panel_at`,
+beside the zone browser's and the chat window's places). A window made
+smaller moves the panel inside it at every read and never writes that
+clamp back; a placed panel reaches no further down than the window's foot
+less `EDGE`. A double click on the head puts it back in its column. Like the
+zone browser's sheet it is not a `PointerDrag`: the overlay is rebuilt on
+every hover, so `stack::stack_drag` keeps the grip's offset from a press and
+reads the cursor every frame, and the drag writes only the stored place,
+which `stack::room_for` turns into the panel's room for both the rebuild and
+`fold_the_stack`. A press that starts on the head and ends on an entry or
+the table is no click on either. In return the seats' plates no longer step
+aside for it (§"Two lines, and a plate at the mat's end"). The game log, the
+zone browser and the Tower drawer still keep left of the panel's column
+while a stack is open (`stack::stack_clearance`), wherever the player has
+put it. A phone's panel is not moved: it stands where `panel_room` puts it.
+
 On a desktop the panel is capped at 76% of the window height (`stack::panel_room`). Its body scrolls through
 all entries using a bounded rendering window and height-preserving spacers:
 queued rows are a fixed 82 px, and the next entry is as tall as what it

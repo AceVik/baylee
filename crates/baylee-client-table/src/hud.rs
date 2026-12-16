@@ -1814,8 +1814,9 @@ pub use sheet::{
 pub use slip::{SlipWash, wash_the_slip_in};
 pub use stack::StackPanel;
 pub use stack::{
-    StackButton, StackFold, StackMotion, StackTextBar, StackTextBox, StackTextRow, StackTextScroll,
-    TextNudge, ease_the_stack_in, fold_the_stack, stack_text, stack_text_keys,
+    StackButton, StackDrag, StackFold, StackGrip, StackMotion, StackTextBar, StackTextBox,
+    StackTextRow, StackTextScroll, TextNudge, ease_the_stack_in, fold_the_stack, stack_drag,
+    stack_text, stack_text_keys,
 };
 pub use tray::band_of;
 pub use tray::dim_the_table;

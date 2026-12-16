@@ -68,6 +68,7 @@ pub(super) fn add_present_systems(app: &mut App) {
         .init_resource::<hud::StepLights>()
         .init_resource::<hud::revealed::RevealRevision>()
         .init_resource::<hud::TrayCarry>()
+        .init_resource::<hud::StackDrag>()
         .init_resource::<input::TrayGlide>();
     app.add_systems(
         Update,
@@ -458,6 +459,9 @@ pub(super) fn add_input_systems(app: &mut App) {
             // maximise button is excluded from `tray_drag`'s press —
             // so the order costs nothing and says so.
             input::glide_the_sheet.after(input::tray_drag),
+            // The stack panel by its head: a press it takes, read beside the
+            // sheet's for the same reason (`hud::stack::place`).
+            hud::stack_drag,
             face::track_modifier,
         )
             .in_set(DuelSet::Input)

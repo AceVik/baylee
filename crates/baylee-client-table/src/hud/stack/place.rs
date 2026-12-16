@@ -1,0 +1,248 @@
+//! Where the stack panel stands on a desktop, and the hand that moves it.
+//!
+//! The owner, 16.12.2026: the panel is moved freely, "and in return" the
+//! seats' plates no longer step aside for it. So the player takes it by its
+//! head and puts it anywhere in the window; it stays whole inside the
+//! window, also after the window shrinks; and this device keeps where it was
+//! put ([`StackPanelPlace`], beside the zone browser's and the chat
+//! window's places in the settings). A double click on the head puts it
+//! back in its column under the report button. A phone's panel stands where
+//! [`panel_room`] puts it and is not moved.
+//!
+//! **Why not `PointerDrag`**: the panel is part of the overlay, a retained
+//! tree rebuilt whenever [`crate::hud::HudRevision`] changes — a hover, a
+//! view — so the head a drag chain was bound to can be despawned
+//! mid-gesture. [`stack_drag`] keeps what `input::tray_drag` keeps: the
+//! press records where on the panel the pointer took hold, and the cursor is
+//! read every frame; neither holds an entity.
+//!
+//! **One writer.** The drag writes only the place in the settings;
+//! [`room_for`] turns it into the panel's room for both who stand the panel
+//! (`sync_overlay`) and who keep it in place every frame
+//! ([`super::fold_the_stack`]), so a rebuild mid-drag stands it where the
+//! hand has it.
+
+#[allow(clippy::wildcard_imports)] // the stack panel's own vocabulary
+use super::*;
+use crate::settings::StackPanelPlace;
+use bevy::picking::events::{PointerPress, PointerRelease};
+use bevy::picking::pointer::PointerButton;
+
+/// The panel's head — its title, count and the note whose answer is
+/// awaited — which the player drags it by. The fold button on it is a
+/// press of its own and never takes hold of the panel.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct StackGrip;
+
+/// A pointer holding the panel by its head: where on the panel it took
+/// hold, in the HUD's logical pixels from the panel's top-left corner.
+#[derive(Resource, Default, Debug, Clone, Copy, PartialEq)]
+pub struct StackDrag {
+    held: Option<Vec2>,
+    /// Where the pointer went down: a hand that has not left it has not
+    /// moved the panel, and a click on the head puts nothing in the store.
+    from: Vec2,
+    /// Whether this hold has moved the panel yet: a press and release that
+    /// moved nothing writes nothing to the disk.
+    moved: bool,
+}
+
+impl StackDrag {
+    /// Whether the player is holding the panel right now.
+    #[must_use]
+    pub fn holding(&self) -> bool {
+        self.held.is_some()
+    }
+}
+
+/// How far the pointer travels from its press before the panel moves: a
+/// hand that wobbles while it clicks the head has not dragged it.
+const HOLD_SLOP: f32 = 2.0;
+
+/// The least of a dragged panel the window keeps: its chrome and one top
+/// row. A panel put lower than that would be a head with nothing under it.
+const PLACED_LEAST: f32 = 58.0 + STACK_FULL_HEIGHT;
+
+/// The panel's room on a window `window` logical pixels big: [`panel_room`]'s
+/// column, or on a desktop where the player put it ([`placed`]). `tall` is
+/// the panel's height as last laid out, which only a drag asks for.
+#[must_use]
+pub(in crate::hud) fn room_for(
+    window: Vec2,
+    (shown, strip_right): (f32, f32),
+    place: Option<StackPanelPlace>,
+    tall: f32,
+) -> PanelRoom {
+    let column = panel_room(window, shown, strip_right);
+    match place {
+        Some(at) if !column.phone => placed(window, at, column, tall),
+        _ => column,
+    }
+}
+
+/// A panel the player put at `at`, kept whole inside `window`: its left edge
+/// between the window's edges less its width, its top low enough for
+/// [`PLACED_LEAST`] — or, while it is held, for the `tall` it is drawn — to
+/// stand above the window's foot, and as tall as its column at most, but
+/// never past the foot. Clamped here, at every read, and never written back:
+/// a window briefly made small must not move where the player put it on the
+/// window they play in.
+#[must_use]
+pub(in crate::hud) fn placed(
+    window: Vec2,
+    at: StackPanelPlace,
+    column: PanelRoom,
+    tall: f32,
+) -> PanelRoom {
+    let width = column.width;
+    let clean = |value: f32, fallback: f32| {
+        if value.is_finite() { value } else { fallback }
+    };
+    let left = clean(at.left, window.x - column.right - width)
+        .clamp(EDGE, (window.x - EDGE - width).max(EDGE));
+    let least = tall.max(PLACED_LEAST);
+    let top = clean(at.top, column.top).clamp(EDGE, (window.y - EDGE - least).max(EDGE));
+    PanelRoom {
+        top,
+        right: window.x - left - width,
+        width,
+        max_height: column.max_height.min(window.y - EDGE - top).max(0.0),
+        phone: false,
+    }
+}
+
+/// The place a room stands the panel at: its top-left corner.
+fn corner_of(room: PanelRoom, window: Vec2) -> Vec2 {
+    Vec2::new(window.x - room.right - room.width, room.top)
+}
+
+/// Moves the stack panel by its head, and puts it back on a double click.
+///
+/// A press on the head ([`StackGrip`]) takes hold, unless it is on the
+/// panel's own fold button; the pointer's offset from the panel's corner is
+/// kept, and every frame the panel's place becomes the cursor less that
+/// offset, held inside the window ([`placed`], at the height the panel is
+/// drawn, so it never shrinks under the hand). The release lets go and keeps
+/// the place on this device once. Nothing here is a click: a press and its
+/// release on the head answer nothing in `input::pointer`, and a release
+/// that the hand carried onto an entry or the table is no click there
+/// either, since it did not start on what it ends on.
+///
+/// No easing, for `input::tray_drag`'s reason: a panel that lagged the hand
+/// holding it would be wrong at every rate.
+#[allow(clippy::too_many_arguments)] // two message readers, the head's lineage, the window, the store
+pub fn stack_drag(
+    mut downs: MessageReader<PointerPress>,
+    mut ups: MessageReader<PointerRelease>,
+    grips: Query<(), With<StackGrip>>,
+    buttons: Query<(), With<StackButton>>,
+    parents: Query<&ChildOf>,
+    panels: Query<&ComputedNode, With<StackPanel>>,
+    windows: Query<&Window>,
+    ui: Option<Res<UiScale>>,
+    duel: Res<Duel>,
+    mut drag: ResMut<StackDrag>,
+    mut settings: ResMut<crate::settings::ClientSettings>,
+) {
+    let Ok(window) = windows.single() else {
+        return;
+    };
+    let space = crate::hud::scale::space(window, ui.as_deref());
+    let cursor = crate::hud::scale::cursor(window, ui.as_deref());
+    let strips = (duel.hand_shown, 0.0);
+    for down in downs.read() {
+        if down.button != PointerButton::Primary
+            || !held_by(down.entity, &grips, &parents)
+            || held_by(down.entity, &buttons, &parents)
+        {
+            continue;
+        }
+        let column = panel_room(space, strips.0, strips.1);
+        if column.phone {
+            continue;
+        }
+        if down.count >= 2 {
+            // Back where it always stood.
+            *drag = StackDrag::default();
+            if settings.stack_panel_at.is_some() {
+                settings.bypass_change_detection().stack_panel_at = None;
+                settings.save();
+            }
+            continue;
+        }
+        // A press with no cursor is a harness that never moved one; holding
+        // from it would take the first real position as the grip.
+        let Some(at) = cursor else {
+            continue;
+        };
+        let room = room_for(space, strips, settings.stack_panel_at, 0.0);
+        *drag = StackDrag {
+            held: Some(at - corner_of(room, space)),
+            from: at,
+            moved: false,
+        };
+    }
+    let mut let_go = false;
+    for _up in ups.read() {
+        let_go = true;
+    }
+    if let (Some(grip), Some(at)) = (drag.held, cursor)
+        && (drag.moved || at.distance(drag.from) > HOLD_SLOP)
+    {
+        let tall = panels
+            .iter()
+            .map(|node| node.size().y * node.inverse_scale_factor())
+            .fold(0.0, f32::max);
+        let column = panel_room(space, strips.0, strips.1);
+        let corner = at - grip;
+        let room = placed(
+            space,
+            StackPanelPlace {
+                left: corner.x,
+                top: corner.y,
+            },
+            column,
+            tall,
+        );
+        let next = corner_of(room, space);
+        let next = StackPanelPlace {
+            left: next.x,
+            top: next.y,
+        };
+        // Unmarked: the place is read every frame (`fold_the_stack`), and a
+        // store marked changed on every frame of a drag would wake all that
+        // watches it. The release keeps it on the disk.
+        if settings.stack_panel_at != Some(next) {
+            settings.bypass_change_detection().stack_panel_at = Some(next);
+        }
+        drag.moved = true;
+    }
+    if let_go && drag.held.is_some() {
+        if drag.moved {
+            settings.save();
+        }
+        *drag = StackDrag::default();
+    }
+}
+
+/// Whether `entity` or one of its ancestors carries what `query` asks for.
+fn held_by(
+    entity: Entity,
+    query: &Query<(), With<impl Component>>,
+    parents: &Query<&ChildOf>,
+) -> bool {
+    let mut current = Some(entity);
+    for _ in 0..8 {
+        let Some(e) = current else {
+            return false;
+        };
+        if query.contains(e) {
+            return true;
+        }
+        current = parents.get(e).ok().map(ChildOf::parent);
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,362 @@
+//! The stack panel taken by its head and put anywhere in the window (the
+//! owner, 16.12.2026), kept there and kept whole.
+
+use super::*;
+use bevy::picking::backend::HitData;
+use bevy::picking::pointer::{Location, PointerId};
+use bevy::window::{PrimaryWindow, WindowRef};
+
+/// A laptop's window, as the HUD measures it.
+const WINDOW: Vec2 = Vec2::new(1440.0, 900.0);
+
+/// The panel's column on [`WINDOW`]: where it stands until it is moved.
+fn column() -> PanelRoom {
+    panel_room(WINDOW, 1.0, 0.0)
+}
+
+/// The panel's corner in `room`, on [`WINDOW`].
+fn corner(room: PanelRoom) -> Vec2 {
+    corner_of(room, WINDOW)
+}
+
+/// A panel as the overlay builds it, with its head and the fold button on
+/// the head, and the two systems that move it and keep it where it is.
+struct Harness {
+    app: App,
+    panel: Entity,
+    head: Entity,
+    fold: Entity,
+}
+
+fn harness() -> Harness {
+    let mut app = App::new();
+    app.add_message::<PointerPress>()
+        .add_message::<PointerRelease>()
+        .init_resource::<Time>()
+        .init_resource::<crate::prefs::Prefs>()
+        .init_resource::<StackFold>()
+        .init_resource::<StackDrag>()
+        .init_resource::<crate::settings::ClientSettings>()
+        .insert_resource(Duel {
+            hand_shown: 1.0,
+            ..default()
+        })
+        .add_systems(Update, (stack_drag, fold_the_stack).chain());
+    let mut window = Window::default();
+    window.resolution.set(WINDOW.x, WINDOW.y);
+    window.set_cursor_position(Some(Vec2::new(1200.0, 70.0)));
+    app.world_mut().spawn((window, PrimaryWindow));
+    let panel = app
+        .world_mut()
+        .spawn((
+            StackPanel,
+            Node {
+                position_type: PositionType::Absolute,
+                ..default()
+            },
+        ))
+        .id();
+    let head = app.world_mut().spawn((StackGrip, Node::default())).id();
+    let fold = app
+        .world_mut()
+        .spawn((StackButton("ToggleStack"), Node::default()))
+        .id();
+    app.world_mut().entity_mut(head).add_child(fold);
+    app.world_mut().entity_mut(panel).add_child(head);
+    app.update();
+    Harness {
+        app,
+        panel,
+        head,
+        fold,
+    }
+}
+
+impl Harness {
+    fn location(&mut self) -> Location {
+        use bevy::camera::NormalizedRenderTarget;
+        let window = self
+            .app
+            .world_mut()
+            .query_filtered::<Entity, With<PrimaryWindow>>()
+            .single(self.app.world())
+            .expect("the harness made a window");
+        let target = WindowRef::Entity(window)
+            .normalize(Some(window))
+            .expect("a window is a render target");
+        Location {
+            target: NormalizedRenderTarget::Window(target),
+            position: Vec2::ZERO,
+        }
+    }
+
+    fn press(&mut self, entity: Entity, count: u8) {
+        let location = self.location();
+        let event = crate::test_pointer::Press {
+            button: PointerButton::Primary,
+            hit: HitData::new(entity, 0.0, None, None),
+            count,
+        };
+        self.app.world_mut().write_message(crate::test_pointer::aim(
+            PointerId::Mouse,
+            location,
+            event,
+            entity,
+        ));
+        self.app.update();
+    }
+
+    fn release(&mut self, entity: Entity) {
+        let location = self.location();
+        let event = crate::test_pointer::Release {
+            button: PointerButton::Primary,
+            hit: HitData::new(entity, 0.0, None, None),
+        };
+        self.app.world_mut().write_message(crate::test_pointer::aim(
+            PointerId::Mouse,
+            location,
+            event,
+            entity,
+        ));
+        self.app.update();
+    }
+
+    /// Moves the cursor and runs one frame.
+    fn cursor_to(&mut self, at: Vec2) {
+        let mut windows = self
+            .app
+            .world_mut()
+            .query_filtered::<&mut Window, With<PrimaryWindow>>();
+        windows
+            .single_mut(self.app.world_mut())
+            .expect("a window")
+            .set_cursor_position(Some(at));
+        self.app.update();
+    }
+
+    fn resize(&mut self, size: Vec2) {
+        let mut windows = self
+            .app
+            .world_mut()
+            .query_filtered::<&mut Window, With<PrimaryWindow>>();
+        windows
+            .single_mut(self.app.world_mut())
+            .expect("a window")
+            .resolution
+            .set(size.x, size.y);
+        self.app.update();
+    }
+
+    fn place(&self) -> Option<StackPanelPlace> {
+        self.app
+            .world()
+            .resource::<crate::settings::ClientSettings>()
+            .stack_panel_at
+    }
+
+    /// The panel's drawn rectangle in a window `window` wide: left, top,
+    /// right edge and the most it may reach down to.
+    fn drawn(&self, window: Vec2) -> Rect {
+        let node = self.app.world().get::<Node>(self.panel).expect("a node");
+        let at = |value: Val| match value {
+            Val::Px(px) => px,
+            other => panic!("the panel's place is {other:?}, not pixels"),
+        };
+        let right = window.x - at(node.right);
+        let left = right - at(node.width);
+        let top = at(node.top);
+        Rect::new(left, top, right, top + at(node.max_height))
+    }
+}
+
+/// Where it stands until moved: under the report button, as always.
+#[test]
+fn an_unmoved_panel_stands_in_its_column() {
+    let h = harness();
+    assert_eq!(h.place(), None);
+    let drawn = h.drawn(WINDOW);
+    assert!((drawn.max.x - (WINDOW.x - EDGE)).abs() < 0.01, "{drawn:?}");
+    assert!((drawn.min.y - TOP_CLEAR).abs() < 0.01, "{drawn:?}");
+}
+
+/// The head takes the panel along with the hand, wherever in the window;
+/// the window holds it whole on every side; the release lets go; and a
+/// window made smaller moves the panel inside it without forgetting where
+/// the player put it.
+#[test]
+fn the_head_drags_the_panel_and_the_window_holds_it_whole() {
+    let mut h = harness();
+    let start = corner(column());
+    h.press(h.head, 1);
+    h.cursor_to(Vec2::new(700.0, 300.0));
+    let moved = Vec2::new(700.0, 300.0) - Vec2::new(1200.0, 70.0);
+    let place = h.place().expect("the drag put the panel somewhere");
+    assert!(
+        (Vec2::new(place.left, place.top) - (start + moved)).length() < 0.01,
+        "the panel follows the hand: {place:?}"
+    );
+    let drawn = h.drawn(WINDOW);
+    assert!(
+        (drawn.min - (start + moved)).length() < 0.01,
+        "and is drawn there: {drawn:?}"
+    );
+    assert!(drawn.max.y <= WINDOW.y - EDGE + 0.01, "{drawn:?}");
+
+    // Far past every edge: held whole inside the window.
+    for far in [
+        Vec2::new(-3000.0, -3000.0),
+        Vec2::new(5000.0, 5000.0),
+        Vec2::new(-3000.0, 5000.0),
+    ] {
+        h.cursor_to(far);
+        let drawn = h.drawn(WINDOW);
+        assert!(
+            drawn.min.x >= EDGE - 0.01
+                && drawn.min.y >= EDGE - 0.01
+                && drawn.max.x <= WINDOW.x - EDGE + 0.01
+                && drawn.max.y <= WINDOW.y - EDGE + 0.01,
+            "dragged towards {far}, the panel stands at {drawn:?}"
+        );
+        assert!(
+            drawn.height() >= PLACED_LEAST - 0.01,
+            "and keeps its head and a row: {drawn:?}"
+        );
+    }
+
+    // Let go at the bottom left; the hand moving on moves nothing.
+    h.release(h.head);
+    let kept = h.place().expect("kept");
+    h.cursor_to(Vec2::new(400.0, 200.0));
+    assert_eq!(h.place(), Some(kept), "a released panel stays put");
+    assert!(!h.app.world().resource::<StackDrag>().holding());
+
+    // A smaller window: the panel stands inside it, and the place the
+    // player chose is not overwritten by the clamp.
+    let small = Vec2::new(1280.0, 720.0);
+    h.resize(small);
+    let drawn = h.drawn(small);
+    assert!(
+        drawn.min.x >= EDGE - 0.01
+            && drawn.min.y >= EDGE - 0.01
+            && drawn.max.x <= small.x - EDGE + 0.01
+            && drawn.max.y <= small.y - EDGE + 0.01,
+        "after the window shrank the panel stands at {drawn:?}"
+    );
+    assert_eq!(h.place(), Some(kept), "the clamp is never written back");
+}
+
+/// Its fold button stands on the head and is pressed to fold, never to take
+/// hold; a click on the head that does not move moves nothing either, so
+/// nothing is stored for a panel nobody moved.
+#[test]
+fn the_fold_button_and_a_still_click_move_nothing() {
+    let mut h = harness();
+    h.press(h.fold, 1);
+    h.cursor_to(Vec2::new(500.0, 500.0));
+    h.release(h.fold);
+    assert_eq!(h.place(), None, "the fold button took hold of the panel");
+
+    h.cursor_to(Vec2::new(1200.0, 70.0));
+    h.press(h.head, 1);
+    h.cursor_to(Vec2::new(1201.0, 71.0));
+    h.release(h.head);
+    assert_eq!(h.place(), None, "a hand's wobble while clicking is no drag");
+    let drawn = h.drawn(WINDOW);
+    assert!((drawn.max.x - (WINDOW.x - EDGE)).abs() < 0.01, "{drawn:?}");
+}
+
+/// A double click on the head puts a moved panel back in its column.
+#[test]
+fn a_double_click_on_the_head_puts_it_back() {
+    let mut h = harness();
+    h.press(h.head, 1);
+    h.cursor_to(Vec2::new(300.0, 400.0));
+    h.release(h.head);
+    assert!(h.place().is_some());
+    h.press(h.head, 1);
+    h.release(h.head);
+    h.press(h.head, 2);
+    h.release(h.head);
+    assert_eq!(h.place(), None);
+    let drawn = h.drawn(WINDOW);
+    assert!((drawn.max.x - (WINDOW.x - EDGE)).abs() < 0.01, "{drawn:?}");
+    assert!((drawn.min.y - TOP_CLEAR).abs() < 0.01, "{drawn:?}");
+}
+
+/// A phone's panel stands where the drawer leaves it room, and a place kept
+/// from a desktop does not move it there.
+#[test]
+fn a_phone_keeps_its_own_place() {
+    let phone = Vec2::new(844.0, 390.0);
+    let kept = Some(StackPanelPlace {
+        left: 20.0,
+        top: 200.0,
+    });
+    assert_eq!(
+        room_for(phone, (0.0, 0.0), kept, 0.0),
+        panel_room(phone, 0.0, 0.0)
+    );
+}
+
+/// A place read from a file that holds no number stands the panel in its
+/// column, and a place on the window is taken as it is.
+#[test]
+fn a_kept_place_is_read_through_the_window() {
+    let column = column();
+    let broken = StackPanelPlace {
+        left: f32::NAN,
+        top: f32::INFINITY,
+    };
+    let room = placed(WINDOW, broken, column, 0.0);
+    assert!((room.right - column.right).abs() < 0.01, "{room:?}");
+    assert!((room.top - column.top).abs() < 0.01, "{room:?}");
+    let room = placed(
+        WINDOW,
+        StackPanelPlace {
+            left: 100.0,
+            top: 150.0,
+        },
+        column,
+        0.0,
+    );
+    assert!((corner(room) - Vec2::new(100.0, 150.0)).length() < 0.01);
+    assert!(room.max_height <= column.max_height + 0.01);
+}
+
+/// A drag ends in no click: a press and release on the head answer nothing
+/// the table hears — no stop marked on an entry, no action sent, nothing
+/// folded — and the panel has moved.
+#[test]
+fn a_drag_by_the_head_answers_nothing_but_the_move() {
+    use baylee_client_core::test_support::{ViewBuilder, printed};
+    let view = ViewBuilder::new(2)
+        .with_stack(vec![printed(99, 0, "Lightning Bolt", 1)])
+        .build();
+    let mut duel = Duel::default();
+    duel.receive_view(view);
+    let mut app = crate::input::tests::pointer_app(duel);
+    app.add_message::<PointerPress>()
+        .add_message::<PointerRelease>()
+        .init_resource::<StackDrag>()
+        .add_systems(Update, stack_drag.before(crate::input::pointer));
+    let mut window = Window::default();
+    window.resolution.set(WINDOW.x, WINDOW.y);
+    window.set_cursor_position(Some(Vec2::new(1200.0, 70.0)));
+    app.world_mut().spawn((window, PrimaryWindow));
+    let head = app.world_mut().spawn((StackGrip, Node::default())).id();
+    let mut h = Harness {
+        app,
+        panel: head,
+        head,
+        fold: head,
+    };
+    h.press(head, 1);
+    h.cursor_to(Vec2::new(600.0, 400.0));
+    h.release(head);
+    crate::input::tests::click(&mut h.app, head);
+    h.app.update();
+    assert!(h.place().is_some(), "the panel moved");
+    let duel = h.app.world().resource::<Duel>();
+    assert_eq!(duel.stack_selected, None, "a drag marked a stop");
+    assert!(duel.outbox().is_empty(), "a drag sent {:?}", duel.outbox());
+}

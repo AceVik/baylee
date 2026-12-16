@@ -51,6 +51,7 @@ mod cards;
 mod controls;
 mod entry;
 mod motion;
+mod place;
 pub(in crate::hud) mod sentence;
 
 use cards::{spawn_stack_card, spawn_stack_sentence, spawn_stack_targets, stack_face};
@@ -58,6 +59,8 @@ use controls::spawn_controls;
 pub(in crate::hud) use entry::stack_item_goods;
 use entry::{bar_colours, fill_bar, spawn_stack_entry};
 pub use motion::ease_the_stack_in;
+pub(in crate::hud) use place::room_for;
+pub use place::{StackDrag, StackGrip, stack_drag};
 pub(super) use sentence::*;
 
 /// Remember the user's choice across retained HUD rebuilds.
@@ -654,6 +657,7 @@ pub fn fold_the_stack(
     mut toggles: Query<&mut Text, (With<StackToggle>, Without<StackGroupToggleText>)>,
     mut group_bodies: StackGroupBodyQuery,
     mut group_toggles: StackGroupToggleQuery,
+    settings: Option<Res<crate::settings::ClientSettings>>,
 ) {
     let reduce_motion = prefs.all().reduce_motion;
     let step = crate::hud::motion::exp_step(16.0, time.delta_secs(), reduce_motion);
@@ -669,6 +673,7 @@ pub fn fold_the_stack(
             fold.open = next;
         }
     }
+    let placed_at = settings.as_deref().and_then(|s| s.stack_panel_at);
     let mut room = windows.single().map_or(
         PanelRoom {
             top: TOP_CLEAR,
@@ -678,15 +683,22 @@ pub fn fold_the_stack(
             phone: false,
         },
         |w| {
-            panel_room(
+            room_for(
                 crate::hud::scale::space(w, ui.as_deref()),
-                // No table, no drawer to follow: drawn open.
-                duel.as_ref().map_or(1.0, |duel| duel.hand_shown),
-                strip_right(strips.iter()),
+                (
+                    // No table, no drawer to follow: drawn open.
+                    duel.as_ref().map_or(1.0, |duel| duel.hand_shown),
+                    strip_right(strips.iter()),
+                ),
+                placed_at,
+                0.0,
             )
         },
     );
+    // The game menu opens over the column's foot; a panel the player put
+    // elsewhere is not in its way.
     if !room.phone
+        && placed_at.is_none()
         && duel
             .as_ref()
             .is_some_and(|d| d.game_menu && d.ending().is_none())
@@ -1358,8 +1370,13 @@ pub(super) fn spawn_stack_panel(
     // spent a second line of a panel that has to fit `STACK_COMPACT_ROWS`
     // entries under it — and read as a second heading rather than as a note
     // beside the first.
+    // The head is what the player drags the panel by on a desktop (the
+    // owner, 16.12.2026; `place::stack_drag`): it takes the pointer, and
+    // its words do not, so a press on the title holds the panel. On a phone
+    // the panel stands where `panel_room` puts it and the drag lets it be.
     let head = commands
         .spawn((
+            StackGrip,
             Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
@@ -1367,7 +1384,7 @@ pub(super) fn spawn_stack_panel(
                 column_gap: px(8),
                 ..default()
             },
-            Pickable::IGNORE,
+            Pickable::default(),
         ))
         .id();
     commands.entity(panel).add_child(head);
