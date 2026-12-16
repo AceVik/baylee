@@ -41,7 +41,9 @@ Commands:
   engine-key TARGET               Print the key an engine built on this runner will carry
   engine-key --await TARGET       Wait for this run's engine key artifact of TARGET and print it
   handoff pack PART TARGET PROFILE
-                                  Archive a row's engine, renderer or all programs for `package`
+                                  Archive a row's engine, renderer or all programs
+                                  for the job that packs the row
+  handoff await TARGET DIR        Wait for this run's engine part of TARGET's row and write it to DIR
   handoff stage TARGET PROFILE FILE...
                                   Restore a row's parts, check they belong together, pack
                                   a release's engine component and print their key
@@ -78,6 +80,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         ["engine-key", target] => engine::key(root, target)?,
         ["engine-key", "--await", target] => engine::await_key(target)?,
         ["handoff", "pack", part, target, profile] => handoff::pack(root, part, target, profile)?,
+        ["handoff", "await", target, dir] => handoff::await_engine(target, &root.join(dir))?,
         ["handoff", "stage", target, profile, archives @ ..] if !archives.is_empty() => {
             let archives: Vec<_> = archives.iter().map(|a| root.join(a)).collect();
             handoff::stage(root, target, profile, &archives)?;

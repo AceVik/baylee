@@ -539,22 +539,69 @@ fn only_packages_and_engine_components_are_client_artifacts() {
     assert!(workflow.contains("pattern: handoff-*-${{ matrix.target }}"));
 }
 
-/// Whether a Mac row builds on the owner's Mac decides where its legs run
-/// and what each builds (`HALF`); one condition, written out wherever an
-/// expression needs it, so a leg can never think the row runs elsewhere.
+/// Where a row's renderer builds decides where its legs run, what each
+/// builds (`HALF`) and which job packs the row (`PACK`). It is the row's
+/// `away`, written once a row, and every job reads it from there, so no leg
+/// can think its row runs elsewhere.
 #[test]
-fn the_mac_vm_is_one_condition_wherever_a_job_asks() {
+fn where_a_row_builds_is_its_away_alone() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let workflow = fs::read_to_string(root.join(".github/workflows/client-packages.yml")).unwrap();
-    let vm = "matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' \
-              && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || \
+    let vm = "(vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && \
+              github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || \
               vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && \
-              startsWith(github.ref, 'refs/tags/v'))";
-    let asked = workflow.matches("vars.MACOS_RUNNER").count();
-    assert_eq!(workflow.matches(vm).count(), asked);
-    // `build`'s `runs-on` (for the engine leg and the renderer's) and the
-    // step that decides `HALF`.
-    assert_eq!(asked, 3);
+              startsWith(github.ref, 'refs/tags/v')) && \
+              '[\"self-hosted\",\"macOS\",\"ARM64\",\"baylee-vm\"]'";
+    // The two Mac rows.
+    assert_eq!(workflow.matches(vm).count(), 2);
+    for line in workflow
+        .lines()
+        .filter(|l| l.contains("vars.") && l.contains("_RUNNER"))
+    {
+        assert!(line.trim_start().starts_with("away: "), "{line}");
+    }
+    assert_eq!(
+        workflow
+            .lines()
+            .filter(|l| l.trim_start().starts_with("away: "))
+            .count(),
+        4,
+        "Linux x64, Windows x64 and the two Mac rows can build away"
+    );
+}
+
+/// A row is packed by its renderer on GitHub's image or, when the renderer
+/// was built on the owner's machines, by `package`, with the same steps:
+/// every step the build anchors, `package` runs by its alias.
+#[test]
+fn both_jobs_that_pack_a_row_pack_it_alike() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let workflow = fs::read_to_string(root.join(".github/workflows/client-packages.yml")).unwrap();
+    let (build, package) = workflow.split_once("\n  package:\n").unwrap();
+    let anchored: Vec<&str> = build
+        .lines()
+        .filter_map(|l| l.trim_start().strip_prefix("- &"))
+        .collect();
+    let aliased: Vec<&str> = package
+        .lines()
+        .filter_map(|l| l.trim_start().strip_prefix("- *"))
+        .collect();
+    assert_eq!(
+        anchored,
+        [
+            "version",
+            "stage",
+            "glibc",
+            "check",
+            "package",
+            "component",
+            "client"
+        ]
+    );
+    assert_eq!(aliased, anchored);
+    // A renderer that packs takes its own engine half's part, and nothing
+    // but the engine is awaited.
+    assert!(workflow.contains("cargo tools release handoff await \"$PACKAGE_TARGET\""));
 }
 
 #[cfg(unix)]

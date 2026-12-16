@@ -108,17 +108,30 @@ pub(super) fn key(root: &Path, target: &str) -> Result<()> {
 /// How long a renderer half waits for its engine half's key: the engine
 /// half hands it on after checkout, toolchain, cache and `cargo tools`, which
 /// took minutes on a cold runner.
-const KEY_WAIT: std::time::Duration = std::time::Duration::from_mins(45);
+/// The longest a half waits for the other: GitHub's limit for a job on its
+/// own runners, so the job's own timeout ends a wait first.
+const HALF_WAIT: std::time::Duration = std::time::Duration::from_hours(6);
 
 /// `engine-key --await TARGET`: the key this run's engine half of the row
 /// handed on (`engine-key-<target>`), waited for and printed as `key` would.
 /// The renderer half starts beside the engine half rather than after it,
 /// and compiles with the key once it is there.
 pub(super) fn await_key(target: &str) -> Result<()> {
+    let zip = await_engine_half(target, &format!("engine-key-{target}"))?;
+    println!("{KEY}={}", key_in(&zip)?);
+    Ok(())
+}
+
+/// This run's artifact `name`, which the engine half of `target`'s row
+/// uploads (`client-packages.yml`, job `build (<target>, engine)`), as
+/// GitHub serves it: a zip. Waits while that half has not finished; a half
+/// that finished without the artifact, as a failed one does, ends the wait
+/// at once rather than after `HALF_WAIT`.
+pub(super) fn await_engine_half(target: &str, name: &str) -> Result<Vec<u8>> {
     ensure!(
         super::policy::TARGETS
             .iter()
-            .any(|(name, _)| name == &target),
+            .any(|(known, _)| known == &target),
         "unsupported engine target"
     );
     let repository = env::var("GITHUB_REPOSITORY").context("GITHUB_REPOSITORY")?;
@@ -127,33 +140,63 @@ pub(super) fn await_key(target: &str) -> Result<()> {
         !run.is_empty() && run.bytes().all(|b| b.is_ascii_digit()),
         "invalid run ID"
     );
-    let name = format!("engine-key-{target}");
+    let half = format!("build ({target}, engine)");
     let started = std::time::Instant::now();
+    let mut polls = 0_u32;
     loop {
-        let listing = super::policy::gh(&format!(
-            "repos/{repository}/actions/runs/{run}/artifacts?name={name}"
-        ))?;
-        let id = listing["artifacts"]
-            .as_array()
-            .context("missing artifacts list in GitHub response")?
-            .iter()
-            .filter(|a| a["name"].as_str() == Some(&name) && a["expired"].as_bool() == Some(false))
-            .find_map(|a| a["id"].as_u64());
-        if let Some(id) = id {
-            let zip = capture(Command::new("gh").args([
-                "api",
-                &format!("repos/{repository}/actions/artifacts/{id}/zip"),
-            ]))?;
-            println!("{KEY}={}", key_in(&zip)?);
-            return Ok(());
+        if let Some(zip) = artifact_now(&repository, &run, name)? {
+            return Ok(zip);
+        }
+        // Once a minute, whether the half is still at work. Its artifact is
+        // listed before its job completes, so a half that completed without
+        // it never uploads it; the listing is asked once more for the moment
+        // between the two questions.
+        if polls % 4 == 3 {
+            let jobs = super::policy::pages(
+                &mut super::policy::gh,
+                &format!("repos/{repository}/actions/runs/{run}/jobs"),
+                "jobs",
+            )?;
+            if let Some(ended) = jobs.iter().find(|job| {
+                job["name"].as_str().is_some_and(|n| n.ends_with(&half))
+                    && job["status"] == "completed"
+            }) {
+                return artifact_now(&repository, &run, name)?.with_context(|| {
+                    format!(
+                        "{half} ended ({}) without {name}",
+                        ended["conclusion"].as_str().unwrap_or("no conclusion")
+                    )
+                });
+            }
         }
         ensure!(
-            started.elapsed() < KEY_WAIT,
-            "no {name} in this run after {} minutes: the row's engine half failed or never started",
-            KEY_WAIT.as_secs() / 60
+            started.elapsed() < HALF_WAIT,
+            "no {name} in this run after {} hours",
+            HALF_WAIT.as_secs() / 3600
         );
+        polls += 1;
         std::thread::sleep(std::time::Duration::from_secs(15));
     }
+}
+
+/// This run's artifact `name` as a zip, if it has been uploaded.
+fn artifact_now(repository: &str, run: &str, name: &str) -> Result<Option<Vec<u8>>> {
+    let listing = super::policy::gh(&format!(
+        "repos/{repository}/actions/runs/{run}/artifacts?name={name}"
+    ))?;
+    let id = listing["artifacts"]
+        .as_array()
+        .context("missing artifacts list in GitHub response")?
+        .iter()
+        .filter(|a| a["name"].as_str() == Some(name) && a["expired"].as_bool() == Some(false))
+        .find_map(|a| a["id"].as_u64());
+    id.map(|id| {
+        capture(Command::new("gh").args([
+            "api",
+            &format!("repos/{repository}/actions/artifacts/{id}/zip"),
+        ]))
+    })
+    .transpose()
 }
 
 /// The key in an `engine-key-<target>` artifact: one file, `key`, with the

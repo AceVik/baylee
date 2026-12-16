@@ -50,7 +50,15 @@ jobs:
   # target (`cargo check-client`). A Mac row on the owner's Mac builds both
   # halves in one job (`HALF` is `all`).
   #
-  # Where the renderer is built: a promotion builds nothing. The macOS rows
+  # A renderer half on GitHub's image packs its row itself (`PACK`): it
+  # waits for its own engine half's part (`release handoff await`), stages
+  # both and packages them. A row no longer waits for every half of every
+  # row, as it did behind one `package` job (run 49906552709: the rows done
+  # after 53 minutes, against 42 before the halves). A renderer built on the
+  # owner's machines hands on instead, and `package` packs that row.
+  #
+  # Where the renderer is built (the row's `away`, its runner's labels, or
+  # empty for GitHub's image): a promotion builds nothing. The macOS rows
   # build on the owner's Mac, each in a throwaway Tart VM, in two cases. While
   # the repository variable `MACOS_RUNNER` is `self-hosted`: a push to main or
   # a dispatch (which only someone with write access can start). While
@@ -71,7 +79,7 @@ jobs:
   build:
     name: build (${{ matrix.target }}, ${{ matrix.part }})
     if: inputs.source-run == ''
-    runs-on: ${{ matrix.part == 'engine' && (matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && 'ubuntu-24.04' || matrix.os) || (matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) && fromJSON('["self-hosted","macOS","ARM64","baylee-vm"]') || matrix.target == 'x86_64-pc-windows-msvc' && vars.WINDOWS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && fromJSON('["self-hosted","Windows","X64","baylee-bigace"]') || matrix.target == 'x86_64-unknown-linux-gnu' && vars.LINUX_CLIENT_RUNNER == 'self-hosted' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && fromJSON('["self-hosted","Linux","X64","baylee-acenb-jammy"]') || matrix.os }}
+    runs-on: ${{ matrix.part == 'engine' && (matrix.mac && matrix.away && 'ubuntu-24.04' || matrix.os) || matrix.away && fromJSON(matrix.away) || matrix.os }}
     # A build's p95 ×1.5 (06.–08.10.2026, before the build was narrowed to the
     # shipped desktop programs). Those bounds are `package-check`'s: a
     # release builds `dist` cold (no release writes a cache), which took the
@@ -92,12 +100,17 @@ jobs:
           - aarch64-apple-darwin
           - x86_64-apple-darwin
         include: &rows
+          # `away`: the labels of the owner's runner the row's renderer builds
+          # on, as JSON, or empty for GitHub's image; the conditions are the
+          # ones above, and each job reads them from here.
+          #
           # Trained on acenb's GPU (docs/releasing.md §"The Linux and Windows
           # runners"); first trial 02.12.2026, 1.7 % of functions without counts.
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             profile: x86_64-unknown-linux-gnu
             timeout: 50
+            away: ${{ vars.LINUX_CLIENT_RUNNER == 'self-hosted' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && '["self-hosted","Linux","X64","baylee-acenb-jammy"]' || '' }}
           - os: ubuntu-22.04-arm
             target: aarch64-unknown-linux-gnu
             timeout: 40
@@ -108,6 +121,7 @@ jobs:
             target: x86_64-pc-windows-msvc
             profile: x86_64-pc-windows-msvc
             timeout: 80
+            away: ${{ vars.WINDOWS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && '["self-hosted","Windows","X64","baylee-bigace"]' || '' }}
           - os: windows-11-arm
             target: aarch64-pc-windows-msvc
             timeout: 60
@@ -125,6 +139,7 @@ jobs:
             mac: true
             profile: aarch64-apple-darwin
             timeout: 150
+            away: ${{ (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && '["self-hosted","macOS","ARM64","baylee-vm"]' || '' }}
           # Intel Macs: cross-compiled on the arm runner (the macOS SDK
           # carries both slices; `rustup target add` is all it takes), and
           # the dmg's smoke start runs under Rosetta 2. GitHub's x86_64 macOS
@@ -135,6 +150,7 @@ jobs:
             target: x86_64-apple-darwin
             mac: true
             timeout: 150
+            away: ${{ (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && '["self-hosted","macOS","ARM64","baylee-vm"]' || '' }}
     env: &row-env
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
@@ -150,16 +166,19 @@ jobs:
       PACKAGE_PROFILE: ${{ (inputs.release || inputs.client-profile != '') && 'dist' || 'package-check' }}
     steps:
       # What this leg builds: `engine`, `renderer`, `all` or `none`. A Mac row
-      # on the owner's Mac (the condition of `runs-on`) builds both halves in
-      # its renderer leg, since its VMs (two, `Settings::max_vms`,
-      # docs/releasing.md §"The macOS runner") are the two Mac rows' and four
-      # halves would wait for each other, and its engine leg does nothing, on
-      # Linux.
+      # on the owner's Mac builds both halves in its renderer leg, since its
+      # VMs (two, `Settings::max_vms`, docs/releasing.md §"The macOS runner")
+      # are the two Mac rows' and four halves would wait for each other, and
+      # its engine leg does nothing, on Linux. `PACK`: whether this leg packs
+      # its row, which a renderer on GitHub's image does.
       - name: Decide what this leg builds
         shell: bash
         env:
-          HALF: ${{ matrix.mac && (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && (matrix.part == 'renderer' && 'all' || 'none') || matrix.part }}
-        run: echo "HALF=$HALF" >> "$GITHUB_ENV"
+          HALF: ${{ matrix.mac && matrix.away && (matrix.part == 'renderer' && 'all' || 'none') || matrix.part }}
+          PACK: ${{ !matrix.away && matrix.part == 'renderer' }}
+        run: |
+          echo "HALF=$HALF" >> "$GITHUB_ENV"
+          echo "PACK=$PACK" >> "$GITHUB_ENV"
       - if: env.HALF != 'none'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -293,8 +312,9 @@ jobs:
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
         run: cargo tools release handoff pack "$HALF" "$PACKAGE_TARGET" "$PACKAGE_PROFILE"
-      # Not `client-*`: release.yml downloads that pattern.
-      - if: env.HALF != 'none'
+      # Not `client-*`: release.yml downloads that pattern. A leg that packs
+      # its row keeps its own part.
+      - if: env.HALF != 'none' && env.PACK != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: handoff-${{ env.HALF }}-${{ matrix.target }}
@@ -303,18 +323,106 @@ jobs:
           overwrite: true
           compression-level: 0
           retention-days: 1
+      # From here the row is packed, by its renderer on GitHub's image
+      # (`PACK`); `package` runs the same steps (the anchors) for a row whose
+      # renderer was built on the owner's machines.
+      - if: env.PACK == 'true'
+        name: Take the engine half's part
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_TARGET: ${{ matrix.target }}
+        run: |
+          cargo tools release handoff await "$PACKAGE_TARGET" "$RUNNER_TEMP/handoff"
+          mv "target/handoff-renderer-$PACKAGE_TARGET.tar.gz" "$RUNNER_TEMP/handoff/"
+      # `package` runs these steps too, by alias; a promotion (`source-run`)
+      # reaches only it, since this job builds nothing then.
+      - &version
+        if: env.PACK == 'true' || inputs.source-run != ''
+        id: version
+        shell: bash
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          version=$REQUESTED_VERSION
+          if [ -z "$version" ]; then
+            version=$(sed -n '/^\[workspace\.package\]/,/^\[/{s/^version = "\(.*\)"$/\1/p;}' Cargo.toml)
+          fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+[-+a-zA-Z0-9.]*$ ]]
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+      # The row's programs where `cargo build` would have left them, the
+      # halves checked for one run, commit and engine key, and for a release
+      # the engine component packed from that key (`release handoff stage`).
+      - &stage
+        if: env.PACK == 'true'
+        name: Stage the row's programs
+        shell: bash
+        env:
+          PACKAGE_TARGET: ${{ matrix.target }}
+        run: |
+          shopt -s nullglob
+          parts=("$RUNNER_TEMP"/handoff/handoff-*-"$PACKAGE_TARGET".tar.gz)
+          cargo tools release handoff stage "$PACKAGE_TARGET" "$PACKAGE_PROFILE" "${parts[@]}" >> "$GITHUB_ENV"
+      # A Linux package runs where the newest glibc symbol its programs were
+      # linked against does, and that comes from the machine that built them:
+      # the rows promise Ubuntu 22.04's 2.35, whichever runner they run on.
+      - &glibc
+        if: env.PACK == 'true' && runner.os == 'Linux'
+        name: Check the glibc the Linux programs need
+        shell: bash
+        env:
+          PACKAGE_TARGET: ${{ matrix.target }}
+        run: |
+          dir="target/$PACKAGE_TARGET/$PACKAGE_PROFILE"
+          cargo tools release glibc-floor 2.35 "$dir/baylee-client" "$dir/baylee-launch" "$dir/baylee-seat" "$dir/baylee-engine-local"
+      - &check
+        if: env.PACK == 'true' && env.BAYLEE_CLIENT_CHECKED != '1'
+        name: Check client and engine targets (no half did)
+        shell: bash
+        env:
+          PACKAGE_TARGET: ${{ matrix.target }}
+        run: cargo check-client --target "$PACKAGE_TARGET"
+      - &package
+        if: env.PACK == 'true'
+        uses: ./.github/actions/package-client
+        with:
+          target: ${{ matrix.target }}
+          version: ${{ steps.version.outputs.value }}
+          cargo-profile: ${{ env.PACKAGE_PROFILE }}
+      - &component
+        if: env.PACK == 'true' && inputs.release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-engine-component-${{ env.PACKAGE_NAME }}
+          path: target/engine-component/*.zip
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 14
+      - &client
+        if: env.PACK == 'true' || inputs.source-run != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-${{ env.PACKAGE_NAME }}
+          path: out/*
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 14
 
 
-  # Packs each row on GitHub's image of its platform from what its halves
-  # built, or for a promotion verifies a source run's packages instead. The
-  # Mac rows' VM and acenb hand on their programs and leave packing, smoke
-  # starts and the upload of the packages (1.3 GB for Linux x64; its upload
-  # from acenb stalled and failed the 0.4.0 row after 80 minutes) to GitHub.
+  # Packs a row whose renderer was built on the owner's machines (`away`) on
+  # GitHub's image of its platform, from the parts its halves handed on and
+  # with the build's own steps (the anchors): the Mac rows' VM, bigace and
+  # acenb leave packing, smoke starts and the upload of the packages (1.3 GB
+  # for Linux x64; its upload from acenb stalled and failed the 0.4.0 row
+  # after 80 minutes) to GitHub. For a promotion it verifies a source run's
+  # packages instead. A row its renderer packed has nothing left to do here.
   package:
     name: package (${{ matrix.target }})
     needs: build
     if: ${{ !cancelled() }}
-    runs-on: ${{ inputs.source-run != '' && 'ubuntu-24.04' || matrix.os }}
+    runs-on: ${{ (inputs.source-run != '' || !matrix.away) && 'ubuntu-24.04' || matrix.os }}
     # A promotion verifies and copies in 2–3 minutes, so 15 is its bound. A
     # package's own steps took 4–7 minutes in the rows before the halves
     # (`release timings`), with `cargo tools` compiled on top.
@@ -326,20 +434,16 @@ jobs:
         include: *rows
     env: *row-env
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: version
+      - name: Decide whether this row is packed here
         shell: bash
         env:
-          REQUESTED_VERSION: ${{ inputs.version }}
-        run: |
-          version=$REQUESTED_VERSION
-          if [ -z "$version" ]; then
-            version=$(sed -n '/^\[workspace\.package\]/,/^\[/{s/^version = "\(.*\)"$/\1/p;}' Cargo.toml)
-          fi
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+[-+a-zA-Z0-9.]*$ ]]
-          echo "value=$version" >> "$GITHUB_OUTPUT"
+          PACK: ${{ inputs.source-run == '' && matrix.away && 'true' || 'false' }}
+        run: echo "PACK=$PACK" >> "$GITHUB_ENV"
+      - if: inputs.source-run != '' || env.PACK == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *version
       - if: inputs.source-run != ''
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
@@ -365,73 +469,27 @@ jobs:
         run: cargo tools release verify out "$PACKAGE_VERSION" "$PACKAGE_NAME" "$SOURCE_RUN"
       # The packaged renderer starts here (`release check-engine`), so it
       # needs the libraries it links.
-      - if: inputs.source-run == ''
+      - if: env.PACK == 'true'
         uses: ./.github/actions/linux-deps
-      - if: inputs.source-run == ''
+      - if: env.PACK == 'true'
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
           toolchain: stable
           targets: ${{ matrix.target }}
-      - if: inputs.source-run == ''
+      - if: env.PACK == 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}
           save-if: false
-      - if: inputs.source-run == ''
+      - if: env.PACK == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: handoff-*-${{ matrix.target }}
           path: ${{ runner.temp }}/handoff
           merge-multiple: true
-      # The row's programs where `cargo build` would have left them, the
-      # halves checked for one run, commit and engine key, and for a release
-      # the engine component packed from that key (`release handoff stage`).
-      - if: inputs.source-run == ''
-        name: Stage the row's programs
-        shell: bash
-        env:
-          PACKAGE_TARGET: ${{ matrix.target }}
-        run: |
-          shopt -s nullglob
-          parts=("$RUNNER_TEMP"/handoff/handoff-*-"$PACKAGE_TARGET".tar.gz)
-          cargo tools release handoff stage "$PACKAGE_TARGET" "$PACKAGE_PROFILE" "${parts[@]}" >> "$GITHUB_ENV"
-      # A Linux package runs where the newest glibc symbol its programs were
-      # linked against does, and that comes from the machine that built them:
-      # the rows promise Ubuntu 22.04's 2.35, whichever runner they run on.
-      - if: inputs.source-run == '' && runner.os == 'Linux'
-        name: Check the glibc the Linux programs need
-        shell: bash
-        env:
-          PACKAGE_TARGET: ${{ matrix.target }}
-        run: |
-          dir="target/$PACKAGE_TARGET/$PACKAGE_PROFILE"
-          cargo tools release glibc-floor 2.35 "$dir/baylee-client" "$dir/baylee-launch" "$dir/baylee-seat" "$dir/baylee-engine-local"
-      - if: inputs.source-run == '' && env.BAYLEE_CLIENT_CHECKED != '1'
-        name: Check client and engine targets
-        shell: bash
-        env:
-          PACKAGE_TARGET: ${{ matrix.target }}
-        run: cargo check-client --target "$PACKAGE_TARGET"
-      - if: inputs.source-run == ''
-        uses: ./.github/actions/package-client
-        with:
-          target: ${{ matrix.target }}
-          version: ${{ steps.version.outputs.value }}
-          cargo-profile: ${{ env.PACKAGE_PROFILE }}
-      - if: inputs.source-run == '' && inputs.release
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: client-engine-component-${{ env.PACKAGE_NAME }}
-          path: target/engine-component/*.zip
-          if-no-files-found: error
-          overwrite: true
-          compression-level: 0
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: client-${{ env.PACKAGE_NAME }}
-          path: out/*
-          if-no-files-found: error
-          overwrite: true
-          compression-level: 0
-          retention-days: 14
+      - *stage
+      - *glibc
+      - *check
+      - *package
+      - *component
+      - *client

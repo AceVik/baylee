@@ -223,24 +223,34 @@ for the target (`cargo check-client`). The key names the machine an engine
 is built on (its compiler and image), so for a tag the engine half says it
 before it builds (`release engine-key`, artifact `engine-key-<target>`) and the
 renderer half, wherever it builds, waits for that artifact and compiles with
-it (`release engine-key --await`); no other leg waits. A Mac row on the
-owner's Mac builds both halves in one job (`all`), since its two VMs are the
-two Mac rows' and four halves would wait for each other; on GitHub's image
-it splits like the others. A first step decides each leg's part (`HALF`),
-and a test holds the condition the same wherever an expression asks it.
-Every half hands on its programs, the renderer's symbols and who built it
-in one archive (`release handoff pack`, artifacts
-`handoff-<part>-<target>`, kept for a day). `package (<target>)` then runs on
-GitHub's image of the platform: `release handoff stage` takes only parts of
-this run and commit, for this target and profile, the two halves or one
-whole build, built with one engine key, puts the programs where `cargo build`
-would have, and for a tag packs the engine component from that key (this
-runner's own key would differ). The row then checks the glibc floor, checks
-the client crates if no half did, creates and checks the archive and the
-installers, and uploads them. The owner's Mac and acenb so only hand on
-programs; the upload of the packages (1.3 GB for Linux x64) leaves them. On
-0.4.0 that upload from acenb stalled after 80 minutes of building and failed
-the row, and the re-run came 2 h 15 min later.
+it (`release engine-key --await`). A Mac row on the owner's Mac builds both
+halves in one job (`all`), since its two VMs are the two Mac rows' and four
+halves would wait for each other; on GitHub's image it splits like the
+others. Where a row's renderer builds is the row's `away` in the matrix (the
+labels of the owner's runner, or empty for GitHub's image); a first step
+derives each leg's part (`HALF`) and whether it packs its row (`PACK`) from
+it, and a test holds every condition to that one field. Every half packs
+its programs, the renderer's symbols and who built it into one archive
+(`release handoff pack`). A renderer on GitHub's image then packs its row
+itself: it waits for its own engine half's part (`release handoff await`,
+artifact `handoff-engine-<target>`, kept for a day; a half that ended
+without one ends the wait), so a row no longer waits for every half of
+every row. Run 49906552709, behind one `package` job, had its rows done after
+53 minutes, 11 more than before the halves. A renderer built on the
+owner's machines hands its part on as well, and `package (<target>)` packs
+that row on GitHub's image of the platform, with the same steps (YAML
+anchors, held alike by a test). Either way `release handoff stage` takes
+only parts of this run and commit, for this target and profile, the two
+halves or one whole build, built with one engine key, puts the programs
+where `cargo build` would have (beside what a restored cache brought, minus
+any older program or symbols), and for a tag packs the engine component
+from that key (this runner's own key would differ). The row then checks the
+glibc floor, checks the client crates if no half did, creates and checks the
+archive and the installers, and uploads them. The owner's Mac, bigace and
+acenb so only hand on programs; the upload of the packages (1.3 GB for
+Linux x64) leaves them. On 0.4.0 that upload from acenb stalled after 80
+minutes of building and failed the row, and the re-run came 2 h 15 min
+later.
 
 `.github/workflows/client-packages.yml` is the one packaging recipe. Main CI
 builds the four desktop programs (`baylee-client`, `baylee-launch`,
@@ -404,7 +414,7 @@ push run of the tagged commit green (§"Cutting one").
 
 | Trigger | Runs |
 | --- | --- |
-| main push (code or CI changed) | everything: fmt, clippy, test ×5, test-release ×5 (one per package group), shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages (6 rows: 12 build halves, 6 packs) |
+| main push (code or CI changed) | everything: fmt, clippy, test ×5, test-release ×5 (one per package group), shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages (6 rows in 12 build halves, each renderer on GitHub's image packing its row; 6 `package` jobs pack the rows built on the owner's machines) |
 | main push (docs only) | fmt, test ×5 (tests read docs); not taggable |
 | pull request | fmt, and as their inputs changed: clippy, test ×5, shipped-features, validate, deny, web-feedback |
 | pull request labelled `ci:full`, or changing CI | as a main push (its packages are never promotable) |
@@ -514,8 +524,9 @@ time the optimized one. The groups are balanced by test time, and since
 16.12.2026 the optimized suite builds without the stamp as well (§"Build
 reuse and caches"), so it compiles what changed and no more. A `nextest
 archive` built once and run on several runners would only shorten the run,
-which the groups already bring to 6–11 minutes, and would ship gigabytes of
-test binaries.
+which the groups bring to 9–17 minutes in the debug suite and 4–12 in the
+optimized one (run 49906552709, every group cold; the warm numbers follow
+from main), and would ship gigabytes of test binaries.
 
 Locally (Apple M1 Max, ten cores; another agent building beside it), the
 whole debug suite built cold in 12.0 min, 4,366 unit-seconds of it our own

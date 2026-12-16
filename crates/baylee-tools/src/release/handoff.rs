@@ -178,6 +178,33 @@ fn pack_into(bin: &Path, archive: &Path, build: &Build) -> Result<()> {
     Ok(())
 }
 
+/// `handoff await TARGET DIR`: the engine half's part of `target`'s row in
+/// this run (`handoff-engine-<target>`), waited for and written to `DIR`, so
+/// that the renderer half can pack the row itself rather than a job after
+/// every half of every row.
+pub(super) fn await_engine(target: &str, dir: &Path) -> Result<()> {
+    let file = format!("handoff-engine-{target}.tar.gz");
+    let zip = super::engine::await_engine_half(target, &format!("handoff-engine-{target}"))?;
+    fs::create_dir_all(dir)?;
+    unzip_part(&zip, &file, &dir.join(&file))
+}
+
+/// The one file `name` of an artifact's zip, written to `to`.
+fn unzip_part(zip: &[u8], name: &str, to: &Path) -> Result<()> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip))?;
+    ensure!(
+        archive.len() == 1,
+        "a part's artifact holds one file, not {}",
+        archive.len()
+    );
+    let mut part = archive
+        .by_name(name)
+        .with_context(|| format!("no {name} in the artifact"))?;
+    let mut out = fs::File::create(to).with_context(|| format!("creating {}", to.display()))?;
+    std::io::copy(&mut part, &mut out)?;
+    Ok(())
+}
+
 /// `handoff stage TARGET PROFILE FILE...`: the parts' programs where
 /// `cargo build` would have left them, then, for a release, the engine
 /// component from the key they were built with (`engine::component`, which
@@ -448,6 +475,31 @@ mod tests {
             error.to_string().contains("which no engine part hands on"),
             "{error}"
         );
+    }
+
+    /// The engine part comes as GitHub serves an artifact: a zip around the
+    /// one archive the engine half uploaded, and nothing else.
+    #[test]
+    fn an_awaited_engine_part_is_the_one_file_of_its_artifact() {
+        use std::io::Write as _;
+        let zip_of = |files: &[(&str, &[u8])]| {
+            let mut out = std::io::Cursor::new(Vec::new());
+            let mut zip = zip::ZipWriter::new(&mut out);
+            for (name, body) in files {
+                zip.start_file(*name, zip::write::SimpleFileOptions::default())
+                    .unwrap();
+                zip.write_all(body).unwrap();
+            }
+            zip.finish().unwrap();
+            out.into_inner()
+        };
+        let root = tempfile::tempdir().unwrap();
+        let to = root.path().join("part.tar.gz");
+        let name = "handoff-engine-x86_64-unknown-linux-gnu.tar.gz";
+        unzip_part(&zip_of(&[(name, b"part")]), name, &to).unwrap();
+        assert_eq!(fs::read(&to).unwrap(), b"part");
+        assert!(unzip_part(&zip_of(&[(name, b"part"), ("extra", b"x")]), name, &to).is_err());
+        assert!(unzip_part(&zip_of(&[("other.tar.gz", b"part")]), name, &to).is_err());
     }
 
     #[test]
