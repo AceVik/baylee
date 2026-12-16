@@ -475,8 +475,9 @@ into a scratch tree for its tests; a server leaves them unset. `CARGO`,
 `baylee-server-package` (`docs/releasing.md` §"The server package") reads
 `BAYLEE_SERVER_SIGNING_KEY` in `sign` only: base64 of the 32-byte Ed25519
 seed, the secret of the `server-release` environment, never printed.
-`build` reads `GITHUB_RUN_ID` for the manifest and `CARGO`, `RUSTC` and
-`RUSTUP` (default: the ones on `PATH`).
+`part` reads `CARGO`, `RUSTC`, `RUSTUP`, `TRUNK` and `NPM` (default: the ones
+on `PATH`); `pack` (and `build`, which runs every part, then `pack`) reads
+`GITHUB_RUN_ID` for the manifest.
 
 ## Builds and the local gate (`baylee-build`, `cargo dev`)
 
