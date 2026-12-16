@@ -50,7 +50,7 @@ WorldOwned = 보유 중
 WorldBand = 이슬 반지
 WorldCharm = 등불 부적
 WorldBoots = 여행용 장화
-WorldBonus = 시작 생명 +1
+WorldBonus = 최대 생명점 +1
 WorldEmpty = 빈 슬롯
 WorldEquip = 장착
 WorldUnequip = 해제
@@ -158,7 +158,7 @@ WorldSlotShoulders = 어깨
 WorldSwitchGear = 교체
 WorldGearLoot = 전투 전리품
 # Arguments: life
-WorldGearBonus = 시작 생명 +{ $life }
+WorldGearBonus = 최대 생명점 +{ $life }
 # Arguments: item
 WorldLogLoot = { $item } 획득
 WorldRoster = 내 모험가

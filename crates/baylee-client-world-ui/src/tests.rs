@@ -477,7 +477,18 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
         id: check,
         enemy: 18,
     });
+    view.enemy_rpg.push((18, 5, 80, 2));
     show(&mut game, UpdateEvent::View(view));
+    let world = game.world_mut();
+    for label in ["Stufe 5", "+80 EP", "20 % deiner EP"] {
+        assert!(
+            world
+                .query::<&Text>()
+                .iter(world)
+                .any(|t| t.0.contains(label)),
+            "{label}"
+        );
+    }
     assert_eq!(client(&game).dialogue, None);
     assert_eq!(sent(&mut game), Intent::EndDialogue(18));
     assert!(client(&game).outbox.is_empty());

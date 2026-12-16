@@ -105,7 +105,7 @@ pub(super) fn discover(
 
 #[cfg(test)]
 mod tests {
-    use super::{Discovery, LobbyState, MIN_RETRY, REFRESH, VERSION, online};
+    use super::{Discovery, LobbyState, MIN_RETRY, REFRESH, Status, VERSION, online};
     use baylee_client_core::lobby::LobbyEvent;
     use std::{sync::Arc, time::Duration};
 

@@ -14,6 +14,10 @@ WorldRpgRecovery = +{ $amount } life per victory
 WorldRpgEnemyRisk = Defeat penalty −{ $life } life
 # Arguments: xp
 WorldRpgXpReward = +{ $xp } XP
+# Arguments: percent
+WorldRpgPartyXp = If your party wins after you're eliminated, you earn { $percent }% of your XP.
+# Arguments: gap
+WorldRpgOutlevelled = 0 XP · You're at least { $gap } levels higher.
 # Arguments: current, max
 WorldRpgGearLifePreview = Life after equipping { $current } / { $max }
 WorldRpgHealingCap = Surplus healing cap

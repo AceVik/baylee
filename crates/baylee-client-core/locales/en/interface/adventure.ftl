@@ -56,7 +56,7 @@ WorldOwned = Owned
 WorldBand = Ring of Dew
 WorldCharm = Lantern Charm
 WorldBoots = Trail Boots
-WorldBonus = +1 starting life
+WorldBonus = Maximum life +1
 WorldEmpty = Empty slot
 WorldEquip = Equip
 WorldUnequip = Unequip
@@ -165,7 +165,7 @@ WorldSlotShoulders = Shoulders
 WorldSwitchGear = Swap
 WorldGearLoot = Encounter loot
 # Arguments: life
-WorldGearBonus = +{ $life } starting life
+WorldGearBonus = Maximum life +{ $life }
 # Arguments: item
 WorldLogLoot = Found { $item }
 

@@ -17,6 +17,8 @@ WorldRpgLuck = Sorte
 WorldRpgCharisma = Carisma
 WorldRpgDexterity = Destreza
 WorldRpgXpReward = +{ $xp } XP
+WorldRpgPartyXp = Se o grupo vencer após sua eliminação, você recebe { $percent }% da sua XP.
+WorldRpgOutlevelled = 0 XP · Você está pelo menos { $gap } níveis acima.
 # Arguments: current, max
 WorldRpgGearLifePreview = Vida após equipar { $current } / { $max }
 WorldRpgHealingCap = Limite de cura por excedente

@@ -7,7 +7,7 @@ mod rewards;
 mod stats;
 mod talents;
 
-pub use rewards::{BattleLife, enemy_level};
+pub use rewards::{BattleLife, ELIMINATION_DIVISOR, XP_CUTOFF, enemy_level};
 pub use stats::*;
 pub use talents::*;
 

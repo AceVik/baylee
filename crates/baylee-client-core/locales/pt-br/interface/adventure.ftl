@@ -50,7 +50,7 @@ WorldOwned = Adquirido
 WorldBand = Anel de orvalho
 WorldCharm = Amuleto de lanterna
 WorldBoots = Botas de trilha
-WorldBonus = +1 vida inicial
+WorldBonus = Vida máxima +1
 WorldEmpty = Espaço livre
 WorldEquip = Equipar
 WorldUnequip = Remover
@@ -158,7 +158,7 @@ WorldSlotShoulders = Ombros
 WorldSwitchGear = Trocar
 WorldGearLoot = Saque de combate
 # Arguments: life
-WorldGearBonus = Vida inicial +{ $life }
+WorldGearBonus = Vida máxima +{ $life }
 # Arguments: item
 WorldLogLoot = Você obteve { $item }
 WorldRoster = Seus personagens
