@@ -1627,8 +1627,15 @@ fn main() -> anyhow::Result<()> {
     )?;
 
     if is_on_policy {
+        // Games quarantined above (--on-policy-unrepresented-quota) have no
+        // rows: the collection must not list them either.
+        let quarantined: std::collections::BTreeSet<u64> = rejected
+            .iter()
+            .filter_map(|row| row["game_id"].as_u64())
+            .collect();
         let bindings = games_arc
             .iter()
+            .filter(|game| !quarantined.contains(&u64::from(game.game_id)))
             .map(|game| {
                 (
                     game.game_id,
