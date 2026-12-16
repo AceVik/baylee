@@ -1,5 +1,6 @@
 //! Blended dirt, moss, paving and the river all use the same forward PBR
 //! pass as the buildings. The river clock is Bevy's own render clock.
+mod distance;
 mod ground;
 #[cfg(test)]
 mod tests;
@@ -108,7 +109,12 @@ pub(super) fn flow(store: &mut Assets<Surface>, handle: &Handle<Surface>, reduce
     }
 }
 
-fn surface(draw: &mut Painter, assets: &mut TerrainAssets, mesh: Mesh, terrain: Terrain) {
+fn surface(
+    draw: &mut Painter,
+    assets: &mut TerrainAssets,
+    mesh: Handle<Mesh>,
+    terrain: Terrain,
+) -> Entity {
     let material = assets.materials.add(Surface {
         base: StandardMaterial {
             reflectance: if terrain.water.x > 0.0 { 0.34 } else { 0.27 },
@@ -116,14 +122,16 @@ fn surface(draw: &mut Painter, assets: &mut TerrainAssets, mesh: Mesh, terrain: 
         },
         extension: terrain,
     });
-    draw.commands.spawn((
-        Mesh3d(draw.meshes.add(mesh)),
-        MeshMaterial3d(material),
-        ChildOf(draw.parent),
-        Transform::IDENTITY,
-        NotShadowCaster,
-        Pickable::IGNORE,
-    ));
+    draw.commands
+        .spawn((
+            Mesh3d(mesh),
+            MeshMaterial3d(material),
+            ChildOf(draw.parent),
+            Transform::IDENTITY,
+            NotShadowCaster,
+            Pickable::IGNORE,
+        ))
+        .id()
 }
 
 pub(super) fn paint(draw: &mut Painter, zone: Zone, assets: &mut TerrainAssets) {
@@ -148,12 +156,17 @@ pub(super) fn paint(draw: &mut Painter, zone: Zone, assets: &mut TerrainAssets) 
         boat: Vec4::ZERO,
         wake: Vec4::ZERO,
     };
-    surface(draw, assets, ground::mesh(zone), terrain.clone());
+    let [fine, coarse] = ground::meshes(zone).map(|mesh| draw.meshes.add(mesh));
+    let land = surface(draw, assets, fine.clone(), terrain.clone());
+    draw.commands
+        .entity(land)
+        .insert(super::lod::Detail::new(fine, coarse, None));
+    distance::paint(draw, zone);
     if zone == Zone::Town {
         let mut channel = Patch::default();
         channel.floor(
             Vec3::new(0.0, shore::LEVEL, -11.0),
-            Vec2::new(140.0, 4.0),
+            Vec2::new(ground::EXTENT * 2., 4.0),
             0xff_ff_ff,
         );
         // The two bowls sit just above the water faces in the fountain
@@ -165,6 +178,7 @@ pub(super) fn paint(draw: &mut Painter, zone: Zone, assets: &mut TerrainAssets) 
         terrain.boat = shore::BOAT.origin.extend(shore::BOAT.speed);
         terrain.wake = shore::BOAT.swing.extend(0.);
         terrain.detail = assets.ripple_tile();
-        surface(draw, assets, channel.mesh(), terrain);
+        let mesh = draw.meshes.add(channel.mesh());
+        surface(draw, assets, mesh, terrain);
     }
 }

@@ -78,6 +78,21 @@ struct Sample {
     weights: [f32; 4],
 }
 
+pub(super) fn relief(p: Vec2, zone: Zone) -> f32 {
+    let edge = p.abs().max_element();
+    if zone == Zone::Dungeon {
+        return -fade((edge - 24.) / 6.) * 10.;
+    }
+    let hills = fade((edge - 31.) / 13.) * (1.3 + noise(p * 0.098) * 6.7);
+    let ridge = fade((edge - 44.) / 25.) * (4. + noise(p * 0.038) * 14.);
+    let valley = if zone == Zone::Town {
+        fade(((p.y + 11.).abs() - 2.) / 7.)
+    } else {
+        1.
+    };
+    (hills + ridge) * valley
+}
+
 fn sample(p: Vec2, zone: Zone) -> Sample {
     let grain = noise(p * 1.22) * 0.64 + noise(p * 3.17) * 0.36;
     let broad = noise(p * 0.29);
@@ -88,8 +103,12 @@ fn sample(p: Vec2, zone: Zone) -> Sample {
     };
     let moisture = fade((noise(p * 0.54) * 0.5 + broad * 0.36 + grain * 0.14 - 0.43) * 3.2);
     let tint = occlusion * (0.66 + broad * 0.28 + grain * 0.06);
-    let edge = p.abs().max_element();
-    let rise = fade((edge - 31.0) / 13.0) * (1.3 + noise(p * 0.098) * 6.7);
+    let rise = relief(p, zone);
+    let tint = if zone == Zone::Dungeon {
+        tint * (1. - 0.98 * fade((p.abs().max_element() - 24.) / 5.))
+    } else {
+        tint
+    };
     let height = rise - (1.0 - stone) * (0.002 + 0.013 * grain);
     Sample {
         height,
@@ -101,29 +120,52 @@ fn channel(p: Vec2) -> bool {
     p.x.abs() > 2.5 && p.y > -13.0 && p.y < -9.0
 }
 
-pub(super) fn mesh(zone: Zone) -> Mesh {
+const LIMIT: i32 = 142;
+pub(super) const EXTENT: f32 = 149.;
+
+pub(super) fn meshes(zone: Zone) -> [Mesh; 2] {
     // Stations include both exact banks and the two edges of the bridge.
     // The hills beyond the map can use a much coarser grid.
-    let axis: Vec<_> = (-132_i32..=132)
+    let axis: Vec<_> = (-LIMIT..=LIMIT)
         .map(|i| {
             let extra = (i.abs() - 116).max(0) * i.signum();
-            i as f32 * 0.25 + extra as f32 * 2.25
+            let horizon = (i.abs() - 132).max(0) * i.signum();
+            i as f32 * 0.25 + extra as f32 * 2.25 + horizon as f32 * 5.5
         })
         .collect();
-    let n = axis.len();
+    // Sample the noise fields just once. The wider view skips alternating
+    // interior stations and uses the exact same heights and surface blends.
+    let mut samples = Vec::with_capacity(axis.len() * axis.len());
+    for &z in &axis {
+        for &x in &axis {
+            samples.push(sample(Vec2::new(x, z), zone));
+        }
+    }
+    [false, true].map(|coarse| {
+        let stations: Vec<_> = (-LIMIT..=LIMIT)
+            .filter(|&i| !coarse || i.abs() > 116 || i % 2 == 0)
+            .map(|i| (i + LIMIT) as usize)
+            .collect();
+        mesh(zone, &axis, &stations, &samples)
+    })
+}
+
+fn mesh(zone: Zone, axis: &[f32], stations: &[usize], samples: &[Sample]) -> Mesh {
+    let n = stations.len();
     let mut positions = Vec::with_capacity(n * n);
     let mut colors = Vec::with_capacity(n * n);
     let mut indices = Vec::with_capacity((n - 1) * (n - 1) * 6);
-    for (row, &z) in axis.iter().enumerate() {
-        for (col, &x) in axis.iter().enumerate() {
-            let at = Vec2::new(x, z);
-            let ground = sample(at, zone);
+    for (row, &j) in stations.iter().enumerate() {
+        for (col, &i) in stations.iter().enumerate() {
+            let (x, z) = (axis[i], axis[j]);
+            let ground = &samples[j * axis.len() + i];
             positions.push([x, ground.height, z]);
             colors.push(ground.weights);
             if row + 1 == n || col + 1 == n {
                 continue;
             }
-            if zone == Zone::Town && channel((at + Vec2::new(axis[col + 1], axis[row + 1])) * 0.5) {
+            let next = Vec2::new(axis[stations[col + 1]], axis[stations[row + 1]]);
+            if zone == Zone::Town && channel((Vec2::new(x, z) + next) * 0.5) {
                 continue;
             }
             let a = (row * n + col) as u32;
@@ -147,6 +189,45 @@ pub(super) fn mesh(zone: Zone) -> Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_widest_ground_view_is_inside_the_landscape_even_from_a_corner() {
+        // A 32:9 screen, camera slope 19.5 / length(8.7,20), plus a
+        // generous allowance for the vertical framing offset and follow.
+        let half = crate::camera::FAR * 0.5;
+        let radius = (half * 32. / 9.).hypot(half / 0.66);
+        assert!(24. + radius + 3. < EXTENT);
+        for zone in baylee_world_protocol::Zone::ALL {
+            assert!(relief(Vec2::splat(24.), zone).abs() < f32::EPSILON);
+        }
+    }
+
+    #[test]
+    fn distant_grid_retains_the_exact_banks_bridge_and_outer_extent() {
+        let [fine, far] = meshes(Zone::Town);
+        assert!(far.count_vertices() * 2 < fine.count_vertices());
+        for surface in [fine, far] {
+            let Some(bevy::mesh::VertexAttributeValues::Float32x3(vertices)) =
+                surface.attribute(Mesh::ATTRIBUTE_POSITION)
+            else {
+                panic!("terrain needs positions")
+            };
+            assert!(
+                vertices
+                    .iter()
+                    .any(|v| (v[0] - EXTENT).abs() < f32::EPSILON)
+            );
+            for x in [-2.5, 2.5] {
+                for z in [-13., -9.] {
+                    assert!(
+                        vertices
+                            .iter()
+                            .any(|p| (p[0] - x).abs() + (p[2] - z).abs() < f32::EPSILON)
+                    );
+                }
+            }
+        }
+    }
     #[test]
     fn streets_follow_the_server_bridge_and_the_ground_plane() {
         assert!(!channel(Vec2::new(2.5, -11.0)));

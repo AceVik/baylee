@@ -80,6 +80,7 @@ impl Plugin for WorldScenePlugin {
                         actors::labels,
                         scene::occlusion,
                         scene::animate,
+                        scene::lod::select,
                         scene::fire::animate,
                     ),
                 )

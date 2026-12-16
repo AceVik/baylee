@@ -4,10 +4,11 @@
 mod cuts;
 mod flow;
 mod lengths;
+mod spring;
 #[cfg(test)]
 mod tests;
 
-pub(super) use flow::pose;
+pub(super) use spring::{Dynamics, Locks};
 
 use baylee_world_protocol::{Gender, Headdress, Item, NpcRole, NpcSpecies};
 use bevy::prelude::*;

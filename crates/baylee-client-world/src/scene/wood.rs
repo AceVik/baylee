@@ -158,7 +158,9 @@ pub(super) fn paint(draw: &mut Painter) {
         for row in ROWS {
             grove(draw, Vec3::new(COPSE_X * sign, 0.0, row), &mut rng);
         }
-        let mut rim = garden::Planting::default();
+        // The rim used to wrap two sides of the zone in one very large
+        // batch. Cull and simplify each stretch of five or six pines.
+        let mut edges: [[garden::Planting; 2]; 5] = default();
         // The south and east borders are between the lens and the player.
         // Leave the walkable square visible even at z=24. Scale the southern
         // silhouettes so the tallest crowns sit below the hero's sight line.
@@ -168,12 +170,15 @@ pub(super) fn paint(draw: &mut Painter) {
             (0.0, 0.0, 1.0)
         };
         for j in -13..14 {
+            let [vertical, horizontal] = &mut edges[((j + 13) / 6) as usize];
             let at = Vec3::new(sign * rng.range(25.5, 28.5) + east, 0.0, j as f32 * 2.9);
-            garden::pine(&mut rim, at, rng.range(0.95, 1.62), &mut rng);
+            garden::pine(vertical, at, rng.range(0.95, 1.62), &mut rng);
             let at = Vec3::new(j as f32 * 2.62, 0.0, sign * rng.range(25.6, 28.5) + south);
-            garden::pine(&mut rim, at, rng.range(1.15, 1.8) * height, &mut rng);
+            garden::pine(horizontal, at, rng.range(1.15, 1.8) * height, &mut rng);
         }
-        garden::bed(draw, rim, Vec3::ZERO);
+        for grove in edges.into_iter().flatten() {
+            garden::bed(draw, grove, Vec3::ZERO);
+        }
     }
     clearing(draw, &mut rng);
     sanctuary(draw, &mut rng);

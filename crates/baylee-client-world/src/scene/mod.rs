@@ -8,6 +8,7 @@ pub(super) mod fire;
 mod garden;
 mod geometry;
 mod kit;
+pub(super) mod lod;
 mod magic;
 mod market;
 mod shore;
