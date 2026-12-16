@@ -948,6 +948,7 @@ pub fn nav_indexed(
     let face = commands
         .spawn((
             Role::Nav,
+            crate::feel::ClickPulse::ghost(),
             Node {
                 min_height: kit.m.px(34.0),
                 padding: UiRect::axes(kit.m.px(pad_x), px_fixed(0.0)),
@@ -1171,6 +1172,7 @@ pub fn tabs<B: Bundle>(
         let face = commands
             .spawn((
                 Role::Tab,
+                crate::feel::ClickPulse::ghost(),
                 Node {
                     min_height: px_fixed(kit.m.control),
                     column_gap: kit.m.px(6.0),
@@ -1264,6 +1266,7 @@ pub fn segment_face(
     commands
         .spawn((
             Role::Segment,
+            crate::feel::ClickPulse::ghost(),
             node,
             BackgroundColor(ground),
             BorderColor::all(rim),
@@ -1449,6 +1452,12 @@ fn knob_left(shown: f32) -> f32 {
     KNOB_AIR + (TRACK_W - 2.0 - KNOB - 2.0 * KNOB_AIR) * shown
 }
 
+/// Only the decorative child translates. The hit area and the layout tree
+/// stay fixed when the knob reverses direction halfway through a slide.
+fn knob_offset(shown: f32) -> bevy::ui::Val2 {
+    bevy::ui::Val2::new(px_fixed(knob_left(shown) - knob_left(0.)), px_fixed(0.))
+}
+
 /// The track's ground at `shown`, warmed by the pointer.
 fn track_ground(shown: f32, warmth: f32) -> Color {
     let ground = crate::feel::blend(tokens::TRACK_OFF, tokens::ACCENT, shown);
@@ -1482,13 +1491,14 @@ pub fn toggle(commands: &mut Commands, kit: Kit, on: bool, action: impl Bundle) 
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                left: px_fixed(knob_left(at)),
+                left: px_fixed(knob_left(0.)),
                 top: px_fixed(KNOB_AIR - 1.0),
                 width: px_fixed(KNOB),
                 height: px_fixed(KNOB),
                 border_radius: BorderRadius::all(px_fixed(RADIUS_PILL)),
                 ..default()
             },
+            bevy::ui::UiTransform::from_translation(knob_offset(at)),
             BackgroundColor(tokens::INK),
             BoxShadow(vec![ShadowStyle {
                 color: Color::srgba(0.0, 0.0, 0.0, 0.35),
@@ -1518,34 +1528,32 @@ pub fn toggle(commands: &mut Commands, kit: Kit, on: bool, action: impl Bundle) 
 /// a frame later, and until then its track would stand cold. Where the
 /// screen is rebuilt before this system (the lobby's is), the new toggle
 /// also starts its slide on the frame it appears, and not from its end.
-#[allow(clippy::type_complexity)] // one toggle, its hit area's stop and interaction
+#[allow(clippy::type_complexity, clippy::too_many_arguments)] // Bevy inputs and the two moving pieces
 pub fn animate_toggles(
     time: Res<Time>,
     reduce: Option<Res<crate::motion::ReduceMotion>>,
     mut kept: ResMut<ToggleShown>,
     mut toggles: Query<(&mut ToggleMotion, &mut BackgroundColor, Option<&ChildOf>)>,
-    wrappers: Query<(Option<&super::focus::Stop>, Option<&PickingInteraction>)>,
-    mut nodes: Query<&mut Node>,
+    wrappers: Query<crate::feel::InteractionState>,
+    focus: crate::feel::FeedbackFocus,
+    mut knobs: Query<&mut bevy::ui::UiTransform>,
     mut held: Local<Option<(super::focus::Stop, f32, f32)>>,
 ) {
     let still = crate::motion::ReduceMotion::on(reduce.as_deref());
-    let step = if still {
-        1.0
-    } else {
-        1.0 - (-TOGGLE_RATE * time.delta_secs()).exp()
-    };
+    let step = crate::motion::exp_step(TOGGLE_RATE, time.delta_secs(), still);
+    let response = crate::feel::Response::new(time.delta_secs(), still);
+    let focus = focus.entity();
     let was_held = held.take();
     for (mut motion, mut ground, parent) in &mut toggles {
-        let (stop, interaction) = parent
-            .and_then(|p| wrappers.get(p.parent()).ok())
-            .unwrap_or((None, None));
+        let owner = parent.map(ChildOf::parent);
+        let state = owner
+            .and_then(|id| wrappers.get(id).ok())
+            .unwrap_or_default();
+        let stop = state.4;
         let target = f32::from(u8::from(motion.on));
-        let mut warm_to = match interaction {
-            Some(PickingInteraction::Pressed) => -1.0,
-            Some(PickingInteraction::Hovered) => 1.0,
-            _ => 0.0,
-        };
+        let mut warm_to = crate::feel::target(state, owner.is_some() && owner == focus);
         if motion.shown.is_none()
+            && !state.3
             && let Some((_, warmth, towards)) =
                 was_held.filter(|(was, ..)| stop.is_some_and(|stop| stop == was))
         {
@@ -1572,12 +1580,18 @@ pub fn animate_toggles(
         if (shown - target).abs() < 0.002 {
             shown = target;
         }
-        let mut warmth = motion.warmth + (warm_to - motion.warmth) * step;
-        if (warmth - warm_to).abs() < 0.002 {
-            warmth = warm_to;
+        let warmth = if state.3 {
+            0.
+        } else {
+            response.approach(motion.warmth, warm_to)
+        };
+        let moved = motion.shown != Some(shown);
+        if moved {
+            motion.shown = Some(shown);
         }
-        motion.shown = Some(shown);
-        motion.warmth = warmth;
+        if motion.warmth.to_bits() != warmth.to_bits() {
+            motion.warmth = warmth;
+        }
         if warm_to != 0.0
             && let Some(stop) = stop
         {
@@ -1595,10 +1609,10 @@ pub fn animate_toggles(
         if ground.0 != colour {
             ground.0 = colour;
         }
-        if let Ok(mut knob) = nodes.get_mut(motion.knob) {
-            let left = px_fixed(knob_left(shown));
-            if knob.left != left {
-                knob.left = left;
+        if moved && let Ok(mut knob) = knobs.get_mut(motion.knob) {
+            let offset = knob_offset(shown);
+            if knob.translation != offset {
+                knob.translation = offset;
             }
         }
     }
@@ -2310,16 +2324,58 @@ mod tests {
 
     fn knob_left_of(app: &App, track: Entity) -> f32 {
         let knob = app.world().get::<Children>(track).expect("a knob")[0];
-        match app.world().get::<Node>(knob).expect("a node").left {
-            Val::Px(px) => px,
+        let anchor = app.world().get::<Node>(knob).expect("a node").left;
+        let offset = app
+            .world()
+            .get::<bevy::ui::UiTransform>(knob)
+            .unwrap()
+            .translation
+            .x;
+        match (anchor, offset) {
+            (Val::Px(left), Val::Px(delta)) => left + delta,
             other => panic!("{other:?}"),
         }
     }
 
-    /// A toggle pressed on is drawn again by the screen already on; the new
-    /// one starts where the old one stood (its stop's memory) and slides
-    /// over frames to the end, its track easing to the accent, and then
-    /// writes nothing.
+    #[test]
+    fn a_toggle_can_reverse_without_touching_layout_or_its_hit_area() {
+        let mut app = moving(false);
+        let wrapper = make(&mut app, |c, k| toggle(c, k, false, ()));
+        let track = face_of(&app, wrapper);
+        let knob = app.world().get::<Children>(track).unwrap()[0];
+        app.update();
+        let tick = app.world().read_change_tick();
+        app.world_mut().get_mut::<ToggleMotion>(track).unwrap().on = true;
+        app.update();
+        app.update();
+        let half = knob_left_of(&app, track);
+        app.world_mut().get_mut::<ToggleMotion>(track).unwrap().on = false;
+        app.update();
+        let reverse = knob_left_of(&app, track);
+        assert!(reverse > knob_left(0.) && reverse < half);
+        let now = app.world().read_change_tick();
+        for id in [wrapper, track, knob] {
+            let entity = app.world().entity(id);
+            assert!(
+                !entity
+                    .get_ref::<Node>()
+                    .unwrap()
+                    .last_changed()
+                    .is_newer_than(tick, now)
+            );
+            if id != knob {
+                assert!(
+                    !entity
+                        .get_ref::<bevy::ui::UiTransform>()
+                        .unwrap()
+                        .last_changed()
+                        .is_newer_than(tick, now)
+                );
+            }
+        }
+    }
+
+    /// A replacement toggle starts at the last visible knob position.
     #[test]
     fn a_toggle_slides_to_its_end_state_through_a_rebuild() {
         let stop = super::super::focus::Stop::new("settings", "text-face");

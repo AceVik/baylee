@@ -149,7 +149,11 @@ pub fn dress(
 /// Writes a button's light where the pointer's warmth on it changed, or the
 /// motion preference did; never at rest.
 pub fn drive(
-    faces: Query<(Ref<Feel>, &SheenSurface, Option<&crate::feel::ClickPulse>)>,
+    faces: Query<(
+        Ref<Feel>,
+        &SheenSurface,
+        Option<Ref<crate::feel::ClickPulse>>,
+    )>,
     materials: Option<ResMut<Assets<SheenMaterial>>>,
     reduce: Option<Res<crate::motion::ReduceMotion>>,
 ) {
@@ -159,7 +163,7 @@ pub fn drive(
     let switched = reduce.as_ref().is_some_and(Res::is_changed);
     let still = crate::motion::ReduceMotion::on(reduce.as_deref());
     for (feel, surface, pulse) in &faces {
-        if !feel.is_changed() && !switched {
+        if !feel.is_changed() && !switched && !pulse.as_ref().is_some_and(|p| p.is_changed()) {
             continue;
         }
         let mut want = params(feel.warmth, still);
@@ -187,7 +191,7 @@ pub fn install(app: &mut App) {
             dress,
             drive
                 .after(crate::feel::feel)
-                .before(crate::feel::PulseSystems),
+                .after(crate::feel::PulseSystems),
         ),
     );
     if !app.world().contains_resource::<AssetServer>() {
