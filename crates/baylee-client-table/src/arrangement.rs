@@ -461,15 +461,28 @@ pub fn press_row(
 }
 
 /// The per-count memory stepped by one: *Default* (`None`), then the built
-/// arrangements in the menu's order, round (DESIGN-v8 §2.6).
+/// arrangements in the menu's order, round (DESIGN-v8 §2.6) — those
+/// `seats` can take in some window: a duel's row walks the ring and the
+/// free table, not six arrangements it would refuse.
 #[must_use]
 pub fn step_remembered(
+    seats: usize,
     now: Option<baylee_client_core::tableview::Arrangement>,
     step: i8,
 ) -> Option<baylee_client_core::tableview::Arrangement> {
-    use baylee_client_core::tableview::Arrangement;
+    use baylee_client_core::tableview::{Arrangement, TableFrame};
     let cycle: Vec<Option<Arrangement>> = std::iter::once(None)
-        .chain(Arrangement::ALL.into_iter().filter(|a| a.built()).map(Some))
+        .chain(
+            Arrangement::ALL
+                .into_iter()
+                .filter(|a| {
+                    a.built()
+                        && TableFrame::ALL
+                            .into_iter()
+                            .any(|frame| a.offered(seats, frame).is_ok())
+                })
+                .map(Some),
+        )
         .collect();
     let at = cycle.iter().position(|c| *c == now).unwrap_or(0);
     let len = cycle.len();
@@ -1699,7 +1712,9 @@ fn teardown(
             With<ArrangementVeil>,
             With<ArrangeButton>,
             With<ArrangeBar>,
-            With<crate::free::BoardFrames>,
+            // Not the free table's frames: their root is part of the
+            // stage (`DuelStage`), which `table::despawn_stage` takes down,
+            // and a second despawn is #321's warning.
             With<crate::hud::peeks::PeekColumn>,
             With<crate::hud::hand_drawer::HandTab>,
         )>,

@@ -807,9 +807,10 @@ mod tests {
     /// the `ALL` constants: an action missing there is one nobody can bind.
     #[test]
     fn every_action_and_every_rule_has_a_row() {
-        assert_eq!(Action::ALL.len(), 53);
+        assert_eq!(Action::ALL.len(), 54);
         assert!(Action::ALL.contains(&Action::UndoDraft));
         assert!(Action::ALL.contains(&Action::ToggleTowerItems));
+        assert!(Action::ALL.contains(&Action::ArrangeBoards));
         assert_eq!(AutoRule::ALL.len(), 5);
         for action in Action::ALL {
             assert!(!action.label().text(Lang::En).is_empty());
