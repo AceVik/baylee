@@ -213,6 +213,14 @@ share the extended face and hair catalogues. Other special heads keep
 their own four variants. Cosmetic pieces do not add items
 to the merchant, the loot table or a player's inventory.
 
+**Gesicht** in the wardrobe and **Gesicht anpassen** during player creation
+adjust twelve landmarks relative to the selected preset. The three groups
+cover contour, eyes and brows, and nose and mouth. Adjustments stay with
+the character when the hairstyle changes. Use the head view and rotate the
+model to check its profile. The native editor restores its preceding zoom
+when leaving the controls. The NPC editor also offers per-slider reset
+and undo. Catfolk whiskers and humanoid beards follow the facial offsets.
+
 Use `cargo run -p baylee-world-editor -- --check --file <project.bayworld>`
 before deploying a pack. Set `BAYLEE_WORLD_CONTENT` to its absolute path
 for all world services at startup. Saving a project leaves the current

@@ -2710,7 +2710,11 @@ messages, invalid envelopes and excess input close the offending socket.
   The enemy tier and each traveller's starter determine the opposing
   decks independently of these display fields.
 
-**World version 8.** Upgrade all peers together. CBOR preserves named fields,
+**World version 8.** Upgrade all peers together. Appearance adds an optional
+`sculpt` array of 12 signed offsets in −50…50. The order is face width,
+jaw width, chin length, cheekbones, eye size, eye spacing, eye tilt, brow
+height, nose width, nose length, mouth width and lip fullness. Omit the
+all-zero array to preserve historical records. CBOR preserves named fields,
 omitted defaults and byte strings. The decoder rejects trailing data and
 limits nesting to 48 levels. The desktop requests `application/cbor` from
 `/world/status`. Existing HTTP probes receive JSON by default.

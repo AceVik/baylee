@@ -39,6 +39,7 @@ pub(super) async fn file(Path(name): Path<String>) -> Response {
             include_bytes!("../../../web/world-editor/wardrobe.css").as_slice(),
         ),
         "app.js" => script!("app.js"),
+        "cbor.js" => script!("cbor.js"),
         "costume.js" => script!("costume.js"),
         "emblem.js" => script!("emblem.js"),
         "preview.js" => script!("preview.js"),

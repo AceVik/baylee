@@ -15,7 +15,7 @@ impl Canvas<'_, '_, '_> {
     pub(super) fn identity(&mut self, client: &WorldClient) {
         let m = self.kit.m;
         let clearance = m.hit + m.scaled(44.);
-        let top = (self.size.y * 0.5 - m.scaled(216.)).max(clearance);
+        let top = (self.size.y * 0.5 - m.scaled(248.)).max(clearance);
         let bottom = if self.size.x < m.scaled(1100.) {
             2. * m.hit + m.scaled(48.)
         } else {
@@ -63,6 +63,10 @@ impl Canvas<'_, '_, '_> {
             },
         );
         let avatar = client.appearance;
+        if let Some(editor) = client.face_editor {
+            self.sculpt(body, editor.group, avatar);
+            return;
+        }
         let gender = match avatar.gender {
             Gender::Masculine | Gender::Legacy => Phrase::WorldGenderMasculine,
             Gender::Feminine => Phrase::WorldGenderFeminine,
@@ -81,6 +85,12 @@ impl Canvas<'_, '_, '_> {
             _ => Phrase::WorldBalanced,
         };
         self.feature(body, Phrase::WorldFace, face, "face", Pick::Face);
+        self.compact(
+            body,
+            glyph::MAGNIFIER,
+            self.tr(Phrase::SculptFace),
+            button("sculpt", Action::Creator(Pick::Sculpt)),
+        );
         let build = match avatar.physique {
             1 => Phrase::WorldBuildSlim,
             2 => Phrase::WorldBuildSturdy,

@@ -235,3 +235,24 @@ LookGoatee = Goatee
 LookShort = Short beard
 LookFull = Full beard
 LookPlaits = Braided
+
+## Facial features in the adventurer creator
+SculptFace = Sculpt face
+SculptShape = Contours
+SculptEyes = Eyes & brows
+SculptProfile = Nose & mouth
+# Restores the selected face preset without changing hair or colours.
+SculptReset = Reset face
+SculptWidth = Face width
+SculptJaw = Jaw width
+SculptChin = Chin length
+SculptCheeks = Cheekbones
+SculptEyeSize = Eye size
+SculptSpacing = Eye spacing
+# Raising this slider lifts the outer corners of the eyes.
+SculptTilt = Eye tilt
+SculptBrow = Brow height
+SculptNoseWidth = Nose width
+SculptNoseLength = Nose length
+SculptMouth = Mouth width
+SculptLips = Lip fullness

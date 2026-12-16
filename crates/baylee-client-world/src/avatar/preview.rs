@@ -7,9 +7,49 @@ use bevy::prelude::*;
 
 use super::{ActorMotion, Avatar, Pose};
 
-/// Bake the NPC in its resting pose. The two little-endian u32 counts are
-/// followed by vertices (position, normal, linear RGB as nine f32) and u32
-/// triangle indices. Invalid appearances and conflicting gear return None.
+const HEADER: usize = 12;
+const STRIDE: usize = 24;
+
+// Keep the full vertex positions for framing and ground contact. WebGL
+// normalizes both integer attributes on upload. Reserve headroom for
+// highlights above 1.0 in the linear palette.
+fn vertex(out: &mut Vec<u8>, point: Vec3, normal: Vec3, rgb: [f32; 3]) -> Option<()> {
+    if !point.is_finite() || !normal.is_finite() || !rgb.iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    for v in point.to_array() {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    for v in normal.to_array() {
+        let packed = (v * f32::from(i16::MAX)).round() as i16;
+        out.extend_from_slice(&packed.to_le_bytes());
+    }
+    for v in rgb {
+        let packed = (v * (f32::from(u16::MAX) / 4.)).round() as u16;
+        out.extend_from_slice(&packed.to_le_bytes());
+    }
+    Some(())
+}
+
+fn triangles(out: &mut Vec<u8>, count: u32, indices: &[u32]) {
+    // WebGL reserves the largest index for primitive restart.
+    if u16::try_from(count).is_ok() {
+        out.reserve(indices.len() * 2);
+        for &index in indices {
+            out.extend_from_slice(&(index as u16).to_le_bytes());
+        }
+    } else {
+        out.reserve(indices.len() * 4);
+        for &index in indices {
+            out.extend_from_slice(&index.to_le_bytes());
+        }
+    }
+}
+
+/// Bake the NPC in its resting pose for the local editor. BFM1 is little
+/// endian: magic, two u32 counts, interleaved vertices (3 × f32 position,
+/// 3 × snorm16 normal, 3 × unorm16 linear RGB / 4) and triangle indices
+/// (u16 up to 65535 vertices, u32 thereafter). See web/world-editor/src/preview.ts.
 pub fn npc_mesh(
     role: NpcRole,
     appearance: Appearance,
@@ -23,7 +63,7 @@ pub fn npc_mesh(
         .costumed(costume)
         .equipped(equipped);
     let pose = Pose::sample(avatar, &ActorMotion::default(), 0., true);
-    let mut buffer = vec![0; 8];
+    let mut buffer = vec![0; HEADER];
     let mut base = 0u32;
     let mut indices = Vec::new();
     for (joint, surface) in avatar.parts() {
@@ -42,15 +82,13 @@ pub fn npc_mesh(
         if normals.len() != points.len() || colors.len() != points.len() {
             return None;
         }
-        buffer.reserve(points.len() * 36);
+        buffer.reserve(points.len() * STRIDE);
         for ((&pos, &normal), &[r, g, b, _]) in points.iter().zip(normals).zip(colors) {
             let at = transform.transform_point(Vec3::from_array(pos));
             // Inverse transpose for independent skull and limb scaling.
             let n = (transform.rotation * (Vec3::from_array(normal) / transform.scale))
                 .normalize_or_zero();
-            for component in [at.x, at.y, at.z, n.x, n.y, n.z, r, g, b] {
-                buffer.extend_from_slice(&component.to_le_bytes());
-            }
+            vertex(&mut buffer, at, n, [r, g, b])?;
         }
         for index in mesh.indices()?.iter() {
             let local = u32::try_from(index).ok()?;
@@ -61,12 +99,10 @@ pub fn npc_mesh(
         }
         base = base.checked_add(count)?;
     }
-    buffer[..4].copy_from_slice(&base.to_le_bytes());
-    buffer[4..8].copy_from_slice(&u32::try_from(indices.len()).ok()?.to_le_bytes());
-    buffer.reserve(indices.len() * 4);
-    for index in indices {
-        buffer.extend_from_slice(&index.to_le_bytes());
-    }
+    buffer[..4].copy_from_slice(b"BFM1");
+    buffer[4..8].copy_from_slice(&base.to_le_bytes());
+    buffer[8..HEADER].copy_from_slice(&u32::try_from(indices.len()).ok()?.to_le_bytes());
+    triangles(&mut buffer, base, &indices);
     Some(buffer)
 }
 
@@ -75,6 +111,27 @@ mod tests {
     use super::*;
     use baylee_world_protocol::{Coat, NpcSpecies};
     use std::collections::BTreeSet;
+
+    #[test]
+    fn packed_attributes_retain_sign_and_bright_materials() {
+        let mut bytes = vec![];
+        vertex(&mut bytes, Vec3::X, Vec3::NEG_Y, [0., 1., 2.]).unwrap();
+        assert_eq!(bytes.len(), STRIDE);
+        assert_eq!(&bytes[..4], &1_f32.to_le_bytes());
+        assert_eq!(&bytes[14..16], &(-i16::MAX).to_le_bytes());
+        assert_eq!(&bytes[18..], &[0, 0, 0, 64, 0, 128]);
+        assert!(vertex(&mut bytes, Vec3::NAN, Vec3::X, [1.; 3]).is_none());
+    }
+
+    #[test]
+    fn compact_indices_never_emit_a_primitive_restart() {
+        let mut bytes = vec![];
+        triangles(&mut bytes, 65_535, &[65_534]);
+        assert_eq!(bytes, [254, 255]);
+        bytes.clear();
+        triangles(&mut bytes, 65_536, &[65_535]);
+        assert_eq!(bytes, [255, 255, 0, 0]);
+    }
 
     #[test]
     fn editor_geometry_is_finite_and_bounded_for_every_anatomy_and_coat() {
@@ -91,24 +148,35 @@ mod tests {
             let mesh = npc_mesh(NpcRole::Warden, Appearance::default(), &[], costume).unwrap();
             let word =
                 |offset: usize| u32::from_le_bytes(mesh[offset..offset + 4].try_into().unwrap());
-            let vertices = word(0);
-            let indices = word(4);
+            assert_eq!(&mesh[..4], b"BFM1");
+            let vertices = word(4);
+            let indices = word(8);
             assert!(vertices > 100 && vertices < 100_000 && indices > 100 && indices < 300_000);
             assert_eq!(indices % 3, 0);
-            let end = 8 + 36 * vertices as usize;
-            assert_eq!(mesh.len(), end + 4 * indices as usize);
-            for offset in (8..end).step_by(4) {
-                let v = f32::from_bits(word(offset));
-                assert!(
-                    v.is_finite() && v.abs() < 4.,
-                    "{costume:?} invalid vertex component {v}"
-                );
+            let end = HEADER + STRIDE * vertices as usize;
+            let width = if u16::try_from(vertices).is_ok() {
+                2
+            } else {
+                4
+            };
+            assert_eq!(mesh.len(), end + width * indices as usize);
+            for offset in (HEADER..end).step_by(STRIDE) {
+                for axis in [0, 4, 8] {
+                    let v = f32::from_bits(word(offset + axis));
+                    assert!(
+                        v.is_finite() && v.abs() < 4.,
+                        "{costume:?} invalid vertex component {v}"
+                    );
+                }
             }
-            assert!(
-                (end..mesh.len())
-                    .step_by(4)
-                    .all(|offset| word(offset) < vertices)
-            );
+            for bytes in mesh[end..].chunks_exact(width) {
+                let index = if width == 2 {
+                    u32::from(u16::from_le_bytes(bytes.try_into().unwrap()))
+                } else {
+                    u32::from_le_bytes(bytes.try_into().unwrap())
+                };
+                assert!(index < vertices);
+            }
         }
     }
 

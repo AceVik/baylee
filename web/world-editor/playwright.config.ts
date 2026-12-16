@@ -10,6 +10,7 @@ export default defineConfig({
   projects: [
     { name: "offline", outputDir: "./test-results/offline" },
     { name: "local" },
+    { name: "portrait", testMatch: "**/portrait.live.ts" },
     { name: "story", testMatch: "**/proposal.live.ts" },
   ],
   use: { browserName: "chromium", channel, viewport: { width: 1440, height: 900 } },

@@ -5,6 +5,7 @@ mod name;
 mod portrait;
 mod proportions;
 mod roster;
+mod sculpt;
 #[cfg(test)]
 mod tests;
 

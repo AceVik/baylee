@@ -39,6 +39,23 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "people",
         "gender",
         "face",
+        "sculpt",
+        "sculpt-back",
+        "sculpt-before",
+        "sculpt-after",
+        "sculpt-width",
+        "sculpt-jaw",
+        "sculpt-chin",
+        "sculpt-cheeks",
+        "sculpt-eye-size",
+        "sculpt-spacing",
+        "sculpt-tilt",
+        "sculpt-brow",
+        "sculpt-nose-width",
+        "sculpt-nose-length",
+        "sculpt-mouth",
+        "sculpt-lips",
+        "sculpt-reset",
         "build",
         "height",
         "fullness",
@@ -380,6 +397,8 @@ fn dismiss(client: &mut WorldClient, draft: &mut Draft, modal: bool) {
             check: check.id,
             accept: false,
         });
+    } else if client.phase == Phase::Editor && client.face_editor.is_some() {
+        client.close_face_editor();
     } else if client.phase == Phase::Editor
         && client.selected.is_none()
         && !client.roster.is_empty()

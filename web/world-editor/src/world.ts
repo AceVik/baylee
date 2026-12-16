@@ -93,6 +93,12 @@ export type Loot = {
   card: boolean;
   respawn_secs: number;
 };
+/** Contour, eyes and profile, four signed integer offsets per group. */
+export type FaceSculpt = [
+  number, number, number, number,
+  number, number, number, number,
+  number, number, number, number,
+];
 export type Npc = {
   id: number;
   role: Role;
@@ -113,6 +119,7 @@ export type Npc = {
     style: number;
     gender?: "Masculine" | "Feminine";
     face?: number;
+    sculpt?: FaceSculpt;
     beard?: number;
     physique?: number;
     height?: number;
@@ -217,8 +224,12 @@ export function decode(text: string): World {
   return world;
 }
 export function encode(world: World) {
-  const omit = (key: string, value: unknown) =>
-    world.version === 1 && key === "exits" ? undefined : value;
+  const omit = (key: string, value: unknown) => {
+    if (world.version === 1 && key === "exits") return undefined;
+    if (key === "sculpt" && Array.isArray(value) && value.length === 12 &&
+        value.every((offset) => offset === 0)) return undefined;
+    return value;
+  };
   const pretty = JSON.stringify(world, omit, 2) + "\n";
   return bytes(pretty) > 524288 ? JSON.stringify(world, omit) : pretty;
 }

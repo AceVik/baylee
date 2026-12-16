@@ -45,6 +45,17 @@ impl Package {
 }
 
 impl PackFormat {
+    /// Encode a raw editor CBOR record using the package schema's field
+    /// order, defaults, signature and version. As with other untrusted file
+    /// bytes, validate the result with `convert` before use.
+    ///
+    /// # Errors
+    /// Invalid CBOR, mismatched package schema or oversized container.
+    pub fn frame_editor_record(payload: &[u8]) -> Result<Vec<u8>, ContentError> {
+        let package: Package = wire::decode(payload).map_err(|_| ContentError::Binary)?;
+        package.binary().ok_or(ContentError::TooLarge)
+    }
+
     /// Validate an entire package and prepare the requested bytes for export.
     /// Retain the original bytes if the format already matches.
     ///

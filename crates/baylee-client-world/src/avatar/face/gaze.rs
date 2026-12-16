@@ -14,6 +14,7 @@ pub(in crate::avatar) fn eyes(p: &Palette) -> Sculpt {
 
 struct Eye {
     centre: f32,
+    scale: f32,
     height: f32,
     tilt: f32,
     lash: f32,
@@ -43,10 +44,12 @@ impl Eye {
         } else {
             0.18
         };
+        let scale = p.sculpt.eye_scale();
         Self {
-            centre: 8.22 * side,
-            height: aperture * if p.feline { 1.62 } else { height },
-            tilt: (tilt + rise) * side,
+            centre: (8.22 + p.sculpt.eye_offset()) * side,
+            scale,
+            height: aperture * if p.feline { 1.62 } else { height } * scale,
+            tilt: (tilt + rise + 0.53 * p.sculpt.eye_tilt) * side * scale,
             lash,
         }
     }
@@ -54,13 +57,19 @@ impl Eye {
     /// x runs left to right on both eyes, keeping the winding of the strips
     /// and the reflections consistent. The lid corners sink into the temple.
     fn opening(&self, p: &Palette, x: f32) -> [Vec3; 2] {
-        let t = (x - self.centre) / Self::HALF_WIDTH;
+        let t = (x - self.centre) / (Self::HALF_WIDTH * self.scale);
         let crown = (1. - t * t).max(0.025);
         // The high point of the upper eyelid is slightly nasal, while
         // the lower lid dips towards the temple.
         let y = self.tilt * t - 0.24 * self.centre.signum() * t * crown;
         let h = self.height * crown;
-        let z = surface(p, x, 0.).z + 0.08 + 0.81 * crown;
+        // Bring the cornea forwards only where a low brow, a raised cheek
+        // or a tilted corner would otherwise bury the edge of the lid.
+        let clearance = 0.42 * p.sculpt.eye_size.max(0.)
+            + 0.27 * (-p.sculpt.brow_height).max(0.)
+            + 0.14 * p.sculpt.cheekbones.max(0.)
+            + 0.36 * (p.sculpt.eye_tilt * t).abs();
+        let z = surface(p, x, 0.).z + 0.08 + 0.81 * crown + clearance;
         [vec3(x, y - 0.72 * h, z), vec3(x, y + h, z)]
     }
 
@@ -70,7 +79,12 @@ impl Eye {
         } else {
             p.ivory.mix(Paint::from([246, 235, 223]), 0.65)
         };
-        let sample = |f| self.opening(p, self.centre + (2. * f - 1.) * Self::HALF_WIDTH);
+        let sample = |f| {
+            self.opening(
+                p,
+                self.centre + (2. * f - 1.) * Self::HALF_WIDTH * self.scale,
+            )
+        };
         mesh.painted_panel(16, |f| {
             let [bottom, top] = sample(f);
             let t = (2. * f - 1.) * self.centre.signum();
@@ -122,8 +136,8 @@ impl Eye {
     }
 
     fn iris(&self, mesh: &mut Sculpt, p: &Palette) {
-        let radius = if p.feline { 2.11 } else { 1.74 };
-        let pupil = if p.feline { 0.39 } else { 0.93 };
+        let radius = self.scale * if p.feline { 2.11 } else { 1.74 };
+        let pupil = self.scale * if p.feline { 0.39 } else { 0.93 };
         let centre = self.centre * 0.976;
         // A dark limbal ring, a lit lower iris and the pupil. Clip each
         // chord to the opening so a narrow eye keeps the same iris size.
@@ -132,7 +146,11 @@ impl Eye {
             (radius * 0.86, radius * 0.87, 0.17, p.eye),
             (
                 pupil,
-                if p.feline { self.height * 0.79 } else { 0.82 },
+                if p.feline {
+                    self.height * 0.79
+                } else {
+                    0.82 * self.scale
+                },
                 0.25,
                 p.ink.tone(0.12),
             ),
@@ -141,7 +159,7 @@ impl Eye {
                 let t = (2. * f - 1.) * 0.998;
                 let [mut bottom, mut top] = self.opening(p, centre + t * width);
                 let h = height * (1. - t * t).sqrt();
-                let y = 0.19;
+                let y = (0.19 * self.scale).clamp(bottom.y + 0.02, top.y - 0.02);
                 bottom.y = bottom.y.max(y - h);
                 top.y = top.y.min(y + h);
                 let forward = Vec3::Z * depth;
@@ -154,11 +172,11 @@ impl Eye {
                 ]
             });
         }
-        let [bottom, top] = self.opening(p, centre - 0.56);
+        let [bottom, top] = self.opening(p, centre - 0.56 * self.scale);
         mesh.bead(
             Paint::from([255; 3]),
             bottom.lerp(top, 0.7) + Vec3::Z * 0.34,
-            vec3(0.32, 0.27, 0.14),
+            vec3(0.32, 0.27, 0.14) * self.scale,
         );
     }
 }

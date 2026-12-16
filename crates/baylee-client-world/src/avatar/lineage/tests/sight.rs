@@ -63,6 +63,42 @@ fn both_hero_profiles_keep_the_whites_and_pupils_visible() {
 }
 
 #[test]
+fn pupils_stay_visible_for_combined_sculpt_extremes() {
+    const LOW: i8 = -Appearance::MAX_SCULPT;
+    const HIGH: i8 = Appearance::MAX_SCULPT;
+    let mut crowded = [HIGH; 12];
+    crowded[0] = LOW; // Narrow face around large eyes.
+    crowded[5] = LOW; // Bring the eyes close to a broad nose.
+    crowded[7] = LOW; // Lower the brow as far as the editor allows.
+    for sculpt in [[LOW; 12], [HIGH; 12], crowded, crowded.map(|value| -value)] {
+        for people in [People::Human, People::Dwarf, People::Catfolk, People::Elf] {
+            for gender in [Gender::Masculine, Gender::Feminine] {
+                for face in 0..Appearance::FACES {
+                    let look = Appearance {
+                        sculpt,
+                        people,
+                        gender,
+                        face,
+                        ..default()
+                    };
+                    let palette = Palette::new(look);
+                    let (skull, eyes) = lineage::head(&palette, Avatar::player(look));
+                    let (skull, eyes) = (skull.mesh(), eyes.mesh());
+                    for side in SIDES {
+                        let x = side * (8.22 + palette.sculpt.eye_offset()) * 0.01;
+                        let probe = vec2(x, 0.);
+                        assert!(
+                            front(&eyes, probe) > front(&skull, probe),
+                            "{people:?}/{gender:?}, face {face}, {sculpt:?}, {probe}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn neither_socket_is_hidden_by_a_brow_or_muzzle() {
     use NpcSpecies::{Angel, Demon, Dryad, Hawk, Owl, Raven, Satyr};
     for species in NpcSpecies::ALL.into_iter().skip(1) {

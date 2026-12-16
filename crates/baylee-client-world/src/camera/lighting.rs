@@ -30,7 +30,7 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
         shaft_axis(zone)
     } else {
         // Front light keeps the colour swatches in the creator reproducible.
-        Vec3::new(-11.0, 13.0, 10.0)
+        Vec3::new(-8.0, 9.0, 13.0)
     };
     // With an orthographic lens the pixel footprint is constant. One map
     // covers the ground, including the far edge at maximum zoom out.

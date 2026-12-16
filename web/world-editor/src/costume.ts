@@ -1,6 +1,6 @@
 // Stable wire keys in protocol order. Translations are only used in the editor.
 import { allNpcs, people } from "./world.js";
-import type { Npc, World } from "./world.js";
+import type { FaceSculpt, Npc, World } from "./world.js";
 
 export const species = {
   Orc: "Ork",
@@ -387,6 +387,55 @@ export function facePresets(n: Npc) {
   return hairstyle(n)[1].length === 4 ? faces.slice(0, 4) : faces;
 }
 
+// Keep indices aligned with the twelve offsets carried by Appearance.sculpt.
+export const faceGroups = {
+  contour: {
+    title: "Kontur",
+    sliders: [
+      [0, "Gesichtsbreite", "Schmal", "Breit"],
+      [1, "Kieferbreite", "Schmal", "Breit"],
+      [2, "Kinnlänge", "Kurz", "Lang"],
+      [3, "Wangenknochen", "Weich", "Markant"],
+    ],
+  },
+  eyes: {
+    title: "Augen",
+    sliders: [
+      [4, "Augengröße", "Klein", "Groß"],
+      [5, "Augenabstand", "Eng", "Weit"],
+      [6, "Augenwinkel", "Fallend", "Steigend"],
+      [7, "Brauenhöhe", "Tief", "Hoch"],
+    ],
+  },
+  profile: {
+    title: "Nase & Mund",
+    sliders: [
+      [8, "Nasenbreite", "Schmal", "Breit"],
+      [9, "Nasenlänge", "Kurz", "Lang"],
+      [10, "Mundbreite", "Schmal", "Breit"],
+      [11, "Lippenfülle", "Schmal", "Voll"],
+    ],
+  },
+} as const;
+export type FaceGroup = keyof typeof faceGroups;
+export type FaceAxis = (typeof faceGroups)[FaceGroup]["sliders"][number][0];
+
+export function canSculpt(n: Npc) {
+  return ["Human", "Elf", "Dwarf", "Catfolk", "Angel", "Demon", "Satyr", "Dryad"].includes(origin(n));
+}
+
+export function sculptFace(n: Npc, axis: FaceAxis, offset: number) {
+  if (!canSculpt(n)) return;
+  if (!Number.isInteger(offset) || Math.abs(offset) > 50)
+    throw new RangeError("Gesichtsregler erwarten ganze Zahlen von −50 bis +50.");
+  const values: FaceSculpt = n.appearance.sculpt
+    ? [...n.appearance.sculpt]
+    : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  values[axis] = offset;
+  if (values.some(Boolean)) n.appearance.sculpt = values;
+  else delete n.appearance.sculpt;
+}
+
 export function assignGender(n: Npc, gender: NonNullable<Npc["appearance"]["gender"]>) {
   n.appearance.gender = gender;
   if (!canGrowBeard(n)) delete n.appearance.beard;
@@ -452,6 +501,7 @@ function identity(n: Npc) {
     a.style,
     a.gender ?? "Masculine",
     a.face ?? 0,
+    a.sculpt?.some(Boolean) ? a.sculpt : null,
     a.beard ?? 0,
     a.physique ?? 0,
     a.height ?? 0,

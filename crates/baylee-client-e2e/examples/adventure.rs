@@ -247,6 +247,26 @@ fn portraits(client: &mut Client) -> Result<()> {
     click(client, "face", 0)?;
     click(client, "face", 0)?;
     photograph(client, "elfin")?;
+    click(client, "sculpt", 0)?;
+    ui::slide(client, "sculpt-width", 0.73)?;
+    click(client, "sculpt-reset", 0)?;
+    client.wait_until("reset facial proportions", |s| {
+        s.at("/adventure/draft/sculpt").is_null()
+    })?;
+    ui::slide(client, "sculpt-jaw", 0.32)?;
+    ui::slide(client, "sculpt-cheeks", 0.81)?;
+    click(client, "sculpt-after", 0)?;
+    ui::slide(client, "sculpt-eye-size", 0.67)?;
+    photograph(client, "gesicht")?;
+    click(client, "sculpt-after", 0)?;
+    ui::slide(client, "sculpt-lips", 0.76)?;
+    client.wait_until("sculpted portrait", |s| {
+        let offsets = s.at("/adventure/draft/sculpt");
+        [1, 3, 4, 11]
+            .iter()
+            .all(|&i: &usize| offsets[i].as_i64().is_some_and(|x| x != 0))
+    })?;
+    click(client, "sculpt-back", 0)?;
     click(client, "people", 1)?;
     photograph(client, "katzenvolk")?;
     click(client, "people", 3)?;

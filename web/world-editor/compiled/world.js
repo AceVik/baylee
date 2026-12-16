@@ -130,7 +130,14 @@ export function decode(text) {
     return world;
 }
 export function encode(world) {
-    const omit = (key, value) => world.version === 1 && key === "exits" ? undefined : value;
+    const omit = (key, value) => {
+        if (world.version === 1 && key === "exits")
+            return undefined;
+        if (key === "sculpt" && Array.isArray(value) && value.length === 12 &&
+            value.every((offset) => offset === 0))
+            return undefined;
+        return value;
+    };
     const pretty = JSON.stringify(world, omit, 2) + "\n";
     return bytes(pretty) > 524288 ? JSON.stringify(world, omit) : pretty;
 }

@@ -9,10 +9,12 @@ import {
   beards,
   bodyColors,
   canGrowBeard,
+  canSculpt,
   colors,
   dress,
   DressingRoom,
   faces,
+  faceGroups,
   facePresets,
   hairstyle,
   matches,
@@ -20,6 +22,7 @@ import {
   outfit,
   parts,
   presets,
+  sculptFace,
   skinPalette,
   slots,
   species,
@@ -39,6 +42,48 @@ test("legacy gender defaults do not change neutral enemy behaviour", () => {
   const imported = decode(JSON.stringify(source)).forest.npcs.find((n) => n.id === enemy.id);
   assert.equal(imported.appearance.gender, "Masculine");
   assert.equal(imported.disposition, "Neutral");
+});
+
+test("face sliders preserve wire order, reject out-of-range values and omit the neutral array", () => {
+  const source = decode(starter);
+  const actor = source.town.npcs[0];
+  const selectors = Object.values(faceGroups).flatMap((group) => group.sliders.map(([axis]) => axis));
+  assert.deepEqual(selectors, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  const values = [-50, 50, 13, -2, 15, 5, 7, 12, 49, 18, -38, -7];
+  selectors.forEach((axis) => sculptFace(actor, axis, values[axis]));
+  assert.deepEqual(decode(encode(source)).town.npcs[0].appearance.sculpt, values);
+  for (const invalid of [-51, 51, 2.5, NaN]) {
+    assert.throws(() => sculptFace(actor, 1, invalid), RangeError);
+  }
+  assert.deepEqual(actor.appearance.sculpt, values);
+  selectors.forEach((axis) => sculptFace(actor, axis, 0));
+  assert.equal(actor.appearance.sculpt, undefined);
+  actor.appearance.sculpt = Array(12).fill(0);
+  assert.equal(JSON.parse(encode(source)).town.npcs[0].appearance.sculpt, undefined);
+});
+
+test("face edits belong to one resident and survive a temporary switch to a special head", () => {
+  const source = decode(starter);
+  const id = source.town.npcs[0].id;
+  const room = new DressingRoom(source);
+  const draft = room.actors.get(id);
+  room.edit(id, (n) => sculptFace(n, 6, -32));
+  assert.equal(room.changed.size, 1);
+  assert.equal(source.town.npcs[0].appearance.sculpt, undefined);
+  room.travel();
+  assert.equal(room.changed.size, 0);
+  room.travel(true);
+  const expected = structuredClone(draft.appearance.sculpt);
+  for (const key of Object.keys(ancestry)) {
+    assignOrigin(draft, key);
+    const enabled = ["Human", "Elf", "Dwarf", "Catfolk", "Angel", "Demon", "Satyr", "Dryad"].includes(key);
+    assert.equal(canSculpt(draft), enabled);
+    if (!enabled) sculptFace(draft, 6, 0);
+    assert.deepEqual(draft.appearance.sculpt, expected);
+  }
+  room.reset(id);
+  assert.equal(room.changed.size, 0);
+  assert.equal(draft.appearance.sculpt, undefined);
 });
 
 test("the fitting room limits haircuts and beards to the resident's actual lineage", () => {

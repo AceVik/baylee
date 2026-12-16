@@ -62,26 +62,43 @@ pub(super) fn ear(m: &mut Sculpt, p: &Palette, s: f32) {
 }
 
 fn braids(m: &mut Sculpt, p: &Palette) {
+    let jaw = p.sculpt.width_scale(-18.);
+    let mouth = 1. + 0.19 * p.sculpt.mouth_width;
+    let nose = 1. + 0.24 * p.sculpt.nose_width;
+    let lift = 0.23 * p.sculpt.lip_fullness;
     for s in SIDES {
+        // Fit each root to its own skull row. From the chin down the
+        // ropes hang together, keeping the bands round and the knots tight.
+        let at = |x, y: f32, z| {
+            vec3(
+                s * x * p.sculpt.width_scale(y.max(-18.)),
+                p.sculpt.chin_y(y),
+                z,
+            )
+        };
         for i in 0..5_u8 {
             let f = f32::from(i);
-            let start = vec3(s * (3. + 4.3 * f), -16.5 + f * 2.6, 18.6 - 0.92 * f * f);
-            let base = vec3(s * (2.5 + 2.8 * f), -24. + f * 1.8, 22. - 0.39 * f * f);
+            let start = at(
+                3. + 4.3 * f,
+                -16.5 + f * 2.6,
+                18.6 - 0.92 * f * f + 0.17 * f * p.sculpt.cheekbones,
+            );
+            let base = at(2.5 + 2.8 * f, -24. + f * 1.8, 22. - 0.39 * f * f);
             m.sweep(
                 p.hair.tone(0.63 + 0.12 * f),
                 1.,
                 &[
                     (start, 3.8),
                     (base, 5.2),
-                    (vec3(s * (4. + 1.9 * f), -33. + 1.6 * f, 25. - f), 4.29),
-                    (vec3(s * (6. + f), -40. + 1.9 * f, 25. - 0.6 * f), 0.27),
+                    (at(4. + 1.9 * f, -33. + 1.6 * f, 25. - f), 4.29),
+                    (at(6. + f, -40. + 1.9 * f, 25. - 0.6 * f), 0.27),
                 ],
             );
         }
-        let tie = vec3(s * 5.85, -40.4, 28.5);
+        let tie = at(5.85, -40.4, 28.5);
         // Twin ropes leave the cheek, alternate over and under, then draw
         // together inside the metal band. Mirror the twist on the other side.
-        let cheek = vec3(13.4 * s, -17.8, 17.);
+        let cheek = at(13.4, -17.8, 17.);
         for strand in SIDES {
             let braid: [_; 15] = std::array::from_fn(|i| {
                 let t = i as f32 / 14.;
@@ -108,11 +125,14 @@ fn braids(m: &mut Sculpt, p: &Palette) {
             p.hair.tone(1.25),
             0.93,
             &[
-                (vec3(0., -11.9, 21.), 1.64),
-                (vec3(s * 5., -12.8, 22.), 3.61),
-                (vec3(s * 10., -15., 21.), 3.2),
-                (vec3(s * 15., -15.5, 19.), 1.89),
-                (vec3(s * 19., -12., 18.), 0.26),
+                (
+                    vec3(0., -11.9 - 0.54 * p.sculpt.nose_length, 21. + lift),
+                    1.64,
+                ),
+                (vec3(s * 5. * nose, -12.8 + lift, 22. + lift), 3.61),
+                (vec3(s * 10. * mouth, -15., 21. + lift), 3.2),
+                (at(15., -15.5, 19.), 1.89),
+                (vec3(s * 19. * jaw, -12., 18.), 0.26),
             ],
         );
     }

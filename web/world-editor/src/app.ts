@@ -1,4 +1,5 @@
 import { Atlas, icon } from "./map.js";
+import { binary, cbor, encodePacket, isPacket, negotiate, packet } from "./cbor.js";
 import { armory } from "./armory.js";
 import { wardrobe } from "./wardrobe.js";
 import { origin, type Ancestry } from "./costume.js";
@@ -54,16 +55,26 @@ function status(text: string, error = false) {
   get("message").textContent = text;
   get("message").classList.toggle("bad", error);
 }
-async function post(path: string, body: string, headers: Record<string, string> = {}) {
+async function submit(path: string, body: string | File, headers: Record<string, string> = {}) {
+  const usePacket = binary && path !== "draft";
+  const file = typeof body !== "string";
+  const type = file ? "application/octet-stream" : usePacket ? cbor : "application/json";
+  const accept = path === "export" ? "application/octet-stream" : usePacket ? cbor : "*/*";
   const response = await fetch("/api/" + path, {
     method: "POST",
-    body,
-    headers: { "X-Baylee-Editor": "1", "Content-Type": "application/json", ...headers },
+    body: usePacket && !file ? encodePacket(JSON.parse(body)) : body,
+    headers: { "X-Baylee-Editor": "1", "Content-Type": type, Accept: accept, ...headers },
   });
-  const result = await response.text();
   if (!response.ok)
-    throw Error(response.status === 413 ? "Datei größer als 512 KiB." : failure(result));
-  return result;
+    throw Error(response.status === 413 ? "Datei größer als 512 KiB." : failure(await response.text()));
+  return response;
+}
+async function post(path: string, body: string, headers: Record<string, string> = {}) {
+  const response = await submit(path, body, headers);
+  if (!isPacket(response)) return response.text();
+  const value = await packet(response);
+  if (typeof value !== "string") throw Error("Ungültiger Dateistand.");
+  return value;
 }
 // Keep identifiers and the original engine diagnostic for unknown reasons.
 function failure(message: string) {
@@ -128,9 +139,9 @@ function schedule() {
   status("Änderungen werden geprüft …");
   timer = window.setTimeout(check, 450);
 }
-function download(text: string, file: string, type = "application/json") {
+function download(data: BlobPart, file: string, type = "application/json") {
   const link = el("a");
-  link.href = URL.createObjectURL(new Blob([text], { type }));
+  link.href = URL.createObjectURL(new Blob([data], { type }));
   link.download = file;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -144,8 +155,13 @@ async function write(exporting = false) {
   const source = encode(scene.world);
   try {
     if (exporting) {
-      await post("check", source);
-      download(source, name);
+      if (/\.json$/i.test(name)) {
+        await post("check", source);
+        download(source, name);
+      } else {
+        const binary = await (await submit("export", source)).blob();
+        download(binary, /\.bayworld$/i.test(name) ? name : name + ".bayworld", "application/octet-stream");
+      }
       status("Geprüftes Weltpaket exportiert.");
     } else {
       revision = await post("pack", source, { "If-Match": revision });
@@ -417,8 +433,11 @@ function setupFiles() {
     const original = encode(scene.world);
     try {
       if (file.size > 524288) throw Error("Datei größer als 512 KiB.");
-      const text = await file.text();
-      await post("check", text);
+      const legacy = /\.json$/i.test(file.name);
+      const imported = legacy ? undefined : await submit("import", file);
+      const text = !imported ? await file.text() : isPacket(imported)
+        ? JSON.stringify(await packet(imported)) : await imported.text();
+      if (legacy) await post("check", text);
       const world = decode(text);
       if (original !== encode(scene.world))
         throw Error("Entwurf inzwischen verändert. Import wiederholen.");
@@ -621,14 +640,15 @@ function keysDown(e: KeyboardEvent) {
   }
 }
 async function start() {
-  const response = await fetch("/api/pack");
+  const response = await fetch("/api/pack", { headers: { Accept: cbor } });
   if (!response.ok) throw Error("Weltpaket nicht verfügbar.");
-  const pack = await response.json();
+  negotiate(response);
+  const pack = binary ? await packet(response) : await response.json();
   revision = pack.revision;
   model = pack.model;
   remote = pack.remote === true;
   name = pack.name;
-  const world = decode(pack.source);
+  const world = decode(binary ? JSON.stringify(pack.source) : pack.source);
   scene = { world, zone: "town", page: "actors", selected: null };
   saved = encode(world);
   for (const k of keys) {
