@@ -2461,13 +2461,14 @@ already carries the order and the badge already carries the count.
 Stack die Möglichkeit, frei verschoben zu werden"*). The panel's head — the
 title, the count and whose answer is awaited — is its grip
 (`stack::StackGrip`; the fold button on it stays a button): pressed and
-dragged, the panel follows the hand anywhere in the window, held whole
-inside it at the height it is drawn (`stack::place::placed`), and the
-release keeps the place on this device (`ClientSettings::stack_panel_at`,
+dragged, the panel follows the hand anywhere over the table, held whole
+there at the height it is drawn (`stack::place::placed`): edge to edge
+across, and from under the corner buttons, where its column starts, down to
+its column's foot over the hand zone, whose bar and hand would be drawn
+over it. The release keeps the place on this device (`ClientSettings::stack_panel_at`,
 beside the zone browser's and the chat window's places). A window made
-smaller moves the panel inside it at every read and never writes that
-clamp back; a placed panel reaches no further down than the window's foot
-less `EDGE`. A double click on the head puts it back in its column. Like the
+smaller moves the panel inside at every read and never writes that clamp
+back. A double click on the head puts it back in its column. Like the
 zone browser's sheet it is not a `PointerDrag`: the overlay is rebuilt on
 every hover, so `stack::stack_drag` keeps the grip's offset from a press and
 reads the cursor every frame, and the drag writes only the stored place,

@@ -19,6 +19,18 @@ fn corner(room: PanelRoom) -> Vec2 {
     corner_of(room, WINDOW)
 }
 
+/// Where a panel may stand in a desktop window `window` big: edge to edge
+/// across, and from under the corner buttons to over the hand zone, whose
+/// bar and hand are drawn over it.
+fn over_the_table(window: Vec2) -> Rect {
+    Rect::new(
+        EDGE,
+        TOP_CLEAR,
+        window.x - EDGE,
+        window.y - crate::hud::HAND_ZONE_H,
+    )
+}
+
 /// A panel as the overlay builds it, with its head and the fold button on
 /// the head, and the two systems that move it and keep it where it is.
 struct Harness {
@@ -200,22 +212,22 @@ fn the_head_drags_the_panel_and_the_window_holds_it_whole() {
         (drawn.min - (start + moved)).length() < 0.01,
         "and is drawn there: {drawn:?}"
     );
-    assert!(drawn.max.y <= WINDOW.y - EDGE + 0.01, "{drawn:?}");
+    let table = over_the_table(WINDOW);
+    assert!(drawn.max.y <= table.max.y + 0.01, "{drawn:?}");
 
-    // Far past every edge: held whole inside the window.
+    // Far past every edge: held whole over the table, under the corner
+    // buttons and over the hand zone.
     for far in [
         Vec2::new(-3000.0, -3000.0),
         Vec2::new(5000.0, 5000.0),
         Vec2::new(-3000.0, 5000.0),
+        Vec2::new(5000.0, -3000.0),
     ] {
         h.cursor_to(far);
         let drawn = h.drawn(WINDOW);
         assert!(
-            drawn.min.x >= EDGE - 0.01
-                && drawn.min.y >= EDGE - 0.01
-                && drawn.max.x <= WINDOW.x - EDGE + 0.01
-                && drawn.max.y <= WINDOW.y - EDGE + 0.01,
-            "dragged towards {far}, the panel stands at {drawn:?}"
+            table.contains(drawn.min + 0.01) && table.contains(drawn.max - 0.01),
+            "dragged towards {far}, the panel stands at {drawn:?} outside {table:?}"
         );
         assert!(
             drawn.height() >= PLACED_LEAST - 0.01,
@@ -235,12 +247,10 @@ fn the_head_drags_the_panel_and_the_window_holds_it_whole() {
     let small = Vec2::new(1280.0, 720.0);
     h.resize(small);
     let drawn = h.drawn(small);
+    let table = over_the_table(small);
     assert!(
-        drawn.min.x >= EDGE - 0.01
-            && drawn.min.y >= EDGE - 0.01
-            && drawn.max.x <= small.x - EDGE + 0.01
-            && drawn.max.y <= small.y - EDGE + 0.01,
-        "after the window shrank the panel stands at {drawn:?}"
+        table.contains(drawn.min + 0.01) && table.contains(drawn.max - 0.01),
+        "after the window shrank the panel stands at {drawn:?} outside {table:?}"
     );
     assert_eq!(h.place(), Some(kept), "the clamp is never written back");
 }

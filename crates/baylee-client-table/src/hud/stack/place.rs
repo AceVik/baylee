@@ -2,9 +2,9 @@
 //!
 //! The owner, 16.12.2026: the panel is moved freely, "and in return" the
 //! seats' plates no longer step aside for it. So the player takes it by its
-//! head and puts it anywhere in the window; it stays whole inside the
-//! window, also after the window shrinks; and this device keeps where it was
-//! put ([`StackPanelPlace`], beside the zone browser's and the chat
+//! head and puts it anywhere over the table — from under the corner buttons
+//! down to the hand zone, edge to edge ([`placed`]); it stays whole there,
+//! also after the window shrinks; and this device keeps where it was put ([`StackPanelPlace`], beside the zone browser's and the chat
 //! window's places in the settings). A double click on the head puts it
 //! back in its column under the report button. A phone's panel stands where
 //! [`panel_room`] puts it and is not moved.
@@ -80,13 +80,16 @@ pub(in crate::hud) fn room_for(
     }
 }
 
-/// A panel the player put at `at`, kept whole inside `window`: its left edge
-/// between the window's edges less its width, its top low enough for
-/// [`PLACED_LEAST`] — or, while it is held, for the `tall` it is drawn — to
-/// stand above the window's foot, and as tall as its column at most, but
-/// never past the foot. Clamped here, at every read, and never written back:
-/// a window briefly made small must not move where the player put it on the
-/// window they play in.
+/// A panel the player put at `at`, kept whole inside the table's part of
+/// `window`, which its column spans top to foot: across, between the
+/// window's edges less its width; down, from under the corner buttons, where
+/// its column starts, to its column's foot over the hand zone — whose bar
+/// and hand are drawn over the panel, so a panel let down into it would be
+/// half hidden. Its top stays high enough for [`PLACED_LEAST`] — or, while
+/// it is held, for the `tall` it is drawn — to stand above that foot, and it
+/// grows no lower than the foot. Clamped here, at every read, and never
+/// written back: a window briefly made small must not move where the player
+/// put it on the window they play in.
 #[must_use]
 pub(in crate::hud) fn placed(
     window: Vec2,
@@ -100,13 +103,14 @@ pub(in crate::hud) fn placed(
     };
     let left = clean(at.left, window.x - column.right - width)
         .clamp(EDGE, (window.x - EDGE - width).max(EDGE));
+    let foot = column.top + column.max_height;
     let least = tall.max(PLACED_LEAST);
-    let top = clean(at.top, column.top).clamp(EDGE, (window.y - EDGE - least).max(EDGE));
+    let top = clean(at.top, column.top).clamp(column.top, (foot - least).max(column.top));
     PanelRoom {
         top,
         right: window.x - left - width,
         width,
-        max_height: column.max_height.min(window.y - EDGE - top).max(0.0),
+        max_height: (foot - top).max(0.0),
         phone: false,
     }
 }
@@ -121,7 +125,7 @@ fn corner_of(room: PanelRoom, window: Vec2) -> Vec2 {
 /// A press on the head ([`StackGrip`]) takes hold, unless it is on the
 /// panel's own fold button; the pointer's offset from the panel's corner is
 /// kept, and every frame the panel's place becomes the cursor less that
-/// offset, held inside the window ([`placed`], at the height the panel is
+/// offset, held over the table ([`placed`], at the height the panel is
 /// drawn, so it never shrinks under the hand). The release lets go and keeps
 /// the place on this device once. Nothing here is a click: a press and its
 /// release on the head answer nothing in `input::pointer`, and a release
