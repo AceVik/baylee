@@ -744,3 +744,32 @@ fn a_flash_grant_by_kind_of_spell_lets_the_engine_s_payable_through() {
         "with Sigarda's Aid out the Equipment is reached for at instant speed"
     );
 }
+
+/// Hungering Yeti grants itself flash from the hand ("As long as you
+/// control a green or blue permanent, you may cast this spell as though it
+/// had flash", a `GrantFlash` working outside the battlefield). With nothing
+/// on the battlefield granting anything, the engine's `payable` decides,
+/// because the grant is printed on the card being cast.
+#[test]
+fn a_card_that_grants_itself_flash_from_the_hand_is_reached_for() {
+    use baylee_core::generated::index;
+    let yeti = baylee_cards::by_index(index::HUNGERING_YETI).expect("Hungering Yeti");
+    let mut duel = duel_holding(yeti);
+    duel.view.as_mut().expect("the view").active = PlayerId::new(1);
+    assert!(
+        reach::grants_flash_by_filter(
+            duel.view.as_ref().expect("the view"),
+            duel.view.as_ref().expect("the view").hand[0].card
+        ),
+        "the Yeti's own static is read from the hand"
+    );
+    let bonesplitter = baylee_cards::by_index(index::BONESPLITTER).expect("Bonesplitter");
+    let held = duel_holding(bonesplitter);
+    assert!(
+        !reach::grants_flash_by_filter(
+            held.view.as_ref().expect("the view"),
+            held.view.as_ref().expect("the view").hand[0].card
+        ),
+        "nothing grants a plain Equipment flash"
+    );
+}

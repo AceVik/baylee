@@ -9127,10 +9127,22 @@ main of 09.12.2026:
   pieces (`CaptureAffected` + `ChooseCard` + `CaptureMatching` with
   `AttachedHostOfRemembered` for "that creature"; `PeekAndReveal` +
   `IfEventObjectMatches` + `RelocateAttachment`).
+- "That creature" is the one the Equipment is on, not "the remembered
+  creature that is no Equipment": a Rabbit Battery standing as a creature
+  wears Equipment too, and a reconfigured one is a creature again the
+  moment it comes off (CR 702.151b). Akiri first told the two apart by
+  subtype and so never tapped a Battery; it now taps and shields the host
+  by `AttachedHostOfRemembered` before the Equipment comes off, inside one
+  resolution where the order cannot be seen. Found by the advisor's
+  question during the final check, not by the review: test the creature
+  that is also the other kind of thing.
 - "Volcano of Roku's Island" is no card: it is the flavor name of the TLE
   printing of Valakut, the Molten Pinnacle, which the pool has implemented
-  and tested. The catalog files flavor names as English local names, so a
-  pasted deck line resolves through the pool row's `alt_names`.
+  and tested. Read off the code, not observed: the catalog SQL files
+  flavor names as English local names and the client's deck paste matches
+  `alt_names`, so a pasted line should resolve where the gateway's catalog
+  holds the TLE printing; the offline and dev-board paths know pool names
+  only and refuse it (a dev board naming it panics in `by_name`).
 - Played in the client (dev-control, a dealt board), every card's main
   sentence answered. One defect was the client's, not the card's: Sigarda's
   Aid's flash for Equipment was refused with "This card cannot be played in
@@ -9138,7 +9150,9 @@ main of 09.12.2026:
   client's reach checks timing a second time and knows only printed flash
   and the card types of `flash_types`, not `Modifier::GrantFlash` by a
   filter (24 cards of the pool print one). Fixed in `reach.rs` by taking the
-  engine's `payable` where such a permanent is out. Still awkward, not
+  engine's `payable` where such a permanent is out, or where the card
+  grants itself flash from the hand (Hungering Yeti; the second review
+  found that half). Still awkward, not
   fixed: Akiri's "choose up to one Equipment" lists no rows, and the
   Equipment tucked under its creature shows a strip of a few pixels to
   click.

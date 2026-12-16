@@ -116,3 +116,102 @@ fn akiri_unattaching_nothing_taps_nothing() {
     );
     assert!(!lk::tapped(&e, bears));
 }
+
+/// Akiri, a Rabbit Battery and a Bonesplitter at our first main phase.
+/// `battery_on_bears` reconfigures the Battery onto Grizzly Bears (it stops
+/// being a creature while attached, CR 702.151b); otherwise the Bonesplitter
+/// goes onto the Battery, a creature that is also an Equipment.
+fn with_a_rabbit_battery(
+    battery_on_bears: bool,
+) -> (Engine<RegistryLookup>, ObjectId, ObjectId, ObjectId) {
+    let mut e = lk::game(
+        SEED,
+        &[
+            akiri(),
+            index::GRIZZLY_BEARS,
+            index::RABBIT_BATTERY,
+            index::BONESPLITTER,
+        ],
+        &[],
+        &[index::LIGHTNING_BOLT],
+        &[],
+    );
+    let bears = lk::obj(&e, lk::P0, index::GRIZZLY_BEARS);
+    let battery = lk::obj(&e, lk::P0, index::RABBIT_BATTERY);
+    let blade = lk::obj(&e, lk::P0, index::BONESPLITTER);
+    if battery_on_bears {
+        lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1)]);
+        activate(&mut e, lk::P0, index::RABBIT_BATTERY, 2);
+        lk::aim(&mut e, &[bears], &[]);
+        lk::settle(&mut e);
+        assert_eq!(
+            e.state().object(battery).and_then(|o| o.attached_to),
+            Some(bears)
+        );
+    } else {
+        lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 1)]);
+        activate(&mut e, lk::P0, index::BONESPLITTER, 0);
+        lk::aim(&mut e, &[battery], &[]);
+        lk::settle(&mut e);
+        assert_eq!(
+            e.state().object(blade).and_then(|o| o.attached_to),
+            Some(battery)
+        );
+    }
+    (e, bears, battery, blade)
+}
+
+/// Akiri's {W} with the one Equipment `chosen`.
+fn unattach(e: &mut Engine<RegistryLookup>, chosen: ObjectId) {
+    lk::float(e, lk::P0, &[(ManaColor::White, 1)]);
+    activate(e, lk::P0, akiri(), 1);
+    pass_until(e, |e| matches!(e.pending(), Pending::ChooseCards { .. }));
+    lk::drive(e, &[chosen], true, 0);
+    lk::settle(e);
+}
+
+/// "That creature" is the one the Equipment was on, whatever else it is: a
+/// Rabbit Battery standing as a creature and wearing a Bonesplitter is
+/// tapped and shielded when the Bonesplitter comes off it.
+#[test]
+fn akiri_taps_a_creature_that_is_also_an_equipment() {
+    let (mut e, bears, battery, blade) = with_a_rabbit_battery(false);
+    unattach(&mut e, blade);
+    assert_eq!(
+        e.state().object(blade).and_then(|o| o.attached_to),
+        None,
+        "the Bonesplitter came off"
+    );
+    assert!(lk::tapped(&e, battery), "the Battery it was on is tapped");
+    assert!(!lk::tapped(&e, bears));
+    lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1)]);
+    lk::cast_at(&mut e, lk::P0, index::LIGHTNING_BOLT, &[battery], &[]);
+    assert_eq!(
+        lk::zone_of(&e, battery),
+        Zone::Battlefield,
+        "and indestructible"
+    );
+}
+
+/// And the Equipment is never "that creature": a Rabbit Battery taken off
+/// the Bears is a creature again (CR 702.151b), and stays untapped and
+/// destructible while the Bears are tapped and shielded.
+#[test]
+fn akiri_leaves_a_reconfigured_equipment_alone_when_it_comes_off() {
+    let (mut e, bears, battery, _blade) = with_a_rabbit_battery(true);
+    unattach(&mut e, battery);
+    assert_eq!(
+        e.state().object(battery).and_then(|o| o.attached_to),
+        None,
+        "the Battery came off"
+    );
+    assert!(lk::tapped(&e, bears), "the Bears it was on are tapped");
+    assert!(!lk::tapped(&e, battery), "the Battery is not");
+    lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1)]);
+    lk::cast_at(&mut e, lk::P0, index::LIGHTNING_BOLT, &[battery], &[]);
+    assert_eq!(
+        lk::zone_of(&e, battery),
+        Zone::Graveyard,
+        "the Battery gained nothing"
+    );
+}

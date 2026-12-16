@@ -12,6 +12,26 @@ The earlier feedback handoff's "seven Alpha Partials" tracked only seven cards
 whose cast-only tests were backfilled, not the entire set. Its subsequent "one
 remaining" claim was incorrect. This complete inventory supersedes those counts.
 
+## The owner's twelve cards — 2026-12-15
+
+Akiri, Fearless Voyager; Aurelia, the Warleader; Genji Glove; Godo, Bandit
+Warlord; Hammer of Nazahn; Professor Hojo; Sigarda's Aid; Sword of War and
+Peace; Excalibur, Sword of Eden; Volcano of Roku's Island; Wear // Tear;
+Armored Skyhunter. Eight came in through `xtask batch` once the reader read
+them (first attacks, first combat phases, "one or more targets of an
+activated ability", the total mana value of permanents) and three stale
+holds were lifted; Akiri and Armored Skyhunter are hand-owned; Wear // Tear
+was Generated and is now tested; Volcano of Roku's Island is the flavor name
+of Valakut, the Molten Pinnacle's TLE printing, implemented before. Each
+card is played in its own test and in the client (`docs/llm-learnings.md`
+§"2026-12-15"), which found one client defect, fixed (filter-granted
+flash). No rules revision.
+
+`validate` before the batch, derived from the run that admitted it: 27,969
+cards conform (27,518 finished: 2,788 hand-owned, 24,730 machine-owned,
+13,399 untested; 451 stubs). After: 27,979 (27,528 finished: 2,790
+hand-owned, 24,738 machine-owned, 13,398 untested; 451 stubs).
+
 ## Delve link, LeavesGraveyard, and Murktide Regent — 2026-11-26
 
 - **Murktide Regent** is `Coverage::Implemented`, promoted from its stub with

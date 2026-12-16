@@ -19,25 +19,12 @@ static EQUIPMENT_ON_YOUR_CREATURE: Filter = Filter::And(&[
     Filter::AttachedTo(&Filter::YOUR_CREATURE),
 ]);
 
-/// The chosen Equipment and the creature it is attached to, remembered
-/// together before it comes off.
-static EQUIPMENT_AND_ITS_CREATURE: Filter = Filter::Or(&[
-    Filter::IsRemembered,
-    Filter::And(&[Filter::CREATURE, Filter::AttachedHostOfRemembered]),
-]);
-
-/// The chosen Equipment, among the two remembered.
-static THE_EQUIPMENT: Filter = Filter::And(&[
-    Filter::HasSubtype(subtypes::artifact::EQUIPMENT),
-    Filter::IsRemembered,
-]);
-
-/// "That creature", among the two remembered.
-static THAT_CREATURE: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::Not(&Filter::HasSubtype(subtypes::artifact::EQUIPMENT)),
-    Filter::IsRemembered,
-]);
+/// "That creature": the one the chosen Equipment is on, read while it is
+/// still on it. Read by what it carries and not by what it is, because the
+/// creature can be an Equipment too (a Rabbit Battery standing as a
+/// creature) and the Equipment can be a creature once it is off (the same
+/// Battery, reconfigured, CR 702.151b).
+static THAT_CREATURE: Filter = Filter::And(&[Filter::CREATURE, Filter::AttachedHostOfRemembered]);
 
 card!(
     index = index::AKIRI_FEARLESS_VOYAGER,
@@ -76,25 +63,26 @@ card!(
                     movement: ChooseMove::None,
                     then: &[]
                 }],
-                then: &[Effect::CaptureMatching {
-                    filter: &EQUIPMENT_AND_ITS_CREATURE,
-                    then: &[
-                        Effect::Unattach {
-                            target: TargetSpec::Object(&THE_EQUIPMENT)
-                        },
-                        Effect::TapAll {
-                            filter: &THAT_CREATURE
-                        },
-                        Effect::PumpFilter {
-                            filter: &THAT_CREATURE,
-                            controlled_by: None,
-                            power: Amount::Fixed(0),
-                            toughness: Amount::Fixed(0),
-                            keywords: KeywordSet::INDESTRUCTIBLE,
-                            duration: Duration::UntilEndOfTurn
-                        }
-                    ]
-                }]
+                // The creature is tapped and shielded before the Equipment
+                // comes off, while it can still be told by what it carries;
+                // nothing in between can see the order, as one resolution
+                // gives no player priority and checks no state-based action.
+                then: &[
+                    Effect::TapAll {
+                        filter: &THAT_CREATURE
+                    },
+                    Effect::PumpFilter {
+                        filter: &THAT_CREATURE,
+                        controlled_by: None,
+                        power: Amount::Fixed(0),
+                        toughness: Amount::Fixed(0),
+                        keywords: KeywordSet::INDESTRUCTIBLE,
+                        duration: Duration::UntilEndOfTurn
+                    },
+                    Effect::Unattach {
+                        target: TargetSpec::Object(&Filter::IsRemembered)
+                    },
+                ]
             }]
         ),
     ],

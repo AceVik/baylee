@@ -197,10 +197,10 @@ pub(super) fn reachable(duel: &Duel) -> std::collections::HashSet<ObjectId> {
                     face.optional_cost_grants_flash
                         && baylee_client_core::timing::allows(view, card.types, true)
                 })
-                // Flash a permanent grants by what a spell is (Sigarda's
-                // Aid: "Aura and Equipment spells") rides on no field of
-                // the view; the engine asked the timing with it.
-                || (legal.payable.contains(&card.id) && grants_flash_by_filter(view))
+                // Flash granted by a filter (Sigarda's Aid: "Aura and
+                // Equipment spells"; Hungering Yeti on itself) rides on no
+                // field of the view; the engine asked the timing with it.
+                || (legal.payable.contains(&card.id) && grants_flash_by_filter(view, card.card))
         })
         // And it has to print a cost at all (CR 202.1b). A blank cost is
         // payable by an empty pool, so a suspend-only card was "reachable"
@@ -538,25 +538,47 @@ pub(super) fn printed_face(
     def.faces.get(card.face as usize).or(def.faces.first())
 }
 
-/// Whether a permanent on the battlefield has a printed static that lets
-/// spells matching a filter be cast as though they had flash (`Modifier::GrantFlash`,
-/// CR 702.8a; Sigarda's Aid's "Aura and Equipment spells", Quick Sliver's
-/// "Sliver spells"). The view carries the card types an effect gives flash
-/// to (`PlayerView::flash_types`) but not such a filter, so where one is in
-/// play the engine's `payable`, which asked the timing with it, decides.
-pub(super) fn grants_flash_by_filter(view: &baylee_view::PlayerView) -> bool {
-    view.battlefield
-        .iter()
-        .filter_map(|obj| obj.rules.map(|r| (r.card, usize::from(r.face))))
-        .filter_map(|(index, face)| baylee_cards::by_index(index).map(|def| (def, face)))
-        .any(|(def, face)| {
+/// Whether a printed static lets spells matching a filter be cast as though
+/// they had flash (`Modifier::GrantFlash`, CR 601.3b) where it can reach
+/// `card` in hand: on a permanent on the battlefield (Sigarda's Aid's "Aura
+/// and Equipment spells", Quick Sliver's "Sliver spells"), or on the hand
+/// card itself, working outside the battlefield (Hungering Yeti, Dragon
+/// Grip). The view carries the card types an effect gives flash to
+/// (`PlayerView::flash_types`) but not such a filter, so where one is in
+/// reach the engine's `payable`, which asked the timing with it, decides.
+/// A grant the engine adds to an object rather than printing on it is not
+/// seen here, and the card stays refused as before.
+pub(super) fn grants_flash_by_filter(
+    view: &baylee_view::PlayerView,
+    card: baylee_view::CardIdentity,
+) -> bool {
+    use baylee_cards_dsl::ZoneRef;
+    let grants = |index, face: usize, zones: &[ZoneRef]| {
+        baylee_cards::by_index(index).is_some_and(|def| {
             def.abilities_for_face(face).iter().any(|ability| {
                 matches!(
                     ability,
                     baylee_cards_dsl::AbilityDef::Static(sa)
                         if matches!(sa.modifier, baylee_cards_dsl::Modifier::GrantFlash { .. })
+                            && zones.contains(&sa.source_zone)
                 )
             })
+        })
+    };
+    grants(
+        card.index,
+        usize::from(card.face),
+        &[ZoneRef::Hand, ZoneRef::NotBattlefield],
+    ) || view
+        .battlefield
+        .iter()
+        .filter_map(|obj| obj.rules)
+        .any(|r| {
+            grants(
+                r.card,
+                usize::from(r.face),
+                &[ZoneRef::Battlefield, ZoneRef::BattlefieldOrCommand],
+            )
         })
 }
 
