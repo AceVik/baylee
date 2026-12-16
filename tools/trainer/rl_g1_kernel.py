@@ -233,7 +233,8 @@ def phase_convert(kit):
     status("convert"); shutil.rmtree(DATASET, ignore_errors=True)
     runs = ",".join(f"{RECORDS}/{b['id']}/records" for b in kit["records"]["blocks"])
     run_logged([f"{BIN}/convert4", "--runs", runs, "--train-manifest", combined_train_manifest(), "--out", DATASET, "--encoder-version", "11", "--include-passive-obs",
-                "--val-every", "0", "--threads", str(max(1, len(os.sched_getaffinity(0)) - 2)), "--exclude-unclean-games", "--keep-fallback-games"], f"{W}/convert.log", cwd=W)
+                "--val-every", "0", "--threads", str(max(1, len(os.sched_getaffinity(0)) - 2)), "--exclude-unclean-games", "--keep-fallback-games",
+                "--on-policy-unrepresented-quota", "0.001"], f"{W}/convert.log", cwd=W)
     report = excluded_report(kit); write_json(f"{W}/collection-report.json", report); rc("copyto", f"{W}/collection-report.json", f"{REMOTE}/collection-report.json")
     over = {f: r for f, r in report["per_format"].items() if r["rate"] > MAX_EXCLUDED}
     if over: stop(3, "capped or abnormal games above the limit in a format (cause may lie in the engine: report only)", over=over)
