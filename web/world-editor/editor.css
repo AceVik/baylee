@@ -8,6 +8,7 @@
   --dim: #9fafad;
   --gold: #efc580;
   --mint: #88d9bb;
+  --settle: cubic-bezier(0.22, 0.8, 0.3, 1);
   font:
     13px/1.45 system-ui,
     sans-serif;
@@ -85,6 +86,13 @@ button:hover:not(:disabled),
 select:hover {
   background: #2c403e;
   border-color: #698679;
+}
+button:not(:disabled):active {
+  box-shadow: inset 0 0 0 1px #e6d3ac50, inset 0 2px 6px #0005;
+}
+summary:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
 }
 button.active {
   color: var(--gold);
@@ -330,14 +338,14 @@ aside {
 #armory {
   width: min(1050px, 96vw);
   height: min(776px, 95dvh);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
   padding: 0;
   border-color: #74694f;
   box-shadow: 0 25px 100px #000b;
 }
 #armory[open] {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  overflow: hidden;
 }
 #armory > * { margin: 0; }
 #armory > .row {
@@ -682,6 +690,70 @@ dialog {
 }
 dialog::backdrop {
   background: #061113ca;
+}
+
+/* Preserve native close, Escape, returnValue and focus. The browser
+   handles any exit fade, with immediate close on older engines. */
+dialog:not([open]),
+dialog:not([open])::backdrop {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button, select, summary, input:not([type="range"]), textarea, .armory-source {
+    transition: color 110ms, background-color 120ms, border-color 120ms,
+      box-shadow 110ms, opacity 100ms;
+  }
+  button:not(:disabled):active {
+    transition-duration: 45ms;
+  }
+  :is(#regions, #pages, #wardTabs) button {
+    position: relative;
+  }
+  :is(#regions, #pages, #wardTabs) button::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -2px;
+    background: currentColor;
+    height: 2px;
+    pointer-events: none;
+    opacity: 0;
+    transform: scaleX(0.15);
+    transition: transform 160ms var(--settle), opacity 120ms;
+  }
+  :is(#regions, #pages, #wardTabs) button:is(.active, :hover, :focus-visible)::after {
+    transform: scaleX(1);
+    opacity: 0.5;
+  }
+  #regions button.active, #pages button.active {
+    border-bottom-color: transparent;
+  }
+  :is(#regions, #pages, #wardTabs) button.active::after {
+    opacity: 1;
+  }
+  dialog[open] {
+    animation: editor-enter 155ms var(--settle);
+  }
+  dialog[open]::backdrop {
+    animation: editor-veil 140ms ease-out;
+  }
+  @supports (transition-behavior: allow-discrete) and (overlay: auto) {
+    dialog:not([open]), dialog:not([open])::backdrop {
+      opacity: 0;
+      transition: opacity 115ms ease-in, display 115ms allow-discrete,
+        overlay 115ms allow-discrete;
+    }
+  }
+  #balanceBody details[open] > :not(summary),
+  #wardHomeland[open] p,
+  #changes:not(:empty) {
+    animation: editor-enter 135ms var(--settle);
+  }
+}
+@keyframes editor-enter {
+  from { opacity: 0; transform: translateY(5px); }
+}
+@keyframes editor-veil {
+  from { opacity: 0; }
 }
 #balance {
   width: min(1050px, 94vw);

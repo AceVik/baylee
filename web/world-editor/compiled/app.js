@@ -6,7 +6,7 @@ import { wardrobe } from "./wardrobe.js";
 import { origin } from "./costume.js";
 import { portrait as thumbnail } from "./emblem.js";
 import { planner, planFor } from "./construction.js";
-import { inspector, button, el } from "./fields.js";
+import { inspector, button, el, revealPanel } from "./fields.js";
 import { localPrompt, promptFor, propose } from "./draft.js";
 import { allNpcs, bytes, decode, encode, equal, History, keys, models, move, nextId, place, point, position, remove, roles, zones, } from "./world.js";
 const get = (id) => document.getElementById(id);
@@ -207,6 +207,7 @@ function choose(next) {
     render();
 }
 function select(target) {
+    const changed = target ? !equal(scene.selected, target) : scene.selected !== null;
     tool = "select";
     scene.selected = target ? { kind: target.kind, index: target.index } : null;
     if (target?.kind === "quest")
@@ -215,13 +216,18 @@ function select(target) {
         input("solids").checked = true;
     get("details").scrollTop = 0;
     render();
+    if (changed)
+        revealPanel(get("details"));
 }
 function region(key) {
+    const changed = key !== scene.zone;
     scene.zone = key;
     scene.selected = null;
     scene.page = "actors";
     map.fit();
     select(scene.world[key].npcs.length ? { kind: "npc", index: 0 } : null);
+    if (changed)
+        revealPanel(get("catalog"));
 }
 function newQuest() {
     const qs = scene.world.quests;
@@ -457,7 +463,8 @@ function assistant() {
         dialog.showModal();
     });
     click("close", () => dialog.close());
-    dialog.onclose = clear;
+    dialog.onclose = () => { if (!dialog.open)
+        clear(); };
     click("prompt", () => download(prompt(), "quest-auftrag.txt", "text/plain"));
     proposal.oninput = clear;
     for (const id of ["steps", "revise", "idea"])
@@ -623,9 +630,12 @@ async function start() {
     }
     for (const [k, title] of Object.entries(pages)) {
         const node = button(title, () => {
+            const changed = k !== scene.page;
             scene.page = k;
             get("catalog").scrollTop = 0;
             choose("select");
+            if (changed)
+                revealPanel(get("catalog"));
         });
         node.id = k;
         get("pages").append(node);
@@ -640,8 +650,12 @@ async function start() {
             solids: input("solids").checked,
         }),
         status: (p, zoom) => {
-            get("coords").textContent = "X " + p.x + "  ·  Z " + p.z + " dm";
-            get("fit").textContent = Math.round(zoom * 100) + " %";
+            const coords = "X " + p.x + "  ·  Z " + p.z + " dm";
+            const scale = Math.round(zoom * 100) + " %";
+            if (get("coords").textContent !== coords)
+                get("coords").textContent = coords;
+            if (get("fit").textContent !== scale)
+                get("fit").textContent = scale;
         },
         select,
         changed,
@@ -666,8 +680,11 @@ async function start() {
     click("out", () => map.scale(0.8));
     for (const k of ["de", "en"])
         click(k, () => {
+            if (k === lang)
+                return;
             lang = k;
             render();
+            revealPanel(get("details"));
         });
     for (const k of ["paths", "solids", "grid"])
         input(k).onchange = () => map.draw();

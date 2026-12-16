@@ -124,7 +124,9 @@ pack or a model prompt. The sun and helmet buttons switch to neutral light
 and hide headwear in the preview. The face controls automatically reveal
 the head. With WebGL 2, **Lebendig** animates the joints, **Geste** holds a
 pose and **Ruhepose** shows the resting mesh. Reduced motion preferences
-select the resting mesh by default. Software rendering always uses it.
+select the resting mesh by default and turn off dialog, tab and button
+animations. Software rendering always uses the resting mesh. Hiding the
+tab pauses idle movement until you return to the same pose.
 
 * **Stile** offers twelve full outfits. Use **Kleidung kopieren** and
   **Einfügen** to dress several characters alike. Only garments and
@@ -350,7 +352,9 @@ suite uses Chrome when installed at its standard macOS location, otherwise
 Playwright Chromium. Install the latter with
 `npm --prefix web/world-editor exec -- playwright install chromium` if needed.
 The default suite intercepts all web requests, exercises edits and reviews a
-model fixture without accessing a server or writing a world.
+model fixture without accessing a server or writing a world. It checks
+that a dialog can reopen immediately, focus returns to its owner and
+multiple map changes within a frame produce just one paint.
 
 Opt-in browser checks use a separately started binary.
 
