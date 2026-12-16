@@ -22,6 +22,7 @@
 //! added one column at a time.
 
 pub mod kernel;
+pub mod v3;
 
 use kernel::{Kernel, Mat, padded, rows4};
 
@@ -171,7 +172,16 @@ impl Scratch {
         let rows = rows4(width).max(8);
         Self {
             width,
-            features: vec![0; padded(CLASS_FEATURES.max(DEMAND_FEATURES).max(CONTEXT))],
+            features: vec![
+                0;
+                padded(
+                    CLASS_FEATURES
+                        .max(DEMAND_FEATURES)
+                        .max(CONTEXT)
+                        .max(crate::shape3::CLASS_FEATURES3)
+                        .max(crate::shape3::CONTEXT3)
+                )
+            ],
             classes: vec![0; CLASSES * stride],
             members: [(0, 0); CLASSES],
             demands: vec![0; DEMANDS * stride],

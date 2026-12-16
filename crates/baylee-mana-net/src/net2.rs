@@ -49,9 +49,9 @@ const MAGIC: &[u8; 4] = b"BMN2";
 const VERSION: usize = 1;
 /// File flag: the net is told which candidate is the planner's own.
 pub const FLAG_READS_PLANNER: usize = 1;
-const WIDEST: usize = 256;
-const GREATEST_SHIFT: usize = 15;
-const MOST_ROUNDS: usize = 8;
+pub(crate) const WIDEST: usize = 256;
+pub(crate) const GREATEST_SHIFT: usize = 15;
+pub(crate) const MOST_ROUNDS: usize = 8;
 /// Inputs of head F beside the hidden layer: pay bits, pair bits, four fields.
 pub const F_FIELDS: usize = (DEMANDS - 1) + PAIRS + 4;
 /// Board fields of head M.
@@ -76,7 +76,7 @@ pub(crate) struct Dense {
 }
 
 impl Dense {
-    fn sums(&self, input: &[i32], out: &mut [i32]) {
+    pub(crate) fn sums(&self, input: &[i32], out: &mut [i32]) {
         debug_assert_eq!(input.len(), self.cols);
         for ((row, bias), out) in self
             .weights
@@ -90,12 +90,26 @@ impl Dense {
         }
     }
 
-    fn activate(&self, input: &[i32], out: &mut [i32]) {
+    pub(crate) fn activate(&self, input: &[i32], out: &mut [i32]) {
         self.sums(input, out);
         for value in out.iter_mut() {
             *value = clamp(*value, self.shift);
         }
     }
+}
+
+/// The clamped mean of the tokens of a set: `clamp((Σ + 4) >> 3)`.
+pub(crate) fn pool<'t>(width: usize, tokens: impl Iterator<Item = &'t Vec<i32>>) -> Vec<i32> {
+    let mut pool = vec![0; width];
+    for token in tokens {
+        for (sum, value) in pool.iter_mut().zip(token) {
+            *sum += value;
+        }
+    }
+    for value in &mut pool {
+        *value = clamp(*value, 3);
+    }
+    pool
 }
 
 /// `clamp((value + half) >> shift)` into an activation; `shift` is not zero.
@@ -203,10 +217,10 @@ pub struct Net {
     pub(crate) weigh_board: Dense,
 }
 
-struct Reader<'a>(&'a [u8]);
+pub(crate) struct Reader<'a>(pub(crate) &'a [u8]);
 
 impl Reader<'_> {
-    fn take(&mut self, len: usize) -> Result<&[u8], Error> {
+    pub(crate) fn take(&mut self, len: usize) -> Result<&[u8], Error> {
         if self.0.len() < len {
             return Err(Error::Length);
         }
@@ -215,12 +229,12 @@ impl Reader<'_> {
         Ok(head)
     }
 
-    fn u32(&mut self) -> Result<usize, Error> {
+    pub(crate) fn u32(&mut self) -> Result<usize, Error> {
         let bytes: [u8; 4] = self.take(4)?.try_into().map_err(|_| Error::Length)?;
         usize::try_from(u32::from_le_bytes(bytes)).map_err(|_| Error::Shape)
     }
 
-    fn dense(&mut self, rows: usize, cols: usize) -> Result<Dense, Error> {
+    pub(crate) fn dense(&mut self, rows: usize, cols: usize) -> Result<Dense, Error> {
         if (self.u32()?, self.u32()?) != (rows, cols) {
             return Err(Error::Shape);
         }
@@ -305,16 +319,7 @@ impl Net {
     }
 
     fn pooled<'t>(&self, tokens: impl Iterator<Item = &'t Vec<i32>>) -> Vec<i32> {
-        let mut pool = vec![0; self.width];
-        for token in tokens {
-            for (sum, value) in pool.iter_mut().zip(token) {
-                *sum += value;
-            }
-        }
-        for value in &mut pool {
-            *value = clamp(*value, 3);
-        }
-        pool
+        pool(self.width, tokens)
     }
 
     /// Both scores of each of `at.candidates`, in order.

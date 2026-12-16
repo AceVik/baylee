@@ -103,7 +103,7 @@ fn net(
             let bytes = std::fs::read(&path).map_err(|why| format!("{path}: {why}"))?;
             Model::unverified(&bytes).map_err(|why| format!("{path}: {why}"))?
         }
-        None => Model::embedded().map_err(|why| why.to_string())?,
+        None => Model::fallback_v2().map_err(|why| why.to_string())?,
     };
     let rows: Vec<Row> = bytes
         .as_chunks::<ROW_BYTES>()
@@ -125,14 +125,18 @@ fn net(
         candidates as f64 / rows.len() as f64,
         passes
     );
-    let mut scratch = Scratch::new(model.packed().width());
+    let (packed, reference) = model
+        .packed()
+        .zip(model.reference())
+        .ok_or("net: this bench reads v2 rows: its model must be a BMN2 file")?;
+    let mut scratch = Scratch::new(packed.width());
     // The definition, for the comparison every faster line is read against.
     let mut ns = Vec::with_capacity(rows.len() * passes);
     let mut picks = 0_usize;
     for pass in 0..=passes.min(3) {
         for row in &rows {
             let started = Instant::now();
-            let scores = model.reference().scores(&row.situation());
+            let scores = reference.scores(&row.situation());
             picks += Net::pick(&scores).unwrap_or(0);
             if pass > 0 {
                 ns.push(started.elapsed().as_nanos() as u64);
@@ -155,9 +159,7 @@ fn net(
         for pass in 0..=passes {
             for row in &rows {
                 let started = Instant::now();
-                let scores = model
-                    .packed()
-                    .scores(kernel, &row.situation(), &mut scratch);
+                let scores = packed.scores(kernel, &row.situation(), &mut scratch);
                 picks += Net::pick(scores).unwrap_or(0);
                 if pass > 0 {
                     ns.push(started.elapsed().as_nanos() as u64);
@@ -171,10 +173,8 @@ fn net(
         );
         if check {
             for (at, row) in rows.iter().enumerate() {
-                let want = model.reference().scores(&row.situation());
-                let got = model
-                    .packed()
-                    .scores(kernel, &row.situation(), &mut scratch);
+                let want = reference.scores(&row.situation());
+                let got = packed.scores(kernel, &row.situation(), &mut scratch);
                 if got != &want[..] {
                     return Err(format!(
                         "row {at}: kernel {} differs from the definition",

@@ -14,5 +14,6 @@ workspace = true
 
 [features]
 default = ["embedded-model"]
-# The weights of `models/mana-v2.bmn` built into the binary (81 kB).
+# The shipped weights (`models/mana-v3-p7.bmn`, 82 kB; named once in `model.rs`)
+# and the v2 fallback (`models/mana-v2.bmn`) built into the binary.
 embedded-model = []

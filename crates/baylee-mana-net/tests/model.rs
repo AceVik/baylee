@@ -12,15 +12,16 @@ use common::Rng;
 
 /// A model that loaded runs: ten fixture rows through every kernel.
 fn runs(model: &Model) {
-    let mut scratch = Scratch::new(model.packed().width());
+    let (Some(packed), Some(reference)) = (model.packed(), model.reference()) else {
+        return;
+    };
+    let mut scratch = Scratch::new(model.width());
     for row in common::ROWS.as_chunks::<ROW_BYTES>().0.iter().take(10) {
         let row = Row::read(row).expect("a row");
         for kernel in Kernel::available() {
-            let _ = model
-                .packed()
-                .scores(kernel, &row.situation(), &mut scratch);
+            let _ = packed.scores(kernel, &row.situation(), &mut scratch);
         }
-        let _ = model.reference().scores(&row.situation());
+        let _ = reference.scores(&row.situation());
     }
 }
 
@@ -125,4 +126,50 @@ fn a_model_is_taken_only_with_its_sum() {
 #[test]
 fn a_build_without_a_model_has_none() {
     assert_eq!(Model::embedded().err(), Some(LoadError::NoneEmbedded));
+}
+
+/// The two formats load as what their magic says, and a v3 net trained on the
+/// labeler's resolved answers is refused: the client cannot compute what it reads.
+#[test]
+fn the_magic_names_the_format_and_a_census_net_is_refused() {
+    let v2 = Model::unverified(common::NET).expect("a v2 net");
+    assert_eq!(v2.id().version, 2);
+    assert!(v2.packed().is_some() && v2.packed3().is_none());
+
+    let serve = include_bytes!("data/v3/serve/net.bmn");
+    let v3 = Model::verified(serve, &sum_text(serve)).expect("a v3 net");
+    assert_eq!(v3.id().version, 3);
+    assert!(v3.packed3().is_some() && v3.reference3().is_some() && v3.packed().is_none());
+    assert!(v3.id().to_string().starts_with("bmn3-w"));
+
+    let census = include_bytes!("data/v3/census/net.bmn");
+    assert_eq!(
+        Model::verified(census, &sum_text(census)).err(),
+        Some(LoadError::CensusInputs)
+    );
+    // The flag is the header's: the serve net with it set is refused as well.
+    let mut flagged = serve.to_vec();
+    flagged[16] |= 2;
+    assert_eq!(
+        Model::unverified(&flagged).err(),
+        Some(LoadError::CensusInputs)
+    );
+}
+
+/// The shipped model is a v3 net trained on serve inputs, and the v2 fallback
+/// still loads: the files, their sidecars and the constants agree.
+#[cfg(feature = "embedded-model")]
+#[test]
+fn the_shipped_model_is_a_serve_v3_net_and_the_fallback_is_the_v2_one() {
+    let shipped = Model::embedded().expect("the shipped model verifies");
+    assert_eq!(shipped.id().version, 3);
+    assert!(!shipped.reference3().expect("v3").census_inputs());
+    assert_eq!(shipped.id().sum, checksum(baylee_mana_net::model::EMBEDDED));
+    let fallback = Model::fallback_v2().expect("the fallback verifies");
+    assert_eq!(fallback.id().version, 2);
+    assert_eq!(
+        baylee_mana_net::model::FALLBACK_V2,
+        common::NET,
+        "the fallback is the fixture's net"
+    );
 }

@@ -25,8 +25,10 @@ pub mod options;
 pub mod options_fast;
 pub mod shape;
 pub mod shape2;
+pub mod shape3;
 
 mod net;
 pub mod net2;
+pub mod net3;
 
 pub use net::{Candidate, Error, FLAG_READS_PLANNER, Net, Situation};
