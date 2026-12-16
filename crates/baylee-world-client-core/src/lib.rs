@@ -204,7 +204,14 @@ impl WorldClient {
             })
     }
 
-    fn clear_social(&mut self) {
+    /// An editor or a different owner ends the previous session. Do not send
+    /// even an `EndDialogue` for the old speaker on the new hero's connection.
+    fn clear_owner(&mut self) {
+        self.outbox.clear();
+        self.dialogue = None;
+        self.greeting = None;
+        self.follow_up = None;
+        self.market = None;
         self.open_atlas = false;
         self.atlas_trip = None;
         self.social = None;
@@ -212,7 +219,8 @@ impl WorldClient {
         self.duel_invitation = None;
         self.following = None;
         self.whisper = None;
-        self.guild = None;
+        self.clear_history();
+        self.view = None;
     }
 
     /// Leave the close-up, preserving the sculpted appearance.
@@ -223,15 +231,9 @@ impl WorldClient {
     }
 
     fn enter_editor(&mut self) {
-        self.clear_social();
+        self.clear_owner();
         self.close_face_editor();
-        self.market = None;
         self.name.clear();
-        self.clear_history();
-        self.view = None;
-        self.dialogue = None;
-        self.greeting = None;
-        self.follow_up = None;
         self.phase = Phase::Editor;
     }
 
@@ -296,7 +298,47 @@ impl WorldClient {
         }
     }
 
-    /// Apply a projection. The transport handles seat tickets directly.
+    fn install_view(&mut self, view: Box<Snapshot>) {
+        if self.view.as_ref().is_none_or(|old| old.me.id != view.me.id) {
+            self.clear_owner();
+        }
+        if view.battling
+            || self
+                .view
+                .as_ref()
+                .is_some_and(|old| old.me.zone != view.me.zone)
+        {
+            self.social = None;
+            self.following = None;
+            self.duel_invitation = None;
+        }
+        self.close_face_editor();
+        if view.me.zone != baylee_world_protocol::Zone::Town {
+            self.market = None;
+        }
+        self.roster.clear();
+        self.name.clear();
+        self.selected = None;
+        self.update_dialogue(&view);
+        self.record_view(&view);
+        if self.phase != Phase::Duel {
+            self.phase = Phase::Exploring;
+        }
+        self.view = Some(view);
+    }
+
+    fn speaker_visible(&self, id: u16) -> bool {
+        self.view.as_ref().is_some_and(|view| {
+            !view.battling
+                && !view.paused
+                && !view.committed()
+                && view.npcs.iter().any(|npc| npc.id == id)
+        })
+    }
+
+    /// Apply a projection after the transport has checked [`Event::valid`].
+    /// The transport handles seat tickets directly. References to the current
+    /// roster and speaker can only be resolved against this visit.
     pub fn apply(&mut self, event: Event) {
         match event {
             Event::Market(market) => {
@@ -322,40 +364,9 @@ impl WorldClient {
                 self.starter = first.starter;
                 self.roster = heroes;
             }
-            Event::View(view) => {
-                if self
-                    .view
-                    .as_ref()
-                    .is_some_and(|old| old.me.id != view.me.id)
-                {
-                    self.clear_social();
-                    self.clear_history();
-                }
-                if view.battling
-                    || self
-                        .view
-                        .as_ref()
-                        .is_some_and(|old| old.me.zone != view.me.zone)
-                {
-                    self.social = None;
-                    self.following = None;
-                    self.duel_invitation = None;
-                }
-                self.close_face_editor();
-                if view.me.zone != baylee_world_protocol::Zone::Town
-                    || self.view.as_ref().is_none_or(|old| old.me.id != view.me.id)
-                {
-                    self.market = None;
-                }
-                self.roster.clear();
-                self.name.clear();
-                self.selected = None;
-                self.update_dialogue(&view);
-                self.record_view(&view);
-                if self.phase != Phase::Duel {
-                    self.phase = Phase::Exploring;
-                }
-                self.view = Some(view);
+            Event::View(view) => self.install_view(view),
+            Event::Dialogue(id) | Event::Reunion { id, .. } if !self.speaker_visible(id) => {
+                return;
             }
             Event::Dialogue(id) => self.open_dialogue(id, None),
             Event::Reunion { id, greeting } => self.open_dialogue(id, Some(greeting)),
@@ -379,7 +390,20 @@ impl WorldClient {
                 }
                 self.friends = entries;
             }
-            Event::DuelInvitation(invite) => self.duel_invitation = invite,
+            Event::DuelInvitation(invite) => {
+                if let Some(offer) = &invite {
+                    let Some(view) = &self.view else { return };
+                    let other = &offer.challenger;
+                    if view.battling
+                        || other.id == view.me.id
+                        || other.zone != view.me.zone
+                        || !view.actors.iter().any(|a| a.id == other.id && !a.busy)
+                    {
+                        return;
+                    }
+                }
+                self.duel_invitation = invite;
+            }
             Event::Guild(view) => {
                 if self.view.as_ref().is_none_or(|v| v.me.id != view.me) || !view.valid() {
                     return;
