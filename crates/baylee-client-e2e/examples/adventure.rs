@@ -3,6 +3,8 @@
 
 #[path = "adventure/expedition.rs"]
 mod expedition;
+#[path = "adventure/frontier.rs"]
+mod frontier;
 #[path = "adventure/party.rs"]
 mod party;
 #[path = "adventure/ui.rs"]
@@ -27,6 +29,7 @@ enum Scenario {
     Seal,
     Roster,
     Expedition,
+    Frontier,
 }
 
 fn main() -> Result<()> {
@@ -55,9 +58,10 @@ fn main() -> Result<()> {
         (Some("--portraits"), None) => Scenario::Portraits,
         (Some("--roster"), None) => Scenario::Roster,
         (Some("--expedition"), None) => Scenario::Expedition,
+        (Some("--frontier"), None) => Scenario::Frontier,
         _ => {
             bail!(
-                "expected a loopback port, optional --laptop or --small and optional --duel, --party, --seal, --portraits, --roster or --expedition"
+                "expected a loopback port, optional --laptop or --small and optional --duel, --party, --seal, --portraits, --roster, --expedition or --frontier"
             )
         }
     };
@@ -112,6 +116,7 @@ fn main() -> Result<()> {
         Scenario::Party => party::run(&binary, &launch, &dir, false),
         Scenario::Seal => party::run(&binary, &launch, &dir, true),
         Scenario::Portraits => visit(&binary, &launch, &dir, portraits),
+        Scenario::Frontier => visit(&binary, &launch, &dir, frontier::run),
         Scenario::Roster | Scenario::Expedition => visit(&binary, &launch, &dir, |client| {
             expedition::run(client, matches!(scenario, Scenario::Expedition))
         }),
