@@ -105,6 +105,18 @@ sculpting and beard changes. The test enters the realm and compares the
 returned character with the final preview. It captures the Catfolk muzzle
 and ears up close and the town at normal and extended zoom.
 
+Append `--frontier` for the trade roads, for example
+`cargo run --profile gate -p baylee-client-e2e --example adventure -- 28776 --small --frontier`.
+A fresh level-one hero takes the east road through Amberfields, turns
+north for Reedfen and visits Embercrest and both districts of Starhaven.
+The driver selects the routes by their
+visible map captions and checks each arrival at the reciprocal gate.
+It photographs the landscape, city streets and wharves. It inspects
+the level-ten shaft guard without challenging her, checks the armourer's
+stock and opens the auction house at the docks. The hero
+returns through the orchards to Sonnenhain with the same level, XP,
+life, gold, inventory, decks and quest progress.
+
 The driver checks the stack's loopback shortcut, captures the gateway
 picker and enters through that shortcut. It clicks the Adventure tile, names
 the hero, previews four ancestries, turns the model with the mouse and
