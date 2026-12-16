@@ -154,14 +154,24 @@ fn tap_of(turn: Quat) -> Quat {
     }
 }
 
-/// Where a card's count badge lies, in the card's own space, untapped: at
-/// [`cardplate::badge_quad_rect`] for `place`, at the strip's share of its
-/// row's step over the face.
+/// Where a card's badge saying `count` lies, in the card's own space,
+/// untapped: over [`cardplate::table_badge_rect`] for `place` — its count's
+/// own quad, grown into the room its card leaves it (the owner, 16.12.2026)
+/// — at the strip's share of its row's step over the face. The badge's mesh
+/// is one quad of [`crate::badgemat::quad_size`] for every badge, so it is
+/// stretched to the rectangle; its material draws that count's quad into it
+/// ([`BadgeMaterial::on_table`]), so the badge grows whole and the same on
+/// both axes.
 ///
 /// The strip's height and for the strip's reason: a badge lifted further
 /// would stand over the card laid on this one.
-pub(super) fn badge_transform(rung: f32, place: BadgePlace) -> Transform {
-    on_card(rung, cardplate::badge_quad_rect(place))
+pub(super) fn badge_transform(rung: f32, place: BadgePlace, count: u32) -> Transform {
+    let rect @ [x0, y0, x1, y1] = cardplate::table_badge_rect(count, place);
+    let mesh = crate::badgemat::quad_size();
+    Transform {
+        scale: Vec3::new((x1 - x0) / mesh.x, (y1 - y0) / mesh.y, 1.0),
+        ..on_card(rung, rect)
+    }
 }
 
 /// Where a quad lies on its card, in the card's own space, untapped: at
@@ -260,9 +270,9 @@ pub(super) fn sync_badge(
     let material = index
         .badge_materials
         .entry((placement.badge, place, turned))
-        .or_insert_with(|| materials.add(BadgeMaterial::new(placement.badge, place, turned)))
+        .or_insert_with(|| materials.add(BadgeMaterial::on_table(placement.badge, place, turned)))
         .clone();
-    let at = badge_transform(placement.rung, place);
+    let at = badge_transform(placement.rung, place, placement.badge);
     let upright = (place == BadgePlace::Above).then_some(Upright { base, at });
     // Laid for where the card will come to rest; `keep_upright` keeps an
     // upright one so on the way there.
@@ -332,7 +342,7 @@ pub(super) fn sync_plate(
     // A badge beside the card turns with it, and under a tapped card it
     // hangs where the plate would.
     let badge = (placement.badge > 0 && placement.tapped && place == BadgePlace::Beside)
-        .then(|| cardplate::badge_quad_rect(place));
+        .then(|| cardplate::table_badge_rect(placement.badge, place));
     let base = card_transform(&placement.slot, placement.position, false, placement.lift).rotation;
     let body = words.and_then(|words| {
         let words = words.turned(reads_upside_down(base, eye));

@@ -1013,6 +1013,62 @@ pub fn badge_quad_rect(place: BadgePlace) -> [f32; 4] {
     with_its_shadow(badge_rect(COUNT_MAX, place))
 }
 
+/// The room a merged card's count has past its card's right edge
+/// [`BadgePlace::Beside`], shadow and all, in card widths: what the cell a
+/// merged card holds after it ([`crate::layout::HELD_PITCH`]) leaves when
+/// the card after it stands tapped, which is also what a tapped card leaves
+/// under its right end in its lane, where its badge turns to lie. The
+/// widest body ([`BADGE_REACH`]) fills it.
+pub const BADGE_ROOM: f32 =
+    crate::layout::HELD_PITCH - (crate::layout::CARD_SPAN + crate::layout::CARD_WIDTH) * 0.5;
+const _: () = assert!(BADGE_REACH <= BADGE_ROOM);
+
+/// How much larger a merged card's count of `count` stands on the table than
+/// on the preview (the owner, 16.12.2026: "Mach die xN auf den
+/// Kartenstapeln auf dem Battlefield größer"): beside its card, as large as
+/// its room lets the whole badge grow from the card's printed border, which
+/// is a third larger for a count of one figure — the counts piles mostly
+/// have — and the same for two and three, whose body already fills the room.
+/// Over its card it stays as it is: its rows leave it the felt
+/// [`BADGE_RISE`] tall and no more. An attachment mark ([`BADGE_ATTACHED`])
+/// is not a count and stays as it is too.
+#[must_use]
+pub fn table_badge_scale(count: u32, place: BadgePlace) -> f32 {
+    if place == BadgePlace::Above || count & BADGE_ATTACHED != 0 {
+        return 1.0;
+    }
+    let [x0, _, x1, _] = with_its_shadow(badge_rect(count, place));
+    ((1.0 + BADGE_ROOM - x0) / (x1 - x0)).max(1.0)
+}
+
+/// The quad a badge saying `count` is drawn in on a card on the table, the
+/// same way round as [`badge_rect`], before [`table_badge_scale`]: a count's
+/// own body and all of its shadow, so the room it is scaled into is the
+/// room its figures take, and an attachment mark's [`badge_quad_rect`].
+#[must_use]
+pub fn table_badge_quad_rect(count: u32, place: BadgePlace) -> [f32; 4] {
+    if count & BADGE_ATTACHED != 0 {
+        badge_quad_rect(place)
+    } else {
+        with_its_shadow(badge_rect(count, place))
+    }
+}
+
+/// Where that quad lies on its card, grown by [`table_badge_scale`] from
+/// the corner it is anchored by: beside the card its top-left, on the
+/// printed border at the card's top edge, so it grows right off the card
+/// and down its edge; over the card its bottom-right, so it would grow up
+/// and left over the felt.
+#[must_use]
+pub fn table_badge_rect(count: u32, place: BadgePlace) -> [f32; 4] {
+    let [x0, y0, x1, y1] = table_badge_quad_rect(count, place);
+    let grow = table_badge_scale(count, place);
+    match place {
+        BadgePlace::Beside => [x0, y0, x0 + (x1 - x0) * grow, y0 + (y1 - y0) * grow],
+        BadgePlace::Above => [x1 - (x1 - x0) * grow, y1 - (y1 - y0) * grow, x1, y1],
+    }
+}
+
 /// A badge's body and all of its shadow.
 fn with_its_shadow([x0, y0, x1, y1]: [f32; 4]) -> [f32; 4] {
     let [dx, dy] = BADGE_DROP;
@@ -1708,6 +1764,53 @@ mod tests {
             (BADGE_RISE + y0).abs() < 1e-6,
             "the quad stands {} over the card, BADGE_RISE says {BADGE_RISE}",
             -y0
+        );
+    }
+
+    /// The owner, 16.12.2026: the counts on the battlefield's piles drawn
+    /// larger. Beside its card a count grows into all of its room and no
+    /// further: for every count its grown quad, shadow and all, starts on
+    /// the printed border, stands on the card's top edge and not over it,
+    /// and ends inside [`BADGE_ROOM`]; one figure — the piles there mostly
+    /// are — grows by a third and more; nothing grows over the card, nor an
+    /// attachment mark; and the preview's badge is what it was.
+    #[test]
+    fn a_count_on_the_table_grows_into_its_room_and_no_further() {
+        let border = 1.0 - crate::cardrail::PRINTED_BORDER;
+        for count in COUNT_MIN..=COUNT_MAX {
+            let [x0, y0, x1, y1] = table_badge_rect(count, BadgePlace::Beside);
+            let grow = table_badge_scale(count, BadgePlace::Beside);
+            assert!(grow >= 1.0, "×{count} shrank to {grow}");
+            assert!(
+                x0 >= border - 1e-6,
+                "×{count} starts inside the printed border"
+            );
+            assert!(y0 >= 0.0, "×{count} stands {y0} above its card");
+            assert!(
+                x1 - 1.0 <= BADGE_ROOM + 1e-6,
+                "×{count} reaches {} past its card and the room is {BADGE_ROOM}",
+                x1 - 1.0
+            );
+            assert!(
+                y1 < crate::cardrail::CARD_TALL,
+                "×{count} runs off the card's side"
+            );
+            assert!(
+                (table_badge_scale(count, BadgePlace::Above) - 1.0).abs() < f32::EPSILON,
+                "×{count} grew over its card, where the rows leave it no room"
+            );
+        }
+        for count in COUNT_MIN..=9 {
+            assert!(
+                table_badge_scale(count, BadgePlace::Beside) > 1.3,
+                "×{count} is not drawn clearly larger"
+            );
+        }
+        let mark = attached_word(2);
+        assert!((table_badge_scale(mark, BadgePlace::Beside) - 1.0).abs() < f32::EPSILON);
+        assert_eq!(
+            table_badge_quad_rect(mark, BadgePlace::Beside),
+            badge_quad_rect(BadgePlace::Beside)
         );
     }
 

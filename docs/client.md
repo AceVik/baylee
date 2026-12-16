@@ -3350,7 +3350,23 @@ on objects of its own:
   says what the card *is* in numbers", below; `docs/legal.md` §3).
 - **The count badge** stands at the card's top-right corner, outside it:
   over the top edge in a duel, beside the right edge at a ring ("Grouping
-  and the token summary").
+  and the token summary"). On the battlefield it is drawn larger than on
+  the preview where its room allows (the owner, 16.12.2026: *"Mach die xN
+  auf den Kartenstapeln auf dem Battlefield größer"*): beside the card the
+  whole badge — body, figures, shadow — grows from the printed border at
+  the card's top edge into all of `cardplate::BADGE_ROOM`, the room the
+  held cell after a merged card leaves past a tapped neighbour and a tapped
+  card leaves under its own right end (`cardplate::table_badge_scale`,
+  `table_badge_rect`; the material draws the count's own quad,
+  `BadgeMaterial::on_table`, and the table stretches the one badge mesh to
+  it). That is 1.34× for a count of one figure, which piles mostly are, and
+  about 1.01× for two and three, whose body already filled the room. Over
+  the card (an ultrawide duel) it stays as it was, since its rows leave it
+  `BADGE_RISE` of felt and no more; an attachment mark stays as it was;
+  the preview's badge and a pile's number beside its zone keep their own
+  quads (`only_the_battlefields_count_is_drawn_larger`). More would need
+  more room: the owner's rule that no badge lies on another card's print
+  (`no_badge_lies_on_another_cards_print`) holds it there.
 - **The offer's light** lies on the felt round the card (`floormat.rs`,
   `floor.wesl`, `floor_light`): a quad under the card, `floormat::REACH`
   (0.10 card widths) past it on every side, added to the felt at

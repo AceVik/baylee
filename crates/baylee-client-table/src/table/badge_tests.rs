@@ -16,13 +16,25 @@ use bevy::ecs::world::CommandQueue;
 /// stands the badge at another corner and this goes red.
 #[test]
 fn the_badge_lies_where_cardplate_puts_it() {
-    for place in [BadgePlace::Above, BadgePlace::Beside] {
-        let at = badge_transform(0.0, place).translation;
-        let size = crate::badgemat::quad_size();
+    for (place, count) in [
+        (BadgePlace::Above, 2),
+        (BadgePlace::Beside, 2),
+        (BadgePlace::Beside, 47),
+        (BadgePlace::Beside, cardplate::attached_word(1)),
+    ] {
+        let laid = badge_transform(0.0, place, count);
+        let at = laid.translation;
+        let size = crate::badgemat::quad_size() * laid.scale.truncate();
         let (w, h) = (size.x * CARD_WIDTH, size.y * DOWN_THE_CARD);
         let top = (CARD_HEIGHT * 0.5 - (at.y + h * 0.5)) / DOWN_THE_CARD;
         let left = (at.x - w * 0.5) / CARD_WIDTH + 0.5;
-        let [x0, y0, x1, y1] = cardplate::badge_quad_rect(place);
+        let [x0, y0, x1, y1] = cardplate::table_badge_rect(count, place);
+        assert!(
+            (size.x - (x1 - x0)).abs() < 1e-5 && (size.y - (y1 - y0)).abs() < 1e-5,
+            "{place:?} ×{count}: the badge is laid {size} and cardplate says {}×{}",
+            x1 - x0,
+            y1 - y0
+        );
         assert!(
             (top - y0).abs() < 1e-5,
             "{place:?}: the badge's quad starts {top} card widths down the card, not at {y0}"
@@ -80,7 +92,7 @@ fn a_badge_lies_on_its_card_and_under_the_next_one() {
             assert_eq!(card.badge, 2, "the placement carries the count");
             let face = card.lift + CARD_THICKNESS;
             let badge = card.lift
-                + badge_transform(card.rung, card.slot.badge_place())
+                + badge_transform(card.rung, card.slot.badge_place(), card.badge)
                     .translation
                     .z;
             assert!(
@@ -743,4 +755,72 @@ fn every_drawn_card_stands_inside_its_lane() {
         }
     }
     assert!(hidden > 500, "only {hidden} cards were left out");
+}
+
+/// The owner, 16.12.2026: "Mach die xN auf den Kartenstapeln größer (nur auf
+/// dem Battlefield)". A merged card's count at a ring, where its card is
+/// drawn smallest, is laid a third larger and more than the quad its count
+/// is drawn in, and drawn on the table's own material for that quad; the
+/// preview's badge and a pile's number beside its zone keep the quads they
+/// always had, and so their size.
+#[test]
+fn only_the_battlefields_count_is_drawn_larger() {
+    let card = placements(&crowded(6, 16.0 / 9.0, 3, |_| false))
+        .into_iter()
+        .find(|p| p.badge > 0)
+        .expect("a merged card");
+    assert_eq!(
+        card.slot.badge_place(),
+        BadgePlace::Beside,
+        "the premise: a ring of six"
+    );
+    assert!(card.badge < 10, "the premise: a count of one figure");
+    let mut world = World::new();
+    let mut index = SceneIndex {
+        badge_quad: Some(Handle::default()),
+        ..default()
+    };
+    let mut materials = Assets::<BadgeMaterial>::default();
+    let entity = world.spawn(Transform::default()).id();
+    let mut queue = CommandQueue::default();
+    let mut commands = Commands::new(&mut queue, &world);
+    sync_badge(
+        &mut commands,
+        &mut index,
+        &mut materials,
+        entity,
+        &card,
+        &home(),
+    );
+    queue.apply(&mut world);
+    let (local, drawn) = world
+        .query::<(&Transform, &MeshMaterial3d<BadgeMaterial>)>()
+        .single(&world)
+        .map(|(local, drawn)| (*local, drawn.0.clone()))
+        .expect("one badge");
+    let [x0, y0, x1, y1] = cardplate::table_badge_quad_rect(card.badge, BadgePlace::Beside);
+    let mesh = crate::badgemat::quad_size();
+    let grown = Vec2::new(
+        local.scale.x * mesh.x / (x1 - x0),
+        local.scale.y * mesh.y / (y1 - y0),
+    );
+    assert!(
+        grown.x > 1.3 && (grown.x - grown.y).abs() < 1e-4,
+        "the count is laid {grown} times its quad"
+    );
+    let quad = materials.get(&drawn).expect("its material").params.quad;
+    assert_eq!(quad, Vec4::new(x0, y0, x1, y1), "drawn in its count's quad");
+
+    let preview = crate::badgemat::BadgeParams::new(card.badge, crate::badgemat::PREVIEW);
+    assert_eq!(
+        preview.quad,
+        Vec4::from_array(cardplate::badge_quad_rect(crate::badgemat::PREVIEW)),
+        "the preview's badge changed its quad"
+    );
+    let pile = BadgeMaterial::pile(card.badge, cardplate::Tally::Library);
+    assert_eq!(
+        pile.params.quad,
+        Vec4::from_array(cardplate::pile_badge_quad_rect()),
+        "a pile's number changed its quad"
+    );
 }
