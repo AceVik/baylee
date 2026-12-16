@@ -441,6 +441,7 @@ fn bootstrap(root: &Path, vm: &Vm, zone: &str) -> Result<()> {
         if ssh(vm, zone, "test -f /var/lib/baylee-setup.done", None).is_ok() {
             break;
         }
+        ensure!(!matches!(vm_state(vm), Ok(None)), "the VM is gone (spot preemption during its setup)");
         ensure!(begin.elapsed() < Duration::from_secs(20 * 60), "the VM setup did not finish in 20 minutes");
         std::thread::sleep(Duration::from_secs(15));
     }
