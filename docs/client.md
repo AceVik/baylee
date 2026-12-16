@@ -1597,7 +1597,11 @@ every window but a phone's.
   ring's size), so it is drawn on top and is the board the pointer takes;
   boards kept apart lie on the felt exactly as the ring lays them
   (`boards_kept_apart_lie_on_the_felt_and_overlapping_ones_stack`). The
-  order is each placement's `rank`.
+  order is each placement's `rank`. A seat's plate keeps clear of other
+  seats' places as it always has (`attached::plate_on`), so a board laid
+  over another's hearth edge can leave that plate no room, and it stands
+  down; the seat's chip in the players' strip says the same and takes the
+  same presses.
 - **Kept per device** in `ClientSettings::table.free` (`free::FreeBoards`):
   by the number of seats (two to eight) and each seat's place counted from
   mine in turn order (`SeatSlot::ring_index`), so the next table of that

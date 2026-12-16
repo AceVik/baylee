@@ -200,7 +200,7 @@ fn the_pointer_moves_turns_and_sizes_a_board() {
     let at = pivot + Vec2::new(1.5, -0.7);
     let moved = lay_one(hold(Grip::Move, at).to(&slot, felt, at + Vec2::new(-3.0, 2.0), false));
     assert!(near(moved.footprint_center(), pivot + Vec2::new(-3.0, 2.0)));
-    assert!((moved.facing - slot.facing).abs() < 1e-6 && moved.scale == slot.scale);
+    assert!((moved.facing - slot.facing).abs() < 1e-6 && (moved.scale - slot.scale).abs() < 1e-6);
 
     // A corner: taken at a distance, let go at one and a half times it.
     let at = pivot + Vec2::new(4.0, 3.0);

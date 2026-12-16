@@ -996,23 +996,25 @@ fn spawn_arrange_bar(
         commands.entity(row).add_child(button);
     }
     commands.entity(bar).add_child(row);
-    // What each part of a board does, under the buttons: words over the
-    // felt, with the shadow the HUD's ink stands on, never in the way of
-    // a press.
+    // What each part of a board does, under the buttons: a line on the
+    // HUD's glass, which a press passes through to the board under it.
     let hint = commands
         .spawn((
-            Text::new(Phrase::FreeArrangeHint.text(lang)),
-            tf(fonts, 12.0),
-            TextColor(palette::DIALOG_INK),
-            TextShadow {
-                offset: Vec2::new(0.0, 1.0),
-                color: palette::SHADOW,
-            },
             Node {
                 max_width: px(MENU_W),
+                padding: UiRect::axes(px(8.0), px(4.0)),
+                border_radius: btn_radius(),
+                align_self: AlignSelf::FlexStart,
                 ..default()
             },
+            BackgroundColor(palette::LOG_GLASS_TOP.with_alpha(0.82)),
             Pickable::IGNORE,
+            children![(
+                Text::new(Phrase::FreeArrangeHint.text(lang)),
+                tf(fonts, 12.0),
+                TextColor(palette::DIALOG_INK),
+                Pickable::IGNORE,
+            )],
         ))
         .id();
     commands.entity(bar).add_child(hint);

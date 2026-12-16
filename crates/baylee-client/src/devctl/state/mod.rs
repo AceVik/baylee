@@ -1691,8 +1691,7 @@ fn free_json(believed: &Believed, duel: &Duel) -> serde_json::Value {
     let frames: Vec<serde_json::Value> = believed
         .free_frames
         .as_deref()
-        .map(|f| f.0.as_slice())
-        .unwrap_or_default()
+        .map_or(&[][..], |f| f.0.as_slice())
         .iter()
         .map(|f| {
             let middle = f.corners.iter().copied().sum::<Vec2>() / 4.0;

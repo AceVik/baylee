@@ -96,9 +96,10 @@ fn a_turned_and_sized_board_is_taken_where_it_is_drawn() {
     }
     // A point of the ring's board 1 that the moved board does not cover.
     let side = Vec2::new(base.facing.cos(), -base.facing.sin());
-    let gone = (0..40)
+    let gone = (0..40_u8)
         .map(|k| {
-            base.footprint_center() + side * (base.footprint().x * (k as f32 / 40.0 - 0.5) * 1.9)
+            base.footprint_center()
+                + side * (base.footprint().x * (f32::from(k) / 40.0 - 0.5) * 1.9)
         })
         .find(|p| !free::holds(&slot, *p) && layout.on_felt().all(|s| !free::holds(s, *p)))
         .expect("the board left some of its old place bare");
@@ -126,8 +127,8 @@ fn where_two_boards_overlap_the_pointer_takes_the_upper() {
     assert_eq!(duel.free.raise_of(layout.slots[0].player), 0.0);
     let lens = home_lens(&duel);
     let frames = frames(&layout, &duel.free, &lens);
-    let both = (0..60)
-        .map(|k| mine + Vec2::new((k as f32 - 30.0) * 0.3, 1.0))
+    let both = (0..60_u8)
+        .map(|k| mine + Vec2::new((f32::from(k) - 30.0) * 0.3, 1.0))
         .find(|p| free::holds(&layout.slots[0], *p) && free::holds(&layout.slots[1], *p))
         .expect("the two overlap somewhere");
     let at = lens
@@ -202,6 +203,7 @@ fn release(app: &mut App) {
 /// arranging, the same hand moves it, a corner sizes it, the knob turns
 /// it, and the release keeps all of it on this device.
 #[test]
+#[allow(clippy::too_many_lines)] // one hand: playing, a move, a size, a turn, done
 fn a_board_moves_only_while_arranging_and_is_kept_when_let_go() {
     let duel = free_duel(4, None);
     let lens = home_lens(&duel);

@@ -690,8 +690,9 @@ pub struct Duel {
     /// The free table (the owner, 16.12.2026; [`free`]): the player's
     /// placements of the boards in effect at this table, the ring they are
     /// laid over, how high each board lies, and whether the pointer is
-    /// arranging them.
-    pub free: free::FreeTable,
+    /// arranging them. Boxed: the duel is moved and copied whole in tests
+    /// and replays, and this is the one part of it most tables never use.
+    pub free: Box<free::FreeTable>,
     /// The hand's drawer on a phone (DESIGN-v8 WA11,
     /// `client-core::handdrawer`): what the player last did with it.
     pub hand_drawer: baylee_client_core::handdrawer::HandDrawer,

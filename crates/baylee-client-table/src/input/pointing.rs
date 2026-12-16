@@ -56,7 +56,11 @@ pub struct SeatPresses<'w, 's> {
 /// pending choice: it selects a target, declares an attacker, or plays a card.
 /// Resolving that here rather than in the renderer keeps one place where a
 /// click becomes an action.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one branch per clickable widget kind
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    clippy::type_complexity
+)] // one branch per clickable widget kind; the readers grouped to fit bevy's count
 pub fn pointer(
     mut clicks: MessageReader<PointerClick>,
     cards: Query<&CardVisual>,

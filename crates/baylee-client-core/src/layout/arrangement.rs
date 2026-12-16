@@ -298,7 +298,8 @@ impl Arrangement {
             | Self::UprightRing
             | Self::ArcRail
             | Self::Spotlight
-            | Self::TurntableRows => Ok(()),
+            | Self::TurntableRows
+            | Self::Free => Ok(()),
             // Where the pair keeps the duel's size beside its flanks
             // (measured, `every_board_is_on_screen_or_one_interest_away`:
             // at five and six seats a 1708 window holds it and an 1180 one
@@ -317,7 +318,6 @@ impl Arrangement {
                 Compact => Err(Phrase::ArrNotHereWindow),
                 Narrow | Wide | Vast => Ok(()),
             },
-            Self::Free => Ok(()),
         }
     }
 

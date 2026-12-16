@@ -307,6 +307,9 @@ pub fn pick(
     })
 }
 
+/// The seats' own ink and the frames: interface nodes that are the table's.
+type TableInk = Or<(With<crate::hud::SeatBarRoot>, With<BoardFrames>)>;
+
 /// Whether a press under the mouse belongs to the HUD and not to the
 /// table: any interface node under it but the seats' own ink (plates,
 /// steps) and the frames, which are the table's.
@@ -314,7 +317,7 @@ pub fn pick(
 pub struct OverTheHud<'w, 's> {
     hovers: Option<Res<'w, HoverMap>>,
     nodes: Query<'w, 's, (), With<Node>>,
-    table_ink: Query<'w, 's, (), Or<(With<crate::hud::SeatBarRoot>, With<BoardFrames>)>>,
+    table_ink: Query<'w, 's, (), TableInk>,
     parents: Query<'w, 's, &'static ChildOf>,
 }
 
