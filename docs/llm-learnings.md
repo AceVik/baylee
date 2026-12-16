@@ -9157,3 +9157,45 @@ main of 09.12.2026:
   fixed: Akiri's "choose up to one Equipment" lists no rows, and the
   Equipment tucked under its creature shows a strip of a few pixels to
   click.
+
+## 2026-12-16 — What the twelve cards' reader rules reach
+
+- **Measure a reader rule by the reader before it.** The rules of
+  `6b3de15af0` were written for five of the owner's twelve cards. Built once
+  with the three reader files of the commit before (`3a0a1bbeeb`) and once as
+  they are, `transcode-report --list-read --samples` over the same corpus
+  (bf2e330ee54) read 27,599 and 27,614 scripts in full, none lost. The
+  fifteen new are the five plus ten cards nobody had asked for, all
+  admitted and played here. `reach-list` alone would have said 21: eleven
+  of its names were read just as well before and are not this batch's.
+- **A refusal moved is not a card one short.** The report names a script's
+  first refusal only. Three scripts' first refusal moved: Scourge of the
+  Throne to `CheckDefinedPlayer`, Leyline of Combustion and Psychic Battle
+  to the new `BecomesTargetOnce` guard. Whether anything stands behind the
+  next refusal is unknown until it is patched and measured again.
+- **A dev-board Saga has entered.** A Saga placed with `Duel::battlefield`
+  gets its first lore counter at the start, and chapter I asks before the
+  first main phase; set the lore counter after answering it, or the test
+  meets chapter I where it waited for chapter IV.
+- **`reach_main_phase` answers priority only.** From the other player's
+  turn it meets their attack declaration and panics; `reach_their_main_phase`
+  (a `pass_until`) walks past it.
+- **An anthem in the board is part of the arithmetic.** Fear of Missing
+  Out's first attack was made under the Glorious Anthem that later became
+  its graveyard's fourth card type, as a 3/4.
+- **The end of combat comes without attackers** (CR 508.8 skips declare
+  blockers and combat damage only): Zariel's emblem triggered after a first
+  combat nobody attacked in, as printed.
+- `codegen --promote-generated --check` prints whole-file diffs. Apply it
+  and read `git diff -U0` instead: here only the ten coverage lines moved.
+- A copied `data/scryfall-cache` from another checkout can lack the cards
+  admitted since; `batch` then stops at `codegen --tables` ("no cached
+  printing"). `xtask scryfall-cache` fetches the gaps and the pinned
+  printings; then restart the batch from a clean tree.
+- The review (Claude Sonnet 5.5) found no rules defect in the ten; what
+  the author left out were boundaries a sentence draws that no first draft
+  reached for: an intervening "if" that fails between triggering and
+  resolving (Fear of Missing Out's delirium), "you attack" against an
+  opponent's attack (Karlach), and a creature that arrives after a
+  "creatures you control get" resolved (Zariel's +1, CR 611.2c). Write
+  those three cases with the first draft.
