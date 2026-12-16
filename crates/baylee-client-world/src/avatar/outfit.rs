@@ -204,10 +204,11 @@ pub(super) fn mantle(p: &Palette, job: Option<NpcRole>, finish: Option<Mantle>) 
         28.
     } else {
         match p.people {
-            People::Catfolk => 49.,
+            People::Catfolk | People::Foxfolk => 49.,
             People::Dwarf => 61.,
-            People::Human => 71.,
-            People::Elf => 84.,
+            People::Human | People::Vampire => 71.,
+            People::Elf | People::Riverfolk => 84.,
+            People::Stoneborn => 78.,
         }
     };
     let fitted = p.gender == Gender::Feminine;
@@ -285,6 +286,9 @@ pub(super) fn mantle(p: &Palette, job: Option<NpcRole>, finish: Option<Mantle>) 
 }
 
 pub(super) fn tail(p: &Palette) -> Sculpt {
+    if p.people == People::Foxfolk {
+        return super::features::brush(p);
+    }
     let mut m = Sculpt::default();
     // One uninterrupted centreline carries the stripes around the curl.
     let path = |t: f32| {

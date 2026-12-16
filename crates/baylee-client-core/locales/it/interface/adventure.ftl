@@ -84,6 +84,10 @@ WorldSent = Offerta inviata
 
 WorldElf = Elfo
 WorldDwarf = Nano
+WorldFoxfolk = Kitsune
+WorldRiverfolk = Tritone
+WorldStoneborn = Elementale di terra
+WorldVampire = Vampiro
 WorldPeople = Stirpe
 WorldCharacter = Personaggio
 WorldEquipment = Equipaggiamento
@@ -244,3 +248,4 @@ SculptNoseWidth = Larghezza del naso
 SculptNoseLength = Lunghezza del naso
 SculptMouth = Larghezza bocca
 SculptLips = Volume delle labbra
+SculptAge = Età apparente

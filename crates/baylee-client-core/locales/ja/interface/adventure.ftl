@@ -84,6 +84,10 @@ WorldSent = 提案を送信しました
 
 WorldElf = エルフ
 WorldDwarf = ドワーフ
+WorldFoxfolk = 狐
+WorldRiverfolk = マーフォーク
+WorldStoneborn = 大地の精霊
+WorldVampire = 吸血鬼
 WorldPeople = 種族
 WorldCharacter = キャラクター
 WorldEquipment = 装備
@@ -244,3 +248,4 @@ SculptNoseWidth = 鼻の幅
 SculptNoseLength = 鼻の長さ
 SculptMouth = 口の幅
 SculptLips = 唇の厚さ
+SculptAge = 見た目の年齢

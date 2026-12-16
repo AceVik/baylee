@@ -1,5 +1,17 @@
 # Legal & Licensing Policy
 
+### Adventure worldbuilding · 16 December 2026
+
+Point 4 of the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy)
+excludes Wizards IP in other games even when free. Its FAQ covers places,
+characters, plots and histories. Use original settings, names, stories and
+visual designs for Adventure, including generated quests. An independently
+designed vampire village is one example. Recreating an existing Magic town
+under a new name can still reproduce protected expression. A disclaimer
+does not grant a licence. For use beyond the policy, request written
+permission via [Wizards support](https://support.wizards.com/).
+This review does not clear the separate card-table integration.
+
 ### Sonnenhain · 13 December 2026
 
 Adventure extends Baylee's existing non-commercial desktop client and

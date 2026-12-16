@@ -7,7 +7,16 @@ export const roles = {
     Villager: "Bewohner",
     Enemy: "Gegner",
 };
-export const people = { Human: "Mensch", Catfolk: "Katzenvolk", Elf: "Elf", Dwarf: "Zwerg" };
+export const people = {
+    Human: "Mensch",
+    Catfolk: "Katzenvolk",
+    Elf: "Elf",
+    Dwarf: "Zwerg",
+    Foxfolk: "Kitsune",
+    Riverfolk: "Meervolk",
+    Stoneborn: "Elementar",
+    Vampire: "Vampir",
+};
 export const grade = {
     Normal: "#FFFFFF", Magisch: "#66B8FF", Selten: "#FFD058", Legendär: "#FF8F40", Mythisch: "#CD8CFF",
 };
@@ -71,6 +80,8 @@ export const models = {
     Brazier: "Feuerschale",
     Stall: "Marktstand",
 };
+/** Years, including the implicit age of residents created before this field existed. */
+export const ages = { min: 18, max: 80, default: 30 };
 export const point = (x, z) => ({ x, z });
 export const clamp = (n, min = -240, max = 240) => Math.min(max, Math.max(min, n));
 export const coord = (n) => clamp(Math.round(n));
@@ -117,7 +128,13 @@ export function blocker(prop) {
 }
 export function decode(text) {
     // Match the client's legacy appearance without changing neutral enemy behaviour.
-    const world = JSON.parse(text, (key, value) => key === "gender" && value === "Neutral" ? "Masculine" : value);
+    const world = JSON.parse(text, (key, value) => {
+        if (key === "gender" && value === "Neutral")
+            return "Masculine";
+        if (key === "age" && (value === 0 || value === ages.default))
+            return undefined;
+        return value;
+    });
     // Match the engine's compatibility view for legacy two-zone packages.
     if (world.version === 1) {
         for (const zone of ["town", "forest"]) {
@@ -132,6 +149,8 @@ export function decode(text) {
 export function encode(world) {
     const omit = (key, value) => {
         if (world.version === 1 && key === "exits")
+            return undefined;
+        if (key === "age" && (value === 0 || value === ages.default))
             return undefined;
         if (key === "sculpt" && Array.isArray(value) && value.length === 12 &&
             value.every((offset) => offset === 0))

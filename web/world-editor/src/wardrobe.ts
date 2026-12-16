@@ -1,6 +1,7 @@
 import { button, el } from "./fields.js";
 import {
   ancestry,
+  assignAge,
   assignBeard,
   assignGender,
   assignOrigin,
@@ -25,7 +26,7 @@ import {
 } from "./costume.js";
 import type { Ancestry, FaceAxis, FaceGroup, Outfit, Slot } from "./costume.js";
 import { garment, portrait, swatch } from "./emblem.js";
-import { allNpcs, available, encode, roles, zones } from "./world.js";
+import { ages, allNpcs, available, encode, people, roles, zones } from "./world.js";
 import type { Npc, World } from "./world.js";
 import { Preview } from "./preview.js";
 
@@ -38,15 +39,16 @@ const tabs = {
   colors: "Farben",
 };
 type Tab = keyof typeof tabs;
+const keys = <T extends object>(record: T) => Object.keys(record) as (keyof T)[];
 const population: Record<string, Ancestry[]> = {
-  Grundvölker: ["Human", "Catfolk", "Elf", "Dwarf"],
+  Spielervölker: keys(people).filter((key) => key !== "Stoneborn"),
+  "Bergvolk · nur NPCs": ["Stoneborn"],
   "Orks und Riesen": ["Orc", "Goblin", "Troll", "Ogre"],
   "Himmel und Tiefe": ["Angel", "Demon", "Raven", "Owl", "Hawk"],
   Schuppenvölker: ["Lizard", "Drake"],
   "Wald und Wildnis": ["Wolf", "Fox", "Hare", "Stag", "Boar", "Minotaur", "Satyr", "Dryad"],
 };
 const display = (n: Npc) => n.name.de || n.name.en || "#" + n.id;
-const keys = <T extends object>(record: T) => Object.keys(record) as (keyof T)[];
 function pressed(node: HTMLButtonElement, on: boolean) {
   node.classList.toggle("active", on);
   node.setAttribute("aria-pressed", String(on));
@@ -272,40 +274,43 @@ export function wardrobe(
   }
   function measure(
     n: Npc,
-    key: "height" | "fullness" | FaceAxis,
+    key: "height" | "fullness" | "age" | FaceAxis,
     name: string,
     low: string,
     high: string,
   ) {
     const height = key === "height";
+    const age = key === "age";
+    const neutral = age ? ages.default : 0;
     const facial = typeof key === "number";
     const limit = height ? 25 : 50;
-    const field = el("div", "measure");
+    const field = el("div", age ? "measure face-age" : "measure");
     const label = el("label", "", name);
     const range = el("input");
     range.type = "range";
     range.id = label.htmlFor = (facial ? "wardSculpt-" : "wardBody-") + key;
-    range.min = String(-limit);
-    range.max = String(limit);
+    range.min = String(age ? ages.min : -limit);
+    range.max = String(age ? ages.max : limit);
     range.step = "1";
-    range.valueAsNumber = (facial ? n.appearance.sculpt?.[key] : n.appearance[key]) ?? 0;
+    range.valueAsNumber = (facial ? n.appearance.sculpt?.[key] : n.appearance[key]) ?? neutral;
     const value = el("output");
     value.htmlFor.add(range.id);
     const assign = (actor: Npc, v: number) => {
       if (facial) sculptFace(actor, key, v);
+      else if (age) assignAge(actor, v);
       else if (v) actor.appearance[key] = v;
       else delete actor.appearance[key];
     };
-    const reset = button("↺", () => edit((actor) => assign(actor, 0)));
+    const reset = button("↺", () => edit((actor) => assign(actor, neutral)));
     reset.id = "wardDefault-" + key;
     reset.title = name + " zurücksetzen";
     reset.setAttribute("aria-label", reset.title);
     const read = () => {
       const v = range.valueAsNumber;
-      value.value = height ? 100 + v + " %" : v > 0 ? "+" + v : String(v);
+      value.value = age ? v + " Jahre" : height ? 100 + v + " %" : v > 0 ? "+" + v : String(v);
       range.setAttribute("aria-valuetext", value.value);
-      field.classList.toggle("adjusted", v !== 0);
-      reset.disabled = !v;
+      field.classList.toggle("adjusted", v !== neutral);
+      reset.disabled = v === neutral;
     };
     read();
     // Keep the thumb under the pointer. The provisional figure is never
@@ -316,7 +321,7 @@ export function wardrobe(
         original = false;
         updateView();
       }
-      if (facial) {
+      if (facial || age) {
         const sample = { ...n, appearance: { ...n.appearance } };
         assign(sample, range.valueAsNumber);
         viewer?.sample(sample);
@@ -341,15 +346,19 @@ export function wardrobe(
     base.onchange = () => edit((actor) => (actor.appearance.face = base.selectedIndex));
     label.append(base);
     header.append(label);
-    options.append(header);
+    options.append(header, measure(n, "age", "Alter", String(ages.min), String(ages.max)));
     if (!canSculpt(n)) {
-      section("Eigene Kopfform", "Für dieses Volk gibt es nur Grundformen. Beim Wechsel bleiben die Gesichtsregler gespeichert.");
+      section("Eigene Kopfform", "Für dieses Volk kannst du Grundform und Alter wählen. Beim Wechsel bleiben die Gesichtsregler gespeichert.");
       return;
     }
 
-    const reset = button("Alle Regler zurücksetzen", () => edit((actor) => delete actor.appearance.sculpt));
+    const reset = button("Alle Regler zurücksetzen", () => edit((actor) => {
+      delete actor.appearance.sculpt;
+      assignAge(actor, ages.default);
+    }));
     reset.id = "wardFaceReset";
-    reset.disabled = !n.appearance.sculpt?.some(Boolean);
+    reset.disabled = !n.appearance.sculpt?.some(Boolean) &&
+      (n.appearance.age ?? ages.default) === ages.default;
     header.append(reset);
     const groups = el("div", "face-groups");
     groups.setAttribute("role", "group");

@@ -9,6 +9,7 @@ use super::SIDES;
 use super::palette::{Paint, Palette};
 use super::sculpt::Sculpt;
 
+mod age;
 mod gaze;
 mod morph;
 pub(super) use gaze::eyes;
@@ -17,22 +18,22 @@ pub(super) use morph::Morph;
 // Height, half-width, depth, forward offset. The flattened cheeks narrow
 // into the jaw below the zygomatic arch.
 const SKULL: [[f32; 4]; 24] = [
-    [-21.2, 4.65, 5., 10.4],
-    [-20.35, 7.3, 8.6, 8.52],
-    [-18.8, 10.33, 11.35, 6.48],
-    [-17., 12.74, 13.42, 4.66],
-    [-15., 14.76, 14.95, 3.82],
-    [-13., 16.18, 16., 3.28],
-    [-11., 17.36, 17., 2.4],
-    [-10., 17.95, 17.5, 1.85],
-    [-9.35, 18.3, 17.85, 1.5],
-    [-8.75, 18.62, 18.1, 1.21],
-    [-8., 19., 18.4, 0.95],
-    [-7.25, 19.38, 18.7, 0.69],
-    [-6.25, 19.86, 18.98, 0.54],
-    [-5., 20.5, 19.1, 0.6],
-    [-3., 21.3, 19.6, 0.4],
-    [-1.5, 21.4, 19.6, 0.3],
+    [-20.49, 4.74, 5.2, 10.5],
+    [-19.6, 8.09, 8.7, 8.78],
+    [-18.32, 10.88, 11.27, 6.85],
+    [-16.8, 13.02, 13.35, 5.1],
+    [-15., 14.94, 14.95, 3.96],
+    [-13., 16.56, 16.1, 3.17],
+    [-11., 17.88, 17.08, 2.31],
+    [-10., 18.47, 17.5, 1.87],
+    [-9.05, 18.97, 17.94, 1.43],
+    [-8.27, 19.34, 18.28, 1.12],
+    [-7.57, 19.63, 18.56, 0.88],
+    [-6.85, 19.89, 18.79, 0.71],
+    [-6.05, 20.16, 18.98, 0.59],
+    [-5., 20.47, 19.18, 0.5],
+    [-3., 20.95, 19.47, 0.38],
+    [-1.5, 21.19, 19.61, 0.3],
     [0., 21.35, 19.7, 0.2],
     [1.5, 21.5, 20., 0.1],
     [3., 21.6, 20.3, 0.],
@@ -44,30 +45,38 @@ const SKULL: [[f32; 4]; 24] = [
 ];
 
 pub(super) fn width(p: &Palette, y: f32, radius: f32) -> f32 {
-    let taper = ((-y - 3.) / 15.).clamp(0., 1.);
+    let taper = ((-y + 3.) / 21.).clamp(0., 1.);
     let jaw = match p.people {
-        People::Elf => -0.13,
-        People::Dwarf => 0.17,
-        People::Catfolk => 0.13,
+        People::Elf => -0.044,
+        People::Dwarf => 0.14,
+        People::Catfolk => 0.11,
+        People::Foxfolk => 0.035,
+        People::Riverfolk => -0.022,
+        People::Stoneborn => 0.119,
+        People::Vampire => -0.049,
         People::Human => 0.,
     };
     let chin = match p.gender {
-        Gender::Masculine | Gender::Legacy => 0.052,
-        Gender::Feminine => -0.085,
+        Gender::Masculine | Gender::Legacy => 0.043,
+        Gender::Feminine => -0.032,
     };
     let line = match p.face {
-        1 => -0.075 * taper + 0.025 * soft(0., (y + 4.) / 7.),
+        1 => -0.047 * taper + 0.014 * soft(0., (y + 4.) / 8.),
         2 => 0.07 * soft(0., (y + 12.) / 13.),
         3 => 0.074 * taper,
         4 => -0.064 * soft(0., (y + 7.) / 18.),
-        5 => 0.025 * soft(0., (y + 2.) / 7.) - 0.102 * taper,
-        6 => 0.049 * soft(0., (y + 14.) / 11.),
+        5 => 0.017 * soft(0., (y + 2.) / 12.) - 0.065 * taper,
+        6 => 0.037 * soft(0., (y + 14.) / 11.),
         7 => 0.03 * soft(0., (y + 9.) / 10.) - 0.045 * taper,
         _ => 0.,
     };
-    // Broad dwarven jaws and the angular face preset can otherwise flare
-    // out beyond the cheekbone, while narrow elven chins collapse to a point.
-    radius * (1. + (jaw + chin) * taper + line).clamp(0.76, 1.27) * p.sculpt.width_scale(y)
+    // Apply the taper once to the whole profile. Stacking the modifiers
+    // multiplicatively created a pinch below the cheek in narrow presets.
+    let contour = (jaw + chin) * taper + line + p.sculpt.width_scale(y) - 1.;
+    let range = if contour < 0. { 0.18 } else { 0.27 };
+    let rounded = range * (contour / range).tanh();
+    let jowl = (p.age - 0.2) * 0.048 * soft(0., (y + 14.) / 6.);
+    radius * (1. + rounded + jowl)
 }
 
 /// A smooth brush stroke with compact support.
@@ -82,14 +91,16 @@ fn nose(p: &Palette, u: f32, y: f32) -> (f32, f32) {
         return (0., 0.);
     }
     let (breadth, rise, length) = match p.gender {
-        Gender::Feminine => (0.91, 0.34, 0.89),
-        Gender::Masculine | Gender::Legacy => (1.06, -0.17, 1.07),
+        Gender::Feminine => (0.97, 0.32, 0.89),
+        Gender::Masculine | Gender::Legacy => (1.06, -0.13, 1.04),
     };
     let width = breadth
         * match p.people {
             People::Dwarf => 1.28,
-            People::Elf => 0.89,
-            People::Human | People::Catfolk => 1.,
+            People::Elf | People::Vampire => 0.97,
+            People::Riverfolk => 0.93,
+            People::Stoneborn => 1.18,
+            People::Human | People::Catfolk | People::Foxfolk => 1.,
         }
         * match p.face {
             1 | 4 => 0.89,
@@ -100,17 +111,17 @@ fn nose(p: &Palette, u: f32, y: f32) -> (f32, f32) {
     // Keep the root between the eyes. Let the bridge lengthen gradually
     // towards the tip, leaving enough room for the philtrum.
     let stretch = (-y / 7.).clamp(0., 1.);
-    let x = u / (width * (1. + 0.24 * p.sculpt.nose_width));
-    let h = y - rise + p.sculpt.nose_length * 1.1 * stretch;
-    let bridge = soft(x / 4.12, (h + 3.41) / 7.19);
-    let tip = soft(x / 3.47, (h + 7.21) / 3.21);
-    let wing = soft((x - 2.39) / 2.62, (h + 7.88) / 2.15);
-    let base = soft(x / 4.7, (h + 8.95) / 1.25);
-    let nostril = soft((x - 1.97) / 1.33, (h + 8.68) / 0.97);
-    let depth = (2.3 * bridge + 3.2 * tip + 1.21 * wing - 0.11 * nostril)
+    let x = u / (width * (1. + 0.21 * p.sculpt.nose_width + p.age * 0.045));
+    let h = y - rise + (p.sculpt.nose_length * 1.02 + p.age * 0.53) * stretch;
+    let bridge = soft(x / 4.82, (h + 3.15) / 6.45);
+    let tip = soft(x / 3.73, (h + 6.44) / 3.1);
+    let wing = soft((x - 2.54) / 2.47, (h + 7.08) / 1.94);
+    let base = soft(x / 4.5, (h + 8.16) / 1.27);
+    let nostril = soft((x - 2.12) / 1.32, (h + 7.82) / 0.85);
+    let depth = (1.57 * bridge + 2.81 * tip + 1.16 * wing - 0.13 * nostril)
         * length
         * (1. + 0.11 * p.sculpt.nose_length);
-    let tone = 0.07 * bridge + 0.12 * tip - 0.13 * base - 0.38 * nostril;
+    let tone = 0.06 * bridge + 0.13 * tip - 0.09 * base - 0.47 * nostril;
     (depth, tone)
 }
 
@@ -124,9 +135,9 @@ fn relief(p: &Palette, x: f32, y: f32) -> (f32, f32) {
         Gender::Masculine | Gender::Legacy => (0.73, 0., 0.45),
         Gender::Feminine => (0.4, 0.48, 0.16),
     };
-    let cheek = soft((u - 11.25) / 10.8, (y + 5.96 - lift) / 7.73);
-    let hollow = soft((u - 14.5) / 8., (y + 11.5) / 7.);
-    let chin = soft(u / 7., (y + 19.) / 3.8);
+    let cheek = soft((u - 10.9) / 11.7, (y + 6.38 - lift + p.age) / 9.3);
+    let hollow = soft((u - 14.5) / 9., (y + 11.5) / 8.);
+    let chin = soft(u / 8., (y + 18.3) / 3.8);
     let fold = soft(u / 5., (y + 16.) / 2.5);
     let contrast = match p.face {
         1 => 1.26,
@@ -138,11 +149,17 @@ fn relief(p: &Palette, x: f32, y: f32) -> (f32, f32) {
         7 => 0.84,
         _ => 1.,
     };
-    let contrast = contrast + p.sculpt.cheekbones * 0.75;
-    let depth = (0.81 * cheek - 0.31 * hollow) * contrast + brow * arch - 0.8 * socket + jaw * chin
-        - 0.17 * fold;
-    let value =
-        1. + (0.05 * cheek - 0.07 * hollow) * contrast + 0.07 * arch - 0.23 * socket - 0.14 * fold;
+    let contrast = contrast + p.sculpt.cheekbones * 0.62;
+    let orbital = soft((eye - 9.) / 6.6, (y + 2.85) / 2.18);
+    let depth = (0.65 * cheek - 0.13 * hollow) * contrast + brow * arch - 0.59 * socket
+        + jaw * chin
+        - 0.17 * fold
+        + 0.52 * hollow * (0.69 - p.age)
+        - 0.25 * orbital * p.age;
+    let value = 1. + 0.052 * cheek * contrast + 0.06 * arch
+        - 0.19 * socket
+        - 0.13 * fold
+        - (0.21 * orbital + 0.08 * hollow) * p.age;
     let (nose, shade) = nose(p, u, y);
     (depth + nose, value + shade)
 }
@@ -172,7 +189,7 @@ pub(super) fn head(p: &Palette) -> Sculpt {
     m.painted_rings(
         40,
         SKULL.len(),
-        vec3(0., p.sculpt.chin_y(-21.54), 10.4),
+        vec3(0., p.sculpt.chin_y(-20.78), 10.5),
         vec3(0., 25., -1.),
         p.skin,
         |i, a| {
@@ -189,10 +206,13 @@ pub(super) fn head(p: &Palette) -> Sculpt {
             let flush =
                 soft((x.abs() - 11.) / 8., (y + 6.5) / 5.8) + 0.62 * soft(x / 4., (y + 7.4) / 2.9);
             let jaw = ((y + 23.) / 6.).clamp(0.52, 1.);
-            let temple = if p.people == People::Elf { 0.3 } else { 0.17 };
+            let temple = 0.14;
             let shadow = jaw * (1. - temple * lateral.abs().powi(3));
             let beard = super::features::stubble(p, x, y);
-            let paint = p.skin.mix(shade, flush).mix(p.hair.tone(0.34), beard);
+            let paint = p
+                .skin
+                .mix(shade, flush * (1. - 0.37 * p.age))
+                .mix(p.hair.tone(0.34), beard);
             (
                 vec3(x, p.sculpt.chin_y(y), offset + depth * front + carve),
                 paint.tone(tone * shadow),
@@ -200,14 +220,16 @@ pub(super) fn head(p: &Palette) -> Sculpt {
         },
     );
     if p.feline {
+        m.coat();
         super::features::muzzle(&mut m, p);
     } else {
         lips(&mut m, p);
+        age::creases(&mut m, p);
     }
     for s in SIDES {
         if p.feline {
             super::features::ear(&mut m, p, s);
-        } else {
+        } else if p.people != People::Riverfolk {
             let shift = Vec3::X * s * 20.5 * (p.sculpt.width_scale(-5.) - 1.) * 0.01;
             m.shape_layer(|ear| super::features::ear(ear, p, s), |point| point + shift);
         }
@@ -226,8 +248,17 @@ fn brow(m: &mut Sculpt, p: &Palette, s: f32) {
         Gender::Feminine => (0.55, 1.04, 3.9),
         Gender::Masculine | Gender::Legacy => (0.74, 0.76, 3.55),
     };
-    let thick = weight * if p.people == People::Dwarf { 1.29 } else { 1. };
-    let lift = if p.people == People::Elf { 0.36 } else { -0.54 };
+    let thick = weight
+        * if matches!(p.people, People::Dwarf | People::Stoneborn) {
+            1.29
+        } else {
+            1.
+        };
+    let lift = if p.people == People::Elf {
+        -0.22
+    } else {
+        -0.58
+    };
     let brow = p.hair.tone(0.48).mix(p.ink, 0.34);
     let expression = match p.face {
         1 | 6 => 0.28,
@@ -241,10 +272,13 @@ fn brow(m: &mut Sculpt, p: &Palette, s: f32) {
         let x = s * (3.93 + 11.42 * t + p.sculpt.eye_offset() * (1. - 0.55 * t));
         let y = base
             + p.sculpt.brow_offset()
-            + lift * t
+            + (lift - 0.61 * p.age) * t
             + expression * (t - 0.5)
             + arch * (std::f32::consts::PI * t.powf(1.38)).sin();
-        let w = thick * (0.23 + 0.77 * (t * 7.).min(1.)) * (1. - 0.93 * t.powi(2));
+        let w = thick
+            * (0.23 + 0.77 * (t * 7.).min(1.))
+            * (1. - 0.93 * t.powi(2))
+            * (1. - 0.17 * p.age);
         let tint = brow.mix(p.skin, 0.035 + 0.28 * (1. - t * 4.).max(0.));
         [
             (surface(p, x, y - w) + Vec3::Z * 0.25, tint.tone(0.64)),
@@ -336,9 +370,25 @@ fn lips(m: &mut Sculpt, p: &Palette) {
         _ => (0.84, 6.31),
     };
     let width = width * (1. + p.sculpt.mouth_width * 0.19);
-    let fullness = fullness * (1. + p.sculpt.lip_fullness * 0.30);
+    let fullness = fullness * (1. + p.sculpt.lip_fullness * 0.30) * (1. - 0.24 * p.age);
     let projection = 1. + p.sculpt.lip_fullness * 0.2;
     let shadow = p.ink.mix(rose, 0.29);
+    if p.people == People::Vampire {
+        for side in [-1., 1.] {
+            let x = width * side * 0.56;
+            let y = -12.56 + (smile - 0.51 * p.age) * 0.56 * 0.56;
+            let tooth = |dy, depth| surface(p, x, y + dy) + Vec3::Z * (0.14 + projection * depth);
+            m.sweep(
+                p.ivory,
+                0.82,
+                &[
+                    (tooth(0.13, 0.69), 0.49),
+                    (tooth(-0.49, 0.92), 0.37),
+                    (tooth(-1.68, 0.86), 0.045),
+                ],
+            );
+        }
+    }
     let colours = [
         (rose.tone(0.75), rose.tone(0.81)),
         (rose.tone(0.79), rose.tone(0.49)),
@@ -350,7 +400,7 @@ fn lips(m: &mut Sculpt, p: &Palette) {
         m.painted_panel(16, |f| {
             let t = f * 2. - 1.;
             let crown = (1. - t * t).max(0.026);
-            let y = -12.98 + smile * t * t - 0.09 * (t * 6.).cos();
+            let y = -12.56 + (smile - 0.51 * p.age) * t * t - 0.09 * (t * 6.).cos();
             let lip = |offset, depth| {
                 surface(p, width * t, y + crown * offset * fullness)
                     + Vec3::Z * (0.14 + crown * depth * projection)

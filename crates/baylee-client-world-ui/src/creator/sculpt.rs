@@ -60,7 +60,7 @@ pub(super) fn edit(client: &mut WorldClient, pick: Pick) -> bool {
 }
 
 fn readout(position: u8) -> String {
-    let value = Measure::Sculpt(0).offset(position);
+    let value = Measure::Sculpt(0).value(position);
     if value > 0 {
         format!("+{value}")
     } else {
@@ -119,6 +119,7 @@ impl Canvas<'_, '_, '_> {
             );
             self.add_track(block, track);
         }
+        self.age(body, avatar);
         self.rule(body);
         self.compact(
             body,

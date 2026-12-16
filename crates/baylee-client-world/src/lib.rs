@@ -20,7 +20,7 @@ mod scene;
 mod tests;
 
 pub use actors::{WorldPositions, ground};
-pub use avatar::{CLOTH, EYES, FUR, HAIR, SKIN};
+pub use avatar::{CLOTH, EYES, FOX_FUR, FUR, HAIR, RIVER_SKIN, SKIN, STONE_SKIN, VAMPIRE_SKIN};
 pub use avatar::{CharacterPortrait, SpeakerPortrait, npc_mesh};
 pub use input::EnemyHover;
 pub use item_art::item_png;

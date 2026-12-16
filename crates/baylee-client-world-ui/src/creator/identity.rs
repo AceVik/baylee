@@ -15,7 +15,8 @@ impl Canvas<'_, '_, '_> {
     pub(super) fn identity(&mut self, client: &WorldClient) {
         let m = self.kit.m;
         let clearance = m.hit + m.scaled(44.);
-        let top = (self.size.y * 0.5 - m.scaled(248.)).max(clearance);
+        let top = (self.size.y * 0.5 - m.scaled(294.)).max(clearance);
+        let compact = self.size.y < m.scaled(800.);
         let bottom = if self.size.x < m.scaled(1100.) {
             2. * m.hit + m.scaled(48.)
         } else {
@@ -31,7 +32,10 @@ impl Canvas<'_, '_, '_> {
                 max_width: Val::Percent(23.),
                 max_height: px_fixed((self.size.y - top - bottom).max(2. * m.hit)),
                 flex_direction: FlexDirection::Column,
-                padding: UiRect::all(px_fixed(m.pad)),
+                padding: UiRect::axes(
+                    px_fixed(m.pad),
+                    if compact { m.px(8.) } else { px_fixed(m.pad) },
+                ),
                 ..default()
             },
         );
@@ -58,7 +62,7 @@ impl Canvas<'_, '_, '_> {
                 flex_shrink: 0.,
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(m.px(4.)),
-                row_gap: m.px(if self.size.y < m.scaled(800.) { 5. } else { 7. }),
+                row_gap: m.px(if compact { 3. } else { 7. }),
                 ..default()
             },
         );
@@ -85,6 +89,7 @@ impl Canvas<'_, '_, '_> {
             _ => Phrase::WorldBalanced,
         };
         self.feature(body, Phrase::WorldFace, face, "face", Pick::Face);
+        self.age(body, avatar);
         self.compact(
             body,
             glyph::MAGNIFIER,

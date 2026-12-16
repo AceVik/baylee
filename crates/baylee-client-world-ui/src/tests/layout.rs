@@ -118,7 +118,14 @@ fn check_bounds(game: &mut App) {
         );
         if matches!(
             stop.id,
-            "people" | "deck-after" | "offers" | "equipment" | "height" | "fullness"
+            "people"
+                | "deck-after"
+                | "offers"
+                | "equipment"
+                | "height"
+                | "fullness"
+                | "age"
+                | "sculpt"
         ) {
             let mut cursor = entity;
             while let Some(parent) = world.get::<ChildOf>(cursor) {
@@ -129,7 +136,7 @@ fn check_bounds(game: &mut App) {
                         clip.contains(rect.center()),
                         "clipped {stop:?} {rect:?} in {clip:?}"
                     );
-                    if matches!(stop.id, "height" | "fullness") {
+                    if matches!(stop.id, "height" | "fullness" | "age") {
                         assert!(
                             rect.min.x >= clip.min.x + 10. && rect.max.y <= clip.max.y,
                             "clipped slider {stop:?} {rect:?} in {clip:?}"
@@ -224,6 +231,10 @@ fn check_layout(size: UVec2) {
         "Katzenvolk",
         "Elf",
         "Zwerg",
+        "Kitsune",
+        "Meervolk",
+        "Vampir",
+        "Sichtbares Alter",
         "Größe",
         "100 %",
         "Körperfülle",

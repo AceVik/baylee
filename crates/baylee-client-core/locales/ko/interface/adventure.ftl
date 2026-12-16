@@ -84,6 +84,10 @@ WorldSent = 제안을 보냈습니다
 
 WorldElf = 엘프
 WorldDwarf = 드워프
+WorldFoxfolk = 키츠네
+WorldRiverfolk = 인어
+WorldStoneborn = 대지의 정령
+WorldVampire = 흡혈귀
 WorldPeople = 종족
 WorldCharacter = 캐릭터
 WorldEquipment = 장비
@@ -244,3 +248,4 @@ SculptNoseWidth = 코 너비
 SculptNoseLength = 코 길이
 SculptMouth = 입 너비
 SculptLips = 입술 두께
+SculptAge = 겉보기 나이

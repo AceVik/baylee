@@ -491,6 +491,15 @@
 #wardFaceReset {
   min-height: 36px;
 }
+.face-age {
+  margin: 12px 0 0;
+}
+.face-age .measure-ends::before {
+  display: none;
+}
+.face-age.adjusted {
+  border-color: #8d744c;
+}
 .face-groups {
   display: flex;
   align-items: stretch;
@@ -640,22 +649,37 @@
     gap: 5px;
   }
 }
-@media (max-height: 825px) {
+@media (max-height: 940px) {
   #wardChoices:has(.face-sliders) {
-    padding-block: 10px;
+    padding-block: 7px;
+  }
+  .face-age {
+    grid-template-columns: auto minmax(0, 1fr) 64px 26px;
+    margin-top: 6px;
+    padding: 4px 10px;
+  }
+  .face-age input[type="range"] {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .face-age output {
+    text-align: right;
+  }
+  .face-age .measure-ends {
+    display: none;
   }
   .face-groups {
-    margin: 9px 0;
+    margin: 6px 0;
   }
   .face-sliders .measure {
-    padding: 5px 10px;
-    margin-bottom: 6px;
+    padding: 3px 10px;
+    margin-bottom: 4px;
   }
   .face-sliders .measure input[type="range"] {
     grid-row: 2;
     width: calc(100% - 108px);
     justify-self: center;
-    height: 23px;
+    height: 22px;
   }
   .face-sliders .measure-ends {
     grid-row: 2;
@@ -664,5 +688,13 @@
   .face-sliders .measure-ends::before {
     top: 100%;
     height: 3px;
+  }
+}
+@media (max-height: 720px) {
+  #wardrobe #wardTabs button {
+    min-height: 41px;
+  }
+  .ward-copy {
+    padding-block: 7px;
   }
 }

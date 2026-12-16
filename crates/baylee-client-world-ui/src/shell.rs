@@ -104,6 +104,7 @@ impl Screen<'_, '_> {
             // Sliders update their own readouts. Rebuilding the sheet for a
             // drag would despawn its pointer target after the first step.
             appearance: Appearance {
+                age: 0,
                 height: 0,
                 fullness: 0,
                 sculpt: [0; 12],

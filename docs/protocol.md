@@ -2672,9 +2672,9 @@ messages, invalid envelopes and excess input close the offending socket.
 
 | Upgrade (GET) | Credential | To gateway → from gateway | Input rate/s and burst |
 |---|---|---|---|
-| `/world/realm?version=8` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
-| `/world/worker?version=8` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
-| `/world/ws?version=8` | player session | `Command` → `Event` | 30, 60 |
+| `/world/realm?version=9` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
+| `/world/worker?version=9` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
+| `/world/ws?version=9` | player session | `Command` → `Event` | 30, 60 |
 
 - Operator credentials are disjoint, with no default or fallback to an agent
   token. A missing or wrong credential returns 401. A second coordinator gets
@@ -2709,6 +2709,13 @@ messages, invalid envelopes and excess input close the offending socket.
   The Adventure client localizes that name and selects the arena by zone.
   The enemy tier and each traveller's starter determine the opposing
   decks independently of these display fields.
+
+**World version 9.** Upgrade all peers together. Appearance adds Foxfolk,
+Riverfolk, Stoneborn and Vampire, plus optional apparent age (18–80).
+Absent or zero means 30. Omit zero for legacy receipt stability.
+Stoneborn is only legal for NPCs. Player creation, character records,
+public player snapshots and the roster share the same allowlist.
+Ancestry and age do not affect deck legality or combat.
 
 **World version 8.** Upgrade all peers together. Appearance adds an optional
 `sculpt` array of 12 signed offsets in −50…50. The order is face width,

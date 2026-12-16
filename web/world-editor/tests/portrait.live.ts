@@ -9,8 +9,12 @@ test("the binary editor retains a sculpted face across export and reload", async
   await expect(page.locator("#filename")).toHaveText("portrait-qa.bayworld · Kopie");
   const click = (id: string) => page.locator("#" + id).click();
   await click("fitActor");
+  await click("wardTab-species");
+  await click("wardSpecies-Stoneborn");
   await click("wardTab-face");
   await click("wardFace-eyes");
+  const age = page.getByRole("slider", {name: "Alter", exact: true});
+  await age.press("End");
   const size = page.locator("#wardSculpt-4");
   await expect(size).toHaveValue("0");
   await size.press("PageUp");
@@ -30,7 +34,10 @@ test("the binary editor retains a sculpted face across export and reload", async
   expect(bytes.subarray(0, 9)).toEqual(Buffer.from("BAYWORLD\x01"));
   await page.reload();
   await click("fitActor");
+  await click("wardTab-species");
+  await expect(page.locator("#wardSpecies-Stoneborn")).toHaveAttribute("aria-pressed", "true");
   await click("wardTab-face");
   await click("wardFace-eyes");
   await expect(size).toHaveValue(value);
+  await expect(age).toHaveValue("80");
 });

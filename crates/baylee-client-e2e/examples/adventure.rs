@@ -269,11 +269,35 @@ fn portraits(client: &mut Client) -> Result<()> {
     click(client, "sculpt-back", 0)?;
     click(client, "people", 1)?;
     photograph(client, "katzenvolk")?;
+    for (index, key, title) in [
+        (4, "Foxfolk", "kitsune"),
+        (5, "Riverfolk", "meervolk"),
+        (6, "Vampire", "vampir"),
+    ] {
+        click(client, "people", index)?;
+        client.wait_until(key, |s| s.at("/adventure/draft/people") == key)?;
+        photograph(client, title)?;
+    }
+    ui::slide(client, "age", 0.86)?;
+    client.wait_until("older vampire", |s| {
+        s.at("/adventure/draft/age")
+            .as_u64()
+            .is_some_and(|age| age > 64)
+    })?;
+    photograph(client, "alter")?;
     click(client, "people", 3)?;
     click(client, "gender", 0)?;
     click(client, "beard", 0)?;
-    let preview = client.wait_until("dwarf beard", |s| s.at("/adventure/draft/beard") == 7)?;
+    client.wait_until("dwarf beard", |s| s.at("/adventure/draft/beard") == 7)?;
     photograph(client, "zwergenbart")?;
+    let preview = client.wait_until("older dwarf", |s| {
+        s.at("/adventure/draft/people") == "Dwarf"
+            && s.at("/adventure/draft/beard") == 7
+            && s.at("/adventure/draft/sculpt").is_array()
+            && s.at("/adventure/draft/age")
+                .as_u64()
+                .is_some_and(|age| age > 64)
+    })?;
     let town = enter(client)?;
     ensure!(
         town.at("/adventure/player/appearance") == preview.at("/adventure/draft"),
@@ -281,7 +305,7 @@ fn portraits(client: &mut Client) -> Result<()> {
     );
     photograph(client, "ankunft")?;
     for _ in 0..4 {
-        client.scroll(at(960., 540.), -4.)?;
+        client.scroll(at(960., 540.), 4.)?;
     }
     photograph(client, "fernsicht")?;
     return_to_hub(client)

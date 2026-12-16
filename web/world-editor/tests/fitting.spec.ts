@@ -86,7 +86,7 @@ test("inspect residents and fit every silhouette in the local wardrobe", async (
   await ready();
   await click("wardTab-species");
   const choices = page.locator('[id^="wardSpecies-"]');
-  await expect(choices).toHaveCount(23);
+  await expect(choices).toHaveCount(27);
   const seen = new Set<string>();
   for (const id of await choices.evaluateAll((els) => els.map((el) => el.id))) {
     await click(id);
@@ -96,7 +96,7 @@ test("inspect residents and fit every silhouette in the local wardrobe", async (
     const bytes = await figure.screenshot({ path: info.outputPath(species + ".png") });
     seen.add(createHash("sha256").update(bytes).digest("hex"));
   }
-  expect(seen.size).toBe(23);
+  expect(seen.size).toBe(27);
   await click("wardSpecies-Angel");
   await click("wardTab-looks");
   await capture("sonnenwache");

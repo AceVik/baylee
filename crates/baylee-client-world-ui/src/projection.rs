@@ -106,6 +106,10 @@ pub(crate) fn ancestry(people: People) -> Phrase {
         People::Catfolk => Phrase::WorldCatfolk,
         People::Elf => Phrase::WorldElf,
         People::Dwarf => Phrase::WorldDwarf,
+        People::Foxfolk => Phrase::WorldFoxfolk,
+        People::Riverfolk => Phrase::WorldRiverfolk,
+        People::Stoneborn => Phrase::WorldStoneborn,
+        People::Vampire => Phrase::WorldVampire,
     }
 }
 

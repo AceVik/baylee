@@ -17,6 +17,7 @@ pub(super) struct Sculpt {
     triangles: Vec<u32>,
     surfaces: Vec<Surface>,
     locks: Vec<Surface>,
+    coat_vertices: usize,
 }
 
 /// Ranges of broad, continuous quad grids, excluding their end caps.
@@ -101,10 +102,21 @@ impl Sculpt {
         self.finish(grain)
     }
 
+    /// Mark the skull before attaching lids, ear jewellery or other fittings.
+    pub fn coat(&mut self) {
+        self.coat_vertices = self.positions.len();
+    }
+
     /// Roots and tips share poles. Mirror a band around the lock so its
     /// seam keeps the original shared normals. Plain skin samples white.
     pub fn portrait_mesh(self) -> Mesh {
         let mut uv = vec![[0.5, 0.]; self.positions.len()];
+        // Sweep short fibres out from the bridge and down over both cheeks.
+        // Continuous projected coordinates avoid seams at the temples.
+        for (tex, &[x, y, z]) in uv[..self.coat_vertices].iter_mut().zip(&self.positions) {
+            let sweep = x * (1. + 0.24 * (y * 17.).sin() + 0.32 * z);
+            *tex = [0.5 + (sweep * 3.4).tanh() * 0.48, 0.59 - y * 1.48];
+        }
         for &Surface { start, sides, rows } in &self.locks {
             uv[start - 2] = [0.5, 0.2];
             uv[start - 1] = [0.5, 0.98];

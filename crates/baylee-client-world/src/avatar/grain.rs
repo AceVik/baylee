@@ -32,7 +32,7 @@ pub(super) fn weave() -> Image {
 /// One shared strip, aligned along the sculpted locks. The unpainted
 /// margin doubles as a white sample for the face. Mips suppress shimmer.
 pub(super) fn fibres() -> Image {
-    const SIDE: u32 = 128;
+    const SIDE: u32 = 256;
     let mut pixels = Vec::with_capacity((SIDE * SIDE * 4) as usize);
     for row in 0..SIDE {
         let y = row as f32 / SIDE as f32;
@@ -43,7 +43,11 @@ pub(super) fn fibres() -> Image {
             let fine = (w * 36. + (y * 9. + x * 14.).cos()).sin();
             let shine = (w * 5. + y * 4.).sin();
             let amount = ((y - 0.125) * 16.).clamp(0., 1.);
-            let value = (255. - amount * (41. - 21. * thread - 15. * fine - 14. * shine)) as u8;
+            let down =
+                (w * 94. + (w * 27. + y * 31.).sin() * 2. + 3. * (w * 3. - y * 25.).sin()).sin();
+            let value = (255.
+                - amount * (39. - 19. * thread - 12. * fine - 12. * shine - 17. * down))
+                as u8;
             pixels.extend([value, value, value, 255]);
         }
     }

@@ -56,6 +56,39 @@ pub enum People {
     Elf,
     /// Dwarf.
     Dwarf,
+    /// Foxfolk.
+    Foxfolk,
+    /// Riverfolk.
+    Riverfolk,
+    /// Stoneborn.
+    Stoneborn,
+    /// Vampire.
+    Vampire,
+}
+
+impl People {
+    /// Full appearance catalogue, including NPC-only body plans.
+    pub const ALL: [Self; 8] = [
+        Self::Human,
+        Self::Catfolk,
+        Self::Elf,
+        Self::Dwarf,
+        Self::Foxfolk,
+        Self::Riverfolk,
+        Self::Stoneborn,
+        Self::Vampire,
+    ];
+
+    /// Explicit allowlist in stable player creation order.
+    pub const PLAYABLE: [Self; 7] = [
+        Self::Human,
+        Self::Catfolk,
+        Self::Elf,
+        Self::Dwarf,
+        Self::Foxfolk,
+        Self::Riverfolk,
+        Self::Vampire,
+    ];
 }
 
 /// Cosmetic presentation. Does not affect gameplay or available equipment.
@@ -114,6 +147,9 @@ pub struct Appearance {
     /// to preserve historical settlement receipts.
     #[serde(default, skip_serializing_if = "is_default")]
     pub sculpt: [i8; 12],
+    /// Apparent adult age in years. Zero preserves legacy snapshots.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub age: u8,
     /// Zero keeps the historical ancestry default, including dwarf beards.
     #[serde(default, skip_serializing_if = "is_default")]
     pub beard: u8,
@@ -129,19 +165,39 @@ pub struct Appearance {
 }
 
 impl Appearance {
+    /// Player records cannot opt into NPC-only bodies.
+    #[must_use]
+    pub fn valid_player(self) -> bool {
+        People::PLAYABLE.contains(&self.people) && self.valid()
+    }
+
     /// Number of cuts in each gender's hair catalogue.
     pub const STYLES: u8 = 10;
     /// Facial profiles, including freckles and the weathered profile.
     pub const FACES: u8 = 8;
     /// Maximum absolute offset for each facial landmark.
     pub const MAX_SCULPT: i8 = 50;
+    /// Lower limit for visible age, independent of ancestry.
+    pub const MIN_AGE: u8 = 18;
+    /// Upper limit for visible age.
+    pub const MAX_AGE: u8 = 80;
+
+    /// An unset age uses the original young adult presentation.
+    #[must_use]
+    pub fn apparent_age(self) -> u8 {
+        if self.age == 0 {
+            30
+        } else {
+            self.age.clamp(Self::MIN_AGE, Self::MAX_AGE)
+        }
+    }
     /// Beard options including the ancestry default.
     pub const BEARDS: u8 = 8;
 
     /// Catfolk have a muzzle and whiskers of their own.
     #[must_use]
     pub fn supports_beard(self) -> bool {
-        self.gender != Gender::Feminine && self.people != People::Catfolk
+        self.gender != Gender::Feminine && !matches!(self.people, People::Catfolk | People::Foxfolk)
     }
 
     /// Symmetric limit for the height slider in percentage points.
@@ -159,6 +215,7 @@ impl Appearance {
     pub fn valid(self) -> bool {
         self.style < Self::STYLES
             && self.face < Self::FACES
+            && (self.age == 0 || (Self::MIN_AGE..=Self::MAX_AGE).contains(&self.age))
             && self
                 .sculpt
                 .iter()
@@ -347,7 +404,7 @@ impl Character {
             && unique(&self.met)
             && (self.name.is_empty() || crate::valid_name(&self.name))
             && crate::decks::valid(self)
-            && self.appearance.valid()
+            && self.appearance.valid_player()
             && self.starter < 3
             && self.at.in_bounds()
             && self.inventory.len() <= Item::ALL.len()

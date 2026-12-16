@@ -84,6 +84,10 @@ WorldSent = Предложение отправлено
 
 WorldElf = Эльф
 WorldDwarf = Гном
+WorldFoxfolk = Кицунэ
+WorldRiverfolk = Мерфолк
+WorldStoneborn = Элементаль земли
+WorldVampire = Вампир
 WorldPeople = Народ
 WorldCharacter = Персонаж
 WorldEquipment = Снаряжение
@@ -244,3 +248,4 @@ SculptNoseWidth = Ширина носа
 SculptNoseLength = Длина носа
 SculptMouth = Ширина рта
 SculptLips = Полнота губ
+SculptAge = Возраст на вид

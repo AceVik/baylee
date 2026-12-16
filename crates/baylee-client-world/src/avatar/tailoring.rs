@@ -222,7 +222,7 @@ pub(super) fn scarf(m: &mut Sculpt, p: &Palette, dye: Paint) {
     for s in SIDES {
         let tip = pin + vec3(5. * s, 4., 0.4);
         match p.people {
-            People::Elf => {
+            People::Elf | People::Vampire | People::Riverfolk => {
                 for n in 0..3_u8 {
                     let k = f32::from(n);
                     m.sweep(
@@ -236,12 +236,12 @@ pub(super) fn scarf(m: &mut Sculpt, p: &Palette, dye: Paint) {
                     );
                 }
             }
-            People::Dwarf => {
+            People::Dwarf | People::Stoneborn => {
                 let corner = pin + Vec3::X * s * 5.9;
                 m.cord(p.gold, 0.85, corner, pin + Vec3::Y * 5.9);
                 m.cord(p.gold, 0.85, corner, pin - Vec3::Y * 5.9);
             }
-            People::Human | People::Catfolk => {
+            People::Human | People::Catfolk | People::Foxfolk => {
                 m.cord(p.gold, 0.64, pin, tip);
                 m.cord(p.gold, 0.64, pin, pin + vec3(5. * s, -4., 0.4));
             }

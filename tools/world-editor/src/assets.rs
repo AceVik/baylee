@@ -54,6 +54,10 @@ pub(super) async fn file(Path(name): Path<String>) -> Response {
         "elf.png" => icon!("elf.png"),
         "dwarf.png" => icon!("dwarf.png"),
         "catfolk.png" => icon!("catfolk.png"),
+        "foxfolk.png" => icon!("foxfolk.png"),
+        "riverfolk.png" => icon!("riverfolk.png"),
+        "stoneborn.png" => icon!("stoneborn.png"),
+        "vampire.png" => icon!("vampire.png"),
         "vista.png" => icon!("vista.png"),
         _ => {
             let Some(key) = name.strip_suffix(".png") else {

@@ -10,7 +10,16 @@ export const roles = {
   Villager: "Bewohner",
   Enemy: "Gegner",
 };
-export const people = { Human: "Mensch", Catfolk: "Katzenvolk", Elf: "Elf", Dwarf: "Zwerg" };
+export const people = {
+  Human: "Mensch",
+  Catfolk: "Katzenvolk",
+  Elf: "Elf",
+  Dwarf: "Zwerg",
+  Foxfolk: "Kitsune",
+  Riverfolk: "Meervolk",
+  Stoneborn: "Elementar",
+  Vampire: "Vampir",
+};
 // Display data only. The realm resolves the same identifiers against the
 // protocol catalogue and never consumes attributes from an edited pack.
 type Goods = "Kopf" | "Schultern" | "Hals" | "Hand" | "Füße" | "Schatz" | "Karte";
@@ -93,6 +102,8 @@ export type Loot = {
   card: boolean;
   respawn_secs: number;
 };
+/** Years, including the implicit age of residents created before this field existed. */
+export const ages = { min: 18, max: 80, default: 30 } as const;
 /** Contour, eyes and profile, four signed integer offsets per group. */
 export type FaceSculpt = [
   number, number, number, number,
@@ -119,6 +130,7 @@ export type Npc = {
     style: number;
     gender?: "Masculine" | "Feminine";
     face?: number;
+    age?: number;
     sculpt?: FaceSculpt;
     beard?: number;
     physique?: number;
@@ -209,9 +221,11 @@ export function blocker(prop: Scenery): Obstacle | undefined {
 }
 export function decode(text: string): World {
   // Match the client's legacy appearance without changing neutral enemy behaviour.
-  const world = JSON.parse(text, (key, value) =>
-    key === "gender" && value === "Neutral" ? "Masculine" : value,
-  ) as World;
+  const world = JSON.parse(text, (key, value) => {
+    if (key === "gender" && value === "Neutral") return "Masculine";
+    if (key === "age" && (value === 0 || value === ages.default)) return undefined;
+    return value;
+  }) as World;
   // Match the engine's compatibility view for legacy two-zone packages.
   if (world.version === 1) {
     for (const zone of ["town", "forest"] as const) {
@@ -226,6 +240,7 @@ export function decode(text: string): World {
 export function encode(world: World) {
   const omit = (key: string, value: unknown) => {
     if (world.version === 1 && key === "exits") return undefined;
+    if (key === "age" && (value === 0 || value === ages.default)) return undefined;
     if (key === "sculpt" && Array.isArray(value) && value.length === 12 &&
         value.every((offset) => offset === 0)) return undefined;
     return value;

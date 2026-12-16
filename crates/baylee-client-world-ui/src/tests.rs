@@ -232,6 +232,9 @@ fn editor_projects_the_selected_preview_then_sends_a_single_create() {
         (0, People::Human),
         (2, People::Elf),
         (3, People::Dwarf),
+        (4, People::Foxfolk),
+        (5, People::Riverfolk),
+        (6, People::Vampire),
         (1, People::Catfolk),
     ] {
         press(&mut game, "people", index);
