@@ -1,7 +1,10 @@
 //! A look at an opponent is local, read-only and never intercepts a click.
 use baylee_client_core::Phrase;
 use baylee_client_kit::{glyph, px_fixed, tokens};
-use baylee_world_protocol::{BossOpening, Disposition, EnemySetup, NpcRole, Snapshot, rpg::MAX_XP};
+use baylee_world_protocol::{
+    BossOpening, Disposition, EnemySetup, NpcRole, Snapshot,
+    rpg::{ELIMINATION_DIVISOR, MAX_XP, XP_CUTOFF},
+};
 use bevy::prelude::*;
 
 use crate::{
@@ -10,6 +13,34 @@ use crate::{
 };
 
 impl Canvas<'_, '_, '_> {
+    /// The hover card and the ready check show the same personal offer.
+    pub(super) fn enemy_rewards(&mut self, pane: Entity, view: &Snapshot, id: u16, ink: Color) {
+        let Some(&(_, level, xp, loss)) = view.enemy_rpg.iter().find(|row| row.0 == id) else {
+            return;
+        };
+        let label = Phrase::WorldRpgLevel.fill(self.lang(), &[&level.to_string()]);
+        self.note(pane, &label, tokens::INK);
+        let risk = Phrase::WorldRpgEnemyRisk.fill(self.lang(), &[&loss.to_string()]);
+        self.note(pane, &risk, ink);
+        let xp = xp.min(MAX_XP.saturating_sub(view.me.rpg.xp));
+        if xp == 0 && view.me.level().saturating_sub(level) >= XP_CUTOFF {
+            let reason = Phrase::WorldRpgOutlevelled.fill(self.lang(), &[&XP_CUTOFF.to_string()]);
+            self.note(pane, &reason, tokens::MUTED);
+            return;
+        }
+        let reward = Phrase::WorldRpgXpReward.fill(self.lang(), &[&xp.to_string()]);
+        self.note(
+            pane,
+            &reward,
+            if xp > 0 { tokens::GAIN } else { tokens::MUTED },
+        );
+        if xp > 0 && view.party.len() > 1 {
+            let percent = 100 / ELIMINATION_DIVISOR;
+            let note = Phrase::WorldRpgPartyXp.fill(self.lang(), &[&percent.to_string()]);
+            self.note(pane, &note, tokens::GOLD);
+        }
+    }
+
     pub(super) fn enemy_card(&mut self, view: &Snapshot, id: u16) {
         let Some(enemy) = npc(view, id).filter(|n| n.role == NpcRole::Enemy) else {
             return;
@@ -55,19 +86,7 @@ impl Canvas<'_, '_, '_> {
         self.badge(row, self.tr(kind), ink);
         self.rule(pane);
         self.body(pane, self.tr(hint));
-        if let Some((_, level, xp, loss)) = view.enemy_rpg.iter().find(|row| row.0 == enemy.id) {
-            let level = Phrase::WorldRpgLevel.fill(self.lang(), &[&level.to_string()]);
-            self.note(pane, &level, tokens::INK);
-            let risk = Phrase::WorldRpgEnemyRisk.fill(self.lang(), &[&loss.to_string()]);
-            self.note(pane, &risk, ink);
-            let xp = (*xp).min(MAX_XP.saturating_sub(view.me.rpg.xp));
-            let reward = Phrase::WorldRpgXpReward.fill(self.lang(), &[&xp.to_string()]);
-            self.note(
-                pane,
-                &reward,
-                if xp > 0 { tokens::GAIN } else { tokens::MUTED },
-            );
-        }
+        self.enemy_rewards(pane, view, enemy.id, ink);
         if let Some((_, setup)) = view.enemy_setup.iter().find(|(id, _)| *id == enemy.id) {
             self.enemy_opening(pane, *setup, ink);
         }
@@ -198,6 +217,26 @@ mod tests {
             assert!(game.world().get_entity(card).is_err());
             assert!(game.world().resource::<WorldClient>().outbox.is_empty());
         }
+    }
+
+    #[test]
+    fn hover_explains_the_zero_reward_at_eight_levels_above_the_enemy() {
+        let mut game = layout(UVec2::new(1280, 720));
+        let mut view = snapshot();
+        view.me.rpg.xp = baylee_world_protocol::rpg::xp_for(9);
+        view.npcs[0].role = NpcRole::Enemy;
+        view.npcs[0].offers.clear();
+        view.enemy_rpg.push((view.npcs[0].id, 1, 0, 1));
+        game.insert_resource(EnemyHover(Some(view.npcs[0].id)));
+        show(&mut game, UpdateEvent::View(view));
+        game.update();
+        let world = game.world_mut();
+        assert!(
+            world
+                .query::<&Text>()
+                .iter(world)
+                .any(|text| text.0 == "0 EP · Du bist mindestens 8 Stufen höher.")
+        );
     }
 
     #[test]

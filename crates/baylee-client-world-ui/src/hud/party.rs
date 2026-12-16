@@ -79,6 +79,7 @@ impl Canvas<'_, '_, '_> {
         let body = self.scroller(pane);
         if let Some(enemy) = npc(view, target.enemy) {
             self.title(body, words(&enemy.name, self.lang()));
+            self.enemy_rewards(body, view, enemy.id, tokens::GOLD);
         }
         self.roster(body, view);
         if !view.party.iter().any(|m| m.id == view.me.id && m.ready) {

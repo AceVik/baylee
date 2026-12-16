@@ -14,6 +14,10 @@ WorldRpgRecovery = +{ $amount } Leben pro Sieg
 WorldRpgEnemyRisk = Bei Niederlage −{ $life } Leben
 # Arguments: xp
 WorldRpgXpReward = +{ $xp } EP
+# Arguments: percent
+WorldRpgPartyXp = Scheidest du vor dem Gruppensieg aus, erhältst du { $percent } % deiner EP.
+# Arguments: gap
+WorldRpgOutlevelled = 0 EP · Du bist mindestens { $gap } Stufen höher.
 # Arguments: current, max
 WorldRpgGearLifePreview = Leben nach dem Anlegen { $current } / { $max }
 WorldRpgHealingCap = Obergrenze für Heilung aus überschüssigen LeP

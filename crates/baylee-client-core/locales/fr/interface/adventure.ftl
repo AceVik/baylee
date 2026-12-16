@@ -50,7 +50,7 @@ WorldOwned = Acquis
 WorldBand = Anneau de rosée
 WorldCharm = Amulette lanterne
 WorldBoots = Bottes de marche
-WorldBonus = +1 point de vie initial
+WorldBonus = Points de vie max. +1
 WorldEmpty = Emplacement libre
 WorldEquip = Équiper
 WorldUnequip = Retirer
@@ -158,7 +158,7 @@ WorldSlotShoulders = Épaules
 WorldSwitchGear = Changer
 WorldGearLoot = Butin de combat
 # Arguments: life
-WorldGearBonus = PV de départ +{ $life }
+WorldGearBonus = Points de vie max. +{ $life }
 # Arguments: item
 WorldLogLoot = Butin obtenu · { $item }
 WorldRoster = Vos personnages

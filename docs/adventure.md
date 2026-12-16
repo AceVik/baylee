@@ -232,7 +232,9 @@ return to your exact departure point.
 ### Experience from battles and quests
 
 Hover over an enemy to see its level, the XP you can earn by surviving a
-victory and the life you risk on defeat. These values include your bonuses,
+victory and the life you risk on defeat. The party ready check repeats
+your personal preview and explains the penalty for being eliminated.
+These values include your bonuses,
 protection and remaining XP capacity. The defaults depend on difficulty.
 
 | Difficulty | Level | Base XP | Base risk |

@@ -53,7 +53,7 @@ WorldOwned = Im Besitz
 WorldBand = Tauring
 WorldCharm = Laternenamulett
 WorldBoots = Pfadstiefel
-WorldBonus = +1 Startleben
+WorldBonus = Maximale LeP +1
 WorldEmpty = Freier Platz
 WorldEquip = Anlegen
 WorldUnequip = Ablegen
@@ -162,7 +162,7 @@ WorldSlotShoulders = Schultern
 WorldSwitchGear = Wechseln
 WorldGearLoot = Kampfbeute
 # Arguments: life
-WorldGearBonus = +{ $life } Startleben
+WorldGearBonus = Maximale LeP +{ $life }
 # Arguments: item
 WorldLogLoot = { $item } erbeutet
 

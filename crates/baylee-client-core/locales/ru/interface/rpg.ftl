@@ -17,6 +17,8 @@ WorldRpgLuck = Удача
 WorldRpgCharisma = Харизма
 WorldRpgDexterity = Ловкость
 WorldRpgXpReward = +{ $xp } опыта
+WorldRpgPartyXp = Если группа победит после вашего выбывания, вы получите { $percent }% своего опыта.
+WorldRpgOutlevelled = 0 опыта · Ваш уровень выше как минимум на { $gap }.
 # Arguments: current, max
 WorldRpgGearLifePreview = Здоровье после экипировки { $current } / { $max }
 WorldRpgHealingCap = Предел исцеления за счёт избытка здоровья

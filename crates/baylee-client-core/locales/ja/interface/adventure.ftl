@@ -50,7 +50,7 @@ WorldOwned = 所持済み
 WorldBand = 露の指輪
 WorldCharm = ランタンの護符
 WorldBoots = 旅のブーツ
-WorldBonus = 初期ライフ +1
+WorldBonus = 最大ライフ +1
 WorldEmpty = 空き枠
 WorldEquip = 装備
 WorldUnequip = 外す
@@ -158,7 +158,7 @@ WorldSlotShoulders = 肩
 WorldSwitchGear = 付け替える
 WorldGearLoot = 戦利品
 # Arguments: life
-WorldGearBonus = 初期ライフ +{ $life }
+WorldGearBonus = 最大ライフ +{ $life }
 # Arguments: item
 WorldLogLoot = { $item }を入手
 WorldRoster = 冒険者一覧

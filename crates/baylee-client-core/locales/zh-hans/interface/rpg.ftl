@@ -17,6 +17,8 @@ WorldRpgLuck = 幸运
 WorldRpgCharisma = 魅力
 WorldRpgDexterity = 灵巧
 WorldRpgXpReward = +{ $xp }经验值
+WorldRpgPartyXp = 如果你出局后队伍获胜，你将获得个人经验奖励的{ $percent }%。
+WorldRpgOutlevelled = 0经验值 · 你的等级比对手高至少{ $gap }级。
 # Arguments: current, max
 WorldRpgGearLifePreview = 装备后生命值 { $current } / { $max }
 WorldRpgHealingCap = 溢出生命回复上限

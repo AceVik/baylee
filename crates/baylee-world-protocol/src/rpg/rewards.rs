@@ -4,6 +4,11 @@
 use super::{MAX_XP, first_quest_gold};
 use crate::{Character, Outcome};
 
+/// At this level advantage, even personal bonuses grant no combat XP.
+pub const XP_CUTOFF: u8 = 8;
+/// An eliminated member of a victorious party retains one part in five.
+pub const ELIMINATION_DIVISOR: u8 = 5;
+
 /// Default enemy level when the world pack supplies only a difficulty tier.
 #[must_use]
 pub const fn enemy_level(tier: u8) -> u8 {
@@ -36,15 +41,15 @@ fn boosted(base: u32, percent: u8) -> u32 {
 }
 
 fn scaled_xp(base: u32, hero: u8, enemy: u8, bonus: u8, eliminated: bool) -> u32 {
-    if base == 0 || hero.saturating_sub(enemy) >= 8 {
+    if base == 0 || hero.saturating_sub(enemy) >= XP_CUTOFF {
         return 0;
     }
     let (numerator, denominator) = if hero > enemy {
-        (8 - (hero - enemy), 8)
+        (XP_CUTOFF - (hero - enemy), XP_CUTOFF)
     } else {
         (10 + (enemy - hero).min(5), 10)
     };
-    let share = if eliminated { 5 } else { 1 };
+    let share = if eliminated { ELIMINATION_DIVISOR } else { 1 };
     adjusted(base, bonus, numerator, denominator * share).max(1)
 }
 

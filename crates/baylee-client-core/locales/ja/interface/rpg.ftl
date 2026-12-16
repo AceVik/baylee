@@ -17,6 +17,8 @@ WorldRpgLuck = 運
 WorldRpgCharisma = 魅力
 WorldRpgDexterity = 器用さ
 WorldRpgXpReward = +{ $xp } 経験値
+WorldRpgPartyXp = 脱落後にパーティーが勝利すると、獲得経験値は通常の { $percent }% になります。
+WorldRpgOutlevelled = 経験値 0 · 相手より { $gap } レベル以上高いため
 # Arguments: current, max
 WorldRpgGearLifePreview = 装備後のライフ { $current } / { $max }
 WorldRpgHealingCap = 超過分による回復上限

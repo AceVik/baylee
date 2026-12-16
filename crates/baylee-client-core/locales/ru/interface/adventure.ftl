@@ -50,7 +50,7 @@ WorldOwned = В наличии
 WorldBand = Кольцо росы
 WorldCharm = Амулет фонаря
 WorldBoots = Походные сапоги
-WorldBonus = +1 к начальной жизни
+WorldBonus = Максимум здоровья +1
 WorldEmpty = Пустая ячейка
 WorldEquip = Надеть
 WorldUnequip = Снять
@@ -158,7 +158,7 @@ WorldSlotShoulders = Плечи
 WorldSwitchGear = Заменить
 WorldGearLoot = Трофеи за бой
 # Arguments: life
-WorldGearBonus = +{ $life } к начальной жизни
+WorldGearBonus = Максимум здоровья +{ $life }
 # Arguments: item
 WorldLogLoot = Добыча · { $item }
 WorldRoster = Ваши персонажи

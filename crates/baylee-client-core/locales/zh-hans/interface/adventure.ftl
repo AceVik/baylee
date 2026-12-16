@@ -50,7 +50,7 @@ WorldOwned = 已拥有
 WorldBand = 露珠戒指
 WorldCharm = 提灯护符
 WorldBoots = 远行靴
-WorldBonus = 起始生命 +1
+WorldBonus = 生命上限 +1
 WorldEmpty = 空栏位
 WorldEquip = 装备
 WorldUnequip = 卸下
@@ -158,7 +158,7 @@ WorldSlotShoulders = 肩部
 WorldSwitchGear = 更换
 WorldGearLoot = 战斗掉落
 # Arguments: life
-WorldGearBonus = 起始生命 +{ $life }
+WorldGearBonus = 生命上限 +{ $life }
 # Arguments: item
 WorldLogLoot = 获得了{ $item }
 WorldRoster = 你的冒险者
