@@ -255,6 +255,7 @@ StackKicked =
 ChoosePlayer = Escolha um jogador
 ChooseHowToCast = Escolha como conjurar
 ChooseMode = Escolha um modo
+ChooseModes = Marque os modos e conjure
 ChooseCardAction = Escolha o que fazer com este card
 CastNormally = Conjurar
 ChoosePileForHand = Escolha um montão para sua mão; o outro vai para seu cemitério

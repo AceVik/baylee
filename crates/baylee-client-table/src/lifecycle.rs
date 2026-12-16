@@ -67,6 +67,7 @@ impl Duel {
         self.cast_menu = None;
         self.ability_menu = None;
         self.ability_tap = None;
+        self.mode_ticks = baylee_client_core::modepick::Ticks::default();
         self.granted_menu = baylee_client_core::granted::Draft::default();
         self.pay_staged.clear();
         self.pay_for = None;

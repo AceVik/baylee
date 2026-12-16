@@ -1268,6 +1268,7 @@ StackKicked
 ChoosePlayer
 ChooseHowToCast
 ChooseMode
+ChooseModes
 ChooseCardAction
 CastNormally
 SuspendCard
@@ -1538,6 +1539,7 @@ TapForRestricted
 TapForVariable
 SheetPressAgain
 SheetDigitPicks
+SheetDigitTicks
 SheetCloses
 SheetMorePage
 TapFor

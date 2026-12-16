@@ -599,8 +599,11 @@ fn gather(
     });
     let log = duel.and_then(|duel| {
         let seat = duel.view.as_ref()?.seat;
-        let none = |_: baylee_core::ids::CardIndex, _: u8| None;
-        Some(bugreport::seat_log(&duel.log, statics, seat, &none))
+        // No catalog text goes into a report, but a modal spell's chosen
+        // modes are still named in the card's own English words (the
+        // compiled Oracle) rather than "Mode 1" (report 01a27b3fc058).
+        let lookup = crate::hud::logpanel::LogTexts(None);
+        Some(bugreport::seat_log(&duel.log, statics, seat, &lookup))
     });
     Gathered {
         build: build(),

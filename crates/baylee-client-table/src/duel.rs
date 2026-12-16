@@ -1508,6 +1508,7 @@ impl Duel {
         // it is a chooser, and it is a chooser about a card the game may have
         // just moved.
         self.cast_menu = None;
+        self.mode_ticks = baylee_client_core::modepick::Ticks::default();
         // …and so is a half-pressed concession. The game moved on.
         self.concede_armed = false;
         self.leave_armed = false;

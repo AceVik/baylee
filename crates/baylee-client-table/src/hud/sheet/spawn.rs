@@ -196,16 +196,39 @@ pub(super) fn spawn_sheet(
     // row with a column of its own width would put its prose where its
     // neighbours' costs are. Decided over the rows on this page, because a
     // page is what is seen.
-    let costs = cost_column(rows, split, page);
-    for at in abilitysheet::rows(split.rows, page) {
-        let digit = digit_of(at).unwrap_or('?');
+    //
+    // A "choose one or more" sheet stands whole on its one page: at most
+    // eight modes and the row that casts them, which must never be the row
+    // a page leaves off. Its digits count the rows a digit takes, and the
+    // cast row carries the confirm key instead.
+    let ticking = rows.iter().any(|row| row.mark != RowMark::Key);
+    let shown = if ticking {
+        0..split.rows
+    } else {
+        abilitysheet::rows(split.rows, page)
+    };
+    let costs = cost_column_over(rows, split, shown.clone());
+    let mut numbered = 0;
+    for at in shown {
         let index = split.option(at);
+        let legend = match rows[index].mark {
+            RowMark::Send { .. } => baylee_client_core::prefs::Chord::key("Enter").display(),
+            _ if ticking => {
+                numbered += 1;
+                if numbered <= abilitysheet::PAGE {
+                    digit_of(numbered - 1).unwrap_or('?').to_string()
+                } else {
+                    String::new()
+                }
+            }
+            _ => digit_of(at).unwrap_or('?').to_string(),
+        };
         let row = spawn_row(
             commands,
             fonts,
             source,
             &rows[index],
-            digit,
+            &legend,
             armed == Some(index),
             picked == index,
             costs,
@@ -222,7 +245,7 @@ pub(super) fn spawn_sheet(
         commands.entity(sheet).add_child(row);
     }
 
-    spawn_foot(commands, fonts, lang, armed, sheet);
+    spawn_foot(commands, fonts, lang, armed, ticking, sheet);
     sheet
 }
 
@@ -442,6 +465,7 @@ fn spawn_foot(
     fonts: &UiFonts,
     lang: Lang,
     armed: Option<usize>,
+    ticking: bool,
     sheet: Entity,
 ) {
     /// The footer's own size, a little under the rows'.
@@ -525,9 +549,17 @@ fn spawn_foot(
         );
         commands.entity(left).add_child(says);
     } else {
+        // A sheet that ticks says so: a digit there turns a box over and
+        // casts nothing, which "a digit picks" would promise it does.
         let says = words(
             commands,
-            Phrase::SheetDigitPicks.text(lang).to_string(),
+            if ticking {
+                Phrase::SheetDigitTicks
+            } else {
+                Phrase::SheetDigitPicks
+            }
+            .text(lang)
+            .to_string(),
             FOOT_PT,
         );
         commands.entity(left).add_child(says);
@@ -650,9 +682,13 @@ fn rule(commands: &mut Commands, above: f32) -> Entity {
 /// Either one and the page puts every cost where the printed card puts it:
 /// [`spawn_cost_title`], a title line over the sentence it charges for, with
 /// the row's whole width to wrap in.
-fn cost_column(rows: &[SheetRow], split: crate::abilities::Split, page: usize) -> Option<f32> {
+fn cost_column_over(
+    rows: &[SheetRow],
+    split: crate::abilities::Split,
+    shown: core::ops::Range<usize>,
+) -> Option<f32> {
     let mut widest: Option<f32> = None;
-    for row in abilitysheet::rows(split.rows, page) {
+    for row in shown {
         let at = split.option(row);
         let Some(cost) = rows[at].cost.as_deref() else {
             continue;
@@ -944,11 +980,24 @@ pub(super) fn spawn_row(
     fonts: &UiFonts,
     source: Source,
     option: &SheetRow,
-    digit: char,
+    legend: &str,
     armed: bool,
     picked: bool,
     costs: Option<f32>,
 ) -> Entity {
+    // The row that casts what is ticked is lit the way an armed row is once
+    // the ticks are a set the engine offered: it is the press that commits.
+    let armed = armed || matches!(option.mark, RowMark::Send { ready: true });
+    // A mode that cannot join what is ticked, and a cast row with nothing
+    // castable ticked, are written in the muted ink.
+    let ink = match option.mark {
+        RowMark::Tick {
+            on: false,
+            open: false,
+        }
+        | RowMark::Send { ready: false } => palette::MUTED,
+        _ => palette::INK,
+    };
     let pill_rest = Color::srgba(1.0, 1.0, 1.0, 0.032);
     let wash = if armed {
         ARMED_WASH
@@ -1023,20 +1072,22 @@ pub(super) fn spawn_row(
         }
     }
 
-    let keycap = cap(
-        commands,
-        fonts,
-        &digit.to_string(),
-        if armed {
-            palette::BRASS
-        } else {
-            palette::MUTED
-        },
-        // Dark on gold in both states. White on brass fails contrast, and an
-        // armed row is the one a player is about to commit to.
-        palette::INK,
-        ROW_CAP_PT,
-    );
+    let keycap = (!legend.is_empty()).then(|| {
+        cap(
+            commands,
+            fonts,
+            legend,
+            if armed {
+                palette::BRASS
+            } else {
+                palette::MUTED
+            },
+            // Dark on gold in both states. White on brass fails contrast, and an
+            // armed row is the one a player is about to commit to.
+            palette::INK,
+            ROW_CAP_PT,
+        )
+    });
     // What the ability *does*, in the card's own words or not at all.
     //
     // There used to be a second source here — `abilities::effect_label`, a
@@ -1071,6 +1122,30 @@ pub(super) fn spawn_row(
     if let Some(width) = costs {
         let purse = spawn_cost_column(commands, fonts, cost, width);
         commands.entity(row).add_child(purse);
+    }
+    // A mode's box, between its price and its words: the gutter the zone
+    // browser ticks its rows in, so a sheet that ticks reads like the one
+    // other sheet here that does. The row that casts keeps the box's width
+    // empty, so its word starts where the modes' words do.
+    match option.mark {
+        RowMark::Tick { on, open } => {
+            let mark = spawn_tick(commands, fonts, on, open);
+            commands.entity(row).add_child(mark);
+        }
+        RowMark::Send { .. } => {
+            let gap = commands
+                .spawn((
+                    Node {
+                        width: px(TICK),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .id();
+            commands.entity(row).add_child(gap);
+        }
+        RowMark::Key => {}
     }
 
     let says = commands
@@ -1110,7 +1185,7 @@ pub(super) fn spawn_row(
         Some(blocks) => {
             for block in blocks {
                 let (words, colour) = match block {
-                    TextBlock::Rules(t) => (t.clone(), palette::INK),
+                    TextBlock::Rules(t) => (t.clone(), ink),
                     TextBlock::Reminder(t) => (t.clone(), palette::MUTED),
                 };
                 let line = crate::manaui::spawn_rich(commands, fonts, &words, ROW_PT, colour);
@@ -1127,14 +1202,64 @@ pub(super) fn spawn_row(
         // wordings of one card in front of the owner.
         None => {
             if let Some(text) = option.line.as_deref() {
-                let line = crate::manaui::spawn_rich(commands, fonts, text, ROW_PT, palette::INK);
+                let line = crate::manaui::spawn_rich(commands, fonts, text, ROW_PT, ink);
                 commands.entity(says).add_child(line);
             }
         }
     }
     commands.entity(row).add_child(says);
-    commands.entity(row).add_child(keycap);
+    if let Some(keycap) = keycap {
+        commands.entity(row).add_child(keycap);
+    }
     row
+}
+
+/// A mode box's side: about a keycap's height, so a ticked row stands as
+/// tall as a numbered one.
+const TICK: f32 = 16.0;
+
+/// The box a mode is ticked in: brass with a tick when it is ticked, an
+/// outline when a press may tick it, and a fainter outline when no offered
+/// set holds it beside what is ticked. The same states and glyph as the zone
+/// browser's box (`hud::tray`), so the two read alike.
+fn spawn_tick(commands: &mut Commands, fonts: &UiFonts, on: bool, open: bool) -> Entity {
+    let (fill, edge) = if on {
+        (palette::CANDLE, palette::CANDLE)
+    } else if open {
+        (Color::NONE, palette::DIALOG_SOFT)
+    } else {
+        (Color::NONE, palette::DIALOG_LINE.with_alpha(0.42))
+    };
+    let mark = commands
+        .spawn((
+            Node {
+                width: px(TICK),
+                height: px(TICK),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(3)),
+                ..default()
+            },
+            BackgroundColor(fill),
+            BorderColor::all(edge),
+            Pickable::IGNORE,
+        ))
+        .id();
+    if on {
+        // In the icon face: Alegreya Sans has no U+2713.
+        let ink = commands
+            .spawn((
+                Text::new(glyph::CHECK.to_string()),
+                icon_tf(fonts, 9.5),
+                TextColor(palette::DIALOG),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(mark).add_child(ink);
+    }
+    mark
 }
 
 /// The tenth row.

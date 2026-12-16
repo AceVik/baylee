@@ -210,6 +210,7 @@ StackKicked =
 ChoosePlayer = プレイヤーを選ぶ
 ChooseHowToCast = 唱え方を選ぶ
 ChooseMode = モードを選ぶ
+ChooseModes = モードを選んでから唱える
 ChooseCardAction = このカードの扱いを選ぶ
 CastNormally = 唱える
 ChoosePileForHand = 手札に加える山を選ぶ。もう一方は墓地に置く

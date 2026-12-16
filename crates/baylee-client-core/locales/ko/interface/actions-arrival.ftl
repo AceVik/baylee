@@ -76,6 +76,7 @@ TapForRestricted = 탭하여 { $mana } 생산 (제한됨)
 TapForVariable = 탭하여 마나 X개 생산 ({ $mana })
 SheetPressAgain = 확인
 SheetDigitPicks = 숫자로 선택
+SheetDigitTicks = 숫자로 체크
 SheetCloses = 닫기
 SheetMorePage = 더 보기 – { $page } / { $total } 페이지
 TapFor = 탭하여 { $mana } 생산

@@ -6613,6 +6613,19 @@ armed deed before a window; another payment starts with an empty draft.
   Only where nothing else pays does a twin come back. An untouched armed
   draft is exactly the plan it was armed with (`compute_owed_plan`), so a
   player who never clicks pays as before.
+- **A mana ability the draft cannot stand for opens the sheet** (report
+  01a27b92c254, 15.12.2026). Baldur's Gate's `{2}, {T}: Add X mana of any
+  one color` costs mana and makes a number no plan here counts, so the
+  draft only ever taps the Gate for its `{C}`; a click on it could strike
+  that tap or choose it again and nothing else, and the second ability,
+  reachable from its sheet at free priority, was unreachable once a spell
+  was armed. Now a click on such a source while an armed deed's draft does
+  not tap it (dark, or struck by the click before) opens its sheet
+  (`activation::leaves_the_payment`): its pip chooses the `{C}` for the
+  payment as the click did, and its written row puts the deed down and arms
+  the ability as it is armed outside a payment, so its mana is made first
+  and the deed, one click away again, plans against what floats. In a
+  window the spell is already cast and the click corrects as before.
 - **Colour without a question where one answer will do**
   (`choose_by_hand`, `Staging::colour_for`, `paystage::hand_tap`). Each
   colour a hand-chosen source makes is tried by choosing it in that colour
@@ -7117,6 +7130,33 @@ until it was listed (11.11.2026): the creature's `{1}{U}{U}` is out of
 reach, Petty Theft's `{1}{U}` is not. Alone in reach it is a chooser of one
 row, as a kicker is, so the row says which spell the click casts.
 
+**A spell that chooses more than one mode is ticked, then cast** (report
+01a27b3fc058, 15.12.2026). The engine offers "choose one or more", "choose
+two" and spree (CR 700.2a, 702.172a) as one option per **set** of modes,
+`CastModeKind::Modes(mask)`, each at that set's price. Drawn one row per
+option, Farewell was fifteen rows that all said `{4}{W}{W}`, the sheet drew the
+first nine, and the cursor stood on "Exile all artifacts" alone, which a
+player who meant two modes cast. The sheet now draws one row per **mode** in
+the card's own words with a box to tick, any other way to cast the card as an
+ordinary row, and one row that casts what is ticked, with the price once: the
+ticked set's, or before anything is ticked the cheapest set's, so the row
+never changes width. `client-core::modepick` is the arithmetic and reads
+nothing but the offer: the ticks are the option whose mask is exactly them; a
+mode may be ticked only where some offered set holds it beside what is
+already ticked, so "choose two" refuses a third tick, a mode whose targets
+the board lacks cannot be ticked at all and is drawn dim, and a spree set the
+mana does not reach cannot be built. Nothing is ticked at first unless the
+offer is one set. `crate::modesheet` reads the question from either end — this
+client's `CastMenu` and the engine's own `Prompt::CastMode` (a free cast, a
+cast from a pile) — and the cast row answers through the door a row always
+did: the set's kind is remembered in `cast_answer` and the cast is armed, or
+the engine's option is picked. Ticks live on `Duel::mode_ticks` for one card
+and start over when a chooser opens. A spell's mode line in the log and its
+stack row already named the modes' words; the report's own log did not (its
+lookup had no `mode` and wrote "mode: Mode 1") and reads the compiled Oracle
+now. `RepeatedModes` (a mode chosen more than once, CR 700.2d) is a count per
+mode, not a tick, and stays one row per option.
+
 One way is not a question, and the click then does exactly what it always did.
 `fire_armed` had to learn one thing for this: a chosen way with taps left to
 make goes to the run and **never** to the engine's standing offer, because
@@ -7296,9 +7336,14 @@ reader asking for *abilities* rightly does not see it. It is not a field on
 **Whether there is a pager.** `abilitysheet::paged` counts against
 `Duel::ability_page`, which `turn_the_page` writes and `ability_menu_keys`
 turns with `0`. A cast list has no counter of its own, so a pager there would
-claim there is more to see and then refuse to show it. Nothing in this pool
-reaches ten ways to cast a card; the day one does, this is where it asks for a
-counter rather than quietly losing the tenth row.
+claim there is more to see and then refuse to show it. A spell that chooses
+more than one mode was the card that reached ten: Farewell's four modes were
+fifteen ways, and the six past the ninth were quietly never drawn (report
+01a27b3fc058, 15.12.2026). Such a spell is drawn as its modes to tick now, which
+is at most nine rows (§"Which way to cast it is asked before anything is
+tapped"); a list of ten ways of any other kind is still where this asks for a
+counter rather than losing the tenth row. `RepeatedModes` (a mode chosen more
+than once) is one row per option still, and is the one shape that can.
 
 **Whether the head carries its cross.** Every door out of this sheet — the
 cross, `Esc`, a press outside it, the row itself — works by clearing the menu

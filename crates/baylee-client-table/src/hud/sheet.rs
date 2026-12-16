@@ -631,6 +631,23 @@ struct SheetRow {
     /// the printed head of [`Self::blocks`]' sentence, or the ability's own
     /// symbols where it has none.
     cost: Option<String>,
+    /// What stands beside the sentence besides its key.
+    mark: RowMark,
+}
+
+/// How a row is marked: a key alone, or a "choose one or more" chooser's
+/// own two kinds of row ([`crate::modesheet`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum RowMark {
+    /// A row taken by its digit.
+    #[default]
+    Key,
+    /// A mode, with its box: ticked or not, and whether a press may turn
+    /// it over now. A mode that cannot join what is ticked is drawn dim.
+    Tick { on: bool, open: bool },
+    /// The row that casts what is ticked; `ready` when the ticks are a set
+    /// the engine offered. It carries the confirm key rather than a digit.
+    Send { ready: bool },
 }
 
 /// Which row of `options` the armed deed is, if any of them is.
@@ -742,6 +759,7 @@ fn ability_opening(duel: &Duel, lang: Lang, faces: &crate::cardtext::CardTexts) 
                 // "Granted ability" for a grantor this seat may not see.
                 line: (option.printed_index().is_none() && !option.label.is_empty())
                     .then(|| option.label.clone()),
+                mark: RowMark::Key,
             }
         })
         .collect();
@@ -775,6 +793,11 @@ fn ability_opening(duel: &Duel, lang: Lang, faces: &crate::cardtext::CardTexts) 
 /// it first: while it stands, it *is* the question, and the engine's priority
 /// window behind it is not what the player is answering.
 fn cast_opening(duel: &Duel, lang: Lang, faces: &crate::cardtext::CardTexts) -> Option<Opening> {
+    // A spell that chooses more than one mode is ticked, then cast: one row
+    // per mode rather than one per set of modes (`crate::modesheet`).
+    if let Some(sheet) = crate::modesheet::standing(duel) {
+        return Some(mode_opening(duel, lang, faces, &sheet));
+    }
     // The engine's own is filtered on the turn the way the drawer filtered it,
     // because a question for somebody else is not this seat's to answer. This
     // client's own needs no such guard: nothing builds a `CastMenu` except the
@@ -842,6 +865,7 @@ fn cast_opening(duel: &Duel, lang: Lang, faces: &crate::cardtext::CardTexts) -> 
             blocks: None,
             line: (!option.label.is_empty()).then(|| option.label.clone()),
             cost: option.cost.map(|cost| cost.to_string()),
+            mark: RowMark::Key,
         })
         .collect();
     Some(Opening {
@@ -863,6 +887,97 @@ fn cast_opening(duel: &Duel, lang: Lang, faces: &crate::cardtext::CardTexts) -> 
             .collect(),
         rows,
     })
+}
+
+/// The sheet of a spell that chooses more than one mode (Farewell, Cryptic
+/// Command, a spree card): a row per mode in the card's own words, with a
+/// box to tick, any other way to cast it, and one row that casts what is
+/// ticked at its price. Report 01a27b3fc058 is why: the fifteen sets of
+/// Farewell's four modes were fifteen rows at one price, nine of them drawn,
+/// and the first, "artifacts alone", was where the cursor stood.
+fn mode_opening(
+    duel: &Duel,
+    lang: Lang,
+    faces: &crate::cardtext::CardTexts,
+    sheet: &crate::modesheet::ModeSheet,
+) -> Opening {
+    use crate::modesheet::CastRow;
+    use baylee_client_core::modepick::{MODE_CAST, MODE_TICK};
+    let names = crate::choices::FaceNames {
+        view: duel.view.as_ref(),
+        texts: Some(faces),
+    };
+    let object = sheet.card;
+    let rows: Vec<SheetRow> = sheet
+        .rows
+        .iter()
+        .map(|row| match *row {
+            CastRow::Tick(mode) => SheetRow {
+                answer: MODE_TICK + mode,
+                blocks: None,
+                line: Some(crate::choices::mode_label(lang, object, names, mode)),
+                cost: crate::modesheet::mode_extra(duel, object, mode),
+                mark: RowMark::Tick {
+                    on: sheet.ticked(mode),
+                    open: sheet.open(mode),
+                },
+            },
+            CastRow::Way(at) => {
+                let (line, cost) = sheet.options.get(at).map_or_else(
+                    // Past the prompt's options: this client's suspend row.
+                    || {
+                        (
+                            Phrase::SuspendCard.text(lang).to_string(),
+                            duel.cast_menu.as_ref().and_then(|menu| menu.suspend_cost),
+                        )
+                    },
+                    |option| {
+                        (
+                            crate::choices::cast_label(option.kind, lang, object, names),
+                            Some(option.cost),
+                        )
+                    },
+                );
+                SheetRow {
+                    answer: at,
+                    blocks: None,
+                    line: (!line.is_empty()).then_some(line),
+                    cost: cost.map(|cost| cost.to_string()),
+                    mark: RowMark::Key,
+                }
+            }
+            CastRow::Cast => SheetRow {
+                answer: MODE_CAST,
+                blocks: None,
+                line: Some(Phrase::CastNormally.text(lang).to_string()),
+                // The price once, on the row that pays it: the ticked set's,
+                // or before anything is ticked the cheapest set's, so the row
+                // never changes its width by losing its cost.
+                cost: sheet.cost().map(|cost| cost.to_string()),
+                mark: RowMark::Send {
+                    ready: sheet.answer().is_some(),
+                },
+            },
+        })
+        .collect();
+    Opening {
+        object,
+        source: Source::Cast,
+        options: Vec::new(),
+        split: crate::abilities::Split {
+            pips: 0,
+            rows: rows.len(),
+        },
+        picked: sheet.cursor(),
+        armed: None,
+        dismissible: !sheet.engine,
+        // The ticks are in it, so a tick redraws the sheet.
+        fingerprint: rows
+            .iter()
+            .map(|row| format!("{:?} {:?} {:?}", row.line, row.cost, row.mark))
+            .collect(),
+        rows,
+    }
 }
 
 /// Builds the sheet when what it says changes.
@@ -909,10 +1024,12 @@ pub fn sync_ability_sheet(
     // A cast sheet stands on its one page. `duel.ability_page` belongs to the
     // other model — `turn_the_page` writes it and `ability_menu_keys` turns it
     // with `0` — and a cast list has no counter of its own, so paging one
-    // would draw a pager the keyboard could not turn. Nothing in this pool
-    // reaches ten ways to cast a card; the day one does, this is where it asks
-    // for a counter rather than quietly losing the tenth row, because the
-    // pager is refused below for the same source.
+    // would draw a pager the keyboard could not turn. Farewell's fifteen sets
+    // of modes reached ten and lost six rows (report 01a27b3fc058); a spell
+    // of several modes is drawn as its modes now (`crate::modesheet`), at most
+    // nine rows. Ten ways of another kind are still where this asks for a
+    // counter rather than quietly losing the tenth row, because the pager is
+    // refused below for the same source.
     let page = match open.source {
         Source::Ability => abilitysheet::clamp(open.split.rows, duel.ability_page),
         Source::Cast | Source::Granted(_) => 0,
@@ -1352,7 +1469,7 @@ const _: () = {
 mod running;
 
 /// Resolution choices have no hand/battlefield card to anchor a casting sheet to.
-pub(super) fn casts_beside_card(prompt: &Prompt) -> bool {
+pub(crate) fn casts_beside_card(prompt: &Prompt) -> bool {
     use baylee_engine::choice::CastModeKind;
     matches!(prompt, Prompt::CastMode { options, .. } if !options.iter().any(|o| matches!(o.kind,
         CastModeKind::MutatePosition(_) | CastModeKind::Dungeon(_) | CastModeKind::DungeonRoom { .. }

@@ -1,0 +1,203 @@
+//! The cast chooser of a spell that chooses more than one mode: one row per
+//! mode with a box to tick, and one row that casts what is ticked.
+//!
+//! [`baylee_client_core::modepick`] is the arithmetic and says why. This is
+//! where it meets the two ways the question arrives, the same two the cast
+//! sheet already reads (`hud::sheet`'s `cast_opening`): this client's own
+//! [`crate::CastMenu`], asked before any mana is floated, and the engine's
+//! own `Prompt::CastMode`, asked when nothing here got there first (a spell
+//! cast for free, or from a pile). Both are read here, so the sheet, the
+//! keys and the click take one shape whichever it was.
+
+use baylee_client_core::interaction::Prompt;
+use baylee_client_core::modepick::{ModeSets, Ticks};
+use baylee_core::ids::ObjectId;
+use baylee_engine::choice::{CastModeDesc, CastModeKind};
+
+use crate::Duel;
+
+/// One row of the sheet, in the order it is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CastRow {
+    /// Mode `i`, ticked or not.
+    Tick(usize),
+    /// Another way to cast or act on the card (a suspend row, an alternative
+    /// cost): the option it answers, by its index in the prompt.
+    Way(usize),
+    /// Cast what is ticked.
+    Cast,
+}
+
+impl CastRow {
+    /// Whether a digit names this row: every row but the one that casts,
+    /// which carries the confirm key instead.
+    #[must_use]
+    pub const fn numbered(self) -> bool {
+        !matches!(self, Self::Cast)
+    }
+}
+
+/// The standing "choose one or more" chooser, read fresh.
+#[derive(Clone, Debug)]
+pub struct ModeSheet {
+    /// The card being cast.
+    pub card: ObjectId,
+    /// Whether the engine asked it rather than this client.
+    pub engine: bool,
+    /// The prompt's options, as the sheet draws them.
+    pub options: Vec<CastModeDesc>,
+    /// The sets of modes among them.
+    pub sets: ModeSets,
+    /// How many modes the card prints.
+    pub modes: usize,
+    /// The rows, in the order they are drawn.
+    pub rows: Vec<CastRow>,
+    /// What is ticked and where the cursor stands.
+    pub ticks: Ticks,
+}
+
+impl ModeSheet {
+    /// The option the ticks are, if they are one the engine offered.
+    #[must_use]
+    pub fn answer(&self) -> Option<usize> {
+        self.sets.answer(self.ticks.set)
+    }
+
+    /// Whether mode `mode` is ticked.
+    #[must_use]
+    pub const fn ticked(&self, mode: usize) -> bool {
+        mode < u8::BITS as usize && self.ticks.set & (1 << mode) != 0
+    }
+
+    /// Whether mode `mode` may be ticked or unticked now.
+    #[must_use]
+    pub fn open(&self, mode: usize) -> bool {
+        self.ticked(mode) || self.sets.may_tick(self.ticks.set, mode)
+    }
+
+    /// The row the cursor stands on, kept inside the list.
+    #[must_use]
+    pub fn cursor(&self) -> usize {
+        self.ticks.cursor.min(self.rows.len().saturating_sub(1))
+    }
+
+    /// The row a digit names: the `n`th numbered row, from one.
+    #[must_use]
+    pub fn row_of_digit(&self, digit: u32) -> Option<usize> {
+        let nth = usize::try_from(digit.checked_sub(1)?).ok()?;
+        self.rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.numbered())
+            .nth(nth)
+            .map(|(at, _)| at)
+    }
+
+    /// The price the cast row names: the ticked set's, else the cheapest
+    /// offered set's, so the row says what casting it costs before anything
+    /// is ticked and never jumps to nothing.
+    #[must_use]
+    pub fn cost(&self) -> Option<baylee_core::mana::ManaCost> {
+        self.answer()
+            .and_then(|at| self.options.get(at))
+            .or_else(|| {
+                self.options
+                    .iter()
+                    .filter(|o| matches!(o.kind, CastModeKind::Modes(_)))
+                    .min_by_key(|o| o.cost.cmc())
+            })
+            .map(|o| o.cost)
+    }
+}
+
+/// The cast question standing for this seat, from whichever end asked it:
+/// this client's own menu first, as everywhere (`input::pick_choice`), then
+/// the engine's own while it is this seat's to answer.
+#[must_use]
+pub fn standing_cast(duel: &Duel) -> Option<(Prompt, bool)> {
+    duel.cast_menu
+        .as_ref()
+        .map(|menu| (menu.prompt(), false))
+        .or_else(|| {
+            let interaction = duel
+                .interaction
+                .as_ref()
+                .filter(|_| duel.is_my_turn_to_act())?;
+            let prompt = interaction.prompt();
+            crate::hud::casts_beside_card(&prompt).then_some((prompt, true))
+        })
+}
+
+/// The standing chooser, when its question offers sets of modes.
+#[must_use]
+pub fn standing(duel: &Duel) -> Option<ModeSheet> {
+    let (prompt, engine) = standing_cast(duel)?;
+    let Prompt::CastMode { object, options } = prompt else {
+        return None;
+    };
+    let sets = ModeSets::of_options(&options)?;
+    let modes = printed_modes(duel, object).unwrap_or_else(|| sets.reach().bit_width() as usize);
+    let mut rows: Vec<CastRow> = (0..modes).map(CastRow::Tick).collect();
+    rows.extend(
+        options
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| !matches!(o.kind, CastModeKind::Modes(_)))
+            .map(|(at, _)| CastRow::Way(at)),
+    );
+    // This client's own suspend row stands after its casting rows, at the
+    // index the cast sheet gives it (`CastMenu::row_count`).
+    if !engine
+        && let Some(menu) = duel.cast_menu.as_ref()
+        && menu.suspend_cost.is_some()
+    {
+        rows.push(CastRow::Way(menu.modes.len()));
+    }
+    rows.push(CastRow::Cast);
+    let ticks = duel.mode_ticks.for_card(object, &sets);
+    Some(ModeSheet {
+        card: object,
+        engine,
+        options,
+        sets,
+        modes,
+        rows,
+        ticks,
+    })
+}
+
+/// How many modes the card being cast prints, off its definition.
+fn printed_modes(duel: &Duel, object: ObjectId) -> Option<usize> {
+    let card = crate::choices::cast_card(
+        crate::choices::FaceNames {
+            view: duel.view.as_ref(),
+            texts: None,
+        },
+        object,
+    )?;
+    let def = baylee_cards::by_index(card)?;
+    def.abilities_for_face(0)
+        .iter()
+        .find_map(baylee_cards_dsl::AbilityDef::modal_spell)
+        .map(|(modes, _, _)| modes.len().min(u8::BITS as usize))
+}
+
+/// What one mode adds to the price, as its row draws it (spree's "+ {1}",
+/// CR 702.172a), or nothing for a mode that adds nothing.
+#[must_use]
+pub fn mode_extra(duel: &Duel, object: ObjectId, mode: usize) -> Option<String> {
+    let card = crate::choices::cast_card(
+        crate::choices::FaceNames {
+            view: duel.view.as_ref(),
+            texts: None,
+        },
+        object,
+    )?;
+    let def = baylee_cards::by_index(card)?;
+    let (modes, _, _) = def
+        .abilities_for_face(0)
+        .iter()
+        .find_map(baylee_cards_dsl::AbilityDef::modal_spell)?;
+    let extra = modes.get(mode)?.additional_cost?;
+    (extra != baylee_core::mana::ManaCost::ZERO).then(|| format!("+ {extra}"))
+}

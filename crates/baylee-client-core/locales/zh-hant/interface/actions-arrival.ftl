@@ -76,6 +76,7 @@ TapForRestricted = 橫置以產生 { $mana }（有限制）
 TapForVariable = 橫置以產生 X 點魔法力（{ $mana }）
 SheetPressAgain = 確認
 SheetDigitPicks = 按數字選擇
+SheetDigitTicks = 按數字勾選
 SheetCloses = 關閉
 SheetMorePage = 更多 – 第 { $page } 頁，共 { $total } 頁
 TapFor = 橫置以產生 { $mana }

@@ -210,6 +210,7 @@ StackKicked =
 ChoosePlayer = 플레이어 선택
 ChooseHowToCast = 발동 방법 선택
 ChooseMode = 모드 선택
+ChooseModes = 모드를 체크한 뒤 발동
 ChooseCardAction = 이 카드로 할 일 선택
 CastNormally = 발동
 ChoosePileForHand = 손으로 가져올 더미 선택; 다른 더미는 무덤으로 갑니다

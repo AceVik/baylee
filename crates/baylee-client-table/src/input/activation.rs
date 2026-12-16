@@ -198,6 +198,8 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
     if let Some(menu) = cast_menu_for(duel, object) {
         duel.ability_menu = None;
         duel.cast_menu = Some(menu);
+        // A chooser opened afresh starts with nothing ticked.
+        duel.mode_ticks = baylee_client_core::modepick::Ticks::default();
         // The chooser's foot says "A digit picks": the browser's filter box
         // lets go of the keyboard, or the digit went into the box and the
         // row stood unanswered (QA 06.12.2026, #26).
@@ -672,6 +674,27 @@ pub(super) fn edit_draft_on_click(duel: &mut Duel, object: ObjectId) -> bool {
         duel.pay_colours = None;
         return duel.strike(member);
     }
+    // A source the draft does not tap that also offers a mana ability the
+    // draft cannot stand for — Baldur's Gate's `{2}, {T}: Add X mana of any
+    // one color`, which costs mana and makes a number no plan here counts —
+    // opens its sheet rather than being chosen for the tap the planner
+    // reads. Its pips choose that tap for the payment as the click did; its
+    // written row is reachable from here too, where a click could only ever
+    // choose the `{C}` (report 01a27b92c254). Only for an armed deed: that
+    // row puts the deed down to make its mana first, and a window's spell
+    // is already on the stack.
+    if matches!(duel.draft_owner(), Some(crate::PayFor::Armed(..)))
+        && let Some(&member) = members
+            .iter()
+            .find(|m| makes_mana_the_draft_cannot(duel, **m))
+    {
+        duel.pay_colours = None;
+        duel.ability_menu = Some(member);
+        duel.ability_tap = None;
+        duel.ability_pick = 0;
+        duel.ability_page = 0;
+        return true;
+    }
     let Some(source) = members
         .iter()
         .filter_map(|m| window.sources.iter().find(|s| s.id == *m))
@@ -774,6 +797,43 @@ fn keep_the_armed_payment(duel: &mut Duel) {
     }
 }
 
+/// Whether ability `index` of `object` is a mana ability a payment's draft
+/// cannot stand for: one that costs mana itself and makes an amount this
+/// side cannot count (Baldur's Gate's `{2}, {T}: Add X mana of any one
+/// color`). The planner reads neither half, so a draft can only tap such a
+/// permanent for its other mana; the ability is activated on its own, its
+/// mana made before the deed is paid.
+fn leaves_the_payment(view: &baylee_view::PlayerView, object: ObjectId, index: u32) -> bool {
+    use baylee_cards_dsl::AbilityDef;
+    // The amount is read off the printed effect: `manasources::countable`
+    // answers "countable" for any tap that is no plain offer, which a tap
+    // that costs mana never is.
+    matches!(
+        crate::manasources::ability_at(view, object, index),
+        Some(
+            AbilityDef::Activated { cost, effects, mana_ability: true, .. }
+            | AbilityDef::ActivatedConditional { cost, effects, mana_ability: true, .. }
+        ) if cost.mana != baylee_core::mana::ManaCost::ZERO
+            && baylee_cards_dsl::mana_written(effects).is_some_and(|(_, amount, _)| amount.is_none())
+    )
+}
+
+/// Whether `object` offers, as a written row of its sheet, a mana ability
+/// the draft cannot stand for ([`leaves_the_payment`]).
+fn makes_mana_the_draft_cannot(duel: &Duel, object: ObjectId) -> bool {
+    let Some(view) = duel.view.as_ref() else {
+        return false;
+    };
+    abilities_of(duel, object).is_some_and(|options| {
+        options.iter().any(|option| {
+            option.mana
+                && option.pour.is_none()
+                && matches!(option.action, PlayerAction::ActivateAbility { source, ability_index }
+                    if source == object && leaves_the_payment(view, object, ability_index))
+        })
+    })
+}
+
 /// [`arm_ability`]'s answer while a payment is drafted: `Some(whether the
 /// sheet is done)` when the press chose a tap or stepped into a colour
 /// bubble, `None` when it goes on as it does outside one.
@@ -782,6 +842,26 @@ fn stage_in_window(
     object: ObjectId,
     option: &crate::abilities::AbilityOption,
 ) -> Option<bool> {
+    // A mana ability the draft cannot stand for is not one of its taps: the
+    // armed deed is put down, and the row is armed as it is outside a
+    // payment, so its mana is made first. The deed is one click away again,
+    // and its next plan reads the mana now floating.
+    if matches!(duel.draft_owner(), Some(crate::PayFor::Armed(..)))
+        && duel.mana_run.is_none()
+        && let PlayerAction::ActivateAbility {
+            source,
+            ability_index,
+        } = option.action
+        && source == object
+        && duel
+            .view
+            .as_ref()
+            .is_some_and(|view| leaves_the_payment(view, object, ability_index))
+    {
+        duel.armed = None;
+        duel.refresh_owed_plan();
+        return None;
+    }
     // A payment window's mana is staged, not made: the tap waits for Go and
     // can be taken back until then (`client-core::paystage`). A pip carries
     // its colour already; a row stages only when its tap asks nothing, since

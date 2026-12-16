@@ -1806,6 +1806,7 @@ pub use seatbar::{
     BarRevision, LifeCell, SeatBar, SeatBarRoot, SeatInk, SeatStep, SeatTile, Shelf, Shelves,
     measure_shelves, place_seat_bars, stretch_step_tiles, sync_seat_bars,
 };
+pub(crate) use sheet::casts_beside_card;
 pub use sheet::{
     AbilitySheet, AbilitySheetRoot, SheetClose, SheetNub, SheetPager, SheetRevision, SheetZoom,
     place_ability_sheet, sync_ability_sheet, zoom_the_sheet,

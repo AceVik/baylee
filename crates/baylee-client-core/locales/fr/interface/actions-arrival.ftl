@@ -76,6 +76,7 @@ TapForRestricted = Engager pour { $mana } (restreint)
 TapForVariable = Engager pour X manas ({ $mana })
 SheetPressAgain = pour confirmer
 SheetDigitPicks = Un chiffre sélectionne
+SheetDigitTicks = Un chiffre coche
 SheetCloses = fermer
 SheetMorePage = Plus – page { $page } sur { $total }
 TapFor = Engager pour { $mana }

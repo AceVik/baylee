@@ -50,6 +50,7 @@ impl Duel {
             granted_menu: Default::default(),
             cast_menu: None,
             cast_answer: None,
+            mode_ticks: baylee_client_core::modepick::Ticks::default(),
             ability_pick: 0,
             ability_page: 0,
             ability_tap: None,

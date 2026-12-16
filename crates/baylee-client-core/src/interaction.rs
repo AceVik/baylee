@@ -2512,6 +2512,13 @@ fn cast_choice_headline(options: &[CastModeDesc], lang: Lang) -> String {
             .all(|option| matches!(option.kind, baylee_engine::choice::CastModeKind::Counter(_)))
     {
         Phrase::ChooseCounterKind
+    } else if options
+        .iter()
+        .any(|option| matches!(option.kind, baylee_engine::choice::CastModeKind::Modes(_)))
+    {
+        // Sets of modes are drawn as modes to tick and one row that casts
+        // them (`modepick`), so the headline says what the rows ask.
+        Phrase::ChooseModes
     } else if !options.is_empty()
         && options
             .iter()

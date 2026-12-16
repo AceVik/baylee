@@ -76,6 +76,7 @@ TapForRestricted = TAPpa per { $mana } (limitato)
 TapForVariable = TAPpa per X mana ({ $mana })
 SheetPressAgain = per confermare
 SheetDigitPicks = Scegli con una cifra
+SheetDigitTicks = Spunta con una cifra
 SheetCloses = chiudi
 SheetMorePage = Altro – pagina { $page } di { $total }
 TapFor = TAPpa per { $mana }

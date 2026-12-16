@@ -76,6 +76,7 @@ TapForRestricted = Girar para obtener { $mana } (restringido)
 TapForVariable = Girar para obtener X manás ({ $mana })
 SheetPressAgain = para confirmar
 SheetDigitPicks = Un dígito elige
+SheetDigitTicks = Un dígito marca
 SheetCloses = cerrar
 SheetMorePage = Más – página { $page } de { $total }
 TapFor = Girar para obtener { $mana }

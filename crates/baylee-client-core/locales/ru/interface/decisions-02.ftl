@@ -345,6 +345,7 @@ StackKicked =
 ChoosePlayer = Выберите игрока
 ChooseHowToCast = Выберите способ разыгрывания
 ChooseMode = Выберите режим
+ChooseModes = Отметьте режимы и разыграйте
 ChooseCardAction = Выберите, что сделать с этой картой
 CastNormally = Разыграть
 ChoosePileForHand = Выберите стопку для руки; другая отправится на кладбище

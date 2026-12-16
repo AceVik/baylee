@@ -50,7 +50,10 @@
 //! From hand this reads normal, alternative, prototype and disguise costs,
 //! legal land faces, and the modes of a "choose one" spell one of whose
 //! modes has a cost of its own (overload: Cyclonic Rift's `{1}{U}` against
-//! its overloaded `{6}{U}`), each mode a way at its own price. A nonland
+//! its overloaded `{6}{U}`), each mode a way at its own price. A spell that
+//! chooses more than one mode offers each set of its modes whose targets the
+//! board may hold as a way (`Modes(mask)`, at the set's price), and the sheet
+//! draws those ways as modes to tick ([`crate::modesheet`]). A nonland
 //! face other than the front (an Adventure, the other side of a modal
 //! double-faced card) needs the game state to be legal, and the engine
 //! states it: such a way is read off `LegalActions::cast_ways`, at the whole

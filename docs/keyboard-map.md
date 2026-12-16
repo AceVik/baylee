@@ -430,6 +430,21 @@ way the ability sheet closes when one of its rows arms.
 One way is not a question and no chooser opens — the click then arms what it
 always armed, in two presses rather than three.
 
+**A spell that chooses more than one mode ticks** ("choose one or more",
+"choose two", spree; `docs/client.md` §"Which way to cast it is asked before
+anything is tapped"). Its rows are its modes, each with a box, and a last row
+that casts what is ticked and carries the `Enter` cap instead of a digit. The
+keys are the zone browser's sheet's (§"The sheet a question opened"): a digit
+ticks or unticks the mode on its row and casts nothing, so several digits in a
+row tick several modes; `Space` and the activate key tick the row the cursor
+is on, or press it when it is the cast row or another way to cast; `Enter`
+casts what is ticked, and with nothing castable ticked holds the frame and
+does nothing. `W`/`S` and `A`/`D` walk every row, the cast row included. A
+mode that cannot join what is ticked (a third mode of "choose two", a mode
+with no legal target) is drawn dim and refuses the tick. The cast row arms,
+as every row here does, and the next press pays. `Esc` puts this client's
+own chooser away with its ticks; the engine's own cannot be put away.
+
 While it stands it holds the **whole** prompt bar: the pass and skip-turn
 answers are not drawn under it, because those answer the priority window it
 was opened inside and not the question on the headline — and the keys already

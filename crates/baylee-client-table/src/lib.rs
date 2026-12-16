@@ -99,6 +99,7 @@ pub use baylee_client_kit::manaui;
 pub mod markatlas;
 pub mod marksmat;
 pub mod matmat;
+pub mod modesheet;
 pub mod net;
 pub mod outside;
 pub mod participant_names;
@@ -846,6 +847,11 @@ pub struct Duel {
     /// row only ever costs a press. See [`CastMenu`] for why the client asks
     /// this at all and [`crate::castmodes`] for what it may ask about.
     pub cast_menu: Option<CastMenu>,
+    /// What the cast chooser of a "choose one or more" spell has ticked,
+    /// and where its cursor stands ([`crate::modesheet`]). Held for one card
+    /// and read through [`baylee_client_core::modepick::Ticks::for_card`], so
+    /// a chooser about another card starts afresh.
+    pub mode_ticks: baylee_client_core::modepick::Ticks,
     /// The way the player picked, and the card they picked it for.
     ///
     /// It outlives the chooser on purpose. Between the press that answers
@@ -2097,6 +2103,8 @@ mod controlled_turn_tests;
 mod mana_ai_tests;
 #[cfg(test)]
 mod mana_hooks_tests;
+#[cfg(test)]
+mod modesheet_tests;
 #[cfg(test)]
 mod reachable_tests;
 #[cfg(test)]

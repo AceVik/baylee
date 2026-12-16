@@ -88,7 +88,7 @@ const CAST_FACE: usize = 0;
 /// `PlayerView::object` does not answer for, and on the battlefield (or
 /// anywhere else the view shows it) when it is the source of a modal
 /// trigger.
-fn cast_card(names: FaceNames<'_>, object: ObjectId) -> Option<CardIndex> {
+pub(crate) fn cast_card(names: FaceNames<'_>, object: ObjectId) -> Option<CardIndex> {
     let view = names.view?;
     if let Some(rules) = view.object(object).and_then(|object| object.rules) {
         return Some(rules.card);
@@ -190,7 +190,7 @@ fn without_spree_cost(said: &str) -> &str {
 
 /// What one mode of a modal card says: its printed sentence, the card's own
 /// words for a choice made inside one sentence, and failing both its number.
-fn mode_label(lang: Lang, object: ObjectId, names: FaceNames<'_>, i: usize) -> String {
+pub(crate) fn mode_label(lang: Lang, object: ObjectId, names: FaceNames<'_>, i: usize) -> String {
     // One-based in the fallback, because the printed card numbers its
     // modes from one and a player reads the card, not the index.
     cast_card(names, object)
