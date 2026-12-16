@@ -95,6 +95,15 @@ pub(super) fn prepare(root: &Path, target: &str) -> Result<()> {
     Ok(())
 }
 
+/// `engine-key TARGET`: the key an engine built here would carry, for a renderer
+/// built in another job to be built with (`client-packages.yml`). It names
+/// this machine's compiler and environment, so it comes from a runner like
+/// the one the engine is built on.
+pub(super) fn key(root: &Path, target: &str) -> Result<()> {
+    println!("{KEY}={}", input_key(root, target)?);
+    Ok(())
+}
+
 pub(super) fn component(root: &Path, target: &str, out: &Path) -> Result<()> {
     let inputs = input_key(root, target)?;
     ensure!(

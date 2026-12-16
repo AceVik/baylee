@@ -465,6 +465,80 @@ fn cargo_alias(root: &Path, name: &str) -> String {
         .to_owned()
 }
 
+/// A package row builds its two halves apart (`client-packages.yml`): the
+/// renderer's three programs and the engine are together what `build-client`
+/// builds, each with the whole workspace as the selection.
+#[test]
+fn the_two_halves_build_what_build_client_builds() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let bins = |alias: &str| -> (String, BTreeSet<String>) {
+        let words: Vec<String> = cargo_alias(&root, alias)
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        let bins = words
+            .windows(2)
+            .filter(|pair| pair[0] == "--bin")
+            .map(|pair| pair[1].clone())
+            .collect();
+        let rest = words
+            .iter()
+            .enumerate()
+            .filter(|(i, w)| *w != "--bin" && (*i == 0 || words[i - 1] != "--bin"))
+            .map(|(_, w)| w.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        (rest, bins)
+    };
+    let (whole, all) = bins("build-client");
+    let (front, renderer) = bins("build-client-front");
+    let (back, engine) = bins("build-engine");
+    assert_eq!(whole, "build --locked --workspace");
+    assert_eq!(
+        (front.as_str(), back.as_str()),
+        (whole.as_str(), whole.as_str())
+    );
+    assert!(renderer.is_disjoint(&engine));
+    assert_eq!(
+        renderer.union(&engine).cloned().collect::<BTreeSet<_>>(),
+        all
+    );
+    assert_eq!(engine, BTreeSet::from(["baylee-engine-local".to_owned()]));
+}
+
+/// What the package workflow uploads besides a row's packages is no
+/// `client-*` artifact, the pattern `release.yml` downloads and signs: the
+/// halves hand on `handoff-<part>-<target>` and the key `engine-key-<target>`.
+#[test]
+fn only_packages_and_engine_components_are_client_artifacts() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let workflow = fs::read_to_string(root.join(".github/workflows/client-packages.yml")).unwrap();
+    let names: BTreeSet<&str> = workflow
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("name: "))
+        .filter(|name| name.contains("${{"))
+        .collect();
+    let client: BTreeSet<&str> = names
+        .iter()
+        .copied()
+        .filter(|n| n.starts_with("client-"))
+        .collect();
+    assert_eq!(
+        client,
+        BTreeSet::from([
+            "client-${{ env.PACKAGE_NAME }}",
+            "client-engine-component-${{ env.PACKAGE_NAME }}",
+        ])
+    );
+    for name in [
+        "handoff-${{ matrix.part }}-${{ matrix.target }}",
+        "engine-key-${{ matrix.target }}",
+    ] {
+        assert!(names.contains(name), "{name}");
+    }
+    assert!(workflow.contains("pattern: handoff-*-${{ matrix.target }}"));
+}
+
 #[cfg(unix)]
 /// The packaging itself is `package`'s test; here, that every release build
 /// makes the seat bridge it then packs (beta.6 shipped without it).
