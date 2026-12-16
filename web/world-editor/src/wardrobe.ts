@@ -15,10 +15,12 @@ import {
   faceGroups,
   facePresets,
   hairstyle,
+  homeland,
   matches,
   origin,
   outfit,
   parts,
+  places,
   presets,
   sculptFace,
   skinPalette,
@@ -28,7 +30,7 @@ import type { Ancestry, FaceAxis, FaceGroup, Outfit, Slot } from "./costume.js";
 import { garment, portrait, swatch } from "./emblem.js";
 import { ages, allNpcs, available, encode, people, roles, zones } from "./world.js";
 import type { Npc, World } from "./world.js";
-import { Preview } from "./preview.js";
+import { Preview, type Pose } from "./preview.js";
 
 const tabs = {
   species: "Völker",
@@ -60,6 +62,25 @@ function choice(label: string, id: string, run: () => void, selected: boolean) {
   return item;
 }
 
+// Keep native select (including keyboard search), with single-click arrows
+// to audition neighbouring pieces without opening a long list each time.
+function browse(label: string, picker: HTMLSelectElement) {
+  const field = el("div", "ward-picker");
+  const caption = el("label", "", label);
+  caption.htmlFor = picker.id;
+  const cycle = (step: number) => {
+    const arrow = button(step < 0 ? "‹" : "›", () => {
+      picker.selectedIndex = (picker.selectedIndex + step + picker.length) % picker.length;
+      picker.dispatchEvent(new Event("change"));
+    });
+    arrow.id = picker.id + (step < 0 ? "-prev" : "-next");
+    arrow.setAttribute("aria-label", label + (step < 0 ? " · Vorherige Option" : " · Nächste Option"));
+    return arrow;
+  };
+  field.append(caption, cycle(-1), picker, cycle(1));
+  return field;
+}
+
 export function wardrobe(
   current: () => World,
   validate: (source: string) => Promise<string>,
@@ -76,6 +97,9 @@ export function wardrobe(
     canvas = get<HTMLCanvasElement>("figure");
   const apply = action("wardApply"),
     compare = action("wardCompare");
+  const stage = get("wardStage"), pose = get<HTMLSelectElement>("wardPose");
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let neutral = false, bare = false, bareBeforeFace = false, changedOnly = false;
   let room: DressingRoom,
     id: number,
     tab: Tab = "looks",
@@ -94,6 +118,17 @@ export function wardrobe(
     get("wardName").textContent = display(n);
     get("wardOrigin").textContent =
       ancestry[origin(n)] + " · " + roles[n.role] + " · " + zones[group];
+    const scene = homeland(origin(n));
+    const [place, story] = places[origin(n)];
+    get("wardPlace").textContent = place;
+    get("wardStory").textContent = story;
+    stage.dataset.sheet = neutral ? "studio" : scene.sheet;
+    stage.dataset.column = scene.column;
+    stage.dataset.row = scene.row;
+    viewer?.lighting(neutral ? -1 : scene.light);
+    viewer?.headwear(bare);
+    pressed(action("wardStudio"), neutral);
+    pressed(action("wardBare"), bare);
     compare.textContent = original ? "Zum Entwurf" : "Original ansehen";
     compare.disabled = !room.changed.has(id);
     pressed(compare, original);
@@ -103,14 +138,17 @@ export function wardrobe(
     const scroll = roster.scrollTop;
     roster.replaceChildren();
     const term = search.value.trim().toLocaleLowerCase("de");
+    let total = 0;
     for (const zone of available(room.world)) {
       const list = room.world[zone].npcs.filter((n) =>
-        [n.name.de, n.name.en, ancestry[origin(n)], "#" + n.id]
+        (!changedOnly || room.changed.has(n.id)) &&
+        [n.name.de, n.name.en, ancestry[origin(n)], roles[n.role], zones[zone], "#" + n.id]
           .join(" ")
           .toLocaleLowerCase("de")
           .includes(term),
       );
       if (!list.length) continue;
+      total += list.length;
       roster.append(el("small", "", zones[zone] + " · " + list.length));
       for (const actor of list) {
         const key = origin(actor),
@@ -134,7 +172,8 @@ export function wardrobe(
         roster.append(item);
       }
     }
-    if (!roster.childElementCount) roster.append(el("p", "", "Keine passende Figur."));
+    get("wardCount").textContent = total + (total === 1 ? " Figur" : " Figuren");
+    if (!total) roster.append(el("p", "", "Keine passende Figur."));
     roster.scrollTop = scroll;
     if (reveal) get("wardActor-" + id)?.scrollIntoView({ block: "nearest" });
   }
@@ -218,13 +257,12 @@ export function wardrobe(
     );
     const grid = el("div", "cloth-grid");
     for (const key of ["coat", "head", "shoulders", "arms", "legs", "feet", "back"] as const) {
-      const label = el("label", "", slots[key]);
       const picker = el("select");
       picker.id = "wardSlot-" + key;
       for (const [value, name] of Object.entries(parts[key])) picker.add(new Option(name, value));
       picker.value = n.costume?.[key] ?? "Auto";
       picker.onchange = () => piece(key, picker.value);
-      label.append(picker);
+      const label = browse(slots[key], picker);
       if (key === "coat") {
         const demo = el("div", "cloth-sample");
         demo.append(garment(outfit(n)), label);
@@ -338,14 +376,12 @@ export function wardrobe(
   }
   function face(n: Npc) {
     const header = el("div", "face-base");
-    const label = el("label", "", "Grundform");
     const base = el("select");
     base.id = "wardFaceBase";
     facePresets(n).forEach((name, i) => base.add(new Option(name, String(i))));
     base.selectedIndex = n.appearance.face ?? 0;
     base.onchange = () => edit((actor) => (actor.appearance.face = base.selectedIndex));
-    label.append(base);
-    header.append(label);
+    header.append(browse("Grundform", base));
     options.append(header, measure(n, "age", "Alter", String(ages.min), String(ages.max)));
     if (!canSculpt(n)) {
       section("Eigene Kopfform", "Für dieses Volk kannst du Grundform und Alter wählen. Beim Wechsel bleiben die Gesichtsregler gespeichert.");
@@ -357,6 +393,8 @@ export function wardrobe(
       assignAge(actor, ages.default);
     }));
     reset.id = "wardFaceReset";
+    reset.title = "Alle Gesichtsregler zurücksetzen";
+    reset.setAttribute("aria-label", reset.title);
     reset.disabled = !n.appearance.sculpt?.some(Boolean) &&
       (n.appearance.age ?? ages.default) === ages.default;
     header.append(reset);
@@ -404,8 +442,7 @@ export function wardrobe(
       ["beard", "Bart", beards],
     ] as const) {
       if (key === "beard" && !canGrowBeard(n)) continue;
-      const label = el("label", "", name),
-        picker = el("select");
+      const picker = el("select");
       picker.id = "wardBody-" + key;
       labels.forEach((value, i) => picker.add(new Option(value, String(i))));
       const genders = ["Masculine", "Feminine"] as const;
@@ -417,8 +454,7 @@ export function wardrobe(
           else if (key === "beard") assignBeard(actor, picker.selectedIndex);
           else actor.appearance[key] = picker.selectedIndex;
         });
-      label.append(picker);
-      grid.append(label);
+      grid.append(browse(name, picker));
     }
     options.append(grid);
     for (const [key, title] of [
@@ -451,6 +487,11 @@ export function wardrobe(
       const target = next === "face" ? "head" : "full";
       viewer?.focus(target);
       markFrame(target);
+      if (next === "face") {
+        bareBeforeFace = bare;
+        bare = true;
+      } else bare = bareBeforeFace;
+      updateView();
     }
     tab = next;
     viewer?.sizing(tab === "body");
@@ -519,6 +560,50 @@ export function wardrobe(
   action("wardOut").onclick = () => viewer?.zoom(0.8);
   action("wardIn").onclick = () => viewer?.zoom(1.25);
   action("wardCamera").onclick = resetFrame;
+  pose.onchange = () => viewer?.pose(pose.value as Pose);
+  reduced.onchange = () => {
+    if (reduced.matches && pose.value === "idle") {
+      pose.value = "still";
+      viewer?.pose("still");
+    }
+  };
+  action("wardBare").onclick = () => {
+    bare = !bare;
+    updateView();
+  };
+  action("wardStudio").onclick = () => {
+    neutral = !neutral;
+    updateView();
+  };
+  action("wardLibrary").onclick = () => {
+    const cast = get("wardCast");
+    cast.hidden = !cast.hidden;
+    action("wardLibrary").setAttribute("aria-expanded", String(!cast.hidden));
+    if (!cast.hidden) get("wardActor-" + id)?.scrollIntoView({ block: "nearest" });
+  };
+  action("wardChanged").onclick = () => {
+    changedOnly = !changedOnly;
+    pressed(action("wardChanged"), changedOnly);
+    rosterList(true);
+  };
+  roster.onkeydown = (event) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const items = [...roster.querySelectorAll("button")];
+    const i = items.findIndex((node) => event.target === node);
+    if (i < 0) return;
+    event.preventDefault();
+    items[i + (event.key === "ArrowDown" ? 1 : -1)]?.click();
+    get("wardActor-" + id)?.scrollIntoView({ block: "nearest" });
+  };
+  get("wardTabs").onkeydown = (event) => {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    const pages = keys(tabs);
+    const i = pages.findIndex((key) => action("wardTab-" + key) === event.target);
+    if (i < 0) return;
+    event.preventDefault();
+    showTab(pages[(i + (event.key === "ArrowRight" ? 1 : -1) + pages.length) % pages.length]);
+    itemFocus("wardTab-" + tab);
+  };
   action("wardCopy").onclick = () => {
     const actor = selected();
     copied = { name: display(actor), outfit: outfit(actor) };
@@ -585,15 +670,27 @@ export function wardrobe(
     id = start;
     tab = startTab;
     group = "contour";
+    changedOnly = false;
+    pressed(action("wardChanged"), changedOnly);
+    bare = startTab === "face";
+    bareBeforeFace = false;
+    neutral = false;
+    get<HTMLDetailsElement>("wardHomeland").open = false;
     search.value = "";
     copied = undefined;
     options.scrollTop = 0;
     roster.scrollTop = 0;
     dialog.showModal();
-    viewer = new Preview(canvas, (text) => {
+    pose.value = reduced.matches ? "still" : "idle";
+    pose.disabled = true;
+    viewer = new Preview(canvas, (text, animatable) => {
       get("figureStatus").textContent = text;
       get("figureStatus").hidden = !text;
+      pose.disabled = !animatable;
+      if (canvas.dataset.preview === "fallback" || (canvas.dataset.preview === "ready" && !animatable))
+        pose.value = "still";
     });
+    viewer.pose(pose.value as Pose);
     resetFrame();
     render(true);
   };

@@ -1,4 +1,5 @@
 mod finishes;
+mod gestures;
 mod proportions;
 mod stride;
 
@@ -53,7 +54,8 @@ fn short_fur_is_confined_to_the_catfolk_skull() {
         assert!(uv.iter().flatten().all(|v| (0.0..=1.).contains(v)));
         // The first row belongs to the skull. Accessories sample the
         // unpainted band even when the underlying skin carries a coat.
-        assert_eq!(uv[0][1] > 0.19, people == People::Catfolk);
+        assert_eq!(uv[0][0] > 0.5, people == People::Catfolk);
+        assert!(uv[0][1] > 0.19);
         assert!(uv.iter().any(|v| v[1].abs() < f32::EPSILON));
     }
 }
@@ -511,7 +513,11 @@ fn conversation_shares_the_speakers_costume_and_releases_it_on_a_scene_change() 
     npc.costume.coat = Coat::Astral;
     let speaker = app
         .world_mut()
-        .spawn((Avatar::resident(npc), ActorMotion::default()))
+        .spawn((
+            Avatar::resident(npc),
+            ActorMotion::default(),
+            Person::Inhabitant(id),
+        ))
         .id();
     app.insert_resource(WorldClient {
         phase: Phase::Exploring,
@@ -519,6 +525,9 @@ fn conversation_shares_the_speakers_costume_and_releases_it_on_a_scene_change() 
         dialogue: Some(id),
         ..default()
     });
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_millis(440));
     app.update();
     let world = app.world_mut();
     let doll = world
@@ -530,6 +539,12 @@ fn conversation_shares_the_speakers_costume_and_releases_it_on_a_scene_change() 
         &world.get::<Rig>(doll).unwrap().costume,
         &world.get::<Rig>(speaker).unwrap().costume
     ));
+    let active = world.get::<Rig>(speaker).unwrap();
+    let preview = world.get::<Rig>(doll).unwrap();
+    assert!(active.attention.engaged > 0.9 && preview.attention.engaged > 0.9);
+    for ((_, a), (_, b)) in active.joints.iter().zip(&preview.joints) {
+        assert_eq!(world.get::<Transform>(*a), world.get::<Transform>(*b));
+    }
     assert!(!world.contains_resource::<CharacterPortrait>());
     {
         let mut client = world.resource_mut::<WorldClient>();
@@ -561,8 +576,9 @@ fn editor_replaces_only_the_rig_and_releases_an_unworn_look() {
     let b = app.world_mut().spawn((look, ActorMotion::default())).id();
     let name = app.world_mut().spawn(ChildOf(a)).id();
     app.update();
-    // Both actors share a fabric weave and a hair texture.
-    assert_eq!(app.world().resource::<Assets<Image>>().len(), 2);
+    // Both actors share a fabric weave, head albedo and head roughness.
+    let shared = app.world().resource::<Assets<Image>>().len();
+    assert_eq!(shared, 3);
     let outfit = |actor| Arc::downgrade(&app.world().get::<Rig>(actor).unwrap().costume);
     let old = outfit(a);
     assert!(old.ptr_eq(&outfit(b)));
@@ -590,7 +606,7 @@ fn editor_replaces_only_the_rig_and_releases_an_unworn_look() {
         }));
     app.update();
     let replaced = app.world().get::<Rig>(a).unwrap();
-    assert_eq!(app.world().resource::<Assets<Image>>().len(), 2);
+    assert_eq!(app.world().resource::<Assets<Image>>().len(), shared);
     assert_eq!(
         app.world().get::<Children>(a).unwrap().len(),
         replaced.joints.len() + 1

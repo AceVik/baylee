@@ -15,7 +15,7 @@ GrowthRest = Se reposer
 GrowthTown = Reposez-vous en ville pour récupérer tous vos points de vie.
 GrowthResetAttributes = Réinitialiser les points
 GrowthResetTalents = Réinitialiser les talents
-GrowthResetWarning = Réinitialiser tous les talents et la concentration de chaque deck ?
+GrowthResetWarning = Réinitialiser tous les talents et retirer la concentration et les runes de chaque deck ?
 GrowthResetStatsWarning = Récupérer tous les points attribués librement ?
 GrowthNext = Niveau suivant
 GrowthTraditions = Traditions
@@ -80,3 +80,88 @@ GrowthPractice = Changez de tradition active à partir du niveau { $level }.
 GrowthResetHelp = En ville uniquement
 # Arguments: carry
 GrowthCarry = { $carry } PV en réserve pour la prochaine victoire
+
+GrowthInsight = Perspicacité
+GrowthClarity = Clarté
+GrowthOracle = Oracle
+GrowthMemory = Mémoire ancestrale
+GrowthStarlight = Lueur des astres
+GrowthSanctuary = Sanctuaire
+GrowthArchmage = Archimage
+
+GrowthMending = Guérison
+GrowthEndurance = Robustesse
+GrowthLifebloom = Fleur de vie
+GrowthBulwark = Rempart
+GrowthResolve = Détermination
+GrowthKinship = Affinité
+GrowthImmortal = Immortalité
+
+GrowthPack = Instinct de meute
+GrowthOffering = Offrande
+GrowthWildcall = Appel sauvage
+GrowthHoard = Trésor caché
+GrowthPact = Pacte de sang
+GrowthFortune = Bonne fortune
+GrowthBeastlord = Seigneur des bêtes
+
+GrowthProsperity = Prospérité
+GrowthCuriosity = Curiosité
+GrowthWindfall = Aubaine
+GrowthArchivist = Archiviste
+GrowthOmen = Présage
+GrowthPatronage = Mécénat
+GrowthDestiny = Destinée
+
+GrowthAppraisal = Estimation
+GrowthInfluence = Influence
+GrowthSilks = Commerce de la soie
+GrowthEmbassy = Ambassade
+GrowthCaravan = Caravane
+GrowthWayfarer = Voyageur
+GrowthGuildmaster = Maître de guilde
+
+GrowthSprint = Sprint
+GrowthAmbush = Embuscade
+GrowthHorizon = Horizon lointain
+GrowthMoonwalk = Pas de lune
+GrowthPathfinder = Éclaireur
+GrowthStargazer = Astronome
+GrowthTrailblazer = Pionnier
+
+GrowthRunePrism = Prisme
+GrowthRuneHeart = Cœur
+GrowthRuneFang = Croc
+GrowthRuneStar = Étoile
+GrowthRuneCrown = Couronne
+GrowthRuneFeather = Plume
+GrowthRuneEmber = Braise
+
+GrowthSocket = Châsse de rune
+GrowthRunes = Runes
+GrowthMastery = Maîtrise
+GrowthBridge = Talent de liaison
+GrowthPrimary = Talent principal
+GrowthRefund = Récupérer le point
+GrowthRuneHelp = Chaque rune s’utilise une fois par deck. Son école de prédilection la renforce. De nouvelles places se libèrent aux niveaux 20 et 35.
+GrowthSocketHelp = Débloquez cette châsse pour y placer une rune par deck.
+GrowthMapHelp = Faites glisser pour vous déplacer · Molette pour zoomer
+GrowthOverview = Vue d’ensemble
+GrowthResonance = Résonance
+GrowthUnequipRune = Retirer la rune
+GrowthMasteryLimit = Vous pouvez apprendre jusqu’à deux maîtrises.
+GrowthRefundHelp = Retirez d’abord les talents, runes ou effets de concentration qui exigent ce rang.
+GrowthRuneLimit = Tous les emplacements de rune de ce deck sont occupés.
+GrowthRuneUsed = Déjà équipée
+GrowthRunesUnlock = Les emplacements de rune se débloquent aux niveaux 8, 20 et 35.
+GrowthDetails = Détails
+GrowthZoomIn = Zoom avant
+GrowthZoomOut = Zoom arrière
+GrowthPath = Voie
+GrowthRefundWarning = Retirer ce rang et récupérer le point ?
+
+GrowthPlan = Planifier les talents
+GrowthLeavePlan = Quitter l’aperçu
+GrowthPlanHint = Aperçu au niveau 50. Le brouillon sera supprimé à la fermeture. Votre héros restera inchangé.
+GrowthPlanPath = Planifier la voie
+GrowthPlanTitle = Aperçu des talents

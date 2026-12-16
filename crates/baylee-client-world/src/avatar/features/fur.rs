@@ -1,6 +1,6 @@
 //! Catfolk pelage. The dense undercoat is a continuous surface. A few
 //! textured locks establish the silhouette and fine guard hairs follow
-//! the flow of the fur between them, all in the existing head mesh.
+//! the flow of the fur between them, including on the mobile ears.
 
 use super::{Paint, Palette, SIDES, Sculpt};
 use crate::avatar::face;
@@ -22,10 +22,15 @@ pub(super) fn tuft(m: &mut Sculpt, dye: Paint, root: Vec3, tip: Vec3, breadth: f
     });
 }
 
+/// Shared sculpt-space pivot at the root of each ear, above the temple.
+pub(in crate::avatar) fn ear_root(side: f32) -> Vec3 {
+    vec3(side * 16., 18., -1.3)
+}
+
 pub(super) fn ear(m: &mut Sculpt, p: &Palette, s: f32) {
     let tilt = Quat::from_rotation_z(-s * 0.32);
     // The ear roots sit above the temples where the cranium stays fixed.
-    let at = |x, y, z| vec3(s * 16., 18., -1.3) + tilt * vec3(x, y, z);
+    let at = |x, y, z| ear_root(s) + tilt * vec3(x, y, z);
     let cream = p.ivory.mix(p.skin, 0.38);
     let inner = Paint::from([154, 80, 68]).mix(p.skin, 0.21);
     let tip = p.ink.mix(p.skin, 0.21);

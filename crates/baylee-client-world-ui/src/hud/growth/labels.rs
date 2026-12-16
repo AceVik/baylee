@@ -2,7 +2,7 @@
 //! and per-rank bonuses, come from the shared progression rules.
 use baylee_client_core::{Lang, Phrase};
 use baylee_client_kit::glyph;
-use baylee_world_protocol::rpg::{Attribute, Talent, TalentEffects, Tree};
+use baylee_world_protocol::rpg::{Attribute, Rune, Talent, TalentEffects, Tree};
 
 use crate::rpg::{attribute_name, life_tenths};
 
@@ -45,6 +45,66 @@ pub(super) fn name(node: Talent) -> Phrase {
         Talent::LightStep => Phrase::GrowthLightStep,
         Talent::Stealth => Phrase::GrowthStealth,
         Talent::Portal => Phrase::GrowthPortal,
+        Talent::MysticSocket
+        | Talent::SurvivalSocket
+        | Talent::SummoningSocket
+        | Talent::FateSocket
+        | Talent::TradeSocket
+        | Talent::ExplorationSocket => Phrase::GrowthSocket,
+        Talent::Insight => Phrase::GrowthInsight,
+        Talent::Clarity => Phrase::GrowthClarity,
+        Talent::Oracle => Phrase::GrowthOracle,
+        Talent::Memory => Phrase::GrowthMemory,
+        Talent::Starlight => Phrase::GrowthStarlight,
+        Talent::Sanctuary => Phrase::GrowthSanctuary,
+        Talent::Archmage => Phrase::GrowthArchmage,
+        Talent::Mending => Phrase::GrowthMending,
+        Talent::Endurance => Phrase::GrowthEndurance,
+        Talent::Lifebloom => Phrase::GrowthLifebloom,
+        Talent::Bulwark => Phrase::GrowthBulwark,
+        Talent::Resolve => Phrase::GrowthResolve,
+        Talent::Kinship => Phrase::GrowthKinship,
+        Talent::Immortal => Phrase::GrowthImmortal,
+        Talent::Pack => Phrase::GrowthPack,
+        Talent::Offering => Phrase::GrowthOffering,
+        Talent::Wildcall => Phrase::GrowthWildcall,
+        Talent::Hoard => Phrase::GrowthHoard,
+        Talent::Pact => Phrase::GrowthPact,
+        Talent::Fortune => Phrase::GrowthFortune,
+        Talent::Beastlord => Phrase::GrowthBeastlord,
+        Talent::Prosperity => Phrase::GrowthProsperity,
+        Talent::Curiosity => Phrase::GrowthCuriosity,
+        Talent::Windfall => Phrase::GrowthWindfall,
+        Talent::Archivist => Phrase::GrowthArchivist,
+        Talent::Omen => Phrase::GrowthOmen,
+        Talent::Patronage => Phrase::GrowthPatronage,
+        Talent::Destiny => Phrase::GrowthDestiny,
+        Talent::Appraisal => Phrase::GrowthAppraisal,
+        Talent::Influence => Phrase::GrowthInfluence,
+        Talent::Silks => Phrase::GrowthSilks,
+        Talent::Embassy => Phrase::GrowthEmbassy,
+        Talent::Caravan => Phrase::GrowthCaravan,
+        Talent::Wayfarer => Phrase::GrowthWayfarer,
+        Talent::Guildmaster => Phrase::GrowthGuildmaster,
+        Talent::Sprint => Phrase::GrowthSprint,
+        Talent::Ambush => Phrase::GrowthAmbush,
+        Talent::Horizon => Phrase::GrowthHorizon,
+        Talent::Moonwalk => Phrase::GrowthMoonwalk,
+        Talent::Pathfinder => Phrase::GrowthPathfinder,
+        Talent::Stargazer => Phrase::GrowthStargazer,
+        Talent::Trailblazer => Phrase::GrowthTrailblazer,
+    }
+}
+
+pub(super) fn rune(rune: Rune) -> Phrase {
+    match rune {
+        Rune::Prism => Phrase::GrowthRunePrism,
+        Rune::Heart => Phrase::GrowthRuneHeart,
+        Rune::Fang => Phrase::GrowthRuneFang,
+        Rune::Star => Phrase::GrowthRuneStar,
+        Rune::Crown => Phrase::GrowthRuneCrown,
+        Rune::Feather => Phrase::GrowthRuneFeather,
+        Rune::Ember => Phrase::GrowthRuneEmber,
     }
 }
 
@@ -60,16 +120,23 @@ pub(super) fn benefit(node: Talent, lang: Lang) -> String {
         Talent::Companion => Phrase::GrowthCompanionHelp.text(lang).into(),
         Talent::Treasure => Phrase::GrowthTreasureHelp.text(lang).into(),
         Talent::Bond => Phrase::GrowthBondHelp.text(lang).into(),
+        _ if node.is_socket() => Phrase::GrowthSocketHelp.text(lang).into(),
         _ => effects(node.effects(), lang),
     };
-    if node.max_rank() > 1 {
+    if let Some(target) = node.discounts() {
+        format!(
+            "{text}\n{} · {} −1",
+            name(target).text(lang),
+            Phrase::GrowthFocus.text(lang)
+        )
+    } else if node.max_rank() > 1 {
         format!("{} · {text}", Phrase::GrowthPerRank.text(lang))
     } else {
         text
     }
 }
 
-pub(super) fn effects(delta: TalentEffects, lang: Lang) -> String {
+pub(crate) fn effects(delta: TalentEffects, lang: Lang) -> String {
     let mut list = Vec::new();
     for (attribute, amount) in Attribute::ALL.into_iter().zip(delta.attributes) {
         if amount > 0 {

@@ -4,6 +4,7 @@ use baylee_client_core::Phrase;
 use baylee_client_kit::{
     Role,
     controls::{self, Disabled, Live, Weight},
+    feel::Feel,
     glyph, px_fixed, tokens,
 };
 use baylee_world_protocol::{
@@ -30,7 +31,8 @@ impl Canvas<'_, '_, '_> {
             stock,
             Node {
                 flex_direction: FlexDirection::Column,
-                row_gap: self.kit.m.px(7.),
+                row_gap: self.kit.m.px(9.),
+                flex_shrink: 0.,
                 ..default()
             },
         );
@@ -39,7 +41,7 @@ impl Canvas<'_, '_, '_> {
             self.tr(Phrase::WorldStock),
             &speaker.offers.len().to_string(),
         );
-        let columns = if self.size.x < self.kit.m.scaled(1050.) {
+        let columns = if self.size.x < self.kit.m.scaled(1110.) {
             1
         } else {
             2
@@ -51,8 +53,12 @@ impl Canvas<'_, '_, '_> {
             }
             self.shop_tile(row, speaker.id, index, offer, &view.me);
         }
+        // Keep the last tile aligned with the column above it.
+        if columns == 2 && !speaker.offers.len().is_multiple_of(2) {
+            self.spacer(row);
+        }
         self.bags(bags, &view.me, Some(speaker.id));
-        self.rule(bags);
+        self.section(bags, self.tr(Phrase::WorldBagSell), "");
         if let Some(
             sale @ Sale {
                 goods: Goods::Stack { .. },
@@ -92,8 +98,11 @@ impl Canvas<'_, '_, '_> {
                 flex_grow: 1.,
                 align_self: AlignSelf::Stretch,
                 align_items: AlignItems::Center,
-                min_height: m.px(72.),
-                border: UiRect::all(px_fixed(1.)),
+                min_height: m.px(80.),
+                border: UiRect {
+                    left: m.px(3.),
+                    ..UiRect::all(px_fixed(1.))
+                },
                 border_radius: BorderRadius::all(m.px(12.)),
                 column_gap: m.px(8.),
                 padding: UiRect::all(m.px(8.)),
@@ -106,15 +115,25 @@ impl Canvas<'_, '_, '_> {
             Preview::Stock(item, asking),
             item_panel(tint),
         ));
-        self.item_art(tile, item, 54., available);
-        let label = self.column(tile, 2.);
+        self.item_art(tile, item, 56., available);
+        let label = self.column(tile, 3.);
         self.bold(label, self.tr(item_name(item)), tint);
         let cost = self.row(label, 6.);
         self.icon(cost, glyph::COINS, m.small, tokens::GOLD);
         let price = format!("{} {}", asking, self.tr(Phrase::EchoesGold));
-        self.badge(cost, &price, tokens::GOLD);
+        self.badge(
+            cost,
+            &price,
+            if poor && !owned {
+                tokens::DANGER
+            } else {
+                tokens::GOLD
+            },
+        );
         if owned {
-            self.note(label, self.tr(Phrase::WorldOwned), tokens::GAIN);
+            let status = self.row(label, 5.);
+            self.icon(status, glyph::CHECK, m.small, tokens::GAIN);
+            self.badge(status, self.tr(Phrase::WorldOwned), tokens::GAIN);
         } else {
             let buy = Intent::Buy { npc, item };
             self.cmd
@@ -129,9 +148,13 @@ impl Canvas<'_, '_, '_> {
                 };
                 self.note(label, self.tr(reason), tokens::DANGER);
             } else {
+                self.cmd.entity(tile).insert((
+                    BackgroundColor(tint.with_alpha(0.06)),
+                    Feel::tinting_to(tint.with_alpha(0.06), tint.with_alpha(0.28)),
+                ));
                 let buy = self.row(label, 5.);
                 self.icon(buy, glyph::TAG, m.small, tokens::GAIN);
-                self.note(buy, self.tr(Phrase::WorldBuy), tokens::GAIN);
+                self.badge(buy, self.tr(Phrase::WorldBuy), tokens::GAIN);
             }
         }
     }
@@ -170,6 +193,16 @@ impl Canvas<'_, '_, '_> {
         }
         let name = self.column(header, 0.);
         self.bold(name, label, tokens::INK);
+        if let Goods::Stack { stack, count, .. } = sale.goods
+            && count > 1
+        {
+            let unit = item_sale_price(me, stack.item);
+            self.note(
+                name,
+                &format!("{count} × {unit} {}", self.tr(Phrase::EchoesGold)),
+                tokens::GOLD,
+            );
+        }
         let row = self.node(
             tray,
             Node {

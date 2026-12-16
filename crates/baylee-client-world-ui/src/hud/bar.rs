@@ -105,7 +105,7 @@ impl Canvas<'_, '_, '_> {
 
     // Each tile has a two-pixel inset to keep neighbouring art out of the
     // bilinear filter. All sixteen faces share one GPU image.
-    pub(super) fn painting(&mut self, socket: Entity, index: u8, lit: bool) {
+    pub(crate) fn painting(&mut self, socket: Entity, index: u8, lit: bool) {
         let tile = 1254. / 4.;
         let x = f32::from(index % 4) * tile;
         let y = f32::from(index / 4) * tile;

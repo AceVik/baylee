@@ -15,7 +15,7 @@ GrowthRest = Riposa
 GrowthTown = Riposa in città per recuperare tutti i punti vita.
 GrowthResetAttributes = Azzera punti
 GrowthResetTalents = Azzera talenti
-GrowthResetWarning = Azzerare tutti i talenti e la concentrazione di ogni mazzo?
+GrowthResetWarning = Azzerare tutti i talenti e rimuovere la concentrazione e le rune da ogni mazzo?
 GrowthResetStatsWarning = Recuperare tutti i punti assegnati liberamente?
 GrowthNext = Livello successivo
 GrowthTraditions = Tradizioni
@@ -80,3 +80,88 @@ GrowthPractice = Cambia la tradizione attiva dal livello { $level }.
 GrowthResetHelp = Solo in città
 # Arguments: carry
 GrowthCarry = { $carry } punti vita in riserva per la prossima vittoria
+
+GrowthInsight = Intuito
+GrowthClarity = Lucidità
+GrowthOracle = Oracolo
+GrowthMemory = Memoria ancestrale
+GrowthStarlight = Luce stellare
+GrowthSanctuary = Santuario
+GrowthArchmage = Arcimago
+
+GrowthMending = Guarigione
+GrowthEndurance = Resistenza
+GrowthLifebloom = Fiore della vita
+GrowthBulwark = Baluardo
+GrowthResolve = Determinazione
+GrowthKinship = Affinità
+GrowthImmortal = Immortalità
+
+GrowthPack = Istinto di branco
+GrowthOffering = Offerta
+GrowthWildcall = Richiamo selvaggio
+GrowthHoard = Tesoro nascosto
+GrowthPact = Patto di sangue
+GrowthFortune = Buona sorte
+GrowthBeastlord = Signore delle bestie
+
+GrowthProsperity = Prosperità
+GrowthCuriosity = Curiosità
+GrowthWindfall = Manna dal cielo
+GrowthArchivist = Archivista
+GrowthOmen = Presagio
+GrowthPatronage = Mecenatismo
+GrowthDestiny = Fato
+
+GrowthAppraisal = Stima
+GrowthInfluence = Influenza
+GrowthSilks = Commercio di seta
+GrowthEmbassy = Ambasciata
+GrowthCaravan = Carovana
+GrowthWayfarer = Viandante
+GrowthGuildmaster = Capogilda
+
+GrowthSprint = Scatto
+GrowthAmbush = Imboscata
+GrowthHorizon = Orizzonte lontano
+GrowthMoonwalk = Passo lunare
+GrowthPathfinder = Battipista
+GrowthStargazer = Astronomo
+GrowthTrailblazer = Pioniere
+
+GrowthRunePrism = Prisma
+GrowthRuneHeart = Cuore
+GrowthRuneFang = Zanna
+GrowthRuneStar = Stella
+GrowthRuneCrown = Corona
+GrowthRuneFeather = Piuma
+GrowthRuneEmber = Brace
+
+GrowthSocket = Incavo per rune
+GrowthRunes = Rune
+GrowthMastery = Maestria
+GrowthBridge = Talento ponte
+GrowthPrimary = Talento primario
+GrowthRefund = Recupera punto
+GrowthRuneHelp = Puoi usare ogni runa una volta per mazzo. La scuola affine la potenzia. Ottieni altri spazi ai livelli 20 e 35.
+GrowthSocketHelp = Sblocca questo incavo per inserirvi una runa per mazzo.
+GrowthMapHelp = Trascina per spostarti · Usa la rotellina per lo zoom
+GrowthOverview = Panoramica
+GrowthResonance = Risonanza
+GrowthUnequipRune = Rimuovi runa
+GrowthMasteryLimit = Puoi imparare fino a due maestrie.
+GrowthRefundHelp = Prima rimuovi i talenti, le rune o gli effetti di concentrazione che richiedono questo grado.
+GrowthRuneLimit = Tutti gli spazi per le rune di questo mazzo sono occupati.
+GrowthRuneUsed = Già equipaggiata
+GrowthRunesUnlock = Gli spazi per le rune si sbloccano ai livelli 8, 20 e 35.
+GrowthDetails = Dettagli
+GrowthZoomIn = Ingrandisci
+GrowthZoomOut = Riduci
+GrowthPath = Percorso
+GrowthRefundWarning = Rimuovere questo grado e recuperare il punto?
+
+GrowthPlan = Pianifica talenti
+GrowthLeavePlan = Chiudi anteprima
+GrowthPlanHint = Anteprima al livello 50. Quando esci, la bozza viene eliminata. Il tuo eroe resta invariato.
+GrowthPlanPath = Pianifica percorso
+GrowthPlanTitle = Anteprima talenti

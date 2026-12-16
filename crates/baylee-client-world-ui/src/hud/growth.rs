@@ -1,8 +1,13 @@
 //! Character progression. Only the page and its confirmation live
 //! in the UI. A local preview uses the same eligibility checks as the realm.
 mod attributes;
+mod canopy;
+pub(crate) use canopy::{Lens, navigate};
 pub(super) mod expedition;
 mod labels;
+pub(crate) use labels::effects;
+mod plan;
+pub(crate) use plan::{Plan, Preview};
 mod overview;
 mod school;
 #[cfg(test)]
@@ -15,7 +20,7 @@ use baylee_client_kit::{
 };
 use baylee_world_protocol::{
     Character, Command as Intent, Snapshot, Zone, decks,
-    rpg::{Progress, Talent, TalentEdit, Tree, focus_capacity, talent_budget},
+    rpg::{Progress, Talent, TalentEdit, focus_capacity},
 };
 use bevy::prelude::*;
 
@@ -29,12 +34,14 @@ use crate::{
 pub(crate) enum Reset {
     Attributes,
     Talents,
+    Rank(Talent),
 }
 
 impl Reset {
     fn change(self) -> Progress {
         match self {
             Self::Attributes => Progress::ResetAttributes,
+            Self::Rank(node) => Progress::Talent(TalentEdit::Refund(node)),
             Self::Talents => Progress::Talent(TalentEdit::Reset),
         }
     }
@@ -42,6 +49,7 @@ impl Reset {
     fn question(self) -> Phrase {
         match self {
             Self::Attributes => Phrase::GrowthResetStatsWarning,
+            Self::Rank(_) => Phrase::GrowthRefundWarning,
             Self::Talents => Phrase::GrowthResetWarning,
         }
     }
@@ -54,21 +62,30 @@ enum Confirmation {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Side {
+    Details,
+    Stats,
+    Traditions,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Page {
-    tree: Option<Tree>,
+    node: Talent,
+    side: Side,
     confirm: Option<Confirmation>,
 }
 
 impl Default for Page {
     fn default() -> Self {
-        Self::school(Tree::Mysticism)
+        Self::select(Talent::Hardy)
     }
 }
 
 impl Page {
-    fn school(tree: Tree) -> Self {
+    fn select(node: Talent) -> Self {
         Self {
-            tree: Some(tree),
+            node,
+            side: Side::Details,
             confirm: None,
         }
     }
@@ -99,21 +116,24 @@ impl Page {
         if !can_edit(view, slot) {
             return false;
         }
+        let selected = |node| self.side == Side::Details && self.node == node;
         let visible = match (self.confirm, change) {
             (Some(Confirmation::Reset(reset)), _) => change == reset.change(),
             (Some(Confirmation::Expand(_)), _)
-            | (None, Progress::ResetAttributes | Progress::Talent(TalentEdit::Reset)) => false,
+            | (
+                None,
+                Progress::ResetAttributes
+                | Progress::Talent(TalentEdit::Reset | TalentEdit::Refund(_)),
+            ) => false,
             (None, Progress::Talent(TalentEdit::Learn(node) | TalentEdit::Toggle(node))) => {
-                self.tree == Some(node.tree())
+                selected(node)
             }
-            (None, Progress::Talent(TalentEdit::Tradition(_))) => self.tree.is_none(),
-            (None, Progress::Talent(TalentEdit::Signature(_))) => {
-                self.tree == Some(Talent::Signature.tree())
-            }
-            (None, Progress::Talent(TalentEdit::Permanent(_))) => {
-                self.tree == Some(Talent::Bond.tree())
-            }
-            (None, Progress::Rest | Progress::Allocate(_)) => true,
+            (None, Progress::Talent(TalentEdit::Socket(tree, _))) => selected(tree.socket()),
+            (None, Progress::Talent(TalentEdit::Tradition(_))) => self.side == Side::Traditions,
+            (None, Progress::Talent(TalentEdit::Signature(_))) => selected(Talent::Signature),
+            (None, Progress::Talent(TalentEdit::Permanent(_))) => selected(Talent::Bond),
+            (None, Progress::Allocate(_)) => self.side == Side::Stats,
+            (None, Progress::Rest) => true,
         };
         visible && eligible(&view.me, change)
     }
@@ -126,7 +146,7 @@ fn can_edit(view: &Snapshot, slot: u8) -> bool {
 fn eligible(me: &Character, change: Progress) -> bool {
     match change {
         Progress::Rest => me.zone == Zone::Town && me.current_life() < me.max_life(),
-        Progress::Talent(TalentEdit::Reset) if decks::is_expedition(me) => {
+        Progress::Talent(TalentEdit::Reset | TalentEdit::Refund(_)) if decks::is_expedition(me) => {
             let mut next = me.clone();
             change.apply(&mut next) && decks::usable(&next, next.starter)
         }
@@ -134,7 +154,10 @@ fn eligible(me: &Character, change: Progress) -> bool {
     }
 }
 
-fn progress(me: &Character, change: Progress) -> Action {
+fn progress(plan: Option<Plan>, me: &Character, change: Progress) -> Action {
+    if plan.is_some() {
+        return Action::Preview(Preview::Edit(change));
+    }
     Action::Send(Intent::Progress {
         slot: me.starter,
         change,
@@ -143,12 +166,18 @@ fn progress(me: &Character, change: Progress) -> Action {
 
 impl Canvas<'_, '_, '_> {
     pub(super) fn growth(&mut self, view: &Snapshot, page: Page) {
-        let me = &view.me;
+        let projection = self.plan.map(|plan| plan.project(&view.me));
+        let me = projection.as_ref().unwrap_or(&view.me);
         let m = self.kit.m;
         let pane = self.glass(
             self.root,
             Node {
-                width: m.px(1208.),
+                width: m.px(if page.confirm.is_some() { 1050. } else { 1620. }),
+                height: if page.confirm.is_some() {
+                    Val::Auto
+                } else {
+                    px_fixed((self.size.y * 0.91).min(m.scaled(1010.)))
+                },
                 max_width: Val::Percent(96.),
                 max_height: Val::Percent(95.),
                 flex_direction: FlexDirection::Column,
@@ -158,7 +187,10 @@ impl Canvas<'_, '_, '_> {
             },
         );
         self.engrave(pane);
-        self.growth_header(pane, view, page);
+        self.cmd
+            .entity(pane)
+            .insert(BackgroundColor(Color::srgba(0.033, 0.062, 0.09, 0.975)));
+        self.growth_header(pane, view, me, page);
         self.rule(pane);
         if let Some(confirm) = page.confirm {
             match confirm {
@@ -167,107 +199,69 @@ impl Canvas<'_, '_, '_> {
             }
             return;
         }
-        let body = self.scroller(pane);
-        let narrow = self.size.x < m.scaled(1000.);
-        let page_body = self.node(
+        let body = self.node(
+            pane,
+            Node {
+                flex_grow: 1.,
+                min_height: px_fixed(0.),
+                column_gap: m.px(14.),
+                ..default()
+            },
+        );
+        let plot = self.column(body, 5.);
+        let width = m.scaled(400.).min(self.size.x * 0.36);
+        let side = self.node(
             body,
             Node {
-                flex_direction: if narrow {
-                    FlexDirection::Column
-                } else {
-                    FlexDirection::Row
-                },
-                flex_shrink: 0.,
-                column_gap: m.px(20.),
-                row_gap: m.px(12.),
-                ..default()
-            },
-        );
-        let attributes = self.node(
-            page_body,
-            Node {
-                width: Val::Percent(if narrow { 100. } else { 30. }),
+                width: px_fixed(width),
+                min_height: px_fixed(0.),
                 flex_direction: FlexDirection::Column,
                 flex_shrink: 0.,
-                row_gap: m.px(6.),
+                row_gap: m.px(8.),
                 ..default()
             },
         );
-        self.growth_attributes(attributes, me, page);
-        self.copy_rules(attributes, me);
-        let schools = self.node(
-            page_body,
-            Node {
-                width: Val::Percent(if narrow { 100. } else { 18. }),
-                flex_direction: FlexDirection::Column,
-                flex_shrink: 0.,
-                row_gap: m.px(7.),
-                ..default()
-            },
-        );
-        self.growth_schools(schools, me, page);
-        let detail = self.column(page_body, 8.);
-        if let Some(tree) = page.tree {
-            self.focus_slots(detail, me, page);
-            self.growth_tree(detail, me, tree);
-        } else {
-            self.traditions(detail, me);
-        }
-    }
-
-    fn growth_schools(&mut self, pane: Entity, me: &Character, page: Page) {
-        let talents = &me.rpg.talents;
-        let free = talent_budget(me.level()).saturating_sub(talents.spent());
-        self.section(pane, self.tr(Phrase::GrowthTitle), "");
-        let label = format!("{}  ·  {free}", self.tr(Phrase::GrowthTalentPoints));
-        self.bold(
-            pane,
-            &label,
-            if free > 0 {
-                tokens::GAIN
-            } else {
-                tokens::SILVER
-            },
-        );
-        for (index, tree) in (0u8..).zip(Tree::ALL) {
-            let (name, icon) = labels::school(tree);
-            let active = Some(tree) == page.tree;
-            let item = controls::button_compact_squared(
+        self.canopy(plot, me, page);
+        let tabs = self.row(side, 4.);
+        self.cmd
+            .entity(tabs)
+            .entry::<Node>()
+            .and_modify(|mut n| n.flex_wrap = FlexWrap::Wrap);
+        for (key, id, label) in [
+            (Side::Details, "growth-details", Phrase::GrowthDetails),
+            (Side::Stats, "growth-stats", Phrase::WorldRpgAttributes),
+            (
+                Side::Traditions,
+                "growth-traditions",
+                Phrase::GrowthTraditions,
+            ),
+        ] {
+            let item = controls::chip(
                 self.cmd,
                 self.kit,
-                Some(icon),
-                self.tr(name),
-                if active {
-                    Weight::Primary
-                } else {
-                    Weight::Secondary
-                },
-                Live::Yes,
-                choice("growth-tree", index, active, Page::school(tree).open()),
+                self.tr(label),
+                key == page.side,
+                None,
+                false,
+                button(id, Page { side: key, ..page }.open()),
             );
-            self.cmd.entity(pane).add_child(item);
+            self.cmd.entity(tabs).add_child(item);
         }
-        self.rule(pane);
-        let traditions = Page {
-            tree: None,
-            confirm: None,
-        };
-        let tab = controls::button_compact_squared(
-            self.cmd,
-            self.kit,
-            Some(glyph::CROWN),
-            self.tr(Phrase::GrowthTraditions),
-            if page.tree.is_none() {
-                Weight::Primary
-            } else {
-                Weight::Secondary
-            },
-            Live::Yes,
-            button("growth-traditions", traditions.open()),
-        );
-        self.cmd.entity(pane).add_child(tab);
-        if talents.spent() > 0 {
-            self.reset_link(pane, me, page, Reset::Talents);
+        let detail = self.scroller(side);
+        match page.side {
+            Side::Details => {
+                self.growth_node(detail, me, page);
+                self.rule(detail);
+                self.focus_slots(detail, me, page);
+                if me.rpg.talents.spent() > 0 {
+                    self.reset_link(detail, me, page, Reset::Talents);
+                }
+                if page.node == Talent::Echo {
+                    self.copy_rules(detail, me);
+                }
+            }
+            Side::Stats => self.growth_attributes(detail, me, page),
+            Side::Traditions => self.traditions(detail, me),
         }
     }
 
@@ -290,7 +284,11 @@ impl Canvas<'_, '_, '_> {
                     "growth-deck",
                     slot,
                     active,
-                    Action::Send(Intent::UseDeck(slot)),
+                    if self.plan.is_some() {
+                        Action::Preview(Preview::Deck(slot))
+                    } else {
+                        Action::Send(Intent::UseDeck(slot))
+                    },
                 ),
             );
             if let Some(hint) = expedition::hint(me, slot, self.lang()) {
@@ -300,19 +298,21 @@ impl Canvas<'_, '_, '_> {
             self.cmd.entity(row).add_child(item);
         }
         let deck = starter(me.starter);
-        let label = expedition::summary(me, me.starter, self.lang());
-        let name = self.column(row, 0.);
-        self.bold(
-            name,
-            label.as_deref().unwrap_or_else(|| self.tr(deck.title)),
-            deck.color,
-        );
+        let deck_name = expedition::summary(me, me.starter, self.lang());
+        self.spacer(row);
         let capacity = focus_capacity(me.level());
         let spent = me.rpg.talents.focused(me.starter);
         self.icon(row, glyph::ENERGY, self.kit.m.text, tokens::GOLD);
         let label = format!("{}  {spent}/{capacity}", self.tr(Phrase::GrowthFocus));
         self.badge(row, &label, tokens::GOLD);
-        self.deck_limits(parent, me, page);
+        self.bold(
+            parent,
+            deck_name.as_deref().unwrap_or_else(|| self.tr(deck.title)),
+            deck.color,
+        );
+        if self.plan.is_none() {
+            self.deck_limits(parent, me, page);
+        }
         self.note(parent, self.tr(Phrase::GrowthFocusHelp), tokens::SILVER);
         if spent > 0 {
             let equipped = Talent::ALL
@@ -330,6 +330,10 @@ impl Canvas<'_, '_, '_> {
         if !eligible(me, reset.change()) {
             if me.zone != Zone::Town {
                 self.note(parent, self.tr(Phrase::GrowthResetHelp), tokens::MUTED);
+            } else if reset == Reset::Rank(Talent::Echo) && decks::is_expedition(me) {
+                self.note(parent, self.tr(Phrase::ExpeditionConflict), tokens::DANGER);
+            } else if matches!(reset, Reset::Rank(_)) {
+                self.note(parent, self.tr(Phrase::GrowthRefundHelp), tokens::MUTED);
             } else if reset == Reset::Talents && expedition::size(me, me.starter).is_some() {
                 self.note(parent, self.tr(Phrase::ExpeditionConflict), tokens::DANGER);
             }
@@ -337,6 +341,7 @@ impl Canvas<'_, '_, '_> {
         }
         let (stop, label) = match reset {
             Reset::Attributes => ("growth-reset-points", Phrase::GrowthResetAttributes),
+            Reset::Rank(_) => ("growth-refund", Phrase::GrowthRefund),
             Reset::Talents => ("growth-reset-talents", Phrase::GrowthResetTalents),
         };
         let confirm = Page {
@@ -353,6 +358,19 @@ impl Canvas<'_, '_, '_> {
 
     fn reset_progress(&mut self, parent: Entity, me: &Character, page: Page, reset: Reset) {
         self.title(parent, self.tr(reset.question()));
+        if let Reset::Rank(node) = reset {
+            let rank = me.rpg.talents.rank(node);
+            self.bold(
+                parent,
+                &format!(
+                    "{}   {rank} → {}",
+                    self.tr(labels::name(node)),
+                    rank.saturating_sub(1)
+                ),
+                tokens::GOLD,
+            );
+            self.body(parent, &labels::benefit(node, self.lang()));
+        }
         let row = self.row(parent, 10.);
         self.compact(
             row,
@@ -365,7 +383,7 @@ impl Canvas<'_, '_, '_> {
                 row,
                 glyph::CHECK,
                 self.tr(Phrase::GrowthConfirm),
-                button("growth-confirm", progress(me, reset.change())),
+                button("growth-confirm", progress(self.plan, me, reset.change())),
             );
         }
     }

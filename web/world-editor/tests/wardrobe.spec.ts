@@ -2,11 +2,13 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { triangle } from "./figure.ts";
+import { movingTriangle } from "./figure.ts";
 
 test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, info) => {
   test.skip(info.project.name !== "offline", "This test supplies only local UI fixtures.");
+  test.setTimeout(60_000);
   const errors: string[] = [];
+  await page.emulateMedia({ reducedMotion: "reduce" });
   page.on("pageerror", (error) => errors.push(error.message));
   const starter = await readFile(
     resolve("../../crates/baylee-world-engine/content/sonnenhain.json"),
@@ -44,12 +46,18 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
       if (body.costume?.species && body.costume.species !== "Base")
         expect(body.appearance.people).toBe("Human");
       rendered++;
-      return route.fulfill({ contentType: "application/octet-stream", body: Buffer.from(triangle()) });
+      return route.fulfill({ contentType: "application/octet-stream", body: Buffer.from(movingTriangle()) });
     }
     const roots: Record<string, string> = {
       "": "index.html",
       "editor.css": "editor.css",
       "wardrobe.css": "wardrobe.css",
+      "homelands-a.png": "../../crates/baylee-client/assets/world/homelands-a.png",
+      "homelands-b.png": "../../crates/baylee-client/assets/world/homelands-b.png",
+      "homelands-c.png": "homelands-c.png",
+      "homelands-d.png": "homelands-d.png",
+      "homelands-e.png": "homelands-e.png",
+      "AlegreyaSans-Medium.woff2": "../site/fonts/AlegreyaSans-Medium.woff2",
     };
     for (const module of [
       "app",
@@ -94,6 +102,42 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
   await click("fitActor");
   await expect(page.locator("#wardName")).toHaveText(source.name.de);
   await ready();
+  await expect(page.locator("#wardPose")).toHaveValue("still");
+  await expect(page.locator("#wardStage")).toHaveAttribute("data-sheet", "a");
+  const firstView = rendered;
+  const homeland = page.locator("#wardHomeland summary");
+  await expect(page.locator("#wardStory")).toBeHidden();
+  await homeland.click();
+  await expect(page.locator("#wardStory")).toBeVisible();
+  await expect(page.locator("#wardApply")).toBeDisabled();
+  await homeland.click();
+  await click("wardLibrary");
+  await expect(page.locator("#wardCast")).toBeHidden();
+  await click("wardLibrary");
+  await click("wardStudio");
+  await expect(page.locator("#wardStage")).toHaveAttribute("data-sheet", "studio");
+  await click("wardStudio");
+  if ((await canvas.getAttribute("data-preview")) === "ready") {
+    // Sample the WebGL layer itself. The landscape behind the transparent
+    // canvas may still be decoding after a switch out of studio lighting.
+    await page.evaluate(async () => { await document.fonts.ready; });
+    const frame = () => canvas.evaluate((node: HTMLCanvasElement) =>
+      new Promise<string>((done) => requestAnimationFrame(() => done(node.toDataURL()))));
+    const still = await frame();
+    await page.locator("#wardPose").selectOption("idle");
+    await expect.poll(async () => still === await frame()).toBe(false);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(page.locator("#wardPose")).toHaveValue("still");
+    await expect.poll(async () => still === await frame()).toBe(true);
+  }
+  expect(rendered).toBe(firstView);
+  await page.locator("#wardActor-" + source.id).press("ArrowDown");
+  await expect(page.locator("#wardStage")).toHaveAttribute("data-column", "end");
+  await expect(page.locator("#wardStage")).toHaveAttribute("data-row", "end");
+  await page.locator("#wardActor-2").press("ArrowUp");
+  await expect(page.locator("#wardName")).toHaveText(source.name.de);
   await expect(page.locator("#wardTab-body")).toHaveAttribute("aria-pressed", "true");
   const gender = page.locator("#wardBody-gender");
   await expect(gender.locator("option")).toHaveText(["Männlich", "Weiblich"]);
@@ -123,6 +167,7 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
   await click("wardUndo");
   await expect(fullness).toHaveValue("50");
   await click("wardTab-face");
+  await expect(page.locator("#wardBare")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('[data-frame="head"]')).toHaveAttribute("aria-pressed", "true");
   const age = page.getByRole("slider", { name: "Alter", exact: true });
   await expect(age).toHaveAttribute("aria-valuetext", (source.appearance.age ?? 30) + " Jahre");
@@ -186,6 +231,9 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
   await page.screenshot({ path: info.outputPath("wardrobe.png") });
   await expect(page.locator(".look-grid button")).toHaveCount(12);
   await click("wardStyle-Cathedral");
+  await click("wardChanged");
+  await expect(page.locator("#wardRoster button")).toHaveCount(1);
+  await click("wardChanged");
   await click("wardTab-species");
   await expect(page.locator(".species-grid button")).toHaveCount(27);
   await expect(page.locator("#wardSpecies-Foxfolk")).toHaveText("Kitsune");
@@ -193,6 +241,11 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
   await expect(page.locator("#wardSpecies-Stoneborn")).toHaveText("Elementar");
   await expect(page.locator("#wardSpecies-Fox")).toHaveText("Fuchs");
   await click("wardSpecies-Angel");
+  await expect(page.locator("#wardStage")).toHaveAttribute("data-sheet", "e");
+  await expect(homeland).toContainText("Morgenpforte");
+  await homeland.click();
+  await expect(page.locator("#wardStory")).toContainText("Flügel");
+  await homeland.click();
   await ready();
   await page.screenshot({ path: info.outputPath("species.png") });
   await click("wardTab-colors");
@@ -201,7 +254,19 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
   await ready();
   await page.screenshot({ path: info.outputPath("dyes.png") });
   await click("wardTab-clothing");
+  await expect(page.locator("#wardBare")).toHaveAttribute("aria-pressed", "false");
+  const oldHead = await page.locator("#wardSlot-head").inputValue();
+  await click("wardSlot-head-next");
+  await expect(page.locator("#wardSlot-head")).not.toHaveValue(oldHead);
+  await click("wardSlot-head-prev");
+  await expect(page.locator("#wardSlot-head")).toHaveValue(oldHead);
   await page.locator("#wardSlot-head").selectOption("Cowl");
+  await click("wardBare");
+  await click("wardTab-face");
+  await click("wardTab-clothing");
+  await expect(page.locator("#wardBare")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#wardSlot-head")).toHaveValue("Cowl");
+  await click("wardBare");
   await click("wardTab-body");
   await page.locator("#wardBody-face").selectOption({ label: "Sommersprossen" });
   await page.locator("#wardBody-style").selectOption({ label: "Flechtkrone" });

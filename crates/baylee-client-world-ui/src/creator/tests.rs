@@ -1,3 +1,4 @@
+mod origins;
 mod sculpt;
 
 use crate::tests::{
@@ -341,7 +342,30 @@ fn name_stays_below_the_preview_and_both_selectors_remain_visible() {
         );
         assert!(start.min.y > screen.y * 0.82 && start.max.y < screen.y);
         let enter = control(&mut game, "enter", 0).unwrap();
-        assert!(bounds(game.world(), enter).max.x < start.min.x);
+        let submit = bounds(game.world(), enter);
+        assert!(submit.min.y > start.max.y && submit.max.y <= screen.y);
+        assert!((submit.center().x - start.center().x).abs() <= 1.);
+        assert!((submit.center().x - screen.x * 0.5).abs() <= 1.);
+        for (id, index) in [
+            ("look-random", 0),
+            ("look-reset", 0),
+            ("cloak", 5),
+            ("beard", 1),
+            ("cut-before", 0),
+        ] {
+            let entity = control(&mut game, id, index).unwrap();
+            let rect = bounds(game.world(), entity);
+            let mut cursor = entity;
+            while let Some(parent) = game.world().get::<ChildOf>(cursor) {
+                cursor = parent.parent();
+                if game.world().get::<baylee_client_kit::Role>(cursor)
+                    == Some(&baylee_client_kit::Role::Scroll)
+                {
+                    let clip = bounds(game.world(), cursor);
+                    assert!(clip.contains(rect.center()), "{id} {rect:?} in {clip:?}");
+                }
+            }
+        }
         let world = game.world_mut();
         // The disabled start button has an identically worded tooltip.
         // Only the input's own hint is expected to occupy the field.

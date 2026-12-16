@@ -98,6 +98,7 @@ fn echo_and_worn_gear_update_the_selected_decks_copy_limit() {
     assert!(Progress::Talent(TalentEdit::Learn(Talent::Foresight)).apply(&mut view.me));
     open(&mut game, view.clone());
     assert!(visible(&mut game, "Zusätzliche Exemplare · 0 / 0"));
+    press(&mut game, "growth-node", Talent::Echo as u8);
     press(&mut game, "growth-learn", Talent::Echo as u8);
     let change = Progress::Talent(TalentEdit::Learn(Talent::Echo));
     assert_eq!(

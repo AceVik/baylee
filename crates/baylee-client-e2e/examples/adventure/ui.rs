@@ -70,12 +70,7 @@ pub(super) fn turn_preview(client: &Client) -> Result<()> {
         .as_f64()
         .context("missing preview angle")?;
     let window = before.window();
-    let x = window.w
-        * if visible(&before, "hero-name", 0) {
-            0.56
-        } else {
-            0.65
-        };
+    let x = window.w * 0.50;
     let y = window.h * 0.46;
     client.drag(at(x, y), at(x + 54., y))?;
     client.wait_until("drag changed only preview facing", |s| {

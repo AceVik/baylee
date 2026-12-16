@@ -15,7 +15,7 @@ GrowthRest = Rest
 GrowthTown = Rest in town to restore all life.
 GrowthResetAttributes = Reset points
 GrowthResetTalents = Reset talents
-GrowthResetWarning = Reset all talents and focus on every deck?
+GrowthResetWarning = Reset all talents and clear focus and runes from every deck?
 GrowthResetStatsWarning = Return all freely assigned points?
 GrowthNext = Next level
 GrowthTraditions = Traditions
@@ -81,3 +81,88 @@ GrowthPractice = Change your active tradition from level { $level }.
 GrowthResetHelp = Only in town
 # Arguments: carry
 GrowthCarry = { $carry } life saved toward the next victory
+
+GrowthInsight = Insight
+GrowthClarity = Clarity
+GrowthOracle = Oracle
+GrowthMemory = Ancestral memory
+GrowthStarlight = Starlight
+GrowthSanctuary = Sanctuary
+GrowthArchmage = Archmage
+
+GrowthMending = Mending
+GrowthEndurance = Endurance
+GrowthLifebloom = Lifebloom
+GrowthBulwark = Bulwark
+GrowthResolve = Resolve
+GrowthKinship = Kinship
+GrowthImmortal = Immortality
+
+GrowthPack = Pack instinct
+GrowthOffering = Offering
+GrowthWildcall = Call of the wild
+GrowthHoard = Hoard
+GrowthPact = Blood pact
+GrowthFortune = Good fortune
+GrowthBeastlord = Beast lord
+
+GrowthProsperity = Prosperity
+GrowthCuriosity = Curiosity
+GrowthWindfall = Windfall
+GrowthArchivist = Archivist
+GrowthOmen = Omen
+GrowthPatronage = Patronage
+GrowthDestiny = Destiny
+
+GrowthAppraisal = Appraisal
+GrowthInfluence = Influence
+GrowthSilks = Silk trade
+GrowthEmbassy = Embassy
+GrowthCaravan = Caravan
+GrowthWayfarer = Wayfarer
+GrowthGuildmaster = Guildmaster
+
+GrowthSprint = Sprint
+GrowthAmbush = Ambush
+GrowthHorizon = Far horizon
+GrowthMoonwalk = Moonlit stride
+GrowthPathfinder = Pathfinder
+GrowthStargazer = Stargazer
+GrowthTrailblazer = Trailblazer
+
+GrowthRunePrism = Prism
+GrowthRuneHeart = Heart
+GrowthRuneFang = Fang
+GrowthRuneStar = Star
+GrowthRuneCrown = Crown
+GrowthRuneFeather = Feather
+GrowthRuneEmber = Ember
+
+GrowthSocket = Rune socket
+GrowthRunes = Runes
+GrowthMastery = Mastery
+GrowthBridge = Bridge talent
+GrowthPrimary = Primary talent
+GrowthRefund = Refund rank
+GrowthRuneHelp = Equip each rune once per deck. A matching school strengthens it. More slots unlock at levels 20 and 35.
+GrowthSocketHelp = Unlock this socket to equip one rune here per deck.
+GrowthMapHelp = Drag to pan · Scroll to zoom
+GrowthOverview = Overview
+GrowthResonance = Resonance
+GrowthUnequipRune = Remove rune
+GrowthMasteryLimit = You can learn up to two masteries.
+GrowthRefundHelp = Remove any talents, runes or focus effects that depend on this rank first.
+GrowthRuneLimit = All rune slots in this deck are full.
+GrowthRuneUsed = Already equipped
+GrowthRunesUnlock = Rune slots unlock at levels 8, 20 and 35.
+GrowthDetails = Details
+GrowthZoomIn = Zoom in
+GrowthZoomOut = Zoom out
+GrowthPath = Path
+GrowthRefundWarning = Refund this rank?
+
+GrowthPlan = Plan a build
+GrowthLeavePlan = Exit preview
+GrowthPlanHint = Level 50 preview. Leaving discards your draft. Your hero stays unchanged.
+GrowthPlanPath = Plan path
+GrowthPlanTitle = Build preview

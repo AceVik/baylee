@@ -5,6 +5,7 @@ mod fox;
 mod fur;
 mod grooming;
 pub(super) use fox::brush;
+pub(super) use fur::ear_root;
 pub(super) use grooming::{beard, stubble};
 
 use baylee_world_protocol::People;

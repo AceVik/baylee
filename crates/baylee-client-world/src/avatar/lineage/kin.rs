@@ -88,6 +88,7 @@ pub(super) fn head(p: &Palette, avatar: Avatar, bare: bool) -> (Sculpt, Sculpt) 
             (vec3(lateral * width, height, z), p.skin.tone(shade))
         },
     );
+    skull.skin();
     for side in SIDES {
         profile.sight(&mut skull, &mut eyes, p, side);
         profile.ear(&mut skull, p, side);

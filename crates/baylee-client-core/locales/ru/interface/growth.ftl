@@ -15,7 +15,7 @@ GrowthRest = Отдохнуть
 GrowthTown = Отдохните в городе, чтобы полностью восстановить здоровье.
 GrowthResetAttributes = Сбросить очки
 GrowthResetTalents = Сбросить таланты
-GrowthResetWarning = Сбросить все таланты и концентрацию во всех колодах?
+GrowthResetWarning = Сбросить все таланты, снять руны и обнулить концентрацию во всех колодах?
 GrowthResetStatsWarning = Вернуть все свободно распределённые очки?
 GrowthNext = Следующий уровень
 GrowthTraditions = Традиции
@@ -80,3 +80,88 @@ GrowthPractice = Активную традицию можно сменить с 
 GrowthResetHelp = Только в городе
 # Arguments: carry
 GrowthCarry = { $carry } здоровья в запасе до следующей победы
+
+GrowthInsight = Проницательность
+GrowthClarity = Ясность разума
+GrowthOracle = Оракул
+GrowthMemory = Память предков
+GrowthStarlight = Звёздный свет
+GrowthSanctuary = Святилище
+GrowthArchmage = Архимаг
+
+GrowthMending = Исцеление
+GrowthEndurance = Стойкость
+GrowthLifebloom = Цветок жизни
+GrowthBulwark = Оплот
+GrowthResolve = Решимость
+GrowthKinship = Родство
+GrowthImmortal = Бессмертие
+
+GrowthPack = Чутьё стаи
+GrowthOffering = Подношение
+GrowthWildcall = Зов чащи
+GrowthHoard = Тайник
+GrowthPact = Кровный договор
+GrowthFortune = Улыбка удачи
+GrowthBeastlord = Владыка зверей
+
+GrowthProsperity = Процветание
+GrowthCuriosity = Любознательность
+GrowthWindfall = Нежданная прибыль
+GrowthArchivist = Архивариус
+GrowthOmen = Предзнаменование
+GrowthPatronage = Покровительство
+GrowthDestiny = Предначертание
+
+GrowthAppraisal = Оценка товара
+GrowthInfluence = Влияние
+GrowthSilks = Торговля шёлком
+GrowthEmbassy = Посольство
+GrowthCaravan = Караван
+GrowthWayfarer = Странник
+GrowthGuildmaster = Глава гильдии
+
+GrowthSprint = Рывок
+GrowthAmbush = Засада
+GrowthHorizon = Дальний горизонт
+GrowthMoonwalk = Лунная поступь
+GrowthPathfinder = Следопыт
+GrowthStargazer = Звездочёт
+GrowthTrailblazer = Первопроходец
+
+GrowthRunePrism = Призма
+GrowthRuneHeart = Сердце
+GrowthRuneFang = Клык
+GrowthRuneStar = Звезда
+GrowthRuneCrown = Корона
+GrowthRuneFeather = Перо
+GrowthRuneEmber = Искра
+
+GrowthSocket = Гнездо для руны
+GrowthRunes = Руны
+GrowthMastery = Мастерство
+GrowthBridge = Связующий талант
+GrowthPrimary = Основной талант
+GrowthRefund = Вернуть очко
+GrowthRuneHelp = Каждую руну можно использовать один раз на колоду. Родная школа усиливает её. Новые места откроются на уровнях 20 и 35.
+GrowthSocketHelp = Откройте это гнездо, чтобы вставить в него по одной руне для каждой колоды.
+GrowthMapHelp = Перетаскивайте карту · Меняйте масштаб колёсиком мыши
+GrowthOverview = Общий вид
+GrowthResonance = Резонанс
+GrowthUnequipRune = Снять руну
+GrowthMasteryLimit = Можно освоить не более двух мастерств.
+GrowthRefundHelp = Сначала уберите таланты, руны и эффекты концентрации, которым нужен этот ранг.
+GrowthRuneLimit = В этой колоде нет свободных мест для рун.
+GrowthRuneUsed = Уже установлена
+GrowthRunesUnlock = Места для рун открываются на уровнях 8, 20 и 35.
+GrowthDetails = Подробности
+GrowthZoomIn = Приблизить
+GrowthZoomOut = Отдалить
+GrowthPath = Путь
+GrowthRefundWarning = Убрать этот ранг и вернуть очко?
+
+GrowthPlan = Подобрать таланты
+GrowthLeavePlan = Закрыть просмотр
+GrowthPlanHint = Просмотр на 50-м уровне. При выходе черновик удалится. Ваш герой останется без изменений.
+GrowthPlanPath = Наметить путь
+GrowthPlanTitle = Просмотр сборки

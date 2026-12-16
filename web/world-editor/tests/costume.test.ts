@@ -18,10 +18,12 @@ import {
   faceGroups,
   facePresets,
   hairstyle,
+  homeland,
   matches,
   origin,
   outfit,
   parts,
+  places,
   presets,
   sculptFace,
   skinPalette,
@@ -34,6 +36,30 @@ const starter = readFileSync(
   new URL("../../../crates/baylee-world-engine/content/sonnenhain.json", import.meta.url),
   "utf8",
 );
+
+test("each playable and NPC lineage has one distinct, in-bounds homeland tile", () => {
+  const cells = new Set<string>();
+  const names = new Set<string>();
+  const suggestions = new Set<string>();
+  const sizes: Record<string, number> = { a: 2, b: 2, c: 3, d: 3, e: 1 };
+  for (const kind of Object.keys(ancestry)) {
+    const [name, story] = places[kind];
+    assert.ok(name.length > 0 && story.length > 0);
+    names.add(name);
+    suggestions.add(story);
+    const { sheet, column, row, light } = homeland(kind);
+    const positions = sizes[sheet] === 1 ? ["center"] :
+      sizes[sheet] === 2 ? ["start", "end"] : ["start", "center", "end"];
+    assert.ok(Object.hasOwn(sizes, sheet));
+    assert.ok(positions.includes(column) && positions.includes(row), kind);
+    assert.ok(light >= 0 && light <= 7);
+    cells.add([sheet, column, row].join("/"));
+  }
+  assert.equal(cells.size, Object.keys(ancestry).length);
+  assert.equal(names.size, cells.size);
+  assert.equal(suggestions.size, cells.size);
+  assert.deepEqual(homeland("Angel"), { sheet: "e", column: "center", row: "center", light: 0 });
+});
 
 test("legacy gender defaults do not change neutral enemy behaviour", () => {
   const source = JSON.parse(starter);

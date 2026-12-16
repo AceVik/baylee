@@ -15,7 +15,7 @@ GrowthRest = 休む
 GrowthTown = 町で休むとライフが全回復します。
 GrowthResetAttributes = ポイントをリセット
 GrowthResetTalents = 才能をリセット
-GrowthResetWarning = すべての才能と全デッキの集中力配分をリセットしますか？
+GrowthResetWarning = すべての才能と全デッキの集中力配分をリセットし、ルーンをすべて外しますか？
 GrowthResetStatsWarning = 自由に割り振ったポイントをすべて取り戻しますか？
 GrowthNext = 次のレベル
 GrowthTraditions = 伝統
@@ -80,3 +80,88 @@ GrowthPractice = レベル{ $level }から有効な伝統を変更できます�
 GrowthResetHelp = 町でのみ可能
 # Arguments: carry
 GrowthCarry = 次の勝利に備えてライフ{ $carry }を繰り越し
+
+GrowthInsight = 洞察
+GrowthClarity = 明鏡止水
+GrowthOracle = 神託
+GrowthMemory = 祖先の記憶
+GrowthStarlight = 星明かり
+GrowthSanctuary = 聖域
+GrowthArchmage = 大魔術師
+
+GrowthMending = 治癒
+GrowthEndurance = 忍耐
+GrowthLifebloom = 生命の花
+GrowthBulwark = 鉄壁
+GrowthResolve = 決意
+GrowthKinship = 同胞の絆
+GrowthImmortal = 不死
+
+GrowthPack = 群れの本能
+GrowthOffering = 供物
+GrowthWildcall = 野生の呼び声
+GrowthHoard = 秘蔵の宝
+GrowthPact = 血の契約
+GrowthFortune = 幸運の恵み
+GrowthBeastlord = 獣王
+
+GrowthProsperity = 繁栄
+GrowthCuriosity = 好奇心
+GrowthWindfall = 思わぬ収穫
+GrowthArchivist = 記録官
+GrowthOmen = 予兆
+GrowthPatronage = 後援
+GrowthDestiny = 宿命
+
+GrowthAppraisal = 鑑定
+GrowthInfluence = 影響力
+GrowthSilks = 絹織物の交易
+GrowthEmbassy = 使節団
+GrowthCaravan = 隊商
+GrowthWayfarer = 旅人
+GrowthGuildmaster = ギルド長
+
+GrowthSprint = 疾走
+GrowthAmbush = 待ち伏せ
+GrowthHorizon = 遥かな地平線
+GrowthMoonwalk = 月下の歩み
+GrowthPathfinder = 道案内人
+GrowthStargazer = 星読み
+GrowthTrailblazer = 開拓者
+
+GrowthRunePrism = プリズム
+GrowthRuneHeart = 心臓
+GrowthRuneFang = 牙
+GrowthRuneStar = 星
+GrowthRuneCrown = 王冠
+GrowthRuneFeather = 羽根
+GrowthRuneEmber = 残り火
+
+GrowthSocket = ルーンソケット
+GrowthRunes = ルーン
+GrowthMastery = 奥義
+GrowthBridge = 連結才能
+GrowthPrimary = 主要才能
+GrowthRefund = ポイントを戻す
+GrowthRuneHelp = 同じルーンは各デッキに1つまで。相性の良い系統で効果が高まります。レベル20と35で装着枠が増えます。
+GrowthSocketHelp = このソケットを解放すると、デッキごとにルーンを1つ装着できます。
+GrowthMapHelp = ドラッグで移動 · ホイールで拡大・縮小
+GrowthOverview = 全体表示
+GrowthResonance = 共鳴
+GrowthUnequipRune = ルーンを外す
+GrowthMasteryLimit = 習得できる奥義は2つまでです。
+GrowthRefundHelp = このランクが必要な才能、ルーン、集中力の効果を先に解除してください。
+GrowthRuneLimit = このデッキのルーン枠はすべて埋まっています。
+GrowthRuneUsed = 装着済み
+GrowthRunesUnlock = レベル8、20、35でルーン枠を解放
+GrowthDetails = 詳細
+GrowthZoomIn = 拡大
+GrowthZoomOut = 縮小
+GrowthPath = 経路
+GrowthRefundWarning = ランクを1つ下げてポイントを戻しますか？
+
+GrowthPlan = ビルドを計画
+GrowthLeavePlan = プレビューを終了
+GrowthPlanHint = レベル50でのプレビューです。終了すると下書きは破棄されます。ヒーローには影響しません。
+GrowthPlanPath = 経路を計画
+GrowthPlanTitle = ビルドプレビュー

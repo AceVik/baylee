@@ -44,6 +44,7 @@ test("turn and frame a resident without WebGL", async ({ page }, info) => {
   await page.locator("#wardActor-5").click();
   const canvas = page.locator("#figure");
   await expect(canvas).toHaveAttribute("data-preview", "fallback");
+  await expect(page.locator("#wardPose")).toBeDisabled();
   const full = await canvas.screenshot({ path: info.outputPath("arel.png") });
   await page.locator("#wardRight").click();
   await page.locator('[data-frame="head"]').click();

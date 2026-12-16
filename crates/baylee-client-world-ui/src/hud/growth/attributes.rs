@@ -82,7 +82,7 @@ impl Canvas<'_, '_, '_> {
                 "growth-attribute",
                 attribute.index() as u8,
                 false,
-                progress(me, change),
+                progress(self.plan, me, change),
             ),
         );
         self.cmd.entity(control).insert(controls::FocusTooltip);

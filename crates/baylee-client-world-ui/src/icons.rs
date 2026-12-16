@@ -10,6 +10,9 @@ use bevy::{
 
 #[derive(Resource)]
 pub(crate) struct ItemArt {
+    pub(crate) world_tree: Handle<Image>,
+    pub(crate) talismans: Handle<Image>,
+    pub(crate) branches: Handle<Image>,
     pub(crate) plaque: Handle<Image>,
     pub(crate) bezel: Handle<Image>,
     pub(crate) actions: Handle<Image>,
@@ -60,6 +63,18 @@ impl FromWorld for ItemArt {
             };
         }
         Self {
+            world_tree: load(
+                "talent-tree",
+                include_bytes!("../../baylee-client/assets/world/talent-tree.png"),
+            ),
+            talismans: load(
+                "talent-icons",
+                include_bytes!("../../baylee-client/assets/world/talent-icons.png"),
+            ),
+            branches: load(
+                "talent-branch",
+                include_bytes!("../../baylee-client/assets/world/talent-branch.png"),
+            ),
             plaque: load(
                 "plaque",
                 include_bytes!("../../baylee-client/assets/world/plaque.png"),
@@ -111,6 +126,13 @@ fn each_item_and_ancestry_has_a_distinct_square_painting() {
     world.init_resource::<Assets<Image>>();
     let art = ItemArt::from_world(&mut world);
     let images = world.resource::<Assets<Image>>();
+    for sheet in [&art.talismans, &art.branches] {
+        assert_eq!(images.get(sheet).unwrap().size(), UVec2::splat(1254));
+    }
+    assert_eq!(
+        images.get(&art.world_tree).unwrap().size(),
+        UVec2::new(1536, 1024)
+    );
     let items = Item::ALL.map(|item| art.item(item));
     let portraits = People::ALL.map(|people| art.portrait(people));
     let mut seen = Vec::new();

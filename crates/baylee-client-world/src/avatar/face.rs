@@ -10,6 +10,7 @@ use super::palette::{Paint, Palette};
 use super::sculpt::Sculpt;
 
 mod age;
+mod complexion;
 mod gaze;
 mod morph;
 pub(super) use gaze::eyes;
@@ -118,10 +119,10 @@ fn nose(p: &Palette, u: f32, y: f32) -> (f32, f32) {
     let wing = soft((x - 2.54) / 2.47, (h + 7.08) / 1.94);
     let base = soft(x / 4.5, (h + 8.16) / 1.27);
     let nostril = soft((x - 2.12) / 1.32, (h + 7.82) / 0.85);
-    let depth = (1.57 * bridge + 2.81 * tip + 1.16 * wing - 0.13 * nostril)
+    let depth = (1.65 * bridge + 2.71 * tip + 1.24 * wing - 0.16 * nostril)
         * length
         * (1. + 0.11 * p.sculpt.nose_length);
-    let tone = 0.06 * bridge + 0.13 * tip - 0.09 * base - 0.47 * nostril;
+    let tone = 0.047 * bridge + 0.081 * tip - 0.11 * base - 0.59 * nostril;
     (depth, tone)
 }
 
@@ -151,17 +152,18 @@ fn relief(p: &Palette, x: f32, y: f32) -> (f32, f32) {
     };
     let contrast = contrast + p.sculpt.cheekbones * 0.62;
     let orbital = soft((eye - 9.) / 6.6, (y + 2.85) / 2.18);
-    let depth = (0.65 * cheek - 0.13 * hollow) * contrast + brow * arch - 0.59 * socket
+    let depth = (0.71 * cheek - 0.19 * hollow) * contrast + brow * arch - 0.64 * socket
         + jaw * chin
-        - 0.17 * fold
+        - 0.21 * fold
         + 0.52 * hollow * (0.69 - p.age)
         - 0.25 * orbital * p.age;
     let value = 1. + 0.052 * cheek * contrast + 0.06 * arch
-        - 0.19 * socket
-        - 0.13 * fold
+        - 0.25 * socket
+        - 0.16 * fold
         - (0.21 * orbital + 0.08 * hollow) * p.age;
     let (nose, shade) = nose(p, u, y);
-    (depth + nose, value + shade)
+    let (crease, occlusion) = complexion::folds(p, u, y);
+    (depth + nose + crease, value + shade + occlusion)
 }
 
 /// Place fine details on the same ellipse as the surrounding skin. The
@@ -185,7 +187,6 @@ pub(super) fn surface(p: &Palette, x: f32, y: f32) -> Vec3 {
 
 pub(super) fn head(p: &Palette) -> Sculpt {
     let mut m = Sculpt::default();
-    let shade = p.skin.flush(if p.face == 7 { 0.55 } else { 0.31 });
     m.painted_rings(
         40,
         SKULL.len(),
@@ -203,16 +204,17 @@ pub(super) fn head(p: &Palette) -> Sculpt {
             } else {
                 (0., 0.86)
             };
-            let flush =
-                soft((x.abs() - 11.) / 8., (y + 6.5) / 5.8) + 0.62 * soft(x / 4., (y + 7.4) / 2.9);
+            let pigment = if front <= 0. {
+                p.skin
+            } else {
+                p.skin
+                    .mix(complexion::pigment(p, x, y), (front * 2.).min(1.))
+            };
             let jaw = ((y + 23.) / 6.).clamp(0.52, 1.);
             let temple = 0.14;
             let shadow = jaw * (1. - temple * lateral.abs().powi(3));
             let beard = super::features::stubble(p, x, y);
-            let paint = p
-                .skin
-                .mix(shade, flush * (1. - 0.37 * p.age))
-                .mix(p.hair.tone(0.34), beard);
+            let paint = pigment.mix(p.hair.tone(0.34), beard);
             (
                 vec3(x, p.sculpt.chin_y(y), offset + depth * front + carve),
                 paint.tone(tone * shadow),
@@ -223,13 +225,13 @@ pub(super) fn head(p: &Palette) -> Sculpt {
         m.coat();
         super::features::muzzle(&mut m, p);
     } else {
+        m.skin();
         lips(&mut m, p);
         age::creases(&mut m, p);
     }
     for s in SIDES {
-        if p.feline {
-            super::features::ear(&mut m, p, s);
-        } else if p.people != People::Riverfolk {
+        // Mobile ears have their own joints. Human ears follow the sculpt.
+        if !p.feline && p.people != People::Riverfolk {
             let shift = Vec3::X * s * 20.5 * (p.sculpt.width_scale(-5.) - 1.) * 0.01;
             m.shape_layer(|ear| super::features::ear(ear, p, s), |point| point + shift);
         }
@@ -413,7 +415,21 @@ fn lips(m: &mut Sculpt, p: &Palette) {
                 lip(-0.76, 1.07),
                 lip(-1.48, 0.),
             ];
-            [(shape[row + 1], lower), (shape[row], upper)]
+            // Feather both edges back into the complexion. Retain the
+            // central seam and break up the lower lip's specular strip.
+            let edge = (1. - crown).powi(2);
+            let colour = |pigment: Paint, layer: usize| {
+                let rim = if layer == 0 || layer == 5 { 0.41 } else { 0. };
+                let striation = 0.042 * (29. * t + 0.38 * (8. * t).sin()).cos();
+                pigment.tone(1. - 0.14 * t * t + striation).mix(
+                    p.skin.flush(0.27).tone(0.85),
+                    rim + (1. - rim) * 0.51 * edge,
+                )
+            };
+            [
+                (shape[row + 1], colour(lower, row + 1)),
+                (shape[row], colour(upper, row)),
+            ]
         });
     }
 }

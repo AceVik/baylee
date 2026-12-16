@@ -1,5 +1,5 @@
 import { cbor, isPacket, packet } from "./cbor.js";
-import { el } from "./fields.js";
+import { button, el } from "./fields.js";
 import { people } from "./world.js";
 const attributes = {
     Vitality: "Vitalität", Constitution: "Konstitution", Intelligence: "Intelligenz",
@@ -12,13 +12,29 @@ const trees = {
 };
 const talents = {
     Echo: "Echo",
-    Foresight: "Voraussicht", SecondChance: "Zweite Chance", Preparation: "Vorbereitung",
-    ExpandedMind: "Erweiterter Geist", Signature: "Signatur", Hardy: "Abgehärtet",
-    Recovery: "Erholung", InnerStrength: "Innere Stärke", Unyielding: "Unbeugsam",
-    Provisions: "Proviant", Companion: "Gefährte", Treasure: "Schatz", Bond: "Bindung",
-    Lucky: "Glückspilz", GoldFinder: "Goldgespür", CardHunter: "Kartenjagd", Scholar: "Gelehrter",
-    Haggling: "Feilschen", Barter: "Tauschhandel", Diplomacy: "Diplomatie", Contacts: "Kontakte",
-    Tracking: "Spurensuche", LightStep: "Leichter Schritt", Stealth: "Tarnung", Portal: "Portal",
+    Foresight: "Weitsicht", SecondChance: "Zweite Chance", Preparation: "Vorbereitung",
+    ExpandedMind: "Erweiterter Geist", Signature: "Signaturzauber", Hardy: "Robuste Natur",
+    Recovery: "Regeneration", InnerStrength: "Innere Stärke", Unyielding: "Unbeugsam",
+    Provisions: "Vorratskammer", Companion: "Treuer Begleiter", Treasure: "Schatzmeister", Bond: "Seelenbindung",
+    Lucky: "Glückspilz", GoldFinder: "Goldsucher", CardHunter: "Kartenjäger", Scholar: "Gelehrsamkeit",
+    Haggling: "Feilschen", Barter: "Geschäftssinn", Diplomacy: "Diplomatie", Contacts: "Beziehungen",
+    Tracking: "Spurenlesen", LightStep: "Leichter Schritt", Stealth: "Tarnung", Portal: "Portalmeister",
+    Insight: "Einsicht", Clarity: "Klarheit", Oracle: "Orakel", Memory: "Wissen der Ahnen",
+    Starlight: "Sternenlicht", Sanctuary: "Zuflucht", Archmage: "Erzmagier",
+    Mending: "Wundheilung", Endurance: "Ausdauer", Lifebloom: "Lebensblüte", Bulwark: "Bollwerk",
+    Resolve: "Entschlossenheit", Kinship: "Verbundenheit", Immortal: "Unsterblichkeit",
+    Pack: "Rudelinstinkt", Offering: "Opfergabe", Wildcall: "Ruf der Wildnis", Hoard: "Schatzhort",
+    Pact: "Blutpakt", Fortune: "Glückssegen", Beastlord: "Herr der Bestien",
+    Prosperity: "Wohlstand", Curiosity: "Neugier", Windfall: "Geldsegen", Archivist: "Archivar",
+    Omen: "Vorzeichen", Patronage: "Mäzenatentum", Destiny: "Bestimmung",
+    Appraisal: "Warenkunde", Influence: "Einfluss", Silks: "Seidenhandel", Embassy: "Gesandtschaft",
+    Caravan: "Karawane", Wayfarer: "Wanderer", Guildmaster: "Gildenmeister",
+    Sprint: "Sprint", Ambush: "Hinterhalt", Horizon: "Ferner Horizont", Moonwalk: "Mondschritt",
+    Pathfinder: "Pfadfinder", Stargazer: "Sterndeuter", Trailblazer: "Wegbereiter",
+};
+const runes = {
+    Prism: "Prisma", Heart: "Herz", Fang: "Fangzahn", Star: "Stern",
+    Crown: "Krone", Feather: "Feder", Ember: "Glut",
 };
 const opening = {
     Foresight: "1 Karte Hellsicht nach Annahme der Starthand",
@@ -72,14 +88,67 @@ function table(label, columns, rows) {
     const body = table.createTBody();
     for (const [name, ...values] of rows) {
         const row = body.insertRow();
-        const title = el("th", "", String(name));
+        const title = el("th");
+        title.append(typeof name === "number" ? format(name) : name);
         title.scope = "row";
         row.append(title);
         for (const value of values)
-            row.insertCell().textContent = typeof value === "number" ? format(value) : value;
+            row.insertCell().append(typeof value === "number" ? format(value) : value);
     }
     frame.append(table);
     return frame;
+}
+function talentTrees(data) {
+    const branches = el("div", "balance-trees");
+    const targets = new Map();
+    for (const { tree, nodes, socket } of data.trees) {
+        for (const { talent, second_parent, discounts } of nodes) {
+            const label = talent === socket ? "Runensockel" : talents[talent] ?? talent;
+            const title = el("span", "", label);
+            if (discounts || second_parent)
+                title.append(el("small", "", discounts ? "Meisterschaft" : "Brückentalent"));
+            targets.set(talent, { tree, label, title });
+        }
+    }
+    function link(from, key) {
+        const target = targets.get(key);
+        if (!target)
+            return talents[key] ?? key;
+        const { tree, label, title } = target;
+        const prefix = tree === from ? "" : (trees[tree] ?? tree) + " · ";
+        return button(prefix + label, () => {
+            title.closest("details").open = true;
+            const row = title.closest("tr");
+            row.tabIndex = -1;
+            row.focus({ preventScroll: true });
+            row.scrollIntoView({ block: "center" });
+        }, "balance-link");
+    }
+    for (const { tree, nodes, socket, runes: bonuses } of data.trees) {
+        const branch = el("details");
+        const name = trees[tree] ?? tree;
+        branch.append(el("summary", "", name));
+        branch.append(table(name, ["Talent", "Ab Stufe", "Ränge", "Fokus je Rang", "Voraussetzungen", "Effekt je Rang"], nodes.map(({ talent, max_rank, level, prerequisite, second_parent, discounts, focus_cost, effects }) => {
+            const requires = el("span");
+            requires.append(prerequisite ? link(tree, prerequisite) : "—");
+            if (second_parent)
+                requires.append(" + ", link(tree, second_parent));
+            const effect = el("span", "", talent === socket ? "Eine Rune je Deck" :
+                opening[talent] ?? describe(effects, data.attributes));
+            if (discounts)
+                effect.append(" · −1 Fokus für ", link(tree, discounts));
+            return [targets.get(talent).title, level, max_rank, focus_cost, requires, effect];
+        })));
+        branch.append(el("h3", "", "Runen im Sockel dieser Schule"));
+        branch.append(table("Runen · " + name, ["Rune", "Affinität", "Effekt in dieser Schule"], bonuses.map(({ rune, affinity, effects }) => [
+            runes[rune] ?? rune,
+            affinity ? trees[affinity] ?? affinity : "Neutral",
+            affinity === tree ? el("strong", "", "Resonanz · " + describe(effects, data.attributes)) :
+                describe(effects, data.attributes),
+        ])));
+        branches.append(branch);
+    }
+    return branches;
 }
 function render(body, data) {
     const level = el("input");
@@ -101,6 +170,7 @@ function render(body, data) {
             row.free_points + " Attributpunkte",
             row.talent_points + " Talentpunkte",
             row.focus + " Fokus",
+            row.rune_capacity + (row.rune_capacity === 1 ? " Runenplatz" : " Runenplätze") + " pro Deck",
         ].join(" · ");
         const profiles = row.profiles;
         comparison.replaceChildren(table("Völkervergleich", ["", ...profiles.map((p) => people[p.people])], [
@@ -119,23 +189,12 @@ function render(body, data) {
     tradition.append(table("Traditionen", ["Volk", "Effekt"], data.traditions.map(([key, effects]) => [
         people[key], describe(effects, data.attributes),
     ])));
-    const branches = el("div", "balance-trees");
-    for (const { tree, nodes } of data.trees) {
-        const branch = el("details");
-        const name = trees[tree] ?? tree;
-        branch.append(el("summary", "", name));
-        branch.append(table(name, ["Talent", "Ab Stufe", "Ränge", "Fokus je Rang", "Voraussetzung", "Effekt je Rang"], nodes.map(({ talent, max_rank, level, prerequisite, focus_cost, effects }) => [
-            talents[talent] ?? talent, level, max_rank, focus_cost,
-            prerequisite ? talents[prerequisite] ?? prerequisite : "—",
-            focus_cost > 0 && opening[talent] ? opening[talent] : describe(effects, data.attributes),
-        ])));
-        branches.append(branch);
-    }
     const encounter = el("details");
     encounter.append(el("summary", "", "Gegner und Aufträge"));
     encounter.append(table("Basiswerte nach Schwierigkeit", ["Schwierigkeit", "Gegnerstufe", "Basis-EP bei Sieg", "Lebensverlust bei Niederlage"], data.tiers.map(({ tier, level, xp, risk }) => [["Standard", "Elite", "Boss"][tier] ?? tier, level, xp, risk])));
     encounter.append(el("p", "", format(data.quest_xp) + " Basis-EP pro abgeschlossenem Auftrag."));
-    body.replaceChildren(label, summary, el("p", "hint", "Grundwerte ohne verteilte Punkte, Talente oder Traditionen."), comparison, el("h3", "", "Talentbäume"), branches, tradition, encounter);
+    body.replaceChildren(label, summary, el("p", "hint", "Grundwerte ohne verteilte Punkte, Talente oder Traditionen."), comparison, el("h3", "", "Talentschulen"), el("p", "hint", "Pro Held sind bis zu " + data.mastery_limit + " Meisterschaften möglich. " +
+        "Jede Rune passt einmal pro Deck. Bei passender Affinität ist der Resonanzbonus bereits eingerechnet."), talentTrees(data), tradition, encounter);
 }
 export function balance() {
     const dialog = document.querySelector("#balance");

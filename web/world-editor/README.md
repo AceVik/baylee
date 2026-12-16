@@ -111,10 +111,20 @@ to redo. The 50-step history includes whole imports and accepted proposals.
 
 Open **Garderobe** in the top bar for complete styles. Selecting a resident
 and clicking **Charakter bearbeiten** in the inspector opens the body
-controls directly. Find characters across all regions by name, number or people.
+controls directly. Find characters across all regions by name, number,
+role, people or region. Use **Geändert** to show only edited residents.
+Arrow keys move through the focused roster or category strip.
 Drag to turn the figure, use the wheel to zoom and frame the head, chest
 or entire body. **Original ansehen** compares the current draft with the
 figure as it looked when the wardrobe opened.
+
+Each ancestry has its own landscape and lighting. Expand **Heimat** below the name
+for a short writing prompt. It stays in the editor and never enters a world
+pack or a model prompt. The sun and helmet buttons switch to neutral light
+and hide headwear in the preview. The face controls automatically reveal
+the head. With WebGL 2, **Lebendig** animates the joints, **Geste** holds a
+pose and **Ruhepose** shows the resting mesh. Reduced motion preferences
+select the resting mesh by default. Software rendering always uses it.
 
 * **Stile** offers twelve full outfits. Use **Kleidung kopieren** and
   **Einfügen** to dress several characters alike. Only garments and
@@ -158,13 +168,27 @@ The browser sends only role, appearance, costume and equipped items to
 the editor's local `/api/figure` endpoint. The game’s Rust mesh builder
 provides the geometry. The browser renders it with WebGL 2 or a software
 fallback, so the preview lighting can differ from the game scene.
-The response is a little-endian binary mesh. The four bytes `BFM1`
+The response is a little-endian binary mesh. The four bytes `BFM3`
 precede the vertex and index counts (both unsigned 32-bit). Each 24-byte
 vertex contains three float32 coordinates, three signed normalized 16-bit
 normal components and three unsigned normalized 16-bit linear colour
 components scaled by four on display. Triangle indices are 16-bit through
 65,535 vertices and 32-bit for larger models. WebGL uploads both sections
-directly from the validated response buffer.
+directly from the validated response buffer. At the next four-byte boundary
+two unsigned 32-bit integers give the first vertex and size of the skin
+span. It contains one normalized unsigned 16-bit UV pair per vertex.
+A zero pair leaves the vertex untextured. A zero-length span skips the
+texture entirely. WebGL loads the shared 512 × 512 linear RGBA8 map
+from `/complexion.rgba` once per page. RGB modulates albedo around 221/255
+and alpha controls surface roughness. UVs follow the face through the
+animation. Mipmaps and distance fading soften the detail at small sizes.
+
+Next, two unsigned 16-bit integers give joint and frame counts. A 32-bit unsigned
+cycle duration in milliseconds and one exclusive 32-bit vertex end per
+joint precede a column-major 4×4 float32 transform per frame and joint.
+The browser animates these transforms locally, with no per-frame requests.
+The browser can also preview `BFM2` meshes without skin coordinates and
+`BFM1` meshes without either trailer.
 
 Undo and redo work across the cast within the dialog. **Figur zurücksetzen**
 restores one character. **Abbrechen** discards every staged change.

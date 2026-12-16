@@ -187,6 +187,7 @@ pub(super) fn hover(
         return;
     };
     let mut canvas = Canvas {
+        plan: None,
         tracker_folded: false,
         music: false,
         tracker_scroll: default(),

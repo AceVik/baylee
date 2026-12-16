@@ -15,7 +15,7 @@ GrowthRest = 休息
 GrowthTown = 在城鎮休息可恢復全部生命。
 GrowthResetAttributes = 重設點數
 GrowthResetTalents = 重設天賦
-GrowthResetWarning = 要重設所有天賦和所有套牌的專注力分配嗎？
+GrowthResetWarning = 要重設所有天賦和每副套牌的專注力分配，並移除全部符文嗎？
 GrowthResetStatsWarning = 要收回所有自由分配的點數嗎？
 GrowthNext = 下一級
 GrowthTraditions = 傳承
@@ -80,3 +80,88 @@ GrowthPractice = 達到{ $level }級後可更換目前的傳承。
 GrowthResetHelp = 僅限城鎮
 # Arguments: carry
 GrowthCarry = 已存下{ $carry }點生命，下次勝利時回復
+
+GrowthInsight = 洞察
+GrowthClarity = 澄明
+GrowthOracle = 神諭
+GrowthMemory = 先祖記憶
+GrowthStarlight = 星光
+GrowthSanctuary = 聖所
+GrowthArchmage = 大法師
+
+GrowthMending = 癒合
+GrowthEndurance = 耐力
+GrowthLifebloom = 生命綻放
+GrowthBulwark = 壁壘
+GrowthResolve = 決心
+GrowthKinship = 血脈相連
+GrowthImmortal = 不朽
+
+GrowthPack = 群獵本能
+GrowthOffering = 獻祭
+GrowthWildcall = 荒野呼喚
+GrowthHoard = 祕藏
+GrowthPact = 血契
+GrowthFortune = 好運降臨
+GrowthBeastlord = 百獸之主
+
+GrowthProsperity = 繁榮
+GrowthCuriosity = 好奇心
+GrowthWindfall = 意外之財
+GrowthArchivist = 典籍官
+GrowthOmen = 預兆
+GrowthPatronage = 贊助
+GrowthDestiny = 宿命
+
+GrowthAppraisal = 鑑價
+GrowthInfluence = 影響力
+GrowthSilks = 絲綢貿易
+GrowthEmbassy = 使團
+GrowthCaravan = 商隊
+GrowthWayfarer = 遠行者
+GrowthGuildmaster = 公會會長
+
+GrowthSprint = 疾跑
+GrowthAmbush = 埋伏
+GrowthHorizon = 遙遠地平線
+GrowthMoonwalk = 踏月
+GrowthPathfinder = 引路人
+GrowthStargazer = 觀星者
+GrowthTrailblazer = 開拓者
+
+GrowthRunePrism = 稜鏡
+GrowthRuneHeart = 心臟
+GrowthRuneFang = 尖牙
+GrowthRuneStar = 星辰
+GrowthRuneCrown = 王冠
+GrowthRuneFeather = 羽毛
+GrowthRuneEmber = 餘燼
+
+GrowthSocket = 符文鑲孔
+GrowthRunes = 符文
+GrowthMastery = 精通天賦
+GrowthBridge = 連結天賦
+GrowthPrimary = 主要天賦
+GrowthRefund = 取回點數
+GrowthRuneHelp = 每副套牌中，同一種符文只能使用一次。符文與流派契合時效果更強。20級和35級各增加一個欄位。
+GrowthSocketHelp = 解鎖此鑲孔後，每副套牌都可以在這裡鑲嵌一個符文。
+GrowthMapHelp = 拖曳平移 · 滾輪縮放
+GrowthOverview = 全景
+GrowthResonance = 共鳴
+GrowthUnequipRune = 移除符文
+GrowthMasteryLimit = 最多可學習兩項精通天賦。
+GrowthRefundHelp = 請先移除需要此階級的天賦、符文或專注力效果。
+GrowthRuneLimit = 此套牌的符文欄位已滿。
+GrowthRuneUsed = 已鑲嵌
+GrowthRunesUnlock = 8級、20級和35級解鎖符文欄位
+GrowthDetails = 詳情
+GrowthZoomIn = 放大
+GrowthZoomOut = 縮小
+GrowthPath = 路徑
+GrowthRefundWarning = 要降低一階並取回點數嗎？
+
+GrowthPlan = 規劃天賦
+GrowthLeavePlan = 離開預覽
+GrowthPlanHint = 預覽50級的天賦配置。離開後將捨棄草稿，你的英雄不受影響。
+GrowthPlanPath = 規劃路徑
+GrowthPlanTitle = 天賦配置預覽

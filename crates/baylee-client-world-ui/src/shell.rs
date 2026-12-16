@@ -31,6 +31,7 @@ struct SheetScroll;
 /// Motion alone does not require rebuilding the field controls.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct Paint {
+    plan: Option<crate::hud::growth::Plan>,
     tracker_folded: bool,
     menu: Option<crate::menu::Page>,
     switches: [bool; 4],
@@ -109,6 +110,7 @@ impl Screen<'_, '_> {
         let mut viewport = Viewport::desktop(window.width(), window.height());
         viewport.input = *self.input;
         Some(Paint {
+            plan: draft.plan,
             tracker_folded: draft.tracker_folded,
             menu: draft.menu,
             switches: [
@@ -192,6 +194,7 @@ pub(crate) fn draw(
     let scroll = if last.is_some_and(|old| {
         old.phase == paint.phase
             && old.panel == paint.panel
+            && old.plan.is_some() == paint.plan.is_some()
             && old.menu == paint.menu
             && old.market == paint.market
             && old.selection.barter == paint.selection.barter
@@ -208,6 +211,7 @@ pub(crate) fn draw(
     }
     let id = paint.spawn_surface(&mut commands);
     let mut ui = Canvas {
+        plan: paint.plan,
         music: paint.music,
         tracker_folded: paint.tracker_folded,
         tracker_scroll: screen
@@ -274,6 +278,7 @@ pub(crate) fn draw(
 }
 
 pub(crate) struct Canvas<'a, 'w, 's> {
+    pub(crate) plan: Option<crate::hud::growth::Plan>,
     pub(crate) guild_info: Option<&'a baylee_world_protocol::GuildView>,
     pub(crate) guild_confirm: Option<uuid::Uuid>,
     pub(crate) root: Entity,

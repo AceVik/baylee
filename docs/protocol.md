@@ -2658,7 +2658,7 @@ a region. Give access only to trusted operators. Account deletion currently
 requires [a separate realm erasure](privacy.md).
 
 `GET /world/status` expects the regular session bearer, including a guest's
-where enabled. It answers `{"version":7,"online":false}` with `no-store`
+where enabled. It answers `{"version":14,"online":false}` with `no-store`
 when the relay is disabled, absent or recovering. `Ready(true)` opens player
 admission and `Ready(false)` pauses it. New sessions and connections remain
 subject to bans, terms and the ordinary account authorization checks.
@@ -2735,6 +2735,16 @@ messages, invalid envelopes and excess input close the offending socket.
   both languages and limited to 20 Unicode characters. Each ticket carries
   only the opposing character's name. Both players see it in place of
   the other seat's account label in the Adventure HUD.
+
+**World version 14.** Upgrade the gateway, coordinator, workers and client
+together. `Progress::Talent` adds `Socket(school, rune?)` and `Refund(talent)`.
+The realm checks the current deck slot, prerequisites, point and focus
+budgets, unique runes, mastery limit and active deck legality before saving.
+Refunds also require town. The first 26 rank bytes and existing focus flags
+keep their meaning. The six formerly reserved rank bytes carry 48 single-rank
+nodes, low bit first. Each deck uses bits 14–31 of its private focus mask
+for six three-bit rune choices in school order. Zero means empty. Existing
+valid saves have zeroes in these fields and require no rewrite.
 
 **World version 13.** Upgrade all peers together. Each side of a private
 trade now carries an optional item and an unsigned gold amount in both

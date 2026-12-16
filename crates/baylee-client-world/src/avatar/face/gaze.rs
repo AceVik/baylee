@@ -125,10 +125,11 @@ impl Eye {
             mesh.painted_panel(16, |f| {
                 let (_, rim, taper) = contour(f);
                 let fold = surface(p, rim.x, rim.y + side * taper * 1.19) - Vec3::Z * 0.26;
+                let skin = super::complexion::pigment(p, rim.x, fold.y);
                 if upper {
-                    [(rim, p.skin.tone(0.86)), (fold, p.skin.tone(0.62))]
+                    [(rim, skin.tone(0.87)), (fold, skin.tone(0.58))]
                 } else {
-                    [(fold, p.skin.tone(1.09)), (rim, p.skin.tone(1.13))]
+                    [(fold, skin.tone(0.92)), (rim, skin.tone(1.09))]
                 }
             });
         }

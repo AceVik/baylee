@@ -34,6 +34,18 @@ fn main() -> Result<()> {
         .next()
         .context("pass the local stack's gateway port")?
         .parse()?;
+    let mut args = args.peekable();
+    let viewport = match args.peek().map(String::as_str) {
+        Some("--laptop") => {
+            args.next();
+            Viewport::LAPTOP
+        }
+        Some("--small") => {
+            args.next();
+            Viewport::DESKTOP_FLOOR
+        }
+        _ => Viewport::FULL_HD,
+    };
     let scenario = match (args.next().as_deref(), args.next()) {
         (None, None) => Scenario::Journey,
         (Some("--duel"), None) => Scenario::Duel,
@@ -43,7 +55,7 @@ fn main() -> Result<()> {
         (Some("--expedition"), None) => Scenario::Expedition,
         _ => {
             bail!(
-                "expected the loopback port followed by optional --duel, --party, --seal, --portraits or --expedition"
+                "expected a loopback port, optional --laptop or --small and optional --duel, --party, --seal, --portraits or --expedition"
             )
         }
     };
@@ -82,7 +94,7 @@ fn main() -> Result<()> {
 
     let origin = format!("http://127.0.0.1:{port}");
     let launch = Launch::new()
-        .viewport(Viewport::FULL_HD)
+        .viewport(viewport)
         .lang("de")
         .setting("gateways", json!([origin]))
         .env("BAYLEE_GATEWAY", &origin)
@@ -307,8 +319,9 @@ fn portraits(client: &mut Client) -> Result<()> {
         "realm changed the selected portrait"
     );
     photograph(client, "ankunft")?;
+    let window = client.screen()?.window();
     for _ in 0..4 {
-        client.scroll(at(960., 540.), 4.)?;
+        client.scroll(at(window.w * 0.5, window.h * 0.5), 4.)?;
     }
     photograph(client, "fernsicht")?;
     return_to_hub(client)
@@ -424,14 +437,22 @@ fn town_services(client: &mut Client) -> Result<()> {
 }
 
 fn move_sheet(client: &Client) -> Result<()> {
+    // On small displays a wide merchant panel can inherit a conversation's
+    // offset and already touch the left margin. Drag towards free space.
+    client.settled()?;
     let before = client.wait_until("window header", |s| ui::visible(s, "close", 0))?;
     let close = ui::matches(&before, "close", 0)[0];
+    let direction = if close.right() + 58. < before.window().right() {
+        1.
+    } else {
+        -1.
+    };
     let (x, y) = (close.x - 86., close.centre().1);
-    client.drag(at(x, y), at(x - 58., y + 14.))?;
+    client.drag(at(x, y), at(x + direction * 58., y + 14.))?;
     client.wait_until("moving the title moves the whole window", |s| {
         ui::matches(s, "close", 0)
             .first()
-            .is_some_and(|r| r.x < close.x - 12.)
+            .is_some_and(|r| direction * (r.x - close.x) > 12.)
     })?;
     Ok(())
 }
@@ -535,6 +556,40 @@ fn journey(client: &mut Client, duel: bool) -> Result<()> {
             && ui::visible(s, "growth-rest", 0)
     })?;
     photograph(client, "talente")?;
+    // The guest is level one. Inspecting the outer branches and runes is
+    // available before the first point and must not mutate the hero.
+    let hero = client.screen()?.at("/adventure/player").clone();
+    click(client, "growth-node", 33)?; // Archmage
+    client.wait_until("mastery connects both arms", |s| {
+        ui::visible(s, "growth-parent", 29) && ui::visible(s, "growth-parent", 30)
+    })?;
+    photograph(client, "meisterschaft")?;
+    click(client, "growth-plan", 0)?;
+    click(client, "growth-plan-path", 33)?;
+    click(client, "growth-node", 41)?;
+    click(client, "growth-plan-path", 41)?;
+    click(client, "growth-node", 32)?;
+    click(client, "growth-learn", 32)?;
+    client.wait_until("a two-mastery plan", |s| {
+        ui::legible(s, "Meisterschaft   2 / 2")
+    })?;
+    photograph(client, "build")?;
+    click(client, "growth-node", 34)?; // Survival socket
+    click(client, "growth-learn", 34)?;
+    click(client, "growth-rune", 1)?;
+    client.wait_until("socket previews its matching rune", |s| {
+        ui::legible(s, "Resonanz") && ui::visible(s, "growth-rune-out", 0)
+    })?;
+    click(client, "growth-zoom", 2)?;
+    click(client, "growth-zoom", 2)?;
+    photograph(client, "runensockel")?;
+    click(client, "growth-zoom", 1)?;
+    click(client, "growth-plan", 0)?;
+    client.wait_until("preview ended", |s| ui::visible(s, "growth-rest", 0))?;
+    ensure!(
+        client.screen()?.at("/adventure/player") == &hero,
+        "browsing talents modified the character"
+    );
     click(client, "growth-rest", 0)?;
     client.wait_until("town rest fills the new life cap", |s| {
         s.at("/adventure/player/life") == 7

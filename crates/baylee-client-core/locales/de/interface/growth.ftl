@@ -15,7 +15,7 @@ GrowthRest = Ausruhen
 GrowthTown = Ruhe dich in der Stadt aus, um alle LeP wiederherzustellen.
 GrowthResetAttributes = Punkte zurücksetzen
 GrowthResetTalents = Talente zurücksetzen
-GrowthResetWarning = Alle Talente und den Fokus aller Decks zurücksetzen?
+GrowthResetWarning = Alle Talente zurücksetzen, den Fokus aller Decks freigeben und alle Runen entfernen?
 GrowthResetStatsWarning = Alle frei verteilten Punkte zurückholen?
 GrowthNext = Nächste Stufe
 GrowthTraditions = Traditionen
@@ -80,3 +80,88 @@ GrowthPractice = Wechsle ab Stufe { $level } deine aktive Tradition.
 GrowthResetHelp = Nur in der Stadt
 # Arguments: carry
 GrowthCarry = { $carry } LeP für den nächsten Sieg angespart
+
+GrowthInsight = Einsicht
+GrowthClarity = Klarheit
+GrowthOracle = Orakel
+GrowthMemory = Wissen der Ahnen
+GrowthStarlight = Sternenlicht
+GrowthSanctuary = Zuflucht
+GrowthArchmage = Erzmagier
+
+GrowthMending = Wundheilung
+GrowthEndurance = Ausdauer
+GrowthLifebloom = Lebensblüte
+GrowthBulwark = Bollwerk
+GrowthResolve = Entschlossenheit
+GrowthKinship = Verbundenheit
+GrowthImmortal = Unsterblichkeit
+
+GrowthPack = Rudelinstinkt
+GrowthOffering = Opfergabe
+GrowthWildcall = Ruf der Wildnis
+GrowthHoard = Schatzhort
+GrowthPact = Blutpakt
+GrowthFortune = Glückssegen
+GrowthBeastlord = Herr der Bestien
+
+GrowthProsperity = Wohlstand
+GrowthCuriosity = Neugier
+GrowthWindfall = Geldsegen
+GrowthArchivist = Archivar
+GrowthOmen = Vorzeichen
+GrowthPatronage = Mäzenatentum
+GrowthDestiny = Bestimmung
+
+GrowthAppraisal = Warenkunde
+GrowthInfluence = Einfluss
+GrowthSilks = Seidenhandel
+GrowthEmbassy = Gesandtschaft
+GrowthCaravan = Karawane
+GrowthWayfarer = Wanderer
+GrowthGuildmaster = Gildenmeister
+
+GrowthSprint = Sprint
+GrowthAmbush = Hinterhalt
+GrowthHorizon = Ferner Horizont
+GrowthMoonwalk = Mondschritt
+GrowthPathfinder = Pfadfinder
+GrowthStargazer = Sterndeuter
+GrowthTrailblazer = Wegbereiter
+
+GrowthRunePrism = Prisma
+GrowthRuneHeart = Herz
+GrowthRuneFang = Fangzahn
+GrowthRuneStar = Stern
+GrowthRuneCrown = Krone
+GrowthRuneFeather = Feder
+GrowthRuneEmber = Glut
+
+GrowthSocket = Runensockel
+GrowthRunes = Runen
+GrowthMastery = Meisterschaft
+GrowthBridge = Brückentalent
+GrowthPrimary = Primärtalent
+GrowthRefund = Rang zurückgeben
+GrowthRuneHelp = Du kannst jede Rune einmal pro Deck einsetzen. Die passende Schule verstärkt sie. Weitere Plätze erhältst du auf Stufe 20 und 35.
+GrowthSocketHelp = Schalte diesen Sockel frei, um hier pro Deck eine Rune einzusetzen.
+GrowthMapHelp = Ziehen zum Verschieben · Mausrad zum Zoomen
+GrowthOverview = Gesamtansicht
+GrowthResonance = Resonanz
+GrowthUnequipRune = Rune entfernen
+GrowthMasteryLimit = Du kannst höchstens zwei Meisterschaften erlernen.
+GrowthRefundHelp = Entferne zuerst alle Talente, Runen oder Fokuseffekte, die diesen Rang erfordern.
+GrowthRuneLimit = Alle Runenplätze dieses Decks sind belegt.
+GrowthRuneUsed = Bereits eingesetzt
+GrowthRunesUnlock = Runenplätze auf Stufe 8, 20 und 35
+GrowthDetails = Details
+GrowthZoomIn = Vergrößern
+GrowthZoomOut = Verkleinern
+GrowthPath = Pfad
+GrowthRefundWarning = Diesen Rang zurückgeben?
+
+GrowthPlan = Build planen
+GrowthLeavePlan = Vorschau beenden
+GrowthPlanHint = Vorschau auf Stufe 50. Beim Verlassen wird der Entwurf verworfen. Dein Held bleibt unverändert.
+GrowthPlanPath = Pfad planen
+GrowthPlanTitle = Build-Vorschau

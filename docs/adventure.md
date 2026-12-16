@@ -14,13 +14,17 @@ selecting a gateway and signing in.
    two workers and the interactive desktop client. Wait for `STACK_READY`.
    Use `cargo dev stack client` for another player. Pick distinct guests.
 2. Open **Adventure**. Choose a Human, Catfolk, Elf, Dwarf, Foxfolk,
-   Riverfolk or Vampire. Name the
-   character, adjust the face, build, gender, hair, beard, colours and eyes,
-   and choose one of three decks. Enter a name of 2–20 characters below
+   Riverfolk or Vampire. The left panel introduces your homeland, its
+   story and your starting attributes. Adjust the face, build, gender,
+   hair, beard, colours and eyes on the right. Randomising or resetting
+   your appearance keeps your ancestry, gender, name and starter deck.
+   Choose one of three decks. Enter a name of 2–20 characters below
    the preview for each new hero. Names must be unique within your roster.
    Drag horizontally on the preview to turn the model in both creation
    and selection. Zoom cycles through the whole outfit, upper body and
-   face. The rotation and zoom buttons also work by keyboard. Each gender
+   face. Each ancestry has its own landscape and gestures. The model
+   holds still while you sculpt the face. The rotation and zoom buttons
+   also work by keyboard. Each gender
    has ten haircuts. Masculine humans, elves and dwarves can also change
    their facial hair. The default retains each ancestry's original look.
    Return to the lobby and reopen Adventure to switch or add a hero. A new
@@ -248,20 +252,74 @@ personal loot, merchant prices and movement. A hero earns one talent point
 per level gained and one freely assignable attribute point at every fifth
 level. Level two costs 100 XP. Each next level costs 10 more, up to 50.
 
+#### The talent tree
+
+The six branches share a budget of 49 points at level 50. You can spend
+one point per rank. Select any of the 74 nodes to trace its path through
+the tree, then choose **Learn** or **Upgrade** to commit a point. Use the
+wheel to zoom about the pointer, drag to pan and press the compass to
+return to the full tree. Each school shortcut selects its root. The
+inspector links directly to the prerequisites. **Attributes** and
+**Traditions** have separate tabs.
+
+Use **Plan a build** to try a level 50 character with the same gear, deck
+lists and learned ranks. In this preview, the path button learns all
+missing prerequisites and the selected talent together. Its number is
+the total point cost. It never partly buys a path that does not fit.
+Compare the rune and focus setups across decks, or reset the preview to
+try a different route. The planner uses a private copy and issues no
+realm requests. Closing it discards the plan.
+
+* Each of the six bridges needs one rank in each of two neighbouring
+  paths. A bridge does not replace either prerequisite.
+* The outer mastery of a school requires both of its arms and level 25.
+  Choose at most two masteries per hero. Each one adds a passive benefit
+  and reduces the cost of one opening effect by one focus, in every deck.
+  Level requirements and eligible card lists remain in force.
+* Each school offers a rune socket after its root, from level 8. Learning
+  the socket costs one point. The seven reusable runes are available to
+  every hero. They are deck choices with no inventory or gold cost.
+  Each deck can use one rune at level 8, two at 20 and three at 35.
+  A rune can appear only once on that deck. Select an occupied socket
+  to replace or remove its rune. A match with its school grants resonance.
+
+| School | Mastery | Discounted effect | Rune | Base → matching socket |
+| --- | --- | --- | --- | --- |
+| Mysticism | Archmage | Signature spell | Prism | +3% → +5% extra card chance |
+| Survival | Immortality | Second chance | Heart | +0.2 → +0.4 life per victory |
+| Summoning | Beast lord | Soul bond | Fang | +4% → +7% victory gold |
+| Fate | Destiny | Expanded mind | Star | +4% → +7% experience |
+| Trade | Guildmaster | Treasure keeper | Crown | +3% → +5% sale value |
+| Exploration | Trailblazer | Loyal companion | Feather | +2% → +3% speed |
+
+Ember adds 3% loot quality and 3% surplus healing in any socket. These
+contributions precede caps. For example, a hero already at the movement
+cap gains no additional speed from Feather.
+
+For a reliable opener, combine Archmage and Immortality at level 40.
+Signature spell and Second chance then fit together in five focus.
+For a different deck on the same hero, assign Heart in Survival
+and Star in Fate to recover wounds while earning more experience.
+Alternatively, Beast lord lets a level 50 hero combine Soul bond and
+Provisions within six focus.
+
 Learn passive bonuses once for the whole hero. Opening advantages such as
 a free mulligan, a guaranteed card or a permanent already in play require
 focus on the selected deck. Focus capacity increases at levels 5, 10, 20,
-30, 40 and 50. Switch decks with **1**, **2** or **3** to edit each loadout.
+30, 40 and 50. Use the numbered deck buttons to edit each loadout.
 Selected cards must be eligible copies in that deck. Removing a required
 copy in the deck builder clears the affected selection.
 
-In town you can reclaim invested points. Resetting talents also clears
-all three focus loadouts. At level 15 you can adopt another playable
+In town you can refund one rank at a time. First remove any dependent
+talents or runes and check that all three focus budgets still fit.
+Resetting talents also clears all three decks' focus and rune choices.
+Changing a build never restores life. At level 15 you can adopt another playable
 ancestry's tradition in town. Only one is active at a time. Your original
 growth curve remains the same.
 
 The world editor compares the seven ancestries at a chosen level and
-displays the talent catalogue. In an enemy's loot settings, you can override
+shows each talent's requirements, mastery discounts and rune effects.
+In an enemy's loot settings, you can override
 its level, base XP, risk, initial life and opening advantage. Clear a field
 to restore its default.
 For changes to the common rules see
@@ -401,8 +459,12 @@ model and are neutral for existing characters. Choose a figure on the left,
 try a full style and adjust individual pieces. Rotate the model or use a
 head or chest close-up to check horns, armour and wings. The editor asks
 the local Rust process for the same posed mesh used in the desktop
-client. Compare with the original, then apply the changes and save the
-project. Players can choose humans, catfolk, elves, dwarves, kitsune,
+client. Each of the 27 choices has a different landscape. Expand
+**Heimat** for a local story idea. This leaves the NPC's written history
+unchanged. Switch between homeland and studio lighting, hide the helmet
+for a better view of the face or try a different pose. These controls
+affect only the preview. Compare with the original, then apply the changes
+and save the project. Players can choose humans, catfolk, elves, dwarves, kitsune,
 merfolk or vampires. NPCs also have earth elementals, plus
 19 body plans and a separate wardrobe. Angels, demons, satyrs and dryads
 share the extended face and hair catalogues. Other special heads keep
@@ -423,7 +485,7 @@ before deploying a pack. Set `BAYLEE_WORLD_CONTENT` to its absolute path
 for all world services at startup. Saving a project leaves the current
 realm alone. A running player can never edit its terrain or payouts.
 
-The client, workers, gateway and coordinator must run world protocol 13
+The client, workers, gateway and coordinator must run world protocol 14
 together. All three Adventure sockets use CBOR. Persistent characters,
 claims and listings use versioned binary records. Legacy JSON records
 remain readable and new writes use binary. Back up the realm before
