@@ -34,6 +34,15 @@
 // all. The lint cannot see that, and firing it on every system would bury the
 // cases where it is right.
 #![allow(clippy::needless_pass_by_value)]
+// macOS's linker says the test binary's `__eh_frame` is past the 16 MB a
+// compact unwind entry can point into (`baylee-client`'s `main.rs` has the
+// measurement and the reason). It slows a panic's unwinding and nothing
+// else, and the cure would change every macOS build's codegen, so the linker
+// is heard everywhere but in this crate's unwinding macOS test binary.
+#![cfg_attr(
+    all(test, target_os = "macos", panic = "unwind"),
+    allow(linker_messages)
+)]
 
 // The tests look cards up, so their binary holds the pool.
 #[cfg(test)]
