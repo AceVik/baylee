@@ -20,6 +20,7 @@ default = ["play"]
 play = [
     "dep:baylee-ai",
     "dep:baylee-build",
+    "dep:baylee-cards-index",
     "dep:baylee-challenges",
     "dep:central-api",
     "dep:baylee-account",
@@ -88,7 +89,7 @@ baylee-account = { workspace = true, optional = true }
 baylee-client-core = { workspace = true, optional = true }
 baylee-cards.workspace = true
 baylee-cards-dsl = { workspace = true, optional = true }
-baylee-cards-index.workspace = true
+baylee-cards-index = { workspace = true, optional = true }
 baylee-core.workspace = true
 baylee-db = { workspace = true, optional = true }
 baylee-driver = { workspace = true, optional = true }
