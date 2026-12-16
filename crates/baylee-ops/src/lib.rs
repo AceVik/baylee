@@ -9,6 +9,7 @@ pub mod deploy;
 pub mod gateway;
 pub mod invite;
 pub mod package;
+pub mod pipeline;
 pub mod reboot;
 pub mod settings;
 pub mod sh;

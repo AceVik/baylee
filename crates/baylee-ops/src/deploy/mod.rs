@@ -2,15 +2,26 @@
 //! from the tree it deploys, so a release also updates how the next one goes:
 //!
 //! ```text
-//! baylee-deploy stage <rev> [--force]   build <rev>, hold admission, drain
+//! baylee-deploy stage <rev> [--force] [--from-source]
+//!                                       build or fetch <rev>, hold admission, drain
 //! baylee-deploy finish [--force]        swap the gateway once no game is open
 //! baylee-deploy watch                   stage the newest release tag, finish
 //! baylee-deploy status                  what is deployed, staged and running
 //! ```
 //!
+//! Where the programs come from is the server's setting
+//! (`BAYLEE_DEPLOY_FROM` in `/etc/baylee/deploy.env`): `source`, the default,
+//! builds the tag here; `release` takes the tag's signed server package
+//! from its GitHub release (`release.rs`, owner 16.12.2026). It is decided
+//! once, where a deploy starts, and carried in the stage and the
+//! transaction: a package that does not verify is refused and never
+//! replaced by a build, unless an operator asks for one (`--from-source`, or
+//! `stage` of a commit rather than a tag).
+//!
 //! A deploy never ends a game unless told to. It goes in two halves:
 //!
-//! 1. Stage: build and retain the release binaries; hold gateway admission
+//! 1. Stage: build (or fetch and verify) and retain the release binaries;
+//!    hold gateway admission
 //!    (`BAYLEE_ADMISSION_HOLD`) so no new game starts. The owner agent stays
 //!    alive: stopping or disconnecting it ends the games it owns.
 //! 2. Finish: verify `/health` reports admission held, then wait for no local
@@ -64,16 +75,61 @@ use std::{
     process::Command,
 };
 
+pub(crate) mod build;
 mod engine;
 mod keep;
 mod maintenance;
+mod release;
 mod tower;
+mod world;
 
 const TAG: &str = "baylee-deploy";
 const REPO: &str = "https://github.com/AceVik/baylee.git";
 
 fn say(msg: &str) {
     log(TAG, msg);
+}
+
+/// Where a stage's programs come from (`BAYLEE_DEPLOY_FROM`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Programs {
+    /// Built here from the tag: the default, and what every deploy did
+    /// before 0.4.2.
+    Source,
+    /// The tag's signed server package (`release.rs`).
+    Release,
+    /// Neither word: refused, so a typo never decides it.
+    Unknown(String),
+}
+
+impl Programs {
+    fn parse(value: Option<&str>) -> Self {
+        match value {
+            None | Some("" | "source") => Self::Source,
+            Some("release") => Self::Release,
+            Some(other) => Self::Unknown(other.to_owned()),
+        }
+    }
+}
+
+/// What a stage deploys and where its programs come from: decided once,
+/// where the deploy starts (by hand, by `watch`), and carried in the
+/// transaction and the stage, never inferred again from a commit id.
+#[derive(Clone, Debug)]
+struct Target {
+    /// A tag or a commit, as given or remembered.
+    rev: String,
+    /// The release tag it is, where it is one.
+    tag: Option<String>,
+    /// From the tag's signed server package rather than built here.
+    package: bool,
+}
+
+impl Target {
+    /// The transaction's and the stage's word for [`Self::package`].
+    fn word(&self) -> &'static str {
+        if self.package { "release" } else { "source" }
+    }
 }
 
 /// Where everything is. `BAYLEE_DEPLOY_ROOT` and `BAYLEE_DEPLOY_ETC` move the
@@ -122,6 +178,14 @@ struct Paths {
     tower_bin: PathBuf,
     tower_etc: PathBuf,
     tower_health: String,
+    /// Where the programs come from (`BAYLEE_DEPLOY_FROM` in `deploy.env`).
+    from: Programs,
+    /// The public keys a release's server package must be signed by.
+    release_keys: PathBuf,
+    /// Where a server package is downloaded and unpacked (`release.rs`).
+    package: PathBuf,
+    /// Adventure's programs (`world.rs`).
+    world_bin: PathBuf,
 }
 
 impl Paths {
@@ -146,6 +210,12 @@ impl Paths {
             })
             .is_some_and(|value| value == "1");
         let agent_engines_env = etc.join("agent-engines.env");
+        let from = Programs::parse(
+            var("BAYLEE_DEPLOY_FROM")
+                .or_else(|| crate::settings::last(&[&etc.join("deploy.env")], "BAYLEE_DEPLOY_FROM"))
+                .as_deref(),
+        );
+        let release_keys = etc.join("server-release-keys");
         let tower_engine = var("BAYLEE_DEPLOY_TOWER_ENGINE")
             .or_else(|| {
                 crate::settings::last(&[&etc.join("deploy.env")], "BAYLEE_DEPLOY_TOWER_ENGINE")
@@ -203,6 +273,14 @@ impl Paths {
             tower_health: var("BAYLEE_DEPLOY_TOWER_HEALTH")
                 .filter(|_| testing)
                 .unwrap_or_else(|| "http://127.0.0.1:28796/health".into()),
+            from,
+            release_keys,
+            package: root.join("state/package"),
+            world_bin: if testing {
+                root.join("world/bin")
+            } else {
+                PathBuf::from("/opt/baylee-world/bin")
+            },
         }
     }
 
@@ -222,24 +300,37 @@ struct Txn {
     phase: String,
     failed: String,
     tag: String,
+    /// `release` or `source` ([`Target::word`]); empty in a transaction
+    /// an older deployer wrote, which always built.
+    from: String,
 }
 
 struct Deploy {
     p: Paths,
-    /// The release tag being staged by `watch`, recorded in the transaction.
-    staging_tag: Option<String>,
+    /// Where this run's programs are: `target/release` in the checkout (a
+    /// path relative to it, as the commands that install them have always
+    /// named it), or the verified package's directory.
+    release_dir: PathBuf,
+    /// The tag's server package is not published yet: `watch` goes on with
+    /// what is staged.
+    package_pending: bool,
 }
 
 /// `baylee-deploy <command>`; the exit status.
 pub fn main(args: &[String]) -> i32 {
     let mut deploy = Deploy {
         p: Paths::from_env(),
-        staging_tag: None,
+        release_dir: PathBuf::from("target/release"),
+        package_pending: false,
     };
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match words.as_slice() {
-        ["stage", rev] => deploy.lock().and_then(|_held| deploy.stage(rev, false)),
-        ["stage", rev, "--force"] => deploy.lock().and_then(|_held| deploy.stage(rev, true)),
+        ["stage", rev, flags @ ..] if stage_flags(flags).is_some() => {
+            let (force, from_source) = stage_flags(flags).unwrap_or_default();
+            deploy
+                .lock()
+                .and_then(|_held| deploy.stage_by_hand(rev, force, from_source))
+        }
         ["finish"] => deploy
             .lock()
             .and_then(|_held| deploy.finish(false, From::Hand)),
@@ -253,7 +344,7 @@ pub fn main(args: &[String]) -> i32 {
         }
         _ => {
             eprintln!(
-                "usage: baylee-deploy stage <rev> [--force] | finish [--force] | watch | status"
+                "usage: baylee-deploy stage <rev> [--force] [--from-source] | finish [--force] | watch | status"
             );
             Err(Stop(2))
         }
@@ -262,6 +353,25 @@ pub fn main(args: &[String]) -> i32 {
         Ok(()) => 0,
         Err(Stop(code)) => code,
     }
+}
+
+/// `stage`'s flags, each at most once and in any order: whether to end open
+/// games (`--force`) and to build here whatever the setting says
+/// (`--from-source`).
+fn stage_flags(flags: &[&str]) -> Option<(bool, bool)> {
+    let (mut force, mut from_source) = (false, false);
+    for flag in flags {
+        let seen = match *flag {
+            "--force" => &mut force,
+            "--from-source" => &mut from_source,
+            _ => return None,
+        };
+        if *seen {
+            return None;
+        }
+        *seen = true;
+    }
+    Some((force, from_source))
 }
 
 /// Who asked for a finish: by hand it runs a stopped transaction's prepare
@@ -355,21 +465,113 @@ impl Deploy {
         Ok(())
     }
 
-    fn stage(&mut self, rev: &str, force: bool) -> Run {
+    /// The release's programs here: a path in the checkout for a build, the
+    /// verified package's for a release.
+    fn built(&self, name: &str) -> PathBuf {
+        self.release_dir.join(name)
+    }
+
+    /// The same, as an argument of a command run in the checkout.
+    fn built_arg(&self, name: &str) -> String {
+        self.built(name).display().to_string()
+    }
+
+    /// The build this server makes from source (`build.rs`).
+    fn builder(&self) -> build::Build<'_> {
+        build::Build {
+            who: TAG,
+            root: &self.p.src,
+            cargo: &self.p.cargo,
+            rustc: &self.p.rustc,
+            rustup: &self.p.rustup,
+            env: &self.p.build_env,
+            tower: Self::tower_here(),
+        }
+    }
+
+    /// Fetches `rev` into the checkout unless it is there already.
+    fn have(&self, rev: &str) -> Run {
         std::env::set_current_dir(&self.p.src).map_err(|_| Stop(1))?;
         if !quiet(&mut self.in_src(&["git", "cat-file", "-e", &format!("{rev}^{{commit}}")])) {
             must(&mut self.in_src(&["git", "fetch", "-q", "--tags", REPO]))?;
         }
-        // A tag named by hand is verified as `watch` verifies one; a commit
-        // id is the operator's own choice.
-        if quiet(&mut self.in_src(&[
+        Ok(())
+    }
+
+    fn is_tag(&self, rev: &str) -> bool {
+        quiet(&mut self.in_src(&[
             "git",
             "show-ref",
             "--verify",
             "-q",
             &format!("refs/tags/{rev}"),
-        ])) && !self.verify_tag(rev)
-        {
+        ]))
+    }
+
+    /// `baylee-deploy stage <rev>`: where its programs come from is decided
+    /// here. A tag on a server set to `release` is fetched as its package;
+    /// a commit, or `--from-source`, is built here, as asked.
+    fn stage_by_hand(&mut self, rev: &str, force: bool, from_source: bool) -> Run {
+        self.programs_known()?;
+        self.have(rev)?;
+        let tag = self.is_tag(rev).then(|| rev.to_owned());
+        let package = self.p.from == Programs::Release && tag.is_some() && !from_source;
+        if self.p.from == Programs::Release && !package {
+            say(&format!(
+                "{rev} is built here from source, as asked ({})",
+                if from_source {
+                    "--from-source"
+                } else {
+                    "a commit, not a release tag"
+                }
+            ));
+        }
+        self.stage(
+            &Target {
+                rev: rev.to_owned(),
+                tag,
+                package,
+            },
+            force,
+        )
+    }
+
+    /// A setting that is neither `source` nor `release` stops every deploy.
+    fn programs_known(&self) -> Run {
+        if let Programs::Unknown(value) = &self.p.from {
+            say(&format!(
+                "BAYLEE_DEPLOY_FROM is {value:?}, neither 'source' nor 'release'; nothing is deployed until {} says which (docs/deploy-hooks.md §\"Release packages\")",
+                self.p.etc.join("deploy.env").display()
+            ));
+            return Err(Stop(1));
+        }
+        Ok(())
+    }
+
+    /// The transaction's target, as it was decided when it began.
+    fn txn_target(txn: &Txn) -> Run<Target> {
+        let target = Target {
+            rev: txn.target.clone(),
+            tag: Some(txn.tag.clone()).filter(|t| !t.is_empty()),
+            package: txn.from == "release",
+        };
+        if target.package && target.tag.is_none() {
+            say(&format!(
+                "the deploy of {} was to take a release package, but its tag is not recorded; 'baylee-deploy stage <tag>' starts it again",
+                short(&txn.target)
+            ));
+            return Err(Stop(1));
+        }
+        Ok(target)
+    }
+
+    fn stage(&mut self, target: &Target, force: bool) -> Run {
+        let rev = target.rev.as_str();
+        self.programs_known()?;
+        self.have(rev)?;
+        // A tag named by hand is verified as `watch` verifies one; a commit
+        // id is the operator's own choice.
+        if self.is_tag(rev) && !self.verify_tag(rev) {
             return Err(Stop(1));
         }
         if self.hooks_configured()
@@ -393,6 +595,34 @@ impl Deploy {
             }
             return self.finish(force, From::Hand);
         }
+        // A package is fetched and verified before the checkout moves: one
+        // that is not published yet or is refused changes nothing here.
+        if target.package {
+            let Some(tag) = target.tag.as_deref() else {
+                say("a release package needs its tag; nothing is staged");
+                return Err(Stop(1));
+            };
+            let commit = out(&mut self.in_src(&["git", "rev-parse", &format!("{tag}^{{commit}}")]))
+                .unwrap_or_default()
+                .trim()
+                .to_owned();
+            match self.fetch_package(tag, &commit) {
+                release::Fetched::NotYet => {
+                    self.package_pending = true;
+                    return Ok(());
+                }
+                release::Fetched::Refused(why) => {
+                    self.refuse_package(target, &commit, &why);
+                    return Err(Stop(1));
+                }
+                release::Fetched::Ready(programs) => {
+                    self.release_dir = programs;
+                    let _ = fs::remove_file(self.p.state.join("refused"));
+                    fs::write(self.p.state.join("last-release"), format!("{tag}\n"))
+                        .map_err(|_| Stop(1))?;
+                }
+            }
+        }
         must(&mut self.in_src(&["git", "checkout", "-q", "-f", "--detach", rev]))?;
         must(&mut self.in_src(&[
             "git",
@@ -404,37 +634,26 @@ impl Deploy {
             "-e",
             "web/feedback/node_modules",
         ]))?;
-        let mut build = self.in_src(&[self.p.cargo.as_str(), "build", "--release", "--locked"]);
-        for package in [
-            "baylee-gateway",
-            "baylee-agent",
-            "baylee-catalog",
-            "baylee-feedback",
-            "baylee-seat",
-            "baylee-seathost",
-            "baylee-deploy-hooks",
-            "baylee-ops",
-        ] {
-            build.args(["-p", package]);
-        }
-        // The Tower authority where this server runs one (`tower.rs`).
-        if Self::tower_here() {
-            for package in tower::BINARIES {
-                build.args(["-p", package]);
-            }
-        }
-        run_build(&mut build)?;
         let rev = out(&mut self.in_src(&["git", "rev-parse", "HEAD"]))
             .unwrap_or_default()
             .trim()
             .to_owned();
-        self.profile_the_engine(&rev)?;
+        if !target.package {
+            // The Tower authority where this server runs one (`tower.rs`),
+            // and Adventure's programs where it runs that (`world.rs`).
+            let build = self.builder();
+            build.servers()?;
+            build.engines(&rev)?;
+            if Self::world_here() {
+                build.world()?;
+            }
+        }
         if self.hooks_configured() {
-            return self.stage_with_hooks(&rev, force);
+            return self.stage_with_hooks(target, &rev, force);
         }
 
-        self.catalog_prepare(&self.p.src.join("target/release/baylee-catalog"))?;
-        self.fresh_stage(&rev)?;
+        self.catalog_prepare(&self.p.src.join(self.built("baylee-catalog")))?;
+        self.fresh_stage(target, &rev)?;
         // Before the agent stops: the wasm build is the long one, and games
         // can still start while it runs.
         self.play_build();
@@ -445,8 +664,8 @@ impl Deploy {
             must(&mut self.sudo(&[
                 "install",
                 "-m755",
-                "target/release/baylee-seat",
-                "target/release/baylee-seathost",
+                &self.built_arg("baylee-seat"),
+                &self.built_arg("baylee-seathost"),
                 &dir(&self.p.bin),
             ]))?;
             say(&format!("seat agent and bridge {} installed", short(&rev)));
@@ -457,12 +676,13 @@ impl Deploy {
 
     /// The staged files `finish` installs: the gateway and catalog, the
     /// dispatcher and its sudoers rule (installed once the deploy went
-    /// through), and the seat bridge and agent.
-    fn fresh_stage(&self, rev: &str) -> Run {
+    /// through), the seat bridge and agent, the Tower's and Adventure's
+    /// programs where they run here, and where they came from.
+    fn fresh_stage(&self, target: &Target, rev: &str) -> Run {
         let staged = self.p.state.join("staged");
         let _ = fs::remove_dir_all(&staged);
         fs::create_dir_all(&staged).map_err(|_| Stop(1))?;
-        let release = self.p.src.join("target/release");
+        let release = self.p.src.join(&self.release_dir);
         let mut copy = vec![
             "baylee-gateway",
             "baylee-catalog",
@@ -483,6 +703,13 @@ impl Deploy {
         {
             copy.extend(tower::BINARIES);
         }
+        if Self::world_here()
+            && world::BINARIES
+                .iter()
+                .all(|name| release.join(name).is_file())
+        {
+            copy.extend(world::BINARIES);
+        }
         for name in copy {
             fs::copy(release.join(name), staged.join(name)).map_err(|_| Stop(1))?;
         }
@@ -495,6 +722,10 @@ impl Deploy {
         .map_err(|_| Stop(1))?;
         fs::write(staged.join("rev"), format!("{rev}\n")).map_err(|_| Stop(1))?;
         fs::write(staged.join("since"), format!("{}\n", sh::now())).map_err(|_| Stop(1))?;
+        fs::write(staged.join("from"), format!("{}\n", target.word())).map_err(|_| Stop(1))?;
+        if let Some(tag) = &target.tag {
+            fs::write(staged.join("tag"), format!("{tag}\n")).map_err(|_| Stop(1))?;
+        }
         Ok(())
     }
 
@@ -504,7 +735,7 @@ impl Deploy {
             must(&mut self.sudo(&[
                 "install",
                 "-m755",
-                "target/release/baylee-feedback",
+                &self.built_arg("baylee-feedback"),
                 &dir(&self.p.bin),
             ]))?;
             self.feedback_web();
@@ -546,6 +777,7 @@ impl Deploy {
                     "phase" => value.clone_into(&mut txn.phase),
                     "failed" => value.clone_into(&mut txn.failed),
                     "tag" => value.clone_into(&mut txn.tag),
+                    "from" => value.clone_into(&mut txn.from),
                     _ => {}
                 }
             }
@@ -557,8 +789,8 @@ impl Deploy {
     fn txn_save(&self, txn: &Txn) -> Run {
         let next = self.p.txn.with_extension("new");
         let text = format!(
-            "target={}\nphase={}\nfailed={}\ntag={}\n",
-            txn.target, txn.phase, txn.failed, txn.tag
+            "target={}\nphase={}\nfailed={}\ntag={}\nfrom={}\n",
+            txn.target, txn.phase, txn.failed, txn.tag, txn.from
         );
         fs::write(&next, text)
             .and_then(|()| fs::rename(&next, &self.p.txn))
@@ -656,16 +888,17 @@ impl Deploy {
 
     /// Stage under deploy hooks: read-only checks, prepare, and only then
     /// anything that changes the server.
-    fn stage_with_hooks(&mut self, rev: &str, force: bool) -> Run {
+    fn stage_with_hooks(&mut self, target: &Target, rev: &str, force: bool) -> Run {
         let mut txn = self.txn_load().unwrap_or_default();
         if txn.target != rev {
-            txn.tag = self.staging_tag.clone().unwrap_or_default();
+            txn.tag = String::new();
         }
         txn = Txn {
             target: rev.to_owned(),
             phase: "prepare".into(),
             failed: String::new(),
-            tag: txn.tag,
+            tag: target.tag.clone().unwrap_or(txn.tag),
+            from: target.word().into(),
         };
         self.txn_save(&txn)?;
         let hold = self.hold_path();
@@ -705,7 +938,7 @@ impl Deploy {
             }
         }
         if self
-            .catalog_prepare(&self.p.src.join("target/release/baylee-catalog"))
+            .catalog_prepare(&self.p.src.join(self.built("baylee-catalog")))
             .is_err()
         {
             return Err(self.txn_fail(
@@ -720,7 +953,7 @@ impl Deploy {
         txn.phase = "prepared".into();
         self.txn_save(&txn)?;
 
-        self.fresh_stage(rev)?;
+        self.fresh_stage(target, rev)?;
         self.play_build();
         self.place_hold(&hold)?;
         say(&format!(
@@ -748,6 +981,8 @@ impl Deploy {
                 let txn = Txn {
                     target: rev.clone(),
                     phase: "staged".into(),
+                    tag: read_trim(&self.p.staged("tag")),
+                    from: read_trim(&self.p.staged("from")),
                     ..Txn::default()
                 };
                 need_prepare = true;
@@ -761,7 +996,8 @@ impl Deploy {
                     "the stage of {} did not complete; staging it again",
                     short(&rev)
                 ));
-                return self.stage(&rev, force);
+                let target = Self::txn_target(&txn)?;
+                return self.stage(&target, force);
             }
             "switching" | "switched" => need_prepare = true,
             _ => {}
@@ -948,6 +1184,7 @@ impl Deploy {
         // The Tower serves this gateway: switched with it, before any game
         // starts. A resumed transaction switches it again, which it bears.
         self.switch_tower(&rev);
+        self.switch_world(&rev);
         txn.phase = "switched".into();
         self.txn_save(&txn)?;
 
@@ -993,10 +1230,19 @@ impl Deploy {
         must(&mut install)
     }
 
-    /// Records `rev` as deployed and drops the stage.
+    /// Records `rev` as deployed, and the release tag it was staged from
+    /// (`watch` never goes back below it by itself), and drops the stage and
+    /// what a package left.
     fn deployed(&self, rev: &str) -> Run {
         fs::write(self.p.state.join("deployed"), format!("{rev}\n")).map_err(|_| Stop(1))?;
+        let tag = read_trim(&self.p.staged("tag"));
+        if !tag.is_empty() {
+            fs::write(self.p.state.join("deployed-tag"), format!("{tag}\n"))
+                .map_err(|_| Stop(1))?;
+        }
         let _ = fs::remove_dir_all(self.p.state.join("staged"));
+        let _ = fs::remove_dir_all(&self.p.package);
+        let _ = fs::remove_file(self.p.state.join("refused"));
         Ok(())
     }
 
@@ -1450,6 +1696,7 @@ impl Deploy {
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
         self.switch_tower(&rev);
+        self.switch_world(&rev);
         must(&mut self.sudo(&["systemctl", "start", "baylee-agent"]))?;
         // Under the same wait as the gateway (no local game running): a seat
         // agent's restart lets go of every bridge it runs.
@@ -1499,7 +1746,10 @@ impl Deploy {
     }
 
     /// A new release tag, verified and remembered; `None` when there is none
-    /// to stage (no tag, the one seen before, a refused one, or one deployed).
+    /// to stage (no tag, the one seen before, a refused one, one deployed, or
+    /// one older than the release deployed last). A tag whose server package
+    /// is to be fetched is remembered only once its package is staged or
+    /// refused (`stage`), so one not published yet is asked for again.
     fn new_release(&self) -> Result<Option<(String, String)>, Stop> {
         let Some(tag) = Self::newest_tag().filter(|t| *t != self.last_release()) else {
             return Ok(None);
@@ -1514,6 +1764,17 @@ impl Deploy {
         let remember = || {
             fs::write(self.p.state.join("last-release"), format!("{tag}\n")).map_err(|_| Stop(1))
         };
+        // The newest tag below the one deployed: a newer release was taken
+        // away, or an older one offered again. Going back is an operator's
+        // decision (`stage <tag>` by hand), never the timer's.
+        let deployed_tag = read_trim(&self.p.state.join("deployed-tag"));
+        if !deployed_tag.is_empty() && version_cmp(&tag, &deployed_tag).is_lt() {
+            say(&format!(
+                "release {tag} is older than {deployed_tag}, which is deployed; not staged ('baylee-deploy stage {tag}' goes back to it)"
+            ));
+            remember()?;
+            return Ok(None);
+        }
         if !self.verify_tag(&tag) {
             remember()?;
             return Ok(None);
@@ -1525,20 +1786,38 @@ impl Deploy {
         .unwrap_or_default()
         .trim()
         .to_owned();
-        remember()?;
         if rev.is_empty() || rev == read_trim(&self.p.state.join("deployed")) {
+            remember()?;
             return Ok(None);
+        }
+        if self.p.from != Programs::Release {
+            remember()?;
         }
         say(&format!("release {tag} found"));
         Ok(Some((tag, rev)))
     }
 
+    /// The target `watch` stages for a new release tag.
+    fn release_target(&self, tag: String, rev: String) -> Target {
+        Target {
+            rev,
+            tag: Some(tag),
+            package: self.p.from == Programs::Release,
+        }
+    }
+
     fn watch(&mut self) -> Run {
+        self.programs_known()?;
         if self.hooks_configured() {
             return self.watch_with_hooks();
         }
-        if let Some((_, rev)) = self.new_release()? {
-            return self.stage(&rev, false);
+        if let Some((tag, rev)) = self.new_release()? {
+            let target = self.release_target(tag, rev);
+            self.stage(&target, false)?;
+            // Its package is not published yet: what is staged goes on.
+            if !self.package_pending {
+                return Ok(());
+            }
         }
         self.finish(false, From::Hand)
     }
@@ -1558,20 +1837,22 @@ impl Deploy {
                         "the stage of {} did not complete; staging it again",
                         short(&txn.target)
                     ));
-                    return self.stage(&txn.target, false);
+                    let target = Self::txn_target(&txn)?;
+                    return self.stage(&target, false);
                 }
                 _ => {}
             }
         }
         if let Some((tag, rev)) = self.new_release()? {
+            let target = self.release_target(tag, rev);
             self.txn_save(&Txn {
-                target: rev.clone(),
+                target: target.rev.clone(),
                 phase: "prepare".into(),
                 failed: String::new(),
-                tag: tag.clone(),
+                tag: target.tag.clone().unwrap_or_default(),
+                from: target.word().into(),
             })?;
-            self.staging_tag = Some(tag);
-            return self.stage(&rev, false);
+            return self.stage(&target, false);
         }
         if let Some(txn) = self.txn_load().filter(|t| t.phase == "prepare") {
             if !txn.failed.is_empty() {
@@ -1587,7 +1868,8 @@ impl Deploy {
                 ));
                 return Ok(());
             }
-            return self.stage(&txn.target, false);
+            let target = Self::txn_target(&txn)?;
+            return self.stage(&target, false);
         }
         self.finish(false, From::Watch)
     }
@@ -1601,6 +1883,20 @@ impl Deploy {
         println!("deployed: {}", or_dash(self.p.state.join("deployed")));
         println!("staged:   {}", or_dash(self.p.staged("rev")));
         println!("release:  {}", or_dash(self.p.state.join("last-release")));
+        match &self.p.from {
+            Programs::Source => println!("from:     source, built here"),
+            Programs::Release => println!(
+                "from:     release packages, signed by a key in {}",
+                self.p.release_keys.display()
+            ),
+            Programs::Unknown(value) => {
+                println!("from:     {value:?}, neither source nor release: nothing deploys");
+            }
+        }
+        let refused = read_trim(&self.p.state.join("refused"));
+        if !refused.is_empty() {
+            println!("refused:  {refused}");
+        }
         if self.hooks_configured() {
             match self.txn_load() {
                 Some(txn) => println!(

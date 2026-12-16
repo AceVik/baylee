@@ -198,7 +198,10 @@ for arg in "$@"; do [ "$arg" = verify-tag ] && exec {real_git} "$@"; done
 case "$1" in
     rev-parse) next rev "" ;;
     ls-remote) cat "$CTL/tags" 2>/dev/null ;;
-    show-ref) exec {real_git} "$@" ;;
+    show-ref)
+        # The tags this checkout has, where a test names them.
+        [ -f "$CTL/local-tags" ] && grep -qx -- "${{4#refs/tags/}}" "$CTL/local-tags" && exit 0
+        exec {real_git} "$@" ;;
 esac
 exit 0"#,
                 real_git = real_git.display()
@@ -230,8 +233,31 @@ exit 0"#,
             stubs,
             "systemctl",
             r#"[ "$1 $2" = "cat baylee-tower" ] && { [ -e "$CTL/tower" ] && exit 0; exit 1; }
+[ "$1 $2" = "cat baylee-realm" ] && { [ -e "$CTL/world" ] && exit 0; exit 1; }
 [ "$1 $2" = "cat baylee-feedback" ] && exit 1; exit 0"#,
         );
+        self.write_curl_stub();
+        // This machine's glibc, as Ubuntu 26.04 says it.
+        stub(stubs, "getconf", r#"echo "glibc ${GLIBC:-2.43}""#);
+        // The dispatcher: notes what it was called with and in what state
+        // the server was, then answers with the phase's next status.
+        stub(
+            stubs,
+            "run-deploy-hooks",
+            &format!(
+                r#"{NEXT}
+held=open; [ -e "$HOLD" ] && held=held
+staged=unstaged; [ -d "$BAYLEE_DEPLOY_ROOT/state/staged" ] && staged=staged
+echo "hooks $1 $2 ($held, $staged)" >> "$DEPLOY_CALLS"
+echo "run-deploy-hooks: $1: neutral"
+exit "$(next "code-$1" 0)""#
+            ),
+        );
+    }
+
+    /// `curl`: what the gateway, the Tower and a GitHub release answer.
+    fn write_curl_stub(&self) {
+        let stubs = &self.stubs;
         stub(
             stubs,
             "curl",
@@ -260,22 +286,17 @@ case "$url" in
         [ -n "$info" ] || info="{{\"commit\":\"$(head -n1 "$CTL/rev")\",\"dirty\":false}}"
         echo "$info"
         ;;
+    https://github.com/AceVik/baylee/releases/download/*)
+        # A release's asset: served from `releases/<tag>/<name>` under
+        # `ctl`, 404 where the test published none; written where `-o` says
+        # and the HTTP status printed, as `-w %{{http_code}}` asks.
+        out=''; prev=''
+        for arg in "$@"; do [ "$prev" = -o ] && out=$arg; prev=$arg; done
+        asset=$CTL/releases/${{url#https://github.com/AceVik/baylee/releases/download/}}
+        if [ -f "$asset" ]; then cp "$asset" "$out"; printf 200; else printf 404; fi
+        ;;
 esac
 exit 0"#
-            ),
-        );
-        // The dispatcher: notes what it was called with and in what state
-        // the server was, then answers with the phase's next status.
-        stub(
-            stubs,
-            "run-deploy-hooks",
-            &format!(
-                r#"{NEXT}
-held=open; [ -e "$HOLD" ] && held=held
-staged=unstaged; [ -d "$BAYLEE_DEPLOY_ROOT/state/staged" ] && staged=staged
-echo "hooks $1 $2 ($held, $staged)" >> "$DEPLOY_CALLS"
-echo "run-deploy-hooks: $1: neutral"
-exit "$(next "code-$1" 0)""#
             ),
         );
     }
@@ -429,19 +450,13 @@ impl Drop for Server {
     }
 }
 
-/// The effective uid, from `/proc/self/status` (this crate links no
-/// rustix).
+/// The effective uid: the owner of a file this process makes (this crate
+/// links no rustix). Read from `/proc` it was 0 on a Mac, where the checks
+/// that a file is "root's" then refused every file the test wrote.
 fn rustix_free_euid() -> u32 {
-    std::fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|status| {
-            status
-                .lines()
-                .find_map(|l| l.strip_prefix("Uid:"))
-                .and_then(|ids| ids.split_whitespace().nth(1))
-                .and_then(|euid| euid.parse().ok())
-        })
-        .unwrap_or(0)
+    use std::os::unix::fs::MetadataExt as _;
+    let probe = tempfile::NamedTempFile::new().expect("a scratch file");
+    probe.as_file().metadata().expect("its owner").uid()
 }
 
 /// Where a real program is, before the stand-ins shadow it.
