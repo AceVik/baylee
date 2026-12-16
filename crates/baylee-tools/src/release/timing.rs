@@ -49,6 +49,22 @@ fn report(workflow: &Value, mut jobs: Vec<Value>, attempt: u64) -> Result<String
             elapsed(seconds(workflow, "run_started_at", "updated_at")),
         )?;
     }
+    if let Some((most, at)) = peak(&jobs, |_| true) {
+        let mac = peak(&jobs, |job| {
+            job["labels"].as_array().into_iter().flatten().any(|label| {
+                label
+                    .as_str()
+                    .is_some_and(|label| label.starts_with("macos"))
+            })
+        });
+        writeln!(
+            out,
+            "\nPeak: {most} jobs at once ({:02}:{:02} UTC), {} of them on GitHub's macOS at most",
+            at.hour(),
+            at.minute(),
+            mac.map_or(0, |(most, _)| most),
+        )?;
+    }
     writeln!(
         out,
         "\n| Job | Result | Queue | Runtime | Longest step |\n|---|---|---:|---:|---|"
@@ -84,6 +100,49 @@ fn report(workflow: &Value, mut jobs: Vec<Value>, attempt: u64) -> Result<String
         )?;
     }
     Ok(out)
+}
+
+/// The most jobs of `jobs` that `counted` that ran at one moment, and the
+/// first moment they did: what a plan's limit on concurrent jobs is held
+/// against (40 on GitHub Pro, 5 of them macOS). A job that never ran, or ran
+/// for no time (a skipped one), is not counted; one still running runs on; a
+/// job ending the second another starts did not run beside it.
+fn peak(jobs: &[Value], counted: impl Fn(&Value) -> bool) -> Option<(usize, OffsetDateTime)> {
+    let time =
+        |job: &Value, field: &str| OffsetDateTime::parse(job[field].as_str()?, &Rfc3339).ok();
+    let mut edges = Vec::new();
+    for job in jobs.iter().filter(|job| counted(job)) {
+        if !matches!(job["status"].as_str(), Some("in_progress" | "completed")) {
+            continue;
+        }
+        let Some(start) = time(job, "started_at") else {
+            continue;
+        };
+        match time(job, "completed_at") {
+            Some(end) if job["status"] == "completed" => {
+                if end > start {
+                    edges.push((start, true));
+                    edges.push((end, false));
+                }
+            }
+            _ => edges.push((start, true)),
+        }
+    }
+    // An end (`false`) sorts before a start at the same second.
+    edges.sort_unstable();
+    let mut running = 0_usize;
+    let mut most: Option<(usize, OffsetDateTime)> = None;
+    for (at, starts) in edges {
+        if starts {
+            running += 1;
+            if most.is_none_or(|(most, _)| running > most) {
+                most = Some((running, at));
+            }
+        } else {
+            running = running.saturating_sub(1);
+        }
+    }
+    most
 }
 
 fn seconds(item: &Value, from: &str, to: &str) -> Option<u64> {
@@ -125,6 +184,52 @@ fn cell(value: &Value) -> String {
 mod tests {
     use super::report;
     use serde_json::json;
+
+    /// Three jobs overlap from 10:05 to 10:10; the one that starts as another
+    /// ends, the skipped one and the queued one add nothing; two of the three
+    /// run on GitHub's macOS, the third on the owner's Mac.
+    #[test]
+    fn the_peak_counts_the_jobs_that_ran_at_one_moment() {
+        let workflow = json!({"name": "ci", "status": "completed"});
+        let job = |name: &str, label: &str, status: &str, start: &str, end: &str| {
+            json!({
+                "name": name,
+                "labels": [label],
+                "status": status,
+                "conclusion": if status == "completed" { "success" } else { "" },
+                "created_at": "2026-12-16T10:00:00Z",
+                "started_at": format!("2026-12-16T{start}Z"),
+                "completed_at": format!("2026-12-16T{end}Z"),
+            })
+        };
+        let mut skipped = job(
+            "skipped",
+            "ubuntu-24.04",
+            "completed",
+            "10:06:00",
+            "10:06:00",
+        );
+        skipped["conclusion"] = json!("skipped");
+        let jobs = vec![
+            job("a", "macos-26", "completed", "10:00:00", "10:20:00"),
+            job("b", "macos-15", "completed", "10:05:00", "10:10:00"),
+            job("c", "baylee-vm", "in_progress", "10:05:30", "10:05:30"),
+            job(
+                "after b",
+                "ubuntu-24.04",
+                "completed",
+                "10:10:00",
+                "10:12:00",
+            ),
+            skipped,
+            job("queued", "ubuntu-24.04", "queued", "10:00:00", "10:00:00"),
+        ];
+        let text = report(&workflow, jobs, 1).unwrap();
+        assert!(
+            text.contains("Peak: 3 jobs at once (10:05 UTC), 2 of them on GitHub's macOS at most"),
+            "{text}"
+        );
+    }
 
     #[test]
     fn a_queued_job_has_no_measured_queue_time_until_it_starts() {
