@@ -135,7 +135,8 @@ def tally(result: dict, member: int) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--train", type=Path, nargs="+", required=True)
-    parser.add_argument("--val", nargs="+", required=True, help="name=directory")
+    parser.add_argument("--val", nargs="+", required=True, help="name=directory[,directory...]")
+    parser.add_argument("--select-sets", nargs="+", help="the val sets the best member is picked on (default: all); the others are reported only")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--inputs", choices=INPUT_MODES, default="serve")
     parser.add_argument("--fallback", choices=["drop", "keep"], default="drop")
@@ -164,8 +165,9 @@ def main() -> None:
     sets = {}
     for named in args.val:
         name, _, directory = named.partition("=")
-        set_dirs[name] = Path(directory)
-        sets[name] = read_shards3([Path(directory)], layout)
+        dirs = [Path(part) for part in directory.split(",")]
+        set_dirs[name] = dirs[0]
+        sets[name] = read_shards3(dirs, layout)
     print(f"{len(train_rows)} training rows · " + " · ".join(f"{n} {len(r)}" for n, r in sets.items())
           + f" · {jax.devices()}", flush=True)
     ops = model.STE if args.ops == "ste" else model.FLOAT
@@ -205,7 +207,9 @@ def main() -> None:
     other_inputs = "census" if args.inputs == "serve" else "serve"
     other = judge(judge_ops, with_inputs(layout, other_inputs), shape, stacked, sets, 1024, reads)
     # The best member: the mean rate over the sets' resolved open rows, on the net's own inputs.
-    rates = np.mean([tally_all(own[n]) for n in sets], axis=0)
+    chosen = args.select_sets or list(sets)
+    rates = np.mean([tally_all(own[n]) for n in chosen], axis=0)
+    report["selected_on"] = chosen
     best = int(np.argmin(rates))
     report["best_member"] = best
     for name in sets:
