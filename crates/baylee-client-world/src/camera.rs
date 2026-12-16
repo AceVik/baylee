@@ -22,7 +22,7 @@ pub(super) use lighting::{lantern, portal_glow, window_glow};
 const VIEW_DIRECTION: Vec3 = Vec3::new(8.7, 19.5, 20.0);
 pub(super) const DEFAULT_HEIGHT: f32 = 10.8;
 pub(super) const NEAR: f32 = 7.0;
-pub(super) const FAR: f32 = 21.0;
+pub(super) const FAR: f32 = 36.0;
 
 pub(super) fn spawn(
     commands: &mut Commands,
@@ -45,6 +45,10 @@ pub(super) fn spawn(
             },
             Hdr,
             Tonemapping::TonyMcMapface,
+            bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening {
+                sharpening_strength: 0.26,
+                ..default()
+            },
             ShadowFilteringMethod::Gaussian,
             field_camera(stage.focus),
             Projection::from(OrthographicProjection {
@@ -53,7 +57,7 @@ pub(super) fn spawn(
                 },
                 scale: stage.zoom,
                 near: 0.05,
-                far: 94.0,
+                far: 144.0,
                 ..OrthographicProjection::default_3d()
             }),
         ))

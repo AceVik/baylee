@@ -102,15 +102,23 @@ fn dress(
 }
 
 pub(in crate::scene) fn bed(draw: &mut Painter, plants: Planting, at: Vec3) -> Entity {
-    draw.commands
-        .spawn((
-            Mesh3d(draw.meshes.add(plants.mesh())),
-            MeshMaterial3d::<Leaves>::default(),
-            Transform::from_translation(at),
-            ChildOf(draw.parent),
-            Pickable::IGNORE,
-        ))
-        .id()
+    let reduced = plants.proxy(at);
+    let fine = draw.meshes.add(plants.mesh());
+    let mut entity = draw.commands.spawn((
+        Mesh3d(fine.clone()),
+        MeshMaterial3d::<Leaves>::default(),
+        Transform::from_translation(at),
+        ChildOf(draw.parent),
+        Pickable::IGNORE,
+    ));
+    if let Some((mesh, bounds)) = reduced {
+        entity.insert(crate::scene::lod::Detail::new(
+            fine,
+            draw.meshes.add(mesh),
+            Some(bounds),
+        ));
+    }
+    entity.id()
 }
 
 pub(in crate::scene) fn canopy(

@@ -55,7 +55,7 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
         CascadeShadowConfigBuilder {
             num_cascades: 1,
             minimum_distance: if portrait { 14.0 } else { 9.0 },
-            maximum_distance: if portrait { 22.0 } else { 46.0 },
+            maximum_distance: if portrait { 22.0 } else { 54.0 },
             ..default()
         }
         .build(),

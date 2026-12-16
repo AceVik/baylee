@@ -29,6 +29,7 @@ pub(in crate::scene) struct Planting {
     colors: Vec<[f32; 4]>,
     uv: Vec<[f32; 2]>,
     indices: Vec<u32>,
+    distant: Vec<u32>,
 }
 
 impl Planting {
@@ -49,6 +50,36 @@ impl Planting {
         .with_inserted_indices(Indices::U32(self.indices))
     }
 
+    /// Keep the trunk, roots and the leading leaf of every spray. Retain
+    /// the original endpoints so the same wind shader bends both meshes.
+    /// Compact only the referenced vertices before uploading the proxy.
+    pub(super) fn proxy(&self, origin: Vec3) -> Option<(Mesh, Rect)> {
+        if self.indices.len() < 1_500 || self.distant.is_empty() {
+            return None;
+        }
+        let mut min = Vec2::splat(f32::MAX);
+        let mut max = Vec2::splat(f32::MIN);
+        let mut remap = vec![u32::MAX; self.positions.len()];
+        let mut proxy = Self::default();
+        proxy.indices.reserve(self.distant.len());
+        for &index in &self.distant {
+            let i = index as usize;
+            if remap[i] == u32::MAX {
+                let p = self.positions[i];
+                let horizontal = Vec2::new(p[0], p[2]) + origin.xz();
+                min = min.min(horizontal);
+                max = max.max(horizontal);
+                remap[i] = proxy.positions.len() as u32;
+                proxy.positions.push(p);
+                proxy.normals.push(self.normals[i]);
+                proxy.colors.push(self.colors[i]);
+                proxy.uv.push(self.uv[i]);
+            }
+            proxy.indices.push(remap[i]);
+        }
+        Some((proxy.mesh(), Rect { min, max }))
+    }
+
     pub(super) fn vertex(&mut self, p: Vec3, n: Vec3, tint: Vec3, bend: f32, uv: [f32; 2]) -> u32 {
         let index = self.positions.len() as u32;
         self.positions.push(p.to_array());
@@ -60,10 +91,12 @@ impl Planting {
 
     pub(super) fn quad(&mut self, a: u32, b: u32, c: u32, d: u32) {
         self.indices.extend([a, b, c, c, d, a]);
+        self.distant.extend([a, b, c, c, d, a]);
     }
 
     pub(super) fn triangle(&mut self, a: u32, b: u32, c: u32) {
         self.indices.extend([a, b, c]);
+        self.distant.extend([a, b, c]);
     }
 
     pub(super) fn stem(
@@ -115,8 +148,10 @@ impl Planting {
             }
         }
         for a in [left, left + 2] {
-            self.quad(a, a + 2, a + 3, a + 1);
+            self.indices.extend([a, a + 2, a + 3, a + 3, a + 1, a]);
         }
+        self.distant
+            .extend([left, left + 4, left + 5, left + 5, left + 1, left]);
     }
 }
 
@@ -143,6 +178,7 @@ pub(super) fn spray(
         [shadow, body * 1.2, light * 1.47],
         [flex, flex + flutter],
     );
+    let leading = plants.distant.len();
     for sign in [-1., 1.] {
         let t = rng.range(0.12, 0.39);
         let start = base + t * span + above * (t * width * 0.82 * 0.56);
@@ -157,5 +193,33 @@ pub(super) fn spray(
             [shadow, body * 1.1, light * rng.range(0.88, 1.36)],
             [flex + flutter * t, flex + flutter],
         );
+    }
+    plants.distant.truncate(leading);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_distant_crown_is_compact_and_retains_vertex_bindings() {
+        let mut fir = Planting::default();
+        super::super::trees::pine(&mut fir, Vec3::ZERO, 1., &mut Scatter(17));
+        let (proxy, bounds) = fir.proxy(Vec3::X * 25.).unwrap();
+        assert!(bounds.contains(Vec2::new(25., 0.)));
+        assert!(proxy.count_vertices() < fir.positions.len());
+        let indices = proxy.indices().unwrap();
+        assert!(indices.len() * 2 < fir.indices.len());
+        assert!(indices.iter().all(|i| i < proxy.count_vertices()));
+        for attribute in [
+            Mesh::ATTRIBUTE_COLOR,
+            Mesh::ATTRIBUTE_NORMAL,
+            Mesh::ATTRIBUTE_UV_0,
+        ] {
+            assert_eq!(
+                proxy.attribute(attribute).unwrap().len(),
+                proxy.count_vertices()
+            );
+        }
     }
 }

@@ -217,6 +217,7 @@ struct Costume {
 struct Rig {
     costume: Arc<Costume>,
     joints: Vec<(Joint, Entity)>,
+    hair: hair::Dynamics,
 }
 
 /// A character preview may pass through thousands of looks. Only currently
@@ -350,25 +351,54 @@ fn dress(
                 (*joint, child)
             })
             .collect();
-        commands.entity(actor).insert(Rig { costume, joints });
+        commands.entity(actor).insert(Rig {
+            costume,
+            joints,
+            hair: default(),
+        });
     }
 }
+
+type AnimatedActors<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Avatar,
+        &'static ActorMotion,
+        Option<&'static Transform>,
+        &'static mut Rig,
+    ),
+    Without<Mesh3d>,
+>;
 
 fn pose(
     time: Res<Time>,
     settings: Res<MotionSettings>,
-    characters: Query<(Entity, &Avatar, &ActorMotion, &Rig)>,
+    stage: Option<Res<crate::Stage>>,
+    mut characters: AnimatedActors,
     mut transforms: Query<&mut Transform, With<Mesh3d>>,
 ) {
-    for (entity, &avatar, movement, rig) in &characters {
+    let outdoors =
+        !stage.is_some_and(|s| matches!(s.view, crate::View::Explore(crate::Zone::Dungeon, _)));
+    for (entity, &avatar, movement, actor_pose, mut rig) in &mut characters {
         // Spread consecutive spawn indices across the idle cycle so a
         // group arriving in one snapshot does not all blink together.
         let actor = entity.index().index() as u16;
         let skew = f32::from(actor.wrapping_mul(40_503)) * 0.000_641;
-        let now = Pose::sample(
+        let mut now = Pose::sample(
             avatar,
             movement,
             time.elapsed_secs() + skew,
+            settings.reduced,
+        );
+        let head = now.at(Joint::Head);
+        let world_head = actor_pose.map_or(head, |parent| parent.mul_transform(head));
+        rig.hair.advance(
+            &mut now.locks,
+            world_head,
+            &time,
+            outdoors,
             settings.reduced,
         );
         for &(joint, child) in &rig.joints {

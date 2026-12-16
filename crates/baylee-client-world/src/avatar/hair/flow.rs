@@ -1,8 +1,7 @@
 //! A few tapered ribbons on each opaque lock. These share the lock's draw
 //! call, cast shadows and have no alpha sorting or per-frame mesh uploads.
 
-use super::super::gait::Gait;
-use super::{Avatar, Fit, Palette, SIDES, Sculpt, fit, lengths};
+use super::{Palette, SIDES, Sculpt};
 use bevy::prelude::*;
 use std::f32::consts::{PI, TAU};
 
@@ -73,48 +72,11 @@ pub(super) fn curl(m: &mut Sculpt, p: &Palette, angle: f32, end: f32) {
     }
 }
 
-/// The roots live inside the scalp. Rotate around each root in head space
-/// after scaling, so a broad face moves neither pivot. Gait quadrature gives
-/// the tips a delayed swing without keeping history on a shared costume.
-pub(in crate::avatar) fn pose(
-    avatar: Avatar,
-    head: Transform,
-    gait: &Gait,
-    t: f32,
-) -> [Transform; 2] {
-    let Some(cut) = fit(avatar) else {
-        return [head; 2];
-    };
-    let (root, flex) = match avatar.appearance.style {
-        1 => (vec3(0.12, 0.12, -0.12), 0.52),
-        3 => (vec3(0.215, 0.05, -0.13), 1.),
-        4 | 5 => (vec3(0.2, 0.12, 0.1), 0.22),
-        7 if matches!(cut, Fit::Open) => (lengths::anchor(avatar.appearance.gender) * 0.01, 0.93),
-        8 => (vec3(0.14, 0.13, -0.09), 0.61),
-        _ => (vec3(0.2, 0.12, 0.06), 0.43),
-    };
-    let lag = 0.084 * gait.lead - 0.048 * gait.sway;
-    let trail = 0.082 * gait.stride + 0.19 * gait.run - 0.051 * gait.rebound;
-    let breeze = 0.042 * (1.74 * t).sin() + 0.017 * (3.31 * t).sin();
-    SIDES.map(|s| {
-        let anchor = root * vec3(s, 1., 1.);
-        let flutter = 0.017 * (t * (2.24 + 0.23 * s)).sin();
-        let pitch = flex * (trail + flutter + 0.34 * s * lag);
-        let roll = flex * (lag + breeze + s * (0.052 * gait.run + flutter));
-        let rotation = head.rotation * Quat::from_rotation_z(roll) * Quat::from_rotation_x(pitch);
-        Transform {
-            translation: head.transform_point(anchor) - rotation * (head.scale * anchor),
-            rotation,
-            scale: head.scale,
-        }
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ActorMotion;
-    use crate::avatar::{Joint, Pose};
+    use crate::avatar::{Avatar, Joint, Pose};
     use baylee_world_protocol::{Appearance, Item};
 
     #[test]

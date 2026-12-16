@@ -95,9 +95,9 @@ pub(super) fn install(
     ));
     let View::Explore(zone, _) = view else { return };
     let (haze, distance) = match zone {
-        Zone::Town => (Color::srgb_u8(91, 124, 146), 57.0),
-        Zone::Forest => (Color::srgb_u8(56, 103, 113), 49.0),
-        Zone::Dungeon => (Color::srgb_u8(39, 67, 96), 43.0),
+        Zone::Town => (Color::srgb_u8(91, 124, 146), 73.0),
+        Zone::Forest => (Color::srgb_u8(56, 103, 113), 67.0),
+        Zone::Dungeon => (Color::srgb_u8(39, 67, 96), 59.0),
     };
     commands.entity(camera).insert((
         ColorGrading {

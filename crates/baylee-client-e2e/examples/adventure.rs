@@ -247,6 +247,8 @@ fn portraits(client: &mut Client) -> Result<()> {
     click(client, "face", 0)?;
     click(client, "face", 0)?;
     photograph(client, "elfin")?;
+    click(client, "people", 1)?;
+    photograph(client, "katzenvolk")?;
     click(client, "people", 3)?;
     click(client, "gender", 0)?;
     click(client, "beard", 0)?;
@@ -257,6 +259,11 @@ fn portraits(client: &mut Client) -> Result<()> {
         town.at("/adventure/player/appearance") == preview.at("/adventure/draft"),
         "realm changed the selected portrait"
     );
+    photograph(client, "ankunft")?;
+    for _ in 0..4 {
+        client.scroll(at(960., 540.), -4.)?;
+    }
+    photograph(client, "fernsicht")?;
     return_to_hub(client)
 }
 
