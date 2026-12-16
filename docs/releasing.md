@@ -217,11 +217,11 @@ pool, engine, AI and their dependencies), one after the other, and the two
 builds in one target rebuilt them locally too (16.12.2026). Without LTO
 (`package-check`, `cargo check`) they share them, so on a main push the
 split saves only the engine's own crates and `check-client`; in a release
-the engine's 8 to 16 minutes now run beside the renderer. The engine half runs on
-GitHub's image of the row's platform and checks the client crates for the
-target (`cargo check-client`). The key names the machine an engine is built
-on (its compiler and image), so for a tag the engine half says it before it
-builds (`release engine-key`, artifact `engine-key-<target>`) and the
+the engine's 8 to 16 minutes now run beside the renderer. The engine half
+runs on GitHub's image of the row's platform and checks the client crates
+for the target (`cargo check-client`). The key names the machine an engine
+is built on (its compiler and image), so for a tag the engine half says it
+before it builds (`release engine-key`, artifact `engine-key-<target>`) and the
 renderer half, wherever it builds, waits for that artifact and compiles with
 it (`release engine-key --await`); no other leg waits. A Mac row on the
 owner's Mac builds both halves in one job (`all`), since its two VMs are the
@@ -247,10 +247,11 @@ builds the four desktop programs (`baylee-client`, `baylee-launch`,
 `baylee-engine-local`, and `baylee-seat`: `cargo build-client`, or its two
 halves `cargo build-client-front` and `cargo build-engine`) on each of the six
 shipping targets, with `--workspace` as the selection so their dependencies'
-features unify as a whole-workspace build of those binaries would, checks every target of the
-client crates that carry a platform `cfg` (`cargo check-client`), and uploads
-the client/launcher archives. A main push builds them in `package-check`: the `dist` recipe
-without LTO and at 16 codegen units, because they are never shipped. A tag
+features unify as a whole-workspace build of those binaries would, checks
+every target of the client crates that carry a platform `cfg` (`cargo
+check-client`), and uploads the client/launcher archives. A main push builds
+them in `package-check`: the `dist` recipe without LTO and at 16 codegen
+units, because they are never shipped. A tag
 builds its own in `dist`, with the Mac arm client profile-guided on top,
 and only a release pays for that link (owner, 10.11.2026). Its dependencies
 then start without a cache, since main's caches hold `package-check`
@@ -325,7 +326,8 @@ restored by every run of the group. Three steps make that safe
   step's and the next run's, compiled them and every test above them again
   (the gateway's whole crate among them: most of the 8 minutes a debug job
   built for a diff of three documents, run 49501917390, and all of the 2.7
-  minutes each optimized job's test step compiled). It now finds each one's unit by the copy's contents.
+  minutes each optimized job's test step compiled). It now finds each one's
+  unit by the copy's contents.
 - The cache is saved before any test runs, so nothing a test writes is kept.
 - `cargo dev ci-cache prepare <name>`, after the restore: a fresh checkout makes
   every file newer than any cached build, so Cargo would rebuild everything.
@@ -349,11 +351,11 @@ ships, and in no other profile (it reads the profile's name from its
 whatever the environment holds. Before, a `ci-release` build stamped its
 commit, and the game host, client, gateway, seat, engine server and
 `baylee-train` built again on every commit: 28 and 36 minutes of the two
-optimized jobs of run 49501917390, whose diff was three documents. The repository variable `CI_WORKSPACE_CACHE=off`
-turns all of it off without a commit. Each entry's size is in the `build`
-step's last line; the entries share the repository's 50 GB (35 until
-16.12.2026)
-(`gh api repos/AceVik/baylee/actions/cache/storage-limit`) with the package
+optimized jobs of run 49501917390, whose diff was three documents. The
+repository variable `CI_WORKSPACE_CACHE=off` turns all of it off without a
+commit. Each entry's size is in the `build` step's last line; the entries
+share the repository's 50 GB (35 until 16.12.2026;
+`gh api repos/AceVik/baylee/actions/cache/storage-limit`) with the package
 caches (about 14 GB) and are evicted least recently used first. On
 16.12.2026, before the groups, one commit's test caches took 15.5 GB (rust-cache
 3.4 and 5.7, workspace 2.9 and 3.5), and the previous commit's workspace
@@ -499,19 +501,21 @@ optimized half took 51–75: 25–51 building, 15–26 running. Run 49501917390
 and 28 and 36 per optimized half. Most of the debug build was the 20
 binaries `ci-cache` removed after every build (§"Build reuse and caches");
 it also rebuilt the client table, the world UI and `baylee-tools`, for a
-reason not found yet. The optimized build was the commit stamp: `baylee-train` (under the gateway's tests and
-xtask) started 4 minutes in and the gateway after 17, and the last crate was
-done after 36. Test time on main, the sum over all tests: 11,061 s debug and
-8,364 s optimized, 36,665 tests each; the longest are
-`every_file_decodes_whole_and_finite` (client core, 435 s debug, 673 s
-optimized), the game host's eight survival shards (about 240 s debug, 148 s
-optimized each) and `the_house_ladder_covers_every_stage_and_starter_with_legal_reachable_builds`
+reason not found yet. The optimized build was the commit stamp:
+`baylee-train` (under the gateway's tests and xtask) started 4 minutes in
+and the gateway after 17, and the last crate was done after 36. Test time
+on main, the sum over all tests: 11,061 s debug and 8,364 s optimized,
+36,665 tests each; the longest are `every_file_decodes_whole_and_finite`
+(client core, 435 s debug, 673 s optimized), the game host's eight survival
+shards (about 240 s debug, 148 s optimized each) and
+`the_house_ladder_covers_every_stage_and_starter_with_legal_reachable_builds`
 (tower content, 259 s debug). Run time dominates the debug suite and build
 time the optimized one. The groups are balanced by test time, and since
 16.12.2026 the optimized suite builds without the stamp as well (§"Build
-reuse and caches"), so it compiles what changed and no more. A `nextest archive` built once
-and run on several runners would only shorten the run, which the groups
-already bring to 6–11 minutes, and would ship gigabytes of test binaries.
+reuse and caches"), so it compiles what changed and no more. A `nextest
+archive` built once and run on several runners would only shorten the run,
+which the groups already bring to 6–11 minutes, and would ship gigabytes of
+test binaries.
 
 Locally (Apple M1 Max, ten cores; another agent building beside it), the
 whole debug suite built cold in 12.0 min, 4,366 unit-seconds of it our own
