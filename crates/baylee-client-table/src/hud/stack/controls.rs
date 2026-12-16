@@ -35,14 +35,84 @@ fn policy_target(view: &PlayerView, selected: Option<ObjectId>) -> Option<(Objec
     (item.controller == view.seat).then_some((item.id, ability))
 }
 
+/// The words on a panel button, in nominal points.
+const LABEL_PT: f32 = 11.5;
+/// A caption beside or under the buttons, in nominal points.
+const CAPTION_PT: f32 = 11.0;
+/// A button's padding either side of its words.
+const PAD_X: f32 = 8.0;
+/// A button's padding over and under its words.
+const PAD_Y: f32 = 3.0;
+/// A button's height: one line of its words and the padding, which is what
+/// every button here is (the owner, 16.12.2026: the buttons stood 47 px tall
+/// with every label broken over two lines, "Immer / passen").
+const BUTTON_H: f32 = 26.0;
+/// The mark before a label (✓, ▶, ⟳), in the icon face's pixels.
+const ICON_PX: f32 = 11.0;
+/// The gap between the mark and the words.
+const ICON_GAP: f32 = 5.0;
+/// How wide the mark stands at most, its gap included.
+const ICON_W: f32 = 14.0 + ICON_GAP;
+/// The gap between two buttons, across a row and down a column.
+const GAP: f32 = 4.0;
+/// What the panel holds across: its width less its padding and its border
+/// (`spawn_stack_panel`).
+pub(super) const INSIDE: f32 = STACK_PANEL_W - 2.0 * 10.0 - 2.0;
+
+/// How wide a button stands for `label`, with its mark or without, at the
+/// width [`crate::hud::text_width`] estimates for its words — set bold, the
+/// generous side, since the label is the Medium cut.
+pub(super) fn button_width(label: &str, mark: bool) -> f32 {
+    crate::hud::text_width(label, LABEL_PT, true)
+        + 2.0 * PAD_X
+        + 2.0
+        + if mark { ICON_W } else { 0.0 }
+}
+
+/// Whether a row of choices, one of which wears its mark, stands side by
+/// side in the panel. Where it does not — French and Spanish set "Always ask"
+/// in seventeen letters — the choices stand one under another, each across
+/// the panel, rather than two beside one or a label broken over two lines.
+pub(super) fn in_a_row(labels: &[&str]) -> bool {
+    let words: f32 = labels.iter().map(|label| button_width(label, false)).sum();
+    #[allow(clippy::cast_precision_loss)] // a handful of buttons
+    let gaps = labels.len().saturating_sub(1) as f32 * GAP;
+    words + gaps + ICON_W <= INSIDE
+}
+
+/// A row of controls that wraps whole controls onto the next line when they
+/// do not fit beside each other: a caption and its button.
 fn segment(commands: &mut Commands, parent: Entity) -> Entity {
     let row = commands
         .spawn((
             Node {
-                column_gap: px(4),
-                row_gap: px(4),
+                column_gap: px(GAP),
+                row_gap: px(GAP),
                 flex_wrap: FlexWrap::Wrap,
                 align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(parent).add_child(row);
+    row
+}
+
+/// A set of choices for one answer: side by side where they fit
+/// ([`in_a_row`]), else one under another, every one across the panel.
+fn choices(commands: &mut Commands, parent: Entity, labels: &[&str]) -> Entity {
+    let column = !in_a_row(labels);
+    let row = commands
+        .spawn((
+            Node {
+                flex_direction: if column {
+                    FlexDirection::Column
+                } else {
+                    FlexDirection::Row
+                },
+                column_gap: px(GAP),
+                row_gap: px(GAP),
                 ..default()
             },
             Pickable::IGNORE,
@@ -56,7 +126,7 @@ fn caption(commands: &mut Commands, parent: Entity, fonts: &UiFonts, words: &str
     let line = commands
         .spawn((
             Text::new(words),
-            tf(fonts, 11.0),
+            tf(fonts, CAPTION_PT),
             TextColor(palette::MUTED),
             Arriving::ink(StackKey::Panel, palette::MUTED.alpha()),
             Node {
@@ -70,6 +140,11 @@ fn caption(commands: &mut Commands, parent: Entity, fonts: &UiFonts, words: &str
     commands.entity(parent).add_child(line);
 }
 
+/// One of the panel's buttons: its words on one line, never broken (the
+/// owner, 16.12.2026: "die Button-Texte sind komisch mit diesem
+/// Zeilenumbruch"), a mark before them where it has one, on the panel's
+/// glass at the HUD's button radius. Where it stands is the caller's: a row
+/// it shares only where every label fits ([`in_a_row`]).
 fn button(
     commands: &mut Commands,
     parent: Entity,
@@ -94,15 +169,16 @@ fn button(
             UiButton,
             StackButton(tag),
             Node {
-                min_height: px(28),
+                min_height: px(BUTTON_H),
                 min_width: px(0),
                 flex_grow: 1.0,
-                padding: UiRect::axes(px(6), px(4)),
-                column_gap: px(5),
+                padding: UiRect::axes(px(PAD_X), px(PAD_Y)),
+                column_gap: px(ICON_GAP),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(px(8)),
+                border_radius: crate::hud::btn_radius(),
                 border: UiRect::all(px(1)),
+                overflow: Overflow::clip(),
                 ..default()
             },
             BackgroundColor(fill),
@@ -120,15 +196,19 @@ fn button(
             if let Some(icon) = icon {
                 parts.spawn((
                     Text::new(icon.to_string()),
-                    icon_tf(fonts, 11.0),
+                    icon_tf(fonts, ICON_PX),
                     TextColor(palette::CANDLE),
                     Arriving::ink(StackKey::Panel, palette::CANDLE.alpha()),
                     Pickable::IGNORE,
                 ));
             }
-            let mut words = parts.spawn((
+            // One line, measured as one: a label left to wrap is broken at
+            // its longest word in the row's min-content pass, which is what
+            // stood every label here on two lines.
+            parts.spawn((
                 Text::new(label),
-                tf(fonts, 11.5),
+                tf(fonts, LABEL_PT),
+                TextLayout::linebreak(bevy::text::LineBreak::NoWrap),
                 TextColor(palette::INK),
                 Arriving::ink(StackKey::Panel, palette::INK.alpha()),
                 Node {
@@ -137,12 +217,6 @@ fn button(
                 },
                 Pickable::IGNORE,
             ));
-            // Only the desktop has this full-width control. Measure the
-            // icon and label as one line instead of wrapping to the
-            // longest word during the flex container's min-content pass.
-            if tag == RUN_BUTTON {
-                words.insert(TextLayout::linebreak(bevy::text::LineBreak::NoWrap));
-            }
         })
         .id();
     commands.entity(parent).add_child(button);
@@ -207,7 +281,7 @@ fn transport(
         });
     if let Some(mark) = boundary.and_then(|id| view.object(id)) {
         let name = crate::face::name_of(mark, view, texts);
-        let words = Phrase::StackStopAt.fill(lang, &[&name]);
+        let words = stop_at(lang, &name);
         let clear = button(
             commands,
             parent,
@@ -264,6 +338,38 @@ fn set_policy(
     }
 }
 
+/// The standing answers to a card ability's question, in the order they
+/// stand: its tag for `/state.buttons`, its words, the answer.
+const ANSWERS: [(&str, Phrase, Option<StandingAnswer>); 3] = [
+    ("StackAsk", Phrase::StackAsk, None),
+    (
+        "StackAlwaysYes",
+        Phrase::StackAlwaysYes,
+        Some(StandingAnswer::Yes),
+    ),
+    (
+        "StackAlwaysNo",
+        Phrase::StackAlwaysNo,
+        Some(StandingAnswer::No),
+    ),
+];
+
+/// How long a standing answer holds: this game, or the games after it too.
+const SPANS: [(&str, Phrase, bool); 2] = [
+    ("StackForGame", Phrase::StackForGame, false),
+    ("StackRemember", Phrase::StackRemember, true),
+];
+
+/// "Stop before {card}", the card's name cut to what the button holds
+/// beside its mark: a name is one thing and its head still names the card,
+/// where a label run past the panel would be cut by the button's edge.
+pub(super) fn stop_at(lang: Lang, name: &str) -> String {
+    let frame = Phrase::StackStopAt.fill(lang, &[""]);
+    let room = INSIDE - button_width(&frame, true);
+    let budget = (room / (LABEL_PT * CHAR_WIDTH * 1.035)).max(4.0) as usize;
+    Phrase::StackStopAt.fill(lang, &[&cut(name, budget)])
+}
+
 fn policy(
     commands: &mut Commands,
     parent: Entity,
@@ -294,24 +400,13 @@ fn policy(
         .entity(pass)
         .observe(set_policy(target, Edit::TogglePass));
 
-    let choices = segment(commands, parent);
-    for (tag, label, answer) in [
-        ("StackAsk", Phrase::StackAsk, None),
-        (
-            "StackAlwaysYes",
-            Phrase::StackAlwaysYes,
-            Some(StandingAnswer::Yes),
-        ),
-        (
-            "StackAlwaysNo",
-            Phrase::StackAlwaysNo,
-            Some(StandingAnswer::No),
-        ),
-    ] {
+    let answers = ANSWERS.map(|(_, label, _)| label.text(lang));
+    let row = choices(commands, parent, &answers);
+    for (tag, label, answer) in ANSWERS {
         let active = order.answer == answer;
         let choice = button(
             commands,
-            choices,
+            row,
             fonts,
             tag,
             label.text(lang),
@@ -323,15 +418,13 @@ fn policy(
             .observe(set_policy(target, Edit::Answer(answer)));
     }
 
-    let duration = segment(commands, parent);
-    for (tag, label, persist) in [
-        ("StackForGame", Phrase::StackForGame, false),
-        ("StackRemember", Phrase::StackRemember, true),
-    ] {
+    let spans = SPANS.map(|(_, label, _)| label.text(lang));
+    let row = choices(commands, parent, &spans);
+    for (tag, label, persist) in SPANS {
         let active = persist == remember;
         let choice = button(
             commands,
-            duration,
+            row,
             fonts,
             tag,
             label.text(lang),
@@ -428,6 +521,58 @@ mod tests {
             view: Some(ViewBuilder::new(2).with_stack(stack).build()),
             ..default()
         }
+    }
+
+    /// The owner, 16.12.2026: the stack's buttons were too large and their
+    /// words broke over two lines. In every language the client speaks, a
+    /// button's words stand on one line inside the panel with its mark
+    /// beside them: a button alone across the panel fits it; a row of
+    /// choices stands side by side only where all of them fit, and else one
+    /// under another, each fitting; and "Stop before" cuts the longest
+    /// name in the pool to what fits.
+    #[test]
+    fn every_label_stands_on_one_line_in_every_language() {
+        let fits = |lang: Lang, label: &str| {
+            let width = button_width(label, true);
+            assert!(
+                width <= INSIDE,
+                "{lang:?} {label:?} sets {width:.1} and the panel holds {INSIDE:.1}"
+            );
+        };
+        let mut columns = 0;
+        for lang in Lang::ALL {
+            for alone in [
+                Phrase::StackRun,
+                Phrase::StackRunTo,
+                Phrase::HoldRelease,
+                Phrase::StackResetRules,
+                Phrase::StackAlwaysPass,
+            ] {
+                fits(lang, alone.text(lang));
+            }
+            let answers = ANSWERS.map(|(_, label, _)| label.text(lang));
+            let spans = SPANS.map(|(_, label, _)| label.text(lang));
+            for row in [&answers[..], &spans[..]] {
+                if !in_a_row(row) {
+                    columns += 1;
+                    for label in row {
+                        fits(lang, label);
+                    }
+                }
+            }
+            let stop = stop_at(lang, "Okina, Temple to the Grandfathers");
+            fits(lang, &stop);
+            assert!(
+                stop.contains("Okina"),
+                "{lang:?}: the cut name still names its card: {stop:?}"
+            );
+        }
+        assert!(
+            columns > 0,
+            "no language stood a row of choices in a column: the fallback is untested"
+        );
+        assert!(in_a_row(&ANSWERS.map(|(_, label, _)| label.text(Lang::De))));
+        assert!(in_a_row(&ANSWERS.map(|(_, label, _)| label.text(Lang::En))));
     }
 
     #[test]
