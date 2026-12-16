@@ -1,0 +1,456 @@
+//! The free table (the owner, 16.12.2026: every board moved, turned and
+//! sized by the player), in the real client at two, four and five seats:
+//! the first switch changes nothing on the table, the pointer moves, turns
+//! and sizes boards only while arranging, a land played lands on a moved
+//! board and an attack is aimed at a moved opponent.
+//!
+//! `cargo dev e2e free_table`; the shots are under `target/e2e/<run>/`, and
+//! copied to `BAYLEE_FREE_SHOTS/<n>-seats/` when that is set.
+use baylee_client_e2e::prelude::*;
+use serde_json::Value;
+use std::time::Duration;
+
+/// One board's frame as `/state.arrangement.free.frames` reports it.
+#[derive(Clone, Copy, Debug)]
+struct Frame {
+    board: u64,
+    corners: [(f32, f32); 4],
+    knob: (f32, f32),
+    middle: (f32, f32),
+}
+
+fn point(v: &Value) -> (f32, f32) {
+    let x = v.get(0).and_then(Value::as_f64).unwrap_or_default();
+    let y = v.get(1).and_then(Value::as_f64).unwrap_or_default();
+    (x as f32, y as f32)
+}
+
+fn frame_of(f: &Value) -> Frame {
+    let corners = f.get("corners").and_then(Value::as_array);
+    let corner = |i: usize| corners.and_then(|c| c.get(i)).map_or((0.0, 0.0), point);
+    Frame {
+        board: f.get("board").and_then(Value::as_u64).unwrap_or_default(),
+        corners: [corner(0), corner(1), corner(2), corner(3)],
+        knob: f.get("knob").map_or((0.0, 0.0), point),
+        middle: f.get("middle").map_or((0.0, 0.0), point),
+    }
+}
+
+fn frames(screen: &Screen) -> Vec<Frame> {
+    screen
+        .at("/arrangement/free/frames")
+        .as_array()
+        .map_or_else(Vec::new, |all| all.iter().map(frame_of).collect())
+}
+
+fn frame(screen: &Screen, board: u64) -> Result<Frame> {
+    frames(screen)
+        .into_iter()
+        .find(|f| f.board == board)
+        .ok_or_else(|| anyhow::anyhow!("no frame for board {board}"))
+}
+
+/// Whether `(x, y)` lies inside the frame's four corners: on one side of
+/// every edge.
+fn inside(frame: &Frame, (x, y): (f32, f32)) -> bool {
+    let c = frame.corners;
+    let sides: Vec<bool> = (0..4)
+        .map(|i| {
+            let (ax, ay) = c[i];
+            let (bx, by) = c[(i + 1) % 4];
+            (bx - ax) * (y - ay) - (by - ay) * (x - ax) > 0.0
+        })
+        .collect();
+    sides.iter().all(|s| *s) || sides.iter().all(|s| !*s)
+}
+
+/// The placement kept for a board, `(x, y, turn, scale)`, if any.
+fn placed(screen: &Screen, board: u64) -> Option<(i64, i64, i64, i64)> {
+    screen
+        .at("/arrangement/free/boards")
+        .as_array()?
+        .iter()
+        .find(|b| b.get("board").and_then(Value::as_u64) == Some(board))
+        .map(|b| {
+            let n = |k: &str| b.get(k).and_then(Value::as_i64).unwrap_or_default();
+            (n("x"), n("y"), n("turn"), n("scale"))
+        })
+}
+
+/// Where every card on the table is drawn, by object.
+fn table_cards(screen: &Screen) -> Vec<(u64, (f32, f32))> {
+    let mut out: Vec<(u64, (f32, f32))> = screen
+        .cards_in("table")
+        .map(|c| (c.object, c.rect.centre()))
+        .collect();
+    out.sort_by_key(|(o, _)| *o);
+    out
+}
+
+/// A drag from `from` to `to` through the harness's held pointer, and the
+/// table at rest after it.
+fn drag(client: &Client, from: (f32, f32), to: (f32, f32)) -> Result<Screen> {
+    client.drag(at(from.0, from.1), at(to.0, to.1))?;
+    client.wait_for("the board at rest", Duration::from_secs(20), |s| {
+        s.at("/arrangement/free/holding").is_null() && !s.flag("/arrangement/moving")
+    })
+}
+
+/// The point `degrees` round `centre` from `from`, clockwise on the screen.
+fn round(centre: (f32, f32), from: (f32, f32), degrees: f32) -> (f32, f32) {
+    let (s, c) = degrees.to_radians().sin_cos();
+    let (dx, dy) = (from.0 - centre.0, from.1 - centre.1);
+    (centre.0 + dx * c - dy * s, centre.1 + dx * s + dy * c)
+}
+
+/// `t` of the way from `a` to `b`.
+fn lerp(a: (f32, f32), b: (f32, f32), t: f32) -> (f32, f32) {
+    (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+}
+
+fn copy_shots(client: &Client, seats: usize) {
+    let Some(to) = std::env::var_os("BAYLEE_FREE_SHOTS") else {
+        return;
+    };
+    let to = std::path::PathBuf::from(to).join(format!("{seats}-seats"));
+    let _ = std::fs::create_dir_all(&to);
+    if let Ok(entries) = std::fs::read_dir(client.dir()) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|e| e == "png")
+                && let Some(name) = path.file_name()
+            {
+                let _ = std::fs::copy(&path, to.join(name));
+            }
+        }
+    }
+}
+
+fn free_table(seats: usize) {
+    let theirs = ["Hill Giant", "Gray Ogre", "Serra Angel", "Savannah Lions"];
+    let mut board: Vec<String> = [
+        "Forest",
+        "Forest",
+        "Forest",
+        "Grizzly Bears",
+        "Llanowar Elves",
+    ]
+    .iter()
+    .map(|c| format!("0:{c}"))
+    .collect();
+    for seat in 1..seats {
+        board.push(format!("{seat}:Mountain"));
+        board.push(format!("{seat}:{}", theirs[(seat - 1) % theirs.len()]));
+    }
+    let launch = Launch::new()
+        .lang("de")
+        .viewport(Viewport::LAPTOP)
+        .env("BAYLEE_DEV_SEED", "4242")
+        .env("BAYLEE_DEV_SEAT_BOARD", &board.join(";"))
+        .env(
+            "BAYLEE_DEV_SEAT_HAND",
+            "0:Forest;0:Plains;0:Craw Wurm;0:Savannah Lions;0:Mountain;0:Island;0:Swamp",
+        );
+    e2e::run_with(launch, |client| {
+        let result = arrange(client, seats);
+        copy_shots(client, seats);
+        result
+    });
+}
+
+fn arrange(client: &mut Client, seats: usize) -> Result<()> {
+    sit_down(client, seats)?;
+    let ring = switch_to_free(client)?;
+    a_drag_while_playing_moves_nothing(client, &ring)?;
+    let kept = arrange_the_boards(client, seats)?;
+    let (mine, across) = done(client, &kept)?;
+    play_and_attack(client, &mine, &across)
+}
+
+/// To the table after the opening hand, the ring in effect.
+fn sit_down(client: &mut Client, seats: usize) -> Result<()> {
+    if seats == 2 {
+        client.play_the_house()?;
+    } else {
+        client.play_offline()?;
+        client.click(press("Play(CreateTable)"))?;
+        client.click(press(format!("Play(Players({seats}))")))?;
+        client.click(press("Play(Open)"))?;
+        let last = format!("Room(Inspect({}))", seats - 1);
+        client.wait_until("all requested chairs", |s| s.control(&last).is_some())?;
+        client.click(press("Room(StartRoom(0))"))?;
+        client.wait_for("the opening hand", Duration::from_secs(120), |s| {
+            s.in_duel() && s.at_rest() && s.control("Keep").is_some()
+        })?;
+    }
+    client.press("K")?;
+    client.wait_for(
+        "the table after the opening hand",
+        Duration::from_secs(60),
+        |s| {
+            s.in_duel()
+                && s.control("Keep").is_none()
+                && !s.flag("/arrangement/moving")
+                && s.at("/arrangement/seats").as_u64() == Some(seats as u64)
+        },
+    )?;
+    Ok(())
+}
+
+/// The free table, by the menu's ninth row: nothing on the table moves.
+fn switch_to_free(client: &mut Client) -> Result<Screen> {
+    let ring = client.settled()?;
+    ensure!(ring.at("/arrangement/current") == "ring", "the ring first");
+    client.screenshot("ring")?;
+    client.press("P")?;
+    client.wait_until("the menu", |s| !s.at("/arrangement/menu").is_null())?;
+    client.screenshot("menu")?;
+    client.press("Digit9")?;
+    let free = client.wait_for("the free table", Duration::from_secs(20), |s| {
+        s.at("/arrangement/current") == "free" && !s.flag("/arrangement/moving")
+    })?;
+    let (before, after) = (table_cards(&ring), table_cards(&free));
+    ensure!(
+        before.len() == after.len(),
+        "the same cards: {before:?} / {after:?}"
+    );
+    for ((a, pa), (b, pb)) in before.iter().zip(&after) {
+        ensure!(
+            a == b && (pa.0 - pb.0).abs() < 1.5 && (pa.1 - pb.1).abs() < 1.5,
+            "card {a} moved on the first switch: {pa:?} -> {pb:?}"
+        );
+    }
+    client.screenshot("free-untouched")?;
+    Ok(ring)
+}
+
+/// Playing, a drag over a board moves nothing.
+fn a_drag_while_playing_moves_nothing(client: &Client, ring: &Screen) -> Result<()> {
+    let bears = ring
+        .cards_in("table")
+        .find(|c| c.name == "Grizzly Bears")
+        .map(|c| c.rect.centre())
+        .ok_or_else(|| anyhow::anyhow!("my Bears on the table"))?;
+    client.drag(
+        at(bears.0 + 30.0, bears.1 - 4.0),
+        at(bears.0 + 110.0, bears.1 - 60.0),
+    )?;
+    let still = client.settled()?;
+    ensure!(
+        still
+            .at("/arrangement/free/boards")
+            .as_array()
+            .is_none_or(Vec::is_empty),
+        "a drag while playing placed a board"
+    );
+    Ok(())
+}
+
+/// Arranging: the board across moved, turned and sized; mine moved and
+/// turned; at four and five seats a flank sized down and another moved.
+/// Answers the frames as they stood when the hands let go.
+fn arrange_the_boards(client: &mut Client, seats: usize) -> Result<Vec<Frame>> {
+    client.press("M")?;
+    let arranging = client.wait_until("the frames", |s| {
+        s.flag("/arrangement/free/arranging") && frames(s).len() == seats
+    })?;
+    client.screenshot("arranging")?;
+
+    let across = frame(&arranging, 1)?;
+    let moved = drag(
+        client,
+        across.middle,
+        (across.middle.0 + 70.0, across.middle.1 + 30.0),
+    )?;
+    ensure!(
+        placed(&moved, 1).is_some_and(|p| p.0 != 0 || p.1 != 0),
+        "board 1 moved"
+    );
+    let across = frame(&moved, 1)?;
+    let turned = drag(client, across.knob, round(across.middle, across.knob, 20.0))?;
+    ensure!(
+        placed(&turned, 1).is_some_and(|p| p.2 != 0),
+        "board 1 turned"
+    );
+    let across = frame(&turned, 1)?;
+    let far = across.corners[2];
+    let sized = drag(client, far, lerp(across.middle, far, 1.15))?;
+    ensure!(
+        placed(&sized, 1).is_some_and(|p| p.3 > 1050),
+        "board 1 grew"
+    );
+
+    let mine = frame(&sized, 0)?;
+    let raised = drag(
+        client,
+        mine.middle,
+        (mine.middle.0 - 40.0, mine.middle.1 - 50.0),
+    )?;
+    let mine = frame(&raised, 0)?;
+    let mut last = drag(client, mine.knob, round(mine.middle, mine.knob, -12.0))?;
+    ensure!(
+        placed(&last, 0).is_some_and(|p| p.2 != 0),
+        "my board turned"
+    );
+
+    if seats >= 4 {
+        let flank = frame(&last, 2)?;
+        let far = flank.corners[2];
+        last = drag(client, far, lerp(flank.middle, far, 0.8))?;
+        ensure!(
+            placed(&last, 2).is_some_and(|p| p.3 < 1000),
+            "board 2 shrank"
+        );
+        let flank = frame(&last, 3)?;
+        last = drag(
+            client,
+            flank.middle,
+            (flank.middle.0 - 60.0, flank.middle.1 + 40.0),
+        )?;
+    }
+    client.screenshot("arranged-frames")?;
+    Ok(frames(&last))
+}
+
+/// Done: the frames go, the table plays, my creatures on my moved board.
+fn done(client: &mut Client, kept: &[Frame]) -> Result<(Frame, Frame)> {
+    client.press("M")?;
+    let after = client.wait_until("arranging done", |s| {
+        !s.flag("/arrangement/free/arranging") && !s.flag("/arrangement/moving")
+    })?;
+    ensure!(frames(&after).is_empty(), "the frames went");
+    client.screenshot("arranged")?;
+    let of = |board: u64| {
+        kept.iter()
+            .find(|f| f.board == board)
+            .copied()
+            .ok_or_else(|| anyhow::anyhow!("no frame kept for board {board}"))
+    };
+    let (mine, across) = (of(0)?, of(1)?);
+    for card in after.cards_in("table") {
+        if card.name == "Grizzly Bears" {
+            ensure!(
+                inside(&mine, card.rect.centre()),
+                "my Bears at {:?} off my moved board",
+                card.rect.centre()
+            );
+        }
+    }
+    Ok((mine, across))
+}
+
+/// To my own turn's main phase, asked.
+fn to_my_main_phase(client: &Client) -> Result<()> {
+    for _ in 0..16 {
+        let s = client.settled()?;
+        let my_turn = s.at("/view/active") == s.at("/view/seat");
+        let main = s
+            .at("/view/step")
+            .as_str()
+            .is_some_and(|step| step.contains("Main"));
+        if my_turn && main && !s.at("/interaction/pending/Priority").is_null() {
+            return Ok(());
+        }
+        if my_turn {
+            client.press("Space")?;
+        } else {
+            client.press(Key::named("Tab").shift())?;
+        }
+        std::thread::sleep(Duration::from_millis(600));
+    }
+    bail!("never reached my main phase")
+}
+
+/// A land played onto my moved board, then an attack at the moved board
+/// across, its plate aimed at.
+fn play_and_attack(client: &mut Client, mine: &Frame, across: &Frame) -> Result<()> {
+    to_my_main_phase(client)?;
+    let forests = |s: &Screen| -> u64 {
+        s.cards_in("table")
+            .filter(|c| c.name == "Forest")
+            .map(|c| c.count)
+            .sum()
+    };
+    let before = forests(&client.settled()?);
+    client.click(in_hand("Forest"))?;
+    let played = client.wait_for("the Forest on my board", Duration::from_secs(20), |s| {
+        forests(s) > before && !s.flag("/arrangement/moving")
+    })?;
+    for card in played.cards_in("table").filter(|c| c.name == "Forest") {
+        ensure!(
+            inside(mine, card.rect.centre()),
+            "a Forest at {:?} off my moved board",
+            card.rect.centre()
+        );
+    }
+    client.screenshot("land-on-moved-board")?;
+
+    for _ in 0..8 {
+        if !client
+            .settled()?
+            .at("/interaction/pending/ChooseAttackers")
+            .is_null()
+        {
+            break;
+        }
+        client.press("Tab")?;
+        std::thread::sleep(Duration::from_millis(600));
+    }
+    client.wait_until("the attack question", |s| {
+        !s.at("/interaction/pending/ChooseAttackers").is_null()
+    })?;
+    // The question's sheet folded to its pill: the table answers again.
+    client.press("X")?;
+    std::thread::sleep(Duration::from_millis(600));
+    client.click(card("Grizzly Bears"))?;
+    client.wait_until("the Bears attacking", |s| {
+        s.at("/interaction/assignments")
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+    })?;
+    // The board across: its plate where one stands on it, else its chip in
+    // the players' strip, the same press.
+    let screen = client.settled()?;
+    let rect_middle = |r: &Value| -> Option<(f32, f32)> {
+        let r = r.as_array()?;
+        let n = |i: usize| r.get(i).and_then(Value::as_f64).unwrap_or_default() as f32;
+        Some((n(0) + n(2) * 0.5, n(1) + n(3) * 0.5))
+    };
+    let plate = screen.at("/plates").as_array().and_then(|plates| {
+        plates.iter().find_map(|p| {
+            let middle = rect_middle(p.get("rect")?)?;
+            inside(across, middle).then_some(middle)
+        })
+    });
+    let aim = plate
+        .or_else(|| rect_middle(screen.at("/chips/1/rect")))
+        .ok_or_else(|| anyhow::anyhow!("no plate or chip for the board across"))?;
+    client.click(at(aim.0, aim.1))?;
+    std::thread::sleep(Duration::from_millis(800));
+    client.screenshot("attack-at-moved-board")?;
+    client.press("Space")?;
+    client.wait_for("the attack declared", Duration::from_secs(20), |s| {
+        s.at("/interaction/pending/ChooseAttackers").is_null()
+    })?;
+    std::thread::sleep(Duration::from_millis(800));
+    client.screenshot("attack-declared")?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e free_table"]
+fn free_table_2_seats() {
+    free_table(2);
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e free_table"]
+fn free_table_4_seats() {
+    free_table(4);
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e free_table"]
+fn free_table_5_seats() {
+    free_table(5);
+}
