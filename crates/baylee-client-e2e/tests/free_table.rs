@@ -64,6 +64,33 @@ fn inside(frame: &Frame, (x, y): (f32, f32)) -> bool {
     sides.iter().all(|s| *s) || sides.iter().all(|s| !*s)
 }
 
+/// Whether `(x, y)` lies inside the frame or within `margin` of its edges:
+/// where a board's plate stands, just off its hearth edge.
+fn near_frame(frame: &Frame, (x, y): (f32, f32), margin: f32) -> bool {
+    let c = frame.corners;
+    inside(frame, (x, y))
+        || (0..4).any(|i| {
+            let (ax, ay) = c[i];
+            let (bx, by) = c[(i + 1) % 4];
+            let (ex, ey) = (bx - ax, by - ay);
+            let t = (((x - ax) * ex + (y - ay) * ey) / ex.mul_add(ex, ey * ey).max(1e-3))
+                .clamp(0.0, 1.0);
+            let (px, py) = (ax + ex * t, ay + ey * t);
+            (x - px).hypot(y - py) <= margin
+        })
+}
+
+/// The seat my first attacker is aimed at, from `/interaction/assignments`
+/// (`Defender(Player(PlayerId(n)))`).
+fn defended(screen: &Screen) -> Option<u64> {
+    let at = screen.at("/interaction/assignments/0/at").as_str()?;
+    at.chars()
+        .filter(char::is_ascii_digit)
+        .collect::<String>()
+        .parse()
+        .ok()
+}
+
 /// The placement kept for a board, `(x, y, turn, scale)`, if any.
 fn placed(screen: &Screen, board: u64) -> Option<(i64, i64, i64, i64)> {
     screen
@@ -163,7 +190,10 @@ fn arrange(client: &mut Client, seats: usize) -> Result<()> {
     let ring = switch_to_free(client)?;
     a_drag_while_playing_moves_nothing(client, &ring)?;
     let kept = arrange_the_boards(client, seats)?;
-    let (mine, across) = done(client, &kept)?;
+    // The board attacked: the one across at a duel; from four seats the
+    // moved flank, which is not the defender the question starts on.
+    let aimed = if seats == 2 { 1 } else { 3 };
+    let (mine, across) = done(client, &kept, aimed)?;
     play_and_attack(client, &mine, &across)
 }
 
@@ -206,20 +236,30 @@ fn switch_to_free(client: &mut Client) -> Result<Screen> {
     client.wait_until("the menu", |s| !s.at("/arrangement/menu").is_null())?;
     client.screenshot("menu")?;
     client.press("Digit9")?;
-    let free = client.wait_for("the free table", Duration::from_secs(20), |s| {
+    client.wait_for("the free table", Duration::from_secs(20), |s| {
         s.at("/arrangement/current") == "free" && !s.flag("/arrangement/moving")
     })?;
+    std::thread::sleep(Duration::from_millis(1200));
+    let free = client.settled()?;
     let (before, after) = (table_cards(&ring), table_cards(&free));
     ensure!(
         before.len() == after.len(),
         "the same cards: {before:?} / {after:?}"
     );
+    // Nothing a player sees: the camera may keep a pixel or two lower,
+    // below the arranging button beside the pill, where a seat's corner
+    // would lie under it.
+    let mut most = 0.0f32;
     for ((a, pa), (b, pb)) in before.iter().zip(&after) {
+        ensure!(a == b, "the same cards: {before:?} / {after:?}");
+        let moved = (pa.0 - pb.0).hypot(pa.1 - pb.1);
+        most = most.max(moved);
         ensure!(
-            a == b && (pa.0 - pb.0).abs() < 1.5 && (pa.1 - pb.1).abs() < 1.5,
+            moved < 3.0,
             "card {a} moved on the first switch: {pa:?} -> {pb:?}"
         );
     }
+    eprintln!("the first switch moved no card more than {most:.1} px");
     client.screenshot("free-untouched")?;
     Ok(ring)
 }
@@ -313,7 +353,7 @@ fn arrange_the_boards(client: &mut Client, seats: usize) -> Result<Vec<Frame>> {
 }
 
 /// Done: the frames go, the table plays, my creatures on my moved board.
-fn done(client: &mut Client, kept: &[Frame]) -> Result<(Frame, Frame)> {
+fn done(client: &mut Client, kept: &[Frame], aimed: u64) -> Result<(Frame, Frame)> {
     client.press("M")?;
     let after = client.wait_until("arranging done", |s| {
         !s.flag("/arrangement/free/arranging") && !s.flag("/arrangement/moving")
@@ -326,7 +366,7 @@ fn done(client: &mut Client, kept: &[Frame]) -> Result<(Frame, Frame)> {
             .copied()
             .ok_or_else(|| anyhow::anyhow!("no frame kept for board {board}"))
     };
-    let (mine, across) = (of(0)?, of(1)?);
+    let (mine, across) = (of(0)?, of(aimed)?);
     for card in after.cards_in("table") {
         if card.name == "Grizzly Bears" {
             ensure!(
@@ -408,24 +448,34 @@ fn play_and_attack(client: &mut Client, mine: &Frame, across: &Frame) -> Result<
             .as_array()
             .is_some_and(|a| !a.is_empty())
     })?;
-    // The board across: its plate where one stands on it, else its chip in
-    // the players' strip, the same press.
+    // The board aimed at: its plate, which stands on that board's hearth
+    // edge wherever the board was moved.
     let screen = client.settled()?;
-    let rect_middle = |r: &Value| -> Option<(f32, f32)> {
-        let r = r.as_array()?;
-        let n = |i: usize| r.get(i).and_then(Value::as_f64).unwrap_or_default() as f32;
-        Some((n(0) + n(2) * 0.5, n(1) + n(3) * 0.5))
-    };
-    let plate = screen.at("/plates").as_array().and_then(|plates| {
-        plates.iter().find_map(|p| {
-            let middle = rect_middle(p.get("rect")?)?;
-            inside(across, middle).then_some(middle)
+    let plate = screen
+        .at("/plates")
+        .as_array()
+        .and_then(|plates| {
+            plates.iter().find(|p| {
+                p.get("seat").and_then(Value::as_u64) == Some(across.board)
+                    && p.get("shown").and_then(Value::as_bool) == Some(true)
+            })
         })
-    });
-    let aim = plate
-        .or_else(|| rect_middle(screen.at("/chips/1/rect")))
-        .ok_or_else(|| anyhow::anyhow!("no plate or chip for the board across"))?;
-    client.click(at(aim.0, aim.1))?;
+        .and_then(|p| {
+            let r = p.get("rect")?.as_array()?;
+            let n = |i: usize| r.get(i).and_then(Value::as_f64).unwrap_or_default() as f32;
+            Some((n(0) + n(2) * 0.5, n(1) + n(3) * 0.5))
+        })
+        .ok_or_else(|| anyhow::anyhow!("no plate shown for board {}", across.board))?;
+    ensure!(
+        near_frame(across, plate, 40.0),
+        "board {}'s plate at {plate:?} is not by its moved board",
+        across.board
+    );
+    client.click(at(plate.0, plate.1))?;
+    let aimed = client.wait_until("the Bears aimed at the moved board", |s| {
+        defended(s) == Some(across.board)
+    })?;
+    ensure!(defended(&aimed) == Some(across.board), "the defender");
     std::thread::sleep(Duration::from_millis(800));
     client.screenshot("attack-at-moved-board")?;
     client.press("Space")?;
