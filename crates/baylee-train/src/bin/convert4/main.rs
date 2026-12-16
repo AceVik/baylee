@@ -109,6 +109,13 @@ struct Args {
     /// and undecided games stay unclean.
     #[arg(long)]
     keep_fallback_games: bool,
+    /// On-policy runs: publish the collection although some games were
+    /// rejected, as long as every rejection is an `unrepresented rule` (a
+    /// card rule the encoder cannot read, so the game cannot be replayed
+    /// faithfully) and they are at most this fraction of the games. Any other
+    /// rejection still refuses the run. Default 0: none allowed.
+    #[arg(long, default_value_t = 0.0)]
+    on_policy_unrepresented_quota: f64,
     /// Build a separate BC-only dataset from verified shadow/*.jsonl advice.
     #[arg(long)]
     shadow_bc: bool,
@@ -1440,10 +1447,16 @@ fn main() -> anyhow::Result<()> {
     }
 
     if is_on_policy {
+        let total = rejected.len() + games_arc.len();
         anyhow::ensure!(
-            rejected.is_empty(),
+            unrepresented_within_quota(&rejected, total, args.on_policy_unrepresented_quota),
             "on-policy conversion rejected games; no collection published"
         );
+        if !rejected.is_empty() {
+            meta["on_policy_rejected_unrepresented"] = json!({
+                "count": rejected.len(), "of": total,
+                "quota": args.on_policy_unrepresented_quota, "list": "rejected-games.json" });
+        }
         meta["on_policy_collection_manifest"] = json!("collection.json");
         if args.exclude_unclean_games {
             meta["on_policy_excluded_games"] = json!({
@@ -1854,5 +1867,42 @@ mod value_only_cli_tests {
         assert!(args.search_follower_weight.is_none() && args.search_min_z.is_none());
         assert!(!args.search_changed_games_only);
         assert!(parse(&["--search-targets", "--search-target-classes", "all"]).is_err());
+    }
+}
+
+/// Whether an on-policy collection may still be published: no rejections, or
+/// only `unrepresented rule` ones within `quota` of `total` games.
+fn unrepresented_within_quota(rejected: &[Value], total: usize, quota: f64) -> bool {
+    if rejected.is_empty() {
+        return true;
+    }
+    let all_unrepresented = rejected.iter().all(|row| {
+        row["reason"]
+            .as_str()
+            .is_some_and(|reason| reason.starts_with("unrepresented rule "))
+    });
+    #[allow(clippy::cast_precision_loss, reason = "game counts")]
+    let share = rejected.len() as f64 / total.max(1) as f64;
+    all_unrepresented && share <= quota
+}
+
+#[cfg(test)]
+mod unrepresented_quota_tests {
+    use super::unrepresented_within_quota;
+    use serde_json::json;
+
+    #[test]
+    fn only_unrepresented_rules_within_the_quota_pass() {
+        let rule = json!({"reason": "unrepresented rule a/1/0/1 in game 2 cursor 3"});
+        let other = json!({"reason": "replay hash mismatch in game 4"});
+        assert!(unrepresented_within_quota(&[], 10, 0.0));
+        assert!(!unrepresented_within_quota(&[rule.clone()], 8000, 0.0));
+        assert!(unrepresented_within_quota(&[rule.clone()], 8000, 0.001));
+        assert!(!unrepresented_within_quota(
+            &[rule.clone(), rule.clone()],
+            1000,
+            0.001
+        ));
+        assert!(!unrepresented_within_quota(&[rule, other], 8000, 0.01));
     }
 }
