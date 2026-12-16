@@ -24,7 +24,8 @@ WorldRpgHealingCap = Obergrenze für Heilung aus überschüssigen LeP
 # Arguments: detail
 WorldRpgEnemyOpening = Startvorteil · { $detail }
 WorldRpgAttributes = Attribute
-WorldRpgAttributeAverage = 5 ist der Durchschnitt
+# Arguments: average
+WorldRpgAttributeAverage = { $average } ist der Durchschnitt
 WorldRpgVitality = Vitalität
 WorldRpgConstitution = Konstitution
 WorldRpgIntelligence = Intelligenz

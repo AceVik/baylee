@@ -301,12 +301,12 @@ impl Canvas<'_, '_, '_> {
         }
         let deck = starter(me.starter);
         let label = expedition::summary(me, me.starter, self.lang());
+        let name = self.column(row, 0.);
         self.bold(
-            row,
+            name,
             label.as_deref().unwrap_or_else(|| self.tr(deck.title)),
             deck.color,
         );
-        self.spacer(row);
         let capacity = focus_capacity(me.level());
         let spent = me.rpg.talents.focused(me.starter);
         self.icon(row, glyph::ENERGY, self.kit.m.text, tokens::GOLD);

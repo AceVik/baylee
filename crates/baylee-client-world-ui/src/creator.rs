@@ -124,11 +124,9 @@ impl Canvas<'_, '_, '_> {
     }
 
     fn ancestry_attributes(&mut self, body: Entity, values: Attributes) {
-        self.section(
-            body,
-            self.tr(Phrase::WorldRpgAttributes),
-            self.tr(Phrase::WorldRpgAttributeAverage),
-        );
+        let average = values.iter().map(|&v| usize::from(v)).sum::<usize>() / values.len();
+        let hint = Phrase::WorldRpgAttributeAverage.fill(self.lang(), &[&average.to_string()]);
+        self.section(body, self.tr(Phrase::WorldRpgAttributes), &hint);
         let rows = self.row(body, 12.);
         for column in Attribute::ALL.chunks(4) {
             let stats = self.column(rows, 1.);
@@ -137,7 +135,7 @@ impl Canvas<'_, '_, '_> {
                 let label = self.column(row, 0.);
                 self.note(label, self.tr(attribute_name(attribute)), tokens::INK);
                 let value = values[attribute.index()];
-                let ink = match value.cmp(&5) {
+                let ink = match usize::from(value).cmp(&average) {
                     std::cmp::Ordering::Less => tokens::MUTED,
                     std::cmp::Ordering::Equal => tokens::INK,
                     std::cmp::Ordering::Greater => tokens::GAIN,

@@ -24,7 +24,8 @@ WorldRpgHealingCap = Surplus healing cap
 # Arguments: detail
 WorldRpgEnemyOpening = Opening advantage · { $detail }
 WorldRpgAttributes = Attributes
-WorldRpgAttributeAverage = 5 is average
+# Arguments: average
+WorldRpgAttributeAverage = { $average } is average
 WorldRpgVitality = Vitality
 WorldRpgConstitution = Constitution
 WorldRpgIntelligence = Intelligence

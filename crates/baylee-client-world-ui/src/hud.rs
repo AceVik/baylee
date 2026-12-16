@@ -153,16 +153,8 @@ impl Canvas<'_, '_, '_> {
             Zone::Dungeon => (glyph::SKULL, Color::srgb(0.54, 0.78, 1.)),
         };
         self.icon(row, icon, m.small, ink);
-        self.note(row, self.tr(zone_name(view.me.zone)), tokens::INK);
-        let deck = crate::creator::starter(view.me.starter);
-        let row = self.row(name, 6.);
-        self.icon(row, glyph::LIBRARY, m.small, deck.color);
-        let current = growth::expedition::summary(&view.me, view.me.starter, self.lang());
-        self.note(
-            row,
-            current.as_deref().unwrap_or_else(|| self.tr(deck.title)),
-            deck.color,
-        );
+        let zone = self.column(row, 0.);
+        self.note(zone, self.tr(zone_name(view.me.zone)), tokens::INK);
         let stats = self.node(
             profile,
             Node {
@@ -180,11 +172,22 @@ impl Canvas<'_, '_, '_> {
         let row = self.row(stats, 8.);
         self.icon(row, glyph::COINS, m.small, tokens::GOLD);
         self.bold(row, &view.me.gold.to_string(), tokens::GOLD);
+        // Give the commander and card count the full width below the portrait.
+        let deck = crate::creator::starter(view.me.starter);
+        let row = self.row(dock, 6.);
+        self.icon(row, glyph::LIBRARY, m.small, deck.color);
+        let summary = self.column(row, 0.);
+        let current = growth::expedition::summary(&view.me, view.me.starter, self.lang());
+        self.note(
+            summary,
+            current.as_deref().unwrap_or_else(|| self.tr(deck.title)),
+            deck.color,
+        );
         let row = self.row(dock, 8.);
         let level = Phrase::WorldRpgLevel.fill(self.lang(), &[&view.me.level().to_string()]);
         self.badge(row, &level, tokens::GOLD);
         let xp = self.rpg_xp(&view.me);
-        self.note(row, &xp, tokens::INK);
+        self.badge(row, &xp, tokens::INK);
         let recovery = life_tenths(self.lang(), view.me.regen_tenths());
         let recovery = Phrase::WorldRpgRecovery.fill(self.lang(), &[&recovery]);
         self.note(dock, &recovery, tokens::GAIN);
