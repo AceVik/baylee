@@ -1,4 +1,4 @@
-import { button, el } from "./fields.js";
+import { button, el, revealPanel } from "./fields.js";
 import {
   ancestry,
   assignAge,
@@ -111,6 +111,7 @@ export function wardrobe(
     version = 0,
     original = false;
   const selected = () => room.actors.get(id)!;
+  const portraits = new Map<number, { key: Ancestry; item: HTMLButtonElement; mark: HTMLElement }>();
 
   function updateView() {
     const n = original ? room.originals.get(id)! : selected();
@@ -153,23 +154,25 @@ export function wardrobe(
       for (const actor of list) {
         const key = origin(actor),
           picked = actor.id === id;
-        const item = choice(
-          "",
-          "wardActor-" + actor.id,
-          () => {
+        let entry = portraits.get(actor.id);
+        if (!entry || entry.key !== key) {
+          const item = choice("", "wardActor-" + actor.id, () => {
             if (id === actor.id) return;
             id = actor.id;
             resetFrame();
             render(false);
+            revealPanel(get("wardName"));
             itemFocus("wardActor-" + actor.id);
-          },
-          picked,
-        );
-        const label = el("span", "", display(actor));
-        label.append(el("span", "", ancestry[key] + " · #" + actor.id));
-        item.append(portrait(key), label);
-        if (room.changed.has(actor.id)) item.append(el("b", "", "●"));
-        roster.append(item);
+          }, picked);
+          const label = el("span", "", display(actor));
+          label.append(el("span", "", ancestry[key] + " · #" + actor.id));
+          const mark = el("b", "", "●");
+          item.append(portrait(key), label, mark);
+          entry = { key, item, mark };
+          portraits.set(actor.id, entry);
+        } else pressed(entry.item, picked);
+        entry.mark.hidden = !room.changed.has(actor.id);
+        roster.append(entry.item);
       }
     }
     get("wardCount").textContent = total + (total === 1 ? " Figur" : " Figuren");
@@ -182,8 +185,9 @@ export function wardrobe(
   }
   function edit(fn: (n: Npc) => void) {
     const active = document.activeElement?.id;
+    const key = origin(selected()), modified = room.changed.has(id);
     room.edit(id, fn);
-    render();
+    render(false, key !== origin(selected()) || modified !== room.changed.has(id));
     if (active) itemFocus(active);
   }
   function piece(key: Slot, value: string) {
@@ -405,8 +409,10 @@ export function wardrobe(
       const { title, sliders } = faceGroups[key];
       const id = "wardFace-" + key;
       const select = choice(title, id, () => {
+        if (group === key) return;
         group = key;
         showTab("face");
+        revealPanel(options.querySelector<HTMLElement>(".face-sliders")!);
         itemFocus(id);
       }, group === key);
       const adjusted = sliders.filter(([axis]) => n.appearance.sculpt?.[axis]).length;
@@ -482,6 +488,7 @@ export function wardrobe(
     }
   }
   function showTab(next: Tab, preserve = false) {
+    const switched = tab !== next;
     const y = preserve ? options.scrollTop : 0;
     if ((next === "face") !== (tab === "face")) {
       const target = next === "face" ? "head" : "full";
@@ -501,12 +508,13 @@ export function wardrobe(
       selected(),
     );
     options.scrollTop = y;
+    if (switched) revealPanel(options);
   }
-  function render(reveal = false) {
+  function render(reveal = false, refreshRoster = true) {
     version++;
     checking = false;
     original = false;
-    rosterList(reveal);
+    if (refreshRoster) rosterList(reveal);
     updateView();
     showTab(tab, true);
     const count = room.changed.size;
@@ -636,9 +644,13 @@ export function wardrobe(
   };
   for (const key of ["wardCancel", "wardClose"]) action(key).onclick = () => dialog.close();
   dialog.onclose = () => {
+    // The native close event is queued. A new dialog may already own the
+    // canvas when an old event arrives after a rapid close and reopen.
+    if (dialog.open) return;
     version++;
     viewer?.dispose();
     viewer = null;
+    portraits.clear();
   };
   apply.onclick = async () => {
     if (checking || !room.changed.size) return;
@@ -665,6 +677,9 @@ export function wardrobe(
     const source = current();
     const start = actor ?? allNpcs(source)[0]?.id;
     if (!start) return;
+    viewer?.dispose();
+    viewer = null;
+    portraits.clear();
     baseline = encode(source);
     room = new DressingRoom(source);
     id = start;

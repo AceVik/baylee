@@ -13,6 +13,24 @@ export function button(text, run, cls = "") {
     node.onclick = run;
     return node;
 }
+// Only reveal a panel on navigation. Edits can rebuild the same controls
+// many times during a drag, without changing where the user is working.
+const reveals = new WeakMap();
+export function revealPanel(panel) {
+    reveals.get(panel)?.cancel();
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (reduced.matches || document.hidden || !panel.animate)
+        return;
+    const animation = panel.animate([{ opacity: 0.62, transform: "translateY(3px)" }, { opacity: 1, transform: "none" }], { duration: 135, easing: "cubic-bezier(0.22, 0.8, 0.3, 1)", id: "editor-panel" });
+    reveals.set(panel, animation);
+    const stop = () => animation.cancel();
+    reduced.addEventListener("change", stop);
+    animation.onfinish = animation.oncancel = () => {
+        reduced.removeEventListener("change", stop);
+        if (reveals.get(panel) === animation)
+            reveals.delete(panel);
+    };
+}
 function row(...children) {
     const box = el("div", "row");
     box.append(...children);

@@ -43,6 +43,7 @@
   --glass: linear-gradient(125deg, #1a3038ec, #0c1921f7 70%);
   width: min(2030px, 97vw);
   height: min(1370px, 96dvh);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   max-height: calc(100dvh - 26px);
   max-width: calc(100vw - 26px);
   padding: 0;
@@ -54,7 +55,6 @@
 }
 #wardrobe[open] {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 #wardrobe::backdrop {
   background: #02080cbd;
@@ -101,9 +101,6 @@
 }
 #wardrobe :is(button, input, select) {
   border-radius: 8px;
-  transition:
-    background 0.12s,
-    border-color 0.12s;
 }
 #wardrobe button {
   font-size: 12px;
@@ -468,7 +465,7 @@
   color: #e2eee8;
 }
 #wardrobe #wardTabs button.active {
-  border-bottom-color: var(--mint);
+  border-bottom-color: var(--tab-line, var(--mint));
   color: var(--mint);
   background: linear-gradient(transparent, #4ba89024);
 }
@@ -921,8 +918,21 @@
     padding-block: 7px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  #wardrobe :is(button, select, input) {
-    transition: none;
+@media (prefers-reduced-motion: no-preference) {
+  #wardTabs {
+    --tab-line: transparent;
+  }
+  #wardRoster :is(img, canvas), .look-grid canvas, .species-grid :is(img, canvas),
+  .color-grid canvas, .body-swatches canvas, #armory nav img {
+    transition: transform 135ms var(--settle);
+  }
+  :is(#wardRoster, .look-grid, .species-grid, .color-grid, .body-swatches, #armory nav)
+    button:is(:hover, :focus-visible) :is(img, canvas) {
+    transform: scale(1.055);
+  }
+  :is(#wardRoster, .look-grid, .species-grid, .color-grid, .body-swatches, #armory nav)
+    button:active :is(img, canvas) {
+    transform: scale(0.97);
+    transition-duration: 55ms;
   }
 }

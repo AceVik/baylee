@@ -25,6 +25,7 @@ type Frame = {
   span: number;
   rim: readonly [number, number, number];
   pose?: Float32Array;
+  moving: boolean;
 };
 type Stage = {
   upload(figure: Figure, complexion?: Uint8Array): void;
@@ -435,6 +436,7 @@ function hardware(gl: WebGL2RenderingContext): Stage {
     };
   });
   let shadowAngle = NaN;
+  let shadowPosed = false;
   return {
     dispose,
     upload(figure, pixels) {
@@ -467,7 +469,8 @@ function hardware(gl: WebGL2RenderingContext): Stage {
     },
     draw(figure, frame) {
       const indexType = figure.indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
-      if (frame.pose || frame.angle !== shadowAngle) {
+      // Reframing a held pose does not move the figure or its shadow.
+      if (frame.moving || !!frame.pose !== shadowPosed || frame.angle !== shadowAngle) {
         gl.bindTexture(gl.TEXTURE_2D, null);
         gl.bindFramebuffer(gl.FRAMEBUFFER, target);
         gl.viewport(0, 0, resolution, resolution);
@@ -481,7 +484,8 @@ function hardware(gl: WebGL2RenderingContext): Stage {
         gl.disable(gl.POLYGON_OFFSET_FILL);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.bindTexture(gl.TEXTURE_2D, shadow);
-        shadowAngle = frame.pose ? NaN : frame.angle;
+        shadowAngle = frame.moving ? NaN : frame.angle;
+        shadowPosed = !!frame.pose;
       }
       gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
       gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -577,6 +581,7 @@ export class Preview {
   private readonly observer: ResizeObserver;
   private readonly pointers = new Map<number, PointerEvent>();
   private stage?: Stage;
+  private restoring = false;
   private fallback = false;
   private figure?: Figure;
   private complexion?: Uint8Array;
@@ -586,7 +591,8 @@ export class Preview {
   private timer = 0;
   private frame = 0;
   private animationTimer = 0;
-  private start = 0;
+  private clipTime = 0;
+  private lastIdle?: number;
   private mode: Pose = "still";
   private rim: Frame["rim"] = neutral;
   private hideHeadwear = false;
@@ -609,15 +615,18 @@ export class Preview {
     this.observer = new ResizeObserver(() => this.draw());
     this.observer.observe(canvas);
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) window.clearTimeout(this.animationTimer);
+      if (document.hidden) this.suspend();
       else this.draw();
     }, { signal });
     canvas.addEventListener("webglcontextlost", (event) => {
       event.preventDefault();
+      this.suspend();
+      this.restoring = true;
       this.stage = undefined;
       this.status("error", "3D-Ansicht wird wiederhergestellt …");
     }, { signal });
     canvas.addEventListener("webglcontextrestored", () => {
+      this.restoring = false;
       this.setup();
       if (this.figure && this.stage) {
         this.stage.upload(this.figure, this.complexion);
@@ -666,7 +675,9 @@ export class Preview {
   }
 
   lighting(tile: number) {
-    this.rim = sunlight[tile] ?? neutral;
+    const rim = sunlight[tile] ?? neutral;
+    if (this.rim === rim) return;
+    this.rim = rim;
     this.draw();
   }
 
@@ -675,13 +686,14 @@ export class Preview {
   }
 
   pose(mode: Pose) {
+    if (this.mode === mode) return;
     this.mode = mode;
-    this.start = performance.now();
-    window.clearTimeout(this.animationTimer);
+    this.suspend();
     this.draw();
   }
 
   sizing(enabled: boolean) {
+    if (this.measuring === enabled) return;
     this.measuring = enabled;
     this.draw();
   }
@@ -712,7 +724,7 @@ export class Preview {
     window.clearTimeout(this.sampleTimer);
     this.sampleTimer = 0;
     this.pendingSample = undefined;
-    if (this.events.signal.aborted || (!this.stage && !this.figure)) return;
+    if (this.events.signal.aborted || (!this.stage && !this.restoring)) return;
     this.stature = 1 + (appearance.height ?? 0) / 100;
     const body = JSON.stringify({
       role, appearance, equipped, costume: this.hideHeadwear ? { ...costume, head: "Bare" } : costume,
@@ -726,6 +738,7 @@ export class Preview {
       return;
     }
     const request = new AbortController();
+    this.suspend();
     this.request = request;
     const tall = ["Angel", "Demon", "Hare", "Stag", "Drake"].includes(costume?.species ?? "");
     this.status("loading", this.figure ? "" : "Vorschau wird geladen …");
@@ -815,14 +828,24 @@ export class Preview {
     this.focus("full");
   }
 
+  private suspend() {
+    window.clearTimeout(this.animationTimer);
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.lastIdle = undefined;
+  }
+
   private draw() {
-    if (this.frame || !this.figure || !this.stage) return;
+    if (this.frame || !this.figure || !this.stage || document.hidden) return;
     window.clearTimeout(this.animationTimer);
     this.frame = requestAnimationFrame((time) => {
       this.frame = 0;
       const { canvas, figure, stage } = this;
       const w = canvas.clientWidth, h = canvas.clientHeight;
-      if (!stage || !figure || w < 1 || h < 1 || document.hidden) return;
+      if (!stage || !figure || w < 1 || h < 1 || document.hidden) {
+        this.lastIdle = undefined;
+        return;
+      }
       const ratio = Math.min(devicePixelRatio, 2, (this.fallback ? 800 : 2048) / Math.max(w, h));
       if (canvas.width !== Math.round(w * ratio)) canvas.width = Math.round(w * ratio);
       if (canvas.height !== Math.round(h * ratio)) canvas.height = Math.round(h * ratio);
@@ -846,35 +869,55 @@ export class Preview {
         pivot *= room;
       }
       const rig = this.fallback || this.mode === "still" ? undefined : figure.rig;
-      const milliseconds = this.mode === "gesture" ? 3230 : Math.max(0, time - this.start);
+      const current = this.displayed === this.payload;
+      const moving = !!rig && this.mode === "idle" && current;
+      if (rig && moving) {
+        // Freeze the clock while suspended. Bound the first step after a
+        // blocked UI thread so a short pause never skips an entire gesture.
+        const step = clamp(time - (this.lastIdle ?? time), 0, 100);
+        this.clipTime = (this.clipTime + step) % rig.period;
+        this.lastIdle = time;
+      }
+      const milliseconds = this.mode === "gesture" ? 3230 : this.clipTime;
       stage.draw(figure, {
         angle: this.angle, pitch: this.pitch, span: span / this.scale,
         center: floor + height * pivot + span * this.shift,
-        rim: this.rim, pose: rig && poseAt(rig, milliseconds),
+        rim: this.rim, pose: rig && poseAt(rig, milliseconds), moving,
       });
-      if (this.displayed === this.payload) this.status(this.fallback ? "fallback" : "ready");
-      // Camera and pointer changes draw immediately. Idle alone never
-      // drives the browser at the monitor's native (up to 240 Hz) rate.
-      if (rig && this.mode === "idle") {
-        this.animationTimer = window.setTimeout(() => this.draw(), 30);
+      if (current) this.status(this.fallback ? "fallback" : "ready");
+      if (moving) {
+        // Aim for 30 idle frames per second, including render work. Wake
+        // just before vsync. Pointer input can always draw immediately.
+        const delay = Math.max(0, time + 1000 / 30 - 2 - performance.now());
+        this.animationTimer = window.setTimeout(() => this.draw(), delay);
       }
     });
   }
 
   dispose() {
+    if (this.events.signal.aborted) return;
     this.events.abort();
     this.request?.abort();
     this.observer.disconnect();
     this.pointers.clear();
-    window.clearTimeout(this.animationTimer);
+    this.suspend();
     window.clearTimeout(this.sampleTimer);
     window.clearTimeout(this.timer);
-    cancelAnimationFrame(this.frame);
     this.stage?.dispose();
     this.stage = undefined;
     this.figure = undefined;
-    this.canvas.width = 1;
-    this.canvas.height = 1;
-    delete this.canvas.dataset.preview;
+    const canvas = this.canvas;
+    delete canvas.dataset.preview;
+    // Drop GPU resources immediately. Keep only the last painted frame
+    // through the native exit transition, without delaying dialog.close().
+    const dialog = canvas.closest("dialog");
+    const release = () => { canvas.width = canvas.height = 1; };
+    const fading = dialog && !dialog.open ? dialog.getAnimations().find(
+      (animation) => "transitionProperty" in animation && animation.transitionProperty === "opacity",
+    ) : undefined;
+    if (fading) {
+      const done = () => { if (!dialog?.open) release(); };
+      void fading.finished.then(done, done);
+    } else release();
   }
 }

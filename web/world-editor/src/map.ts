@@ -390,6 +390,7 @@ type Controls = {
   status: (p: Point, zoom: number) => void;
 };
 type Drag = {
+  pointer: number;
   x: number;
   z: number;
   px: number;
@@ -411,6 +412,7 @@ export class Atlas {
   preview?: Layout;
   trace?: (anchor: Point, end: Point) => void;
   cursor = point(0, 0);
+  private scheduled = false;
 
   constructor(canvas: HTMLCanvasElement, controls: Controls) {
     this.canvas = canvas;
@@ -418,9 +420,8 @@ export class Atlas {
     new ResizeObserver(() => this.draw()).observe(canvas);
     canvas.onpointerdown = (e) => this.start(e);
     canvas.onpointermove = (e) => this.motion(e);
-    canvas.onpointerup = () => this.end();
-    canvas.onpointercancel = () => this.end();
-    canvas.onlostpointercapture = () => this.end();
+    canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture =
+      (e: PointerEvent) => this.end(e.pointerId);
     canvas.oncontextmenu = (e) => e.preventDefault();
     canvas.onwheel = (e) => {
       e.preventDefault();
@@ -456,10 +457,11 @@ export class Atlas {
     this.offset = point(at.x - before.x * this.unit, at.z - before.z * this.unit);
     this.draw();
   }
-  private end() {
+  private end(pointer: number) {
     const drag = this.drag;
+    if (drag?.pointer !== pointer) return;
     this.drag = undefined;
-    if (drag?.before) this.controls.changed(drag.before);
+    if (drag.before) this.controls.changed(drag.before);
   }
   private start(e: PointerEvent) {
     if (this.drag || !e.isPrimary) return;
@@ -467,7 +469,7 @@ export class Atlas {
     const p = this.local(e);
     const at = this.world(p);
     const tool = this.controls.tool();
-    const base = { ...p, px: this.offset.x, pz: this.offset.z };
+    const base = { ...p, pointer: e.pointerId, px: this.offset.x, pz: this.offset.z };
     const scene = this.controls.scene();
     if (e.button || tool === "pan") this.drag = base;
     else if (tool === "plan") {
@@ -491,6 +493,7 @@ export class Atlas {
     if (this.drag) this.canvas.setPointerCapture(e.pointerId);
   }
   private motion(e: PointerEvent) {
+    if (this.drag && e.pointerId !== this.drag.pointer) return;
     const p = this.local(e);
     const d = this.drag;
     const scene = this.controls.scene();
@@ -509,7 +512,7 @@ export class Atlas {
     } else {
       this.controls.status(this.cursor, this.zoom);
       const tool = this.controls.tool();
-      this.canvas.className =
+      const cursor =
         tool === "pan"
           ? "pan"
           : tool !== "select"
@@ -517,6 +520,7 @@ export class Atlas {
             : this.hit(this.world(p))
               ? "move"
               : "";
+      if (this.canvas.className !== cursor) this.canvas.className = cursor;
     }
   }
   private handles(r: Region) {
@@ -540,7 +544,8 @@ export class Atlas {
   private hit(p: Point) {
     const scene = this.controls.scene();
     const region = scene.world[scene.zone];
-    const near = (a: Point, px: number) => Math.hypot(a.x - p.x, a.z - p.z) * this.unit < px;
+    const unit = this.unit;
+    const near = (a: Point, px: number) => Math.hypot(a.x - p.x, a.z - p.z) * unit < px;
     for (const h of this.handles(region)) if (near(position(region, h)!, 10)) return h;
     const target = scene.selected;
     if (
@@ -564,14 +569,14 @@ export class Atlas {
           co = Math.cos(turn),
           si = Math.sin(turn);
         return (
-          Math.abs(dx * co + dz * si) <= Math.max(6 / this.unit, x / 2) &&
-          Math.abs(dz * co - dx * si) <= Math.max(6 / this.unit, z / 2)
+          Math.abs(dx * co + dz * si) <= Math.max(6 / unit, x / 2) &&
+          Math.abs(dz * co - dx * si) <= Math.max(6 / unit, z / 2)
         );
       }) ?? -1;
     if (model >= 0) return { kind: "scenery", index: model } as const;
     if (this.controls.layers().solids) {
       const index = region.obstacles.findLastIndex((o) => {
-        if ("Disc" in o) return near(o.Disc.center, o.Disc.radius * this.unit);
+        if ("Disc" in o) return near(o.Disc.center, o.Disc.radius * unit);
         const { min, max } = o.Rect;
         return p.x >= min.x && p.x <= max.x && p.z >= min.z && p.z <= max.z;
       });
@@ -580,6 +585,16 @@ export class Atlas {
     return null;
   }
   draw() {
+    // Apply edits and hit tests immediately, but merge pointer bursts,
+    // portrait loads and resize notifications into one paint per frame.
+    if (this.scheduled) return;
+    this.scheduled = true;
+    requestAnimationFrame(() => {
+      this.scheduled = false;
+      this.paint();
+    });
+  }
+  private paint() {
     const canvas = this.canvas;
     const c = canvas.getContext("2d")!;
     const scene = this.controls.scene(),
@@ -590,10 +605,14 @@ export class Atlas {
     const unit = this.unit;
     this.controls.status(this.cursor, this.zoom);
     const dpi = Math.min(devicePixelRatio, 2);
-    canvas.width = Math.round(canvas.clientWidth * dpi);
-    canvas.height = Math.round(canvas.clientHeight * dpi);
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    if (!width || !height) return;
+    if (canvas.width !== Math.round(width * dpi)) canvas.width = Math.round(width * dpi);
+    if (canvas.height !== Math.round(height * dpi)) canvas.height = Math.round(height * dpi);
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    c.save();
     c.scale(dpi, dpi);
-    c.translate(canvas.clientWidth / 2 + this.offset.x, canvas.clientHeight / 2 + this.offset.z);
+    c.translate(width / 2 + this.offset.x, height / 2 + this.offset.z);
     c.scale(unit, unit);
     if (!this.backgrounds.has(zone)) this.backgrounds.set(zone, backdrop(zone));
     c.drawImage(this.backgrounds.get(zone)!, -240, -240, 480, 480);
@@ -779,6 +798,7 @@ export class Atlas {
       c.lineWidth = 1;
       circle(c, p.x * unit, p.z * unit, 6, gold, ink);
     }
-    if (this.controls.tool() in models) canvas.className = "place";
+    c.restore();
+    if (this.controls.tool() in models && canvas.className !== "place") canvas.className = "place";
   }
 }

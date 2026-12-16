@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { templates } from "../compiled/world.js";
 import { cbor, decodePacket, encodePacket } from "../compiled/cbor.js";
-import { triangle } from "./figure.ts";
+import { movingTriangle, triangle } from "./figure.ts";
 
 function offlineAsset(route: Route, path: string) {
   const assets = "../../crates/baylee-client/assets/world/icons/";
@@ -31,6 +31,100 @@ function offlineAsset(route: Route, path: string) {
     },
   });
 }
+
+test("map updates coalesce and native dialogs survive fast navigation and reduced motion", async ({ page }, info) => {
+  test.skip(info.project.name !== "offline");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const source = await readFile(
+    resolve("../../crates/baylee-world-engine/content/sonnenhain.json"), "utf8",
+  );
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/*", (route) => {
+    const path = new URL(route.request().url()).pathname.slice(1);
+    if (path === "api/pack") return route.fulfill({
+      json: { source, revision: "original", model: null, name: "motion.json" },
+    });
+    if (path === "api/check") return route.fulfill({ body: "ok" });
+    if (path === "api/figure") return route.fulfill({
+      contentType: "application/octet-stream", body: Buffer.from(movingTriangle()),
+    });
+    return offlineAsset(route, path);
+  });
+  await page.goto("http://127.0.0.1:28796/");
+  await expect(page.locator("#message")).toContainText("Paket gültig");
+  const burst = await page.locator("#atlas").evaluate(async (canvas: HTMLCanvasElement) => {
+    await new Promise(requestAnimationFrame);
+    const context = canvas.getContext("2d")!;
+    let paints = 0, resizes = 0;
+    const clear = context.clearRect;
+    context.clearRect = (...args) => { paints++; clear.apply(context, args); };
+    const changes = new MutationObserver((records) => { resizes += records.length; });
+    changes.observe(canvas, { attributes: true, attributeFilter: ["width", "height"] });
+    for (let i = 0; i < 16; i++) document.getElementById("in")!.click();
+    const immediate = paints;
+    await new Promise(requestAnimationFrame);
+    context.clearRect = clear;
+    resizes += changes.takeRecords().length;
+    changes.disconnect();
+    return { immediate, paints, resizes };
+  });
+  expect(burst).toEqual({ immediate: 0, paints: 1, resizes: 0 });
+  await expect(page.locator("#fit")).toHaveText("800 %");
+  const dialog = page.locator("#wardrobe");
+  const canvas = page.locator("#figure");
+  const ready = () => expect(canvas).toHaveAttribute("data-preview", /^(ready|fallback)$/);
+  await page.locator("#openWardrobe").click();
+  await ready();
+  await expect(dialog).toHaveCSS("animation-name", "editor-enter");
+  const switchTab = () => page.evaluate(() => {
+    for (const id of ["wardTab-clothing", "wardTab-body", "wardTab-colors"])
+      document.getElementById(id)!.click();
+    return document.getElementById("wardChoices")!.getAnimations()
+      .filter((a) => a.id === "editor-panel" && a.playState === "running").length;
+  });
+  expect(await switchTab()).toBe(1);
+  const exit = await dialog.evaluate(async (panel: HTMLDialogElement) => {
+    await Promise.allSettled(panel.getAnimations().map((a) => a.finished));
+    const layout = getComputedStyle(panel).gridTemplateRows;
+    panel.close();
+    const immediate = !panel.open && document.activeElement?.id === "openWardrobe";
+    const supported = CSS.supports("overlay", "auto") && CSS.supports("transition-behavior", "allow-discrete");
+    const fading = panel.getAnimations().some((a) =>
+      "transitionProperty" in a && a.transitionProperty === "opacity");
+    const stable = getComputedStyle(panel).gridTemplateRows === layout;
+    document.getElementById("openWardrobe")!.click();
+    return { immediate, supported, fading, stable };
+  });
+  expect(exit.immediate).toBe(true);
+  if (exit.supported) expect(exit.fading && exit.stable).toBe(true);
+  await ready();
+  if ((await canvas.getAttribute("data-preview")) === "ready") {
+    const suspended = await canvas.evaluate(async (node: HTMLCanvasElement) => {
+      // Simulate a hidden tab while leaving the test clock active. A
+      // resumed preview must start on the same animation sample.
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      const before = node.toDataURL();
+      await new Promise((resolve) => setTimeout(resolve, 125));
+      const still = before === node.toDataURL();
+      Reflect.deleteProperty(document, "hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+      await new Promise(requestAnimationFrame);
+      return { still, resumed: before === node.toDataURL() };
+    });
+    expect(suspended).toEqual({ still: true, resumed: true });
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(dialog).toHaveCSS("animation-name", "none");
+  await expect(page.locator("#wardPose")).toHaveValue("still");
+  expect(await switchTab()).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(canvas).toHaveAttribute("width", "1");
+  await expect(page.locator("#openWardrobe")).toBeFocused();
+  expect(errors).toEqual([]);
+});
 
 test("balance compares playable peoples and optional loot overrides round-trip through the draft", async ({ page }, info) => {
   test.skip(info.project.name !== "offline");
@@ -431,22 +525,26 @@ test("author all three zones, review an AI diff, save and export", async ({ page
   await page.locator("#catalog .entry").filter({ hasText: "Mira" }).click();
   await page.locator("#build").click();
   await page.getByRole("button", { name: "Baum", exact: false }).first().click();
-  await page.locator("#atlas").click({ position: { x: 235, y: 345 } });
+  const tree = { x: 235, y: 345 };
+  await page.locator("#atlas").click({ position: tree });
   await expect(page.locator("#details h2")).toHaveText("Laubbaum");
-  await page.getByLabel("Winkel · °").fill("120");
+  const angle = page.getByLabel("Winkel · °");
+  await angle.fill("120");
   await page.screenshot({ path: info.outputPath("build.png") });
   const canvas = (await page.locator("#atlas").boundingBox())!;
   const x = await page.getByLabel("X · dm").inputValue();
-  await page.mouse.move(canvas.x + 235, canvas.y + 345);
+  await page.mouse.move(canvas.x + tree.x, canvas.y + tree.y);
   await page.mouse.down();
   await page.mouse.move(canvas.x + 285, canvas.y + 365, { steps: 4 });
   await page.mouse.up();
   await expect(page.getByLabel("X · dm")).not.toHaveValue(x);
   await page.locator("#undo").click();
   await expect(page.getByLabel("X · dm")).toHaveValue(x);
+  await expect(angle).toHaveValue("120");
   await page.getByRole("button", { name: "+ Sperrfläche ableiten" }).click();
   await expect(page.getByLabel("Radius · dm")).toHaveValue("4");
   await page.locator("#undo").click();
+  await expect(angle).toHaveValue("120");
   await page.locator("#plan").click();
   await page.getByLabel("Sperrflächen ergänzen").check();
   await page.mouse.move(canvas.x + 250, canvas.y + 600);
@@ -455,9 +553,19 @@ test("author all three zones, review an AI diff, save and export", async ({ page
   await page.mouse.up();
   await expect(page.locator("#planSummary")).toContainText("+7 Bauteile · +1 Sperrfläche");
   await page.screenshot({path:info.outputPath("wall.png")});
-  await page.locator("#planApply").click();
-  await expect(page.locator("#details h2")).toHaveText("Mauer");
-  await page.locator("#undo").click();
+  // The wall preview and built wall share a title. Until validation finishes
+  // and the planner is replaced, Undo would revert the previous edit.
+  const buildAndUndo = async (part: string) => {
+    const apply = page.locator("#planApply");
+    await apply.click();
+    await expect(apply).toHaveCount(0);
+    await expect(page.locator("#details h2")).toHaveText(part);
+    await page.locator("#undo").click();
+    // Entering the planner clears the selection. Pick the original tree again.
+    await page.locator("#atlas").click({ position: tree });
+    await expect(angle).toHaveValue("120");
+  };
+  await buildAndUndo("Mauer");
   await page.locator("#plan").click();
   await page.locator("#kit").selectOption("Gate");
   await page.locator("#plan-count").fill("3");
@@ -474,9 +582,7 @@ test("author all three zones, review an AI diff, save and export", async ({ page
   await expect(page.locator("#planDiff")).toContainText("Laubbaum · -110 / 135");
   await page.locator("#details h2").scrollIntoViewIfNeeded();
   await page.screenshot({path:info.outputPath("avenue.png")});
-  await page.locator("#planApply").click();
-  await expect(page.locator("#details h2")).toHaveText("Laubbaum");
-  await page.locator("#undo").click();
+  await buildAndUndo("Laubbaum");
   await page.locator("#dungeon").click();
   await page.locator("#catalog .entry").filter({ hasText: "#21" }).click();
   const disposition = page.getByLabel("Verhalten");
