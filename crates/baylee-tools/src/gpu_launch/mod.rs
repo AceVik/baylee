@@ -64,7 +64,7 @@ impl Job {
 const STARTUP: &str = "#!/bin/bash
 set -euo pipefail
 [ -f /var/lib/baylee-setup.done ] && exit 0
-export DEBIAN_FRONTEND=noninteractive
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l NEEDRESTART_SUSPEND=1
 apt-get -qq update && apt-get -qq install -y unzip zstd curl ca-certificates python3-venv
 cd /tmp
 curl -fsSLO https://downloads.rclone.org/v1.76.0/rclone-v1.76.0-linux-amd64.zip
@@ -624,7 +624,7 @@ fn watch(root: &Path, vm: &Vm, poll_secs: u64, max_recreate: u32, max_hours: f64
                 recreated += 1;
                 match launch(root, vm, remaining.min(vm.max_run_hours * 3600)) {
                     Ok(zone) => println!("{} recreated in {zone} (#{recreated})", stamp()),
-                    Err(error) => eprintln!("{} recreate failed: {error}", stamp()),
+                    Err(error) => eprintln!("{} recreate failed: {error:#}", stamp()),
                 }
             }
             Action::Wait => {}
