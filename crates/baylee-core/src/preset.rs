@@ -747,12 +747,17 @@ impl AIProfile {
     /// untap step (`PublicObject::does_not_untap`, CR 502.3) is no attacker
     /// in the counterattack the attack search expects.
     pub const UNTAP_HOLDS: u16 = 34;
+    /// A card an effect lets this seat cast as though it had flash (Sigarda's
+    /// Aid's Equipment, CR 601.3b) is cast at instant speed where the engine
+    /// offers it, and timed as a flash card is; before it the house cast
+    /// such a card in its own main phase or not at all.
+    pub const GRANTED_FLASH: u16 = 35;
     /// What every level a player is offered plays: the newest generation.
     /// Generations are cumulative, so from [`Self::SOUND_ROOTS`] the named
     /// levels also play the Tower policies 20 to 23, which they skipped while
     /// this was [`Self::CHOSEN_AND_LINKED_FILTERS`]; a Tower contract keeps
     /// the generation it names ([`Self::TOWER_EXPERT`]).
-    pub const GENERATION: u16 = Self::UNTAP_HOLDS;
+    pub const GENERATION: u16 = Self::GRANTED_FLASH;
 
     /// The widest noise a level plays with from [`Self::NOISE_BAND`]: the
     /// band of every level but `novice` before it.

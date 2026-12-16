@@ -155,7 +155,7 @@ impl HeuristicAgent {
                     tried.retain(|answer| match answer {
                         PlayerAction::PlayLand { card } => lands.contains(card),
                         PlayerAction::PassPriority => !drop,
-                        PlayerAction::CastSpell { card } => !self.wasted_cast(view, *card),
+                        PlayerAction::CastSpell { card } => !self.wasted_cast(view, legal, *card),
                         PlayerAction::ActivateAbility {
                             source,
                             ability_index,

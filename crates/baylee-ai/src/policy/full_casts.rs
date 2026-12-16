@@ -286,7 +286,11 @@ impl HeuristicAgent {
                 continue;
             }
             let library_top = library_life.is_some();
-            let instant = has_instant_speed(card, f);
+            // Printed, or granted where the engine offers the ordinary way
+            // outside a sorcery window (`GRANTED_FLASH`): an Equipment
+            // beside Sigarda's Aid is tapped for in an opponent's turn.
+            let instant = has_instant_speed(card, f)
+                || kind == CastModeKind::Normal && self.flash_granted_now(view, legal, id, card);
             // A card the engine names from a pile has had its timing asked
             // already (`castable`, `payable`).
             if way.price.is_none()
