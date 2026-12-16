@@ -3033,3 +3033,24 @@ fn the_settings_over_the_table_keep_the_chat_s_doors_shut() {
         }
     }
 }
+
+/// The unread badges are big enough to read and their beat starts and ends
+/// at rest, so a rising count never leaves the badge swollen or jumps the
+/// row (owner, 15.12.2026: "besser sichtbare Benachrichtigungen").
+mod badge {
+    use super::super::BadgePulse;
+    use super::window::COUNT_PILL;
+
+    #[test]
+    fn a_count_pill_is_at_least_eighteen_tall() {
+        const { assert!(COUNT_PILL >= 18.0) };
+    }
+
+    #[test]
+    fn a_beat_starts_and_ends_at_rest_and_swells_between() {
+        assert!((BadgePulse::scale(0.0) - 1.0).abs() < 1e-5);
+        assert!((BadgePulse::scale(BadgePulse::SECONDS) - 1.0).abs() < 1e-5);
+        let peak = BadgePulse::scale(BadgePulse::SECONDS / 2.0);
+        assert!(peak > 1.2 && peak < 1.5, "{peak}");
+    }
+}

@@ -39,6 +39,9 @@ struct Seed {
     lines: usize,
     /// A short, linked conversation in an offline, memory-only social session.
     chat_preview: bool,
+    /// Messages that arrive while the chat is closed: each is filed unread
+    /// with its toast, as a sealed one would be (no keys here to seal).
+    arrivals: Vec<Arrival>,
     stack: usize,
     /// A seat marked away in the roster the table holds, so the house plays
     /// for it and the banner says so (`hud::lostbanner`).
@@ -53,6 +56,22 @@ struct Seed {
     arrival_names: Vec<String>,
     arrival_teams: Vec<String>,
 }
+
+/// One arriving message for `/seed`: `kind` is `whisper`, `group`, `team` or
+/// `lobby` (the public channel, which counts only when it mentions you).
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct Arrival {
+    kind: String,
+    text: String,
+    mention: bool,
+}
+
+/// The next arrival's number, for ids that never repeat across requests.
+static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(50_000);
+
+/// The seeded group the arrivals of kind `group` come in.
+const GROUP_ID: &str = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 
 /// Applies optional dev-control visual theme / arrival-preview overrides from `/seed`.
 pub(super) fn apply_visual_overrides(
@@ -116,7 +135,7 @@ pub(super) fn answer(
     {
         return "{\"error\":\"chat preview requires offline mode\"}".to_owned();
     }
-    if seed.friends > 0 || seed.lines > 0 || seed.chat_preview {
+    if seed.friends > 0 || seed.lines > 0 || seed.chat_preview || !seed.arrivals.is_empty() {
         let mut host = host;
         if let (Some(host), Some(lobby)) = (host.as_deref_mut(), lobby)
             && host.machine.is_none()
@@ -125,10 +144,16 @@ pub(super) fn answer(
             lobby.seeded_social = true;
             host.start_seeded();
         }
-        let Some(machine) = host.and_then(|host| host.machine.as_mut()) else {
+        let Some(host) = host else {
+            return "{\"error\":\"no social session\"}".to_string();
+        };
+        let Some(machine) = host.machine.as_mut() else {
             return "{\"error\":\"no social session\"}".to_string();
         };
         social = seed_the_machine(machine, &seed);
+        let effects = seed_the_arrivals(machine, &seed);
+        social += seed.arrivals.len();
+        host.carry_out(effects);
     }
     let away = if let Some(seat) = seed.away {
         let Some(duel) = duel.as_deref_mut() else {
@@ -217,9 +242,81 @@ fn still() -> Vec<u8> {
     bytes.into_inner()
 }
 
+fn me_person(machine: &Social) -> Person {
+    Person {
+        tag: machine.me().tag.clone(),
+        handle: "Seeded#0001".to_owned(),
+        guest: false,
+    }
+}
+
+/// The arrivals, each filed as it would be: the public channel through the
+/// real frame, the others as an opened sealed line. Answers the effects
+/// (toasts, cues) for the host to carry out.
+fn seed_the_arrivals(machine: &mut Social, seed: &Seed) -> Vec<baylee_client_core::social::Effect> {
+    use baylee_protocol::social::Conv;
+    let me = me_person(machine);
+    let mut effects = Vec::new();
+    // Ids never repeat across requests, or the machine drops a repeat.
+    for arrival in &seed.arrivals {
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let from = friend(0).person;
+        let text = if arrival.mention {
+            format!("[@{}] {}", me.handle, arrival.text)
+        } else {
+            arrival.text.clone()
+        };
+        if arrival.kind == "lobby" {
+            let mut body = Body {
+                text,
+                ..Body::default()
+            };
+            if arrival.mention {
+                let end = me.handle.chars().count() + 3;
+                body.mentions = vec![baylee_client_core::social::BodyMention {
+                    at: [0, end],
+                    tag: me.tag.clone(),
+                }];
+            }
+            let down = Down::Global {
+                id: line_id(n),
+                at: SEEDED_AT_MS + n as u64,
+                from: Sender {
+                    handle: from.handle.clone(),
+                    tag: from.tag.clone(),
+                    device: "seed".to_owned(),
+                    guest: false,
+                },
+                body: serde_json::to_string(&body).unwrap_or_default(),
+            };
+            effects.extend(machine.on_frame(down, SEEDED_AT_MS, &mut crate::social::OsEntropy));
+            continue;
+        }
+        let conv = match arrival.kind.as_str() {
+            "group" => Conv::Group {
+                id: GROUP_ID.to_owned(),
+            },
+            "team" => Conv::Team {
+                game: "seed".to_owned(),
+                team: 1,
+            },
+            _ => Conv::dm(&me.tag, &from.tag).expect("two tags"),
+        };
+        effects.extend(machine.file_seeded_line(
+            &conv,
+            &from,
+            &text,
+            arrival.mention,
+            SEEDED_AT_MS + n as u64,
+            &line_id(n),
+        ));
+    }
+    effects
+}
+
 fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
     let mut frames = Vec::with_capacity(seed.lines + 1);
-    if seed.friends > 0 || seed.chat_preview {
+    if seed.friends > 0 || seed.chat_preview || !seed.arrivals.is_empty() {
         // A guest has no search over its friends, and offline everyone is one.
         frames.push(Down::Welcome {
             tag: machine.me().tag.clone(),
@@ -230,8 +327,27 @@ fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
         frames.push(Down::Snapshot(Snapshot {
             friends: if seed.chat_preview {
                 chat::friends()
+            } else if seed.friends == 0 && !seed.arrivals.is_empty() {
+                vec![friend(0)]
             } else {
                 (0..seed.friends).map(friend).collect()
+            },
+            groups: if seed.arrivals.is_empty() {
+                Vec::new()
+            } else {
+                vec![baylee_protocol::social::GroupInfo {
+                    id: GROUP_ID.to_owned(),
+                    name: "Night owls".to_owned(),
+                    members: [friend(0).person, me_person(machine)]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, person)| baylee_protocol::social::Member {
+                            person,
+                            owner: i == 0,
+                        })
+                        .collect(),
+                    invited: Vec::new(),
+                }]
             },
             ..Snapshot::default()
         }));
@@ -409,5 +525,30 @@ mod tests {
             "the seed's welcome makes it an account's"
         );
         assert!(machine.contacts().friend("1004").is_some());
+    }
+
+    /// Arrivals file unread as sealed lines would: a whisper and a group line
+    /// count and toast, the public channel counts only when it mentions you.
+    #[test]
+    fn arrivals_count_unread_by_where_they_came_in() {
+        use baylee_client_core::social::{ChatTab, TabFilter};
+        let mut lobby = LobbyState::new();
+        let _ = lobby.lobby.play_offline();
+        let mut host = SocialHost::default();
+        let body = r#"{"arrivals":[
+            {"kind":"lobby","text":"hello all"},
+            {"kind":"lobby","text":"you there","mention":true},
+            {"kind":"whisper","text":"psst"},
+            {"kind":"group","text":"who plays"}]}"#;
+        let said = answer(body, Some(&mut host), Some(&mut lobby), None, None);
+        assert!(said.starts_with(r#"{"ok":true"#), "{said}");
+        let machine = host.machine().expect("the seeded session's machine");
+        let (unread, _) = machine.unread_where(&TabFilter::standard(ChatTab::All));
+        assert_eq!(unread, 3, "the mention, the whisper and the group line");
+        assert!(
+            host.toasts.len() >= 3,
+            "each of the three toasts: {}",
+            host.toasts.len()
+        );
     }
 }

@@ -28,6 +28,8 @@ use crate::hud::{UiFonts, glyph, icon_tf, palette, tf, tf_bold, tf_italic};
 use crate::{ChatDoor, Duel, DuelPhase};
 pub(crate) use filter::FilterDialog;
 use filter::filter_dialog;
+#[cfg(test)]
+pub(crate) use head::COUNT_PILL;
 pub(crate) use head::count_pill;
 use head::{group_bar, head_parts};
 // What the chat's tests read of a line's arrival.

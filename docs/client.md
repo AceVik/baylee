@@ -11695,7 +11695,15 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   line stands for it). The head's minus folds the lobby window to its head
   and unfolds it again, and a tab pressed on the folded head opens it
   (`ChatUi::toggle_minimised`, `unfold`); before, the folded head had no way
-  back.
+  back. Seen on screen 16.12.2026 (local stack, whisper, group and mention
+  arriving with the chat closed): the count pills were 14 px with 9 px
+  digits and read poorly, so they are 18 px with 11 px digits and a dark rim
+  (`window::COUNT_PILL`, the header's bubble and bell badges likewise), and
+  the header bubble's badge beats once, 1 to 1.35 and back in 0.6 s, when
+  its count rises (`BadgePulse`; a transform, so no layout moves). The
+  dev-control seed takes `{"arrivals":[{"kind":"whisper|group|team|lobby",
+  "text":"..","mention":true}]}`: lines filed as a sealed one would be
+  (the seed has no keys), unread and with their toasts.
 - **Where things stand** (played 29.10.2026). The header's chat count is a
   badge on the bubble's shoulder, out of the row (it lay over the word's
   last letter). Unlocked, nothing floats and nothing locks the chat again:
