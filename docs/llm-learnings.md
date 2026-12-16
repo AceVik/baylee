@@ -9204,3 +9204,12 @@ main of 09.12.2026:
   this batch named the commits by their SHAs before the rebase that
   preceded the push, which then named nothing on the branch; a later
   commit names them again (`5b0cddad74`, `4ce8143386`).
+- **A script can count less than its card prints.** Earthquake Dragon's
+  script counts the mana value of Dragon creatures (the type under
+  `Creature.`) where its sentence says "Dragons you control", which is
+  every Dragon permanent (CR 109.2, 205.3m): a Kindred artifact with
+  changeling counts too. The reader read the script faithfully, and the
+  card test, all of whose Dragons were creatures, could not tell. The
+  `$CardManaCost` rule now drops `Creature.` where the sentence names the
+  type and not "creature"; a test with a noncreature of the type (Firdoch
+  Core) is the one that tells.

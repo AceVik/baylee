@@ -9,7 +9,6 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static COUNT1: Filter = Filter::And(&[
-    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::DRAGON),
     Filter::ControlledByYou,
 ]);

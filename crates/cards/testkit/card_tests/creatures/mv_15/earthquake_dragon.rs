@@ -40,6 +40,39 @@ fn earthquake_dragon_costs_less_by_the_mana_value_of_your_dragons() {
     assert!(keywords(&e, dragon).contains(KeywordSet::FLYING.union(KeywordSet::TRAMPLE)));
 }
 
+/// "Dragons you control" names no card type: every Dragon permanent counts
+/// (CR 109.2, 205.3m), not Dragon creatures alone. Firdoch Core is a
+/// Kindred artifact with changeling, so every creature type, and no
+/// creature: its mana value 3 takes {14}{G} to {11}{G}.
+#[test]
+fn earthquake_dragon_counts_a_dragon_that_is_no_creature() {
+    let mut e = lk::game(
+        SEED,
+        &[index::FIRDOCH_CORE],
+        &[],
+        &[earthquake_dragon()],
+        &[],
+    );
+    lk::float(
+        &mut e,
+        lk::P0,
+        &[(ManaColor::Colorless, 10), (ManaColor::Green, 1)],
+    );
+    assert!(
+        !lk::castable(&e, lk::P0, earthquake_dragon()),
+        "three less, and no more"
+    );
+    lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 1)]);
+    assert!(
+        lk::castable(&e, lk::P0, earthquake_dragon()),
+        "the Kindred Dragon counts"
+    );
+    cast_with_floating(&mut e, lk::P0, earthquake_dragon());
+    lk::settle(&mut e);
+    assert_eq!(lk::pool_total(&e, lk::P0), 0, "it cost exactly {{11}}{{G}}");
+    assert!(on_battlefield(&e, lk::P0, earthquake_dragon()).is_some());
+}
+
 /// "{2}{G}, Sacrifice a land: Return this card from your graveyard to your
 /// hand." Not offered on the battlefield; from the graveyard it takes the
 /// mana and one land.

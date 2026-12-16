@@ -151,6 +151,45 @@ impl Tx<'_> {
         Some(format!("Amount::DistinctPowersAmong({filter_ref})"))
     }
 
+    /// The permanents "the total mana value of …" counts, as the printed
+    /// sentence names them. "Dragons you control" names a creature type and
+    /// no card type, so every Dragon permanent counts, a Kindred one too
+    /// (CR 109.2, 205.3m); a script that puts the type under `Creature.`
+    /// counts Dragon creatures alone (Earthquake Dragon). The `Creature.` is
+    /// dropped only where the sentence names that type and not "creature".
+    fn wave17b_counted_as_printed(&self, valid: &str) -> String {
+        let Some(rest) = valid
+            .strip_prefix("Creature.")
+            .filter(|rest| !rest.contains(','))
+        else {
+            return valid.to_string();
+        };
+        let subtype = rest.split('+').next().unwrap_or_default();
+        if self
+            .cats
+            .const_path_of(baylee_core::types::SubtypeKind::Creature, subtype)
+            .is_none()
+        {
+            return valid.to_string();
+        }
+        let oracle = self.oracle.to_ascii_lowercase();
+        let named = oracle
+            .split_once("total mana value of ")
+            .and_then(|(_, tail)| tail.split_once(" you control"))
+            .map(|(counted, _)| counted);
+        match named {
+            Some(counted)
+                if !counted.contains("creature")
+                    && counted.contains(&subtype.to_ascii_lowercase()) =>
+            {
+                // `Creature.Dragon+YouCtrl` is `Dragon.YouCtrl`: the type
+                // becomes the base the other properties hang on.
+                rest.replacen('+', ".", 1)
+            }
+            _ => valid.to_string(),
+        }
+    }
+
     fn wave17b_common_zone_and_player_amount(&mut self, def: &str) -> Option<String> {
         if def == "Count$TotalCommanderCastFromCommandZone" {
             return Some("Amount::CommanderCasts(PlayerRel::You)".to_string());
@@ -181,7 +220,7 @@ impl Tx<'_> {
             && !valid.contains(['$', ' '])
             && !valid.contains("inZone")
         {
-            let expr = self.filter_expr(valid)?;
+            let expr = self.filter_expr(&self.wave17b_counted_as_printed(valid))?;
             let filter_ref = Self::wave17b_filter_ref(&mut self.body, "COUNT", &expr);
             return Some(format!(
                 "Amount::TotalManaValueInZone {{ zone: ZoneSel::Battlefield, filter: {filter_ref} }}"
