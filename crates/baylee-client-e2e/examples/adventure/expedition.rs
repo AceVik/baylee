@@ -78,9 +78,11 @@ fn create(client: &mut Client, name: &str) -> Result<()> {
         ),
         _ => bail!("unknown adventurer"),
     };
+    if name == ELF {
+        click(client, "gender", 0)?;
+    }
     for (stop, index) in [
         ("people", people),
-        ("gender", direction),
         ("face", direction),
         ("build", 1 - direction),
         ("cut-after", 0),

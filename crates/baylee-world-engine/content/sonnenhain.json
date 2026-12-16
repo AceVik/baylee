@@ -157,7 +157,7 @@
       {
         "id": 14, "role": "Guide", "name": { "de": "Tavi", "en": "Tavi" },
         "at": { "x": 20, "z": 101 },
-        "appearance": { "people": "Catfolk", "skin": 2, "hair": 0, "eyes": 4, "cloak": 3, "style": 1, "gender": "Neutral", "face": 0, "physique": 1 },
+        "appearance": { "people": "Catfolk", "skin": 2, "hair": 0, "eyes": 4, "cloak": 3, "style": 1, "gender": "Masculine", "face": 0, "physique": 1 },
         "costume": { "species": "Fox", "coat": "Scale", "head": "Bare", "shoulders": "Lamellar", "arms": "Studded", "legs": "Greaves", "feet": "Highboots", "back": "Bare", "dye": "Lagoon", "trim": "Silver" },
         "dialogue": {
           "de": "Ich trug mal zwei linke Stiefel. Prüf vor dem Duell, was dir deine Ausrüstung an Leben und Gold bringt!",

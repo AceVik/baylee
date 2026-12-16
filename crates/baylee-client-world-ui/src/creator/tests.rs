@@ -200,6 +200,11 @@ fn edit_unicode_after_validation_redraw_then_confirm_the_preview() {
     key(&mut game, Key::Escape);
     assert!(!client(&game).exit);
     assert_eq!(client(&game).name, "Élia");
+    assert_eq!(client(&game).appearance.gender, Gender::Masculine);
+    press(&mut game, "gender", 1);
+    assert_eq!(client(&game).appearance.gender, Gender::Feminine);
+    press(&mut game, "gender", 1);
+    assert_eq!(client(&game).appearance.gender, Gender::Masculine);
     press(&mut game, "gender", 0);
     press(&mut game, "face", 0);
     press(&mut game, "build", 1);

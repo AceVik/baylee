@@ -100,7 +100,7 @@ fn every_cut_has_indexed_finite_geometry_within_the_editor_frame() {
 #[test]
 fn gait_keeps_ankles_and_knees_connected_and_boot_soles_above_ground() {
     for people in [People::Human, People::Catfolk, People::Dwarf, People::Elf] {
-        for gender in [Gender::Masculine, Gender::Feminine, Gender::Neutral] {
+        for gender in [Gender::Masculine, Gender::Feminine] {
             for physique in 0..3 {
                 check_stride(Avatar::player(Appearance {
                     people,
@@ -276,9 +276,16 @@ fn appearance_controls_and_equipment_change_the_rendered_model() {
     for style in 1..4 {
         assert!(model(Appearance { style, ..base }, &[]).0 != initial.0);
     }
-    for gender in [Gender::Masculine, Gender::Feminine] {
-        assert!(model(Appearance { gender, ..base }, &[]).0 != initial.0);
-    }
+    let feminine = Appearance {
+        gender: Gender::Feminine,
+        ..base
+    };
+    let legacy = Appearance {
+        gender: Gender::Legacy,
+        ..base
+    };
+    assert!(model(feminine, &[]).0 != initial.0);
+    assert!(model(legacy, &[]) == initial);
     for face in 1..4 {
         assert!(model(Appearance { face, ..base }, &[]).0 != initial.0);
     }
@@ -294,7 +301,7 @@ fn appearance_controls_and_equipment_change_the_rendered_model() {
 #[test]
 fn each_build_has_distinct_shoulders_and_fits_the_portrait_wearing_a_full_set() {
     for people in [People::Human, People::Catfolk, People::Dwarf, People::Elf] {
-        for gender in [Gender::Masculine, Gender::Feminine, Gender::Neutral] {
+        for gender in [Gender::Masculine, Gender::Feminine] {
             let shoulder = |physique| {
                 let look = Avatar::player(Appearance {
                     people,
@@ -521,7 +528,11 @@ fn editor_replaces_only_the_rig_and_releases_an_unworn_look() {
             ..default()
         }));
     app.update();
-    assert_eq!(app.world().get::<Children>(a).unwrap().len(), 17);
+    let replaced = app.world().get::<Rig>(a).unwrap();
+    assert_eq!(
+        app.world().get::<Children>(a).unwrap().len(),
+        replaced.joints.len() + 1
+    );
     assert!(app.world().entities().contains(name));
     app.world_mut().despawn(b);
     app.update();

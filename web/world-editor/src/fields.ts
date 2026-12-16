@@ -310,8 +310,8 @@ export function inspector(
         ),
         select(
           "Gestalt",
-          look.gender ?? "Neutral",
-          { Neutral: "Neutral", Masculine: "Männlich", Feminine: "Weiblich" },
+          look.gender ?? "Masculine",
+          { Masculine: "Männlich", Feminine: "Weiblich" },
           (s) => (look.gender = s as Npc["appearance"]["gender"]),
         ),
       ),

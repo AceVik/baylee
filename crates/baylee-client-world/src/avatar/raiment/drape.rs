@@ -2,7 +2,7 @@
 //! separate cloth pivot carries capes, their linings and the pelt fringe.
 
 use super::{Back, Build, Coat, Paint, Palette, SIDES, Sculpt};
-use baylee_world_protocol::{Legwear, NpcCostume};
+use baylee_world_protocol::{Gender, Legwear, NpcCostume};
 use bevy::prelude::*;
 
 // This pivot sits 7 cm above the hip. Start the skirt under the lower
@@ -43,6 +43,7 @@ pub(super) fn hem(p: &Palette, costume: NpcCostume, build: Build) -> Sculpt {
     let split = costume.legs == Legwear::Tassets
         && matches!(coat, Coat::Cathedral | Coat::Ranger | Coat::Mail);
     let (skirt, width) = if split { (17., 25.) } else { (length, width) };
+    let flared = p.gender == Gender::Feminine && !split;
     let fullness = match costume.legs {
         Legwear::Breeches | Legwear::Tassets if !split => 3.6,
         _ if skirt > 42. => 1.8,
@@ -54,9 +55,14 @@ pub(super) fn hem(p: &Palette, costume: NpcCostume, build: Build) -> Sculpt {
         let ripple = (0.32 + t * 1.56) * crease;
         let spread = t.powf(0.62);
         let ease = fullness * (t * 3.1).min(1.);
-        let lateral = 17.1 + (width - 17.1) * spread + ripple + 0.6 * ease;
+        let bell = if flared { 3.6 * t * t } else { 0. };
+        let lateral = 17.1 + (width - 17.1) * spread + ripple + 0.6 * ease + bell;
         let depth = 11.6 + (width - 15.2) * spread + ripple + ease;
-        let vent = front.max(0.).powi(24) * (skirt * 0.29);
+        let vent = if flared {
+            front.max(0.).powi(4) * skirt * 0.33 + 1.4 * (a * 6.).cos()
+        } else {
+            front.max(0.).powi(24) * (skirt * 0.29)
+        };
         let edge = (a * 5.).sin() * 1.38 + a.sin() * 1.36;
         let height = WAIST - (skirt + WAIST - vent + edge) * t;
         vec3(
@@ -145,7 +151,12 @@ pub(super) fn back(p: &Palette, style: Back, build: Build) -> Sculpt {
         Back::Auto | Back::Bare => unreachable!("no custom drape"),
     };
     let point = |t: f32, lateral: f32, layer: f32| {
-        let width = 17.5 + (bottom - 17.5) * t.sqrt();
+        let fall = if p.gender == Gender::Feminine {
+            t * t
+        } else {
+            t.sqrt()
+        };
+        let width = 17.5 + (bottom - 17.5) * fall;
         let fold = (lateral * 12. + t * 0.79).cos();
         let edge = match style {
             Back::Pennant => 25. * (1. - lateral.abs()),

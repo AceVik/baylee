@@ -116,7 +116,8 @@ export function blocker(prop) {
     return { Rect: { min: corner(-1), max: corner(1) } };
 }
 export function decode(text) {
-    const world = JSON.parse(text);
+    // Match the client's legacy appearance without changing neutral enemy behaviour.
+    const world = JSON.parse(text, (key, value) => key === "gender" && value === "Neutral" ? "Masculine" : value);
     // Match the engine's compatibility view for legacy two-zone packages.
     if (world.version === 1) {
         for (const zone of ["town", "forest"]) {
@@ -221,7 +222,7 @@ export function newNpc(w, role, at) {
         name: { de: roles[role] + " " + id, en: role + " " + id },
         dialogue: { de: "Willkommen.", en: "Welcome." },
         offers: role === "Merchant" ? [{ item: "Band", price: 5 }] : [],
-        appearance: { people: "Human", skin: 1, hair: 1, eyes: 2, cloak: 3, style: 1 },
+        appearance: { people: "Human", skin: 1, hair: 1, eyes: 2, cloak: 3, style: 1, gender: "Masculine" },
     };
 }
 export function place(scene, tool, at) {

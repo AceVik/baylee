@@ -57,6 +57,24 @@ impl Surface {
 }
 
 impl Sculpt {
+    /// Alter the cut before computing normals. A hat can share its mesh
+    /// with the face without changing any of the vertices underneath.
+    pub fn shape_layer(&mut self, add: impl FnOnce(&mut Self), cut: impl Fn(Vec3) -> Vec3) {
+        let start = self.positions.len();
+        add(self);
+        self.reshape_from(start, cut);
+    }
+
+    pub fn reshape(&mut self, cut: impl Fn(Vec3) -> Vec3) {
+        self.reshape_from(0, cut);
+    }
+
+    fn reshape_from(&mut self, start: usize, cut: impl Fn(Vec3) -> Vec3) {
+        for point in &mut self.positions[start..] {
+            *point = cut(Vec3::from(*point)).to_array();
+        }
+    }
+
     /// Blend from the hem's width at the belt to the rib cage higher up.
     /// Fitting the complete jacket also fits the straps and buckles to it.
     pub fn fit_waist(&mut self, build: super::motion::Build) {

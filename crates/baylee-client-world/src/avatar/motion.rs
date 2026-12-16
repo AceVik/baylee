@@ -14,6 +14,7 @@ pub(super) enum Joint {
     Body,
     Hem,
     Head,
+    Locks(usize),
     Eyes,
     Mantle,
     Tail,
@@ -49,8 +50,7 @@ impl From<Appearance> for Build {
             People::Dwarf => (0.322, 1.16, 0.988, 1.05, vec3(0.49, 0.538, 0.53)),
         };
         let (shoulder, hips, jaw, muscle) = match look.gender {
-            Gender::Neutral => (1., 1., 1., 1.),
-            Gender::Masculine => (1.09, 0.96, 1.055, 1.06),
+            Gender::Masculine | Gender::Legacy => (1.09, 0.96, 1.055, 1.06),
             Gender::Feminine => (0.94, 1.09, 0.964, 0.94),
         };
         let (breadth, girth, height) = match look.physique {
@@ -193,6 +193,7 @@ pub(super) struct Pose {
     body: Transform,
     hem: Transform,
     head: Transform,
+    locks: [Transform; 2],
     eyes: Transform,
     mantle: Transform,
     tail: Transform,
@@ -292,6 +293,7 @@ impl Pose {
             body,
             hem,
             head,
+            locks: super::hair::pose(avatar, head, &gait, t),
             eyes,
             mantle,
             tail,
@@ -306,6 +308,7 @@ impl Pose {
             Joint::Body => self.body,
             Joint::Hem => self.hem,
             Joint::Head => self.head,
+            Joint::Locks(i) => self.locks[i],
             Joint::Eyes => self.eyes,
             Joint::Mantle => self.mantle,
             Joint::Tail => self.tail,

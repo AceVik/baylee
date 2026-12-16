@@ -172,21 +172,24 @@ pub(super) fn beard(m: &mut Sculpt, p: &Palette) {
                 ],
             );
         }
-        for i in 0..5_u8 {
-            let f = f32::from(i);
-            let dir = if i % 2 == 0 { s } else { -s };
-            let at = vec3((12.3 - f * 1.47) * s + dir, -22. - f * 3.9, 22.5 + f * 1.47);
-            m.oval(
-                p.hair.tone(1.12 + 0.13 * dir),
-                at,
-                vec3(3.43, 5.42, 3.45),
-                Quat::from_rotation_z(dir * 0.7),
-            );
-        }
         let tie = vec3(s * 5.85, -40.4, 28.5);
+        // Twin ropes leave the cheek, alternate over and under, then draw
+        // together inside the metal band. Mirror the twist on the other side.
+        let cheek = vec3(13.4 * s, -17.8, 17.);
+        for strand in SIDES {
+            let braid: [_; 15] = std::array::from_fn(|i| {
+                let t = i as f32 / 14.;
+                let (across, forward) = (t * std::f32::consts::TAU * 2.).sin_cos();
+                let centre = cheek.lerp(tie, t) + Vec3::Z * (15. * t * (1. - t));
+                let twist = vec3(across * s, -0.34 * across, forward) * strand;
+                let radius = 2.67 - 1.05 * t.powi(3);
+                (centre + twist * (radius - 0.33), radius)
+            });
+            m.lock(p.hair.tone(1.04 + 0.13 * strand), 0.95, &braid);
+        }
         m.cord(p.gold, 3.87, tie - Vec3::Y * 2., tie + Vec3::Y * 2.);
         m.cord(p.leather, 4., tie - Vec3::Y * 0.67, tie + Vec3::Y * 0.67);
-        m.sweep(
+        m.lock(
             p.hair,
             0.86,
             &[
@@ -195,7 +198,7 @@ pub(super) fn beard(m: &mut Sculpt, p: &Palette) {
                 (tie + vec3(s * 1.94, -10., 1.8), 0.3),
             ],
         );
-        m.sweep(
+        m.lock(
             p.hair.tone(1.25),
             0.93,
             &[
