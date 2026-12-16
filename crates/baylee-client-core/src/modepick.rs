@@ -186,7 +186,10 @@ pub struct Ticks {
 
 impl Ticks {
     /// The ticks and cursor for `card`'s chooser against `sets`: what was
-    /// ticked while they still fit the offer, else a fresh start.
+    /// ticked while they still fit the offer, else a fresh start, its cursor
+    /// on the first mode that can be ticked at all (tick row `i` is mode
+    /// `i`): Three Steps Ahead with nothing on the stack stood the cursor on
+    /// its counter, which no key could tick.
     #[must_use]
     pub fn for_card(self, card: baylee_core::ids::ObjectId, sets: &ModeSets) -> Self {
         if self.card == Some(card) {
@@ -198,7 +201,7 @@ impl Ticks {
             Self {
                 card: Some(card),
                 set: sets.start(),
-                cursor: 0,
+                cursor: usize::try_from(sets.reach().trailing_zeros()).unwrap_or(0),
             }
         }
     }
@@ -369,7 +372,11 @@ mod tests {
         };
         assert_eq!(ticks.for_card(a, &sets), ticks);
         let fresh = ticks.for_card(b, &sets);
-        assert_eq!((fresh.card, fresh.set, fresh.cursor), (Some(b), 0b100, 0));
+        assert_eq!(
+            (fresh.card, fresh.set, fresh.cursor),
+            (Some(b), 0b100, 2),
+            "a fresh chooser stands on the first mode it can tick"
+        );
     }
 
     #[test]

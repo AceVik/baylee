@@ -518,6 +518,11 @@ fn three_steps_ahead_pays_the_two_spree_modes_ticked_and_resolves_both() {
         "each mode draws its own price"
     );
     assert!(!sheet.open(0), "nothing on the stack to counter");
+    assert_eq!(
+        sheet.cursor(),
+        1,
+        "the cursor stands on the first mode that can be ticked, not the counter"
+    );
 
     input::pick_choice(&mut duel, MODE_TICK + 1);
     let one = crate::modesheet::standing(&duel).expect("sheet");
