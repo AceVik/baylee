@@ -242,9 +242,18 @@ fn for_dating(at: &Path) -> std::io::Result<fs::File> {
         .open(at)
 }
 
-/// `build <name> --profile <profile> -- <cargo test arguments>`: see the
-/// module's note. Its exit code is cargo's.
-pub fn build(name: &str, profile: &str, args: &[String]) -> Result<i32> {
+/// `build <name> --profile <profile> [--group <group>] -- <cargo test
+/// arguments>`: see the module's note. A group adds `-p` for each of its
+/// packages (`ci_groups.rs`). Its exit code is cargo's.
+pub fn build(name: &str, profile: &str, group: Option<&str>, args: &[String]) -> Result<i32> {
+    ensure!(
+        group.is_none() || !args.iter().any(|a| a == "--"),
+        "`ci-cache build --group` takes no test arguments after `--`"
+    );
+    let selection = group
+        .map(crate::ci_groups::selection)
+        .transpose()?
+        .unwrap_or_default();
     // The stamp goes first: crates rebuilt from this tree under a stamp
     // naming the tree they were restored from would let `prepare` call a
     // file unchanged that this tree had changed. With no stamp the next run
@@ -260,6 +269,7 @@ pub fn build(name: &str, profile: &str, args: &[String]) -> Result<i32> {
         .args(["test", "--no-run", "--profile", profile])
         .arg("--message-format=json-render-diagnostics")
         .args(args)
+        .args(&selection)
         .stdout(Stdio::piped());
     let mut child = cargo.spawn().context("starting cargo")?;
     let stdout = child.stdout.take().context("cargo's output")?;
@@ -627,13 +637,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_stamp_without_a_commit_is_refused_before_git_runs() {
-        assert!(settle("", &[]).is_err());
-        assert!(settle("not a commit", &[]).is_err());
-        assert!(settle(&"g".repeat(40), &[]).is_err());
-    }
-
     /// `cargo test --tests` names a binary its integration tests start only
     /// by its copy beside the build directory (`target/gate/run-a`); the
     /// unit it came from (`build/baylee-a/<hash>/out/run_a`) is kept, and a
@@ -663,6 +666,13 @@ mod tests {
         let elsewhere = unit_dirs(&build, &BTreeSet::from([root.join("elsewhere/run-a")]));
         assert!(elsewhere.is_empty());
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_stamp_without_a_commit_is_refused_before_git_runs() {
+        assert!(settle("", &[]).is_err());
+        assert!(settle("not a commit", &[]).is_err());
+        assert!(settle(&"g".repeat(40), &[]).is_err());
     }
 
     #[test]

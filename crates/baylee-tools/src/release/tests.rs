@@ -20,17 +20,47 @@ fn run() -> Value {
 fn jobs() -> Vec<Value> {
     let mut jobs: Vec<_> = REQUIRED_JOBS
         .into_iter()
-        .filter(|name| !["test", "test-release"].contains(name))
         .map(|name| json!({"name":name,"conclusion":"success"}))
         .collect();
-    jobs.extend([
-        json!({"name":"test (1/2)","conclusion":"success"}),
-        json!({"name":"test (2/2)","conclusion":"success"}),
-        json!({"name":"test-release (1/2)","conclusion":"success"}),
-        json!({"name":"test-release (2/2)","conclusion":"success"}),
-        json!({"name":"build (macos-latest)","conclusion":"skipped"}),
-    ]);
+    jobs.push(json!({"name":"build (macos-latest)","conclusion":"skipped"}));
     jobs
+}
+
+/// The test suites' rows in `REQUIRED_JOBS`, `(job, group)`.
+fn required_rows() -> BTreeSet<(&'static str, &'static str)> {
+    REQUIRED_JOBS
+        .into_iter()
+        .filter_map(|name| name.strip_suffix(')')?.split_once(" ("))
+        .collect()
+}
+
+/// A job of `ci.yml` by its id: its lines up to the next job.
+fn job_block<'a>(jobs: &'a str, id: &str) -> &'a str {
+    let head = format!("\n  {id}:\n");
+    let start = jobs
+        .find(&head)
+        .unwrap_or_else(|| panic!("ci.yml has no job {id}"))
+        + head.len();
+    let rest = &jobs[start..];
+    let end = rest
+        .lines()
+        .scan(0, |at, line| {
+            let here = *at;
+            *at += line.len() + 1;
+            Some((here, line))
+        })
+        .find(|(_, line)| {
+            line.strip_prefix("  ")
+                .and_then(|l| l.strip_suffix(':'))
+                .is_some_and(|id| {
+                    !id.is_empty()
+                        && id
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                })
+        })
+        .map_or(rest.len(), |(at, _)| at);
+    &rest[..end]
 }
 fn artifacts() -> Vec<Value> {
     TARGETS
@@ -104,7 +134,8 @@ fn every_required_job_and_every_matrix_row_must_run_and_succeed() {
         assert!(verify(&missing, &artifacts()).is_err());
     }
     for conclusion in ["skipped", "failure", "cancelled", "neutral", "timed_out"] {
-        for name in ["test-release (2/2)", "test (2/2)"] {
+        for (job, group) in required_rows() {
+            let name = format!("{job} ({group})");
             let mut changed = jobs();
             changed.iter_mut().find(|j| j["name"] == name).unwrap()["conclusion"] =
                 json!(conclusion);
@@ -114,10 +145,34 @@ fn every_required_job_and_every_matrix_row_must_run_and_succeed() {
             );
         }
     }
-    assert!(
-        unproven_jobs(&[json!({"name":"test-release (1/2)","conclusion":"success"})])
-            .contains(&"test")
-    );
+    // One group's job proves nothing about another's, nor do the rows of the
+    // layout before the groups (two partitions of the whole suite).
+    let unproven = unproven_jobs(&[json!({"name":"test-release (cards)","conclusion":"success"})]);
+    assert!(unproven.contains(&"test (cards)") && unproven.contains(&"test-release (rules)"));
+    assert!(!unproven.contains(&"test-release (cards)"));
+    let partitions: Vec<Value> = REQUIRED_JOBS
+        .into_iter()
+        .filter(|name| !name.contains(" ("))
+        .map(|name| json!({"name":name,"conclusion":"success"}))
+        .chain(
+            [
+                "test (1/2)",
+                "test (2/2)",
+                "test-release (1/2)",
+                "test-release (2/2)",
+            ]
+            .map(|name| json!({"name":name,"conclusion":"success"})),
+        )
+        .collect();
+    assert_eq!(unproven_jobs(&partitions).len(), required_rows().len());
+}
+
+/// `REQUIRED_JOBS` names every job of `ci.yml` it needs, and every row of the
+/// two test suites' `group:` matrices: a group the workflow gains is a job a
+/// release must wait for, and one it loses can no longer pass. `baylee-dev`'s
+/// `ci_groups.rs` pins the same matrices to its groups.
+#[test]
+fn required_jobs_are_the_workflows_jobs_and_matrix_rows() {
     let workflow = fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/ci.yml"),
     )
@@ -128,8 +183,27 @@ fn every_required_job_and_every_matrix_row_must_run_and_succeed() {
         .filter_map(|line| line.strip_prefix("  ").and_then(|v| v.strip_suffix(':')))
         .collect();
     for name in REQUIRED_JOBS {
-        assert!(ids.contains(name), "CI renamed required job {name}");
+        let id = name.split_once(" (").map_or(name, |(id, _)| id);
+        assert!(ids.contains(id), "CI renamed required job {id}");
     }
+    let mut rows = BTreeSet::new();
+    for job in ["test", "test-release"] {
+        let block = job_block(jobs, job);
+        assert!(
+            block.contains(&format!("name: {job} (${{{{ matrix.group }}}})")),
+            "{job}'s rows are named `{job} (<group>)`"
+        );
+        let groups: Vec<&str> = block
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("group: [")?.strip_suffix(']'))
+            .flat_map(|list| list.split(", "))
+            .collect();
+        assert!(!groups.is_empty(), "{job} has a `group:` matrix");
+        for group in groups {
+            assert!(rows.insert((job, group)), "{job} lists {group} twice");
+        }
+    }
+    assert_eq!(rows, required_rows());
 }
 
 #[test]

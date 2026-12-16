@@ -9,8 +9,8 @@ name: ci
 #   `baylee-tools release` also requires each job named in its
 #   REQUIRED_JOBS to have run and passed in that run, so nothing here can be
 #   skipped on a commit that is then released.
-# - **pull request**: the quick half (fmt, clippy, the debug suite in two
-#   partitions, shipped-features, validate, deny, web-feedback), each only
+# - **pull request**: the quick half (fmt, clippy, the debug suite in one job per
+#   package group, shipped-features, validate, deny, web-feedback), each only
 #   when its inputs changed. The
 #   label `ci:full` runs a PR as a main push would; so does any change to CI
 #   itself.
@@ -165,7 +165,9 @@ jobs:
   # read, and the PR-only platform matrix wrote five more. So only a push to
   # main writes a cache now, and every other run restores main's. Jobs no
   # cache is written for (bench, msrv, the nightly matrix's other rows)
-  # restore none either; its Linux x86_64 row reads the debug suite's.
+  # restore none either; its Linux x86_64 row reads the debug suite's. The
+  # debug suite keeps one per group; these readers take `servers`', the
+  # widest without Bevy, for the registry and the `tools` profile it holds.
   clippy:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
@@ -181,7 +183,7 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: tests-debug
+          shared-key: tests-debug-servers
           save-if: false
       # The training crates are not CI's (owner, 30.10.2026): see the test job.
       - run: cargo clippy --workspace --all-targets --exclude baylee-train --exclude baylee-train-ops -- -D warnings
@@ -194,30 +196,36 @@ jobs:
   # which is what lets three dozen of them share one server that allows a
   # hundred connections in total.
   #
-  # Two partitions, each building the whole suite and running half of it.
-  # Measured 08.10.2026: 10346 tests, 2716 s of test time, 860 s on one
-  # four-core runner after 3.5 min (warm) to 7.7 min (cold) of compiling; the
-  # longest test alone is 271 s, which is the floor any split runs into. Each
-  # half compiles for itself rather than sharing a `nextest archive`: the
-  # archive would be gigabytes of Bevy test binaries to upload and download,
-  # and the e2e tests reach other binaries by compile-time paths.
+  # One job per package group (`cargo dev ci-groups`,
+  # crates/baylee-dev/src/ci_groups.rs), the same groups as `test-release`:
+  # each selects its packages with `-p`, so it compiles only what they need
+  # and runs only their tests, and every workspace package but the training
+  # crates is in exactly one group or every job stops. Until 12.2026 two
+  # partitions each compiled the whole suite and ran half of it; on main
+  # (seven pushes, 10.–15.12.2026) a half ran 38–58 min, 7–24 of them
+  # compiling and 22–42 running, and the run waited on it. The groups hold
+  # 1,400–2,600 s of test time each (36,665 tests, 11,061 s; run
+  # 49501917390), about 6 to 11 minutes on the four cores; the longest test
+  # alone, `every_file_decodes_whole_and_finite` (client), is 435 s and the
+  # floor of its group. Each group compiles for itself rather than sharing a
+  # `nextest archive`: the archive would be gigabytes of Bevy test binaries
+  # to upload and download, and the e2e tests reach other binaries by
+  # compile-time paths. `docs/releasing.md` §"CI" has the numbers.
   test:
-    name: test (${{ matrix.partition }}/2)
+    name: test (${{ matrix.group }})
     needs: changes
     if: needs.changes.outputs.tests == 'true'
     runs-on: ubuntu-24.04
-    # 30 until 15.10.2026: the full generated pool (9078 cards) put the
-    # per-card sweeps of partition 1 past it (harness 172 s on ten cores
-    # here, over 19 min on the four-core runner). 50 until 29.10.2026, when
-    # partition 1 ran p50 31.8 / p95 40.5 min warm and hit 50 once cold
-    # (run 39778675890); the harness is eight shards across both halves now.
-    # 14.12.2026, run 49326626570: a 33-minute rebuild left partition 2
-    # one test short at 65 minutes. Budget for rebuilding and the full suite.
-    timeout-minutes: 100
+    # 100 for each half of the whole suite until 12.2026 (a 33-minute rebuild
+    # left one 65-minute half a test short, run 49326626570). A group is a
+    # fraction of that; this budgets a cold build of the largest group and
+    # its tests, about 1.5× what that was measured at. Due a measurement on
+    # CI once the groups have run.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        partition: [1, 2]
+        group: [cards, rules, host, client, servers]
     services:
       postgres:
         image: postgres:18-alpine
@@ -250,36 +258,40 @@ jobs:
       - id: toolchain
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
       - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
+      # A cache per group: `-p` builds the third-party crates with the
+      # features that group's packages ask for, so no group's build is
+      # another's.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: tests-debug
+          shared-key: tests-debug-${{ matrix.group }}
           cache-on-failure: true
           # The nightly writes too: after an eviction a quiet main stayed
           # cold until its next push.
-          save-if: ${{ matrix.partition == 1 && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
+          save-if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
       # Our own crates, which rust-cache leaves out: the newest main build's,
-      # one entry a commit, set fresh by `ci-cache prepare` where this tree
-      # has not changed them (`crates/baylee-dev/src/ci_cache.rs` says why
-      # that is safe). The repository variable `CI_WORKSPACE_CACHE=off`
-      # turns it off; every crate of ours then builds, as before.
+      # one entry a commit and group, set fresh by `ci-cache prepare` where
+      # this tree has not changed them (`crates/baylee-dev/src/ci_cache.rs`
+      # says why that is safe). The repository variable
+      # `CI_WORKSPACE_CACHE=off` turns it off; every crate of ours then
+      # builds, as before.
       - if: vars.CI_WORKSPACE_CACHE != 'off'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             target/gate/build/baylee-*
             target/gate/build/xtask
-            target/ci-ws/tests-debug
-          key: ws-tests-debug-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
-          restore-keys: ws-tests-debug-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
+            target/ci-ws/tests-debug-${{ matrix.group }}
+          key: ws-tests-debug-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
+          restore-keys: ws-tests-debug-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
       - if: vars.CI_WORKSPACE_CACHE != 'off'
-        run: cargo dev ci-cache prepare tests-debug
+        run: cargo dev ci-cache prepare tests-debug-${{ matrix.group }}
       - uses: taiki-e/install-action@d042af60014eb018fcd01f57f4f62118b69e3ea6 # nextest branch: installs nextest
       # Before the suite, not after: run 40556109917 lost a green 40-minute
       # partition when this install hung behind it. The bounded install
       # includes dpkg triggers: that run spent 295 s downloading and was
-      # killed during man-db after unpacking.
+      # killed during man-db after unpacking. The keyring is the client's.
       - name: Linux credential-store packages
-        if: matrix.partition == 1
+        if: matrix.group == 'client'
         shell: bash
         run: |
           sudo timeout --kill-after=15s 600 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
@@ -292,46 +304,43 @@ jobs:
       # hides how much else is broken.
       # The training crates (baylee-train, baylee-train-ops) are not CI's:
       # they are built, linted and tested locally, where the local gate runs
-      # them (owner, 24.10. and 30.10.2026). xtask still links baylee-train
-      # without `play`, so its library compiles as a dependency. Engine,
-      # house-AI and gamehost coverage stays in CI.
+      # them (owner, 24.10. and 30.10.2026), and are in no group. xtask and
+      # the gateway's tests still link baylee-train, so its library compiles
+      # in the `servers` group as a dependency. Engine, house-AI and gamehost
+      # coverage stays in CI.
       # In the profile `gate` (`Cargo.toml`), as the local gate: the dev
       # profile with the crates the slowest tests spend their time in at
-      # opt-level 1, and no debug info. Until 13.11.2026 this ran in the plain
-      # `test` profile: 7.4 min of compiling and then 31.7 and 19.4 min of
-      # running (run 43386609388), while the optimized suite ran all of it in
-      # 11.4 min. The timings above and the timeout are from before the
-      # change and are due a new measurement.
+      # opt-level 1, and no debug info.
       #
-      # Built first by `ci-cache build` with the same arguments, which then
+      # Built first by `ci-cache build` with the same selection, which then
       # stamps the build for the next run; the cache is saved before any test
-      # runs, so nothing a test writes is kept.
+      # runs, so nothing a test writes is kept. `ci-groups run` selects the
+      # same packages for the tests.
       - name: Build the suite
         run: >-
-          cargo dev ci-cache build tests-debug --profile gate --
-          --locked --workspace --lib --bins --tests --examples
-          --exclude baylee-train --exclude baylee-train-ops
-      - if: vars.CI_WORKSPACE_CACHE != 'off' && matrix.partition == 1 && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
+          cargo dev ci-cache build tests-debug-${{ matrix.group }} --profile gate
+          --group ${{ matrix.group }} --
+          --locked --lib --bins --tests --examples
+      - if: vars.CI_WORKSPACE_CACHE != 'off' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
           path: |
             target/gate/build/baylee-*
             target/gate/build/xtask
-            target/ci-ws/tests-debug
-          key: ws-tests-debug-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
+            target/ci-ws/tests-debug-${{ matrix.group }}
+          key: ws-tests-debug-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
       - run: >-
-          cargo nextest run --locked --cargo-profile gate
-          --workspace --lib --bins --tests --examples --no-fail-fast
-          --exclude baylee-train --exclude baylee-train-ops
-          --partition count:${{ matrix.partition }}/2
+          cargo dev ci-groups run ${{ matrix.group }} --
+          nextest run --locked --cargo-profile gate
+          --lib --bins --tests --examples --no-fail-fast
       # A bench under nextest measures in full (`--bench`); `cargo test` runs
       # each one once, which is all a test needs (`docs/dev/commands.md`).
+      # Each group runs its own packages' benches, in the build above.
       - name: Benches run once
-        if: matrix.partition == 2
-        run: cargo test --locked --profile gate --workspace --bench decisions --bench client --bench frames --bench basics
+        run: cargo dev ci-groups benches ${{ matrix.group }} -- test --locked --profile gate
       - name: Isolated Linux credential-store round trip
-        if: matrix.partition == 1
+        if: matrix.group == 'client'
         run: cargo dev keyring-linux
 
   # Debug-only behavior has bitten before (a `debug_assert!` hid the mana
@@ -342,22 +351,32 @@ jobs:
   # dropped its cache (docs/releasing.md §"CI"), so 60 min cancelled one
   # eight minutes into the tests.
   #
-  # Two partitions since 28.11.2026, as the debug suite: the job was the run's
-  # long pole at 67–88 minutes (42–54 of them compiling, 32 running 32 085
-  # tests on four cores) and once hit its 90 (run 46026772395). Each half
-  # builds the whole suite, from the workspace cache below, and runs half.
+  # One job per package group, the groups of `test` (`cargo dev ci-groups`).
+  # Two partitions of the whole suite from 28.11.2026 until 12.2026, each
+  # compiling all of it: on main (seven pushes, 10.–15.12.2026) a half ran
+  # 51–75 min, 25–51 of them compiling and 15–26 running. The compile is
+  # mostly the commit stamp's: a release-profile build stamps its commit
+  # (`crates/baylee-build/build.rs`), so every crate above `baylee-build`
+  # (game host, client, gateway, seat, engine server, `baylee-train` under
+  # the gateway's tests and xtask) builds again on every commit, and a run
+  # whose diff was three documents still compiled for 28 and 36 minutes
+  # (run 49501917390). Groups split that between jobs: `cards` and `rules`
+  # are below the stamp, and the stamped crates are spread over `host`,
+  # `client` and `servers`. `docs/releasing.md` §"CI" has the numbers.
   test-release:
-    name: test-release (${{ matrix.partition }}/2)
+    name: test-release (${{ matrix.group }})
     needs: changes
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
-    # The same run spent over an hour compiling each optimized partition.
-    # Leave room for the tests and cache upload even after a full rebuild.
-    timeout-minutes: 150
+    # 150 for each half of the whole suite until 12.2026, after a run that
+    # compiled each half for over an hour (run 49326626570). This budgets a
+    # cold build of the largest group and its tests, about 1.5× what that
+    # was measured at. Due a measurement on CI once the groups have run.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        partition: [1, 2]
+        group: [cards, rules, host, client, servers]
     services:
       postgres:
         image: postgres:18-alpine
@@ -384,43 +403,42 @@ jobs:
       - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: tests-optimized
+          shared-key: tests-optimized-${{ matrix.group }}
           cache-on-failure: true
-          save-if: ${{ matrix.partition == 1 && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
-      # Our own crates, as in `test`. A release-profile build stamps its
-      # commit, so the crates above `baylee-build` build again on every
-      # commit here; the engine, the cards and their tests need not.
+          save-if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
+      # Our own crates, as in `test`. The crates above `baylee-build` build
+      # again on every commit here (the stamp above); the engine, the cards
+      # and their tests need not.
       - if: vars.CI_WORKSPACE_CACHE != 'off'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             target/ci-release/build/baylee-*
             target/ci-release/build/xtask
-            target/ci-ws/tests-optimized
-          key: ws-tests-optimized-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
-          restore-keys: ws-tests-optimized-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
+            target/ci-ws/tests-optimized-${{ matrix.group }}
+          key: ws-tests-optimized-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
+          restore-keys: ws-tests-optimized-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-
       - if: vars.CI_WORKSPACE_CACHE != 'off'
-        run: cargo dev ci-cache prepare tests-optimized
+        run: cargo dev ci-cache prepare tests-optimized-${{ matrix.group }}
       - uses: taiki-e/install-action@d042af60014eb018fcd01f57f4f62118b69e3ea6 # nextest branch: installs nextest
       - name: Build the suite
         run: >-
-          cargo dev ci-cache build tests-optimized --profile ci-release --
-          --locked --workspace --lib --bins --tests --examples
-          --exclude baylee-train --exclude baylee-train-ops
-      - if: vars.CI_WORKSPACE_CACHE != 'off' && matrix.partition == 1 && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
+          cargo dev ci-cache build tests-optimized-${{ matrix.group }} --profile ci-release
+          --group ${{ matrix.group }} --
+          --locked --lib --bins --tests --examples
+      - if: vars.CI_WORKSPACE_CACHE != 'off' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         continue-on-error: true
         with:
           path: |
             target/ci-release/build/baylee-*
             target/ci-release/build/xtask
-            target/ci-ws/tests-optimized
-          key: ws-tests-optimized-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
+            target/ci-ws/tests-optimized-${{ matrix.group }}
+          key: ws-tests-optimized-${{ matrix.group }}-${{ runner.os }}-${{ steps.toolchain.outputs.cachekey }}-${{ github.sha }}
       - run: >-
-          cargo nextest run --locked --cargo-profile ci-release
-          --workspace --lib --bins --tests --examples --no-fail-fast
-          --exclude baylee-train --exclude baylee-train-ops
-          --partition count:${{ matrix.partition }}/2
+          cargo dev ci-groups run ${{ matrix.group }} --
+          nextest run --locked --cargo-profile ci-release
+          --lib --bins --tests --examples --no-fail-fast
 
   # Main builds the actual dist packages once. Tags promote those exact
   # artifacts. A dispatched or `ci:full` run builds them too, but only a main
@@ -476,11 +494,11 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/linux-deps
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
-      # Only the Linux x86_64 row has a cache to read: the debug suite's.
+      # Only the Linux x86_64 row has a cache to read: the debug suite's (`servers`).
       - if: matrix.everything
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: tests-debug
+          shared-key: tests-debug-servers
           save-if: false
       - if: matrix.everything
         run: cargo build --locked --workspace --bins --exclude baylee-train --exclude baylee-train-ops
@@ -516,7 +534,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: tests-debug
+          shared-key: tests-debug-servers
           save-if: false
       # `validate` reads a cache it cannot fill (a pure read, no network), so
       # on a cold cache it compares nothing and says so. `xtask
@@ -564,7 +582,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: tests-debug
+          shared-key: tests-debug-servers
           save-if: false
       - run: cargo dev gate shipped-features
 
