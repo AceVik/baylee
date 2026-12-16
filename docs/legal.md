@@ -511,7 +511,16 @@ not a broader legal approval.
      `table::badge_tests::no_badge_lies_on_another_cards_print`,
      `table::badge_tests::every_drawn_card_stands_inside_its_lane`). Until
      25.09 the tightest rows let it overhang the card before it, its
-     top-right cost corner included;
+     top-right cost corner included. Since 16.12.2026 (the owner's option A,
+     to have the count read at every seat count) a badge whose figures would
+     stand under 10 interface pixels on the screen lies on its **own**
+     card's top-right corner instead, over its cost and the top of its art:
+     an object of ours with its own shadow, as the strip and the plate are,
+     no wider than the card and no lower than the art's foot or the strip,
+     never on another card's print, never over the type line, the text box,
+     the printed box or the artist's and © lines; it goes back off the print
+     wherever the card is drawn large enough
+     (`cardplate::tests::a_count_on_the_table_reads_at_every_size_from_its_own_corner`);
    - the **offer's light** on the felt round a card, which the card lies on
      and which the next card of a fanned lane covers; the owner accepted
      that it shows only on the felt there.

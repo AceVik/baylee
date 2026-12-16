@@ -3356,8 +3356,9 @@ on objects of its own:
   its power and toughness: beside the printed box over the black border,
   on the card's own foot in a fan, upright under a tapped card ("The plate
   says what the card *is* in numbers", below; `docs/legal.md` §3).
-- **The count badge** stands at the card's top-right corner, outside it:
-  over the top edge in a duel, beside the right edge at a ring ("Grouping
+- **The count badge** stands at the card's top-right corner: outside it,
+  over the top edge in an ultrawide duel and beside the right edge
+  elsewhere, or grown onto the corner where it must to be read ("Grouping
   and the token summary"). On the battlefield it is drawn larger than on
   the preview where its room allows (the owner, 16.12.2026: *"Mach die xN
   auf den Kartenstapeln auf dem Battlefield größer"*): beside the card the
@@ -3372,9 +3373,32 @@ on objects of its own:
   the card (an ultrawide duel) it stays as it was, since its rows leave it
   `BADGE_RISE` of felt and no more; an attachment mark stays as it was;
   the preview's badge and a pile's number beside its zone keep their own
-  quads (`only_the_battlefields_count_is_drawn_larger`). More would need
-  more room: the owner's rule that no badge lies on another card's print
-  (`no_badge_lies_on_another_cards_print`) holds it there.
+  quads (`only_the_battlefields_count_is_drawn_larger`).
+
+  **Readable at every seat count** (the owner's option A, 16.12.2026). The
+  room alone left a ring's figures two or three pixels tall. So beside its
+  card a count grows on until its figures stand `cardplate::TABLE_FIGURE_PX`
+  (10 interface pixels) tall on the screen, measured each frame off how
+  long one width of its card is drawn through the camera as it stands
+  (`table::size_the_counts`, `CountSight`; a camera going round or a
+  resized window lays it again, and at rest nothing is written). Grown past
+  its room it lies wholly on its own card's top-right corner, over the
+  cost: its right end on the card's right edge, its top on its top edge, no
+  wider than the card and no lower than the art's foot, or than the strip's
+  shadow where the card wears a strip (`cardplate::table_foot`,
+  `table_badge_most`) — so it reaches no other card, tapped or not: a merged
+  card holds the cell after it, and what lies under the card lies under its
+  badge too (`no_badge_lies_on_another_cards_print` runs every table with
+  the badges grown as for a card a few pixels wide). Where the card is
+  drawn too small for the floor even so, it stops at that corner: a ring of
+  five on a 1280 × 720 window, cards about 23 px wide, gets figures of about
+  8 px on a land and 7 on a creature wearing a strip, up from 2. Over its
+  card (an ultrawide duel) it keeps its size: the rows leave it the felt
+  `BADGE_RISE` tall, and a fanned row there lays the next card over the
+  card's corner. An attachment mark keeps its size. Under a tapped card the
+  plate still keeps off what the badge can reach past the edge, which a
+  grown badge no longer does (`a_rings_count_is_grown_to_be_read_and_rests`,
+  `a_count_on_the_table_reads_at_every_size_from_its_own_corner`).
 - **The offer's light** lies on the felt round the card (`floormat.rs`,
   `floor.wesl`, `floor_light`): a quad under the card, `floormat::REACH`
   (0.10 card widths) past it on every side, added to the felt at

@@ -117,6 +117,9 @@ pub(super) fn add_present_systems(app: &mut App) {
                 table::retire,
                 table::ground_the_shadows,
                 table::keep_upright,
+                // Where the camera stands this frame and the cards have glided:
+                // a count is grown to be read at the size its card is drawn.
+                table::size_the_counts.after(table::apply_camera_rig),
                 // Where the camera is this frame, as well as the cards.
                 table::fit_the_shells.after(table::apply_camera_rig),
             )

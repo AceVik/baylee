@@ -104,8 +104,33 @@ pub(super) fn sync_strip(
 pub struct CountBadge;
 
 /// What a card's badge was put on for: the count, the row step, where it
-/// stands, whether its card is tapped and whether it reads turned round.
-pub(super) type BadgeKey = (u32, f32, BadgePlace, bool, bool);
+/// stands, whether its card is tapped, whether it reads turned round, and
+/// how far down its card it may grow ([`cardplate::table_foot`]).
+pub(super) type BadgeKey = (u32, f32, BadgePlace, bool, bool, f32);
+
+/// What a count beside its card is grown on the screen for (the owner's
+/// option A, 16.12.2026): its count, its row step and how far down its own
+/// card it may reach. [`size_the_counts`] reads it every frame with how
+/// large its card is drawn; a count over its card and an attachment mark
+/// carry none and keep the size [`sync_badge`] laid.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct CountSize {
+    count: u32,
+    rung: f32,
+    foot: f32,
+}
+
+impl CountSize {
+    /// The badge's transform on its card, untapped, for a card one width of
+    /// which is drawn `card_px` long.
+    pub(super) fn laid(self, card_px: Option<f32>) -> Transform {
+        let sight = cardplate::CountSight {
+            card_px,
+            foot: self.foot,
+        };
+        badge_transform(self.rung, BadgePlace::Beside, self.count, sight)
+    }
+}
 
 /// A badge standing over its card ([`BadgePlace::Above`]) stays upright when
 /// the card taps (the owner, 25.09): it is where it would be on the card
@@ -156,8 +181,9 @@ fn tap_of(turn: Quat) -> Quat {
 
 /// Where a card's badge saying `count` lies, in the card's own space,
 /// untapped: over [`cardplate::table_badge_rect`] for `place` — its count's
-/// own quad, grown into the room its card leaves it (the owner, 16.12.2026)
-/// — at the strip's share of its row's step over the face. The badge's mesh
+/// own quad, grown into the room its card leaves it and, seen at `sight`,
+/// on to the floor its figures are read at (the owner, 16.12.2026) — at the
+/// strip's share of its row's step over the face. The badge's mesh
 /// is one quad of [`crate::badgemat::quad_size`] for every badge, so it is
 /// stretched to the rectangle; its material draws that count's quad into it
 /// ([`BadgeMaterial::on_table`]), so the badge grows whole and the same on
@@ -165,8 +191,13 @@ fn tap_of(turn: Quat) -> Quat {
 ///
 /// The strip's height and for the strip's reason: a badge lifted further
 /// would stand over the card laid on this one.
-pub(super) fn badge_transform(rung: f32, place: BadgePlace, count: u32) -> Transform {
-    let rect @ [x0, y0, x1, y1] = cardplate::table_badge_rect(count, place);
+pub(super) fn badge_transform(
+    rung: f32,
+    place: BadgePlace,
+    count: u32,
+    sight: cardplate::CountSight,
+) -> Transform {
+    let rect @ [x0, y0, x1, y1] = cardplate::table_badge_rect(count, place, sight);
     let mesh = crate::badgemat::quad_size();
     Transform {
         scale: Vec3::new((x1 - x0) / mesh.x, (y1 - y0) / mesh.y, 1.0),
@@ -244,17 +275,21 @@ pub(super) fn sync_badge(
         pose(placement.tapped).rotation
     };
     let turned = reads_upside_down(rest, eye);
+    let strip = cardrail::Strip::new(placement.marks, Some(placement.corner), placement.crests);
+    let foot = cardplate::table_foot((!strip.is_empty()).then(|| strip.rect()[1]));
     let key: BadgeKey = (
         placement.badge,
         placement.rung,
         place,
         placement.tapped,
         turned,
+        foot,
     );
     let current = index.badges.get(&placement.object).copied();
-    if current.is_some_and(|((count, rung, at, tapped, turn), _)| {
+    if current.is_some_and(|((count, rung, at, tapped, turn, low), _)| {
         (count, at, tapped, turn) == (key.0, key.2, key.3, key.4)
             && rung.to_bits() == key.1.to_bits()
+            && low.to_bits() == key.5.to_bits()
     }) {
         return;
     }
@@ -272,7 +307,12 @@ pub(super) fn sync_badge(
         .entry((placement.badge, place, turned))
         .or_insert_with(|| materials.add(BadgeMaterial::on_table(placement.badge, place, turned)))
         .clone();
-    let at = badge_transform(placement.rung, place, placement.badge);
+    let at = badge_transform(
+        placement.rung,
+        place,
+        placement.badge,
+        cardplate::CountSight::UNMEASURED,
+    );
     let upright = (place == BadgePlace::Above).then_some(Upright { base, at });
     // Laid for where the card will come to rest; `keep_upright` keeps an
     // upright one so on the way there.
@@ -303,7 +343,61 @@ pub(super) fn sync_badge(
             commands.entity(badge).try_remove::<Upright>();
         }
     }
+    if place == BadgePlace::Beside && placement.badge & cardplate::BADGE_ATTACHED == 0 {
+        commands.entity(badge).try_insert(CountSize {
+            count: placement.badge,
+            rung: placement.rung,
+            foot,
+        });
+    } else {
+        commands.entity(badge).try_remove::<CountSize>();
+    }
     index.badges.insert(placement.object, (key, badge));
+}
+
+/// Grows every count beside its card to be read on the screen (the owner's
+/// option A, 16.12.2026): its figures at least [`cardplate::TABLE_FIGURE_PX`]
+/// tall where its own card's corner has the room, measured off how long one
+/// width of its card is drawn through the camera as it stands this frame
+/// ([`card_px`]), so a camera going round or a window resized lays it again.
+///
+/// At rest it writes nothing: a badge whose place has not moved is compared
+/// and left alone.
+pub fn size_the_counts(
+    shown: Res<ShownRig>,
+    windows: Query<&Window>,
+    ui: Option<Res<UiScale>>,
+    cards: Query<&Transform, Without<CountBadge>>,
+    mut badges: Query<(&ChildOf, &CountSize, &mut Transform), With<CountBadge>>,
+) {
+    let (Some(rig), Some(window)) = (
+        shown.rig(),
+        crate::hud::scale::window_space(&windows, ui.as_deref()),
+    ) else {
+        return;
+    };
+    let lens = Lens::new(rig, window);
+    for (parent, size, mut local) in &mut badges {
+        let Ok(card) = cards.get(parent.parent()) else {
+            continue;
+        };
+        let want = size.laid(card_px(&lens, card));
+        if !local.translation.abs_diff_eq(want.translation, 1e-5)
+            || !local.scale.abs_diff_eq(want.scale, 1e-4)
+        {
+            *local = want;
+        }
+    }
+}
+
+/// How long one width of a card lying as `card` does is drawn through
+/// `lens`, in the interface's pixels: across its face, the way its count's
+/// figures are set.
+fn card_px(lens: &Lens, card: &Transform) -> Option<f32> {
+    let half = Vec3::X * (CARD_WIDTH * 0.5);
+    let left = lens.project_world(card.transform_point(-half))?;
+    let right = lens.project_world(card.transform_point(half))?;
+    Some(left.distance(right))
 }
 
 /// The plate at a card's bottom right (the owner, 25.09): a marker, so a
@@ -342,7 +436,11 @@ pub(super) fn sync_plate(
     // A badge beside the card turns with it, and under a tapped card it
     // hangs where the plate would.
     let badge = (placement.badge > 0 && placement.tapped && place == BadgePlace::Beside)
-        .then(|| cardplate::table_badge_rect(placement.badge, place));
+        // Grown past its room, a count lies wholly on its own card
+        // (`table_badge_rect`): what it can reach past the edge is this.
+        .then(|| {
+            cardplate::table_badge_rect(placement.badge, place, cardplate::CountSight::UNMEASURED)
+        });
     let base = card_transform(&placement.slot, placement.position, false, placement.lift).rotation;
     let body = words.and_then(|words| {
         let words = words.turned(reads_upside_down(base, eye));
