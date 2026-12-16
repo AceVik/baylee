@@ -437,7 +437,8 @@ fn expedition_builder_saves_the_full_fixed_size_list_with_its_commander() {
     let slot = 0;
     let initial = ex::starter(slot, 40).unwrap();
     view.me.starter = slot;
-    view.me.decks[usize::from(slot)] = initial.to_vec();
+    view.me.decks = [0, 1, 2].map(|index| ex::starter(index, 40).unwrap().to_vec());
+    assert!(view.valid(), "the realm converts all three slots together");
     send_event(&mut peer, &event);
     step_until(&mut app, |world| {
         world.resource::<WorldClient>().phase == Phase::Exploring

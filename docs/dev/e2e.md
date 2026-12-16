@@ -124,8 +124,9 @@ gold after every step and verifies starter copies remain protected.
 Append `--duel` after the port to inspect the neutral forest scout instead. The
 driver checks that hovering shows the enemy card without opening a
 conversation and starts the duel with one click. It also checks the
-ring's bonus life at a real two-seat table, concedes through
-the game menu and verifies the return to the forest with progress intact.
+ring's bonus life at a real two-seat table, keeps the opening hand and
+waits until a loss counts. It concedes through the game menu and checks
+the hero's life penalty, unchanged XP and return to the forest.
 
 Use `--expedition` to follow two named heroes on the same guest account
 and check mouse rotation in the saved roster.
@@ -135,7 +136,10 @@ the first hero's measurements again after rejoining. The first hero
 chooses a face, gender and build, walks with held movement keys
 and talks to Mira twice. The return greeting must be visible and the
 realm must remember one meeting partner. The driver opens the existing
-deck builder, checks that unowned cards are absent and saves a change.
+deck builder, checks that unowned, off-colour and banned cards are absent,
+and replaces Llanowar Elves with Fyndhorn Elves. It checks that the
+incomplete list cannot be saved and the final list has 39 cards plus
+its original commander.
 It checks the ordinary library is intact, switches decks with the bar
 and keyboard, buys Fen's mantle and
 equips it in the inventory. It travels through the forest into the vault

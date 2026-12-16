@@ -467,7 +467,7 @@ fn market(client: &mut Client) -> Result<()> {
         [
             "Tauring",
             "Normal",
-            "+1 Startleben",
+            "Maximale LeP +1",
             "Rechtsklick zum Anlegen",
         ]
         .into_iter()
@@ -669,6 +669,14 @@ fn encounter(client: &mut Client) -> Result<()> {
         "the rested hero and the forest scout must start at seven and five life respectively"
     );
     photograph(client, "duell")?;
+    // Turn zero is an unscored technical closure. Wait until both seats
+    // have finished their opening choices before testing a scored loss.
+    client.click(press("Keep"))?;
+    client.wait_until("a scored turn after the opening hand", |s| {
+        s.control("Keep").is_none()
+            && s.at("/view/turn").as_u64().is_some_and(|turn| turn > 0)
+            && s.at_rest()
+    })?;
     client.click(press("ToggleGameMenu"))?;
     client.wait_until("concede in the table menu", |s| {
         s.control("Concede").is_some()

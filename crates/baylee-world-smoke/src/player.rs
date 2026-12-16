@@ -7,7 +7,9 @@ use crate::{
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use baylee_world_protocol::{
     Appearance, ChatChannel, Command, Event, Item, Notice, Outcome, People, Point, Prize, Snapshot,
-    Zone, decks::expedition, near, rpg, wire,
+    Zone,
+    decks::{self, expedition},
+    near, rpg, wire,
 };
 use futures_util::{SinkExt, StreamExt};
 use std::time::Duration;
@@ -507,13 +509,26 @@ impl Player {
                     .any(|d| d.prize == Prize::Gear(Item::Hood)),
                 "missing hood drop"
             );
-            ensure!(
-                expected
-                    .drops
-                    .iter()
-                    .any(|d| matches!(d.prize, Prize::Card(_))),
-                "missing card drop"
-            );
+            let size = expedition::size(&expected.decks[usize::from(expected.starter)])
+                .context("missing reserved Expedition deck size")?;
+            let foe = decks::enemy_starter(2, expected.starter).context("missing house slot")?;
+            let library = expedition::starter(foe, size).context("missing house deck")?;
+            let commander = u16::from(expedition::commander(foe).context("missing house leader")?);
+            let basic = u16::from(expedition::basic(foe).context("missing house basic")?);
+            let mut cards = 0;
+            for drop in &expected.drops {
+                if let Prize::Card(index) = drop.prize {
+                    ensure!(
+                        usize::from(index) < decks::CARDS.len()
+                            && index != commander
+                            && index != basic
+                            && library[usize::from(index)] > 0,
+                        "unexpected card drop {index}"
+                    );
+                    cards += 1;
+                }
+            }
+            ensure!((1..=2).contains(&cards), "expected one or two card drops");
             expected.won = true;
         }
         ensure!(

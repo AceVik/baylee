@@ -330,7 +330,7 @@ async fn encounter(local: &Local, players: &mut [Player], concede: bool) -> Resu
     println!("Every seat and world character agrees on {outcome:?}.");
     if outcome == Notice::Victory {
         try_join_all(players.iter_mut().map(claim)).await?;
-        println!("All players returned to town and claimed exactly one card reward each.");
+        println!("All players returned to town and turned in the victory quest.");
     }
     Ok(())
 }
