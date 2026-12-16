@@ -38,6 +38,27 @@ fn hair_fibres_stay_off_the_face_including_at_the_lock_tips() {
 }
 
 #[test]
+fn short_fur_is_confined_to_the_catfolk_skull() {
+    for people in [People::Human, People::Catfolk] {
+        let palette = Palette::new(Appearance {
+            people,
+            ..default()
+        });
+        let mesh = face::head(&palette).portrait_mesh();
+        let Some(bevy::mesh::VertexAttributeValues::Float32x2(uv)) =
+            mesh.attribute(Mesh::ATTRIBUTE_UV_0)
+        else {
+            panic!()
+        };
+        assert!(uv.iter().flatten().all(|v| (0.0..=1.).contains(v)));
+        // The first row belongs to the skull. Accessories sample the
+        // unpainted band even when the underlying skin carries a coat.
+        assert_eq!(uv[0][1] > 0.19, people == People::Catfolk);
+        assert!(uv.iter().any(|v| v[1].abs() < f32::EPSILON));
+    }
+}
+
+#[test]
 fn narrow_trim_reflects_radially_without_pull_from_the_end_caps() {
     let mut cuff = Sculpt::default();
     cuff.profile(
@@ -65,7 +86,7 @@ fn narrow_trim_reflects_radially_without_pull_from_the_end_caps() {
 
 #[test]
 fn every_cut_has_indexed_finite_geometry_within_the_editor_frame() {
-    for people in [People::Human, People::Catfolk, People::Dwarf, People::Elf] {
+    for people in People::ALL {
         for style in 0..Appearance::STYLES {
             for gender in [Gender::Masculine, Gender::Feminine] {
                 for role in [
@@ -118,7 +139,13 @@ fn every_cut_has_indexed_finite_geometry_within_the_editor_frame() {
                     );
                     let height = match people {
                         People::Dwarf => 1.35..1.59,
-                        People::Human | People::Elf | People::Catfolk => 1.63..1.96,
+                        People::Human
+                        | People::Elf
+                        | People::Catfolk
+                        | People::Foxfolk
+                        | People::Riverfolk
+                        | People::Stoneborn
+                        | People::Vampire => 1.63..1.96,
                     };
                     assert!(
                         lowest.abs() < 0.001 && height.contains(&highest),
@@ -132,7 +159,7 @@ fn every_cut_has_indexed_finite_geometry_within_the_editor_frame() {
 
 #[test]
 fn gait_keeps_ankles_and_knees_connected_and_boot_soles_above_ground() {
-    for people in [People::Human, People::Catfolk, People::Dwarf, People::Elf] {
+    for people in People::ALL {
         for gender in [Gender::Masculine, Gender::Feminine] {
             for physique in 0..3 {
                 check_stride(Avatar::player(Appearance {
@@ -178,7 +205,7 @@ fn check_stride(look: Avatar) {
 
 #[test]
 fn each_planted_boot_holds_its_world_position_in_walk_and_run() {
-    for people in [People::Human, People::Catfolk, People::Dwarf, People::Elf] {
+    for people in People::ALL {
         let look = Avatar::player(Appearance {
             people,
             ..default()
@@ -333,7 +360,7 @@ fn appearance_controls_and_equipment_change_the_rendered_model() {
 
 #[test]
 fn each_build_has_distinct_shoulders_and_fits_the_portrait_wearing_a_full_set() {
-    for people in [People::Human, People::Catfolk, People::Dwarf, People::Elf] {
+    for people in People::ALL {
         for gender in [Gender::Masculine, Gender::Feminine] {
             let shoulder = |physique| {
                 let look = Avatar::player(Appearance {

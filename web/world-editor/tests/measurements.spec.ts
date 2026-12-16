@@ -54,5 +54,5 @@ test("costumed meshes stay grounded and follow the sliders for every ancestry", 
     }
     return pairs;
   });
-  expect(count).toBe(23 * 12);
+  expect(count).toBe(27 * 12);
 });

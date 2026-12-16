@@ -17,6 +17,7 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
     rendered = 0;
   const source = original.town.npcs[0];
   let observedFace: number[] | undefined;
+  let observedAge: number | undefined;
   await page.route("**/*", (route) => {
     const request = route.request();
     const name = new URL(request.url()).pathname.slice(1);
@@ -39,6 +40,7 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
       expect(body.role).toBeTruthy();
       expect(body.appearance).toBeTruthy();
       observedFace = body.appearance.sculpt;
+      observedAge = body.appearance.age;
       if (body.costume?.species && body.costume.species !== "Base")
         expect(body.appearance.people).toBe("Human");
       rendered++;
@@ -64,7 +66,7 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
       "cbor",
     ])
       roots[module + ".js"] = "compiled/" + module + ".js";
-    for (const asset of ["vista", "elf", "human", "catfolk", "dwarf"])
+    for (const asset of ["vista", "elf", "human", "catfolk", "dwarf", "foxfolk", "riverfolk", "stoneborn", "vampire"])
       roots[asset + ".png"] = "../../crates/baylee-client/assets/world/icons/" + asset + ".png";
     if (!Object.hasOwn(roots, name)) return route.abort();
     return route.fulfill({
@@ -121,6 +123,17 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
   await expect(fullness).toHaveValue("50");
   await click("wardTab-face");
   await expect(page.locator('[data-frame="head"]')).toHaveAttribute("aria-pressed", "true");
+  const age = page.getByRole("slider", { name: "Alter", exact: true });
+  await expect(age).toHaveAttribute("aria-valuetext", (source.appearance.age ?? 30) + " Jahre");
+  await age.press("Home");
+  await expect(age).toHaveValue("18");
+  await age.press("End");
+  await expect.poll(() => observedAge).toBe(80);
+  await click("wardDefault-age");
+  await expect(age).toHaveValue("30");
+  await expect.poll(() => observedAge).toBeUndefined();
+  await click("wardUndo");
+  await expect(age).toHaveValue("80");
   const width = page.locator("#wardSculpt-0");
   await expect(page.locator(".face-sliders input")).toHaveCount(4);
   await width.press("End");
@@ -140,24 +153,28 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
   await expect.poll(() => observedFace).toEqual(adjusted);
   await click("wardFaceReset");
   await expect.poll(() => observedFace).toBeUndefined();
+  await expect(age).toHaveValue("30");
   await click("wardUndo");
+  await expect(age).toHaveValue("80");
   await expect.poll(() => observedFace).toEqual(adjusted);
   await page.screenshot({ path: info.outputPath("face-detail.png") });
+  await page.setViewportSize({ width: 900, height: 680 });
+  await page.screenshot({ path: info.outputPath("face-compact.png") });
+  for (const id of ["wardTabs", "wardChoices"]) {
+    const overflow = await page.locator("#" + id).evaluate((panel) => [
+      panel.scrollWidth - panel.clientWidth, panel.scrollHeight - panel.clientHeight,
+    ]);
+    expect(overflow, id).toEqual([0, 0]);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await click("wardTab-species");
   await click("wardSpecies-Owl");
   await click("wardTab-face");
   await expect(page.locator(".face-sliders")).toHaveCount(0);
+  await expect(age).toHaveValue("80");
   await expect(page.locator("#wardChoices")).toContainText("gespeichert");
   await click("wardUndo");
   await expect(page.locator("#wardSculpt-11")).toHaveValue("1");
-  await page.setViewportSize({ width: 900, height: 680 });
-  for (const id of ["wardTabs", "wardChoices"]) {
-    const fits = await page.locator("#" + id).evaluate((panel) =>
-      panel.scrollWidth <= panel.clientWidth && panel.scrollHeight <= panel.clientHeight);
-    expect(fits).toBe(true);
-  }
-  await page.screenshot({ path: info.outputPath("face-compact.png") });
-  await page.setViewportSize({ width: 1440, height: 900 });
   await click("wardTab-looks");
   await ready();
   console.log("Preview mode", await canvas.getAttribute("data-preview"));
@@ -169,7 +186,11 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
   await expect(page.locator(".look-grid button")).toHaveCount(12);
   await click("wardStyle-Cathedral");
   await click("wardTab-species");
-  await expect(page.locator(".species-grid button")).toHaveCount(23);
+  await expect(page.locator(".species-grid button")).toHaveCount(27);
+  await expect(page.locator("#wardSpecies-Foxfolk")).toHaveText("Kitsune");
+  await expect(page.locator("#wardSpecies-Riverfolk")).toHaveText("Meervolk");
+  await expect(page.locator("#wardSpecies-Stoneborn")).toHaveText("Elementar");
+  await expect(page.locator("#wardSpecies-Fox")).toHaveText("Fuchs");
   await click("wardSpecies-Angel");
   await ready();
   await page.screenshot({ path: info.outputPath("species.png") });
@@ -231,7 +252,7 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
     trim: "Jade",
   });
   expect(changed.town.npcs[0].appearance).toMatchObject({
-    face: 7, style: 9, hair: 4, height: -25, fullness: 50, sculpt: adjusted,
+    face: 7, style: 9, hair: 4, height: -25, fullness: 50, sculpt: adjusted, age: 80,
   });
   expect(changed.forest).toEqual(original.forest);
   expect(changed.quests).toEqual(original.quests);

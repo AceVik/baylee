@@ -44,10 +44,14 @@ impl From<Appearance> for Build {
         // Scale the neck, limbs and skull independently. In particular a
         // dwarf has shorter legs, broader ribs and a full-sized skull.
         let (bone, width, body, arm, head) = match look.people {
+            People::Vampire => (0.445, 0.895, 1.15, 1.25, vec3(0.42, 0.535, 0.49)),
             People::Human => (0.425, 0.94, 1.14, 1.22, vec3(0.422, 0.532, 0.49)),
             People::Catfolk => (0.419, 0.9, 1.11, 1.2, vec3(0.47, 0.53, 0.53)),
             People::Elf => (0.455, 0.85, 1.175, 1.28, vec3(0.407, 0.554, 0.49)),
             People::Dwarf => (0.322, 1.16, 0.988, 1.05, vec3(0.49, 0.538, 0.53)),
+            People::Foxfolk => (0.413, 0.87, 1.095, 1.18, vec3(0.457, 0.529, 0.51)),
+            People::Riverfolk => (0.459, 0.834, 1.181, 1.29, vec3(0.416, 0.539, 0.49)),
+            People::Stoneborn => (0.453, 1.073, 1.188, 1.28, vec3(0.461, 0.54, 0.51)),
         };
         let (shoulder, hips, jaw, muscle) = match look.gender {
             Gender::Masculine | Gender::Legacy => (1.09, 0.96, 1.055, 1.06),
@@ -266,10 +270,16 @@ impl Pose {
             ) * Quat::from_rotation_z(0.052 * (t * 1.4).sin() - 0.096 * lead),
         ));
         let tail = Transform::from_translation(pelvis + vec3(0., 0.016, -0.109 * build.waist))
-            .with_rotation(
+            .with_rotation(if avatar.appearance.people == People::Foxfolk {
+                // A slow sweep at rest. The brush trails the counter-rotation
+                // of the hips, lifting and straightening as the stride opens.
+                let sweep = (1.21 * t).sin() * 0.31 * idle + 0.23 * lead + 0.43 * run;
+                let lift = (1.84 * t).sin() * 0.09 * idle + 0.18 * stride + 0.057 * rebound;
+                Quat::from_rotation_y(sweep) * Quat::from_rotation_x(lift)
+            } else {
                 Quat::from_rotation_y((t * 1.54).sin() * 0.38 + lead * 0.28)
-                    * Quat::from_rotation_x((t * 1.89).sin() * 0.18 + 0.26 * stride),
-            );
+                    * Quat::from_rotation_x((t * 1.89).sin() * 0.18 + 0.26 * stride)
+            });
         let arms = Arm::pair(body, build, &gait, &gesture, breath);
         let forward = gait.legs[0]
             .shin

@@ -30,7 +30,7 @@ pub use roster::*;
 pub use scenery::*;
 
 /// The three gateway links negotiate this version independently of table rules.
-pub const VERSION: u16 = 8;
+pub const VERSION: u16 = 9;
 /// Maximum encoded player intent in bytes.
 pub const MAX_CLIENT: usize = 4096;
 /// Maximum encoded relay packet in bytes, including routing.

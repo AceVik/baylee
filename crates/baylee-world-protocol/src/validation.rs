@@ -87,7 +87,7 @@ impl Actor {
     pub fn valid(&self) -> bool {
         self.id.get_version_num() == 7
             && self.at.in_bounds()
-            && self.appearance.valid()
+            && self.appearance.valid_player()
             && crate::valid_equipment(&self.equipped)
             && text(&self.name, 128)
     }

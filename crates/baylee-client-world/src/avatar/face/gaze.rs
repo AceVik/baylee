@@ -35,21 +35,21 @@ impl Eye {
             _ => (1., 0.),
         };
         let (height, lash) = if p.gender == Gender::Feminine {
-            (1.25, 0.37)
+            (1.31, 0.34)
         } else {
-            (1.09, 0.25)
+            (1.16, 0.24)
         };
         let tilt = if p.feline || p.people == People::Elf {
-            0.47
+            0.31
         } else {
-            0.18
+            0.13
         };
         let scale = p.sculpt.eye_scale();
         Self {
             centre: (8.22 + p.sculpt.eye_offset()) * side,
             scale,
-            height: aperture * if p.feline { 1.62 } else { height } * scale,
-            tilt: (tilt + rise + 0.53 * p.sculpt.eye_tilt) * side * scale,
+            height: aperture * if p.feline { 1.62 } else { height } * scale * (1. - 0.12 * p.age),
+            tilt: (tilt + rise + 0.44 * p.sculpt.eye_tilt - 0.13 * p.age) * side * scale,
             lash,
         }
     }
@@ -58,19 +58,19 @@ impl Eye {
     /// and the reflections consistent. The lid corners sink into the temple.
     fn opening(&self, p: &Palette, x: f32) -> [Vec3; 2] {
         let t = (x - self.centre) / (Self::HALF_WIDTH * self.scale);
-        let crown = (1. - t * t).max(0.025);
+        let crown = (1. - t * t).max(0.025).powf(0.82);
         // The high point of the upper eyelid is slightly nasal, while
         // the lower lid dips towards the temple.
-        let y = self.tilt * t - 0.24 * self.centre.signum() * t * crown;
+        let y = self.tilt * t - 0.16 * self.centre.signum() * t * crown;
         let h = self.height * crown;
         // Bring the cornea forwards only where a low brow, a raised cheek
         // or a tilted corner would otherwise bury the edge of the lid.
-        let clearance = 0.42 * p.sculpt.eye_size.max(0.)
-            + 0.27 * (-p.sculpt.brow_height).max(0.)
-            + 0.14 * p.sculpt.cheekbones.max(0.)
-            + 0.36 * (p.sculpt.eye_tilt * t).abs();
-        let z = surface(p, x, 0.).z + 0.08 + 0.81 * crown + clearance;
-        [vec3(x, y - 0.72 * h, z), vec3(x, y + h, z)]
+        let bottom = y - 0.74 * h;
+        let top = y + h;
+        let z = (surface(p, x, 0.).z + 0.12 + 0.53 * crown)
+            .max(surface(p, x, bottom).z + 0.1)
+            .max(surface(p, x, top).z + 0.1);
+        [vec3(x, bottom, z), vec3(x, top, z)]
     }
 
     fn paint(&self, mesh: &mut Sculpt, p: &Palette) {
@@ -89,7 +89,7 @@ impl Eye {
             let [bottom, top] = sample(f);
             let t = (2. * f - 1.) * self.centre.signum();
             let sclera = white.mix(p.skin.flush(0.86), 0.58 * (-t).max(0.).powi(5));
-            let light = 0.79 - 0.38 * t.powi(2);
+            let light = 0.84 - 0.39 * t.powi(2);
             [
                 (bottom, sclera.tone(light)),
                 (top, sclera.tone(0.53 * light)),
@@ -102,12 +102,12 @@ impl Eye {
                 // Cover the outer edge of the iris, including at a grazing
                 // viewing angle. Bury both tips of the lash in the skin.
                 let edge =
-                    sample(f)[usize::from(upper)] + vec3(0., -side * 0.046, 0.48 * taper - 0.18);
+                    sample(f)[usize::from(upper)] + vec3(0., -side * 0.045, 0.31 * taper - 0.11);
                 let outer = (2. * f - 1.) * self.centre.signum();
                 let width = if upper {
                     self.lash * (1. + 0.66 * outer)
                 } else {
-                    -0.16
+                    -0.13
                 };
                 let rim = edge + vec3(0., width * taper, 0.02);
                 (edge, rim, taper)
@@ -124,11 +124,11 @@ impl Eye {
             // between the cornea and the cheek when seen in profile.
             mesh.painted_panel(16, |f| {
                 let (_, rim, taper) = contour(f);
-                let fold = surface(p, rim.x, rim.y + side * taper * 1.61) - Vec3::Z * 0.16;
+                let fold = surface(p, rim.x, rim.y + side * taper * 1.19) - Vec3::Z * 0.26;
                 if upper {
-                    [(rim, p.skin.tone(0.91)), (fold, p.skin.tone(0.64))]
+                    [(rim, p.skin.tone(0.86)), (fold, p.skin.tone(0.62))]
                 } else {
-                    [(fold, p.skin.tone(0.91)), (rim, p.skin)]
+                    [(fold, p.skin.tone(1.09)), (rim, p.skin.tone(1.13))]
                 }
             });
         }
@@ -136,22 +136,22 @@ impl Eye {
     }
 
     fn iris(&self, mesh: &mut Sculpt, p: &Palette) {
-        let radius = self.scale * if p.feline { 2.11 } else { 1.74 };
-        let pupil = self.scale * if p.feline { 0.39 } else { 0.93 };
-        let centre = self.centre * 0.976;
+        let radius = self.scale * if p.feline { 2.11 } else { 1.66 };
+        let pupil = self.scale * if p.feline { 0.39 } else { 0.86 };
+        let centre = self.centre * 0.96;
         // A dark limbal ring, a lit lower iris and the pupil. Clip each
         // chord to the opening so a narrow eye keeps the same iris size.
         for (width, height, depth, pigment) in [
-            (radius, radius, 0.09, p.ink),
-            (radius * 0.86, radius * 0.87, 0.17, p.eye),
+            (radius, radius * 0.88, 0.055, p.ink),
+            (radius * 0.85, radius * 0.77, 0.112, p.eye),
             (
                 pupil,
                 if p.feline {
                     self.height * 0.79
                 } else {
-                    0.82 * self.scale
+                    0.72 * self.scale
                 },
-                0.25,
+                0.17,
                 p.ink.tone(0.12),
             ),
         ] {
@@ -159,23 +159,23 @@ impl Eye {
                 let t = (2. * f - 1.) * 0.998;
                 let [mut bottom, mut top] = self.opening(p, centre + t * width);
                 let h = height * (1. - t * t).sqrt();
-                let y = (0.19 * self.scale).clamp(bottom.y + 0.02, top.y - 0.02);
+                let y = (0.12 * self.scale).clamp(bottom.y + 0.02, top.y - 0.02);
                 bottom.y = bottom.y.max(y - h);
                 top.y = top.y.min(y + h);
                 let forward = Vec3::Z * depth;
                 [
                     (
                         bottom + forward,
-                        pigment.tone(1.41 - t * t * 0.68 + 0.17 * (21. * t).cos()),
+                        pigment.tone(1.29 - t * t * 0.65 + 0.12 * (21. * t).cos()),
                     ),
-                    (top + forward, pigment.tone(0.39)),
+                    (top + forward, pigment.tone(0.29)),
                 ]
             });
         }
         let [bottom, top] = self.opening(p, centre - 0.56 * self.scale);
         mesh.bead(
             Paint::from([255; 3]),
-            bottom.lerp(top, 0.7) + Vec3::Z * 0.34,
+            bottom.lerp(top, 0.7) + Vec3::Z * 0.23,
             vec3(0.32, 0.27, 0.14) * self.scale,
         );
     }

@@ -1,5 +1,5 @@
 // Stable wire keys in protocol order. Translations are only used in the editor.
-import { allNpcs, people } from "./world.js";
+import { ages, allNpcs, people } from "./world.js";
 import type { FaceSculpt, Npc, World } from "./world.js";
 
 export const species = {
@@ -50,12 +50,20 @@ const pigments: Record<Exclude<keyof typeof species, "Angel" | "Satyr">, number[
 export const bodyColors = {
   skin: ["#e6a06f", "#ffcfa5", "#ce8557", "#a96140", "#7e432f", "#562f2a"],
   fur: ["#da7d35", "#f0dab7", "#8392a1", "#905c3f", "#56424b", "#313441"],
+  fox: ["#ce5320", "#f5d8b0", "#a35330", "#754139", "#5b5965", "#312d39"],
+  river: ["#5faca5", "#a9d3c2", "#69a1be", "#6b7ead", "#448182", "#3a556f"],
+  vampire: ["#d6bcb7", "#e9d7d1", "#b69895", "#957070", "#6b4e53", "#473640"],
+  stone: ["#8b8a96", "#c1ae92", "#99735b", "#767e82", "#675b6e", "#4b4b53"],
   hair: ["#5f2c24", "#261f2d", "#b84321", "#e8ad4e", "#dae1ee", "#5e468b"],
   eyes: ["#25ad9a", "#4d9dd4", "#8563c8", "#e59937", "#7d4c34", "#87ae4d"],
   cloak: ["#237377", "#a12934", "#593d7f", "#31588c", "#4c6e43", "#b85a25"],
 };
 export function skinPalette(lineage: Ancestry) {
   if (lineage === "Catfolk") return bodyColors.fur;
+  if (lineage === "Foxfolk") return bodyColors.fox;
+  if (lineage === "Riverfolk") return bodyColors.river;
+  if (lineage === "Vampire") return bodyColors.vampire;
+  if (lineage === "Stoneborn") return bodyColors.stone;
   if (!Object.hasOwn(pigments, lineage)) return bodyColors.skin;
   const linear = (byte: number) => {
     const s = byte / 255;
@@ -379,7 +387,8 @@ export function hairstyle(n: Npc): [string, string[], string] {
 }
 
 export function canGrowBeard(n: Npc) {
-  return n.appearance.gender !== "Feminine" && ["Human", "Dwarf", "Elf"].includes(origin(n));
+  return n.appearance.gender !== "Feminine" &&
+    ["Human", "Dwarf", "Elf", "Riverfolk", "Stoneborn", "Vampire"].includes(origin(n));
 }
 
 // The same head rig supplies both the extended hair and face catalogues.
@@ -421,7 +430,15 @@ export type FaceGroup = keyof typeof faceGroups;
 export type FaceAxis = (typeof faceGroups)[FaceGroup]["sliders"][number][0];
 
 export function canSculpt(n: Npc) {
-  return ["Human", "Elf", "Dwarf", "Catfolk", "Angel", "Demon", "Satyr", "Dryad"].includes(origin(n));
+  const lineage = origin(n);
+  return Object.hasOwn(people, lineage) || ["Angel", "Demon", "Satyr", "Dryad"].includes(lineage);
+}
+
+export function assignAge(n: Npc, years: number) {
+  if (!Number.isInteger(years) || years < ages.min || years > ages.max)
+    throw new RangeError("Das Alter muss zwischen 18 und 80 ganzen Jahren liegen.");
+  if (years === ages.default) delete n.appearance.age;
+  else n.appearance.age = years;
 }
 
 export function sculptFace(n: Npc, axis: FaceAxis, offset: number) {
@@ -501,6 +518,7 @@ function identity(n: Npc) {
     a.style,
     a.gender ?? "Masculine",
     a.face ?? 0,
+    a.age ?? ages.default,
     a.sculpt?.some(Boolean) ? a.sculpt : null,
     a.beard ?? 0,
     a.physique ?? 0,

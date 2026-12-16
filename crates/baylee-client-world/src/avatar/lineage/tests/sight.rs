@@ -99,6 +99,55 @@ fn pupils_stay_visible_for_combined_sculpt_extremes() {
 }
 
 #[test]
+fn aging_changes_the_silhouette_without_hiding_either_pupil() {
+    for people in [
+        People::Human,
+        People::Elf,
+        People::Dwarf,
+        People::Catfolk,
+        People::Foxfolk,
+        People::Riverfolk,
+        People::Stoneborn,
+    ] {
+        for gender in [Gender::Masculine, Gender::Feminine] {
+            let look = Appearance {
+                people,
+                gender,
+                face: 5,
+                ..default()
+            };
+            let mut palette = Palette::new(look);
+            let mut last = None;
+            for age in [0., 0.19, 0.5, 1.] {
+                palette.age = age;
+                let (skull, eyes) = lineage::head(&palette, Avatar::player(look));
+                let (skull, eyes) = (skull.mesh(), eyes.mesh());
+                for mesh in [&skull, &eyes] {
+                    let Some(Float32x3(normals)) = mesh.attribute(Mesh::ATTRIBUTE_NORMAL) else {
+                        panic!("missing face normals");
+                    };
+                    assert!(
+                        normals.iter().all(|n| Vec3::from(*n).is_normalized()),
+                        "{people:?}/{gender:?}, age {age}"
+                    );
+                }
+                for side in SIDES {
+                    let probe = vec2(0.081 * side, 0.);
+                    assert!(front(&eyes, probe) > front(&skull, probe));
+                }
+                // Sample below the cheek in sculpting space. Whisker pads
+                // and guard hairs can cover this landmark on furred heads.
+                let cheek = crate::avatar::face::width(&palette, -14., 15.);
+                if let Some(depth) = last {
+                    assert!(f32::abs(cheek - depth) > 1e-6, "{people:?}, age {age}");
+                }
+                last = Some(cheek);
+            }
+        }
+    }
+}
+
+#[test]
 fn neither_socket_is_hidden_by_a_brow_or_muzzle() {
     use NpcSpecies::{Angel, Demon, Dryad, Hawk, Owl, Raven, Satyr};
     for species in NpcSpecies::ALL.into_iter().skip(1) {

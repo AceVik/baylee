@@ -15,7 +15,9 @@ pub(crate) use proportions::adjust;
 
 use baylee_client_core::Phrase;
 use baylee_client_kit::{Role, controls, feel::Feel, fonts::tf_bold, glyph, px_fixed, tokens};
-use baylee_client_world::{CLOTH, EYES, FUR, HAIR, SKIN};
+use baylee_client_world::{
+    CLOTH, EYES, FOX_FUR, FUR, HAIR, RIVER_SKIN, SKIN, STONE_SKIN, VAMPIRE_SKIN,
+};
 use baylee_world_client_core::WorldClient;
 use baylee_world_protocol::{Appearance, Gender, People};
 use bevy::prelude::*;
@@ -68,17 +70,28 @@ impl Canvas<'_, '_, '_> {
         self.headline(pane, glyph::SUN, self.tr(Phrase::WorldCreate));
         let body = self.scroller(pane);
         let avatar = client.appearance;
-        let feline = avatar.people == People::Catfolk;
+        if self.size.y < self.kit.m.scaled(900.) {
+            let gap = self.kit.m.px(2.);
+            self.cmd
+                .entity(body)
+                .entry::<Node>()
+                .and_modify(move |mut node| {
+                    node.row_gap = gap;
+                });
+        }
         self.ancestries(body, avatar.people);
 
         self.section(body, self.tr(Phrase::WorldWardrobe), "");
         self.grooming(body, avatar);
 
         let dyes = self.column(body, 0.);
-        let (label, palette) = if feline {
-            (Phrase::WorldFur, FUR)
-        } else {
-            (Phrase::WorldSkin, SKIN)
+        let (label, palette) = match avatar.people {
+            People::Catfolk => (Phrase::WorldFur, FUR),
+            People::Foxfolk => (Phrase::WorldFur, FOX_FUR),
+            People::Riverfolk => (Phrase::WorldSkin, RIVER_SKIN),
+            People::Stoneborn => (Phrase::WorldSkin, STONE_SKIN),
+            People::Vampire => (Phrase::WorldSkin, VAMPIRE_SKIN),
+            People::Human | People::Elf | People::Dwarf => (Phrase::WorldSkin, SKIN),
         };
         self.swatches(dyes, Dye::Skin, label, palette, avatar.skin);
         self.swatches(dyes, Dye::Hair, Phrase::WorldHair, HAIR, avatar.hair);
@@ -126,8 +139,7 @@ impl Canvas<'_, '_, '_> {
             "",
             button("cut-before", Action::Haircut(false)),
         );
-        let title = self.column(row, 0.);
-        self.bold(title, self.tr(cut), tokens::INK);
+        self.cut_label(row, cut);
         self.compact(
             row,
             glyph::ARROW_RIGHT,
@@ -155,12 +167,7 @@ impl Canvas<'_, '_, '_> {
                 "",
                 choice("beard", 0, false, Action::Creator(Pick::Beard(false))),
             );
-            let title = self.column(row, 0.);
-            self.bold(
-                title,
-                self.tr(beards[usize::from(avatar.beard)]),
-                tokens::INK,
-            );
+            self.cut_label(row, beards[usize::from(avatar.beard)]);
             self.compact(
                 row,
                 glyph::ARROW_RIGHT,
@@ -168,6 +175,31 @@ impl Canvas<'_, '_, '_> {
                 choice("beard", 1, true, Action::Creator(Pick::Beard(true))),
             );
         }
+    }
+
+    fn cut_label(&mut self, row: Entity, key: Phrase) {
+        let label = self.tr(key);
+        let m = self.kit.m;
+        self.cmd.spawn((
+            Text::new(label),
+            tf_bold(
+                self.kit.fonts,
+                if label.chars().count() > 12 {
+                    m.small
+                } else {
+                    m.text
+                },
+            ),
+            TextLayout::new(Justify::Center, bevy::text::LineBreak::WordOrCharacter),
+            TextColor(tokens::INK),
+            Node {
+                width: m.px(118.),
+                min_width: px_fixed(0.),
+                ..default()
+            },
+            ChildOf(row),
+            Pickable::IGNORE,
+        ));
     }
 
     fn starter_deck(&mut self, pane: Entity, body: Entity, client: &WorldClient) {
@@ -207,9 +239,12 @@ impl Canvas<'_, '_, '_> {
     fn ancestries(&mut self, parent: Entity, current: People) {
         let m = self.kit.m;
         self.section(parent, self.tr(Phrase::WorldPeople), "");
-        let row = self.row(parent, 6.);
-        let choices = [People::Human, People::Catfolk, People::Elf, People::Dwarf];
-        for (index, people) in (0u8..).zip(choices) {
+        let compact = self.size.y < m.scaled(900.);
+        let mut row = self.row(parent, 6.);
+        for (index, people) in (0u8..).zip(People::PLAYABLE) {
+            if index == 4 {
+                row = self.row(parent, 6.);
+            }
             let selected = people == current;
             let (base, edge, ink) = if selected {
                 (Color::srgb(0.21, 0.15, 0.11), tokens::GOLD, tokens::GOLD)
@@ -225,8 +260,8 @@ impl Canvas<'_, '_, '_> {
                         flex_direction: FlexDirection::Column,
                         align_items: AlignItems::Center,
                         width: Val::Percent(100.),
-                        row_gap: m.px(3.),
-                        padding: UiRect::vertical(m.px(5.)),
+                        row_gap: m.px(if compact { 1. } else { 3. }),
+                        padding: UiRect::vertical(m.px(if compact { 2. } else { 5. })),
                         border_radius: BorderRadius::all(m.px(4.)),
                         border: UiRect::all(px_fixed(1.)),
                         ..default()
@@ -235,19 +270,12 @@ impl Canvas<'_, '_, '_> {
                     BorderColor::all(edge),
                 ))
                 .id();
-            self.portrait(
-                face,
-                people,
-                if self.size.y < m.scaled(800.) {
-                    50.
-                } else {
-                    72.
-                },
-            );
+            self.portrait(face, people, if compact { 31. } else { 57. });
             self.cmd.spawn((
                 Text::new(self.tr(ancestry(people))),
                 tf_bold(self.kit.fonts, m.small),
                 TextColor(ink),
+                TextLayout::new(Justify::Center, bevy::text::LineBreak::WordOrCharacter),
                 Pickable::IGNORE,
                 ChildOf(face),
             ));

@@ -90,6 +90,10 @@ WorldSent = Offer sent
 
 WorldElf = Elf
 WorldDwarf = Dwarf
+WorldFoxfolk = Kitsune
+WorldRiverfolk = Merfolk
+WorldStoneborn = Earth Elemental
+WorldVampire = Vampire
 WorldPeople = Ancestry
 WorldCharacter = Character
 WorldEquipment = Equipment
@@ -256,3 +260,4 @@ SculptNoseWidth = Nose width
 SculptNoseLength = Nose length
 SculptMouth = Mouth width
 SculptLips = Lip fullness
+SculptAge = Visible age

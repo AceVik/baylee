@@ -1,4 +1,4 @@
-//! Shared appearance values are signed offsets from each ancestry's build.
+//! Age is an absolute value. Other measures are offsets from the preset.
 //! Keep the shell's pointer grab alive and adjust the preview in place.
 use baylee_client_core::Phrase;
 use baylee_client_kit::{
@@ -18,38 +18,52 @@ use crate::{input::ORDER, shell::Canvas};
 
 #[derive(Component, Clone, Copy)]
 pub(crate) enum Measure {
+    Age,
     Height,
     Fullness,
     Sculpt(usize),
 }
 
 impl Measure {
-    fn limit(self) -> i16 {
-        i16::from(match self {
+    fn bounds(self) -> (i16, i16) {
+        let limit = i16::from(match self {
+            Self::Age => {
+                return (
+                    i16::from(Appearance::MIN_AGE),
+                    i16::from(Appearance::MAX_AGE),
+                );
+            }
             Self::Height => Appearance::MAX_HEIGHT,
             Self::Fullness => Appearance::MAX_FULLNESS,
             Self::Sculpt(_) => Appearance::MAX_SCULPT,
-        })
+        });
+        (-limit, limit)
     }
 
-    pub(super) fn offset(self, position: u8) -> i8 {
-        let value = (i16::from(position.min(100)) - 50) * self.limit();
-        i8::try_from((value + value.signum() * 25) / 50).unwrap_or_default()
+    pub(super) fn value(self, position: u8) -> i16 {
+        let (min, max) = self.bounds();
+        let value = 100 * min + i16::from(position.min(100)) * (max - min);
+        (value + value.signum() * 50) / 100
     }
 
-    pub(super) fn position(self, offset: i16) -> u8 {
-        let limit = self.limit();
-        let value = offset.clamp(-limit, limit);
-        u8::try_from(50 + value * 50 / limit).unwrap_or(50)
+    pub(super) fn position(self, value: i16) -> u8 {
+        let (min, max) = self.bounds();
+        let span = max - min;
+        let distance = value.clamp(min, max) - min;
+        u8::try_from((distance * 100 + span / 2) / span).unwrap_or(50)
     }
 
     fn key(self, position: u8, key: &Key, step: i16) -> u8 {
-        let current = i16::from(self.offset(position));
+        let current = self.value(position);
+        let (min, max) = self.bounds();
         self.position(match key {
             Key::ArrowLeft | Key::ArrowDown => current - step,
             Key::ArrowRight | Key::ArrowUp => current + step,
-            Key::Home => -self.limit(),
-            Key::End => self.limit(),
+            Key::Home => min,
+            Key::End => max,
+            Key::Enter | Key::Space if matches!(self, Self::Age) => {
+                i16::from(Appearance::default().apparent_age())
+            }
             Key::Enter | Key::Space => 0,
             _ => return position,
         })
@@ -57,6 +71,20 @@ impl Measure {
 }
 
 impl Canvas<'_, '_, '_> {
+    pub(super) fn age(&mut self, parent: Entity, avatar: Appearance) {
+        let age = Measure::Age;
+        let range = format!("{} – {}", Appearance::MIN_AGE, Appearance::MAX_AGE);
+        self.section(parent, self.tr(Phrase::SculptAge), &range);
+        let row = controls::slider_with_readout(
+            self.cmd,
+            self.kit,
+            age.position(i16::from(avatar.apparent_age())),
+            (age, Stop::new(ORDER.name, "age")),
+            |v| Measure::Age.value(v).to_string(),
+        );
+        self.add_track(parent, row);
+    }
+
     pub(super) fn proportions(&mut self, parent: Entity, avatar: Appearance) {
         let height = Measure::Height;
         self.section(parent, self.tr(Phrase::WorldHeight), "");
@@ -65,7 +93,7 @@ impl Canvas<'_, '_, '_> {
             self.kit,
             height.position(i16::from(avatar.height)),
             (height, Stop::new(ORDER.name, "height")),
-            |v| format!("{} %", 100 + i16::from(Measure::Height.offset(v))),
+            |v| format!("{} %", 100 + Measure::Height.value(v)),
         );
         self.add_track(parent, row);
 
@@ -81,7 +109,7 @@ impl Canvas<'_, '_, '_> {
             self.kit,
             fullness.position(i16::from(avatar.fullness)),
             (fullness, Stop::new(ORDER.name, "fullness")),
-            |v| Measure::Fullness.offset(v).to_string(),
+            |v| Measure::Fullness.value(v).to_string(),
         );
         self.add_track(parent, row);
     }
@@ -132,7 +160,16 @@ pub(crate) fn adjust(
         if !slider.is_changed() || !slider.is_changed_after(slider.added()) {
             continue;
         }
-        let value = measure.offset(slider.value);
+        let value = measure.value(slider.value);
+        if matches!(measure, Measure::Age) {
+            if let Ok(age) = u8::try_from(value) {
+                client.appearance.age = age;
+            }
+            continue;
+        }
+        let Ok(value) = i8::try_from(value) else {
+            continue;
+        };
         match measure {
             Measure::Height if client.appearance.height != value => {
                 client.appearance.height = value;
@@ -155,15 +192,22 @@ mod tests {
 
     #[test]
     fn every_wire_value_survives_a_redraw_and_every_pixel_is_bounded() {
-        for measure in [Measure::Height, Measure::Fullness, Measure::Sculpt(0)] {
-            let limit = measure.limit();
-            for value in -limit..=limit {
-                assert_eq!(i16::from(measure.offset(measure.position(value))), value);
+        for measure in [
+            Measure::Age,
+            Measure::Height,
+            Measure::Fullness,
+            Measure::Sculpt(0),
+        ] {
+            let (min, max) = measure.bounds();
+            for value in min..=max {
+                assert_eq!(measure.value(measure.position(value)), value);
             }
             for position in 0..=100 {
-                let offset = measure.offset(position);
-                assert!(i16::from(offset).abs() <= limit);
-                assert_eq!(offset, -measure.offset(100 - position));
+                let value = measure.value(position);
+                assert!((min..=max).contains(&value));
+                if min == -max {
+                    assert_eq!(value, -measure.value(100 - position));
+                }
             }
         }
     }

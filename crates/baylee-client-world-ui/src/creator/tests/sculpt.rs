@@ -101,6 +101,46 @@ fn escape_steps_out_of_the_magnifier_before_leaving_the_draft() {
 }
 
 #[test]
+fn age_is_shared_between_the_outfit_and_face_without_changing_old_defaults() {
+    let mut game = layout(UVec2::new(1280, 720));
+    show(&mut game, UpdateEvent::Create);
+    game.update();
+    assert_eq!(client(&game).appearance.apparent_age(), 30);
+    let age = slider(&mut game, "age");
+    let opener = control(&mut game, "sculpt", 0).unwrap();
+    assert!(bounds(game.world(), age).max.y <= bounds(game.world(), opener).min.y);
+    game.world_mut()
+        .resource_mut::<InputFocus>()
+        .set(age, FocusCause::Navigated);
+    key(&mut game, Key::Home);
+    assert_eq!(client(&game).appearance.age, 18);
+    key(&mut game, Key::End);
+    assert_eq!(client(&game).appearance.age, 80);
+    key(&mut game, Key::Space);
+    assert_eq!(client(&game).appearance.apparent_age(), 30);
+    key(&mut game, Key::ArrowRight);
+    assert_eq!(client(&game).appearance.age, 31);
+    assert_eq!(slider(&mut game, "age"), age);
+    press(&mut game, "sculpt", 0);
+    let age = slider(&mut game, "age");
+    game.world_mut()
+        .resource_mut::<InputFocus>()
+        .set(age, FocusCause::Navigated);
+    key(&mut game, Key::ArrowRight);
+    press(&mut game, "sculpt-reset", 0);
+    press(&mut game, "sculpt-back", 0);
+    assert_eq!(client(&game).appearance.age, 32);
+    assert!(client(&game).outbox.is_empty());
+    press(&mut game, "hero-name", 0);
+    key(&mut game, Key::Character("Mira".into()));
+    press(&mut game, "enter", 0);
+    assert!(matches!(
+        client(&game).outbox.front(),
+        Some(Intent::CreateNamed { appearance, .. }) if appearance.age == 32
+    ));
+}
+
+#[test]
 fn every_face_slider_leaves_room_for_both_ends_of_the_thumb() {
     for size in [UVec2::new(1024, 640), UVec2::new(1280, 720)] {
         let mut game = layout(size);

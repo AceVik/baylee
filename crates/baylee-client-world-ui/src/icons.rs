@@ -15,6 +15,10 @@ pub(crate) struct ItemArt {
     catfolk: Handle<Image>,
     elf: Handle<Image>,
     dwarf: Handle<Image>,
+    foxfolk: Handle<Image>,
+    riverfolk: Handle<Image>,
+    stoneborn: Handle<Image>,
+    vampire: Handle<Image>,
 }
 
 impl FromWorld for ItemArt {
@@ -58,6 +62,10 @@ impl FromWorld for ItemArt {
             catfolk: icon!("catfolk"),
             elf: icon!("elf"),
             dwarf: icon!("dwarf"),
+            foxfolk: icon!("foxfolk"),
+            riverfolk: icon!("riverfolk"),
+            stoneborn: icon!("stoneborn"),
+            vampire: icon!("vampire"),
         }
     }
 }
@@ -74,6 +82,10 @@ impl ItemArt {
             People::Catfolk => self.catfolk.clone(),
             People::Elf => self.elf.clone(),
             People::Dwarf => self.dwarf.clone(),
+            People::Foxfolk => self.foxfolk.clone(),
+            People::Riverfolk => self.riverfolk.clone(),
+            People::Stoneborn => self.stoneborn.clone(),
+            People::Vampire => self.vampire.clone(),
         }
     }
 }
@@ -85,8 +97,7 @@ fn each_item_and_ancestry_has_a_distinct_square_painting() {
     let art = ItemArt::from_world(&mut world);
     let images = world.resource::<Assets<Image>>();
     let items = Item::ALL.map(|item| art.item(item));
-    let portraits = [People::Human, People::Catfolk, People::Elf, People::Dwarf]
-        .map(|people| art.portrait(people));
+    let portraits = People::ALL.map(|people| art.portrait(people));
     let mut seen = Vec::new();
     for handle in items.into_iter().chain(portraits) {
         let painting = images.get(&handle).expect("decoded Adventure painting");

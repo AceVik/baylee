@@ -62,7 +62,7 @@ impl Morph {
 
     /// The lower lip stays fixed while the jaw stretches below it.
     pub fn chin_y(&self, y: f32) -> f32 {
-        y - self.chin_length * ((-y - 15.) / 6.54).clamp(0., 1.) * 1.6
+        y - self.chin_length * ((-y - 15.) / 5.78).clamp(0., 1.) * 1.21
     }
 
     pub fn eye_offset(&self) -> f32 {

@@ -18,7 +18,8 @@ function offlineAsset(route: Route, path: string) {
   ])
     roots[module + ".js"] = "compiled/" + module + ".js";
   for (const file of [
-    "vista", "elf", "human", "catfolk", "dwarf", ...templates.map((item) => item.toLowerCase()),
+    "vista", "elf", "human", "catfolk", "dwarf", "foxfolk", "riverfolk", "stoneborn", "vampire",
+    ...templates.map((item) => item.toLowerCase()),
   ])
     roots[file + ".png"] = assets + file + ".png";
   if (!Object.hasOwn(roots, path)) return route.abort();

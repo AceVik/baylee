@@ -109,12 +109,15 @@ figure as it looked when the wardrobe opened.
 * **Stile** offers twelve full outfits. Use **Kleidung kopieren** and
   **Einfügen** to dress several characters alike. Only garments and
   colours transfer. Each character keeps their body, people and equipment.
-* **Völker** offers the four original peoples and nineteen NPC-only options.
+* **Völker** offers seven playable peoples and twenty NPC-only options.
+  Kitsune, merfolk and vampires join humans, catfolk, elves and dwarves.
+  Earth elementals use the humanoid rig and are reserved for NPCs.
+  Kitsune use the playable face rig. The separate Fox keeps its NPC muzzle.
   The latter store a species in `costume` with `Human` as the base.
-  **Körper** offers eight faces and ten hairstyles per gender for the four
-  original peoples, angels, demons, dryads and satyrs. Other species have
-  four variations for feathers, crests or hair. Male humans, elves and
-  dwarves can also choose a beard. Switching to an incompatible body
+  **Körper** offers eight faces and ten hairstyles per gender for all
+  playable peoples, angels, demons, dryads and satyrs. Other species have
+  four variations for feathers, crests or hair. Male humans, elves,
+  dwarves, merfolk, vampires and earth elementals can also choose a beard. Switching to an incompatible body
   clears the beard and resets any unavailable hairstyle. Undo restores
   the entire previous look in one step.
   **Größe** scales the selected build from 75 to 125 percent. **Körperfülle**
@@ -122,13 +125,16 @@ figure as it looked when the wardrobe opened.
   slider restores the unmodified build. A single drag is one undo step.
   Use the full-body camera to compare heights on a fixed floor.
   Skin, fur and scale swatches follow the selected people.
-* **Gesicht** frames the head and lets you pick a base face. For humans,
-  elves, dwarves, catfolk, angels, demons, satyrs and dryads, **Kontur**,
+* **Gesicht** frames the head and lets you pick a base face. **Alter**
+  sets the resident's age in whole years from 18 to 80. The default is
+  30 years, matching older worlds. The editor omits `appearance.age`
+  when the slider is at that default. For all playable peoples and for
+  angels, demons, satyrs and dryads, **Kontur**,
   **Augen** and **Nase & Mund** expose four controls each. The number beside
   a group counts changed sliders. Each drag previews the game mesh and
   records a single undo step on release. Reset one slider with its
   arrow, or use **Alle Regler zurücksetzen** to keep the base face and
-  clear all twelve offsets. Switching to a species with a different head
+  restore age 30 and clear all twelve offsets. Switching to a species with a different head
   preserves the offsets for when you switch back. The optional
   `appearance.sculpt` array holds signed integers from −50 to 50, in
   order of face width, jaw width, chin length, cheekbone prominence, eye

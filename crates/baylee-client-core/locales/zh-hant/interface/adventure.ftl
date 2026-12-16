@@ -84,6 +84,10 @@ WorldSent = 已發出提議
 
 WorldElf = 精靈
 WorldDwarf = 矮人
+WorldFoxfolk = 狐族
+WorldRiverfolk = 人魚
+WorldStoneborn = 土元素
+WorldVampire = 吸血鬼
 WorldPeople = 種族
 WorldCharacter = 角色
 WorldEquipment = 裝備
@@ -244,3 +248,4 @@ SculptNoseWidth = 鼻子寬度
 SculptNoseLength = 鼻子長度
 SculptMouth = 嘴巴寬度
 SculptLips = 嘴唇厚度
+SculptAge = 外觀年齡

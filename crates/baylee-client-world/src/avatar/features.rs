@@ -1,9 +1,10 @@
 //! Ears, whiskers and facial hair. The original twin braids remain the
 //! default for dwarves.
 
+mod fox;
 mod fur;
 mod grooming;
-pub(super) use fur::muzzle;
+pub(super) use fox::brush;
 pub(super) use grooming::{beard, stubble};
 
 use baylee_world_protocol::People;
@@ -14,6 +15,10 @@ use super::palette::{Paint, Palette};
 use super::sculpt::Sculpt;
 
 pub(super) fn ear(m: &mut Sculpt, p: &Palette, s: f32) {
+    if p.people == People::Foxfolk {
+        fox::ear(m, p, s);
+        return;
+    }
     if p.feline {
         fur::ear(m, p, s);
         return;
@@ -59,6 +64,14 @@ pub(super) fn ear(m: &mut Sculpt, p: &Palette, s: f32) {
     m.bead(p.gold, stud, Vec3::splat(1.24));
     m.cord(p.gold, 0.38, stud, stud - Vec3::Y * 3.);
     m.bead(p.jewel, stud - Vec3::Y * 3.1, vec3(0.91, 1.63, 0.83));
+}
+
+pub(super) fn muzzle(m: &mut Sculpt, p: &Palette) {
+    if p.people == People::Foxfolk {
+        fox::muzzle(m, p);
+    } else {
+        fur::muzzle(m, p);
+    }
 }
 
 fn braids(m: &mut Sculpt, p: &Palette) {

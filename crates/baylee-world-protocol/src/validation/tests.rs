@@ -5,6 +5,28 @@ use crate::{
 use uuid::Uuid;
 
 #[test]
+fn adult_age_is_optional_and_bounded_for_all_ancestries() {
+    use crate::{Appearance, People, wire};
+    let legacy = Appearance::default();
+    assert_eq!(legacy.apparent_age(), 30);
+    assert!(!serde_json::to_string(&legacy).unwrap().contains("\"age\""));
+    for people in People::ALL {
+        for age in 0..=u8::MAX {
+            let appearance = Appearance {
+                age,
+                people,
+                ..legacy
+            };
+            assert_eq!(appearance.valid(), age == 0 || (18..=80).contains(&age));
+            if appearance.valid() {
+                let bytes = wire::encode(&appearance).unwrap();
+                assert_eq!(wire::decode::<Appearance>(&bytes).unwrap(), appearance);
+            }
+        }
+    }
+}
+
+#[test]
 fn facial_offsets_are_bounded_and_old_snapshots_remain_byte_stable() {
     use crate::{Appearance, wire};
     let mut look = Appearance::default();

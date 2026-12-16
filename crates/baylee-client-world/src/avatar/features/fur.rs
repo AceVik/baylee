@@ -8,7 +8,7 @@ use bevy::prelude::*;
 
 /// Two bent quads per tuft, tapering to a fine edge. Choose the winding
 /// from the direction of growth so mirrored strokes both face the camera.
-fn tuft(m: &mut Sculpt, dye: Paint, root: Vec3, tip: Vec3, breadth: f32, bend: f32) {
+pub(super) fn tuft(m: &mut Sculpt, dye: Paint, root: Vec3, tip: Vec3, breadth: f32, bend: f32) {
     let edge = Vec3::Z.cross(tip - root).normalize();
     m.painted_panel(2, |t| {
         let arc = 4. * t * (1. - t);
@@ -112,7 +112,14 @@ fn pad(p: &Palette, x: f32, y: f32, z: f32) -> Vec3 {
     )
 }
 
-pub(in crate::avatar) fn muzzle(m: &mut Sculpt, p: &Palette) {
+pub(super) fn muzzle(m: &mut Sculpt, p: &Palette) {
+    pads(m, p);
+    for side in SIDES {
+        cheek(m, p, side);
+    }
+}
+
+pub(super) fn pads(m: &mut Sculpt, p: &Palette) {
     let cream = p.ivory.mix(p.skin, 0.42);
     // Chin and paired whisker pads grow from one shell. Darken the
     // crease on the centre line where the pads meet below the nose.
@@ -152,7 +159,6 @@ pub(in crate::avatar) fn muzzle(m: &mut Sculpt, p: &Palette) {
         },
     );
     for side in SIDES {
-        cheek(m, p, side);
         whiskers(m, p, cream, side);
     }
     let width = 1. + 0.24 * p.sculpt.nose_width;

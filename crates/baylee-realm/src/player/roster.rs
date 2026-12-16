@@ -190,6 +190,28 @@ mod tests {
     }
 
     #[test]
+    fn npc_only_bodies_cannot_enter_through_direct_commands() {
+        use baylee_world_protocol::People;
+        let e = editor("Guest", vec![]);
+        for people in People::ALL {
+            let command = Command::CreateNamed {
+                name: "Mara".into(),
+                appearance: Appearance {
+                    people,
+                    ..Default::default()
+                },
+                starter: 1,
+            };
+            let result = e.create(command, Point::default());
+            if people == People::Stoneborn {
+                assert_eq!(result, Err(Notice::Unavailable));
+            } else {
+                assert_eq!(result.unwrap().appearance.people, people);
+            }
+        }
+    }
+
+    #[test]
     fn creation_and_selection_are_limited_to_the_links_private_roster() {
         let mut e = editor("Guest_004", vec![]);
         let spawn = Point::default();

@@ -11,6 +11,7 @@ mod grain;
 mod hair;
 mod hands;
 mod headwear;
+mod heritage;
 mod limbs;
 mod lineage;
 mod motion;
@@ -36,7 +37,7 @@ use bevy::transform::TransformSystems;
 use crate::{ActorMotion, MotionSettings};
 use motion::{Joint, Pose};
 use palette::Palette;
-pub use palette::{CLOTH, EYES, FUR, HAIR, SKIN};
+pub use palette::{CLOTH, EYES, FOX_FUR, FUR, HAIR, RIVER_SKIN, SKIN, STONE_SKIN, VAMPIRE_SKIN};
 pub use portrait::{CharacterPortrait, SpeakerPortrait};
 pub use preview::npc_mesh;
 use sculpt::Sculpt;
@@ -202,6 +203,7 @@ impl Avatar {
 
     fn base_head(self, p: &Palette) -> Sculpt {
         let mut head = face::head(p);
+        heritage::add(&mut head, p, self);
         hair::dress(&mut head, p, self);
         features::beard(&mut head, p);
         head
@@ -376,9 +378,14 @@ fn pose(
     time: Res<Time>,
     settings: Res<MotionSettings>,
     stage: Option<Res<crate::Stage>>,
+    client: Option<Res<baylee_world_client_core::WorldClient>>,
     mut characters: AnimatedActors,
     mut transforms: Query<&mut Transform, With<Mesh3d>>,
 ) {
+    let editing_face = client.is_some_and(|c| c.face_editor.is_some())
+        && stage
+            .as_ref()
+            .is_some_and(|s| s.view == crate::View::Create);
     let outdoors =
         !stage.is_some_and(|s| matches!(s.view, crate::View::Explore(crate::Zone::Dungeon, _)));
     for (entity, &avatar, movement, actor_pose, mut rig) in &mut characters {
@@ -390,7 +397,7 @@ fn pose(
             avatar,
             movement,
             time.elapsed_secs() + skew,
-            settings.reduced,
+            settings.reduced || editing_face,
         );
         let head = now.at(Joint::Head);
         let world_head = actor_pose.map_or(head, |parent| parent.mul_transform(head));

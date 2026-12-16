@@ -207,7 +207,8 @@ try a full style and adjust individual pieces. Rotate the model or use a
 head or chest close-up to check horns, armour and wings. The editor asks
 the local Rust process for the same posed mesh used in the desktop
 client. Compare with the original, then apply the changes and save the
-project. The old four player ancestries are unchanged. NPCs have another
+project. Players can choose humans, catfolk, elves, dwarves, kitsune,
+merfolk or vampires. NPCs also have earth elementals, plus
 19 body plans and a separate wardrobe. Angels, demons, satyrs and dryads
 share the extended face and hair catalogues. Other special heads keep
 their own four variants. Cosmetic pieces do not add items
@@ -219,14 +220,15 @@ cover contour, eyes and brows, and nose and mouth. Adjustments stay with
 the character when the hairstyle changes. Use the head view and rotate the
 model to check its profile. The native editor restores its preceding zoom
 when leaving the controls. The NPC editor also offers per-slider reset
-and undo. Catfolk whiskers and humanoid beards follow the facial offsets.
+and undo. Apparent age (18–80, default 30) controls facial contours,
+wrinkles and greying. Whiskers, fangs and beards follow facial offsets.
 
 Use `cargo run -p baylee-world-editor -- --check --file <project.bayworld>`
 before deploying a pack. Set `BAYLEE_WORLD_CONTENT` to its absolute path
 for all world services at startup. Saving a project leaves the current
 realm alone. A running player can never edit its terrain or payouts.
 
-The client, workers, gateway and coordinator must run world protocol 8
+The client, workers, gateway and coordinator must run world protocol 9
 together. All three Adventure sockets use CBOR. Persistent characters,
 claims and listings use versioned binary records. Legacy JSON records
 remain readable and new writes use binary. Back up the realm before
