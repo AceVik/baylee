@@ -20,7 +20,6 @@ pub(super) fn run(binary: &Path, launch: &Launch, dir: &Path) -> Result<()> {
             guest(host, LEADER)?;
             ui::name_hero(host, LEADER)?;
             click(host, "people", 2)?;
-            click(host, "cloak", 1)?;
             let town = enter(host)?;
             ensure!(
                 town.at("/adventure/player/appearance/people") == "Elf",
