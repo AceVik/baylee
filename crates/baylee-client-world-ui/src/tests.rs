@@ -593,6 +593,45 @@ fn hover_over_a_hud_control_blocks_world_picking_until_the_pointer_leaves() {
 }
 
 #[test]
+fn sheets_retain_the_hud_but_never_register_background_shortcuts() {
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(snapshot()));
+    let check = |game: &mut App| {
+        let world = game.world_mut();
+        let mut names = world.query::<&Name>();
+        for expected in [
+            "Adventure · action bar",
+            "Adventure · minimap",
+            "Adventure chat",
+        ] {
+            assert_eq!(
+                names.iter(world).filter(|n| n.as_str() == expected).count(),
+                1,
+                "{expected}"
+            );
+        }
+        let mut stops = world.query::<&Stop>();
+        assert!(
+            !stops
+                .iter(world)
+                .any(|s| matches!(s.id, "deck-pick" | "quest-tracker" | "chat-write" | "map"))
+        );
+        assert!(control(game, "close", 0).is_some());
+    };
+    for id in ["inventory", "journal", "party", "map", "menu"] {
+        press(&mut game, id, 0);
+        check(&mut game);
+        press(&mut game, "close", 0);
+        assert!(control(&mut game, "deck-pick", 0).is_some());
+    }
+    show(&mut game, UpdateEvent::Dialogue(18));
+    check(&mut game);
+    press(&mut game, "quest-detail", 0);
+    check(&mut game);
+    assert!(client(&game).outbox.is_empty());
+}
+
+#[test]
 fn escape_belongs_to_the_frontmost_surface() {
     use bevy::input::{ButtonState, keyboard::Key};
     let mut game = app();

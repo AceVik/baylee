@@ -436,7 +436,9 @@ fn handle(
         ui.keys.clear();
         return;
     }
-    capture.hovered = ui.drag(&mut chat.placement)
+    let over_sheet = draft.panel != Panel::None || client.dialogue.is_some();
+    let drag = (!over_sheet || chat.typing) && ui.drag(&mut chat.placement);
+    capture.hovered = drag
         || !presses.is_empty()
         || ui
             .roots
@@ -449,7 +451,6 @@ fn handle(
             .is_some_and(|m| m.just_pressed(MouseButton::Left));
     // The modal focus scope can return focus to a slot between secondary
     // press and release. Keep the composer alive for the entire gesture.
-    let over_sheet = draft.panel != Panel::None || client.dialogue.is_some();
     chat.typing =
         (ui.writing() || (chat.typing && over_sheet)) && !clicked_away && chat.can_write();
     if let Some((id, name)) = client

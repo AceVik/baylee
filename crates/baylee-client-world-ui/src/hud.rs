@@ -30,6 +30,35 @@ use crate::{
 };
 
 impl Canvas<'_, '_, '_> {
+    /// Keep a full-size, non-interactive field behind a movable sheet.
+    /// The transparent shield also covers chat links and scroll areas.
+    pub(crate) fn backdrop(&mut self, view: &Snapshot, menu: bool) -> Entity {
+        let parent = self.root;
+        let fill = Node {
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.),
+            height: Val::Percent(100.),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        };
+        let shield = self.node(parent, fill.clone());
+        self.cmd.entity(shield).insert(Pickable::default());
+        let field = self.node(parent, fill.clone());
+        self.root = field;
+        let stack = self.location(view, false);
+        self.party_frames(stack, view, false);
+        self.action_bar(view);
+        self.minimap(view);
+        self.root = parent;
+        crate::input::read_only(self.cmd, field);
+        if menu {
+            let veil = self.node(parent, fill);
+            self.cmd.entity(veil).insert(BackgroundColor(tokens::SCRIM));
+        }
+        stack
+    }
+
     pub(crate) fn hud(
         &mut self,
         client: &WorldClient,
@@ -38,25 +67,20 @@ impl Canvas<'_, '_, '_> {
         dialogue: Option<u16>,
         hover: Option<u16>,
     ) {
-        if !matches!(
-            panel,
-            Panel::Map | Panel::Inventory | Panel::Market | Panel::Growth(_)
-        ) && !inventory::shopping(view, dialogue)
-        {
-            let exploring = panel == Panel::None
-                && dialogue.is_none()
-                && !view.paused
-                && !view.battling
-                && !view.committed();
+        let beside_sheet = panel != Panel::None || dialogue.is_some();
+        let stack = if beside_sheet {
+            self.backdrop(view, false)
+        } else {
+            let exploring = !view.paused && !view.battling && !view.committed();
             let stack = self.location(view, exploring);
-            self.party_frames(stack, view, dialogue.is_none());
-            if !view.paused
-                && !view.battling
-                && let Some(target) = view.proposal
-            {
-                let beside_sheet = panel != Panel::None || dialogue.is_some();
-                self.ready(view, target, beside_sheet.then_some(stack));
-            }
+            self.party_frames(stack, view, true);
+            stack
+        };
+        if !view.paused
+            && !view.battling
+            && let Some(target) = view.proposal
+        {
+            self.ready(view, target, beside_sheet.then_some(stack));
         }
         if view.paused || view.battling {
             let status = if view.paused {

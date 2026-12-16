@@ -75,7 +75,7 @@ impl Paint {
                 ..default()
             },
         ));
-        if self.menu.is_some() {
+        if self.menu.is_some() && self.phase != Phase::Exploring {
             root.insert(BackgroundColor(tokens::SCRIM));
         }
         if let Some(camera) = self.camera {
@@ -144,7 +144,7 @@ impl Screen<'_, '_> {
             quest_detail: draft.quest_detail,
             enemy: self.hover.as_deref().and_then(|h| h.0),
             message: draft.message,
-            music: draft.menu.is_none() && self.settings.music.gain() > 0.0,
+            music: self.settings.music.gain() > 0.0,
             lang: Lang::of(&self.settings.lang),
             camera: self.cameras.single().ok(),
             size: scale::space(window, Some(&self.ui)),
@@ -246,6 +246,9 @@ pub(crate) fn draw(
         speaker: screen.speaker.as_deref(),
     };
     if let Some(page) = paint.menu {
+        if let (Phase::Exploring, Some(view)) = (client.phase, client.view.as_deref()) {
+            ui.backdrop(view, true);
+        }
         ui.options(page, &screen.settings);
         return;
     }
