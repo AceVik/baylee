@@ -165,9 +165,11 @@ pub(super) fn kit(root: &Path, vm: &Vm, dir: Option<&Path>, allow_dirty: bool) -
     let (t11_net, _) = entry("terra11-main/net.pt")?;
     // the critic: only a passed K1 reads it
     let gate = rclone(&["cat", &format!("{K2_ROOT}/k1-gate.json")]).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
-    let critic = match gate.as_ref().filter(|gate| k1_passed(gate)) {
-        Some(_) => Some(json!({"src": format!("{K2_ROOT}/critic/critic.baked.pt"), "sha256": drive_sha256(&format!("{K2_ROOT}/critic/critic.baked.pt"))?,
-                               "gate_report": format!("{K2_ROOT}/k1-gate.json")})),
+    // RLG1_FORCE_CRITIC=1: the owner's decision of 16 Dec to use the K2 critic although K1 was missed narrowly (recorded in the kit)
+    let forced = std::env::var_os("RLG1_FORCE_CRITIC").is_some_and(|value| value == "1");
+    let critic = match gate.as_ref().filter(|gate| forced || k1_passed(gate)) {
+        Some(gate) => Some(json!({"src": format!("{K2_ROOT}/critic/critic.baked.pt"), "sha256": drive_sha256(&format!("{K2_ROOT}/critic/critic.baked.pt"))?,
+                                  "gate_report": format!("{K2_ROOT}/k1-gate.json"), "k1_passed": k1_passed(gate), "forced_by_owner": forced && !k1_passed(gate)})),
         None => None,
     };
     let net_sha = drive_sha256(&format!("{BASE}/net.pt"))?;
