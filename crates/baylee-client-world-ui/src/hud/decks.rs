@@ -69,7 +69,9 @@ impl Canvas<'_, '_, '_> {
             );
             let pick = controls::hit(self.cmd, self.kit, face, action);
             let deck = &me.decks[usize::from(slot)];
-            let hint = if deck.is_empty() {
+            let hint = if let Some(hint) = super::growth::expedition::hint(me, slot, self.lang()) {
+                hint
+            } else if deck.is_empty() {
                 format!("{} · {}", self.tr(style.title), self.tr(style.tip))
             } else {
                 let count = deck.iter().map(|&n| usize::from(n)).sum::<usize>();

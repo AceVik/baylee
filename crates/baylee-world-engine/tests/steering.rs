@@ -1,10 +1,37 @@
 //! Direct movement and navigation share collision and displacement limits.
 
-use baylee_world_engine::{Simulation, WALK_STEP, World};
+use baylee_world_engine::{Simulation, WALK_STEP, World, walk_step_bound};
 use baylee_world_protocol::{Point, Zone};
 use uuid::Uuid;
 
 const SOUTH: Point = Point { x: 0, z: 100 };
+
+#[test]
+fn a_fractional_speed_bonus_applies_to_steering_and_route_steps() {
+    let world = World::builtin().unwrap();
+    let mut sim = Simulation::new(&world, Zone::Town);
+    let at = world.zone(Zone::Town).spawn;
+    let id = Uuid::now_v7();
+    assert!(sim.enter_at_speed(id, at, 10));
+    for z in [45, 51, 56, 62] {
+        assert!(sim.steer(id, SOUTH));
+        assert_eq!(sim.tick().actors[0].at, Point { x: 0, z });
+    }
+
+    assert!(sim.move_to(id, Point { x: 0, z: 100 }));
+    for z in [67, 73] {
+        assert_eq!(sim.tick().actors[0].at, Point { x: 0, z });
+    }
+    assert!(sim.set_walk_speed(id, 20));
+    assert_eq!(sim.tick().actors[0].at, Point { x: 0, z: 79 });
+    assert!(!sim.set_walk_speed(id, 21));
+    assert_eq!(sim.tick().actors[0].at, Point { x: 0, z: 85 });
+    assert!(sim.set_walk_speed(id, 0));
+    assert_eq!(sim.tick().actors[0].at, Point { x: 0, z: 90 });
+    assert_eq!(walk_step_bound(0), 5);
+    assert_eq!(walk_step_bound(10), 6);
+    assert_eq!(walk_step_bound(20), 6);
+}
 
 #[test]
 fn the_latest_command_owns_movement_and_key_up_never_rewinds() {

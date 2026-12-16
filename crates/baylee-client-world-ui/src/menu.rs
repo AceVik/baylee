@@ -192,111 +192,122 @@ impl Canvas<'_, '_, '_> {
         self.engrave(pane);
         self.headline(pane, glyph::GEAR, self.tr(title));
         let body = self.scroller(pane);
-        if page == Page::Home {
-            self.body(body, self.tr(Phrase::WorldOnlineHint));
-            self.submit(
-                body,
-                self.tr(Phrase::Continue),
-                button("resume", Action::Close),
-            );
-            for (id, label, action) in [
-                ("settings", Phrase::Settings, Action::Menu(Page::Audio)),
-                ("graphics", Phrase::Graphics, Action::Menu(Page::Graphics)),
-                ("exit", Phrase::BackToLobby, Action::Exit),
-            ] {
-                let text = self.tr(label);
-                let row = controls::wide_button(
-                    self.cmd,
-                    self.kit,
-                    text,
-                    Weight::Secondary,
-                    Live::Yes,
-                    None,
-                    button(id, action),
-                );
-                self.cmd.entity(body).add_child(row);
+        match page {
+            Page::Home => {
+                self.home_options(body);
+                return;
             }
-            return;
-        }
-        if page == Page::Audio {
-            self.section(body, self.tr(Phrase::SettingsAudioSection), "");
-            for (id, label, level) in [
-                ("master", Phrase::ShellMasterVolume, Level::Master),
-                ("score", Phrase::RowMusic, Level::Score),
-                (
-                    "ambient",
-                    Phrase::WorldAmbience,
-                    Level::Trim(Channel::Atmosphere),
-                ),
-                ("dialogue", Phrase::WorldVoice, Level::Dialogue),
-                ("effects", Phrase::WorldEffects, Level::Effects),
-                (
-                    "interface",
-                    Phrase::RowInterfaceLevel,
-                    Level::Trim(Channel::Interface),
-                ),
-                (
-                    "chat-level",
-                    Phrase::RowChatLevel,
-                    Level::Trim(Channel::Chat),
-                ),
-                (
-                    "battlefield",
-                    Phrase::RowBattlefieldLevel,
-                    Level::Trim(Channel::Battlefield),
-                ),
-            ] {
-                self.fader(body, id, label, level, s);
-            }
-            self.toggle_option(
-                body,
-                "mute",
-                Phrase::MuteAllAudio,
-                Switch::Mute,
-                s.audio.muted,
-            );
-            self.toggle_option(
-                body,
-                "background",
-                Phrase::MuteInBackground,
-                Switch::Background,
-                s.audio.mute_in_background,
-            );
-            self.toggle_option(
-                body,
-                "duck",
-                Phrase::RowLowerMusic,
-                Switch::Duck,
-                s.audio.lower_music,
-            );
-            self.compact(
-                body,
-                glyph::SUN,
-                self.tr(Phrase::Graphics),
-                button("graphics", Action::Menu(Page::Graphics)),
-            );
-        } else {
-            self.section(body, self.tr(Phrase::Graphics), "");
-            self.fader(body, "bloom", Phrase::WorldGlow, Level::Bloom, s);
-            self.fader(body, "vignette", Phrase::WorldVignette, Level::Vignette, s);
-            self.toggle_option(
-                body,
-                "shadows",
-                Phrase::WorldShadows,
-                Switch::Shadows,
-                s.adventure.shadows,
-            );
-            self.compact(
-                body,
-                glyph::BELL,
-                self.tr(Phrase::SettingsAudioSection),
-                button("settings", Action::Menu(Page::Audio)),
-            );
+            Page::Audio => self.audio_options(body, s),
+            Page::Graphics => self.graphics_options(body, s),
         }
         self.submit(
             pane,
             self.tr(Phrase::Back),
             button("back", Action::Menu(Page::Home)),
+        );
+    }
+
+    fn home_options(&mut self, body: Entity) {
+        self.body(body, self.tr(Phrase::WorldOnlineHint));
+        self.submit(
+            body,
+            self.tr(Phrase::Continue),
+            button("resume", Action::Close),
+        );
+        for (id, label, action) in [
+            ("settings", Phrase::Settings, Action::Menu(Page::Audio)),
+            ("graphics", Phrase::Graphics, Action::Menu(Page::Graphics)),
+            ("exit", Phrase::BackToLobby, Action::Exit),
+        ] {
+            let text = self.tr(label);
+            let row = controls::wide_button(
+                self.cmd,
+                self.kit,
+                text,
+                Weight::Secondary,
+                Live::Yes,
+                None,
+                button(id, action),
+            );
+            self.cmd.entity(body).add_child(row);
+        }
+    }
+
+    fn audio_options(&mut self, body: Entity, s: &ClientSettings) {
+        self.section(body, self.tr(Phrase::SettingsAudioSection), "");
+        for (id, label, level) in [
+            ("master", Phrase::ShellMasterVolume, Level::Master),
+            ("score", Phrase::RowMusic, Level::Score),
+            (
+                "ambient",
+                Phrase::WorldAmbience,
+                Level::Trim(Channel::Atmosphere),
+            ),
+            ("dialogue", Phrase::WorldVoice, Level::Dialogue),
+            ("effects", Phrase::WorldEffects, Level::Effects),
+            (
+                "interface",
+                Phrase::RowInterfaceLevel,
+                Level::Trim(Channel::Interface),
+            ),
+            (
+                "chat-level",
+                Phrase::RowChatLevel,
+                Level::Trim(Channel::Chat),
+            ),
+            (
+                "battlefield",
+                Phrase::RowBattlefieldLevel,
+                Level::Trim(Channel::Battlefield),
+            ),
+        ] {
+            self.fader(body, id, label, level, s);
+        }
+        self.toggle_option(
+            body,
+            "mute",
+            Phrase::MuteAllAudio,
+            Switch::Mute,
+            s.audio.muted,
+        );
+        self.toggle_option(
+            body,
+            "background",
+            Phrase::MuteInBackground,
+            Switch::Background,
+            s.audio.mute_in_background,
+        );
+        self.toggle_option(
+            body,
+            "duck",
+            Phrase::RowLowerMusic,
+            Switch::Duck,
+            s.audio.lower_music,
+        );
+        self.compact(
+            body,
+            glyph::SUN,
+            self.tr(Phrase::Graphics),
+            button("graphics", Action::Menu(Page::Graphics)),
+        );
+    }
+
+    fn graphics_options(&mut self, body: Entity, s: &ClientSettings) {
+        self.section(body, self.tr(Phrase::Graphics), "");
+        self.fader(body, "bloom", Phrase::WorldGlow, Level::Bloom, s);
+        self.fader(body, "vignette", Phrase::WorldVignette, Level::Vignette, s);
+        self.toggle_option(
+            body,
+            "shadows",
+            Phrase::WorldShadows,
+            Switch::Shadows,
+            s.adventure.shadows,
+        );
+        self.compact(
+            body,
+            glyph::BELL,
+            self.tr(Phrase::SettingsAudioSection),
+            button("settings", Action::Menu(Page::Audio)),
         );
     }
 

@@ -42,13 +42,17 @@ pub(super) fn add_limit(deck: &DeckBuilder, slot: usize) -> Option<Phrase> {
     if !deck.adventure() || deck.can_add(slot, Zone::Main) {
         return None;
     }
-    Some(
-        if available(deck, slot).is_some_and(|owned| deck.count_of(slot, Zone::Main) >= owned) {
-            Phrase::WorldDeckLimit
-        } else {
-            Phrase::WorldDeckGuide
-        },
-    )
+    Some(if deck.fixed_commander(slot) {
+        Phrase::ExpeditionBuilderFixedCommander
+    } else if available(deck, slot).is_some_and(|owned| deck.count_of(slot, Zone::Main) >= owned) {
+        Phrase::WorldDeckLimit
+    } else if deck.expedition_copy_limit(slot) {
+        Phrase::ExpeditionBuilderCopyBudgetFull
+    } else if deck.expedition() {
+        Phrase::ExpeditionBuilderFull
+    } else {
+        Phrase::WorldDeckGuide
+    })
 }
 
 /// The ground a row rests at.

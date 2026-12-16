@@ -142,7 +142,7 @@ pub use house::{
 mod extensions;
 pub use extensions::{MAX_EXTENSIONS_PER_SEAT, RulePackSetup, SeatExtensions};
 mod opening;
-pub use opening::SeatOpening;
+pub use opening::{AdventureStart, AdventureToken, SeatOpening};
 mod scenario;
 pub use scenario::{BattlefieldSlot, ScenarioSetup, ScenarioStartStep, SeatGraveyard};
 mod supplies;
@@ -1219,6 +1219,9 @@ impl GamePreset {
         }
         self.house_rules
             .validate_seat_resources(self.seats.len(), self.format)?;
+        if !opening::valid_adventure(self) {
+            return Err(PresetError::SeatOpening);
+        }
         if let Some(scenario) = &self.house_rules.scenario {
             scenario.validate(&self.seats, self.prints.len(), &self.rules)?;
         }

@@ -125,9 +125,11 @@ impl Hub {
                 encounter,
                 players,
                 tier,
+                enemy,
                 rival,
             } => {
                 if tier > 2
+                    || !enemy.valid()
                     || !rival.name.valid(64)
                     || !(1..=baylee_world_protocol::PARTY_LIMIT).contains(&players.len())
                 {
@@ -140,6 +142,7 @@ impl Hub {
                         encounter,
                         players,
                         tier,
+                        enemy,
                         rival,
                     },
                 );
@@ -162,6 +165,8 @@ impl Hub {
             Err(mpsc::error::TrySendError::Full(_)) => link.upstream.send(&GatewayIn::Outcome {
                 encounter,
                 result: Outcome::Active,
+                final_life: Vec::new(),
+                eliminated: Vec::new(),
             }),
             Err(mpsc::error::TrySendError::Closed(_)) => false,
         }

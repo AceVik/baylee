@@ -354,13 +354,15 @@ impl GameState {
                     }
                 }
                 None => {
-                    state.draw_cards(
+                    state.deal_opening(
                         player,
-                        usize::from(preset.house_rules.opening_for(player.get()).cards),
+                        preset.house_rules.opening_for(player.get()).cards,
+                        &preset.house_rules.adventure,
                     );
                 }
             }
         }
+        state.seed_adventure(&preset.house_rules.adventure, lookup)?;
         state.seed_supplies(&preset.house_rules.supplies, lookup)?;
         state.seed_extensions(preset.house_rules.rule_pack.as_ref(), lookup)?;
         Ok(state)

@@ -46,6 +46,7 @@ impl Sale {
 pub(crate) struct Selection {
     pub(crate) sale: Option<Sale>,
     pub(crate) gift: Option<Item>,
+    pub(crate) consumable: Option<(u8, Item)>,
 }
 
 impl Selection {
@@ -56,6 +57,9 @@ impl Selection {
         if !matches!(panel, Panel::Barter(_)) {
             self.gift = None;
         }
+        self.consumable = self.consumable.filter(|&(slot, item)| {
+            panel == Panel::Inventory && has_consumable(&view.me, slot, item)
+        });
     }
 
     pub(crate) fn confirms(self, client: &WorldClient, intent: &Intent) -> bool {
@@ -68,4 +72,12 @@ impl Selection {
                     .is_some_and(|view| sale.valid(&view.me))
         })
     }
+}
+
+pub(crate) fn has_consumable(me: &Character, slot: u8, item: Item) -> bool {
+    item.healing().is_some()
+        && me
+            .bag_slots()
+            .get(usize::from(slot))
+            .is_some_and(|stack| stack.is_some_and(|stack| stack.item == item))
 }

@@ -4,6 +4,16 @@
 use crate::{Footprint, Point, Snapshot, near};
 
 impl Snapshot {
+    /// The personal portal can be reached from farther away with training.
+    #[must_use]
+    pub fn can_reach_portal(&self, point: Point) -> bool {
+        self.me.near_portal(point)
+            && self
+                .obstacles
+                .iter()
+                .all(|o| !o.blocks(self.me.at, point, 0))
+    }
+
     /// Is the projected target within speaking distance on this side of a
     /// wall? The realm repeats this check using the latest accepted positions.
     #[must_use]

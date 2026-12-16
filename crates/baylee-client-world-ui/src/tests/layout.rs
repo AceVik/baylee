@@ -234,6 +234,8 @@ fn check_layout(size: UVec2) {
         "Kitsune",
         "Meervolk",
         "Vampir",
+        "Maximale LeP  5",
+        "Vitalität  4",
         "Sichtbares Alter",
         "Größe",
         "100 %",
@@ -245,6 +247,11 @@ fn check_layout(size: UVec2) {
     let submit = control(&mut game, "enter", 0).unwrap();
     let swatch = control(&mut game, "cloak", 5).unwrap();
     let deck = control(&mut game, "deck-after", 0).unwrap();
+    let mut cursor = deck;
+    while let Some(parent) = game.world().get::<ChildOf>(cursor) {
+        cursor = parent.parent();
+        assert_ne!(game.world().get::<Role>(cursor), Some(&Role::Scroll));
+    }
     assert!(bounds(game.world(), submit).min.y > bounds(game.world(), deck).max.y);
     assert!(bounds(game.world(), swatch).max.x < size.as_vec2().x / 2.);
     let mut view = snapshot();
@@ -252,13 +259,20 @@ fn check_layout(size: UVec2) {
     view.me.starter = 1;
     view.me.inventory = vec![Item::Band, Item::Charm];
     view.me.equipped.push(Item::Charm);
+    let starting_life = format!("Start-LeP  {}", view.me.current_life());
+    let quest_gold = format!("+{} Gold", view.me.quest_gold(7));
+    let quest_xp = format!(
+        "+{} EP",
+        view.me.boosted_xp(baylee_world_protocol::rpg::quest_xp())
+    );
     show(&mut game, UpdateEvent::View(view));
     check_bounds(&mut game);
     one_line(&mut game, "Eine dunkle Brücke");
     show(&mut game, UpdateEvent::Dialogue(18));
     check_bounds(&mut game);
     for label in [
-        "+7 Gold",
+        &quest_gold,
+        &quest_xp,
         "Pfadstiefel",
         "5 Gold",
         "16 Gold",
@@ -274,7 +288,7 @@ fn check_layout(size: UVec2) {
     for label in [
         "Kauf abgeschlossen.",
         "Treue Garde",
-        "Start-LeP  13",
+        &starting_life,
         "Siege  0",
         "Erledigte Aufträge  0",
         "Ausrüstung",
@@ -356,6 +370,7 @@ fn check_full_bag(game: &mut App) {
     ];
     assert!(view.me.grant(Item::Band));
     assert!(view.me.grant(Item::Charm));
+    let starting_life = format!("Start-LeP  {}", view.me.current_life());
     show(game, UpdateEvent::View(view));
     let portrait = game
         .world_mut()
@@ -378,7 +393,7 @@ fn check_full_bag(game: &mut App) {
         (rect.width() / rect.height() - 360. / 620.).abs() < 0.01,
         "stretched portrait {rect:?}"
     );
-    for label in ["Liora", "Start-LeP  18", "32 / 32"] {
+    for label in ["Liora", &starting_life, "32 / 32"] {
         one_line(game, label);
     }
     for index in 0..7 {

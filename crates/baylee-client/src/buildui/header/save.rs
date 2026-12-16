@@ -16,8 +16,16 @@ pub(super) fn save_button(commands: &mut Commands, env: &Env) -> Entity {
         } else {
             Phrase::WorldDeckSave
         };
+        let invalid = (deck.expedition() && !pending && !deck.saveable()).then(|| {
+            deck.overview(lang).problems.into_iter().next().map_or_else(
+                || Phrase::WorldDeckGuide.text(lang).into(),
+                |line| line.text,
+            )
+        });
         let live = if pending {
             Live::No(Phrase::SavingDeck.text(lang))
+        } else if let Some(reason) = invalid.as_deref() {
+            Live::No(reason)
         } else if !deck.saveable() {
             Live::No(Phrase::WorldDeckGuide.text(lang))
         } else {

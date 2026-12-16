@@ -7,7 +7,7 @@ use super::{
 use crate::common;
 use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_protocol::v1::{Envelope, PlayerActionMsg, envelope::Msg};
-use baylee_world_protocol::{Entrant, Outcome};
+use baylee_world_protocol::{EnemySetup, Entrant, Opening, Outcome, decks::expedition as ex};
 use tokio::time::sleep;
 
 async fn play(socket: &mut Socket, action: &PlayerAction) {
@@ -65,11 +65,22 @@ async fn outcome(realm: &mut Socket, encounter: Uuid) -> Outcome {
     let GatewayIn::Outcome {
         encounter: id,
         result,
+        final_life,
+        eliminated,
     } = received(realm).await
     else {
         panic!("expected an authenticated outcome")
     };
     assert_eq!(id, encounter);
+    if result == Outcome::Defeat {
+        // The sole adventurer conceded while still at positive life.
+        // The stored result must be identical after a realm reconnect.
+        assert_eq!(final_life, [0]);
+        assert_eq!(eliminated, [true]);
+    } else {
+        assert!(final_life.is_empty());
+        assert!(eliminated.is_empty());
+    }
     result
 }
 
@@ -99,6 +110,7 @@ async fn one_launch_one_private_ticket_and_one_engine_verdict() {
     let encounter = Uuid::now_v7();
     let launch = |encounter| RealmOut::Launch {
         encounter,
+        enemy: EnemySetup::default(),
         rival: baylee_world_protocol::Rival {
             zone: baylee_world_protocol::Zone::Forest,
             name: baylee_world_protocol::Words {
@@ -109,11 +121,13 @@ async fn one_launch_one_private_ticket_and_one_engine_verdict() {
         players: vec![Entrant {
             session,
             starter: 0,
-            bonus_life: 0,
+            life: 5,
+            opening: Opening::default(),
+            expedition: Some(ex::Permit::strongest(1)),
             earned: false,
             victories: 0,
             cards: vec![],
-            deck: Vec::new(),
+            deck: ex::starter(0, 40).unwrap().to_vec(),
         }],
         tier: 0,
     };

@@ -82,7 +82,9 @@ fn village() -> Box<Snapshot> {
         me: Character {
             id,
             name: "Arin".into(),
+            rpg: baylee_world_protocol::rpg::Rpg::default(),
             decks: default(),
+            archived_decks: default(),
             met: vec![21],
             tale: vec![],
             revision: 1,
@@ -132,6 +134,8 @@ fn village() -> Box<Snapshot> {
         }],
         scenery: vec![],
         obstacles: vec![],
+        enemy_setup: vec![],
+        enemy_rpg: vec![],
         quest_zone: None,
         quest: None,
         party: vec![],

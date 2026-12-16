@@ -1,7 +1,7 @@
 //! A look at an opponent is local, read-only and never intercepts a click.
 use baylee_client_core::Phrase;
 use baylee_client_kit::{glyph, px_fixed, tokens};
-use baylee_world_protocol::{Disposition, NpcRole, Snapshot};
+use baylee_world_protocol::{BossOpening, Disposition, EnemySetup, NpcRole, Snapshot, rpg::MAX_XP};
 use bevy::prelude::*;
 
 use crate::{
@@ -55,6 +55,22 @@ impl Canvas<'_, '_, '_> {
         self.badge(row, self.tr(kind), ink);
         self.rule(pane);
         self.body(pane, self.tr(hint));
+        if let Some((_, level, xp, loss)) = view.enemy_rpg.iter().find(|row| row.0 == enemy.id) {
+            let level = Phrase::WorldRpgLevel.fill(self.lang(), &[&level.to_string()]);
+            self.note(pane, &level, tokens::INK);
+            let risk = Phrase::WorldRpgEnemyRisk.fill(self.lang(), &[&loss.to_string()]);
+            self.note(pane, &risk, ink);
+            let xp = (*xp).min(MAX_XP.saturating_sub(view.me.rpg.xp));
+            let reward = Phrase::WorldRpgXpReward.fill(self.lang(), &[&xp.to_string()]);
+            self.note(
+                pane,
+                &reward,
+                if xp > 0 { tokens::GAIN } else { tokens::MUTED },
+            );
+        }
+        if let Some((_, setup)) = view.enemy_setup.iter().find(|(id, _)| *id == enemy.id) {
+            self.enemy_opening(pane, *setup, ink);
+        }
         if !view.party.is_empty() {
             let party = if leader(view) {
                 Phrase::WorldGather
@@ -84,6 +100,28 @@ impl Canvas<'_, '_, '_> {
             self.note(gear, &worn, tokens::INK);
         }
         self.note(pane, words(&enemy.dialogue, self.lang()), tokens::MUTED);
+    }
+
+    fn enemy_opening(&mut self, pane: Entity, setup: EnemySetup, ink: Color) {
+        if let Some(life) = setup.life {
+            let label = format!("{}  {life}", self.tr(Phrase::CreateLife));
+            self.note(pane, &label, ink);
+        }
+        if let Some(opening) = setup.opening {
+            let detail = match opening {
+                BossOpening::Vanguard => Phrase::RunicRewardSoldier.fill_count(self.lang(), 1, &[]),
+                BossOpening::Supplies => self.tr(Phrase::GrowthFoodHelp).into(),
+                BossOpening::Treasure => self.tr(Phrase::GrowthTreasureHelp).into(),
+                BossOpening::Insight => {
+                    let count = setup.effects().scry.to_string();
+                    Phrase::RunicRewardScry.fill(self.lang(), &[&count])
+                }
+                BossOpening::Wisdom => format!("{} +1", self.tr(Phrase::GrowthStartingHand)),
+                BossOpening::Fortune => self.tr(Phrase::GrowthMulligan).into(),
+            };
+            let label = Phrase::WorldRpgEnemyOpening.fill(self.lang(), &[&detail]);
+            self.note(pane, &label, ink);
+        }
     }
 }
 
@@ -128,6 +166,7 @@ mod tests {
             view.npcs[0]
                 .equipped
                 .push(baylee_world_protocol::Item::Hood);
+            view.enemy_rpg.push((view.npcs[0].id, 5, 31, 2));
             view.me.active = view.quest.as_ref().map(|q| q.id);
             game.insert_resource(EnemyHover(Some(view.npcs[0].id)));
             show(&mut game, UpdateEvent::View(view));
@@ -146,10 +185,63 @@ mod tests {
                 rect.max.cmple(screen).all() && rect.width() > 0.,
                 "{rect:?}"
             );
+            for label in ["Stufe 5", "Bei Niederlage −2 Leben", "+31 EP"] {
+                assert!(
+                    world
+                        .query::<&Text>()
+                        .iter(world)
+                        .any(|text| text.0 == label)
+                );
+            }
             world.resource_mut::<EnemyHover>().0 = None;
             game.update();
             assert!(game.world().get_entity(card).is_err());
             assert!(game.world().resource::<WorldClient>().outbox.is_empty());
         }
+    }
+
+    #[test]
+    fn hover_displays_the_custom_opening_only_for_its_enemy() {
+        use baylee_client_table::settings::ClientSettings;
+
+        let mut game = app();
+        game.world_mut().resource_mut::<ClientSettings>().lang = "en".into();
+        let mut view = snapshot();
+        let boss = &mut view.npcs[0];
+        boss.role = NpcRole::Enemy;
+        boss.offers.clear();
+        let id = boss.id;
+        let mut other = boss.clone();
+        other.id += 1;
+        game.insert_resource(EnemyHover(Some(id)));
+        view.enemy_setup.push((
+            id,
+            EnemySetup {
+                life: Some(17),
+                opening: Some(BossOpening::Insight),
+            },
+        ));
+        let other_id = other.id;
+        view.npcs.push(other);
+        view.actors[0].id = view.me.id;
+        view.enemy_rpg
+            .extend([(id, 10, 150, 3), (other_id, 1, 45, 1)]);
+        assert!(view.valid());
+        show(&mut game, UpdateEvent::View(view));
+        for label in ["Starting life  17", "Opening advantage · Scry 2"] {
+            let world = game.world_mut();
+            assert!(
+                world
+                    .query::<&Text>()
+                    .iter(world)
+                    .any(|text| text.0 == label)
+            );
+        }
+        game.world_mut().resource_mut::<EnemyHover>().0 = Some(other_id);
+        game.update();
+        let world = game.world_mut();
+        assert!(!world.query::<&Text>().iter(world).any(|text| {
+            text.0 == "Starting life  17" || text.0 == "Opening advantage · Scry 2"
+        }));
     }
 }

@@ -154,6 +154,8 @@ fn a_game_end_lists_its_winners_in_order() {
         reason: "conceded".into(),
         turn: 7,
         challenge: None,
+        final_life: vec![0, 3, -1, i32::MAX],
+        eliminated: vec![true, false, false, false],
     };
     let Msg::GameEnded(back) = trip(Msg::GameEnded(ended.clone())) else {
         panic!()
@@ -268,6 +270,8 @@ fn truncated_or_garbage_bytes_are_an_error_never_a_message() {
             reason: "r".into(),
             turn: 0,
             challenge: None,
+            final_life: vec![],
+            eliminated: vec![],
         })),
     }
     .encode_to_vec();

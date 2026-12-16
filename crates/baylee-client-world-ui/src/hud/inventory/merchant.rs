@@ -6,7 +6,10 @@ use baylee_client_kit::{
     controls::{self, Disabled, Live, Weight},
     glyph, px_fixed, tokens,
 };
-use baylee_world_protocol::{Character, Command as Intent, Npc, Offer, Snapshot, decks};
+use baylee_world_protocol::{
+    Character, Command as Intent, Npc, Offer, Snapshot, decks,
+    rpg::economy::{card_sale_price, item_sale_price},
+};
 use bevy::prelude::*;
 
 use super::{
@@ -56,7 +59,7 @@ impl Canvas<'_, '_, '_> {
             },
         ) = self.selection.sale
         {
-            self.confirm_sale(bags, sale);
+            self.confirm_sale(bags, sale, &view.me);
         } else {
             self.note(bags, self.tr(Phrase::WorldBagSellHint), tokens::SILVER);
         }
@@ -129,15 +132,15 @@ impl Canvas<'_, '_, '_> {
         }
     }
 
-    fn confirm_sale(&mut self, parent: Entity, sale: Sale) {
+    fn confirm_sale(&mut self, parent: Entity, sale: Sale, me: &Character) {
         let (label, total) = match sale.goods {
             Goods::Stack { stack, count, .. } => (
                 self.tr(item_name(stack.item)),
-                u32::from(stack.item.value()) * u32::from(count),
+                u32::from(item_sale_price(me, stack.item)) * u32::from(count),
             ),
             Goods::Card(index) => (
                 decks::CARDS[usize::from(index)],
-                u32::from(decks::sale_price(index)),
+                u32::from(card_sale_price(me, index)),
             ),
         };
         let row = self.row(parent, 8.);
@@ -210,7 +213,7 @@ impl Canvas<'_, '_, '_> {
             let selected = self.selection.sale == Some(sale);
             let price = format!(
                 "{} {}",
-                decks::sale_price(index),
+                card_sale_price(me, index),
                 self.tr(Phrase::EchoesGold)
             );
             let select = choice(
@@ -231,7 +234,7 @@ impl Canvas<'_, '_, '_> {
             // A long collection can scroll the bag out of view. Confirm
             // right below this row without replacing its selection target.
             if selected {
-                self.confirm_sale(parent, sale);
+                self.confirm_sale(parent, sale, me);
             }
         }
         if !any {

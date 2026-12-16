@@ -1520,6 +1520,9 @@ impl DeckBuilder {
     /// picking a foil and then changing your mind takes the foil back, not
     /// one of the plain copies that were already there.
     pub fn remove(&mut self, slot: usize, zone: Zone) -> bool {
+        if self.fixed_commander(slot) {
+            return false;
+        }
         let entries = match zone {
             Zone::Main => &mut self.main,
             Zone::Side => &mut self.side,
@@ -1537,13 +1540,17 @@ impl DeckBuilder {
     /// The list addresses rows, not cards: two printings of the same card are
     /// two lines, and a player tapping one of them means that one.
     pub fn remove_at(&mut self, at: usize, zone: Zone) -> bool {
+        if self
+            .entries(zone)
+            .get(at)
+            .is_none_or(|entry| self.fixed_commander(entry.slot))
+        {
+            return false;
+        }
         let entries = match zone {
             Zone::Main => &mut self.main,
             Zone::Side => &mut self.side,
         };
-        if at >= entries.len() {
-            return false;
-        }
         Self::take_one(entries, at);
         self.touch();
         true
@@ -1650,6 +1657,9 @@ impl DeckBuilder {
             return false;
         };
         let slot = picker.slot;
+        if self.fixed_commander(slot) {
+            return false;
+        }
         let mine = picker.replacing.clone().filter(|_| picker.zone == zone);
         let changed = match (more, mine) {
             (true, Some(row)) => self.add_print(slot, zone, row.print),
@@ -2317,6 +2327,9 @@ impl DeckBuilder {
 
     /// Remove a role, keeping the deck cards and any commander that can lead alone.
     pub fn remove_commander(&mut self, slot: usize) {
+        if self.fixed_commander(slot) {
+            return;
+        }
         let before = self.commanders.len();
         self.commanders.retain(|leader| *leader != slot);
         if before != self.commanders.len() {
@@ -2331,6 +2344,9 @@ impl DeckBuilder {
 
     /// Takes every commander mark off, leaving the cards in the deck.
     pub fn clear_commander(&mut self) {
+        if self.expedition() {
+            return;
+        }
         // Both taken, then asked: `||` would short-circuit past the second
         // one and leave a warning standing about a deck that no longer has
         // the mark it is about.

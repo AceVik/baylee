@@ -683,6 +683,59 @@ dialog {
 dialog::backdrop {
   background: #061113ca;
 }
+#balance {
+  width: min(1050px, 94vw);
+}
+.balance-level {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 3ch;
+  gap: 12px;
+  align-items: center;
+  color: var(--text);
+}
+.balance-level input {
+  accent-color: var(--mint);
+  padding: 0;
+}
+.balance-summary {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.balance-table {
+  overflow: auto;
+  margin: 8px 0;
+}
+.balance-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.balance-table :is(th, td) {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--rim);
+  text-align: left;
+}
+.balance-table th {
+  color: var(--text);
+  font-weight: 600;
+}
+.balance-table thead {
+  background: #213635;
+}
+#balanceBody h3 {
+  margin-top: 20px;
+}
+#balanceBody details {
+  margin-top: 8px;
+  border: 1px solid var(--rim);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+#balanceBody summary {
+  color: var(--mint);
+  cursor: pointer;
+}
 dialog .row {
   justify-content: space-between;
   align-items: center;

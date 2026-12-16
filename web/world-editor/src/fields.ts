@@ -3,6 +3,7 @@ import {
   blocker,
   bytes,
   catalogue,
+  enemyOpenings,
   footprint,
   gear,
   items,
@@ -11,7 +12,7 @@ import {
   roles,
   zones,
 } from "./world.js";
-import type { Item, Npc, Point, Profile, Quest, Scene, Tool, Words, Zone } from "./world.js";
+import type { Item, Loot, Npc, Point, Profile, Quest, Scene, Tool, Words, Zone } from "./world.js";
 import {
   ancestry, assignBeard, assignGender, assignOrigin, beards, canGrowBeard,
   facePresets, hairstyle, origin, type Ancestry,
@@ -90,6 +91,27 @@ export function inspector(
     };
     input.onblur = () => {
       input.value = String(value);
+    };
+    box.append(input);
+    return box;
+  };
+  const lootOverride = (name: string, loot: Loot, key: "level" | "xp" | "risk" | "enemy_life", min: number, max: number) => {
+    const box = el("label", "", name);
+    const input = el("input");
+    input.type = "number";
+    input.min = String(min);
+    input.max = String(max);
+    input.placeholder = "Nach Schwierigkeit";
+    input.value = loot[key]?.toString() ?? "";
+    input.oninput = () => {
+      if (!input.validity.valid) return;
+      change(() => {
+        if (input.value === "") delete loot[key];
+        else loot[key] = input.valueAsNumber;
+      }, input);
+    };
+    input.onblur = () => {
+      input.value = loot[key]?.toString() ?? "";
     };
     box.append(input);
     return box;
@@ -180,18 +202,36 @@ export function inspector(
     const loot = region.loot?.find((p) => p.id === id);
     root.append(
       title("Begegnung"),
-      select("Stufe", String(tier?.tier ?? 0), { 0: "Normal", 1: "Elite", 2: "Boss" }, (s) => {
+      select("Schwierigkeit", String(tier?.tier ?? 0), { 0: "Normal", 1: "Elite", 2: "Boss" }, (s) => {
         if (tier) tier.tier = Number(s);
         else (region.tiers ??= []).push({ id, tier: Number(s) });
       }),
-      title("Beute und Rückkehr"),
     );
     if (loot) {
       root.append(
         row(
+          lootOverride("Gegner · Stufe", loot, "level", 1, 50),
+          lootOverride("Gegner · Startleben", loot, "enemy_life", 1, 30),
+        ),
+        select(
+          "Gegner · Startvorteil",
+          loot.enemy_opening ?? "",
+          { "": "Nach Schwierigkeit", ...enemyOpenings },
+          (s) => {
+            if (s) loot.enemy_opening = s as keyof typeof enemyOpenings;
+            else delete loot.enemy_opening;
+          },
+        ),
+        title("Beute und Rückkehr"),
+        row(
           number("Gold", loot.gold, (n) => (loot.gold = n), 1),
           number("Rückkehr · s", loot.respawn_secs, (n) => (loot.respawn_secs = n), 1, 3600),
         ),
+        row(
+          lootOverride("Sieg · Basis-EP", loot, "xp", 0, 65535),
+          lootOverride("Niederlage · Lebensverlust", loot, "risk", 1, 99),
+        ),
+        hint("Leere Felder verwenden die Basiswerte der Schwierigkeit."),
         select(
           "Ausrüstung",
           loot.gear ?? "",
@@ -205,6 +245,7 @@ export function inspector(
       );
     } else {
       root.append(
+        title("Beute und Rückkehr"),
         hint("Standard · 6 Gold, Rückkehr nach 30 Sekunden"),
         action("Beute festlegen", () => {
           (region.loot ??= []).push({ id, gold: 6, card: false, respawn_secs: 30 });

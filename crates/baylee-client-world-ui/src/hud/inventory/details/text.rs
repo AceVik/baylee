@@ -2,7 +2,11 @@
 use baylee_client_core::Phrase;
 use baylee_client_kit::{glyph, tokens};
 use baylee_world_protocol::{
-    BASE_LIFE, Character, Item, MAX_BONUS, Prize, Snapshot, bonus_life, decks,
+    Character, Item, Prize, Snapshot, decks,
+    rpg::{
+        Attribute,
+        economy::{card_sale_price, item_sale_price},
+    },
 };
 use bevy::prelude::*;
 
@@ -10,13 +14,14 @@ use super::Preview;
 use crate::{
     hud::inventory::worn,
     projection::{item_name, local_offer, rarity_color, rarity_name, slot_name, words},
+    rpg::{attribute_name, life_tenths},
     shell::Canvas,
 };
 
 impl Preview {
     pub(super) fn item(self) -> Option<Item> {
         match self {
-            Self::Bag(stack) => Some(stack.item),
+            Self::Bag { stack, .. } => Some(stack.item),
             Self::Worn(_, item) => item,
             Self::Ground(Prize::Gear(item))
             | Self::Stock(item, _)
@@ -70,10 +75,13 @@ impl Canvas<'_, '_, '_> {
                 self.card_info(parent, u16::from(index), me, false);
             } else {
                 self.body(parent, &self.gear_detail(item));
+                if matches!(item, Item::SunSeal | Item::Eclipse) && decks::is_expedition(me) {
+                    self.note(parent, self.tr(Phrase::ExpeditionEchoHelp), tokens::GOLD);
+                }
                 if item.equippable() {
                     self.compare(parent, me, item);
                 }
-                if let Preview::Bag(stack) = preview
+                if let Preview::Bag { stack, .. } = preview
                     && item.stackable()
                 {
                     self.note(
@@ -82,7 +90,7 @@ impl Canvas<'_, '_, '_> {
                         tokens::SILVER,
                     );
                 }
-                self.gold_line(parent, Phrase::WorldBagSell, item.value());
+                self.gold_line(parent, Phrase::WorldBagSell, item_sale_price(me, item));
             }
         }
         match preview {
@@ -90,11 +98,22 @@ impl Canvas<'_, '_, '_> {
             Preview::Card(index) | Preview::Ground(Prize::Card(index)) => {
                 self.card_info(parent, index, me, true);
                 if let Preview::Card(_) = preview {
-                    self.gold_line(parent, Phrase::WorldBagSell, decks::sale_price(index));
+                    self.gold_line(parent, Phrase::WorldBagSell, card_sale_price(me, index));
                 }
             }
-            Preview::Bag(stack) if stack.item.equippable() => {
+            Preview::Bag { stack, .. } if stack.item.equippable() => {
                 self.note(parent, self.tr(Phrase::WorldBagWear), tokens::ACCENT);
+            }
+            Preview::Bag {
+                stack,
+                selling: false,
+            } if stack.item.healing().is_some() => {
+                let hint = if me.current_life() < me.max_life() {
+                    Phrase::WorldBagUseSupplyHint
+                } else {
+                    Phrase::WorldBagLifeFull
+                };
+                self.note(parent, self.tr(hint), tokens::ACCENT);
             }
             Preview::Worn(_, Some(_)) => {
                 self.note(parent, self.tr(Phrase::WorldBagRemove), tokens::ACCENT);
@@ -140,11 +159,24 @@ impl Canvas<'_, '_, '_> {
     }
 
     pub(in crate::hud) fn gear_detail(&self, item: Item) -> String {
+        if let Some(healing) = item.healing() {
+            return Phrase::WorldBagSupplyHealing.fill(self.lang(), &[&healing.to_string()]);
+        }
         let mut lines = vec![self.tr(slot_name(item.slot())).to_owned()];
-        match item.bonus() {
-            0 => {}
-            1 => lines.push(self.tr(Phrase::WorldBonus).into()),
-            life => lines.push(Phrase::WorldGearBonus.fill(self.lang(), &[&life.to_string()])),
+        let life = item.bonus();
+        if life > 0 {
+            lines.push(format!("{} +{life}", self.tr(Phrase::GrowthMaximum)));
+        }
+        if let Some((attribute, bonus)) = item.attribute_bonus() {
+            lines.push(format!("{} +{bonus}", self.tr(attribute_name(attribute))));
+        }
+        let heal = item.heal_bonus_percent();
+        if heal > 0 {
+            lines.push(format!("{} +{heal} %", self.tr(Phrase::GrowthExcess)));
+        }
+        let cap = item.heal_bonus_cap();
+        if cap > 1 {
+            lines.push(format!("{} {cap}", self.tr(Phrase::WorldRpgHealingCap)));
         }
         if item.gold_bonus() > 0 {
             lines
@@ -154,37 +186,96 @@ impl Canvas<'_, '_, '_> {
     }
 
     fn compare(&mut self, parent: Entity, me: &Character, item: Item) {
-        let Some(current) = worn(me, item.slot()).filter(|&equipped| equipped != item) else {
+        let current = worn(me, item.slot());
+        if current == Some(item) {
             return;
-        };
-        let name = format!(
-            "{}  ·  {}",
-            self.tr(Phrase::WorldEquipped),
-            self.tr(item_name(current))
+        }
+        if let Some(current) = current {
+            let name = format!(
+                "{}  ·  {}",
+                self.tr(Phrase::WorldEquipped),
+                self.tr(item_name(current))
+            );
+            self.note(parent, &name, rarity_color(current.rarity()));
+        }
+        let mut next = me.clone();
+        next.equipped.retain(|gear| gear.slot() != item.slot());
+        next.equipped.push(item);
+        next.set_life(me.current_life(), me.rpg.recovery);
+
+        if current.map_or(0, Item::bonus) != item.bonus() || me.max_life() != next.max_life() {
+            let current = next.current_life().to_string();
+            let max = next.max_life().to_string();
+            let label = Phrase::WorldRpgGearLifePreview.fill(self.lang(), &[&current, &max]);
+            self.note(parent, &label, tokens::INK);
+        }
+        for ((attribute, before), after) in Attribute::ALL
+            .into_iter()
+            .zip(me.attributes())
+            .zip(next.attributes())
+        {
+            self.compare_number(parent, attribute_name(attribute), before, after);
+        }
+        let before = me.regen_tenths();
+        let after = next.regen_tenths();
+        if before != after {
+            self.note(
+                parent,
+                &format!(
+                    "{}  {} → {}",
+                    self.tr(Phrase::GrowthRecovery),
+                    life_tenths(self.lang(), before),
+                    life_tenths(self.lang(), after)
+                ),
+                comparison_ink(before, after),
+            );
+        }
+        self.compare_number(
+            parent,
+            Phrase::WorldRpgHealingCap,
+            me.heal_bonus_cap(),
+            next.heal_bonus_cap(),
         );
-        self.note(parent, &name, rarity_color(current.rarity()));
-        let before = BASE_LIFE + bonus_life(me);
-        let others = me
-            .equipped
-            .iter()
-            .filter(|gear| gear.slot() != item.slot())
-            .map(|gear| gear.bonus())
-            .sum::<u8>();
-        let after = BASE_LIFE + (others + item.bonus()).min(MAX_BONUS);
-        let color = match after.cmp(&before) {
-            std::cmp::Ordering::Greater => tokens::GAIN,
-            std::cmp::Ordering::Less => tokens::DANGER,
-            std::cmp::Ordering::Equal => tokens::SILVER,
-        };
-        let label = self.tr(Phrase::CreateLife);
-        self.note(parent, &format!("{label}  {before} → {after}"), color);
-        if current.gold_bonus() != item.gold_bonus() {
-            let value = format!("{} → {}", current.gold_bonus(), item.gold_bonus());
+        let before = me.effects().heal_percent;
+        let after = next.effects().heal_percent;
+        if before != after {
+            self.note(
+                parent,
+                &format!(
+                    "{}  +{before} % → +{after} %",
+                    self.tr(Phrase::GrowthExcess)
+                ),
+                comparison_ink(before, after),
+            );
+        }
+        let before = current.map_or(0, Item::gold_bonus);
+        let after = item.gold_bonus();
+        if before != after {
+            let value = format!("{before} → {after}");
             self.note(
                 parent,
                 &Phrase::WorldBagWinGold.fill(self.lang(), &[&value]),
-                tokens::GOLD,
+                comparison_ink(before, after),
             );
         }
+    }
+
+    fn compare_number(&mut self, parent: Entity, name: Phrase, before: u8, after: u8) {
+        if before != after {
+            let label = self.tr(name);
+            self.note(
+                parent,
+                &format!("{label}  {before} → {after}"),
+                comparison_ink(before, after),
+            );
+        }
+    }
+}
+
+fn comparison_ink<T: Ord>(before: T, after: T) -> Color {
+    match after.cmp(&before) {
+        std::cmp::Ordering::Greater => tokens::GAIN,
+        std::cmp::Ordering::Less => tokens::DANGER,
+        std::cmp::Ordering::Equal => tokens::SILVER,
     }
 }

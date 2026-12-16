@@ -13,8 +13,8 @@ fn adult_age_is_optional_and_bounded_for_all_ancestries() {
     for people in People::ALL {
         for age in 0..=u8::MAX {
             let appearance = Appearance {
-                age,
                 people,
+                age,
                 ..legacy
             };
             assert_eq!(appearance.valid(), age == 0 || (18..=80).contains(&age));
@@ -200,7 +200,9 @@ fn snapshot() -> Snapshot {
     let id = Uuid::now_v7();
     let me = Character {
         name: String::new(),
+        rpg: crate::rpg::Rpg::default(),
         decks: Default::default(),
+        archived_decks: Default::default(),
         met: vec![],
         tale: vec![],
         id,
@@ -230,6 +232,8 @@ fn snapshot() -> Snapshot {
         }],
         scenery: vec![],
         obstacles: vec![],
+        enemy_setup: vec![],
+        enemy_rpg: vec![],
         quest_zone: None,
         me,
         actors: vec![Actor {
@@ -268,6 +272,76 @@ fn snapshot() -> Snapshot {
         battling: false,
         paused: false,
     }
+}
+
+#[test]
+fn progression_is_private_and_never_grants_unearned_stats() {
+    use crate::rpg::{Attribute, MAX_XP, Progress, Talent, TalentEdit, xp_for};
+    let mut view = snapshot();
+    assert!(view.valid());
+    let old = serde_json::to_value(&view.me).unwrap();
+    assert!(old.get("rpg").is_none());
+    let mut bad = view.clone();
+    bad.me.rpg.xp = MAX_XP + 1;
+    assert!(!bad.valid());
+    for (life, carry) in [
+        (None, 1),
+        (Some(0), 0),
+        (Some(1), 10),
+        (Some(6), 0),
+        (Some(5), 1),
+    ] {
+        let mut bad = view.clone();
+        bad.me.rpg.life = life;
+        bad.me.rpg.recovery = carry;
+        assert!(!bad.valid());
+    }
+    let c = &mut view.me;
+    let add = Progress::Allocate(Attribute::Vitality);
+    assert!(!add.apply(c));
+    assert_eq!(serde_json::to_value(&*c).unwrap(), old);
+    c.rpg.xp = xp_for(5);
+    c.set_life(2, 4);
+    assert!(add.apply(c));
+    assert!(!add.apply(c));
+    assert!(Progress::Talent(TalentEdit::Learn(Talent::Hardy)).apply(c));
+    assert_eq!((c.current_life(), c.rpg.recovery), (2, 4));
+    assert!(view.valid());
+    let bytes = crate::wire::encode(&view).unwrap();
+    let restored = crate::wire::decode::<Snapshot>(&bytes).unwrap();
+    assert_eq!(restored.me.rpg, view.me.rpg);
+    assert!(
+        serde_json::to_value(&view.actors[0])
+            .unwrap()
+            .get("rpg")
+            .is_none()
+    );
+}
+
+#[test]
+fn challenge_overrides_are_bounded_and_only_for_visible_enemies() {
+    let mut view = snapshot();
+    view.enemy_rpg.push((1, 10, 150, 3));
+    assert!(!view.valid());
+    view.npcs[0].role = NpcRole::Enemy;
+    let setup = crate::EnemySetup {
+        life: Some(15),
+        opening: Some(crate::BossOpening::Fortune),
+    };
+    view.enemy_setup.push((1, setup));
+    assert!(view.valid());
+    view.enemy_setup[0].1.life = Some(31);
+    assert!(!view.valid());
+    view.enemy_setup[0] = (2, setup);
+    assert!(!view.valid());
+    view.enemy_setup.clear();
+    view.enemy_rpg[0].1 = 0;
+    assert!(!view.valid());
+    view.enemy_rpg[0].1 = 51;
+    assert!(!view.valid());
+    view.enemy_rpg[0].1 = 10;
+    view.enemy_rpg[0].3 = 0;
+    assert!(!view.valid());
 }
 
 #[test]

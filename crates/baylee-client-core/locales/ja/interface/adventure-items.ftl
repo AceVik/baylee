@@ -24,11 +24,11 @@ WorldStormGuard = 嵐の肩当て
 WorldGriffinGuard = グリフィンの肩当て
 WorldPhoenixCloak = 不死鳥のマント
 WorldNightveil = 夜の帳
-WorldBeeswax = 蜜蝋
-WorldMoonPetal = 月の花
+WorldBeeswax = 蜜蝋の軟膏
+WorldMoonPetal = 月の花の強壮剤
 WorldShard = 水晶の欠片
 WorldAmber = 琥珀
-WorldFirePlume = 火の鳥の羽
+WorldFirePlume = 火の鳥の羽の霊薬
 WorldEmberstone = 熾火石
 WorldPearl = 黄昏の真珠
 

@@ -55,9 +55,10 @@ async fn membership_survives_reload_and_follows_the_oldest_remaining_hero() {
 }
 
 #[test]
-fn merchants_reward_quests_and_wins_without_changing_a_starter_price() {
+fn merchants_combine_reputation_and_charisma_and_charge_at_least_one_gold() {
     let mut hero = character();
     assert_eq!(trader_price(&hero, 32), 32);
+    assert_eq!(trader_price(&hero, 100), 99);
     hero.completed = (1..=5).collect();
     assert_eq!(discount(&hero), 6);
     hero.victories = 2;
@@ -66,7 +67,7 @@ fn merchants_reward_quests_and_wins_without_changing_a_starter_price() {
     hero.victories = u32::MAX;
     assert_eq!(discount(&hero), 18);
     assert_eq!(trader_price(&hero, 1), 1);
-    assert_eq!(trader_price(&hero, u16::MAX), 53739);
+    assert_eq!(trader_price(&hero, u16::MAX), 53083);
 }
 
 #[tokio::test]

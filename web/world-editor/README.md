@@ -38,6 +38,16 @@ lasting projects outside `target`, which a clean build may remove.
   package may be at most 512 KiB. Editing can change JSON formatting.
   Validate the exact output that will run on all hosts.
 
+Open **RPG-Balance** to compare all playable peoples at any level, review
+the XP and focus budgets, and inspect talent requirements and traditions.
+The editor reads the reference tables from the local Rust service. To tune
+an enemy, select the figure. In **Begegnung**, set its level from 1 to 50
+for XP scaling, override its starting life or choose an opening advantage.
+In **Beute und Rückkehr**, override base victory XP or defeat life loss.
+Empty fields use the enemy tier's defaults, listed under **Gegner und
+Aufträge** in the reference. For an enemy using a default loot row, choose
+**Beute festlegen** to reveal the individual settings.
+
 The browser requests `application/cbor` when opening a project. A CBOR
 response enables binary check, save, export and figure requests for this
 session. The transport uses one bounded CBOR value per request, with named

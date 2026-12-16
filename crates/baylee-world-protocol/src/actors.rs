@@ -44,7 +44,7 @@ impl Point {
     }
 }
 
-/// A visual ancestry. It confers no combat advantage.
+/// Ancestry determines the hero's natural growth and default tradition.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub enum People {
     /// Human.
@@ -110,6 +110,10 @@ impl Gender {
         Self::Legacy
     }
 
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde borrows the field for skip_serializing_if"
+    )]
     fn is_legacy(&self) -> bool {
         *self == Self::Legacy
     }
@@ -340,12 +344,18 @@ pub struct Quest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Character {
+    /// Omit defaults to preserve the hashes of pre-progression receipts.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub rpg: crate::rpg::Rpg,
     /// Empty only in historical records, resolved on the next selection.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
     /// Local card counts per deck. Empty vectors select the issued lists.
     #[serde(default, skip_serializing_if = "crate::decks::stock")]
     pub decks: [Vec<u8>; 3],
+    /// Original constructed lists retained on conversion to Expedition.
+    #[serde(default, skip_serializing_if = "crate::decks::stock")]
+    pub archived_decks: [Vec<u8>; 3],
     /// Encountered NPCs, in order of first contact. No conversation text.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub met: Vec<u16>,
@@ -417,6 +427,7 @@ impl Character {
                     && p.town.in_bounds()
             })
             && valid_equipment(&self.equipped)
+            && self.rpg.valid_for(self)
             && self.completed.len() <= 131
             && (self.tale.is_empty() || self.tale.len() == 3)
             && self

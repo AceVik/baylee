@@ -2,7 +2,9 @@
 //! snapshot. Picking up one commits the grant and the consumed ID together.
 
 use baylee_world_engine::{Loot, World, ZoneSpec};
-use baylee_world_protocol::{Character, DROP_LIMIT, GroundDrop, Notice, Point, Prize, decks, near};
+use baylee_world_protocol::{
+    Character, DROP_LIMIT, GroundDrop, Item, Notice, Point, Prize, decks, decks::expedition, near,
+};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -47,11 +49,22 @@ fn location(area: &ZoneSpec, c: &Character, origin: Point) -> Point {
     origin
 }
 
-// Sample actual copies in the house list. Prefer unfinished playsets, then
-// tradable copies. Reserve space for any copies still on the ground.
-fn card(c: &Character, tier: u8, random: u32) -> Option<Prize> {
-    let foe = decks::enemy_starter(tier, c.starter)?;
-    let list = decks::starter(foe, false)?;
+fn opponent_cards(starter: u8, tier: u8, expedition_size: Option<u8>) -> Option<decks::Counts> {
+    let foe = decks::enemy_starter(tier, starter)?;
+    let Some(size) = expedition_size else {
+        return decks::starter(foe, false);
+    };
+    let list = expedition::starter(foe, size)?;
+    // The original catalogue is the tradable prefix. The command zone is
+    // outside the deck, and the later campaign cards unlock by progression.
+    let mut tradeable = std::array::from_fn(|i| list[i]);
+    tradeable[usize::from(expedition::commander(foe)?)] = 0;
+    Some(tradeable)
+}
+
+// Sample actual copies in the house library. Prefer unfinished playsets,
+// then tradable copies. Reserve space for any copies still on the ground.
+fn card(c: &Character, list: &decks::Counts, random: u32) -> Option<Prize> {
     let mut reserved = c.clone();
     for drop in &c.drops {
         if let Prize::Card(index) = drop.prize {
@@ -61,7 +74,7 @@ fn card(c: &Character, tier: u8, random: u32) -> Option<Prize> {
     let owned = decks::owned(&reserved);
     let mut eligible = Vec::new();
     let mut needed = Vec::new();
-    for (index, count) in list.into_iter().enumerate() {
+    for (index, &count) in list.iter().enumerate() {
         if count == 0 || matches!(decks::CARDS[index], "Forest" | "Plains" | "Island") {
             continue;
         }
@@ -80,6 +93,26 @@ fn card(c: &Character, tier: u8, random: u32) -> Option<Prize> {
     eligible.get(usize::try_from(index).ok()?).copied()
 }
 
+// Luck can improve the quality of an existing bonus drop without changing
+// the chance of a drop. Compare the independent results by catalogue rarity.
+fn bonus_gear(loot: Loot, first: u32, improves: bool, reroll: u32) -> Option<Prize> {
+    let gear = loot.roll(first)?;
+    let better = improves
+        .then(|| loot.roll(reroll))
+        .flatten()
+        .filter(|item: &Item| item.rarity() > gear.rarity());
+    Some(Prize::Gear(better.unwrap_or(gear)))
+}
+
+fn push_drop(area: &ZoneSpec, c: &mut Character, origin: Point, id: Uuid, prize: Prize) {
+    c.drops.push(GroundDrop {
+        id,
+        zone: c.zone,
+        at: location(area, c, origin),
+        prize,
+    });
+}
+
 pub(super) fn scatter(world: &World, c: &mut Character, loot: Loot, encounter: Uuid) {
     let area = world.zone(c.zone);
     let origin = loot
@@ -90,11 +123,24 @@ pub(super) fn scatter(world: &World, c: &mut Character, loot: Loot, encounter: U
     let (main_id, _) = roll(encounter, c.id, 0);
     let (bonus_id, extra) = roll(encounter, c.id, 1);
     let (card_id, pick) = roll(encounter, c.id, 2);
+    let (extra_card_id, extra_pick) = roll(encounter, c.id, 3);
+    let (_, extra_card_chance) = roll(encounter, c.id, 4);
+    let (_, luck_chance) = roll(encounter, c.id, 5);
+    let (_, gear_reroll) = roll(encounter, c.id, 6);
+    let effects = c.effects();
+    let improves = luck_chance % 100 < u32::from(effects.luck_percent);
     let tier = loot.tier.unwrap_or_else(|| world.tier(loot.id));
+    // The reserved character holds the admitted list. Older encounters
+    // still carry their Constructed slot and use the original house list.
+    let expedition_size = c
+        .decks
+        .get(usize::from(c.starter))
+        .and_then(|saved| expedition::size(saved));
+    let cards = opponent_cards(c.starter, tier, expedition_size);
     for (id, prize) in [
         (main_id, loot.gear.map(Prize::Gear)),
-        (card_id, card(c, tier, pick)),
-        (bonus_id, loot.roll(extra).map(Prize::Gear)),
+        (card_id, cards.as_ref().and_then(|list| card(c, list, pick))),
+        (bonus_id, bonus_gear(loot, extra, improves, gear_reroll)),
     ] {
         let Some(prize) = prize else { continue };
         if let Prize::Gear(item) = prize {
@@ -112,13 +158,16 @@ pub(super) fn scatter(world: &World, c: &mut Character, loot: Loot, encounter: U
             }
         }
         if c.drops.len() < DROP_LIMIT {
-            c.drops.push(GroundDrop {
-                id,
-                zone: c.zone,
-                at: location(area, c, origin),
-                prize,
-            });
+            push_drop(area, c, origin, id, prize);
         }
+    }
+    // Sample after reserving the ordinary card so the same last grantable
+    // copy cannot be placed on the ground twice.
+    if c.drops.len() < DROP_LIMIT
+        && extra_card_chance % 100 < u32::from(effects.card_percent)
+        && let Some(prize) = cards.as_ref().and_then(|list| card(c, list, extra_pick))
+    {
+        push_drop(area, c, origin, extra_card_id, prize);
     }
 }
 

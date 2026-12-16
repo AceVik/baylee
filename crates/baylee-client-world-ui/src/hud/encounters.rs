@@ -2,7 +2,8 @@
 use baylee_client_core::Phrase;
 use baylee_client_kit::{glyph, tokens};
 use baylee_world_protocol::{
-    BASE_LIFE, Command as Intent, Npc, NpcRole, Quest, Snapshot, bonus_life,
+    Command as Intent, Npc, NpcRole, Quest, Snapshot,
+    rpg::{MAX_XP, quest_xp},
 };
 use bevy::prelude::*;
 
@@ -20,9 +21,21 @@ impl Canvas<'_, '_, '_> {
         let gold = self.column(row, 0.);
         self.bold(
             gold,
-            &format!("+{} {}", quest.gold, self.tr(Phrase::EchoesGold)),
+            &format!(
+                "+{} {}",
+                view.me.quest_gold(quest.gold),
+                self.tr(Phrase::EchoesGold)
+            ),
             tokens::GOLD,
         );
+        let xp = view
+            .me
+            .boosted_xp(quest_xp())
+            .min(MAX_XP.saturating_sub(view.me.rpg.xp));
+        if xp > 0 {
+            let reward = Phrase::WorldRpgXpReward.fill(self.lang(), &[&xp.to_string()]);
+            self.badge(row, &reward, tokens::GAIN);
+        }
         if quest.card {
             self.icon(row, glyph::LIBRARY, self.kit.m.text, tokens::ACCENT);
             self.badge(row, starter(view.me.starter).reward, tokens::INK);
@@ -102,7 +115,7 @@ impl Canvas<'_, '_, '_> {
             &format!(
                 "{}  {}",
                 self.tr(Phrase::CreateLife),
-                BASE_LIFE + bonus_life(&view.me)
+                view.me.current_life()
             ),
             tokens::INK,
         );

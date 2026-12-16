@@ -3,7 +3,7 @@
 //! candidate character without changing the saved route.
 
 use baylee_world_engine::{World, ZoneSpec};
-use baylee_world_protocol::{Character, Notice, Point, ReturnPortal, Zone, near};
+use baylee_world_protocol::{Character, Notice, Point, ReturnPortal, Zone};
 
 /// Taking an ordinary gate or crossing an edge abandons the return route.
 pub(crate) fn trail(world: &World, c: &Character, dest: Zone) -> Result<Character, Notice> {
@@ -58,7 +58,7 @@ pub(crate) fn use_portal(world: &World, c: &Character) -> Result<Character, Noti
             .portal
             .filter(|&p| available(world, p))
             .ok_or(Notice::Unavailable)?;
-        if !near(c.at, place.town) || !town.traversable(c.at, place.town) {
+        if !c.near_portal(place.town) || !town.traversable(c.at, place.town) {
             return Err(Notice::TooFar);
         }
         return Ok(Character {
@@ -108,7 +108,7 @@ mod tests {
             let mut loaded: Character = serde_json::from_slice(&encoded).unwrap();
             assert!(!restore(&world, &mut loaded));
             let place = loaded.portal.unwrap();
-            assert!(near(loaded.at, place.town));
+            assert!(loaded.near_portal(place.town));
             assert!(world.zone(Zone::Town).traversable(loaded.at, place.town));
             assert_eq!(use_portal(&world, &loaded).unwrap(), away);
             let walked = trail(&world, &loaded, Zone::Forest).unwrap();

@@ -2,7 +2,7 @@
 //! the shop, on the character sheet and in move, split and sale requests.
 use baylee_client_core::Phrase;
 use baylee_client_kit::{Role, glyph, px_fixed, tokens};
-use baylee_world_protocol::{BAG_SIZE, Character, Item, Stack};
+use baylee_world_protocol::{BAG_SIZE, Character, Command as Intent, Item, Stack};
 use bevy::{
     prelude::*,
     ui::{ColorStop, LinearGradient},
@@ -10,7 +10,8 @@ use bevy::{
 
 use super::{Sale, details::Preview, gestures::Cell, sale::Goods};
 use crate::{
-    input::{Action, choice},
+    input::{Action, button, choice},
+    projection::item_name,
     shell::Canvas,
 };
 
@@ -37,25 +38,7 @@ impl Canvas<'_, '_, '_> {
         };
         for (number, page) in slots.chunks(PER_BAG).enumerate() {
             let bag = self.bag_frame(rack, side);
-            let row = self.row(bag, 8.);
-            self.icon(row, glyph::ZONES, m.small, tokens::BRONZE);
-            let name = Phrase::WorldPouch.fill(self.lang(), &[&(number + 1).to_string()]);
-            self.cmd.spawn((
-                Text::new(name),
-                baylee_client_kit::fonts::tf_bold(self.kit.fonts, m.text),
-                TextColor(tokens::GOLD),
-                TextLayout::no_wrap(),
-                Node {
-                    flex_shrink: 0.,
-                    ..default()
-                },
-                Pickable::IGNORE,
-                ChildOf(row),
-            ));
-            self.spacer(row);
-            let count = page.iter().flatten().count();
-            self.badge(row, &format!("{count} / {PER_BAG}"), tokens::SILVER);
-            self.rule(bag);
+            self.bag_heading(bag, number + 1, page.iter().flatten().count());
             for (line, row) in page.chunks(4).enumerate() {
                 let items = self.row(bag, 6.);
                 for (column, &stack) in row.iter().enumerate() {
@@ -64,7 +47,10 @@ impl Canvas<'_, '_, '_> {
                     let cell = Cell::Bag { slot, stack };
                     let tile = self.bag_cell(items, side, cell);
                     let Some(stack) = stack else { continue };
-                    self.cmd.entity(tile).insert(Preview::Bag(stack));
+                    self.cmd.entity(tile).insert(Preview::Bag {
+                        stack,
+                        selling: npc.is_some(),
+                    });
                     if let Some(npc) = npc {
                         let goods = Goods::Stack {
                             slot,
@@ -101,10 +87,58 @@ impl Canvas<'_, '_, '_> {
                         } else {
                             self.equipment_button(tile, stack.item, cell);
                         }
+                    } else if let Some((slot, item)) = cell.consume() {
+                        let selected = self.selection.consumable == Some((slot, item));
+                        self.cmd.entity(tile).insert(choice(
+                            "bag-item",
+                            slot,
+                            selected,
+                            Action::SelectConsumable { slot, item },
+                        ));
+                        if selected {
+                            self.cmd.entity(tile).insert(BorderColor::all(tokens::GOLD));
+                        }
                     }
                 }
             }
         }
+        if npc.is_none()
+            && let Some((slot, item)) = self.selection.consumable
+        {
+            let row = self.row(parent, 8.);
+            self.bold(row, self.tr(item_name(item)), tokens::INK);
+            if me.current_life() < me.max_life() {
+                self.submit(
+                    row,
+                    self.tr(Phrase::WorldBagUseSupply),
+                    button("bag-consume", Action::Send(Intent::Consume { slot, item })),
+                );
+            } else {
+                self.note(row, self.tr(Phrase::WorldBagLifeFull), tokens::SILVER);
+            }
+        }
+    }
+
+    fn bag_heading(&mut self, bag: Entity, number: usize, count: usize) {
+        let m = self.kit.m;
+        let row = self.row(bag, 8.);
+        self.icon(row, glyph::ZONES, m.small, tokens::BRONZE);
+        let name = Phrase::WorldPouch.fill(self.lang(), &[&number.to_string()]);
+        self.cmd.spawn((
+            Text::new(name),
+            baylee_client_kit::fonts::tf_bold(self.kit.fonts, m.text),
+            TextColor(tokens::GOLD),
+            TextLayout::no_wrap(),
+            Node {
+                flex_shrink: 0.,
+                ..default()
+            },
+            Pickable::IGNORE,
+            ChildOf(row),
+        ));
+        self.spacer(row);
+        self.badge(row, &format!("{count} / {PER_BAG}"), tokens::SILVER);
+        self.rule(bag);
     }
 
     pub(super) fn equipment_button(&mut self, entity: Entity, item: Item, cell: Cell) {

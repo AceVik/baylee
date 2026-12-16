@@ -22,7 +22,8 @@ use bevy::{
 use uuid::Uuid;
 
 use crate::creator::{self, NameFocus, Pick};
-use crate::hud::inventory::{BagGesture, Sale, Selection};
+use crate::hud::growth;
+use crate::hud::inventory::{BagGesture, Sale, Selection, has_consumable};
 use crate::hud::market::{MarketAction, MarketDraft};
 use crate::{ToggleMusic, chat::WorldChatFocus, projection::npc, shell::Surface};
 
@@ -77,6 +78,24 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "journal",
         "character",
         "inventory",
+        "growth",
+        "growth-rest",
+        "growth-deck",
+        "expedition-expand",
+        "expedition-size",
+        "expedition-cancel",
+        "expedition-confirm",
+        "growth-attribute",
+        "growth-reset-points",
+        "growth-tree",
+        "growth-traditions",
+        "growth-learn",
+        "growth-focus",
+        "growth-card",
+        "growth-tradition",
+        "growth-reset-talents",
+        "growth-cancel",
+        "growth-confirm",
         "party",
         "guild",
         "guild-name",
@@ -112,6 +131,7 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "offers",
         "equipment",
         "bag-item",
+        "bag-consume",
         "sell-card",
         "sell-less",
         "sell-more",
@@ -157,6 +177,7 @@ pub(crate) enum Panel {
     None,
     Journal,
     Inventory,
+    Growth(growth::Page),
     Party,
     Guild,
     Market,
@@ -168,6 +189,7 @@ impl Panel {
     pub(crate) fn shortcut(self) -> &'static str {
         match self {
             Self::Inventory => "I",
+            Self::Growth(_) => "C",
             Self::Journal => "J",
             Self::Party => "P",
             Self::Guild => "G",
@@ -184,6 +206,7 @@ impl Panel {
         [
             Self::Journal,
             Self::Inventory,
+            Self::Growth(growth::Page::default()),
             Self::Party,
             Self::Guild,
             Self::Market,
@@ -246,6 +269,10 @@ pub(crate) enum Action {
     Enter,
     Open(Panel),
     Sale(Sale),
+    SelectConsumable {
+        slot: u8,
+        item: baylee_world_protocol::Item,
+    },
     Gift(baylee_world_protocol::Item),
     Close,
     Music,
@@ -351,10 +378,39 @@ impl Draft {
             Action::Sale(sale) if client.dialogue == Some(sale.npc) => {
                 self.selection.sale = Some(sale);
             }
+            Action::SelectConsumable { slot, item }
+                if self.panel == Panel::Inventory && client.phase == Phase::Exploring =>
+            {
+                self.selection.consumable = Some((slot, item));
+            }
             Action::Gift(item) if matches!(self.panel, Panel::Barter(_)) => {
                 self.selection.gift = Some(item);
             }
             Action::Send(intent) if client.phase == Phase::Exploring => {
+                if let Intent::Consume { slot, item } = &intent
+                    && (self.panel != Panel::Inventory
+                        || client.view.as_deref().is_none_or(|view| {
+                            view.battling
+                                || view.paused
+                                || view.proposal.is_some()
+                                || view.me.current_life() == view.me.max_life()
+                                || !has_consumable(&view.me, *slot, *item)
+                        }))
+                {
+                    return;
+                }
+                if matches!(intent, Intent::Progress { .. } | Intent::ExpandDeck { .. }) {
+                    let Panel::Growth(page) = self.panel else {
+                        return;
+                    };
+                    let Some(view) = client.view.as_deref() else {
+                        return;
+                    };
+                    if !page.accepts_intent(view, &intent) {
+                        return;
+                    }
+                    self.panel = Panel::Growth(page.after_change());
+                }
                 if matches!(intent, Intent::Sell { .. } | Intent::SellCard { .. }) {
                     if !self.selection.confirms(client, &intent) {
                         return;
@@ -424,6 +480,39 @@ struct Shortcuts {
     portal: bool,
 }
 
+impl Shortcuts {
+    /// Opening the deck builder or using a portal consumes the whole frame.
+    fn exclusive_action(
+        &self,
+        client: &mut WorldClient,
+        clicks: &[Action],
+        modifiers: bool,
+    ) -> bool {
+        if client.keyboard_blocked {
+            return false;
+        }
+        let shortcut = !modifiers && clicks.is_empty();
+        if clicks.contains(&Action::DeckBuilder) || (self.builder && shortcut) {
+            client.deck_builder = true;
+            client.blocked = true;
+            client.keyboard_blocked = true;
+            return true;
+        }
+        if (clicks.contains(&Action::Portal) || (self.portal && shortcut))
+            && let Some(intent) = client
+                .view
+                .as_deref()
+                .and_then(crate::projection::portal_action)
+        {
+            client.blocked = true;
+            client.keyboard_blocked = true;
+            client.send(intent);
+            return true;
+        }
+        false
+    }
+}
+
 impl Controls<'_, '_> {
     fn read(&mut self) -> (Shortcuts, Vec<Action>) {
         let mut keys = Shortcuts::default();
@@ -459,6 +548,38 @@ impl Controls<'_, '_> {
         clicks.extend(pressed);
         (keys, clicks)
     }
+
+    fn menu_input(
+        &mut self,
+        client: &mut WorldClient,
+        draft: &mut Draft,
+        page: crate::menu::Page,
+        escape: bool,
+        action: Option<&Action>,
+    ) {
+        client.blocked = true;
+        client.keyboard_blocked = true;
+        if !matches!(client.phase, Phase::Editor | Phase::Exploring)
+            || client
+                .view
+                .as_ref()
+                .is_some_and(|v| v.proposal.is_some() || v.battling)
+        {
+            draft.menu = None;
+        } else if !self.holds.0 {
+            if escape {
+                draft.menu = page.back();
+            } else {
+                match action {
+                    Some(Action::Close) => draft.menu = None,
+                    Some(Action::Menu(next)) => draft.menu = Some(*next),
+                    Some(Action::Switch(switch)) => switch.apply(&mut self.settings),
+                    Some(Action::Exit) => client.exit = true,
+                    _ => {}
+                }
+            }
+        }
+    }
 }
 
 pub(crate) fn handle(
@@ -488,28 +609,7 @@ pub(crate) fn handle(
     }
     draft.sync(&mut client, time.elapsed_secs_f64());
     if let Some(page) = draft.menu {
-        client.blocked = true;
-        client.keyboard_blocked = true;
-        if !matches!(client.phase, Phase::Editor | Phase::Exploring)
-            || client
-                .view
-                .as_ref()
-                .is_some_and(|v| v.proposal.is_some() || v.battling)
-        {
-            draft.menu = None;
-        } else if !controls.holds.0 {
-            if keys.escape {
-                draft.menu = page.back();
-            } else {
-                match clicks.first() {
-                    Some(Action::Close) => draft.menu = None,
-                    Some(Action::Menu(next)) => draft.menu = Some(*next),
-                    Some(Action::Switch(switch)) => switch.apply(&mut controls.settings),
-                    Some(Action::Exit) => client.exit = true,
-                    _ => {}
-                }
-            }
-        }
+        controls.menu_input(&mut client, &mut draft, page, keys.escape, clicks.first());
         return;
     }
     if draft.panel != Panel::Guild {
@@ -545,25 +645,7 @@ pub(crate) fn handle(
     let modifiers = controls.keys.as_ref().is_some_and(|keys| {
         keys.any_pressed([Key::Control, Key::Alt, Key::Super, Key::Meta, Key::Shift])
     });
-    if !client.keyboard_blocked
-        && (clicks.contains(&Action::DeckBuilder)
-            || (keys.builder && !modifiers && clicks.is_empty()))
-    {
-        client.deck_builder = true;
-        client.blocked = true;
-        client.keyboard_blocked = true;
-        return;
-    }
-    if !client.keyboard_blocked
-        && (clicks.contains(&Action::Portal) || (keys.portal && !modifiers && clicks.is_empty()))
-        && let Some(intent) = client
-            .view
-            .as_deref()
-            .and_then(crate::projection::portal_action)
-    {
-        client.blocked = true;
-        client.keyboard_blocked = true;
-        client.send(intent);
+    if keys.exclusive_action(&mut client, &clicks, modifiers) {
         return;
     }
     if let Some(slot) = keys.quick
@@ -581,7 +663,9 @@ pub(crate) fn handle(
         && !modifiers
     {
         client.blocked = true;
-        let action = if panel == draft.panel {
+        let action = if panel == draft.panel
+            || matches!((panel, draft.panel), (Panel::Growth(_), Panel::Growth(_)))
+        {
             Action::Close
         } else {
             Action::Open(panel)

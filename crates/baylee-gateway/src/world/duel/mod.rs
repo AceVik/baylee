@@ -9,8 +9,8 @@ mod tests;
 
 use crate::lobby::{LobbyGame, LobbySeat};
 use crate::{Shared, auth, engine, sessions};
-use baylee_db::world_encounter as store;
-use baylee_world_protocol::{Entrant, Event, GatewayIn, Outcome, PARTY_LIMIT, Rival};
+use baylee_db::world_encounter::{self as store, PartyEnding};
+use baylee_world_protocol::{EnemySetup, Entrant, Event, GatewayIn, Outcome, PARTY_LIMIT, Rival};
 use std::time::Duration;
 use tokio::sync::oneshot;
 use tokio::time::timeout;
@@ -21,11 +21,14 @@ pub(crate) use settlement::{Binding, ending};
 
 const STORAGE_WAIT: Duration = Duration::from_secs(3);
 
-fn reply(state: &Shared, encounter: Uuid, result: Outcome) {
+fn reply(state: &Shared, encounter: Uuid, result: Outcome, ending: PartyEnding) {
     // On a dropped connection the realm asks again with the same ID.
-    let delivered = state
-        .world
-        .send_realm(&GatewayIn::Outcome { encounter, result });
+    let delivered = state.world.send_realm(&GatewayIn::Outcome {
+        encounter,
+        result,
+        final_life: ending.final_life,
+        eliminated: ending.eliminated,
+    });
     tracing::debug!(%encounter, ?result, delivered, "world encounter status");
 }
 
@@ -34,16 +37,17 @@ pub(super) async fn launch(
     encounter: Uuid,
     players: Vec<Entrant>,
     tier: u8,
+    enemy: EnemySetup,
     rival: Rival,
 ) {
     let Ok(party) = u8::try_from(players.len()) else {
-        return reply(&state, encounter, Outcome::Aborted);
+        return reply(&state, encounter, Outcome::Aborted, PartyEnding::default());
     };
     if encounter.get_version_num() != 7
         || encounter.get_variant() != uuid::Variant::RFC4122
         || !(1..=PARTY_LIMIT).contains(&players.len())
     {
-        return reply(&state, encounter, Outcome::Aborted);
+        return reply(&state, encounter, Outcome::Aborted, PartyEnding::default());
     }
     // No engine can be ordered until the unique reservation is durable. A
     // timeout leaves the reservation uncertain, so ask the realm to recheck.
@@ -52,13 +56,13 @@ pub(super) async fn launch(
         Ok(Ok(None)) => return reconcile(state, encounter).await,
         _ => {
             tracing::warn!(%encounter, "world encounter reservation unavailable");
-            return reply(&state, encounter, Outcome::Active);
+            return reply(&state, encounter, Outcome::Active, PartyEnding::default());
         }
     };
-    match start(&state, &game, party, &players, tier, rival) {
+    match start(&state, &game, party, &players, tier, enemy, rival) {
         Ok(finished) => {
             tracing::info!(%encounter, game_id = game, party, tier, "world encounter started");
-            reply(&state, encounter, Outcome::Active);
+            reply(&state, encounter, Outcome::Active, PartyEnding::default());
             // One wake-up per live game, no polling task and no reference
             // cycle keeping the gateway alive during shutdown.
             let state = std::sync::Arc::downgrade(&state);
@@ -72,7 +76,7 @@ pub(super) async fn launch(
         }
         Err(reason) => {
             tracing::warn!(%encounter, game_id = game, reason, "world encounter refused");
-            reply(&state, encounter, Outcome::Aborted);
+            reply(&state, encounter, Outcome::Aborted, PartyEnding::default());
         }
     }
 }
@@ -129,11 +133,13 @@ fn start(
     party: u8,
     players: &[Entrant],
     tier: u8,
+    enemy: EnemySetup,
     rival: Rival,
 ) -> Result<oneshot::Receiver<()>, &'static str> {
     let (preset, mut seats) = scenario::table(
         players,
         tier,
+        enemy,
         auth::new_game_seed(),
         state.reconnect_secs,
         &state.blocks,

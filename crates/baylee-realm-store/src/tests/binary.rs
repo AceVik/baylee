@@ -39,6 +39,18 @@ fn check<T: Record + Eq + std::fmt::Debug>(value: &T) {
 fn typed_records_round_trip_and_reject_corruption() {
     let mut hero = character();
     check(&hero);
+    // Both old CBOR and old JSON hashes depend on omitting the new section
+    // entirely until an RPG value is actually saved.
+    let legacy = record::encode(&hero).unwrap();
+    assert!(!legacy.windows(3).any(|bytes| bytes == b"rpg"));
+    assert!(serde_json::to_value(&hero).unwrap().get("rpg").is_none());
+    let restored = record::decode::<baylee_world_protocol::Character>(&legacy).unwrap();
+    assert_eq!(restored.level(), 1);
+    assert_eq!(restored.current_life(), restored.max_life());
+    hero.rpg.xp = 125;
+    hero.set_life(2, 8);
+    assert!(hero.valid());
+    check(&hero);
     hero.name = "Éva".into();
     hero.met = vec![1, 3];
     hero.decks[2] = decks::starter(0, false).unwrap().to_vec();
@@ -53,6 +65,41 @@ fn typed_records_round_trip_and_reject_corruption() {
     let expected = b"\x01P\xa1\x64Card\x01";
     let prize = record::decode::<Prize>(old).unwrap();
     assert_eq!(record::encode(&prize).unwrap().as_slice(), expected);
+}
+
+#[tokio::test]
+async fn recovery_keeps_seat_order_and_applies_life_and_xp_exactly_once() {
+    isolated(|db| async move {
+        let seats = [("b".repeat(64), character()), ("a".repeat(64), character())];
+        for (owner, hero) in &seats {
+            db.save(owner, hero).await.unwrap();
+        }
+        let id = Uuid::now_v7();
+        db.reserve_at(id, &seats).await.unwrap();
+        let fresh = Store::open(&endpoint(), &db.schema).await.unwrap();
+        let owners = seats
+            .iter()
+            .map(|(owner, _)| owner.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(fresh.pending().await.unwrap(), [(id, owners)]);
+        let mut updates = seats.map(|(owner, hero)| (owner, next(&hero)));
+        for ((_, hero), life) in updates.iter_mut().zip([2, 4]) {
+            hero.set_life(life, 6);
+            hero.rpg.xp = 150;
+        }
+        fresh.settle(id, Outcome::Victory, &updates).await.unwrap();
+        updates.reverse();
+        db.settle(id, Outcome::Victory, &updates).await.unwrap();
+        for (owner, expected) in &updates {
+            assert_eq!(db.load(owner).await.unwrap().as_ref(), Some(expected));
+        }
+        updates[0].1.rpg.recovery = 5;
+        assert_eq!(
+            db.settle(id, Outcome::Victory, &updates).await,
+            Err(Error::Conflict)
+        );
+    })
+    .await;
 }
 
 #[tokio::test]

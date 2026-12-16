@@ -58,6 +58,32 @@ pub(crate) struct Paint {
     speaker: Option<AssetId<Image>>,
 }
 
+impl Paint {
+    fn spawn_surface(&self, commands: &mut Commands) -> Entity {
+        let mut root = commands.spawn((
+            Surface,
+            Name::new("Adventure"),
+            Pickable::IGNORE,
+            GlobalZIndex(100),
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.),
+                height: Val::Percent(100.),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+        ));
+        if self.menu.is_some() {
+            root.insert(BackgroundColor(Color::srgba(0.012, 0.022, 0.04, 0.52)));
+        }
+        if let Some(camera) = self.camera {
+            root.insert(UiTargetCamera(camera));
+        }
+        root.id()
+    }
+}
+
 #[derive(SystemParam)]
 pub(crate) struct Screen<'w, 's> {
     windows: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
@@ -181,27 +207,7 @@ pub(crate) fn draw(
     for entity in &screen.roots {
         commands.entity(entity).despawn();
     }
-    let mut root = commands.spawn((
-        Surface,
-        Name::new("Adventure"),
-        Pickable::IGNORE,
-        GlobalZIndex(100),
-        Node {
-            position_type: PositionType::Absolute,
-            width: Val::Percent(100.),
-            height: Val::Percent(100.),
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            ..default()
-        },
-    ));
-    if paint.menu.is_some() {
-        root.insert(BackgroundColor(Color::srgba(0.012, 0.022, 0.04, 0.52)));
-    }
-    if let Some(camera) = paint.camera {
-        root.insert(UiTargetCamera(camera));
-    }
-    let id = root.id();
+    let id = paint.spawn_surface(&mut commands);
     let mut ui = Canvas {
         guild_info: client.guild.as_ref(),
         guild_confirm: draft.guild_confirm,
@@ -242,8 +248,10 @@ pub(crate) fn draw(
                 paint.prompt,
                 paint.enemy,
             );
-            if !matches!(draft.panel, Panel::Map | Panel::Inventory | Panel::Market)
-                && !inventory::shopping(view, client.dialogue)
+            if !matches!(
+                draft.panel,
+                Panel::Map | Panel::Inventory | Panel::Market | Panel::Growth(_)
+            ) && !inventory::shopping(view, client.dialogue)
             {
                 ui.menu(paint.music);
             }

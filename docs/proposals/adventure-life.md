@@ -1,6 +1,8 @@
 # Adventure life and ancestry tuning
 
-Design sketch for PvE, 16 December 2026. No gameplay change yet.
+Historical design sketch for PvE, 16 December 2026. The implemented
+[progression and life rules](../adventure.md#building-your-character)
+supersede the numbers and recovery model below.
 
 The character keeps current life between encounters. A fresh hero starts
 at maximum life. Freeze current life, maximum life, regeneration and gear

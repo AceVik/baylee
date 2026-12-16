@@ -526,6 +526,13 @@ message GameEnded {
   uint32 turn = 4;
   // Official frozen challenge only. Never accepted on a player's socket.
   ChallengeResult challenge = 5;
+  // Engine link only. Remaining life by seat, zero for an eliminated chair
+  // even when it lost on another condition. Empty on a technical closure.
+  repeated sint32 final_life = 6;
+  // Engine link only. Whether each seat lost, in the same order as final_life.
+  // An eliminated seat can still be on the winning team. Empty on older
+  // engines or a technical closure.
+  repeated bool eliminated = 7;
 }
 
 // Engine-authoritative evidence, after the complete record was streamed.

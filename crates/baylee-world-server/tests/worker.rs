@@ -107,6 +107,7 @@ async fn exercise(listener: &TcpListener) {
                 epoch,
                 id,
                 at,
+                speed_percent: 0,
             },
         )
         .await;

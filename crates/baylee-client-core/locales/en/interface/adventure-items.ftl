@@ -24,11 +24,11 @@ WorldStormGuard = Storm Pauldrons
 WorldGriffinGuard = Griffin Pauldrons
 WorldPhoenixCloak = Phoenix Mantle
 WorldNightveil = Veil of Night
-WorldBeeswax = Beeswax
-WorldMoonPetal = Moon Blossom
+WorldBeeswax = Beeswax Salve
+WorldMoonPetal = Moon Blossom Tonic
 WorldShard = Crystal Shard
 WorldAmber = Amber
-WorldFirePlume = Firebird Feather
+WorldFirePlume = Firebird Feather Elixir
 WorldEmberstone = Emberstone
 WorldPearl = Twilight Pearl
 

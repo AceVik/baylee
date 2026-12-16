@@ -321,6 +321,10 @@ pub(super) fn forget_settings<L: CardLookup, D: crate::engine::LoopDetection>(
     for capabilities in &mut fork.capabilities {
         *capabilities = baylee_core::preset::SeatCapabilities::default();
     }
+    // check_settled rejects the entire opening window. These effects have
+    // finished, so forget the whole list, including whether another seat
+    // chose a signature at all. The board keeps its public permanents.
+    fork.house_rules.adventure.clear();
     for (index, automation) in fork.automation.iter_mut().enumerate() {
         if index != usize::from(seat.get()) {
             *automation = crate::choice::SeatAutomation::default();

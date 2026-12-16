@@ -12,3 +12,8 @@ WorldBagSell = Verkaufen
 WorldBagSellHint = Wähle zum Verkauf einen Gegenstand im Beutel oder eine übrige Karte.
 WorldBagCards = Karten
 WorldBagNoCards = Keine übrigen Karten. Deine Decks und deine Startsammlung sind geschützt.
+
+WorldBagUseSupply = Anwenden
+WorldBagUseSupplyHint = Zum Anwenden auswählen oder per Rechtsklick sofort anwenden.
+WorldBagLifeFull = Leben ist voll.
+WorldBagSupplyHealing = Heilmittel · +{ $life } Weltleben

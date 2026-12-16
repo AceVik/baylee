@@ -16,7 +16,10 @@ mod table;
 mod town;
 
 use anyhow::{Context, Result, ensure};
-use baylee_world_protocol::{ChatChannel, Command, Notice, People, Point, Zone};
+use baylee_world_protocol::{
+    ChatChannel, Command, Notice, People, Point, Zone,
+    rpg::{self, Progress, Talent, TalentEdit},
+};
 use clap::Parser;
 use futures_util::future::try_join_all;
 use local::Local;
@@ -195,6 +198,53 @@ async fn claim(player: &mut Player) -> Result<()> {
     player.reject(Command::Complete(2), Notice::Objective).await
 }
 
+/// Check the progression commands after the saved battle result has been
+/// verified independently on reconnect. A win unlocks the first talent.
+async fn recover(player: &mut Player) -> Result<()> {
+    let slot = player.view.me.starter;
+    let rest = Command::Progress {
+        slot,
+        change: Progress::Rest,
+    };
+    if player.view.me.zone != Zone::Town {
+        player.reject(rest.clone(), Notice::Unavailable).await?;
+        player.command(Command::TownPortal).await?;
+        player
+            .until("town portal", |s| s.me.zone == Zone::Town && !s.paused)
+            .await?;
+    }
+    let learn = Command::Progress {
+        slot,
+        change: Progress::Talent(TalentEdit::Learn(Talent::Hardy)),
+    };
+    if player.view.me.level() > 1 {
+        let life = player.view.me.current_life();
+        let cap = player.view.me.max_life();
+        player.command(learn).await?;
+        player
+            .until("learned talent", |s| {
+                s.me.rpg.talents.rank(Talent::Hardy) == 1
+            })
+            .await?;
+        ensure!(
+            player.view.me.current_life() == life && player.view.me.max_life() == cap + 1,
+            "learning a talent unexpectedly healed the character or did not raise the cap"
+        );
+    } else {
+        player.reject(learn, Notice::Unavailable).await?;
+    }
+    let before = (player.view.me.gold, player.view.me.rpg.xp);
+    player.command(rest).await?;
+    player
+        .until("rest in town", |s| s.me.current_life() == s.me.max_life())
+        .await?;
+    ensure!(
+        player.view.me.rpg.recovery == 0 && (player.view.me.gold, player.view.me.rpg.xp) == before,
+        "rest changed the character's rewards"
+    );
+    Ok(())
+}
+
 async fn encounter(local: &Local, players: &mut [Player], concede: bool) -> Result<()> {
     let size = players.len();
     let boss = players[0]
@@ -205,6 +255,14 @@ async fn encounter(local: &Local, players: &mut [Player], concede: bool) -> Resu
         .context("missing forest opponent")?
         .name
         .clone();
+    ensure!(
+        players.iter().all(|player| {
+            let hero = &player.view.me;
+            let xp = hero.encounter_xp(rpg::victory_xp(2), 10, false);
+            player.view.enemy_rpg.contains(&(9, 10, xp, hero.risk(2)))
+        }),
+        "incorrect personal boss level, XP or risk preview"
+    );
     players[1]
         .reject(Command::Challenge(9), Notice::Party)
         .await?;
@@ -252,13 +310,17 @@ async fn encounter(local: &Local, players: &mut [Player], concede: bool) -> Resu
     .await?;
     players[1].reject(Command::Travel, Notice::Busy).await?;
     println!("Party received {size} distinct private grants for a shared table.");
-    let (results, settlements) = try_join!(
-        try_join_all(seats.iter().map(|s| table::play(local, s, size, concede))),
-        try_join_all(players.iter_mut().map(Player::settlement)),
-    )?;
+    let entries: Vec<_> = players.iter().map(|p| p.view.me.current_life()).collect();
+    let results = try_join_all(
+        players
+            .iter_mut()
+            .zip(&seats)
+            .map(|(player, seat)| player.duel(local, seat, &entries, concede)),
+    )
+    .await?;
     let outcome = results[0];
     ensure!(
-        results.iter().chain(&settlements).all(|n| *n == outcome),
+        results.iter().all(|n| *n == outcome),
         "disagreement between seat and world results"
     );
     ensure!(
@@ -327,6 +389,9 @@ async fn run(args: &Args) -> Result<()> {
             .await
             .context("reloading rewards")?;
         println!("Settled character matched the durable record on reconnect.");
+        recover(&mut players[0])
+            .await
+            .context("recovering in town")?;
     }
     try_join_all(players.iter_mut().map(Player::close)).await?;
     Ok(())

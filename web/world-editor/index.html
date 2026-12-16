@@ -34,6 +34,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3 2 7l2 5 3-2-2 10h14l-2-10 3 2 2-5-5-4-5 5zM7 12l5 2 5-2M12 14v6"/></svg>
           Garderobe
         </button>
+        <button id="openBalance">RPG-Balance</button>
         <button id="ai" class="magic">
           <svg viewBox="0 0 24 24">
             <path d="m10 3 2 7 6 2-6 2-2 7-2-7-6-2 6-2ZM19 2v6m-3-3h6m-3 11v5m-2.5-2.5h5" /></svg
@@ -170,6 +171,13 @@
         <button id="wardCancel">Abbrechen</button>
         <button class="primary" id="wardApply">Prüfen &amp; übernehmen</button>
       </footer>
+    </dialog>
+    <dialog id="balance" aria-labelledby="balanceTitle">
+      <div class="row">
+        <h2 id="balanceTitle">RPG-Balance</h2>
+        <button id="balanceClose" aria-label="RPG-Balance schließen">×</button>
+      </div>
+      <div id="balanceBody"></div>
     </dialog>
     <dialog id="armory" aria-labelledby="armoryTitle">
       <div class="row">

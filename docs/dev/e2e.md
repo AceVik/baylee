@@ -110,7 +110,8 @@ It accepts Mira's quest, opens the objective map, buys a ring and checks
 the guild and reputation panel. The buyer lists the ring at a chosen
 buyout, withdraws it and verifies the returned item and unchanged purse.
 The driver checks the bag tooltip, equips the ring with a right-click,
-reads its worn tooltip and the personal log, crosses the bridge, collects
+checks that the higher life cap alone does not heal, opens **C**, rests
+and checks the resulting life. It reads the personal log, crosses the bridge, collects
 Juna's reward, accepts her follow-up in the same conversation and travels
 to the forest. Pressing T brings the hero home and opens a private portal.
 The driver photographs it, presses T again and checks the exact forest

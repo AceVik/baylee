@@ -6,6 +6,11 @@ The [development realm](../adventure.md) owns a separate PostgreSQL 18
 database (`baylee_realm_dev` in the local stack). Its coordinator installs
 the versioned `baylee_realm` schema. The gateway's migration 39 stores
 only the encounter-to-game correlation and party size in `world_encounter`.
+Migration 40 adds nullable `game_record.world_life` and `world_eliminated`
+arrays. The record writer stores each human seat's final life and elimination
+flag in launch order together with the authenticated winners, turn and reason.
+Ordinary games and earlier records leave both arrays null. A new Adventure
+verdict requires a complete game record and evidence for the entire party.
 No cross-database queries are needed. Give the workers neither database
 credential. Read the [realm store runbook](../../crates/baylee-realm-store/README.md)
 before recovery, maintenance or erasure.

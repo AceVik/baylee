@@ -95,12 +95,25 @@ export type Obstacle =
   { Disc: { center: Point; radius: number } } | { Rect: { min: Point; max: Point } };
 export type Scenery = { model: Model; at: Point; scale: number; yaw: number };
 export type Profile = { id: number; personality: Words; history: Words };
+export const enemyOpenings = {
+  Vanguard: "Mit einem 1/1-Spielstein beginnen",
+  Supplies: "Mit einem Speise-Spielstein beginnen",
+  Treasure: "Mit einem getappten Schatz-Spielstein beginnen",
+  Insight: "Hellsicht 2 nach Annahme der Starthand",
+  Wisdom: "Eine zusätzliche Karte in der Starthand",
+  Fortune: "Ein zusätzlicher kostenloser Mulligan",
+};
 export type Loot = {
   id: number;
   gold: number;
   gear?: Item | null;
   card: boolean;
   respawn_secs: number;
+  level?: number;
+  xp?: number;
+  risk?: number;
+  enemy_life?: number;
+  enemy_opening?: keyof typeof enemyOpenings;
 };
 /** Years, including the implicit age of residents created before this field existed. */
 export const ages = { min: 18, max: 80, default: 30 } as const;

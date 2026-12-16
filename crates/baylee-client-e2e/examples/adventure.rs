@@ -498,6 +498,19 @@ fn journey(client: &mut Client, duel: bool) -> Result<()> {
     guest(client, "Liora").context("guest entry")?;
     create(client).context("character creation")?;
     market(client).context("first quest and purchase")?;
+    // The ring raises the cap, but swapping equipment cannot heal a hero.
+    client.press("C")?;
+    client.wait_until("growth sheet with a missing life point", |s| {
+        s.at("/adventure/player/life") == 6
+            && s.at("/adventure/player/max_life") == 7
+            && ui::visible(s, "growth-rest", 0)
+    })?;
+    photograph(client, "talente")?;
+    click(client, "growth-rest", 0)?;
+    client.wait_until("town rest fills the new life cap", |s| {
+        s.at("/adventure/player/life") == 7
+    })?;
+    click(client, "close", 0)?;
     to_forest(client)?;
     if duel {
         encounter(client).context("solo forest encounter")?;
@@ -513,7 +526,7 @@ fn sell_at_sols(client: &mut Client) -> Result<()> {
     client.press("T")?;
     client.wait_until("back in town with the reward", |s| {
         s.at("/adventure/player/zone") == "Town"
-            && s.at("/adventure/player/gold") == 12
+            && s.at("/adventure/player/gold") == 13
             && !s.flag("/adventure/player/paused")
     })?;
     click(client, "inventory", 0)?;
@@ -530,7 +543,7 @@ fn sell_at_sols(client: &mut Client) -> Result<()> {
     })?;
     click(client, "offers", 4)?;
     client.wait_until("one spare Treetop Village", |s| {
-        s.at("/adventure/player/gold") == 1
+        s.at("/adventure/player/gold") == 2
             && ui::visible(s, "sell-card", 1)
             && ui::legible(s, "×1")
     })?;
@@ -538,13 +551,13 @@ fn sell_at_sols(client: &mut Client) -> Result<()> {
     photograph(client, "kartenverkauf")?;
     click(client, "sell", 0)?;
     client.wait_until("the spare copy sold exactly once", |s| {
-        s.at("/adventure/player/gold") == 3 && !ui::visible(s, "sell-card", 1)
+        s.at("/adventure/player/gold") == 4 && !ui::visible(s, "sell-card", 1)
     })?;
     click(client, "bag-item", 0)?;
     photograph(client, "ringverkauf")?;
     click(client, "sell", 0)?;
     client.wait_until("ring sold and empty bag", |s| {
-        s.at("/adventure/player/gold") == 5
+        s.at("/adventure/player/gold") == 6
             && s.at("/adventure/player/inventory/0").is_null()
             && !ui::visible(s, "sell", 0)
     })?;
@@ -562,7 +575,8 @@ fn to_forest(client: &mut Client) -> Result<()> {
     click(client, "quests", 0)?;
     client.wait_until("Juna pays the reward and offers the next quest", |s| {
         s.at("/adventure/player/completed/0") == 1
-            && s.at("/adventure/player/gold") == 12
+            && s.at("/adventure/player/gold") == 13
+            && s.at("/adventure/player/xp") == 50
             && s.at("/adventure/player/active").is_null()
             && s.at("/adventure/dialogue") == 2
             && ui::visible(s, "quests", 0)
@@ -606,7 +620,16 @@ fn town_portal(client: &mut Client) -> Result<()> {
             && ui::legible(s, "Stadtportal")
     })?;
     let returned = after.at("/adventure/player");
-    for field in ["at", "active", "completed", "equipped", "gold"] {
+    for field in [
+        "at",
+        "active",
+        "completed",
+        "equipped",
+        "gold",
+        "xp",
+        "life",
+        "max_life",
+    ] {
         ensure!(
             away[field] == returned[field],
             "portal round trip changed {field}"
@@ -641,8 +664,9 @@ fn encounter(client: &mut Client) -> Result<()> {
                 .at("/view/seats")
                 .as_array()
                 .is_some_and(|seats| seats.len() == 2)
-            && table.at("/view/seats/0/life") == 13,
-        "expected the ring to give the human player 13 life at a two-seat table"
+            && table.at("/view/seats/0/life") == 7
+            && table.at("/view/seats/1/life") == 5,
+        "the rested hero and the forest scout must start at seven and five life respectively"
     );
     photograph(client, "duell")?;
     client.click(press("ToggleGameMenu"))?;
@@ -673,7 +697,10 @@ fn encounter(client: &mut Client) -> Result<()> {
                 && s.at("/adventure/player/equipped/0") == "Band"
                 && s.at("/adventure/player/completed/0") == 1
                 && s.at("/adventure/player/active") == 2
-                && s.at("/adventure/player/gold") == 12
+                && s.at("/adventure/player/gold") == 13
+                && s.at("/adventure/player/life") == 6
+                && s.at("/adventure/player/max_life") == 7
+                && s.at("/adventure/player/xp") == 50
                 && ui::visible(s, "journal", 0)
         },
     )?;

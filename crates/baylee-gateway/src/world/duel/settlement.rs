@@ -69,10 +69,23 @@ pub(super) fn outcome<T: Copy + Into<i64>>(party: i16, winners: &[T]) -> Outcome
 /// Called only on an authenticated `GameEnded` for this game. Mark the writer
 /// pending under the same lock as the liveness check, before a concurrent
 /// closure can see the table as finished. None denotes a non-world table.
-pub(crate) fn ending(game: &mut LobbyGame, winners: &[u32], complete: bool) -> Option<bool> {
+pub(crate) fn ending(
+    game: &mut LobbyGame,
+    winners: &[u32],
+    final_life: &[i32],
+    eliminated: &[bool],
+    complete: bool,
+) -> Option<bool> {
     let binding = game.world.as_ref()?;
     game.record_finalizing = true;
-    if game.state != LobbyState::Playing || !complete {
+    // Both vectors must cover both teams. Never let a mismatched or
+    // older engine silently score a new encounter as a legacy result.
+    let seats = 2 * usize::from(binding.party);
+    if game.state != LobbyState::Playing
+        || !complete
+        || final_life.len() != seats
+        || eliminated.len() != seats
+    {
         return Some(false);
     }
     Some(match outcome(i16::from(binding.party), winners) {
@@ -88,9 +101,12 @@ pub(crate) fn ending(game: &mut LobbyGame, winners: &[u32], complete: bool) -> O
     })
 }
 
-async fn status(state: &Shared, encounter: Uuid) -> Result<Outcome, sea_orm::DbErr> {
+async fn status(
+    state: &Shared,
+    encounter: Uuid,
+) -> Result<(Outcome, store::PartyEnding), sea_orm::DbErr> {
     let Some(game) = store::game(&state.db, encounter).await? else {
-        return Ok(Outcome::Aborted);
+        return Ok((Outcome::Aborted, store::PartyEnding::default()));
     };
     if state
         .lobby
@@ -99,24 +115,28 @@ async fn status(state: &Shared, encounter: Uuid) -> Result<Outcome, sea_orm::DbE
         .get(&game.to_string())
         .is_some_and(|game| game.state == LobbyState::Playing || game.record_finalizing)
     {
-        return Ok(Outcome::Active);
+        return Ok((Outcome::Active, store::PartyEnding::default()));
     }
     // Read after observing an idle writer, never before. A quit, cut stream,
     // technical closure (turn zero), or absent record cannot yield a prize.
-    Ok(store::finished(&state.db, encounter)
-        .await?
-        .map_or(Outcome::Aborted, |(party, winners)| {
-            outcome(party, &winners)
-        }))
+    let Some(verdict) = store::finished(&state.db, encounter).await? else {
+        return Ok((Outcome::Aborted, store::PartyEnding::default()));
+    };
+    let result = outcome(verdict.party, &verdict.winners);
+    if result == Outcome::Aborted {
+        return Ok((result, store::PartyEnding::default()));
+    }
+    Ok((result, verdict.ending))
 }
 
 pub(in crate::world) async fn reconcile(state: Shared, encounter: Uuid) {
-    let result = if let Ok(Ok(outcome)) = timeout(STORAGE_WAIT, status(&state, encounter)).await {
-        outcome
-    } else {
-        // A storage fault is inconclusive, and the realm will retry.
-        tracing::warn!(%encounter, "world encounter record unavailable");
-        Outcome::Active
-    };
-    reply(&state, encounter, result);
+    let (result, ending) =
+        if let Ok(Ok(outcome)) = timeout(STORAGE_WAIT, status(&state, encounter)).await {
+            outcome
+        } else {
+            // A storage fault is inconclusive, and the realm will retry.
+            tracing::warn!(%encounter, "world encounter record unavailable");
+            (Outcome::Active, store::PartyEnding::default())
+        };
+    reply(&state, encounter, result, ending);
 }

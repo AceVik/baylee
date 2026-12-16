@@ -23,7 +23,7 @@ use crate::{icons::ItemArt, projection::rarity_color, shell::Canvas};
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 #[require(Hovered)]
 pub(in crate::hud) enum Preview {
-    Bag(Stack),
+    Bag { stack: Stack, selling: bool },
     Worn(Slot, Option<Item>),
     Stock(Item, u16),
     Trade(Item),

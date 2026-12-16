@@ -52,6 +52,7 @@ pub(super) struct Realm<'a> {
     pub db: &'a Store,
     pub assignments: Assignments,
     pub players: BTreeMap<Uuid, Player>,
+    pub walk_speeds: BTreeMap<Uuid, crate::zones::WalkSpeed>,
     pub editors: BTreeMap<Uuid, crate::player::Editor>,
     pub positions: BTreeMap<u16, Point>,
     pub behaviour: crate::behaviour::Behaviour,
@@ -95,6 +96,7 @@ impl<'a> Realm<'a> {
             db,
             assignments: Assignments::new(world.regions()),
             players: BTreeMap::new(),
+            walk_speeds: BTreeMap::new(),
             editors: BTreeMap::new(),
             positions: BTreeMap::new(),
             behaviour: crate::behaviour::Behaviour::default(),
@@ -138,7 +140,15 @@ impl<'a> Realm<'a> {
                 self.assignments.lost(worker);
                 self.redistribute(now);
             }
-            GatewayIn::Outcome { encounter, result } => self.settle(encounter, result, now).await?,
+            GatewayIn::Outcome {
+                encounter,
+                result,
+                final_life,
+                eliminated,
+            } => {
+                self.settle(encounter, result, &final_life, &eliminated, now)
+                    .await?;
+            }
         }
         self.publish(now);
         Ok(())
@@ -287,7 +297,22 @@ impl<'a> Realm<'a> {
             };
             self.world.npc(target).map(|(zone, _)| zone)
         });
+        let mut enemy_rpg = Vec::new();
+        let mut enemy_setup = Vec::new();
+        for npc in npcs
+            .iter()
+            .filter(|n| n.role == baylee_world_protocol::NpcRole::Enemy)
+        {
+            enemy_rpg.push(progression::encounter_rewards(self.world, &me, npc.id));
+            if let Some(loot) = self.world.loot(npc.id)
+                && loot.enemy_setup() != baylee_world_protocol::EnemySetup::default()
+            {
+                enemy_setup.push((npc.id, loot.enemy_setup()));
+            }
+        }
         Snapshot {
+            enemy_rpg,
+            enemy_setup,
             me,
             actors,
             npcs,

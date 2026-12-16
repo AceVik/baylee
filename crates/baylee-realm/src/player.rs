@@ -1,5 +1,8 @@
 //! Connection lifecycle, authority checks and durable player actions.
+mod loadout;
 mod market;
+pub(super) use loadout::convert_decks;
+use loadout::{expand_deck, select_deck};
 pub(crate) mod memory;
 mod roster;
 pub(super) use roster::Editor;
@@ -97,6 +100,7 @@ impl Realm<'_> {
             c.at = area.spawn;
         }
         if !busy {
+            dirty |= convert_decks(&mut c);
             dirty |= progression::drops::restore(self.world, &mut c);
             dirty |= progression::portal::restore(self.world, &mut c);
             dirty |= self.stories.restore(self.world, &mut c);
@@ -156,9 +160,15 @@ impl Realm<'_> {
         };
         c.revision = c.revision.checked_add(1).ok_or(Error::Invalid)?;
         self.db.save(&p.identity.owner, &c).await?;
+        let changed_speed = !p.busy
+            && p.c.zone == c.zone
+            && p.c.effects().speed_percent != c.effects().speed_percent;
         p.c = c;
         p.dirty = false;
         p.checkpoint = now + SAVE_INTERVAL;
+        if changed_speed {
+            self.sync_walk_speed(session);
+        }
         Ok(())
     }
 
@@ -356,7 +366,11 @@ impl Realm<'_> {
                     self.launch(leader, enemy, now).await?;
                 }
             }
-            Command::UseDeck(_) | Command::SaveDeck { .. }
+            Command::UseDeck(_)
+            | Command::ExpandDeck { .. }
+            | Command::SaveDeck { .. }
+            | Command::Progress { .. }
+            | Command::Consume { .. }
                 if self.groups.proposed(session).is_some() =>
             {
                 return Err(Notice::Busy.into());
@@ -403,9 +417,15 @@ impl Realm<'_> {
         let mut next = c.clone();
         let mut notice = None;
         match *command {
+            Command::Progress { slot, change } => {
+                progression::progress(&mut next, slot, change)?;
+            }
             Command::Pickup(id) => {
                 progression::drops::pickup(self.world, &mut next, id)?;
                 notice = Some(Notice::PickedUp);
+            }
+            Command::Consume { slot, item } => {
+                progression::consume(&mut next, slot, item)?;
             }
             Command::Accept(id) | Command::Complete(id) => {
                 let q = progression::quest(self.world, c)
@@ -455,29 +475,18 @@ impl Realm<'_> {
             }
             Command::Equip { item, equipped } => progression::equip(&mut next, item, equipped)?,
             Command::UseDeck(slot) => select_deck(&mut next, slot, None)?,
+            Command::ExpandDeck { slot, size } => expand_deck(&mut next, slot, size)?,
             Command::SaveDeck { slot, ref counts } => select_deck(&mut next, slot, Some(counts))?,
             _ => return Err(Notice::Unavailable),
         }
+        if next.equipped != c.equipped || next.starter != c.starter {
+            next.set_life(c.current_life(), c.rpg.recovery);
+        }
+        if !baylee_world_protocol::decks::usable(&next, next.starter) {
+            return Err(Notice::DeckConflict);
+        }
         Ok((next, notice))
     }
-}
-
-/// Check the requested list against this character's own unlocks before
-/// switching. The ordinary character commit persists both choices together.
-fn select_deck(c: &mut Character, slot: u8, replacement: Option<&[u8]>) -> Result<(), Notice> {
-    let deck = c
-        .decks
-        .get_mut(usize::from(slot))
-        .ok_or(Notice::Unavailable)?;
-    if let Some(counts) = replacement {
-        if !baylee_world_protocol::decks::valid_with_cards(counts, c.earned, c.victories, &c.cards)
-        {
-            return Err(Notice::Unavailable);
-        }
-        counts.clone_into(deck);
-    }
-    c.starter = slot;
-    Ok(())
 }
 
 #[test]

@@ -10,3 +10,8 @@ WorldBagSell = Vendi
 WorldBagSellHint = Seleziona un oggetto nella borsa o una carta in più da vendere.
 WorldBagCards = Carte
 WorldBagNoCards = Nessuna carta in più. I tuoi mazzi e la collezione iniziale sono protetti.
+
+WorldBagUseSupply = Usa
+WorldBagUseSupplyHint = Seleziona per usare o fai clic destro per usare subito.
+WorldBagLifeFull = La vita è al massimo.
+WorldBagSupplyHealing = Rimedio · +{ $life } alla vita nel mondo

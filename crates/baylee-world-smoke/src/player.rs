@@ -1,13 +1,13 @@
 //! An ordinary player projection. Keep full personal state private to this
 //! socket, and consume movement frames between business acknowledgements.
 use crate::{
-    local::{Guest, Socket},
-    table::Seat,
+    local::{Guest, Local, Socket},
+    table::{self, Seat},
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use baylee_world_protocol::{
-    Appearance, ChatChannel, Command, Event, Item, Notice, People, Point, Prize, Snapshot, Zone,
-    near, wire,
+    Appearance, ChatChannel, Command, Event, Item, Notice, Outcome, People, Point, Prize, Snapshot,
+    Zone, decks::expedition, near, rpg, wire,
 };
 use futures_util::{SinkExt, StreamExt};
 use std::time::Duration;
@@ -82,6 +82,13 @@ impl Player {
                 && view.me.starter == starter
                 && !view.battling,
             "new character mismatch"
+        );
+        ensure!(
+            view.me
+                .decks
+                .iter()
+                .all(|deck| expedition::size(deck) == Some(40)),
+            "new character did not receive all three 40-card Expedition decks"
         );
         Ok(Self { socket, view })
     }
@@ -341,12 +348,13 @@ impl Player {
             .as_ref()
             .filter(|q| q.id == id)
             .context("unexpected current quest")?;
-        let gold = self.view.me.gold + u32::from(quest.gold);
+        let gold = self.view.me.gold + self.view.me.quest_gold(quest.gold);
+        let xp = self.view.me.rpg.xp + self.view.me.boosted_xp(rpg::quest_xp());
         self.command(Command::Complete(id)).await?;
         self.until("quest turn-in", |v| v.me.completed.contains(&id))
             .await?;
         ensure!(
-            self.view.me.gold == gold && self.view.me.active.is_none(),
+            self.view.me.gold == gold && self.view.me.rpg.xp == xp && self.view.me.active.is_none(),
             "quest reward mismatch"
         );
         Ok(())
@@ -372,7 +380,11 @@ impl Player {
             .view
             .me
             .gold
-            .checked_sub(u32::from(price))
+            .checked_sub(u32::from(baylee_world_protocol::offer_price(
+                &self.view.me,
+                Item::Band,
+                price,
+            )))
             .context("starter cannot afford ring")?;
         self.command(offer.clone()).await?;
         self.until("ring purchase", |s| s.me.inventory.contains(&Item::Band))
@@ -438,8 +450,8 @@ impl Player {
         .await
     }
 
-    pub async fn settlement(&mut self) -> Result<Notice> {
-        let before = self.view.me.clone();
+    async fn settlement(&mut self) -> Result<Notice> {
+        let revision = self.view.me.revision;
         ensure!(
             self.view.npcs.iter().all(|n| n.id != 9),
             "reserved enemy still visible"
@@ -453,19 +465,39 @@ impl Player {
             }
         };
         self.until("settled projection", |s| {
-            !s.battling && s.me.revision > before.revision
+            !s.battling && s.me.revision > revision
         })
         .await?;
-        let mut expected = before;
+        Ok(notice)
+    }
+
+    pub async fn duel(
+        &mut self,
+        local: &Local,
+        seat: &Seat,
+        entries: &[u8],
+        concede: bool,
+    ) -> Result<Notice> {
+        let mut expected = self.view.me.clone();
+        let (end, notice) = tokio::try_join!(
+            table::play(local, seat, entries, concede),
+            self.settlement(),
+        )?;
+        ensure!(end.outcome == notice, "world and seat results differ");
+        let result = match notice {
+            Notice::Victory => Outcome::Victory,
+            Notice::Defeat => Outcome::Defeat,
+            Notice::Draw => Outcome::Draw,
+            _ => bail!("expected a terminal world outcome"),
+        };
+        let life = expected.battle_life(result, end.life, expected.risk(2));
+        ensure!(life.life > 0, "fresh party should survive one encounter");
+        expected.set_life(life.life, life.recovery);
         expected.revision += 1;
         if notice == Notice::Victory {
             expected.victories += 1;
-            expected.gold += 14
-                + expected
-                    .equipped
-                    .iter()
-                    .map(|item| u32::from(item.gold_bonus()))
-                    .sum::<u32>();
+            expected.gold += expected.victory_gold(14);
+            expected.rpg.xp += expected.encounter_xp(rpg::victory_xp(2), 10, end.eliminated);
             expected.earned = true;
             expected.drops.clone_from(&self.view.me.drops);
             ensure!(

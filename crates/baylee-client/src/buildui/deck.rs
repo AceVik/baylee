@@ -131,7 +131,12 @@ pub(super) fn head(commands: &mut Commands, holder: Entity, env: &Env) {
     let lang = env.lang();
     let deck = env.deck();
     let ui = env.ui();
-    if deck.adventure() {
+    if let Some((used, limit)) = deck.expedition_copies() {
+        let slot = commander_slot(commands, env, false);
+        let copies = Phrase::ExpeditionCopies.fill(lang, &[&used.to_string(), &limit.to_string()]);
+        let copies = words(commands, kit, &copies, m.small, tokens::INK);
+        commands.entity(holder).add_children(&[slot, copies]);
+    } else if deck.adventure() {
         let guide = crate::shellkit::surfaces::prose(
             commands,
             kit,
@@ -515,16 +520,18 @@ fn commander_slot(commands: &mut Commands, env: &Env, compact: bool) -> Entity {
         ))
         .id();
     let label = caption(commands, kit, Phrase::BuildCommander.text(lang));
-    let choose = link(
-        commands,
-        kit,
-        Phrase::BuildChoose.text(lang),
-        (
-            Press::Build(BuildPress::ChooseCommander(false)),
-            stop("commander"),
-        ),
-    );
-    let mut head_kids = vec![label, choose];
+    let mut head_kids = vec![label];
+    if !deck.expedition() {
+        head_kids.push(link(
+            commands,
+            kit,
+            Phrase::BuildChoose.text(lang),
+            (
+                Press::Build(BuildPress::ChooseCommander(false)),
+                stop("commander"),
+            ),
+        ));
+    }
     if leaders.len() == 1 && !compact && deck.limited().is_none() {
         head_kids.push(link(
             commands,
@@ -574,7 +581,7 @@ fn commander_slot(commands: &mut Commands, env: &Env, compact: bool) -> Entity {
             surfaces::elevation_control(),
             hover.clone(),
         ));
-        if held.is_some() {
+        if held.is_some() && !deck.expedition() {
             entity.insert((
                 crate::ambience::Feel::tinting_to(tokens::CONTROL, tokens::SELECTED),
                 crate::ambience::FeelBorder {
@@ -614,7 +621,7 @@ fn commander_slot(commands: &mut Commands, env: &Env, compact: bool) -> Entity {
             ))
             .id();
         let mut row_kids = vec![thumb, name];
-        if !compact {
+        if !compact && !deck.fixed_commander(slot) {
             let remove = icon_button(
                 commands,
                 kit,
@@ -682,7 +689,7 @@ pub(super) fn rail(commands: &mut Commands, holder: Entity, env: &Env) {
     let m = kit.m;
     let lang = env.lang();
     let deck = env.deck();
-    if !deck.adventure() {
+    if !deck.adventure() || deck.expedition() {
         let slot = commander_slot(commands, env, true);
         commands.entity(holder).add_child(slot);
     }

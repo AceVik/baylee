@@ -24,6 +24,7 @@ async fn a_challenge_result_waits_for_the_complete_durable_record() {
     last.last = true;
     sink.take(last);
     sink.ended(Ending {
+        world: None,
         winners: vec![0],
         turn: Some(3),
         reason: "won".into(),
@@ -304,6 +305,7 @@ async fn a_record_outlives_a_database_that_restarts() {
     last.last = true;
     sink.take(last);
     sink.ended(Ending {
+        world: None,
         winners: vec![1],
         turn: Some(4),
         reason: "won".into(),

@@ -2672,9 +2672,9 @@ messages, invalid envelopes and excess input close the offending socket.
 
 | Upgrade (GET) | Credential | To gateway → from gateway | Input rate/s and burst |
 |---|---|---|---|
-| `/world/realm?version=9` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
-| `/world/worker?version=9` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
-| `/world/ws?version=9` | player session | `Command` → `Event` | 30, 60 |
+| `/world/realm?version=10` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
+| `/world/worker?version=10` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
+| `/world/ws?version=10` | player session | `Command` → `Event` | 30, 60 |
 
 - Operator credentials are disjoint, with no default or fallback to an agent
   token. A missing or wrong credential returns 401. A second coordinator gets
@@ -2702,6 +2702,16 @@ messages, invalid envelopes and excess input close the offending socket.
   `Launch` and `Reconcile` share a serial queue across reconnects. A full
   queue reports `Active` to trigger a later check. Only a confirmed result
   can settle a pending encounter.
+- The authenticated engine's `GameEnded.final_life` and `GameEnded.eliminated`
+  cover both teams in seat order. The life total reported for an eliminated
+  seat is zero. Its elimination flag records the rules outcome even if it
+  lost at positive life or belonged to the winning team. A scored Adventure
+  result requires both vectors to cover exactly twice the reserved party size.
+  After the final record chunk the gateway stores the human half of each vector
+  atomically with the verdict. Live completion and recovery read that same
+  verdict. `GatewayIn::Outcome` carries `final_life` and `eliminated` in original
+  `Launch.players` order and omits them for pending, aborted or pre-migration
+  results. Players and workers have no access to this evidence.
 - Both `Launch` and the resulting `Seat` carry the challenged NPC's
   `rival` with its zone and German and English name (64 bytes per language).
   The realm supplies these from the active pack. The gateway labels the
@@ -2710,12 +2720,39 @@ messages, invalid envelopes and excess input close the offending socket.
   The enemy tier and each traveller's starter determine the opposing
   decks independently of these display fields.
 
+**World version 10.** Upgrade all peers together. Private characters gain
+an optional `rpg` record. Its absence means level one, full life and no
+investments. The realm derives level, budgets, attributes and bonuses from
+earned XP, ancestry, gear and the saved build. `Progress` carries a deck
+slot and a single change. The realm rejects stale slots, invalid builds and
+changes during a ready check or encounter. Rest, refunds and tradition
+changes require town. `Consume` identifies a bag slot and the expected
+item. The realm determines the recovery and spends the charge atomically.
+
+Enemy previews expose level, risk, XP and opening overrides by NPC id.
+The realm supplies per-seat life and bounded opening effects on `Launch`,
+including any selected cards from the saved list. These private choices
+stay out of public player snapshots. The engine's terminal evidence above
+is used once per encounter to settle each participant independently.
+
+The three Expedition lists each carry 215 counts in catalogue order,
+including the fixed commander. The first 35 indices retain their old
+collection meaning. The remaining 180 represent personal campaign
+unlocks. A private launch carries the reserved hero's level and extra-copy
+permissions. The gateway checks the entire list, registry metadata and
+colour identity before creating a Commander seat. A party can mix sizes.
+Each AI opponent mirrors the corresponding seat's deck size. `ExpandDeck`
+names an active slot and target size. The realm generates the additions.
+An ordinary save cannot change the size or select a different commander.
+Old 35-count constructed decks remain readable and are archived during
+conversion. Any pending encounter completes first.
+
 **World version 9.** Upgrade all peers together. Appearance adds Foxfolk,
 Riverfolk, Stoneborn and Vampire, plus optional apparent age (18–80).
 Absent or zero means 30. Omit zero for legacy receipt stability.
 Stoneborn is only legal for NPCs. Player creation, character records,
 public player snapshots and the roster share the same allowlist.
-Ancestry and age do not affect deck legality or combat.
+At this revision ancestry and age had no gameplay effects.
 
 **World version 8.** Upgrade all peers together. Appearance adds an optional
 `sculpt` array of 12 signed offsets in −50…50. The order is face width,
@@ -2806,10 +2843,9 @@ versions and content schema versions are independent of table rules.
   against the character's own collection. Empty counts restore that starter.
 * `Steer(Point)` is a heading scaled to 100. Its squared length is
   9801–10201, or zero to stop. Steering and click destinations supersede
-  one another. Each movement tick covers at most five decimetres and a
-  heading expires after three ticks without a refresh. Both use the same
-  swept collision geometry. Movement to an exit's edge may change zones.
-  `Travel` is still available at a nearby gate.
+  one another. A heading expires after three ticks without a refresh.
+  Both use the same swept collision geometry. Movement to an exit's edge
+  may change zones. `Travel` is still available at a nearby gate.
 * The snapshot carries exits, public collision footprints, a bounded list
   of local model instances, and the region of the current objective.
   Out-of-region actors, unavailable enemies and unrevealed personal story
@@ -2818,6 +2854,15 @@ versions and content schema versions are independent of table rules.
   the plain-text line for the current speaker only. A successful handover
   leaves the conversation open and advances the quest in the next snapshot.
   The client releases the speaker with `EndDialogue(id)` on close.
+
+**Walking speed.** The base movement budget is five decimetres per tick.
+The realm derives a bonus of up to 20% from character progression and
+sends it in `WorkerDown::Enter`. The worker carries fractional bonuses
+between walking ticks, with a maximum step of six decimetres. A change
+to an active traveller sends `WalkSpeed` in the same assignment without
+resetting their route. The realm uses the previous speed bound until
+the worker acknowledges the revision with `WalkSpeedApplied` on its
+ordered link. Only one speed change is pending per traveller.
 
 **NPC movement and encounters.** An omitted `Npc.disposition` means
 `Neutral`. Only an `Enemy` accepts `Aggressive`. A client sends `Talk(id)`
@@ -2834,12 +2879,14 @@ starts with no orders. The worker suspends a patrol during a hold, pursues
 at up to five decimetres per tick and returns to the interrupted patrol
 at up to two. The worker only reports positions through `Frame`.
 
-The coordinator chooses a visible target within four metres from accepted
-positions. Losing sight, exceeding 7.5 metres of separation or passing
-9.5 metres from the patrol departure breaks pursuit. Within 1.4 metres
-the coordinator initiates a challenge for a gathered party or reserves
-a solo encounter for the exposed player. Settled players receive 12
-seconds of protection from automatic encounters.
+The coordinator chooses a visible target from accepted positions. The
+base acquisition radius is four metres, and the base separation limit
+during pursuit is 7.5 metres. The target's aggro reduction cuts both
+radii by up to 25%. Losing sight or passing 9.5 metres from the patrol
+departure also breaks pursuit. Within 1.4 metres the coordinator initiates
+a challenge for a gathered party or reserves a solo encounter for the
+exposed player. Settled players receive 12 seconds of protection from
+automatic encounters.
 
 **Guilds.** `Guild(Found(name))` signs the selected hero into a new guild.
 The name follows the character rules with a minimum of three characters

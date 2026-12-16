@@ -3,7 +3,7 @@
 use baylee_world_engine::{
     ContentError, MAX_PACK_BYTES, PackFormat, STARTER_PACK, Simulation, World,
 };
-use baylee_world_protocol::{Item, Point, Zone};
+use baylee_world_protocol::{BossOpening, Item, Point, Zone};
 use serde_json::{Value, json};
 
 const SOURCE: &[u8] = include_bytes!("../content/sonnenhain.json");
@@ -107,6 +107,7 @@ fn rewards_are_unique_to_local_enemies_and_bound_the_respawn_time() {
     let world = World::builtin().unwrap();
     let boss = world.loot(24).unwrap();
     assert_eq!(boss.gear, Some(Item::Crown));
+    assert_eq!(boss.level, Some(15));
     assert!(boss.card);
     assert_eq!(world.loot(20), None);
     let plain = change(|data| {
@@ -121,9 +122,48 @@ fn rewards_are_unique_to_local_enemies_and_bound_the_respawn_time() {
         ("gold", 0),
         ("respawn_secs", 0),
         ("respawn_secs", 3601),
+        ("level", 0),
+        ("level", 51),
+        ("xp", -1),
+        ("xp", 65_536),
+        ("risk", 0),
+        ("risk", 100),
+        ("enemy_life", 0),
+        ("enemy_life", 31),
     ] {
         assert!(change(|data| data["forest"]["loot"][0][field] = json!(invalid)).is_err());
     }
+}
+
+#[test]
+fn progression_overrides_survive_binary_export() {
+    let mut source: Value = serde_json::from_slice(SOURCE).unwrap();
+    source["forest"]["loot"][0]["level"] = json!(50);
+    source["forest"]["loot"][0]["xp"] = json!(0);
+    source["forest"]["loot"][0]["risk"] = json!(99);
+    source["forest"]["loot"][0]["enemy_life"] = json!(30);
+    source["forest"]["loot"][0]["enemy_opening"] = json!("Insight");
+    let binary = PackFormat::Binary
+        .convert(&serde_json::to_vec(&source).unwrap())
+        .unwrap();
+    let world = World::from_bytes(&binary).unwrap();
+    let loot = world.loot(7).unwrap();
+    assert_eq!(loot.level, Some(50));
+    assert_eq!((loot.xp, loot.risk), (Some(0), Some(99)));
+    assert_eq!(loot.enemy_life, Some(30));
+    assert_eq!(loot.enemy_opening, Some(BossOpening::Insight));
+    let legacy_world = change(|data| {
+        data["forest"]["loot"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("level");
+    })
+    .unwrap();
+    let legacy = legacy_world.loot(7).unwrap();
+    assert_eq!(legacy.level, None);
+    assert_eq!((legacy.xp, legacy.risk), (None, None));
+    assert_eq!((legacy.enemy_life, legacy.enemy_opening), (None, None));
+    assert!(change(|data| data["forest"]["loot"][0]["enemy_opening"] = json!("Unknown")).is_err());
 }
 
 #[test]

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use baylee_world_engine::{Simulation, World};
 use baylee_world_protocol::{WorkerDown, WorkerUp, Zone};
+use uuid::Uuid;
 
 struct Active<'a> {
     epoch: u64,
@@ -38,7 +39,7 @@ impl<'a> Hosting<'a> {
         }
     }
 
-    pub(super) fn apply(&mut self, message: &WorkerDown) -> Result<(), InvalidOrder> {
+    pub(super) fn apply(&mut self, message: &WorkerDown) -> Result<Option<WorkerUp>, InvalidOrder> {
         match *message {
             WorkerDown::Orders {
                 zone,
@@ -54,7 +55,7 @@ impl<'a> Hosting<'a> {
                     return Err(InvalidOrder::Admission);
                 }
                 if self.latest.get(&zone).is_some_and(|&last| last >= epoch) {
-                    return Ok(());
+                    return Ok(None);
                 }
                 if !self.active.contains_key(&zone)
                     && self.active.len() >= usize::from(self.capacity)
@@ -83,9 +84,10 @@ impl<'a> Hosting<'a> {
                 epoch,
                 id,
                 at,
+                speed_percent,
             } => {
                 if let Some(assignment) = self.owner(zone, epoch) {
-                    if !assignment.enter(id, at) {
+                    if !assignment.enter_at_speed(id, at, speed_percent) {
                         return Err(InvalidOrder::Admission);
                     }
                     tracing::debug!(?zone, epoch, "restored traveller");
@@ -121,9 +123,35 @@ impl<'a> Hosting<'a> {
                     tracing::debug!(?zone, epoch, "discarded invalid steering intent");
                 }
             }
+            WorkerDown::WalkSpeed {
+                zone,
+                epoch,
+                id,
+                speed_percent,
+                revision,
+            } => return Ok(self.update_walk_speed(zone, epoch, id, speed_percent, revision)),
             WorkerDown::Heartbeat => {}
         }
-        Ok(())
+        Ok(None)
+    }
+
+    fn update_walk_speed(
+        &mut self,
+        zone: Zone,
+        epoch: u64,
+        id: Uuid,
+        speed_percent: u8,
+        revision: u64,
+    ) -> Option<WorkerUp> {
+        let simulation = self.owner(zone, epoch)?;
+        simulation
+            .set_walk_speed(id, speed_percent)
+            .then_some(WorkerUp::WalkSpeedApplied {
+                zone,
+                epoch,
+                id,
+                revision,
+            })
     }
 
     fn owner(&mut self, zone: Zone, epoch: u64) -> Option<&mut Simulation<'a>> {
@@ -163,7 +191,6 @@ impl<'a> Hosting<'a> {
 mod tests {
     use super::*;
     use baylee_world_protocol::{Point, WorkerDown::*};
-    use uuid::Uuid;
 
     #[test]
     fn retired_assignments_cannot_move_or_resurrect() {
@@ -179,6 +206,7 @@ mod tests {
             epoch,
             id,
             at,
+            speed_percent: 0,
         };
         let walk = |epoch| Move {
             zone,
@@ -231,6 +259,7 @@ mod tests {
                 epoch: 2,
                 id,
                 at,
+                speed_percent: 0,
             },
             steer(1, 100),
             steer(2, i16::MIN),
@@ -245,6 +274,56 @@ mod tests {
         ));
         host.apply(&steer(2, 0)).unwrap();
         assert!(host.tick().is_empty());
+    }
+
+    #[test]
+    fn speed_updates_acknowledge_the_live_generation_without_stopping_the_route() {
+        let world = World::builtin().unwrap();
+        let mut host = Hosting::new(&world, 1);
+        let zone = Zone::Town;
+        let id = Uuid::now_v7();
+        let at = world.zone(zone).spawn;
+        for event in [
+            Assign { zone, epoch: 2 },
+            Enter {
+                zone,
+                epoch: 2,
+                id,
+                at,
+                speed_percent: 20,
+            },
+            Move {
+                zone,
+                epoch: 2,
+                id,
+                to: Point { x: 0, z: 90 },
+            },
+        ] {
+            host.apply(&event).unwrap();
+        }
+        let slow = |epoch| WalkSpeed {
+            zone,
+            epoch,
+            id,
+            speed_percent: 0,
+            revision: 3,
+        };
+        assert_eq!(host.apply(&slow(1)).unwrap(), None);
+        assert!(matches!(host.tick().as_slice(),
+            [WorkerUp::Frame { actors, .. }] if actors[0].at == Point { x: 0, z: 46 }
+        ));
+        assert_eq!(
+            host.apply(&slow(2)).unwrap(),
+            Some(WorkerUp::WalkSpeedApplied {
+                zone,
+                epoch: 2,
+                id,
+                revision: 3
+            }),
+        );
+        assert!(matches!(host.tick().as_slice(),
+            [WorkerUp::Frame { actors, .. }] if actors[0].at == Point { x: 0, z: 51 }
+        ));
     }
 
     #[test]
@@ -268,6 +347,7 @@ mod tests {
                 epoch: 2,
                 id,
                 at: Point { x: -20, z: 33 },
+                speed_percent: 0,
             },
             pursue(1),
         ] {
@@ -308,6 +388,7 @@ mod tests {
                     epoch,
                     id,
                     at,
+                    speed_percent: 0,
                 },
                 Steer {
                     zone,
@@ -354,6 +435,7 @@ mod tests {
             epoch: 1,
             id: Uuid::now_v7(),
             at: Point { x: 0, z: 0 },
+            speed_percent: 0,
         };
         assert_eq!(host.apply(&invalid), Err(InvalidOrder::Admission));
         host.apply(&Revoke { zone, epoch: 1 }).unwrap();

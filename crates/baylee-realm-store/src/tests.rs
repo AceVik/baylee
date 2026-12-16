@@ -46,6 +46,7 @@ fn character() -> Character {
     Character {
         name: String::new(),
         decks: Default::default(),
+        archived_decks: Default::default(),
         met: vec![],
         tale: vec![],
         id: Uuid::now_v7(),
@@ -55,6 +56,7 @@ fn character() -> Character {
         zone: Zone::Town,
         at: Point { x: 0, z: 40 },
         gold: 9,
+        rpg: baylee_world_protocol::rpg::Rpg::default(),
         inventory: vec![Item::Band],
         equipped: vec![Item::Band],
         completed: vec![1],

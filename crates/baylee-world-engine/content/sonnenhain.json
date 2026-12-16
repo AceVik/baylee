@@ -77,7 +77,9 @@
           { "item": "Band", "price": 5 }, { "item": "Boots", "price": 12 },
           { "item": "Mantle", "price": 5 }, { "item": "MossCape", "price": 16 },
           { "item": "BoarCap", "price": 17 }, { "item": "FrostSignet", "price": 15 },
-          { "item": "BriarBand", "price": 29 }
+          { "item": "BriarBand", "price": 29 },
+          { "item": "Beeswax", "price": 3 }, { "item": "MoonPetal", "price": 5 },
+          { "item": "FirePlume", "price": 9 }
         ]
       },
       {
@@ -246,10 +248,10 @@
     ],
     "tiers": [{ "id": 8, "tier": 1 }, { "id": 9, "tier": 2 }, { "id": 19, "tier": 1 }],
     "loot": [
-      { "id": 7, "gold": 6, "gear": "Band", "card": false, "respawn_secs": 25 },
-      { "id": 8, "gold": 9, "gear": "Mantle", "card": false, "respawn_secs": 45 },
-      { "id": 9, "gold": 14, "gear": "Hood", "card": true, "respawn_secs": 75 },
-      { "id": 19, "gold": 8, "gear": "Boots", "card": false, "respawn_secs": 40 }
+      { "id": 7, "level": 1, "gold": 6, "gear": "Band", "card": false, "respawn_secs": 25 },
+      { "id": 8, "level": 5, "gold": 9, "gear": "Mantle", "card": false, "respawn_secs": 45 },
+      { "id": 9, "level": 10, "gold": 14, "gear": "Hood", "card": true, "respawn_secs": 75 },
+      { "id": 19, "level": 4, "gold": 8, "gear": "Boots", "card": false, "respawn_secs": 40 }
     ],
     "obstacles": [
       { "Rect": { "min": { "x": -200, "z": -180 }, "max": { "x": -80, "z": -80 } } },
@@ -346,7 +348,9 @@
         "voice": "kuno.charm", "offers": [
           { "item": "Charm", "price": 7 }, { "item": "BoneTorc", "price": 14 },
           { "item": "StormGuard", "price": 31 }, { "item": "SunSeal", "price": 68 },
-          { "item": "EmberHeart", "price": 74 }
+          { "item": "EmberHeart", "price": 74 },
+          { "item": "Beeswax", "price": 3 }, { "item": "MoonPetal", "price": 5 },
+          { "item": "FirePlume", "price": 9 }
         ]
       },
       {
@@ -407,10 +411,10 @@
       { "id": 23, "tier": 2 }, { "id": 24, "tier": 2 }
     ],
     "loot": [
-      { "id": 21, "gold": 8, "gear": "Charm", "card": false, "respawn_secs": 30 },
-      { "id": 22, "gold": 10, "gear": "Hood", "card": false, "respawn_secs": 35 },
-      { "id": 23, "gold": 14, "gear": "Pauldrons", "card": false, "respawn_secs": 55 },
-      { "id": 24, "gold": 25, "gear": "Crown", "card": true, "respawn_secs": 120 }
+      { "id": 21, "level": 8, "gold": 8, "gear": "Charm", "card": false, "respawn_secs": 30 },
+      { "id": 22, "level": 10, "gold": 10, "gear": "Hood", "card": false, "respawn_secs": 35 },
+      { "id": 23, "level": 12, "gold": 14, "gear": "Pauldrons", "card": false, "respawn_secs": 55 },
+      { "id": 24, "level": 15, "gold": 25, "gear": "Crown", "card": true, "respawn_secs": 120 }
     ],
     "obstacles": [
       { "Rect": { "min": { "x": -240, "z": -240 }, "max": { "x": -220, "z": 240 } } },

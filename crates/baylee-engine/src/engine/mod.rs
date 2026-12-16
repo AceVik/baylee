@@ -2108,6 +2108,15 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
                     &self.house_rules.opening,
                 ));
         }
+        // COMPAT(adventure): absent on all older presets. A signature and
+        // private scry change future decisions with an identical board.
+        if !self.house_rules.adventure.is_empty() {
+            extra = extra
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(
+                    &self.house_rules.adventure,
+                ));
+        }
         if let Some(pack) = &self.house_rules.rule_pack {
             extra = extra
                 .wrapping_mul(31)

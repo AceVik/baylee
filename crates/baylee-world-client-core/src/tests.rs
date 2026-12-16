@@ -10,7 +10,9 @@ fn projection(zone: Zone) -> Box<Snapshot> {
     let at = Point { x: 1, z: 2 };
     let me = Character {
         name: String::new(),
+        rpg: baylee_world_protocol::rpg::Rpg::default(),
         decks: Default::default(),
+        archived_decks: Default::default(),
         met: vec![],
         tale: vec![],
         id,
@@ -44,6 +46,8 @@ fn projection(zone: Zone) -> Box<Snapshot> {
         }],
         scenery: vec![],
         obstacles: vec![],
+        enemy_setup: vec![],
+        enemy_rpg: vec![],
         quest_zone: None,
         me,
         actors: vec![Actor {

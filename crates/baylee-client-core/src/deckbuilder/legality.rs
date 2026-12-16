@@ -346,10 +346,18 @@ impl DeckBuilder {
     /// The deck's standing, which [`Self::undecided`] holds back from legal.
     #[must_use]
     pub fn standing(&self) -> Standing {
+        if self.expedition_over_budget() {
+            return Standing::Illegal;
+        }
         match self.report.standing() {
             Standing::Legal if self.undecided() => Standing::Unknown,
             standing => standing,
         }
+    }
+
+    fn expedition_over_budget(&self) -> bool {
+        self.expedition_copies()
+            .is_some_and(|(used, limit)| used > limit)
     }
 
     /// The word a deck row wears: the first thing wrong with the card it
@@ -446,15 +454,7 @@ impl DeckBuilder {
         };
         let standing = self.standing();
         let free = format == FREEFORM && self.list.is_none() && !self.adventure();
-        let headline = match standing {
-            Standing::Legal if free => Phrase::CheckFree.text(lang).to_string(),
-            Standing::Legal => Phrase::CheckLegal.fill(lang, &[&named]),
-            Standing::Illegal => {
-                Phrase::CheckIllegal.fill_count(lang, self.report.problems.len(), &[&named])
-            }
-            Standing::Unknown => Phrase::CheckUnknown.fill(lang, &[&named]),
-        };
-        let problems = self
+        let mut problems: Vec<_> = self
             .report
             .problems
             .iter()
@@ -463,6 +463,21 @@ impl DeckBuilder {
                 slot: problem.card().and_then(|card| self.slot_of_index(card)),
             })
             .collect();
+        if self.expedition_over_budget() {
+            problems.insert(
+                0,
+                Line {
+                    text: Phrase::ExpeditionBuilderCopyBudgetFull.text(lang).into(),
+                    slot: None,
+                },
+            );
+        }
+        let headline = match standing {
+            Standing::Legal if free => Phrase::CheckFree.text(lang).to_string(),
+            Standing::Legal => Phrase::CheckLegal.fill(lang, &[&named]),
+            Standing::Illegal => Phrase::CheckIllegal.fill_count(lang, problems.len(), &[&named]),
+            Standing::Unknown => Phrase::CheckUnknown.fill(lang, &[&named]),
+        };
         let mut notices = Vec::new();
         let unchecked = &self.report.unchecked;
         if !self.loaded() {

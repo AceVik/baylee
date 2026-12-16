@@ -24,11 +24,11 @@ WorldStormGuard = Наплечники бури
 WorldGriffinGuard = Наплечники грифона
 WorldPhoenixCloak = Мантия феникса
 WorldNightveil = Покров ночи
-WorldBeeswax = Пчелиный воск
-WorldMoonPetal = Лунный цветок
+WorldBeeswax = Мазь из пчелиного воска
+WorldMoonPetal = Настой лунного цветка
 WorldShard = Осколок кристалла
 WorldAmber = Янтарь
-WorldFirePlume = Перо жар-птицы
+WorldFirePlume = Эликсир из пера жар-птицы
 WorldEmberstone = Тлеющий камень
 WorldPearl = Жемчужина сумерек
 
