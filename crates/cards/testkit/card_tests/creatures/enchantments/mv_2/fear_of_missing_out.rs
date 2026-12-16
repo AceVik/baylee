@@ -169,6 +169,14 @@ fn fear_of_missing_out_untaps_and_adds_a_combat_with_delirium_on_its_first_attac
         )
         .unwrap();
     e.refresh_offer();
+    assert!(
+        in_graveyard(&e, lk::P0, index::GLORIOUS_ANTHEM).is_none(),
+        "the graveyard holds a land, a creature and an artifact: three types"
+    );
+    assert_eq!(
+        e.state().zones.list(ZoneLocation::Graveyard(lk::P0)).len(),
+        3
+    );
     pass_until(&mut e, |e| {
         matches!(e.pending(), Pending::ChooseBlockers { .. })
     });

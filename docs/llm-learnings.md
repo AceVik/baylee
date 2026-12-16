@@ -9164,10 +9164,11 @@ main of 09.12.2026:
   `6b3de15af0` were written for five of the owner's twelve cards. Built once
   with the three reader files of the commit before (`3a0a1bbeeb`) and once as
   they are, `transcode-report --list-read --samples` over the same corpus
-  (bf2e330ee54) read 27,599 and 27,614 scripts in full, none lost. The
-  fifteen new are the five plus ten cards nobody had asked for, all
-  admitted and played here. `reach-list` alone would have said 21: eleven
-  of its names were read just as well before and are not this batch's.
+  (Card-Forge commit bf2e330ee54) read 27,599 and 27,614 scripts in full,
+  none lost. The fifteen new are the five plus ten cards nobody had asked
+  for, all admitted and played here. `reach-list`, which names only cards
+  not yet in the pool, would have said 21: the ten, and eleven names the
+  reader before the rules read just as well, which are not this batch's.
 - **A refusal moved is not a card one short.** The report names a script's
   first refusal only. Three scripts' first refusal moved: Scourge of the
   Throne to `CheckDefinedPlayer`, Leyline of Combustion and Psychic Battle
@@ -9199,3 +9200,7 @@ main of 09.12.2026:
   opponent's attack (Karlach), and a creature that arrives after a
   "creatures you control get" resolved (Zariel's +1, CR 611.2c). Write
   those three cases with the first draft.
+- Write a `Reviewed:` trailer after the last rebase. The review commit of
+  this batch named the commits by their SHAs before the rebase that
+  preceded the push, which then named nothing on the branch; a later
+  commit names them again (`5b0cddad74`, `4ce8143386`).

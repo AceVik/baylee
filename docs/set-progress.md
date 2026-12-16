@@ -18,11 +18,12 @@ The reader rules written for the owner's twelve cards (`6b3de15af0`: a
 trigger's `FirstCombat$`, a self attack's `FirstAttack$`,
 `BecomesTargetOnce` beside `ActivationLimit$ 1`, `ValidSource$ Activated`,
 `Count$Valid <permanents>$CardManaCost`) were measured over the corpus
-(bf2e330ee54) with the reader before them (`3a0a1bbeeb`) and with them:
-27,599 then 27,614 scripts read in full, none lost. Five of the fifteen are
-the twelve's own (Aurelia, Godo, Genji Glove, Excalibur, Professor Hojo).
-The other ten were admitted with `xtask batch --card` in ledger order,
-played each in its own test, and are `Implemented`: Finest Hour (ARB),
+(Card-Forge commit bf2e330ee54) with the reader before them
+(`3a0a1bbeeb`) and with them: 27,599 then 27,614 scripts read in full,
+none lost. Five of the fifteen are the twelve's own (Aurelia, Godo,
+Genji Glove, Excalibur, Professor Hojo). The other ten were admitted with
+`xtask batch --card` in ledger order, played each in its own test, and
+are `Implemented`: Finest Hour (ARB),
 Metalwork Colossus (KLD), Zariel, Archduke of Avernus (AFR), Earthquake
 Dragon and Karlach, Fury of Avernus (CLB), Hexplate Wallbreaker (ONC),
 Nyxborn Behemoth (CMM), Fear of Missing Out (DSK), Summon: Bahamut (FIN),
