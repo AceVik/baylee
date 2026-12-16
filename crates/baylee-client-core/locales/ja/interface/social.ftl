@@ -24,7 +24,7 @@ WorldDuelDraw = 練習決闘は引き分けでした。
 
 AdventurePartyWatch = 決闘を観戦
 AdventurePartyRally = プレイヤーのもとへ転移
-AdventurePartyRallyTip = 街から森にいるパーティーメンバーのもとへ転移します。帰還ポータルを消費します。再使用まで{ $seconds }秒。
+AdventurePartyRallyTip = 街から野外にいるパーティーメンバーのもとへ転移します。帰還ポータルを消費します。再使用まで{ $seconds }秒。
 AdventurePartyInBattle = 決闘中
 AdventurePartyLeader = パーティーリーダー
 AdventurePartyReady = 決闘に参加予定
@@ -35,4 +35,4 @@ AdventurePartyCall = { $name } が { $enemy } に挑んでいます。
 AdventurePartyTimer = { $seconds }秒
 AdventurePartySeal = 参加すると、戦闘が始まったときに決闘の封印へ移動します。
 WorldWatchUnavailable = 現在、この決闘は観戦できません。
-WorldRallyUnavailable = 転移は、街から森にいるパーティーメンバーのもとへ向かう場合にのみ使えます。
+WorldRallyUnavailable = 転移は、街から野外にいるパーティーメンバーのもとへ向かう場合にのみ使えます。

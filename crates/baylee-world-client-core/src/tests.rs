@@ -141,6 +141,10 @@ fn projection(zone: Zone) -> Box<Snapshot> {
         portal: None,
     };
     Box::new(Snapshot {
+        routes: baylee_world_protocol::RegionMap::new([
+            (Zone::Town, Zone::Forest),
+            (Zone::Forest, Zone::Town),
+        ]),
         exits: vec![baylee_world_protocol::Exit {
             at: Point::default(),
             to: if zone == Zone::Town {

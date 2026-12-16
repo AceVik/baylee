@@ -22,7 +22,7 @@ const EDGE: f32 = 0.0625;
 const SCALE: f32 = 1.0 - 2.0 * EDGE;
 
 #[derive(Clone, Copy)]
-pub(super) enum Print {
+pub(in crate::scene) enum Print {
     Solid,
     Oak,
     Copper,

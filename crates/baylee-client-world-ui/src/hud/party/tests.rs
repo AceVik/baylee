@@ -72,6 +72,29 @@ fn call(view: &Snapshot) -> ReadyCheck {
 }
 
 #[test]
+fn both_districts_allow_rally_to_idle_members_in_the_new_wilds() {
+    for (from, to) in [
+        (Zone::Capital, Zone::Meadow),
+        (Zone::Harbor, Zone::Fen),
+        (Zone::Town, Zone::Ridge),
+    ] {
+        let mut game = app();
+        let mut view = group();
+        view.me.zone = from;
+        view.party[1].zone = from;
+        view.party[0].zone = to;
+        let id = view.party[0].id;
+        show(&mut game, Event::View(view));
+        secondary(&mut game, "party-frame");
+        press(&mut game, "player-rally", 0);
+        assert_eq!(
+            game.world().resource::<WorldClient>().outbox,
+            [Intent::Rally(id)]
+        );
+    }
+}
+
+#[test]
 fn remote_profiles_allow_only_the_action_for_the_confirmed_member_state() {
     let mut game = app();
     let mut view = group();

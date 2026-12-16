@@ -7,7 +7,7 @@ use crate::tests::{
 use baylee_client_core::Lang;
 use baylee_world_client_core::WorldClient;
 use baylee_world_protocol::{
-    Event as UpdateEvent, People,
+    Event as UpdateEvent, People, Zone,
     rpg::{Attribute, MAX_LEVEL, Rune, Tree, xp_for},
 };
 use bevy::input::{
@@ -32,6 +32,28 @@ fn take(game: &mut App) -> Option<Intent> {
         .resource_mut::<WorldClient>()
         .outbox
         .pop_front()
+}
+
+#[test]
+fn resting_is_available_in_both_districts_but_not_in_the_wilds() {
+    for zone in [
+        Zone::Capital,
+        Zone::Harbor,
+        Zone::Meadow,
+        Zone::Fen,
+        Zone::Ridge,
+    ] {
+        let mut game = app();
+        let mut view = snapshot();
+        view.me.rpg.life = Some(2);
+        view.me.zone = zone;
+        show(&mut game, UpdateEvent::View(view));
+        shortcut(&mut game);
+        assert_eq!(
+            control(&mut game, "growth-rest", 0).is_some(),
+            zone.is_town()
+        );
+    }
 }
 
 #[test]

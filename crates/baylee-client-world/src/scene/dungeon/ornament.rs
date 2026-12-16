@@ -1,6 +1,5 @@
 //! Bellfounders' masonry. Reuse the floor's stone grain along each face,
 //! including vertical surfaces, with teal enamel and bright bronze relief.
-use bevy::mesh::VertexAttributeValues::Float32x3;
 use bevy::prelude::*;
 
 use super::{GILT, IRON, Painter, Patch, radial};
@@ -11,33 +10,6 @@ const ENAMEL: u32 = 0x24_79_7a;
 const VERDIGRIS: u32 = 0x66_a9_9e;
 const BRONZE: u32 = 0x9a_61_35;
 const GOLD: u32 = 0xff_cc_72;
-
-fn dressed(art: Patch, pose: Transform) -> Mesh {
-    let mesh = art.mesh();
-    let (Some(Float32x3(points)), Some(Float32x3(normals))) = (
-        mesh.attribute(Mesh::ATTRIBUTE_POSITION),
-        mesh.attribute(Mesh::ATTRIBUTE_NORMAL),
-    ) else {
-        return mesh;
-    };
-    let uv: Vec<_> = points
-        .iter()
-        .zip(normals)
-        .map(|(&point, &normal)| {
-            let p = pose.transform_point(Vec3::from(point));
-            let n = (pose.rotation * Vec3::from(normal)).abs();
-            let face = if n.y > n.x.max(n.z) {
-                p.xz()
-            } else if n.x > n.z {
-                p.zy()
-            } else {
-                p.xy()
-            };
-            (face * Vec2::new(0.237, 0.368)).to_array()
-        })
-        .collect();
-    mesh.with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
-}
 
 pub(super) fn mount(
     draw: &mut Painter,
@@ -56,7 +28,7 @@ pub(super) fn mount(
     surface.perceptual_roughness = 0.74;
     surface.metallic = 0.07;
     let finish = draw.materials.add(surface);
-    let mesh = draw.meshes.add(dressed(art, pose));
+    let mesh = draw.meshes.add(art.dressed(pose));
     let id = draw.prop(mesh, finish, pose);
     draw.commands.entity(id).insert(Cover {
         radius,
@@ -206,7 +178,7 @@ mod tests {
         let mut section = super::super::wall(3.9, 1.2, &mut crate::scene::Scatter(161));
         frieze(&mut section, 3.9, 1.2);
         let pose = Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
-        let mesh = dressed(section, pose);
+        let mesh = section.dressed(pose);
         let Some(Float32x2(uv)) = mesh.attribute(Mesh::ATTRIBUTE_UV_0) else {
             panic!("missing grain coordinates");
         };

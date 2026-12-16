@@ -2,7 +2,7 @@ use crate::shell::Canvas;
 use baylee_client_core::Phrase;
 use baylee_client_kit::{px_fixed, tokens};
 use baylee_world_protocol::{
-    RENOWN, Snapshot, Zone, reputation,
+    RENOWN, Snapshot, reputation,
     rpg::{MAX_LEVEL, xp_for},
 };
 use bevy::{
@@ -20,7 +20,7 @@ impl Canvas<'_, '_, '_> {
         } else {
             (me.rpg.xp - base, xp_for(level + 1) - base)
         };
-        let faction = usize::from(me.zone != Zone::Town);
+        let faction = usize::from(!me.zone.is_town());
         let name = self.tr([Phrase::GuildCitizens, Phrase::GuildWardens][faction]);
         let points = reputation(me)[faction];
         let tier = RENOWN.partition_point(|&goal| goal <= points);

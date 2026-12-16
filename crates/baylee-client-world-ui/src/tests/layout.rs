@@ -151,14 +151,24 @@ fn check_bounds(game: &mut App) {
 // Checking a control's hit area misses a label whose width collapsed to
 // the longest word. Inspect the glyph layout at the default text step too.
 pub(crate) fn one_line(game: &mut App, label: &str) {
+    one_line_where(game, label, |_, _| true);
+}
+
+pub(crate) fn one_line_where(
+    game: &mut App,
+    label: &str,
+    matches: impl Fn(&World, Entity) -> bool,
+) {
     use bevy::text::{FontSize, TextLayoutInfo};
     let world = game.world_mut();
-    let mut labels = world.query::<(&Text, &TextFont, &TextLayoutInfo, &ComputedNode)>();
-    let (_, font, layout, node) = labels
+    let mut labels = world.query::<(Entity, &Text, &TextFont, &TextLayoutInfo, &ComputedNode)>();
+    let (_, _, font, layout, node) = labels
         .iter(world)
         // A disabled shop control also owns an initially hidden tooltip
         // containing the reason already printed in the offer.
-        .find(|(text, _, layout, _)| text.0 == label && !layout.glyphs.is_empty())
+        .find(|(id, text, _, layout, _)| {
+            text.0 == label && !layout.glyphs.is_empty() && matches(world, *id)
+        })
         .unwrap_or_else(|| panic!("missing visible label {label}"));
     let FontSize::Px(size) = font.font_size else {
         panic!("expected a logical font size")

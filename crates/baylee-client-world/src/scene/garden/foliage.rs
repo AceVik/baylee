@@ -99,7 +99,7 @@ impl Planting {
         self.distant.extend([a, b, c]);
     }
 
-    pub(super) fn stem(
+    pub(in crate::scene) fn stem(
         &mut self,
         start: Vec3,
         end: Vec3,
@@ -124,7 +124,7 @@ impl Planting {
 
     /// The vein rises at the middle station, then dips at the tip. Interpolate
     /// bend so that a tuft planted on a moving twig inherits its motion.
-    pub(super) fn leaf(
+    pub(in crate::scene) fn leaf(
         &mut self,
         print: Print,
         root: Vec3,

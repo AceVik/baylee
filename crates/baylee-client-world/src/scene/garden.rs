@@ -11,7 +11,7 @@ use std::f32::consts::TAU;
 use bevy::prelude::*;
 
 use super::{BRONZE, GOLD, IVORY, Painter, Patch, Scatter, geometry::rgb, radial};
-use atlas::Print;
+pub(super) use atlas::Print;
 pub(super) use foliage::Planting;
 use foliage::{heading, pigment};
 pub(super) use trees::{pine, tree};

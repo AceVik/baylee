@@ -8,7 +8,7 @@ use bevy::prelude::*;
 
 use super::track::{Chart, Subject};
 use crate::{
-    projection::{Goal, words, zone_name},
+    projection::{Goal, district, words},
     shell::Canvas,
 };
 
@@ -183,7 +183,18 @@ impl Canvas<'_, '_, '_> {
             } else {
                 Symbol::inhabitant(npc)
             };
-            let label = (words(&npc.name, self.lang()), label_on_left(npc.at.x));
+            let name = words(&npc.name, self.lang());
+            let detailed;
+            let caption = if !chart.mini
+                && let Some(&(_, level, _, _)) = view.enemy_rpg.iter().find(|row| row.0 == npc.id)
+            {
+                let rank = Phrase::WorldRpgLevel.fill(self.lang(), &[&level.to_string()]);
+                detailed = format!("{name} · {rank}");
+                &detailed
+            } else {
+                name
+            };
+            let label = (caption, label_on_left(npc.at.x));
             self.pin(plot, chart, Subject::Inhabitant(i), symbol, Some(label));
         }
         for (i, exit) in view.exits.iter().enumerate() {
@@ -193,7 +204,7 @@ impl Canvas<'_, '_, '_> {
             } else {
                 Symbol::Gate
             };
-            let label = (self.tr(zone_name(exit.to)), exit.at.x > 0);
+            let label = (self.tr(district(exit.to)), exit.at.x > 0);
             self.pin(plot, chart, Subject::Exit(i), symbol, Some(label));
         }
         if let Some(place) = view.me.portal {
@@ -216,9 +227,8 @@ impl Canvas<'_, '_, '_> {
     ) {
         let m = self.kit.m;
         let diameter = match symbol {
-            Symbol::Hero => 22.,
+            Symbol::Hero | Symbol::Objective(..) => 22.,
             Symbol::Player => 14.,
-            Symbol::Objective(..) => 22.,
             _ => 20.,
         };
         let size = m.scaled(diameter) * if chart.mini { 0.8 } else { 1. };
@@ -262,31 +272,63 @@ impl Canvas<'_, '_, '_> {
         if !chart.mini
             && let Some((name, left)) = label
         {
-            let offset = px_fixed(size + m.scaled(if symbol.objective() { 9. } else { 4. }));
-            let panel = self.node(
-                anchor,
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: if left { Val::Auto } else { offset },
-                    right: if left { offset } else { Val::Auto },
-                    padding: UiRect::axes(m.px(7.), m.px(2.)),
-                    border_radius: BorderRadius::MAX,
-                    border: UiRect::all(px_fixed(1.)),
-                    ..default()
-                },
-            );
-            let ink = if symbol.objective() {
-                GOLD
-            } else {
-                symbol.mark().1
-            };
-            self.cmd.entity(panel).insert((
-                BackgroundColor(Color::srgba(0.02, 0.038, 0.052, 0.89)),
-                BorderColor::all(ink.with_alpha(if symbol.objective() { 0.95 } else { 0.38 })),
-            ));
-            let text = controls::label(self.cmd, self.kit, name, m.scaled(15.), ink);
-            self.cmd.entity(panel).add_child(text);
+            self.inscription(anchor, subject, symbol, size, name, left);
         }
+    }
+
+    fn inscription(
+        &mut self,
+        anchor: Entity,
+        subject: Subject,
+        symbol: Symbol,
+        size: f32,
+        name: &str,
+        left: bool,
+    ) {
+        let m = self.kit.m;
+        // A covered name still belongs to the pin. Hovering the pin
+        // reveals even a very long name in the shared tooltip.
+        self.cmd
+            .entity(anchor)
+            .insert((Pickable::default(), AccessibleLabel::new(name.to_owned())));
+        controls::attach_tooltip(self.cmd, anchor, self.kit, name);
+        let offset = px_fixed(size + m.scaled(if symbol.objective() { 9. } else { 4. }));
+        let panel = self.node(
+            anchor,
+            Node {
+                position_type: PositionType::Absolute,
+                left: if left { Val::Auto } else { offset },
+                right: if left { offset } else { Val::Auto },
+                padding: UiRect::axes(m.px(7.), m.px(2.)),
+                border_radius: BorderRadius::MAX,
+                border: UiRect::all(px_fixed(1.)),
+                ..default()
+            },
+        );
+        let ink = if symbol.objective() {
+            GOLD
+        } else {
+            symbol.mark().1
+        };
+        self.cmd.entity(panel).insert((
+            super::labels::Caption {
+                priority: match symbol {
+                    Symbol::Objective(..) => 0,
+                    Symbol::Gate | Symbol::Portal => 1,
+                    Symbol::Merchant => 2,
+                    Symbol::Enemy | Symbol::Aggressive => 3,
+                    _ => 4,
+                },
+                index: match subject {
+                    Subject::Inhabitant(i) | Subject::Exit(i) => i,
+                    _ => usize::MAX,
+                },
+            },
+            BackgroundColor(Color::srgba(0.02, 0.038, 0.052, 0.89)),
+            BorderColor::all(ink.with_alpha(if symbol.objective() { 0.95 } else { 0.38 })),
+        ));
+        let text = controls::label(self.cmd, self.kit, name, m.scaled(15.), ink);
+        self.cmd.entity(panel).add_child(text);
     }
 
     fn symbol(&mut self, parent: Entity, symbol: Symbol, size: f32) {

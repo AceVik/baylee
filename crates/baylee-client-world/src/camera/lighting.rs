@@ -15,7 +15,11 @@ pub(crate) struct PortraitRim;
 /// Direction towards the light. The fog volumes share this axis.
 pub(super) fn shaft_axis(zone: Zone) -> Vec3 {
     match zone {
-        Zone::Town | Zone::Forest => Vec3::new(-11.0, 12.0, -6.5),
+        Zone::Town | Zone::Forest | Zone::Meadow => Vec3::new(-11.0, 12.0, -6.5),
+        Zone::Fen => Vec3::new(8.7, 12.6, -16.),
+        Zone::Ridge => Vec3::new(-9.0, 8.5, -4.4),
+        Zone::Capital => Vec3::new(-7.0, 15.5, -12.),
+        Zone::Harbor => Vec3::new(-11.0, 9.0, -7.0),
         Zone::Dungeon => Vec3::new(-7.0, 14.0, -6.5),
     }
 }
@@ -27,6 +31,11 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
         View::Explore(Zone::Town, _) => (Color::srgb(1.0, 0.845, 0.65), 8_450.0, 462.0),
         View::Explore(Zone::Forest, _) => (Color::srgb(1.0, 0.86, 0.67), 6_440.0, 375.0),
         View::Explore(Zone::Dungeon, _) => (Color::srgb(0.52, 0.745, 1.0), 2_720.0, 295.0),
+        View::Explore(Zone::Meadow, _) => (Color::srgb(1.0, 0.87, 0.62), 9_200., 480.),
+        View::Explore(Zone::Fen, _) => (Color::srgb(0.70, 0.96, 1.0), 5_300., 425.),
+        View::Explore(Zone::Ridge, _) => (Color::srgb(1., 0.67, 0.46), 6_800., 365.),
+        View::Explore(Zone::Capital, _) => (Color::srgb(1., 0.89, 0.73), 8_350., 530.),
+        View::Explore(Zone::Harbor, _) => (Color::srgb(1., 0.73, 0.55), 7_550., 545.),
         View::Create => (Color::srgb(1.0, 0.924, 0.81), 6_200.0, 890.0),
         View::Away => return,
     };

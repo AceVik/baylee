@@ -27,6 +27,20 @@ pub(crate) fn zone_name(zone: Zone) -> Phrase {
         Zone::Town => Phrase::WorldTown,
         Zone::Forest => Phrase::WorldForest,
         Zone::Dungeon => Phrase::WorldDungeon,
+        Zone::Meadow => Phrase::WorldMeadow,
+        Zone::Fen => Phrase::WorldFen,
+        Zone::Ridge => Phrase::WorldRidge,
+        Zone::Capital => Phrase::WorldCapital,
+        Zone::Harbor => Phrase::WorldHarbor,
+    }
+}
+
+/// Short district names for the portrait, map pins and illustrated cards.
+pub(crate) fn district(zone: Zone) -> Phrase {
+    match zone {
+        Zone::Capital => Phrase::WorldHighTown,
+        Zone::Harbor => Phrase::WorldDocks,
+        other => zone_name(other),
     }
 }
 
@@ -188,13 +202,13 @@ pub(crate) enum Goal {
 
 impl Goal {
     pub(crate) fn for_quest(view: &Snapshot, quest: &Quest) -> Self {
-        // Prefer a crossing straight to the goal. In a connected realm of
-        // three regions the only alternative is through the third region.
+        // The realm's public graph also describes remote forks. A quest in
+        // the vault can be several crossings away, in either direction.
         if let Some(target) = view.quest_zone
-            && target != view.me.zone
-            && let Some(exit) = view.exits.iter().min_by_key(|exit| exit.to != target)
+            && let Some(next) = view.routes.next(view.me.zone, target)
+            && view.exits.iter().any(|exit| exit.to == next)
         {
-            return Self::Travel(exit.to);
+            return Self::Travel(next);
         }
         if view.me.active != Some(quest.id) {
             Self::Accept(quest.from)

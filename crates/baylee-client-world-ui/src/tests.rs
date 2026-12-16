@@ -133,6 +133,12 @@ fn words(name: &str) -> Words {
 
 pub(crate) fn snapshot() -> Box<Snapshot> {
     Box::new(Snapshot {
+        routes: baylee_world_protocol::RegionMap::new([
+            (Zone::Town, Zone::Forest),
+            (Zone::Forest, Zone::Town),
+            (Zone::Forest, Zone::Dungeon),
+            (Zone::Dungeon, Zone::Forest),
+        ]),
         exits: vec![baylee_world_protocol::Exit {
             at: Point { x: 0, z: -100 },
             to: Zone::Forest,

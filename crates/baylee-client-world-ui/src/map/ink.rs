@@ -1,15 +1,14 @@
 //! A small, original relief drawing in metres. Only the landscape is baked.
 //! Never mix inhabitants, waypoints or ownership into a shared image.
 
+mod districts;
 mod dungeon;
+mod fields;
 mod scenery;
-mod skyline;
 
 use std::f32::consts::TAU;
 
 use baylee_world_protocol::{Exit, Footprint, Prop, Zone};
-
-pub(super) use skyline::panorama;
 
 pub(super) const METRES: f32 = 56.;
 const SCALE: f32 = 16.;
@@ -22,6 +21,27 @@ const JADE: u32 = 0x36_73_72;
 struct Brush {
     pixels: Vec<[u8; 4]>,
     seed: u32,
+}
+
+// Convert a checked movement rectangle once. Art and the terrain both use
+// metres, with positive z pointing towards the bottom of the atlas.
+#[derive(Clone, Copy)]
+struct Site {
+    x: f32,
+    z: f32,
+    width: f32,
+    depth: f32,
+}
+
+impl Site {
+    fn rect(min: baylee_world_protocol::Point, max: baylee_world_protocol::Point) -> Self {
+        Self {
+            x: f32::from(min.x + max.x) * 0.05,
+            z: f32::from(min.z + max.z) * 0.05,
+            width: f32::from(max.x - min.x) * 0.1,
+            depth: f32::from(max.z - min.z) * 0.1,
+        }
+    }
 }
 
 fn pixel(v: f32) -> i32 {
@@ -75,19 +95,19 @@ impl Brush {
     }
 
     // Graded washes, flecks of dried pigment and the darker side of the trees.
-    fn heath(&mut self) {
+    fn heath(&mut self, ground: u32, grass: u32) {
         for i in 0..7_000 {
             let x = self.jitter(28.);
             let z = self.jitter(28.);
             let size = if i < 1_000 { 2.3 } else { 0.41 };
-            let shade = tint(0x43_50_40, 0.79 + self.roll(0.39));
+            let shade = tint(ground, 0.79 + self.roll(0.39));
             let r = size * (0.32 + self.roll(0.7));
             self.pool(x, z, r, shade);
         }
         for _ in 0..6_800 {
             let x = self.jitter(28.);
             let z = self.jitter(28.);
-            let shade = tint(0x86_84_51, 0.31 + self.roll(0.74));
+            let shade = tint(grass, 0.31 + self.roll(0.74));
             let h = self.roll(0.25);
             self.block(x, z, 0.075, h, shade);
         }
@@ -363,15 +383,18 @@ pub(super) fn landscape(
         pixels: vec![[52, 69, 54, 255]; SIZE * SIZE],
         seed: 0xb7bd_5919,
     };
-    if zone == Zone::Dungeon {
-        brush.dungeon(solids);
-    } else {
-        brush.heath();
-        if zone == Zone::Forest {
-            brush.forest();
-        } else {
-            brush.town();
+    match zone {
+        Zone::Town | Zone::Forest => {
+            brush.heath(0x43_50_40, 0x86_84_51);
+            if zone == Zone::Forest {
+                brush.forest();
+            } else {
+                brush.town();
+            }
         }
+        Zone::Dungeon => brush.dungeon(solids),
+        Zone::Meadow | Zone::Fen | Zone::Ridge => brush.fields(zone, solids),
+        Zone::Capital | Zone::Harbor => brush.district(zone, solids),
     }
     brush.scenery(props);
     for gate in exits {

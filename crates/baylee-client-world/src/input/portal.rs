@@ -59,6 +59,69 @@ mod tests {
     use baylee_world_protocol::{ReturnPortal, Zone};
 
     #[test]
+    fn atlas_walk_finishes_once_under_the_tracker_but_never_over_a_modal() {
+        use crate::{
+            Stage, View,
+            input::{Drive, navigate},
+        };
+        use baylee_world_client_core::WorldClient;
+        use bevy::{input::mouse::MouseWheel, prelude::*, window::PrimaryWindow};
+        let world = crate::tests::snapshot(Zone::Town);
+        let gate = world
+            .exits
+            .iter()
+            .find(|e| e.to == Zone::Meadow)
+            .unwrap()
+            .at;
+        let mut app = App::new();
+        app.insert_resource(Stage {
+            view: View::Explore(Zone::Town, world.exit),
+            ..default()
+        })
+        .init_resource::<Time>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .init_resource::<WorldClient>()
+        .add_message::<MouseWheel>()
+        .add_systems(Update, navigate);
+        app.world_mut().spawn((
+            PrimaryWindow,
+            Window {
+                focused: true,
+                ..default()
+            },
+        ));
+        app.world_mut().spawn((
+            Route::default(),
+            Drive::default(),
+            Visibility::Hidden,
+            Transform::default(),
+        ));
+        {
+            let mut client = app.world_mut().resource_mut::<WorldClient>();
+            client.view = Some(Box::new(world));
+            client.atlas_trip = Some(AtlasTrip::Exit(Zone::Town, Zone::Meadow));
+            client.blocked = true;
+            client.keyboard_blocked = true;
+        }
+        app.update();
+        {
+            let mut client = app.world_mut().resource_mut::<WorldClient>();
+            assert_eq!(client.outbox.pop_front(), Some(Intent::Move(gate)));
+            client.view.as_mut().unwrap().me.at = gate;
+        }
+        app.update();
+        assert!(app.world().resource::<WorldClient>().outbox.is_empty());
+        app.world_mut()
+            .resource_mut::<WorldClient>()
+            .keyboard_blocked = false;
+        app.update();
+        app.update();
+        let mut client = app.world_mut().resource_mut::<WorldClient>();
+        assert_eq!(client.outbox.pop_front(), Some(Intent::Travel));
+        assert!(client.outbox.is_empty());
+    }
+
+    #[test]
     fn choosing_the_other_exit_approaches_it_before_travelling_once() {
         let mut world = crate::tests::snapshot(Zone::Forest);
         world.me.at = world.exits[0].at;

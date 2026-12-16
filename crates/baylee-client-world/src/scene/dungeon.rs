@@ -145,7 +145,7 @@ fn rose(art: &mut Patch, at: Vec3, radius: f32) {
 
 /// Half extents in world XZ. A narrow wall can be tens of metres long.
 #[derive(Component)]
-pub(crate) struct Wall(Vec2);
+pub(crate) struct Wall(pub(super) Vec2);
 
 impl Wall {
     /// Clip the sight line against both sides of the footprint. Only the

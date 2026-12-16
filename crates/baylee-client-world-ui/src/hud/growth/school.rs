@@ -5,7 +5,7 @@ mod socket;
 use baylee_client_core::Phrase;
 use baylee_client_kit::{glyph, tokens};
 use baylee_world_protocol::{
-    Character, Opening, People, Zone, decks,
+    Character, Opening, People, decks,
     rpg::{
         MASTERY_LIMIT, Progress, TRADITION_LEVEL, Talent, TalentEdit, Talents, focus_capacity,
         talent_budget,
@@ -117,7 +117,7 @@ impl Canvas<'_, '_, '_> {
                 );
             }
         }
-        if rank > 0 && me.zone == Zone::Town {
+        if rank > 0 && me.zone.is_town() {
             self.reset_link(pane, me, page, Reset::Rank(node));
         }
     }
@@ -258,7 +258,7 @@ impl Canvas<'_, '_, '_> {
         self.section(pane, self.tr(Phrase::GrowthTraditions), "");
         let hint = Phrase::GrowthPractice.fill(self.lang(), &[&TRADITION_LEVEL.to_string()]);
         self.note(pane, &hint, tokens::SILVER);
-        if me.zone != Zone::Town {
+        if !me.zone.is_town() {
             self.note(pane, self.tr(Phrase::GrowthResetHelp), tokens::GOLD);
         }
         let active = me.rpg.talents.tradition(me.appearance.people);

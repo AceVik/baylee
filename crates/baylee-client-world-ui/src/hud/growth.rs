@@ -19,7 +19,7 @@ use baylee_client_kit::{
     glyph, px_fixed, tokens,
 };
 use baylee_world_protocol::{
-    Character, Command as Intent, Snapshot, Zone, decks,
+    Character, Command as Intent, Snapshot, decks,
     rpg::{Progress, Talent, TalentEdit, focus_capacity},
 };
 use bevy::prelude::*;
@@ -145,7 +145,7 @@ fn can_edit(view: &Snapshot, slot: u8) -> bool {
 
 fn eligible(me: &Character, change: Progress) -> bool {
     match change {
-        Progress::Rest => me.zone == Zone::Town && me.current_life() < me.max_life(),
+        Progress::Rest => me.zone.is_town() && me.current_life() < me.max_life(),
         Progress::Talent(TalentEdit::Reset | TalentEdit::Refund(_)) if decks::is_expedition(me) => {
             let mut next = me.clone();
             change.apply(&mut next) && decks::usable(&next, next.starter)
@@ -328,7 +328,7 @@ impl Canvas<'_, '_, '_> {
 
     fn reset_link(&mut self, parent: Entity, me: &Character, page: Page, reset: Reset) {
         if !eligible(me, reset.change()) {
-            if me.zone != Zone::Town {
+            if !me.zone.is_town() {
                 self.note(parent, self.tr(Phrase::GrowthResetHelp), tokens::MUTED);
             } else if reset == Reset::Rank(Talent::Echo) && decks::is_expedition(me) {
                 self.note(parent, self.tr(Phrase::ExpeditionConflict), tokens::DANGER);

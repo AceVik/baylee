@@ -259,6 +259,7 @@ impl Route {
         visible: &mut Visibility,
         cursor: Vec2,
         pick: Option<(Point, Option<Person>)>,
+        focused: bool,
     ) -> bool {
         let person = pick.and_then(|(_, person)| person);
         if let Some(id) = pointer.watch(cursor, person) {
@@ -270,6 +271,17 @@ impl Route {
         {
             let at = world.me.at;
             self.select_guest(client, visible, id, at);
+        } else if focused
+            && let Some((at, None)) = pick
+            && let Some(world) = client.view.as_deref()
+            && (world.exits.iter().any(|gate| gate.at == at)
+                || world.me.portal.is_some_and(|place| place.town == at))
+        {
+            self.suspend(true);
+            *visible = Visibility::Hidden;
+            client.open_atlas = true;
+            client.following = None;
+            client.send(Intent::Steer(Point::default()));
         } else {
             return false;
         }
@@ -434,50 +446,28 @@ pub(super) fn navigate(
     else {
         return;
     };
-    let trip = client.atlas_trip.take();
-    let Some(world) = client
+    if !client
         .view
         .as_ref()
-        .filter(|view| stage.view == View::Explore(view.me.zone, view.exit))
-    else {
-        return;
-    };
-    let Some((window, focused)) = pointer.primary() else {
-        return;
-    };
-    let click = pointer.mouse.just_pressed(MouseButton::Left);
-    let now = time.elapsed_secs_f64();
-    let inactive = client.exit || world.paused || world.battling;
-    let locked = inactive || client.dialogue.is_some() || world.committed();
-    // HUD input runs first. Mute held directions normally, but never let
-    // the corresponding key-up replace the route just requested with T.
-    let hud_route = client.keyboard_blocked
-        && matches!(
-            client.outbox.back(),
-            Some(Intent::Move(_) | Intent::TownPortal)
-        );
-    let captured = locked || client.keyboard_blocked || !focused || click;
-    if let Some(direction) = route.keyboard(&mut drive, &pointer, captured, world.me.at, now) {
-        visible.set_if_neq(Visibility::Hidden);
-        if !inactive && !hud_route {
-            client.send(Intent::Steer(direction));
-        }
-    }
-    if let Some(trip) = trip
-        && !locked
-        && let Some(view) = client.view.as_deref()
+        .is_some_and(|view| stage.view == View::Explore(view.me.zone, view.exit))
     {
-        visible.set_if_neq(Visibility::Hidden);
-        let intents = route.through_portal(view, now, true, Some(trip));
-        client.following = None;
-        for intent in intents.unwrap_or_default() {
-            client.send(intent);
-        }
+        client.atlas_trip = None;
         return;
     }
-    if locked || hud_route || client.blocked {
-        route.suspend(locked || hud_route || click);
-        visible.set_if_neq(Visibility::Hidden);
+    let Some((window, focused)) = pointer.primary() else {
+        client.atlas_trip = None;
+        return;
+    };
+    let now = time.elapsed_secs_f64();
+    if !accept_ground_input(
+        &mut client,
+        &pointer,
+        &mut route,
+        &mut drive,
+        &mut visible,
+        focused,
+        now,
+    ) {
         return;
     }
     if scroll != 0.0 {
@@ -494,13 +484,14 @@ pub(super) fn navigate(
     if let Some(mut hover) = hover {
         hover.0 = drop.map(|d| d.prize);
     }
+    let click = pointer.mouse.just_pressed(MouseButton::Left);
     if !click && route.until <= 0.0 {
         return;
     }
-    if let Some(intents) = route
-        .collect(world, now, click, drop)
-        .or_else(|| route.through_portal(world, now, click, None))
-    {
+    if click {
+        route.portal = None;
+    }
+    if let Some(intents) = route.collect(world, now, click, drop) {
         visible.set_if_neq(Visibility::Hidden);
         for intent in intents {
             client.send(intent);
@@ -514,26 +505,13 @@ pub(super) fn navigate(
         .and_then(|pos| pointer.pick(pos, window.scale_factor(), world, click));
     if click
         && let Some(cursor) = cursor
-        && route.select(&pointer, &mut client, &mut visible, cursor, pick)
+        && route.select(&pointer, &mut client, &mut visible, cursor, pick, focused)
     {
         return;
     }
     let Some(world) = client.view.as_deref() else {
         return;
     };
-    if click
-        && focused
-        && let Some((at, None)) = pick
-        && (world.exits.iter().any(|gate| gate.at == at)
-            || world.me.portal.is_some_and(|place| place.town == at))
-    {
-        route.suspend(true);
-        visible.set_if_neq(Visibility::Hidden);
-        client.open_atlas = true;
-        client.following = None;
-        client.send(Intent::Steer(Point::default()));
-        return;
-    }
     let intents = route.step(world, now, click, pick);
     if !down {
         route.pressed = None;
@@ -557,6 +535,61 @@ pub(super) fn navigate(
     }
 }
 
+/// Give keyboard steering, map travel and modal UI first refusal each frame.
+fn accept_ground_input(
+    client: &mut WorldClient,
+    pointer: &Pointer,
+    route: &mut Route,
+    drive: &mut Drive,
+    visible: &mut Mut<'_, Visibility>,
+    focused: bool,
+    now: f64,
+) -> bool {
+    let trip = client.atlas_trip.take();
+    let Some(world) = client.view.as_deref() else {
+        return false;
+    };
+    let click = pointer.mouse.just_pressed(MouseButton::Left);
+    let inactive = client.exit || world.paused || world.battling;
+    let locked = inactive || client.dialogue.is_some() || world.committed();
+    // HUD input runs first. Mute held directions normally, but never let
+    // the corresponding key-up replace the route just requested with T.
+    let hud_route = client.keyboard_blocked
+        && matches!(
+            client.outbox.back(),
+            Some(Intent::Move(_) | Intent::TownPortal)
+        );
+    let captured = locked || client.keyboard_blocked || !focused || click;
+    if let Some(direction) = route.keyboard(drive, pointer, captured, world.me.at, now) {
+        visible.set_if_neq(Visibility::Hidden);
+        if !inactive && !hud_route {
+            client.send(Intent::Steer(direction));
+        }
+    }
+    // The map closes over the HUD. A stationary cursor may now be above
+    // a tracker or chat. Neither owns the arrival the player already chose.
+    // Check an existing journey before the pointer hover guard, but still
+    // respect modal capture, focus loss, fresh clicks and keyboard takeover.
+    if !locked
+        && (trip.is_some() || (!captured && route.portal.is_some()))
+        && let Some(view) = client.view.as_deref()
+    {
+        visible.set_if_neq(Visibility::Hidden);
+        let intents = route.through_portal(view, now, trip.is_some(), trip);
+        client.following = None;
+        for intent in intents.unwrap_or_default() {
+            client.send(intent);
+        }
+        return false;
+    }
+    if locked || hud_route || client.blocked {
+        route.suspend(locked || hud_route || click);
+        visible.set_if_neq(Visibility::Hidden);
+        return false;
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -573,14 +606,18 @@ mod tests {
     }
 
     #[test]
-    fn both_forest_vortices_are_pickable_and_ground_clicks_pass_through() {
-        let view = snapshot(Zone::Forest);
-        assert_eq!(view.exits.len(), 2);
+    fn every_starter_vortex_is_pickable_and_ground_clicks_pass_through() {
         let above = |at| Ray3d::new(ground(at) + Vec3::Y * 10.0, Dir3::NEG_Y);
-        for gate in &view.exits {
-            assert_eq!(portal(above(gate.at), &view), Some(gate.at));
+        let mut gates = 0;
+        for zone in Zone::ALL {
+            let view = snapshot(zone);
+            for gate in &view.exits {
+                assert_eq!(portal(above(gate.at), &view), Some(gate.at), "{zone:?}");
+                gates += 1;
+            }
+            assert_eq!(portal(above(Point::default()), &view), None);
         }
-        assert_eq!(portal(above(Point::default()), &view), None);
+        assert_eq!(gates, 18);
     }
 
     #[test]

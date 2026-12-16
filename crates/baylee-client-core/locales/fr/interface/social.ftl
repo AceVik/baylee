@@ -24,7 +24,7 @@ WorldDuelDraw = Le duel d’entraînement s’est terminé sur un match nul.
 
 AdventurePartyWatch = Regarder le duel
 AdventurePartyRally = Se téléporter vers le joueur
-AdventurePartyRallyTip = Depuis la ville vers un membre du groupe dans la forêt. Consomme le portail de retour. Délai de récupération de { $seconds } s.
+AdventurePartyRallyTip = Depuis la ville vers un membre du groupe en pleine nature. Consomme le portail de retour. Délai de récupération de { $seconds } s.
 AdventurePartyInBattle = En duel
 AdventurePartyLeader = Chef du groupe
 AdventurePartyReady = Rejoint le duel
@@ -35,4 +35,4 @@ AdventurePartyCall = { $name } défie { $enemy }.
 AdventurePartyTimer = { $seconds } s
 AdventurePartySeal = Si vous participez, vous serez téléporté au Sceau du duel dès le début du combat.
 WorldWatchUnavailable = Ce duel ne peut pas être regardé pour le moment.
-WorldRallyUnavailable = Vous pouvez uniquement vous téléporter depuis la ville vers un membre du groupe dans la forêt.
+WorldRallyUnavailable = Vous pouvez uniquement vous téléporter depuis la ville vers un membre du groupe en pleine nature.

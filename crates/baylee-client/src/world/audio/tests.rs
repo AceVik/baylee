@@ -50,7 +50,13 @@ fn default_world_voice_keys_are_installed() {
     let mut cast = std::collections::BTreeMap::new();
     for zone in ["town", "forest", "dungeon"] {
         for npc in content[zone]["npcs"].as_array().unwrap() {
-            let cue = npc["voice"].as_str().expect("every shipped NPC speaks");
+            // Text-only inhabitants already live in the western regions.
+            // Every installed line must still have exactly one owner and
+            // every quest speaker must still match its recorded offer.
+            if npc["voice"].is_null() {
+                continue;
+            }
+            let cue = npc["voice"].as_str().expect("voice cues are strings");
             cast.insert(npc["id"].as_u64().unwrap(), cue);
             assert!(Line::for_cue(cue, true).is_some(), "{zone} cue {cue}");
             assert!(
@@ -79,6 +85,10 @@ fn village() -> Box<Snapshot> {
         en: "Mira".into(),
     };
     Box::new(Snapshot {
+        routes: baylee_world_protocol::RegionMap::new([
+            (Zone::Town, Zone::Forest),
+            (Zone::Forest, Zone::Town),
+        ]),
         me: Character {
             id,
             name: "Arin".into(),

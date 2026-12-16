@@ -3,6 +3,8 @@
 //! east–west and north is the far side of the player's screen.
 
 pub(super) mod arena;
+mod armillary;
+mod city;
 pub(crate) mod drops;
 mod dungeon;
 pub(super) mod fire;
@@ -17,6 +19,7 @@ mod reveal;
 mod shore;
 mod terrain;
 mod town;
+pub(super) mod wilds;
 mod wood;
 
 use baylee_world_protocol::Zone;
@@ -266,12 +269,21 @@ pub(super) fn paint(
     match view {
         View::Explore(zone, exit) => {
             let Some(snapshot) = snapshot else { return };
-            terrain::paint(&mut draw, zone, terrain);
+            terrain::paint(&mut draw, zone, &snapshot.obstacles, terrain);
             magic::weather(&mut draw, zone);
             match zone {
                 Zone::Town => town::paint(&mut draw),
                 Zone::Forest => wood::paint(&mut draw),
                 Zone::Dungeon => dungeon::paint(&mut draw, &snapshot.obstacles),
+                Zone::Meadow | Zone::Fen | Zone::Ridge => {
+                    wilds::paint(&mut draw, zone, &snapshot.obstacles);
+                }
+                Zone::Capital | Zone::Harbor => {
+                    city::paint(&mut draw, zone, &snapshot.obstacles);
+                    if zone == Zone::Capital {
+                        armillary::paint(&mut draw);
+                    }
+                }
             }
             kit::paint(&mut draw, &snapshot.scenery);
             draw.threshold(crate::ground(exit));

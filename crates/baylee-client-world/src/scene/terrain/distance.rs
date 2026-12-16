@@ -28,12 +28,38 @@ pub(super) fn paint(draw: &mut Painter, zone: Zone) {
                         let p = centre + outward * depth + along * side;
                         if p.dot(along).abs() > depth
                             || (zone == Zone::Town && (p.z + 11.).abs() < 3.)
+                            || (zone == Zone::Harbor && p.z > ground::QUAY - 2.)
                         {
                             continue;
                         }
                         let base = p + Vec3::Y * ground::relief(p.xz(), zone);
                         let size = rng.range(3.9, 7.7) + row as f32 * 0.78;
-                        if zone == Zone::Town && row == 2 && i == 2 && section % 2 == 0 {
+                        if matches!(zone, Zone::Capital | Zone::Harbor) {
+                            if row % 2 != 0 || i % 2 != 0 {
+                                continue;
+                            }
+                            if (section + i + row) % 5 == 0 {
+                                watchtower(&mut art, base, size * 1.52);
+                            } else {
+                                tenement(&mut art, base, size, &mut rng);
+                            }
+                        } else if zone == Zone::Ridge {
+                            let tip = base
+                                + Vec3::new(rng.range(-2., 2.), size * 1.2, rng.range(-1., 1.));
+                            art.stem(
+                                base - Vec3::Y * 3.,
+                                tip,
+                                3.8,
+                                0.42,
+                                6,
+                                rng.pick(&[0x5e_42_42, 0x33_2b_39, 0x86_4d_43]),
+                            );
+                        } else if (zone == Zone::Town
+                            || (zone == Zone::Meadow && outward == Vec3::X))
+                            && row == 2
+                            && i == 2
+                            && section % 2 == 0
+                        {
                             watchtower(&mut art, base, size);
                         } else {
                             fir(&mut art, base, size, &mut rng);
@@ -49,6 +75,36 @@ pub(super) fn paint(draw: &mut Painter, zone: Zone) {
             draw.commands.entity(sector).insert(NotShadowCaster);
         }
     }
+}
+
+fn tenement(art: &mut Patch, base: Vec3, height: f32, rng: &mut Scatter) {
+    let eaves = base + Vec3::Y * height;
+    let wall = rng.pick(&[0xab_7a_55, 0xd4_b6_85, 0xb7_94_76, 0xb3_84_6b]);
+    let tile = rng.pick(&[0x20_59_62, 0x3e_61_62, 0x2a_40_52, 0xa5_57_42]);
+    art.block(
+        base + Vec3::Y * (height * 0.5 - 2.),
+        Vec3::new(5.3, height + 4., 6.1),
+        wall,
+    );
+    art.block(eaves, Vec3::new(5.66, 0.34, 6.45), 0x6a_45_38);
+    for i in 0..4 {
+        let edge = |j: u32| radial(j * 2 + 1, 8) * Vec3::new(4.12, 0., 4.69);
+        let a = edge(i);
+        let b = edge(i + 1);
+        let hip = eaves + Vec3::Y * 2.7;
+        art.quad(eaves + a, eaves + b, hip + b * 0.24, hip + a * 0.24, tile);
+        let axis = (a + b).normalize();
+        for step in [-1, 0, 1] {
+            let centre = eaves + (a + b) * 0.46 + axis.cross(Vec3::Y) * (step as f32) * 1.24
+                - Vec3::Y * 1.31;
+            art.block(centre, Vec3::new(0.7, 1.35, 0.7), 0x42_38_37);
+        }
+    }
+    art.block(
+        eaves + Vec3::Y * 2.7,
+        Vec3::new(1.46, 0.16, 1.67),
+        0xd5_9a_52,
+    );
 }
 
 // Each distant fir uses three overlapping irregular whorls. Tint the tips

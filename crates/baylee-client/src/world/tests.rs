@@ -336,6 +336,10 @@ fn settlement() -> Event {
     let appearance = Appearance::default();
     let at = Point::default();
     Event::View(Box::new(Snapshot {
+        routes: baylee_world_protocol::RegionMap::new([
+            (Zone::Town, Zone::Forest),
+            (Zone::Forest, Zone::Town),
+        ]),
         me: Character {
             name: String::new(),
             rpg: baylee_world_protocol::rpg::Rpg::default(),

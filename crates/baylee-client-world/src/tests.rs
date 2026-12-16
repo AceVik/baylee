@@ -23,6 +23,7 @@ pub(super) fn snapshot(zone: Zone) -> Snapshot {
     let source = Content::builtin().expect("shipped realm");
     let area = source.zone(zone);
     Snapshot {
+        routes: baylee_world_protocol::RegionMap::starter(),
         exits: area.exits.clone(),
         obstacles: area.obstacles.clone(),
         scenery: area.scenery.clone(),
@@ -173,11 +174,20 @@ fn editor_zone_and_table_take_turns_holding_the_camera() {
     assert_eq!(count::<camera::Retired>(&mut app), 0);
 }
 
+fn test_surface(app: &mut App) -> Entity {
+    use bevy::window::{PrimaryWindow, WindowResolution};
+    let mut window = Window {
+        resolution: WindowResolution::new(1600, 1200).with_scale_factor_override(2.0),
+        ..default()
+    };
+    window.focused = false;
+    app.world_mut().spawn((window, PrimaryWindow)).id()
+}
+
 #[test]
 fn projected_clicks_go_to_the_hud_then_the_inhabitant_or_terrain() {
     use baylee_world_protocol::{Command as Intent, NpcRole, Point};
     use bevy::camera::RenderTargetInfo;
-    use bevy::window::{PrimaryWindow, WindowResolution};
     let mut app = scene();
     let mut town = snapshot(Zone::Town);
     let guide = town
@@ -197,12 +207,7 @@ fn projected_clicks_go_to_the_hud_then_the_inhabitant_or_terrain() {
         view: Some(Box::new(town)),
         ..default()
     });
-    let mut window = Window {
-        resolution: WindowResolution::new(1600, 1200).with_scale_factor_override(2.0),
-        ..default()
-    };
-    window.focused = false;
-    let surface = app.world_mut().spawn((window, PrimaryWindow)).id();
+    let surface = test_surface(&mut app);
     app.update();
     let (screen, ground_pixel, guest_pixel) = {
         let w = app.world_mut();

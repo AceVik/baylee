@@ -24,7 +24,7 @@ WorldDuelDraw = 练习决斗以平局结束。
 
 AdventurePartyWatch = 观看决斗
 AdventurePartyRally = 传送到玩家身边
-AdventurePartyRallyTip = 从城镇传送到森林中的队员身边。消耗返回传送门。冷却时间 { $seconds } 秒。
+AdventurePartyRallyTip = 从城镇传送到野外的队员身边。消耗返回传送门。冷却时间 { $seconds } 秒。
 AdventurePartyInBattle = 决斗中
 AdventurePartyLeader = 队长
 AdventurePartyReady = 将参加决斗
@@ -35,4 +35,4 @@ AdventurePartyCall = { $name } 正在挑战 { $enemy }。
 AdventurePartyTimer = { $seconds } 秒
 AdventurePartySeal = 加入后，战斗开始时你会传送到决斗印记。
 WorldWatchUnavailable = 目前无法观看这场决斗。
-WorldRallyUnavailable = 你只能从城镇传送到森林中的队员身边。
+WorldRallyUnavailable = 你只能从城镇传送到野外的队员身边。

@@ -63,12 +63,74 @@ fn town(p: Vec2, grain: f32) -> (f32, f32, f32) {
 fn woods(p: Vec2, grain: f32) -> (f32, f32, f32) {
     let gate = p.distance(Vec2::new(0.0, 20.0));
     let altar = p.distance(Vec2::new(0.0, -14.0));
-    let distance = wood::trail_margin(p).min(gate - 1.1).min(altar - 5.6);
+    let east = Vec2::new(p.x.min(0.), p.y - 6.5).length();
+    let distance = wood::trail_margin(p)
+        .min(gate - 1.1)
+        .min(altar - 5.6)
+        .min(east);
     let margin = distance + (grain - 0.5) * 1.14;
     let stone = fade(6.39 - altar + (grain - 0.5) * 0.92).max(fade(3.1 - gate));
     let dirt = fade((2.62 - margin) * 0.69);
     let canopy = fade((p.x.abs() - 4.4) * 0.25);
     (stone, dirt, 1.0 - canopy * 0.51)
+}
+
+/// Shared by the splat map and the verge plantings. All units are metres.
+pub(in crate::scene) fn trail_distance(zone: Zone, p: Vec2) -> f32 {
+    let segment = |a: Vec2, b: Vec2| {
+        let line = b - a;
+        let along = (p - a).dot(line) / line.length_squared();
+        p.distance(a + line * along.clamp(0., 1.))
+    };
+    match zone {
+        Zone::Meadow => (p.y - 1.)
+            .abs()
+            .min(Vec2::new(p.x, (p.y - 1.).max(0.)).length()),
+        Zone::Fen => {
+            let bend = Vec2::new(-10., 6.5);
+            segment(Vec2::new(-32., 6.5), bend)
+                .min(segment(bend, Vec2::ZERO))
+                .min(segment(Vec2::ZERO, Vec2::new(32., 0.)))
+                .min(segment(Vec2::ZERO, Vec2::new(0., 32.)))
+        }
+        Zone::Ridge => Vec2::new(p.x.max(0.), p.y)
+            .length()
+            .min(Vec2::new(p.x, p.y.min(0.)).length()),
+        _ => f32::INFINITY,
+    }
+}
+
+fn frontier(p: Vec2, zone: Zone, grain: f32) -> (f32, f32, f32) {
+    let lane = trail_distance(zone, p) + (grain - 0.5) * 1.25;
+    let centre = fade(1.64 - lane);
+    let verge = fade((2.55 - lane) * 0.84);
+    // A pair of broken wheel ruts in the fields, worn causeways in the
+    // fen and ochre seams through the broken paving on the crest.
+    match zone {
+        Zone::Meadow => {
+            let rut = fade((0.37 - (lane - 0.77).abs()) * 4.);
+            (
+                0.,
+                (verge * 0.77 + rut * 0.23 - centre * grain * 0.24).clamp(0., 1.),
+                1. - rut * 0.22,
+            )
+        }
+        Zone::Fen => (centre, verge, 0.7 + 0.3 * verge),
+        Zone::Ridge => (
+            (0.62 + 0.64 * grain - 0.88 * verge).clamp(0., 1.),
+            1.,
+            0.78 + 0.22 * verge,
+        ),
+        _ => unreachable!(),
+    }
+}
+
+fn paving(p: Vec2, zone: Zone, grain: f32) -> (f32, f32, f32) {
+    let q = p.abs();
+    let street = q.min((q - 12.).abs()).min_element();
+    let plaza = zone == Zone::Capital && p.length_squared() < 64.;
+    let sheen = if plaza { 1. } else { fade(3.2 - street) };
+    (1., 0., 0.66 + 0.22 * sheen + grain * 0.12)
 }
 
 struct Sample {
@@ -100,6 +162,8 @@ fn sample(p: Vec2, zone: Zone) -> Sample {
         Zone::Town => town(p, grain),
         Zone::Forest => woods(p, grain),
         Zone::Dungeon => (1., 0., 0.42 + 0.20 * grain),
+        Zone::Meadow | Zone::Fen | Zone::Ridge => frontier(p, zone, grain),
+        Zone::Capital | Zone::Harbor => paving(p, zone, grain),
     };
     let moisture = fade((noise(p * 0.54) * 0.5 + broad * 0.36 + grain * 0.14 - 0.43) * 3.2);
     let tint = occlusion * (0.66 + broad * 0.28 + grain * 0.06);
@@ -121,6 +185,7 @@ fn channel(p: Vec2) -> bool {
 }
 
 const LIMIT: i32 = 142;
+pub(super) const QUAY: f32 = 4.;
 pub(super) const EXTENT: f32 = 149.;
 
 pub(super) fn meshes(zone: Zone) -> [Mesh; 2] {
@@ -151,26 +216,28 @@ pub(super) fn meshes(zone: Zone) -> [Mesh; 2] {
 }
 
 fn mesh(zone: Zone, axis: &[f32], stations: &[usize], samples: &[Sample]) -> Mesh {
-    let n = stations.len();
-    let mut positions = Vec::with_capacity(n * n);
-    let mut colors = Vec::with_capacity(n * n);
-    let mut indices = Vec::with_capacity((n - 1) * (n - 1) * 6);
+    let side = stations.len();
+    let mut positions = Vec::with_capacity(side * side);
+    let mut colors = Vec::with_capacity(side * side);
+    let mut indices = Vec::with_capacity((side - 1) * (side - 1) * 6);
     for (row, &j) in stations.iter().enumerate() {
         for (col, &i) in stations.iter().enumerate() {
             let (x, z) = (axis[i], axis[j]);
             let ground = &samples[j * axis.len() + i];
             positions.push([x, ground.height, z]);
             colors.push(ground.weights);
-            if row + 1 == n || col + 1 == n {
+            if row + 1 == side || col + 1 == side {
                 continue;
             }
             let next = Vec2::new(axis[stations[col + 1]], axis[stations[row + 1]]);
-            if zone == Zone::Town && channel((Vec2::new(x, z) + next) * 0.5) {
+            if (zone == Zone::Town && channel((Vec2::new(x, z) + next) * 0.5))
+                || (zone == Zone::Harbor && z >= QUAY)
+            {
                 continue;
             }
-            let a = (row * n + col) as u32;
-            let b = a + n as u32;
-            indices.extend([a, b, b + 1, a, b + 1, a + 1]);
+            let top = (row * side + col) as u32;
+            let bottom = top + side as u32;
+            indices.extend([top, bottom, bottom + 1, top, bottom + 1, top + 1]);
         }
     }
     let mut mesh = Mesh::new(
@@ -229,6 +296,34 @@ mod tests {
         }
     }
     #[test]
+    fn painted_trunk_roads_reach_both_ends_of_each_wilderness_gate() {
+        let world = baylee_world_engine::World::builtin().unwrap();
+        for zone in [Zone::Meadow, Zone::Fen, Zone::Ridge] {
+            for gate in &world.zone(zone).exits {
+                for point in [gate.at, gate.edge] {
+                    let p = crate::ground(point).xz();
+                    assert!(trail_distance(zone, p) < 0.001, "{zone:?} at {p}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn both_harbor_meshes_stop_exactly_at_the_sea_wall() {
+        use bevy::mesh::VertexAttributeValues::Float32x3;
+        for mesh in meshes(Zone::Harbor) {
+            let Some(Float32x3(p)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+                panic!("no harbor positions")
+            };
+            let mut south = f32::NEG_INFINITY;
+            for index in mesh.indices().unwrap().iter() {
+                south = south.max(p[index][2]);
+            }
+            assert!((south - QUAY).abs() < f32::EPSILON);
+        }
+    }
+
+    #[test]
     fn streets_follow_the_server_bridge_and_the_ground_plane() {
         assert!(!channel(Vec2::new(2.5, -11.0)));
         assert!(channel(Vec2::new(-2.51, -11.0)));
@@ -236,7 +331,7 @@ mod tests {
         assert!(sample(Vec2::new(0.0, -11.0), Zone::Town).weights[0] > 0.99);
         for x in -24..=24 {
             for z in -24..=24 {
-                for zone in [Zone::Town, Zone::Forest] {
+                for zone in Zone::ALL {
                     let s = sample(Vec2::new(x as f32, z as f32), zone);
                     assert!((-0.016..=0.0).contains(&s.height));
                     assert!(s.weights.iter().all(|w| (0.0..=1.0).contains(w)));
