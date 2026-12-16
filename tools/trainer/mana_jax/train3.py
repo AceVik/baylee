@@ -224,8 +224,9 @@ def main() -> None:
     if args.ops == "ste":
         model3.write_bmn3(args.out / "net.bmn", quantized[best], shape, reads_planner=args.reads_planner,
                           census_inputs=args.inputs == "census")
-        export_parity(args, layout, shape, quantized[best], sets, set_dirs, reads)
     (args.out / "report.json").write_text(json.dumps(report, indent=1))
+    if args.ops == "ste":
+        export_parity(args, layout, shape, quantized[best], sets, set_dirs, reads)
     print(json.dumps({n: {"resolved": s["best"]["resolved"], "all": s["best"]["all"]}
                       for n, s in report["sets"].items()}, indent=1))
 
@@ -244,7 +245,8 @@ def export_parity(args, layout, shape, layers, sets, set_dirs, reads_planner: in
     """
     layers = [(jnp.asarray(w), jnp.asarray(b)) for w, b in layers]
     names = list(sets)
-    pool = np.concatenate([sets[n][: args.parity_rows] for n in names])
+    pool = np.concatenate([read_shards3([set_dirs[n]], layout, limit=args.parity_rows)[: args.parity_rows]
+                           for n in names])
     raw = np.concatenate([read_shards3([set_dirs[n]], layout, limit=args.parity_rows, raw=True)[: args.parity_rows]
                           for n in names])
     assert len(raw) == len(pool)
