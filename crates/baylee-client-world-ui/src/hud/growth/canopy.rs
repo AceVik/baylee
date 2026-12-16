@@ -163,13 +163,33 @@ impl Canvas<'_, '_, '_> {
                 px_fixed(23.),
             ),
         ));
+        let level = me.level();
+        let free = talent_budget(level).saturating_sub(me.rpg.talents.spent());
         for node in nodes {
-            self.bud(layer, me, node, page.node == node, route[node as usize]);
+            // Only untouched nodes use the available colour. Check cheap
+            // exclusions before validating a whole build for its preview.
+            let available = free > 0
+                && level >= node.level()
+                && me.rpg.talents.rank(node) == 0
+                && node
+                    .prerequisite()
+                    .into_iter()
+                    .chain(node.second_parent())
+                    .all(|parent| me.rpg.talents.rank(parent) != 0)
+                && {
+                    let mut preview = me.rpg.talents;
+                    preview.edit(
+                        TalentEdit::Learn(node),
+                        level,
+                        me.appearance.people,
+                        me.starter,
+                    )
+                };
+            self.bud(layer, me, node, page.node, route[node as usize], available);
         }
 
         let footer = self.row(parent, 7.);
         self.icon(footer, glyph::DIAMOND, m.text, tokens::GOLD);
-        let free = talent_budget(me.level()).saturating_sub(me.rpg.talents.spent());
         let points = format!("{}  ·  {free}", self.tr(Phrase::GrowthTalentPoints));
         self.badge(
             footer,
@@ -222,17 +242,19 @@ impl Canvas<'_, '_, '_> {
         ));
     }
 
-    fn bud(&mut self, layer: Entity, me: &Character, node: Talent, selected: bool, path: bool) {
+    fn bud(
+        &mut self,
+        layer: Entity,
+        me: &Character,
+        node: Talent,
+        selection: Talent,
+        path: bool,
+        available: bool,
+    ) {
+        let selected = node == selection;
         let talents = &me.rpg.talents;
         let rank = talents.rank(node);
         let active = talents.active(node, me.starter);
-        let mut preview = *talents;
-        let available = preview.edit(
-            TalentEdit::Learn(node),
-            me.level(),
-            me.appearance.people,
-            me.starter,
-        );
         let accent = tint(node.tree());
         let rim = if selected {
             Color::WHITE
@@ -309,6 +331,9 @@ impl Canvas<'_, '_, '_> {
         };
         let image = Motif::for_node(me, node).image(self, color);
         self.cmd.entity(face).insert(image);
+        if selected {
+            self.cmd.entity(face).insert(navigation::SelectedArt);
+        }
         if rank > 0 {
             self.rank_marks(cell, node, rank, active);
         }

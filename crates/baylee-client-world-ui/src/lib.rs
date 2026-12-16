@@ -59,12 +59,19 @@ impl Plugin for WorldUiPlugin {
                     input::handle,
                     shell::draw,
                     shell::windows::position,
+                    shell::motion::animate,
                     hud::growth::navigate,
                     hud::party::countdown,
                     menu::graphics,
                 )
                     .chain()
                     .after(focus::FocusSystems)
+                    .in_set(WorldUiSet),
+            )
+            .add_systems(
+                Update,
+                shell::motion::previews
+                    .after(shell::draw)
                     .in_set(WorldUiSet),
             );
     }

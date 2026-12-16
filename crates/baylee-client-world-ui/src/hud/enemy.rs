@@ -41,7 +41,7 @@ impl Canvas<'_, '_, '_> {
         }
     }
 
-    pub(super) fn enemy_card(&mut self, view: &Snapshot, id: u16) {
+    pub(crate) fn enemy_card(&mut self, view: &Snapshot, id: u16) {
         let Some(enemy) = npc(view, id).filter(|n| n.role == NpcRole::Enemy) else {
             return;
         };
@@ -82,6 +82,7 @@ impl Canvas<'_, '_, '_> {
         );
         self.cmd.entity(pane).insert((
             Name::new("Adventure · enemy"),
+            crate::shell::motion::Piece::Enemy,
             Pickable::IGNORE,
             BorderColor::all(ink.with_alpha(0.7)),
         ));

@@ -2,6 +2,8 @@
 //! glass (and its controls) can intercept a terrain click.
 mod chrome;
 pub(crate) mod frame;
+pub(crate) mod motion;
+mod repaint;
 mod widgets;
 pub(crate) mod windows;
 
@@ -90,6 +92,7 @@ impl Paint {
 pub(crate) struct Screen<'w, 's> {
     windows: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
     roots: Query<'w, 's, Entity, With<Surface>>,
+    layers: Query<'w, 's, (Entity, &'static repaint::Layer)>,
     scroll: Query<'w, 's, &'static ScrollPosition, With<SheetScroll>>,
     tracker: Query<'w, 's, (&'static crate::map::Tracker, &'static ScrollPosition)>,
     cameras: Query<'w, 's, Entity, With<WorldCamera>>,
@@ -188,9 +191,11 @@ pub(crate) fn draw(
     let Some(paint) = screen.paint(&client, &draft) else {
         return;
     };
-    if *last == Some(paint) && !screen.roots.is_empty() {
+    let root = screen.roots.single().ok();
+    if *last == Some(paint) && root.is_some() {
         return;
     }
+    let repaint = root.and_then(|_| last.and_then(|old| paint.partial(old)));
     let scroll = if last.is_some_and(|old| {
         old.phase == paint.phase
             && old.panel == paint.panel
@@ -206,10 +211,19 @@ pub(crate) fn draw(
         default()
     };
     *last = Some(paint);
-    for entity in &screen.roots {
-        commands.entity(entity).despawn();
-    }
-    let id = paint.spawn_surface(&mut commands);
+    let id = if let (Some(layer), Some(root)) = (repaint, root) {
+        for (entity, existing) in &screen.layers {
+            if *existing >= layer {
+                commands.entity(entity).despawn();
+            }
+        }
+        root
+    } else {
+        for entity in &screen.roots {
+            commands.entity(entity).despawn();
+        }
+        paint.spawn_surface(&mut commands)
+    };
     let mut ui = Canvas {
         plan: paint.plan,
         music: paint.music,
@@ -256,25 +270,22 @@ pub(crate) fn draw(
         ui.options(page, &screen.settings);
         return;
     }
-    match (client.phase, client.view.as_deref()) {
-        (Phase::Editor, _) => {
-            ui.editor(&client);
-            ui.menu(paint.music);
+    if repaint.is_none() {
+        match (client.phase, client.view.as_deref()) {
+            (Phase::Editor, _) => {
+                ui.editor(&client);
+                ui.menu(paint.music);
+            }
+            (Phase::Exploring, Some(view)) => {
+                ui.hover_host();
+                ui.hud(&client, view, draft.panel, client.dialogue);
+            }
+            (Phase::Failed, _) => ui.connection(connection_message(paint.connection_failure)),
+            (Phase::Connecting | Phase::Exploring, _) => ui.connection(Phrase::WorldConnecting),
+            (Phase::Off | Phase::Duel, _) => return,
         }
-        (Phase::Exploring, Some(view)) => {
-            ui.hover_host();
-            ui.hud(&client, view, draft.panel, client.dialogue, paint.enemy);
-        }
-        (Phase::Failed, _) => ui.connection(connection_message(paint.connection_failure)),
-        (Phase::Connecting | Phase::Exploring, _) => ui.connection(Phrase::WorldConnecting),
-        (Phase::Off | Phase::Duel, _) => return,
     }
-    if let Some(message) = draft
-        .message
-        .filter(|_| matches!(client.phase, Phase::Exploring | Phase::Editor))
-    {
-        ui.toast(message, &client);
-    }
+    ui.layers(&client, paint, repaint);
 }
 
 pub(crate) struct Canvas<'a, 'w, 's> {

@@ -29,6 +29,7 @@ use super::{
     Action, Chat, Tab,
     composer::Editor,
     feed::{Feed, List},
+    motion::Step,
     placement::{Frame, Grip, tab_height},
     visible,
 };
@@ -117,22 +118,47 @@ pub(super) fn square(commands: &mut Commands, kit: Kit, parent: Entity, action: 
         .id()
 }
 
-fn tab_button(
-    commands: &mut Commands,
-    kit: Kit,
-    row: Entity,
+struct TabFace {
     tab: Tab,
+    face: Entity,
+    symbol: Entity,
+    title: Entity,
+    dot: Entity,
+    level: f32,
     selected: bool,
-    wide: bool,
-) -> Entity {
+}
+
+impl TabFace {
+    fn sync(&mut self, commands: &mut Commands, active: Tab, step: Step) {
+        let selected = active == self.tab;
+        let ink = self.tab.ink();
+        if selected != self.selected {
+            self.selected = selected;
+            let color = TextColor(if selected { ink } else { tokens::MUTED });
+            commands.entity(self.title).insert(color);
+            commands.entity(self.symbol).insert(color);
+        }
+        if let Some(t) = step.advance(&mut self.level, selected) {
+            commands.entity(self.face).insert((
+                BackgroundColor(ink.with_alpha(0.14 * t)),
+                BorderColor::all(ink.with_alpha(0.46 * t)),
+            ));
+        }
+    }
+
+    fn resize(&self, commands: &mut Commands, wide: bool) {
+        commands
+            .entity(self.symbol)
+            .entry::<Node>()
+            .and_modify(move |mut n| {
+                n.display = if wide { Display::Flex } else { Display::None };
+            });
+    }
+}
+
+fn tab_button(commands: &mut Commands, kit: Kit, row: Entity, tab: Tab, wide: bool) -> TabFace {
     let m = kit.m;
     let (symbol, label) = tab.label(kit.lang());
-    let ink = if selected { tab.ink() } else { tokens::MUTED };
-    let base = if selected {
-        ink.with_alpha(0.14)
-    } else {
-        Color::NONE
-    };
     // Keep a full pointer target around the compact, icon-height title.
     let target = commands
         .spawn((
@@ -166,27 +192,23 @@ fn tab_button(
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BorderColor::all(if selected {
-                ink.with_alpha(0.46)
-            } else {
-                Color::NONE
-            }),
-            BackgroundColor(base),
+            BorderColor::all(Color::NONE),
+            BackgroundColor(Color::NONE),
             ChildOf(target),
         ))
         .id();
-    if wide {
-        icon(commands, kit, id, symbol, ink);
-    }
-    commands.spawn((
-        Text::new(label),
-        tf_bold(kit.fonts, m.small),
-        TextColor(ink),
-        TextLayout::no_wrap(),
-        Pickable::IGNORE,
-        ChildOf(id),
-    ));
-    commands
+    let symbol = icon(commands, kit, id, symbol, tokens::MUTED);
+    let title = commands
+        .spawn((
+            Text::new(label),
+            tf_bold(kit.fonts, m.small),
+            TextColor(tokens::MUTED),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+            ChildOf(id),
+        ))
+        .id();
+    let dot = commands
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
@@ -202,7 +224,20 @@ fn tab_button(
             Pickable::IGNORE,
             ChildOf(id),
         ))
-        .id()
+        .id();
+    let face = TabFace {
+        tab,
+        face: id,
+        symbol,
+        title,
+        dot,
+        level: 0.,
+        selected: false,
+    };
+    if !wide {
+        face.resize(commands, false);
+    }
+    face
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -217,10 +252,21 @@ struct Shape {
     writable: bool,
     background: bool,
     zone: Option<Zone>,
-    whisper: Option<uuid::Uuid>,
+    whisper: bool,
 }
 
 impl Shape {
+    /// Only these fields can change without replacing the panel itself.
+    fn same_frame(self, next: Self) -> bool {
+        Self {
+            wide: next.wide,
+            tab: next.tab,
+            folded: next.folded,
+            writable: next.writable,
+            ..self
+        } == next
+    }
+
     fn frame(self, commands: &mut Commands, bounds: Frame) -> Entity {
         let mut root = commands.spawn((
             Root,
@@ -239,7 +285,7 @@ impl Shape {
         root.id()
     }
 
-    fn tabs(self, commands: &mut Commands, kit: Kit, root: Entity) -> Vec<(Tab, Entity)> {
+    fn tabs(self, commands: &mut Commands, kit: Kit, root: Entity) -> Header {
         let row = commands
             .spawn((
                 Node {
@@ -253,18 +299,13 @@ impl Shape {
             ))
             .id();
         grip(commands, kit, row, Grip::Move, glyph::BARS);
-        let dots = [Tab::Zone, Tab::Party, Tab::Guild, Tab::Whisper, Tab::Log]
+        let tabs = [Tab::Zone, Tab::Party, Tab::Guild, Tab::Whisper, Tab::Log]
             .into_iter()
-            .filter(|&tab| tab != Tab::Whisper || self.whisper.is_some())
-            .map(|tab| {
-                (
-                    tab,
-                    tab_button(commands, kit, row, tab, self.tab == tab, self.wide),
-                )
-            })
+            .filter(|&tab| tab != Tab::Whisper || self.whisper)
+            .map(|tab| tab_button(commands, kit, row, tab, self.wide))
             .collect();
         let fold = square(commands, kit, row, Action::Fold);
-        icon(
+        let chevron = icon(
             commands,
             kit,
             fold,
@@ -273,16 +314,53 @@ impl Shape {
             } else {
                 glyph::CHEVRON_DOWN
             },
-            tokens::GOLD,
+            if self.folded {
+                tokens::GOLD
+            } else {
+                tokens::SILVER
+            },
         );
-        if !self.folded {
-            grip(commands, kit, row, Grip::Resize, glyph::RESIZE);
+        Header {
+            row,
+            tabs,
+            chevron,
+            fold_level: if self.folded { 1. } else { 0. },
+            resize: (!self.folded).then(|| grip(commands, kit, row, Grip::Resize, glyph::RESIZE)),
         }
-        dots
     }
 }
 
-fn grip(commands: &mut Commands, kit: Kit, row: Entity, role: Grip, symbol: char) {
+struct Header {
+    row: Entity,
+    tabs: Vec<TabFace>,
+    chevron: Entity,
+    fold_level: f32,
+    resize: Option<Entity>,
+}
+
+impl Header {
+    fn fold(&mut self, commands: &mut Commands, kit: Kit, folded: bool, step: Step) {
+        if folded == self.resize.is_some() {
+            let symbol = if let Some(grip) = self.resize.take() {
+                commands.entity(grip).despawn();
+                glyph::CHEVRON_UP
+            } else {
+                self.resize = Some(grip(commands, kit, self.row, Grip::Resize, glyph::RESIZE));
+                glyph::CHEVRON_DOWN
+            };
+            commands
+                .entity(self.chevron)
+                .insert(Text::new(symbol.to_string()));
+        }
+        if let Some(t) = step.advance(&mut self.fold_level, folded) {
+            commands
+                .entity(self.chevron)
+                .insert(TextColor(tokens::SILVER.mix(&tokens::GOLD, t)));
+        }
+    }
+}
+
+fn grip(commands: &mut Commands, kit: Kit, row: Entity, role: Grip, symbol: char) -> Entity {
     let id = commands
         .spawn((
             role,
@@ -301,13 +379,15 @@ fn grip(commands: &mut Commands, kit: Kit, row: Entity, role: Grip, symbol: char
         ))
         .id();
     icon(commands, kit, id, symbol, tokens::GOLD);
+    id
 }
 
 pub(super) struct Mounted {
     bounds: Frame,
     root: Entity,
     shape: Shape,
-    dots: Vec<(Tab, Entity)>,
+    header: Header,
+    content: Option<Entity>,
     unread: [bool; 5],
     feed: Feed,
     editor: Option<Editor>,
@@ -317,11 +397,46 @@ pub(super) struct Mounted {
 impl Mounted {
     fn mount(commands: &mut Commands, kit: Kit, shape: Shape, chat: &Chat, bounds: Frame) -> Self {
         let root = shape.frame(commands, bounds);
-        let dots = shape.tabs(commands, kit, root);
-        let mut feed = Feed::default();
-        let mut editor = None;
-        if !shape.folded {
-            feed.mount(commands, kit, root, chat);
+        let header = shape.tabs(commands, kit, root);
+        let mut panel = Self {
+            bounds,
+            root,
+            shape,
+            header,
+            content: None,
+            unread: [false; 5],
+            editor: None,
+            feed: Feed::default(),
+            latest: None,
+        };
+        panel.channel(commands, kit, chat);
+        panel
+    }
+
+    // Replace only the transcript and its channel-specific controls. The
+    // focused channel button, drag handles and all unread dots survive.
+    fn channel(&mut self, commands: &mut Commands, kit: Kit, chat: &Chat) {
+        if let Some(old) = self.content.take() {
+            commands.entity(old).despawn();
+        }
+        self.feed = Feed::default();
+        self.editor = None;
+        if !chat.folded {
+            let root = commands
+                .spawn((
+                    Node {
+                        flex_grow: 1.,
+                        flex_basis: px_fixed(0.),
+                        min_height: px_fixed(0.),
+                        flex_direction: FlexDirection::Column,
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                    ChildOf(self.root),
+                ))
+                .id();
+            self.content = Some(root);
+            self.feed.mount(commands, kit, root, chat);
             if chat.tab != Tab::Log {
                 commands.spawn((
                     Node {
@@ -334,7 +449,7 @@ impl Mounted {
                     ChildOf(root),
                 ));
                 if chat.can_write() {
-                    editor = Some(Editor::mount(commands, kit, root, chat));
+                    self.editor = Some(Editor::mount(commands, kit, root, chat));
                 } else {
                     commands.spawn((
                         Text::new(
@@ -357,18 +472,8 @@ impl Mounted {
                 }
             }
         }
-        if shape.background {
-            crate::input::read_only(commands, root);
-        }
-        Self {
-            bounds,
-            root,
-            shape,
-            dots,
-            unread: [false; 5],
-            editor,
-            feed,
-            latest: None,
+        if self.shape.background {
+            crate::input::read_only(commands, self.root);
         }
     }
 
@@ -420,6 +525,7 @@ impl Mounted {
 
 #[derive(SystemParam)]
 pub(super) struct Screen<'w, 's> {
+    time: Res<'w, Time>,
     windows: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
     cameras: Query<'w, 's, Entity, With<WorldCamera>>,
     ui: Res<'w, UiScale>,
@@ -471,21 +577,29 @@ pub(super) fn draw(
             || (!chat.typing
                 && (draft.panel != crate::input::Panel::None || client.dialogue.is_some())),
         zone: chat.zone,
-        whisper: chat.whisper,
+        whisper: chat.whisper.is_some(),
     };
     let kit = Kit {
         fonts: &screen.fonts,
         m: shape.m,
         language: shape.lang,
     };
-    if mounted.as_ref().is_some_and(|p| p.shape != shape)
+    if mounted.as_ref().is_some_and(|p| !p.shape.same_frame(shape))
         && let Some(panel) = mounted.take()
     {
         commands.entity(panel.root).despawn();
     }
     let panel =
         mounted.get_or_insert_with(|| Mounted::mount(&mut commands, kit, shape, &chat, bounds));
-    if panel.bounds != bounds {
+    let before = panel.shape;
+    panel.shape = shape;
+    let fold_changed = before.folded != shape.folded;
+    if fold_changed || before.tab != shape.tab || before.writable != shape.writable {
+        panel.channel(&mut commands, kit, &chat);
+    }
+    let step = Step::new(screen.time.delta_secs(), client.reduce_motion);
+    panel.header.fold(&mut commands, kit, shape.folded, step);
+    if fold_changed || panel.bounds != bounds {
         panel.bounds = bounds;
         commands
             .entity(panel.root)
@@ -495,7 +609,7 @@ pub(super) fn draw(
         if chat.typing && screen.focus.get() != Some(editor.field) {
             screen.focus.set(editor.field, FocusCause::Navigated);
         }
-        editor.sync(&mut commands, kit, &chat);
+        editor.sync(&mut commands, kit, &chat, step);
     }
     let reviewing = panel.feed.sync(
         &mut commands,
@@ -506,14 +620,18 @@ pub(super) fn draw(
         &screen.sizes,
     );
     panel.review(&mut commands, kit, reviewing && !shape.background);
-    if !chat.folded && !reviewing {
+    if !chat.folded && !reviewing && chat.unread[shape.tab as usize] {
         chat.unread[shape.tab as usize] = false;
     }
-    for &(tab, dot) in &panel.dots {
-        let i = tab as usize;
+    for face in &mut panel.header.tabs {
+        if before.wide != shape.wide {
+            face.resize(&mut commands, shape.wide);
+        }
+        face.sync(&mut commands, shape.tab, step);
+        let i = face.tab as usize;
         if panel.unread[i] != chat.unread[i] {
             panel.unread[i] = chat.unread[i];
-            commands.entity(dot).insert(if chat.unread[i] {
+            commands.entity(face.dot).insert(if chat.unread[i] {
                 Visibility::Inherited
             } else {
                 Visibility::Hidden

@@ -385,6 +385,63 @@ fn the_caret_owns_shortcuts_and_escape_and_sends_only_one_intent() {
 }
 
 #[test]
+fn widening_the_header_keeps_the_caret_and_idle_outline() {
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(snapshot()));
+    game.world_mut().resource_mut::<WorldClient>().reduce_motion = true;
+    key(&mut game, Key::Enter);
+    let editor = control(&mut game, "chat-write").unwrap();
+    let outline = game.world().get::<ChildOf>(editor).unwrap().parent();
+    let painted = |game: &App| {
+        game.world()
+            .entity(outline)
+            .get_ref::<BorderColor>()
+            .unwrap()
+            .last_changed()
+    };
+    let tick = painted(&game);
+    {
+        let mut chat = game.world_mut().resource_mut::<Chat>();
+        chat.placement
+            .begin(super::placement::Grip::Resize, Vec2::ZERO);
+        chat.placement.update(Vec2::new(280., 0.));
+        chat.placement.drag = None;
+    }
+    key(&mut game, Key::Character("x".into()));
+    game.update();
+    assert_eq!(control(&mut game, "chat-write"), Some(editor));
+    assert_eq!(game.world().resource::<Chat>().draft().text(), "x");
+    assert_eq!(painted(&game), tick);
+}
+
+#[test]
+fn channel_and_fold_keep_targets_and_snap_the_tint_under_reduced_motion() {
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(snapshot()));
+    let zone = control(&mut game, "chat-zone").unwrap();
+    let fold = control(&mut game, "chat-minimize").unwrap();
+    let log = control(&mut game, "chat-log").unwrap();
+    let face = game.world().get::<Children>(log).unwrap()[0];
+    game.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_millis(28));
+    press(&mut game, "chat-log");
+    let alpha = game.world().get::<BackgroundColor>(face).unwrap().0.alpha();
+    assert!(alpha > 0. && alpha < 0.14);
+    game.world_mut().resource_mut::<WorldClient>().reduce_motion = true;
+    game.update();
+    assert!(
+        (game.world().get::<BackgroundColor>(face).unwrap().0.alpha() - 0.14).abs() < f32::EPSILON
+    );
+    press(&mut game, "chat-minimize");
+    assert_eq!(control(&mut game, "chat-minimize"), Some(fold));
+    press(&mut game, "chat-zone");
+    assert_eq!(control(&mut game, "chat-zone"), Some(zone));
+    assert!(game.world().get::<BackgroundColor>(face).unwrap().0.alpha() < f32::EPSILON);
+    assert!(control(&mut game, "chat-write").is_some());
+}
+
+#[test]
 fn enter_respects_tab_navigation_but_does_not_repeat_a_mouse_activation() {
     use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
     let mut game = app();

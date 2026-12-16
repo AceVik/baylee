@@ -221,6 +221,10 @@ pub(super) fn hover(
     if let Preview::Drag(item) = preview {
         canvas.item_art(card, item, 54., true);
     } else {
+        canvas
+            .cmd
+            .entity(card)
+            .insert(crate::shell::motion::Reveal::default());
         canvas.item_details(card, preview, view);
     }
     if let Some(item) = preview.item() {

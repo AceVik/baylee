@@ -15,7 +15,9 @@ pub(crate) struct Floating(Entity);
 
 impl Canvas<'_, '_, '_> {
     pub(crate) fn movable(&mut self, pane: Entity, header: Entity) {
-        self.cmd.entity(pane).insert(Floating(header));
+        self.cmd
+            .entity(pane)
+            .insert((Floating(header), super::motion::Piece::Window));
         self.cmd.entity(header).insert(Pickable::default());
     }
 

@@ -8,6 +8,7 @@ use bevy::prelude::*;
 
 use super::{
     Action, Chat, Tab,
+    motion::Step,
     panel::{button, icon},
 };
 use crate::line::{Line, TrackView};
@@ -23,6 +24,9 @@ impl Chat {
 }
 
 pub(super) struct Editor {
+    focus: f32,
+    ready: bool,
+    shown_count: Option<usize>,
     outline: Entity,
     pub(super) field: Entity,
     track: TrackView,
@@ -65,6 +69,7 @@ impl Editor {
                     ..default()
                 },
                 BackgroundColor(Color::BLACK.with_alpha(0.27)),
+                BorderColor::all(tokens::BORDER),
                 Pickable::IGNORE,
                 ChildOf(parent),
             ))
@@ -101,6 +106,9 @@ impl Editor {
         let send = super::panel::square(commands, kit, row, Action::Send);
         let glyph = icon(commands, kit, send, glyph::SEND, tokens::MUTED);
         Self {
+            focus: 0.,
+            ready: false,
+            shown_count: None,
             outline: row,
             field,
             track,
@@ -110,9 +118,15 @@ impl Editor {
         }
     }
 
-    pub(super) fn sync(&mut self, commands: &mut Commands, kit: Kit, chat: &Chat) {
+    pub(super) fn sync(&mut self, commands: &mut Commands, kit: Kit, chat: &Chat, step: Step) {
         let field = chat.draft();
         let ink = chat.tab.ink();
+        if let Some(t) = step.advance(&mut self.focus, chat.typing) {
+            commands.entity(self.outline).insert((
+                BorderColor::all(tokens::BORDER.mix(&ink, t)),
+                BackgroundColor(Color::BLACK.with_alpha(0.27 + 0.23 * t)),
+            ));
+        }
         let hint = Phrase::WorldChatPrompt.text(kit.lang());
         if let Some((entity, shown)) = self.recipient.as_mut()
             && let Some(name) = chat.recipient()
@@ -128,27 +142,22 @@ impl Editor {
         {
             return;
         }
-        commands
-            .entity(self.outline)
-            .insert(BorderColor::all(if chat.typing {
-                ink
-            } else {
-                tokens::BORDER
-            }));
-        commands
-            .entity(self.glyph)
-            .insert(TextColor(if field.text().trim().is_empty() {
-                tokens::MUTED
-            } else {
-                ink
-            }));
+        let ready = !field.text().trim().is_empty();
+        if ready != self.ready {
+            self.ready = ready;
+            commands
+                .entity(self.glyph)
+                .insert(TextColor(if ready { ink } else { tokens::MUTED }));
+        }
         let chars = field.text().chars().count();
-        commands
-            .entity(self.count)
-            .insert(Text::new(if chars >= CHAT_LIMIT - 20 {
-                format!("{chars}/{CHAT_LIMIT}")
-            } else {
-                String::new()
-            }));
+        let count = (chars >= CHAT_LIMIT - 20).then_some(chars);
+        if self.shown_count != count {
+            self.shown_count = count;
+            commands.entity(self.count).insert(Text::new(
+                count
+                    .map(|n| format!("{n}/{CHAT_LIMIT}"))
+                    .unwrap_or_default(),
+            ));
+        }
     }
 }

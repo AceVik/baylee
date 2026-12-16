@@ -63,6 +63,9 @@ impl Canvas<'_, '_, '_> {
             },
         );
         self.engrave(pane);
+        self.cmd
+            .entity(pane)
+            .insert(crate::shell::motion::Piece::Side(left));
         pane
     }
 
