@@ -14,6 +14,10 @@ pub(crate) enum Pick {
     Name,
     ToggleGender,
     Face(bool),
+    Sculpt,
+    SculptPage(bool),
+    SculptReset,
+    SculptBack,
     Beard(bool),
     Build(bool),
 }
@@ -61,6 +65,7 @@ fn enter(client: &mut WorldClient) {
 }
 
 fn preview(client: &mut WorldClient, id: Uuid) {
+    client.close_face_editor();
     if let Some(hero) = client.roster.iter().find(|hero| hero.id == id) {
         client.selected = Some(hero.id);
         client.appearance = hero.appearance;
@@ -108,6 +113,11 @@ pub(crate) fn edit(client: &mut WorldClient, action: Action) {
 }
 
 fn customize(client: &mut WorldClient, action: Action) {
+    if let Action::Creator(pick) = action
+        && super::sculpt::edit(client, pick)
+    {
+        return;
+    }
     let avatar = &mut client.appearance;
     match action {
         Action::Creator(Pick::ToggleGender) => {

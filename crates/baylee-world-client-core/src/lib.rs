@@ -17,6 +17,26 @@ pub struct WorldUiSet;
 #[derive(Resource, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GroundHover(pub Option<baylee_world_protocol::Prize>);
 
+/// Which four landmarks the creator is adjusting in the close-up.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FaceGroup {
+    /// Face, jaw, chin and cheeks.
+    Contours,
+    /// Eye shape and brow position.
+    Eyes,
+    /// Nose and mouth.
+    Profile,
+}
+
+/// A temporary close-up of the current draft. No saved hero enters this mode.
+#[derive(Clone, Copy)]
+pub struct FaceEditor {
+    /// Active group of controls.
+    pub group: FaceGroup,
+    /// Restore the previous framing when returning to the outfit.
+    pub previous_zoom: f32,
+}
+
 /// Phase of the world presentation within Baylee.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
 pub enum Phase {
@@ -71,6 +91,8 @@ pub struct WorldClient {
     pub market: Option<baylee_world_protocol::MarketView>,
     /// Live editor preview.
     pub appearance: Appearance,
+    /// Local detail controls, present only during creation.
+    pub face_editor: Option<FaceEditor>,
     /// Owner-private summaries, present only in selection mode.
     pub roster: Vec<baylee_world_protocol::Hero>,
     /// Present while previewing a previously created character.
@@ -121,7 +143,15 @@ pub struct WorldClient {
 }
 
 impl WorldClient {
+    /// Leave the close-up, preserving the sculpted appearance.
+    pub fn close_face_editor(&mut self) {
+        if let Some(editor) = self.face_editor.take() {
+            self.preview_zoom = editor.previous_zoom;
+        }
+    }
+
     fn enter_editor(&mut self) {
+        self.close_face_editor();
         self.market = None;
         self.name.clear();
         self.clear_history();
@@ -220,6 +250,7 @@ impl WorldClient {
                 self.roster = heroes;
             }
             Event::View(view) => {
+                self.close_face_editor();
                 if view.me.zone != baylee_world_protocol::Zone::Town
                     || self.view.as_ref().is_none_or(|old| old.me.id != view.me.id)
                 {

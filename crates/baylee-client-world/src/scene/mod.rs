@@ -11,6 +11,8 @@ mod kit;
 pub(super) mod lod;
 mod magic;
 mod market;
+mod medallion;
+pub(super) use medallion::frame_face;
 mod shore;
 mod terrain;
 mod town;
@@ -291,7 +293,10 @@ pub(super) fn paint(
                 draw.landmark(Landmark::Portal, crate::ground(passage.at), 0.0);
             }
         }
-        View::Create => garden::portrait(&mut draw, &mut terrain.images),
+        View::Create => {
+            garden::portrait(&mut draw, &mut terrain.images);
+            medallion::mount(&mut draw);
+        }
         View::Away => {}
     }
 }

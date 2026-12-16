@@ -24,6 +24,7 @@ fn tuft(m: &mut Sculpt, dye: Paint, root: Vec3, tip: Vec3, breadth: f32, bend: f
 
 pub(super) fn ear(m: &mut Sculpt, p: &Palette, s: f32) {
     let tilt = Quat::from_rotation_z(-s * 0.32);
+    // The ear roots sit above the temples where the cranium stays fixed.
     let at = |x, y, z| vec3(s * 16., 18., -1.3) + tilt * vec3(x, y, z);
     let cream = p.ivory.mix(p.skin, 0.38);
     let inner = Paint::from([154, 80, 68]).mix(p.skin, 0.21);
@@ -99,6 +100,18 @@ pub(super) fn ear(m: &mut Sculpt, p: &Palette, s: f32) {
     }
 }
 
+/// The whisker pads take the place of lips on Catfolk. Attach the
+/// whiskers and chin tufts in the same space as the sculpted muzzle.
+fn pad(p: &Palette, x: f32, y: f32, z: f32) -> Vec3 {
+    let weight = (1. - (y + 14.).abs() * 0.13).max(0.);
+    let width = p.sculpt.width_scale(y) * (1. + 0.19 * p.sculpt.mouth_width * weight);
+    vec3(
+        x * width,
+        p.sculpt.chin_y(y),
+        z + 0.91 * p.sculpt.lip_fullness * weight,
+    )
+}
+
 pub(in crate::avatar) fn muzzle(m: &mut Sculpt, p: &Palette) {
     let cream = p.ivory.mix(p.skin, 0.42);
     // Chin and paired whisker pads grow from one shell. Darken the
@@ -115,8 +128,8 @@ pub(in crate::avatar) fn muzzle(m: &mut Sculpt, p: &Palette) {
     m.painted_rings(
         24,
         rows.len(),
-        vec3(0., -21.6, 16.),
-        vec3(0., -7., 18.),
+        pad(p, 0., -21.6, 16.),
+        pad(p, 0., -7., 18.),
         cream,
         |i, a| {
             let (height, width, depth, offset) = rows[i];
@@ -129,7 +142,8 @@ pub(in crate::avatar) fn muzzle(m: &mut Sculpt, p: &Palette) {
             let stripe = if i == 2 { 0.57 } else { 0. };
             let paint = cream.mix(p.skin, 0.57 * x * x + if i == 6 { 0.41 } else { 0. });
             let shade = 0.94 + 0.09 * (a * 9.).sin() - 0.66 * cleft - stripe;
-            let pos = vec3(
+            let pos = pad(
+                p,
                 width * x,
                 height - 0.83 * x.abs(),
                 offset + depth * front - 0.89 * cleft,
@@ -139,37 +153,41 @@ pub(in crate::avatar) fn muzzle(m: &mut Sculpt, p: &Palette) {
     );
     for side in SIDES {
         cheek(m, p, side);
-        whiskers(m, cream, side);
+        whiskers(m, p, cream, side);
     }
+    let width = 1. + 0.24 * p.sculpt.nose_width;
+    let drop = 1.1 * p.sculpt.nose_length;
+    let tip = 0.55 * p.sculpt.nose_length + 0.56 * p.sculpt.lip_fullness;
     m.profile(
         p.skin,
         &[
-            [-9.3, 4., 3., 22.],
-            [-6.6, 4.55, 3.2, 21.3],
-            [-2.7, 3.04, 2.67, 19.9],
+            [-9.3 - drop, 4. * width, 3., 22. + tip],
+            [-6.6 - drop, 4.55 * width, 3.2, 21.3 + tip],
+            [-2.7, 3.04 * width, 2.67, 19.9],
             [2., 3., 1.5, 18.9],
         ],
     );
     m.profile(
         p.ink,
         &[
-            [-11.6, 0.6, 1., 25.35],
-            [-8.7, 3.8, 2., 24.9],
-            [-7.6, 3.1, 1.52, 24.86],
+            [-11.6 - drop, 0.6 * width, 1., 25.35 + tip],
+            [-8.7 - drop, 3.8 * width, 2., 24.9 + tip],
+            [-7.6 - drop, 3.1 * width, 1.52, 24.86 + tip],
         ],
     );
 }
 
-fn whiskers(m: &mut Sculpt, cream: Paint, s: f32) {
+fn whiskers(m: &mut Sculpt, p: &Palette, cream: Paint, s: f32) {
     for i in 0..4_u8 {
         let f = f32::from(i);
-        let root = vec3(s * (6.7 - 0.71 * f), -10.96 - f * 1.19, 23.64 + 0.22 * f);
+        let root = pad(p, s * (6.7 - 0.71 * f), -10.96 - f * 1.19, 23.64 + 0.22 * f);
         let tip = vec3(s * (22.5 + (f * 1.83).sin() * 2.17), -9.1 - 2.53 * f, 27.);
         tuft(m, cream.tone(1.37), root, tip, 0.21, s * (1.12 + f * 0.16));
     }
     for i in 0..9_u8 {
         let t = f32::from(i) / 8.;
-        let root = vec3(
+        let root = pad(
+            p,
             s * (0.31 + 6.76 * t),
             -18.3 + 0.61 * t,
             22.24 - 3.21 * t * t,
@@ -186,7 +204,11 @@ fn cheek(m: &mut Sculpt, p: &Palette, s: f32) {
         let y = -5.3 - 4.28 * t;
         let x = face::width(p, y, 16.8 - 1.71 * t);
         let root = face::surface(p, x * s, y);
-        let outer = vec3(s * (22.2 - t * 1.3), y - 1.3, 7.41);
+        let outer = vec3(
+            s * (22.2 - t * 1.3) * p.sculpt.width_scale(y),
+            y - 1.3,
+            7.41 + 0.58 * p.sculpt.cheekbones,
+        );
         m.lock(
             p.skin.mix(p.ivory, t * 0.16),
             0.7,
@@ -200,7 +222,11 @@ fn cheek(m: &mut Sculpt, p: &Palette, s: f32) {
         for j in 0..8_u8 {
             let f = f32::from(j) / 7.;
             let wave = (f * 26. + t * 2.64).sin();
-            let from = face::surface(p, s * (7.34 + 6.2 * f), y - 1.9 + 1.71 * f);
+            let from = face::surface(
+                p,
+                s * (7.34 + 6.2 * f) * p.sculpt.width_scale(y),
+                y - 1.9 + 1.71 * f,
+            );
             let to = root.lerp(outer, f) + vec3(2.7 * s, 0.92 * wave - t, 1.86);
             let dye = if j <= 2 && i < 2 {
                 stripe

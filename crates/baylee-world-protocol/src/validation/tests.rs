@@ -5,6 +5,31 @@ use crate::{
 use uuid::Uuid;
 
 #[test]
+fn facial_offsets_are_bounded_and_old_snapshots_remain_byte_stable() {
+    use crate::{Appearance, wire};
+    let mut look = Appearance::default();
+    let original = serde_json::to_string(&look).unwrap();
+    assert!(!original.contains("sculpt"));
+    for (i, slider) in look.sculpt.iter_mut().enumerate() {
+        *slider = if i % 2 == 0 { -50 } else { 50 };
+    }
+    assert!(look.valid());
+    assert_eq!(
+        wire::decode::<Appearance>(&wire::encode(&look).unwrap()).unwrap(),
+        look
+    );
+    for i in 0..look.sculpt.len() {
+        for invalid in [i8::MIN, -51, 51, i8::MAX] {
+            let mut bad = look;
+            bad.sculpt[i] = invalid;
+            assert!(!bad.valid());
+        }
+    }
+    look.sculpt.fill(0);
+    assert_eq!(serde_json::to_string(&look).unwrap(), original);
+}
+
+#[test]
 fn extended_looks_are_bounded_and_keep_old_encodings() {
     let mut look = Appearance::default();
     assert!(serde_json::to_value(look).unwrap().get("beard").is_none());

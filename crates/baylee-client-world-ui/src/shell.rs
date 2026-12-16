@@ -38,6 +38,7 @@ pub(crate) struct Paint {
     connection_failure: Option<ConnectionFailure>,
     revision: u64,
     appearance: Appearance,
+    face_group: Option<baylee_world_client_core::FaceGroup>,
     starter: u8,
     panel: Panel,
     selection: Selection,
@@ -105,8 +106,10 @@ impl Screen<'_, '_> {
             appearance: Appearance {
                 height: 0,
                 fullness: 0,
+                sculpt: [0; 12],
                 ..client.appearance
             },
+            face_group: client.face_editor.map(|editor| editor.group),
             starter: client.starter,
             panel: draft.panel,
             selection: draft.selection,

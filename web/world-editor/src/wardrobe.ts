@@ -7,9 +7,11 @@ import {
   beards,
   bodyColors,
   canGrowBeard,
+  canSculpt,
   colors,
   dress,
   DressingRoom,
+  faceGroups,
   facePresets,
   hairstyle,
   matches,
@@ -17,10 +19,11 @@ import {
   outfit,
   parts,
   presets,
+  sculptFace,
   skinPalette,
   slots,
 } from "./costume.js";
-import type { Ancestry, Outfit, Slot } from "./costume.js";
+import type { Ancestry, FaceAxis, FaceGroup, Outfit, Slot } from "./costume.js";
 import { garment, portrait, swatch } from "./emblem.js";
 import { allNpcs, available, encode, roles, zones } from "./world.js";
 import type { Npc, World } from "./world.js";
@@ -29,6 +32,7 @@ import { Preview } from "./preview.js";
 const tabs = {
   species: "Völker",
   body: "Körper",
+  face: "Gesicht",
   looks: "Stile",
   clothing: "Kleidung",
   colors: "Farben",
@@ -73,6 +77,7 @@ export function wardrobe(
   let room: DressingRoom,
     id: number,
     tab: Tab = "looks",
+    group: FaceGroup = "contour",
     viewer: Preview | null = null,
     checking = false;
   let copied: { name: string; outfit: Outfit } | undefined;
@@ -114,8 +119,7 @@ export function wardrobe(
           () => {
             if (id === actor.id) return;
             id = actor.id;
-            viewer?.reset();
-            markFrame("full");
+            resetFrame();
             render(false);
             itemFocus("wardActor-" + actor.id);
           },
@@ -266,22 +270,33 @@ export function wardrobe(
       options.append(set);
     }
   }
-  function measure(n: Npc, key: "height" | "fullness") {
+  function measure(
+    n: Npc,
+    key: "height" | "fullness" | FaceAxis,
+    name: string,
+    low: string,
+    high: string,
+  ) {
     const height = key === "height";
-    const name = height ? "Größe" : "Körperfülle";
+    const facial = typeof key === "number";
     const limit = height ? 25 : 50;
     const field = el("div", "measure");
     const label = el("label", "", name);
     const range = el("input");
     range.type = "range";
-    range.id = label.htmlFor = "wardBody-" + key;
+    range.id = label.htmlFor = (facial ? "wardSculpt-" : "wardBody-") + key;
     range.min = String(-limit);
     range.max = String(limit);
     range.step = "1";
-    range.valueAsNumber = n.appearance[key] ?? 0;
+    range.valueAsNumber = (facial ? n.appearance.sculpt?.[key] : n.appearance[key]) ?? 0;
     const value = el("output");
     value.htmlFor.add(range.id);
-    const reset = button("↺", () => edit((actor) => delete actor.appearance[key]));
+    const assign = (actor: Npc, v: number) => {
+      if (facial) sculptFace(actor, key, v);
+      else if (v) actor.appearance[key] = v;
+      else delete actor.appearance[key];
+    };
+    const reset = button("↺", () => edit((actor) => assign(actor, 0)));
     reset.id = "wardDefault-" + key;
     reset.title = name + " zurücksetzen";
     reset.setAttribute("aria-label", reset.title);
@@ -289,6 +304,7 @@ export function wardrobe(
       const v = range.valueAsNumber;
       value.value = height ? 100 + v + " %" : v > 0 ? "+" + v : String(v);
       range.setAttribute("aria-valuetext", value.value);
+      field.classList.toggle("adjusted", v !== 0);
       reset.disabled = !v;
     };
     read();
@@ -300,25 +316,74 @@ export function wardrobe(
         original = false;
         updateView();
       }
-      viewer?.measure(n, key, range.valueAsNumber);
+      if (facial) {
+        const sample = { ...n, appearance: { ...n.appearance } };
+        assign(sample, range.valueAsNumber);
+        viewer?.sample(sample);
+      } else viewer?.measure(n, key, range.valueAsNumber);
     };
     range.onchange = () => {
       const next = range.valueAsNumber;
-      edit((actor) => {
-        if (next) actor.appearance[key] = next;
-        else delete actor.appearance[key];
-      });
+      edit((actor) => assign(actor, next));
     };
     const endpoints = el("div", "measure-ends");
-    endpoints.append(el("span", "", height ? "Klein" : "Schlank"),
-      el("span", "", height ? "Groß" : "Kräftig"));
+    endpoints.append(el("span", "", low), el("span", "", high));
     field.append(label, value, reset, range, endpoints);
     return field;
+  }
+  function face(n: Npc) {
+    const header = el("div", "face-base");
+    const label = el("label", "", "Grundform");
+    const base = el("select");
+    base.id = "wardFaceBase";
+    facePresets(n).forEach((name, i) => base.add(new Option(name, String(i))));
+    base.selectedIndex = n.appearance.face ?? 0;
+    base.onchange = () => edit((actor) => (actor.appearance.face = base.selectedIndex));
+    label.append(base);
+    header.append(label);
+    options.append(header);
+    if (!canSculpt(n)) {
+      section("Eigene Kopfform", "Für dieses Volk gibt es nur Grundformen. Beim Wechsel bleiben die Gesichtsregler gespeichert.");
+      return;
+    }
+
+    const reset = button("Alle Regler zurücksetzen", () => edit((actor) => delete actor.appearance.sculpt));
+    reset.id = "wardFaceReset";
+    reset.disabled = !n.appearance.sculpt?.some(Boolean);
+    header.append(reset);
+    const groups = el("div", "face-groups");
+    groups.setAttribute("role", "group");
+    groups.setAttribute("aria-label", "Gesichtsbereich");
+    for (const key of keys(faceGroups)) {
+      const { title, sliders } = faceGroups[key];
+      const id = "wardFace-" + key;
+      const select = choice(title, id, () => {
+        group = key;
+        showTab("face");
+        itemFocus(id);
+      }, group === key);
+      const adjusted = sliders.filter(([axis]) => n.appearance.sculpt?.[axis]).length;
+      if (adjusted) {
+        const count = el("span", "", String(adjusted));
+        count.setAttribute("aria-hidden", "true");
+        select.append(count);
+        select.title = adjusted + " von 4 Reglern angepasst";
+      }
+      groups.append(select);
+    }
+    const controls = el("div", "face-sliders");
+    for (const [axis, title, low, high] of faceGroups[group].sliders) {
+      controls.append(measure(n, axis, title, low, high));
+    }
+    options.append(groups, controls);
   }
   function body(n: Npc) {
     const appearance = n.appearance;
     section("Proportionen");
-    options.append(measure(n, "height"), measure(n, "fullness"));
+    options.append(
+      measure(n, "height", "Größe", "Klein", "Groß"),
+      measure(n, "fullness", "Körperfülle", "Schlank", "Kräftig"),
+    );
     section("Körper und Gesicht");
     const grid = el("div", "cloth-grid");
     const [style, cuts, tint] = hairstyle(n);
@@ -373,11 +438,16 @@ export function wardrobe(
   }
   function showTab(next: Tab, preserve = false) {
     const y = preserve ? options.scrollTop : 0;
+    if ((next === "face") !== (tab === "face")) {
+      const target = next === "face" ? "head" : "full";
+      viewer?.focus(target);
+      markFrame(target);
+    }
     tab = next;
     viewer?.sizing(tab === "body");
     for (const key of keys(tabs)) pressed(action("wardTab-" + key), key === tab);
     options.replaceChildren();
-    ({ looks: lookChoices, species: speciesChoices, clothing: clothes, colors: dyes, body })[tab](
+    ({ looks: lookChoices, species: speciesChoices, clothing: clothes, colors: dyes, body, face })[tab](
       selected(),
     );
     options.scrollTop = y;
@@ -409,8 +479,7 @@ export function wardrobe(
     if (next == null) return;
     if (id !== next) {
       search.value = "";
-      viewer?.reset();
-      markFrame("full");
+      resetFrame();
     }
     id = next;
     render(true);
@@ -418,6 +487,11 @@ export function wardrobe(
   function markFrame(frame: string) {
     for (const item of dialog.querySelectorAll<HTMLButtonElement>("[data-frame]"))
       pressed(item, item.dataset.frame === frame);
+  }
+  function resetFrame() {
+    viewer?.reset();
+    if (tab === "face") viewer?.focus("head");
+    markFrame(tab === "face" ? "head" : "full");
   }
   for (const item of dialog.querySelectorAll<HTMLButtonElement>("[data-frame]")) {
     const frame = item.dataset.frame as "head" | "chest" | "full";
@@ -435,10 +509,7 @@ export function wardrobe(
   action("wardRight").onclick = () => viewer?.rotate(30);
   action("wardOut").onclick = () => viewer?.zoom(0.8);
   action("wardIn").onclick = () => viewer?.zoom(1.25);
-  action("wardCamera").onclick = () => {
-    viewer?.reset();
-    markFrame("full");
-  };
+  action("wardCamera").onclick = resetFrame;
   action("wardCopy").onclick = () => {
     const actor = selected();
     copied = { name: display(actor), outfit: outfit(actor) };
@@ -504,6 +575,7 @@ export function wardrobe(
     room = new DressingRoom(source);
     id = start;
     tab = startTab;
+    group = "contour";
     search.value = "";
     copied = undefined;
     options.scrollTop = 0;
@@ -513,7 +585,7 @@ export function wardrobe(
       get("figureStatus").textContent = text;
       get("figureStatus").hidden = !text;
     });
-    markFrame("full");
+    resetFrame();
     render(true);
   };
 }

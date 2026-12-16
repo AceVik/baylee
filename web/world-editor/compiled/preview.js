@@ -1,31 +1,45 @@
+import { binary, cbor, encodePacket } from "./cbor.js";
 const limit = 8 * 1024 * 1024;
-const stride = 9;
+const header = 12, stride = 24;
+const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 const rad = Math.PI / 180;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(x, lo));
-// Two little-endian u32 counts, interleaved position / normal / linear RGB,
-// then u32 triangle indices. Check the complete envelope before any GPU work.
-function decode(data) {
+// BFM1 from avatar/preview.rs. Keep the two buffers as views on the same
+// response, directly usable by WebGL. Validate before any GPU work.
+export function decodeFigure(data) {
     const invalid = Error("Ungültige Modelldaten.");
-    if (data.byteLength < 8 || data.byteLength > limit)
+    if (data.byteLength < header || data.byteLength > limit)
         throw invalid;
     const view = new DataView(data);
-    const count = view.getUint32(0, true), size = view.getUint32(4, true);
-    const offset = 8 + count * stride * 4;
-    if (count < 3 || size < 3 || size % 3 || offset + size * 4 !== data.byteLength)
+    if (view.getUint32(0) !== 0x42464d31)
+        throw invalid; // BFM1
+    const count = view.getUint32(4, true), size = view.getUint32(8, true);
+    const offset = header + count * stride;
+    const Index = count <= 65535 ? Uint16Array : Uint32Array;
+    if (count < 3 || size < 3 || size % 3 || offset + size * Index.BYTES_PER_ELEMENT !== data.byteLength)
         throw invalid;
-    const vertices = new Float32Array(data, 8, count * stride);
-    const indices = new Uint32Array(data, offset, size);
-    if (new Uint8Array(new Uint16Array([1]).buffer)[0] !== 1) {
-        for (let i = 0; i < vertices.length; i++)
-            vertices[i] = view.getFloat32(8 + i * 4, true);
-        for (let i = 0; i < indices.length; i++)
-            indices[i] = view.getUint32(offset + i * 4, true);
+    const vertices = new Uint8Array(data, header, count * stride);
+    const indices = new Index(data, offset, size);
+    if (!littleEndian) {
+        for (let i = header; i < offset; i += stride) {
+            for (let k = i; k < i + 12; k += 4)
+                view.setUint32(k, view.getUint32(k, true));
+            for (let k = i + 12; k < i + stride; k += 2)
+                view.setUint16(k, view.getUint16(k, true));
+        }
+        for (let i = 0; i < size; i++)
+            indices[i] = Index === Uint16Array
+                ? view.getUint16(offset + i * 2, true) : view.getUint32(offset + i * 4, true);
     }
-    if (!vertices.every(Number.isFinite) || indices.some((i) => i >= count))
-        throw invalid;
+    for (let i = 0; i < size; i++)
+        if (indices[i] >= count)
+            throw invalid;
     let floor = Infinity, top = -Infinity, r2 = 0;
-    for (let i = 0; i < vertices.length; i += stride) {
-        const x = vertices[i], y = vertices[i + 1], z = vertices[i + 2];
+    for (let i = header; i < offset; i += stride) {
+        const x = view.getFloat32(i, littleEndian), y = view.getFloat32(i + 4, littleEndian);
+        const z = view.getFloat32(i + 8, littleEndian);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z))
+            throw invalid;
         floor = Math.min(floor, y);
         top = Math.max(top, y);
         r2 = Math.max(r2, x * x + z * z);
@@ -68,7 +82,7 @@ vec3 rotateY(vec3 p) {
 void main() {
   world = rotateY(position);
   surface = rotateY(normal);
-  paint = color;
+  paint = color * 4.0;
   vec2 yz = world.yz - vec2(center,0);
   float height = dot(yz, vec2(tilt.x, -tilt.y));
   float depth = dot(yz, tilt.yx);
@@ -212,10 +226,11 @@ function hardware(gl) {
         gl.bindVertexArray(mesh);
         gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, triangles);
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < 3; i++)
             gl.enableVertexAttribArray(i);
-            gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 4 * stride, 12 * i);
-        }
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+        gl.vertexAttribPointer(1, 3, gl.SHORT, true, stride, 12);
+        gl.vertexAttribPointer(2, 3, gl.UNSIGNED_SHORT, true, stride, 18);
         gl.bindTexture(gl.TEXTURE_2D, shadow);
         gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, resolution, resolution);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -264,6 +279,7 @@ function hardware(gl) {
             shadowAngle = NaN;
         },
         draw(figure, frame) {
+            const indexType = figure.indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
             // Only a new costume or horizontal turn changes the depth seen by the sun.
             if (frame.angle !== shadowAngle) {
                 gl.bindTexture(gl.TEXTURE_2D, null);
@@ -275,7 +291,7 @@ function hardware(gl) {
                 gl.polygonOffset(1.25, 2);
                 depth(figure, frame, true);
                 gl.bindVertexArray(mesh);
-                gl.drawElements(gl.TRIANGLES, figure.indices.length, gl.UNSIGNED_INT, 0);
+                gl.drawElements(gl.TRIANGLES, figure.indices.length, indexType, 0);
                 gl.disable(gl.POLYGON_OFFSET_FILL);
                 gl.bindFramebuffer(gl.FRAMEBUFFER, null);
                 gl.bindTexture(gl.TEXTURE_2D, shadow);
@@ -290,7 +306,7 @@ function hardware(gl) {
             gl.enable(gl.DEPTH_TEST);
             model(figure, frame);
             gl.bindVertexArray(mesh);
-            gl.drawElements(gl.TRIANGLES, figure.indices.length, gl.UNSIGNED_INT, 0);
+            gl.drawElements(gl.TRIANGLES, figure.indices.length, indexType, 0);
         },
     };
 }
@@ -312,17 +328,21 @@ function software(ctx) {
             const xy = new Float32Array(vertices.length / stride * 6);
             const c = Math.cos(angle), s = Math.sin(angle), u = Math.cos(pitch), v = Math.sin(pitch);
             const pixels = height / span;
+            const packed = new DataView(vertices.buffer, vertices.byteOffset, vertices.byteLength);
             for (let i = 0, j = 0; i < vertices.length; i += stride, j += 6) {
-                const x = vertices[i], y = vertices[i + 1] - center, z = vertices[i + 2];
+                const x = packed.getFloat32(i, littleEndian), y = packed.getFloat32(i + 4, littleEndian) - center;
+                const z = packed.getFloat32(i + 8, littleEndian);
                 const front = z * c - x * s;
                 xy[j] = width * 0.5 + pixels * (x * c + z * s);
                 xy[j + 1] = height * 0.5 - pixels * (y * u - front * v);
                 xy[j + 2] = y * v + front * u;
-                const nx = vertices[i + 3] * c + vertices[i + 5] * s;
-                const nz = vertices[i + 5] * c - vertices[i + 3] * s;
-                const light = 0.43 + 1.15 * Math.max(0, -nx * 0.54 + vertices[i + 4] * 0.72 + nz * 0.44);
+                const a = packed.getInt16(i + 12, littleEndian) / 32767;
+                const ny = packed.getInt16(i + 14, littleEndian) / 32767;
+                const b = packed.getInt16(i + 16, littleEndian) / 32767;
+                const nx = a * c + b * s, nz = b * c - a * s;
+                const light = 0.43 + 1.15 * Math.max(0, -nx * 0.54 + ny * 0.72 + nz * 0.44);
                 for (let k = 0; k < 3; k++) {
-                    const value = vertices[i + 6 + k] * light;
+                    const value = packed.getUint16(i + 18 + k * 2, littleEndian) * (4 / 65535) * light;
                     xy[j + 3 + k] = 255 * Math.pow(value / (1 + value * 0.43), 1 / 2.2);
                 }
             }
@@ -453,9 +473,12 @@ export class Preview {
             this.draw();
             return;
         }
-        // Sample the real skeleton at most ten times per second. Do not bend
-        // a finished mesh in the browser or turn every pointer event into a job.
-        this.pendingSample = { ...npc, appearance: { ...npc.appearance, [key]: value } };
+        this.sample({ ...npc, appearance: { ...npc.appearance, [key]: value } });
+    }
+    // Sample the real skeleton at most ten times per second. All transient
+    // drags share this queue. A committed update cancels any outstanding sample.
+    sample(npc) {
+        this.pendingSample = npc;
         if (!this.sampleTimer) {
             this.sampleTimer = window.setTimeout(() => {
                 if (this.pendingSample)
@@ -490,8 +513,8 @@ export class Preview {
         try {
             const response = await fetch("/api/figure", {
                 method: "POST",
-                headers: { "Content-Type": "application/json", "X-Baylee-Editor": "1" },
-                body,
+                headers: { "Content-Type": binary ? cbor : "application/json", "X-Baylee-Editor": "1" },
+                body: binary ? encodePacket(JSON.parse(body)) : body,
                 signal,
             });
             if (signal.aborted)
@@ -506,7 +529,7 @@ export class Preview {
             const data = await response.arrayBuffer();
             if (signal.aborted)
                 return;
-            const figure = decode(data);
+            const figure = decodeFigure(data);
             this.figure = figure;
             this.tall = tall;
             this.stage?.upload(figure);
@@ -583,8 +606,10 @@ export class Preview {
             let span = Math.max(1.18 * height, radius * 2.18 * h / w);
             let pivot = 0.49;
             if (this.target === "head") {
-                span = height * Math.max(this.tall ? 0.58 : 0.46, 0.35 * h / w);
-                pivot = this.tall ? 0.80 : 0.855;
+                // Keep room for the crown and hairpins while filling the stage
+                // with the editable features. Winged silhouettes need more space.
+                span = height * Math.max(this.tall ? 0.49 : 0.32, 0.27 * h / w);
+                pivot = this.tall ? 0.80 : 0.863;
             }
             else if (this.target === "chest") {
                 span = height * Math.max(0.7, 0.57 * h / w);

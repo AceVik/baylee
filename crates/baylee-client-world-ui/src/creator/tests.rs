@@ -1,3 +1,5 @@
+mod sculpt;
+
 use crate::tests::{
     app, control,
     layout::{bounds, layout},

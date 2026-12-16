@@ -81,6 +81,7 @@ impl Plugin for WorldScenePlugin {
                         scene::occlusion,
                         scene::animate,
                         scene::lod::select,
+                        scene::frame_face,
                         scene::fire::animate,
                     ),
                 )

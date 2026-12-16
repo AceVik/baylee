@@ -2,20 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-// A single asymmetric, coloured triangle makes rotation and camera changes
-// measurable. The bundled engine serves the full character in the real UI.
-function triangle() {
-  const bytes = Buffer.alloc(8 + 3 * 9 * 4 + 12);
-  bytes.writeUInt32LE(3, 0);
-  bytes.writeUInt32LE(3, 4);
-  const data = [
-    -0.7, 0, 0, 0, 0, 1, 0.1, 0.7, 0.5, 0.54, 0, 0, 0, 0, 1, 0.4, 0.2, 0.9, -0.23, 1.9, 0, 0, 0, 1,
-    0.9, 0.4, 0.1,
-  ];
-  data.forEach((v, i) => bytes.writeFloatLE(v, 8 + i * 4));
-  for (let i = 0; i < 3; i++) bytes.writeUInt32LE(i, 116 + i * 4);
-  return bytes;
-}
+import { triangle } from "./figure.ts";
 
 test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, info) => {
   test.skip(info.project.name !== "offline", "This test supplies only local UI fixtures.");
@@ -29,6 +16,7 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
   let stored = starter,
     rendered = 0;
   const source = original.town.npcs[0];
+  let observedFace: number[] | undefined;
   await page.route("**/*", (route) => {
     const request = route.request();
     const name = new URL(request.url()).pathname.slice(1);
@@ -50,10 +38,11 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
       ).toEqual([]);
       expect(body.role).toBeTruthy();
       expect(body.appearance).toBeTruthy();
+      observedFace = body.appearance.sculpt;
       if (body.costume?.species && body.costume.species !== "Base")
         expect(body.appearance.people).toBe("Human");
       rendered++;
-      return route.fulfill({ contentType: "application/octet-stream", body: triangle() });
+      return route.fulfill({ contentType: "application/octet-stream", body: Buffer.from(triangle()) });
     }
     const roots: Record<string, string> = {
       "": "index.html",
@@ -72,6 +61,7 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
       "emblem",
       "costume",
       "preview",
+      "cbor",
     ])
       roots[module + ".js"] = "compiled/" + module + ".js";
     for (const asset of ["vista", "elf", "human", "catfolk", "dwarf"])
@@ -129,6 +119,45 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
   await expect(fullness).toHaveValue("0");
   await click("wardUndo");
   await expect(fullness).toHaveValue("50");
+  await click("wardTab-face");
+  await expect(page.locator('[data-frame="head"]')).toHaveAttribute("aria-pressed", "true");
+  const width = page.locator("#wardSculpt-0");
+  await expect(page.locator(".face-sliders input")).toHaveCount(4);
+  await width.press("End");
+  await expect(width).toHaveAttribute("aria-valuetext", "+50");
+  await click("wardFace-eyes");
+  const tilt = page.locator("#wardSculpt-6");
+  await tilt.press("Home");
+  await expect(tilt).toHaveValue("-50");
+  await expect.poll(() => observedFace?.[6]).toBe(-50);
+  await click("wardDefault-6");
+  await expect(tilt).toHaveValue("0");
+  await click("wardUndo");
+  await expect(tilt).toHaveValue("-50");
+  await click("wardFace-profile");
+  await page.locator("#wardSculpt-11").press("ArrowRight");
+  const adjusted = [50, 0, 0, 0, 0, 0, -50, 0, 0, 0, 0, 1];
+  await expect.poll(() => observedFace).toEqual(adjusted);
+  await click("wardFaceReset");
+  await expect.poll(() => observedFace).toBeUndefined();
+  await click("wardUndo");
+  await expect.poll(() => observedFace).toEqual(adjusted);
+  await page.screenshot({ path: info.outputPath("face-detail.png") });
+  await click("wardTab-species");
+  await click("wardSpecies-Owl");
+  await click("wardTab-face");
+  await expect(page.locator(".face-sliders")).toHaveCount(0);
+  await expect(page.locator("#wardChoices")).toContainText("gespeichert");
+  await click("wardUndo");
+  await expect(page.locator("#wardSculpt-11")).toHaveValue("1");
+  await page.setViewportSize({ width: 900, height: 680 });
+  for (const id of ["wardTabs", "wardChoices"]) {
+    const fits = await page.locator("#" + id).evaluate((panel) =>
+      panel.scrollWidth <= panel.clientWidth && panel.scrollHeight <= panel.clientHeight);
+    expect(fits).toBe(true);
+  }
+  await page.screenshot({ path: info.outputPath("face-compact.png") });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await click("wardTab-looks");
   await ready();
   console.log("Preview mode", await canvas.getAttribute("data-preview"));
@@ -202,7 +231,7 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
     trim: "Jade",
   });
   expect(changed.town.npcs[0].appearance).toMatchObject({
-    face: 7, style: 9, hair: 4, height: -25, fullness: 50,
+    face: 7, style: 9, hair: 4, height: -25, fullness: 50, sculpt: adjusted,
   });
   expect(changed.forest).toEqual(original.forest);
   expect(changed.quests).toEqual(original.quests);

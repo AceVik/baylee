@@ -1,0 +1,36 @@
+import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+
+test("the binary editor retains a sculpted face across export and reload", async ({page}, info) => {
+  const url = "http://127.0.0.1:28798/";
+  const opened = page.waitForResponse(url + "api/pack");
+  await page.goto(url);
+  expect((await opened).headers()["content-type"]).toBe("application/cbor");
+  await expect(page.locator("#filename")).toHaveText("portrait-qa.bayworld · Kopie");
+  const click = (id: string) => page.locator("#" + id).click();
+  await click("fitActor");
+  await click("wardTab-face");
+  await click("wardFace-eyes");
+  const size = page.locator("#wardSculpt-4");
+  await expect(size).toHaveValue("0");
+  await size.press("PageUp");
+  const value = await size.inputValue();
+  expect(Number(value)).toBeGreaterThan(0);
+  await expect(page.locator("#figure")).toHaveAttribute("data-preview", /^(ready|fallback)$/);
+  await page.screenshot({path: info.outputPath("portrait.png")});
+  await click("wardApply");
+  await expect(page.locator("#wardrobe")).toBeHidden();
+  const saved = page.waitForRequest(url + "api/pack");
+  await click("save");
+  expect((await saved).headers()["content-type"]).toBe("application/cbor");
+  await expect(page.locator("#message")).toContainText("Gespeichert");
+  const download = page.waitForEvent("download");
+  await click("export");
+  const bytes = await readFile(await (await download).path());
+  expect(bytes.subarray(0, 9)).toEqual(Buffer.from("BAYWORLD\x01"));
+  await page.reload();
+  await click("fitActor");
+  await click("wardTab-face");
+  await click("wardFace-eyes");
+  await expect(size).toHaveValue(value);
+});

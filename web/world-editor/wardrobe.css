@@ -273,17 +273,17 @@
   border-left: 1px solid var(--rim);
 }
 #wardTabs {
-  gap: 4px;
+  gap: 2px;
   border-bottom: 1px solid var(--rim);
   background: #121f22;
   justify-content: space-between;
-  padding: 0 16px;
+  padding: 0 10px;
 }
 #wardrobe #wardTabs button {
   min-height: 52px;
   color: var(--dim);
   font-size: 13px;
-  padding: 0 6px;
+  padding: 0 3px;
   border-radius: 0;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -475,6 +475,67 @@
   position: absolute;
   left: 50%;
 }
+.face-base {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+.face-base label {
+  color: var(--gold);
+  min-width: 0;
+}
+.face-base select {
+  height: 36px;
+}
+#wardFaceReset {
+  min-height: 36px;
+}
+.face-groups {
+  display: flex;
+  align-items: stretch;
+  margin: 16px 0 14px;
+  gap: 4px;
+  padding: 4px;
+  background: #0e191d;
+  border: 1px solid var(--rim);
+  border-radius: 9px;
+}
+.face-groups button {
+  flex: 1 1 auto;
+  min-height: 33px;
+  padding: 4px;
+  gap: 5px;
+  white-space: nowrap;
+}
+.face-groups button:not(.active, :hover) {
+  background: transparent;
+  border-color: transparent;
+  color: #b6c8c0;
+}
+.face-groups span {
+  min-width: 16px;
+  background: #28473f;
+  border-radius: 8px;
+  color: var(--mint);
+  font-size: 10px;
+  line-height: 16px;
+}
+.face-sliders .measure {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+}
+.face-sliders .measure.adjusted {
+  border-color: #8d744c;
+}
+.face-sliders .measure:not(.adjusted) output {
+  color: var(--dim);
+}
+.face-sliders .measure-ends::before {
+  height: 6px;
+  width: 2px;
+  background: var(--gold);
+}
 @media (max-width: 1120px) {
   .cloth-grid label:has(#wardBody-style, #wardBody-beard) {
     grid-column: 1 / -1;
@@ -494,6 +555,21 @@
   }
   #wardrobe #wardTabs button {
     font-size: 12px;
+    padding: 0 2px;
+  }
+  .face-base {
+    gap: 8px;
+  }
+  #wardrobe #wardFaceReset {
+    font-size: 11px;
+    padding-inline: 5px;
+  }
+  .face-sliders .measure {
+    padding: 5px 10px;
+    margin-bottom: 6px;
+  }
+  .face-groups {
+    margin: 10px 0;
   }
   .fitting-heading {
     padding: 12px;
@@ -542,7 +618,11 @@
   }
   #wardrobe #wardTabs button {
     font-size: 11px;
-    padding: 0 4px;
+    padding: 0 1px;
+  }
+  #wardrobe .face-groups button {
+    gap: 3px;
+    font-size: 11px;
   }
   .species-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -558,5 +638,31 @@
   }
   .brand {
     gap: 5px;
+  }
+}
+@media (max-height: 825px) {
+  #wardChoices:has(.face-sliders) {
+    padding-block: 10px;
+  }
+  .face-groups {
+    margin: 9px 0;
+  }
+  .face-sliders .measure {
+    padding: 5px 10px;
+    margin-bottom: 6px;
+  }
+  .face-sliders .measure input[type="range"] {
+    grid-row: 2;
+    width: calc(100% - 108px);
+    justify-self: center;
+    height: 23px;
+  }
+  .face-sliders .measure-ends {
+    grid-row: 2;
+    pointer-events: none;
+  }
+  .face-sliders .measure-ends::before {
+    top: 100%;
+    height: 3px;
   }
 }

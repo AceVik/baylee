@@ -13,12 +13,12 @@ required.
 From the repository root run
 
 ```console
-cargo run -p baylee-world-editor -- --file target/world-editor/my-world.json
+cargo run -p baylee-world-editor -- --file target/world-editor/my-world.bayworld
 ```
 
 Open [the local editor](http://127.0.0.1:28796/). Use the exact numeric
 address printed at startup. `--port 0` chooses an available port. Without
-`--file`, the project path is `target/world-editor/sonnenhain.json`. Keep
+`--file`, the project path is `target/world-editor/sonnenhain.bayworld`. Keep
 lasting projects outside `target`, which a clean build may remove.
 
 * A missing file starts with a working copy of the bundled world. A file
@@ -26,7 +26,11 @@ lasting projects outside `target`, which a clean build may remove.
   file in the same directory, checks the last opened revision and renames
   it into place. A stale browser tab gets a conflict. Export its draft
   before refreshing. Run only one editor server per project.
-* **Importieren** validates a JSON package and replaces the in-memory
+* New projects use a binary `.bayworld` package (versioned CBOR). Existing
+  paths ending in `.json` retain their authoring format. To migrate, open
+  a new binary workspace and import the old file, then check and save it.
+  Distribute identical package bytes to every worker and coordinator.
+* **Importieren** validates a `.bayworld` or JSON package and replaces the in-memory
   draft. **Speichern** still targets the path selected at startup.
   **Exportieren** downloads the validated draft without changing that file.
 * **Prüfen** uses the actual [world loader](../../crates/baylee-world-engine/).
@@ -34,8 +38,19 @@ lasting projects outside `target`, which a clean build may remove.
   package may be at most 512 KiB. Editing can change JSON formatting.
   Validate the exact output that will run on all hosts.
 
+The browser requests `application/cbor` when opening a project. A CBOR
+response enables binary check, save, export and figure requests for this
+session. The transport uses one bounded CBOR value per request, with named
+fields, integer measurements, definite lengths and UTF-8 text. The Rust
+package schema determines the field order and defaults of exported files.
+Import uploads and export downloads transfer the actual file bytes.
+Import returns the validated project, while check and save return digests.
+JSON authoring, older servers and packages whose opening metadata would
+exceed the 512 KiB packet limit use the existing JSON transport. Quest
+drafts always use JSON. The preview has its own binary mesh response.
+
 ```console
-cargo run -p baylee-world-editor -- --check --file target/world-editor/my-world.json
+cargo run -p baylee-world-editor -- --check --file target/world-editor/my-world.bayworld
 ```
 
 The command prints the SHA-256 digest on success. Follow the
@@ -107,6 +122,18 @@ figure as it looked when the wardrobe opened.
   slider restores the unmodified build. A single drag is one undo step.
   Use the full-body camera to compare heights on a fixed floor.
   Skin, fur and scale swatches follow the selected people.
+* **Gesicht** frames the head and lets you pick a base face. For humans,
+  elves, dwarves, catfolk, angels, demons, satyrs and dryads, **Kontur**,
+  **Augen** and **Nase & Mund** expose four controls each. The number beside
+  a group counts changed sliders. Each drag previews the game mesh and
+  records a single undo step on release. Reset one slider with its
+  arrow, or use **Alle Regler zurücksetzen** to keep the base face and
+  clear all twelve offsets. Switching to a species with a different head
+  preserves the offsets for when you switch back. The optional
+  `appearance.sculpt` array holds signed integers from −50 to 50, in
+  order of face width, jaw width, chin length, cheekbone prominence, eye
+  size, eye spacing, eye tilt, brow height, nose width, nose length, mouth
+  width and lip fullness. The field is omitted when all values are zero.
 * **Kleidung** controls seven independent slots. Explicit choices override
   the appearance of equipped items. **Automatisch** uses the role and
   equipment again. **Farben** changes the cloth dye and trim.
@@ -115,6 +142,13 @@ The browser sends only role, appearance, costume and equipped items to
 the editor's local `/api/figure` endpoint. The game’s Rust mesh builder
 provides the geometry. The browser renders it with WebGL 2 or a software
 fallback, so the preview lighting can differ from the game scene.
+The response is a little-endian binary mesh. The four bytes `BFM1`
+precede the vertex and index counts (both unsigned 32-bit). Each 24-byte
+vertex contains three float32 coordinates, three signed normalized 16-bit
+normal components and three unsigned normalized 16-bit linear colour
+components scaled by four on display. Triangle indices are 16-bit through
+65,535 vertices and 32-bit for larger models. WebGL uploads both sections
+directly from the validated response buffer.
 
 Undo and redo work across the cast within the dialog. **Figur zurücksetzen**
 restores one character. **Abbrechen** discards every staged change.
@@ -278,7 +312,11 @@ Playwright Chromium. Install the latter with
 The default suite intercepts all web requests, exercises edits and reviews a
 model fixture without accessing a server or writing a world.
 
-Two opt-in browser checks use a separately started binary.
+Opt-in browser checks use a separately started binary.
+
+* With a fresh disposable file named `portrait-qa.bayworld` and port
+  28798, `npm --prefix web/world-editor exec -- playwright test --project=portrait`
+  exercises the actual binary portrait preview, save, export and reload.
 
 * With a fresh disposable file named `editor-qa.json` and port 28797,
   `npm --prefix web/world-editor run live` edits and **saves** that

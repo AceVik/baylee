@@ -10,7 +10,9 @@ use super::palette::{Paint, Palette};
 use super::sculpt::Sculpt;
 
 mod gaze;
+mod morph;
 pub(super) use gaze::eyes;
+pub(super) use morph::Morph;
 
 // Height, half-width, depth, forward offset. The flattened cheeks narrow
 // into the jaw below the zygomatic arch.
@@ -65,7 +67,7 @@ pub(super) fn width(p: &Palette, y: f32, radius: f32) -> f32 {
     };
     // Broad dwarven jaws and the angular face preset can otherwise flare
     // out beyond the cheekbone, while narrow elven chins collapse to a point.
-    radius * (1. + (jaw + chin) * taper + line).clamp(0.76, 1.27)
+    radius * (1. + (jaw + chin) * taper + line).clamp(0.76, 1.27) * p.sculpt.width_scale(y)
 }
 
 /// A smooth brush stroke with compact support.
@@ -76,7 +78,7 @@ fn soft(x: f32, y: f32) -> f32 {
 /// Shape the bridge, nose tip, wings and nostril shadows directly in the
 /// facial surface. They share the cheek normals even in a three-quarter view.
 fn nose(p: &Palette, u: f32, y: f32) -> (f32, f32) {
-    if p.feline || u > 8. || !(-11.0..5.).contains(&y) {
+    if p.feline || u > 9.5 || !(-12.0..5.).contains(&y) {
         return (0., 0.);
     }
     let (breadth, rise, length) = match p.gender {
@@ -95,22 +97,29 @@ fn nose(p: &Palette, u: f32, y: f32) -> (f32, f32) {
             5 => 0.94,
             _ => 1.,
         };
-    let x = u / width;
-    let h = y - rise;
+    // Keep the root between the eyes. Let the bridge lengthen gradually
+    // towards the tip, leaving enough room for the philtrum.
+    let stretch = (-y / 7.).clamp(0., 1.);
+    let x = u / (width * (1. + 0.24 * p.sculpt.nose_width));
+    let h = y - rise + p.sculpt.nose_length * 1.1 * stretch;
     let bridge = soft(x / 4.12, (h + 3.41) / 7.19);
     let tip = soft(x / 3.47, (h + 7.21) / 3.21);
     let wing = soft((x - 2.39) / 2.62, (h + 7.88) / 2.15);
     let base = soft(x / 4.7, (h + 8.95) / 1.25);
     let nostril = soft((x - 1.97) / 1.33, (h + 8.68) / 0.97);
-    let depth = (2.3 * bridge + 3.2 * tip + 1.21 * wing - 0.11 * nostril) * length;
+    let depth = (2.3 * bridge + 3.2 * tip + 1.21 * wing - 0.11 * nostril)
+        * length
+        * (1. + 0.11 * p.sculpt.nose_length);
     let tone = 0.07 * bridge + 0.12 * tip - 0.13 * base - 0.38 * nostril;
     (depth, tone)
 }
 
 fn relief(p: &Palette, x: f32, y: f32) -> (f32, f32) {
     let u = x.abs();
-    let socket = soft((u - 8.3) / 7.3, y / 4.8);
-    let arch = soft((u - 8.) / 10., (y - 3.2) / 3.);
+    let eye = u - p.sculpt.eye_offset();
+    let size = p.sculpt.eye_scale();
+    let socket = soft((eye - 8.3) / (7.3 * size), y / (4.8 * size));
+    let arch = soft((eye - 8.) / 10., (y - 3.2 - p.sculpt.brow_offset()) / 3.);
     let (brow, lift, jaw) = match p.gender {
         Gender::Masculine | Gender::Legacy => (0.73, 0., 0.45),
         Gender::Feminine => (0.4, 0.48, 0.16),
@@ -129,6 +138,7 @@ fn relief(p: &Palette, x: f32, y: f32) -> (f32, f32) {
         7 => 0.84,
         _ => 1.,
     };
+    let contrast = contrast + p.sculpt.cheekbones * 0.75;
     let depth = (0.81 * cheek - 0.31 * hollow) * contrast + brow * arch - 0.8 * socket + jaw * chin
         - 0.17 * fold;
     let value =
@@ -138,7 +148,8 @@ fn relief(p: &Palette, x: f32, y: f32) -> (f32, f32) {
 }
 
 /// Place fine details on the same ellipse as the surrounding skin. The
-/// features are sampled between skull rows, only when building a costume.
+/// features are sampled in template coordinates between skull rows. Apply
+/// the same vertical stretch to the final attachment as to the skull.
 pub(super) fn surface(p: &Palette, x: f32, y: f32) -> Vec3 {
     let i = SKULL
         .partition_point(|row| row[0] < y)
@@ -148,7 +159,11 @@ pub(super) fn surface(p: &Palette, x: f32, y: f32) -> Vec3 {
     let t = (y - a[0]) / (b[0] - a[0]);
     let mix = |j: usize| a[j] + (b[j] - a[j]) * t;
     let front = (1. - (x / width(p, y, mix(1))).powi(2)).max(0.).sqrt();
-    vec3(x, y, mix(3) + mix(2) * front + relief(p, x, y).0)
+    vec3(
+        x,
+        p.sculpt.chin_y(y),
+        mix(3) + mix(2) * front + relief(p, x, y).0,
+    )
 }
 
 pub(super) fn head(p: &Palette) -> Sculpt {
@@ -157,7 +172,7 @@ pub(super) fn head(p: &Palette) -> Sculpt {
     m.painted_rings(
         40,
         SKULL.len(),
-        vec3(0., -21.54, 10.4),
+        vec3(0., p.sculpt.chin_y(-21.54), 10.4),
         vec3(0., 25., -1.),
         p.skin,
         |i, a| {
@@ -179,7 +194,7 @@ pub(super) fn head(p: &Palette) -> Sculpt {
             let beard = super::features::stubble(p, x, y);
             let paint = p.skin.mix(shade, flush).mix(p.hair.tone(0.34), beard);
             (
-                vec3(x, y, offset + depth * front + carve),
+                vec3(x, p.sculpt.chin_y(y), offset + depth * front + carve),
                 paint.tone(tone * shadow),
             )
         },
@@ -190,7 +205,12 @@ pub(super) fn head(p: &Palette) -> Sculpt {
         lips(&mut m, p);
     }
     for s in SIDES {
-        super::features::ear(&mut m, p, s);
+        if p.feline {
+            super::features::ear(&mut m, p, s);
+        } else {
+            let shift = Vec3::X * s * 20.5 * (p.sculpt.width_scale(-5.) - 1.) * 0.01;
+            m.shape_layer(|ear| super::features::ear(ear, p, s), |point| point + shift);
+        }
         brow(&mut m, p, s);
     }
     if p.face == 3 {
@@ -218,8 +238,9 @@ fn brow(m: &mut Sculpt, p: &Palette, s: f32) {
     };
     m.painted_panel(20, |f| {
         let t = f * s + (1. - s) * 0.5;
-        let x = s * (3.93 + 11.42 * t);
+        let x = s * (3.93 + 11.42 * t + p.sculpt.eye_offset() * (1. - 0.55 * t));
         let y = base
+            + p.sculpt.brow_offset()
             + lift * t
             + expression * (t - 0.5)
             + arch * (std::f32::consts::PI * t.powf(1.38)).sin();
@@ -271,7 +292,7 @@ fn old_scar(mesh: &mut Sculpt, p: &Palette) {
     let rose = p.skin.mix(Paint::from([135, 49, 39]), 0.74);
     let ridge = rose.mix(p.ivory, 0.45);
     for (offset, ink, width) in [(0., rose, 0.56), (0.5, ridge, 0.23)] {
-        let at = |x: f32, y| surface(p, x + offset, y) + Vec3::Z * 0.09;
+        let at = |x: f32, y| surface(p, x + offset - p.sculpt.eye_offset(), y) + Vec3::Z * 0.09;
         mesh.sweep(
             ink,
             0.9,
@@ -314,6 +335,9 @@ fn lips(m: &mut Sculpt, p: &Palette) {
         7 => (1.06, 6.41),
         _ => (0.84, 6.31),
     };
+    let width = width * (1. + p.sculpt.mouth_width * 0.19);
+    let fullness = fullness * (1. + p.sculpt.lip_fullness * 0.30);
+    let projection = 1. + p.sculpt.lip_fullness * 0.2;
     let shadow = p.ink.mix(rose, 0.29);
     let colours = [
         (rose.tone(0.75), rose.tone(0.81)),
@@ -329,7 +353,7 @@ fn lips(m: &mut Sculpt, p: &Palette) {
             let y = -12.98 + smile * t * t - 0.09 * (t * 6.).cos();
             let lip = |offset, depth| {
                 surface(p, width * t, y + crown * offset * fullness)
-                    + Vec3::Z * (0.14 + crown * depth)
+                    + Vec3::Z * (0.14 + crown * depth * projection)
             };
             let shape = [
                 lip(1.05 + 0.28 * soft(0., (t.abs() - 0.29) / 0.28), 0.),

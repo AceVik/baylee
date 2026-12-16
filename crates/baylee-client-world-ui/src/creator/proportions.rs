@@ -20,6 +20,7 @@ use crate::{input::ORDER, shell::Canvas};
 pub(crate) enum Measure {
     Height,
     Fullness,
+    Sculpt(usize),
 }
 
 impl Measure {
@@ -27,15 +28,16 @@ impl Measure {
         i16::from(match self {
             Self::Height => Appearance::MAX_HEIGHT,
             Self::Fullness => Appearance::MAX_FULLNESS,
+            Self::Sculpt(_) => Appearance::MAX_SCULPT,
         })
     }
 
-    fn offset(self, position: u8) -> i8 {
+    pub(super) fn offset(self, position: u8) -> i8 {
         let value = (i16::from(position.min(100)) - 50) * self.limit();
         i8::try_from((value + value.signum() * 25) / 50).unwrap_or_default()
     }
 
-    fn position(self, offset: i16) -> u8 {
+    pub(super) fn position(self, offset: i16) -> u8 {
         let limit = self.limit();
         let value = offset.clamp(-limit, limit);
         u8::try_from(50 + value * 50 / limit).unwrap_or(50)
@@ -84,7 +86,7 @@ impl Canvas<'_, '_, '_> {
         self.add_track(parent, row);
     }
 
-    fn add_track(&mut self, parent: Entity, row: Entity) {
+    pub(super) fn add_track(&mut self, parent: Entity, row: Entity) {
         // The circular thumb extends ten pixels to the left of the rail at
         // its minimum, inside a scroll viewport that clips all children.
         self.cmd
@@ -138,6 +140,9 @@ pub(crate) fn adjust(
             Measure::Fullness if client.appearance.fullness != value => {
                 client.appearance.fullness = value;
             }
+            Measure::Sculpt(index) if client.face_editor.is_some() => {
+                client.appearance.sculpt[index] = value;
+            }
             _ => {}
         }
     }
@@ -150,7 +155,7 @@ mod tests {
 
     #[test]
     fn every_wire_value_survives_a_redraw_and_every_pixel_is_bounded() {
-        for measure in [Measure::Height, Measure::Fullness] {
+        for measure in [Measure::Height, Measure::Fullness, Measure::Sculpt(0)] {
             let limit = measure.limit();
             for value in -limit..=limit {
                 assert_eq!(i16::from(measure.offset(measure.position(value))), value);

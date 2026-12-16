@@ -108,6 +108,12 @@ pub struct Appearance {
     /// Facial preset.
     #[serde(default, skip_serializing_if = "is_default")]
     pub face: u8,
+    /// Signed offsets from the preset, in editor order. Face width, jaw,
+    /// chin, cheekbones, eye size, spacing, tilt, brow, nose width and
+    /// length, mouth width and lip fullness. Omit an untouched profile
+    /// to preserve historical settlement receipts.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub sculpt: [i8; 12],
     /// Zero keeps the historical ancestry default, including dwarf beards.
     #[serde(default, skip_serializing_if = "is_default")]
     pub beard: u8,
@@ -127,6 +133,8 @@ impl Appearance {
     pub const STYLES: u8 = 10;
     /// Facial profiles, including freckles and the weathered profile.
     pub const FACES: u8 = 8;
+    /// Maximum absolute offset for each facial landmark.
+    pub const MAX_SCULPT: i8 = 50;
     /// Beard options including the ancestry default.
     pub const BEARDS: u8 = 8;
 
@@ -151,6 +159,10 @@ impl Appearance {
     pub fn valid(self) -> bool {
         self.style < Self::STYLES
             && self.face < Self::FACES
+            && self
+                .sculpt
+                .iter()
+                .all(|v| (-Self::MAX_SCULPT..=Self::MAX_SCULPT).contains(v))
             && self.beard < Self::BEARDS
             && (self.beard == 0 || self.supports_beard())
             && self.physique < 3

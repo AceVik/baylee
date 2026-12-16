@@ -298,7 +298,7 @@ pub(super) fn portrait(draw: &mut Painter, images: &mut Assets<Image>) {
             seed.range(0.0, 2.6),
             seed.range(-1.35, -0.36),
         );
-        let size = seed.range(0.004, 0.018);
+        let size = seed.range(0.0015, 0.006);
         dust.quad(
             p - Vec3::X * size,
             p - Vec3::Y * size * 2.0,

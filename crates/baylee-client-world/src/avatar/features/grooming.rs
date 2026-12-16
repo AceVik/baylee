@@ -46,7 +46,11 @@ fn whiskers(mesh: &mut Sculpt, p: &Palette) {
             let y = -18.9 + 1.96 * f32::from(row);
             for col in 0..8_u8 {
                 let t = (f32::from(col) + 0.47 * f32::from(row % 2)) / 8.;
-                let start = if row < 2 { 0.5 } else { 6.7 };
+                let start = if row < 2 {
+                    0.5
+                } else {
+                    6.7 * (1. + 0.19 * p.sculpt.mouth_width)
+                };
                 let x = side * (start + (face::width(p, y, 11.) - start) * t);
                 let jitter = (y * 17. + x * 7.3).sin();
                 let root = face::surface(p, x, y + jitter * 0.54) + Vec3::Z * 0.16;
@@ -63,11 +67,21 @@ fn whiskers(mesh: &mut Sculpt, p: &Palette) {
 
 fn moustache(mesh: &mut Sculpt, p: &Palette) {
     let curled = p.beard == 3;
+    let mouth = 1. + 0.19 * p.sculpt.mouth_width;
+    let nose = 1. + 0.24 * p.sculpt.nose_width;
+    // Keep the parting between the nose and the upper lip. The ends
+    // move with the corners of the mouth, independently of the bridge.
+    let rise = 0.18 * p.sculpt.lip_fullness - 0.54 * p.sculpt.nose_length;
+    let arch = 0.23 * p.sculpt.lip_fullness;
     for side in SIDES {
-        let root = face::surface(p, side * 0.26, -10.51);
-        let corner = face::surface(p, 7.1 * side, -12.7);
+        let root = face::surface(p, side * 0.26 * nose, -10.51 + rise);
+        let corner = face::surface(p, 7.1 * side * mouth, -12.7 + arch);
         let (curl, tip) = if curled {
-            (vec3(15. * side, -11., 20.18), vec3(15.7 * side, -9.1, 19.8))
+            let shift = vec3(corner.x - 7.1 * side, arch, 0.38 * p.sculpt.cheekbones);
+            (
+                vec3(15. * side, -11., 20.18) + shift,
+                vec3(15.7 * side, -9.1, 19.8) + shift,
+            )
         } else {
             (
                 corner + vec3(3.4 * side, -3.1, 1.),
@@ -79,8 +93,11 @@ fn moustache(mesh: &mut Sculpt, p: &Palette) {
             0.83,
             &[
                 (root - Vec3::Z * 0.48, 0.18),
-                (root + vec3(1.47 * side, -0.51, 0.94), 1.32),
-                (root + vec3(4.2 * side, -0.93, 1.09), 1.68),
+                (root + vec3(1.47 * side * nose, -0.51, 0.94 + arch), 1.32),
+                (
+                    root + vec3(4.2 * side * mouth, -0.93 - 0.5 * rise, 1.09 + arch),
+                    1.68,
+                ),
                 (corner + Vec3::Z * 1.8, 2.03),
                 (corner + vec3(2.7 * side, -1.65, 1.41), 1.23),
                 (curl, 0.67),
@@ -100,13 +117,15 @@ fn jaw(mesh: &mut Sculpt, p: &Palette) {
         5 => (6., 14.8, 7.6),
         _ => (15.8, 16., 9.4),
     };
-    let bottom = -19. - length;
+    let bottom = p.sculpt.chin_y(-19. - length);
+    let breadth = breadth * p.sculpt.width_scale(-18.);
     let point = |angle: f32, t: f32| {
         let (side, front) = angle.sin_cos();
         let lift = if goatee { 0.6 } else { 11.6 };
-        let line = -16.23 + lift * side * side + 0.38 * (angle * 8.).cos();
+        let line = -16.23 + lift * side * side + 0.38 * (angle * 8.).cos()
+            - 0.44 * p.sculpt.lip_fullness * front.max(0.).powi(4);
         let span = if goatee {
-            5.6
+            5.6 * (1. + 0.19 * p.sculpt.mouth_width)
         } else {
             face::width(p, line, 14.5 + 5.5 * side * side)
         };
@@ -130,7 +149,7 @@ fn jaw(mesh: &mut Sculpt, p: &Palette) {
         let end = bottom + 1.74 * side * side + 0.72 * grain;
         let position = vec3(
             side * radius + flare * bend * 0.54,
-            line + (end - line) * t,
+            root.y + (end - root.y) * t,
             root_z + (z - root_z) * body,
         );
         (position, 0.54 + 0.33 * flare + 0.18 * grain)
@@ -187,6 +206,76 @@ mod tests {
     use crate::avatar::{Avatar, Joint};
     use baylee_world_protocol::{Appearance, Headdress, NpcCostume, NpcRole};
     use bevy::mesh::VertexAttributeValues::Float32x3;
+
+    #[test]
+    fn curled_moustache_follows_both_mouth_corners() {
+        let tips = |width| {
+            let mut appearance = Appearance {
+                people: People::Human,
+                beard: 3,
+                ..default()
+            };
+            appearance.sculpt[10] = width;
+            let mut m = Sculpt::default();
+            moustache(&mut m, &Palette::new(appearance));
+            let mesh = m.mesh();
+            let Some(Float32x3(points)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+                panic!("missing moustache");
+            };
+            SIDES.map(|s| points.iter().map(|pos| s * pos[0]).fold(0., f32::max))
+        };
+        let narrow = tips(-Appearance::MAX_SCULPT);
+        let wide = tips(Appearance::MAX_SCULPT);
+        for (start, end) in narrow.into_iter().zip(wide) {
+            assert!(end - start > 0.02);
+        }
+    }
+
+    #[test]
+    fn cheek_and_chin_attachments_follow_the_sculpt_at_both_limits() {
+        let profile = |people, style, value| {
+            let p = Palette::new(Appearance {
+                people,
+                beard: style,
+                sculpt: [value; 12],
+                ..default()
+            });
+            let mut m = Sculpt::default();
+            if p.feline {
+                super::super::muzzle(&mut m, &p);
+            } else {
+                beard(&mut m, &p);
+            }
+            let mesh = m.mesh();
+            let Some(Float32x3(points)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+                panic!("missing attachment");
+            };
+            let Some(Float32x3(normals)) = mesh.attribute(Mesh::ATTRIBUTE_NORMAL) else {
+                panic!("missing attachment normals");
+            };
+            assert!(normals.iter().all(|n| Vec3::from(*n).is_normalized()));
+            let lowest = points
+                .iter()
+                .map(|pos| pos[1])
+                .fold(f32::INFINITY, f32::min);
+            (points.len(), lowest)
+        };
+        for (people, style) in [
+            (People::Dwarf, 0),
+            (People::Elf, 4),
+            (People::Human, 5),
+            (People::Elf, 6),
+            (People::Human, 7),
+            (People::Catfolk, 0),
+        ] {
+            let short = profile(people, style, -Appearance::MAX_SCULPT);
+            let plain = profile(people, style, 0);
+            let long = profile(people, style, Appearance::MAX_SCULPT);
+            assert_eq!(short.0, plain.0);
+            assert_eq!(long.0, plain.0);
+            assert!(short.1 > plain.1 && plain.1 > long.1, "{people:?}/{style}");
+        }
+    }
 
     #[test]
     fn cuts_follow_the_jaw_within_the_original_braid_budget() {

@@ -2,6 +2,8 @@ import { test, expect, type Route } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { templates } from "../compiled/world.js";
+import { cbor, decodePacket, encodePacket } from "../compiled/cbor.js";
+import { triangle } from "./figure.ts";
 
 function offlineAsset(route: Route, path: string) {
   const assets = "../../crates/baylee-client/assets/world/icons/";
@@ -12,7 +14,7 @@ function offlineAsset(route: Route, path: string) {
   };
   for (const module of [
     "app", "draft", "fields", "world", "map", "armory", "construction",
-    "wardrobe", "emblem", "costume", "preview",
+    "wardrobe", "emblem", "costume", "preview", "cbor",
   ])
     roots[module + ".js"] = "compiled/" + module + ".js";
   for (const file of [
@@ -28,6 +30,76 @@ function offlineAsset(route: Route, path: string) {
     },
   });
 }
+
+test("binary projects transfer files, preview and save the imported draft", async ({ page }, info) => {
+  test.skip(info.project.name !== "offline");
+  const source = await readFile(
+    resolve("../../crates/baylee-world-engine/content/sonnenhain.json"),
+    "utf8",
+  );
+  const payload = Buffer.from([0x42, 0x00, 0xa2, 0xff]);
+  const name = "test.bayworld";
+  let saves = 0;
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.slice(1);
+    if (path === "api/pack") {
+      if (req.method() === "POST") {
+        expect(req.headers()["if-match"]).toBe("new");
+        expect(req.headers()["content-type"]).toBe(cbor);
+        const draft = decodePacket(req.postDataBuffer()!);
+        expect(draft).toMatchObject({ version: 2 });
+        expect(JSON.stringify(draft)).toContain("Mira im Wald");
+        saves++;
+        return route.fulfill({ contentType: cbor, body: Buffer.from(encodePacket("saved")) });
+      }
+      expect(req.method()).toBe("GET");
+      expect(req.headers().accept).toBe(cbor);
+      return route.fulfill({ contentType: cbor,
+        body: Buffer.from(encodePacket({ source: JSON.parse(source), revision: "new", name })) });
+    }
+    if (path === "api/figure") {
+      expect(req.headers()["content-type"]).toBe(cbor);
+      expect(decodePacket(req.postDataBuffer()!)).toHaveProperty("appearance");
+      return route.fulfill({ contentType: "application/octet-stream", body: Buffer.from(triangle()) });
+    }
+    if (path === "api/check") {
+      expect(req.headers()["content-type"]).toBe(cbor);
+      return route.fulfill({ contentType: cbor, body: Buffer.from(encodePacket("digest")) });
+    }
+    if (path === "api/export") {
+      expect(req.headers()["content-type"]).toBe(cbor);
+      expect(decodePacket(req.postDataBuffer()!)).toMatchObject({ version: 2 });
+      return route.fulfill({ body: payload, contentType: "application/octet-stream" });
+    }
+    if (path === "api/import") {
+      expect(req.headers()["content-type"]).toBe("application/octet-stream");
+      expect(req.headers()["x-baylee-editor"]).toBe("1");
+      expect(req.postDataBuffer()).toEqual(payload);
+      const pack = JSON.parse(source);
+      pack.town.npcs[0].name.de = "Mira im Wald";
+      return route.fulfill({ contentType: cbor, body: Buffer.from(encodePacket(pack)) });
+    }
+    return offlineAsset(route, path);
+  });
+  await page.goto("http://127.0.0.1:28796/");
+  const exported = page.waitForEvent("download");
+  await page.locator("#export").click();
+  const file = await exported;
+  expect(file.suggestedFilename()).toBe(name);
+  expect(await readFile(await file.path())).toEqual(payload);
+  await page.locator("#file").setInputFiles({
+    name, mimeType: "application/octet-stream", buffer: payload,
+  });
+  await expect(page.locator("#catalog .entry").first()).toContainText("Mira im Wald");
+  expect(saves).toBe(0);
+  await page.locator("#openWardrobe").click();
+  await expect(page.locator("#figure")).toHaveAttribute("data-preview", /^(ready|fallback)$/);
+  await page.locator("#wardCancel").click();
+  await page.locator("#save").click();
+  await expect(page.locator("#message")).toContainText("Gespeichert");
+  expect(saves).toBe(1);
+});
 
 test("review each DeepSeek request locally before sending it once", async ({ page }, info) => {
   test.skip(info.project.name !== "offline");
@@ -195,7 +267,11 @@ test("author all three zones, review an AI diff, save and export", async ({ page
     req.url().endsWith("/api/check") && req.postDataJSON().forest.loot[0].gear === "Crown");
   await page.locator("#armoryApply").click();
   const candidate = (await check).postDataJSON();
-  const before = JSON.parse(starter);
+  // The compiled starter omits default face and physique fields. Compare
+  // against the exact untouched project that was opened in this run.
+  const before = live
+    ? JSON.parse((await (await page.request.get(url + "api/pack")).json()).source)
+    : JSON.parse(starter);
   const shop = candidate.town.npcs.find((n) => n.id === 3);
   expect(shop.offers).toContainEqual({ item: "Crown", price: 23 });
   expect(shop.offers.some((o) => o.item === "Boots")).toBe(false);
