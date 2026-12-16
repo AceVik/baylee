@@ -100,7 +100,7 @@ fn plate_at(
                 let at = middle - size * 0.5;
                 let quad = drawn_quad(at, size, tilt, scale);
                 (clear_of_the_hud(&quad, window, hand_top)
-                    && !(off_other_seats && on_another_seat(&quad, layout, slot.player, lens))
+                    && (!off_other_seats || !on_another_seat(&quad, layout, slot.player, lens))
                     && !placed.iter().any(|other| overlaps(&quad, other))
                     && !steps.iter().any(|other| overlaps(&quad, other)))
                 .then_some((at, tilt, scale, quad))
