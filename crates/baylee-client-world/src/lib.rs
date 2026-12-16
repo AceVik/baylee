@@ -90,6 +90,7 @@ impl Plugin for WorldScenePlugin {
                         scene::lod::select,
                         scene::frame_portrait,
                         scene::fire::animate,
+                        scene::wilds::blades,
                     ),
                 )
                     .chain()

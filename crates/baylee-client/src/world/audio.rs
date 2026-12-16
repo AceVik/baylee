@@ -191,11 +191,12 @@ fn listen(
     if world.phase != Phase::Exploring {
         return request;
     }
-    request.place = Some(match view.me.zone {
-        Zone::Town => Place::Adventure,
-        Zone::Forest => Place::Whisperwood,
-        Zone::Dungeon => Place::EchoVault,
-    });
+    request.place = match view.me.zone {
+        Zone::Town => Some(Place::Adventure),
+        Zone::Forest => Some(Place::Whisperwood),
+        Zone::Dungeon => Some(Place::EchoVault),
+        Zone::Meadow | Zone::Fen | Zone::Ridge | Zone::Capital | Zone::Harbor => None,
+    };
     if view.battling || view.paused {
         return request;
     }

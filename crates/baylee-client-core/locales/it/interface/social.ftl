@@ -24,7 +24,7 @@ WorldDuelDraw = Il duello di allenamento è finito in parità.
 
 AdventurePartyWatch = Guarda il duello
 AdventurePartyRally = Teletrasportati dal giocatore
-AdventurePartyRallyTip = Dalla città a un membro del gruppo nella foresta. Consuma il portale di ritorno. Ricarica in { $seconds } s.
+AdventurePartyRallyTip = Dalla città a un membro del gruppo nelle terre selvagge. Consuma il portale di ritorno. Ricarica in { $seconds } s.
 AdventurePartyInBattle = In duello
 AdventurePartyLeader = Capogruppo
 AdventurePartyReady = Si unisce al duello
@@ -35,4 +35,4 @@ AdventurePartyCall = { $name } sta sfidando { $enemy }.
 AdventurePartyTimer = { $seconds } s
 AdventurePartySeal = Se partecipi, raggiungerai il Sigillo del Duello all’inizio dello scontro.
 WorldWatchUnavailable = Al momento non puoi guardare questo duello.
-WorldRallyUnavailable = Puoi teletrasportarti solo dalla città verso un membro del gruppo nella foresta.
+WorldRallyUnavailable = Puoi teletrasportarti solo dalla città verso un membro del gruppo nelle terre selvagge.

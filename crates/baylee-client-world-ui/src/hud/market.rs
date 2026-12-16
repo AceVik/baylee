@@ -7,7 +7,7 @@ mod tests;
 use baylee_world_client_core::WorldClient;
 use baylee_world_protocol::{
     Character, Command, Item, Listing, MARKET_MAX_PRICE, MARKET_OWN_LIMIT, MarketCommand,
-    MarketView, Prize, Zone, decks,
+    MarketView, Prize, decks,
 };
 
 const PAGE_SIZE: usize = 6;
@@ -146,7 +146,7 @@ impl MarketDraft {
     }
 
     pub(crate) fn apply(&mut self, client: &mut WorldClient, action: MarketAction) {
-        let Some(view) = client.view.as_deref().filter(|v| v.me.zone == Zone::Town) else {
+        let Some(view) = client.view.as_deref().filter(|v| v.me.zone.is_town()) else {
             return;
         };
         let command = match action {

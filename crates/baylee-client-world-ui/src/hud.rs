@@ -24,7 +24,7 @@ use bevy::prelude::*;
 
 use crate::{
     input::{Action, Panel, button},
-    projection::{Goal, ancestry, npc, words, zone_name},
+    projection::{Goal, ancestry, district, npc, words},
     rpg::life_tenths,
     shell::Canvas,
 };
@@ -192,12 +192,14 @@ impl Canvas<'_, '_, '_> {
         let row = self.row(name, 6.);
         let (icon, ink) = match view.me.zone {
             Zone::Town => (glyph::SUN, tokens::GOLD),
+            Zone::Capital | Zone::Harbor => (glyph::HOUSE, tokens::GOLD),
             Zone::Forest => (glyph::MOON, tokens::ACCENT),
+            Zone::Meadow | Zone::Fen | Zone::Ridge => (glyph::COMPASS, tokens::GAIN),
             Zone::Dungeon => (glyph::SKULL, Color::srgb(0.54, 0.78, 1.)),
         };
         self.icon(row, icon, m.small, ink);
         let zone = self.column(row, 0.);
-        self.note(zone, self.tr(zone_name(view.me.zone)), tokens::INK);
+        self.note(zone, self.tr(district(view.me.zone)), tokens::INK);
         self.spacer(profile);
         let stats = self.column(profile, 5.);
         let level = Phrase::WorldRpgLevel.fill(self.lang(), &[&view.me.level().to_string()]);

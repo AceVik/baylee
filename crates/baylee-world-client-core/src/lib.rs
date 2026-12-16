@@ -313,7 +313,7 @@ impl WorldClient {
             self.duel_invitation = None;
         }
         self.close_face_editor();
-        if view.me.zone != baylee_world_protocol::Zone::Town {
+        if !view.me.zone.is_town() {
             self.market = None;
         }
         self.roster.clear();
@@ -342,11 +342,7 @@ impl WorldClient {
     pub fn apply(&mut self, event: Event) {
         match event {
             Event::Market(market) => {
-                if self
-                    .view
-                    .as_ref()
-                    .is_none_or(|v| v.me.zone != baylee_world_protocol::Zone::Town)
-                {
+                if self.view.as_ref().is_none_or(|v| !v.me.zone.is_town()) {
                     return;
                 }
                 self.market = Some(market);

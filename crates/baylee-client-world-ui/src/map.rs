@@ -3,6 +3,7 @@
 
 mod atlas;
 mod ink;
+mod labels;
 mod markers;
 mod regions;
 #[cfg(test)]
@@ -19,7 +20,7 @@ use bevy::{prelude::*, ui::UiSystems};
 
 use crate::{
     input::{Action, Panel, button},
-    projection::{Goal, words, zone_name},
+    projection::{Goal, district, words, zone_name},
     shell::{Canvas, frame},
 };
 pub(crate) use atlas::MapArt;
@@ -42,6 +43,12 @@ impl Plugin for MapPlugin {
                 .before(UiSystems::Content)
                 .before(UiSystems::Layout)
                 .before(UiSystems::Stack),
+        )
+        .add_systems(
+            PostUpdate,
+            labels::place
+                .after(UiSystems::Layout)
+                .before(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate),
         );
     }
 }
@@ -93,7 +100,10 @@ impl Canvas<'_, '_, '_> {
             },
         );
         self.icon(foot, glyph::COMPASS, m.small, PATINA);
-        self.bold(foot, self.tr(zone_name(view.me.zone)), tokens::INK);
+        self.bold(foot, self.tr(district(view.me.zone)), tokens::INK);
+        if let Some((low, high)) = view.routes.levels(view.me.zone) {
+            self.badge(foot, &regions::range(low, high), tokens::GOLD);
+        }
         if let Some(cap) = controls::key_cap(self.cmd, self.kit, Panel::Map.shortcut()) {
             self.cmd.entity(foot).add_child(cap);
         }
@@ -119,7 +129,7 @@ impl Canvas<'_, '_, '_> {
                 ChildOf(self.root),
             ))
             .id();
-        let width = m.scaled(388.).min(self.size.x * 0.34);
+        let width = m.scaled(474.).min(self.size.x * 0.38);
         let side = (self.size.y * 0.93 - m.pad * 2.)
             .min(self.size.x * 0.94 - width - m.pad * 3.)
             .min(m.scaled(1100.))
@@ -149,15 +159,14 @@ impl Canvas<'_, '_, '_> {
         );
         let row = self.row(legend, 8.);
         let heading = self.column(row, 0.);
-        self.headline(heading, glyph::COMPASS, self.tr(zone_name(view.me.zone)));
+        self.headline(heading, glyph::COMPASS, self.tr(Phrase::WorldMap));
         self.close_icon(row);
         self.movable(frame, row);
         self.rule(legend);
         let body = self.scroller(legend);
-        self.return_route(body, view);
         self.regions(body, view);
         self.objective(body, view);
-        self.section(body, self.tr(Phrase::WorldMap), "");
+        self.rule(body);
         self.key(body, view);
     }
 
@@ -238,6 +247,9 @@ impl Canvas<'_, '_, '_> {
         self.cmd
             .entity(plot)
             .insert(BackgroundColor(tokens::OPAQUE));
+        if !chart.mini {
+            self.cmd.entity(plot).insert(labels::Frame);
+        }
         if let Some(image) = self
             .map_art
             .and_then(|art| art.plate(view.me.zone, chart.mini))

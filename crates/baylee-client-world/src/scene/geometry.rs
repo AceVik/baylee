@@ -53,6 +53,30 @@ impl Patch {
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
     }
 
+    /// Project the shared paving material along the dominant face of each
+    /// wall. Adjacent buildings and the wilds use the same world grain.
+    pub fn dressed(self, pose: Transform) -> Mesh {
+        let uv: Vec<_> = self
+            .positions
+            .iter()
+            .zip(&self.normals)
+            .map(|(&point, &normal)| {
+                let p = pose.transform_point(Vec3::from(point));
+                let n = (pose.rotation * Vec3::from(normal)).abs();
+                let face = if n.y > n.x.max(n.z) {
+                    p.xz()
+                } else if n.x > n.z {
+                    p.zy()
+                } else {
+                    p.xy()
+                };
+                (face * Vec2::new(0.237, 0.368)).to_array()
+            })
+            .collect();
+        self.mesh()
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+    }
+
     pub fn paved(self, at: Vec3) -> Mesh {
         let uv: Vec<_> = self
             .positions

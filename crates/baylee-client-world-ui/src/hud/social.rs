@@ -12,7 +12,7 @@ use baylee_client_world::can_follow;
 use baylee_world_client_core::{Phase, WorldClient};
 use baylee_world_protocol::{
     Command as Intent, DuelInvitation, FRIEND_LIMIT, GUILD_LIMIT, GuildCommand, PARTY_LIMIT,
-    RALLY_COOLDOWN_SECS, Snapshot, Zone,
+    RALLY_COOLDOWN_SECS, Snapshot,
 };
 use bevy::{
     picking::{events::PointerClick, pointer::PointerButton},
@@ -51,12 +51,12 @@ fn watching_available(view: &Snapshot, id: Uuid) -> bool {
 }
 
 fn rally_available(view: &Snapshot, id: Uuid) -> bool {
-    view.me.zone == Zone::Town
+    view.me.zone.is_town()
         && view.trade.is_none()
         && view
             .party
             .iter()
-            .any(|m| m.id == id && m.zone == Zone::Forest && !m.battling)
+            .any(|m| m.id == id && m.zone.is_wilderness() && !m.battling)
 }
 
 /// Movement repaints the open sheet only when an action changes.

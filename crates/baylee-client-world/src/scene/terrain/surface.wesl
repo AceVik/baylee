@@ -14,6 +14,7 @@ struct Surface {
     settings: vec4<f32>,
     boat: vec4<f32>,
     wake: vec4<f32>,
+    tint: vec4<f32>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(104) var<uniform> surface: Surface;
 
@@ -46,8 +47,8 @@ fn ground(base: PbrInput, w: vec4<f32>) -> PbrInput {
     let meadow = moss * vec3(0.91,1.31,1.57);
     let trail = mix(dirt, vec3(dirt.g), 0.19) * vec3(0.94,1.16,1.2);
     let stone = flag * vec3(0.88,1.04,1.22);
-    let damp = smoothstep(0.35, 0.95, w.a + grain * 0.36);
-    let diffuse = mix(mix(meadow, trail, path), stone, joint);
+    let damp = smoothstep(0.35, 0.95, (w.a + grain * 0.36) * surface.tint.a);
+    let diffuse = mix(mix(meadow, trail, path), stone, joint) * surface.tint.rgb;
     let stain = mix(vec3(1.0), vec3(0.63,0.73,0.82), damp);
     // Broad soft-edged cloud shadows travel with the high wind. Keep
     // the sheltered interior of the vault in its own cool light.
@@ -189,10 +190,46 @@ fn river(base: PbrInput, t: f32, vertex: vec4<f32>) -> PbrInput {
     return s;
 }
 
+// The open sea has long cross-swell and copper flecks below the sun.
+// The smaller marsh pools are shaded by willows and catch rain rings.
+fn open_water(base: PbrInput, time: f32) -> PbrInput {
+    var s = base;
+    let sea = surface.settings.x > 2.5;
+    let p = s.world_position.xz;
+    let t = time * select(0.32,0.86,sea);
+    let swell = sin(p.y*2.35 + t*1.85 + sin(p.x*0.81 - t));
+    let wave = waves(p*select(1.21,0.76,sea), t, 0.);
+    let slope = wave.xy*select(0.52,0.96,sea) + vec2(0.,swell*select(0.012,0.064,sea));
+    let normal = normalize(vec3(slope.x,1.,slope.y));
+    let ray = reflect(-s.V,normal);
+    let fresnel = 0.13+0.68*smoothstep(0.17,0.73,1.-dot(s.V,normal));
+    let cloud = sin(p.x*0.68+ray.x*7.) + cos(p.y*1.14+ray.z*13.);
+    let body = select(vec3(0.019,0.18,0.15),vec3(0.012,0.107,0.17),sea);
+    let sky = select(vec3(0.19,0.64,0.60),vec3(0.54,0.58,0.83),sea);
+    let reflected = sky * fresnel * (0.46+0.54*smoothstep(-1.6,1.97,cloud));
+    let sand = textureSample(loam,repeating,p*0.28 + slope*0.34).r;
+    let bank = min(p.y-4.,max(min(abs(p.x),abs(abs(p.x)-12.))-2.,p.y-16.));
+    let wash = bank + wave.z*0.68 + swell*0.046;
+    let lace = (1.-smoothstep(0.06,0.38,abs(wash))) * smoothstep(0.08,0.31,sand);
+    let ripple = length(fract(p*0.41)-0.5);
+    let phase = fract(t*0.62+dot(floor(p*0.41),vec2(0.71,0.37)));
+    let circle = (1.-smoothstep(0.004,0.025,abs(ripple-0.39*phase)))*(1.-phase);
+    let foam = select(circle*0.084,lace*0.51,sea);
+    let glint = smoothstep(0.956,1.,dot(ray,normalize(vec3(-0.74,0.68,-0.6))));
+    let spark = select(vec3(0.35,0.99,0.85),vec3(1.,0.61,0.32),sea);
+    s.material.base_color = vec4(mix(body*(0.6+sand),sky,foam),1.);
+    s.material.emissive = vec4(reflected + spark*(glint*glint*0.85+foam*0.21),0.);
+    s.material.perceptual_roughness = select(0.34,0.25,sea)+0.25*foam;
+    s.N = normal;
+    return s;
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) front: bool) -> FragmentOutput {
     var s = pbr_input_from_standard_material(in, front);
-    if surface.settings.x > 0.5 {
+    if surface.settings.x > 1.5 {
+        s = open_water(s, globals.time * surface.settings.y);
+    } else if surface.settings.x > 0.5 {
         s = river(s, globals.time * surface.settings.y, in.color);
     } else {
         s = ground(s, in.color);

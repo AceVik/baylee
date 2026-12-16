@@ -175,9 +175,9 @@ fn encounter_table(
         return;
     };
     let arena = match presentation.rival.zone {
-        Zone::Town => Landscape::Town,
-        Zone::Forest => Landscape::Forest,
-        Zone::Dungeon => Landscape::Vault,
+        Zone::Town | Zone::Capital | Zone::Harbor => Landscape::Town,
+        Zone::Forest | Zone::Meadow | Zone::Fen => Landscape::Forest,
+        Zone::Dungeon | Zone::Ridge => Landscape::Vault,
     };
     let labels = std::iter::once(presentation.rival)
         .chain(presentation.reinforcements)

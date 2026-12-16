@@ -70,13 +70,16 @@ impl Canvas<'_, '_, '_> {
                 position_type: PositionType::Absolute,
                 right: m.px(20.),
                 bottom: px_fixed(m.hit + m.scaled(44.)),
-                width: m.px(329.),
+                width: m.px(362.),
                 max_width: Val::Percent(32.),
-                max_height: Val::Percent(46.),
+                // A regional guardian can show starting life, a permanent,
+                // gear and a party penalty together. Let the card grow
+                // upwards from the action bar on short windows.
+                max_height: Val::Percent(72.),
                 overflow: Overflow::clip(),
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(m.px(14.)),
-                row_gap: m.px(7.),
+                row_gap: m.px(5.),
                 ..default()
             },
         );

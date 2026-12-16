@@ -24,7 +24,7 @@ WorldDuelDraw = Тренировочная дуэль завершилась в�
 
 AdventurePartyWatch = Смотреть дуэль
 AdventurePartyRally = Переместиться к игроку
-AdventurePartyRallyTip = Перемещение из города к участнику группы в лесу. Закрывает обратный портал. Повторное применение через { $seconds } с.
+AdventurePartyRallyTip = Перемещение из города к участнику группы в диких землях. Закрывает обратный портал. Повторное применение через { $seconds } с.
 AdventurePartyInBattle = На дуэли
 AdventurePartyLeader = Лидер группы
 AdventurePartyReady = Участвует в дуэли
@@ -35,4 +35,4 @@ AdventurePartyCall = { $name } бросает вызов противнику { 
 AdventurePartyTimer = { $seconds } с
 AdventurePartySeal = Если вы присоединитесь, в начале боя вы переместитесь к Печати дуэли.
 WorldWatchUnavailable = Эту дуэль сейчас нельзя посмотреть.
-WorldRallyUnavailable = Телепортироваться можно только из города к участнику группы в лесу.
+WorldRallyUnavailable = Телепортироваться можно только из города к участнику группы в диких землях.

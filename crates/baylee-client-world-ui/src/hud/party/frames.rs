@@ -15,8 +15,8 @@ fn status(member: &Member) -> (char, Color, Phrase) {
         );
     }
     let (mark, ink) = match member.zone {
-        Zone::Town => (glyph::HOUSE, tokens::GOLD),
-        Zone::Forest => (glyph::COMPASS, tokens::GAIN),
+        Zone::Town | Zone::Capital | Zone::Harbor => (glyph::HOUSE, tokens::GOLD),
+        Zone::Forest | Zone::Meadow | Zone::Fen | Zone::Ridge => (glyph::COMPASS, tokens::GAIN),
         Zone::Dungeon => (glyph::SKULL, Color::srgb(0.76, 0.66, 1.)),
     };
     (mark, ink, zone_name(member.zone))

@@ -1,188 +1,305 @@
-//! The regions as a north-up strip. The active gate names the next region,
-//! while a mark on the strip names the final destination.
+//! A north-up overview. The grid fixes the illustration positions, never the
+//! exits. Roads, threat levels and route hints come from this realm's graph.
 
 use baylee_client_core::Phrase;
-use baylee_client_kit::{controls, feel::Feel, glyph, px_fixed, tokens};
+use baylee_client_kit::{controls, feel::Feel, fonts::tf_bold, glyph, px_fixed, tokens};
 use baylee_world_client_core::AtlasTrip;
 use baylee_world_protocol::{Snapshot, Zone};
-use bevy::prelude::*;
+use bevy::{
+    prelude::*,
+    ui::{ColorStop, LinearGradient},
+};
 
+use super::PATINA;
 use crate::{
     input::{Action, choice},
-    projection::{travel, zone_name},
+    projection::{district, travel, zone_name},
     shell::Canvas,
 };
 
-// Gate pairs are reciprocal and each destination appears once. With the
-// three-region kit, a sole neighbour is also the route to the far region.
-// Legacy realms have two regions and no walking edge beyond the gate.
-fn order(view: &Snapshot) -> Vec<Zone> {
-    let here = view.me.zone;
-    match view.exits.as_slice() {
-        [a, b] if a.at.z <= b.at.z => vec![a.to, here, b.to],
-        [a, b] => vec![b.to, here, a.to],
-        [gate] => {
-            let mut rows = vec![here, gate.to];
-            if gate.at != gate.edge {
-                rows.extend(Zone::ALL.into_iter().filter(|&z| z != here && z != gate.to));
-            }
-            if gate.at.z < 0 {
-                rows.reverse();
-            }
-            rows
-        }
-        _ => vec![here],
+/// Even tracks carry the connecting roads. An older two- or three-zone
+/// package uses only the first column and no empty district slots.
+const TILES: [(Zone, i16, i16); Zone::ALL.len()] = [
+    (Zone::Dungeon, 1, 1),
+    (Zone::Forest, 1, 3),
+    (Zone::Fen, 3, 3),
+    (Zone::Ridge, 5, 3),
+    (Zone::Town, 1, 5),
+    (Zone::Meadow, 3, 5),
+    (Zone::Capital, 5, 5),
+    (Zone::Harbor, 5, 7),
+];
+
+pub(super) fn range(low: u8, high: u8) -> String {
+    if low == high {
+        low.to_string()
+    } else {
+        format!("{low}–{high}")
     }
+}
+
+/// Ordered steps to the active quest, ignoring the order of the gates in
+/// each local snapshot. Only the first crossing is actionable from here.
+fn path(view: &Snapshot) -> Vec<Zone> {
+    let mut at = view.me.zone;
+    let mut path = vec![at];
+    if let Some(target) = view.quest_zone {
+        while let Some(next) = view.routes.next(at, target) {
+            if path.contains(&next) {
+                break;
+            }
+            path.push(next);
+            at = next;
+        }
+    }
+    path
 }
 
 impl Canvas<'_, '_, '_> {
     pub(super) fn regions(&mut self, body: Entity, view: &Snapshot) {
-        self.section(body, self.tr(Phrase::WorldMapRegions), "");
         let m = self.kit.m;
-        let strip = self.node(
+        let expanded = TILES
+            .iter()
+            .any(|&(z, x, _)| x > 1 && view.routes.contains(z));
+        if !expanded {
+            self.section(body, self.tr(zone_name(view.me.zone)), "");
+        }
+        let columns = if expanded {
+            vec![
+                GridTrack::flex(1.),
+                GridTrack::px(m.scaled(12.)),
+                GridTrack::flex(1.),
+                GridTrack::px(m.scaled(12.)),
+                GridTrack::flex(1.),
+            ]
+        } else {
+            vec![GridTrack::flex(1.)]
+        };
+        let grid = self.node(
             body,
             Node {
-                flex_direction: FlexDirection::Column,
+                display: Display::Grid,
                 flex_shrink: 0.,
+                grid_template_columns: columns,
                 ..default()
             },
         );
-        // The north gate in each region leads to the row above.
-        let north_to_south = order(view);
-        for (index, &zone) in north_to_south.iter().enumerate() {
-            if index != 0 {
-                let neighbours = &north_to_south[..index];
-                let north = neighbours.contains(&view.me.zone);
-                let direction = view.quest_zone.map(|to| neighbours.contains(&to));
-                let link = self.node(
-                    strip,
-                    Node {
-                        height: m.px(13.),
-                        width: m.px(42.),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        ..default()
-                    },
-                );
-                if direction.is_some_and(|target| target != north) {
-                    let arrow = if north {
-                        glyph::CHEVRON_DOWN
-                    } else {
-                        glyph::CHEVRON_UP
-                    };
-                    self.icon(link, arrow, m.scaled(11.), tokens::GOLD);
-                } else {
-                    let thread = self.node(
-                        link,
-                        Node {
-                            height: Val::Percent(100.),
-                            width: px_fixed(1.),
-                            ..default()
-                        },
-                    );
-                    self.cmd
-                        .entity(thread)
-                        .insert(BackgroundColor(tokens::MIST));
-                }
+        if expanded {
+            let header = self.region_note(grid, 3, 1);
+            self.section(header, self.tr(Phrase::WorldMapRegions), "");
+            self.note(header, self.tr(Phrase::WorldMapDirections), tokens::MUTED);
+            let local = self.region_note(grid, 1, 7);
+            self.bold(local, self.tr(zone_name(view.me.zone)), PATINA);
+            let line = self.row(local, 7.);
+            if let Some((low, high)) = view.routes.levels(view.me.zone) {
+                self.icon(line, glyph::SKULL, m.small, tokens::GOLD);
+                let levels = Phrase::WorldRpgLevel.fill(self.lang(), &[&range(low, high)]);
+                let label = format!("{} · {levels}", self.tr(Phrase::WorldMapEnemy));
+                self.badge(line, &label, tokens::INK);
+            } else {
+                self.icon(line, glyph::SHIELD, m.small, PATINA);
+                self.badge(line, self.tr(Phrase::WorldMapSafe), tokens::INK);
             }
-            let row = self.node(
-                strip,
+        }
+        let path = path(view);
+        for (z, col, row) in TILES {
+            if !view.routes.contains(z) {
+                continue;
+            }
+            let card = self.node(
+                grid,
                 Node {
-                    min_height: m.px(58.),
-                    border_radius: BorderRadius::all(m.px(16.)),
-                    padding: UiRect::axes(m.px(10.), m.px(5.)),
-                    column_gap: m.px(9.),
-                    align_items: AlignItems::Center,
+                    grid_column: GridPlacement::start(col),
+                    grid_row: GridPlacement::start(row),
+                    min_width: px_fixed(0.),
+                    min_height: m.px(if expanded { 74. } else { 58. }),
+                    border_radius: BorderRadius::all(m.px(13.)),
                     border: UiRect::all(px_fixed(1.)),
+                    padding: UiRect::axes(m.px(7.), m.px(5.)),
+                    flex_direction: FlexDirection::Column,
+                    justify_content: JustifyContent::SpaceBetween,
                     ..default()
                 },
             );
-            if let Some(image) = self.map_art.and_then(|art| art.landscapes.get(&zone)) {
-                let backdrop = self.node(
-                    row,
+            self.region_card(card, view, z, expanded, path.contains(&z));
+            for (to, x, y) in TILES {
+                if !view.routes.links(z, to)
+                    || !((y == row && x == col + 2) || (x == col && y == row + 2))
+                {
+                    continue;
+                }
+                let traced = path
+                    .windows(2)
+                    .any(|pair| pair == [z, to] || pair == [to, z]);
+                let road = self.node(
+                    grid,
                     Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Percent(100.),
-                        height: Val::Percent(100.),
-                        top: px_fixed(0.),
-                        left: px_fixed(0.),
-                        border_radius: BorderRadius::all(m.px(15.)),
+                        grid_column: GridPlacement::start(x.midpoint(col)),
+                        grid_row: GridPlacement::start(y.midpoint(row)),
+                        justify_self: JustifySelf::Center,
+                        align_self: AlignSelf::Center,
+                        width: if x == col {
+                            px_fixed(2.)
+                        } else {
+                            Val::Percent(100.)
+                        },
+                        height: if y == row { px_fixed(2.) } else { m.px(12.) },
                         ..default()
                     },
                 );
-                self.cmd
-                    .entity(backdrop)
-                    .insert(ImageNode::new(image.clone()));
-            }
-            let ink = if zone == view.me.zone {
-                super::PATINA
-            } else if view.quest_zone == Some(zone) {
-                tokens::GOLD
-            } else {
-                tokens::INK
-            };
-            self.cmd
-                .entity(row)
-                .insert(BorderColor::all(ink.with_alpha(0.42)));
-            self.regional_marks(row, view, zone);
-            let caption = self.column(row, 0.);
-            self.bold(caption, self.tr(zone_name(zone)), ink);
-            // The strip is sorted geographically. Address the exit by its
-            // original snapshot index so the stop still denotes the same trip.
-            if let Some(i) = view.exits.iter().position(|gate| gate.to == zone) {
-                let hint = travel(zone, self.lang());
-                let trip = AtlasTrip::Exit(view.me.zone, zone);
-                self.cmd.entity(row).insert((
-                    choice(
-                        "atlas-trip",
-                        i as u8 + u8::from(view.me.portal.is_some()),
-                        false,
-                        Action::AtlasTrip(trip),
-                    ),
-                    Pickable::default(),
-                    AccessibleLabel::new(hint.clone()),
-                    controls::FocusTooltip,
-                ));
-                controls::attach_tooltip(self.cmd, row, self.kit, &hint);
-                let shade = Color::srgba(0.02, 0.055, 0.075, 0.88);
-                let arrow = self.node(
-                    row,
-                    Node {
-                        width: m.px(33.),
-                        height: m.px(33.),
-                        flex_shrink: 0.,
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        border: UiRect::all(px_fixed(1.)),
-                        border_radius: BorderRadius::MAX,
-                        ..default()
-                    },
-                );
-                self.cmd.entity(arrow).insert((
-                    BackgroundColor(shade),
-                    BorderColor::all(super::PATINA.with_alpha(0.47)),
-                    Feel::tinting_to(shade, Color::srgb(0.10, 0.32, 0.30)),
-                ));
-                self.icon(arrow, glyph::ARROW_RIGHT, m.small, super::PATINA);
+                self.cmd.entity(road).insert(BackgroundColor(if traced {
+                    tokens::GOLD
+                } else {
+                    tokens::MUTED.with_alpha(0.58)
+                }));
             }
         }
+        self.return_route(body, view);
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::tests::snapshot;
+    fn region_note(&mut self, parent: Entity, col: i16, row: i16) -> Entity {
+        self.node(
+            parent,
+            Node {
+                grid_column: GridPlacement::start_span(col, 3),
+                grid_row: GridPlacement::start(row),
+                flex_direction: FlexDirection::Column,
+                row_gap: self.kit.m.px(4.),
+                min_width: px_fixed(0.),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+        )
+    }
 
-    #[test]
-    fn a_legacy_realm_stops_at_the_forest() {
-        let mut view = snapshot();
-        let gate = &mut view.exits[0];
-        gate.edge = gate.at;
-        assert_eq!(order(&view), [Zone::Forest, Zone::Town]);
-        view.exits[0].edge.z = -235;
-        assert_eq!(order(&view), [Zone::Dungeon, Zone::Forest, Zone::Town]);
-        view.exits[0].to = Zone::Dungeon;
-        assert_eq!(order(&view), [Zone::Forest, Zone::Dungeon, Zone::Town]);
+    fn region_card(
+        &mut self,
+        card: Entity,
+        view: &Snapshot,
+        zone: Zone,
+        expanded: bool,
+        traced: bool,
+    ) {
+        let m = self.kit.m;
+        let ink = if zone == view.me.zone {
+            PATINA
+        } else if traced {
+            tokens::GOLD
+        } else {
+            tokens::INK
+        };
+        let exit = view.exits.iter().position(|gate| gate.to == zone);
+        let strength = if traced || exit.is_some() { 0.9 } else { 0.23 };
+        self.cmd.entity(card).insert((
+            BorderColor::all(ink.with_alpha(strength)),
+            BackgroundColor(tokens::OPAQUE),
+        ));
+        let layer = Node {
+            position_type: PositionType::Absolute,
+            left: px_fixed(0.),
+            top: px_fixed(0.),
+            width: Val::Percent(100.),
+            height: Val::Percent(100.),
+            border_radius: BorderRadius::all(m.px(12.)),
+            ..default()
+        };
+        if let Some(art) = self.map_art {
+            let backdrop = self.node(card, layer.clone());
+            self.cmd
+                .entity(backdrop)
+                .insert(art.postcard(zone, expanded));
+        }
+        let shade = self.node(card, layer);
+        let dark = Color::srgb(0.016, 0.04, 0.06);
+        self.cmd
+            .entity(shade)
+            .insert(BackgroundGradient::from(LinearGradient::to_bottom(vec![
+                ColorStop::percent(dark.with_alpha(0.31), 0.),
+                ColorStop::percent(dark.with_alpha(0.04), 33.),
+                ColorStop::percent(dark.with_alpha(0.82), 74.),
+                ColorStop::percent(dark.with_alpha(0.96), 100.),
+            ])));
+        let row = self.row(card, 4.);
+        self.danger_badge(row, view, zone, dark);
+        self.spacer(row);
+        self.regional_marks(row, view, zone);
+        if let Some(i) = exit {
+            let hint = travel(zone, self.lang());
+            let trip = AtlasTrip::Exit(view.me.zone, zone);
+            self.cmd.entity(card).insert((
+                choice(
+                    "atlas-trip",
+                    i as u8 + u8::from(view.me.portal.is_some()),
+                    false,
+                    Action::AtlasTrip(trip),
+                ),
+                Pickable::default(),
+                AccessibleLabel::new(hint.clone()),
+                controls::FocusTooltip,
+            ));
+            controls::attach_tooltip(self.cmd, card, self.kit, &hint);
+            self.travel_arrow(row, dark, traced);
+        }
+        self.cmd.spawn((
+            Text::new(self.tr(district(zone))),
+            tf_bold(self.kit.fonts, m.scaled(17.)),
+            TextColor(ink),
+            TextLayout::new(Justify::Center, bevy::text::LineBreak::WordOrCharacter),
+            Pickable::IGNORE,
+            ChildOf(card),
+        ));
+    }
+
+    fn danger_badge(&mut self, row: Entity, view: &Snapshot, zone: Zone, dark: Color) {
+        let m = self.kit.m;
+        let seal = self.node(
+            row,
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: m.px(4.),
+                padding: UiRect::axes(m.px(5.), m.px(2.)),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+        );
+        self.cmd
+            .entity(seal)
+            .insert(BackgroundColor(dark.with_alpha(0.82)));
+        if let Some((low, high)) = view.routes.levels(zone) {
+            let tone = if low > view.me.level() {
+                Color::srgb(1., 0.59, 0.42)
+            } else {
+                tokens::GOLD
+            };
+            self.icon(seal, glyph::SKULL, m.scaled(11.), tone);
+            self.badge(seal, &range(low, high), tone);
+        } else {
+            self.icon(seal, glyph::SHIELD, m.scaled(13.), PATINA);
+        }
+    }
+
+    fn travel_arrow(&mut self, row: Entity, dark: Color, traced: bool) {
+        let m = self.kit.m;
+        let arrow = self.node(
+            row,
+            Node {
+                width: m.px(24.),
+                height: m.px(24.),
+                flex_shrink: 0.,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+        );
+        let base = dark.with_alpha(0.92);
+        let accent = if traced { tokens::GOLD } else { PATINA };
+        self.cmd.entity(arrow).insert((
+            BackgroundColor(base),
+            BorderColor::all(accent),
+            Feel::tinting_to(base, Color::srgb(0.1, 0.32, 0.3)),
+        ));
+        self.icon(arrow, glyph::ARROW_RIGHT, m.scaled(13.), accent);
     }
 }

@@ -1,3 +1,5 @@
+mod frontier;
+
 use baylee_world_client_core::WorldClient;
 use baylee_world_protocol::{
     Event, Exit, Footprint, Model, NpcPosition, NpcRole, Point, Position, Prop, Zone,

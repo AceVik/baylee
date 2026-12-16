@@ -68,6 +68,44 @@ Six optional challengers wait in the side areas of the Echo Vault.
 Their levels range from 20 to 50. Marit the Sunwarden and the Eclipse
 Keeper can leave their rings if you win.
 
+### The road to Starhaven
+
+Follow the road east from the fountain in Sonnenhain, through the
+Amberfields and into High Town. Walk around the brass armillary and take
+the southern avenue for the docks. No quest, character level, fee or
+unlock is needed. The main road stays clear of aggressive patrols.
+An opponent off the road may still pursue you if you approach its camp.
+
+```text
+Echo Vault
+    |
+Whisperwood ---- Reedfen --------- Embercrest
+    |               |                  |
+Sonnenhain ----- Amberfields ----- High Town
+                                       |
+                                     Docks
+```
+
+| Region | Levels | Places to look for |
+| --- | --- | --- |
+| Amberfields | 1–3 | The mill, apple orchard, harvest fields and haystacks |
+| Reedfen | 4–6 | Willow ponds, fishing stands and raised paths |
+| Embercrest | 7–10 | The copper mine, basalt shelves, lava beds and the shaft guard |
+| Starhaven · High Town | Safe | The armillary, armourer, arcades and upper market |
+| Starhaven · Docks | Safe | The lighthouse, cranes, ships and three walkable piers |
+
+For the longer route, turn north at the mill road, then east at the
+reed beds and south on the crest. Return via the city or take the western
+spur through Whisperwood. Walk across each boundary or click a gate.
+The map uses the roads in the active package. It shows the full range of
+opponent levels, even while the strongest challenger is waiting to respawn.
+
+The three wilderness regions add 23 opponents. Their combat XP alone
+can take each starting ancestry to level 10 and the first deck expansion.
+Starhaven's two districts offer the same rest, retraining and Auction House
+services as Sonnenhain. The town portal still leads to the original
+fountain, including from either district. It remembers your departure point.
+
 ### Finding your way
 
 Click an NPC directly or press **E** to interact with the closest available
@@ -108,7 +146,7 @@ respectively, up to your maximum. Outside encounters, right-click a supply
 in your bag, or select its slot and choose **Use**. Each use spends one
 supply. At full life the supply stays in your bag.
 
-Outside town, press **T** to return to the fountain in Sonnenhain. A golden
+Outside Sonnenhain, press **T** to return to its fountain. A golden
 portal remembers your exact departure point. Click any vortex to open the
 map, then choose the golden return route or a connected region. Your hero
 approaches the selected opening and travels once in reach. You can also
@@ -131,7 +169,7 @@ lists. The same copies may be used in several lists.
 Use **1**, **2** or **3** to switch [Expedition decks](#expedition-commander).
 **B** opens Baylee's existing deck builder for the active slot.
 
-In Sonnenhain, press **H** or open the **Auction House** from your inventory.
+In Sonnenhain or Starhaven, press **H** or open the **Auction House** from your inventory.
 **Listings** shows other characters’ fixed-price offers. Choose an offer
 and confirm the price to buy. **Sell** lists a single item from a bag slot
 or a spare card that your saved decks can do without. Set a price of
@@ -157,8 +195,8 @@ the lead. A roster change invalidates pending requests.
 The party portraits show location and combat status. Right-click a
 portrait to watch a teammate even in another region. Click a nearby
 Duel Seal to watch its public table. Spectators cannot see private hands
-or make decisions. From Sonnenhain, rally to an available teammate in
-Whisperwood once per minute. Rally consumes your return portal and requires
+or make decisions. From a settlement, rally to an available teammate in
+the wilderness once per minute. Rally consumes your return portal and requires
 a safe landing spot. Dungeons still require their own entrance.
 
 If you attack or are ambushed, available teammates within 12 metres
@@ -434,10 +472,13 @@ See the [versioned routes](protocol.md#adventure-relay) and
   interpolation, the world view, sound and the existing duel UI.
   The server supplies a curated snapshot and movement deltas. Only local
   asset identifiers are resolved. See the [art register](../art/baylee/world/README.md).
-* **Content.** Cargo compiles the [starter source](../crates/baylee-world-engine/content/sonnenhain.json)
-  into a versioned binary `.bayworld` package. The package
-  holds three regions, 36 inhabitants, patrols, merchants, modular props,
-  enemy drops, bilingual dialogue, voice cues and 15 ordered quests.
+* **Content.** Cargo combines the [original and eastern regions](../crates/baylee-world-engine/content/)
+  into a version 3 binary `.bayworld` package. The package
+  holds eight regions, 112 inhabitants, 56 patrols, 15 merchants, modular
+  props, enemy drops, bilingual dialogue and the existing 15 ordered quests.
+  The original `sonnenhain.json` remains a stand-alone version 2 package.
+  Use the embedded starter or export the whole world from the editor for
+  all eight regions. An existing editor file retains its own regions.
   Each character remembers the people they have met. The closing chapter
   adds a [personal three-step story](adventure-stories.md). Read
   the [authoring guide](../crates/baylee-world-engine/README.md) to add
@@ -485,7 +526,7 @@ before deploying a pack. Set `BAYLEE_WORLD_CONTENT` to its absolute path
 for all world services at startup. Saving a project leaves the current
 realm alone. A running player can never edit its terrain or payouts.
 
-The client, workers, gateway and coordinator must run world protocol 14
+The client, workers, gateway and coordinator must run world protocol 15
 together. All three Adventure sockets use CBOR. Persistent characters,
 claims and listings use versioned binary records. Legacy JSON records
 remain readable and new writes use binary. Back up the realm before
@@ -561,7 +602,7 @@ victory share. The coordinator rejects partial lists of seat values.
   Add it first if it is missing. Check `cargo dev stack status` with the
   same `--state-dir` as at startup, then the gateway's
   `/health` world readiness and connected worker count. Discovery needs
-  an authenticated account and both zones assigned. Check for a second
+  an authenticated account and all loaded regions assigned. Check for a second
   coordinator, a missing role credential or a content digest mismatch.
 * Enable `BAYLEE_REALM_LOG=debug` and `BAYLEE_WORLD_LOG=debug` before
   starting the stack. Compare lease generations and encounter IDs in the
@@ -633,14 +674,14 @@ a deleted account's characters stay in the realm until an operator runs it.
 
 This is a trusted development installation. Workers share a role secret
 and can influence movement. Admit only known operators. A host with room
-for both zones can take over a failed worker's zone at the last accepted
+for all eight regions can take over a failed worker's zones at the last accepted
 positions. If capacity runs out, that zone pauses. The coordinator,
 gateway and database are still single points of availability. The
 protocol caps each zone at 64 players. Capacity under load is unmeasured.
 There is no federation between independent gateways or subdivision of
 one crowded zone.
 
-The map uses three fixed region identities with explicit handoffs. Terrain
+The map uses eight fixed region identities with explicit handoffs. Terrain
 themes and the original settlement are built into the renderer. The editor
 can add modular props and geometry. New mesh types, arbitrary new regions,
 instanced dungeons and direct card swaps require further development.

@@ -265,6 +265,11 @@ pub(super) fn weather(draw: &mut Painter, zone: Zone) {
         Zone::Town => (25., 340, [0xff_cb_6a, 0xff_f2_8c, 0xff_ec_d0]),
         Zone::Forest => (11., 310, [0xc1_ff_63, 0xff_e9_8c, 0x71_ff_f7]),
         Zone::Dungeon => (23., 410, [0xb1_cd_ff, 0x72_e6_ff, 0xb7_ae_ff]),
+        Zone::Meadow => (25., 380, [0xff_e8_86, 0xff_f8_c8, 0xff_ae_5d]),
+        Zone::Fen => (25., 495, [0x62_ff_db, 0xb4_ff_b2, 0x58_cc_fc]),
+        Zone::Ridge => (25., 350, [0xff_83_26, 0xff_cb_6a, 0xe9_55_1c]),
+        Zone::Capital => (25., 220, [0xfc_e7_b0, 0x5e_ec_ef, 0x00ff_c264]),
+        Zone::Harbor => (25., 165, [0xfb_e0_be, 0xe8_fc_ff, 0x8c_c6_ff]),
     };
     for i in 0..count {
         let at = Vec3::new(
@@ -272,7 +277,7 @@ pub(super) fn weather(draw: &mut Painter, zone: Zone) {
             rng.range(0.22, 3.8),
             rng.range(-25., 25.),
         );
-        let leaf = i % 4 == 0 && zone != Zone::Dungeon;
+        let leaf = i % 4 == 0 && matches!(zone, Zone::Forest | Zone::Town | Zone::Meadow);
         let paint = if leaf {
             rng.pick(&[0xc0_71_24, 0xff_ad_32u32, 0xc0_b3_44])
         } else {

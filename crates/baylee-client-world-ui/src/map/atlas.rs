@@ -7,7 +7,7 @@ use baylee_world_client_core::{Phase, WorldClient};
 use baylee_world_protocol::{Exit, Footprint, Prop, Snapshot, Zone};
 use bevy::{
     asset::RenderAssetUsages,
-    image::ImageSampler,
+    image::{CompressedImageFormats, ImageSampler, ImageType},
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
     tasks::{AsyncComputeTaskPool, Task, block_on, futures_lite::future::poll_once},
@@ -18,7 +18,8 @@ use super::ink;
 #[derive(Resource, Default)]
 pub(crate) struct MapArt {
     pages: BTreeMap<Zone, Page>,
-    pub(super) landscapes: BTreeMap<Zone, Handle<Image>>,
+    heartlands: Handle<Image>,
+    districts: Handle<Image>,
     revision: Option<u64>,
 }
 
@@ -32,7 +33,29 @@ struct Page {
 #[derive(Default)]
 pub(super) struct Jobs {
     pages: BTreeMap<Zone, Task<[Image; 2]>>,
-    landscapes: Option<Task<[Image; Zone::ALL.len()]>>,
+    landscapes: Option<Task<[Option<Image>; 2]>>,
+}
+
+const SHEETS: [&[u8]; 2] = [
+    include_bytes!("../../../baylee-client/assets/world/heartlands.png"),
+    include_bytes!("../../../baylee-client/assets/world/regions.png"),
+];
+
+fn paintings(bytes: &[u8]) -> Option<Image> {
+    match Image::from_buffer(
+        bytes,
+        ImageType::Extension("png"),
+        CompressedImageFormats::NONE,
+        true,
+        ImageSampler::linear(),
+        RenderAssetUsages::RENDER_WORLD,
+    ) {
+        Ok(image) => Some(image),
+        Err(error) => {
+            error!("Could not decode the regional atlas: {error}");
+            None
+        }
+    }
 }
 
 impl Jobs {
@@ -44,10 +67,14 @@ impl Jobs {
         if let Some(task) = self.landscapes.as_mut()
             && let Some(backdrops) = block_on(poll_once(task))
         {
-            for (zone, image) in Zone::ALL.into_iter().zip(backdrops) {
+            for (sheet, image) in [&atlas.heartlands, &atlas.districts]
+                .into_iter()
+                .zip(backdrops)
+            {
+                let Some(image) = image else { continue };
                 images
-                    .insert(atlas.landscapes[&zone].id(), image)
-                    .expect("reserved landscape");
+                    .insert(sheet.id(), image)
+                    .expect("reserved regional illustration");
             }
             self.landscapes = None;
         }
@@ -64,6 +91,30 @@ impl Jobs {
 }
 
 impl MapArt {
+    pub(super) fn postcard(&self, zone: Zone, compact: bool) -> ImageNode {
+        let (sheet, x, y) = match zone {
+            Zone::Town => (&self.heartlands, 450., 150.),
+            Zone::Forest => (&self.heartlands, 450., 450.),
+            Zone::Dungeon => (&self.heartlands, 450., 750.),
+            Zone::Meadow => (&self.districts, 255., 170.),
+            Zone::Fen => (&self.districts, 765., 170.),
+            Zone::Ridge => (&self.districts, 255., 510.),
+            Zone::Capital => (&self.districts, 765., 510.),
+            Zone::Harbor => (&self.districts, 255., 850.),
+        };
+        // The three-column grid has nearly 2:1 cards, the single-column
+        // legacy atlas has letterboxes. Crop at the horizon in both.
+        let crop = if compact {
+            Vec2::new(506., 256.)
+        } else {
+            Vec2::new(896., 112.)
+        };
+        ImageNode {
+            rect: Some(Rect::from_center_size(Vec2::new(x, y), crop)),
+            ..ImageNode::new(sheet.clone())
+        }
+    }
+
     pub(super) fn plate(&self, zone: Zone, mini: bool) -> Option<Handle<Image>> {
         Some(self.pages.get(&zone)?.plates[usize::from(mini)].clone())
     }
@@ -152,15 +203,12 @@ pub(super) fn prepare(
     };
     let mut new = MapArt::default();
     let atlas = art.as_deref_mut().unwrap_or(&mut new);
-    if atlas.landscapes.is_empty() {
-        // The three painted regional backdrops used to monopolise the
-        // first frame of the walk. Bake them beside the static charts.
-        for zone in Zone::ALL {
-            atlas.landscapes.insert(zone, images.reserve_handle());
-        }
-        jobs.landscapes = Some(
-            pool.spawn(async { Zone::ALL.map(|zone| texture(ink::SIZE, ink::panorama(zone))) }),
-        );
+    if atlas.revision.is_none() {
+        // Decode the two shared illustration sheets off the render thread,
+        // alongside the local chart.
+        atlas.heartlands = images.reserve_handle();
+        atlas.districts = images.reserve_handle();
+        jobs.landscapes = Some(pool.spawn(async { SHEETS.map(paintings) }));
     }
     if atlas.revision != Some(client.revision) {
         atlas.revision = Some(client.revision);
@@ -170,4 +218,29 @@ pub(super) fn prepare(
     if art.is_none() {
         commands.insert_resource(new);
     }
+}
+
+#[test]
+fn paintings_cover_each_zone_without_overlap() {
+    let size = SHEETS.map(|bytes| paintings(bytes).unwrap().size().as_vec2());
+    let images = Assets::<Image>::default();
+    let art = MapArt {
+        heartlands: images.reserve_handle(),
+        districts: images.reserve_handle(),
+        ..default()
+    };
+    let mut placed = [Vec::<Rect>::new(), Vec::new()];
+    for zone in Zone::ALL {
+        let node = art.postcard(zone, true);
+        let sheet = usize::from(node.image == art.districts);
+        let rect = node.rect.unwrap();
+        assert!(rect.min.cmpge(Vec2::ZERO).all() && rect.max.cmple(size[sheet]).all());
+        assert!(
+            placed[sheet]
+                .iter()
+                .all(|other| other.intersect(rect).is_empty())
+        );
+        placed[sheet].push(rect);
+    }
+    assert_eq!(placed.map(|cards| cards.len()), [3, 5]);
 }
