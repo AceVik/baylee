@@ -479,7 +479,7 @@ fn a_duel_with_a_verdict_leaves_its_run_settling_and_one_left_unfinished_does_no
     // F-TOWER-03 through the real way back: only a duel that ended waits for
     // its verified result; one left running is still the player's to resume.
     use bevy::ecs::system::RunSystemOnce;
-    for (duel, settles) in [(Some(duel_with_a_verdict()), true), (None, false)] {
+    for (duel, settles) in [(Some(Box::new(duel_with_a_verdict())), true), (None, false)] {
         let run = Uuid::now_v7();
         let mut state = LobbyState::default();
         state.echoes.playing = Some((run, Uuid::now_v7()));
@@ -488,7 +488,7 @@ fn a_duel_with_a_verdict_leaves_its_run_settling_and_one_left_unfinished_does_no
         app.insert_resource(Time::<()>::default());
         app.init_resource::<super::super::Scrolled>();
         if let Some(duel) = duel {
-            app.insert_resource(duel);
+            app.insert_resource(*duel);
         }
         app.world_mut().run_system_once(returned).unwrap();
         assert_eq!(

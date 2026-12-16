@@ -79,7 +79,7 @@ fn latency_budget() {
     let scene = common::s1();
     let card = scene.card("Elvish Visionary");
     let cost = scene.price(card);
-    let engines: [(&str, Engine); 2] = [
+    let engines: Vec<(&str, Engine)> = vec![
         ("v3 shipped", Engine::embedded()),
         ("v2 fallback", Engine::with(Model::fallback_v2())),
     ];
