@@ -247,7 +247,7 @@ fn editor_projects_the_selected_preview_then_sends_a_single_create() {
     press(&mut game, "rotate", 0);
     let preview = Appearance {
         people: People::Catfolk,
-        style: 3,
+        style: Appearance::STYLES - 1,
         skin: 3,
         hair: 5,
         eyes: 4,

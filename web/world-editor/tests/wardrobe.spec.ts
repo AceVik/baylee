@@ -89,6 +89,15 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
   const click = (id: string) => page.locator("#" + id).click();
   const canvas = page.locator("#figure");
   const ready = async () => expect(canvas).toHaveAttribute("data-preview", /^(ready|fallback)$/);
+  const details = page.locator("#details");
+  await expect(details.getByLabel("Gesicht").locator("option")).toHaveCount(8);
+  await expect(details.getByLabel("Frisur").locator("option")).toHaveCount(10);
+  await details.getByLabel("Geschlecht").selectOption("Masculine");
+  await details.getByLabel("Bart").selectOption("7");
+  await expect(details.getByLabel("Bart")).toHaveValue("7");
+  await click("undo");
+  await click("undo");
+  await expect(details.getByLabel("Bart")).toHaveCount(0);
   await click("fitActor");
   await expect(page.locator("#wardName")).toHaveText(source.name.de);
   await ready();
@@ -100,6 +109,14 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
   await expect(gender).toHaveValue(initialGender);
   await gender.selectOption(alternate);
   await expect(gender).toHaveValue(alternate);
+  const beard = page.locator("#wardBody-beard");
+  await expect(beard.locator("option")).toHaveCount(8);
+  await beard.selectOption("6");
+  await gender.selectOption(initialGender);
+  await expect(beard).toHaveCount(0);
+  await click("wardUndo");
+  await expect(beard).toHaveValue("6");
+  await click("wardUndo");
   await click("wardUndo");
   await expect(gender).toHaveValue(initialGender);
   const height = page.locator("#wardBody-height");
@@ -135,7 +152,8 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
   await click("wardTab-clothing");
   await page.locator("#wardSlot-head").selectOption("Cowl");
   await click("wardTab-body");
-  await page.locator("#wardBody-face").selectOption({ value: "3" });
+  await page.locator("#wardBody-face").selectOption({ label: "Sommersprossen" });
+  await page.locator("#wardBody-style").selectOption({ label: "Flechtkrone" });
   await click("ward-hair-4");
   await click("wardCopy");
   await page.locator("#wardSearch").fill("#24");
@@ -184,7 +202,7 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
     trim: "Jade",
   });
   expect(changed.town.npcs[0].appearance).toMatchObject({
-    face: 3, hair: 4, height: -25, fullness: 50,
+    face: 7, style: 9, hair: 4, height: -25, fullness: 50,
   });
   expect(changed.forest).toEqual(original.forest);
   expect(changed.quests).toEqual(original.quests);

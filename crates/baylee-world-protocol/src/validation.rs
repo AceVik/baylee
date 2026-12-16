@@ -40,6 +40,16 @@ impl Npc {
         self.id != 0
             && self.at.in_bounds()
             && self.appearance.valid()
+            && (self.appearance.beard == 0 || self.costume.species == crate::NpcSpecies::Base)
+            && (self.appearance.style < 4
+                || matches!(
+                    self.costume.species,
+                    crate::NpcSpecies::Base
+                        | crate::NpcSpecies::Angel
+                        | crate::NpcSpecies::Demon
+                        | crate::NpcSpecies::Dryad
+                        | crate::NpcSpecies::Satyr
+                ))
             && (self.role == NpcRole::Enemy || self.disposition == crate::Disposition::Neutral)
             && crate::valid_equipment(&self.equipped)
             && self.name.valid(64)

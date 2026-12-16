@@ -3,11 +3,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   ancestry,
+  assignBeard,
+  assignGender,
   assignOrigin,
+  beards,
   bodyColors,
+  canGrowBeard,
   colors,
   dress,
   DressingRoom,
+  faces,
+  facePresets,
+  hairstyle,
   matches,
   origin,
   outfit,
@@ -32,6 +39,50 @@ test("legacy gender defaults do not change neutral enemy behaviour", () => {
   const imported = decode(JSON.stringify(source)).forest.npcs.find((n) => n.id === enemy.id);
   assert.equal(imported.appearance.gender, "Masculine");
   assert.equal(imported.disposition, "Neutral");
+});
+
+test("the fitting room limits haircuts and beards to the resident's actual lineage", () => {
+  const actor = decode(starter).town.npcs[0];
+  assert.equal(faces.length, 8);
+  assert.equal(beards.length, 8);
+  for (const key of Object.keys(ancestry)) {
+    assignOrigin(actor, key);
+    const hair = Object.hasOwn(people, key) || ["Angel", "Demon", "Satyr", "Dryad"].includes(key);
+    const beard = ["Human", "Dwarf", "Elf"].includes(key);
+    assignGender(actor, "Masculine");
+    const cuts = hairstyle(actor)[1];
+    assert.equal(cuts.length, hair ? 10 : 4);
+    assert.equal(facePresets(actor).length, hair ? 8 : 4);
+    assert.equal(canGrowBeard(actor), beard);
+    assignBeard(actor, 7);
+    assert.equal(actor.appearance.beard, beard ? 7 : undefined);
+    assignGender(actor, "Feminine");
+    assert.equal(canGrowBeard(actor), false);
+    assert.equal(actor.appearance.beard, undefined);
+    assert.equal(hairstyle(actor)[1].length, cuts.length);
+    if (hair) assert.notDeepEqual(hairstyle(actor)[1], cuts);
+  }
+});
+
+test("switching to a feathered resident clears incompatible features in one undo step", () => {
+  const source = decode(starter);
+  const actor = source.town.npcs[0];
+  assignOrigin(actor, "Elf");
+  assignGender(actor, "Masculine");
+  actor.appearance.style = 9;
+  const room = new DressingRoom(source);
+  const draft = room.actors.get(actor.id);
+  room.edit(actor.id, (n) => assignBeard(n, 6));
+  assert.equal(room.changed.size, 1);
+  room.edit(actor.id, (n) => assignOrigin(n, "Raven"));
+  assert.equal(draft.appearance.beard, undefined);
+  assert.equal(draft.appearance.style, 0);
+  room.travel();
+  assert.equal(draft.appearance.beard, 6);
+  assert.equal(draft.appearance.style, 9);
+  room.edit(actor.id, (n) => assignBeard(n, 0));
+  assert.equal(room.changed.size, 0);
+  assert.equal(draft.appearance.beard, undefined);
 });
 
 test("each lineage has six skin swatches, preserves clothes and uses its correct base", () => {

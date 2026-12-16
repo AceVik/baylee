@@ -12,7 +12,10 @@ import {
   zones,
 } from "./world.js";
 import type { Item, Npc, Point, Profile, Quest, Scene, Tool, Words, Zone } from "./world.js";
-import { origin, ancestry, assignOrigin, type Ancestry } from "./costume.js";
+import {
+  ancestry, assignBeard, assignGender, assignOrigin, beards, canGrowBeard,
+  facePresets, hairstyle, origin, type Ancestry,
+} from "./costume.js";
 import { portrait } from "./emblem.js";
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text?: string) {
@@ -298,6 +301,9 @@ export function inspector(
     });
     if ((patrol?.route.length ?? 0) < 16)
       root.append(button("+ Wegpunkt auf Karte", () => tool("waypoint")));
+    const [style, cuts] = hairstyle(n);
+    const preset = (name: string, value: number, labels: string[], set: (index: number) => void) =>
+      select(name, String(value), Object.fromEntries(labels.entries()), (s) => set(Number(s)));
     root.append(
       hint("Der letzte Wegpunkt führt zurück zum Start der Figur."),
       title("Aussehen"),
@@ -309,10 +315,10 @@ export function inspector(
           (s) => assignOrigin(n, s as Ancestry),
         ),
         select(
-          "Gestalt",
+          "Geschlecht",
           look.gender ?? "Masculine",
           { Masculine: "Männlich", Feminine: "Weiblich" },
-          (s) => (look.gender = s as Npc["appearance"]["gender"]),
+          (s) => assignGender(n, s === "Feminine" ? "Feminine" : "Masculine"),
         ),
       ),
       row(
@@ -321,7 +327,7 @@ export function inspector(
       ),
       row(
         number("Körperbau", look.physique ?? 0, (s) => (look.physique = s), 0, 2),
-        number("Gesicht", look.face ?? 0, (s) => (look.face = s), 0, 3),
+        preset("Gesicht", look.face ?? 0, facePresets(n), (s) => (look.face = s)),
       ),
       row(
         number("Haut", look.skin, (s) => (look.skin = s), 0, 5),
@@ -329,10 +335,12 @@ export function inspector(
       ),
       row(
         number("Haarfarbe", look.hair, (s) => (look.hair = s), 0, 5),
-        number("Frisur", look.style, (s) => (look.style = s), 0, 3),
+        number("Umhang", look.cloak, (s) => (look.cloak = s), 0, 5),
       ),
-      number("Umhang", look.cloak, (s) => (look.cloak = s), 0, 5),
+      preset(style, look.style, cuts, (s) => (look.style = s)),
     );
+    if (canGrowBeard(n))
+      root.append(preset("Bart", look.beard ?? 0, beards, (s) => assignBeard(n, s)));
     const slot = (label: string) => {
       const group = gear.filter((id) => catalogue[id][1] === label);
       const current = n.equipped?.find((item) => group.includes(item));

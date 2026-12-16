@@ -135,12 +135,22 @@ pub(super) fn follow(
     let (transform, height) = match stage.view {
         View::Create => {
             let Ok(window) = windows.single() else { return };
-            portrait_camera(
+            let avatar = Avatar::player(client.appearance);
+            let (mut camera, mut height) = portrait_camera(
                 Vec2::new(window.width(), window.height()),
                 client.preview_zoom,
-                Avatar::player(client.appearance).stature(),
+                avatar.stature(),
                 client.selected.is_some(),
-            )
+            );
+            if client.preview_zoom > 3. {
+                // Keep the horizontal centre between the panels as the
+                // lens closes in. Leave room for ears and tall hairstyles.
+                let close = 0.88 * avatar.stature();
+                camera.translation.x *= close / height;
+                camera.translation.y = 3.1 + avatar.head_centre() - 0.065 * close;
+                height = close;
+            }
+            (camera, height)
         }
         View::Explore(..) => {
             let Ok(player) = player.single() else { return };

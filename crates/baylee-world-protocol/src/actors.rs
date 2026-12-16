@@ -108,6 +108,9 @@ pub struct Appearance {
     /// Facial preset.
     #[serde(default, skip_serializing_if = "is_default")]
     pub face: u8,
+    /// Zero keeps the historical ancestry default, including dwarf beards.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub beard: u8,
     /// Body proportions.
     #[serde(default, skip_serializing_if = "is_default")]
     pub physique: u8,
@@ -120,6 +123,19 @@ pub struct Appearance {
 }
 
 impl Appearance {
+    /// Number of cuts in each gender's hair catalogue.
+    pub const STYLES: u8 = 10;
+    /// Facial profiles, including freckles and the weathered profile.
+    pub const FACES: u8 = 8;
+    /// Beard options including the ancestry default.
+    pub const BEARDS: u8 = 8;
+
+    /// Catfolk have a muzzle and whiskers of their own.
+    #[must_use]
+    pub fn supports_beard(self) -> bool {
+        self.gender != Gender::Feminine && self.people != People::Catfolk
+    }
+
     /// Symmetric limit for the height slider in percentage points.
     pub const MAX_HEIGHT: i8 = 25;
     /// Symmetric limit for the body fullness slider.
@@ -133,8 +149,10 @@ impl Appearance {
 
     /// Every swatch must be available for every playable ancestry.
     pub fn valid(self) -> bool {
-        self.style < 4
-            && self.face < 4
+        self.style < Self::STYLES
+            && self.face < Self::FACES
+            && self.beard < Self::BEARDS
+            && (self.beard == 0 || self.supports_beard())
             && self.physique < 3
             && (-Self::MAX_HEIGHT..=Self::MAX_HEIGHT).contains(&self.height)
             && (-Self::MAX_FULLNESS..=Self::MAX_FULLNESS).contains(&self.fullness)

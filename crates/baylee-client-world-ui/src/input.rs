@@ -44,6 +44,7 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "fullness",
         "cut-before",
         "cut-after",
+        "beard",
         "skin",
         "hair",
         "eyes",

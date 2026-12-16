@@ -2658,7 +2658,7 @@ a region. Give access only to trusted operators. Account deletion currently
 requires [a separate realm erasure](privacy.md).
 
 `GET /world/status` expects the regular session bearer, including a guest's
-where enabled. It answers `{"version":6,"online":false}` with `no-store`
+where enabled. It answers `{"version":7,"online":false}` with `no-store`
 when the relay is disabled, absent or recovering. `Ready(true)` opens player
 admission and `Ready(false)` pauses it. New sessions and connections remain
 subject to bans, terms and the ordinary account authorization checks.
@@ -2672,9 +2672,9 @@ messages, invalid envelopes and excess input close the offending socket.
 
 | Upgrade (GET) | Credential | To gateway → from gateway | Input rate/s and burst |
 |---|---|---|---|
-| `/world/realm?version=6` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
-| `/world/worker?version=6` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
-| `/world/ws?version=6` | player session | `Command` → `Event` | 30, 60 |
+| `/world/realm?version=7` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
+| `/world/worker?version=7` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
+| `/world/ws?version=7` | player session | `Command` → `Event` | 30, 60 |
 
 - Operator credentials are disjoint, with no default or fallback to an agent
   token. A missing or wrong credential returns 401. A second coordinator gets
@@ -2709,6 +2709,11 @@ messages, invalid envelopes and excess input close the offending socket.
   The Adventure client localizes that name and selects the arena by zone.
   The enemy tier and each traveller's starter determine the opposing
   decks independently of these display fields.
+
+**World version 7.** Upgrade all relay peers together. Appearance allows
+hair styles 0–9 and faces 0–7. The optional beard index 0–7 is omitted
+at zero to preserve the encoding and appearance of existing heroes.
+Older clients cannot decode the extra field or validate the expanded ranges.
 
 **World version 6.** Update the gateway, coordinator, workers and clients
 together. A private character includes ordered bag slots, additional card

@@ -5,6 +5,42 @@ use crate::{
 use uuid::Uuid;
 
 #[test]
+fn extended_looks_are_bounded_and_keep_old_encodings() {
+    let mut look = Appearance::default();
+    assert!(serde_json::to_value(look).unwrap().get("beard").is_none());
+    look.style = Appearance::STYLES - 1;
+    look.face = Appearance::FACES - 1;
+    look.beard = Appearance::BEARDS - 1;
+    assert!(look.valid());
+    let bytes = serde_json::to_vec(&look).unwrap();
+    assert_eq!(serde_json::from_slice::<Appearance>(&bytes).unwrap(), look);
+    for bad in [
+        Appearance {
+            style: Appearance::STYLES,
+            ..look
+        },
+        Appearance {
+            face: Appearance::FACES,
+            ..look
+        },
+        Appearance {
+            beard: Appearance::BEARDS,
+            ..look
+        },
+        Appearance {
+            gender: crate::Gender::Feminine,
+            ..look
+        },
+        Appearance {
+            people: crate::People::Catfolk,
+            ..look
+        },
+    ] {
+        assert!(!bad.valid());
+    }
+}
+
+#[test]
 fn new_appearances_are_explicit_and_legacy_gender_keeps_its_receipt_encoding() {
     use crate::Gender;
     use serde_json::{from_value, to_value};

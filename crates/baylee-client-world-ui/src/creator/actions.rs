@@ -14,6 +14,7 @@ pub(crate) enum Pick {
     Name,
     ToggleGender,
     Face(bool),
+    Beard(bool),
     Build(bool),
 }
 
@@ -76,7 +77,15 @@ pub(crate) fn edit(client: &mut WorldClient, action: Action) {
             client.preview_yaw =
                 (client.preview_yaw + std::f32::consts::FRAC_PI_4) % std::f32::consts::TAU;
         }
-        Action::Zoom => client.preview_zoom = if client.preview_zoom > 1.5 { 1.0 } else { 2.0 },
+        Action::Zoom => {
+            client.preview_zoom = if client.preview_zoom > 3. {
+                1.0
+            } else if client.preview_zoom > 1.5 {
+                4.0
+            } else {
+                2.0
+            }
+        }
         Action::Enter => enter(client),
         Action::Creator(Pick::Hero(id)) if client.selected.is_some() => preview(client, id),
         Action::Creator(Pick::Roster) => {
@@ -107,7 +116,12 @@ fn customize(client: &mut WorldClient, action: Action) {
                 Gender::Feminine => Gender::Masculine,
             };
         }
-        Action::Creator(Pick::Face(next)) => avatar.face = cycle(avatar.face, next, 4),
+        Action::Creator(Pick::Face(next)) => {
+            avatar.face = cycle(avatar.face, next, Appearance::FACES)
+        }
+        Action::Creator(Pick::Beard(next)) if avatar.supports_beard() => {
+            avatar.beard = cycle(avatar.beard, next, Appearance::BEARDS)
+        }
         Action::Creator(Pick::Build(next)) => avatar.physique = cycle(avatar.physique, next, 3),
         Action::People(people) => avatar.people = people,
         Action::Dye(dye, index) => match dye {
@@ -116,8 +130,11 @@ fn customize(client: &mut WorldClient, action: Action) {
             Dye::Eyes => avatar.eyes = index,
             Dye::Cloak => avatar.cloak = index,
         },
-        Action::Haircut(next) => avatar.style = cycle(avatar.style, next, 4),
+        Action::Haircut(next) => avatar.style = cycle(avatar.style, next, Appearance::STYLES),
         Action::Starter(next) => client.starter = cycle(client.starter, next, 3),
         _ => {}
+    }
+    if !avatar.supports_beard() {
+        avatar.beard = 0;
     }
 }

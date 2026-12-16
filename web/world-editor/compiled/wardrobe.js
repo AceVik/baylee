@@ -1,5 +1,5 @@
 import { button, el } from "./fields.js";
-import { ancestry, assignOrigin, bodyColors, colors, dress, DressingRoom, matches, origin, outfit, parts, presets, skinPalette, slots, } from "./costume.js";
+import { ancestry, assignBeard, assignGender, assignOrigin, beards, bodyColors, canGrowBeard, colors, dress, DressingRoom, facePresets, hairstyle, matches, origin, outfit, parts, presets, skinPalette, slots, } from "./costume.js";
 import { garment, portrait, swatch } from "./emblem.js";
 import { allNpcs, available, encode, roles, zones } from "./world.js";
 import { Preview } from "./preview.js";
@@ -10,32 +10,6 @@ const tabs = {
     clothing: "Kleidung",
     colors: "Farben",
 };
-function hairstyle(key) {
-    switch (key) {
-        case "Hawk":
-        case "Raven":
-        case "Owl":
-            return ["Federkrone", ["Kurz", "Leicht erhöht", "Hoch", "Sehr hoch"], "Federn"];
-        case "Lizard":
-        case "Drake":
-            return ["Kopfkamm", ["Einzelspitze", "Fächer", "Hoher Kamm", "Breiter Kamm"], "Kammfarbe"];
-        case "Orc":
-        case "Goblin":
-        case "Troll":
-            return ["Haarkamm", ["Kurz", "Mittel", "Hoch", "Sehr hoch"], "Haare"];
-        case "Ogre":
-            return ["Haarknoten", ["Zurückgelegt", "Links", "Hochgesteckt", "Rechts"], "Haare"];
-        case "Wolf":
-        case "Fox":
-        case "Hare":
-        case "Stag":
-        case "Boar":
-        case "Minotaur":
-            return ["Stirnlocke", ["Natürlich", "Seitlich", "Aufgestellt", "Geflochten"], "Mähne"];
-        default:
-            return ["Frisur", ["Windzerzaust", "Bob", "Hochsteckfrisur", "Flechtzopf"], "Haare"];
-    }
-}
 const population = {
     Grundvölker: ["Human", "Catfolk", "Elf", "Dwarf"],
     "Orks und Riesen": ["Orc", "Goblin", "Troll", "Ogre"],
@@ -267,13 +241,16 @@ export function wardrobe(current, validate, accept) {
         options.append(measure(n, "height"), measure(n, "fullness"));
         section("Körper und Gesicht");
         const grid = el("div", "cloth-grid");
-        const [style, cuts, tint] = hairstyle(origin(n));
+        const [style, cuts, tint] = hairstyle(n);
         for (const [key, name, labels] of [
             ["gender", "Geschlecht", ["Männlich", "Weiblich"]],
             ["physique", "Körperbau", ["Ausgewogen", "Schlank", "Kräftig"]],
-            ["face", "Gesicht", ["Ausgewogen", "Kantig", "Sanft", "Gezeichnet"]],
+            ["face", "Gesicht", facePresets(n)],
             ["style", style, cuts],
+            ["beard", "Bart", beards],
         ]) {
+            if (key === "beard" && !canGrowBeard(n))
+                continue;
             const label = el("label", "", name), picker = el("select");
             picker.id = "wardBody-" + key;
             labels.forEach((value, i) => picker.add(new Option(value, String(i))));
@@ -282,7 +259,9 @@ export function wardrobe(current, validate, accept) {
                 key === "gender" ? genders.indexOf(appearance.gender ?? "Masculine") : (appearance[key] ?? 0);
             picker.onchange = () => edit((actor) => {
                 if (key === "gender")
-                    actor.appearance.gender = genders[picker.selectedIndex];
+                    assignGender(actor, genders[picker.selectedIndex]);
+                else if (key === "beard")
+                    assignBeard(actor, picker.selectedIndex);
                 else
                     actor.appearance[key] = picker.selectedIndex;
             });

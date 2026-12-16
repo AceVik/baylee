@@ -14,11 +14,14 @@ selecting a gateway and signing in.
    two workers and the interactive desktop client. Wait for `STACK_READY`.
    Use `cargo dev stack client` for another player. Pick distinct guests.
 2. Open **Adventure**. Choose a Human, Catfolk, Elf or Dwarf, name the
-   character, adjust the face, build, gender, hair, colours and eyes,
+   character, adjust the face, build, gender, hair, beard, colours and eyes,
    and choose one of three decks. Enter a name of 2–20 characters below
    the preview for each new hero. Names must be unique within your roster.
    Drag horizontally on the preview to turn the model in both creation
-   and selection. The rotation and zoom buttons also work by keyboard.
+   and selection. Zoom cycles through the whole outfit, upper body and
+   face. The rotation and zoom buttons also work by keyboard. Each gender
+   has ten haircuts. Masculine humans, elves and dwarves can also change
+   their facial hair. The default retains each ancestry's original look.
    Return to the lobby and reopen Adventure to switch or add a hero. A new
    traveller has 12 gold and starts beside the town fountain.
 3. Use **WASD** or click the ground to walk, hold to steer and scroll to zoom. Talk to
@@ -204,7 +207,9 @@ head or chest close-up to check horns, armour and wings. The editor asks
 the local Rust process for the same posed mesh used in the desktop
 client. Compare with the original, then apply the changes and save the
 project. The old four player ancestries are unchanged. NPCs have another
-19 body plans and a separate wardrobe. Cosmetic pieces do not add items
+19 body plans and a separate wardrobe. Angels, demons, satyrs and dryads
+share the extended face and hair catalogues. Other special heads keep
+their own four variants. Cosmetic pieces do not add items
 to the merchant, the loot table or a player's inventory.
 
 Use `cargo run -p baylee-world-editor -- --check --file <project.json>`

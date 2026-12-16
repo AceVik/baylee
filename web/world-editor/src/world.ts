@@ -113,6 +113,7 @@ export type Npc = {
     style: number;
     gender?: "Masculine" | "Feminine";
     face?: number;
+    beard?: number;
     physique?: number;
     height?: number;
     fullness?: number;

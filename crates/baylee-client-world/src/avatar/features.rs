@@ -1,4 +1,8 @@
-//! Ears, whiskers and the dwarves' braided and banded beards.
+//! Ears, whiskers and facial hair. The original twin braids remain the
+//! default for dwarves.
+
+mod grooming;
+pub(super) use grooming::{beard, stubble};
 
 use baylee_world_protocol::People;
 use bevy::prelude::*;
@@ -155,7 +159,7 @@ pub(super) fn muzzle(m: &mut Sculpt, p: &Palette) {
     m.cord(p.ink, 0.35, vec3(0., -10., 25.65), vec3(0., -14.6, 24.12));
 }
 
-pub(super) fn beard(m: &mut Sculpt, p: &Palette) {
+fn braids(m: &mut Sculpt, p: &Palette) {
     for s in SIDES {
         for i in 0..5_u8 {
             let f = f32::from(i);
