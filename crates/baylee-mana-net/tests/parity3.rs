@@ -135,3 +135,21 @@ fn the_census_reading_of_a_row_differs_from_the_serve_reading_only_in_the_added_
     }
     assert!(differing > 0);
 }
+
+/// The candidate net of the full P7 run (`models/mana-v3-p7.bmn`, the same bytes as `p7/net.bmn`):
+/// 1,000 rows of the gate sets scored by the JAX integer forward.
+#[test]
+fn the_p7_candidate_net_scores_the_trainers_rows_bit_for_bit() {
+    assert_eq!(
+        include_bytes!("data/v3/p7/net.bmn").as_slice(),
+        include_bytes!("../models/mana-v3-p7.bmn").as_slice()
+    );
+    check(
+        include_bytes!("data/v3/p7/net.bmn"),
+        include_bytes!("data/v3/p7/rows.bin"),
+        include_bytes!("data/v3/p7/scores.bin"),
+        include_bytes!("data/v3/p7/picks.bin"),
+        false,
+        1000,
+    );
+}
