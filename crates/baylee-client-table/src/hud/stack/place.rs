@@ -65,7 +65,8 @@ const PLACED_LEAST: f32 = 58.0 + STACK_FULL_HEIGHT;
 
 /// The panel's room on a window `window` logical pixels big: [`panel_room`]'s
 /// column, or on a desktop where the player put it ([`placed`]). `tall` is
-/// the panel's height as last laid out, which only a drag asks for.
+/// how much of the panel must stand above the hand zone: while it is held,
+/// all of it as drawn; else its head, its controls and a top row.
 #[must_use]
 pub(in crate::hud) fn room_for(
     window: Vec2,
@@ -85,9 +86,9 @@ pub(in crate::hud) fn room_for(
 /// window's edges less its width; down, from under the corner buttons, where
 /// its column starts, to its column's foot over the hand zone — whose bar
 /// and hand are drawn over the panel, so a panel let down into it would be
-/// half hidden. Its top stays high enough for [`PLACED_LEAST`] — or, while
-/// it is held, for the `tall` it is drawn — to stand above that foot, and it
-/// grows no lower than the foot. Clamped here, at every read, and never
+/// half hidden. Its top stays high enough for `tall` of it, and at least
+/// [`PLACED_LEAST`], to stand above that foot, and it grows no lower than
+/// the foot. Clamped here, at every read, and never
 /// written back: a window briefly made small must not move where the player
 /// put it on the window they play in.
 #[must_use]

@@ -69,6 +69,10 @@ pub struct StackFold {
     collapsed: bool,
     open: f32,
     groups: Vec<(ObjectId, bool, f32)>,
+    /// How tall the panel's head and controls stood at its last layout,
+    /// in logical pixels: kept across a rebuild, whose fresh panel is not
+    /// laid out yet, so a placed panel does not drop for a frame.
+    unlisted: f32,
 }
 impl Default for StackFold {
     fn default() -> Self {
@@ -76,6 +80,7 @@ impl Default for StackFold {
             collapsed: false,
             open: 1.0,
             groups: Vec::new(),
+            unlisted: 0.0,
         }
     }
 }
@@ -415,7 +420,11 @@ fn moved(from: f32, to: f32) -> bool {
 type StackViewportQuery<'w, 's> = Query<
     'w,
     's,
-    (&'static mut Node, &'static mut Visibility),
+    (
+        &'static mut Node,
+        &'static mut Visibility,
+        &'static ComputedNode,
+    ),
     (
         With<StackViewport>,
         Without<StackPanel>,
@@ -596,7 +605,7 @@ type StackGroupBodyQuery<'w, 's> = Query<
 type StackPanelQuery<'w, 's> = Query<
     'w,
     's,
-    &'static mut Node,
+    (&'static mut Node, &'static ComputedNode),
     (
         With<StackPanel>,
         Without<StackViewport>,
@@ -674,6 +683,24 @@ pub fn fold_the_stack(
         }
     }
     let placed_at = settings.as_deref().and_then(|s| s.stack_panel_at);
+    // What a placed panel keeps above the hand zone: all of it that is not
+    // its list — the head and the controls, which grow with the entry they
+    // answer for — and one top row. Measured off the last layout, so a panel
+    // let down low stands up as far as a new entry's controls need and back
+    // down when they go, and the place the player chose is kept.
+    if let Some(measured) = panels
+        .iter()
+        .zip(bodies.iter())
+        .map(|((_, panel), (_, _, list))| {
+            (panel.size().y - list.size().y) * panel.inverse_scale_factor()
+        })
+        .find(|rest| *rest > 0.0)
+        && (measured - fold.unlisted).abs() > 0.5
+    {
+        // Unmarked: what watches the fold is the player's folding.
+        fold.bypass_change_detection().unlisted = measured;
+    }
+    let unlisted = fold.unlisted;
     let mut room = windows.single().map_or(
         PanelRoom {
             top: TOP_CLEAR,
@@ -691,7 +718,7 @@ pub fn fold_the_stack(
                     strip_right(strips.iter()),
                 ),
                 placed_at,
-                0.0,
+                unlisted + STACK_FULL_HEIGHT,
             )
         },
     );
@@ -711,7 +738,7 @@ pub fn fold_the_stack(
             }
         }
     }
-    for mut node in &mut panels {
+    for (mut node, _) in &mut panels {
         // Through `bypass_change_detection` and marked changed only on a
         // real move: every frame used to write all of these.
         let node_ref = node.bypass_change_detection();
@@ -731,7 +758,7 @@ pub fn fold_the_stack(
     } else {
         0.0
     };
-    for (mut node, mut visibility) in &mut bodies {
+    for (mut node, mut visibility, _) in &mut bodies {
         let node_ref = node.bypass_change_detection();
         if set_px(&mut node_ref.max_height, cap) | set_px(&mut node_ref.min_height, floor) {
             node.set_changed();

@@ -370,3 +370,62 @@ fn a_drag_by_the_head_answers_nothing_but_the_move() {
     assert_eq!(duel.stack_selected, None, "a drag marked a stop");
     assert!(duel.outbox().is_empty(), "a drag sent {:?}", duel.outbox());
 }
+
+/// A panel let down low stands up as far as its head and the controls of a
+/// new entry need to keep a top row above the hand zone, and goes back down
+/// to where the player put it once they are gone; the place kept is the
+/// player's throughout, and a rebuilt panel not laid out yet does not drop.
+#[test]
+fn a_low_panel_stands_up_for_its_controls_and_back_down() {
+    let mut h = harness();
+    let column = column();
+    let foot = column.top + column.max_height;
+    let low = StackPanelPlace {
+        left: 200.0,
+        top: foot - PLACED_LEAST,
+    };
+    h.app
+        .world_mut()
+        .resource_mut::<crate::settings::ClientSettings>()
+        .stack_panel_at = Some(low);
+    let list = h
+        .app
+        .world_mut()
+        .spawn((StackViewport, Node::default()))
+        .id();
+    h.app.world_mut().entity_mut(h.panel).add_child(list);
+    let laid = |h: &mut Harness, panel: f32, listed: f32| {
+        for (entity, tall) in [(h.panel, panel), (list, listed)] {
+            let mut node = h
+                .app
+                .world_mut()
+                .get_mut::<ComputedNode>(entity)
+                .expect("laid out");
+            node.size.y = tall;
+            node.inverse_scale_factor = 1.0;
+        }
+        h.app.update();
+        h.drawn(WINDOW)
+    };
+    // An ability of the player's: the run button, the policy rows.
+    let drawn = laid(&mut h, 420.0, 120.0);
+    assert!(
+        (drawn.min.y - (foot - 300.0 - STACK_FULL_HEIGHT)).abs() < 0.6,
+        "the panel stands at {drawn:?} and its head, controls and a row need {}",
+        300.0 + STACK_FULL_HEIGHT
+    );
+    assert!((drawn.max.y - foot).abs() < 0.6, "{drawn:?}");
+    assert_eq!(h.place(), Some(low), "the player's place is kept");
+    // A rebuild: the new panel is not laid out yet, and it stays up.
+    let drawn = laid(&mut h, 0.0, 0.0);
+    assert!(
+        (drawn.min.y - (foot - 300.0 - STACK_FULL_HEIGHT)).abs() < 0.6,
+        "a rebuilt panel dropped to {drawn:?}"
+    );
+    // A spell of the opponent's: no controls but the run button.
+    let drawn = laid(&mut h, 180.0, 140.0);
+    assert!(
+        (drawn.min.y - low.top).abs() < 0.6,
+        "the panel stayed up at {drawn:?} after its controls went"
+    );
+}
