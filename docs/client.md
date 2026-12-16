@@ -1869,6 +1869,20 @@ the roomier flank beside the preview and the window's height allow, from the
 thumbnail, and the pointer cannot reach them to ask for more: it is on the
 host, and leaving it closes the preview.
 
+A **question about a card under its host** is not answered on the table
+alone (15.12.2026: Akiri, Fearless Voyager's "unattach an Equipment from a
+creature you control" offered two Equipment folded under one creature, and
+the shelf said "Click what you are choosing" over nothing to click). A
+`ChooseCards` that offers a permanent attached to another opens the zone
+browser's sheet on the battlefield's offered permanents
+(`Browser::offers_what_lies_under`, locked to `BrowseZone::Battlefield`), one
+row each with its picture, ticked and sent as every card question there is;
+a target question keeps the drawer's list. And a click on a host the
+question does not ask for, with exactly one card under it the question
+does, is a click on that card (`input::activation::answer_with`): the peek
+is a sliver 0.11 of a card wide or nothing. Two such cards under one host
+are not guessed between; the sheet tells them apart.
+
 The preview also says what the permanent has been **granted** (report 22:
 *"when Great Divide Guide grants another Ally its ability, the other Allies
 don't show they can now do it too"*): under the card, the slip the stack's

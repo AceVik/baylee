@@ -522,3 +522,49 @@ fn stack_ability_rows_carry_art_and_choice_close_clears_stack_tab() {
         "token ability carries its captured token art"
     );
 }
+
+/// A card question that offers Equipment lying under its creature (#305)
+/// opens the sheet on the battlefield's offered permanents: Akiri, Fearless
+/// Voyager's "unattach an Equipment from a creature you control" offered two
+/// Equipment folded under one Bears, and the table had nothing to click
+/// (15.12.2026). An offer of permanents that stand on their own stays a
+/// click on the table.
+#[test]
+fn a_card_question_about_equipment_under_its_creature_opens_the_sheet() {
+    let mut sword = printed(3, 0, "Short Sword", 1);
+    sword.attached_to = Some(obj(2));
+    let mut scimitar = printed(4, 0, "Leonin Scimitar", 1);
+    scimitar.attached_to = Some(obj(2));
+    let view = ViewBuilder::new(2)
+        .with_battlefield(0, vec![printed(2, 0, "Grizzly Bears", 2), sword, scimitar])
+        .build();
+    let asked = |options| {
+        Interaction::new(
+            Pending::ChooseCards {
+                player: me(),
+                options,
+                min: 0,
+                max: 1,
+                prompt: ChoicePrompt::Generic,
+                total: None,
+            },
+            me(),
+        )
+    };
+    let it = asked(vec![obj(3), obj(4)]);
+    let mut browser = Browser::new();
+    browser.follow(&view, Some(&it));
+    assert!(browser.is_open(), "a list to choose from");
+    assert!(browser.answers_here(Some(&it)));
+    assert_eq!(browser.locked(), Some(BrowseZone::Battlefield));
+    let rows = browser.rows(&view, Some(&it), Names::projected());
+    let ids: Vec<_> = rows.iter().map(|row| row.id).collect();
+    assert_eq!(ids.len(), 2, "the two Equipment and not the Bears: {ids:?}");
+    assert!(ids.contains(&obj(3)) && ids.contains(&obj(4)));
+    assert!(rows.iter().all(|row| row.standing.selectable));
+
+    let mut table = Browser::new();
+    let bears = asked(vec![obj(2)]);
+    table.follow(&view, Some(&bears));
+    assert!(!table.is_open(), "a permanent standing alone is clicked");
+}

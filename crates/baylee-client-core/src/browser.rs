@@ -1458,8 +1458,16 @@ impl Browser {
             return Some(BrowseZone::Stack);
         }
         let mut only = None;
+        // The battlefield is a tab only while its offered permanents are
+        // obscured (`follow`), so it is looked in only after every pile.
+        let zones: Vec<BrowseZone> = zones_of(view)
+            .into_iter()
+            .chain(
+                Self::offers_what_lies_under(view, interaction).then_some(BrowseZone::Battlefield),
+            )
+            .collect();
         for id in interaction.selectable() {
-            let found = zones_of(view).into_iter().find(|zone| {
+            let found = zones.iter().copied().find(|zone| {
                 objects_in(view, *zone)
                     .iter()
                     .any(|object| object.id == *id)
@@ -1534,8 +1542,30 @@ impl Browser {
         if Self::private_cast_choice(interaction) || Self::about_the_shown(view, interaction) {
             return true;
         }
+        if Self::offers_what_lies_under(view, interaction) {
+            return true;
+        }
         interaction.selectable().iter().any(|id| {
             !view.battlefield.iter().any(|o| o.id == *id) && !view.hand.iter().any(|h| h.id == *id)
+        })
+    }
+
+    /// Whether a card question offers a permanent attached to another: an
+    /// Aura, an Equipment or a Fortification the table lays under its host
+    /// (#305), a sliver of it or nothing at all, so the table cannot be
+    /// where it is chosen. Akiri, Fearless Voyager asks for "an Equipment
+    /// from a creature you control", and every answer lay folded under its
+    /// creature with no list to pick from (15.12.2026). Such a question
+    /// opens the sheet with the offered permanents as its rows. A target
+    /// question has its own list in the drawer and stays there.
+    fn offers_what_lies_under(view: &PlayerView, interaction: &Interaction) -> bool {
+        matches!(
+            interaction.pending(),
+            baylee_engine::choice::Pending::ChooseCards { .. }
+        ) && interaction.selectable().iter().any(|id| {
+            view.battlefield
+                .iter()
+                .any(|o| o.id == *id && o.attached_to.is_some())
         })
     }
 

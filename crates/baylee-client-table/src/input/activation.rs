@@ -295,9 +295,48 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
 /// instead of sending a second.
 fn answer_with(duel: &mut Duel, object: ObjectId) -> bool {
     let members = members_of(duel, object);
-    duel.interaction
+    if duel
+        .interaction
         .as_mut()
         .is_some_and(|i| i.toggle_group(&members) != SelectionOutcome::Rejected)
+    {
+        return true;
+    }
+    // A card lies tucked under its host (#305) and shows a sliver of itself
+    // or nothing: an Equipment under its creature was a target a few pixels
+    // wide. Where the question does not ask for the host but asks for one
+    // card under it, a click on the host is a click on that card. Two under
+    // one host are told apart in the question's own list (`Browser::wanted`).
+    let under: Vec<Vec<ObjectId>> = tucked_under(duel, object)
+        .into_iter()
+        .filter(|card| {
+            duel.interaction
+                .as_ref()
+                .is_some_and(|i| card.iter().any(|id| i.selectable().contains(id)))
+        })
+        .collect();
+    match under.as_slice() {
+        [only] => duel
+            .interaction
+            .as_mut()
+            .is_some_and(|i| i.toggle_group(only) != SelectionOutcome::Rejected),
+        _ => false,
+    }
+}
+
+/// The cards tucked under the card `object` is drawn in, each as the
+/// objects it stands for (#305, `CardGroup::attached`).
+fn tucked_under(duel: &Duel, object: ObjectId) -> Vec<Vec<ObjectId>> {
+    duel.board
+        .as_ref()
+        .and_then(|board| board.group(object))
+        .map_or_else(Vec::new, |group| {
+            group
+                .attached
+                .iter()
+                .map(|card| card.members.clone())
+                .collect()
+        })
 }
 
 /// Everything a card on the table stands for, or the object alone when it
