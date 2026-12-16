@@ -1,5 +1,18 @@
 # Legal & Licensing Policy
 
+### Starhaven · 17 December 2026
+
+The five districts use original geography, architecture, writing and
+[text-prompted map art](../art/baylee/world/starhaven.md). They add no
+card art, new image service, third-party game assets or recordings.
+The [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy)
+review of 16 December remains applicable to the card-table boundary.
+The [Higgsfield terms](https://higgsfield.ai/terms-of-use-agreement) §4.4
+say “Company does not claim ownership of any of your Inputs or Outputs”
+and give no exclusivity guarantee. Keep the output and derived data out
+of AI training under §5.2(iv). The Scryfall API and image documentation
+were unavailable during this check. Existing image rules remain in force.
+
 ### Adventure worldbuilding · 16 December 2026
 
 Point 4 of the [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy)
