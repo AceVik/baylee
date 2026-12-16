@@ -32,7 +32,9 @@
 //! `baylee_ai::plan_for_spell` so do the trained AI's menu (`netplay4`) and
 //! the challenge solver; the house's reading leaves it empty and plans as
 //! it was frozen; the client reads no mana ability whose cost asks a
-//! question (`manasources.rs`), so Urza is never one of its sources.
+//! question itself (`manasources::read_mana_ability`) and adds the seat's
+//! reading of exactly those permanents (`manasources::add_taps_that_ask`), so
+//! Urza is one of its sources and plans as the seat's do.
 
 use std::collections::VecDeque;
 

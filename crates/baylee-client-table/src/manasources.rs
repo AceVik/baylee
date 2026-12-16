@@ -126,7 +126,9 @@ pub fn sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
     // only when nothing pays without it (`manaplan/convert.rs`).
     baylee_client_core::manaplan::add_converters(
         &mut sources,
-        baylee_ai::mana_converters(view, legal),
+        baylee_ai::mana_converters(view, legal)
+            .into_iter()
+            .chain(counted_converters(view, legal)),
     );
     let costs = wanted(view, legal, None);
     for source in &mut sources {
@@ -143,7 +145,36 @@ pub fn sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
     );
     keep_what_restricted_mana_is_for(&mut sources, view, legal);
     baylee_client_core::manaplan::keep_the_larger_price(&mut sources);
+    add_taps_that_ask(&mut sources, view, legal);
     sources
+}
+
+/// The permanents whose mana ability asks the player something as its cost (a
+/// creature to sacrifice, a permanent to tap: Ashnod's Altar, Urza, Lord High
+/// Artificer, Springleaf Drum) are left out of [`read_mana_ability`], which
+/// reads colours and nothing the player decides. The seat's reading counts
+/// them, with the permanents their cost may spend ([`Source::fodder`]) and
+/// never more sacrifices than there are permanents to sacrifice
+/// ([`baylee_ai::seat_mana_sources`]), and this adds exactly those, one per
+/// permanent this reading has no source for.
+fn add_taps_that_ask(sources: &mut Vec<Source>, view: &PlayerView, legal: &LegalActions) {
+    let asks = legal.abilities.iter().any(|&(id, index)| {
+        matches!(
+            ability_at(view, id, index),
+            Some(
+                AbilityDef::Activated { cost, mana_ability: true, .. }
+                    | AbilityDef::ActivatedConditional { cost, mana_ability: true, .. }
+            ) if cost.parts.iter().any(cost_part_needs_choice)
+        )
+    });
+    if !asks {
+        return;
+    }
+    for extra in baylee_ai::seat_mana_sources(view, legal) {
+        if !sources.iter().any(|source| source.id == extra.id) {
+            sources.push(extra);
+        }
+    }
 }
 
 /// Keeps back a permanent whose *restricted* tap is what a card in hand
@@ -328,7 +359,7 @@ fn restricted_sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
 /// untapped where the rest pays both (the second Rishadan Port), as the
 /// seat plans (`baylee_ai::spend::plan_keeping`).
 #[allow(clippy::too_many_arguments)] // the payment, its price, the mana, and the two limits
-fn plan_spend(
+fn plan_spend_own(
     spend: Spend,
     cost: &ManaCost,
     pool: &baylee_view::ManaPoolView,
@@ -373,6 +404,64 @@ fn plan_spend(
     } else {
         run(&plain, &restricted)
     }
+}
+
+/// [`plan_spend_own`], and where this client's reading of the sources finds
+/// no payment, the seat's reading of them: [`baylee_ai::seat_mana_sources`]
+/// and the planners beside it, which the house and the Mana-AI pay with.
+///
+/// Both have to be asked, because they read different boards. This client's
+/// reading leaves out a source whose tap asks the player something (a
+/// sacrifice, a permanent to tap: Ashnod's Altar, Phyrexian Tower, Urza,
+/// Lord High Artificer, Springleaf Drum), which the seat's reading counts
+/// with the permanents that may be spent on it; and it does not count what
+/// convoke and improvise pay (CR 702.51a, 702.126a). A card they pay for was
+/// refused by the highlight although the engine casts it.
+///
+/// The client's plan is tried first and kept wherever it exists, so nothing
+/// that was payable before is paid differently. The seat's plan only ever
+/// *adds* a payment, and it is the same plan the click arms and the run
+/// taps, so a card is never lit that the click cannot pay for.
+///
+/// What the seat's planner cannot read stays refused (an ability that makes
+/// mana from a count the view does not show, a paid ability whose payment
+/// needs another paid ability first): the highlight withholds rather than
+/// guesses.
+#[allow(clippy::too_many_arguments)] // `plan_spend_own`'s
+fn plan_spend(
+    spend: Spend,
+    cost: &ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &LegalActions,
+    plain: &[Source],
+    life: Option<i32>,
+    except: Option<baylee_core::ids::ObjectId>,
+    admit: Option<&dyn Fn(baylee_core::ids::ObjectId) -> bool>,
+) -> Option<baylee_client_core::manaplan::Plan> {
+    plan_spend_own(spend, cost, pool, view, legal, plain, life, except, admit).or_else(|| {
+        // A Phyrexian symbol is settled with life only where the caller
+        // offered the life: the seat's planner always has it to give.
+        if life.is_none() && cost.phyrexian_count() > 0 {
+            return None;
+        }
+        match spend {
+            Spend::Cast(spell, way) => baylee_ai::plan_for_spell_assisted(
+                cost,
+                pool,
+                view,
+                legal,
+                spell,
+                way,
+                admit.unwrap_or(&|_| true),
+            ),
+            // Never the source itself: the strictest reading of "the rest pays".
+            Spend::Activate(source) if admit.is_none() => {
+                baylee_ai::plan_for_activation(cost, pool, view, legal, source, true)
+            }
+            _ => None,
+        }
+    })
 }
 
 /// The taps that cast `spell` the way `way` says at `cost`: the ordinary
@@ -1249,6 +1338,107 @@ pub fn hand_cost(card: &baylee_view::HandObject) -> Option<ManaCost> {
         .or(def.faces.first())?;
     Some(face.mana_cost)
 }
+/// The paid mana abilities whose output is a count of the board, which
+/// [`baylee_ai::mana_converters`] reads only as a fixed number: Cabal Coffers'
+/// "`{2}`, `{T}`: Add `{B}` for each Swamp you control", and every land and
+/// artifact written the same way. What it makes is counted by the same
+/// reader every other source of this kind is ([`baylee_ai::mana_poured`]),
+/// which answers `None` for a count the view cannot show, and then the
+/// ability is no converter at all.
+///
+/// The cost is the mana and the tap and nothing else, as for any converter,
+/// and the planner reaches for it only when nothing pays without it.
+fn counted_converters(
+    view: &PlayerView,
+    legal: &LegalActions,
+) -> Vec<(
+    baylee_core::ids::ObjectId,
+    baylee_client_core::manaplan::Converter,
+)> {
+    legal
+        .abilities
+        .iter()
+        .copied()
+        .chain(
+            legal
+                .unpaid_abilities
+                .iter()
+                .map(|&(id, index, _)| (id, index)),
+        )
+        .filter(|&(id, _)| legal.activation_increase(id) == 0)
+        .filter_map(|(id, index)| {
+            let (AbilityDef::Activated {
+                cost,
+                effects,
+                mana_ability: true,
+                ..
+            }
+            | AbilityDef::ActivatedConditional {
+                cost,
+                effects,
+                mana_ability: true,
+                ..
+            }) = ability_at(view, id, index)?
+            else {
+                return None;
+            };
+            if cost.mana == ManaCost::ZERO
+                || cost.mana.has_variable()
+                || !matches!(cost.parts, [baylee_cards_dsl::CostPart::TapSelf])
+            {
+                return None;
+            }
+            let [
+                Effect::AddMana {
+                    source: baylee_cards_dsl::ManaSource::Fixed(color),
+                    amount,
+                    distribution: baylee_cards_dsl::ManaDistribution::OneColor,
+                    restriction: None,
+                },
+            ] = *effects
+            else {
+                return None;
+            };
+            if matches!(amount, baylee_cards_dsl::Amount::Fixed(_)) {
+                return None;
+            }
+            let poured = baylee_ai::mana_poured(view, id, effects).filter(|n| *n > 0)?;
+            Some((
+                id,
+                baylee_client_core::manaplan::Converter {
+                    tap: Tap::Ability(index),
+                    cost: cost.mana,
+                    colors: vec![*color; usize::from(poured)],
+                    bundle: true,
+                    picks: 0,
+                },
+            ))
+        })
+        .collect()
+}
+
+/// Whether a step of `plan` taps a permanent whose cost asks the player
+/// something (a creature to sacrifice, a permanent to tap).
+///
+/// Such a plan is not paid in a payment window: the window is answered in
+/// one action and has no answer for the question the tap raises, so the
+/// engine would hand the whole of it back. It is tapped first instead, one
+/// step at a time, and the question reaches the player as any other does.
+#[must_use]
+pub fn plan_asks(view: Option<&PlayerView>, plan: &baylee_client_core::manaplan::Plan) -> bool {
+    let Some(view) = view else {
+        return false;
+    };
+    plan.steps.iter().any(|step| match step.tap {
+        Tap::Ability(index) => matches!(
+            ability_at(view, step.source, index),
+            Some(
+                AbilityDef::Activated { cost, .. } | AbilityDef::ActivatedConditional { cost, .. }
+            ) if cost.parts.iter().any(cost_part_needs_choice)
+        ),
+        Tap::Intrinsic => false,
+    })
+}
 
 #[cfg(test)]
 mod tests {
@@ -1273,7 +1463,16 @@ mod tests {
             abilities: vec![(id, 1)],
             ..Default::default()
         };
-        assert!(sources(&view, &legal).is_empty());
+        // The seat's reading counts the tap, with the permanents its cost may
+        // tap (none here), and the pips and the bubble still have none.
+        let read = sources(&view, &legal);
+        assert_eq!(read.len(), 1);
+        assert!(
+            read[0]
+                .fodder
+                .as_ref()
+                .is_some_and(|f| f.candidates.is_empty())
+        );
         assert!(offers(&view, &legal, id).is_empty());
 
         let seat = PlayerId::new(0);

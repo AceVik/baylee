@@ -1042,11 +1042,13 @@ fn fire_cast_payment(
             return;
         };
         duel.last_error = None;
-        duel.mana_run = Some(if payable {
-            crate::ManaRun::cast_first(object, confirmed).carrying(plan)
-        } else {
-            crate::ManaRun::new(edited.unwrap_or(plan), object, crate::RunEnd::Cast)
-        });
+        duel.mana_run = Some(
+            if payable && !crate::manasources::plan_asks(duel.view.as_ref(), &plan) {
+                crate::ManaRun::cast_first(object, confirmed).carrying(plan)
+            } else {
+                crate::ManaRun::new(edited.unwrap_or(plan), object, crate::RunEnd::Cast)
+            },
+        );
     } else if let Some(action) = duel
         .interaction
         .as_ref()
@@ -1057,11 +1059,13 @@ fn fire_cast_payment(
         duel.submit(action);
     } else if duel.reachable.contains(&object) {
         duel.last_error = None;
-        duel.mana_run = Some(if payable {
-            crate::ManaRun::cast_first(object, confirmed).carrying(plan)
-        } else {
-            crate::ManaRun::new(edited.unwrap_or(plan), object, crate::RunEnd::Cast)
-        });
+        duel.mana_run = Some(
+            if payable && !crate::manasources::plan_asks(duel.view.as_ref(), &plan) {
+                crate::ManaRun::cast_first(object, confirmed).carrying(plan)
+            } else {
+                crate::ManaRun::new(edited.unwrap_or(plan), object, crate::RunEnd::Cast)
+            },
+        );
     } else {
         duel.last_error = Some(Refusal::Said(Phrase::DeedWithdrawn));
     }
