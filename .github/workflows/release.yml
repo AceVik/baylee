@@ -66,6 +66,12 @@ env:
   # set up yet, and Android follows together with it. Quoted: YAML 1.1 reads
   # a bare on or off as a boolean.
   MOBILE_RELEASE: 'off'
+  # `on`: a tag builds the profiled rows from this commit's client profiles
+  # (`PROFILED_TARGETS` below) and stops without them. `off`: every row builds
+  # its client in `dist` without a profile, as an unprofiled row always does.
+  # 0.4.1-beta.o1 ships without client profiles (owner, 16.12.2026: the live
+  # fixes had to go out that evening; Windows' training alone took 2.5 h).
+  CLIENT_PROFILES: 'off'
 
 jobs:
   # `version`, `legacy-archives` and `notes` hold no write token and no
@@ -138,7 +144,9 @@ jobs:
             # run has, so its packages are built here and not promoted
             # (docs/releasing.md §"The client's profile"). A dry run promotes.
             if [ "$GITHUB_REF_TYPE" = tag ]; then
-              echo "client-profile=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+              if [ "$CLIENT_PROFILES" = on ]; then
+                echo "client-profile=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+              fi
             else
               echo "ci-run=$run" >> "$GITHUB_OUTPUT"
             fi

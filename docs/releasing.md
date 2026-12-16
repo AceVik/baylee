@@ -1380,7 +1380,7 @@ A release with a profile, from the top:
    the command writes the same section and the same `.sha256` from that profile,
    and its list is that release's 45 assets.
 
-Tags always require the listed profiles. The former repository variable
+Tags require the listed profiles while `CLIENT_PROFILES` in `release.yml` is `on`; with it `off` every row builds its client in `dist` without one (0.4.1-beta.o1, owner, 16.12.2026). The former repository variable
 `BAYLEE_CLIENT_PROFILE` no longer overrides this. It was set for
 `0.2.0-beta.o1` and `0.2.2-beta.o1` (27.11.2026), when the training stopped at its
 first scene: the header has three tabs since the client's polish and the lobby
