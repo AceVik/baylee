@@ -227,10 +227,17 @@ fn breathe(
 )]
 pub fn click_pulse(
     time: Res<Time>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
+    reduce: Option<Res<ReduceMotion>>,
     clicks: Option<Res<Messages<bevy::picking::events::PointerClick>>>,
-    mut memory: Option<ResMut<ClickPulseMemory>>,
+    activations: Option<Res<Messages<crate::shellkit::focus::Activated>>>,
+    memory: Option<ResMut<ClickPulseMemory>>,
+    mut next: Local<ClickPulseMemory>,
     mut click_cursor: Local<bevy::ecs::message::MessageCursor<bevy::picking::events::PointerClick>>,
+    mut activation_cursor: Local<
+        bevy::ecs::message::MessageCursor<crate::shellkit::focus::Activated>,
+    >,
+    mut clicked: Local<Vec<Entity>>,
+    mut activated: Local<Vec<crate::shellkit::focus::Stop>>,
     mut controls: Query<(
         Entity,
         Ref<Feel>,
@@ -239,42 +246,41 @@ pub fn click_pulse(
         Option<&crate::shellkit::focus::Stop>,
         Option<&PickingInteraction>,
         Has<Pressed>,
+        Has<bevy::ui::InteractionDisabled>,
         Option<&Pickable>,
         Option<&ChildOf>,
         &mut BackgroundColor,
         Option<(&FeelBorder, &mut BorderColor)>,
         Option<&mut BoxShadow>,
-        Option<&crate::shellkit::sheen::SheenSurface>,
     )>,
     held: Query<(
         Option<&PickingInteraction>,
         Has<Pressed>,
+        Has<bevy::ui::InteractionDisabled>,
         Option<&PulseKey>,
         Option<&crate::shellkit::focus::Stop>,
     )>,
-    mut sheen_materials: Option<ResMut<Assets<crate::shellkit::sheen::SheenMaterial>>>,
 ) {
-    let still = prefs.is_some_and(|p| p.all().reduce_motion);
-    let raw_dt = time.delta_secs();
-    let dt = if raw_dt.is_finite() {
-        raw_dt.clamp(0.0, 0.1)
-    } else {
-        0.0
-    };
-    let mut clicked_entities: Vec<Entity> = Vec::new();
+    let still = ReduceMotion::on(reduce.as_deref());
+    clicked.clear();
+    activated.clear();
     if let Some(clicks) = clicks.as_deref() {
         for ev in click_cursor.read(clicks) {
             if ev.button == PointerButton::Primary {
-                clicked_entities.push(ev.entity);
+                clicked.push(ev.entity);
             }
         }
     }
-    let decay = (-11.0 * dt).exp();
-    if let Some(mem) = memory.as_deref_mut()
-        && !mem.is_idle()
-    {
-        mem.decay(decay, still);
+    if let Some(events) = activations.as_deref() {
+        for ev in activation_cursor.read(events).filter(|ev| ev.by_key) {
+            activated.push(ev.stop);
+        }
     }
+    let decay = (-11.0 * baylee_client_kit::motion::sanitize_dt(time.delta_secs())).exp();
+    if let Some(mem) = memory.as_deref() {
+        next.advance_from(mem, decay, still);
+    }
+    let idle = clicked.is_empty() && activated.is_empty() && (memory.is_none() || next.is_idle());
     for (
         entity,
         feel,
@@ -283,12 +289,12 @@ pub fn click_pulse(
         own_stop,
         own,
         own_pressed,
+        own_disabled,
         pickable,
         parent,
         mut colour,
         border_opt,
         shadow_opt,
-        sheen_opt,
     ) in &mut controls
     {
         let ignored = pickable.is_some_and(|p| !p.is_hoverable && !p.should_block_lower);
@@ -297,126 +303,92 @@ pub fn click_pulse(
         } else {
             entity
         };
-        let (interaction, native_pressed, parent_key, parent_stop) = if ignored {
-            parent
-                .and_then(|p| held.get(p.parent()).ok())
-                .unwrap_or((None, false, None, None))
+        let (interaction, native_pressed, parent_disabled, parent_key, parent_stop) = if ignored {
+            held.get(hit_target).unwrap_or_default()
         } else {
-            (own, own_pressed, None, None)
+            (own, own_pressed, false, None, None)
         };
+        let disabled = own_disabled || parent_disabled;
+        let pressed = !disabled
+            && (native_pressed || matches!(interaction, Some(PickingInteraction::Pressed)));
+        let previous = pulse.energy;
+        // Don't hash every stop on a busy page just to look in an empty cache.
+        if idle && !pressed && !pulse.was_pressed && previous == 0. {
+            continue;
+        }
+        let stop = own_stop.or(parent_stop);
         let key = own_key
             .or(parent_key)
             .map(|k| k.0)
-            .or_else(|| own_stop.or(parent_stop).map(stop_pulse_key));
-        let remembered = key
-            .and_then(|k| memory.as_deref().map(|m| m.get(k)))
-            .unwrap_or(0.0);
-        let pressed = native_pressed || matches!(interaction, Some(PickingInteraction::Pressed));
-        let just_clicked =
-            clicked_entities.contains(&entity) || clicked_entities.contains(&hit_target);
-        let prev_energy = pulse.energy;
-        let seeded = prev_energy.max(remembered);
-        let next_energy = if still {
-            if pressed { 1.0 } else { 0.0 }
-        } else if (pressed && !pulse.was_pressed) || just_clicked {
-            1.0
-        } else if pressed {
-            seeded.max(0.72)
-        } else if seeded > 0.0 {
-            let next = if remembered > prev_energy {
-                remembered
+            .or_else(|| stop.map(stop_pulse_key));
+        let remembered = key.filter(|_| memory.is_some()).map_or(0., |k| next.get(k));
+        let click = clicked.contains(&entity)
+            || clicked.contains(&hit_target)
+            || stop.is_some_and(|s| activated.contains(s));
+        // A press lights up immediately, then settles to a softer held state.
+        // A confirmed click relights it. Cancellation only lets the light fade.
+        let energy = if disabled || still {
+            0.
+        } else if (pressed && !pulse.was_pressed) || click {
+            1.
+        } else {
+            let fade = (previous * decay).max(remembered);
+            if pressed {
+                fade.max(0.54)
+            } else if fade < 0.004 {
+                0.
             } else {
-                prev_energy * decay
-            };
-            if next < 0.004 { 0.0 } else { next }
-        } else {
-            0.0
+                fade
+            }
         };
-
-        if let (Some(k), Some(mem)) = (key, memory.as_deref_mut())
-            && (pressed || just_clicked || next_energy > 0.004)
+        if let Some(key) = key
+            && (energy > remembered || (disabled && remembered > 0.))
+            && memory.is_some()
         {
-            mem.record(k, next_energy);
+            next.record(key, energy);
         }
-
-        if pulse.was_pressed == pressed
-            && prev_energy == 0.0
-            && next_energy == 0.0
-            && !feel.is_changed()
-        {
-            continue;
-        }
-        if pulse.was_pressed != pressed || prev_energy.to_bits() != next_energy.to_bits() {
+        if pulse.was_pressed != pressed || previous.to_bits() != energy.to_bits() {
             pulse.was_pressed = pressed;
-            pulse.energy = next_energy;
+            pulse.energy = energy;
+        } else if !feel.is_changed() {
+            continue;
         }
-        if prev_energy == 0.0 && next_energy == 0.0 {
+        if previous == 0. && energy == 0. {
             continue;
         }
 
-        paint_pulse_state(
-            &feel,
-            &pulse,
-            next_energy,
-            &mut colour,
-            border_opt,
-            shadow_opt,
-            sheen_opt,
-            sheen_materials.as_deref_mut(),
-        );
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn paint_pulse_state(
-    feel: &Feel,
-    pulse: &ClickPulse,
-    energy: f32,
-    colour: &mut Mut<BackgroundColor>,
-    border_opt: Option<(&FeelBorder, Mut<BorderColor>)>,
-    shadow_opt: Option<Mut<BoxShadow>>,
-    sheen_opt: Option<&crate::shellkit::sheen::SheenSurface>,
-    sheen_materials: Option<&mut Assets<crate::shellkit::sheen::SheenMaterial>>,
-) {
-    let hot = feel.warmth.max(0.0);
-    let resting = match feel.hot {
-        Some(target) => blend(feel.base, target, hot),
-        None => shade(feel.base, HOVER_LIFT * hot),
-    };
-    colour.set_if_neq(BackgroundColor(blend(resting, pulse.flash_bg, energy)));
-    if let Some((fb, mut border)) = border_opt {
-        let b_hover = blend(fb.rest, fb.hot, hot);
-        border.set_if_neq(BorderColor::all(blend(b_hover, pulse.flash_border, energy)));
-    }
-    if let Some(mut shadow) = shadow_opt {
-        let mut layers = if pulse.keep_elevation {
-            crate::shellkit::surfaces::elevation_control_at(feel.warmth).0
-        } else {
-            Vec::new()
-        };
-        if energy > 0.002 {
-            layers.insert(
-                0,
-                ShadowStyle {
-                    color: pulse.halo.with_alpha(pulse.halo.alpha() * energy),
-                    x_offset: crate::shellkit::metrics::px_fixed(0.0),
-                    y_offset: crate::shellkit::metrics::px_fixed(0.0),
-                    spread_radius: crate::shellkit::metrics::px_fixed(1.5 * energy),
-                    blur_radius: crate::shellkit::metrics::px_fixed(14.0),
-                },
+        colour.set_if_neq(BackgroundColor(blend(
+            feel.ground(),
+            pulse.flash_bg,
+            energy,
+        )));
+        if let Some((fb, mut border)) = border_opt {
+            border.set_if_neq(BorderColor::all(blend(
+                fb.tone(feel.warmth),
+                pulse.flash_border,
+                energy,
+            )));
+        }
+        if let Some(mut shadow) = shadow_opt {
+            let halo = (energy > 0.).then(|| ShadowStyle {
+                color: pulse.halo.with_alpha(pulse.halo.alpha() * energy),
+                x_offset: crate::shellkit::metrics::px_fixed(0.),
+                y_offset: crate::shellkit::metrics::px_fixed(0.),
+                spread_radius: crate::shellkit::metrics::px_fixed(1.5 * energy),
+                blur_radius: crate::shellkit::metrics::px_fixed(10. + 4. * energy),
+            });
+            baylee_client_kit::elevation::set_control_shadow(
+                &mut shadow,
+                feel.warmth,
+                pulse.keep_elevation,
+                halo,
             );
         }
-        shadow.set_if_neq(BoxShadow(layers));
     }
-    if let (Some(sheen), Some(materials)) = (sheen_opt, sheen_materials) {
-        let want_glow = crate::shellkit::sheen::GLOW + 0.28 * energy;
-        if materials
-            .get(&sheen.0)
-            .is_some_and(|m| (m.params.glow - want_glow).abs() > 1e-4)
-            && let Some(mut mat) = materials.get_mut(&sheen.0)
-        {
-            mat.params.glow = want_glow;
-        }
+    if let Some(mut memory) = memory
+        && *memory != *next
+    {
+        std::mem::swap(&mut *memory, &mut *next);
     }
 }
 
@@ -809,6 +781,118 @@ struct Globals { time: f32 };
                     .is_newer_than(tick, now),
             "settled ClickPulse must write zero components at rest"
         );
+    }
+
+    #[test]
+    fn a_held_button_softens_and_stops_writing_its_pulse_and_shadow() {
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .init_resource::<ClickPulseMemory>()
+            .add_systems(Update, (feel, click_pulse).chain());
+        let button = app
+            .world_mut()
+            .spawn((
+                Node::default(),
+                BackgroundColor(Color::BLACK),
+                BoxShadow::default(),
+                Feel::new(Color::BLACK),
+                ClickPulse::secondary(),
+                PulseKey(44),
+                PickingInteraction::Pressed,
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(std::time::Duration::from_millis(16));
+        app.update();
+        let energy = |app: &App| app.world().get::<ClickPulse>(button).unwrap().energy;
+        assert!(energy(&app) > 0.99);
+        for _ in 0..20 {
+            app.update();
+        }
+        assert!(energy(&app) > 0.4 && energy(&app) < 0.7);
+        let tick = app.world().read_change_tick();
+        app.update();
+        let now = app.world().read_change_tick();
+        let face = app.world().entity(button);
+        assert!(
+            !face
+                .get_ref::<ClickPulse>()
+                .unwrap()
+                .last_changed()
+                .is_newer_than(tick, now)
+        );
+        assert!(
+            !face
+                .get_ref::<BoxShadow>()
+                .unwrap()
+                .last_changed()
+                .is_newer_than(tick, now)
+        );
+        assert!(
+            !app.world()
+                .get_resource_ref::<ClickPulseMemory>()
+                .unwrap()
+                .last_changed()
+                .is_newer_than(tick, now)
+        );
+    }
+
+    #[test]
+    fn keyboard_flare_follows_a_rebuilt_stop_and_reduced_motion_clears_it() {
+        use crate::shellkit::focus::{Activated, Stop};
+        use std::time::Duration;
+
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .init_resource::<ClickPulseMemory>()
+            .add_message::<Activated>()
+            .add_systems(Update, (feel, click_pulse).chain());
+        let stop = Stop::new("front", "submit");
+        let owner = app.world_mut().spawn((Node::default(), stop)).id();
+        let base = Color::srgb(0.10, 0.25, 0.36);
+        let face = app
+            .world_mut()
+            .spawn((
+                Node::default(),
+                ChildOf(owner),
+                Pickable::IGNORE,
+                BackgroundColor(base),
+                Feel::tinting_to(base, Color::WHITE),
+                ClickPulse::primary(),
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(16));
+        app.update();
+        let activation = Activated {
+            stop,
+            entity: Entity::PLACEHOLDER,
+            by_key: true,
+        };
+        // The entity the walker activated has gone. Its stop survives.
+        app.world_mut().write_message(activation);
+        app.update();
+        let energy = |app: &App| app.world().get::<ClickPulse>(face).unwrap().energy;
+        assert!(energy(&app) > 0.99);
+        app.update();
+        assert!((0. ..1.).contains(&energy(&app)));
+        app.world_mut().write_message(activation);
+        app.update();
+        assert!(energy(&app) > 0.99);
+        app.insert_resource(ReduceMotion(true));
+        app.update();
+        assert!(energy(&app).abs() < f32::EPSILON);
+        assert_eq!(app.world().get::<BackgroundColor>(face).unwrap().0, base);
+        assert!(app.world().resource::<ClickPulseMemory>().is_idle());
+        app.insert_resource(ReduceMotion(false));
+        app.world_mut()
+            .entity_mut(owner)
+            .insert(bevy::ui::InteractionDisabled);
+        app.world_mut().write_message(activation);
+        app.update();
+        assert!(energy(&app).abs() < f32::EPSILON);
     }
 
     #[test]
