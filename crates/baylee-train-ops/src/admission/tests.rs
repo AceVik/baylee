@@ -326,6 +326,26 @@ fn rejects_broken_history_and_off_policy_actions() {
     }
 }
 
+/// A runtime fallback on a neural seat (the house's answer, no probability)
+/// is admitted; one that claims a probability is not.
+#[test]
+fn a_runtime_fallback_without_probability_is_admitted() {
+    for (logprob, admitted) in [(false, true), (true, false)] {
+        let (temp, checkpoint, manifest) = setup(|rows, _| {
+            rows[0]["provenance"]["source"] = json!("House");
+            rows[0]["provenance"]["has_logprob"] = json!(logprob);
+            if !logprob {
+                rows[0]["provenance"]["behavior_logprob"] = json!(0.0);
+            }
+        });
+        assert_eq!(
+            admit(temp.path(), &checkpoint, &manifest).is_ok(),
+            admitted,
+            "has_logprob {logprob}"
+        );
+    }
+}
+
 /// A blocker draw without probability (`sample_pairs_constrained` /
 /// `injective_categorical_menu_v1`): it is admitted but counts as no actor
 /// decision, and excluded neural actions must carry a zero logprob.
