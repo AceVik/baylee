@@ -324,14 +324,32 @@ fn rclone(args: &[&str]) -> Result<String> {
     output("rclone", &strings(args), None)
 }
 
-fn read_status(vm: &Vm) -> Option<Value> {
-    let text = rclone(&["cat", &format!("colab:{}/status.json", vm.remote_root)]).ok()?;
-    serde_json::from_str(&text).ok()
+/// `Ok(None)`: no status.json (yet) or an unreadable one. `Err`: Drive could not be asked (a network error is not "no status").
+fn read_status(vm: &Vm) -> Result<Option<Value>> {
+    match rclone(&["cat", &format!("colab:{}/status.json", vm.remote_root)]) {
+        Ok(text) => Ok(serde_json::from_str(&text).ok()),
+        Err(error) if is_not_found(&error.to_string()) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// rclone says so when the object or folder is absent (as opposed to a connection or auth error).
+fn is_not_found(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    lower.contains("not found") || lower.contains("doesn't exist") || lower.contains("does not exist")
 }
 
 /// Every artifact the job names is on Drive (the verification that `state: done` is not a promise).
-fn artifacts_present(vm: &Vm) -> bool {
-    vm.spec().artifacts.iter().all(|path| rclone(&["lsf", &format!("colab:{}/{path}", vm.remote_root)]).is_ok_and(|listing| !listing.trim().is_empty()))
+fn artifacts_present(vm: &Vm) -> Result<bool> {
+    for path in vm.spec().artifacts {
+        match rclone(&["lsf", &format!("colab:{}/{path}", vm.remote_root)]) {
+            Ok(listing) if !listing.trim().is_empty() => {}
+            Ok(_) => return Ok(false),
+            Err(error) if is_not_found(&error.to_string()) => return Ok(false),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(true)
 }
 
 /// A fresh job must not see the previous run's status or stop files.
@@ -491,33 +509,114 @@ fn stamp() -> String {
     format!("[{secs}]")
 }
 
+/// A watcher that has not got one answer from gcloud and Drive for this long gives up (and still tries to delete the VM): #611.
+const OUTAGE_LIMIT_SECS: u64 = 30 * 60;
+/// The longest pause between two attempts during an outage.
+const BACKOFF_CAP_SECS: u64 = 300;
+
+#[derive(Debug, PartialEq, Eq)]
+enum Retry {
+    /// Ask again after this many seconds.
+    After(u64),
+    GiveUp,
+}
+
+/// What to do after a failed observation: `failing_secs` since the first failure of the current run of failures, `failures` of them so far.
+/// The pause doubles from `poll_secs` up to five minutes; after thirty minutes of failing in a row the watch gives up.
+fn retry_decision(failing_secs: u64, failures: u32, poll_secs: u64) -> Retry {
+    if failing_secs >= OUTAGE_LIMIT_SECS {
+        return Retry::GiveUp;
+    }
+    let pause = poll_secs.max(1).saturating_mul(1_u64 << failures.saturating_sub(1).min(16));
+    Retry::After(pause.min(BACKOFF_CAP_SECS.max(poll_secs)))
+}
+
+/// Delete the VM; a transient failure is retried by the same rule, the final failure is returned.
+fn delete_retrying(vm: &Vm, poll_secs: u64) -> Result<()> {
+    let (begin, mut failures) = (Instant::now(), 0);
+    loop {
+        match delete(vm) {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                failures += 1;
+                match retry_decision(begin.elapsed().as_secs(), failures, poll_secs) {
+                    Retry::After(pause) => {
+                        eprintln!("{} delete failed ({error:#}), retry in {pause} s", stamp());
+                        std::thread::sleep(Duration::from_secs(pause));
+                    }
+                    Retry::GiveUp => return Err(error.context(format!("{} could not be deleted for {} min", vm.name, OUTAGE_LIMIT_SECS / 60))),
+                }
+            }
+        }
+    }
+}
+
+/// One look at Drive and the VM; any network or gcloud error is an `Err` (never mistaken for "no status" or "no VM").
+struct Observed {
+    state_json: Option<Value>,
+    here: Option<(String, String)>,
+    export_ok: bool,
+}
+
+fn observe(vm: &Vm) -> Result<Observed> {
+    let state_json = read_status(vm)?;
+    let here = vm_state(vm)?;
+    let export_ok = state_json.as_ref().and_then(|value| value["state"].as_str()) == Some("done") && artifacts_present(vm)?;
+    Ok(Observed { state_json, here, export_ok })
+}
+
 fn watch(root: &Path, vm: &Vm, poll_secs: u64, max_recreate: u32, max_hours: f64) -> Result<()> {
     let begin = Instant::now();
     let deadline = Duration::from_secs_f64(max_hours * 3600.0);
     let mut recreated = 0;
+    let (mut failing_since, mut failures): (Option<Instant>, u32) = (None, 0);
     loop {
-        let state_json = read_status(vm);
+        if begin.elapsed() > deadline {
+            let _ = delete_retrying(vm, poll_secs);
+            bail!("deadline of {max_hours} h reached, VM deleted");
+        }
+        let seen = match observe(vm) {
+            Ok(seen) => {
+                (failing_since, failures) = (None, 0);
+                seen
+            }
+            Err(error) => {
+                let since = *failing_since.get_or_insert_with(Instant::now);
+                failures += 1;
+                match retry_decision(since.elapsed().as_secs(), failures, poll_secs) {
+                    Retry::After(pause) => {
+                        eprintln!("{} observation failed ({error:#}), retry in {pause} s", stamp());
+                        std::thread::sleep(Duration::from_secs(pause));
+                        continue;
+                    }
+                    Retry::GiveUp => {
+                        let deleted = delete(vm);
+                        bail!("no answer from gcloud/Drive for {} min ({error:#}); delete attempt: {deleted:?}", since.elapsed().as_secs() / 60);
+                    }
+                }
+            }
+        };
+        let Observed { state_json, here, export_ok } = seen;
         let state = state_json.as_ref().and_then(|value| value["state"].as_str()).map(str::to_owned);
-        let here = vm_state(vm)?;
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
         let age = state_json.as_ref().and_then(|value| value["utc"].as_str()).and_then(utc_epoch).map(|at| now - at);
-        let mut action = decide(state.as_deref(), here.as_ref().map(|(status, _)| status.as_str()), state.as_deref() == Some("done") && artifacts_present(vm));
+        let mut action = decide(state.as_deref(), here.as_ref().map(|(status, _)| status.as_str()), export_ok);
         if action == Action::Wait && here.as_ref().is_some_and(|(status, _)| status == "RUNNING") && age.is_some_and(|age| age > STALE_SECS) {
             action = Action::Abort(format!("status.json is {} min old", age.unwrap_or(0) / 60));
         }
         println!("{} vm={:?} state={:?} age={age:?} action={action:?}", stamp(), here, state);
         match action {
             Action::Finish => {
-                delete(vm)?;
+                delete_retrying(vm, poll_secs)?;
                 return Ok(());
             }
             Action::Abort(why) => {
-                delete(vm)?;
+                delete_retrying(vm, poll_secs)?;
                 bail!("{why}; VM deleted, see colab:{}/status.json", vm.remote_root);
             }
             Action::Recreate => {
                 if here.is_some() {
-                    delete(vm)?;
+                    delete_retrying(vm, poll_secs)?;
                 }
                 ensure!(recreated < max_recreate, "VM lost {recreated} times, giving up");
                 let remaining = deadline.saturating_sub(begin.elapsed()).as_secs();
@@ -530,10 +629,6 @@ fn watch(root: &Path, vm: &Vm, poll_secs: u64, max_recreate: u32, max_hours: f64
             }
             Action::Wait => {}
         }
-        if begin.elapsed() > deadline {
-            let _ = delete(vm);
-            bail!("deadline of {max_hours} h reached, VM deleted");
-        }
         std::thread::sleep(Duration::from_secs(poll_secs));
     }
 }
@@ -541,7 +636,7 @@ fn watch(root: &Path, vm: &Vm, poll_secs: u64, max_recreate: u32, max_hours: f64
 fn status(vm: &Vm) -> Result<()> {
     let state = vm_state(vm)?;
     println!("vm: {state:?}");
-    if let Some(value) = read_status(vm) {
+    if let Ok(Some(value)) = read_status(vm) {
         println!("status.json: {value}");
     }
     if let Some((status, zone)) = state
@@ -635,6 +730,36 @@ mod tests {
         assert_eq!(decide(None, Some("PROVISIONING"), false), Action::Wait);
         assert!(matches!(decide(Some("error"), Some("RUNNING"), false), Action::Abort(_)));
         assert!(matches!(decide(Some("STOP-3"), None, false), Action::Abort(_)));
+    }
+
+    #[test]
+    fn a_terminated_vm_whose_job_ended_is_deleted_not_left_to_bill() {
+        assert_eq!(decide(Some("done"), Some("TERMINATED"), true), Action::Finish);
+        assert!(matches!(decide(Some("error"), Some("TERMINATED"), false), Action::Abort(_)));
+        assert!(matches!(decide(Some("STOP-4"), Some("STOPPED"), false), Action::Abort(_)));
+    }
+
+    #[test]
+    fn a_transient_error_is_retried_with_backoff_and_only_a_long_outage_gives_up() {
+        // pauses double from the poll interval to the five-minute cap
+        let pauses: Vec<Retry> = (1..=7).map(|failures| retry_decision(0, failures, 60)).collect();
+        assert_eq!(pauses, [60, 120, 240, 300, 300, 300, 300].map(Retry::After));
+        // never a give-up before thirty minutes of failing in a row
+        assert_eq!(retry_decision(OUTAGE_LIMIT_SECS - 1, 12, 60), Retry::After(300));
+        assert_eq!(retry_decision(OUTAGE_LIMIT_SECS, 13, 60), Retry::GiveUp);
+        assert_eq!(retry_decision(3 * 3600, 1, 60), Retry::GiveUp);
+        // a poll interval above the cap is kept, a zero one does not spin
+        assert_eq!(retry_decision(0, 1, 600), Retry::After(600));
+        assert_eq!(retry_decision(0, 1, 0), Retry::After(1));
+        assert_eq!(retry_decision(0, u32::MAX, 60), Retry::After(300));
+    }
+
+    #[test]
+    fn only_an_absent_object_counts_as_no_status() {
+        assert!(is_not_found("rclone cat failed: 2026/12/16 ERROR : object not found"));
+        assert!(is_not_found("directory not found"));
+        assert!(!is_not_found("Get \"https://www.googleapis.com/drive/v3/files\": dial tcp: lookup: no such host"));
+        assert!(!is_not_found("couldn't connect: i/o timeout"));
     }
 
     #[test]
