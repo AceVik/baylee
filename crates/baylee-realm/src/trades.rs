@@ -208,9 +208,12 @@ mod tests {
         let invitation = groups.invitation(third).unwrap().id;
         groups.answer(third, to, invitation, true, now).unwrap();
         assert!(offer.valid(&groups, &players));
-        groups.propose(to, 7, now).unwrap();
+        groups
+            .propose(to, Uuid::now_v7(), 7, &[third], now)
+            .unwrap();
         assert!(!offer.valid(&groups, &players));
         groups.leave(third);
+        assert_eq!(groups.take_team(to, now), Some((7, vec![to])));
         assert!(offer.valid(&groups, &players));
 
         players.get_mut(&to).unwrap().busy = true;

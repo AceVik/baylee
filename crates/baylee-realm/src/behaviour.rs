@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::{player::Refusal, realm::Realm};
 
-const SIGHT: i64 = 40;
+pub(super) const SIGHT: i64 = 40;
 const PURSUIT: i64 = 75;
 const LEASH: i64 = 95;
 const CONTACT: i64 = 14;
@@ -54,6 +54,10 @@ pub(super) struct Behaviour {
 }
 
 impl Behaviour {
+    pub fn pursued(&self, session: Uuid) -> bool {
+        self.chases.values().any(|chase| chase.target == session)
+    }
+
     pub fn forget(&mut self, session: Uuid) {
         self.grace.remove(&session);
         self.chases.retain(|id, chase| {
@@ -128,14 +132,6 @@ impl Realm<'_> {
             }
             if let Some(check) = self.groups.proposed(session) {
                 held.insert(check.enemy);
-                // Give a party time to withdraw even after a late refusal.
-                if self
-                    .world
-                    .npc(check.enemy)
-                    .is_some_and(|(_, npc)| npc.disposition == Disposition::Aggressive)
-                {
-                    self.behaviour.recover(session, now);
-                }
                 continue;
             }
             if self
@@ -229,11 +225,6 @@ impl Realm<'_> {
             match self.ambush(session, enemy, now).await {
                 Ok(()) => {
                     tracing::debug!(?zone, enemy, "initiated automatic enemy encounter");
-                    if self.groups.proposed(session).is_some() {
-                        for &member in self.groups.roster(session) {
-                            self.behaviour.recover(member, now);
-                        }
-                    }
                 }
                 Err(Refusal::Storage(error)) => return Err(error),
                 Err(Refusal::Intent(_)) => self.behaviour.recover(session, now),

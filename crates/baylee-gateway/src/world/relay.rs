@@ -1,6 +1,7 @@
 //! One routing table per authenticated realm socket. Peers hold an Arc to
 //! their original table; even a late callback cannot reach its replacement.
 mod chat;
+pub(super) mod watching;
 use super::{
     access,
     queue::{Departure, Inbox, Queue},
@@ -39,6 +40,7 @@ struct Route {
     _cancel: oneshot::Sender<()>,
     departure: Departure,
     audience: Option<chat::Request>,
+    watching: watching::Admission,
 }
 
 pub(super) struct Relay {
@@ -131,6 +133,7 @@ impl Relay {
                 _cancel: cancel,
                 departure,
                 audience: None,
+                watching: watching::Admission::default(),
             },
         );
         Some((

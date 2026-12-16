@@ -2,6 +2,7 @@
 //! Positions are metres. Positive z points south, the river runs
 //! east–west and north is the far side of the player's screen.
 
+pub(super) mod arena;
 pub(crate) mod drops;
 mod dungeon;
 pub(super) mod fire;

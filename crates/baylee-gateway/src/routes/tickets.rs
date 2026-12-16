@@ -149,17 +149,24 @@ pub(crate) async fn ws_ticket(
             if !state.watch_tickets.allow(&session.account_id) {
                 return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
             }
-            {
+            let world = {
                 let lobby = state.lobby.lock();
                 let table = lobby
                     .games
                     .get(&game)
                     .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
-                super::may_watch(table)?;
-            }
+                let pass = table.world.as_ref().and_then(|_| {
+                    state
+                        .world
+                        .watch_pass(&game, &session.account_id, &session.key)
+                });
+                super::may_watch(table, pass)?;
+                pass
+            };
             wsticket::Grant::Watch {
                 game_id: game,
                 session: session.key,
+                world,
             }
         }
         TicketFor::Seat { game } => {

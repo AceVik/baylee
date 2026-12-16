@@ -93,6 +93,20 @@ pub(super) async fn wait_for_status(world: &World, bearer: &str, online: bool) {
     .unwrap();
 }
 
+fn entrant(session: Uuid, starter: u8, life: u8) -> Entrant {
+    Entrant {
+        session,
+        starter,
+        life,
+        opening: Opening::default(),
+        expedition: Some(ex::Permit::strongest(1)),
+        earned: false,
+        victories: 0,
+        cards: vec![],
+        deck: ex::starter(starter, 40).unwrap().to_vec(),
+    }
+}
+
 #[tokio::test]
 async fn one_launch_one_private_ticket_and_one_engine_verdict() {
     let w = World::new();
@@ -109,6 +123,22 @@ async fn one_launch_one_private_ticket_and_one_engine_verdict() {
     let encounter = Uuid::now_v7();
     let launch = |encounter| RealmOut::Launch {
         encounter,
+        // A 1v3 encounter must persist only the first seat's evidence.
+        // Splitting the four seats in half would corrupt the reservation.
+        reinforcements: [(1, "Eule", "Owl"), (2, "Fuchs", "Fox")]
+            .into_iter()
+            .map(|(tier, de, en)| baylee_world_protocol::Reinforcement {
+                tier,
+                enemy: EnemySetup::default(),
+                rival: baylee_world_protocol::Rival {
+                    zone: baylee_world_protocol::Zone::Forest,
+                    name: baylee_world_protocol::Words {
+                        de: de.into(),
+                        en: en.into(),
+                    },
+                },
+            })
+            .collect(),
         enemy: EnemySetup::default(),
         rival: baylee_world_protocol::Rival {
             zone: baylee_world_protocol::Zone::Forest,
@@ -117,17 +147,7 @@ async fn one_launch_one_private_ticket_and_one_engine_verdict() {
                 en: "She-wolf".into(),
             },
         },
-        players: vec![Entrant {
-            session,
-            starter: 0,
-            life: 5,
-            opening: Opening::default(),
-            expedition: Some(ex::Permit::strongest(1)),
-            earned: false,
-            victories: 0,
-            cards: vec![],
-            deck: ex::starter(0, 40).unwrap().to_vec(),
-        }],
+        players: vec![entrant(session, 0, 5)],
         tier: 0,
     };
     send(&mut realm, &launch(encounter)).await;
@@ -143,12 +163,16 @@ async fn one_launch_one_private_ticket_and_one_engine_verdict() {
         token,
         seat: 0,
         rival,
+        reinforcements,
     } = seat
     else {
         panic!("missing private seat")
     };
     assert_eq!(rival.label(true, 0), "Wölfin");
     assert_eq!(rival.zone, baylee_world_protocol::Zone::Forest);
+    assert_eq!(reinforcements.len(), 2);
+    assert_eq!(reinforcements[0].name.de, "Eule");
+    assert_eq!(reinforcements[1].name.de, "Fuchs");
 
     // An in-flight duplicate must neither fork a game nor mint a new ticket.
     send(&mut realm, &launch(encounter)).await;
@@ -200,17 +224,7 @@ async fn two_humans_share_one_private_practice_duel() {
         let GatewayIn::Join { session, .. } = received(&mut realm).await else {
             panic!("missing practice participant");
         };
-        seats.push(Entrant {
-            session,
-            starter: i as u8,
-            life: 4 + i as u8,
-            opening: Opening::default(),
-            expedition: Some(ex::Permit::strongest(1)),
-            earned: false,
-            victories: 0,
-            cards: vec![],
-            deck: ex::starter(i as u8, 40).unwrap().to_vec(),
-        });
+        seats.push(entrant(session, i as u8, 4 + i as u8));
     }
     let encounter = Uuid::now_v7();
     let rivals = ["Ala", "Boro"].map(|name| baylee_world_protocol::Rival {
@@ -220,6 +234,7 @@ async fn two_humans_share_one_private_practice_duel() {
             en: name.into(),
         },
     });
+    let participant = seats[0].session;
     let launch = RealmOut::Duel {
         encounter,
         players: Box::new(seats.try_into().unwrap()),
@@ -235,17 +250,31 @@ async fn two_humans_share_one_private_practice_duel() {
             token,
             seat,
             rival,
+            reinforcements,
         } = received(peer).await
         else {
             panic!("missing private practice seat");
         };
         assert_eq!(usize::from(seat), i);
         assert_eq!(rival, rivals[1 - i]);
+        assert!(reinforcements.is_empty());
         games.push(game);
         tickets.push(token);
     }
     assert_eq!(games[0], games[1]);
     assert!(tickets[0] != tickets[1]);
+    send(
+        &mut realm,
+        &RealmOut::Watch {
+            session: participant,
+            encounter,
+        },
+    )
+    .await;
+    assert!(matches!(
+        received(&mut peers[0]).await,
+        Event::Notice(baylee_world_protocol::Notice::WatchUnavailable)
+    ));
     let (mut challenger, mut guest) = tokio::join!(
         common::dial_seat(port, &games[0], &tickets[0]),
         common::dial_seat(port, &games[1], &tickets[1])
@@ -258,9 +287,84 @@ async fn two_humans_share_one_private_practice_duel() {
     })
     .await
     .unwrap();
+    for bearer in [w.guest(), common::login(port, "world-watcher", "Observer")] {
+        watch_private_table(&w, &mut realm, encounter, &games[0], &bearer, &guests[0]).await;
+    }
     play(&mut challenger, &PlayerAction::Concede).await;
     assert_eq!(outcome(&mut realm, encounter).await, Outcome::Defeat);
     send(&mut realm, &launch).await;
     assert_eq!(outcome(&mut realm, encounter).await, Outcome::Defeat);
     agent.abort();
+}
+
+/// One private invitation opens only the spectator stream, for either a
+/// guest or an account. Disconnecting from the world closes it again.
+async fn watch_private_table(
+    w: &World,
+    realm: &mut Socket,
+    encounter: Uuid,
+    game: &str,
+    bearer: &str,
+    other: &str,
+) {
+    let port = w.gateway.port;
+    let mut observer = w.upgrade("ws", VERSION, bearer).await.unwrap();
+    let GatewayIn::Join { session, .. } = received(realm).await else {
+        panic!("missing observer");
+    };
+    let request = format!(r#"{{"socket":"watch","game":"{game}"}}"#);
+    assert_eq!(common::ask_ticket(port, bearer, &request).0, 403);
+    send(
+        realm,
+        &RealmOut::Watch {
+            session,
+            encounter: Uuid::now_v7(),
+        },
+    )
+    .await;
+    assert!(matches!(
+        received(&mut observer).await,
+        Event::Notice(baylee_world_protocol::Notice::WatchUnavailable)
+    ));
+    send(realm, &RealmOut::Watch { session, encounter }).await;
+    let Event::Watch { game: offered } = received(&mut observer).await else {
+        panic!("missing spectator invitation");
+    };
+    assert_eq!(offered, game);
+    assert_eq!(common::ask_ticket(port, other, &request).0, 403);
+    let (status, body) = common::ask_ticket(port, bearer, &request);
+    assert_eq!(status, 200);
+    let path = baylee_protocol::watch_socket_path(game, common::json_field(&body, "ticket"));
+    let mut viewer = common::dial(&format!("ws://127.0.0.1:{port}{path}"))
+        .await
+        .expect("authorized gallery");
+    assert_eq!(common::ask_ticket(port, bearer, &request).0, 403);
+    timeout(WAIT_BUDGET, async {
+        loop {
+            match common::next_msg(&mut viewer)
+                .await
+                .expect("missing public view")
+            {
+                Msg::ChoiceRequest(_) => panic!("a spectator received a hidden question"),
+                Msg::StateDelta(delta) => {
+                    if let Some(view) = baylee_view::ViewFrame::whole(&delta.view_frame) {
+                        assert!(view.hand.is_empty());
+                        assert!(view.shared_hands.is_empty());
+                        assert_eq!(view.seats.len(), 2);
+                        return;
+                    }
+                }
+                _ => {}
+            }
+        }
+    })
+    .await
+    .unwrap();
+    drop(observer);
+    assert!(matches!(received(realm).await, GatewayIn::Leave { session: id } if id == session));
+    timeout(WAIT_BUDGET, async {
+        while common::next_msg(&mut viewer).await.is_some() {}
+    })
+    .await
+    .expect("spectator outlived their world connection");
 }

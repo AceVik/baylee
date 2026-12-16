@@ -32,7 +32,7 @@ pub use roster::*;
 pub use scenery::*;
 
 /// The three gateway links negotiate this version independently of table rules.
-pub const VERSION: u16 = 11;
+pub const VERSION: u16 = 12;
 /// Private, one-way bookmarks per character.
 pub const FRIEND_LIMIT: usize = 100;
 /// Same minimal public identity as in a guild directory.
@@ -46,6 +46,12 @@ pub const PARTY_LIMIT: usize = 4;
 
 /// Maximum separation in decimetres when following a player.
 pub const FOLLOW_RANGE: i64 = 200;
+
+/// Minimum time between successful rally teleports for one hero.
+pub const RALLY_COOLDOWN_SECS: u64 = 60;
+
+/// Time allowed to join a nearby fight before the committed team departs.
+pub const JOIN_SECONDS: u8 = 12;
 /// Reserved IDs for the three handoffs in a personal storyline.
 pub const TALE_IDS: [u16; 3] = [65_001, 65_002, 65_003];
 /// Operator-controlled amounts. No inference provider chooses a reward.

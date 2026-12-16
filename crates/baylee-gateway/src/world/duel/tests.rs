@@ -11,10 +11,25 @@ use baylee_core::preset::SeatController;
 use baylee_engine::choice::Pending;
 use baylee_engine::engine::NoLoopDetection;
 use baylee_gamehost::Session;
-use baylee_world_protocol::{EnemySetup, Opening};
+use baylee_world_protocol::{EnemySetup, Opening, Reinforcement};
 
 mod expedition;
 mod opening;
+
+fn opponents(count: usize, tier: u8) -> Vec<Reinforcement> {
+    let names = ["Bellkeeper", "Owl", "Scout", "Seer"];
+    (0..count)
+        .map(|i| {
+            let mut rival = rival();
+            rival.name.en = names[i % names.len()].to_owned();
+            Reinforcement {
+                rival,
+                tier,
+                enemy: EnemySetup::default(),
+            }
+        })
+        .collect()
+}
 
 fn table(
     players: &[Entrant],
@@ -25,8 +40,7 @@ fn table(
 ) -> Result<(baylee_core::preset::GamePreset, Vec<super::LobbySeat>), &'static str> {
     scenario::table(
         players,
-        tier,
-        EnemySetup::default(),
+        &opponents(players.len(), tier),
         seed,
         reconnect_secs,
         blocks,
@@ -55,7 +69,7 @@ fn private_table(party: u8) -> (LobbyGame, tokio::sync::oneshot::Receiver<()>) {
         seat.seat_token_hash = Some(auth::token_hash(&auth::new_token()));
     }
     let mut game = LobbyGame::playing(Uuid::now_v7().to_string(), seats, preset, 0);
-    let (binding, rx) = Binding::new(party, Some(rival()));
+    let (binding, rx) = Binding::new(Uuid::now_v7(), party, vec![rival(); players.len()]);
     game.world = Some(binding);
     (game, rx)
 }
@@ -111,7 +125,10 @@ fn all_party_sizes_start_real_games_and_the_house_wins_when_every_player_concede
             .iter()
             .map(|p| p.get())
             .collect();
-        assert_eq!(outcome(i16::from(n), &winners), Outcome::Defeat);
+        assert_eq!(
+            outcome(i16::from(n), i16::from(n), &winners),
+            Outcome::Defeat
+        );
     }
 }
 
@@ -161,7 +178,7 @@ fn geared_starter_plays_a_whole_encounter_and_replays_its_record() {
                 .iter()
                 .map(|p| p.get())
                 .collect();
-            assert_ne!(outcome(1, &winners), Outcome::Aborted);
+            assert_ne!(outcome(1, 1, &winners), Outcome::Aborted);
             assert!(session.state().turn.number > 0);
             assert!(
                 baylee_gamehost::record::replay_exact_with_detection::<NoLoopDetection>(
@@ -283,14 +300,9 @@ fn each_grant_matches_one_live_player_and_only_its_hash_enters_the_lobby() {
     });
     let (_, mut seats) = table(&roster, 0, 1, 60, &Blocks::default()).unwrap();
     let game_id = Uuid::now_v7().to_string();
+    let foes = super::Foe::House(opponents(2, 0));
     let tickets = super::bind(
-        &hub,
-        &sessions,
-        &limiter,
-        &game_id,
-        &mut seats,
-        &roster,
-        &[rival()],
+        &hub, &sessions, &limiter, &game_id, &mut seats, &roster, &foes,
     )
     .unwrap();
     assert_eq!(tickets.len(), 2);
@@ -301,11 +313,14 @@ fn each_grant_matches_one_live_player_and_only_its_hash_enters_the_lobby() {
             token,
             seat,
             rival: shown,
+            reinforcements,
         } = event
         else {
             panic!("missing grant")
         };
         assert_eq!(shown, &rival());
+        assert_eq!(reinforcements.len(), 1);
+        assert_eq!(reinforcements[0].name.en, "Owl");
         assert_eq!(recipient, &peer.id);
         assert_eq!(game, &game_id);
         assert_eq!(usize::from(*seat), i);
@@ -329,26 +344,14 @@ fn each_grant_matches_one_live_player_and_only_its_hash_enters_the_lobby() {
     let duplicate = [roster[0].clone(), roster[0].clone()];
     assert!(
         super::bind(
-            &hub,
-            &sessions,
-            &limiter,
-            &game_id,
-            &mut seats,
-            &duplicate,
-            &[rival()]
+            &hub, &sessions, &limiter, &game_id, &mut seats, &duplicate, &foes
         )
         .is_err()
     );
     sessions.end(&[2; 32], sessions::Ended::SignedOut);
     assert!(
         super::bind(
-            &hub,
-            &sessions,
-            &limiter,
-            &game_id,
-            &mut seats,
-            &roster,
-            &[rival()]
+            &hub, &sessions, &limiter, &game_id, &mut seats, &roster, &foes
         )
         .is_err()
     );
@@ -357,22 +360,18 @@ fn each_grant_matches_one_live_player_and_only_its_hash_enters_the_lobby() {
 #[test]
 fn every_party_size_names_only_the_opposing_chairs() {
     for party in 1..=4 {
-        let (binding, _) = Binding::new(party, Some(rival()));
+        let (binding, _) = Binding::new(
+            Uuid::now_v7(),
+            party,
+            opponents(3, 0).into_iter().map(|foe| foe.rival).collect(),
+        );
         let humans = usize::from(party);
         assert!((0..humans).all(|seat| binding.opponent(seat).is_none()));
-        for i in 0..humans {
+        for (i, expected) in ["Bellkeeper", "Owl", "Scout"].iter().enumerate() {
             let label = binding.opponent(humans + i).unwrap();
-            assert_eq!(
-                label,
-                [
-                    "Bellkeeper",
-                    "Bellkeeper II",
-                    "Bellkeeper III",
-                    "Bellkeeper IV"
-                ][i]
-            );
+            assert_eq!(&label, expected);
         }
-        assert_eq!(binding.opponent(2 * humans), None);
+        assert_eq!(binding.opponent(humans + 3), None);
     }
 }
 
@@ -428,15 +427,20 @@ fn invalid_loadouts_and_sizes_never_reach_an_engine() {
 
 #[test]
 fn only_exact_teams_win_and_oversized_seats_cannot_disappear_in_conversion() {
-    assert_eq!(outcome(1, &[0]), Outcome::Victory);
-    assert_eq!(outcome(4, &[0, 1, 2, 3]), Outcome::Victory);
-    assert_eq!(outcome(4, &[4, 5, 6, 7]), Outcome::Defeat);
-    assert_eq!(outcome::<u32>(2, &[]), Outcome::Draw);
+    assert_eq!(outcome(1, 4, &[0]), Outcome::Victory);
+    assert_eq!(outcome(4, 1, &[0, 1, 2, 3]), Outcome::Victory);
+    assert_eq!(outcome(4, 4, &[4, 5, 6, 7]), Outcome::Defeat);
+    assert_eq!(outcome(1, 3, &[1, 2, 3]), Outcome::Defeat);
+    assert_eq!(outcome(3, 1, &[3]), Outcome::Defeat);
+    assert_eq!(outcome(1, 3, &[1, 2]), Outcome::Aborted);
+    assert_eq!(outcome::<u32>(2, 1, &[]), Outcome::Draw);
     for winners in [&[0][..], &[0, 0], &[0, 2], &[0, 1, 256], &[1, 0], &[-1, 0]] {
-        assert_eq!(outcome(2, winners), Outcome::Aborted);
+        assert_eq!(outcome(2, 2, winners), Outcome::Aborted);
     }
-    assert_eq!(outcome(0, &[0]), Outcome::Aborted);
-    assert_eq!(outcome(5, &[0, 1, 2, 3, 4]), Outcome::Aborted);
+    assert_eq!(outcome(0, 1, &[0]), Outcome::Aborted);
+    assert_eq!(outcome(1, 0, &[0]), Outcome::Aborted);
+    assert_eq!(outcome(1, 5, &[0]), Outcome::Aborted);
+    assert_eq!(outcome(5, 1, &[0, 1, 2, 3, 4]), Outcome::Aborted);
 }
 
 #[test]

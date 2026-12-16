@@ -12,7 +12,10 @@ mod tests;
 use baylee_client_core::Phrase;
 use baylee_client_kit::{glyph, px_fixed, tokens};
 use baylee_world_protocol::{Character, Item, Npc, Slot, Snapshot};
-use bevy::prelude::*;
+use bevy::{
+    prelude::*,
+    ui::{ColorStop, LinearGradient},
+};
 
 pub(crate) use gestures::{BagGesture, BagPlugin};
 pub(crate) use sale::{Sale, Selection, has_consumable};
@@ -31,6 +34,24 @@ pub(crate) fn shopping(view: &Snapshot, dialogue: Option<u16>) -> bool {
 
 fn worn(me: &Character, slot: Slot) -> Option<Item> {
     me.equipped.iter().copied().find(|gear| gear.slot() == slot)
+}
+
+/// Low-contrast glass behind an item outline. Keep the brightest color on
+/// the socket and the actionable text.
+pub(super) fn item_panel(tint: Color) -> (BackgroundGradient, BorderColor) {
+    (
+        BackgroundGradient::from(LinearGradient::to_bottom(vec![
+            ColorStop::percent(tint.with_alpha(0.13), 0.),
+            ColorStop::percent(tokens::OPAQUE.with_alpha(0.58), 52.),
+            ColorStop::percent(tokens::OPAQUE.with_alpha(0.90), 100.),
+        ])),
+        BorderColor {
+            top: tint.with_alpha(0.44),
+            right: tint.with_alpha(0.18),
+            bottom: tint.with_alpha(0.18),
+            left: tint.with_alpha(0.48),
+        },
+    )
 }
 
 impl Canvas<'_, '_, '_> {
@@ -75,6 +96,7 @@ impl Canvas<'_, '_, '_> {
             body,
             Node {
                 flex_shrink: 0.,
+                align_items: AlignItems::FlexStart,
                 column_gap: m.px(20.),
                 ..default()
             },
@@ -83,6 +105,7 @@ impl Canvas<'_, '_, '_> {
             panes,
             Node {
                 width: Val::Percent(if merchant.is_some() { 50. } else { 39. }),
+                min_width: px_fixed(0.),
                 flex_shrink: 0.,
                 flex_direction: FlexDirection::Column,
                 row_gap: m.px(8.),
@@ -111,9 +134,22 @@ impl Canvas<'_, '_, '_> {
             );
             self.inventory_portals(row);
         }
-        self.icon(row, glyph::COINS, m.text, tokens::GOLD);
+        let balance = self.node(
+            row,
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: m.px(7.),
+                padding: UiRect::axes(m.px(10.), m.px(5.)),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::all(m.px(5.)),
+                flex_shrink: 0.,
+                ..default()
+            },
+        );
+        self.cmd.entity(balance).insert(item_panel(tokens::GOLD));
+        self.icon(balance, glyph::COINS, m.text, tokens::GOLD);
         let purse = format!("{} {}", me.gold, self.tr(Phrase::EchoesGold));
-        self.badge(row, &purse, tokens::GOLD);
+        self.badge(balance, &purse, tokens::GOLD);
         self.compact(
             row,
             glyph::CLOSE,

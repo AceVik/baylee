@@ -87,6 +87,7 @@ fn projection(zone: Zone) -> Box<Snapshot> {
         exit: Point::default(),
         quest: None,
         party: vec![],
+        arenas: vec![],
         invitation: None,
         proposal: None,
         trade: None,
@@ -312,6 +313,8 @@ fn chat_is_scoped_bounded_and_separate_from_confirmed_activity() {
         name: name.clone(),
         zone: Zone::Forest,
         ready: false,
+        people: Default::default(),
+        battling: false,
     };
     view.invitation = Some(baylee_world_protocol::PartyInvitation {
         id: Uuid::now_v7(),
@@ -340,6 +343,8 @@ fn chat_is_scoped_bounded_and_separate_from_confirmed_activity() {
             name: "Lina".into(),
             zone: view.me.zone,
             ready: false,
+            people: Default::default(),
+            battling: false,
         },
     ];
     c.apply(Event::View(view.clone()));

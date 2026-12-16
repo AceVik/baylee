@@ -6,6 +6,8 @@ mod market;
 pub(super) use loadout::convert_decks;
 use loadout::{expand_deck, select_deck};
 pub(crate) mod memory;
+mod rally;
+pub(super) use rally::Rallies;
 mod roster;
 pub(super) use roster::Editor;
 use std::time::Duration;
@@ -322,6 +324,56 @@ impl Realm<'_> {
         Ok(())
     }
 
+    fn manual_walk(&mut self, session: Uuid, lease: Lease, command: &Command) -> ResultOf<()> {
+        let c = &self.players[&session].c;
+        let Lease { worker, epoch } = lease;
+        let zone = c.zone;
+        let message = match *command {
+            Command::Move(to) => WorkerDown::Move {
+                zone,
+                epoch,
+                id: c.id,
+                to: self
+                    .world
+                    .zone(zone)
+                    .approach(c.at, to)
+                    .ok_or(Notice::Unavailable)?,
+            },
+            Command::Steer(direction) if direction.valid_steering() => WorkerDown::Steer {
+                zone,
+                epoch,
+                id: c.id,
+                direction,
+            },
+            _ => return Err(Notice::Unavailable.into()),
+        };
+        self.follows.remove(&session);
+        self.out.push(RealmOut::Worker { worker, message });
+        Ok(())
+    }
+
+    async fn answer_check(
+        &mut self,
+        session: Uuid,
+        check: Uuid,
+        accept: bool,
+        now: Instant,
+    ) -> ResultOf<()> {
+        if accept {
+            let host = self.groups.inviter(session, check, now)?;
+            self.joinable(host, session)?;
+        }
+        let launch = self.groups.vote(session, check, accept, now)?;
+        if accept {
+            self.stop_walk(session);
+        }
+        self.refresh_all();
+        if let Some(host) = launch {
+            self.launch(host, now).await?;
+        }
+        Ok(())
+    }
+
     async fn act(&mut self, session: Uuid, command: Command, now: Instant) -> ResultOf<()> {
         if let Command::EndDialogue(id) = command {
             self.stories.end_dialogue(session, id);
@@ -331,11 +383,28 @@ impl Realm<'_> {
             return self.select_hero(session, command, now).await;
         }
         let p = self.players.get(&session).ok_or(Notice::Unavailable)?;
-        if p.busy {
+        let joined = self.groups.proposed(session).is_some();
+        // A late key release can cross the automatic stop or reservation.
+        if (p.busy || joined)
+            && matches!(command, Command::Steer(direction) if direction == baylee_world_protocol::Point::default())
+        {
+            return Ok(());
+        }
+        if p.busy
+            || (joined
+                && matches!(
+                    command,
+                    Command::Move(_)
+                        | Command::Steer(_)
+                        | Command::Travel
+                        | Command::TownPortal
+                        | Command::LeaveParty
+                ))
+        {
             return Err(Notice::Busy.into());
         }
         let zone = p.c.zone;
-        let Lease { worker, epoch } = self.assignments.get(zone).ok_or(Notice::Interrupted)?;
+        let lease = self.assignments.get(zone).ok_or(Notice::Interrupted)?;
         let area = self.world.zone(zone);
         match command {
             Command::Guild(request) => self.guild_command(session, request, now).await?,
@@ -347,38 +416,13 @@ impl Realm<'_> {
                 accept,
             } => {
                 self.answer_duel(session, challenger, invitation, accept, now)
-                    .await?
+                    .await?;
             }
             Command::Market(action) => self.market_command(session, action, now).await?,
             Command::Follow(id) => self.follow(session, id, now)?,
-            Command::Move(to) => {
-                let to = area.approach(p.c.at, to).ok_or(Notice::Unavailable)?;
-                self.follows.remove(&session);
-                self.out.push(RealmOut::Worker {
-                    worker,
-                    message: WorkerDown::Move {
-                        zone,
-                        epoch,
-                        id: p.c.id,
-                        to,
-                    },
-                });
-            }
-            Command::Steer(direction) => {
-                if !direction.valid_steering() {
-                    return Err(Notice::Unavailable.into());
-                }
-                self.follows.remove(&session);
-                self.out.push(RealmOut::Worker {
-                    worker,
-                    message: WorkerDown::Steer {
-                        zone,
-                        epoch,
-                        id: p.c.id,
-                        direction,
-                    },
-                });
-            }
+            Command::Watch(id) => self.watch(session, id)?,
+            Command::Rally(id) => self.rally(session, id, now).await?,
+            Command::Move(_) | Command::Steer(_) => self.manual_walk(session, lease, &command)?,
             Command::Talk(id) => self.talk(session, id, now).await?,
             Command::Travel => {
                 let dest = area.gate(p.c.at).ok_or(Notice::TooFar)?;
@@ -408,18 +452,14 @@ impl Realm<'_> {
             } => self.offer(session, with, give, receive, now)?,
             Command::Respond { offer, accept } => self.respond(session, offer, accept, now).await?,
             Command::Ready { check, accept } => {
-                let launch = self.groups.vote(session, check, accept, now)?;
-                self.refresh_all();
-                if let Some((leader, enemy)) = launch {
-                    self.launch(leader, enemy, now).await?;
-                }
+                self.answer_check(session, check, accept, now).await?;
             }
             Command::UseDeck(_)
             | Command::ExpandDeck { .. }
             | Command::SaveDeck { .. }
             | Command::Progress { .. }
             | Command::Consume { .. }
-                if self.groups.proposed(session).is_some() =>
+                if joined =>
             {
                 return Err(Notice::Busy.into());
             }

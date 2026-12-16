@@ -120,7 +120,7 @@ impl Page {
 }
 
 fn can_edit(view: &Snapshot, slot: u8) -> bool {
-    !view.battling && !view.paused && view.proposal.is_none() && slot == view.me.starter
+    !view.battling && !view.paused && !view.committed() && slot == view.me.starter
 }
 
 fn eligible(me: &Character, change: Progress) -> bool {

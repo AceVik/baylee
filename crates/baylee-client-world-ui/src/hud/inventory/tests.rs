@@ -223,6 +223,34 @@ fn merchant_sales_bind_a_stack_and_only_unreserved_cards_are_listed() {
 }
 
 #[test]
+fn sale_quantity_and_total_stay_inside_the_desktop_shop() {
+    use crate::tests::layout::{bounds, layout, one_line};
+
+    let size = UVec2::new(1280, 720);
+    let mut game = layout(size);
+    let mut view = snapshot();
+    for _ in 0..3 {
+        assert!(view.me.grant(Item::Beeswax));
+    }
+    show(&mut game, UpdateEvent::View(view));
+    show(&mut game, UpdateEvent::Dialogue(18));
+    press(&mut game, "bag-item", 0);
+    press(&mut game, "sell-all", 0);
+    game.update();
+    game.update();
+    one_line(&mut game, "Verkaufen  ·  3 Gold");
+    let quantity = control(&mut game, "sell-more", 0).unwrap();
+    let commit = control(&mut game, "sell", 0).unwrap();
+    let quantity = bounds(game.world(), quantity);
+    let commit = bounds(game.world(), commit);
+    for rect in [quantity, commit] {
+        assert!(rect.min.x >= 0. && rect.max.x <= size.x as f32);
+    }
+    assert!(quantity.max.x <= commit.min.x || quantity.max.y <= commit.min.y);
+    assert!(game.world().resource::<WorldClient>().outbox.is_empty());
+}
+
+#[test]
 fn ground_item_and_card_details_follow_hover_and_clear_on_capture() {
     use baylee_world_client_core::GroundHover;
     let mut game = app();

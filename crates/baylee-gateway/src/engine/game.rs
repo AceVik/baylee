@@ -372,30 +372,32 @@ fn engine_ended(
     ended: &v1::GameEnded,
 ) {
     tracing::info!(game_id, winners = ?ended.winners, reason = ended.reason, "game over");
-    let (ranked, world) = {
+    let (ranked, party, valid_ending) = {
         let mut lobby = state.lobby.lock();
         let Some(game) = lobby.games.get_mut(game_id) else {
             return;
         };
-        let world = crate::world::duel::ending(
+        let valid_ending = crate::world::duel::ending(
             game,
             &ended.winners,
             &ended.final_life,
             &ended.eliminated,
             record.complete(),
-        );
+        )
+        .unwrap_or(true);
         if game.lab.is_some() {
             state
                 .lab
                 .ended(game_id, &ended.winners, ended.turn, &ended.reason);
         }
-        (game.ranked.is_some(), world)
+        let party = game.world.as_ref().map(crate::world::duel::Binding::party);
+        (game.ranked.is_some(), party, valid_ending)
     };
     let valid_duel = record.complete() && matches!(ended.winners.as_slice(), [] | [0 | 1]);
     record.ended(crate::record::Ending {
-        // The validated first team is exactly the ordered party.
-        world: (world == Some(true)).then(|| {
-            let party = ended.final_life.len() / 2;
+        // The frozen party size identifies the first team's prefix even
+        // when there are more or fewer opposing seats.
+        world: party.filter(|_| valid_ending).map(|party| {
             baylee_db::world_encounter::PartyEnding {
                 final_life: ended.final_life[..party].to_vec(),
                 eliminated: ended.eliminated[..party].to_vec(),
@@ -406,8 +408,7 @@ fn engine_ended(
             .iter()
             .filter_map(|&w| u8::try_from(w).ok())
             .collect(),
-        turn: Some(ended.turn)
-            .filter(|&t| t != 0 && (!ranked || valid_duel) && world.unwrap_or(true)),
+        turn: Some(ended.turn).filter(|&t| t != 0 && (!ranked || valid_duel) && valid_ending),
         reason: ended.reason.clone(),
     });
     if let Some(result) = crate::challenges::completion(state, game_id, ended)
@@ -415,7 +416,7 @@ fn engine_ended(
     {
         crate::record::finalizing(state, game_id, stored);
     }
-    if ranked || world.is_some() {
+    if ranked || party.is_some() {
         let (done, stored) = tokio::sync::oneshot::channel();
         record.flushed(done);
         crate::record::finalizing(state, game_id, stored);

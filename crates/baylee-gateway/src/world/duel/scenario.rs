@@ -9,8 +9,8 @@ use baylee_core::preset::{
     AIProfile, AdventureStart, GamePreset, HouseRules, SeatController, SeatSpec,
 };
 use baylee_world_protocol::{
-    EnemySetup, Entrant, Opening, PARTY_LIMIT,
-    decks::{CARDS, STARTERS, valid_with_cards},
+    Entrant, Opening, PARTY_LIMIT, Reinforcement,
+    decks::{CARDS, STARTERS, enemy_starter, valid_with_cards},
     rpg::MAX_LIFE,
 };
 use time::OffsetDateTime;
@@ -131,36 +131,15 @@ fn opening(
 
 pub(super) fn table(
     players: &[Entrant],
-    tier: u8,
-    enemy: EnemySetup,
+    foes: &[Reinforcement],
     seed: u64,
     reconnect_secs: u32,
     blocks: &Blocks,
 ) -> Result<(GamePreset, Vec<LobbySeat>), &'static str> {
-    let house = TIERS.get(usize::from(tier)).ok_or("unknown enemy tier")?;
-    if !enemy.valid() {
-        return Err("invalid Adventure enemy setup");
+    if !(1..=PARTY_LIMIT).contains(&foes.len()) {
+        return Err("invalid enemy party size");
     }
-    let mut decks = player_decks(players)?;
-    for (i, player) in players.iter().enumerate() {
-        let foe = baylee_world_protocol::decks::enemy_starter(tier, player.starter)
-            .ok_or("missing house deck")?;
-        let opponent = if player.expedition.is_some() {
-            expedition::opponent(foe, &decks[i])?
-        } else {
-            starter(foe, false)?
-        };
-        decks.push(opponent);
-    }
-    let life = enemy.life.map_or(house.1, i32::from);
-    assemble(
-        players,
-        decks,
-        Some((house.0, life, enemy.effects())),
-        seed,
-        reconnect_secs,
-        blocks,
-    )
+    assemble(players, foes, seed, reconnect_secs, blocks)
 }
 
 pub(super) fn practice(
@@ -175,22 +154,18 @@ pub(super) fn practice(
     if a.session == b.session || a.expedition.is_none() || b.expedition.is_none() {
         return Err("invalid Adventure duel");
     }
-    assemble(
-        players,
-        player_decks(players)?,
-        None,
-        seed,
-        reconnect_secs,
-        blocks,
-    )
+    assemble(players, &[], seed, reconnect_secs, blocks)
 }
 
-fn player_decks(players: &[Entrant]) -> Result<Vec<LoadedDeck>, &'static str> {
+fn load_decks(
+    players: &[Entrant],
+    foes: &[Reinforcement],
+) -> Result<Vec<LoadedDeck>, &'static str> {
     if !(1..=PARTY_LIMIT).contains(&players.len()) {
         return Err("invalid party size");
     }
     let is_expedition = players[0].expedition.is_some();
-    let mut decks = Vec::with_capacity(players.len() * 2);
+    let mut decks = Vec::with_capacity(players.len() + foes.len());
     for player in players {
         if player.expedition.is_some() != is_expedition {
             return Err("mixed Adventure formats");
@@ -200,17 +175,32 @@ fn player_decks(players: &[Entrant]) -> Result<Vec<LoadedDeck>, &'static str> {
         }
         decks.push(player_deck(player)?);
     }
+    // Keep every hero first in reservation order. When outnumbered,
+    // heroes lend their starter and deck size to foes in rotation.
+    for (i, foe) in foes.iter().enumerate() {
+        if !foe.enemy.valid() {
+            return Err("invalid Adventure enemy setup");
+        }
+        let hero = i % players.len();
+        let slot = enemy_starter(foe.tier, players[hero].starter).ok_or("missing house deck")?;
+        let opponent = if is_expedition {
+            expedition::opponent(slot, &decks[hero])?
+        } else {
+            starter(slot, false)?
+        };
+        decks.push(opponent);
+    }
     Ok(decks)
 }
 
 fn assemble(
     players: &[Entrant],
-    decks: Vec<LoadedDeck>,
-    house: Option<(&str, i32, Opening)>,
+    foes: &[Reinforcement],
     seed: u64,
     reconnect_secs: u32,
     blocks: &Blocks,
 ) -> Result<(GamePreset, Vec<LobbySeat>), &'static str> {
+    let decks = load_decks(players, foes)?;
     let now = OffsetDateTime::now_utc();
     for deck in &decks {
         blocks.check_loaded(deck, now).map_err(|_| "blocked card")?;
@@ -244,14 +234,17 @@ fn assemble(
             spec.controller = SeatController::Open;
             spec.starting_life = Some(i32::from(player.life));
             opening(i, spec, &mut preset.house_rules, player.opening)?;
-            spec.team = Some(u8::from(house.is_none() && i == 1));
+            spec.team = Some(u8::from(foes.is_empty() && i == 1));
         } else {
-            let (house, life, effects) = house.ok_or("unexpected house seat")?;
+            let foe = foes.get(i - players.len()).ok_or("unexpected house seat")?;
+            let &(house, life) = TIERS
+                .get(usize::from(foe.tier))
+                .ok_or("unknown enemy tier")?;
             seat.kind = SeatKind::Ai;
             seat.ai = Some(house.into());
             spec.controller = SeatController::Ai(AIProfile::named(house).ok_or("unknown house")?);
-            spec.starting_life = Some(life);
-            opening(i, spec, &mut preset.house_rules, effects)?;
+            spec.starting_life = Some(foe.enemy.life.map_or(life, i32::from));
+            opening(i, spec, &mut preset.house_rules, foe.enemy.effects())?;
             spec.team = Some(1);
         }
         seat.team = spec.team;

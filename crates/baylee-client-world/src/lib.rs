@@ -61,6 +61,7 @@ impl Plugin for WorldScenePlugin {
             .init_resource::<baylee_world_client_core::GroundHover>()
             .init_resource::<EnemyHover>()
             .init_resource::<actors::Cast>()
+            .init_resource::<scene::arena::Battlefields>()
             .add_plugins((
                 avatar::AvatarPlugin,
                 scene::TerrainPlugin,
@@ -72,6 +73,7 @@ impl Plugin for WorldScenePlugin {
                     mount,
                     actors::reconcile,
                     actors::ground_marks,
+                    scene::arena::sync,
                     actors::glide,
                     scene::drops::sync,
                     input::navigate,
@@ -82,6 +84,7 @@ impl Plugin for WorldScenePlugin {
                         actors::labels,
                         scene::occlusion,
                         scene::animate,
+                        scene::arena::animate,
                         scene::lod::select,
                         scene::frame_face,
                         scene::fire::animate,

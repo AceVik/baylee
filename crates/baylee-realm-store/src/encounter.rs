@@ -78,8 +78,9 @@ impl Store {
         column(&row, "duel")
     }
 
-    /// Reserve an enemy, the reward offered at launch and every seat atomically.
-    /// A retry must match all three, even after the world pack is replaced.
+    /// Reserve the enemy team, its single reward and all players atomically.
+    /// A retry must match both seat orders and the original reward, even
+    /// after the world pack is replaced.
     ///
     /// # Errors
     /// All [`Self::reserve_at`] failures, invalid reward or unavailable enemy.

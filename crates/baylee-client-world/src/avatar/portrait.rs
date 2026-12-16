@@ -37,7 +37,7 @@ fn subject(client: &WorldClient) -> Option<(Option<u16>, Avatar)> {
         || client.deck_builder
         || view.battling
         || view.paused
-        || view.proposal.is_some()
+        || view.committed()
     {
         return None;
     }

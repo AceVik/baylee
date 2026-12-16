@@ -343,14 +343,20 @@ fn name_stays_below_the_preview_and_both_selectors_remain_visible() {
         let enter = control(&mut game, "enter", 0).unwrap();
         assert!(bounds(game.world(), enter).max.x < start.min.x);
         let world = game.world_mut();
+        // The disabled start button has an identically worded tooltip.
+        // Only the input's own hint is expected to occupy the field.
+        let mut children = world.query::<&Children>();
+        let field_nodes: Vec<_> = children.query(world).iter_descendants(field).collect();
         let mut text = world.query::<(Entity, &Text, &TextLayoutInfo)>();
         let (hint, _, glyphs) = text
             .iter(world)
-            .find(|(_, label, layout)| label.0 == "Namen wählen" && !layout.glyphs.is_empty())
+            .find(|(id, label, _)| label.0 == "Namen wählen" && field_nodes.contains(id))
             .expect("required-name hint");
         let rect = bounds(world, hint);
         assert!(
             !glyphs.glyphs.is_empty()
+                && rect.width() > 0.
+                && rect.height() > 0.
                 && rect.min.cmpge(start.min).all()
                 && rect.max.cmple(start.max).all(),
             "hint {rect:?} in {start:?}"

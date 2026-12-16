@@ -14,6 +14,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema_market.sql"),
     include_str!("schema_duel.sql"),
     include_str!("schema_friends.sql"),
+    include_str!("schema_team.sql"),
 ];
 const SCHEMA: &str = "baylee_realm";
 
@@ -181,6 +182,48 @@ pub(super) fn loopback(url: &Url) -> bool {
 mod tests {
     use super::*;
     use crate::tests::{endpoint, isolated};
+
+    #[tokio::test]
+    async fn team_migration_preserves_existing_enemy_and_respawn_rows() {
+        use crate::{EnemyClaim, Uuid, tests};
+        use baylee_world_engine::Loot;
+        use baylee_world_protocol::Outcome;
+
+        isolated(|db| async move {
+            tests::reset_fixture(&db, 7).await;
+            db.db
+                .execute_unprepared(&db.sql(&MIGRATIONS[..7].join("\n")))
+                .await
+                .map_err(|_| ())
+                .unwrap();
+            let seats = [("a".repeat(64), tests::character())];
+            let encounter = Uuid::now_v7();
+            db.save(&seats[0].0, &seats[0].1).await.unwrap();
+            db.reserve_at(encounter, &seats).await.unwrap();
+            let loot = Loot::standard(9);
+            db.db
+                .execute_raw(db.statement(
+                    "INSERT INTO @realm.enemy_claims (enemy, encounter, loot, available_at)
+                     VALUES (9, $1, $2, NULL), (2, NULL, NULL, statement_timestamp() + INTERVAL '5 minutes')",
+                    vec![encounter.into(), crate::record::encode(&loot).unwrap().into()],
+                ))
+                .await
+                .map_err(|_| ())
+                .unwrap();
+            let fresh = Store::open(&endpoint(), &db.schema).await.unwrap();
+            let claims = fresh.enemy_claims().await.unwrap();
+            assert_eq!(claims[0], EnemyClaim::Fighting { encounter, loot });
+            assert!(matches!(claims[1], EnemyClaim::Respawning { enemy: 2, .. }));
+            fresh.reserve_enemy_at(encounter, &seats, loot).await.unwrap();
+            let updates = seats.map(|(owner, c)| (owner, tests::next(&c)));
+            fresh.settle(encounter, Outcome::Aborted, &updates).await.unwrap();
+            assert!(matches!(
+                fresh.enemy_claims().await.unwrap().as_slice(),
+                [EnemyClaim::Respawning { enemy: 2, .. }]
+            ));
+        })
+        .await;
+    }
 
     #[tokio::test]
     async fn maintenance_requires_an_existing_up_to_date_schema() {

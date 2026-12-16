@@ -12,6 +12,10 @@ flag for the first team in launch order together with the authenticated
 winners, turn and reason. In a practice duel that team is the challenger.
 The realm keeps both seats in its reservation and ignores the life and
 elimination evidence for both players.
+Migration 41 adds `world_encounter.foes`. It backfills previous tables
+with their recorded party size. Each new table records the two independent
+seat counts at reservation. Recovery uses both to check the winning seats.
+Downgrading migration 41 fails if a row has unequal team sizes.
 Ordinary games and earlier records leave both arrays null. A new Adventure
 verdict requires a complete game record and evidence for the entire party.
 No cross-database queries are needed. Give the workers neither database

@@ -94,6 +94,9 @@ pub struct Profile {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Loot {
+    /// Fixed escorts in authored content, exact additional seats in a reservation.
+    #[serde(default, skip_serializing_if = "no_escorts")]
+    pub reinforcements: [u16; 3],
     /// Globally unique enemy in this zone.
     pub id: u16,
     /// Gold per player.
@@ -125,4 +128,8 @@ pub struct Loot {
     /// An advantage granted to the enemy at the beginning of the duel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enemy_opening: Option<BossOpening>,
+}
+
+fn no_escorts(ids: &[u16; 3]) -> bool {
+    *ids == [0; 3]
 }

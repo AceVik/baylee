@@ -12,7 +12,7 @@ use baylee_client_world::can_follow;
 use baylee_world_client_core::{Phase, WorldClient};
 use baylee_world_protocol::{
     Command as Intent, DuelInvitation, FRIEND_LIMIT, GUILD_LIMIT, GuildCommand, PARTY_LIMIT,
-    Snapshot,
+    RALLY_COOLDOWN_SECS, Snapshot, Zone,
 };
 use bevy::{
     picking::{events::PointerClick, pointer::PointerButton},
@@ -45,6 +45,20 @@ fn duel_range(view: &Snapshot, id: Uuid) -> bool {
         .any(|actor| actor.id == id && view.can_reach(actor.at))
 }
 
+fn watching_available(view: &Snapshot, id: Uuid) -> bool {
+    view.party.iter().any(|m| m.id == id && m.battling)
+        || view.arenas.iter().any(|arena| arena.players.contains(&id))
+}
+
+fn rally_available(view: &Snapshot, id: Uuid) -> bool {
+    view.me.zone == Zone::Town
+        && view.trade.is_none()
+        && view
+            .party
+            .iter()
+            .any(|m| m.id == id && m.zone == Zone::Forest && !m.battling)
+}
+
 /// Movement repaints the open sheet only when an action changes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Reach {
@@ -75,6 +89,8 @@ pub(crate) enum Interaction {
     Party,
     Guild,
     Duel,
+    Watch,
+    Rally,
 }
 
 impl Interaction {
@@ -108,6 +124,8 @@ impl Interaction {
             ),
             Self::Guild => ("player-guild", glyph::SHIELD, Phrase::AdventureSocialGuild),
             Self::Duel => ("player-duel", glyph::TROPHY, Phrase::AdventureSocialDuel),
+            Self::Watch => ("player-watch", glyph::EYE, Phrase::AdventurePartyWatch),
+            Self::Rally => ("player-rally", glyph::COMPASS, Phrase::AdventurePartyRally),
         }
     }
 
@@ -120,7 +138,7 @@ impl Interaction {
             || client.player_name(id).is_none()
             || view.battling
             || view.paused
-            || view.proposal.is_some()
+            || view.committed()
         {
             return Some(Phrase::GuildUnavailable);
         }
@@ -132,6 +150,9 @@ impl Interaction {
                 .or_else(|| guild?.members.iter().find(|member| member.id == id))
                 .is_some_and(|entry| !entry.online);
         match self {
+            Self::Watch => (view.trade.is_some() || !watching_available(view, id))
+                .then_some(Phrase::WorldWatchUnavailable),
+            Self::Rally => (!rally_available(view, id)).then_some(Phrase::WorldRallyUnavailable),
             Self::Friend(add) if add == friend.is_some() => Some(Phrase::GuildUnavailable),
             Self::Friend(true) if client.friends.len() >= FRIEND_LIMIT => {
                 Some(Phrase::EchoesUnavailable)
@@ -183,6 +204,8 @@ impl Interaction {
             Self::Party => client.send(Intent::Invite(id)),
             Self::Guild => client.send(Intent::Guild(GuildCommand::Invite(id))),
             Self::Duel => client.send(Intent::ChallengePlayer(id)),
+            Self::Watch => client.send(Intent::Watch(id)),
+            Self::Rally => client.send(Intent::Rally(id)),
         }
         true
     }
@@ -215,17 +238,29 @@ impl Canvas<'_, '_, '_> {
         name
     }
 
-    fn profile_link(&mut self, area: Entity, stop: &'static str, index: u8, id: Uuid) {
+    pub(super) fn profile_link(&mut self, area: Entity, stop: &'static str, index: u8, id: Uuid) {
+        self.profile_target(
+            area,
+            stop,
+            index,
+            id,
+            self.tr(Phrase::AdventureSocialActions),
+        );
+    }
+
+    pub(super) fn profile_target(
+        &mut self,
+        area: Entity,
+        stop: &'static str,
+        index: u8,
+        id: Uuid,
+        hint: &str,
+    ) {
         self.cmd.entity(area).insert((
             Pickable::default(),
             choice(stop, index, false, Action::Open(Panel::Player(id))),
         ));
-        controls::attach_tooltip(
-            self.cmd,
-            area,
-            self.kit,
-            self.tr(Phrase::AdventureSocialActions),
-        );
+        controls::attach_tooltip(self.cmd, area, self.kit, hint);
     }
 
     pub(super) fn friends(&mut self, client: &WorldClient) {
@@ -258,7 +293,7 @@ impl Canvas<'_, '_, '_> {
         );
     }
 
-    fn social_row(&mut self, body: Entity) -> Entity {
+    pub(super) fn social_row(&mut self, body: Entity) -> Entity {
         let gap = self.kit.m.px(8.);
         self.node(
             body,
@@ -298,32 +333,51 @@ impl Canvas<'_, '_, '_> {
         };
         let profile = self.row(body, 12.);
         let actor = view.actors.iter().find(|a| a.id == id);
-        if let Some(actor) = actor {
-            self.portrait(profile, actor.appearance.people, 58.);
+        let teammate = view.party.iter().find(|m| m.id == id);
+        let people = actor
+            .map(|a| a.appearance.people)
+            .or_else(|| teammate.map(|m| m.people));
+        if let Some(people) = people {
+            self.portrait(profile, people, 58.);
         }
         let info = self.column(profile, 2.);
         self.title(info, name);
-        if let Some(actor) = actor {
-            let people = self.tr(ancestry(actor.appearance.people));
-            let area = self.tr(zone_name(view.me.zone));
+        if let Some(people) = people {
+            let people = self.tr(ancestry(people));
+            let area = self.tr(zone_name(teammate.map_or(view.me.zone, |m| m.zone)));
             self.note(info, &format!("{people} · {area}"), tokens::ACCENT);
-            if actor.busy {
-                self.icon(profile, glyph::HOURGLASS, self.kit.m.text, tokens::GOLD);
-            }
-            if !actor.equipped.is_empty() {
-                let gear = self.social_row(body);
-                for &item in &actor.equipped {
-                    let frame = self.row(gear, 0.);
-                    self.cmd.entity(frame).insert(Pickable::default());
-                    self.item_art(frame, item, 34., true);
-                    controls::attach_tooltip(self.cmd, frame, self.kit, self.tr(item_name(item)));
-                }
-            }
         } else {
             self.note(info, self.tr(Phrase::AdventureSocialAway), tokens::MUTED);
         }
+        if watching_available(view, id) {
+            self.icon(profile, glyph::SHIELD, self.kit.m.text, tokens::DANGER);
+            self.badge(
+                profile,
+                self.tr(Phrase::AdventurePartyInBattle),
+                tokens::INK,
+            );
+        }
+        if let Some(actor) = actor.filter(|a| !a.equipped.is_empty()) {
+            let gear = self.social_row(body);
+            for &item in &actor.equipped {
+                let frame = self.row(gear, 0.);
+                self.cmd.entity(frame).insert(Pickable::default());
+                self.item_art(frame, item, 34., true);
+                controls::attach_tooltip(self.cmd, frame, self.kit, self.tr(item_name(item)));
+            }
+        }
         self.profile_link(profile, "profile", 0, id);
         self.section(body, self.tr(Phrase::AdventureSocialActions), "");
+        if watching_available(view, id) {
+            let row = self.social_row(body);
+            self.interaction(row, client, id, Interaction::Watch);
+        } else if teammate.is_some() {
+            let row = self.social_row(body);
+            self.interaction(row, client, id, Interaction::Rally);
+            let hint = Phrase::AdventurePartyRallyTip
+                .fill(self.lang(), &[&RALLY_COOLDOWN_SECS.to_string()]);
+            self.note(body, &hint, tokens::MUTED);
+        }
         let row = self.social_row(body);
         self.interaction(row, client, id, Interaction::Whisper);
         self.interaction(
@@ -335,7 +389,9 @@ impl Canvas<'_, '_, '_> {
         let add = !client.friends.iter().any(|f| f.id == id);
         self.interaction(row, client, id, Interaction::Friend(add));
         let row = self.social_row(body);
-        self.interaction(row, client, id, Interaction::Party);
+        if teammate.is_none() {
+            self.interaction(row, client, id, Interaction::Party);
+        }
         self.interaction(row, client, id, Interaction::Guild);
         self.rule(body);
         let row = self.social_row(body);

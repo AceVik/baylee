@@ -158,6 +158,9 @@ addition, sends and accepts a party invitation, checks both party panels
 and sends a party message in the other direction. Both sides must see
 the group dissolve when the second player leaves.
 Each window's captures are in its own `leader` or `friend` directory.
+Use `--seal` to extend the party run to a forest rally, a declined invitation,
+the visible Duel Seal and the public spectator view while the other client
+has a private opening hand.
 Each screenshot is checked for size and contrast. The example runs separately
 from `cargo dev e2e` because it needs a live Adventure stack.
 

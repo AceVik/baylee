@@ -10,7 +10,9 @@ mod tests;
 use crate::lobby::{LobbyGame, LobbySeat};
 use crate::{Shared, auth, engine, sessions};
 use baylee_db::world_encounter::{self as store, PartyEnding};
-use baylee_world_protocol::{EnemySetup, Entrant, Event, GatewayIn, Outcome, PARTY_LIMIT, Rival};
+use baylee_world_protocol::{
+    Entrant, Event, GatewayIn, Outcome, PARTY_LIMIT, Reinforcement, Rival,
+};
 use std::time::Duration;
 use tokio::sync::oneshot;
 use tokio::time::timeout;
@@ -22,11 +24,7 @@ pub(crate) use settlement::{Binding, ending};
 const STORAGE_WAIT: Duration = Duration::from_secs(3);
 
 pub(super) enum Foe {
-    House {
-        tier: u8,
-        enemy: EnemySetup,
-        rival: Rival,
-    },
+    House(Vec<Reinforcement>),
     Duel([Rival; 2]),
 }
 
@@ -42,11 +40,15 @@ fn reply(state: &Shared, encounter: Uuid, result: Outcome, ending: PartyEnding) 
 }
 
 pub(super) async fn launch(state: Shared, encounter: Uuid, players: Vec<Entrant>, foe: Foe) {
-    // The durable outcome names the size of one side. In a practice
-    // duel both seats are human and seat zero is the challenger's side.
-    let party = match &foe {
-        Foe::House { .. } if (1..=PARTY_LIMIT).contains(&players.len()) => players.len() as u8,
-        Foe::Duel(_) if players.len() == 2 => 1,
+    // Store both boundaries even if the table disappears before recovery.
+    let (party, enemies) = match &foe {
+        Foe::House(foes)
+            if (1..=PARTY_LIMIT).contains(&players.len())
+                && (1..=PARTY_LIMIT).contains(&foes.len()) =>
+        {
+            (players.len() as u8, foes.len() as u8)
+        }
+        Foe::Duel(_) if players.len() == 2 => (1, 1),
         _ => return reply(&state, encounter, Outcome::Aborted, PartyEnding::default()),
     };
     if encounter.get_version_num() != 7 || encounter.get_variant() != uuid::Variant::RFC4122 {
@@ -54,7 +56,12 @@ pub(super) async fn launch(state: Shared, encounter: Uuid, players: Vec<Entrant>
     }
     // No engine can be ordered until the unique reservation is durable. A
     // timeout leaves the reservation uncertain, so ask the realm to recheck.
-    let game = match timeout(STORAGE_WAIT, store::reserve(&state.db, encounter, party)).await {
+    let game = match timeout(
+        STORAGE_WAIT,
+        store::reserve(&state.db, encounter, party, enemies),
+    )
+    .await
+    {
         Ok(Ok(Some(game))) => game.to_string(),
         Ok(Ok(None)) => return reconcile(state, encounter).await,
         _ => {
@@ -62,9 +69,9 @@ pub(super) async fn launch(state: Shared, encounter: Uuid, players: Vec<Entrant>
             return reply(&state, encounter, Outcome::Active, PartyEnding::default());
         }
     };
-    match start(&state, &game, party, &players, foe) {
+    match start(&state, encounter, &game, party, &players, foe) {
         Ok(finished) => {
-            tracing::info!(%encounter, game_id = game, party, humans=players.len(), "world encounter started");
+            tracing::info!(%encounter, game_id = game, party, enemies, humans=players.len(), "world encounter started");
             reply(&state, encounter, Outcome::Active, PartyEnding::default());
             // One wake-up per live game, no polling task and no reference
             // cycle keeping the gateway alive during shutdown.
@@ -93,7 +100,7 @@ fn bind(
     game: &str,
     seats: &mut [LobbySeat],
     players: &[Entrant],
-    rivals: &[Rival],
+    foe: &Foe,
 ) -> Result<Vec<(Uuid, Event)>, &'static str> {
     let mut tickets = Vec::with_capacity(players.len());
     let mut accounts = std::collections::BTreeSet::new();
@@ -113,6 +120,20 @@ fn bind(
         if !limiter.allow(&account) {
             return Err("too many game starts");
         }
+        let (rival, reinforcements) = match foe {
+            Foe::House(foes) => {
+                let (primary, rest) = foes.split_first().ok_or("missing world opponent")?;
+                (
+                    &primary.rival,
+                    rest.iter().map(|other| other.rival.clone()).collect(),
+                )
+            }
+            Foe::Duel([host, guest]) => match seat.seat {
+                0 => (guest, Vec::new()),
+                1 => (host, Vec::new()),
+                _ => return Err("invalid world opponent"),
+            },
+        };
         let token = auth::new_token();
         seat.account_id = Some(account);
         seat.central_session = Some(key);
@@ -121,13 +142,8 @@ fn bind(
             player.session,
             Event::Seat {
                 game: game.to_owned(),
-                rival: match (rivals, seat.seat) {
-                    ([house], _) => house,
-                    ([_, guest], 0) => guest,
-                    ([host, _], 1) => host,
-                    _ => return Err("invalid world opponent"),
-                }
-                .clone(),
+                rival: rival.clone(),
+                reinforcements,
                 token,
                 seat: u8::try_from(seat.seat).map_err(|_| "invalid seat")?,
             },
@@ -138,6 +154,7 @@ fn bind(
 
 fn start(
     state: &Shared,
+    encounter: Uuid,
     id: &str,
     party: u8,
     players: &[Entrant],
@@ -145,14 +162,9 @@ fn start(
 ) -> Result<oneshot::Receiver<()>, &'static str> {
     let seed = auth::new_game_seed();
     let (preset, mut seats) = match &foe {
-        Foe::House { tier, enemy, .. } => scenario::table(
-            players,
-            *tier,
-            *enemy,
-            seed,
-            state.reconnect_secs,
-            &state.blocks,
-        ),
+        Foe::House(foes) => {
+            scenario::table(players, foes, seed, state.reconnect_secs, &state.blocks)
+        }
         Foe::Duel(_) => scenario::practice(players, seed, state.reconnect_secs, &state.blocks),
     }?;
     let tickets = bind(
@@ -162,18 +174,16 @@ fn start(
         id,
         &mut seats,
         players,
-        match &foe {
-            Foe::House { rival, .. } => std::slice::from_ref(rival),
-            Foe::Duel(rivals) => rivals,
-        },
+        &foe,
     )?;
     let rules = preset.house_rules.clone();
     let prints = crate::table_prints(&preset);
     let (binding, finished) = Binding::new(
+        encounter,
         party,
         match foe {
-            Foe::House { rival, .. } => Some(rival),
-            Foe::Duel(_) => None,
+            Foe::House(foes) => foes.into_iter().map(|other| other.rival).collect(),
+            Foe::Duel(_) => Vec::new(),
         },
     );
     let mut game = LobbyGame::playing(id.to_owned(), seats, preset, auth::now_secs());

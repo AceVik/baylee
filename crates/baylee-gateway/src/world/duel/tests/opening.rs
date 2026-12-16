@@ -1,36 +1,70 @@
 //! Adventure openings pass through the real compiled session registry.
 
-use super::{Blocks, NoLoopDetection, PlayerId, Session, player, scenario, table};
+use super::{Blocks, NoLoopDetection, PlayerId, Session, opponents, player, scenario, table};
 use baylee_engine::{choice::PlayerAction, object::Status, zone::ZoneLocation};
-use baylee_world_protocol::{BossOpening, EnemySetup, Opening, decks::CARDS};
+use baylee_world_protocol::{BossOpening, EnemySetup, Opening, Reinforcement, decks::CARDS};
 
 #[test]
-fn authored_boss_bonuses_apply_only_to_the_enemy_team() {
+fn each_enemy_uses_its_own_difficulty_life_and_opening() {
     let players = [player(0), player(1)];
-    let setup = |life, opening| {
-        let enemy = EnemySetup {
-            life: Some(life),
+    let setups = [
+        (0, None, BossOpening::Treasure),
+        (2, Some(30), BossOpening::Wisdom),
+        (1, Some(1), BossOpening::Insight),
+    ];
+    let mut foes = opponents(setups.len(), 0);
+    for (foe, (tier, life, opening)) in foes.iter_mut().zip(setups) {
+        foe.tier = tier;
+        foe.enemy = EnemySetup {
+            life,
             opening: Some(opening),
         };
-        scenario::table(&players, 2, enemy, 9, 60, &Blocks::default())
-    };
-    for bad in [0, 31, u8::MAX] {
-        assert!(setup(bad, BossOpening::Wisdom).is_err());
     }
-    let (preset, _) = setup(30, BossOpening::Wisdom).unwrap();
+    let (preset, seats) = scenario::table(&players, &foes, 9, 60, &Blocks::default()).unwrap();
+    assert_eq!(seats.len(), 5);
+    for (i, profile) in ["novice", "expert", "sharp"].into_iter().enumerate() {
+        let seat = players.len() + i;
+        assert_eq!(seats[seat].ai.as_deref(), Some(profile));
+        assert_eq!(
+            preset.seats[seat].controller,
+            super::SeatController::Ai(baylee_core::preset::AIProfile::named(profile).unwrap())
+        );
+    }
     let session = Session::<NoLoopDetection>::with_detection(&preset).unwrap();
     let state = session.state();
+    let expected = [(5, 7), (5, 7), (5, 7), (30, 8), (1, 7)];
     for (i, player) in state.players.iter().enumerate() {
         let seat = PlayerId::new(u8::try_from(i).unwrap());
         let cards = state.zones.list(ZoneLocation::Hand(seat)).len();
-        let expected = if i < players.len() { (5, 7) } else { (30, 8) };
-        assert_eq!((player.life, cards), expected);
+        assert_eq!((player.life, cards), expected[i]);
     }
-    let (preset, _) = setup(1, BossOpening::Insight).unwrap();
+    let board = state.zones.list(ZoneLocation::Battlefield);
+    assert_eq!(board.len(), 1);
+    let treasure = state.object(board[0]).unwrap();
+    assert_eq!(treasure.owner, PlayerId::new(2));
+    assert_eq!(treasure.token.unwrap().name, "Treasure");
+    assert!(treasure.status.contains(Status::TAPPED));
     let effects = &preset.house_rules.adventure;
     assert_eq!(effects.len(), 2);
-    assert_eq!((effects[0].seat, effects[1].seat), (2, 3));
-    assert!(effects.iter().all(|effect| effect.scry == 2));
+    assert_eq!((effects[0].seat, effects[0].scry), (2, 0));
+    assert_eq!((effects[1].seat, effects[1].scry), (4, 2));
+}
+
+#[test]
+fn any_invalid_reinforcement_rejects_the_whole_encounter() {
+    let players = [player(0)];
+    let launch =
+        |foes: &[Reinforcement]| scenario::table(&players, foes, 9, 60, &Blocks::default());
+    assert!(launch(&[]).is_err());
+    assert!(launch(&opponents(5, 0)).is_err());
+    let mut foes = opponents(2, 0);
+    for bad in [0, 31, u8::MAX] {
+        foes[1].enemy.life = Some(bad);
+        assert!(launch(&foes).is_err());
+    }
+    foes[1].enemy.life = None;
+    foes[1].tier = 3;
+    assert!(launch(&foes).is_err());
 }
 
 #[test]

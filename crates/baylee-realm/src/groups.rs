@@ -1,7 +1,9 @@
-//! Ephemeral parties use connection IDs only. Consent cannot cross a logout,
-//! roster change, zone transfer or the end of the ready check.
-use baylee_world_protocol::{Notice, PARTY_LIMIT, ReadyCheck};
-use std::collections::{BTreeMap, BTreeSet};
+//! Ephemeral parties use connection IDs only. A guest's consent cannot
+//! follow them through a logout, departure, transfer or expired invitation.
+mod checks;
+mod rendezvous;
+use baylee_world_protocol::{Notice, PARTY_LIMIT};
+use std::collections::BTreeMap;
 use std::time::Duration;
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -12,7 +14,8 @@ pub(super) struct Groups {
     // One incoming offer per deciding leader. A solo player acts on their
     // own behalf.
     invites: BTreeMap<Uuid, Offer>,
-    proposals: BTreeMap<Uuid, Proposal>,
+    // Keyed by the actual initiator, independent of party leadership.
+    proposals: BTreeMap<Uuid, checks::Proposal>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -20,12 +23,6 @@ pub(super) struct Offer {
     pub id: Uuid,
     pub leader: Uuid,
     pub size: u8,
-    until: Instant,
-}
-
-struct Proposal {
-    check: ReadyCheck,
-    ready: BTreeSet<Uuid>,
     until: Instant,
 }
 
@@ -44,19 +41,12 @@ impl Groups {
     pub fn invitation(&self, session: Uuid) -> Option<&Offer> {
         self.invites.get(&session)
     }
-    pub fn proposed(&self, session: Uuid) -> Option<ReadyCheck> {
-        self.leader(session)
-            .and_then(|id| self.proposals.get(&id))
-            .map(|p| p.check)
-    }
-    /// No outstanding consent can follow an enemy into its next life.
-    pub fn cancel_challenges(&mut self, enemy: u16) {
-        self.proposals.retain(|_, p| p.check.enemy != enemy);
-    }
-    pub fn ready(&self, session: Uuid) -> bool {
-        self.leader(session)
-            .and_then(|id| self.proposals.get(&id))
-            .is_some_and(|p| p.ready.contains(&session))
+    fn gathering(&self, leader: Uuid) -> bool {
+        self.proposals.contains_key(&leader)
+            || self
+                .roster(leader)
+                .iter()
+                .any(|id| self.proposals.contains_key(id))
     }
 
     /// Only the two leaders can commit their rosters. Both sides retain
@@ -68,8 +58,8 @@ impl Groups {
             && left.first().is_none_or(|&id| id == from)
             && right.first().is_none_or(|&id| id == to)
             && left.len().max(1) + right.len().max(1) <= PARTY_LIMIT
-            && !self.proposals.contains_key(&from)
-            && !self.proposals.contains_key(&to)
+            && !self.gathering(from)
+            && !self.gathering(to)
     }
 
     /// Target any member in the sender's region. The caller must refresh
@@ -140,7 +130,7 @@ impl Groups {
 
     pub fn cancel(&mut self, session: Uuid) {
         let leader = self.leader(session).unwrap_or(session);
-        self.proposals.remove(&leader);
+        self.withdraw(session);
         self.clear_offers(leader);
     }
 
@@ -153,63 +143,22 @@ impl Groups {
                 .expect("leader came from this roster");
             members.retain(|id| *id != session);
             if host == session || members.len() < 2 {
+                // Losing the leader dissolves the party. An attack by a
+                // remaining member still launches, without former guests.
+                for id in members {
+                    if let Some(check) = self.proposals.get_mut(id) {
+                        check.disband();
+                    }
+                }
                 self.rosters.remove(&host);
             }
         }
     }
 
-    pub fn propose(&mut self, host: Uuid, enemy: u16, now: Instant) -> Result<(), Notice> {
-        if self.leader(host) != Some(host) || self.proposals.contains_key(&host) {
-            return Err(Notice::Party);
-        }
-        self.clear_offers(host);
-        self.proposals.insert(
-            host,
-            Proposal {
-                check: ReadyCheck {
-                    id: Uuid::now_v7(),
-                    enemy,
-                },
-                ready: BTreeSet::from([host]),
-                until: now + Duration::from_secs(30),
-            },
-        );
-        Ok(())
-    }
-
-    /// The caller rechecks zone and proximity for the whole party before
-    /// reserving. Consume a unanimous vote even on a later launch failure.
-    pub fn vote(
-        &mut self,
-        session: Uuid,
-        check: Uuid,
-        yes: bool,
-        now: Instant,
-    ) -> Result<Option<(Uuid, u16)>, Notice> {
-        let host = self.leader(session).ok_or(Notice::Party)?;
-        let p = self.proposals.get_mut(&host).ok_or(Notice::Party)?;
-        if p.check.id != check {
-            return Err(Notice::Party);
-        }
-        if !yes || now >= p.until {
-            self.proposals.remove(&host);
-            return Ok(None);
-        }
-        p.ready.insert(session);
-        if p.ready.len() == self.rosters[&host].len() {
-            let enemy = p.check.enemy;
-            self.proposals.remove(&host);
-            Ok(Some((host, enemy)))
-        } else {
-            Ok(None)
-        }
-    }
-
     pub fn expire(&mut self, now: Instant) -> bool {
-        let before = self.invites.len() + self.proposals.len();
+        let before = self.invites.len();
         self.invites.retain(|_, offer| offer.until > now);
-        self.proposals.retain(|_, p| p.until > now);
-        before != self.invites.len() + self.proposals.len()
+        before != self.invites.len()
     }
 }
 
@@ -220,38 +169,6 @@ mod invitations;
 mod tests {
     use super::*;
     #[test]
-    fn every_member_must_consent_to_the_same_encounter() {
-        let mut groups = Groups::default();
-        let now = Instant::now();
-        let [leader, first, second, third, extra] = std::array::from_fn(|_| Uuid::now_v7());
-        for other in [first, second, third] {
-            groups.invite(leader, other, now).unwrap();
-            let invitation = groups.invitation(other).unwrap().id;
-            groups.answer(other, leader, invitation, true, now).unwrap();
-        }
-        assert!(groups.invite(leader, extra, now).is_err());
-        assert!(groups.propose(first, 7, now).is_err());
-        groups.propose(leader, 7, now).unwrap();
-        let check = groups.proposed(first).unwrap().id;
-        for other in [first, first, third] {
-            assert_eq!(groups.vote(other, check, true, now), Ok(None));
-        }
-        assert_eq!(groups.vote(second, check, true, now), Ok(Some((leader, 7))));
-        assert!(groups.vote(second, check, true, now).is_err());
-        groups.propose(leader, 8, now).unwrap();
-        let next = groups.proposed(first).unwrap().id;
-        assert_ne!(check, next);
-        assert!(groups.vote(first, check, true, now).is_err());
-        assert!(groups.vote(first, check, false, now).is_err());
-        assert!(!groups.ready(first));
-        assert_eq!(groups.proposed(first).unwrap().id, next);
-        groups.leave(second);
-        assert!(groups.vote(first, next, true, now).is_err());
-        assert_eq!(groups.roster(first), &[leader, first, third]);
-        groups.leave(leader);
-        assert!(groups.roster(third).is_empty());
-    }
-    #[test]
     fn another_party_claiming_an_enemy_invalidates_only_matching_consent() {
         let mut groups = Groups::default();
         let now = Instant::now();
@@ -260,7 +177,9 @@ mod tests {
             groups.invite(host, guest, now).unwrap();
             let invitation = groups.invitation(guest).unwrap().id;
             groups.answer(guest, host, invitation, true, now).unwrap();
-            groups.propose(host, enemy, now).unwrap();
+            groups
+                .propose(host, Uuid::now_v7(), enemy, &[guest], now)
+                .unwrap();
         }
         let stale = groups.proposed(a).unwrap().id;
         groups.cancel_challenges(7);

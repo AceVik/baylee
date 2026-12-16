@@ -107,6 +107,44 @@ fn distinct<T: Ord>(mut ids: impl Iterator<Item = T>) -> bool {
 }
 
 impl Snapshot {
+    /// Only the initiator and heroes who opted in wait for departure.
+    #[must_use]
+    pub fn committed(&self) -> bool {
+        self.proposal.is_some_and(|p| {
+            p.initiator == self.me.id || self.party.iter().any(|m| m.id == self.me.id && m.ready)
+        })
+    }
+
+    fn valid_arenas(&self) -> bool {
+        let mut players = BTreeSet::new();
+        let mut enemies = BTreeSet::new();
+        self.arenas.len() <= self.actors.len()
+            && self.arenas.iter().all(|arena| {
+                let limit = if arena.enemy.is_some() {
+                    PARTY_LIMIT
+                } else {
+                    2
+                };
+                (1..=limit).contains(&arena.players.len())
+                    && arena.players.iter().all(|id| {
+                        players.insert(*id) && self.actors.iter().any(|a| a.id == *id && a.busy)
+                    })
+                    && arena.reinforcements.len() < PARTY_LIMIT
+                    && (arena.enemy.is_some() || arena.reinforcements.is_empty())
+                    && arena
+                        .enemy
+                        .into_iter()
+                        .chain(arena.reinforcements.iter().copied())
+                        .all(|id| {
+                            enemies.insert(id)
+                                && self
+                                    .npcs
+                                    .iter()
+                                    .any(|n| n.id == id && n.role == NpcRole::Enemy)
+                        })
+            })
+    }
+
     /// Check every visible collection before committing the new projection.
     #[must_use]
     pub fn valid(&self) -> bool {
@@ -147,6 +185,7 @@ impl Snapshot {
             && distinct(self.actors.iter().map(|a| a.id))
             && self.npcs.iter().all(Npc::valid)
             && distinct(self.npcs.iter().map(|n| n.id))
+            && self.valid_arenas()
             && self.party.iter().all(Member::valid)
             && distinct(self.party.iter().map(|m| m.id))
             && self.invitation.as_ref().is_none_or(|offer| {
@@ -162,9 +201,12 @@ impl Snapshot {
                     && usize::from(offer.size) + self.party.len().max(1) <= PARTY_LIMIT
             })
             && self.quest.as_ref().is_none_or(Quest::valid)
-            && self
-                .proposal
-                .is_none_or(|check| check.id.get_version_num() == 7 && check.enemy != 0)
+            && self.proposal.is_none_or(|check| {
+                check.id.get_version_num() == 7
+                    && check.enemy != 0
+                    && (1..=crate::JOIN_SECONDS).contains(&check.seconds)
+                    && self.party.iter().any(|m| m.id == check.initiator)
+            })
             && self.trade.is_none_or(|t| {
                 t.id.get_version_num() == 7
                     && t.other != self.me.id
@@ -230,17 +272,21 @@ impl Event {
                     && distinct(actors.iter().map(|p| p.id))
                     && distinct(npcs.iter().map(|p| p.id))
             }
+            Self::Watch { game } => valid_game(game),
             Self::Seat {
+                reinforcements,
                 game,
                 token,
                 seat,
                 rival,
             } => {
                 usize::from(*seat) < PARTY_LIMIT
+                    && reinforcements.len() < PARTY_LIMIT
+                    && reinforcements
+                        .iter()
+                        .all(|r| r.zone == rival.zone && r.name.valid(64))
                     && (rival.name.valid(64) || rival.is_character_name())
-                    && game.len() == 36
-                    && Uuid::try_parse(game)
-                        .is_ok_and(|id| id.get_version_num() == 7 && id.to_string() == *game)
+                    && valid_game(game)
                     && token.len() == 64
                     && token
                         .bytes()
@@ -248,4 +294,9 @@ impl Event {
             }
         }
     }
+}
+
+fn valid_game(game: &str) -> bool {
+    game.len() == 36
+        && Uuid::try_parse(game).is_ok_and(|id| id.get_version_num() == 7 && id.to_string() == game)
 }

@@ -34,6 +34,7 @@ fn overrides_follow(command: &Intent) -> bool {
         | Intent::TownPortal
         | Intent::Talk(_)
         | Intent::Challenge(_)
+        | Intent::Watch(_)
         | Intent::Pickup(_) => true,
         _ => false,
     }
@@ -81,7 +82,7 @@ pub(crate) fn walk(
     let captured = stage.view != View::Explore(world.me.zone, world.exit)
         || client.keyboard_blocked
         || client.dialogue.is_some()
-        || world.proposal.is_some()
+        || world.committed()
         || !pointer.primary().is_some_and(|(_, focused)| focused);
     let selected = live_target.filter(|_| !captured);
     let intent = if follower.target == selected {

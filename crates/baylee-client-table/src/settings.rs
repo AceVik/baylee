@@ -967,6 +967,12 @@ mod tests {
     #[allow(clippy::too_many_lines)] // one literal naming every field, then one read of each
     fn settings_round_trip_through_json() {
         let written = ClientSettings {
+            adventure: super::AdventureSettings {
+                dialogue: 73,
+                bloom: 50,
+                vignette: 35,
+                shadows: false,
+            },
             terms: std::iter::once(("https://example.test".to_string(), "v1".to_string()))
                 .collect(),
             gateways: vec!["https://example.test".into()],
@@ -1095,6 +1101,7 @@ mod tests {
         assert_eq!(read.chat_window, written.chat_window);
         assert_eq!(read.chat_window_at, written.chat_window_at);
         assert_eq!(read.stack_panel_at, written.stack_panel_at);
+        assert_eq!(read.adventure, written.adventure);
         assert_eq!(read.ranked_opponents, written.ranked_opponents);
         assert_eq!(read.ranked_against_ai, written.ranked_against_ai);
         assert_eq!(read.ranked_gateway_terms, written.ranked_gateway_terms);

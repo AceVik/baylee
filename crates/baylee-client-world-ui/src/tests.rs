@@ -17,7 +17,17 @@ use baylee_world_protocol::{
     Actor, Appearance, Character, Command as Intent, Event as UpdateEvent, Item, Member, Notice,
     Npc, NpcRole, Offer, People, Point, Position, Quest, Snapshot, Words, Zone,
 };
-use bevy::{input::keyboard::KeyboardInput, prelude::*, window::PrimaryWindow};
+use bevy::{
+    camera::{ManualTextureViewHandle, NormalizedRenderTarget},
+    input::keyboard::KeyboardInput,
+    picking::{
+        backend::HitData,
+        events::{Pointer, PointerClick},
+        pointer::{Location, PointerButton, PointerId},
+    },
+    prelude::*,
+    window::PrimaryWindow,
+};
 use uuid::Uuid;
 
 use crate::{
@@ -73,6 +83,25 @@ pub(crate) fn press(app: &mut App, id: &'static str, item: u8) {
         by_key: true,
     });
     app.update();
+}
+
+pub(crate) fn secondary(game: &mut App, stop: &'static str) {
+    let entity = control(game, stop, 0).unwrap();
+    game.world_mut().trigger(PointerClick {
+        entity,
+        pointer: Pointer::new(
+            PointerId::Mouse,
+            Location {
+                target: NormalizedRenderTarget::TextureView(ManualTextureViewHandle(1)),
+                position: Vec2::new(4., 4.),
+            },
+        ),
+        button: PointerButton::Secondary,
+        hit: HitData::new(Entity::PLACEHOLDER, 0., None, None),
+        duration: default(),
+        count: 1,
+    });
+    game.update();
 }
 
 fn sent(app: &mut App) -> Intent {
@@ -171,6 +200,7 @@ pub(crate) fn snapshot() -> Box<Snapshot> {
             card: true,
         }),
         party: vec![],
+        arenas: vec![],
         invitation: None,
         proposal: None,
         trade: None,
@@ -430,6 +460,8 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
         name: "Rae".into(),
         zone: Zone::Town,
         ready: true,
+        people: Default::default(),
+        battling: false,
     };
     show(&mut game, UpdateEvent::View(view.clone()));
     press(&mut game, "party", 0);
@@ -465,6 +497,8 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
             name: "Sky".into(),
             zone: Zone::Town,
             ready: false,
+            people: Default::default(),
+            battling: false,
         },
     ];
     view.npcs[0].role = NpcRole::Enemy;
@@ -477,9 +511,17 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
     assert!(game.world().resource::<Draft>().message.is_none());
     press(&mut game, "close", 0);
     show(&mut game, UpdateEvent::Dialogue(18));
-    assert!(control(&mut game, "interact", 0).is_none(), "non-leader");
+    assert!(
+        control(&mut game, "interact", 0).is_some(),
+        "all members can initiate"
+    );
+    press(&mut game, "interact", 0);
+    assert_eq!(sent(&mut game), Intent::Challenge(18));
+    assert_eq!(sent(&mut game), Intent::EndDialogue(18));
     let check = Uuid::now_v7();
     view.proposal = Some(baylee_world_protocol::ReadyCheck {
+        initiator: view.party[0].id,
+        seconds: baylee_world_protocol::JOIN_SECONDS,
         id: check,
         enemy: 18,
     });
@@ -496,9 +538,9 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
         );
     }
     assert_eq!(client(&game).dialogue, None);
-    assert_eq!(sent(&mut game), Intent::EndDialogue(18));
+    assert!(!client(&game).keyboard_blocked);
     assert!(client(&game).outbox.is_empty());
-    press(&mut game, "answer", 0);
+    press(&mut game, "party-join", 0);
     assert_eq!(
         sent(&mut game),
         Intent::Ready {

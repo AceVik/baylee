@@ -1,6 +1,6 @@
 //! Inventory, shop, trade and ground rewards resolve through one catalogue.
 use baylee_client_core::Phrase;
-use baylee_client_kit::{glyph, tokens};
+use baylee_client_kit::{glyph, px_fixed, tokens};
 use baylee_world_protocol::{
     Character, Item, Prize, Snapshot, decks,
     rpg::{
@@ -12,7 +12,7 @@ use bevy::prelude::*;
 
 use super::Preview;
 use crate::{
-    hud::inventory::worn,
+    hud::inventory::{item_panel, worn},
     projection::{item_name, local_offer, rarity_color, rarity_name, slot_name, words},
     rpg::{attribute_name, life_tenths},
     shell::Canvas,
@@ -64,13 +64,24 @@ impl Canvas<'_, '_, '_> {
             return;
         }
         if let Some(item) = preview.item() {
-            let row = self.row(parent, 10.);
-            self.item_art(row, item, 58., true);
-            let label = self.column(row, 3.);
+            let m = self.kit.m;
             let tint = rarity_color(item.rarity());
+            let header = self.node(
+                parent,
+                Node {
+                    align_items: AlignItems::Center,
+                    padding: UiRect::all(m.px(6.)),
+                    column_gap: m.px(9.),
+                    border: UiRect::all(px_fixed(1.)),
+                    border_radius: BorderRadius::all(m.px(6.)),
+                    ..default()
+                },
+            );
+            self.cmd.entity(header).insert(item_panel(tint));
+            self.item_art(header, item, 55., true);
+            let label = self.column(header, 3.);
             self.bold(label, self.tr(item_name(item)), tint);
             self.note(label, self.tr(rarity_name(item.rarity())), tint);
-            self.rule(parent);
             if let Some(index) = item.card() {
                 self.card_info(parent, u16::from(index), me, false);
             } else {

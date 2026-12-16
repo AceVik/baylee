@@ -9,17 +9,22 @@ use uuid::Uuid;
 /// even if the previous one never wrote a record.
 ///
 /// # Errors
-/// Storage unavailable or an invalid party or encounter identifier.
+/// Storage unavailable or an invalid team size or encounter identifier.
 pub async fn reserve(
     db: &impl ConnectionTrait,
     encounter: Uuid,
     party: u8,
+    foes: u8,
 ) -> Result<Option<Uuid>, DbErr> {
     db.query_one_raw(Statement::from_sql_and_values(
         db.get_database_backend(),
-        "INSERT INTO world_encounter(encounter,party) VALUES ($1,$2)
+        "INSERT INTO world_encounter(encounter,party,foes) VALUES ($1,$2,$3)
          ON CONFLICT(encounter) DO NOTHING RETURNING game",
-        [encounter.into(), i16::from(party).into()],
+        [
+            encounter.into(),
+            i16::from(party).into(),
+            i16::from(foes).into(),
+        ],
     ))
     .await?
     .map(|r| r.try_get("", "game"))
@@ -78,7 +83,7 @@ pub async fn finish(
     Ok(())
 }
 
-/// Human-seat evidence in launch order. Earlier records leave both lists empty.
+/// First-team evidence in launch order. Earlier records leave both lists empty.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PartyEnding {
     /// Remaining life, zeroed by the engine for eliminated seats.
@@ -90,15 +95,17 @@ pub struct PartyEnding {
 /// Evidence for a completed encounter, in the original seat order.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Verdict {
-    /// Number of humans followed by the same number of house seats.
+    /// Number of travellers, or the challenger alone in a practice duel.
     pub party: i16,
+    /// Number of opponents seated immediately after the first team.
+    pub foes: i16,
     /// All winning seats, including eliminated teammates.
     pub winners: Vec<i16>,
-    /// Evidence for the humans only, when available.
+    /// Evidence for the first team only, when available.
     pub ending: PartyEnding,
 }
 
-/// Party size and the authenticated verdict, once both the complete
+/// Team sizes and the authenticated verdict, once both the complete
 /// recording and a positive-turn outcome have reached storage. An empty list
 /// means a draw. Missing or partial evidence never means victory.
 ///
@@ -108,20 +115,22 @@ pub async fn finished(
     db: &impl ConnectionTrait,
     encounter: Uuid,
 ) -> Result<Option<Verdict>, DbErr> {
+    // COMPAT(world v9): only equal teams could predate terminal life evidence.
     db.query_one_raw(Statement::from_sql_and_values(
         db.get_database_backend(),
-        "SELECT e.party, r.winners, COALESCE(r.world_life, '{}'::integer[]) AS life,
+        "SELECT e.party, e.foes, r.winners, COALESCE(r.world_life, '{}'::integer[]) AS life,
                 COALESCE(r.world_eliminated, '{}'::boolean[]) AS eliminated
          FROM world_encounter e
          JOIN game_record r ON r.game_id=e.game::text
          WHERE e.encounter=$1 AND r.complete AND r.turn>0 AND r.winners IS NOT NULL
-           AND (r.world_life IS NULL OR cardinality(r.world_life)=e.party)",
+           AND ((r.world_life IS NULL AND e.party=e.foes) OR cardinality(r.world_life)=e.party)",
         [encounter.into()],
     ))
     .await?
     .map(|r| {
         Ok(Verdict {
             party: r.try_get("", "party")?,
+            foes: r.try_get("", "foes")?,
             winners: r.try_get("", "winners")?,
             ending: PartyEnding {
                 final_life: r.try_get("", "life")?,

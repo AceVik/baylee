@@ -141,11 +141,24 @@ pub(crate) fn notice(message: Notice) -> Phrase {
         Notice::DuelWon => Phrase::WorldDuelWon,
         Notice::DuelLost => Phrase::WorldDuelLost,
         Notice::DuelDraw => Phrase::WorldDuelDraw,
+        Notice::WatchUnavailable => Phrase::WorldWatchUnavailable,
+        Notice::RallyUnavailable => Phrase::WorldRallyUnavailable,
     }
 }
 
 pub(crate) fn npc(view: &Snapshot, id: u16) -> Option<&Npc> {
     view.npcs.iter().find(|npc| npc.id == id)
+}
+
+/// Reserved opponents stay visible at the Duel Seal. The public participant
+/// identifies the table even when the targeted creature is a reinforcement.
+pub(crate) fn opponent_table(view: &Snapshot, id: u16) -> Option<uuid::Uuid> {
+    view.arenas
+        .iter()
+        .find(|arena| arena.enemy == Some(id) || arena.reinforcements.contains(&id))?
+        .players
+        .first()
+        .copied()
 }
 
 /// Prices can differ within one zone. A hint in an empty pack cell
@@ -242,13 +255,14 @@ pub(crate) fn portal_action(view: &Snapshot) -> Option<baylee_world_protocol::Co
 pub(crate) enum Prompt {
     Talk(u16),
     Challenge(u16),
+    Watch(uuid::Uuid),
     Travel(Zone),
     Portal(Zone),
 }
 
 impl Prompt {
     pub(crate) fn nearby(view: &Snapshot) -> Option<Self> {
-        if view.paused || view.battling || view.proposal.is_some() {
+        if view.paused || view.battling || view.committed() {
             return None;
         }
         let here = view.me.at;
@@ -260,11 +274,10 @@ impl Prompt {
         let locals = view
             .npcs
             .iter()
-            .filter(|npc| npc.role != NpcRole::Enemy || leader(view))
             .filter(|target| view.can_reach(target.at))
             .map(|npc| {
                 let action = if npc.role == NpcRole::Enemy {
-                    Self::Challenge(npc.id)
+                    opponent_table(view, npc.id).map_or(Self::Challenge(npc.id), Self::Watch)
                 } else {
                     Self::Talk(npc.id)
                 };

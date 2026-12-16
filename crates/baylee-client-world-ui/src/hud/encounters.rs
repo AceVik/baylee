@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use crate::{
     creator::starter,
     input::{Action, button},
-    projection::{Goal, leader, words},
+    projection::{Goal, words},
     shell::Canvas,
 };
 
@@ -91,15 +91,11 @@ impl Canvas<'_, '_, '_> {
             if !view.party.is_empty() {
                 self.note(body, self.tr(Phrase::WorldGather), tokens::INK);
             }
-            if leader(view) {
-                self.submit(
-                    body,
-                    self.tr(Phrase::WorldEncounter),
-                    button("interact", Action::Send(Intent::Challenge(speaker.id))),
-                );
-            } else {
-                self.note(body, self.tr(Phrase::WorldLead), tokens::GOLD);
-            }
+            self.submit(
+                body,
+                self.tr(Phrase::WorldEncounter),
+                button("interact", Action::Send(Intent::Challenge(speaker.id))),
+            );
         }
     }
 

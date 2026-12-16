@@ -23,14 +23,13 @@ when its speaker cue and visible objective match the local recording.
 Personalised reunions stay in text. The [audio register](../art/baylee/world/audio/README.md)
 lists the cast, takes and source terms.
 
-An Adventure seat supplies a game ID, the opponent's name in both
-languages and the encounter zone. On opening the table, the client
-applies `TableTheme::Adventure` for the town, forest or vault to the
-playing surface, sky and rail decorations. Only the matching game's
-opposing house seats get the localized NPC name. Further copies in a
-party encounter carry II, III and IV in seat order. A seat reclaimed
-through the ordinary lobby without the Adventure ticket retains the
-host's English labels and standard table.
+An Adventure seat supplies a game ID, the encounter zone and the names of
+the opponent and any reinforcements in both languages. On opening the table,
+the client applies `TableTheme::Adventure` for the town, forest or vault to
+the playing surface, sky and rail decorations. The client localizes the
+opposing seats in seat order. A practice duel localizes the other hero
+regardless of which seat the player holds. A seat reclaimed through the
+ordinary lobby uses the host's roster and standard table.
 
 The Adventure camera has its own HDR, shadow, fog and bloom settings.
 They belong to the region hierarchy and disappear on a switch to the

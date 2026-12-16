@@ -46,6 +46,7 @@ impl Plugin for WorldUiPlugin {
                     menu::adjust,
                     input::handle,
                     shell::draw,
+                    hud::party::countdown,
                     menu::graphics,
                 )
                     .chain()

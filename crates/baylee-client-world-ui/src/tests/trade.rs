@@ -15,12 +15,16 @@ fn two_players() -> Box<Snapshot> {
             name: "Sky".into(),
             zone: Zone::Town,
             ready: false,
+            people: Default::default(),
+            battling: false,
         },
         Member {
             id: view.actors[0].id,
             name: "Rae".into(),
             zone: Zone::Town,
             ready: false,
+            people: Default::default(),
+            battling: false,
         },
     ];
     view.me.inventory = vec![Item::Band, Item::Boots];

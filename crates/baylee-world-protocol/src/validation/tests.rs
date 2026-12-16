@@ -266,6 +266,7 @@ fn snapshot() -> Snapshot {
         exit: Point::default(),
         quest: None,
         party: vec![],
+        arenas: vec![],
         invitation: None,
         proposal: None,
         trade: None,
@@ -315,6 +316,53 @@ fn progression_is_private_and_never_grants_unearned_stats() {
             .unwrap()
             .get("rpg")
             .is_none()
+    );
+}
+
+#[test]
+fn seals_only_link_busy_heroes_to_unique_visible_combatants() {
+    let mut view = snapshot();
+    view.npcs[0].role = NpcRole::Enemy;
+    view.arenas.push(crate::Arena {
+        players: vec![view.me.id],
+        enemy: Some(1),
+        reinforcements: vec![],
+    });
+    assert!(!view.valid());
+    view.actors[0].busy = true;
+    view.battling = true;
+    assert!(view.valid());
+    view.arenas[0].reinforcements.push(1);
+    assert!(!view.valid());
+    view.arenas[0].reinforcements[0] = 42;
+    assert!(!view.valid());
+    view.arenas[0].reinforcements.clear();
+    view.arenas[0].players.push(view.me.id);
+    assert!(!view.valid());
+    view.arenas[0].players.clear();
+    assert!(!view.valid());
+}
+
+#[test]
+fn watch_handoff_only_accepts_a_canonical_game_id() {
+    let id = Uuid::now_v7();
+    assert!(
+        Event::Watch {
+            game: id.to_string()
+        }
+        .valid()
+    );
+    assert!(
+        !Event::Watch {
+            game: id.simple().to_string()
+        }
+        .valid()
+    );
+    assert!(
+        !Event::Watch {
+            game: Uuid::nil().to_string()
+        }
+        .valid()
     );
 }
 
@@ -421,6 +469,8 @@ fn private_offer_requires_a_different_available_actor_in_the_same_region() {
         name: "Kai".into(),
         zone: Zone::Forest,
         ready: false,
+        people: Default::default(),
+        battling: false,
     });
     assert!(!view.valid(), "a remote party member cannot trade");
     view.party.clear();
@@ -455,6 +505,8 @@ fn oversized_groups_and_motion_updates_or_duplicate_ids_fail_as_a_whole() {
             name: "Kai".into(),
             zone: Zone::Forest,
             ready: false,
+            people: Default::default(),
+            battling: false,
         });
     }
     assert!(view.valid());

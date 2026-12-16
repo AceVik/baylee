@@ -73,12 +73,16 @@ fn log_zone_and_party_text_fit_the_scroll_view_in_camera_space() {
                 name: "Rae".into(),
                 zone: Zone::Town,
                 ready: true,
+                people: Default::default(),
+                battling: false,
             },
             Member {
                 id: view.me.id,
                 name: "Mika".into(),
                 zone: Zone::Town,
                 ready: true,
+                people: Default::default(),
+                battling: false,
             },
         ];
         show(&mut game, UpdateEvent::View(view.clone()));
@@ -424,6 +428,8 @@ fn another_audience_never_inherits_a_draft() {
         id: view.actors[0].id,
         zone: Zone::Forest,
         ready: true,
+        people: Default::default(),
+        battling: false,
     };
     view.party = vec![member];
     show(&mut game, UpdateEvent::View(view.clone()));

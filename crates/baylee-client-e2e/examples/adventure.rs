@@ -24,6 +24,7 @@ enum Scenario {
     Journey,
     Duel,
     Party,
+    Seal,
     Expedition,
 }
 
@@ -37,11 +38,12 @@ fn main() -> Result<()> {
         (None, None) => Scenario::Journey,
         (Some("--duel"), None) => Scenario::Duel,
         (Some("--party"), None) => Scenario::Party,
+        (Some("--seal"), None) => Scenario::Seal,
         (Some("--portraits"), None) => Scenario::Portraits,
         (Some("--expedition"), None) => Scenario::Expedition,
         _ => {
             bail!(
-                "expected the loopback port followed by optional --duel, --party, --portraits or --expedition"
+                "expected the loopback port followed by optional --duel, --party, --seal, --portraits or --expedition"
             )
         }
     };
@@ -93,7 +95,8 @@ fn main() -> Result<()> {
     // Keep an unrelated checkout's .env out of the seat handover too.
     env::set_current_dir(&dir)?;
     let result = match scenario {
-        Scenario::Party => party::run(&binary, &launch, &dir),
+        Scenario::Party => party::run(&binary, &launch, &dir, false),
+        Scenario::Seal => party::run(&binary, &launch, &dir, true),
         Scenario::Portraits => visit(&binary, &launch, &dir, portraits),
         Scenario::Expedition => visit(&binary, &launch, &dir, expedition::run),
         Scenario::Journey | Scenario::Duel => visit(&binary, &launch, &dir, |client| {

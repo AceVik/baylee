@@ -2672,9 +2672,9 @@ messages, invalid envelopes and excess input close the offending socket.
 
 | Upgrade (GET) | Credential | To gateway → from gateway | Input rate/s and burst |
 |---|---|---|---|
-| `/world/realm?version=11` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
-| `/world/worker?version=11` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
-| `/world/ws?version=11` | player session | `Command` → `Event` | 30, 60 |
+| `/world/realm?version=12` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
+| `/world/worker?version=12` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
+| `/world/ws?version=12` | player session | `Command` → `Event` | 30, 60 |
 
 - Operator credentials are disjoint, with no default or fallback to an agent
   token. A missing or wrong credential returns 401. A second coordinator gets
@@ -2699,15 +2699,19 @@ messages, invalid envelopes and excess input close the offending socket.
   The gateway gives each admitted player their own `Seat` through their
   authenticated socket. A seat credential never travels over the relay
   or a worker link. A coordinator attempting to send one is disconnected.
-  `Launch`, `Duel` and `Reconcile` share a serial queue across reconnects. A full
-  queue reports `Active` to trigger a later check. Only a confirmed result
-  can settle a pending encounter.
+  `Launch`, `Duel`, `Watch` and `Reconcile` share a serial queue across
+  reconnects. A full queue reports `WatchUnavailable` to a would-be
+  spectator and `Active` to the coordinator for other orders, triggering
+  a later check. Only a confirmed result can settle a pending encounter.
 - The authenticated engine's `GameEnded.final_life` and `GameEnded.eliminated`
   cover both teams in seat order. The life total reported for an eliminated
   seat is zero. Its elimination flag records the rules outcome even if it
   lost at positive life or belonged to the winning team. A scored Adventure
-  result requires both vectors to cover exactly twice the reserved party size.
-  After the final record chunk the gateway stores the first team's half of each vector
+  result requires both vectors to cover exactly the sum of the two reserved
+  team sizes, each between one and four. The roster must preserve each
+  team's positions. The winners must cover exactly one team in seat order,
+  or be empty for a draw. After the final record chunk the gateway stores
+  the first team's entries from both vectors
   atomically with the verdict. Live completion and recovery read that same
   verdict. `GatewayIn::Outcome` carries `final_life` and `eliminated` in original
   `Launch.players` order and omits them for pending, aborted or pre-migration
@@ -2718,15 +2722,33 @@ messages, invalid envelopes and excess input close the offending socket.
   applying the life vectors to campaign state.
 - Both `Launch` and the resulting `Seat` carry the challenged NPC's
   `rival` with its zone and German and English name (64 bytes per language).
-  The realm supplies these from the active pack. The gateway labels the
-  opposing seats with the English name for ordinary roster consumers.
-  The Adventure client localizes that name and selects the arena by zone.
-  The enemy tier and each traveller's starter determine the opposing
-  decks independently of these display fields.
+  The realm supplies these from the active pack. Each `Launch.reinforcements`
+  entry adds a separate enemy from the same zone with its own name, tier
+  and opening effects. An empty list produces a single opposing seat.
+  The primary NPC sits first on its team, followed by up to three allies
+  in the supplied order. The gateway supplies their English names to the
+  ordinary roster. `Seat.reinforcements` carries only their display data.
+  The Adventure client localizes the names and selects the arena by zone.
+  Each enemy matches one traveller's deck size, cycling through the party
+  in launch order. Its tier and the traveller's starter determine its deck.
   For `Duel` both character names travel in seat order, each identical in
   both languages and limited to 20 Unicode characters. Each ticket carries
   only the opposing character's name. Both players see it in place of
   the other seat's account label in the Adventure HUD.
+
+**World version 12.** Deploy all peers together. Public party members
+include ancestry and combat status. A regional `Snapshot.arenas` lists
+only busy public characters and the visible NPC IDs in their Duel Seal.
+No reservation ID, table ID or private game state appears in an arena.
+`Watch(character)` requires a visible fight in the same region or a
+party member in another region. The coordinator looks up the reservation
+and sends `RealmOut::Watch`. Only the gateway issues `Event::Watch`
+for a live game. Spectators stay in the world and remain vulnerable.
+
+`Rally(character)` requests a transfer from town to a free party member
+in the forest. The coordinator checks capacity, danger and a walkable
+landing, consumes the return portal and limits successful uses to one
+per character per minute in the running process.
 
 **World version 11.** Upgrade all peers together. An invitation targets
 any local member and goes to the receiving leader. Only leaders commit
@@ -2944,14 +2966,15 @@ Only players receive `Event::Chat`. The client checks public senders against
 the relevant roster and accepts whispers addressed to the local character.
 See [privacy](privacy.md#adventure-development-realm) for retention.
 
-**Party challenges.** The leader's `Challenge(enemy)` starts a 30-second
-ready check. The leader counts as ready. Only the party sees
-`Snapshot.proposal` with `{id, enemy}`, where `id` is a fresh UUIDv7.
-Members reply with `Ready {check, accept}` for that exact ID. A refusal
-cancels the proposal. Answers to an expired or superseded check cannot
-approve or cancel a new one, even against the same enemy. On unanimous
-acceptance, the realm checks every member's proximity and availability
-again before reserving their characters.
+**Party challenges.** Any party member can initiate a challenge or draw
+an ambush. Nearby available allies receive a passive `Snapshot.proposal`
+with `{id, enemy, initiator, seconds}`. Each replies to that exact UUIDv7
+using `Ready {check, accept}`. The initiator is committed from the start.
+A refusal or silence opts only that player out. When all answers arrive
+or 12 seconds elapse, the coordinator checks eligibility again and places
+the joining allies near the initiator. Each enemy in the encounter is
+reserved exactly once. Available authored escorts take priority, followed
+by eligible defenders sorted by distance and ID.
 
 **Direct trades.** `Barter {with, give, receive}` names another
 hero's public character ID and one item on each side. Both players must
@@ -3641,6 +3664,16 @@ A signed-in player may watch a running table whose host allowed it
   opens `/games/{id}/watch?ticket=…&protocol=…`
   (`baylee_protocol::watch_socket_path`), which asks the same questions
   again before it upgrades.
+- **Adventure.** Private tables stay closed to public spectators. After
+  checking the player's eligibility, the authenticated coordinator sends
+  `RealmOut::Watch` with that player's live connection and the encounter ID.
+  The gateway resolves the active world table, excludes its participants
+  and sends that connection `Event::Watch` with the game ID. This authorizes
+  a guest or account to use the same ticket route within 30 seconds.
+  The account, session, world connection, game and specific invitation must
+  still match at upgrade. One successful admission consumes the invitation.
+  Ending the world connection also ends its private spectator stream.
+  The gateway omits this viewing activity from the friends list.
 - **One stream.** Every spectator of a game is shown the same thing, so the
   engine sends one stream (`SpectatorFrame { envelope }`, engine → gateway)
   and the gateway hands it to every watch socket without decoding it. The

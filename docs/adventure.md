@@ -41,10 +41,10 @@ selecting a gateway and signing in.
 5. Hover over an enemy to see its details in the lower right. A yellow
    enemy waits for a challenge. Click once to approach and start the duel.
    A red enemy pursues you on sight and forces a duel at close range. Try
-   the western side of Whisperwood to meet the Moss runner. Party leaders
-   can challenge directly for a gathered group. Everyone else has 30
-   seconds to agree. A red enemy also triggers that check for a gathered
-   party. An isolated member caught by an enemy fights alone. Returning
+   the western side of Whisperwood to meet the Moss runner. Any member
+   can start a fight. Nearby free allies have 12 seconds to join the Duel
+   Seal. Declining or ignoring the invitation leaves the fight to those who
+   joined. The initiator fights alone if nobody joins. Returning
    from the table gives you 12 seconds to get clear of pursuing enemies.
    After a victory, [collect your drops](#collecting-loot) at the site
    of the fight. Return to town after Juna's hunt and speak to Mira for
@@ -123,6 +123,21 @@ Open **Party** with **P**. Select any member of a party to send its leader
 a request. A solo player joins the existing party on approval. Two leaders
 can combine two pairs into one party of four. The inviting leader keeps
 the lead. A roster change invalidates pending requests.
+
+The party portraits show location and combat status. Right-click a
+portrait to watch a teammate even in another region. Click a nearby
+Duel Seal to watch its public table. Spectators cannot see private hands
+or make decisions. From Sonnenhain, rally to an available teammate in
+Whisperwood once per minute. Rally consumes your return portal and requires
+a safe landing spot. Dungeons still require their own entrance.
+
+If you attack or are ambushed, available teammates within 12 metres
+and a clear route may join. The realm moves consenting allies to safe
+places near the initiator at launch. Both sides can have one to four
+combatants. For example, the Bellkeeper calls the Glass Caller if free.
+Other enemies can draw available defenders from within 11 metres to
+match the party size. Defeated defenders share the primary enemy's
+respawn timer. The primary target sets rewards and quest credit.
 
 Open **Guild** with **G**. Choose a unique name of 3–20 characters
 starting with a letter. As keeper, invite heroes in your region from this
@@ -245,8 +260,7 @@ return to your exact departure point.
 ### Experience from battles and quests
 
 Hover over an enemy to see its level, the XP you can earn by surviving a
-victory and the life you risk on defeat. The party ready check repeats
-your personal preview and explains the penalty for being eliminated.
+victory and the life you risk on defeat.
 These values include your bonuses,
 protection and remaining XP capacity. The defaults depend on difficulty.
 
@@ -376,7 +390,7 @@ before deploying a pack. Set `BAYLEE_WORLD_CONTENT` to its absolute path
 for all world services at startup. Saving a project leaves the current
 realm alone. A running player can never edit its terrain or payouts.
 
-The client, workers, gateway and coordinator must run world protocol 11
+The client, workers, gateway and coordinator must run world protocol 12
 together. All three Adventure sockets use CBOR. Persistent characters,
 claims and listings use versioned binary records. Legacy JSON records
 remain readable and new writes use binary. Back up the realm before
@@ -402,13 +416,12 @@ store rejects reserved characters and writes both revisions in one transaction.
 
 A challenge freezes one to four exact character snapshots and the enemy's
 reward settings under a new encounter ID. The gateway correlates that ID
-with one private game. Each traveller faces one house seat. The realm sends
+with one game with private seats. The realm sends
 each hero's current life and active deck effects. Opponents default to
 Novice with 5 life, Sharp with 8 or Expert with 13 according to tier.
 The world pack can override enemy life and opening effects. Expert is the
 strongest [house profile](house-ai.md) that respects hidden information. The arena
-reflects the region and opponents carry the challenged NPC's name, with
-II through IV for additional seats in a party.
+reflects the region and each opponent carries its own NPC name.
 
 The coordinator matches recorded ending life and eliminations to the
 reserved seat order. The reservation freezes the enemy level and rewards.
@@ -469,18 +482,20 @@ victory share. The coordinator rejects partial lists of seat values.
   XP and gold after reconnect. A win lets the leader learn a talent that
   raises the life cap, then rest to fill it.
   Use `--players 3` for a solo request through a nonleader and `--players 4`
-  for a merger of two pairs. Add `--duel` to decline a challenge, play a
-  private match and compare both characters before and after settlement.
+  for a merger of two pairs. With at least three players, `--duel` also
+  checks the third guest's public spectator stream.
   Add `--market` for cancellation, an offline seller, buyouts and proceeds.
   Add `--ambush` to enter the Moss runner's sight as a group, verify a
-  shared challenge without a player request, decline and withdraw.
+  voluntary invitation, opt out as the allies, concede as the ambushed
+  hero and regroup after resting. This requires a table and cannot be
+  combined with `--exploration-only`.
   Add `--duel` to reject a stale invitation, decline the first challenge,
   accept a second one and verify that both characters return unchanged
   after a concession. Use `--duel --exploration-only` to skip the boss.
   Add `--guild` for invitations, reconnects and succession. Both work with
   two guests. Combine them with `--players 4 --trade --chat --dungeon` to
-  check a gear swap, chat across the gate, the dungeon route and all eight
-  seats with social features enabled. Use `--concede` to exercise a defeat,
+  check a gear swap, chat across the gate, the dungeon route and the
+  actual asymmetric seat assignments. Use `--concede` to exercise a defeat,
   reject an attempt to rest in the forest and recover via the town portal.
   Use `--exploration-only` to skip the table.
   The [desktop check](dev/e2e.md#a-guests-first-adventure) separately drives

@@ -221,9 +221,15 @@ on losing sight, beyond 7.5 m from the player or when the player moves
 more than 9.5 m from the patrol's departure point. The worker walks it
 back to that point before resuming the route.
 
-Within 1.4 m, the realm initiates an encounter. A gathered party receives
-the usual ready check. A member separated from their party fights alone.
+Within 1.4 m, the realm initiates an encounter. Nearby free allies have
+12 seconds to join voluntarily. The targeted player always participates.
 Returning players have 12 seconds to leave safely after an encounter.
+
+To field an authored team, add `"reinforcements": [22, 0, 0]` to the
+primary enemy's loot row. List up to three distinct local enemy IDs and
+pad unused slots with trailing zeroes. The primary enemy cannot appear
+in that list. Each free escort supplies its own tier, deck and opening
+effects. The realm resolves the final roster once, before reservation.
 
 ## Movement contract
 
@@ -240,5 +246,5 @@ side chambers, columns and patrols. To check a round trip on the
 [local Adventure stack](../../docs/adventure.md), run
 `cargo run -p baylee-world-smoke -- --port <gateway port> --dungeon --exploration-only`.
 The party walks through the northern forest gate, visits all three
-speakers, starts and declines a Bellkeeper challenge and returns through
+speakers, checks the Bellkeeper encounter preview and returns through
 the southern arch.
