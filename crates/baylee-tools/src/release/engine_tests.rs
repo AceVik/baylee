@@ -77,3 +77,34 @@ fn renderer_crates_are_outside_the_engine() {
     }
     assert!(engine_input(b"crates/baylee-engine/src/lib.rs"));
 }
+
+/// What `engine-key --await` reads back from the artifact the engine half
+/// uploads: the one line `engine-key` printed, nothing else.
+#[test]
+fn an_engine_key_artifact_holds_exactly_one_key() {
+    fn zipped(files: &[(&str, &str)]) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+        for (name, text) in files {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(text.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+    let key = "0123456789abcdef".repeat(4);
+    assert_eq!(
+        key_in(&zipped(&[("key", &format!("{KEY}={key}\n"))])).unwrap(),
+        key
+    );
+    for bad in [
+        zipped(&[("key", &format!("OTHER={key}\n"))]),
+        zipped(&[("key", &format!("{KEY}={}\n", key.to_uppercase()))]),
+        zipped(&[("key", &format!("{KEY}={key}0\n"))]),
+        zipped(&[("key", &format!("{KEY}={key}\nX=1\n"))]),
+        zipped(&[("other", &format!("{KEY}={key}\n"))]),
+        zipped(&[("key", &format!("{KEY}={key}\n")), ("more", "")]),
+        b"not a zip".to_vec(),
+    ] {
+        assert!(key_in(&bad).is_err());
+    }
+}

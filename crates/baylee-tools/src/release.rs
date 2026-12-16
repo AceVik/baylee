@@ -38,7 +38,8 @@ Commands:
   engine-prepare TARGET           Prepare the dist engine and print its key for the release build
   engine-component TARGET DIR     Pack the prepared engine for reuse by later releases
   check-engine TARGET VERSION     Start the renderer and sibling engine from the package tree
-  engine-key TARGET               Print the key an engine built on this runner would carry
+  engine-key TARGET               Print the key an engine built on this runner will carry
+  engine-key --await TARGET       Wait for this run's engine key artifact of TARGET and print it
   handoff pack PART TARGET PROFILE
                                   Archive a row's engine, renderer or all programs for `package`
   handoff stage TARGET PROFILE FILE...
@@ -75,6 +76,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         ["engine-prepare", target] => engine::prepare(root, target)?,
         ["check-engine", target, version] => engine::check_pair(root, target, version)?,
         ["engine-key", target] => engine::key(root, target)?,
+        ["engine-key", "--await", target] => engine::await_key(target)?,
         ["handoff", "pack", part, target, profile] => handoff::pack(root, part, target, profile)?,
         ["handoff", "stage", target, profile, archives @ ..] if !archives.is_empty() => {
             let archives: Vec<_> = archives.iter().map(|a| root.join(a)).collect();

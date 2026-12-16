@@ -210,16 +210,20 @@ pair in both playing modes from the packaged directory.
 Since December 2026 a row builds in **halves**, each on a runner of its own:
 `build (<target>, engine)` (`cargo build-engine`, or `engine-prepare` for a
 tag) and `build (<target>, renderer)` (`cargo build-client-front`, or the
-profile-guided `pgo client ship`). Cargo resolves features for the binaries a
-command asks for, so the two never shared a build: in the 0.4.0 release a
+profile-guided `pgo client ship`). In `dist` (thin LTO) cargo builds the
+crates the halves share once for each half's binaries: in the 0.4.0 release a
 row's engine step and renderer step each compiled the same 163 crates (card
-pool, engine, AI and their dependencies), one after the other, and the
-engine's 8 to 16 minutes now run beside the renderer. The engine half runs on
+pool, engine, AI and their dependencies), one after the other, and the two
+builds in one target rebuilt them locally too (16.12.2026). Without LTO
+(`package-check`, `cargo check`) they share them, so on a main push the
+split saves only the engine's own crates and `check-client`; in a release
+the engine's 8 to 16 minutes now run beside the renderer. The engine half runs on
 GitHub's image of the row's platform and checks the client crates for the
 target (`cargo check-client`). The key names the machine an engine is built
-on (its compiler and image), so for a tag `engine key (<target>)` computes it
-on a runner like the engine's (`release engine-key`) and the renderer half,
-wherever it builds, compiles with that one. A Mac row on the owner's Mac
+on (its compiler and image), so for a tag the engine half says it before it
+builds (`release engine-key`, artifact `engine-key-<target>`) and the
+renderer half, wherever it builds, waits for that artifact and compiles with
+it (`release engine-key --await`); no other leg waits. A Mac row on the owner's Mac
 builds both halves in one job (`all`), since its one VM would only run a
 second job after the first; on GitHub's image it splits like the others. A
 first step decides each leg's part (`HALF`), and a test holds the condition
@@ -391,7 +395,7 @@ push run of the tagged commit green (§"Cutting one").
 
 | Trigger | Runs |
 | --- | --- |
-| main push (code or CI changed) | everything: fmt, clippy, test ×5, test-release ×5 (one per package group), shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages ×6 |
+| main push (code or CI changed) | everything: fmt, clippy, test ×5, test-release ×5 (one per package group), shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages (6 rows: 12 build halves, 6 packs; a tag adds 6 engine keys) |
 | main push (docs only) | fmt, test ×5 (tests read docs); not taggable |
 | pull request | fmt, and as their inputs changed: clippy, test ×5, shipped-features, validate, deny, web-feedback |
 | pull request labelled `ci:full`, or changing CI | as a main push (its packages are never promotable) |

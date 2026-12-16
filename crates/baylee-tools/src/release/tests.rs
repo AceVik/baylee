@@ -552,9 +552,9 @@ fn the_mac_vm_is_one_condition_wherever_a_job_asks() {
               startsWith(github.ref, 'refs/tags/v'))";
     let asked = workflow.matches("vars.MACOS_RUNNER").count();
     assert_eq!(workflow.matches(vm).count(), asked);
-    // `runs-on` of both jobs (the engine leg's and the renderer's in
-    // `build`) and the step that decides each job's `HALF`.
-    assert_eq!(asked, 5);
+    // `build`'s `runs-on` (for the engine leg and the renderer's) and the
+    // step that decides `HALF`.
+    assert_eq!(asked, 3);
 }
 
 #[cfg(unix)]

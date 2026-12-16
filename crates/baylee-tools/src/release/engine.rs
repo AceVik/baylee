@@ -95,13 +95,90 @@ pub(super) fn prepare(root: &Path, target: &str) -> Result<()> {
     Ok(())
 }
 
-/// `engine-key TARGET`: the key an engine built here would carry, for a renderer
-/// built in another job to be built with (`client-packages.yml`). It names
-/// this machine's compiler and environment, so it comes from a runner like
-/// the one the engine is built on.
+/// `engine-key TARGET`: the key an engine built here will carry. A release
+/// row's engine half prints it before it builds and hands it on as the
+/// artifact `engine-key-<target>`, for the row's renderer, built in another
+/// job, to be built with (`client-packages.yml`). It names this machine's
+/// compiler and environment, so only the engine's own job can say it.
 pub(super) fn key(root: &Path, target: &str) -> Result<()> {
     println!("{KEY}={}", input_key(root, target)?);
     Ok(())
+}
+
+/// How long a renderer half waits for its engine half's key: the engine
+/// half hands it on after checkout, toolchain, cache and `cargo tools`, which
+/// took minutes on a cold runner.
+const KEY_WAIT: std::time::Duration = std::time::Duration::from_mins(45);
+
+/// `engine-key --await TARGET`: the key this run's engine half of the row
+/// handed on (`engine-key-<target>`), waited for and printed as `key` would.
+/// The renderer half starts beside the engine half rather than after it,
+/// and compiles with the key once it is there.
+pub(super) fn await_key(target: &str) -> Result<()> {
+    ensure!(
+        super::policy::TARGETS
+            .iter()
+            .any(|(name, _)| name == &target),
+        "unsupported engine target"
+    );
+    let repository = env::var("GITHUB_REPOSITORY").context("GITHUB_REPOSITORY")?;
+    let run = env::var("GITHUB_RUN_ID").context("GITHUB_RUN_ID")?;
+    ensure!(
+        !run.is_empty() && run.bytes().all(|b| b.is_ascii_digit()),
+        "invalid run ID"
+    );
+    let name = format!("engine-key-{target}");
+    let started = std::time::Instant::now();
+    loop {
+        let listing = super::policy::gh(&format!(
+            "repos/{repository}/actions/runs/{run}/artifacts?name={name}"
+        ))?;
+        let id = listing["artifacts"]
+            .as_array()
+            .context("missing artifacts list in GitHub response")?
+            .iter()
+            .filter(|a| a["name"].as_str() == Some(&name) && a["expired"].as_bool() == Some(false))
+            .find_map(|a| a["id"].as_u64());
+        if let Some(id) = id {
+            let zip = capture(Command::new("gh").args([
+                "api",
+                &format!("repos/{repository}/actions/artifacts/{id}/zip"),
+            ]))?;
+            println!("{KEY}={}", key_in(&zip)?);
+            return Ok(());
+        }
+        ensure!(
+            started.elapsed() < KEY_WAIT,
+            "no {name} in this run after {} minutes: the row's engine half failed or never started",
+            KEY_WAIT.as_secs() / 60
+        );
+        std::thread::sleep(std::time::Duration::from_secs(15));
+    }
+}
+
+/// The key in an `engine-key-<target>` artifact: one file, `key`, with the
+/// line `engine-key` printed.
+fn key_in(zip: &[u8]) -> Result<String> {
+    let mut archive = zip::ZipArchive::new(io::Cursor::new(zip))?;
+    ensure!(archive.len() == 1, "an engine key artifact holds one file");
+    let mut text = String::new();
+    archive
+        .by_name("key")
+        .context("no key in the engine key artifact")?
+        .take(1024)
+        .read_to_string(&mut text)?;
+    let key = text
+        .trim_end()
+        .strip_prefix(&format!("{KEY}="))
+        .context("not an engine key")?;
+    ensure!(
+        key.len() == 64
+            && key
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+        "invalid engine key"
+    );
+    Ok(key.to_owned())
 }
 
 pub(super) fn component(root: &Path, target: &str, out: &Path) -> Result<()> {
