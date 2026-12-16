@@ -1182,7 +1182,7 @@ nothing else (`layout::tests::arrangements::arranged_reads_only_the_roster`).
   arrangement is offered).
 - **Which one is in effect** (`arrangement::in_effect`): this game's switch
   (`Duel::arrangement_game`), else the device's memory for the seat count
-  (`TableView::arrangement_by_seats`, 3–8), else its default
+  (`TableView::arrangement_by_seats`, 2–8), else its default
   (`TableView::arrangement`); refused to the ring where it is not offered at
   this seat count and window (`Arrangement::offered(seats, TableFrame)`, every
   refusal a sentence), the Turntable with rows resolved once per table and
@@ -1227,7 +1227,7 @@ nothing else (`layout::tests::arrangements::arranged_reads_only_the_roster`).
   invariant 4 wherever it is offered. The numbers, model and live:
   `.claude/ux-table/mocks/real/real8-measures.md`.
 - **Keys** (`docs/keyboard-map.md`): `P` opens the menu, which then holds the
-  keyboard (`↑↓`/`W S`, `Enter`/`Space`, `1`–`8`, `Esc`); `⇧P` takes the next
+  keyboard (`↑↓`/`W S`, `Enter`/`Space`, `1`–`9`, `Esc`); `⇧P` takes the next
   offered arrangement and flashes the pill's name for 1.2 s. Both are out of
   `Keymap::legacy()`.
 - **Settings › Graphics** (device): *Tischanordnung* (the default, one button
