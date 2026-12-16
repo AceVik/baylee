@@ -1789,7 +1789,7 @@ impl HeuristicAgent {
         self.profile.plays(crate::AIProfile::GRANTED_FLASH)
             && !baylee_client_core::timing::sorcery_window(view)
             && identity(view, id) == Some(card)
-            && baylee_client_core::timing::offered_ordinary(legal, id)
+            && baylee_client_core::timing::offered_ordinary(view, legal, id)
     }
 
     /// Whether `card`, the face object `id` is cast as, is cast at instant

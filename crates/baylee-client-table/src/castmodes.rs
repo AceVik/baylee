@@ -179,7 +179,7 @@ pub fn reachable_modes(
         // CR 601.3b) rides on no field of the view; the engine asked the
         // timing with it, so its offer of the ordinary way is its word.
         let ordinary_timing =
-            printed_timing || baylee_client_core::timing::offered_ordinary(legal, card);
+            printed_timing || baylee_client_core::timing::offered_ordinary(view, legal, card);
         if ordinary_timing || !face.optional_cost_grants_flash {
             offer(CastModeKind::Normal, face.mana_cost);
         }
@@ -308,7 +308,7 @@ pub fn reachable_modes(
     if !printed_timing && legal.cast_ways.iter().any(|(id, _)| *id == card) {
         out.retain(|mode| {
             matches!(mode.kind, CastModeKind::PlayLandFace(_))
-                || baylee_client_core::timing::offered_way(legal, card, mode.kind)
+                || baylee_client_core::timing::offered_way(view, legal, card, mode.kind)
         });
     }
     out.extend(foretell_mode(view, legal, card));

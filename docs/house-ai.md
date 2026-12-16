@@ -1197,7 +1197,9 @@ alone. Flash an effect grants counts as printed flash from generation 35
 Equipment spells", CR 601.3b), a creature under a Leyline. The view has no
 field for a grant by a filter, so the house reads the engine's offer
 (`timing::offered_ordinary`: the card in `castable` or `payable`, its
-ordinary way among the `cast_ways` it names) outside a sorcery window, taps
+ordinary way among the `cast_ways` it names, or, where it names none, a
+card in hand or the command zone that prints no other way, whose ways the
+engine never names) outside a sorcery window, taps
 for the card there and times it as lasting (`policy::flash_granted_now`,
 `tests/granted_flash.rs`). In its own main phase the offer cannot tell, and
 the card is cast there as a sorcery-speed one is: it does not spend the

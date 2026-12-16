@@ -419,7 +419,7 @@ pub(crate) fn hand_refusal(duel: &Duel, object: ObjectId) -> Option<Phrase> {
         .interaction
         .as_ref()
         .and_then(|i| i.legal_actions())
-        .is_some_and(|legal| baylee_client_core::timing::offered_ordinary(legal, card.id));
+        .is_some_and(|legal| baylee_client_core::timing::offered_ordinary(view, legal, card.id));
     Some(
         if !priority || !(offered || baylee_client_core::timing::allows(view, card.types, flash)) {
             Phrase::CardWrongTime
