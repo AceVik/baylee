@@ -82,7 +82,7 @@ fn summon_bahamut_destroys_twice_up_to_one_nonland_permanent_then_draws_two() {
 /// value of other permanents you control to each opponent." At a table of
 /// three: Millstone (2) and Bonesplitter (1) are ours and count; Bahamut
 /// itself does not, nor their Shivan Dragon. Both opponents take 3, and the
-/// Saga is sacrificed after its last chapter (CR 714.4).
+/// Saga is sacrificed after its last chapter (CR 715.4).
 #[test]
 fn summon_bahamut_mega_flare_hits_each_opponent_for_your_other_permanents() {
     let (p0, p1, p2) = (PlayerId::new(0), PlayerId::new(1), PlayerId::new(2));
