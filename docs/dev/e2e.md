@@ -135,8 +135,9 @@ ring's bonus life at a real two-seat table, keeps the opening hand and
 waits until a loss counts. It concedes through the game menu and checks
 the hero's life penalty, unchanged XP and return to the forest.
 
-Use `--expedition` to follow two named heroes on the same guest account
-and check mouse rotation in the saved roster.
+Use `--roster` to follow two named heroes on the same guest account
+and check mouse rotation in the saved roster. Use `--expedition` for
+the same checks with a dungeon visit before the hero switch.
 The driver drags the height and fullness sliders in opposite directions
 for the two heroes. It checks each resulting appearance on arrival and
 the first hero's measurements again after rejoining. The first hero
@@ -148,13 +149,14 @@ and replaces Llanowar Elves with Fyndhorn Elves. It checks that the
 incomplete list cannot be saved and the final list has 39 cards plus
 its original commander.
 It checks the ordinary library is intact, switches decks with the bar
-and keyboard, buys Fen's mantle and
-equips it in the inventory. It travels through the forest into the vault
-and photographs the forge, gallery, cantor and Bellkeeper. It inspects
-the Bellkeeper's enemy card without starting a duel. Back in the
-hub, the driver creates a second hero with fresh gear and decks, checks
-both names on the roster and resumes the first hero in the vault with
-the saved deck, equipment and memories.
+and keyboard, buys Fen's mantle and equips it in the inventory.
+With `--expedition` it travels through the forest into the vault and
+photographs the forge, gallery, cantor and Bellkeeper. It inspects
+the Bellkeeper's enemy card without starting a duel.
+
+Back in the hub, the driver creates a second hero with fresh gear and
+decks, checks both names on the roster and resumes the first hero in
+town or in the vault with the saved deck, equipment and memories.
 
 Use `--party` instead for the two-player run. Leave the local stack free of
 other guests in town. Two passive windows with independent profiles warm

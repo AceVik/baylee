@@ -25,6 +25,7 @@ enum Scenario {
     Duel,
     Party,
     Seal,
+    Roster,
     Expedition,
 }
 
@@ -52,10 +53,11 @@ fn main() -> Result<()> {
         (Some("--party"), None) => Scenario::Party,
         (Some("--seal"), None) => Scenario::Seal,
         (Some("--portraits"), None) => Scenario::Portraits,
+        (Some("--roster"), None) => Scenario::Roster,
         (Some("--expedition"), None) => Scenario::Expedition,
         _ => {
             bail!(
-                "expected a loopback port, optional --laptop or --small and optional --duel, --party, --seal, --portraits or --expedition"
+                "expected a loopback port, optional --laptop or --small and optional --duel, --party, --seal, --portraits, --roster or --expedition"
             )
         }
     };
@@ -110,7 +112,9 @@ fn main() -> Result<()> {
         Scenario::Party => party::run(&binary, &launch, &dir, false),
         Scenario::Seal => party::run(&binary, &launch, &dir, true),
         Scenario::Portraits => visit(&binary, &launch, &dir, portraits),
-        Scenario::Expedition => visit(&binary, &launch, &dir, expedition::run),
+        Scenario::Roster | Scenario::Expedition => visit(&binary, &launch, &dir, |client| {
+            expedition::run(client, matches!(scenario, Scenario::Expedition))
+        }),
         Scenario::Journey | Scenario::Duel => visit(&binary, &launch, &dir, |client| {
             journey(client, matches!(scenario, Scenario::Duel))
         }),

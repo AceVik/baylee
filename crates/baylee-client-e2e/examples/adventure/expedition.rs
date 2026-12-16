@@ -10,7 +10,7 @@ use ui::{click, legible, photograph, talk, visible, walk};
 const ELF: &str = "Sivra";
 const DWARF: &str = "Torven";
 
-pub(super) fn run(client: &mut Client) -> Result<()> {
+pub(super) fn run(client: &mut Client, visit_vault: bool) -> Result<()> {
     guest(client, "Liora").context("guest entry")?;
     create(client, ELF).context("first named hero")?;
     let first = client.screen()?;
@@ -20,8 +20,13 @@ pub(super) fn run(client: &mut Client) -> Result<()> {
     revisit(client).context("Mira's return greeting")?;
     let edited = decks(client).context("deck editor and bar")?;
     mantle(client).context("merchant and paper doll")?;
-    to_forest(client).context("town gate")?;
-    dungeon(client).context("expedition into the vault")?;
+    let destination = if visit_vault {
+        to_forest(client).context("town gate")?;
+        dungeon(client).context("expedition into the vault")?;
+        "Dungeon"
+    } else {
+        "Town"
+    };
     return_to_hub(client)?;
     open_adventure(client)?;
     client.wait_until("saved elf on the roster", |s| {
@@ -52,7 +57,7 @@ pub(super) fn run(client: &mut Client) -> Result<()> {
         Duration::from_secs(60),
         |s| {
             let player = s.at("/adventure/player");
-            player["zone"] == "Dungeon"
+            player["zone"] == destination
                 && &player["appearance"] == original
                 && player["equipped"][0] == "Mantle"
                 && player["met"][0] == 1
@@ -379,11 +384,23 @@ fn mantle(client: &mut Client) -> Result<()> {
     photograph(client, "am-markt")
 }
 
+// At laptop widths the long diagonal legs would hit the minimap or
+// chat. Each new region starts with the camera at its default zoom.
+fn frame_route(client: &Client) -> Result<()> {
+    if client.viewport().width < Viewport::FULL_HD.width {
+        let window = client.settled()?.window();
+        client.scroll(at(window.w * 0.5, window.h * 0.5), 7.)?;
+    }
+    Ok(())
+}
+
 fn dungeon(client: &mut Client) -> Result<()> {
-    // Stay clear of patrols when clicking through the forest.
+    frame_route(client)?;
+    // Click past the scout and the messenger's patrol. On the eastern
+    // verge the messenger's nameplate can cover the trail.
     for (x, z) in [
         (0, 145),
-        (32, 90),
+        (4, 54),
         (9, 35),
         (9, -12),
         (-11, -43),
@@ -394,8 +411,8 @@ fn dungeon(client: &mut Client) -> Result<()> {
         walk(client, x, z)?;
     }
     photograph(client, "waldtor")?;
-    // Keep the walk-through route independent of the atlas shortcut.
-    walk(client, 0, -189)?;
+    // W follows the camera. From the last waypoint it covers about
+    // 19 dm west over the 43 dm north to the crossing at (0, -235).
     hold(client, "KeyW", |s| {
         s.at("/adventure/player/zone") == "Dungeon"
     })?;
@@ -404,6 +421,7 @@ fn dungeon(client: &mut Client) -> Result<()> {
     })?;
     // Clear the arrival point before turning toward the first hall.
     walk(client, 0, 145)?;
+    frame_route(client)?;
     photograph(client, "echogewoelbe")?;
     // The three stone partitions open on the left, right and centre.
     for (route, photo) in [
