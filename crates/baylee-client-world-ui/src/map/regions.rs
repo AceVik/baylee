@@ -89,7 +89,7 @@ impl Canvas<'_, '_, '_> {
                 strip,
                 Node {
                     min_height: m.px(58.),
-                    border_radius: BorderRadius::all(m.px(9.)),
+                    border_radius: BorderRadius::all(m.px(16.)),
                     padding: UiRect::axes(m.px(10.), m.px(5.)),
                     column_gap: m.px(9.),
                     align_items: AlignItems::Center,
@@ -106,7 +106,7 @@ impl Canvas<'_, '_, '_> {
                         height: Val::Percent(100.),
                         top: px_fixed(0.),
                         left: px_fixed(0.),
-                        border_radius: BorderRadius::all(m.px(8.)),
+                        border_radius: BorderRadius::all(m.px(15.)),
                         ..default()
                     },
                 );
@@ -160,10 +160,10 @@ impl Canvas<'_, '_, '_> {
                 );
                 self.cmd.entity(arrow).insert((
                     BackgroundColor(shade),
-                    BorderColor::all(super::GILT),
+                    BorderColor::all(super::PATINA.with_alpha(0.47)),
                     Feel::tinting_to(shade, Color::srgb(0.10, 0.32, 0.30)),
                 ));
-                self.icon(arrow, glyph::ARROW_RIGHT, m.small, tokens::GOLD);
+                self.icon(arrow, glyph::ARROW_RIGHT, m.small, super::PATINA);
             }
         }
     }

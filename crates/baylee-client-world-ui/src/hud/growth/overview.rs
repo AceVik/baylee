@@ -74,12 +74,8 @@ impl Canvas<'_, '_, '_> {
             self.tr(Phrase::WorldBag),
             button("inventory", Action::Open(Panel::Inventory)),
         );
-        self.compact(
-            row,
-            glyph::CLOSE,
-            self.tr(Phrase::ShellClose),
-            button("close", Action::Close),
-        );
+        self.close_icon(row);
+        self.movable(pane, row);
     }
 
     fn growth_meter(&mut self, parent: Entity, percent: f32, ink: Color) {

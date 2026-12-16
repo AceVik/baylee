@@ -20,9 +20,32 @@ fn delivery() -> (App, Box<Snapshot>) {
 }
 
 #[test]
+fn inspecting_an_offer_is_local_and_scoped_to_the_conversation() {
+    let (mut game, _) = delivery();
+    press(&mut game, "quest-detail", 0);
+    assert!(control(&mut game, "quests", 0).is_some());
+    assert!(control(&mut game, "offers", 0).is_some());
+    press(&mut game, "quest-detail", 0);
+    assert!(control(&mut game, "quests", 0).is_none());
+    press(&mut game, "quest-detail", 0);
+    assert!(client(&game).outbox.is_empty());
+    press(&mut game, "close", 0);
+    assert_eq!(sent(&mut game), Intent::EndDialogue(18));
+    show(&mut game, UpdateEvent::Dialogue(18));
+    assert!(control(&mut game, "quest-detail", 0).is_some());
+    assert!(control(&mut game, "quests", 0).is_none());
+}
+
+#[test]
 fn committed_handover_shows_the_next_quest_without_another_talk_or_auto_accept() {
     let (mut game, mut view) = delivery();
     let original = client(&game).conversation;
+    assert!(shows(&mut game, "Welcome"));
+    assert!(!shows(&mut game, "Find the light"));
+    assert!(control(&mut game, "quests", 0).is_none());
+    press(&mut game, "quest-detail", 0);
+    assert!(shows(&mut game, "Find the light"));
+    assert!(client(&game).outbox.is_empty());
     press(&mut game, "quests", 0);
     assert_eq!(sent(&mut game), Intent::Complete(21));
     assert!(client(&game).outbox.is_empty());

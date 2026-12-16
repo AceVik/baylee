@@ -81,7 +81,11 @@ WorldGive = Du gibst
 WorldReceive = Du erhältst
 WorldOffer = Tausch anbieten
 WorldExpires = Das Angebot gilt eine Minute.
-WorldTradeRule = Tausche einen Gegenstand aus deinem Beutel gegen einen Schatz oder ein Ausrüstungsteil, das dir noch fehlt.
+WorldTradeRule = Pro Seite ist ein Gegenstand möglich. Du kannst Gold dazugeben oder verlangen. Für ein Geschenk lässt du „Du erhältst“ leer.
+WorldTradeItem = Gegenstand wählen
+WorldTradeReview = Angebot prüfen
+WorldTradeGift = Das ist ein Geschenk. Du erhältst keine Gegenleistung.
+WorldTradeAmount = Tippe einen Betrag ein oder nutze die Tasten. Enter übernimmt ihn. Esc bricht ab.
 WorldExchanged = Tausch abgeschlossen
 WorldSent = Angebot verschickt
 

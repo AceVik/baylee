@@ -150,14 +150,14 @@ pub enum Command {
         /// Whether to join the encounter.
         accept: bool,
     },
-    /// Offer an owned item for a specific item from another character.
+    /// Offer a private exchange or gift of items and gold.
     Barter {
         /// Public character ID of the intended recipient.
         with: Uuid,
-        /// Unequipped item currently held.
-        give: Item,
-        /// Requested item.
-        receive: Item,
+        /// Owned assets offered by the proposer.
+        give: crate::TradeSide,
+        /// Requested assets, empty for a gift.
+        receive: crate::TradeSide,
     },
     /// Answer one exact offer. Either side may cancel.
     Respond {
@@ -249,10 +249,10 @@ pub struct Trade {
     pub id: Uuid,
     /// The other trader's public character ID.
     pub other: Uuid,
-    /// Item the viewer would give up.
-    pub give: Item,
-    /// Item the viewer would receive.
-    pub receive: Item,
+    /// Assets the viewer would give up.
+    pub give: crate::TradeSide,
+    /// Assets the viewer would receive.
+    pub receive: crate::TradeSide,
     /// Viewer proposed this exchange.
     pub outgoing: bool,
 }

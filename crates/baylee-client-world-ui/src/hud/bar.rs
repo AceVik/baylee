@@ -18,7 +18,7 @@ impl Canvas<'_, '_, '_> {
         let m = self.kit.m;
         // Six controls on the left, nine in the middle and six bags.
         let side = m.scaled(56.).min(self.size.x / 32.);
-        // Let content, including the real gold balance, size the strip.
+        // Let the content size the strip.
         // Fixed seams avoid pushing the groups apart on a wide viewport.
         let frame = self.node(
             self.root,
@@ -46,26 +46,6 @@ impl Canvas<'_, '_, '_> {
             },
         );
         self.cmd.entity(trim).insert(crate::AdventureFrame);
-        let extent = side * 3.15;
-        for right in [false, true] {
-            let at = px_fixed(side * 0.42 - extent);
-            let wing = self.node(
-                frame,
-                Node {
-                    position_type: PositionType::Absolute,
-                    bottom: px_fixed(0.),
-                    left: if right { Val::Auto } else { at },
-                    right: if right { at } else { Val::Auto },
-                    width: px_fixed(extent),
-                    height: Val::Percent(94.),
-                    ..default()
-                },
-            );
-            self.cmd.entity(wing).insert(ImageNode {
-                flip_x: right,
-                ..ImageNode::new(self.art.wing.clone())
-            });
-        }
         self.progress(frame, view);
         let row = self.node(
             frame,
@@ -246,9 +226,7 @@ impl Canvas<'_, '_, '_> {
     }
 
     fn pouches(&mut self, row: Entity, view: &Snapshot, side: f32) {
-        let m = self.kit.m;
-        let group = self.row(row, 6.);
-        let bags = self.row(group, 5.);
+        let bags = self.row(row, 5.);
         let slots = view.me.bag_slots();
         for index in (0..POUCH_LIMIT).rev() {
             let face = self.socket(bags, side, false);
@@ -280,16 +258,5 @@ impl Canvas<'_, '_, '_> {
                 );
             }
         }
-        let money = self.row(group, 4.);
-        let coin = self.node(
-            money,
-            Node {
-                width: m.px(31.),
-                height: m.px(31.),
-                ..default()
-            },
-        );
-        self.cmd.entity(coin).insert(crate::AdventureCoin);
-        self.bold(money, &view.me.gold.to_string(), tokens::GOLD);
     }
 }

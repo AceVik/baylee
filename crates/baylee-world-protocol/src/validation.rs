@@ -208,11 +208,14 @@ impl Snapshot {
                     && self.party.iter().any(|m| m.id == check.initiator)
             })
             && self.trade.is_none_or(|t| {
+                let (give, receive) = if t.outgoing {
+                    (t.give, t.receive)
+                } else {
+                    (t.receive, t.give)
+                };
                 t.id.get_version_num() == 7
                     && t.other != self.me.id
-                    && t.give != t.receive
-                    && t.give.card().is_none()
-                    && t.receive.card().is_none()
+                    && give.valid_offer(receive)
                     && self
                         .actors
                         .iter()

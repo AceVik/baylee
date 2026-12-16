@@ -190,7 +190,11 @@ impl Canvas<'_, '_, '_> {
             Phrase::Settings
         };
         self.engrave(pane);
-        self.headline(pane, glyph::GEAR, self.tr(title));
+        let row = self.row(pane, 10.);
+        let title_area = self.column(row, 0.);
+        self.headline(title_area, glyph::GEAR, self.tr(title));
+        self.close_icon(row);
+        self.movable(pane, row);
         let body = self.scroller(pane);
         match page {
             Page::Home => {

@@ -22,7 +22,7 @@ use crate::{
 impl Canvas<'_, '_, '_> {
     pub(super) fn pending_pane(&mut self) -> Entity {
         let m = self.kit.m;
-        self.glass(
+        let pane = self.glass(
             self.root,
             Node {
                 position_type: PositionType::Absolute,
@@ -34,7 +34,10 @@ impl Canvas<'_, '_, '_> {
                 row_gap: m.px(6.),
                 ..default()
             },
-        )
+        );
+        self.engrave(pane);
+        self.movable(pane, pane);
+        pane
     }
 
     pub(super) fn answer_invitation(

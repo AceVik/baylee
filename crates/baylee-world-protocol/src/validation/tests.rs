@@ -1,6 +1,6 @@
 use crate::{
     Actor, Appearance, Character, Event, Item, Member, Npc, NpcRole, PARTY_LIMIT, Point, Position,
-    Snapshot, Trade, Words, ZONE_LIMIT, Zone,
+    Snapshot, Trade, TradeSide, Words, ZONE_LIMIT, Zone,
 };
 use uuid::Uuid;
 
@@ -458,8 +458,8 @@ fn private_offer_requires_a_different_available_actor_in_the_same_region() {
     let trade = Trade {
         id: Uuid::now_v7(),
         other,
-        give: Item::Band,
-        receive: Item::Charm,
+        give: Item::Band.into(),
+        receive: Item::Charm.into(),
         outgoing: false,
     };
     view.trade = Some(trade);
@@ -490,10 +490,71 @@ fn private_offer_requires_a_different_available_actor_in_the_same_region() {
     assert!(!view.valid());
     view.actors[1].busy = false;
     view.trade = Some(Trade {
-        give: Item::HeroicIntervention,
+        give: Item::HeroicIntervention.into(),
         ..trade
     });
     assert!(!view.valid());
+    let gift = Trade {
+        give: TradeSide::default(),
+        receive: TradeSide::gold(3),
+        ..trade
+    };
+    view.trade = Some(gift);
+    assert!(view.valid());
+    view.trade = Some(Trade {
+        outgoing: true,
+        ..gift
+    });
+    assert!(!view.valid(), "a sender cannot ask for a gift");
+    view.trade = Some(Trade {
+        give: TradeSide::gold(1),
+        ..gift
+    });
+    assert!(!view.valid(), "gold must move in one direction");
+    view.trade = Some(Trade {
+        give: Item::Band.into(),
+        ..gift
+    });
+    assert!(view.valid(), "a buyer can offer gold for gear");
+}
+
+#[test]
+fn gold_preview_checks_funds_overflow_and_bag_capacity_without_mutation() {
+    let mut hero = snapshot().me;
+    hero.gold = u32::MAX;
+    let nothing = TradeSide::default();
+    let purse = TradeSide::gold(u32::MAX);
+    let coin = TradeSide::gold(1);
+    assert!(hero.barter(nothing, nothing).is_none());
+    assert!(hero.barter(coin, coin).is_none());
+    assert!(hero.barter(nothing, coin).is_none());
+    assert!(hero.barter(Item::Band, Item::Band).is_none());
+    assert!(hero.barter(coin, Item::HeroicIntervention).is_none());
+    let paid = hero.barter(purse, nothing).unwrap();
+    assert_eq!(paid.gold, 0);
+    assert_eq!(paid.bag, hero.bag);
+    assert!(paid.barter(coin, nothing).is_none());
+    assert_eq!(paid.barter(nothing, purse), Some(hero.clone()));
+
+    hero.inventory = vec![Item::Band];
+    hero.equipped.clear();
+    hero.bag = vec![
+        Some(crate::Stack {
+            item: Item::Band,
+            count: 1
+        });
+        crate::POUCH_SIZE
+    ];
+    assert!(hero.barter(coin, Item::Boots).is_none());
+    assert_eq!(hero.gold, u32::MAX);
+    let mixed = TradeSide {
+        item: Some(Item::Band),
+        gold: 1,
+    };
+    let swapped = hero.barter(mixed, Item::Boots).unwrap();
+    assert_eq!(swapped.gold, u32::MAX - 1);
+    assert!(swapped.can_give(Item::Boots));
+    assert!(swapped.can_give(Item::Band));
 }
 
 #[test]

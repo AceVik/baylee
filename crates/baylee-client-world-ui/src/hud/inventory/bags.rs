@@ -104,6 +104,20 @@ impl Canvas<'_, '_, '_> {
                 }
             }
         }
+        let money = self.row(parent, 6.);
+        self.spacer(money);
+        self.bold(money, &me.gold.to_string(), tokens::GOLD);
+        let coin = self.node(
+            money,
+            Node {
+                width: m.px(29.),
+                height: m.px(29.),
+                flex_shrink: 0.,
+                ..default()
+            },
+        );
+        let label = AccessibleLabel::new(self.tr(Phrase::EchoesGold));
+        self.cmd.entity(coin).insert((crate::AdventureCoin, label));
         if npc.is_none()
             && let Some((slot, item)) = self.selection.consumable
         {
@@ -170,7 +184,7 @@ impl Canvas<'_, '_, '_> {
                 row_gap: m.px(6.),
                 padding: UiRect::all(m.px(9.)),
                 border: UiRect::all(px_fixed(1.)),
-                border_radius: BorderRadius::all(m.px(7.)),
+                border_radius: BorderRadius::all(m.px(13.)),
                 ..default()
             },
         );
@@ -193,7 +207,7 @@ impl Canvas<'_, '_, '_> {
                 width: m.px(side),
                 height: m.px(side),
                 border: UiRect::all(px_fixed(1.5)),
-                border_radius: BorderRadius::all(m.px(6.)),
+                border_radius: BorderRadius::all(m.px(12.)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 flex_shrink: 0.,
@@ -236,7 +250,7 @@ impl Canvas<'_, '_, '_> {
                 right: m.px(1.),
                 bottom: m.px(1.),
                 padding: UiRect::horizontal(m.px(4.)),
-                border_radius: BorderRadius::all(m.px(3.)),
+                border_radius: BorderRadius::all(m.px(9.)),
                 ..default()
             },
         );

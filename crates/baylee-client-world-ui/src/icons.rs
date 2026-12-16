@@ -13,7 +13,6 @@ pub(crate) struct ItemArt {
     pub(crate) plaque: Handle<Image>,
     pub(crate) bezel: Handle<Image>,
     pub(crate) actions: Handle<Image>,
-    pub(crate) wing: Handle<Image>,
     items: [Handle<Image>; Item::ALL.len()],
     human: Handle<Image>,
     catfolk: Handle<Image>,
@@ -72,10 +71,6 @@ impl FromWorld for ItemArt {
             actions: load(
                 "actions",
                 include_bytes!("../../baylee-client/assets/world/actions.png"),
-            ),
-            wing: load(
-                "wing",
-                include_bytes!("../../baylee-client/assets/world/wing.png"),
             ),
             items: Item::ALL.map(|item| load(item.key(), baylee_client_world::item_png(item))),
             human: icon!("human"),

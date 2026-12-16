@@ -33,9 +33,11 @@ the v2 domain. Retries also check the original v1 JSON hash when needed.
   Erasing either character deletes the link.
 * For an exchange the coordinator checks regional availability and both players'
   consent, then checkpoints their positions. The store locks both characters
-  in owner order and matches the exact snapshots before swapping one
-  unequipped item per side. Both revisions advance together. An active
-  reservation, missing item or duplicate blocks the trade. After an uncertain
+  in owner order and matches the exact snapshots before transferring up
+  to one loose item per side and a gold payment in either direction. A gift
+  has an empty recipient side. Both revisions advance together. An active
+  reservation, missing item, duplicate gear, insufficient gold or balance
+  overflow blocks the trade. After an uncertain
   commit reload both characters and discard the offer. Offers are transient.
 * Migration 5 persists up to five Auction House listings per character.
   Listing removes one copy from the exact bag slot or from transferable

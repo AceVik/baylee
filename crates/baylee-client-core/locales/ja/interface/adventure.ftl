@@ -78,7 +78,11 @@ WorldGive = 渡す物
 WorldReceive = 受け取る物
 WorldOffer = 提案を送る
 WorldExpires = 提案は1分後に期限切れになります。
-WorldTradeRule = バッグ内のアイテムを1つ、宝物または未所持の装備品と交換できます。
+WorldTradeRule = 双方がアイテムを1つずつ選べます。ゴールドを渡すか要求することもできます。贈り物の場合は受け取る欄を空にしてください。
+WorldTradeItem = アイテムを選択
+WorldTradeReview = 内容を確認
+WorldTradeGift = 贈り物です。代わりに受け取るものはありません。
+WorldTradeAmount = 金額を入力するかボタンで調整します。Enterで確定、Escでキャンセルします。
 WorldExchanged = 交換完了
 WorldSent = 提案を送信しました
 

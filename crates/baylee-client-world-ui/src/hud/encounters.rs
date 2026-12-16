@@ -69,20 +69,73 @@ impl Canvas<'_, '_, '_> {
                 }
                 _ => None,
             };
-            if let Some((label, intent)) = request {
-                self.rule(body);
-                self.bold(body, words(&quest.title, self.lang()), tokens::GOLD);
-                self.body(body, words(&quest.description, self.lang()));
-                self.rewards(body, view, quest);
-                self.submit(body, self.tr(label), button("quests", Action::Send(intent)));
-            } else if speaker.id == quest.from
-                || speaker.id == quest.to
-                || self.follow_up == Some(quest.id)
+            let follow_up = self.follow_up == Some(quest.id);
+            if request.is_some() || speaker.id == quest.from || speaker.id == quest.to || follow_up
             {
                 self.rule(body);
-                self.bold(body, words(&quest.title, self.lang()), tokens::GOLD);
-                self.body(body, words(&quest.description, self.lang()));
-                self.body(body, &goal.instruction(view, self.lang()));
+                let title = words(&quest.title, self.lang());
+                if follow_up {
+                    self.bold(body, title, tokens::GOLD);
+                } else {
+                    self.bold(body, self.tr(Phrase::WorldQuest), tokens::GOLD);
+                    let m = self.kit.m;
+                    let row = self.node(
+                        body,
+                        Node {
+                            min_height: Val::Px(m.hit),
+                            padding: UiRect::axes(m.px(12.), m.px(9.)),
+                            column_gap: m.px(10.),
+                            align_items: AlignItems::Center,
+                            border_radius: BorderRadius::all(m.px(13.)),
+                            flex_shrink: 0.,
+                            ..default()
+                        },
+                    );
+                    let fill = tokens::GOLD.with_alpha(0.08);
+                    self.cmd.entity(row).insert((
+                        button("quest-detail", Action::QuestDetail(quest.id)),
+                        baylee_client_kit::Role::Button,
+                        Pickable::default(),
+                        AccessibleLabel::new(title.to_owned()),
+                        BackgroundColor(fill),
+                        baylee_client_kit::feel::Feel::tinting_to(
+                            fill,
+                            tokens::GOLD.with_alpha(0.16),
+                        ),
+                    ));
+                    self.icon(
+                        row,
+                        if matches!(goal, Goal::Complete(_)) {
+                            glyph::CHECK
+                        } else {
+                            glyph::LOG
+                        },
+                        m.text,
+                        tokens::GOLD,
+                    );
+                    let name = self.column(row, 0.);
+                    self.bold(name, title, tokens::INK);
+                    let expanded = self.quest_detail.is_some_and(|(_, id)| id == quest.id);
+                    self.icon(
+                        row,
+                        if expanded {
+                            glyph::CHEVRON_UP
+                        } else {
+                            glyph::CHEVRON_DOWN
+                        },
+                        m.small,
+                        tokens::SILVER,
+                    );
+                }
+                if follow_up || self.quest_detail.is_some_and(|(_, id)| id == quest.id) {
+                    self.body(body, words(&quest.description, self.lang()));
+                    if let Some((label, intent)) = request {
+                        self.rewards(body, view, quest);
+                        self.submit(body, self.tr(label), button("quests", Action::Send(intent)));
+                    } else {
+                        self.body(body, &goal.instruction(view, self.lang()));
+                    }
+                }
             }
         }
         if speaker.role == NpcRole::Enemy {

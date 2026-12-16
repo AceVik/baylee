@@ -78,7 +78,11 @@ WorldGive = 你给出
 WorldReceive = 你获得
 WorldOffer = 发出提议
 WorldExpires = 提议在一分钟后失效。
-WorldTradeRule = 用背包中的一件物品换取宝物或尚未拥有的装备。
+WorldTradeRule = 双方各可选择一件物品。你可以赠送或索取金币。如要赠礼，请将收取栏留空。
+WorldTradeItem = 选择物品
+WorldTradeReview = 核对提议
+WorldTradeGift = 这是赠礼。你不会收到任何回报。
+WorldTradeAmount = 输入金额或用按钮调整。按 Enter 确认，按 Esc 取消。
 WorldExchanged = 交换成功
 WorldSent = 已发出提议
 

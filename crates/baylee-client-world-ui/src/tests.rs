@@ -423,6 +423,7 @@ fn shop_and_quest_respect_authority_even_after_keyboard_activation() {
         }
     );
     assert_eq!(client(&game).view.as_ref().unwrap().me, view.me);
+    press(&mut game, "quest-detail", 0);
     press(&mut game, "quests", 0);
     assert_eq!(sent(&mut game), Intent::Accept(21));
     assert_eq!(sent(&mut game), Intent::EndDialogue(18));
@@ -449,6 +450,7 @@ fn shop_and_quest_respect_authority_even_after_keyboard_activation() {
     assert!(!client(&game).blocked);
     show(&mut game, UpdateEvent::Dialogue(18));
     assert!(control(&mut game, "offers", 0).is_none(), "already owned");
+    press(&mut game, "quest-detail", 0);
     assert!(control(&mut game, "quests", 0).is_none(), "not yet won");
     view.me.won = true;
     show(&mut game, UpdateEvent::View(view));

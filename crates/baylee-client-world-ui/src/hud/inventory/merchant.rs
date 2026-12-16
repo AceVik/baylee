@@ -94,7 +94,7 @@ impl Canvas<'_, '_, '_> {
                 align_items: AlignItems::Center,
                 min_height: m.px(72.),
                 border: UiRect::all(px_fixed(1.)),
-                border_radius: BorderRadius::all(m.px(6.)),
+                border_radius: BorderRadius::all(m.px(12.)),
                 column_gap: m.px(8.),
                 padding: UiRect::all(m.px(8.)),
                 ..default()
@@ -157,7 +157,7 @@ impl Canvas<'_, '_, '_> {
                 row_gap: m.px(7.),
                 padding: UiRect::all(m.px(8.)),
                 border: UiRect::all(px_fixed(1.)),
-                border_radius: BorderRadius::all(m.px(6.)),
+                border_radius: BorderRadius::all(m.px(12.)),
                 ..default()
             },
         );
@@ -245,7 +245,7 @@ impl Canvas<'_, '_, '_> {
                     padding: UiRect::axes(m.px(8.), m.px(4.)),
                     column_gap: m.px(7.),
                     border: UiRect::all(px_fixed(1.)),
-                    border_radius: BorderRadius::all(m.px(5.)),
+                    border_radius: BorderRadius::all(m.px(11.)),
                     ..default()
                 },
             );

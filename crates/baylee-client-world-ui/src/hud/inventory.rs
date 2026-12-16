@@ -22,7 +22,6 @@ pub(crate) use gestures::{BagGesture, BagPlugin};
 pub(crate) use sale::{Sale, Selection, has_consumable};
 
 use crate::{
-    input::{Action, button},
     projection::{SLOTS, ancestry, npc, words},
     shell::Canvas,
 };
@@ -42,12 +41,12 @@ fn worn(me: &Character, slot: Slot) -> Option<Item> {
 pub(super) fn item_panel(tint: Color) -> (BackgroundGradient, BorderColor) {
     (
         BackgroundGradient::from(LinearGradient::to_bottom(vec![
-            ColorStop::percent(tint.with_alpha(0.13), 0.),
+            ColorStop::percent(tokens::OPAQUE.with_alpha(0.49), 0.),
             ColorStop::percent(tokens::OPAQUE.with_alpha(0.58), 52.),
             ColorStop::percent(tokens::OPAQUE.with_alpha(0.90), 100.),
         ])),
         BorderColor {
-            top: tint.with_alpha(0.44),
+            top: tint.with_alpha(0.26),
             right: tint.with_alpha(0.18),
             bottom: tint.with_alpha(0.18),
             left: tint.with_alpha(0.48),
@@ -73,7 +72,7 @@ impl Canvas<'_, '_, '_> {
         self.note(bag, self.tr(Phrase::WorldBagSplit), tokens::SILVER);
     }
 
-    /// Keep close, purse and merchant identity fixed while long quest
+    /// Keep close and merchant identity fixed while long quest
     /// conversations or an unusually large shop scroll under the header.
     fn two_panes(&mut self, me: &Character, merchant: Option<&Npc>) -> (Entity, Entity) {
         let m = self.kit.m;
@@ -135,28 +134,8 @@ impl Canvas<'_, '_, '_> {
             );
             self.inventory_portals(row);
         }
-        let balance = self.node(
-            row,
-            Node {
-                align_items: AlignItems::Center,
-                column_gap: m.px(7.),
-                padding: UiRect::axes(m.px(10.), m.px(5.)),
-                border: UiRect::all(px_fixed(1.)),
-                border_radius: BorderRadius::all(m.px(5.)),
-                flex_shrink: 0.,
-                ..default()
-            },
-        );
-        self.cmd.entity(balance).insert(item_panel(tokens::GOLD));
-        self.icon(balance, glyph::COINS, m.text, tokens::GOLD);
-        let purse = format!("{} {}", me.gold, self.tr(Phrase::EchoesGold));
-        self.badge(balance, &purse, tokens::GOLD);
-        self.compact(
-            row,
-            glyph::CLOSE,
-            self.tr(Phrase::ShellClose),
-            button("close", Action::Close),
-        );
+        self.close_icon(row);
+        self.movable(pane, row);
     }
 
     fn record(&mut self, parent: Entity, me: &Character) {

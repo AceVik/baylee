@@ -26,7 +26,6 @@ pub(crate) use atlas::MapArt;
 use track::Chart;
 
 const PATINA: Color = Color::srgb(0.27, 0.87, 0.78);
-const GILT: Color = Color::srgb(0.92, 0.70, 0.36);
 
 pub(crate) struct MapPlugin;
 
@@ -78,7 +77,6 @@ impl Canvas<'_, '_, '_> {
         let label = AccessibleLabel::new(self.tr(Phrase::WorldMap));
         self.cmd.entity(frame).insert((
             Name::new("Adventure · minimap"),
-            BorderColor::all(GILT.with_alpha(0.74)),
             baylee_client_kit::glass::ground(baylee_client_kit::glass::Density::Clear),
             label,
             button("map", Action::Open(Panel::Map)),
@@ -94,7 +92,7 @@ impl Canvas<'_, '_, '_> {
                 ..default()
             },
         );
-        self.icon(foot, glyph::COMPASS, m.text, tokens::GOLD);
+        self.icon(foot, glyph::COMPASS, m.small, PATINA);
         self.bold(foot, self.tr(zone_name(view.me.zone)), tokens::INK);
         if let Some(cap) = controls::key_cap(self.cmd, self.kit, Panel::Map.shortcut()) {
             self.cmd.entity(foot).add_child(cap);
@@ -134,10 +132,9 @@ impl Canvas<'_, '_, '_> {
                 ..default()
             },
         );
-        self.cmd.entity(frame).insert((
-            Name::new("Adventure · atlas"),
-            BorderColor::all(GILT.with_alpha(0.65)),
-        ));
+        self.cmd
+            .entity(frame)
+            .insert(Name::new("Adventure · atlas"));
         self.engrave(frame);
         self.plot(frame, view, Chart::region(side));
         let legend = self.node(
@@ -150,7 +147,11 @@ impl Canvas<'_, '_, '_> {
                 ..default()
             },
         );
-        self.headline(legend, glyph::COMPASS, self.tr(zone_name(view.me.zone)));
+        let row = self.row(legend, 8.);
+        let heading = self.column(row, 0.);
+        self.headline(heading, glyph::COMPASS, self.tr(zone_name(view.me.zone)));
+        self.close_icon(row);
+        self.movable(frame, row);
         self.rule(legend);
         let body = self.scroller(legend);
         self.return_route(body, view);
@@ -158,14 +159,6 @@ impl Canvas<'_, '_, '_> {
         self.objective(body, view);
         self.section(body, self.tr(Phrase::WorldMap), "");
         self.key(body, view);
-        self.spacer(legend);
-        self.rule(legend);
-        self.compact(
-            legend,
-            glyph::CLOSE,
-            self.tr(Phrase::ShellClose),
-            button("close", Action::Close),
-        );
     }
 
     fn return_route(&mut self, body: Entity, view: &Snapshot) {
@@ -204,13 +197,13 @@ impl Canvas<'_, '_, '_> {
                 flex_shrink: 0.,
                 row_gap: m.px(7.),
                 padding: UiRect::axes(m.px(13.), m.px(11.)),
-                border: UiRect::left(px_fixed(3.)),
-                border_radius: BorderRadius::all(m.px(9.)),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::all(m.px(16.)),
                 ..default()
             },
         );
         self.cmd.entity(pane).insert((
-            BorderColor::all(GILT),
+            BorderColor::all(PATINA.with_alpha(0.20)),
             BackgroundColor(Color::srgba(0.025, 0.07, 0.09, 0.72)),
         ));
         self.section(pane, self.tr(Phrase::WorldQuest), "");
@@ -228,6 +221,7 @@ impl Canvas<'_, '_, '_> {
 
     fn plot(&mut self, parent: Entity, view: &Snapshot, chart: Chart) {
         let size = chart.size;
+        let corners = BorderRadius::all(self.kit.m.px(if chart.mini { 12. } else { 18. }));
         let plot = self.node(
             parent,
             Node {
@@ -235,6 +229,7 @@ impl Canvas<'_, '_, '_> {
                 height: px_fixed(size.y),
                 flex_shrink: 0.,
                 overflow: Overflow::clip(),
+                border_radius: corners,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 ..default()
@@ -249,6 +244,12 @@ impl Canvas<'_, '_, '_> {
         {
             let root = chart.terrain(self.cmd, plot);
             self.cmd.entity(root).insert(ImageNode::new(image));
+            if !chart.mini {
+                self.cmd
+                    .entity(root)
+                    .entry::<Node>()
+                    .and_modify(move |mut n| n.border_radius = corners);
+            }
         }
         self.pins(plot, view, chart);
         if chart.mini {
@@ -258,6 +259,7 @@ impl Canvas<'_, '_, '_> {
                     width: Val::Percent(100.),
                     height: Val::Percent(100.),
                     border: UiRect::all(px_fixed(1.)),
+                    border_radius: corners,
                     ..default()
                 },
                 frame::rim(),

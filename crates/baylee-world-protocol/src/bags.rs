@@ -31,6 +31,58 @@ impl Stack {
     }
 }
 
+/// One side of a private player trade. A gift has an empty recipient side.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TradeSide {
+    /// One loose item, if any.
+    pub item: Option<Item>,
+    /// Gold transferred along with the item or on its own.
+    pub gold: u32,
+}
+
+impl From<Item> for TradeSide {
+    fn from(item: Item) -> Self {
+        Self {
+            item: Some(item),
+            gold: 0,
+        }
+    }
+}
+
+impl TradeSide {
+    /// A payment without an item.
+    #[must_use]
+    pub const fn gold(amount: u32) -> Self {
+        Self {
+            item: None,
+            gold: amount,
+        }
+    }
+
+    /// Whether this character owes nothing.
+    pub const fn is_empty(self) -> bool {
+        self.item.is_none() && self.gold == 0
+    }
+
+    /// Validate from the proposer's perspective. No unsolicited requests for gifts.
+    pub fn valid_offer(self, receive: Self) -> bool {
+        !self.is_empty() && self.compatible(receive)
+    }
+
+    // Both participants preview the same terms with the sides reversed.
+    // Show one net payment and never move the same template both ways.
+    fn compatible(self, other: Self) -> bool {
+        !(self.is_empty() && other.is_empty())
+            && (self.gold == 0 || other.gold == 0)
+            && (self.item.is_none() || self.item != other.item)
+            && [self.item, other.item]
+                .into_iter()
+                .flatten()
+                .all(|item| item.card().is_none() && item.stack_limit() > 0)
+    }
+}
+
 /// A character's last recall, with both endpoints chosen by the realm.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -205,25 +257,49 @@ impl Character {
     }
 
     /// Preview a trade using the same operation as the store's atomic exchange.
-    pub fn barter(&self, give: Item, receive: Item) -> Option<Self> {
-        if give == receive
-            || receive.card().is_some()
-            || (!receive.stackable() && self.inventory.contains(&receive))
+    pub fn barter(
+        &self,
+        give: impl Into<TradeSide>,
+        receive: impl Into<TradeSide>,
+    ) -> Option<Self> {
+        let (give, receive) = (give.into(), receive.into());
+        if !give.compatible(receive)
+            || receive
+                .item
+                .is_some_and(|item| !item.stackable() && self.inventory.contains(&item))
         {
             return None;
         }
+        let gold = self
+            .gold
+            .checked_sub(give.gold)?
+            .checked_add(receive.gold)?;
         let mut next = self.clone();
-        if self.bag.is_empty() && !self.equipped.contains(&give) {
-            let pos = self.inventory.iter().position(|&i| i == give)?;
-            if !self.inventory.contains(&receive) {
-                next.inventory[pos] = receive;
+        next.gold = gold;
+        if let Some(item) = give.item {
+            // Preserve acquisition order for a direct swap on a legacy receipt.
+            if let Some(incoming) = receive.item
+                && self.bag.is_empty()
+                && !self.equipped.contains(&item)
+                && !self.inventory.contains(&incoming)
+            {
+                let pos = self.inventory.iter().position(|&i| i == item)?;
+                next.inventory[pos] = incoming;
                 return Some(next);
             }
+            let slot = self
+                .bag_slots()
+                .iter()
+                .position(|s| s.is_some_and(|s| s.item == item))?;
+            if !next.withdraw(u8::try_from(slot).ok()?, item, 1) {
+                return None;
+            }
         }
-        let slot = self
-            .bag_slots()
-            .iter()
-            .position(|s| s.is_some_and(|s| s.item == give))?;
-        (next.withdraw(u8::try_from(slot).ok()?, give, 1) && next.grant(receive)).then_some(next)
+        if let Some(item) = receive.item
+            && !next.grant(item)
+        {
+            return None;
+        }
+        Some(next)
     }
 }

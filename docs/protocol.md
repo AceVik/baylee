@@ -2736,6 +2736,10 @@ messages, invalid envelopes and excess input close the offending socket.
   only the opposing character's name. Both players see it in place of
   the other seat's account label in the Adventure HUD.
 
+**World version 13.** Upgrade all peers together. Each side of a private
+trade now carries an optional item and an unsigned gold amount in both
+`Barter` and `Snapshot.trade`. Character records do not change.
+
 **World version 12.** Deploy all peers together. Public party members
 include ancestry and combat status. A regional `Snapshot.arenas` lists
 only busy public characters and the visible NPC IDs in their Duel Seal.
@@ -2979,21 +2983,27 @@ reserved exactly once. Available authored escorts take priority, followed
 by eligible defenders sorted by distance and ID.
 
 **Direct trades.** `Barter {with, give, receive}` names another
-hero's public character ID and one item on each side. Both players must
-be in the same zone and free of a pending or active challenge. Each may
+hero's public character ID. Each side is a `TradeSide` with an optional
+loose item and a `u32` gold amount. The proposer must offer something.
+An empty requested side makes a gift. Gold can move in either direction
+but only one side may pay. Neither side may include a card or repeat
+the other side's item. Both players must be in the same zone and free
+of a pending or active challenge. Each may
 take part in one offer at a time. Only these two sessions see
 `Snapshot.trade` with `{id, other, give, receive, outgoing}`. The viewer
-always gives `give` and gets `receive`. The two views reverse these items
+always gives `give` and gets `receive`. The two views reverse these terms
 and only the sender sees `outgoing: true`. Making an offer reveals nothing
-about the recipient's inventory.
+about the recipient's inventory or balance.
 
 `Respond {offer, accept}` must name that exact single-use offer UUID. Either
 party may cancel. Only the recipient may accept. An offer expires after 60
 seconds or when either player leaves, changes zones or enters combat,
 a challenge is proposed, or the sender can no longer make
-the proposed exchange. On acceptance the coordinator rechecks both inventories.
-Each side must own the unequipped item they give and have room for the item
-they receive without duplicating it. Both changes commit in a single
+the proposed exchange. On acceptance the coordinator rechecks both inventories
+and balances. Each side must have the promised gold and loose item, if any,
+and room for what they receive. Insufficient funds, a balance overflow
+or a duplicate non-stackable item invalidate the entire trade. The store
+checks the exact checkpoints under lock and commits both changes in one
 transaction. Both players receive `Notice::Exchanged` after success.
 
 Set `RUST_LOG=baylee_gateway::world=debug` on the gateway for link admission,

@@ -423,9 +423,25 @@ fn town_services(client: &mut Client) -> Result<()> {
     click(client, "close", 0)
 }
 
+fn move_sheet(client: &Client) -> Result<()> {
+    let before = client.wait_until("window header", |s| ui::visible(s, "close", 0))?;
+    let close = ui::matches(&before, "close", 0)[0];
+    let (x, y) = (close.x - 86., close.centre().1);
+    client.drag(at(x, y), at(x - 58., y + 14.))?;
+    client.wait_until("moving the title moves the whole window", |s| {
+        ui::matches(s, "close", 0)
+            .first()
+            .is_some_and(|r| r.x < close.x - 12.)
+    })?;
+    Ok(())
+}
+
 fn market(client: &mut Client) -> Result<()> {
     talk(client, 1, "Mira")?;
+    move_sheet(client)?;
     photograph(client, "mira")?;
+    click(client, "quest-detail", 0)?;
+    photograph(client, "mira-quest")?;
     click(client, "quests", 0)?;
     client.wait_until("Mira's bridge quest accepted", |s| {
         s.at("/adventure/player/active") == 1
@@ -447,6 +463,7 @@ fn market(client: &mut Client) -> Result<()> {
                 .into_iter()
                 .all(|label| ui::legible(s, label))
     })?;
+    move_sheet(client)?;
     photograph(client, "markt")?;
     click(client, "offers", 0)?;
     client.wait_until("ring purchased", |s| {
@@ -584,6 +601,8 @@ fn to_forest(client: &mut Client) -> Result<()> {
     walk(client, 0, -160)?;
     talk(client, 2, "Juna")?;
     photograph(client, "juna")?;
+    click(client, "quest-detail", 0)?;
+    photograph(client, "juna-quest")?;
     click(client, "quests", 0)?;
     client.wait_until("Juna pays the reward and offers the next quest", |s| {
         s.at("/adventure/player/completed/0") == 1

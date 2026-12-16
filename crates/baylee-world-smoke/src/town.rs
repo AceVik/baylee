@@ -1,7 +1,7 @@
 //! Drive creation, movement, friends, party invitations and the optional trade.
 use crate::{check_party, local::Guest, player::Player};
 use anyhow::{Context, Result, ensure};
-use baylee_world_protocol::{Command, Event, Friend, Item, Notice, Trade};
+use baylee_world_protocol::{Command, Event, Friend, Item, Notice, Trade, TradeSide};
 use futures_util::future::try_join_all;
 use tokio::try_join;
 
@@ -160,7 +160,9 @@ pub(super) async fn meet(
 
     try_join_all(players.iter_mut().skip(1).map(|p| p.approach(3))).await?;
     if args.trade {
-        exchange(players).await.context("direct gear exchange")?;
+        exchange(players)
+            .await
+            .context("direct trade and gold gift")?;
     }
 
     let [leader, partner, rest @ ..] = players else {
@@ -248,10 +250,15 @@ async fn exchange(players: &mut [Player]) -> Result<()> {
     buyer
         .until("boots purchase", |v| v.me.inventory == [Item::Boots])
         .await?;
+    let give = TradeSide {
+        item: Some(Item::Band),
+        gold: 1,
+    };
+    let receive = TradeSide::from(Item::Boots);
     let barter = Command::Barter {
         with: buyer.view.me.id,
-        give: Item::Band,
-        receive: Item::Boots,
+        give,
+        receive,
     };
     seller.reject(barter.clone(), Notice::Unavailable).await?;
     seller
@@ -268,27 +275,7 @@ async fn exchange(players: &mut [Player]) -> Result<()> {
         seller.until("sent offer", |v| v.trade.is_some()),
         buyer.until("received offer", |v| v.trade.is_some())
     )?;
-    let offer = seller.view.trade.context("missing seller terms")?;
-    ensure!(
-        offer.outgoing
-            && offer.other == buyer.view.me.id
-            && offer.give == Item::Band
-            && offer.receive == Item::Boots
-            && buyer.view.trade
-                == Some(Trade {
-                    id: offer.id,
-                    other: seller.view.me.id,
-                    outgoing: false,
-                    give: Item::Boots,
-                    receive: Item::Band
-                }),
-        "buyer and seller did not receive complementary terms"
-    );
-
-    let accept = Command::Respond {
-        offer: offer.id,
-        accept: true,
-    };
+    let accept = acceptance(seller, buyer, give, receive)?;
     seller.reject(accept.clone(), Notice::Unavailable).await?;
     for observer in observers {
         observer.reject(accept.clone(), Notice::Unavailable).await?;
@@ -298,12 +285,27 @@ async fn exchange(players: &mut [Player]) -> Result<()> {
         );
     }
     let balances = (seller.view.me.gold, buyer.view.me.gold);
+    let expected = (
+        balances
+            .0
+            .checked_sub(give.gold)
+            .context("seller lacks trade gold")?,
+        balances
+            .1
+            .checked_add(give.gold)
+            .context("buyer purse full")?,
+    );
     buyer.command(accept.clone()).await?;
     try_join!(seller.exchanged(Item::Boots), buyer.exchanged(Item::Band))?;
     buyer.reject(accept, Notice::Unavailable).await?;
     ensure!(
+        expected == (seller.view.me.gold, buyer.view.me.gold),
+        "exchange did not transfer gold exactly once"
+    );
+    gift(buyer, seller).await?;
+    ensure!(
         balances == (seller.view.me.gold, buyer.view.me.gold),
-        "exchange changed gold"
+        "gold gift did not restore both balances"
     );
     seller
         .command(Command::Equip {
@@ -314,6 +316,57 @@ async fn exchange(players: &mut [Player]) -> Result<()> {
     seller
         .until("equipped boots", |v| v.me.equipped == [Item::Boots])
         .await?;
-    println!("Ring and boots exchanged once. Only the recipient could accept.");
+    println!("Ring, gold and boots exchanged once. Only the recipient could accept.");
     Ok(())
+}
+
+fn acceptance(
+    sender: &Player,
+    recipient: &Player,
+    give: TradeSide,
+    receive: TradeSide,
+) -> Result<Command> {
+    let offer = sender.view.trade.context("missing sender terms")?;
+    ensure!(
+        offer.outgoing
+            && offer.other == recipient.view.me.id
+            && offer.give == give
+            && offer.receive == receive
+            && recipient.view.trade
+                == Some(Trade {
+                    id: offer.id,
+                    other: sender.view.me.id,
+                    outgoing: false,
+                    give: receive,
+                    receive: give,
+                }),
+        "trade partners did not receive complementary terms"
+    );
+    Ok(Command::Respond {
+        offer: offer.id,
+        accept: true,
+    })
+}
+
+async fn gift(sender: &mut Player, recipient: &mut Player) -> Result<()> {
+    let give = TradeSide::gold(1);
+    let receive = TradeSide::default();
+    sender
+        .command(Command::Barter {
+            with: recipient.view.me.id,
+            give,
+            receive,
+        })
+        .await?;
+    try_join!(
+        sender.until("sent gold gift", |v| v.trade.is_some()),
+        recipient.until("received gold gift", |v| v.trade.is_some())
+    )?;
+    let accept = acceptance(sender, recipient, give, receive)?;
+    recipient.command(accept.clone()).await?;
+    try_join!(
+        sender.exchanged(Item::Band),
+        recipient.exchanged(Item::Boots)
+    )?;
+    recipient.reject(accept, Notice::Unavailable).await
 }

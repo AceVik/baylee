@@ -270,7 +270,7 @@ impl Canvas<'_, '_, '_> {
                     left: if left { Val::Auto } else { offset },
                     right: if left { offset } else { Val::Auto },
                     padding: UiRect::axes(m.px(7.), m.px(2.)),
-                    border_radius: BorderRadius::all(m.px(7.)),
+                    border_radius: BorderRadius::MAX,
                     border: UiRect::all(px_fixed(1.)),
                     ..default()
                 },
@@ -367,7 +367,7 @@ impl Canvas<'_, '_, '_> {
         );
         self.cmd.entity(frame).insert((
             BackgroundColor(tokens::OPAQUE),
-            BorderColor::all(super::GILT),
+            BorderColor::all(super::PATINA.with_alpha(0.7)),
         ));
         let needle = self.node(frame, centred(size));
         self.cmd
@@ -380,7 +380,7 @@ impl Canvas<'_, '_, '_> {
                 position_type: PositionType::Absolute,
                 left: px_fixed(size + m.scaled(3.)),
                 padding: UiRect::horizontal(m.px(3.)),
-                border_radius: BorderRadius::all(m.px(2.)),
+                border_radius: BorderRadius::all(m.px(6.)),
                 ..default()
             },
         );
