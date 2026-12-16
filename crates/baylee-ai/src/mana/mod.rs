@@ -76,7 +76,9 @@ pub use ledger::{
     input_bytes,
 };
 pub use payable::{DemandSpec, Facts, Features, Parts, StaticInput, X_GIVEN, demand, demand_with};
-pub use specs::{SpellRead, card_spec, card_spec_priced, price_at, price_of, spell_read};
+pub use specs::{
+    SpellRead, card_spec, card_spec_priced, census_spell_spec, price_at, price_of, spell_read,
+};
 
 /// Multisets of taps one search may visit (the labeler's walk keeps 600 nodes
 /// and drops the situation past them).
@@ -283,6 +285,7 @@ pub struct Engine {
     scratch: Scratch,
     fast: Fast,
     fast_after: Fast,
+    fast_search: Fast,
     work: Assessment,
     frontier: Vec<([u8; CLASSES], u8)>,
     next: Vec<([u8; CLASSES], u8)>,
@@ -317,6 +320,7 @@ impl Engine {
             scratch: Scratch::new(width),
             fast: Fast::new(),
             fast_after: Fast::new(),
+            fast_search: Fast::new(),
             work: Assessment::default(),
             frontier: Vec::new(),
             next: Vec::new(),
@@ -624,22 +628,9 @@ impl Engine {
             })
             .collect();
         let restricted = crate::spend::restricted_sources(view, legal);
-        // The spell's own demand carries the price the payment must cover. A card
-        // outside the hand has no hand object for `card_spec_priced` to read
-        // (it would answer a free spell, which any tap pays), so its demand is
-        // made from the price read.
-        let spell_spec = if read.source == shape3::from::HAND {
-            specs::card_spec_priced(view, legal, spell).0
-        } else {
-            DemandSpec {
-                cost: price,
-                cost_x0: price,
-                own: None,
-                spend: Some(Spend::cast(spell, CastModeKind::Normal)),
-                alternatives: Vec::new(),
-                only_alternatives: false,
-            }
-        };
+        // The spell's own demand, as the net was trained on it (a spell outside the
+        // hand has no price in it; see `census_spell_spec`).
+        let spell_spec = specs::census_spell_spec(view, legal, spell);
         let actor = view.decision_player.unwrap_or(view.seat);
         let facts = Facts {
             view,
@@ -653,6 +644,20 @@ impl Engine {
         };
         let parts = Parts::new(&facts, &specs, Features::ALL);
         let (fits, mut options) = options_of(&mut self.fast, &parts);
+        // Which payments pay the spell is asked of its real price. For a spell
+        // outside the hand the census's demand is a free one (see
+        // `census_spell_spec`), which any tap covers: those payments are found
+        // with the price, and only read (the pay bits, what they leave) with the
+        // census's demand. A hand spell has one demand for both.
+        let mut search = (read.source != shape3::from::HAND).then(|| {
+            let priced = specs::priced_spell_spec(&price, spell);
+            let facts = Facts {
+                spell: Some(&priced),
+                ..facts
+            };
+            let parts = Parts::new(&facts, &specs, Features::ALL);
+            options_of(&mut self.fast_search, &parts).1
+        });
         // What a payment leaves payable once the spell has resolved: the same
         // function with every class pouring its amount after (a v3 net).
         let after: Vec<u8> = if v3 {
@@ -667,6 +672,15 @@ impl Engine {
         // Taps per static class: the walk classes in order, then what floats.
         let mut stat = [0_u16; 64];
         let stat = &mut stat[..parts.classes.len().min(64)];
+        let covers = |search: &mut Option<Options>,
+                      options: &mut Options,
+                      stat: &[u16],
+                      priced: Option<u16>| {
+            search.as_mut().map_or_else(
+                || options.covers(stat, priced),
+                |search| search.covers(stat, priced),
+            )
+        };
         let load = |stat: &mut [u16], used: &[u8; CLASSES]| {
             for (slot, &used) in stat.iter_mut().zip(&used[..n]) {
                 *slot = u16::from(used);
@@ -700,7 +714,7 @@ impl Engine {
                         return Err(Outside::SearchCut);
                     }
                     load(stat, &child);
-                    if options.covers(stat, None) {
+                    if covers(&mut search, &mut options, stat, None) {
                         self.found.push(child);
                     } else {
                         self.next.push((child, class as u8));
@@ -737,7 +751,7 @@ impl Engine {
                 continue;
             }
             for priced in fixed..=fixed + open {
-                if options.covers(stat, Some(priced)) {
+                if covers(&mut search, &mut options, stat, Some(priced)) {
                     work.taps.push(Taps {
                         used: *used,
                         priced,

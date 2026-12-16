@@ -37,12 +37,8 @@ enum When {
 }
 
 /// Passes (keeping every hand, attacking with nothing) until `ME` has
-/// priority at `when` with an empty stack.
-fn reach(session: &mut Session, when: When) -> (PlayerView, baylee_engine::choice::LegalActions) {
-    reach_after(session, when, 0)
-}
-
-/// [`reach`], on a turn after `turn` (the turn number of the view).
+/// priority at `when` with an empty stack, on a turn after `turn` (the turn
+/// number of the view).
 fn reach_after(
     session: &mut Session,
     when: When,

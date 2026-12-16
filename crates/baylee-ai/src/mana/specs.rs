@@ -194,3 +194,38 @@ pub fn spell_read(view: &PlayerView, legal: &LegalActions, spell: ObjectId) -> O
         source: zone_source(view, spell),
     })
 }
+
+/// The demand a v3 net reads for the spell being paid for, **as the census
+/// wrote it into the training rows** (`mana_census4`'s `situation::analyse`
+/// builds it with [`card_spec`], the A2 census at 1be1cbe450 included).
+///
+/// [`card_spec`] looks the card up in the hand. A commander, a flashback or an
+/// exile cast is not there, so for those it answers a *free* spell (cost and
+/// cost at `X = 0` both zero, no alternatives): the P7 net learned its
+/// command-zone, graveyard and exile rows with exactly that demand, and its
+/// measured gains were made with it. The net is therefore served the same
+/// bytes; the payment itself is still priced from [`spell_read`] (commander
+/// tax included), only this input is the census's.
+///
+/// Known gap, to be fixed with the A3 re-census (the census and this function
+/// together, so train and serve stay equal): the demand of an outside-hand
+/// spell carries no price.
+#[must_use]
+pub fn census_spell_spec(view: &PlayerView, legal: &LegalActions, spell: ObjectId) -> DemandSpec {
+    card_spec(view, legal, spell)
+}
+
+/// The demand of the spell paying for which is searched: its real `price`.
+/// Only the candidate search reads it for a spell outside the hand (see
+/// [`census_spell_spec`]); what a payment is read as is the census's.
+#[must_use]
+pub fn priced_spell_spec(price: &ManaCost, spell: ObjectId) -> DemandSpec {
+    DemandSpec {
+        cost: *price,
+        cost_x0: *price,
+        own: None,
+        spend: Some(Spend::cast(spell, CastModeKind::Normal)),
+        alternatives: Vec::new(),
+        only_alternatives: false,
+    }
+}
