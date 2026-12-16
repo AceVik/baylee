@@ -19,7 +19,7 @@ use crate::{
 };
 
 impl Preview {
-    pub(super) fn item(self) -> Option<Item> {
+    pub(crate) fn item(self) -> Option<Item> {
         match self {
             Self::Bag { stack, .. } => Some(stack.item),
             Self::Worn(_, item) => item,

@@ -66,8 +66,10 @@ Keeper can leave their rings if you win.
 
 Click an NPC directly or press **E** to interact with the closest available
 target in reach. The minimap follows the player. Open the region map with **M** to check
-the current quest destination. If the destination is in the other region,
-head for the gate. Use **J** for the journal, **I** for your character and
+the current quest destination. A gold marker identifies the objective.
+Select an illustrated region with an arrow to approach its gate. Regions
+without an arrow have no direct route from here.
+Use **J** for the journal, **I** for your character and
 equipment, and **P** for your party. Collapse the objective below the
 minimap by clicking its heading. Scroll within it for longer objectives.
 The bottom strip tracks level progress and local standing, with citizens
@@ -76,7 +78,9 @@ The healing slot uses the first supply in bag order when wounded. Gold
 appears beside the last bag. The painted action atlas and mirrored
 gold wing are original OpenAI ImageGen artwork made for Baylee on
 16 December 2026 from text prompts for sixteen fantasy items and an
-antique gold feather ornament with a teal cabochon.
+antique gold feather ornament with a teal cabochon. The matching
+hammered-steel plaque and portrait setting were generated with the same
+tool using that wing as a style reference.
 
 New heroes start with one eight-slot pouch at the far right. The belt
 has room for six pouches. Existing 32-slot inventories keep all four
@@ -169,6 +173,12 @@ discount on top of that. Some talents also increase the price merchants
 pay for your items or spare cards. Prices round to whole gold, and the
 purchase price covers the highest possible merchant resale price.
 You keep your reputation when you change guilds.
+
+Write a card or item name between square brackets, for example
+`[Forest]` or `[Tauring]`. In the inventory, shop, trade or market, press
+**Enter** and right-click a card or item to insert its name without using
+it. Hover a recognized reference in the transcript to inspect it. These
+links describe a catalogue entry and do not show ownership or stack size.
 
 Choose **Whisper** on a profile to address one online hero, or select
 **Zone**, **Party** or **Guild** in chat. Press **Enter** to write

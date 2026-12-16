@@ -25,6 +25,9 @@ use crate::{
 pub(crate) use atlas::MapArt;
 use track::Chart;
 
+const PATINA: Color = Color::srgb(0.27, 0.87, 0.78);
+const GILT: Color = Color::srgb(0.92, 0.70, 0.36);
+
 pub(crate) struct MapPlugin;
 
 impl Plugin for MapPlugin {
@@ -75,6 +78,7 @@ impl Canvas<'_, '_, '_> {
         let label = AccessibleLabel::new(self.tr(Phrase::WorldMap));
         self.cmd.entity(frame).insert((
             Name::new("Adventure · minimap"),
+            BorderColor::all(GILT.with_alpha(0.74)),
             baylee_client_kit::glass::ground(baylee_client_kit::glass::Density::Clear),
             label,
             button("map", Action::Open(Panel::Map)),
@@ -91,7 +95,7 @@ impl Canvas<'_, '_, '_> {
             },
         );
         self.icon(foot, glyph::COMPASS, m.text, tokens::GOLD);
-        self.bold(foot, self.tr(Phrase::WorldMap), tokens::INK);
+        self.bold(foot, self.tr(zone_name(view.me.zone)), tokens::INK);
         if let Some(cap) = controls::key_cap(self.cmd, self.kit, Panel::Map.shortcut()) {
             self.cmd.entity(foot).add_child(cap);
         }
@@ -117,10 +121,10 @@ impl Canvas<'_, '_, '_> {
                 ChildOf(self.root),
             ))
             .id();
-        let width = m.scaled(314.).min(self.size.x * 0.34);
+        let width = m.scaled(388.).min(self.size.x * 0.34);
         let side = (self.size.y * 0.93 - m.pad * 2.)
             .min(self.size.x * 0.94 - width - m.pad * 3.)
-            .min(m.scaled(950.))
+            .min(m.scaled(1100.))
             .max(1.);
         let frame = self.glass(
             veil,
@@ -130,9 +134,11 @@ impl Canvas<'_, '_, '_> {
                 ..default()
             },
         );
-        self.cmd
-            .entity(frame)
-            .insert(Name::new("Adventure · atlas"));
+        self.cmd.entity(frame).insert((
+            Name::new("Adventure · atlas"),
+            BorderColor::all(GILT.with_alpha(0.65)),
+        ));
+        self.engrave(frame);
         self.plot(frame, view, Chart::region(side));
         let legend = self.node(
             frame,
@@ -147,7 +153,7 @@ impl Canvas<'_, '_, '_> {
         self.headline(legend, glyph::COMPASS, self.tr(zone_name(view.me.zone)));
         self.rule(legend);
         let body = self.scroller(legend);
-        self.destinations(body, view);
+        self.return_route(body, view);
         self.regions(body, view);
         self.objective(body, view);
         self.section(body, self.tr(Phrase::WorldMap), "");
@@ -162,7 +168,7 @@ impl Canvas<'_, '_, '_> {
         );
     }
 
-    fn destinations(&mut self, body: Entity, view: &Snapshot) {
+    fn return_route(&mut self, body: Entity, view: &Snapshot) {
         use baylee_world_client_core::AtlasTrip;
         if let Some(place) = view.me.portal {
             let label = format!(
@@ -182,20 +188,6 @@ impl Canvas<'_, '_, '_> {
                 ),
             );
         }
-        for (index, gate) in view.exits.iter().enumerate() {
-            let trip = AtlasTrip::Exit(view.me.zone, gate.to);
-            self.compact(
-                body,
-                glyph::COMPASS,
-                &crate::projection::travel(gate.to, self.lang()),
-                crate::input::choice(
-                    "atlas-trip",
-                    index as u8 + u8::from(view.me.portal.is_some()),
-                    false,
-                    Action::AtlasTrip(trip),
-                ),
-            );
-        }
     }
 
     fn objective(&mut self, body: Entity, view: &Snapshot) {
@@ -204,9 +196,34 @@ impl Canvas<'_, '_, '_> {
             return;
         };
         let goal = Goal::for_quest(view, quest);
-        self.title(body, words(&quest.title, self.lang()));
-        self.body(body, words(&quest.description, self.lang()));
-        self.bold(body, &goal.instruction(view, self.lang()), tokens::GOLD);
+        let m = self.kit.m;
+        let pane = self.node(
+            body,
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_shrink: 0.,
+                row_gap: m.px(7.),
+                padding: UiRect::axes(m.px(13.), m.px(11.)),
+                border: UiRect::left(px_fixed(3.)),
+                border_radius: BorderRadius::all(m.px(9.)),
+                ..default()
+            },
+        );
+        self.cmd.entity(pane).insert((
+            BorderColor::all(GILT),
+            BackgroundColor(Color::srgba(0.025, 0.07, 0.09, 0.72)),
+        ));
+        self.section(pane, self.tr(Phrase::WorldQuest), "");
+        self.title(pane, words(&quest.title, self.lang()));
+        let step = self.row(pane, 10.);
+        self.icon(step, glyph::DIAMOND, m.small, tokens::GOLD);
+        let instruction = self.column(step, 0.);
+        self.bold(
+            instruction,
+            &goal.instruction(view, self.lang()),
+            tokens::GOLD,
+        );
+        self.note(pane, words(&quest.description, self.lang()), tokens::INK);
     }
 
     fn plot(&mut self, parent: Entity, view: &Snapshot, chart: Chart) {

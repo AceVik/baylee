@@ -1,6 +1,7 @@
 //! A second real window signs in independently. Each window must see
 //! the other avatar and agree on the roster after both party changes.
 use super::{enter, guest, return_to_hub, ui, visit};
+use anyhow::Context as _;
 use baylee_client_e2e::prelude::*;
 use std::path::Path;
 use ui::{click, photograph, visible, walk};
@@ -54,6 +55,7 @@ pub(super) fn run(binary: &Path, launch: &Launch, dir: &Path, seal: bool) -> Res
             click(friend, "close", 0)?;
             converse(friend, host, "chat-party", "Ich bin bereit. Zum Waldtor!")?;
             photograph(host, "gruppenchat")?;
+            links(friend, host)?;
             if seal {
                 return duel_seal(host, friend);
             }
@@ -64,6 +66,37 @@ pub(super) fn run(binary: &Path, launch: &Launch, dir: &Path, seal: bool) -> Res
         })?;
         if seal { Ok(()) } else { return_to_hub(host) }
     })
+}
+
+/// Inspect the other client's rendered links, not a local draft.
+fn links(sender: &Client, reader: &mut Client) -> Result<()> {
+    let message = "[Tauring] + [Forest]";
+    sender.press("Enter")?;
+    sender.type_text(message)?;
+    click(sender, "chat-send", 0)?;
+    let screen = reader.wait_until("linked party message", |s| ui::legible(s, message))?;
+    let line = screen
+        .nodes()
+        .iter()
+        .find(|n| !n.hidden && n.text.as_deref() == Some(message))
+        .context("missing linked text")?;
+    reader.hover(at(line.rect.x + 14., line.rect.centre().1))?;
+    reader.wait_until("ring details from chat", |s| {
+        ui::legible(s, "Maximale LeP +1")
+    })?;
+    ui::capture(reader, "gegenstandslink")?;
+    let screen = reader.wait_until("card span", |s| s.at("/chat/links/cards/0/x").is_number())?;
+    let coord = |path| serde_json::from_value::<f32>(screen.at(path).clone());
+    reader.hover(at(
+        coord("/chat/links/cards/0/x")?,
+        coord("/chat/links/cards/0/y")?,
+    ))?;
+    reader.wait_until("card preview from chat", |s| {
+        s.at("/chat/links/previews").as_u64().unwrap_or_default() > 0
+    })?;
+    reader.settled()?;
+    ui::capture(reader, "kartenlink")?;
+    reader.hover(at(4., 4.))
 }
 
 /// The grips sit immediately outside the channel and collapse controls.

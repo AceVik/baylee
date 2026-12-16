@@ -23,6 +23,7 @@ impl Chat {
 }
 
 pub(super) struct Editor {
+    outline: Entity,
     pub(super) field: Entity,
     track: TrackView,
     glyph: Entity,
@@ -55,12 +56,15 @@ impl Editor {
         let row = commands
             .spawn((
                 Node {
-                    height: px_fixed(m.hit.min(m.scaled(36.))),
+                    height: px_fixed(m.hit.min(m.scaled(36.)) + 2.),
                     flex_shrink: 0.,
-                    padding: UiRect::horizontal(m.px(3.)),
+                    padding: UiRect::horizontal(m.px(2.)),
+                    border: UiRect::all(px_fixed(1.)),
+                    border_radius: BorderRadius::MAX,
                     align_items: AlignItems::Center,
                     ..default()
                 },
+                BackgroundColor(Color::BLACK.with_alpha(0.27)),
                 Pickable::IGNORE,
                 ChildOf(parent),
             ))
@@ -76,11 +80,9 @@ impl Editor {
                     column_gap: m.px(7.),
                     align_items: AlignItems::Center,
                     padding: UiRect::horizontal(m.px(7.)),
-                    border: UiRect::all(px_fixed(1.)),
                     border_radius: BorderRadius::MAX,
                     ..default()
                 },
-                BackgroundColor(Color::BLACK.with_alpha(0.27)),
                 ChildOf(row),
             ))
             .id();
@@ -99,6 +101,7 @@ impl Editor {
         let send = super::panel::square(commands, kit, row, Action::Send);
         let glyph = icon(commands, kit, send, glyph::SEND, tokens::MUTED);
         Self {
+            outline: row,
             field,
             track,
             glyph,
@@ -126,7 +129,7 @@ impl Editor {
             return;
         }
         commands
-            .entity(self.field)
+            .entity(self.outline)
             .insert(BorderColor::all(if chat.typing {
                 ink
             } else {

@@ -9,6 +9,7 @@ pub(crate) mod guild;
 pub(crate) mod inventory;
 pub(crate) mod market;
 pub(crate) mod party;
+mod plate;
 pub(crate) mod social;
 pub(crate) mod trade;
 
@@ -139,20 +140,16 @@ impl Canvas<'_, '_, '_> {
                 ..default()
             },
         );
-        let dock = self.glass(
+        let dock = self.plate(
             stack,
             Node {
-                padding: UiRect::axes(m.px(12.), m.px(8.)),
+                padding: UiRect::axes(m.px(24.), m.px(17.)),
                 flex_direction: FlexDirection::Column,
                 row_gap: m.px(3.),
                 ..default()
             },
         );
-        self.cmd
-            .entity(dock)
-            .insert(baylee_client_kit::glass::ground(
-                baylee_client_kit::glass::Density::Clear,
-            ));
+
         if exploring {
             self.cmd
                 .entity(dock)
@@ -165,7 +162,7 @@ impl Canvas<'_, '_, '_> {
             controls::attach_tooltip(self.cmd, dock, self.kit, &hint);
         }
         let profile = self.row(dock, 12.);
-        self.portrait(profile, view.me.appearance.people, 62.);
+        self.medallion(profile, view.me.appearance.people, 74.);
         let name = self.column(profile, 2.);
         self.title(name, self.player_name(view));
         let row = self.row(name, 6.);
@@ -199,9 +196,9 @@ impl Canvas<'_, '_, '_> {
         );
         let recovery = life_tenths(self.lang(), view.me.regen_tenths());
         let recovery = Phrase::WorldRpgRecovery.fill(self.lang(), &[&recovery]);
-        self.note(dock, &recovery, tokens::GAIN);
+        self.plate_note(dock, recovery, tokens::GAIN);
         if let Some(deck) = growth::expedition::summary(&view.me, view.me.starter, self.lang()) {
-            self.note(dock, &deck, crate::creator::starter(view.me.starter).color);
+            self.plate_note(dock, deck, crate::creator::starter(view.me.starter).color);
         }
         stack
     }

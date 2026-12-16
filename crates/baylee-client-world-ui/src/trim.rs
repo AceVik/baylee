@@ -8,8 +8,9 @@ use bevy::{
 
 #[derive(Asset, AsBindGroup, Clone, TypePath)]
 struct Inlay {
-    #[uniform(0)]
-    alloy: Vec4,
+    #[texture(0)]
+    #[sampler(1)]
+    plate: Handle<Image>,
 }
 impl UiMaterial for Inlay {
     fn fragment_shader() -> ShaderRef {
@@ -27,13 +28,14 @@ pub(super) fn install(app: &mut App) {
 fn mount(
     mut cmd: Commands,
     frames: Query<Entity, Added<crate::AdventureFrame>>,
+    art: Res<crate::icons::ItemArt>,
     mut materials: ResMut<Assets<Inlay>>,
     mut handle: Local<Option<Handle<Inlay>>>,
 ) {
     for frame in &frames {
         let trim = handle.get_or_insert_with(|| {
             materials.add(Inlay {
-                alloy: Vec4::new(0.94, 0.59, 0.21, 1.),
+                plate: art.plaque.clone(),
             })
         });
         cmd.entity(frame).insert(MaterialNode(trim.clone()));

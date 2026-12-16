@@ -477,6 +477,14 @@ fn market(client: &mut Client) -> Result<()> {
         .into_iter()
         .all(|label| ui::legible(s, label))
     })?;
+    client.press("Enter")?;
+    client.wait_until("inventory chat", |s| ui::visible(s, "chat-send", 0))?;
+    client.right_click(at(x, y))?;
+    client.wait_until("linked ring stays in its bag", |s| {
+        ui::legible(s, "[Tauring]") && s.at("/adventure/player/inventory/0") == "Band"
+    })?;
+    client.press("Escape")?;
+    client.wait_until("back to bag", |s| !ui::visible(s, "chat-send", 0))?;
     client.right_click(at(x, y))?;
     client.wait_until("ring worn and bag slot released", |s| {
         s.at("/adventure/player/equipped/0") == "Band"

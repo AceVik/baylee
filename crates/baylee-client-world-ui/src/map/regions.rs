@@ -2,11 +2,16 @@
 //! while a mark on the strip names the final destination.
 
 use baylee_client_core::Phrase;
-use baylee_client_kit::{glyph, px_fixed, tokens};
+use baylee_client_kit::{controls, feel::Feel, glyph, px_fixed, tokens};
+use baylee_world_client_core::AtlasTrip;
 use baylee_world_protocol::{Snapshot, Zone};
 use bevy::prelude::*;
 
-use crate::{projection::zone_name, shell::Canvas};
+use crate::{
+    input::{Action, choice},
+    projection::{travel, zone_name},
+    shell::Canvas,
+};
 
 // Gate pairs are reciprocal and each destination appears once. With the
 // three-region kit, a sole neighbour is also the route to the far region.
@@ -83,7 +88,8 @@ impl Canvas<'_, '_, '_> {
             let row = self.node(
                 strip,
                 Node {
-                    min_height: m.px(44.),
+                    min_height: m.px(58.),
+                    border_radius: BorderRadius::all(m.px(9.)),
                     padding: UiRect::axes(m.px(10.), m.px(5.)),
                     column_gap: m.px(9.),
                     align_items: AlignItems::Center,
@@ -100,6 +106,7 @@ impl Canvas<'_, '_, '_> {
                         height: Val::Percent(100.),
                         top: px_fixed(0.),
                         left: px_fixed(0.),
+                        border_radius: BorderRadius::all(m.px(8.)),
                         ..default()
                     },
                 );
@@ -108,7 +115,7 @@ impl Canvas<'_, '_, '_> {
                     .insert(ImageNode::new(image.clone()));
             }
             let ink = if zone == view.me.zone {
-                Color::srgb(0.52, 0.9, 0.95)
+                super::PATINA
             } else if view.quest_zone == Some(zone) {
                 tokens::GOLD
             } else {
@@ -118,7 +125,46 @@ impl Canvas<'_, '_, '_> {
                 .entity(row)
                 .insert(BorderColor::all(ink.with_alpha(0.42)));
             self.regional_marks(row, view, zone);
-            self.bold(row, self.tr(zone_name(zone)), ink);
+            let caption = self.column(row, 0.);
+            self.bold(caption, self.tr(zone_name(zone)), ink);
+            // The strip is sorted geographically. Address the exit by its
+            // original snapshot index so the stop still denotes the same trip.
+            if let Some(i) = view.exits.iter().position(|gate| gate.to == zone) {
+                let hint = travel(zone, self.lang());
+                let trip = AtlasTrip::Exit(view.me.zone, zone);
+                self.cmd.entity(row).insert((
+                    choice(
+                        "atlas-trip",
+                        i as u8 + u8::from(view.me.portal.is_some()),
+                        false,
+                        Action::AtlasTrip(trip),
+                    ),
+                    Pickable::default(),
+                    AccessibleLabel::new(hint.clone()),
+                    controls::FocusTooltip,
+                ));
+                controls::attach_tooltip(self.cmd, row, self.kit, &hint);
+                let shade = Color::srgba(0.02, 0.055, 0.075, 0.88);
+                let arrow = self.node(
+                    row,
+                    Node {
+                        width: m.px(33.),
+                        height: m.px(33.),
+                        flex_shrink: 0.,
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        border: UiRect::all(px_fixed(1.)),
+                        border_radius: BorderRadius::MAX,
+                        ..default()
+                    },
+                );
+                self.cmd.entity(arrow).insert((
+                    BackgroundColor(shade),
+                    BorderColor::all(super::GILT),
+                    Feel::tinting_to(shade, Color::srgb(0.10, 0.32, 0.30)),
+                ));
+                self.icon(arrow, glyph::ARROW_RIGHT, m.small, tokens::GOLD);
+            }
         }
     }
 }

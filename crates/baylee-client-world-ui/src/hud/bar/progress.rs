@@ -26,7 +26,15 @@ impl Canvas<'_, '_, '_> {
         let tier = RENOWN.partition_point(|&goal| goal <= points);
         let from = tier.checked_sub(1).map_or(0, |i| RENOWN[i]);
         let goal = RENOWN.get(tier).copied().unwrap_or(from);
-        let row = self.row(frame, 18.);
+        let row = self.node(
+            frame,
+            Node {
+                padding: UiRect::horizontal(self.kit.m.px(23.)),
+                column_gap: self.kit.m.px(18.),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+        );
         for (caption, value, total, color) in [
             (self.rpg_xp(me), xp, target, Color::srgb(0.6, 0.36, 0.97)),
             (

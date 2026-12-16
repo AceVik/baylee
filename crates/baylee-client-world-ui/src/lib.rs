@@ -20,6 +20,8 @@ mod shell;
 mod tests;
 mod trim;
 
+pub use chat::links::AdventureCardLink;
+
 use baylee_client_table::shellkit::focus;
 use baylee_world_client_core::WorldUiSet;
 use bevy::prelude::*;

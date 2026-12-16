@@ -16,6 +16,10 @@ pub(super) struct Frame {
     height: f32,
 }
 
+pub(super) fn tab_height(m: ShellMetrics) -> f32 {
+    (m.small * 1.5).max(m.scaled(23.))
+}
+
 impl Frame {
     pub fn node(self, m: ShellMetrics, folded: bool) -> Node {
         Node {
@@ -24,7 +28,7 @@ impl Frame {
             bottom: px_fixed(self.origin.y),
             width: px_fixed(self.width),
             height: px_fixed(if folded {
-                m.hit + m.scaled(10.) + 2.
+                m.scaled(41.) + 2.
             } else {
                 self.height
             }),

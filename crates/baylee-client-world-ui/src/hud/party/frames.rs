@@ -1,14 +1,8 @@
 //! One portrait and status vocabulary for the field and the larger roster.
 use baylee_client_core::Phrase;
-use baylee_client_kit::{
-    glass::{self, Density},
-    glyph, px_fixed, tokens,
-};
+use baylee_client_kit::{glyph, px_fixed, tokens};
 use baylee_world_protocol::{Member, Snapshot, Zone};
-use bevy::{
-    prelude::*,
-    ui::{ColorStop, LinearGradient},
-};
+use bevy::prelude::*;
 
 use crate::{projection::zone_name, shell::Canvas};
 
@@ -73,7 +67,7 @@ impl Canvas<'_, '_, '_> {
             if member.id == view.me.id {
                 continue;
             }
-            let face = self.member_frame(frames, member, compact);
+            let face = self.member_frame(frames, compact);
             self.emblem(face, member, index, 42.);
             if !compact {
                 self.member_text(face, member, index, false);
@@ -105,39 +99,31 @@ impl Canvas<'_, '_, '_> {
         }
     }
 
-    fn member_frame(&mut self, parent: Entity, member: &Member, compact: bool) -> Entity {
+    fn member_frame(&mut self, parent: Entity, compact: bool) -> Entity {
         let m = self.kit.m;
-        let frame = self.glass(
-            parent,
-            Node {
-                column_gap: m.px(14.),
-                min_height: px_fixed(m.hit),
-                padding: UiRect::axes(m.px(8.), m.px(5.)),
-                align_items: AlignItems::Center,
-                ..default()
+        let node = Node {
+            column_gap: m.px(12.),
+            min_height: px_fixed(m.hit),
+            padding: if compact {
+                UiRect::all(m.px(5.))
+            } else {
+                UiRect::axes(m.px(19.), m.px(10.))
             },
-        );
-        let (_, accent, _) = status(member);
-        let [head, body, _] = glass::tints(Density::Clear);
-        let edge = if compact { body } else { body.with_alpha(0.32) };
-        let gradient = LinearGradient::to_right(vec![
-            ColorStop::percent(head, 0.),
-            ColorStop::percent(body, 55.),
-            ColorStop::percent(edge, 100.),
-        ]);
-        self.cmd.entity(frame).insert((
-            BackgroundGradient::from(gradient),
-            BorderColor {
-                left: accent.with_alpha(0.88),
-                ..glass::rim()
-            },
-        ));
-        frame
+            align_items: AlignItems::Center,
+            ..default()
+        };
+        if compact {
+            let frame = self.node(parent, node);
+            self.cmd.entity(frame).insert(Pickable::default());
+            frame
+        } else {
+            self.plate(parent, node)
+        }
     }
 
     fn emblem(&mut self, parent: Entity, member: &Member, index: u8, size: f32) {
         let mount = self.row(parent, 0.);
-        self.portrait(mount, member.people, size);
+        self.medallion(mount, member.people, size + 10.);
         let (mark, ink, _) = status(member);
         self.seal(mount, mark, ink, false);
         if index == 0 {
@@ -192,7 +178,7 @@ impl Canvas<'_, '_, '_> {
 
     pub(super) fn roster(&mut self, body: Entity, view: &Snapshot) {
         for (index, member) in (0u8..).zip(&view.party) {
-            let row = self.member_frame(body, member, false);
+            let row = self.member_frame(body, false);
             let face = self.node(
                 row,
                 Node {

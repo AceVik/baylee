@@ -10,6 +10,8 @@ use bevy::{
 
 #[derive(Resource)]
 pub(crate) struct ItemArt {
+    pub(crate) plaque: Handle<Image>,
+    pub(crate) bezel: Handle<Image>,
     pub(crate) actions: Handle<Image>,
     pub(crate) wing: Handle<Image>,
     items: [Handle<Image>; Item::ALL.len()],
@@ -59,6 +61,14 @@ impl FromWorld for ItemArt {
             };
         }
         Self {
+            plaque: load(
+                "plaque",
+                include_bytes!("../../baylee-client/assets/world/plaque.png"),
+            ),
+            bezel: load(
+                "bezel",
+                include_bytes!("../../baylee-client/assets/world/bezel.png"),
+            ),
             actions: load(
                 "actions",
                 include_bytes!("../../baylee-client/assets/world/actions.png"),

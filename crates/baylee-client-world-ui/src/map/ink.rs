@@ -261,12 +261,20 @@ impl Brush {
         }
         self.rose(0., 5.28);
         self.block(0., -11., 56., 4.36, INK);
-        self.block(0., -11., 56., 3.95, 0x1d_49_55);
+        // A deep central channel and a band of reflected sky at the quay.
+        for (height, paint) in [
+            (3.95, 0x68_b6_ab),
+            (3.62, 0x24_88_88),
+            (3.12, 0x16_60_76),
+            (2.3, 0x17_45_61),
+        ] {
+            self.block(0., -11., 56., height, paint);
+        }
         for _ in 0..630 {
             let x = self.jitter(28.);
             let z = -11. + self.jitter(1.82);
             let w = 0.25 + self.roll(1.62);
-            let color = tint(0x31_70_76, 1. + self.jitter(0.49));
+            let color = tint(0x30_93_a2, 1. + self.jitter(0.47));
             self.block(x, z, w, 0.08, color);
         }
         self.block(0., -11., 5.4, 4.4, 0x62_4d_38);
@@ -314,13 +322,29 @@ impl Brush {
     }
 
     fn finish(&mut self) {
+        // Two opposing taps in a shallow relief plate suggest the same
+        // north-west light on the paving, roof tiles and tree crowns.
+        // Sample before washing so each pixel is independent of scan order.
+        let value: Vec<u8> = self
+            .pixels
+            .iter()
+            .map(|&[r, g, b, _]| ((u16::from(r) + 2 * u16::from(g) + u16::from(b)) / 4) as u8)
+            .collect();
         // A shaded deckle outside the walkable area, then two fine gilt rules.
         for row in 0..SIZE {
             for col in 0..SIZE {
                 let edge = row.min(col).min(SIZE - 1 - row.max(col));
                 let wash = 0.19 + 0.81 * f32::from(edge.min(90) as u16) / 90.;
-                let grain = self.jitter(9.);
-                let channels = &mut self.pixels[row * SIZE + col][..3];
+                let i = row * SIZE + col;
+                let relief = if edge >= 2 {
+                    let delta = 2 * SIZE + 1;
+                    (f32::from(value[i + delta]) - f32::from(value[i - delta])).clamp(-68., 68.)
+                        * 0.23
+                } else {
+                    0.
+                };
+                let grain = self.jitter(6.) + relief;
+                let channels = &mut self.pixels[i][..3];
                 for value in channels {
                     *value = (f32::from(*value) * wash + grain) as u8;
                 }
@@ -332,13 +356,31 @@ impl Brush {
                 self.block(at * side, 0., 0.095, at * 2., color);
             }
             for sign in [-1., 1.] {
-                for radius in [1.32, 0.82, 0.38] {
-                    let x = side * (27. - radius);
-                    let z = sign * (27. - radius);
-                    self.pool(x, z, radius, BRASS);
-                    self.pool(x, z, radius - 0.095, INK);
-                    self.pool(x, z, radius * 0.21, LIGHT);
+                // Inlaid cabochon and four tapered brass points.
+                let x = side * 25.55;
+                let z = sign * 25.55;
+                for (dx, dz) in [(0., 1.), (1., 0.), (0., -1.), (-1., 0.)] {
+                    for j in 0..24_i16 {
+                        let t = f32::from(j) / 24.;
+                        let reach = t * if dx * side + dz * sign < 0. {
+                            2.36
+                        } else {
+                            1.7
+                        };
+                        self.pool(x + dx * reach, z + dz * reach, 0.42 * (1. - t), BRASS);
+                    }
                 }
+                for (r, paint) in [
+                    (0.92, BRASS),
+                    (0.80, INK),
+                    (0.58, LIGHT),
+                    (0.49, 0x12_49_50),
+                    (0.38, JADE),
+                    (0.27, 0x36_ac_a1),
+                ] {
+                    self.pool(x, z, r, paint);
+                }
+                self.pool(x - 0.15, z - 0.16, 0.10, 0xc0_ff_e6);
             }
         }
     }

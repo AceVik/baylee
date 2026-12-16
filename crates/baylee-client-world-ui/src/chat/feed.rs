@@ -1,5 +1,5 @@
 //! A live transcript follows the bottom until the reader scrolls back.
-//! Each projected message stays plain text, separate from the author's ink.
+//! Links are inline spans, separate from the author's profile action.
 use std::collections::VecDeque;
 
 use baylee_client_core::social::ChatPhrase;
@@ -98,12 +98,7 @@ impl Line<'_> {
                         })
                         .observe(choose_author);
                 }
-                commands.spawn((
-                    Text::new(msg.text.clone()),
-                    tf(kit.fonts, m.small),
-                    TextColor(tokens::INK),
-                    layout,
-                ));
+                super::links::message(commands, kit, layout, &msg.text);
             }
             Self::Event(entry) => {
                 let (mark, ink, message) = describe(entry, kit.lang());
