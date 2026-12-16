@@ -50,6 +50,9 @@ pub struct ModeSheet {
     pub sets: ModeSets,
     /// How many modes the card prints.
     pub modes: usize,
+    /// The face whose modes these are, and the modes as it prints them,
+    /// where the card is known ([`spell_face`]).
+    pub printed: Option<(usize, &'static [baylee_cards_dsl::SpellMode])>,
     /// The rows, in the order they are drawn.
     pub rows: Vec<CastRow>,
     /// What is ticked and where the cursor stands.
@@ -73,6 +76,19 @@ impl ModeSheet {
     #[must_use]
     pub fn open(&self, mode: usize) -> bool {
         self.ticked(mode) || self.sets.may_tick(self.ticks.set, mode)
+    }
+
+    /// The face whose modes the tick rows are: the front where the card is
+    /// not known.
+    #[must_use]
+    pub fn face(&self) -> usize {
+        self.printed.map_or(0, |(face, _)| face)
+    }
+
+    /// What mode `mode` adds to the price, as its row draws it.
+    #[must_use]
+    pub fn extra(&self, mode: usize) -> Option<String> {
+        mode_extra(self.printed?.1, mode)
     }
 
     /// The row the cursor stands on, kept inside the list.
@@ -136,7 +152,11 @@ pub fn standing(duel: &Duel) -> Option<ModeSheet> {
         return None;
     };
     let sets = ModeSets::of_options(&options)?;
-    let modes = printed_modes(duel, object).unwrap_or_else(|| sets.reach().bit_width() as usize);
+    let printed = printed_modes(duel, object);
+    let modes = printed.map_or_else(
+        || sets.reach().bit_width() as usize,
+        |(_, modes)| modes.len().min(u8::BITS as usize),
+    );
     let mut rows: Vec<CastRow> = (0..modes).map(CastRow::Tick).collect();
     rows.extend(
         options
@@ -161,43 +181,65 @@ pub fn standing(duel: &Duel) -> Option<ModeSheet> {
         options,
         sets,
         modes,
+        printed,
         rows,
         ticks,
     })
 }
 
-/// How many modes the card being cast prints, off its definition.
-fn printed_modes(duel: &Duel, object: ObjectId) -> Option<usize> {
+/// The face of the card being cast whose modes the sheet ticks, and those
+/// modes, off its definition.
+fn printed_modes(
+    duel: &Duel,
+    object: ObjectId,
+) -> Option<(usize, &'static [baylee_cards_dsl::SpellMode])> {
+    let view = duel.view.as_ref()?;
     let card = crate::choices::cast_card(
         crate::choices::FaceNames {
-            view: duel.view.as_ref(),
+            view: Some(view),
             texts: None,
         },
         object,
     )?;
-    let def = baylee_cards::by_index(card)?;
-    def.abilities_for_face(0)
-        .iter()
-        .find_map(baylee_cards_dsl::AbilityDef::modal_spell)
-        .map(|(modes, _, _)| modes.len().min(u8::BITS as usize))
+    let shown = baylee_client_core::decision::known_cards(view)
+        .find(|c| c.id == object)
+        .map(|c| c.card)
+        .or_else(|| view.object(object).and_then(|o| o.card))
+        .map_or(0, |card| usize::from(card.face));
+    spell_face(baylee_cards::by_index(card)?, shown)
 }
 
-/// What one mode adds to the price, as its row draws it (spree's "+ {1}",
-/// CR 702.172a), or nothing for a mode that adds nothing.
+/// The face whose modal spell a sheet's sets of modes are, and its modes:
+/// the face the card shows if that face prints one, else the first face
+/// that does.
+///
+/// A `CastModeKind::Modes` option names no face (and the wire is frozen),
+/// so the face is read off the card. Most such spells are a front face's,
+/// but this client's own chooser offers the sets of the face a card in hand
+/// shows (`castmodes::reachable_modes`), and the engine offers those of a
+/// transforming back face it casts from exile (`cast_wizard::transformed`),
+/// whose front shows. Reading the front whatever was cast drew the front's
+/// row count and spree prices for the back's spell (review of 16.12.2026).
+/// A card with a modal spell on both faces cast by its back from exile
+/// would still read the front: nothing on the wire says which it is.
 #[must_use]
-pub fn mode_extra(duel: &Duel, object: ObjectId, mode: usize) -> Option<String> {
-    let card = crate::choices::cast_card(
-        crate::choices::FaceNames {
-            view: duel.view.as_ref(),
-            texts: None,
-        },
-        object,
-    )?;
-    let def = baylee_cards::by_index(card)?;
-    let (modes, _, _) = def
-        .abilities_for_face(0)
-        .iter()
-        .find_map(baylee_cards_dsl::AbilityDef::modal_spell)?;
+pub fn spell_face(
+    def: &baylee_cards_dsl::CardDef,
+    shown: usize,
+) -> Option<(usize, &'static [baylee_cards_dsl::SpellMode])> {
+    let modal = |face: usize| {
+        def.abilities_for_face(face)
+            .iter()
+            .find_map(baylee_cards_dsl::AbilityDef::modal_spell)
+            .map(|(modes, _, _)| (face, modes))
+    };
+    modal(shown).or_else(|| (0..def.faces.len().max(1)).find_map(modal))
+}
+
+/// What mode `mode` of `modes` adds to the price, as its row draws it
+/// (spree's "+ {1}", CR 702.172a), or nothing for a mode that adds nothing.
+#[must_use]
+pub fn mode_extra(modes: &[baylee_cards_dsl::SpellMode], mode: usize) -> Option<String> {
     let extra = modes.get(mode)?.additional_cost?;
     (extra != baylee_core::mana::ManaCost::ZERO).then(|| format!("+ {extra}"))
 }

@@ -348,3 +348,87 @@ fn a_chooser_put_away_takes_its_ticks_with_it() {
         0
     );
 }
+
+/// A spell that chooses more than one mode on a face other than the front
+/// is counted, priced and worded off that face (review of 16.12.2026): the
+/// sheet read the front's modes whatever face was cast, so the back's spell
+/// drew the front's rows and spree prices. No card in the pool prints one
+/// yet, so the cards are made here: a battle whose transforming back (cast
+/// by the engine from exile while the front shows) chooses one or more of
+/// two modes, the second for {1} more; and a card with such a spell on both
+/// faces, turned in hand to one or the other.
+#[test]
+fn a_back_face_s_modes_are_read_off_the_back_face() {
+    use crate::modesheet::{mode_extra, spell_face};
+    use baylee_cards_dsl::prelude::{
+        AbilityDef, CardDef, Effect, ModeCount, PlayerRel, SpellMode, TypeSet, face, mana, mode,
+    };
+    static BACK: [SpellMode; 2] = [
+        mode!(&[Effect::ExileGraveyard {
+            player: PlayerRel::EachPlayer
+        }]),
+        mode!(
+            &[Effect::ExileGraveyard {
+                player: PlayerRel::EachPlayer
+            }],
+            additional_cost = Some(mana!("{1}")),
+        ),
+    ];
+    static FRONT: [SpellMode; 3] = [
+        mode!(&[Effect::ExileGraveyard {
+            player: PlayerRel::EachPlayer
+        }]),
+        mode!(&[Effect::ExileGraveyard {
+            player: PlayerRel::EachPlayer
+        }]),
+        mode!(&[Effect::ExileGraveyard {
+            player: PlayerRel::EachPlayer
+        }]),
+    ];
+    static BACK_SPELL: [AbilityDef; 1] = [AbilityDef::ModalSpell {
+        choose: ModeCount::ONE_OR_MORE,
+        modes: &BACK,
+    }];
+    static FRONT_SPELL: [AbilityDef; 1] = [AbilityDef::ModalSpell {
+        choose: ModeCount::ONE_OR_MORE,
+        modes: &FRONT,
+    }];
+    static BATTLE: CardDef = CardDef {
+        faces: &[
+            face!(name = "Front", types = TypeSet::BATTLE),
+            face!(
+                name = "Back",
+                types = TypeSet::SORCERY,
+                abilities = &BACK_SPELL
+            ),
+        ],
+        ..CardDef::DEFAULT
+    };
+    static BOTH: CardDef = CardDef {
+        faces: &[
+            face!(
+                name = "Front",
+                types = TypeSet::SORCERY,
+                abilities = &FRONT_SPELL
+            ),
+            face!(
+                name = "Back",
+                types = TypeSet::SORCERY,
+                abilities = &BACK_SPELL
+            ),
+        ],
+        ..CardDef::DEFAULT
+    };
+
+    let (face, modes) = spell_face(&BATTLE, 0).expect("the back's modal spell");
+    assert_eq!(face, 1, "the front shows, and prints no modes");
+    assert_eq!(modes.len(), 2, "two rows, the back's");
+    assert_eq!(mode_extra(modes, 0), None);
+    assert_eq!(mode_extra(modes, 1).as_deref(), Some("+ {1}"));
+
+    let (face, modes) = spell_face(&BOTH, 1).expect("turned to its back");
+    assert_eq!((face, modes.len()), (1, 2));
+    let (face, modes) = spell_face(&BOTH, 0).expect("the front");
+    assert_eq!((face, modes.len()), (0, 3));
+    assert_eq!(mode_extra(modes, 1), None, "the front's modes add nothing");
+}

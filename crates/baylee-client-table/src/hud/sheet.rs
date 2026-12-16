@@ -915,8 +915,14 @@ fn mode_opening(
             CastRow::Tick(mode) => SheetRow {
                 answer: MODE_TICK + mode,
                 blocks: None,
-                line: Some(crate::choices::mode_label(lang, object, names, mode)),
-                cost: crate::modesheet::mode_extra(duel, object, mode),
+                line: Some(crate::choices::face_mode_label(
+                    lang,
+                    object,
+                    names,
+                    sheet.face(),
+                    mode,
+                )),
+                cost: sheet.extra(mode),
                 mark: RowMark::Tick {
                     on: sheet.ticked(mode),
                     open: sheet.open(mode),

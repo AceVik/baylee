@@ -7173,7 +7173,12 @@ client's `CastMenu` and the engine's own `Prompt::CastMode` (a free cast, a
 cast from a pile) — and the cast row answers through the door a row always
 did: the set's kind is remembered in `cast_answer` and the cast is armed, or
 the engine's option is picked. Ticks live on `Duel::mode_ticks` for one card
-and start over when a chooser opens. A spell's mode line in the log and its
+and start over when a chooser opens. The rows, their words and spree's
+`+ {N}` are read off the face whose modal spell is cast (`modesheet::spell_face`:
+the face the card shows if it prints one, else the first that does), not
+always the front (review of 16.12.2026); a `Modes` option names no face, so
+a card with such a spell on both faces cast by its back from exile would
+still read the front. A spell's mode line in the log and its
 stack row already named the modes' words; the report's own log did not (its
 lookup had no `mode` and wrote "mode: Mode 1") and reads the compiled Oracle
 now. `RepeatedModes` (a mode chosen more than once, CR 700.2d) is a count per
