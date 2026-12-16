@@ -211,7 +211,6 @@ fn stage_into(
     commit: &str,
     run: &str,
 ) -> Result<(Option<String>, bool)> {
-    ensure!(!bin.exists(), "{} is already in use", bin.display());
     let parent = bin.parent().context("missing build directory")?;
     fs::create_dir_all(parent)?;
     let unwrapped = tempfile::tempdir_in(parent)?;
@@ -247,7 +246,15 @@ fn stage_into(
         }
         for entry in fs::read_dir(&stage)? {
             let entry = entry?;
-            let to = merged.join(entry.file_name());
+            let name = entry.file_name();
+            ensure!(
+                handed_on(build.part, target).any(|ours| ours == name),
+                "{} holds {}, which no {} part hands on",
+                archive.display(),
+                name.to_string_lossy(),
+                build.part.name()
+            );
+            let to = merged.join(&name);
             ensure!(!to.exists(), "two parts hold {}", to.display());
             fs::rename(entry.path(), to)?;
         }
@@ -265,8 +272,35 @@ fn stage_into(
         "the engine and the renderer were built with different engine keys: \
          their jobs ran in different environments (`release engine-key`)"
     );
-    fs::rename(&merged, bin)?;
+    // The directory may be there already: the package job restores the row's
+    // cache, and with it this profile's third-party builds, which stay. No
+    // program or symbols of an older build may stay beside these parts'
+    // (`package.rs` packs a PDB wherever one lies), so every name a part
+    // hands on goes first.
+    fs::create_dir_all(bin)?;
+    for name in handed_on(Part::All, target) {
+        let at = bin.join(name);
+        match fs::symlink_metadata(&at) {
+            Ok(meta) if meta.is_dir() => fs::remove_dir_all(&at)?,
+            Ok(_) => fs::remove_file(&at)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error).with_context(|| at.display().to_string()),
+        }
+    }
+    for entry in fs::read_dir(&merged)? {
+        let entry = entry?;
+        fs::rename(entry.path(), bin.join(entry.file_name()))?;
+    }
     Ok((keys.into_iter().next().flatten(), checked))
+}
+
+/// Every name a part of `part` puts into the build directory: its programs
+/// with the target's suffix and the symbols it may carry.
+fn handed_on(part: Part, target: &str) -> impl Iterator<Item = std::ffi::OsString> + '_ {
+    part.programs()
+        .iter()
+        .map(move |program| exe(target, program).into())
+        .chain(part.symbols().iter().map(Into::into))
 }
 
 #[cfg(test)]
@@ -345,6 +379,75 @@ mod tests {
         }
         assert!(bin.join("baylee-client.dSYM/Contents/Info.plist").is_file());
         assert!(!bin.join(IDENTITY).exists());
+    }
+
+    /// The package job restores the row's cache before it stages (run
+    /// 49895543620 refused every row: "already in use"): the cache's builds
+    /// stay, an older program is replaced, and older symbols no part brought
+    /// are gone rather than packed.
+    #[test]
+    fn a_directory_a_cache_filled_keeps_its_builds_but_no_older_program() {
+        let root = tempfile::tempdir().unwrap();
+        let bin = root.path().join("target/x86_64-unknown-linux-gnu/dist");
+        fs::create_dir_all(bin.join("deps")).unwrap();
+        fs::write(bin.join("deps/libserde.rlib"), b"cached").unwrap();
+        fs::write(bin.join("baylee-client"), b"older").unwrap();
+        fs::write(bin.join("baylee_client.pdb"), b"older").unwrap();
+        let key = "f".repeat(64);
+        let engine = packed(root.path(), &build(Part::Engine, Some(&key), true));
+        let renderer = packed(root.path(), &build(Part::Renderer, Some(&key), false));
+        stage_into(
+            &bin,
+            &[engine, renderer],
+            "x86_64-unknown-linux-gnu",
+            "dist",
+            &"a".repeat(40),
+            "7",
+        )
+        .unwrap();
+        assert_eq!(fs::read(bin.join("deps/libserde.rlib")).unwrap(), b"cached");
+        assert_eq!(
+            fs::read(bin.join("baylee-client")).unwrap(),
+            b"baylee-client"
+        );
+        assert!(
+            !bin.join("baylee_client.pdb").exists(),
+            "no part brought one"
+        );
+        assert!(bin.join("baylee-client.dSYM/Contents/Info.plist").is_file());
+    }
+
+    /// A part holds what its kind hands on and nothing else: an engine part
+    /// with the renderer in it is no engine part.
+    #[test]
+    fn a_part_holding_what_its_kind_does_not_hand_on_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let bin = built(root.path());
+        // An engine part's identity over the whole build's files.
+        let relabelled = root.path().join("engine.tar.gz");
+        let gzip = flate2::write::GzEncoder::new(
+            fs::File::create(&relabelled).unwrap(),
+            flate2::Compression::fast(),
+        );
+        let mut tar = tar::Builder::new(gzip);
+        for program in Part::All.programs() {
+            tar.append_path_with_name(bin.join(program), program)
+                .unwrap();
+        }
+        let identity = serde_json::to_vec(&build(Part::Engine, None, false)).unwrap();
+        let mut header = tar::Header::new_gnu();
+        header.set_mode(0o644);
+        header.set_size(identity.len() as u64);
+        header.set_cksum();
+        tar.append_data(&mut header, IDENTITY, identity.as_slice())
+            .unwrap();
+        tar.into_inner().unwrap().finish().unwrap();
+        let renderer = packed(root.path(), &build(Part::Renderer, None, false));
+        let error = stage(root.path(), &[relabelled, renderer]).unwrap_err();
+        assert!(
+            error.to_string().contains("which no engine part hands on"),
+            "{error}"
+        );
     }
 
     #[test]
