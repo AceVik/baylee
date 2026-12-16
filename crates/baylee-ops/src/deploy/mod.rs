@@ -606,6 +606,14 @@ impl Deploy {
                 .unwrap_or_default()
                 .trim()
                 .to_owned();
+            // A tag git cannot resolve here is no verdict on its package.
+            if commit.len() != 40 {
+                say(&format!(
+                    "{tag} names no commit in {}; nothing is staged",
+                    self.p.src.display()
+                ));
+                return Err(Stop(1));
+            }
             match self.fetch_package(tag, &commit) {
                 release::Fetched::NotYet => {
                     self.package_pending = true;
