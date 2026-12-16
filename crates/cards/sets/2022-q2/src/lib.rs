@@ -319,6 +319,8 @@ pub mod duke_ulder_ravengard;
 pub mod dungeoneer_s_pack;
 #[path = "clb/earth_tremor.rs"]
 pub mod earth_tremor;
+#[path = "clb/earthquake_dragon.rs"]
+pub mod earthquake_dragon;
 #[path = "snc/echo_inspector.rs"]
 pub mod echo_inspector;
 #[path = "clb/eldritch_pact.rs"]
@@ -531,6 +533,8 @@ pub mod jolene_the_plunder_queen;
 pub mod juvenile_mist_dragon;
 #[path = "clb/kagha_shadow_archdruid.rs"]
 pub mod kagha_shadow_archdruid;
+#[path = "clb/karlach_fury_of_avernus.rs"]
+pub mod karlach_fury_of_avernus;
 #[path = "clb/kenku_artificer.rs"]
 pub mod kenku_artificer;
 #[path = "ncc/kitt_kanto_mayhem_diva.rs"]

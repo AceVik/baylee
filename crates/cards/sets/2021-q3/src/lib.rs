@@ -945,5 +945,7 @@ pub mod yuan_ti_fang_blade;
 pub mod yuan_ti_malison;
 #[path = "afr/zalto_fire_giant_duke.rs"]
 pub mod zalto_fire_giant_duke;
+#[path = "afr/zariel_archduke_of_avernus.rs"]
+pub mod zariel_archduke_of_avernus;
 #[path = "afr/zombie_ogre.rs"]
 pub mod zombie_ogre;

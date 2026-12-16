@@ -983,6 +983,8 @@ pub mod messenger_jays;
 pub mod metallurgic_summonings;
 #[path = "kld/metalspinner_s_puzzleknot.rs"]
 pub mod metalspinner_s_puzzleknot;
+#[path = "kld/metalwork_colossus.rs"]
+pub mod metalwork_colossus;
 #[path = "emn/midnight_scavengers.rs"]
 pub mod midnight_scavengers;
 #[path = "soi/might_beyond_reason.rs"]

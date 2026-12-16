@@ -865,6 +865,8 @@ pub mod sultai_monument;
 pub mod summit_intimidator;
 #[path = "fin/summon_anima.rs"]
 pub mod summon_anima;
+#[path = "fin/summon_bahamut.rs"]
+pub mod summon_bahamut;
 #[path = "fin/summon_choco_mog.rs"]
 pub mod summon_choco_mog;
 #[path = "fin/summon_esper_ramuh.rs"]

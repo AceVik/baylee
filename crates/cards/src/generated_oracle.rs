@@ -31538,7 +31538,10 @@ pub static ORACLE: &[&[&str]] = &[
     &["Destroy all blocking creatures and all blocked creatures."],
     // Filigree Angel
     &["Flying\nWhen this creature enters, you gain 3 life for each artifact you control."],
-    &[],
+    // Finest Hour
+    &[
+        "Exalted (Whenever a creature you control attacks alone, that creature gets +1/+1 until end of turn.)\nWhenever a creature you control attacks alone, if it's the first combat phase of the turn, untap that creature. After this phase, there is an additional combat phase.",
+    ],
     // Firewild Borderpost
     &[
         "You may pay {1} and return a basic land you control to its owner's hand rather than pay this spell's mana cost.\nThis artifact enters tapped.\n{T}: Add {R} or {G}.",
@@ -49813,7 +49816,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "When this artifact enters, you draw a card and you lose 1 life.\n{2}{B}, Sacrifice this artifact: You draw a card and you lose 1 life.",
     ],
-    &[],
+    // Metalwork Colossus
+    &[
+        "This spell costs {X} less to cast, where X is the total mana value of noncreature artifacts you control.\nSacrifice two artifacts: Return this card from your graveyard to your hand.",
+    ],
     &[],
     // Minister of Inquiries
     &[
@@ -67926,7 +67932,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Trample\nWhenever Zalto is dealt damage, venture into the dungeon. (Enter the first room or advance to the next room.)",
     ],
-    &[],
+    // Zariel, Archduke of Avernus
+    &[
+        "+1: Creatures you control get +1/+0 and gain haste until end of turn.\n0: Create a 1/1 red Devil creature token with \"When this token dies, it deals 1 damage to any target.\"\n−6: You get an emblem with \"At the end of the first combat phase on your turn, untap target creature you control. After this phase, there is an additional combat phase.\"",
+    ],
     // Zombie Ogre
     &[
         "At the beginning of your end step, if a creature died this turn, venture into the dungeon. (Enter the first room or advance to the next room.)",
@@ -72424,7 +72433,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Earth Tremor deals damage to target creature or planeswalker equal to the number of lands you control.",
     ],
-    &[],
+    // Earthquake Dragon
+    &[
+        "This spell costs {X} less to cast, where X is the total mana value of Dragons you control.\nFlying, trample\n{2}{G}, Sacrifice a land: Return this card from your graveyard to your hand.",
+    ],
     &[],
     // Eldritch Pact
     &[
@@ -72667,7 +72679,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Whenever Kagha attacks, it gains deathtouch until end of turn. Mill two cards. (Put the top two cards of your library into your graveyard.)\nOnce during each of your turns, you may play a land or cast a permanent spell from among cards in your graveyard that were put there from your library this turn.",
     ],
-    &[],
+    // Karlach, Fury of Avernus
+    &[
+        "Whenever you attack, if it's the first combat phase of the turn, untap all attacking creatures. They gain first strike until end of turn. After this phase, there is an additional combat phase.\nChoose a Background (You can have a Background as a second commander.)",
+    ],
     // Kenku Artificer
     &[
         "Homunculus Servant — When this creature enters, put three +1/+1 counters on up to one target noncreature artifact. That artifact becomes a 0/0 Homunculus artifact creature with flying.",
@@ -76542,7 +76557,10 @@ pub static ORACLE: &[&[&str]] = &[
         "For Mirrodin! (When this Equipment enters, create a 2/2 red Rebel creature token, then attach this to it.)\nEquipped creature has flying.\nCreatures you control that are equipped get +1/+0.\nEquip {2}{W}",
     ],
     &[],
-    &[],
+    // Hexplate Wallbreaker
+    &[
+        "For Mirrodin! (When this Equipment enters, create a 2/2 red Rebel creature token, then attach this to it.)\nEquipped creature gets +2/+2.\nWhenever equipped creature attacks, if it's the first combat phase of the turn, untap each attacking creature. After this phase, there is an additional combat phase.\nEquip {3}{R}",
+    ],
     // Ichor Synthesizer
     &[
         "Whenever you cast a noncreature spell, put an oil counter on this creature.\nAs long as this creature has four or more oil counters on it, it gets +2/+0 and can't be blocked.",
@@ -79513,7 +79531,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     &[],
     &[],
-    &[],
+    // Nyxborn Behemoth
+    &[
+        "This spell costs {X} less to cast, where X is the total mana value of noncreature enchantments you control.\nTrample\n{1}{G}, Sacrifice another enchantment: This creature gains indestructible until end of turn.",
+    ],
     &[],
     // Onakke Oathkeeper
     &[
@@ -87886,7 +87907,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Fear of Lost Teeth
     &["When this creature dies, it deals 1 damage to any target and you gain 1 life."],
-    &[],
+    // Fear of Missing Out
+    &[
+        "When this creature enters, discard a card, then draw a card.\nDelirium — Whenever this creature attacks for the first time each turn, if there are four or more card types among cards in your graveyard, untap target creature. After this phase, there is an additional combat phase.",
+    ],
     &[],
     // Fear of Surveillance
     &[
@@ -92123,7 +92147,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III — Pain — You draw a card and you lose 1 life.\nIV — Oblivion — Each opponent sacrifices a creature of their choice and loses 3 life.\nMenace",
     ],
-    &[],
+    // Summon: Bahamut
+    &[
+        "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II — Destroy up to one target nonland permanent.\nIII — Draw two cards.\nIV — Mega Flare — This creature deals damage equal to the total mana value of other permanents you control to each opponent.\nFlying",
+    ],
     &[],
     // Summon: Choco/Mog
     &[
@@ -97061,7 +97088,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "When this creature enters, return up to one target creature or Food card from your graveyard to your hand.",
     ],
-    &[],
+    // Raph & Leo, Sibling Rivals
+    &[
+        "Whenever Raph & Leo attack, if it's the first combat phase of the turn, untap one or two target attacking creatures. After this phase, there is an additional combat phase.",
+    ],
     // Raph & Mikey, Troublemakers
     &[
         "Trample, haste\nWhenever Raph & Mikey attack, reveal cards from the top of your library until you reveal a creature card. Put that card onto the battlefield tapped and attacking and the rest on the bottom of your library in a random order.",

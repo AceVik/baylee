@@ -347,6 +347,8 @@ pub mod fear_of_infinity;
 pub mod fear_of_isolation;
 #[path = "dsk/fear_of_lost_teeth.rs"]
 pub mod fear_of_lost_teeth;
+#[path = "dsk/fear_of_missing_out.rs"]
+pub mod fear_of_missing_out;
 #[path = "dsk/fear_of_surveillance.rs"]
 pub mod fear_of_surveillance;
 #[path = "blb/feather_of_flight.rs"]
