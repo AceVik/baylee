@@ -111,32 +111,56 @@ fn aiming_first_still_splits_an_attack() {
     );
 }
 
-/// A second defender pressed before the next creature is a change of mind
-/// about the same creature, and a press on the creature where it now goes
-/// still withdraws it.
+/// A defender pressed after a creature was placed, before any new creature,
+/// aims the next one and moves nothing already sent (review of 16.12.2026).
+/// It used to carry the placed creature along: the player who sent A at the
+/// second seat and then pressed the third to aim B there lost A's attack on
+/// the second seat without a word. Pressing A again where the aim now is
+/// still moves it, and once more withdraws it.
 #[test]
-fn a_second_defender_corrects_the_first() {
-    let mut i = five_seats(vec![obj(110)]);
+fn a_defender_pressed_after_a_placed_creature_moves_nothing_already_sent() {
+    let mut i = five_seats(vec![obj(110), obj(111)]);
     i.toggle(obj(110));
-    i.toggle(obj(350));
-    i.toggle(obj(450));
-    assert_eq!(declared(&i), attacks(&[(obj(110), walker(450))]));
+    assert_eq!(i.toggle_player(PlayerId::new(2)), SelectionOutcome::Added);
+    assert_eq!(i.toggle_player(PlayerId::new(3)), SelectionOutcome::Added);
+    assert_eq!(
+        i.assignment(obj(110)),
+        Some(CombatFocus::Defender(seat(2))),
+        "the third seat pressed aims; it does not take the second seat's attack"
+    );
+    i.toggle(obj(111));
+    assert_eq!(
+        declared(&i),
+        attacks(&[(obj(110), seat(2)), (obj(111), seat(3))])
+    );
+    // The way to change a placed creature's defender is to press it again.
+    assert_eq!(i.toggle(obj(110)), SelectionOutcome::Added);
+    assert_eq!(
+        declared(&i),
+        attacks(&[(obj(110), seat(3)), (obj(111), seat(3))])
+    );
     assert_eq!(i.toggle(obj(110)), SelectionOutcome::Removed);
-    assert_eq!(declared(&i), attacks(&[]));
+    assert_eq!(declared(&i), attacks(&[(obj(111), seat(3))]));
 }
 
-/// The aim keys are a defender choice like a press: the creature walks
-/// with the aim, and Undo takes a carried creature back with its aim.
+/// The aim keys are a defender choice like a press: the first step takes
+/// the waiting creature, the next step only aims (and, moving nothing, is
+/// no step Undo counts), and Undo takes a carried creature back with its
+/// aim.
 #[test]
-fn the_aim_key_walks_a_waiting_creature_and_undo_takes_it_back() {
+fn the_aim_key_takes_a_waiting_creature_one_step_and_undo_takes_it_back() {
     let mut i = five_seats(vec![obj(110)]);
     i.toggle(obj(110));
     assert_eq!(i.cycle_focus(1), Some(Pick::Seat(PlayerId::new(2))));
-    assert_eq!(i.cycle_focus(1), Some(Pick::Seat(PlayerId::new(3))));
-    assert_eq!(i.assignment(obj(110)), Some(CombatFocus::Defender(seat(3))));
-    assert!(i.undo_last_edit());
     assert_eq!(i.assignment(obj(110)), Some(CombatFocus::Defender(seat(2))));
+    assert_eq!(i.cycle_focus(1), Some(Pick::Seat(PlayerId::new(3))));
+    assert_eq!(
+        i.assignment(obj(110)),
+        Some(CombatFocus::Defender(seat(2))),
+        "placed: the next step aims and leaves it"
+    );
     assert!(i.undo_last_edit());
+    assert_eq!(i.combat_focus(), CombatFocus::Defender(seat(0)));
     assert_eq!(i.assignment(obj(110)), Some(CombatFocus::Defender(seat(0))));
     // Back where it was before any defender was chosen: still waiting.
     i.toggle(obj(450));
@@ -144,7 +168,8 @@ fn the_aim_key_walks_a_waiting_creature_and_undo_takes_it_back() {
 }
 
 /// A creature the rules keep from the defender pressed stays where it was
-/// and keeps waiting, so the next defender it may attack still takes it.
+/// and keeps waiting, so the next defender it may attack still takes it;
+/// the one that defender took stays placed there.
 #[test]
 fn a_waiting_creature_the_rules_keep_from_a_defender_stays_waiting() {
     let mut i = Interaction::new(
@@ -173,7 +198,7 @@ fn a_waiting_creature_the_rules_keep_from_a_defender_stays_waiting() {
     i.toggle_player(PlayerId::new(2));
     assert_eq!(
         declared(&i),
-        attacks(&[(obj(110), seat(2)), (obj(111), seat(2))])
+        attacks(&[(obj(110), walker(350)), (obj(111), seat(2))])
     );
 }
 

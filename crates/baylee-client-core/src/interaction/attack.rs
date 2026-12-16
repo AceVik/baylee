@@ -30,17 +30,24 @@ pub enum AttackOption {
 /// table, a seat's plate or tab, the list's row, the aim key), takes the
 /// lead there. Aiming first works as it always did: a defender chosen with
 /// no lead standing is the aim, and creatures sent at it lead nothing. A
-/// defender that took a lead is spent, so the next creature starts a new
-/// lead, and a second defender chosen before it corrects the first.
+/// creature a defender took is placed and leaves the lead, so a defender
+/// chosen next, before any new creature, is such an aim and moves nothing
+/// already sent (review of 16.12.2026: a second defender used to carry the
+/// placed creature along, so aiming the next creature at another seat took
+/// the first one's attack away unannounced). Pressing a placed creature
+/// again, where the aim now is, moves it (report 24's re-press). The next
+/// creature sent starts a new lead.
 ///
 /// One player to attack is a choice already made, so a duel's declaration
 /// never leads, planeswalkers or not (report 24's re-press stays its way
 /// of moving a creature there).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Lead {
-    /// Sent at an aim nobody chose, in the order they were sent.
+    /// Sent at an aim nobody chose and not placed yet, in the order they
+    /// were sent: what the rules kept from the last defender chosen stays.
     creatures: Vec<ObjectId>,
-    /// The last defender chosen took `creatures`.
+    /// The last defender chosen took a lead, so a creature sent now starts
+    /// a new one.
     placed: bool,
     /// The aim is the player's and took no lead: creatures sent now go
     /// there and lead nothing.
@@ -91,7 +98,8 @@ impl Lead {
 /// The one door every defender choice goes through, so a tap, a row and a
 /// key cannot come to mean different things. A lead creature the rules keep
 /// from that defender (an [`AttackLimit`](baylee_engine::choice::AttackLimit))
-/// stays where it was and stays in the lead.
+/// stays where it was and stays in the lead; every other one is placed
+/// there and leaves it, so the next defender chosen moves none of them.
 pub(super) fn aim(
     pending: &Pending,
     defenders: &[Defender],
@@ -113,6 +121,7 @@ pub(super) fn aim(
             && super::attacker_may_attack(pending, *attacker, defender)
         {
             *to = defender;
+            lead.creatures.retain(|c| c != attacker);
         }
     }
     lead.placed = true;
@@ -209,7 +218,8 @@ impl Interaction {
     }
 
     /// The aim key's walk, by `delta` defenders and wrapping: a defender
-    /// chosen like any other, so a lead walks with it.
+    /// chosen like any other, so its first step takes a lead and the next
+    /// step aims without it.
     pub(super) fn walk_attack_aim(&mut self, delta: i32) {
         let pending = &self.pending;
         let Mode::Attackers {
