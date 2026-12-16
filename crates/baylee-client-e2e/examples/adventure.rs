@@ -254,11 +254,30 @@ fn create(client: &mut Client) -> Result<()> {
     client.wait_until("menu", |s| ui::visible(s, "resume", 0))?;
     photograph(client, "spielmenue")?;
     click(client, "settings", 0)?;
-    client.wait_until("audio", |s| ui::legible(s, "Dialoge"))?;
+    client.wait_until("audio", |s| {
+        [
+            "Dialoge",
+            "Gesamtlautstärke",
+            "Umgebungsgeräusche",
+            "Soundeffekte",
+        ]
+        .iter()
+        .all(|label| ui::legible(s, label))
+    })?;
+    click(client, "dialogue", 0)?;
+    client.wait_until("music and dialogue at half volume", |s| {
+        s.nodes()
+            .iter()
+            .filter(|n| n.text.as_deref() == Some("50 %"))
+            .count()
+            == 2
+    })?;
     photograph(client, "audio")?;
     client.press("Escape")?;
     click(client, "graphics", 0)?;
     client.wait_until("graphics", |s| ui::visible(s, "shadows", 0))?;
+    click(client, "bloom", 0)?;
+    client.wait_until("bloom at half intensity", |s| ui::legible(s, "50 %"))?;
     photograph(client, "grafik")?;
     client.press("Escape")?;
     click(client, "resume", 0)?;
@@ -282,6 +301,9 @@ fn town_services(client: &mut Client) -> Result<()> {
     client.settled()?;
     click(client, "market-tab", 1)?;
     click(client, "market-row", 0)?;
+    // The price controls move with the order sheet on its first layout.
+    client.wait_until("ring price controls", |s| ui::visible(s, "market-price", 5))?;
+    client.settled()?;
     click(client, "market-price", 5)?;
     client.wait_until("adjusted buyout price", |s| s.shows("12 Gold"))?;
     photograph(client, "auktionshaus")?;
