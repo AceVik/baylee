@@ -455,7 +455,7 @@ pub fn sync_log(
     };
     let window = crate::hud::scale::window_space(&windows, ui.as_deref())
         .unwrap_or(Vec2::new(1280.0, 720.0));
-    let stack_clear = crate::hud::stack::stack_clearance(&duel, window);
+    let stack_clear = crate::hud::stack::stack_clearance(&duel, settings.stack_panel_at, window);
     let right = if stack_clear > 0.0 && window.x - stack_clear - EDGE >= 280.0 {
         stack_clear
     } else {

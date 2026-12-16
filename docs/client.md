@@ -2476,9 +2476,10 @@ which `stack::room_for` turns into the panel's room for both the rebuild and
 `fold_the_stack`. A press that starts on the head and ends on an entry or
 the table is no click on either. In return the seats' plates no longer step
 aside for it (§"Two lines, and a plate at the mat's end"). The game log, the
-zone browser and the Tower drawer still keep left of the panel's column
-while a stack is open (`stack::stack_clearance`), wherever the player has
-put it. A phone's panel is not moved: it stands where `panel_room` puts it.
+zone browser and the Tower drawer keep left of the panel's column while
+a stack is open and the panel stands in it (`stack::stack_clearance`); put
+elsewhere, it leaves the column empty and they keep their own edges. A
+phone's panel is not moved: it stands where `panel_room` puts it.
 
 On a desktop the panel is capped at 76% of the window height (`stack::panel_room`). Its body scrolls through
 all entries using a bounded rendering window and height-preserving spacers:

@@ -618,15 +618,32 @@ type StackGroupToggleQuery<'w, 's> =
 
 /// Right-edge horizontal clearance that keeps desktop in-game panels (Tower
 /// items drawer, Game Log, Zone Browser / Trigger Order) completely left of an
-/// open Stack panel. Returns zero while the stack is empty or on a phone.
+/// open Stack panel standing in its column. Returns zero while the stack is
+/// empty, on a phone, and where the player has put the panel elsewhere
+/// (`placed`, [`crate::settings::ClientSettings::stack_panel_at`]): the
+/// column is empty then, and the player chose where the panel stands.
 #[must_use]
-pub(in crate::hud) fn stack_clearance(duel: &Duel, window: Vec2) -> f32 {
+pub(in crate::hud) fn stack_clearance(
+    duel: &Duel,
+    placed: Option<crate::settings::StackPanelPlace>,
+    window: Vec2,
+) -> f32 {
     use baylee_client_core::tableview::TableFrame;
-    let stack_open = duel.board.as_ref().is_some_and(|b| !b.stack.is_empty());
-    if !stack_open || TableFrame::of(window.x, window.y) == TableFrame::Phone {
+    if !holds_its_column(duel, placed) || TableFrame::of(window.x, window.y) == TableFrame::Phone {
         return 0.0;
     }
     EDGE + STACK_PANEL_W + 12.0
+}
+
+/// Whether an open stack's panel stands in its column on the right edge:
+/// what a gate on [`stack_clearance`] compares, since the drag writes the
+/// place without marking the settings changed.
+#[must_use]
+pub(in crate::hud) fn holds_its_column(
+    duel: &Duel,
+    placed: Option<crate::settings::StackPanelPlace>,
+) -> bool {
+    placed.is_none() && duel.board.as_ref().is_some_and(|b| !b.stack.is_empty())
 }
 
 type StackMenuQuery<'w, 's> = Query<
