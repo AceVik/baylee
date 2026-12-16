@@ -56,6 +56,7 @@ impl Duel {
             ability_tap: None,
             armed: None,
             owed_plan: None,
+            carried_plan: None,
             priority_legal: None,
             outbox: Vec::new(),
             seat_settings_outbox: Vec::new(),

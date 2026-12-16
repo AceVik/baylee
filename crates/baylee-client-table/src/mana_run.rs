@@ -39,6 +39,9 @@ pub struct ManaRun {
     /// The draft the player said Pay to before a cast-first cast was sent,
     /// carried to the window the cast opens (`Duel::take_confirmed`).
     carried: Option<Confirmed>,
+    /// The plan the cast was armed with, handed to the payment window the
+    /// cast opens (`Duel::carried_plan`, #614).
+    plan: Option<baylee_client_core::manaplan::Plan>,
 }
 
 /// A payment's draft as the player confirmed it: what it would tap and what
@@ -95,6 +98,7 @@ impl ManaRun {
             then,
             cast_first: None,
             carried: None,
+            plan: None,
         }
     }
 
@@ -102,7 +106,11 @@ impl ManaRun {
     /// the cast opens (CR 601.2g), for a card in `LegalActions::payable`,
     /// with the draft the player confirmed, if there was one.
     #[must_use]
-    pub fn cast_first(card: ObjectId, carried: Option<Confirmed>) -> Self {
+    pub fn cast_first(
+        card: ObjectId,
+        carried: Option<Confirmed>,
+        plan: baylee_client_core::manaplan::Plan,
+    ) -> Self {
         Self {
             steps: std::collections::VecDeque::new(),
             asking: None,
@@ -111,6 +119,7 @@ impl ManaRun {
             then: RunEnd::Cast,
             cast_first: Some(CastFirst::Unsent),
             carried,
+            plan: Some(plan),
         }
     }
 
@@ -338,7 +347,13 @@ fn advance_cast_first(
         }
         return true;
     }
-    let carried = duel.mana_run.take().and_then(|run| run.carried);
+    let (carried, plan) = duel
+        .mana_run
+        .take()
+        .map_or((None, None), |run| (run.carried, run.plan));
+    // The window's untouched draft suggests the plan the cast was armed with,
+    // not the heuristic's own (#614).
+    duel.carried_plan = plan;
     duel.refresh_owed_plan();
     // The taps the player corrected before the cast are this window's
     // draft: what they chose, then what they saw suggested beside it while

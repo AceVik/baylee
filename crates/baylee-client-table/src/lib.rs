@@ -1095,6 +1095,13 @@ pub struct Duel {
     /// from both for that reason, and neither one alone is enough; and from
     /// every edit of the draft.
     pub owed_plan: Option<baylee_client_core::manaplan::Plan>,
+    /// The plan a cast-first cast was armed with, kept for the payment window
+    /// the cast opens (#614): an untouched draft of that window suggests it,
+    /// so the lands tapped are the ones the player was shown (the net's pick
+    /// where the net chose), not the heuristic's own suggestion. Set when the
+    /// window opens, dropped when it closes, and passed over once the player
+    /// edits the draft.
+    pub carried_plan: Option<baylee_client_core::manaplan::Plan>,
     /// The draft of the payment this client proposes taps for
     /// (`client-core::paystage`): the taps the player chose, in the order
     /// they will be sent, and the sources the player struck. Nothing in it
