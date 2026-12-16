@@ -1,4 +1,5 @@
 mod finishes;
+mod framing;
 mod gestures;
 mod proportions;
 mod stride;

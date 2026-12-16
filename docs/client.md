@@ -65,6 +65,20 @@ Each ancestry has a painted landscape, reflected light and a characteristic
 idle motion. The portrait follows the pointer while facing the viewer.
 Face sculpting holds the rig and hair still for precise adjustments.
 
+Adventure motion uses the shared reduced-motion preference. The world
+surface keeps separate layers for the HUD, a foreground window and
+short-lived notices and enemy inspections. Inspecting a creature leaves
+the other controls in place. Switching sheets retains the disabled HUD,
+but opening or closing the first sheet replaces its input shield. A
+realm revision invalidates the displayed character and its controls.
+Opening progress follows the logical window across those rebuilds.
+Closing removes the contents and their input targets immediately and
+fades a non-interactive glass outline for 100 ms. Reopening cancels it.
+The 3D scene continues to interpolate distant actors at the locations
+approved by the server, postponing costume assembly and joint animation
+outside the camera and its shadow margin. The hero, the current speaker
+and portraits remain active.
+
 The character chooser can open a saved hero or create another. Character
 and guild name fields and chat own keyboard focus before steering or deck
 shortcuts. The guild sheet (**G**) shows the private member list, invitations

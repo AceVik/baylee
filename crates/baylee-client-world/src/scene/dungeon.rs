@@ -282,6 +282,8 @@ mod tests {
         };
         let mut app = App::new();
         app.init_resource::<Assets<StandardMaterial>>()
+            .init_resource::<crate::MotionSettings>()
+            .init_resource::<Time>()
             .add_systems(Update, occlusion);
         let world = app.world_mut();
         let hero = world.spawn((Hero, Transform::IDENTITY)).id();

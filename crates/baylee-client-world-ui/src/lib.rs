@@ -67,12 +67,6 @@ impl Plugin for WorldUiPlugin {
                     .chain()
                     .after(focus::FocusSystems)
                     .in_set(WorldUiSet),
-            )
-            .add_systems(
-                Update,
-                shell::motion::previews
-                    .after(shell::draw)
-                    .in_set(WorldUiSet),
             );
     }
 }

@@ -68,6 +68,7 @@ impl Plugin for WorldScenePlugin {
                 scene::TerrainPlugin,
                 scene::GardenPlugin,
             ))
+            .add_systems(First, camera::reap)
             .add_systems(
                 Update,
                 (
@@ -146,18 +147,24 @@ fn mount(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut terrain: scene::TerrainAssets,
+    mut targets: camera::Targets,
 ) {
     let view = client.as_deref().map_or(View::Away, View::of);
-    settings.reduced = client.as_ref().is_some_and(|c| c.reduce_motion);
+    let reduced = client.as_ref().is_some_and(|c| c.reduce_motion);
+    if settings.reduced != reduced {
+        settings.reduced = reduced;
+    }
     if view == stage.view {
         return;
     }
     if let Some(root) = stage.root.take() {
+        targets.retire(&mut commands);
         commands.entity(root).try_despawn();
         cast.clear(&mut commands);
     }
     stage.view = view;
     if view == View::Away {
+        targets.replace(&mut commands, None);
         terrain.clear();
         return;
     }
@@ -176,7 +183,7 @@ fn mount(
         ))
         .id();
     stage.root = Some(root);
-    camera::spawn(
+    let camera = camera::spawn(
         &mut commands,
         &stage,
         root,
@@ -184,6 +191,7 @@ fn mount(
         &mut meshes,
         &mut materials,
     );
+    targets.replace(&mut commands, Some(camera));
     scene::paint(
         view,
         client.as_deref().and_then(|c| c.view.as_deref()),

@@ -20,7 +20,15 @@ impl Plugin for BagPlugin {
         app.add_message::<BagGesture>()
             .add_observer(secondary)
             .add_observer(drop_item)
-            .add_systems(Update, details::hover.after(shell::draw).in_set(WorldUiSet));
+            // A new hover can replace the card on the same frame the old
+            // animation finishes. Flush that replacement before animating.
+            .add_systems(
+                Update,
+                (details::hover, shell::motion::previews)
+                    .chain()
+                    .after(shell::draw)
+                    .in_set(WorldUiSet),
+            );
     }
 }
 

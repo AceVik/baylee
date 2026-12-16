@@ -13,6 +13,7 @@ mod kit;
 pub(super) mod lod;
 mod magic;
 mod market;
+mod reveal;
 mod shore;
 mod terrain;
 mod town;
@@ -290,11 +291,13 @@ pub(super) fn animate(
     settings: Res<MotionSettings>,
     time: Res<Time>,
     mut motes: Query<(&Drift, &mut Transform)>,
-    current: Query<&MeshMaterial3d<Surface>>,
+    current: Query<Ref<MeshMaterial3d<Surface>>>,
     mut surfaces: ResMut<Assets<Surface>>,
 ) {
     for material in &current {
-        terrain::flow(&mut surfaces, &material.0, settings.reduced);
+        if settings.is_changed() || material.is_changed() {
+            terrain::flow(&mut surfaces, &material.0, settings.reduced);
+        }
     }
     for (spec, mut pose) in &mut motes {
         if settings.reduced {
@@ -307,19 +310,25 @@ pub(super) fn animate(
     }
 }
 
-/// Fade geometry crossed by the line of sight to the player. Behind the
-/// player the occluder can immediately recover, even in narrow alleys.
+/// Clear the line of sight to the player immediately. Masonry comes back
+/// softly as the hero emerges from behind it.
 pub(super) fn occlusion(
-    camera: Query<&Transform, With<super::WorldCamera>>,
-    player: Query<&Transform, With<super::actors::Hero>>,
+    camera: Query<Ref<Transform>, With<super::WorldCamera>>,
+    player: Query<Ref<Transform>, With<super::actors::Hero>>,
     mut houses: Query<(Entity, &Transform, &mut Cover, Option<&dungeon::Wall>)>,
-    finishes: Query<&MeshMaterial3d<StandardMaterial>>,
+    moved_cover: Query<(), (With<Cover>, Changed<Transform>)>,
     mut fittings: Query<(&fire::Mount, &mut Visibility)>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut masonry: reveal::Masonry,
 ) {
+    masonry.advance();
     let (Ok(camera), Ok(hero)) = (camera.single(), player.single()) else {
         return;
     };
+    // The region's blockers are static. A return portal can still appear
+    // while stationary, and must be checked on the frame it is mounted.
+    if !hero.is_changed() && !camera.is_changed() && moved_cover.is_empty() {
+        return;
+    }
     let direction = camera.back().as_vec3();
     let horizontal = direction.xz().normalize_or_zero();
     let rise = direction.y / direction.xz().length().max(0.01);
@@ -339,16 +348,7 @@ pub(super) fn occlusion(
         // The garden shares one masked and one translucent material. Its
         // plugin picks the matching handle after this visibility pass.
         cover.transparent = crossed;
-        if let Ok(handle) = finishes.get(entity)
-            && let Some(mut mat) = materials.get_mut(&handle.0)
-        {
-            mat.alpha_mode = if crossed {
-                AlphaMode::Blend
-            } else {
-                AlphaMode::Opaque
-            };
-            mat.base_color.set_alpha(if crossed { 0.13 } else { 1.0 });
-        }
+        masonry.crossed(entity, crossed);
     }
     // Hide the fixture with its support. Keep the warm pool of light
     // continuous as the character walks through the opening.
