@@ -317,7 +317,7 @@ fn a_kept_place_is_read_through_the_window() {
         left: f32::NAN,
         top: f32::INFINITY,
     };
-    let room = placed(WINDOW, broken, column, 0.0);
+    let room = placed(WINDOW, broken, column, (0.0, 0.0));
     assert!((room.right - column.right).abs() < 0.01, "{room:?}");
     assert!((room.top - column.top).abs() < 0.01, "{room:?}");
     let room = placed(
@@ -327,7 +327,7 @@ fn a_kept_place_is_read_through_the_window() {
             top: 150.0,
         },
         column,
-        0.0,
+        (0.0, 0.0),
     );
     assert!((corner(room) - Vec2::new(100.0, 150.0)).length() < 0.01);
     assert!(room.max_height <= column.max_height + 0.01);
@@ -427,5 +427,39 @@ fn a_low_panel_stands_up_for_its_controls_and_back_down() {
     assert!(
         (drawn.min.y - low.top).abs() < 0.6,
         "the panel stayed up at {drawn:?} after its controls went"
+    );
+}
+
+/// The players' strip stands on the hand zone at the window's left, drawn
+/// over the table's HUD: a panel let down beside it ends over it, and one
+/// put clear of it to the right reaches its column's foot.
+#[test]
+fn a_panel_beside_the_players_strip_ends_over_it() {
+    let column = column();
+    let foot = column.top + column.max_height;
+    let strip = 880.0;
+    let low = |left: f32| {
+        placed(
+            WINDOW,
+            StackPanelPlace {
+                left,
+                top: WINDOW.y,
+            },
+            column,
+            (0.0, strip),
+        )
+    };
+    let beside = low(100.0);
+    assert!(
+        (beside.top + beside.max_height - (foot - crate::hud::ledge::players::STRIPS_H)).abs()
+            < 0.01,
+        "beside the strip the panel ends at {}",
+        beside.top + beside.max_height
+    );
+    let clear = low(900.0);
+    assert!(
+        (clear.top + clear.max_height - foot).abs() < 0.01,
+        "clear of the strip the panel ends at {}",
+        clear.top + clear.max_height
     );
 }

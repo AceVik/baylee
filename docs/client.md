@@ -2465,7 +2465,7 @@ dragged, the panel follows the hand anywhere over the table, held whole
 there at the height it is drawn (`stack::place::placed`): edge to edge
 across, and from under the corner buttons, where its column starts, down to
 its column's foot over the hand zone, whose bar and hand would be drawn
-over it. The release keeps the place on this device (`ClientSettings::stack_panel_at`,
+over it, and over the players' strip where it stands beside it. The release keeps the place on this device (`ClientSettings::stack_panel_at`,
 beside the zone browser's and the chat window's places). A window made
 smaller moves the panel inside at every read and never writes that clamp
 back. A double click on the head puts it back in its column. Like the

@@ -76,7 +76,7 @@ pub(in crate::hud) fn room_for(
 ) -> PanelRoom {
     let column = panel_room(window, shown, strip_right);
     match place {
-        Some(at) if !column.phone => placed(window, at, column, tall),
+        Some(at) if !column.phone => placed(window, at, column, (tall, strip_right)),
         _ => column,
     }
 }
@@ -86,17 +86,19 @@ pub(in crate::hud) fn room_for(
 /// window's edges less its width; down, from under the corner buttons, where
 /// its column starts, to its column's foot over the hand zone — whose bar
 /// and hand are drawn over the panel, so a panel let down into it would be
-/// half hidden. Its top stays high enough for `tall` of it, and at least
+/// half hidden — and over the players' strip on that zone where the panel
+/// stands beside it (the strip ends `strip_right` from the window's left).
+/// Its top stays high enough for `tall` of it, and at least
 /// [`PLACED_LEAST`], to stand above that foot, and it grows no lower than
-/// the foot. Clamped here, at every read, and never
-/// written back: a window briefly made small must not move where the player
-/// put it on the window they play in.
+/// the foot. Clamped here, at every read, and never written back: a window
+/// briefly made small must not move where the player put it on the window
+/// they play in.
 #[must_use]
 pub(in crate::hud) fn placed(
     window: Vec2,
     at: StackPanelPlace,
     column: PanelRoom,
-    tall: f32,
+    (tall, strip_right): (f32, f32),
 ) -> PanelRoom {
     let width = column.width;
     let clean = |value: f32, fallback: f32| {
@@ -104,7 +106,15 @@ pub(in crate::hud) fn placed(
     };
     let left = clean(at.left, window.x - column.right - width)
         .clamp(EDGE, (window.x - EDGE - width).max(EDGE));
-    let foot = column.top + column.max_height;
+    // The players' strip stands on the hand zone at the window's left and
+    // is drawn over the panel: a panel let down beside it ends over it.
+    let beside_the_strip = left < strip_right;
+    let foot = column.top + column.max_height
+        - if beside_the_strip {
+            crate::hud::ledge::players::STRIPS_H
+        } else {
+            0.0
+        };
     let least = tall.max(PLACED_LEAST);
     let top = clean(at.top, column.top).clamp(column.top, (foot - least).max(column.top));
     PanelRoom {
@@ -143,6 +153,7 @@ pub fn stack_drag(
     buttons: Query<(), With<StackButton>>,
     parents: Query<&ChildOf>,
     panels: Query<&ComputedNode, With<StackPanel>>,
+    strips: StripQuery,
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
     duel: Res<Duel>,
@@ -154,7 +165,7 @@ pub fn stack_drag(
     };
     let space = crate::hud::scale::space(window, ui.as_deref());
     let cursor = crate::hud::scale::cursor(window, ui.as_deref());
-    let strips = (duel.hand_shown, 0.0);
+    let strips = (duel.hand_shown, strip_right(strips.iter()));
     for down in downs.read() {
         if down.button != PointerButton::Primary
             || !held_by(down.entity, &grips, &parents)
@@ -207,7 +218,7 @@ pub fn stack_drag(
                 top: corner.y,
             },
             column,
-            tall,
+            (tall, strips.1),
         );
         let next = corner_of(room, space);
         let next = StackPanelPlace {
