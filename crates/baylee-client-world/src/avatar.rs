@@ -7,6 +7,7 @@ mod face;
 mod features;
 mod finery;
 mod finish;
+mod framing;
 mod gait;
 mod grain;
 mod hair;
@@ -67,7 +68,7 @@ impl Plugin for AvatarPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             PostUpdate,
-            (portrait::update, dress, pose)
+            (portrait::update, framing::visibility, dress, pose)
                 .chain()
                 .run_if(any_with_component::<Avatar>)
                 .before(TransformSystems::Propagate),
@@ -232,6 +233,9 @@ struct Rig {
     joints: Vec<(Joint, Entity)>,
     hair: hair::Dynamics,
     attention: Attention,
+    /// Once the rest pose is applied, only the height slider can change it
+    /// without replacing the costume and its rig.
+    rest_height: Option<i8>,
 }
 
 /// A character preview may pass through thousands of looks. Only currently
@@ -280,8 +284,9 @@ type ChangedAvatar<'w, 's> = Query<
         &'static Avatar,
         Option<&'static Rig>,
         Has<portrait::Doll>,
+        Option<&'static Visibility>,
     ),
-    Changed<Avatar>,
+    Or<(Changed<Avatar>, Changed<Visibility>)>,
 >;
 
 fn dress(
@@ -292,7 +297,12 @@ fn dress(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    for (actor, &look, current, portrait) in &characters {
+    for (actor, &look, current, portrait, visibility) in &characters {
+        // A newly arrived but distant actor has no meshes yet. Its latest
+        // costume is built on the first frame inside the overscan margin.
+        if visibility == Some(&Visibility::Hidden) {
+            continue;
+        }
         // Stature is entirely in the pose. Dragging its slider can reuse
         // the same meshes (including those shared with another actor).
         let mut avatar = look;
@@ -372,6 +382,7 @@ fn dress(
             joints,
             hair: default(),
             attention: current.map_or_else(Attention::default, |rig| rig.attention),
+            rest_height: None,
         });
     }
 }
@@ -386,6 +397,7 @@ type AnimatedActors<'w, 's> = Query<
         Option<&'static Transform>,
         Option<&'static Person>,
         Option<&'static portrait::Doll>,
+        Option<Ref<'static, Visibility>>,
         &'static mut Rig,
     ),
     Without<Mesh3d>,
@@ -417,13 +429,31 @@ fn pose(
     let speaker = client.as_deref().and_then(|c| c.dialogue);
     let outdoors =
         !stage.is_some_and(|s| matches!(s.view, crate::View::Explore(crate::Zone::Dungeon, _)));
-    for (entity, &avatar, movement, actor_pose, person, doll, mut rig) in &mut characters {
+    for (entity, &avatar, movement, actor_pose, person, doll, visibility, mut rig) in
+        &mut characters
+    {
+        if let Some(visible) = visibility
+            && *visible == Visibility::Hidden
+        {
+            if visible.is_changed() {
+                // A long absence is not a single-frame physical impulse.
+                rig.hair = default();
+                rig.attention = default();
+            }
+            continue;
+        }
         // A speaker and their portrait share an idle clock. Spread the
         // other actors across the cycle instead of blinking in unison.
         let npc = match person {
             Some(Person::Inhabitant(id)) => Some(*id),
             _ => doll.and_then(|portrait| portrait.0),
         };
+        let speaking = npc.is_some() && npc == speaker;
+        let rest = reduced.then_some(avatar.appearance.height);
+        if reduced && rig.rest_height == rest {
+            continue;
+        }
+        rig.rest_height = rest;
         let actor = npc.unwrap_or_else(|| entity.index().index() as u16);
         let skew = f32::from(actor.wrapping_mul(40_503)) * 0.000_641;
         let target = if matches!(person, Some(Person::Me)) {
@@ -431,8 +461,7 @@ fn pose(
         } else {
             Vec2::ZERO
         };
-        rig.attention
-            .advance(time.delta_secs(), target, npc.is_some() && npc == speaker);
+        rig.attention.advance(time.delta_secs(), target, speaking);
         let mut now = Pose::perform(
             avatar,
             movement,

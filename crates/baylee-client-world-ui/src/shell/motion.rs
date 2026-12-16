@@ -129,7 +129,7 @@ pub(crate) fn previews(
             Some(Val2::px(0., 4. * weight)),
         );
         if progress.0 >= 1. {
-            commands.entity(entity).remove::<Reveal>();
+            commands.entity(entity).try_remove::<Reveal>();
         }
     }
 }

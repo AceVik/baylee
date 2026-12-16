@@ -1,12 +1,14 @@
 //! An oblique world camera and a separate, screen-space framed portrait.
-//! Neither camera nor lights exist while the lobby or table owns the screen.
+//! Neither camera nor lights render while the lobby or table owns the screen.
 
 mod atmosphere;
 mod lighting;
 
 use baylee_world_client_core::WorldClient;
-use bevy::camera::{Hdr, ScalingMode};
+use bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening;
+use bevy::camera::{Hdr, RenderTarget, ScalingMode};
 use bevy::core_pipeline::tonemapping::Tonemapping;
+use bevy::ecs::system::SystemParam;
 use bevy::light::ShadowFilteringMethod;
 use bevy::prelude::*;
 
@@ -23,6 +25,69 @@ pub(super) const DEFAULT_HEIGHT: f32 = 10.8;
 pub(super) const NEAR: f32 = 7.0;
 pub(super) const FAR: f32 = 36.0;
 
+/// Bevy 0.20 removes ViewCasPipeline on the render entity one prepare pass
+/// after CasUniform disappears. Leave the disabled camera alive for that
+/// extraction, then reap it even when Adventure itself is no longer active.
+#[derive(Component)]
+pub(super) struct Retired;
+
+pub(super) fn reap(mut commands: Commands, cameras: Query<Entity, With<Retired>>) {
+    for id in &cameras {
+        commands.entity(id).despawn();
+    }
+}
+
+/// HUD input and layout precede the scene switch. A target left pointing
+/// at the previous region would have a zero-sized viewport in PostUpdate.
+#[derive(SystemParam)]
+pub(super) struct Targets<'w, 's> {
+    previous: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static mut Camera,
+            &'static mut ContrastAdaptiveSharpening,
+        ),
+        With<WorldCamera>,
+    >,
+    roots: Query<'w, 's, (Entity, &'static mut UiTargetCamera)>,
+}
+
+impl Targets<'_, '_> {
+    pub(super) fn retire(&mut self, commands: &mut Commands) {
+        let Ok((id, mut camera, mut sharpening)) = self.previous.single_mut() else {
+            return;
+        };
+        camera.is_active = false;
+        sharpening.enabled = false;
+        // Detach before the region is recursively despawned. The travelling
+        // fill light leaves immediately. Bevy's implicit UI camera selection
+        // also considers inactive window targets, so release the window.
+        commands
+            .entity(id)
+            .remove::<(WorldCamera, ChildOf)>()
+            .despawn_children()
+            .insert((Retired, RenderTarget::None { size: UVec2::ONE }));
+    }
+
+    pub(super) fn replace(&mut self, commands: &mut Commands, next: Option<Entity>) {
+        let Ok((previous, ..)) = self.previous.single() else {
+            return;
+        };
+        for (root, mut target) in &mut self.roots {
+            if target.0 != previous {
+                continue;
+            }
+            if let Some(camera) = next {
+                target.0 = camera;
+            } else {
+                commands.entity(root).try_remove::<UiTargetCamera>();
+            }
+        }
+    }
+}
+
 pub(super) fn spawn(
     commands: &mut Commands,
     stage: &Stage,
@@ -30,7 +95,7 @@ pub(super) fn spawn(
     images: &mut Assets<Image>,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
-) {
+) -> Entity {
     let camera = commands
         .spawn((
             WorldCamera,
@@ -44,7 +109,7 @@ pub(super) fn spawn(
             },
             Hdr,
             Tonemapping::TonyMcMapface,
-            bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening {
+            ContrastAdaptiveSharpening {
                 sharpening_strength: 0.26,
                 ..default()
             },
@@ -65,6 +130,7 @@ pub(super) fn spawn(
     atmosphere::install(
         commands, parent, camera, stage.view, images, meshes, materials,
     );
+    camera
 }
 
 fn field_camera(focus: Vec3) -> Transform {

@@ -87,6 +87,16 @@ fn scene() -> App {
 
 #[test]
 fn editor_zone_and_table_take_turns_holding_the_camera() {
+    use bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening;
+    use bevy::camera::RenderTarget;
+
+    let active_camera = |app: &mut App| {
+        let world = app.world_mut();
+        world
+            .query_filtered::<Entity, With<WorldCamera>>()
+            .single(world)
+            .unwrap()
+    };
     let mut app = scene();
     app.update();
     assert_eq!(count::<WorldCamera>(&mut app), 0);
@@ -97,6 +107,22 @@ fn editor_zone_and_table_take_turns_holding_the_camera() {
     app.update();
     assert_eq!(count::<WorldCamera>(&mut app), 1);
     assert_eq!(count::<actors::Hero>(&mut app), 1);
+    let mut previous = active_camera(&mut app);
+    let assert_retired = |app: &App, id: Entity| {
+        let camera = app.world().entity(id);
+        assert!(camera.contains::<camera::Retired>());
+        assert!(!camera.contains::<WorldCamera>());
+        assert!(!camera.contains::<ChildOf>() && !camera.contains::<Children>());
+        assert!(!camera.get::<Camera>().unwrap().is_active);
+        assert!(!camera.get::<ContrastAdaptiveSharpening>().unwrap().enabled);
+        assert!(matches!(
+            camera.get::<RenderTarget>(),
+            Some(RenderTarget::None { .. })
+        ));
+    };
+    let overlay = app.world_mut().spawn(UiTargetCamera(previous)).id();
+    let lobby = app.world_mut().spawn_empty().id();
+    let other = app.world_mut().spawn(UiTargetCamera(lobby)).id();
     for zone in [Zone::Town, Zone::Forest] {
         let view = snapshot(zone);
         let npcs = view.npcs.len();
@@ -108,19 +134,43 @@ fn editor_zone_and_table_take_turns_holding_the_camera() {
         assert_eq!(count::<actors::Person>(&mut app), 1 + npcs);
         assert_eq!(count::<actors::Label>(&mut app), npcs);
         assert_eq!(count::<WorldCamera>(&mut app), 1);
+        assert_retired(&app, previous);
+        assert_eq!(count::<camera::Retired>(&mut app), 1);
+        previous = active_camera(&mut app);
+        assert!(app.world().get::<Camera>(previous).unwrap().is_active);
+        assert!(
+            app.world()
+                .get::<ContrastAdaptiveSharpening>(previous)
+                .unwrap()
+                .enabled
+        );
+        assert_eq!(
+            app.world().get::<UiTargetCamera>(overlay).unwrap().0,
+            previous
+        );
+        assert_eq!(app.world().get::<UiTargetCamera>(other).unwrap().0, lobby);
     }
     app.world_mut().resource_mut::<WorldClient>().phase = Phase::Duel;
     app.update();
     assert_eq!(count::<actors::Label>(&mut app), 0);
+    assert!(app.world().get::<UiTargetCamera>(overlay).is_none());
+    assert_eq!(app.world().get::<UiTargetCamera>(other).unwrap().0, lobby);
     assert_eq!(count::<Mesh3d>(&mut app), 0);
     assert_eq!(count::<WorldCamera>(&mut app), 0);
     assert_eq!(count::<DirectionalLight>(&mut app), 0);
+    assert_eq!(count::<PointLight>(&mut app), 0);
+    assert_retired(&app, previous);
+    app.update();
+    assert_eq!(count::<camera::Retired>(&mut app), 0);
+    assert!(app.world().get_entity(previous).is_err());
     app.world_mut().resource_mut::<WorldClient>().phase = Phase::Editor;
     app.update();
     app.world_mut().remove_resource::<WorldClient>();
     app.update();
     assert_eq!(count::<actors::Hero>(&mut app), 0);
     assert_eq!(count::<WorldCamera>(&mut app), 0);
+    app.update();
+    assert_eq!(count::<camera::Retired>(&mut app), 0);
 }
 
 #[test]
