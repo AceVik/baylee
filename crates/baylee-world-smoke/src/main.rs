@@ -1,11 +1,11 @@
 //! Exercise the built-in Sonnenhain campaign through the public guest,
 //! world and game sockets of an explicitly selected local development stack.
-//! Run with `cargo run -p baylee-realm --example world_smoke -- --port PORT`.
+//! Run with `cargo run -p baylee-world-smoke -- --port PORT`.
 //! Add `--players 4 --trade --market --guild --chat` for the town and social checks.
 //! Add `--dungeon` to cross the forest on foot and reach the Bellkeeper.
 //! Add `--ambush` to attract a patrol and decline its automatic party check.
 //! Creates guest characters in the selected database. Use disposable data.
-//! No server process is started or stopped by this example.
+//! No server process is started or stopped by this program.
 mod ambush;
 mod dungeon;
 mod guild;

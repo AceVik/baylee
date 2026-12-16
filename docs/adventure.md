@@ -276,7 +276,7 @@ before accepting further commands.
   role credentials out of logs. For a separate host use the
   [worker runbook](../crates/baylee-world-server/README.md).
 * Against a disposable local guest stack, run
-  `cargo run -p baylee-realm --example world_smoke -- --port 28766 --wait-for-failover`.
+  `cargo run -p baylee-world-smoke -- --port 28766 --wait-for-failover`.
   Use the actual gateway port. At the prompt run
   `cargo dev stack fail-worker --slot 1` in another terminal. The test
   uses two guest accounts and checks presence, movement, party state,
