@@ -6,7 +6,8 @@
 # Phases (each idempotent; a recreated VM repeats the cheap ones and resumes the fit from colab:<root>/fit/last.pt):
 #   setup    kit (trainer, binaries, venv, base net, decks, critic) verified against rl-g1.kit.json
 #   records  the filed blocks of the collection, each verified against the manifest the kit names
-#   convert  convert4 --exclude-unclean-games over all blocks; the cap/abnormal rate per format (a guard, STOP-3 above 4 %)
+#   convert  convert4 --exclude-unclean-games --keep-fallback-games over all blocks (runtime fallback answers carry no
+#            log-probability and are masked from the policy loss, so such games stay); the cap/abnormal rate per format (a guard, STOP-3 above 4 %)
 #   admit    train_ops admit-policy bound to the base net's checkpoint
 #   fit      train_rl4 --episode-batch: lambda 1, KL anchor per format, value-trunk-grad off, the K2 critic as baseline if the kit has one
 #   export   export_onnx4 with terra-low baked in (fp16 as terra12b's, fp32 for the next collection)
@@ -232,7 +233,7 @@ def phase_convert(kit):
     status("convert"); shutil.rmtree(DATASET, ignore_errors=True)
     runs = ",".join(f"{RECORDS}/{b['id']}/records" for b in kit["records"]["blocks"])
     run_logged([f"{BIN}/convert4", "--runs", runs, "--train-manifest", combined_train_manifest(), "--out", DATASET, "--encoder-version", "11", "--include-passive-obs",
-                "--val-every", "0", "--threads", str(max(1, len(os.sched_getaffinity(0)) - 2)), "--exclude-unclean-games"], f"{W}/convert.log", cwd=W)
+                "--val-every", "0", "--threads", str(max(1, len(os.sched_getaffinity(0)) - 2)), "--exclude-unclean-games", "--keep-fallback-games"], f"{W}/convert.log", cwd=W)
     report = excluded_report(kit); write_json(f"{W}/collection-report.json", report); rc("copyto", f"{W}/collection-report.json", f"{REMOTE}/collection-report.json")
     over = {f: r for f, r in report["per_format"].items() if r["rate"] > MAX_EXCLUDED}
     if over: stop(3, "capped or abnormal games above the limit in a format (cause may lie in the engine: report only)", over=over)

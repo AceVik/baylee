@@ -103,6 +103,12 @@ struct Args {
     /// Without it one such game refuses the run.
     #[arg(long)]
     exclude_unclean_games: bool,
+    /// On-policy runs: a game whose only blemish is runtime fallback answers
+    /// (loop guard, unsupported choice) is kept. Those answers carry no
+    /// log-probability and are not trained on; capped, refused, incomplete
+    /// and undecided games stay unclean.
+    #[arg(long)]
+    keep_fallback_games: bool,
     /// Build a separate BC-only dataset from verified shadow/*.jsonl advice.
     #[arg(long)]
     shadow_bc: bool,
@@ -518,6 +524,7 @@ fn main() -> anyhow::Result<()> {
             None
         } else {
             on_policy::RunBinding::load(run_dir, &run_json)?
+                .map(|run| run.keeping_fallback_games(args.keep_fallback_games))
         };
         let run_exploration = exploration::run_contract(&run_json)?;
         anyhow::ensure!(
@@ -890,8 +897,9 @@ fn main() -> anyhow::Result<()> {
     let live_weight = Arc::new(Mutex::new((0_u64, 0.0_f64)));
     let ladder = baylee_train::convert4::pilot_weight::Ladder::parse(&args.outcome_weight)
         .map_err(anyhow::Error::msg)?;
-    let class_weights = baylee_train::convert4::pilot_weight::ClassWeights::parse(&args.class_weight)
-        .map_err(anyhow::Error::msg)?;
+    let class_weights =
+        baylee_train::convert4::pilot_weight::ClassWeights::parse(&args.class_weight)
+            .map_err(anyhow::Error::msg)?;
     anyhow::ensure!(
         args.pure_ai_factor.is_finite() && args.pure_ai_factor > 0.0,
         "--pure-ai-factor must be above 0"
@@ -1490,11 +1498,18 @@ fn main() -> anyhow::Result<()> {
         meta["live_bc_weighted_decisions"] = json!(decisions);
         meta["live_bc_weight_sum"] = json!(sum);
         if args.live_bc_tiers {
-            let dropped: Vec<Value> = rejected.iter()
-                .filter(|r| r["dropped"] == "abnormal").cloned().collect();
+            let dropped: Vec<Value> = rejected
+                .iter()
+                .filter(|r| r["dropped"] == "abnormal")
+                .cloned()
+                .collect();
             meta["live_bc_tiers"]["abnormal_games_dropped"] = json!(dropped.len());
-            meta["live_bc_tiers"]["abnormal_decision_inputs_dropped"] =
-                json!(dropped.iter().filter_map(|r| r["decision_inputs"].as_u64()).sum::<u64>());
+            meta["live_bc_tiers"]["abnormal_decision_inputs_dropped"] = json!(
+                dropped
+                    .iter()
+                    .filter_map(|r| r["decision_inputs"].as_u64())
+                    .sum::<u64>()
+            );
         }
     }
     if args.llm_bc {

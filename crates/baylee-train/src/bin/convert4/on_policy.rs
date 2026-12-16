@@ -21,6 +21,10 @@ pub(super) struct RunBinding {
     source_files: Vec<(PathBuf, String)>,
     /// What the collector certified its draws under.
     contract: ProbabilityContract,
+    /// `--keep-fallback-games`: runtime fallback answers alone do not make a
+    /// game unclean. Each such answer is recorded with `source` House and no
+    /// log-probability, so the policy loss already leaves it out.
+    keep_fallback: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -148,6 +152,12 @@ fn on_policy_contract(run: &Value) -> anyhow::Result<ProbabilityContract> {
 impl RunBinding {
     /// The action probability contract its collector certified under.
     #[must_use]
+    pub const fn keeping_fallback_games(mut self, keep: bool) -> Self {
+        self.keep_fallback = keep;
+        self
+    }
+
+    #[must_use]
     pub const fn contract(&self) -> ProbabilityContract {
         self.contract
     }
@@ -232,13 +242,14 @@ impl RunBinding {
             opponent_role: contract["opponent_role"].clone(),
             source_files,
             contract: certified,
+            keep_fallback: false,
         }))
     }
 
     /// Why a source game row is not clean training data, if it is not: capped,
     /// refused or fallback answers, or incomplete / without a decided outcome.
     #[must_use]
-    pub fn unclean_reason(row: &Value) -> Option<String> {
+    pub fn unclean_reason(row: &Value, keep_fallback: bool) -> Option<String> {
         let mut reasons = Vec::new();
         if row["complete"] != true {
             reasons.push("incomplete".to_owned());
@@ -247,6 +258,9 @@ impl RunBinding {
             reasons.push("capped".to_owned());
         }
         for field in ["fallback_answers", "refused_answers"] {
+            if keep_fallback && field == "fallback_answers" && row[field].as_u64().is_some() {
+                continue;
+            }
             if row[field].as_u64() != Some(0) {
                 reasons.push(format!("{field}={}", row[field]));
             }
@@ -263,7 +277,7 @@ impl RunBinding {
     /// The row of a game that `--exclude-unclean-games` leaves out, as the
     /// dataset records it; the run binding and the game key are still checked.
     pub fn exclusion(&self, directory: &Path, row: &Value) -> anyhow::Result<Option<Value>> {
-        let Some(reason) = Self::unclean_reason(row) else {
+        let Some(reason) = Self::unclean_reason(row, self.keep_fallback) else {
             return Ok(None);
         };
         ensure!(
@@ -283,7 +297,7 @@ impl RunBinding {
 
     pub fn game(&self, row: &Value) -> anyhow::Result<GameBinding> {
         ensure!(
-            Self::unclean_reason(row).is_none(),
+            Self::unclean_reason(row, self.keep_fallback).is_none(),
             "on-policy source contains capped, refused, fallback or incomplete game; no silent exclusions"
         );
         ensure!(
@@ -585,6 +599,19 @@ mod tests {
         assert_eq!(excluded["source_game"], "training-0");
         assert_eq!(excluded["reason"], "fallback_answers=1");
         assert_eq!(excluded["source_run_sha256"], json!(run.source_run_sha256));
+        // With --keep-fallback-games a fallback-only game is clean; a refused one is not.
+        let keeping = run.clone().keeping_fallback_games(true);
+        assert!(keeping.exclusion(&fixture.root, &row).unwrap().is_none());
+        assert!(keeping.game(&row).is_ok());
+        let mut refused = row.clone();
+        refused["refused_answers"] = json!(1);
+        assert_eq!(
+            keeping.exclusion(&fixture.root, &refused).unwrap().unwrap()["reason"],
+            "refused_answers=1"
+        );
+        let mut capped = row.clone();
+        capped["capped"] = json!(true);
+        assert!(keeping.exclusion(&fixture.root, &capped).unwrap().is_some());
         // The run binding is still checked on an excluded game.
         row["source_run_sha256"] = json!("f".repeat(64));
         assert!(run.exclusion(&fixture.root, &row).is_err());
