@@ -8593,11 +8593,37 @@ the left side."*
   last chips while a payment is open. The text step scales the chips and is
   part of the fit. A wheel or trackpad
   scrolls the strip sideways if the narrowest tier still exceeds its space.
-- **The drawer stands over it.** The strip is at the shelf's rung and spawned
-  before the drawer, which grows out of the same edge, centred; at eight seats
-  the row reaches past the window's middle, and a question is read over the
-  roster. A maximised zone dialog covers it too, while the owed strip stays
-  at `Z_TRAY` over both, because a payment is read while it is made.
+- **The drawer stands clear of it** (report 01a27b892711, 16.12.2026). The
+  drawer grows out of the same edge, centred, and it was read over the
+  roster; but a chip is a seat to press — during an attack declaration the
+  defender the waiting creatures go to (`attack::aim`), during a question
+  that can target a player that player — and the open sheet, its folded
+  pill and the line saying what an attack brings stood over the last chips:
+  measured live, three of five at 1280 × 720 (the strip ends at 889 px) and
+  the fifth at 1920 × 1080. At a ring (three seats and more; a duel's drawer
+  stands as it did) `drawer::place::Clear` stands it, in this order,
+  centred where that is clear of the strip as bevy laid it out
+  (`players::laid_out`); narrowed, still centred, to end `STRIP_AIR` (6 px)
+  clear of it while that leaves `NARROWEST` (480 px); one row high (the
+  folded pill, a line of combat that fits unwrapped, `drawer::one_row`),
+  right of the strip on the same edge, in the band the camera already keeps
+  clear of every seat for the strip, while that leaves `BESIDE` (300 px);
+  otherwise on the strip's top line at its full width, its foot closed and
+  rounded (`drawer::lip`), its scroll room the shorter by as much. Lifted,
+  the pill and the line lay on the near land rows at three and four seats
+  on a laptop, which is why the one-row forms go beside first; at 1920 the
+  pill then stands some 440 px right of the shelf's middle. The drawer
+  stands still while it is open (`place::Memory`: placed by the strip's
+  widest right edge since it opened, so a life total losing a digit does not
+  step it sideways; a resized window's strip read moved by the change of
+  height until it is laid out again), a leaving panel never moves, and
+  where the reading changes how it must stand (a sheet folded to its pill, a
+  declaration answered and the line of combat in its place) what hangs goes
+  at once and the drawer opens afresh there
+  (`the_drawer_stands_clear_of_every_chip`, laid out with the shipped fonts
+  from two to eight seats; `the_drawer_s_own_nodes_stand_clear_of_the_strip`).
+  A maximised zone dialog covers the strip, while the owed strip stays at
+  `Z_TRAY` over both, because a payment is read while it is made.
 
 ### Two lines, and a plate at the mat's end (08.10.2026)
 

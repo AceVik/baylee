@@ -446,3 +446,88 @@ fn every_chip_names_its_team_at_every_tier() {
         assert!(said.contains(&wanted), "{tier:?}: {said:?}");
     }
 }
+
+/// The drawer covers no chip (`drawer::place`): the strip built as the
+/// table builds it, laid out by bevy with the shipped fonts at 1280 and
+/// 1920 for a duel up to eight seats, then the open sheet (one line, a
+/// declaration, a target list) and the folded pill where the drawer stands
+/// for it. During an attack declaration a chip aims the creatures at its
+/// seat, during a question that can target a player it targets that
+/// player: the sheet stood over three of five at 1280 (report 01a27b892711).
+#[test]
+fn the_drawer_stands_clear_of_every_chip() {
+    use crate::hud::ledge::drawer::place::Clear;
+    let (mut app, fonts) = crate::face::tests::layout_app();
+    for window in [Vec2::new(1280.0, 720.0), Vec2::new(1920.0, 1080.0)] {
+        for seats in [2u8, 3, 4, 5, 8] {
+            for step in [1.0, 1.125] {
+                let mut view = baylee_client_core::test_support::ViewBuilder::new(seats).build();
+                let facts: Vec<SeatFacts> = (0..seats)
+                    .map(|at| {
+                        let name = format!("Player {}#{:04x}", at + 1, at + 1);
+                        seat_facts(&mut view, at, &name, at % 2 == 1)
+                    })
+                    .collect();
+                let tier = Tier::fitting(window.x, &facts, facts.len(), step, Lang::En);
+                let frame = app
+                    .world_mut()
+                    .spawn(Node {
+                        width: px(window.x),
+                        height: px(window.y),
+                        ..default()
+                    })
+                    .id();
+                let mut commands = app.world_mut().commands();
+                let strip = commands
+                    .spawn((
+                        PlayersStrip,
+                        Node {
+                            height: px(PLAYERS_STRIP_H * step),
+                            max_width: px(window.x - 2.0 * EDGE - owed_reserve(window.x)),
+                            ..strip_node(StripSide::Left)
+                        },
+                    ))
+                    .id();
+                commands.entity(frame).add_child(strip);
+                for (at, seat) in facts.iter().enumerate() {
+                    let gap = if at == 0 { 0.0 } else { GAP_TEAMS };
+                    let chip = spawn_button(&mut commands, &fonts, seat, gap, step, Lang::En, tier);
+                    let words = write(&mut commands, &fonts, seat, tier, step, Lang::En, None);
+                    commands.entity(chip).add_child(words);
+                    commands.entity(strip).add_child(chip);
+                }
+                app.world_mut().flush();
+                app.update();
+                app.update();
+                let world = app.world();
+                let computed = world.get::<ComputedNode>(strip).expect("laid out");
+                let place = world
+                    .get::<bevy::ui::UiGlobalTransform>(strip)
+                    .expect("placed");
+                let scale = computed.inverse_scale_factor();
+                let chips =
+                    Rect::from_center_size(place.translation * scale, computed.size() * scale);
+                let foot = crate::hud::ledge::drawer::drawer_foot(false);
+                for row in [None, Some(0.0), Some(330.0)] {
+                    let clear = Clear::of(window, Some(chips), foot, row);
+                    for tall in [31.0, 120.0, 480.0] {
+                        let at = format!(
+                            "{window}, {seats} seats, step {step}, row {row:?}: {clear:?}, {tall} tall"
+                        );
+                        for (what, rect) in [
+                            ("sheet", clear.panel(window, foot, tall)),
+                            ("pill", clear.pill(window, foot, tall)),
+                        ] {
+                            assert!(
+                                rect.intersect(chips).is_empty(),
+                                "{at}: the {what} {rect:?} over the chips {chips:?}"
+                            );
+                            assert!(rect.min.x >= 0.0 && rect.max.x <= window.x, "{at}: {what}");
+                        }
+                    }
+                }
+                app.world_mut().entity_mut(frame).despawn();
+            }
+        }
+    }
+}

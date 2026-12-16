@@ -45,12 +45,14 @@ mod cards;
 mod chooser;
 mod compact;
 mod damage;
+pub(in crate::hud) mod place;
 mod review;
 mod targets;
 mod touch;
 
 use cards::selected_targets;
 use chooser::chooser;
+use place::Clear;
 use targets::{selected_target_cards, target_filters, target_reading};
 
 /// Combat's two named lists, the attack and the block declaration; at most
@@ -274,6 +276,21 @@ pub struct DrawerSyntax {
 pub struct DrawerSyntaxHelp;
 
 impl DrawerRevision {
+    /// Whether all it draws is one written line (a line of combat, a pick
+    /// hint): one row high, as the folded pill is, so it may stand beside
+    /// the players' strip (`place`).
+    fn lines_only(&self) -> bool {
+        self.head.is_none()
+            && self.lines.len() <= 1
+            && self.number.is_none()
+            && self.damage.is_none()
+            && self.review.is_none()
+            && self.filter.is_none()
+            && self.rows.is_empty()
+            && self.quick.is_empty()
+            && self.selected_targets.is_empty()
+    }
+
     /// Whether there is anything at all to draw.
     fn empty(&self) -> bool {
         self.head.is_none()
@@ -313,12 +330,49 @@ pub(in crate::hud) fn root_node() -> Node {
 /// The replay's turn track stands above the ordinary shelf. Keep the
 /// incoming combat summary clear of it even when the hand is folded.
 fn drawer_bottom(replaying: bool) -> Val {
+    px(drawer_foot(replaying))
+}
+
+/// [`drawer_bottom`] in logical pixels over the window's foot.
+pub(in crate::hud) fn drawer_foot(replaying: bool) -> f32 {
     let extra = if replaying {
         super::replay_bar::BAR_H - hand::LEDGE_H
     } else {
         0.0
     };
-    px(hand::HAND_ZONE_H - 1.0 + extra)
+    hand::HAND_ZONE_H - 1.0 + extra
+}
+
+/// How wide the drawer must stand to stay one row high (`place`): the folded
+/// pill at whatever width it gets (its title is cut to fit), a single
+/// written line unwrapped (`hud::text_width`, which errs wide); `None` for a
+/// sheet.
+fn one_row(asked: Asked, next: &DrawerRevision) -> Option<f32> {
+    match asked {
+        Asked::Pill => Some(0.0),
+        Asked::Sheet if next.lines_only() => next.lines.first().map(|line| {
+            let size = next.controls.size(line.size) * crate::hud::UI_SCALE;
+            crate::hud::text_width(&line.text, size, false) + 2.0 * PAD_X + 2.0
+        }),
+        _ => None,
+    }
+}
+
+/// The panel's lower edge: open into the shelf it grows out of, or closed
+/// and rounded where it stands on the players' strip ([`Clear::lift`]).
+/// Written only when it differs: a changed `Node` lays the interface out
+/// again.
+fn lip(mut node: Mut<Node>, lifted: bool, pill: bool) {
+    let radius = if pill { 8.0 } else { BTN_R };
+    let foot = bevy::ui::CornerRadius::from(if lifted { px(radius) } else { px(0) });
+    if node.border_radius.bottom_left != foot || node.border_radius.bottom_right != foot {
+        node.border_radius.bottom_left = foot;
+        node.border_radius.bottom_right = foot;
+    }
+    let edge = if lifted || pill { px(1) } else { px(0) };
+    if node.border.bottom != edge {
+        node.border.bottom = edge;
+    }
 }
 
 /// Spawns the node the panel hangs from, once, beside the shelf.
@@ -345,14 +399,18 @@ pub fn sync_drawer(
     duel: Res<Duel>,
     mut revision: ResMut<DrawerRevision>,
     mut root: Query<(Entity, Option<&Children>, &mut Node), With<DrawerRoot>>,
-    mut zooms: Query<&mut DrawerZoom>,
+    mut zooms: Query<(&mut DrawerZoom, &mut Node, Has<SheetPill>), Without<DrawerRoot>>,
     fonts: Res<UiFonts>,
     settings: Res<crate::settings::ClientSettings>,
     (texts, prefs): (Res<crate::cardtext::CardTexts>, Res<crate::prefs::Prefs>),
     (mut textures, assets): (Option<ResMut<CardTextures>>, Option<Res<AssetServer>>),
     mut cloth: Option<ResMut<crate::frontal::Cloth>>,
     mut materials: Option<ResMut<Assets<crate::frontal::FrontalMaterial>>>,
-    (pills, windows): (Query<(), With<SheetPill>>, Query<&Window>),
+    (pills, windows, strips): (
+        Query<(), With<SheetPill>>,
+        Query<&Window>,
+        crate::hud::stack::StripQuery,
+    ),
     (ui, safe): (
         Option<Res<UiScale>>,
         Option<Res<crate::hud::scale::SafeEdges>>,
@@ -362,23 +420,20 @@ pub fn sync_drawer(
         Option<Res<crate::shellkit::InputClass>>,
     ),
     layout: Option<Res<LedgeLayout>>,
-    mut retained: Local<(Option<u64>, ForecastCache)>,
+    mut retained: Local<(Option<u64>, ForecastCache, place::Memory)>,
 ) {
     let Ok((root, standing, mut node)) = root.single_mut() else {
         return;
     };
-    let bottom = drawer_bottom(duel.replay.is_some());
+    let replaying = duel.replay.is_some();
     // Keep the bottom anchor inside the hand drawer's ride band. The
     // finger-sized answer tray takes room inside this grid instead.
     let rise = layout.as_deref().map_or(0., |s| s.controls.rise());
     if node.padding.bottom != px(rise) {
         node.padding.bottom = px(rise);
     }
-    if node.bottom != bottom {
-        node.bottom = bottom;
-    }
     let lang = Lang::of(&settings.lang);
-    let (last_art, cache) = &mut *retained;
+    let (last_art, cache, held) = &mut *retained;
     let mut next = reading(&duel, lang, &texts, cache);
     let raw_syntax = syntax.is_some_and(|s| s.open);
     if let Some(naming) = next.naming.as_mut() {
@@ -418,13 +473,59 @@ pub fn sync_drawer(
     // reading alone (`decisionfold::reconcile`): whatever ended the last
     // question — a press, a key, a target picked under the pill, the stack
     // resolving, a resync — what hung for it stands for this reading or goes.
-    let kids: Vec<Entity> = standing.into_iter().flatten().copied().collect();
+    let mut kids: Vec<Entity> = standing.into_iter().flatten().copied().collect();
+    // Clear of the players' strip at a ring, whose chips are seats to press
+    // (`place`); a one-row drawer may stand beside it. It stands still while
+    // it is open and while a panel leaves; where the reading changes how it
+    // must stand, what hangs goes at once and it opens afresh there.
+    let foot = drawer_foot(replaying) + rise;
+    let ring = duel.view.as_ref().is_some_and(|v| v.seats.len() >= 3);
+    let open = asked != Asked::Nothing;
+    let asking = match (open, one_row(asked, &next)) {
+        (false, _) => place::Asking::Nothing,
+        (true, None) => place::Asking::Sheet,
+        (true, Some(need)) => place::Asking::Row(need),
+    };
+    let clear = match windows.single() {
+        Ok(w) if ring && (open || !kids.is_empty()) => {
+            let window = crate::hud::scale::space(w, ui.as_deref());
+            let stood = held.stood();
+            let clear = held.place(window, super::players::laid_out(&strips), foot, asking);
+            if open && !kids.is_empty() && !clear.stands_as(stood) {
+                for kid in kids.drain(..) {
+                    commands.entity(kid).try_despawn();
+                }
+            }
+            clear
+        }
+        _ => {
+            held.forget();
+            Clear::default()
+        }
+    };
+    let bottom = px(drawer_foot(replaying) + clear.lift);
+    if node.bottom != bottom {
+        node.bottom = bottom;
+    }
+    if node.left != px(clear.left) || node.right != px(clear.right) {
+        node.left = px(clear.left);
+        node.right = px(clear.right);
+    }
+    if let Some(room) = &mut next.room {
+        *room = (*room - clear.lift).max(64.);
+    }
+    let lifted = clear.lift > 0.0;
+    for &kid in &kids {
+        if let Ok((_, panel, pill)) = zooms.get_mut(kid) {
+            lip(panel, lifted, pill);
+        }
+    }
     let hung: Vec<Hung> = kids
         .iter()
         .map(|&kid| {
             if pills.contains(kid) {
                 Hung::Pill
-            } else if zooms.get(kid).is_ok_and(|z| z.closing) {
+            } else if zooms.get(kid).is_ok_and(|(z, _, _)| z.closing) {
                 Hung::Leaving
             } else {
                 Hung::Sheet
@@ -472,7 +573,7 @@ pub fn sync_drawer(
             // The zoom removes the old sheet at the end of its movement.
             // Its shrinking controls stop taking clicks immediately.
             Fate::SendAway => {
-                if let Ok(mut zoom) = zooms.get_mut(kid) {
+                if let Ok((mut zoom, _, _)) = zooms.get_mut(kid) {
                     zoom.closing = true;
                     zoom.t = 1.0 - zoom.t;
                 }
@@ -493,19 +594,31 @@ pub fn sync_drawer(
     let picture = picture_of(&revision, &duel, textures.as_deref_mut(), assets.as_deref());
     match asked {
         Asked::Nothing => {}
-        Asked::Pill => match kept {
-            Some(pill) => compact::fill(&mut commands, &fonts, &revision, pill),
-            None => compact::spawn(&mut commands, &fonts, &revision, root),
-        },
+        Asked::Pill => {
+            if let Some(pill) = kept {
+                compact::fill(&mut commands, &fonts, &revision, pill);
+            } else {
+                let pill = compact::spawn(&mut commands, &fonts, &revision, root);
+                commands
+                    .entity(pill)
+                    .entry::<Node>()
+                    .and_modify(move |node| lip(node, lifted, true));
+            }
+        }
         Asked::Sheet => {
             let panel = kept.unwrap_or_else(|| {
-                spawn_panel(
+                let panel = spawn_panel(
                     &mut commands,
                     root,
                     cloth
                         .as_deref_mut()
                         .and_then(|cloth| cloth.drawer(materials.as_deref_mut())),
-                )
+                );
+                commands
+                    .entity(panel)
+                    .entry::<Node>()
+                    .and_modify(move |node| lip(node, lifted, false));
+                panel
             });
             let body = cards::bounded_body(&mut commands, panel, &revision, reset_scroll);
             fill_panel(
@@ -1926,6 +2039,91 @@ fn a_chooser_that_wraps_stays_inside_its_panel() {
             drawn.max.y <= inside.max.y + 0.5 && drawn.min.y >= inside.min.y - 0.5,
             "an answer at {drawn:?} hangs out of its panel at {inside:?}"
         );
+    }
+}
+
+/// The join of `place` and the nodes it moves: the drawer's own root, with
+/// the room and lift `Clear` gives it written as `sync_drawer` writes them,
+/// an open panel a declaration tall and the folded pill, laid out by bevy
+/// against a players' strip as five seats leave it at 1280 and 1920. Neither
+/// lies on the strip, the pill and the sheet stand above the shelf, and a
+/// lifted panel's foot is closed.
+#[cfg(test)]
+#[test]
+fn the_drawer_s_own_nodes_stand_clear_of_the_strip() {
+    use crate::shellkit::header::testing::{bounds, layout_app};
+    for (size, strip_right) in [
+        (Vec2::new(1280.0, 720.0), 889.0),
+        (Vec2::new(1280.0, 720.0), 712.0),
+        (Vec2::new(1920.0, 1080.0), 889.0),
+    ] {
+        for row in [None, Some(0.0)] {
+            let (mut app, _) = layout_app();
+            let foot = drawer_foot(false);
+            let chips = Rect::new(12.0, size.y - foot - 41.0, strip_right, size.y - foot);
+            let clear = Clear::of(size, Some(chips), foot, row);
+            let mut node = root_node();
+            node.bottom = px(foot + clear.lift);
+            node.left = px(clear.left);
+            node.right = px(clear.right);
+            let mut commands = app.world_mut().commands();
+            let window = commands
+                .spawn(Node {
+                    width: px(size.x),
+                    height: px(size.y),
+                    ..default()
+                })
+                .id();
+            let root = commands.spawn(node).id();
+            commands.entity(window).add_child(root);
+            let shown = if row.is_some() {
+                commands
+                    .spawn((
+                        Node {
+                            width: percent(86),
+                            max_width: px(520),
+                            height: px(31),
+                            grid_row: GridPlacement::start(1),
+                            grid_column: GridPlacement::start(1),
+                            ..default()
+                        },
+                        ChildOf(root),
+                    ))
+                    .id()
+            } else {
+                let panel = spawn_panel(&mut commands, root, None);
+                commands.entity(panel).insert(UiTransform::default());
+                let tall = commands.spawn(Node {
+                    height: px(360),
+                    width: px(10),
+                    ..default()
+                });
+                let tall = tall.id();
+                commands.entity(panel).add_child(tall);
+                commands
+                    .entity(panel)
+                    .entry::<Node>()
+                    .and_modify(move |node| lip(node, clear.lift > 0.0, false));
+                panel
+            };
+            app.world_mut().flush();
+            app.update();
+            app.update();
+            let world = app.world_mut();
+            let drawn = bounds(world, shown);
+            let at = format!("{size}, strip to {strip_right}, row {row:?}: {clear:?} {drawn:?}");
+            assert!(drawn.width() > 200.0, "{at}");
+            assert!(drawn.intersect(chips).is_empty(), "{at}");
+            assert!(
+                drawn.max.y <= size.y - foot + 0.5,
+                "{at}: below the shelf's lip"
+            );
+            assert!(drawn.max.x <= size.x && drawn.min.x >= 0.0, "{at}");
+            if row.is_none() && clear.lift > 0.0 {
+                let edge = world.get::<Node>(shown).expect("a panel").border.bottom;
+                assert_eq!(edge, px(1), "{at}: a lifted panel's foot is closed");
+            }
+        }
     }
 }
 
