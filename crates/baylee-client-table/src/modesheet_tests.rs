@@ -19,7 +19,10 @@ fn in_hand(duel: &Duel, name: &str) -> ObjectId {
 /// The seat's view as a host sends it, with the seat the table waits for and
 /// what a window owes named (`SeatContext::awaiting`, `owed`): a cast paid
 /// in its window is paid only while the view says so (`Duel::paying`).
-fn sync(duel: &mut Duel, engine: &baylee_engine::engine::Engine<baylee_gamehost::RegistryLookup>) {
+pub(crate) fn sync(
+    duel: &mut Duel,
+    engine: &baylee_engine::engine::Engine<baylee_gamehost::RegistryLookup>,
+) {
     let pending = engine.pending().clone();
     let seq = duel.view.as_ref().map_or(0, |v| v.seq + 1);
     let view = baylee_gamehost::player_view(
@@ -44,7 +47,7 @@ fn sync(duel: &mut Duel, engine: &baylee_engine::engine::Engine<baylee_gamehost:
 /// the chooser remembered (`take_the_chosen_cast_mode`), asked first in a
 /// frame as the frame loop asks it (`answer_the_chosen_cast_mode` runs
 /// before `run_mana_plan`).
-fn cast(
+pub(crate) fn cast(
     duel: &mut Duel,
     engine: &mut baylee_engine::engine::Engine<baylee_gamehost::RegistryLookup>,
 ) {
@@ -54,7 +57,12 @@ fn cast(
             advance_mana_run(duel);
         }
         let sent = std::mem::take(&mut duel.outbox);
-        if sent.is_empty() && duel.mana_run.is_none() {
+        // A target the spell asks for is the player's to click; the run
+        // waits for it (CR 601.2c before 601.2g).
+        if sent.is_empty()
+            && (duel.mana_run.is_none()
+                || matches!(engine.pending(), Pending::ChooseTargets { .. }))
+        {
             return;
         }
         for action in sent {
@@ -431,4 +439,183 @@ fn a_back_face_s_modes_are_read_off_the_back_face() {
     let (face, modes) = spell_face(&BOTH, 0).expect("the front");
     assert_eq!((face, modes.len()), (0, 3));
     assert_eq!(mode_extra(modes, 1), None, "the front's modes add nothing");
+}
+
+/// Seat 0's permanents named `name`, tapped or not.
+fn mine_named(
+    engine: &baylee_engine::engine::Engine<baylee_gamehost::RegistryLookup>,
+    name: &str,
+) -> Vec<(ObjectId, bool)> {
+    let mut duel = Duel::default();
+    sync(&mut duel, engine);
+    duel.view
+        .as_ref()
+        .expect("a view")
+        .battlefield_of(PlayerId::new(0))
+        .filter(|o| o.name.as_str() == name)
+        .map(|o| (o.id, o.status.contains(baylee_view::ObjectStatus::TAPPED)))
+        .collect()
+}
+
+/// Passes until the stack is empty, answering a discard ("then discard a
+/// card") with the first card offered.
+fn resolve_discarding_the_first(
+    engine: &mut baylee_engine::engine::Engine<baylee_gamehost::RegistryLookup>,
+) {
+    for _ in 0..20 {
+        let pending = engine.pending().clone();
+        let player = pending.asked().expect("someone is asked");
+        let action = match pending {
+            Pending::ChooseCards { options, .. } => PlayerAction::ChooseObjects {
+                objects: vec![options[0]],
+            },
+            Pending::Priority { .. } if engine.state().zones.stack_is_empty() => return,
+            Pending::Priority { .. } => PlayerAction::PassPriority,
+            other => panic!("unexpected question while it resolves: {other:?}"),
+        };
+        engine.apply(player, action).expect("an offered answer");
+    }
+    panic!("the stack did not settle");
+}
+
+/// Spree (CR 702.172a) with three unequal prices: Three Steps Ahead, `{U}`
+/// and "+ {1}{U}" to counter, "+ {3}" to copy, "+ {2}" to draw two and
+/// discard one, over six Islands and a Grizzly Bears. Each tick row draws
+/// its own price, the counter cannot be ticked with nothing on the stack,
+/// the cast row's price is `{U}` and the ticked modes' prices, and the copy
+/// and the draw ticked together tap all six Islands and both happen: a
+/// second Bears, two cards drawn and one discarded.
+#[test]
+fn three_steps_ahead_pays_the_two_spree_modes_ticked_and_resolves_both() {
+    let mut board = vec!["Island"; 6];
+    board.push("Grizzly Bears");
+    let mut engine = table_holding(&board, &[], &["Three Steps Ahead"]);
+    let mut duel = Duel::default();
+    sync(&mut duel, &engine);
+    let spell = in_hand(&duel, "Three Steps Ahead");
+    let bears = mine_named(&engine, "Grizzly Bears")[0].0;
+    let view = duel.view.as_ref().expect("a view");
+    let (hand_before, graveyard_before) = (view.hand.len() - 1, view.graveyards[0].len());
+
+    input::activate_card(&mut duel, spell);
+    let sheet = crate::modesheet::standing(&duel).expect("a sheet of modes");
+    assert_eq!(
+        sheet.rows,
+        [
+            CastRow::Tick(0),
+            CastRow::Tick(1),
+            CastRow::Tick(2),
+            CastRow::Cast
+        ]
+    );
+    assert_eq!(
+        (0..3).map(|mode| sheet.extra(mode)).collect::<Vec<_>>(),
+        [
+            Some("+ {1}{U}".to_string()),
+            Some("+ {3}".to_string()),
+            Some("+ {2}".to_string())
+        ],
+        "each mode draws its own price"
+    );
+    assert!(!sheet.open(0), "nothing on the stack to counter");
+
+    input::pick_choice(&mut duel, MODE_TICK + 1);
+    let one = crate::modesheet::standing(&duel).expect("sheet");
+    assert_eq!(one.ticks.set, 0b010);
+    assert_eq!(
+        one.cost(),
+        Some(baylee_core::mana::ManaCost::parse("{3}{U}")),
+        "the copy alone"
+    );
+    input::pick_choice(&mut duel, MODE_TICK + 2);
+    let two = crate::modesheet::standing(&duel).expect("sheet");
+    assert_eq!(two.ticks.set, 0b110);
+    assert_eq!(
+        two.cost(),
+        Some(baylee_core::mana::ManaCost::parse("{5}{U}")),
+        "{{U}}, {{3}} and {{2}}"
+    );
+
+    input::pick_choice(&mut duel, MODE_CAST);
+    assert_eq!(duel.cast_answer, Some((spell, CastModeKind::Modes(0b110))));
+    input::fire_armed(&mut duel);
+    cast(&mut duel, &mut engine);
+    let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
+        panic!("the copy asks for its target: {:?}", engine.pending());
+    };
+    assert_eq!(options, [bears], "the copy's target is the Bears");
+    // The player clicks the Bears and confirms, and the run taps on.
+    input::activate_card(&mut duel, bears);
+    let answer = duel
+        .interaction
+        .as_ref()
+        .and_then(Interaction::confirm)
+        .expect("the Bears answer the question");
+    duel.submit(answer);
+    cast(&mut duel, &mut engine);
+    assert!(
+        mine_named(&engine, "Island")
+            .iter()
+            .all(|(_, tapped)| *tapped),
+        "all six Islands paid for the two modes"
+    );
+    assert!(
+        !engine.state().zones.stack_is_empty(),
+        "the spell is on the stack"
+    );
+
+    resolve_discarding_the_first(&mut engine);
+    assert_eq!(
+        mine_named(&engine, "Grizzly Bears").len(),
+        2,
+        "the copy mode made a second Bears"
+    );
+    let mut duel = Duel::default();
+    sync(&mut duel, &engine);
+    let view = duel.view.as_ref().expect("a view");
+    assert_eq!(
+        view.hand.len(),
+        hand_before + 1,
+        "the spell cast, two drawn and one discarded"
+    );
+    assert_eq!(
+        view.graveyards[0].len(),
+        graveyard_before + 2,
+        "the spell and the card discarded"
+    );
+}
+
+/// Over five Islands the copy (`{3}`) and the draw (`{2}`) together cost
+/// `{5}{U}`, one more than the mana: with either ticked, the other cannot
+/// be added, and the cast row keeps the ticked one's price.
+#[test]
+fn a_spree_mode_the_mana_does_not_reach_cannot_be_added() {
+    let mut board = vec!["Island"; 5];
+    board.push("Grizzly Bears");
+    let engine = table_holding(&board, &[], &["Three Steps Ahead"]);
+    let mut duel = Duel::default();
+    sync(&mut duel, &engine);
+    let spell = in_hand(&duel, "Three Steps Ahead");
+
+    input::activate_card(&mut duel, spell);
+    input::pick_choice(&mut duel, MODE_TICK + 1);
+    let sheet = crate::modesheet::standing(&duel).expect("sheet");
+    assert!(!sheet.open(2), "the draw does not fit beside the copy");
+    input::pick_choice(&mut duel, MODE_TICK + 2);
+    let sheet = crate::modesheet::standing(&duel).expect("sheet");
+    assert_eq!(sheet.ticks.set, 0b010, "the tick is refused");
+    assert_eq!(
+        sheet.cost(),
+        Some(baylee_core::mana::ManaCost::parse("{3}{U}"))
+    );
+
+    input::pick_choice(&mut duel, MODE_TICK + 1);
+    input::pick_choice(&mut duel, MODE_TICK + 2);
+    let sheet = crate::modesheet::standing(&duel).expect("sheet");
+    assert_eq!(sheet.ticks.set, 0b100, "the draw alone");
+    assert_eq!(
+        sheet.cost(),
+        Some(baylee_core::mana::ManaCost::parse("{2}{U}"))
+    );
+    assert!(!sheet.open(1), "and the copy does not fit beside it");
 }
