@@ -193,7 +193,7 @@ pub(super) fn kit(root: &Path, vm: &Vm, dir: Option<&Path>, allow_dirty: bool) -
     });
     std::fs::write(dir.join("rl-g1.kit.json"), serde_json::to_vec_pretty(&kit_json)?)?;
     upload_kit(&dir, vm)?;
-    println!("kit {file} ({trainer_sha}) uploaded to colab:{}/kit; {} blocks; critic {}", vm.remote_root, blocks.len(), if critic.is_some() { "K2 (K1 passed)" } else { "none: the base value head (K1 not passed or not read)" });
+    println!("kit {file} ({trainer_sha}) uploaded to colab:{}/kit; {} blocks; critic {}", vm.remote_root, blocks.len(), if let Some(critic) = &critic { if critic["forced_by_owner"] == json!(true) { "K2 (K1 NOT passed, forced by the owner)" } else { "K2 (K1 passed)" } } else { "none: the base value head (K1 not passed or not read)" });
     Ok(())
 }
 
