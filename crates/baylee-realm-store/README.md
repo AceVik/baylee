@@ -10,6 +10,17 @@ store checks its digest on each boot. A remote connection requires
 
 ## Recovery
 
+Character snapshots, frozen loot and market prizes use the existing `bytea`
+columns. New records start with version byte `0x01` and an ASCII type byte
+(`C`, `L` or `P` respectively), followed by one CBOR value. The total limits
+are 16 KiB, 512 bytes and 128 bytes respectively. Existing JSON records
+remain readable. Characters upgrade at the next normal checkpoint. Old
+reservations and listings expire through ordinary settlement, sale or
+cancellation. No SQL rewrite is needed. Stop old coordinators before
+upgrading because they cannot read new records. Back up the database first
+if a downgrade may be necessary. Settlement hashes use the new bytes under
+the v2 domain. Retries also check the original v1 JSON hash when needed.
+
 * A character starts at revision 1. Each edit advances it once. After a lost
   response reload the character and compare the entire state before editing.
 * Migration 4 records one guild membership per character. Admission order

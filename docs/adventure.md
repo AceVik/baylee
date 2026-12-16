@@ -181,7 +181,8 @@ See the [versioned routes](protocol.md#adventure-relay) and
   interpolation, the world view, sound and the existing duel UI.
   The server supplies a curated snapshot and movement deltas. Only local
   asset identifiers are resolved. See the [art register](../art/baylee/world/README.md).
-* **Content.** [The JSON pack](../crates/baylee-world-engine/content/sonnenhain.json)
+* **Content.** Cargo compiles the [starter source](../crates/baylee-world-engine/content/sonnenhain.json)
+  into a versioned binary `.bayworld` package. The package
   holds three regions, 30 inhabitants, patrols, merchants, modular props,
   enemy drops, bilingual dialogue, voice cues and 15 ordered quests.
   Each character remembers the people they have met. The closing chapter
@@ -194,7 +195,7 @@ See the [versioned routes](protocol.md#adventure-relay) and
 The [world editor](../web/world-editor/README.md) runs separately from
 the game. Run `cargo run -p baylee-world-editor` and open
 [the local editor](http://127.0.0.1:28796/). The default workspace saves
-to `target/world-editor/sonnenhain.json`. Keep an exported copy outside
+to `target/world-editor/sonnenhain.bayworld`. Keep an exported copy outside
 the build directory. Use `--file` for a named project. Its validator uses
 the same content loader as the workers and coordinator.
 
@@ -212,10 +213,17 @@ share the extended face and hair catalogues. Other special heads keep
 their own four variants. Cosmetic pieces do not add items
 to the merchant, the loot table or a player's inventory.
 
-Use `cargo run -p baylee-world-editor -- --check --file <project.json>`
+Use `cargo run -p baylee-world-editor -- --check --file <project.bayworld>`
 before deploying a pack. Set `BAYLEE_WORLD_CONTENT` to its absolute path
 for all world services at startup. Saving a project leaves the current
 realm alone. A running player can never edit its terrain or payouts.
+
+The client, workers, gateway and coordinator must run world protocol 8
+together. All three Adventure sockets use CBOR. Persistent characters,
+claims and listings use versioned binary records. Legacy JSON records
+remain readable and new writes use binary. Back up the realm before
+upgrading. Older services cannot read the new records. Use the same exact
+package on all hosts as JSON and binary encodings have different hashes.
 
 ## Transactions and failure modes
 

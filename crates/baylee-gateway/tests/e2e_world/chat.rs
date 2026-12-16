@@ -1,9 +1,9 @@
 //! Two signed-in guests, a real block and an observable coordinator socket.
 use super::{
     Command, Event, GatewayIn, RealmOut, Socket, Uuid, VERSION, World, encounter::wait_for_status,
-    http, received, send,
+    http, payload, received, send,
 };
-use baylee_world_protocol::{ChatChannel, ChatMessage, Notice};
+use baylee_world_protocol::{ChatChannel, ChatMessage, Notice, wire};
 
 const MARKER: &str = "private-adventure-chat-sentinel";
 
@@ -22,13 +22,17 @@ async fn speak(
         },
     )
     .await;
-    let envelope: serde_json::Value = received(realm).await;
-    assert!(!envelope.to_string().contains(MARKER));
+    let envelope = payload(realm).await;
+    assert!(
+        !envelope
+            .windows(MARKER.len())
+            .any(|part| part == MARKER.as_bytes())
+    );
     let GatewayIn::Chat {
         session,
         request,
         channel: audience,
-    } = serde_json::from_value(envelope).unwrap()
+    } = wire::decode(&envelope).unwrap()
     else {
         panic!("missing audience request")
     };

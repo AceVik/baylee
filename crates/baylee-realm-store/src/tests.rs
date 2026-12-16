@@ -1,4 +1,5 @@
 //! Every test owns a fresh schema on the local gate's PostgreSQL 18 instance.
+mod binary;
 mod enemy;
 mod exchange;
 mod guild;

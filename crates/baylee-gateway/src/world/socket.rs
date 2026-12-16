@@ -89,10 +89,10 @@ enum Endpoint<'a> {
 }
 
 impl Endpoint<'_> {
-    async fn receive(&self, text: &str) -> bool {
-        use baylee_world_protocol::{Command, GatewayIn};
+    async fn receive(&self, bytes: &[u8]) -> bool {
+        use baylee_world_protocol::{Command, GatewayIn, MAX_FRAME, wire};
         match self {
-            Self::Peer(peer, state) => match peer.parse(text) {
+            Self::Peer(peer, state) => match peer.parse(bytes) {
                 Some(GatewayIn::Input {
                     command: Command::Chat { channel, text },
                     ..
@@ -100,8 +100,11 @@ impl Endpoint<'_> {
                 Some(message) => peer.forward(&message),
                 None => false,
             },
-            Self::Realm(realm) => serde_json::from_str(text)
-                .is_ok_and(|msg| realm.state.world.dispatch(&realm.link, msg)),
+            Self::Realm(realm) => {
+                bytes.len() <= MAX_FRAME
+                    && wire::decode(bytes)
+                        .is_ok_and(|msg| realm.state.world.dispatch(&realm.link, msg))
+            }
         }
     }
 
@@ -176,7 +179,7 @@ async fn pump(
                 if endpoint.session().is_some_and(|live| !live.stands(sessions::now())) {
                     continue;
                 }
-                if !send(&mut socket, Message::Text(packet.text)).await {
+                if !send(&mut socket, Message::Binary(packet.bytes)).await {
                     tracing::debug!(role, "world write failed");
                     return;
                 }
@@ -193,7 +196,7 @@ async fn pump(
                     return;
                 }
                 match frame {
-                    Message::Text(text) if endpoint.receive(&text).await => {}
+                    Message::Binary(bytes) if endpoint.receive(&bytes).await => {}
                     Message::Ping(_) | Message::Pong(_) => {}
                     Message::Close(_) => return,
                     _ => {

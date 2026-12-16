@@ -1,0 +1,111 @@
+//! The single package schema shared by the build script and runtime.
+use baylee_world_protocol::{Exit, Footprint, Item, Npc, Point, Prop, Quest, Words, wire};
+use serde::{Deserialize, Serialize};
+
+/// Includes the container signature and version on disk.
+pub const MAX_PACK_BYTES: usize = 512 * 1024;
+pub(super) const MAGIC: &[u8] = b"BAYWORLD";
+pub(super) const FORMAT: u8 = 1;
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Package {
+    pub(super) version: u16,
+    pub(super) town: ZoneSpec,
+    pub(super) forest: ZoneSpec,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) dungeon: Option<ZoneSpec>,
+    pub(super) quests: Vec<Quest>,
+}
+
+impl Package {
+    pub(super) fn binary(&self) -> Option<Vec<u8>> {
+        let payload = wire::encode(self).ok()?;
+        let size = MAGIC.len() + 1 + payload.len();
+        if size > MAX_PACK_BYTES {
+            return None;
+        }
+        let mut bytes = Vec::with_capacity(size);
+        bytes.extend_from_slice(MAGIC);
+        bytes.push(FORMAT);
+        bytes.extend_from_slice(&payload);
+        Some(bytes)
+    }
+}
+
+/// The immutable geometry and inhabitants of a single region.
+#[derive(Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ZoneSpec {
+    /// First arrival or fallback if a saved checkpoint is obsolete.
+    pub spawn: Point,
+    /// Primary interaction point.
+    pub exit: Point,
+    /// All gates and the walkable paths beyond them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exits: Vec<Exit>,
+    /// Visual props. Only explicit obstacle footprints block movement.
+    #[serde(default)]
+    pub scenery: Vec<Prop>,
+    /// Optional dialogue context retained by the server.
+    #[serde(default)]
+    pub profiles: Vec<Profile>,
+    /// Physical footprints in decimetres, before clearance for pedestrians.
+    pub obstacles: Vec<Footprint>,
+    /// Home positions, dialogue, model and shop inventory.
+    pub npcs: Vec<Npc>,
+    #[serde(default)]
+    pub(crate) patrols: Vec<Patrol>,
+    #[serde(default)]
+    pub(super) tiers: Vec<EnemyTier>,
+    #[serde(default)]
+    pub(super) loot: Vec<Loot>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct EnemyTier {
+    pub(super) id: u16,
+    pub(super) tier: u8,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Patrol {
+    pub(crate) id: u16,
+    pub(crate) route: Vec<Point>,
+}
+
+/// Author notes belong to world content, separate from player memories.
+#[derive(Deserialize, Serialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Profile {
+    /// Speaker.
+    pub id: u16,
+    /// Disposition in conversation.
+    pub personality: Words,
+    /// A remembered event in this speaker's own life.
+    pub history: Words,
+}
+
+/// One guaranteed reward for every member of a victorious party.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Loot {
+    /// Globally unique enemy in this zone.
+    pub id: u16,
+    /// Gold per player.
+    pub gold: u16,
+    /// An additional item if the player does not already own it.
+    pub gear: Option<Item>,
+    /// Unlock the starter's signature card.
+    pub card: bool,
+    /// Time after settlement before the next party can challenge this enemy.
+    pub respawn_secs: u16,
+    /// Position frozen by the realm at launch, absent in older reservations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<Point>,
+    /// Opponent difficulty frozen by the realm for the victory roll.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier: Option<u8>,
+}

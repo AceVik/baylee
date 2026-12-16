@@ -2,34 +2,29 @@
 //! compare-and-swap revision independently of the serialized gameplay state.
 
 use super::{
-    ConnectionTrait, Error, QueryResult, Statement, Store, Uuid, column, valid_owner, valid_uuid,
+    ConnectionTrait, Error, QueryResult, Statement, Store, Uuid, column, record, valid_owner,
+    valid_uuid,
 };
 use baylee_world_protocol::{Character, HERO_LIMIT};
 
-const MAX_SNAPSHOT: usize = 16 * 1024;
-
 pub(super) struct Snapshot<'a> {
     pub owner: &'a str,
+    pub character: &'a Character,
     pub bytes: Vec<u8>,
-    id: Uuid,
     revision: i64,
     name_key: String,
 }
 
 impl<'a> Snapshot<'a> {
-    pub fn new(owner: &'a str, character: &Character) -> Result<Self, Error> {
+    pub fn new(owner: &'a str, character: &'a Character) -> Result<Self, Error> {
         if !valid_owner(owner) || !valid_uuid(character.id) || !character.valid() {
             return Err(Error::Invalid);
         }
         let revision = i64::try_from(character.revision).map_err(|_| Error::Invalid)?;
-        let bytes = serde_json::to_vec(character).map_err(|_| Error::Invalid)?;
-        if bytes.len() > MAX_SNAPSHOT {
-            return Err(Error::Invalid);
-        }
         Ok(Self {
             owner,
-            bytes,
-            id: character.id,
+            character,
+            bytes: record::encode(character)?,
             revision,
             name_key: character.name.to_lowercase(),
         })
@@ -38,7 +33,7 @@ impl<'a> Snapshot<'a> {
     fn write(self, store: &Store, reservation: Option<Uuid>) -> Statement {
         let mut values = vec![
             self.owner.into(),
-            self.id.into(),
+            self.character.id.into(),
             self.revision.into(),
             self.bytes.into(),
             self.name_key.into(),
@@ -84,10 +79,7 @@ impl<'a> Snapshot<'a> {
 
 pub(super) fn decode(row: &QueryResult) -> Result<Character, Error> {
     let bytes = column::<Vec<u8>>(row, "snapshot")?;
-    if bytes.len() > MAX_SNAPSHOT {
-        return Err(Error::Corrupt);
-    }
-    let character: Character = serde_json::from_slice(&bytes).map_err(|_| Error::Corrupt)?;
+    let character: Character = record::decode(&bytes)?;
     if !valid_uuid(character.id)
         || !character.valid()
         || column::<String>(row, "name_key")? != character.name.to_lowercase()

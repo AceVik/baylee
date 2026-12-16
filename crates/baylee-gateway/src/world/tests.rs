@@ -4,7 +4,7 @@ use super::{
     relay::Principal,
     sessions,
 };
-use baylee_world_protocol::{Command, Entrant, MAX_CLIENT, MAX_FRAME, WorkerDown, WorkerUp};
+use baylee_world_protocol::{Command, Entrant, MAX_CLIENT, MAX_FRAME, WorkerDown, WorkerUp, wire};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -30,13 +30,13 @@ fn player() -> Principal {
     }
 }
 
-fn forward(peer: &super::relay::Peer, text: &str) -> bool {
-    peer.parse(text)
+fn forward(peer: &super::relay::Peer, value: &impl serde::Serialize) -> bool {
+    peer.parse(&wire::encode(value).unwrap())
         .is_some_and(|message| peer.forward(&message))
 }
 
 fn next(inbox: &mut Inbox) -> GatewayIn {
-    serde_json::from_str(inbox.try_recv().unwrap().text.as_str()).unwrap()
+    wire::decode(&inbox.try_recv().unwrap().bytes).unwrap()
 }
 
 fn setup() -> (Hub, Arc<Relay>, Inbox) {
@@ -59,24 +59,19 @@ fn gateway_binds_identity_and_rejects_role_confusion() {
             if session == peer.id && owner == access::owner(live).unwrap() && name == "Nia"));
     assert_eq!(hub.player(peer.id).unwrap().0, live.account());
     assert!(hub.player(worker.id).is_none());
-    assert!(!forward(&peer, r#""Heartbeat""#));
-    assert!(!forward(
-        &peer,
-        &format!(r#""Travel"{}"#, " ".repeat(MAX_CLIENT))
-    ));
-    assert!(!forward(&worker, r#""Travel""#));
+    assert!(!forward(&peer, &WorkerUp::Heartbeat));
+    assert!(!forward(&worker, &Command::Travel));
     let forged = GatewayIn::Outcome {
         encounter: Uuid::now_v7(),
         result: Outcome::Victory,
     };
-    let text = serde_json::to_string(&forged).unwrap();
-    assert!(!forward(&worker, &text));
-    assert!(!forward(&peer, &text));
+    assert!(!forward(&worker, &forged));
+    assert!(!forward(&peer, &forged));
 
-    assert!(forward(&peer, r#""Travel""#));
+    assert!(forward(&peer, &Command::Travel));
     assert!(matches!(next(&mut upstream),
         GatewayIn::Input { session, command: Command::Travel } if session == peer.id));
-    assert!(forward(&worker, r#""Heartbeat""#));
+    assert!(forward(&worker, &WorkerUp::Heartbeat));
     assert!(matches!(next(&mut upstream),
         GatewayIn::Worker { worker: id, message: WorkerUp::Heartbeat } if id == worker.id));
     assert!(!hub.send_player(worker.id, &Event::Create));
@@ -98,7 +93,7 @@ fn gateway_binds_identity_and_rejects_role_confusion() {
     assert!(orders.try_recv().is_err());
     assert!(hub.send_player(peer.id, &seat));
     assert!(matches!(
-        serde_json::from_str::<Event>(inbox.try_recv().unwrap().text.as_str()),
+        wire::decode::<Event>(&inbox.try_recv().unwrap().bytes),
         Ok(Event::Seat { .. })
     ));
     assert!(orders.try_recv().is_err());
@@ -111,8 +106,11 @@ fn chat_body_cannot_cross_the_relay_in_either_direction() {
     let (hub, link, mut upstream) = setup();
     let (peer, mut inbox, _) = link.attach(player()).unwrap();
     assert!(matches!(next(&mut upstream), GatewayIn::Join { .. }));
-    let text = r#"{"Chat":{"channel":"Zone","text":"Hi"}}"#;
-    assert!(!forward(&peer, text));
+    let command = Command::Chat {
+        channel: ChatChannel::Zone,
+        text: "Hi".into(),
+    };
+    assert!(!forward(&peer, &command));
     assert!(upstream.try_recv().is_err());
     let event = Event::Chat(ChatMessage {
         channel: ChatChannel::Zone,
@@ -138,7 +136,7 @@ fn signout_fences_both_directions_and_emits_one_leave() {
     let id = peer.id;
     assert!(matches!(next(&mut upstream), GatewayIn::Join { .. }));
     peer.live.as_ref().unwrap().end(sessions::Ended::SignedOut);
-    assert!(!forward(&peer, r#""Travel""#));
+    assert!(!forward(&peer, &Command::Travel));
     assert!(hub.player(id).is_none());
     assert!(!hub.send_player(id, &Event::Create));
     assert!(inbox.try_recv().is_err());
@@ -163,7 +161,7 @@ fn coordinator_replacement_does_not_inherit_connections() {
     let (worker, _orders, _) = replacement.attach(Principal::Worker).unwrap();
     assert_eq!(replacement.workers(), 1);
     assert!(hub.player(peer.id).is_none());
-    assert!(!forward(&peer, r#""Travel""#));
+    assert!(!forward(&peer, &Command::Travel));
     assert!(!hub.send_player(peer.id, &Event::Create));
     drop(peer);
     assert!(incoming.try_recv().is_err());
@@ -228,10 +226,13 @@ fn slow_downstream_closes_only_its_peer() {
         assert!(hub.send_player(slow.id, &Event::Create));
     }
     assert!(!hub.send_player(slow.id, &Event::Create));
-    assert!(!forward(&slow, r#""Travel""#));
+    assert!(!forward(&slow, &Command::Travel));
     assert!(matches!(next(&mut upstream), GatewayIn::Leave { session } if session == slow.id));
     assert!(hub.send_player(fast.id, &Event::Create));
-    assert_eq!(inbox.try_recv().unwrap().text.as_str(), r#""Create""#);
+    assert!(matches!(
+        wire::decode(&inbox.try_recv().unwrap().bytes),
+        Ok(Event::Create)
+    ));
 }
 
 #[test]
@@ -258,9 +259,9 @@ fn full_upstream_preserves_accepted_input_order_and_departure() {
     let (peer, _inbox, _) = link.attach(player()).unwrap();
     assert!(matches!(next(&mut upstream), GatewayIn::Join { .. }));
     for _ in 0..1023 {
-        assert!(forward(&peer, r#""Travel""#));
+        assert!(forward(&peer, &Command::Travel));
     }
-    assert!(!forward(&peer, r#""Travel""#));
+    assert!(!forward(&peer, &Command::Travel));
     drop(peer);
     for _ in 0..1023 {
         assert!(matches!(next(&mut upstream), GatewayIn::Input { .. }));
@@ -269,13 +270,43 @@ fn full_upstream_preserves_accepted_input_order_and_departure() {
 }
 
 #[test]
+fn peer_limits_apply_before_and_after_routing() {
+    let (_hub, link, mut upstream) = setup();
+    let (peer, _inbox, _) = link.attach(player()).unwrap();
+    let (worker, _orders, _) = link.attach(Principal::Worker).unwrap();
+    assert!(matches!(next(&mut upstream), GatewayIn::Join { .. }));
+    let oversized = Command::SaveDeck {
+        slot: 0,
+        counts: vec![0; MAX_CLIENT],
+    };
+    assert!(peer.parse(&wire::encode(&oversized).unwrap()).is_none());
+    let hello = |len| {
+        wire::encode(&WorkerUp::Hello {
+            capacity: 1,
+            content: "x".repeat(len),
+        })
+        .unwrap()
+    };
+    let large = hello(MAX_FRAME);
+    assert!(worker.parse(&large).is_none());
+    // At the exact worker limit the routing envelope no longer fits.
+    let full = hello(MAX_FRAME - (large.len() - MAX_FRAME));
+    assert_eq!(full.len(), MAX_FRAME);
+    let routed = worker.parse(&full).unwrap();
+    assert!(!worker.forward(&routed));
+    assert!(upstream.try_recv().is_err());
+}
+
+#[test]
 fn byte_limit_covers_in_flight_writes_and_single_frame_cap() {
-    let (queue, mut inbox) = Queue::channel(10, 4);
-    assert!(queue.send(&"ab"));
+    let size = wire::encode(&Event::Create).unwrap().len();
+    let (queue, mut inbox) = Queue::channel(10, size);
+    assert!(queue.send(&Event::Create));
     let frame = inbox.try_recv().unwrap();
-    assert!(!queue.send(&"c"));
+    assert_eq!(frame.bytes.len(), size);
+    assert!(!queue.send(&Event::Create));
     drop(frame);
-    assert!(queue.send(&"c"));
+    assert!(queue.send(&Event::Create));
     let (queue, _rx) = Queue::channel(10, MAX_FRAME * 2);
     assert!(!queue.send(&"x".repeat(MAX_FRAME)));
 }

@@ -7,7 +7,8 @@ use crate::{DuelCommand, DuelPhase, InstalledHost, LobbyState, OpeningFormat};
 use baylee_client_core::lobby::LobbyEvent;
 use baylee_world_client_core::{Phase, WorldClient};
 use baylee_world_protocol::{
-    Appearance, ChatChannel, ChatMessage, Command, Event, Hero, MAX_FRAME, VERSION, Zone,
+    Actor, Appearance, Character, ChatChannel, ChatMessage, Command, Event, Exit, Hero, MAX_FRAME,
+    Point, Rival, Snapshot, VERSION, Words, Zone, wire,
 };
 use bevy::prelude::*;
 use std::io::{BufRead, BufReader, Write};
@@ -36,7 +37,7 @@ fn accept(listener: &TcpListener) -> TcpStream {
     }
 }
 
-fn response(listener: &TcpListener, path: &str, credential: &str, body: &str) {
+fn response(listener: &TcpListener, path: &str, credential: &str, body: &[u8]) {
     let mut socket = accept(listener);
     let mut request = BufReader::new(&socket).lines().map(Result::unwrap);
     assert!(request.next().unwrap().starts_with(path));
@@ -48,10 +49,11 @@ fn response(listener: &TcpListener, path: &str, credential: &str, body: &str) {
     );
     write!(
         socket,
-        "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+        "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
         body.len()
     )
     .unwrap();
+    socket.write_all(body).unwrap();
 }
 
 fn step_until(app: &mut App, done: impl Fn(&World) -> bool) {
@@ -87,12 +89,15 @@ fn desktop(listener: &TcpListener) -> App {
 fn dial(app: &mut App, listener: &TcpListener) {
     app.update();
     assert!(!app.world().resource::<LobbyState>().can_adventure());
-    let status = serde_json::json!({"version": VERSION, "online": true});
+    let status = baylee_world_protocol::Status {
+        version: VERSION,
+        online: true,
+    };
     response(
         listener,
         "GET /world/status HTTP/",
         "fixture",
-        &status.to_string(),
+        &baylee_world_protocol::wire::encode(&status).unwrap(),
     );
     step_until(app, |world| world.resource::<LobbyState>().can_adventure());
     app.world_mut()
@@ -133,14 +138,25 @@ fn saved_hero() -> Hero {
     }
 }
 
+fn send_event(peer: &mut tungstenite::WebSocket<TcpStream>, event: &Event) {
+    peer.send(Message::Binary(wire::encode(event).unwrap().into()))
+        .unwrap();
+}
+
+fn read_command(peer: &mut tungstenite::WebSocket<TcpStream>) -> Command {
+    let Message::Binary(payload) = peer.read().unwrap() else {
+        panic!("expected a binary Adventure command");
+    };
+    wire::decode(&payload).unwrap()
+}
+
 #[test]
 fn returning_player_can_select_a_hero_from_the_first_socket_event() {
     let (mut app, mut peer) = connected_desktop();
     let hero = saved_hero();
     let roster = Event::Roster(vec![hero.clone()]);
     app.world_mut().resource_mut::<Visit>().attempts = 2;
-    peer.send(Message::text(serde_json::to_string(&roster).unwrap()))
-        .unwrap();
+    send_event(&mut peer, &roster);
     step_until(&mut app, |world| {
         world.resource::<WorldClient>().phase == Phase::Editor
     });
@@ -151,20 +167,13 @@ fn returning_player_can_select_a_hero_from_the_first_socket_event() {
     assert_eq!(client.roster, [hero]);
     client.send(Command::Select(id));
     app.update();
-    let sent = peer.read().unwrap();
-    assert_eq!(
-        serde_json::from_str::<Command>(sent.to_text().unwrap()).unwrap(),
-        Command::Select(id)
-    );
+    assert_eq!(read_command(&mut peer), Command::Select(id));
 }
 
 #[test]
 fn discovered_gateway_handles_editor_then_logout_revokes_the_socket() {
     let (mut app, mut peer) = connected_desktop();
-    peer.send(Message::text(
-        serde_json::to_string(&Event::Create).unwrap(),
-    ))
-    .unwrap();
+    send_event(&mut peer, &Event::Create);
     step_until(&mut app, |world| {
         world.resource::<WorldClient>().phase == Phase::Editor
     });
@@ -177,11 +186,7 @@ fn discovered_gateway_handles_editor_then_logout_revokes_the_socket() {
         .resource_mut::<WorldClient>()
         .send(create.clone());
     app.update();
-    let sent = peer.read().unwrap();
-    assert_eq!(
-        serde_json::from_str::<Command>(sent.to_text().unwrap()).unwrap(),
-        create
-    );
+    assert_eq!(read_command(&mut peer), create);
     live_chat(&mut app, &mut peer);
     app.world_mut()
         .resource_mut::<WorldClient>()
@@ -204,8 +209,7 @@ fn discovered_gateway_handles_editor_then_logout_revokes_the_socket() {
 
 fn live_chat(app: &mut App, peer: &mut tungstenite::WebSocket<TcpStream>) {
     let view = settlement();
-    peer.send(Message::text(serde_json::to_string(&view).unwrap()))
-        .unwrap();
+    send_event(peer, &view);
     step_until(app, |world| {
         world.resource::<WorldClient>().phase == Phase::Exploring
     });
@@ -218,11 +222,8 @@ fn live_chat(app: &mut App, peer: &mut tungstenite::WebSocket<TcpStream>) {
         text: text.into(),
     });
     app.update();
-    let sent = peer.read().unwrap();
-    assert!(
-        matches!(serde_json::from_str::<Command>(sent.to_text().unwrap()).unwrap(),
-        Command::Chat { channel: ChatChannel::Zone, text: line } if line == text)
-    );
+    assert!(matches!(read_command(peer),
+        Command::Chat { channel: ChatChannel::Zone, text: line } if line == text));
     assert!(app.world().resource::<WorldClient>().chat.is_empty());
     let event = Event::Chat(ChatMessage {
         channel,
@@ -231,8 +232,7 @@ fn live_chat(app: &mut App, peer: &mut tungstenite::WebSocket<TcpStream>) {
         tag: "0001".into(),
         text: text.into(),
     });
-    peer.send(Message::text(serde_json::to_string(&event).unwrap()))
-        .unwrap();
+    send_event(peer, &event);
     step_until(app, |world| {
         world.resource::<WorldClient>().chat_received == 1
     });
@@ -267,16 +267,29 @@ fn a_late_ordinary_chair_returns_control_to_the_lobby_without_changing_account()
     }
 }
 
+fn bellkeeper_ticket(game: &str, token: &str, seat: u8) -> Event {
+    Event::Seat {
+        game: game.into(),
+        token: token.into(),
+        seat,
+        rival: Rival {
+            zone: Zone::Dungeon,
+            name: Words {
+                de: "Glockenhüter".into(),
+                en: "Bellkeeper".into(),
+            },
+        },
+    }
+}
+
 #[test]
 fn malformed_events_and_untrusted_route_ids_are_rejected_before_handoff() {
-    assert!(link::decode(r#"{"Dialogue":0}"#).is_err());
-    assert!(link::decode(r#"{"Roster":[]}"#).is_err());
-    assert!(link::decode(&" ".repeat(MAX_FRAME + 1)).is_err());
-    let ticket = |game: &str, token: &str, seat: u8| {
-        let value = serde_json::json!({"Seat":{"game":game,"token":token,"seat":seat,
-            "rival": {"zone":"Dungeon","name":{"de":"Glockenhüter","en":"Bellkeeper"}}}});
-        link::decode(&value.to_string())
-    };
+    let check = |event: Event| link::decode(&wire::encode(&event).unwrap());
+    assert!(check(Event::Dialogue(0)).is_err());
+    assert!(check(Event::Roster(vec![])).is_err());
+    assert!(link::decode(br#""Create""#).is_err());
+    assert!(link::decode(&vec![0; MAX_FRAME + 1]).is_err());
+    let ticket = |game: &str, token: &str, seat: u8| check(bellkeeper_ticket(game, token, seat));
     let game = uuid::Uuid::now_v7().to_string();
     let token = "a".repeat(64);
     assert!(ticket(&game, &token, 3).is_ok());
@@ -287,19 +300,59 @@ fn malformed_events_and_untrusted_route_ids_are_rejected_before_handoff() {
 
 fn settlement() -> Event {
     let id = uuid::Uuid::now_v7();
-    let look = Appearance::default();
-    let at = baylee_world_protocol::Point::default();
-    let view = serde_json::json!({"View":{
-        "me": {
-            "id": id, "revision": 8, "appearance": look, "starter": 1, "zone": "Forest",
-            "at": at, "gold": 42, "inventory": [], "equipped": [], "completed": [],
-            "active": 2, "won": true, "earned": false, "victories": 3
+    let appearance = Appearance::default();
+    let at = Point::default();
+    Event::View(Box::new(Snapshot {
+        me: Character {
+            name: String::new(),
+            decks: default(),
+            met: vec![],
+            tale: vec![],
+            id,
+            revision: 8,
+            appearance,
+            starter: 1,
+            zone: Zone::Forest,
+            at,
+            gold: 42,
+            inventory: vec![],
+            bag: vec![],
+            cards: vec![],
+            drops: vec![],
+            portal: None,
+            equipped: vec![],
+            completed: vec![],
+            active: Some(2),
+            won: true,
+            earned: false,
+            victories: 3,
         },
-        "actors": [{"id": id, "name": "Rin", "appearance": look, "equipped": [], "at": at, "busy": false}],
-        "obstacles": [], "scenery": [], "exits": [{"at":at, "edge":at, "to":"Town"}],
-        "exit": at, "npcs": [], "party": [], "battling": false, "paused": false
-    }});
-    link::decode(&view.to_string()).unwrap()
+        actors: vec![Actor {
+            id,
+            name: "Rin".into(),
+            appearance,
+            equipped: vec![],
+            at,
+            busy: false,
+        }],
+        obstacles: vec![],
+        scenery: vec![],
+        exits: vec![Exit {
+            at,
+            edge: at,
+            to: Zone::Town,
+        }],
+        exit: at,
+        npcs: vec![],
+        quest_zone: None,
+        quest: None,
+        party: vec![],
+        invitation: None,
+        proposal: None,
+        trade: None,
+        battling: false,
+        paused: false,
+    }))
 }
 
 #[test]
@@ -309,8 +362,7 @@ fn scoped_builder_saves_to_the_same_world_socket_and_preserves_a_later_edit() {
 
     let (mut app, mut peer) = connected_desktop();
     let mut event = settlement();
-    peer.send(Message::text(serde_json::to_string(&event).unwrap()))
-        .unwrap();
+    send_event(&mut peer, &event);
     step_until(&mut app, |world| {
         world.resource::<WorldClient>().phase == Phase::Exploring
     });
@@ -329,10 +381,7 @@ fn scoped_builder_saves_to_the_same_world_socket_and_preserves_a_later_edit() {
     assert!(deck.add(forest, List::Main));
     assert!(super::decks::press(&mut state, BuildPress::SaveDeck));
     app.update();
-    let frame = peer.read().unwrap();
-    let Command::SaveDeck { slot, counts } =
-        serde_json::from_str(frame.to_text().unwrap()).unwrap()
-    else {
+    let Command::SaveDeck { slot, counts } = read_command(&mut peer) else {
         panic!("expected an Adventure save")
     };
     assert_eq!(slot, 1);
@@ -345,8 +394,7 @@ fn scoped_builder_saves_to_the_same_world_socket_and_preserves_a_later_edit() {
     };
     view.me.decks[1] = counts;
     view.me.revision += 1;
-    peer.send(Message::text(serde_json::to_string(&event).unwrap()))
-        .unwrap();
+    send_event(&mut peer, &event);
     step_until(&mut app, |world| {
         world
             .resource::<WorldClient>()
@@ -457,18 +505,7 @@ fn a_seat_opens_the_real_table_host_only_once_and_uses_its_own_credential() {
         ..default()
     };
     let token = "b".repeat(64);
-    let ticket = Event::Seat {
-        game: uuid::Uuid::now_v7().to_string(),
-        rival: baylee_world_protocol::Rival {
-            zone: baylee_world_protocol::Zone::Dungeon,
-            name: baylee_world_protocol::Words {
-                de: "Glockenhüter".into(),
-                en: "Bellkeeper".into(),
-            },
-        },
-        token: token.clone(),
-        seat: 1,
-    };
+    let ticket = bellkeeper_ticket(&uuid::Uuid::now_v7().to_string(), &token, 1);
     visit.project(
         &mut client,
         &mut app.world_mut().commands(),
@@ -483,7 +520,7 @@ fn a_seat_opens_the_real_table_host_only_once_and_uses_its_own_credential() {
         &listener,
         &format!("POST {} HTTP/", baylee_protocol::WS_TICKET_PATH),
         &token,
-        "{}",
+        b"{}",
     );
     visit.project(
         &mut client,

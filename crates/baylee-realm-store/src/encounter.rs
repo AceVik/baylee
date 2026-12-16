@@ -221,7 +221,7 @@ impl Store {
             .map(|(owner, character)| Snapshot::new(owner, character))
             .collect::<Result<Vec<_>, _>>()?;
         snapshots.sort_unstable_by_key(|s| s.owner);
-        let receipt = receipt(encounter, result, &snapshots)?;
+        let receipt = settlement_digest(encounter, result, &snapshots, Receipt::Binary)?;
         let tx = self.transaction().await?;
         let row = tx
             .query_one_raw(self.statement(
@@ -231,7 +231,12 @@ impl Store {
             .await?
             .ok_or(Error::Conflict)?;
         if let Some(stored) = column::<Option<Vec<u8>>>(&row, "receipt")? {
-            if stored != receipt {
+            // COMPAT(realm JSON records): old receipts cannot be rewritten
+            // because the roster is erased on settlement. Check the original
+            // hash only on a retry that failed the current digest check.
+            if stored != receipt
+                && stored != settlement_digest(encounter, result, &snapshots, Receipt::LegacyJson)?
+            {
                 return Err(Error::Conflict);
             }
             tx.commit().await?;
@@ -263,7 +268,18 @@ impl Store {
     }
 }
 
-fn receipt(encounter: Uuid, result: Outcome, snapshots: &[Snapshot<'_>]) -> Result<Vec<u8>, Error> {
+#[derive(Clone, Copy)]
+enum Receipt {
+    LegacyJson,
+    Binary,
+}
+
+fn settlement_digest(
+    encounter: Uuid,
+    result: Outcome,
+    snapshots: &[Snapshot<'_>],
+    format: Receipt,
+) -> Result<Vec<u8>, Error> {
     let tag = match result {
         Outcome::Active => return Err(Error::Invalid),
         Outcome::Victory => 1,
@@ -272,13 +288,21 @@ fn receipt(encounter: Uuid, result: Outcome, snapshots: &[Snapshot<'_>]) -> Resu
         Outcome::Aborted => 4,
     };
     let mut digest = Sha256::new();
-    digest.update(b"baylee/realm/settle/v1");
+    digest.update(match format {
+        Receipt::LegacyJson => b"baylee/realm/settle/v1",
+        Receipt::Binary => b"baylee/realm/settle/v2",
+    });
     digest.update(encounter.as_bytes());
     digest.update([tag]);
     for snapshot in snapshots {
         // Fixed-width owner digest and fixed-width snapshot digest.
         digest.update(snapshot.owner.as_bytes());
-        digest.update(Sha256::digest(&snapshot.bytes));
+        digest.update(match format {
+            Receipt::Binary => Sha256::digest(&snapshot.bytes),
+            Receipt::LegacyJson => {
+                Sha256::digest(serde_json::to_vec(snapshot.character).map_err(|_| Error::Invalid)?)
+            }
+        });
     }
     Ok(digest.finalize().to_vec())
 }

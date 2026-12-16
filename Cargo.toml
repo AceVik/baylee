@@ -112,6 +112,7 @@ baylee-train = { path = "crates/baylee-train", default-features = false }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+ciborium = "0.2.2"
 postcard = { version = "1", default-features = false, features = ["alloc"] }
 uuid = { version = "1", features = ["serde", "v7", "js"] }
 url = "=2.5.9"

@@ -14,6 +14,7 @@ mod enemy;
 mod exchange;
 mod guild;
 mod market;
+mod record;
 mod schema;
 
 #[cfg(test)]

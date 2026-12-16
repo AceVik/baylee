@@ -1,7 +1,8 @@
 //! The database owns elapsed time across coordinator restarts. Only a
 //! successful settlement changes the encounter claim to a respawn deadline.
 use super::{
-    ConnectionTrait, DatabaseTransaction, Error, QueryResult, Store, Uuid, column, valid_uuid,
+    ConnectionTrait, DatabaseTransaction, Error, QueryResult, Store, Uuid, column, record,
+    valid_uuid,
 };
 use baylee_world_engine::Loot;
 use baylee_world_protocol::Outcome;
@@ -32,7 +33,7 @@ fn enemy_id(row: &QueryResult) -> Result<u16, Error> {
 
 fn decode(row: &QueryResult) -> Result<Loot, Error> {
     let bytes = column::<Vec<u8>>(row, "loot")?;
-    let loot: Loot = serde_json::from_slice(&bytes).map_err(|_| Error::Corrupt)?;
+    let loot: Loot = record::decode(&bytes)?;
     if !loot.valid() || loot.id != enemy_id(row)? {
         return Err(Error::Corrupt);
     }
@@ -46,7 +47,7 @@ impl Store {
         encounter: Uuid,
         loot: Loot,
     ) -> Result<(), Error> {
-        let bytes = serde_json::to_vec(&loot).map_err(|_| Error::Invalid)?;
+        let bytes = record::encode(&loot)?;
         // A row can only be reused after its deadline. Active reservations
         // have a NULL deadline and stay locked until an authenticated outcome.
         let row = tx

@@ -1,31 +1,8 @@
 //! Private victory rewards. The realm freezes one row at launch so a content
 //! update during a duel cannot change the party's payout or respawn delay.
-use super::{ContentError, NpcRole, World, Zone, ZoneSpec};
+use super::{ContentError, Loot, NpcRole, World, Zone, ZoneSpec};
 use baylee_world_protocol::{Item, Point, Rarity};
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-
-/// One guaranteed reward for every member of a victorious party.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Loot {
-    /// Globally unique enemy in this zone.
-    pub id: u16,
-    /// Gold per player.
-    pub gold: u16,
-    /// An additional item if the player does not already own it.
-    pub gear: Option<Item>,
-    /// Unlock the starter's signature card.
-    pub card: bool,
-    /// Time after settlement before the next party can challenge this enemy.
-    pub respawn_secs: u16,
-    /// Position frozen by the realm at launch, absent in older reservations.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub site: Option<Point>,
-    /// Opponent difficulty frozen by the realm for the victory roll.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tier: Option<u8>,
-}
 
 impl Loot {
     /// Older content can omit the loot table.
