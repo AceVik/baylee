@@ -8,9 +8,9 @@
 //!   the gateway reads `docs/` at test time, so a docs change still runs the
 //!   debug suite.
 //! - `web`: `web/feedback/`, the feedback UI, which only its own job builds.
-//! - `ci`: the workflows, their actions, this classifier and the workspace
-//!   cache (`ci_cache.rs`): a CI change runs all of CI, because that is the
-//!   only way to see it work.
+//! - `ci`: the workflows, their actions, this classifier, the workspace
+//!   cache (`ci_cache.rs`) and the test jobs' groups (`ci_groups.rs`): a CI
+//!   change runs all of CI, because that is the only way to see it work.
 //!
 //! Paths no job reads (agent scratch directories, the other `web/` pages, and
 //! the training area: `baylee-train`, `baylee-train-ops` and `tools/trainer`,
@@ -45,6 +45,10 @@ const ALIASES: &str = ".cargo/config.toml";
 /// mistake there is a stale build, which only all of CI would show.
 const WORKSPACE_CACHE: &str = "crates/baylee-dev/src/ci_cache.rs";
 
+/// Which packages each test job builds and tests (`ci_groups.rs`): a
+/// package moved between groups changes what every test job runs.
+const GROUPS: &str = "crates/baylee-dev/src/ci_groups.rs";
+
 /// The training area, which CI does not build, lint or test (owner,
 /// 30.10.2026; `docs/releasing.md` §"CI"). A trailing slash each, so a crate
 /// whose name merely starts the same is still code.
@@ -67,7 +71,7 @@ pub enum Class {
 
 /// One path's class; the first matching rule wins, as the script's `case` did.
 pub fn class(path: &str) -> Class {
-    if path.starts_with(".github/") || [SELF, ALIASES, WORKSPACE_CACHE].contains(&path) {
+    if path.starts_with(".github/") || [SELF, ALIASES, WORKSPACE_CACHE, GROUPS].contains(&path) {
         Class::Ci
     } else if path.starts_with("web/feedback/") {
         Class::Web
@@ -176,6 +180,13 @@ mod tests {
         );
         assert_eq!(
             of(&[WORKSPACE_CACHE]),
+            Classes {
+                ci: true,
+                ..Classes::default()
+            }
+        );
+        assert_eq!(
+            of(&[GROUPS]),
             Classes {
                 ci: true,
                 ..Classes::default()

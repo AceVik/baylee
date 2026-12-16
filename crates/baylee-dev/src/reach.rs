@@ -35,7 +35,7 @@ use std::path::Path;
 /// A binary a test starts by its path in the target directory, and the crate
 /// whose tests do. `e2e_processes` looks for the agent beside its own
 /// binary; the gateway does not depend on it.
-const STARTED_BY_PATH: &[(&str, &str)] = &[("baylee-agent", "baylee-gateway")];
+pub const STARTED_BY_PATH: &[(&str, &str)] = &[("baylee-agent", "baylee-gateway")];
 
 /// The source lines worth reading for a path: a string with a slash in it,
 /// or a `join` of one name (`root.join("crates")`).

@@ -11,11 +11,25 @@ pub(super) const TARGETS: [(&str, &str); 6] = [
     ("aarch64-apple-darwin", "zip"),
     ("x86_64-apple-darwin", "zip"),
 ];
-pub(super) const REQUIRED_JOBS: [&str; 11] = [
+/// The jobs a release's CI run must have run and passed, each by its exact
+/// name. The test suites run one job per package group (`cargo dev
+/// ci-groups`, `ci.yml`'s two `group:` matrices), and every row is named
+/// here: a prefix would pass a run that lost a group, since a job that never
+/// started is no job the run lists. `tests.rs` pins this list to the
+/// workflow's matrices.
+pub(super) const REQUIRED_JOBS: [&str; 19] = [
     "fmt",
     "clippy",
-    "test",
-    "test-release",
+    "test (cards)",
+    "test (rules)",
+    "test (host)",
+    "test (client)",
+    "test (servers)",
+    "test-release (cards)",
+    "test-release (rules)",
+    "test-release (host)",
+    "test-release (client)",
+    "test-release (servers)",
     "shipped-features",
     "validate",
     "web-feedback",

@@ -242,9 +242,18 @@ fn for_dating(at: &Path) -> std::io::Result<fs::File> {
         .open(at)
 }
 
-/// `build <name> --profile <profile> -- <cargo test arguments>`: see the
-/// module's note. Its exit code is cargo's.
-pub fn build(name: &str, profile: &str, args: &[String]) -> Result<i32> {
+/// `build <name> --profile <profile> [--group <group>] -- <cargo test
+/// arguments>`: see the module's note. A group adds `-p` for each of its
+/// packages (`ci_groups.rs`). Its exit code is cargo's.
+pub fn build(name: &str, profile: &str, group: Option<&str>, args: &[String]) -> Result<i32> {
+    ensure!(
+        group.is_none() || !args.iter().any(|a| a == "--"),
+        "`ci-cache build --group` takes no test arguments after `--`"
+    );
+    let selection = group
+        .map(crate::ci_groups::selection)
+        .transpose()?
+        .unwrap_or_default();
     // The stamp goes first: crates rebuilt from this tree under a stamp
     // naming the tree they were restored from would let `prepare` call a
     // file unchanged that this tree had changed. With no stamp the next run
@@ -260,6 +269,7 @@ pub fn build(name: &str, profile: &str, args: &[String]) -> Result<i32> {
         .args(["test", "--no-run", "--profile", profile])
         .arg("--message-format=json-render-diagnostics")
         .args(args)
+        .args(&selection)
         .stdout(Stdio::piped());
     let mut child = cargo.spawn().context("starting cargo")?;
     let stdout = child.stdout.take().context("cargo's output")?;
@@ -326,19 +336,103 @@ fn stamp(name: &str, profile: &str, units: &BTreeSet<PathBuf>) -> Result<String>
 }
 
 /// The unit directories (`<build>/<package>/<hash>`) of our crates a build's
-/// files lie in.
+/// files lie in, or were copied out of.
 pub fn unit_dirs(build: &Path, files: &BTreeSet<PathBuf>) -> BTreeSet<PathBuf> {
-    files
-        .iter()
-        .filter_map(|file| {
-            let file = fs::canonicalize(file).unwrap_or_else(|_| file.clone());
-            let rest = file.strip_prefix(build).ok()?;
-            let mut parts = rest.components();
-            let package = parts.next()?.as_os_str().to_str()?;
-            let hash = parts.next()?.as_os_str();
-            is_ours(package).then(|| build.join(package).join(hash))
-        })
+    let mut dirs = BTreeSet::new();
+    for file in files {
+        let file = fs::canonicalize(file).unwrap_or_else(|_| file.clone());
+        match file.strip_prefix(build) {
+            Ok(rest) => {
+                let mut parts = rest.components();
+                let (Some(package), Some(hash)) = (parts.next(), parts.next()) else {
+                    continue;
+                };
+                if package.as_os_str().to_str().is_some_and(is_ours) {
+                    dirs.insert(build.join(package).join(hash));
+                }
+            }
+            Err(_) => dirs.extend(uplifted_from(build, &file)),
+        }
+    }
+    dirs
+}
+
+/// The units a file in `target/<profile>/` was copied out of. A binary that
+/// an integration test starts (`CARGO_BIN_EXE_<name>`) is built once more,
+/// not as a test, and cargo names it only by that copy, never by its unit's
+/// own `out/<name, `-` as `_`>`. Until 16.12.2026 `prune` took the unit for
+/// one this build did not have and removed it, so every build after it, the
+/// test step's and the next run's, compiled the 20 such binaries again and
+/// every test above them: the gateway's whole crate among them (`gateway`
+/// has no library), most of a debug job's 8-minute build for a diff of three
+/// documents (run 49501917390). The copy is a hard link where cargo could make one and
+/// a copy where not, so the contents decide.
+fn uplifted_from(build: &Path, file: &Path) -> BTreeSet<PathBuf> {
+    let (Some(dir), Some(profile)) = (file.parent(), build.parent()) else {
+        return BTreeSet::new();
+    };
+    let Some(name) = file.file_name().and_then(|n| n.to_str()) else {
+        return BTreeSet::new();
+    };
+    if dir != profile {
+        return BTreeSet::new();
+    }
+    let own = name.replace('-', "_");
+    fs::read_dir(build)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|package| package.file_name().to_str().is_some_and(is_ours))
+        .flat_map(|package| fs::read_dir(package.path()).into_iter().flatten().flatten())
+        .map(|unit| unit.path())
+        .filter(|unit| same_file(&unit.join("out").join(&own), file))
         .collect()
+}
+
+/// Whether two paths hold the same bytes: one file under two names, or two
+/// files alike.
+fn same_file(a: &Path, b: &Path) -> bool {
+    let (Ok(left), Ok(right)) = (fs::metadata(a), fs::metadata(b)) else {
+        return false;
+    };
+    if !left.is_file() || left.len() != right.len() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (left.dev(), left.ino()) == (right.dev(), right.ino()) {
+            return true;
+        }
+    }
+    same_bytes(a, b).unwrap_or(false)
+}
+
+fn same_bytes(a: &Path, b: &Path) -> std::io::Result<bool> {
+    let (mut a, mut b) = (fs::File::open(a)?, fs::File::open(b)?);
+    let (mut left, mut right) = (vec![0; 1 << 16], vec![0; 1 << 16]);
+    loop {
+        let n = fill(&mut a, &mut left)?;
+        if n != fill(&mut b, &mut right)? || left[..n] != right[..n] {
+            return Ok(false);
+        }
+        if n == 0 {
+            return Ok(true);
+        }
+    }
+}
+
+/// Reads until `buf` is full or the file ends; how much it read.
+fn fill(file: &mut fs::File, buf: &mut [u8]) -> std::io::Result<usize> {
+    use std::io::Read;
+    let mut read = 0;
+    while read < buf.len() {
+        match file.read(&mut buf[read..])? {
+            0 => break,
+            n => read += n,
+        }
+    }
+    Ok(read)
 }
 
 /// Removes every unit directory of our crates under `build` that is not in
@@ -541,6 +635,37 @@ mod tests {
                 PathBuf::from("/t/ci-release/build/xtask/11aa"),
             ]
         );
+    }
+
+    /// `cargo test --tests` names a binary its integration tests start only
+    /// by its copy beside the build directory (`target/gate/run-a`); the
+    /// unit it came from (`build/baylee-a/<hash>/out/run_a`) is kept, and a
+    /// unit with another binary of that name is not.
+    #[test]
+    fn a_binary_named_by_its_copy_keeps_its_unit() {
+        let root =
+            std::env::temp_dir().join(format!("baylee-ci-cache-uplift-{}", std::process::id()));
+        let profile = root.join("gate");
+        for (unit, bytes) in [
+            ("baylee-a/this", &b"the binary"[..]),
+            ("baylee-a/older", b"the binarY"),
+            ("baylee-a/shorter", b"binary"),
+            ("serde/same", b"the binary"),
+        ] {
+            let out = profile.join("build").join(unit).join("out");
+            fs::create_dir_all(&out).unwrap();
+            fs::write(out.join("run_a"), bytes).unwrap();
+        }
+        fs::write(profile.join("run-a"), b"the binary").unwrap();
+        fs::create_dir_all(root.join("elsewhere")).unwrap();
+        fs::write(root.join("elsewhere/run-a"), b"the binary").unwrap();
+        let build = fs::canonicalize(profile.join("build")).unwrap();
+        let kept = unit_dirs(&build, &BTreeSet::from([profile.join("run-a")]));
+        assert_eq!(kept, BTreeSet::from([build.join("baylee-a/this")]));
+        // Only a copy in the profile's own directory is one of cargo's.
+        let elsewhere = unit_dirs(&build, &BTreeSet::from([root.join("elsewhere/run-a")]));
+        assert!(elsewhere.is_empty());
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

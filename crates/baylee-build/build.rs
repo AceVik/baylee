@@ -12,12 +12,17 @@ use std::process::Command;
 
 fn main() {
     let profile = std::env::var("PROFILE").unwrap_or_else(|_| "unknown".into());
+    let built_in = profile_dir().unwrap_or_else(|| "unknown".into());
     println!("cargo:rerun-if-env-changed={UNSTAMPED}");
-    if profile == "debug" && std::env::var(UNSTAMPED).as_deref() == Ok("none") {
+    let asked = std::env::var(UNSTAMPED).as_deref() == Ok("none");
+    let unstamped_build = asked && (profile == "debug" || built_in == CI_TESTS);
+    if unstamped_build {
         unstamped();
     } else {
         stamped();
     }
+    emit("BAYLEE_UNSTAMPED", if unstamped_build { "1" } else { "0" });
+    emit("BAYLEE_PROFILE_DIR", &built_in);
     // Both archive names contain this binary. Its next update uses the Cargo triple.
     let target = std::env::var("TARGET").unwrap_or_else(|_| "unknown".into());
     emit("BAYLEE_TARGET", &target);
@@ -33,11 +38,39 @@ fn main() {
 /// a tarball gets and watches nothing of git's, so a commit is no news to
 /// it. `cargo dev gate` asks, for its test step and its `target/gate`.
 ///
-/// Only a debug build may ask. A build that ships (`release`, `dist`) says
-/// what it is whatever the environment holds: the AGPL's offer of source
-/// names a version (`src/lib.rs`), and a variable left set in a shell must
-/// not be able to take that out of a release.
+/// Only a debug build may ask, and a build in the profile `ci-release`, the
+/// one CI's optimized test suite builds in and nothing ships ([`CI_TESTS`];
+/// owner, 16.12.2026: stamped, that suite compiled every crate above this
+/// one on every commit, 28 to 36 minutes for a diff of three documents). A
+/// build that ships (`release`, `dist`, `package-check`) says what it is
+/// whatever the environment holds: the AGPL's offer of source names a
+/// version (`src/lib.rs`), and a variable left set in a shell must not be
+/// able to take that out of a release.
 const UNSTAMPED: &str = "BAYLEE_BUILD_STAMP";
+
+/// The one profile besides `debug` a build may go unstamped in: CI's
+/// optimized test suite (`Cargo.toml`, `[profile.ci-release]`).
+const CI_TESTS: &str = "ci-release";
+
+/// The name of the profile this is built in. Cargo tells a build script only
+/// `debug` or `release` (`PROFILE`), and a profile of its own (`ci-release`,
+/// `dist`) reads as `release` there. Its name is the directory cargo builds
+/// it in, the one before the last `build` in `OUT_DIR`:
+/// `<dir>/[<triple>/]<profile>/build/baylee-build/<hash>/out`, or
+/// `…/build/baylee-build-<hash>/out` in cargo's older layout. Anything else
+/// is no answer, and no answer is a stamped build.
+fn profile_dir() -> Option<String> {
+    let out = std::env::var_os("OUT_DIR")?;
+    let parts: Vec<&std::ffi::OsStr> = std::path::Path::new(&out)
+        .components()
+        .map(std::path::Component::as_os_str)
+        .collect();
+    let build = parts.iter().rposition(|part| *part == "build")?;
+    parts
+        .get(build.checked_sub(1)?)
+        .and_then(|dir| dir.to_str())
+        .map(str::to_owned)
+}
 
 fn unstamped() {
     for key in [

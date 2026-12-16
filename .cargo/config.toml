@@ -41,6 +41,12 @@ build-servers = "build --locked --workspace --bin baylee-gateway --bin baylee-ag
 # (`subtle`, `rand`, `tracing/log`, ...) and change the shipped binary.
 build-client = "build --locked --workspace --bin baylee-client --bin baylee-launch --bin baylee-seat --bin baylee-engine-local"
 build-client-front = "build --locked --workspace --bin baylee-client --bin baylee-launch --bin baylee-seat"
+# The other half of `build-client`, which a package row builds in a job of
+# its own beside `build-client-front` (`client-packages.yml`). With `dist`'s
+# thin LTO the two halves share no build even in one target (a release row
+# compiled 163 crates in both, 0.4.0), so they lose nothing on different
+# runners; without LTO they would share the engine, the card pool and the AI.
+build-engine = "build --locked --workspace --bin baylee-engine-local"
 # Every target (tests included) of the shipped client's crates that carry a
 # platform `cfg`; their other dependencies are platform-neutral and checked as
 # libraries. `client_check_covers_every_platform_cfg` in baylee-tools keeps

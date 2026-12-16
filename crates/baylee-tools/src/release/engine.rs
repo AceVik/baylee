@@ -95,6 +95,190 @@ pub(super) fn prepare(root: &Path, target: &str) -> Result<()> {
     Ok(())
 }
 
+/// `engine-key TARGET`: the key an engine built here will carry. A release
+/// row's engine half prints it before it builds and hands it on as the
+/// artifact `engine-key-<target>`, for the row's renderer, built in another
+/// job, to be built with (`client-packages.yml`). It names this machine's
+/// compiler and environment, so only the engine's own job can say it.
+pub(super) fn key(root: &Path, target: &str) -> Result<()> {
+    println!("{KEY}={}", input_key(root, target)?);
+    Ok(())
+}
+
+/// How often a waiting half looks: two requests (the run's jobs, then the
+/// artifact), so four to six halves waiting at once stay far below the
+/// `GITHUB_TOKEN`'s 1,000 requests an hour.
+const POLL: std::time::Duration = std::time::Duration::from_secs(30);
+/// The longest a half waits for the other, in looks: six hours, GitHub's
+/// limit for a job on its own runners, so the job's own timeout ends a wait
+/// first.
+const WAIT_POLLS: u32 = 6 * 60 * 2;
+/// Looks in a row that GitHub may fail to answer (a 5xx, a timeout, a
+/// secondary rate limit) before the wait gives up: ten minutes.
+const UNANSWERED_POLLS: u32 = 20;
+
+/// `engine-key --await TARGET`: the key this run's engine half of the row
+/// handed on (`engine-key-<target>`), waited for and printed as `key` would.
+/// The renderer half starts beside the engine half rather than after it,
+/// and compiles with the key once it is there.
+pub(super) fn await_key(target: &str) -> Result<()> {
+    let zip = await_engine_half(target, &format!("engine-key-{target}"))?;
+    println!("{KEY}={}", key_in(&zip)?);
+    Ok(())
+}
+
+/// This run's artifact `name`, which the engine half of `target`'s row
+/// uploads (`client-packages.yml`, job `build (<target>, engine)`), as
+/// GitHub serves it: a zip. Waits while that half has not finished; a half
+/// that finished without the artifact, as a failed one does, ends the wait
+/// at once.
+///
+/// The artifact is the one that half uploaded in the attempt this run's
+/// jobs now show (`look_at`): an earlier attempt's stays listed, and after
+/// "Re-run all jobs" on another compiler it would be another engine.
+pub(super) fn await_engine_half(target: &str, name: &str) -> Result<Vec<u8>> {
+    ensure!(
+        super::policy::TARGETS
+            .iter()
+            .any(|(known, _)| known == &target),
+        "unsupported engine target"
+    );
+    let repository = env::var("GITHUB_REPOSITORY").context("GITHUB_REPOSITORY")?;
+    let run = env::var("GITHUB_RUN_ID").context("GITHUB_RUN_ID")?;
+    ensure!(
+        !run.is_empty() && run.bytes().all(|b| b.is_ascii_digit()),
+        "invalid run ID"
+    );
+    let half = format!("build ({target}, engine)");
+    let look = || -> Result<Look<Vec<u8>>> {
+        // The jobs before the artifacts: a half seen completed has uploaded
+        // whatever it uploads by the time the artifacts are listed.
+        let jobs = super::policy::pages(
+            &mut super::policy::gh,
+            &format!("repos/{repository}/actions/runs/{run}/jobs"),
+            "jobs",
+        )?;
+        let artifacts = super::policy::gh(&format!(
+            "repos/{repository}/actions/runs/{run}/artifacts?name={name}"
+        ))?;
+        Ok(match look_at(&jobs, &artifacts, &half, name)? {
+            Look::Found(id) => Look::Found(capture(Command::new("gh").args([
+                "api",
+                &format!("repos/{repository}/actions/artifacts/{id}/zip"),
+            ]))?),
+            Look::Waiting => Look::Waiting,
+            Look::Ended(why) => Look::Ended(why),
+        })
+    };
+    wait(look, || std::thread::sleep(POLL))
+}
+
+/// What one look at the run found.
+#[derive(Debug, PartialEq, Eq)]
+enum Look<T> {
+    Found(T),
+    Waiting,
+    /// The half finished without the artifact: why, in words.
+    Ended(String),
+}
+
+/// Looks until `look` finds the artifact or the half ended without it,
+/// pausing between looks. A look GitHub fails to answer is tried again;
+/// only `UNANSWERED_POLLS` of them in a row, or `WAIT_POLLS` looks, end the
+/// wait with an error.
+fn wait<T>(mut look: impl FnMut() -> Result<Look<T>>, mut pause: impl FnMut()) -> Result<T> {
+    let mut unanswered = 0;
+    for _ in 0..WAIT_POLLS {
+        match look() {
+            Ok(Look::Found(found)) => return Ok(found),
+            Ok(Look::Ended(why)) => anyhow::bail!(why),
+            Ok(Look::Waiting) => unanswered = 0,
+            Err(error) => {
+                unanswered += 1;
+                if unanswered >= UNANSWERED_POLLS {
+                    return Err(error.context(format!(
+                        "GitHub did not answer {UNANSWERED_POLLS} looks in a row"
+                    )));
+                }
+                eprintln!("looking for the engine half failed, looking again: {error:#}");
+            }
+        }
+        pause();
+    }
+    anyhow::bail!(
+        "the engine half handed nothing on in {} hours",
+        WAIT_POLLS / 120
+    )
+}
+
+/// One look at the run's jobs and its artifacts named `name`: the artifact
+/// the engine half `half` uploaded in the attempt the jobs show, the newest
+/// created since that job started. "Re-run all jobs" starts the half anew,
+/// so the earlier attempt's artifact, still listed, is older than it;
+/// "Re-run failed jobs" keeps a half that succeeded, with its start and its
+/// artifact.
+fn look_at(
+    jobs: &[serde_json::Value],
+    artifacts: &serde_json::Value,
+    half: &str,
+    name: &str,
+) -> Result<Look<u64>> {
+    let time = |item: &serde_json::Value, field: &str| {
+        time::OffsetDateTime::parse(
+            item[field].as_str()?,
+            &time::format_description::well_known::Rfc3339,
+        )
+        .ok()
+    };
+    let job = jobs
+        .iter()
+        .find(|job| job["name"].as_str().is_some_and(|n| n.ends_with(half)))
+        .with_context(|| format!("no job {half} in this run"))?;
+    let since = time(job, "started_at")
+        .or_else(|| time(job, "created_at"))
+        .with_context(|| format!("{half} has no start"))?;
+    let fresh = artifacts["artifacts"]
+        .as_array()
+        .context("missing artifacts list in GitHub response")?
+        .iter()
+        .filter(|a| a["name"].as_str() == Some(name) && a["expired"].as_bool() == Some(false))
+        .filter_map(|a| Some((time(a, "created_at")?, a["id"].as_u64()?)))
+        .filter(|(created, _)| *created >= since)
+        .max_by_key(|(created, _)| *created);
+    Ok(match fresh {
+        Some((_, id)) => Look::Found(id),
+        None if job["status"] == "completed" => Look::Ended(format!(
+            "{half} ended ({}) without {name}",
+            job["conclusion"].as_str().unwrap_or("no conclusion")
+        )),
+        None => Look::Waiting,
+    })
+}
+/// The key in an `engine-key-<target>` artifact: one file, `key`, with the
+/// line `engine-key` printed.
+fn key_in(zip: &[u8]) -> Result<String> {
+    let mut archive = zip::ZipArchive::new(io::Cursor::new(zip))?;
+    ensure!(archive.len() == 1, "an engine key artifact holds one file");
+    let mut text = String::new();
+    archive
+        .by_name("key")
+        .context("no key in the engine key artifact")?
+        .take(1024)
+        .read_to_string(&mut text)?;
+    let key = text
+        .trim_end()
+        .strip_prefix(&format!("{KEY}="))
+        .context("not an engine key")?;
+    ensure!(
+        key.len() == 64
+            && key
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+        "invalid engine key"
+    );
+    Ok(key.to_owned())
+}
+
 pub(super) fn component(root: &Path, target: &str, out: &Path) -> Result<()> {
     let inputs = input_key(root, target)?;
     ensure!(

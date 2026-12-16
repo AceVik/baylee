@@ -1068,7 +1068,7 @@ were done after 4 min; `baylee-engine` 2:50. Neither is on the critical path.
 The seat binary again on its own, everything else built (load 5–8): 24 min
 19 s, 26 CPU minutes. Its binary was written 76 s in; `dsymutil` filled the
 remaining 23 min on one core, for 107 MB of DWARF. Only the client's dSYM is
-packed (`baylee-tools` `package.rs`, `release/mac_handoff.rs`), so this one
+packed (`baylee-tools` `package.rs`, `release/handoff.rs`), so this one
 was thrown away. With `[profile.dist.package.baylee-seat] debug = false` the
 seat crate and binary rebuild in 1 min 45 s and rustc runs no `dsymutil`.
 That is in `Cargo.toml` now. It costs the line numbers of the seat crate's
