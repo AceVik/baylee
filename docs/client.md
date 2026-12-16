@@ -1174,7 +1174,12 @@ nothing else (`layout::tests::arrangements::arranged_reads_only_the_roster`).
   round), so every writer of the interest is covered; `Duel::camera_visit` is
   what the camera and its orbit read.
 - **A duel is a duel**: at two seats every arrangement is `seated`'s duel
-  (`every_arrangement_at_two_seats_is_the_duel`), and the switcher is hidden.
+  (`every_arrangement_at_two_seats_is_the_duel`). The one exception is the
+  free table (§"The free table"), which starts from that same duel and is
+  offered beside the ring at two seats too; so the switcher stands at a
+  duel off a phone, with those two rows live and every other row saying
+  *Not in a duel* (`ArrangementFrame::switchable`: wherever more than one
+  arrangement is offered).
 - **Which one is in effect** (`arrangement::in_effect`): this game's switch
   (`Duel::arrangement_game`), else the device's memory for the seat count
   (`TableView::arrangement_by_seats`, 3–8), else its default
@@ -1502,7 +1507,111 @@ nothing else (`layout::tests::arrangements::arranged_reads_only_the_roster`).
   `by_seats`, `offered`, `reason`, `follow`, `interest`, `moves_cards`,
   `seats`, `frame`, `moving` (cards gliding or the camera orbiting),
   `cards_moving`, `settled_frames` (`table::GlideReport`), `menu`,
-  `remember`, `flash`, the `pill` and `panel` rectangles, `parked`.
+  `remember`, `flash`, the `pill` and `panel` rectangles, `parked`, and
+  `free` (§"The free table": `arranging`, `chosen`, `holding`, `seats`,
+  every placement in its whole units, each seat's raise, and while
+  arranging each board's `frames` — four corners, knob and middle in
+  logical pixels, where a harness takes it).
+
+## The free table
+
+The owner (16.12.2026): *"Add a table mode, 'Free' so to speak: the entire
+battlefield of each individual player can be freely resized, moved and
+rotated."* The ninth arrangement, `Arrangement::Free` (*Frei*), last in the
+enum, in `ALL` and in the menu (digit `9`), offered at every seat count on
+every window but a phone's.
+
+- **It starts as the ring.** `TableLayout::arranged` seats the ring for it,
+  and `table::playing_layout` the live ring at play, so a first switch
+  changes nothing on the table (`the_free_table_starts_as_the_ring`,
+  `a_free_table_with_nothing_placed_is_the_ring`). What the player did to
+  each board is a `layout::free::Placed` — moved by a share of the table's
+  width and depth, turned, sized between `MIN_SCALE` (½) and `MAX_SCALE`
+  (2) — laid over that ring by `free::lay` in `rebuild_board`, after the
+  command strips are given back. A placement is a similarity about the
+  board's footprint centre carried through the slot's own fields
+  (`center`, `facing`, `scale`, `half_extent`), so the mat, the rows, the
+  piles, the ledge with its plate and steps, a pile's fan and every card
+  are one rigid piece (`a_placed_board_is_carried_rigidly`), and every
+  reader that draws a seat where it **is** follows without knowing the free
+  table exists: picking (the cards are meshes where the slot puts them),
+  glides, combat, target and blocker lines (`an_attack_line_ends_on_the_moved_board`),
+  plates and steps, pile counts, the hover preview's anchor, the dial, the
+  sound's pan. The arm reads the roster and the device's settings, never a
+  view (`arranged_reads_only_the_roster` holds the arm; the placements are
+  this device's own numbers).
+- **The camera frames the ring, not the boards** (`Duel::framed_layout`:
+  the camera, the slab, a theme's dressing and the close-up's bounds). A
+  board moved under the pointer moves on a table that holds still — a
+  camera refitting every frame to the board in the hand would slide the
+  table out from under it — and every board's footprint centre is kept on
+  that ring's felt, at every read (`Placed::carry`) and as it is dragged,
+  so every board is at least half on the table and on screen
+  (`a_board_never_leaves_the_felt`). A board moved to the rim, or sized
+  past it, may hang over the sky: the player's choice. The home shot is
+  the ring's, so it stays where it is while boards move; a duel's home
+  keeps below the pill and the arranging button where the far board would
+  reach them (1024 × 640), the one window where the free table's home is
+  not the ring's. A visit a player asks for (a chip, `F`) is the pods'
+  zoom (`zoom_visit`) onto the board as laid — upright, or across by the
+  visit camera — read from `Duel::settled_layout`, the laid table, so
+  every board keeps invariant 4's 40 px near; the follow switch does not
+  visit here (`Inspection::overview`), so the table never turns by
+  itself. The close-up (`inspect_table`) stays.
+- **Arranging** is an explicit state (`Duel::free.arranging`), so editing
+  never touches play. The square button beside the pill (four arrows on
+  the HUD's glass, in the candle's light while it is on; its hint
+  *Bretter anordnen*), or `M` (`Action::ArrangeBoards`, last in the enum,
+  out of `Keymap::legacy()`), turns it on and off; `Esc` (its first rung)
+  and *Done* turn it off, and it ends by itself when the arrangement is no
+  longer the free table or the game ends. While it is on:
+  - every board on the felt wears a **frame** (`free::sync_the_frames`,
+    `place_the_frames`, from the rig the seats' ink is placed from, written
+    only where it changed): its footprint's outline, a square at each
+    corner, and a round **knob** on a stalk 26 px off the edge toward the
+    middle of the table. The board last taken is framed in the live gold,
+    the others in the HUD's ivory, brightened under the pointer;
+  - a press takes the highest board's knob (turn) or corner (size) within
+    13 px, else the body of the highest board under the pointer, read on
+    the plane that board lies at (`free::pick`, by geometry, never by an
+    entity: `a_turned_and_sized_board_is_taken_where_it_is_drawn`). The
+    body moves with the pointer; a corner sizes the board about its middle
+    by the pointer's distance from it; the knob turns it by the pointer's
+    bearing round it, and with `Shift` held the board's own facing lands
+    on a 15° step (the four square turns are on it). A double click on a
+    body puts that board back;
+  - the bar beside the button: *Brett zurücksetzen* (the board last
+    taken), *Alle zurücksetzen*, *Fertig*, a reset with nothing to put back
+    drawn quiet, and under it the line that says what each part does;
+  - the table's own presses — a card, a pile, the felt, a seat's plate or
+    step — answer nothing (`input::pointer` asks `free::OverTheHud::on_the_table`),
+    no card on the table opens its preview and no pile its fan
+    (`while_arranging_the_table_s_presses_answer_nothing`); the HUD around
+    the table plays on, because a clocked question can arrive mid-edit and
+    its answers are on the shelf, and so do the keys (`Space` passes);
+  - a press the HUD takes (any interface node but the seats' ink and the
+    frames) is never a board's.
+- **Overlap** is allowed. Where two boards meet, the one taken last lies
+  `free::RAISE` (0.25) over the other, its mat and cards and piles with it
+  (`table::placement`, `mats`; above a chosen card on a board twice the
+  ring's size), so it is drawn on top and is the board the pointer takes;
+  boards kept apart lie on the felt exactly as the ring lays them
+  (`boards_kept_apart_lie_on_the_felt_and_overlapping_ones_stack`). The
+  order is each placement's `rank`.
+- **Kept per device** in `ClientSettings::table.free` (`free::FreeBoards`):
+  by the number of seats (two to eight) and each seat's place counted from
+  mine in turn order (`SeatSlot::ring_index`), so the next table of that
+  size is laid the same way. Whole numbers (hundred-thousandths of the
+  table, hundredths of a degree, thousandths of size), so the table
+  settings stay `Copy` and `Eq`; written on the release of a hold and on a
+  reset, never per frame; read leniently, entry by entry — a file from
+  before it reads every board untouched and keeps the rest of the table's
+  settings (`a_file_from_before_the_free_table_still_loads`). The
+  per-count memory of the arrangement (`BySeats`) now starts at two seats.
+- **Not on a phone**: the arrangement is refused there (*Not on a phone*)
+  and the ring stands; a phone's two fingers already pinch the table's
+  close-up. A tablet's touch does not drive the frames (the hands read the
+  mouse); not built.
 
 ## Grouping and the token summary
 
