@@ -1538,9 +1538,76 @@ pub fn plan_for_spell_among(
     way: baylee_engine::choice::CastModeKind,
     admit: &dyn Fn(ObjectId) -> bool,
 ) -> Option<baylee_client_core::manaplan::Plan> {
+    plan_for_spell_core(cost, pool, view, legal, spell, way, admit, false)
+}
+
+/// [`plan_for_spell_among`] for a seat that counts what convoke (CR 702.51a)
+/// and improvise (CR 702.126a) pay beside its mana, as the engine does when
+/// it asks which creatures and artifacts to tap: a creature of the spell's
+/// colour pays one coloured symbol, any other creature or artifact one
+/// generic. Those helpers are never in the plan, which is the taps of the
+/// mana alone; the engine asks for them when the spell is cast. A spell
+/// without either keyword is planned exactly as [`plan_for_spell_among`]
+/// plans it.
+///
+/// Delve is not counted here: `cost` is already the price less what the
+/// graveyard pays ([`less_delve`]).
+#[must_use]
+pub fn plan_for_spell_assisted(
+    cost: &baylee_core::mana::ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    spell: ObjectId,
+    way: baylee_engine::choice::CastModeKind,
+    admit: &dyn Fn(ObjectId) -> bool,
+) -> Option<baylee_client_core::manaplan::Plan> {
+    plan_for_spell_core(cost, pool, view, legal, spell, way, admit, true)
+}
+
+#[allow(clippy::too_many_arguments)] // the public planners' arguments and the one switch
+fn plan_for_spell_core(
+    cost: &baylee_core::mana::ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    spell: ObjectId,
+    way: baylee_engine::choice::CastModeKind,
+    admit: &dyn Fn(ObjectId) -> bool,
+    assisted: bool,
+) -> Option<baylee_client_core::manaplan::Plan> {
     let mut plain = seat_mana_sources(view, legal);
     plain.retain(|source| admit(source.id));
     spend::repeat_counter_sources(view, &mut plain);
+    // What convoke and improvise pay, as sources of the one mana each, and
+    // the cost left for the mana to pay.
+    let mut cost = *cost;
+    let mut helpers: Vec<ObjectId> = Vec::new();
+    if assisted
+        && let Some(face) = spell_face(view, spell, way)
+        && (face.convoke || face.improvise)
+    {
+        let caster = baylee_client_core::decision::resource_player(view);
+        let assist = baylee_client_core::manaplan::Assist::read(view, caster, face, &plain);
+        // `Assist::read` counts the graveyard for delve too, which the
+        // caller's price has already taken off.
+        let delved = if face.delve {
+            view.graveyards
+                .get(usize::from(caster.get()))
+                .map_or(0, Vec::len)
+        } else {
+            0
+        };
+        let generic = assist
+            .generic
+            .saturating_sub(u32::try_from(delved).unwrap_or(u32::MAX));
+        cost = cost.with_less_generic(generic.min(cost.generic_total()));
+        helpers.extend(assist.convoke.iter().map(|source| source.id));
+        plain.extend(assist.convoke);
+        // The colourless helpers and artifacts were counted as generic only;
+        // they need not be named, the engine asks which to tap.
+    }
+    let cost = &cost;
     if let Some(x_colors) = spell_x_colors(view, spell, way) {
         plain.sort_by_key(|s| {
             let makes_x = s.colors.iter().chain(&s.bonus).any(|&c| {
@@ -1572,18 +1639,20 @@ pub fn plan_for_spell_among(
             None,
         )
     };
-    if let Some(guard) = spend::CostGuard::for_spell(view, spell, way) {
+    let mut plan = if let Some(guard) = spend::CostGuard::for_spell(view, spell, way) {
         guard.plan_with(view, &plain, &restricted, run)
     } else {
         run(&plain, &restricted)
-    }
+    }?;
+    plan.steps.retain(|step| !helpers.contains(&step.source));
+    Some(plan)
 }
 
-fn spell_x_colors(
+fn spell_face(
     view: &PlayerView,
     spell: ObjectId,
     way: baylee_engine::choice::CastModeKind,
-) -> Option<baylee_core::color::ColorSet> {
+) -> Option<&'static baylee_cards_dsl::FaceDef> {
     let card = baylee_client_core::decision::known_cards(view)
         .find(|c| c.id == spell)
         .map(|c| c.card)
@@ -1594,7 +1663,15 @@ fn spell_x_colors(
         | baylee_engine::choice::CastModeKind::LibraryTopLife { face, .. } => face,
         _ => usize::from(card.face),
     };
-    let face = baylee_cards::by_index(card.index)?.faces.get(face_idx)?;
+    baylee_cards::by_index(card.index)?.faces.get(face_idx)
+}
+
+fn spell_x_colors(
+    view: &PlayerView,
+    spell: ObjectId,
+    way: baylee_engine::choice::CastModeKind,
+) -> Option<baylee_core::color::ColorSet> {
+    let face = spell_face(view, spell, way)?;
     face.x_mana_colors
         .or_else(|| face.x_mana_color.map(baylee_core::color::ColorSet::of))
 }
