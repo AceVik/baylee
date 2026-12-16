@@ -58,6 +58,10 @@ selecting a gateway and signing in.
 Read [local commands](dev/commands.md#running) for backend-only runs,
 non-default ports, a custom state directory and Central integration.
 
+Six optional challengers wait in the side areas of the Echo Vault.
+Their levels range from 20 to 50. Marit the Sunwarden and the Eclipse
+Keeper can leave their rings if you win.
+
 ### Finding your way
 
 The minimap follows the player. Open the region map with **M** to check
@@ -312,7 +316,7 @@ See the [versioned routes](protocol.md#adventure-relay) and
   asset identifiers are resolved. See the [art register](../art/baylee/world/README.md).
 * **Content.** Cargo compiles the [starter source](../crates/baylee-world-engine/content/sonnenhain.json)
   into a versioned binary `.bayworld` package. The package
-  holds three regions, 30 inhabitants, patrols, merchants, modular props,
+  holds three regions, 36 inhabitants, patrols, merchants, modular props,
   enemy drops, bilingual dialogue, voice cues and 15 ordered quests.
   Each character remembers the people they have met. The closing chapter
   adds a [personal three-step story](adventure-stories.md). Read

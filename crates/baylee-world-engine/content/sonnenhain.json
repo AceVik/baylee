@@ -393,7 +393,13 @@
       { "id": 23, "personality": { "de": "feierlich und unnachgiebig", "en": "solemn and unyielding" }, "history": { "de": "Veitlin hat bei mir ihre erste Tonleiter gesungen.", "en": "Veitlin sang her first scale with me." } },
       { "id": 24, "personality": { "de": "gebieterisch, sehnt sich nach Ruhe", "en": "commanding, longs for silence" }, "history": { "de": "Als ich diesen Eid leistete, stand die Stadt noch in den Sümpfen.", "en": "When I took this oath the town still stood in the marsh." } },
       { "id": 25, "personality": { "de": "eifrig, verschweigt ein Missgeschick", "en": "eager, conceals a mistake" }, "history": { "de": "Das kleine Loch im Guss hat Oda bis heute nicht gesehen.", "en": "Oda has yet to find that tiny hole in the casting." } },
-      { "id": 26, "personality": { "de": "hellhörig, mutig", "en": "brave, with a keen ear" }, "history": { "de": "Als der Chor verstummte, sang ich die letzte Zeile allein.", "en": "When the choir fell silent I sang the last line alone." } }
+      { "id": 26, "personality": { "de": "hellhörig, mutig", "en": "brave, with a keen ear" }, "history": { "de": "Als der Chor verstummte, sang ich die letzte Zeile allein.", "en": "When the choir fell silent I sang the last line alone." } },
+      { "id": 31, "personality": { "de": "gelassen, bemerkt jeden losen Faden", "en": "unhurried, notices every loose strand" }, "history": { "de": "Mein erstes Glockenseil war so kurz, dass Oda auf einen Eimer steigen musste.", "en": "My first bell rope was so short that Oda had to stand on a bucket." } },
+      { "id": 32, "personality": { "de": "wortkarg, stolz auf gutes Handwerk", "en": "taciturn, takes pride in good workmanship" }, "history": { "de": "Als das alte Tor klemmte, habe ich drei Nächte lang seinen Rahmen nachgemessen.", "en": "When the old gate jammed, I spent three nights measuring its frame." } },
+      { "id": 33, "personality": { "de": "neugierig, führt sorgfältig Buch", "en": "curious, keeps careful records" }, "history": { "de": "Nach dem Rohrbruch habe ich die lesbaren Seiten zwischen zwei trockenen Glocken aufgehängt.", "en": "After the pipe burst, I hung the legible pages between two dry bells." } },
+      { "id": 34, "personality": { "de": "bedächtig, gibt anderen Zeit für ihren Einsatz", "en": "deliberate, lets others find their cue" }, "history": { "de": "Bei der Winterprobe lernte der Chor, meinen Einsatz im Dunkeln am Atem zu erkennen.", "en": "At winter rehearsal, the choir learned to take their cue from my breath in the dark." } },
+      { "id": 35, "personality": { "de": "herzlich, bewacht die Morgenflamme gewissenhaft", "en": "warm, tends the dawn flame diligently" }, "history": { "de": "Das Siegel bekam ich von meiner Tante, zusammen mit einer Kiste voller Dochte.", "en": "My aunt gave me the seal along with a box full of wicks." } },
+      { "id": 36, "personality": { "de": "höflich, horcht noch lange nach dem letzten Ton", "en": "courteous, listens long after the last note" }, "history": { "de": "Einst habe ich jede Nacht ein anderes Fenster geschlossen, bis ich die Quelle des Echos fand.", "en": "I once closed a different window each night until I found the source of the echo." } }
     ],
     "scenery": [
       { "model": "Brazier", "at": { "x": -59, "z": -188 }, "yaw": 0, "scale": 118 },
@@ -408,13 +414,22 @@
     ],
     "tiers": [
       { "id": 21, "tier": 1 }, { "id": 22, "tier": 1 },
-      { "id": 23, "tier": 2 }, { "id": 24, "tier": 2 }
+      { "id": 23, "tier": 2 }, { "id": 24, "tier": 2 },
+      { "id": 31, "tier": 2 }, { "id": 32, "tier": 2 },
+      { "id": 33, "tier": 2 }, { "id": 34, "tier": 2 },
+      { "id": 35, "tier": 2 }, { "id": 36, "tier": 2 }
     ],
     "loot": [
       { "id": 21, "level": 8, "gold": 8, "gear": "Charm", "card": false, "respawn_secs": 30 },
       { "id": 22, "level": 10, "gold": 10, "gear": "Hood", "card": false, "respawn_secs": 35 },
       { "id": 23, "level": 12, "gold": 14, "gear": "Pauldrons", "card": false, "respawn_secs": 55 },
-      { "id": 24, "level": 15, "gold": 25, "gear": "Crown", "card": true, "respawn_secs": 120 }
+      { "id": 24, "level": 15, "gold": 25, "gear": "Crown", "card": true, "respawn_secs": 120 },
+      { "id": 31, "level": 20, "xp": 200, "risk": 3, "enemy_life": 14, "enemy_opening": "Supplies", "gold": 12, "gear": "BoarCap", "card": false, "respawn_secs": 70 },
+      { "id": 32, "level": 26, "xp": 260, "risk": 4, "enemy_life": 17, "enemy_opening": "Insight", "gold": 15, "gear": "Irontreads", "card": false, "respawn_secs": 85 },
+      { "id": 33, "level": 32, "xp": 340, "risk": 5, "enemy_life": 20, "enemy_opening": "Fortune", "gold": 19, "gear": "Tideglass", "card": false, "respawn_secs": 100 },
+      { "id": 34, "level": 38, "xp": 440, "risk": 6, "enemy_life": 23, "enemy_opening": "Vanguard", "gold": 23, "gear": "GriffinGuard", "card": false, "respawn_secs": 115 },
+      { "id": 35, "level": 44, "xp": 575, "risk": 7, "enemy_life": 26, "enemy_opening": "Treasure", "gold": 28, "gear": "SunSeal", "card": false, "respawn_secs": 135 },
+      { "id": 36, "level": 50, "xp": 740, "risk": 8, "enemy_life": 30, "enemy_opening": "Wisdom", "gold": 34, "gear": "Eclipse", "card": false, "respawn_secs": 160 }
     ],
     "obstacles": [
       { "Rect": { "min": { "x": -240, "z": -240 }, "max": { "x": -220, "z": 240 } } },
@@ -527,6 +542,78 @@
           "en": "The Bellkeeper stands in the last hall. Defeat him and I’ll sing the third stroke all the way up to Sonnenhain."
         },
         "voice": "veitlin.hall", "offers": []
+      },
+      {
+        "id": 31, "role": "Enemy", "name": { "de": "Riedflechterin Edda", "en": "Edda Reedbinder" },
+        "at": { "x": 169, "z": 190 },
+        "equipped": ["BoarCap"],
+        "appearance": { "people": "Dwarf", "skin": 2, "hair": 2, "eyes": 1, "cloak": 3, "style": 1, "gender": "Feminine", "face": 2, "physique": 1 },
+        "costume": { "coat": "Hide", "shoulders": "Fur", "arms": "Wraps", "legs": "Breeches", "feet": "Highboots", "dye": "Moss", "trim": "Copper" },
+        "dialogue": {
+          "de": "Für Oda flechte ich die Glockenseile aus Schilf. Ein lockerer Knoten fällt erst beim Läuten auf. Für ein Duell gilt das auch.",
+          "en": "I braid Oda's bell ropes from reeds. You only notice a loose knot when the bell rings. The same goes for a duel."
+        },
+        "offers": []
+      },
+      {
+        "id": 32, "role": "Enemy", "name": { "de": "Hadrin vom Messingtor", "en": "Hadrin of the Brass Gate" },
+        "at": { "x": -179, "z": 78 },
+        "equipped": ["Irontreads"],
+        "appearance": { "people": "Human", "skin": 4, "hair": 1, "eyes": 0, "cloak": 1, "style": 3, "gender": "Masculine", "face": 2, "physique": 2 },
+        "costume": { "coat": "Mail", "head": "Sallet", "shoulders": "Lamellar", "arms": "Gauntlets", "legs": "Quilted", "dye": "Graphite", "trim": "Brass" },
+        "dialogue": {
+          "de": "Seit dem Guss prüfe ich das Tor jeden Abend. Vom Klang her weiß ich, welche Niete nachgibt. Zeig mir, was du bemerkst.",
+          "en": "I've tested this gate every evening since it was cast. I can hear when a rivet is coming loose. Show me what you notice."
+        },
+        "offers": []
+      },
+      {
+        "id": 33, "role": "Enemy", "name": { "de": "Archivarin Nela", "en": "Nela the Archivist" },
+        "at": { "x": 183, "z": 70 },
+        "equipped": ["Tideglass"],
+        "appearance": { "people": "Elf", "skin": 3, "hair": 4, "eyes": 3, "cloak": 4, "style": 0, "gender": "Feminine", "face": 1, "physique": 0 },
+        "costume": { "coat": "Oracle", "head": "Circlet", "shoulders": "Scarf", "arms": "Wraps", "legs": "Breeches", "feet": "Turnshoes", "back": "Pennant", "dye": "Lagoon", "trim": "Silver" },
+        "dialogue": {
+          "de": "Das Archiv ist offen. Die letzte Seite habe ich freigelassen. Nach unserem Duell schreibe ich auf, was ich von dir gelernt habe.",
+          "en": "The archives are open. I left the last page blank. After our duel I'll write down what I learned from you."
+        },
+        "offers": []
+      },
+      {
+        "id": 34, "role": "Enemy", "name": { "de": "Chorvogt Iven", "en": "Iven the Choir Marshal" },
+        "at": { "x": -185, "z": -75 },
+        "equipped": ["GriffinGuard"],
+        "appearance": { "people": "Catfolk", "skin": 4, "hair": 3, "eyes": 4, "cloak": 5, "style": 2, "gender": "Masculine", "face": 2, "physique": 1 },
+        "costume": { "coat": "Sentinel", "head": "Cowl", "arms": "Studded", "legs": "Tassets", "feet": "Sabatons", "back": "Cape", "dye": "Indigo", "trim": "Silver" },
+        "dialogue": {
+          "de": "Der Chor brauchte jemanden, der den Einsatz gab, wenn die Glocke verstummte. Jetzt übe ich mit jedem, der mit mir antreten will.",
+          "en": "The choir needed someone to cue them when the bell fell silent. Now I practise with anyone willing to face me."
+        },
+        "offers": []
+      },
+      {
+        "id": 35, "role": "Enemy", "name": { "de": "Sonnenhüterin Marit", "en": "Marit the Sunwarden" },
+        "at": { "x": -185, "z": -191 },
+        "equipped": ["SunSeal"],
+        "appearance": { "people": "Human", "skin": 5, "hair": 2, "eyes": 3, "cloak": 2, "style": 2, "gender": "Feminine", "face": 1, "physique": 1 },
+        "costume": { "coat": "Cathedral", "head": "Circlet", "shoulders": "Sunburst", "arms": "Gilded", "legs": "Tassets", "feet": "Sabatons", "back": "Cape", "dye": "Oxblood", "trim": "Brass" },
+        "dialogue": {
+          "de": "Zur Morgendämmerung zünde ich hier unten die erste Lampe an. Wenn du mich besiegst, darfst du das Sonnensiegel tragen.",
+          "en": "I light the first lamp down here at dawn. Defeat me and you may wear the Sun Seal."
+        },
+        "offers": []
+      },
+      {
+        "id": 36, "role": "Enemy", "name": { "de": "Hüter der Finsternis", "en": "The Eclipse Keeper" },
+        "at": { "x": 185, "z": -191 },
+        "equipped": ["Eclipse"],
+        "appearance": { "people": "Elf", "skin": 0, "hair": 0, "eyes": 5, "cloak": 0, "style": 3, "gender": "Masculine", "face": 3, "physique": 2 },
+        "costume": { "coat": "Astral", "head": "Cowl", "shoulders": "Spaulders", "arms": "Gilded", "legs": "Quilted", "feet": "Turnshoes", "back": "Pelt", "dye": "Graphite", "trim": "Silver" },
+        "dialogue": {
+          "de": "Wenn die letzte Lampe erlischt, bleibt das Echo noch eine Weile. Hör gut hin, bevor du deinen ersten Zug machst.",
+          "en": "When the last lamp goes out, the echo lingers for a while. Listen closely before you make your first move."
+        },
+        "offers": []
       }
     ],
     "patrols": [

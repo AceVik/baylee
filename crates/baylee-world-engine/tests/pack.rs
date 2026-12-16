@@ -3,7 +3,7 @@
 use baylee_world_engine::{
     ContentError, MAX_PACK_BYTES, PackFormat, STARTER_PACK, Simulation, World,
 };
-use baylee_world_protocol::{BossOpening, Item, Point, Zone};
+use baylee_world_protocol::{Appearance, BossOpening, Character, Item, Point, Zone, rpg};
 use serde_json::{Value, json};
 
 const SOURCE: &[u8] = include_bytes!("../content/sonnenhain.json");
@@ -164,6 +164,40 @@ fn progression_overrides_survive_binary_export() {
     assert_eq!((legacy.xp, legacy.risk), (None, None));
     assert_eq!((legacy.enemy_life, legacy.enemy_opening), (None, None));
     assert!(change(|data| data["forest"]["loot"][0]["enemy_opening"] = json!("Unknown")).is_err());
+}
+
+#[test]
+fn repeatable_encounters_award_experience_at_every_level_before_the_cap() {
+    let world = World::builtin().unwrap();
+    let enemies: Vec<_> = world
+        .regions()
+        .iter()
+        .flat_map(|&zone| &world.zone(zone).npcs)
+        .filter_map(|npc| world.loot(npc.id))
+        .map(|loot| {
+            let tier = world.tier(loot.id);
+            (
+                loot.level.unwrap_or_else(|| rpg::enemy_level(tier)),
+                loot.xp.map_or_else(|| rpg::victory_xp(tier), u32::from),
+            )
+        })
+        .collect();
+    let mut hero: Character = serde_json::from_value(json!({
+        "id": uuid::Uuid::now_v7(), "revision": 1, "appearance": Appearance::default(),
+        "starter": 0, "zone": "Town", "at": Point::default(), "gold": 12,
+        "inventory": [], "equipped": [], "completed": [], "active": null,
+        "won": false, "earned": false, "victories": 0
+    }))
+    .unwrap();
+    for level in 1..rpg::MAX_LEVEL {
+        hero.rpg.xp = rpg::xp_for(level);
+        assert!(
+            enemies.iter().any(|&(enemy, base)| {
+                enemy <= level + 5 && hero.encounter_xp(base, enemy, false) > 0
+            }),
+            "no repeatable XP source near hero level {level}"
+        );
+    }
 }
 
 #[test]

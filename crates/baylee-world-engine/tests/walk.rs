@@ -1,7 +1,7 @@
 //! Contract shared with the realm. A frame is a single, bounded step.
 
 use baylee_world_engine::{Simulation, WALK_STEP, World, ZoneSpec};
-use baylee_world_protocol::{NpcRole, Point, ZONE_LIMIT, Zone, near};
+use baylee_world_protocol::{Disposition, Item, NpcRole, Point, ZONE_LIMIT, Zone, near};
 use uuid::Uuid;
 
 fn walk(area: &ZoneSpec, sim: &mut Simulation<'_>, id: Uuid, from: Point, to: Point) -> Vec<Point> {
@@ -127,6 +127,33 @@ fn the_bellkeeper_is_reachable_only_through_all_three_archways() {
     }
     assert_eq!(world.tier(24), 2);
     assert_eq!(world.quests().last().unwrap().enemy, Some(boss.id));
+}
+
+#[test]
+fn vault_challengers_are_voluntary_detours_off_the_bellkeepers_route() {
+    let world = World::builtin().unwrap();
+    let zone = Zone::Dungeon;
+    let area = world.zone(zone);
+    let id = Uuid::now_v7();
+    let mut sim = Simulation::new(&world, zone);
+    assert!(sim.enter(id, area.spawn));
+    let bellkeeper = world.npc(24).unwrap().1.at;
+    let main_route = walk(area, &mut sim, id, area.spawn, bellkeeper);
+    walk(area, &mut sim, id, bellkeeper, area.spawn);
+    for (npc_id, level) in (31..=36).zip([20, 26, 32, 38, 44, 50]) {
+        let (region, npc) = world.npc(npc_id).unwrap();
+        assert_eq!(region, zone);
+        assert_eq!(npc.role, NpcRole::Enemy);
+        assert_eq!(npc.disposition, Disposition::Neutral);
+        assert!(!area.patrols(npc_id));
+        assert_eq!(world.tier(npc_id), 2);
+        assert_eq!(world.loot(npc_id).unwrap().level, Some(level));
+        assert!(main_route.iter().all(|&at| !near(at, npc.at)));
+        walk(area, &mut sim, id, area.spawn, npc.at);
+        walk(area, &mut sim, id, npc.at, area.spawn);
+    }
+    assert_eq!(world.loot(35).unwrap().gear, Some(Item::SunSeal));
+    assert_eq!(world.loot(36).unwrap().gear, Some(Item::Eclipse));
 }
 
 #[test]
