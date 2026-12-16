@@ -14,11 +14,42 @@ pub enum Zone {
     Forest,
     /// The Echo Vault beneath the northern ruins.
     Dungeon,
+    /// The Amberfields and their mill road.
+    Meadow,
+    /// Reedfen, the wetlands east of Whisperwood.
+    Fen,
+    /// The workings on Embercrest.
+    Ridge,
+    /// Starhaven's High Town.
+    Capital,
+    /// Starhaven's docks.
+    Harbor,
 }
 
 impl Zone {
     /// Stable region order used for worker assignment and content checks.
-    pub const ALL: [Self; 3] = [Self::Town, Self::Forest, Self::Dungeon];
+    pub const ALL: [Self; 8] = [
+        Self::Town,
+        Self::Forest,
+        Self::Dungeon,
+        Self::Meadow,
+        Self::Fen,
+        Self::Ridge,
+        Self::Capital,
+        Self::Harbor,
+    ];
+
+    /// Town-only services are shared by both city districts and Sonnenhain.
+    #[must_use]
+    pub const fn is_town(self) -> bool {
+        matches!(self, Self::Town | Self::Capital | Self::Harbor)
+    }
+
+    /// Outdoor destinations for a rally from a settlement.
+    #[must_use]
+    pub const fn is_wilderness(self) -> bool {
+        matches!(self, Self::Forest | Self::Meadow | Self::Fen | Self::Ridge)
+    }
 }
 
 /// Horizontal ground coordinates in decimetres.

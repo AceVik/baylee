@@ -1,0 +1,269 @@
+{
+  "spawn": { "x": -185, "z": 0 },
+  "exit": { "x": -210, "z": 0 },
+  "exits": [
+    { "at": { "x": -210, "z": 0 }, "to": "Fen", "edge": { "x": -235, "z": 0 } },
+    { "at": { "x": 0, "z": 210 }, "to": "Capital", "edge": { "x": 0, "z": 235 } }
+  ],
+  "obstacles": [
+    { "Rect": { "min": { "x": -190, "z": -117 }, "max": { "x": -74, "z": -61 } } },
+    { "Rect": { "min": { "x": 44, "z": 40 }, "max": { "x": 164, "z": 92 } } },
+    { "Rect": { "min": { "x": -152, "z": 75 }, "max": { "x": -68, "z": 179 } } },
+    { "Disc": { "center": { "x": 69, "z": -61 }, "radius": 24 } },
+    { "Disc": { "center": { "x": 140, "z": -154 }, "radius": 16 } },
+    { "Disc": { "center": { "x": 181, "z": -84 }, "radius": 14 } },
+    { "Disc": { "center": { "x": -32, "z": -121 }, "radius": 14 } },
+    { "Disc": { "center": { "x": -144, "z": 44 }, "radius": 12 } },
+    { "Disc": { "center": { "x": -193, "z": 93 }, "radius": 15 } },
+    { "Disc": { "center": { "x": 59, "z": 155 }, "radius": 14 } },
+    { "Disc": { "center": { "x": 113, "z": 183 }, "radius": 12 } }
+  ],
+  "scenery": [
+    { "model": "Brazier", "at": { "x": 47, "z": 42 }, "yaw": 20, "scale": 95 },
+    { "model": "Brazier", "at": { "x": -75, "z": -63 }, "yaw": 60, "scale": 95 },
+    { "model": "Crate", "at": { "x": 82, "z": -44 }, "yaw": 65, "scale": 97 },
+    { "model": "Crate", "at": { "x": 90, "z": -54 }, "yaw": 18, "scale": 83 }
+  ],
+  "npcs": [
+    {
+      "id": 160, "role": "Merchant", "at": { "x": -96, "z": -26 },
+      "name": { "de": "Grubenhändler Oss", "en": "Oss the pit trader" },
+      "appearance": { "people": "Dwarf", "gender": "Masculine", "age": 59, "skin": 4, "hair": 1, "eyes": 3, "cloak": 0, "style": 7, "face": 6, "beard": 7, "physique": 2, "fullness": 18 },
+      "costume": { "coat": "Hide", "head": "Bare", "shoulders": "Scarf", "arms": "Leather", "legs": "Quilted", "feet": "Highboots", "back": "Bare", "dye": "Umber", "trim": "Brass" },
+      "dialogue": {
+        "de": "Stell die Stiefel ruhig hier ab. Wenn die Sohlen noch rauchen, hast du den kürzesten Weg genommen.",
+        "en": "Leave your boots here. If the soles are still smoking, you took the short way."
+      },
+      "offers": [
+        { "item": "Beeswax", "price": 3 },
+        { "item": "MoonPetal", "price": 6 },
+        { "item": "FirePlume", "price": 10 },
+        { "item": "Irontreads", "price": 29 },
+        { "item": "Pauldrons", "price": 30 },
+        { "item": "StormGuard", "price": 35 },
+        { "item": "Firewalkers", "price": 62 }
+      ]
+    },
+    {
+      "id": 161, "role": "Guide", "at": { "x": -35, "z": 49 },
+      "name": { "de": "Passführerin Yara", "en": "Yara the pass guide" },
+      "appearance": { "people": "Foxfolk", "gender": "Feminine", "age": 36, "skin": 5, "hair": 0, "eyes": 1, "cloak": 4, "style": 5, "face": 1, "physique": 0, "height": 2 },
+      "costume": { "coat": "Ranger", "head": "RangerCap", "shoulders": "Leather", "arms": "Wraps", "legs": "Chaps", "feet": "Highboots", "back": "Cape", "dye": "Oxblood", "trim": "Copper" },
+      "dialogue": {
+        "de": "Im Westen liegt der Schilfbruch, im Süden Sternhafen. Auf der Straße lassen dich die Schlackenhunde in Ruhe.",
+        "en": "Reedfen lies west, Starhaven to the south. The slag hounds leave you alone on the road."
+      },
+      "offers": []
+    },
+    {
+      "id": 162, "role": "Warden", "at": { "x": 30, "z": 107 },
+      "name": { "de": "Zöllner Dago", "en": "Dago the toll keeper" },
+      "appearance": { "people": "Human", "gender": "Masculine", "age": 49, "skin": 3, "hair": 2, "eyes": 0, "cloak": 4, "style": 1, "face": 7, "physique": 2, "height": 10, "fullness": 13 },
+      "costume": { "species": "Orc", "coat": "Sentinel", "head": "Sallet", "shoulders": "Spaulders", "arms": "Gauntlets", "legs": "Greaves", "feet": "Sabatons", "back": "Pennant", "dye": "Indigo", "trim": "Brass" },
+      "dialogue": {
+        "de": "Zoll zahlt hier nur das Erz. An guten Tagen kann ich am Klang der Achsen hören, wie viel Kupfer ein Wagen geladen hat.",
+        "en": "Only ore pays a toll here. On a good day I can tell how much copper a cart carries by the sound of its axles."
+      },
+      "offers": []
+    },
+    {
+      "id": 163, "role": "Villager", "at": { "x": 84, "z": -21 },
+      "name": { "de": "Hauerin Mette", "en": "Mette the miner" },
+      "appearance": { "people": "Human", "gender": "Feminine", "age": 43, "skin": 5, "hair": 1, "eyes": 4, "cloak": 3, "style": 4, "face": 6, "physique": 2, "height": -4, "sculpt": [8,4,0,13,-2,0,5,-4,12,4,6,6] },
+      "costume": { "coat": "Brigand", "head": "Bare", "shoulders": "Leather", "arms": "Studded", "legs": "Chaps", "feet": "Highboots", "back": "Bare", "dye": "Amber", "trim": "Obsidian" },
+      "dialogue": {
+        "de": "Hörst du den Berg singen? Im Nordosten stimmen der alte Gießer und sein Geselle mit ein.",
+        "en": "Can you hear the mountain singing? Up northeast the old caster and his apprentice join in."
+      },
+      "offers": []
+    },
+    {
+      "id": 164, "role": "Enemy", "at": { "x": -168, "z": -31 },
+      "name": { "de": "Kohlenleserin", "en": "Coal picker" },
+      "appearance": { "people": "Dwarf", "gender": "Feminine", "age": 35, "skin": 3, "hair": 2, "eyes": 5, "cloak": 2, "style": 3, "face": 1, "physique": 1, "height": 3 },
+      "costume": { "species": "Goblin", "coat": "Brigand", "head": "Bare", "shoulders": "Scarf", "arms": "Leather", "legs": "Quilted", "feet": "Turnshoes", "back": "Cape", "dye": "Graphite", "trim": "Brass" },
+      "dialogue": {
+        "de": "Ein Kohlenstück für jeden Sieg. Schau, wie schwarz meine Hände sind.",
+        "en": "A lump of coal for every victory. See how black my hands are?"
+      },
+      "offers": []
+    },
+    {
+      "id": 165, "role": "Enemy", "at": { "x": -86, "z": 45 },
+      "name": { "de": "Funkenhüter", "en": "Spark keeper" },
+      "appearance": { "people": "Stoneborn", "gender": "Masculine", "age": 64, "skin": 1, "hair": 5, "eyes": 4, "cloak": 0, "style": 2, "face": 5, "physique": 2, "height": 4 },
+      "costume": { "coat": "Mail", "head": "Bare", "shoulders": "Lamellar", "arms": "Gilded", "legs": "Greaves", "feet": "Sabatons", "back": "Bare", "dye": "Oxblood", "trim": "Copper" },
+      "dialogue": {
+        "de": "Ich bringe die Glut ins Tal. Für ein kurzes Spiel reicht die Wärme noch.",
+        "en": "I carry embers down to the valley. There’s heat enough for a short game."
+      },
+      "offers": []
+    },
+    {
+      "id": 166, "role": "Enemy", "disposition": "Aggressive", "at": { "x": -187, "z": 153 },
+      "name": { "de": "Schlackenhund", "en": "Slag hound" },
+      "appearance": { "people": "Catfolk", "gender": "Masculine", "age": 25, "skin": 0, "hair": 1, "eyes": 5, "cloak": 0, "style": 2, "face": 1, "physique": 1, "height": 6 },
+      "costume": { "species": "Wolf", "coat": "Scale", "head": "Bare", "shoulders": "Fur", "arms": "Studded", "legs": "Chaps", "feet": "Highboots", "back": "Pelt", "dye": "Oxblood", "trim": "Obsidian" },
+      "dialogue": {
+        "de": "Jeder Abdruck im Staub riecht nach dir.",
+        "en": "Every print in the dust carries your scent."
+      },
+      "offers": []
+    },
+    {
+      "id": 167, "role": "Enemy", "disposition": "Aggressive", "at": { "x": -145, "z": -148 },
+      "name": { "de": "Kupferschwinge", "en": "Copperwing" },
+      "appearance": { "people": "Riverfolk", "gender": "Feminine", "age": 42, "skin": 3, "hair": 2, "eyes": 4, "cloak": 3, "style": 1, "face": 2, "physique": 1, "height": 10 },
+      "costume": { "species": "Drake", "coat": "Scale", "head": "Bare", "shoulders": "Leather", "arms": "Gilded", "legs": "Tassets", "feet": "Highboots", "back": "Bare", "dye": "Amber", "trim": "Copper" },
+      "dialogue": {
+        "de": "Mein Schatten ist schneller als deine Hand.",
+        "en": "My shadow moves faster than your hand."
+      },
+      "offers": []
+    },
+    {
+      "id": 168, "role": "Enemy", "at": { "x": 137, "z": 141 },
+      "name": { "de": "Basaltvogt", "en": "Basalt reeve" },
+      "appearance": { "people": "Stoneborn", "gender": "Masculine", "age": 55, "skin": 4, "hair": 0, "eyes": 4, "cloak": 1, "style": 0, "face": 3, "physique": 2, "height": 17, "fullness": 20 },
+      "costume": { "species": "Minotaur", "coat": "Sentinel", "head": "Bare", "shoulders": "Spaulders", "arms": "Gauntlets", "legs": "Greaves", "feet": "Sabatons", "back": "Pennant", "dye": "Graphite", "trim": "Copper" },
+      "dialogue": {
+        "de": "Der Berg merkt sich jede Schuld. Ich führe nur das Buch.",
+        "en": "The mountain remembers every debt. I merely keep the ledger."
+      },
+      "offers": []
+    },
+    {
+      "id": 169, "role": "Enemy", "disposition": "Aggressive", "at": { "x": -48, "z": -77 },
+      "name": { "de": "Rissläuferin", "en": "Fissure runner" },
+      "appearance": { "people": "Vampire", "gender": "Feminine", "age": 32, "skin": 0, "hair": 2, "eyes": 5, "cloak": 4, "style": 9, "face": 5, "physique": 0, "height": 7 },
+      "costume": { "species": "Demon", "coat": "Ranger", "head": "Bare", "shoulders": "Lamellar", "arms": "Studded", "legs": "Greaves", "feet": "Highboots", "back": "Bare", "dye": "Heather", "trim": "Obsidian" },
+      "dialogue": {
+        "de": "Du hast die warme Seite des Steins betreten. Die gehört mir.",
+        "en": "You’ve stepped on the warm side of the stone. That side is mine."
+      },
+      "offers": []
+    },
+    {
+      "id": 170, "role": "Enemy", "at": { "x": 195, "z": -120 },
+      "name": { "de": "Gießergeselle Esko", "en": "Esko the foundry hand" },
+      "appearance": { "people": "Dwarf", "gender": "Masculine", "age": 28, "skin": 3, "hair": 2, "eyes": 0, "cloak": 1, "style": 4, "face": 4, "beard": 3, "physique": 1, "fullness": 11 },
+      "costume": { "coat": "Hide", "head": "Bare", "shoulders": "Leather", "arms": "Gauntlets", "legs": "Quilted", "feet": "Sabatons", "back": "Bare", "dye": "Oxblood", "trim": "Copper" },
+      "dialogue": {
+        "de": "Ich gebe den Takt vor. Der Meister setzt erst ein, wenn der Berg antwortet.",
+        "en": "I set the rhythm. The master only joins in when the mountain answers."
+      },
+      "offers": []
+    },
+    {
+      "id": 171, "role": "Enemy", "at": { "x": 38, "z": -24 },
+      "name": { "de": "Schachtwache Runa", "en": "Runa the shaft guard" },
+      "appearance": { "people": "Dwarf", "gender": "Feminine", "age": 51, "skin": 2, "hair": 2, "eyes": 0, "cloak": 1, "style": 6, "face": 7, "physique": 2, "height": 6, "sculpt": [15,8,2,9,-3,4,0,-12,8,9,13,6] },
+      "costume": { "coat": "Sentinel", "head": "Bare", "shoulders": "Spaulders", "arms": "Gauntlets", "legs": "Tassets", "feet": "Sabatons", "back": "Pennant", "dye": "Azure", "trim": "Brass" },
+      "equipped": ["StormGuard", "Irontreads"],
+      "dialogue": {
+        "de": "Die Straße bleibt für alle offen. Wer meine Wache ablösen will, muss mich allerdings erst am Tisch schlagen.",
+        "en": "The road stays open to everyone. But anyone hoping to take my watch has to beat me at the table first."
+      },
+      "offers": []
+    },
+    {
+      "id": 172, "role": "Enemy", "at": { "x": 182, "z": -177 },
+      "name": { "de": "Erzgießer Volkar", "en": "Volkar the bronze caster" },
+      "appearance": { "people": "Stoneborn", "gender": "Masculine", "age": 76, "skin": 5, "hair": 2, "eyes": 5, "cloak": 0, "style": 1, "face": 7, "physique": 2, "height": 22, "fullness": 25 },
+      "costume": { "coat": "Cathedral", "head": "Bare", "shoulders": "Sunburst", "arms": "Gilded", "legs": "Tassets", "feet": "Sabatons", "back": "Cape", "dye": "Oxblood", "trim": "Brass" },
+      "equipped": ["EmberHeart", "Pauldrons"],
+      "dialogue": {
+        "de": "Unter dem Kamm schlägt ein Herz aus flüssigem Erz. Esko und ich spielen im Takt. Findest du den Einsatz?",
+        "en": "A heart of molten ore beats beneath the ridge. Esko and I play in time with it. Can you find your cue?"
+      },
+      "offers": []
+    }
+  ],
+  "profiles": [
+    {
+      "id": 160, "personality": { "de": "hitzefest, großzügig mit Ratschlägen", "en": "impervious to heat, generous with advice" },
+      "history": { "de": "Mein erstes Paar Stiefel verkaufte ich an einen Mann, der barfuß vom Kamm zurückkam.", "en": "I sold my first pair of boots to a man who walked back from the crest barefoot." }
+    },
+    {
+      "id": 161, "personality": { "de": "direkt und verlässlich", "en": "plain-spoken and dependable" },
+      "history": { "de": "Ich fand den alten Südweg im Ascheregen wieder. Heute führe ich die Erzkarren bis zum Stadttor.", "en": "I found the old south road in a shower of ash. Today I lead the ore carts to the city gate." }
+    },
+    {
+      "id": 162, "personality": { "de": "musikalisch, nie um eine Zahl verlegen", "en": "musical, always has a figure in mind" },
+      "history": { "de": "Als Hafenwäger fehlte mir das Quietschen der Achsen. Darum bin ich an den Pass gezogen.", "en": "I used to weigh cargo at the docks. I missed the squeal of axles so much I moved to the pass." }
+    },
+    {
+      "id": 163, "personality": { "de": "redselig nach Schichtende", "en": "talkative at the end of a shift" },
+      "history": { "de": "Volkar lehrte mich die Stimme des Gesteins. Siehst du die Narbe? Mein erster eigener Guss.", "en": "Volkar taught me the voice of stone. See that scar? My very first casting." }
+    },
+    {
+      "id": 164, "personality": { "de": "sammelwütig und verwegen", "en": "daring, keeps every trinket" },
+      "history": { "de": "Letzten Sommer gewann ich am Kartentisch genug Kohle für einen ganzen Winter.", "en": "Last summer I won enough coal at cards to heat my house all winter." }
+    },
+    {
+      "id": 165, "personality": { "de": "bedächtig, spricht im Takt seiner Schritte", "en": "deliberate, speaks in time with his steps" },
+      "history": { "de": "Nach dem großen Regen trug ich das erste Herdfeuer bis in die Oberstadt.", "en": "After the great rains I carried the first hearth fire all the way to High Town." }
+    },
+    {
+      "id": 166, "personality": { "de": "unermüdlich auf einer Spur", "en": "tireless on a trail" },
+      "history": { "de": "Als Welpe schlief ich in der Asche eines erkalteten Ofens. Ich kehre noch immer dorthin zurück.", "en": "As a pup I slept in the ashes of a cold furnace. I still return there." }
+    },
+    {
+      "id": 167, "personality": { "de": "eitel, vermeidet kalten Wind", "en": "vain, avoids cold winds" },
+      "history": { "de": "In der Hitze des Westhangs färbten sich meine ersten Schuppen kupferrot.", "en": "The heat of the western slope turned my first scales copper red." }
+    },
+    {
+      "id": 168, "personality": { "de": "streng, achtet jedes gegebene Wort", "en": "stern, honours every promise" },
+      "history": { "de": "Seit einem Menschenalter kerbe ich die Schulden der Gilde in eine Basaltsäule.", "en": "For a lifetime I’ve carved the guild’s debts into a basalt column." }
+    },
+    {
+      "id": 169, "personality": { "de": "ungeduldig, liebt hohe Einsätze", "en": "impatient, loves high stakes" },
+      "history": { "de": "Ich habe die Schlucht als Erste überquert. Damit gehören mir beide Seiten.", "en": "I was the first across the rift. That makes both banks mine." }
+    },
+    {
+      "id": 170, "personality": { "de": "ehrgeizig und seinem Meister treu", "en": "ambitious and loyal to his master" },
+      "history": { "de": "Die Lieder der Gießer kannte ich, lange bevor ich meinen ersten Tiegel hob.", "en": "I knew the foundry songs long before I lifted my first crucible." }
+    },
+    {
+      "id": 171, "personality": { "de": "unbestechlich, liebt knappe Siege", "en": "incorruptible, delights in close victories" },
+      "history": { "de": "Den Ehrenposten am Schacht gewann ich in einer Partie, die bis zum Morgengrauen dauerte.", "en": "I won my post of honour at the shaft in a game that lasted until dawn." }
+    },
+    {
+      "id": 172, "personality": { "de": "gestreng, summt beim Nachdenken", "en": "exacting, hums as he thinks" },
+      "history": { "de": "Das erste Hafenlicht goss ich aus dem Erz des Glutkamms. Esko bewahrt noch heute die Form auf.", "en": "I cast the first harbour light from the ore of Embercrest. Esko still keeps the mould." }
+    }
+  ],
+  "patrols": [
+    { "id": 162, "route": [{ "x": 24, "z": 142 }, { "x": 26, "z": 174 }] },
+    { "id": 163, "route": [{ "x": 127, "z": -24 }, { "x": 120, "z": 1 }] },
+    { "id": 164, "route": [{ "x": -135, "z": -35 }] },
+    { "id": 165, "route": [{ "x": -111, "z": 33 }, { "x": -116, "z": 55 }] },
+    { "id": 166, "route": [{ "x": -206, "z": 126 }, { "x": -206, "z": 187 }] },
+    { "id": 167, "route": [{ "x": -104, "z": -169 }, { "x": -156, "z": -180 }] },
+    { "id": 168, "route": [{ "x": 193, "z": 127 }, { "x": 182, "z": 161 }] },
+    { "id": 169, "route": [{ "x": -12, "z": -71 }, { "x": 18, "z": -97 }] },
+    { "id": 170, "route": [{ "x": 213, "z": -140 }, { "x": 173, "z": -126 }] }
+  ],
+  "tiers": [
+    { "id": 164, "tier": 1 },
+    { "id": 165, "tier": 1 },
+    { "id": 166, "tier": 1 },
+    { "id": 167, "tier": 1 },
+    { "id": 168, "tier": 1 },
+    { "id": 169, "tier": 1 },
+    { "id": 170, "tier": 1 },
+    { "id": 171, "tier": 2 },
+    { "id": 172, "tier": 2 }
+  ],
+  "loot": [
+    { "id": 164, "level": 7, "xp": 100, "gold": 10, "gear": "Irontreads", "card": false, "respawn_secs": 50, "enemy_life": 9, "enemy_opening": "Fortune" },
+    { "id": 165, "level": 7, "xp": 100, "gold": 10, "gear": "FrostSignet", "card": false, "respawn_secs": 50, "enemy_life": 9, "enemy_opening": "Insight" },
+    { "id": 166, "level": 8, "xp": 112, "gold": 11, "gear": "BoarCap", "card": false, "respawn_secs": 55, "enemy_life": 10, "enemy_opening": "Fortune" },
+    { "id": 167, "level": 8, "xp": 115, "gold": 11, "gear": "StarCirclet", "card": false, "respawn_secs": 55, "enemy_life": 10, "enemy_opening": "Treasure" },
+    { "id": 168, "level": 9, "xp": 125, "gold": 12, "gear": "Pauldrons", "card": false, "respawn_secs": 60, "enemy_life": 11, "enemy_opening": "Supplies" },
+    { "id": 169, "level": 9, "xp": 128, "gold": 12, "gear": "BriarBand", "card": false, "respawn_secs": 60, "enemy_life": 11, "enemy_opening": "Wisdom" },
+    { "id": 170, "level": 9, "xp": 135, "gold": 13, "gear": "StormGuard", "card": false, "respawn_secs": 70, "enemy_life": 11, "enemy_opening": "Insight" },
+    { "id": 171, "level": 10, "xp": 150, "gold": 15, "gear": "Firewalkers", "card": false, "respawn_secs": 90, "enemy_life": 12, "enemy_opening": "Vanguard" },
+    { "id": 172, "level": 10, "xp": 175, "gold": 19, "gear": "EmberHeart", "card": true, "respawn_secs": 120, "enemy_life": 13, "enemy_opening": "Treasure", "reinforcements": [170, 0, 0] }
+  ]
+}

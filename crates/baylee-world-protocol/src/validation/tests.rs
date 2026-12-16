@@ -225,6 +225,7 @@ fn snapshot() -> Snapshot {
         portal: None,
     };
     Snapshot {
+        routes: crate::RegionMap::new([(Zone::Town, Zone::Forest), (Zone::Forest, Zone::Town)]),
         exits: vec![crate::Exit {
             at: Point::default(),
             to: Zone::Forest,

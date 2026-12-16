@@ -14,6 +14,7 @@ mod messages;
 pub mod owner;
 mod relay;
 mod roster;
+mod routes;
 /// Adventure progression, balance and private loadouts.
 pub mod rpg;
 mod scenery;
@@ -29,10 +30,11 @@ pub use market::*;
 pub use messages::*;
 pub use relay::*;
 pub use roster::*;
+pub use routes::*;
 pub use scenery::*;
 
 /// The three gateway links negotiate this version independently of table rules.
-pub const VERSION: u16 = 14;
+pub const VERSION: u16 = 15;
 /// Private, one-way bookmarks per character.
 pub const FRIEND_LIMIT: usize = 100;
 /// Same minimal public identity as in a guild directory.

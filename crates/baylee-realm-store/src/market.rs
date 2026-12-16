@@ -9,7 +9,7 @@ use super::{
 };
 use baylee_world_protocol::{
     Character, Listing, MARKET_LIMIT, MARKET_MAX_PRICE, MARKET_OWN_LIMIT, MarketCommand,
-    MarketView, Prize, Zone, decks,
+    MarketView, Prize, decks,
 };
 
 fn listing(row: &QueryResult, hero: Uuid) -> Result<Listing, Error> {
@@ -44,7 +44,7 @@ impl Store {
         current: &Character,
         command: MarketCommand,
     ) -> Result<(Character, MarketView), Error> {
-        if current.zone != Zone::Town || !valid_owner(owner) || !valid_uuid(current.id) {
+        if !current.zone.is_town() || !valid_owner(owner) || !valid_uuid(current.id) {
             return Err(Error::Invalid);
         }
         let tx = self.transaction().await?;

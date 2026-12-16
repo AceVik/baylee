@@ -1,0 +1,227 @@
+{
+  "spawn": { "x": 0, "z": 185 },
+  "exit": { "x": 0, "z": 210 },
+  "exits": [
+    { "at": { "x": 0, "z": 210 }, "to": "Meadow", "edge": { "x": 0, "z": 235 } },
+    { "at": { "x": -210, "z": 65 }, "to": "Forest", "edge": { "x": -235, "z": 65 } },
+    { "at": { "x": 210, "z": 0 }, "to": "Ridge", "edge": { "x": 235, "z": 0 } }
+  ],
+  "obstacles": [
+    { "Rect": { "min": { "x": -200, "z": -160 }, "max": { "x": -35, "z": -82 } } },
+    { "Rect": { "min": { "x": 34, "z": -202 }, "max": { "x": 103, "z": -58 } } },
+    { "Rect": { "min": { "x": 65, "z": 46 }, "max": { "x": 195, "z": 121 } } },
+    { "Rect": { "min": { "x": -173, "z": 112 }, "max": { "x": -51, "z": 178 } } },
+    { "Disc": { "center": { "x": -91, "z": -34 }, "radius": 8 } },
+    { "Disc": { "center": { "x": -44, "z": 69 }, "radius": 8 } },
+    { "Disc": { "center": { "x": 144, "z": -78 }, "radius": 8 } },
+    { "Disc": { "center": { "x": 37, "z": 147 }, "radius": 8 } },
+    { "Disc": { "center": { "x": -201, "z": 137 }, "radius": 8 } }
+  ],
+  "scenery": [
+    { "model": "Brazier", "at": { "x": -52, "z": 114 }, "yaw": 22, "scale": 85 },
+    { "model": "Brazier", "at": { "x": 67, "z": 47 }, "yaw": 7, "scale": 85 }
+  ],
+  "npcs": [
+    {
+      "id": 130, "role": "Guide", "at": { "x": -23, "z": 158 },
+      "name": { "de": "Fährtenleserin Suri", "en": "Suri the tracker" },
+      "appearance": { "people": "Riverfolk", "gender": "Feminine", "age": 46, "skin": 2, "hair": 3, "eyes": 1, "cloak": 2, "style": 8, "face": 6, "physique": 0, "height": 8 },
+      "costume": { "coat": "Ranger", "head": "Bare", "shoulders": "Leather", "arms": "Wraps", "legs": "Chaps", "feet": "Highboots", "back": "Cape", "dye": "Lagoon", "trim": "Copper" },
+      "dialogue": {
+        "de": "Im Osten liegt der Glutkamm, im Westen der Flüsterwald. Die Schritte im Norden sind nur dein Echo. Meistens.",
+        "en": "Embercrest lies east, Whisperwood west. Those footsteps to the north are just your echo. Usually."
+      },
+      "offers": []
+    },
+    {
+      "id": 131, "role": "Merchant", "at": { "x": 44, "z": 24 },
+      "name": { "de": "Kräutersammler Tann", "en": "Tann the herbalist" },
+      "appearance": { "people": "Human", "gender": "Masculine", "age": 68, "skin": 4, "hair": 5, "eyes": 1, "cloak": 0, "style": 6, "face": 7, "beard": 6, "physique": 1, "height": -6 },
+      "costume": { "coat": "Pilgrim", "head": "Turban", "shoulders": "Scarf", "arms": "Wraps", "legs": "Breeches", "feet": "Turnshoes", "back": "Bare", "dye": "Moss", "trim": "Jade" },
+      "dialogue": {
+        "de": "Mondblüten schließen sich beim ersten Vogelruf. Für ein Fläschchen muss ich dreimal vor dem Reiher aufstehen.",
+        "en": "Moon blossoms close at the first bird call. One bottle takes three mornings of waking before the heron."
+      },
+      "offers": [
+        { "item": "Beeswax", "price": 3 },
+        { "item": "MoonPetal", "price": 5 },
+        { "item": "FirePlume", "price": 10 },
+        { "item": "MossCape", "price": 17 },
+        { "item": "BoneTorc", "price": 18 },
+        { "item": "Tideglass", "price": 31 }
+      ]
+    },
+    {
+      "id": 132, "role": "Warden", "at": { "x": -141, "z": 90 },
+      "name": { "de": "Deichwart Hasso", "en": "Hasso the bank warden" },
+      "appearance": { "people": "Dwarf", "gender": "Masculine", "age": 57, "skin": 2, "hair": 2, "eyes": 3, "cloak": 0, "style": 1, "face": 3, "physique": 2, "height": 9, "fullness": 20 },
+      "costume": { "species": "Troll", "coat": "Mail", "head": "Sallet", "shoulders": "Lamellar", "arms": "Leather", "legs": "Greaves", "feet": "Sabatons", "back": "Pennant", "dye": "Azure", "trim": "Silver" },
+      "dialogue": {
+        "de": "Ein guter Deich knarrt kaum. Ein sehr guter Deich knarrt überhaupt nicht. Diesen hier kenne ich am Klang.",
+        "en": "A good bank barely creaks. A really good bank never creaks at all. I know this one by ear."
+      },
+      "offers": []
+    },
+    {
+      "id": 133, "role": "Villager", "at": { "x": -48, "z": -33 },
+      "name": { "de": "Laternenbinderin Kira", "en": "Kira the lantern maker" },
+      "appearance": { "people": "Elf", "gender": "Feminine", "age": 31, "skin": 5, "hair": 4, "eyes": 4, "cloak": 5, "style": 5, "face": 2, "physique": 0, "height": -3 },
+      "costume": { "coat": "Linen", "head": "Bare", "shoulders": "Scarf", "arms": "Gilded", "legs": "Breeches", "feet": "Sandals", "back": "Bare", "dye": "Rose", "trim": "Brass" },
+      "dialogue": {
+        "de": "Ein Schilfhalm, ein wenig Wachs von Finka und schon trägt das Wasser ein Licht bis zum Meer.",
+        "en": "A reed, a little wax from Finka and the water carries a light all the way to the sea."
+      },
+      "offers": []
+    },
+    {
+      "id": 134, "role": "Enemy", "disposition": "Aggressive", "at": { "x": 82, "z": 164 },
+      "name": { "de": "Schilfschleicher", "en": "Reed stalker" },
+      "appearance": { "people": "Riverfolk", "gender": "Masculine", "age": 34, "skin": 4, "hair": 1, "eyes": 4, "cloak": 3, "style": 1, "face": 2, "physique": 0, "height": -8 },
+      "costume": { "species": "Lizard", "coat": "Hide", "head": "Bare", "shoulders": "Leather", "arms": "Leather", "legs": "Chaps", "feet": "Sandals", "back": "Pelt", "dye": "Moss", "trim": "Copper" },
+      "dialogue": {
+        "de": "Drei Schritte. So weit kamst du, bis die Halme dich verrieten.",
+        "en": "Three steps. That’s as far as you got before the reeds gave you away."
+      },
+      "offers": []
+    },
+    {
+      "id": 135, "role": "Enemy", "at": { "x": -92, "z": 200 },
+      "name": { "de": "Schlicksammlerin Pott", "en": "Pott the mudlark" },
+      "appearance": { "people": "Dwarf", "gender": "Feminine", "age": 30, "skin": 3, "hair": 4, "eyes": 1, "cloak": 0, "style": 0, "face": 3, "physique": 2, "height": -8, "fullness": 12 },
+      "costume": { "species": "Goblin", "coat": "Brigand", "head": "Cowl", "shoulders": "Scarf", "arms": "Wraps", "legs": "Quilted", "feet": "Highboots", "back": "Bare", "dye": "Umber", "trim": "Jade" },
+      "dialogue": {
+        "de": "Gestern ein silberner Löffel. Heute ein ganzer Satz Karten. Mal sehen, ob sie noch taugen.",
+        "en": "Yesterday a silver spoon. Today a whole deck. Let’s see if it still plays."
+      },
+      "offers": []
+    },
+    {
+      "id": 136, "role": "Enemy", "at": { "x": -146, "z": -23 },
+      "name": { "de": "Stegschläfer", "en": "Jetty sleeper" },
+      "appearance": { "people": "Human", "gender": "Masculine", "age": 48, "skin": 2, "hair": 1, "eyes": 0, "cloak": 4, "style": 2, "face": 2, "physique": 2, "height": 9, "fullness": 18 },
+      "costume": { "species": "Ogre", "coat": "Hide", "head": "Bare", "shoulders": "Fur", "arms": "Studded", "legs": "Breeches", "feet": "Turnshoes", "back": "Pelt", "dye": "Lagoon", "trim": "Obsidian" },
+      "dialogue": {
+        "de": "Man nennt mich so, seit ich im Schlaf eine Partie gewonnen habe. Behauptet jedenfalls die Laternenbinderin.",
+        "en": "I earned that name by winning a game in my sleep. Or so the lantern maker says."
+      },
+      "offers": []
+    },
+    {
+      "id": 137, "role": "Enemy", "at": { "x": 170, "z": -34 },
+      "name": { "de": "Glasflüglerin Lyr", "en": "Lyr Glasswing" },
+      "appearance": { "people": "Riverfolk", "gender": "Feminine", "age": 42, "skin": 0, "hair": 5, "eyes": 3, "cloak": 1, "style": 4, "face": 4, "physique": 1, "height": 6 },
+      "costume": { "species": "Angel", "coat": "Astral", "head": "Circlet", "shoulders": "Bare", "arms": "Gilded", "legs": "Tassets", "feet": "Sandals", "back": "Bare", "dye": "Pearl", "trim": "Silver" },
+      "dialogue": {
+        "de": "Halt die Karten gegen das Licht. Siehst du den Fluss darin?",
+        "en": "Hold your cards up to the light. Can you see the river in them?"
+      },
+      "offers": []
+    },
+    {
+      "id": 138, "role": "Enemy", "disposition": "Aggressive", "at": { "x": 175, "z": -161 },
+      "name": { "de": "Moorwolf", "en": "Mire wolf" },
+      "appearance": { "people": "Catfolk", "gender": "Masculine", "age": 27, "skin": 4, "hair": 0, "eyes": 1, "cloak": 3, "style": 0, "face": 3, "physique": 1, "height": 8 },
+      "costume": { "species": "Wolf", "coat": "Ranger", "head": "Bare", "shoulders": "Fur", "arms": "Leather", "legs": "Chaps", "feet": "Highboots", "back": "Pelt", "dye": "Graphite", "trim": "Silver" },
+      "dialogue": {
+        "de": "Hörst du den zweiten Schritt? Den dritten wirst du nicht mehr hören.",
+        "en": "Hear that second footstep? You won’t hear the third."
+      },
+      "offers": []
+    },
+    {
+      "id": 139, "role": "Enemy", "disposition": "Aggressive", "at": { "x": 11, "z": -116 },
+      "name": { "de": "Irrlichtfängerin", "en": "Wisp catcher" },
+      "appearance": { "people": "Vampire", "gender": "Feminine", "age": 38, "skin": 1, "hair": 0, "eyes": 5, "cloak": 5, "style": 3, "face": 3, "physique": 0, "height": 9, "sculpt": [-6,-5,9,15,3,4,8,-9,-4,4,4,0] },
+      "costume": { "coat": "Oracle", "head": "Cowl", "shoulders": "Scarf", "arms": "Gilded", "legs": "Quilted", "feet": "Highboots", "back": "Cape", "dye": "Heather", "trim": "Jade" },
+      "dialogue": {
+        "de": "Ein Licht für jeden verirrten Gedanken. Deines leuchtet besonders hell.",
+        "en": "One light for every wandering thought. Yours shines so brightly."
+      },
+      "offers": []
+    },
+    {
+      "id": 140, "role": "Enemy", "at": { "x": -75, "z": -194 },
+      "name": { "de": "Uld, der Weidenkönig", "en": "Uld the willow king" },
+      "appearance": { "people": "Elf", "gender": "Masculine", "age": 78, "skin": 3, "hair": 5, "eyes": 2, "cloak": 3, "style": 3, "face": 7, "physique": 1, "height": 16 },
+      "costume": { "species": "Stag", "coat": "Cathedral", "head": "Bare", "shoulders": "Sunburst", "arms": "Gilded", "legs": "Tassets", "feet": "Sabatons", "back": "Cape", "dye": "Lagoon", "trim": "Jade" },
+      "equipped": ["Tideglass"],
+      "dialogue": {
+        "de": "Die Weiden wissen noch, wo hier einst eine Straße lag. An ihrem Ende haben wir um ganze Inseln gespielt.",
+        "en": "The willows remember the old road beneath this water. At its end we used to play for entire islands."
+      },
+      "offers": []
+    }
+  ],
+  "profiles": [
+    {
+      "id": 130, "personality": { "de": "scharfsinnig und trocken", "en": "quick-witted and dry" },
+      "history": { "de": "Früher zeichnete ich die Ufer nach jeder Flut neu. Heute erkenne ich sie am Ruf der Frösche.", "en": "I used to redraw the banks after each flood. Now I know them by the calls of the frogs." }
+    },
+    {
+      "id": 131, "personality": { "de": "bedächtig, kennt alle Vögel beim Namen", "en": "deliberate, knows every bird by name" },
+      "history": { "de": "Als Schiffskoch lernte ich von den Hafenheilern, wie man Blüten in Salz einlegt.", "en": "When I was a ship’s cook, the harbour healers taught me to preserve blossoms in salt." }
+    },
+    {
+      "id": 132, "personality": { "de": "gewissenhaft, fürchtet die Stille", "en": "conscientious, wary of silence" },
+      "history": { "de": "Als ich die erste Flut kommen hörte, weckte ich das ganze Ufer mit zwei Blechtellern.", "en": "When I heard the first flood coming I woke the whole bank with a pair of tin plates." }
+    },
+    {
+      "id": 133, "personality": { "de": "leise und abergläubisch", "en": "soft-spoken and superstitious" },
+      "history": { "de": "Jedes Jahr schicke ich eine Laterne zu meiner Schwester Enna in Sternhafen. Nur eine kam zurück.", "en": "Each year I send a lantern to my sister Enna in Starhaven. Only one has ever returned." }
+    },
+    {
+      "id": 134, "personality": { "de": "wortkarg, hört genau hin", "en": "taciturn, listens closely" },
+      "history": { "de": "Als Kundschafter erkannte ich jeden, der nachts über den Damm ging, am Schritt.", "en": "As a scout I could tell who was crossing the causeway in the dark by their tread." }
+    },
+    {
+      "id": 135, "personality": { "de": "neugierig, schätzt alles in Silber", "en": "curious, values everything in silver" },
+      "history": { "de": "Ich kenne die Geschichte jedes verlorenen Löffels zwischen Wald und Meer.", "en": "I know the history of every lost spoon between the forest and the sea." }
+    },
+    {
+      "id": 136, "personality": { "de": "gelassen, vergisst selten eine Karte", "en": "easygoing, rarely forgets a card" },
+      "history": { "de": "Beim Bau des ersten Stegs habe ich mit dem letzten Nagel meinen Wecker versenkt.", "en": "I helped build the first jetty. With the last nail I sank my alarm clock." }
+    },
+    {
+      "id": 137, "personality": { "de": "wissbegierig, spielt gern mit Licht", "en": "inquisitive, fascinated by light" },
+      "history": { "de": "In den feinen Linien meiner Flügel kann ich noch die alten Wasserläufe erkennen.", "en": "I can still see the old waterways traced in the veins of my wings." }
+    },
+    {
+      "id": 138, "personality": { "de": "leise, geduldig auf der Jagd", "en": "silent, patient on the hunt" },
+      "history": { "de": "Ich bin einer blauen Flamme vom Glutkamm bis ins Moor gefolgt.", "en": "I followed a blue flame from Embercrest into the mire." }
+    },
+    {
+      "id": 139, "personality": { "de": "sammelt Erinnerungen, spricht in Bildern", "en": "collects memories, speaks in images" },
+      "history": { "de": "Meine ersten Irrlichter fing ich mit einem Netz aus den Haaren des Weidenkönigs.", "en": "I caught my first wisps in a net woven from the willow king’s hair." }
+    },
+    {
+      "id": 140, "personality": { "de": "feierlich, unterbricht nie", "en": "solemn, never interrupts" },
+      "history": { "de": "Mein Reich gab ich den Fluten. Die Erinnerung an jede Insel hüte ich in einem Glastropfen.", "en": "I yielded my realm to the flood. I keep the memory of each island in a drop of glass." }
+    }
+  ],
+  "patrols": [
+    { "id": 132, "route": [{ "x": -95, "z": 87 }, { "x": -72, "z": 72 }] },
+    { "id": 133, "route": [{ "x": -46, "z": -61 }, { "x": -20, "z": -49 }] },
+    { "id": 134, "route": [{ "x": 118, "z": 148 }, { "x": 143, "z": 189 }] },
+    { "id": 135, "route": [{ "x": -151, "z": 200 }] },
+    { "id": 136, "route": [{ "x": -194, "z": -34 }, { "x": -181, "z": -10 }] },
+    { "id": 137, "route": [{ "x": 120, "z": -31 }] },
+    { "id": 138, "route": [{ "x": 203, "z": -130 }, { "x": 201, "z": -185 }] },
+    { "id": 139, "route": [{ "x": -12, "z": -121 }, { "x": 11, "z": -158 }] }
+  ],
+  "tiers": [
+    { "id": 136, "tier": 1 },
+    { "id": 137, "tier": 1 },
+    { "id": 138, "tier": 1 },
+    { "id": 139, "tier": 1 },
+    { "id": 140, "tier": 1 }
+  ],
+  "loot": [
+    { "id": 134, "level": 4, "xp": 72, "gold": 7, "gear": "Swiftsteps", "card": false, "respawn_secs": 40, "enemy_life": 7 },
+    { "id": 135, "level": 4, "xp": 72, "gold": 7, "gear": "FrostSignet", "card": false, "respawn_secs": 40, "enemy_life": 7, "enemy_opening": "Fortune" },
+    { "id": 136, "level": 5, "xp": 80, "gold": 9, "gear": "BoneTorc", "card": false, "respawn_secs": 45, "enemy_life": 8 },
+    { "id": 137, "level": 5, "xp": 82, "gold": 9, "gear": "MossCape", "card": false, "respawn_secs": 50, "enemy_life": 8, "enemy_opening": "Insight" },
+    { "id": 138, "level": 5, "xp": 80, "gold": 9, "gear": "BoarCap", "card": false, "respawn_secs": 45, "enemy_life": 8 },
+    { "id": 139, "level": 6, "xp": 90, "gold": 10, "gear": "BriarBand", "card": false, "respawn_secs": 55, "enemy_life": 9, "enemy_opening": "Fortune" },
+    { "id": 140, "level": 6, "xp": 105, "gold": 12, "gear": "Tideglass", "card": false, "respawn_secs": 85, "enemy_life": 9, "enemy_opening": "Wisdom" }
+  ]
+}

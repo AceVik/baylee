@@ -85,7 +85,7 @@ fn the_gateway_holds_both_keys_and_only_the_realm_has_a_database() {
             Some(OsStr::new("ws://127.0.0.1:28788"))
         );
     }
-    assert_eq!(value(&zone, "BAYLEE_WORLD_CAPACITY"), Some(OsStr::new("3")));
+    assert_eq!(value(&zone, "BAYLEE_WORLD_CAPACITY"), None);
     assert_eq!(value(&zone, "DATABASE_URL"), None);
     for key in [
         "BAYLEE_REALM_STORY_MODEL",

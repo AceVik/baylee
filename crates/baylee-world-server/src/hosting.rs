@@ -363,9 +363,9 @@ mod tests {
     }
 
     #[test]
-    fn one_worker_can_advance_all_three_regions_in_the_same_tick() {
+    fn one_worker_can_advance_all_regions_in_the_same_tick() {
         let world = World::builtin().unwrap();
-        let mut host = Hosting::new(&world, 3);
+        let mut host = Hosting::new(&world, u8::try_from(Zone::ALL.len()).unwrap());
         let mut expected = BTreeMap::new();
         for (epoch, zone) in (1_u64..).zip(Zone::ALL) {
             let id = Uuid::now_v7();

@@ -49,6 +49,7 @@ pub struct Motion {
 /// staff can never serve a mix of two package versions within an assignment.
 pub struct Simulation<'a> {
     zone: &'a ZoneSpec,
+    present: bool,
     nav: &'a Navigation,
     actors: BTreeMap<Uuid, Traveller>,
     patrols: Vec<Roamer>,
@@ -303,6 +304,7 @@ impl<'a> Simulation<'a> {
             .collect();
         Self {
             zone,
+            present: world.regions().contains(&id),
             nav: world.navigation(id),
             actors: BTreeMap::new(),
             patrols,
@@ -317,7 +319,10 @@ impl<'a> Simulation<'a> {
     /// Restore a legal checkpoint and its walking speed. Duplicate
     /// admissions are idempotent and cannot rewind a moving actor.
     pub fn enter_at_speed(&mut self, id: Uuid, at: Point, speed_percent: u8) -> bool {
-        if id.get_version_num() != 7 || !self.zone.walkable(at) || speed_percent > MAX_SPEED_PERCENT
+        if !self.present
+            || id.get_version_num() != 7
+            || !self.zone.walkable(at)
+            || speed_percent > MAX_SPEED_PERCENT
         {
             return false;
         }

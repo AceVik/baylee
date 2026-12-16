@@ -186,6 +186,7 @@ impl Snapshot {
             && self.obstacles.len() <= 32
             && self.obstacles.iter().copied().all(crate::Footprint::valid)
             && (1..crate::Zone::ALL.len()).contains(&self.exits.len())
+            && self.routes.agrees(self.me.zone, &self.exits)
             && self.exits.first().is_some_and(|gate| gate.at == self.exit)
             && distinct(self.exits.iter().map(|gate| gate.to))
             && self

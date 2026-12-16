@@ -17,6 +17,16 @@ pub(super) struct Package {
     pub(super) forest: ZoneSpec,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) dungeon: Option<ZoneSpec>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) meadow: Option<ZoneSpec>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) fen: Option<ZoneSpec>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) ridge: Option<ZoneSpec>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) capital: Option<ZoneSpec>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) harbor: Option<ZoneSpec>,
     pub(super) quests: Vec<Quest>,
 }
 
@@ -130,6 +140,10 @@ pub struct Loot {
     pub enemy_opening: Option<BossOpening>,
 }
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde borrows the field for skip_serializing_if"
+)]
 fn no_escorts(ids: &[u16; 3]) -> bool {
     *ids == [0; 3]
 }

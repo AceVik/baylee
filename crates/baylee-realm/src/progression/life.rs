@@ -2,11 +2,11 @@
 //! result sees the same gear, deck, talents, enemy settings and entry life.
 
 use baylee_world_engine::{Loot, World};
-use baylee_world_protocol::{Character, Item, Notice, Outcome, Zone, rpg};
+use baylee_world_protocol::{Character, Item, Notice, Outcome, rpg};
 use uuid::Uuid;
 
 pub(crate) fn rest(c: &mut Character) -> Result<(), Notice> {
-    if c.zone != Zone::Town {
+    if !c.zone.is_town() {
         return Err(Notice::Unavailable);
     }
     c.set_life(c.max_life(), 0);

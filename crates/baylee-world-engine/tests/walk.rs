@@ -108,6 +108,41 @@ fn each_trail_walks_into_a_single_crossing_and_returns_to_its_own_gate() {
 }
 
 #[test]
+fn walk_from_the_fountain_to_the_docks_and_back_over_the_ridge() {
+    let world = World::builtin().unwrap();
+    let id = Uuid::now_v7();
+    let mut zone = Zone::Town;
+    let mut at = world.zone(zone).spawn;
+    for next in [
+        Zone::Meadow,
+        Zone::Capital,
+        Zone::Harbor,
+        Zone::Capital,
+        Zone::Ridge,
+        Zone::Fen,
+        Zone::Forest,
+        Zone::Town,
+    ] {
+        let area = world.zone(zone);
+        let mut sim = Simulation::new(&world, zone);
+        assert!(sim.enter(id, at));
+        let gate = area.exits.iter().find(|e| e.to == next).unwrap();
+        let steps = walk(area, &mut sim, id, at, gate.edge);
+        let transitions: Vec<_> = steps
+            .windows(2)
+            .filter_map(|pair| area.crossing(pair[0], pair[1]))
+            .collect();
+        assert_eq!(transitions, [next], "approaching {next:?} from {zone:?}");
+        at = world.landing(zone, next).unwrap();
+        zone = next;
+    }
+    let area = world.zone(zone);
+    let mut sim = Simulation::new(&world, zone);
+    assert!(sim.enter(id, at));
+    walk(area, &mut sim, id, at, area.spawn);
+}
+
+#[test]
 fn the_bellkeeper_is_reachable_only_through_all_three_archways() {
     let world = World::builtin().unwrap();
     let zone = Zone::Dungeon;

@@ -1,6 +1,6 @@
 //! The starter pack doubles as a gallery for world authors.
 
-use baylee_world_engine::World;
+use baylee_world_engine::{PackFormat, STARTER_PACK, World};
 use baylee_world_protocol::{
     Coat, Headdress, Item, NpcCostume, NpcSpecies, People, Shoulders, Zone,
 };
@@ -45,9 +45,12 @@ fn each_body_plan_has_a_resident_with_a_story_and_an_outfit() {
 fn changing_costume_leaves_stock_challenges_and_quest_links_intact() {
     let dressed = World::builtin().unwrap();
     let mut file: Value =
-        serde_json::from_slice(include_bytes!("../content/sonnenhain.json")).unwrap();
-    for zone in ["town", "forest", "dungeon"] {
-        for npc in file[zone]["npcs"].as_array_mut().unwrap() {
+        serde_json::from_slice(&PackFormat::Json.convert(STARTER_PACK).unwrap()).unwrap();
+    for zone in file.as_object_mut().unwrap().values_mut() {
+        let Some(npcs) = zone.get_mut("npcs") else {
+            continue;
+        };
+        for npc in npcs.as_array_mut().unwrap() {
             npc.as_object_mut().unwrap().remove("costume");
         }
     }
