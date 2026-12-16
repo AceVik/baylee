@@ -98,24 +98,28 @@ impl Realm<'_> {
 
 #[test]
 fn presence_only_refreshes_subscribers_and_leaving_drops_pending_updates() {
-    let [a, b, c, x, y, z] = std::array::from_fn(|_| Uuid::now_v7());
+    let [subscriber, peer, guest, owner_id, peer_id, guest_id] =
+        std::array::from_fn(|_| Uuid::now_v7());
     let mut friends = Directories::default();
     friends.enter(
-        a,
-        x,
+        subscriber,
+        owner_id,
         vec![Friend {
-            id: y,
+            id: peer_id,
             name: "Rin".into(),
             online: false,
         }],
     );
     friends.dirty.clear();
-    friends.enter(c, z, vec![]);
+    friends.enter(guest, guest_id, vec![]);
     assert!(friends.dirty.is_empty());
-    friends.enter(b, y, vec![]);
-    assert_eq!(std::mem::take(&mut friends.dirty), BTreeSet::from([a]));
-    friends.leave(b, y);
-    assert_eq!(friends.dirty, BTreeSet::from([a]));
-    friends.leave(a, x);
+    friends.enter(peer, peer_id, vec![]);
+    assert_eq!(
+        std::mem::take(&mut friends.dirty),
+        BTreeSet::from([subscriber])
+    );
+    friends.leave(peer, peer_id);
+    assert_eq!(friends.dirty, BTreeSet::from([subscriber]));
+    friends.leave(subscriber, owner_id);
     assert!(friends.dirty.is_empty());
 }

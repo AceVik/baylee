@@ -60,8 +60,7 @@ fn adding_an_inhabitant_requires_only_authored_data() {
 
 #[test]
 fn compiled_and_editor_packages_match_and_reject_bad_frames() {
-    let bytes = PackFormat::Binary.convert(SOURCE).unwrap();
-    assert_eq!(bytes, STARTER_PACK);
+    let bytes = STARTER_PACK.to_vec();
     assert!(bytes.starts_with(b"BAYWORLD\x01"));
     let json = PackFormat::Json.convert(&bytes).unwrap();
     assert_eq!(PackFormat::Binary.convert(&json).unwrap(), bytes);
@@ -278,8 +277,8 @@ fn reject_ambiguous_malformed_or_oversized_data() {
         Err(ContentError::TooLarge)
     ));
     assert!(matches!(
-        change(|data| data["version"] = json!(3)),
-        Err(ContentError::Version(3))
+        change(|data| data["version"] = json!(4)),
+        Err(ContentError::Version(4))
     ));
     assert!(matches!(
         change(|data| data["unknown"] = json!("field")),

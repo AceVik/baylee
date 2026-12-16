@@ -1,0 +1,241 @@
+{
+  "spawn": { "x": -185, "z": 10 },
+  "exit": { "x": -210, "z": 10 },
+  "exits": [
+    { "at": { "x": -210, "z": 10 }, "to": "Town", "edge": { "x": -235, "z": 10 } },
+    { "at": { "x": 0, "z": -210 }, "to": "Fen", "edge": { "x": 0, "z": -235 } },
+    { "at": { "x": 210, "z": 10 }, "to": "Capital", "edge": { "x": 235, "z": 10 } }
+  ],
+  "obstacles": [
+    { "Disc": { "center": { "x": -102, "z": -48 }, "radius": 23 } },
+    { "Disc": { "center": { "x": -54, "z": 62 }, "radius": 12 } },
+    { "Disc": { "center": { "x": 54, "z": -47 }, "radius": 7 } },
+    { "Disc": { "center": { "x": 112, "z": -55 }, "radius": 7 } },
+    { "Disc": { "center": { "x": 168, "z": -45 }, "radius": 7 } },
+    { "Disc": { "center": { "x": 80, "z": -104 }, "radius": 7 } },
+    { "Disc": { "center": { "x": 142, "z": -108 }, "radius": 7 } },
+    { "Disc": { "center": { "x": 134, "z": 88 }, "radius": 7 } },
+    { "Disc": { "center": { "x": -160, "z": 90 }, "radius": 7 } },
+    { "Rect": { "min": { "x": -206, "z": -158 }, "max": { "x": -88, "z": -99 } } },
+    { "Rect": { "min": { "x": 42, "z": 56 }, "max": { "x": 101, "z": 132 } } },
+    { "Rect": { "min": { "x": -143, "z": 126 }, "max": { "x": -65, "z": 188 } } }
+  ],
+  "scenery": [
+    { "model": "Crate", "at": { "x": -86, "z": -34 }, "yaw": 17, "scale": 88 },
+    { "model": "Crate", "at": { "x": -81, "z": -44 }, "yaw": 83, "scale": 70 },
+    { "model": "Crate", "at": { "x": 44, "z": 57 }, "yaw": 346, "scale": 92 },
+    { "model": "Crate", "at": { "x": 54, "z": 57 }, "yaw": 5, "scale": 66 }
+  ],
+  "npcs": [
+    {
+      "id": 100, "role": "Guide", "at": { "x": -173, "z": -10 },
+      "name": { "de": "Wegzeichnerin Alva", "en": "Alva the waymarker" },
+      "appearance": { "people": "Elf", "gender": "Feminine", "age": 52, "skin": 3, "hair": 5, "eyes": 3, "cloak": 2, "style": 7, "face": 6, "physique": 1, "height": 4 },
+      "costume": { "coat": "Ranger", "head": "RangerCap", "shoulders": "Scarf", "arms": "Leather", "legs": "Chaps", "feet": "Highboots", "back": "Cape", "dye": "Moss", "trim": "Brass" },
+      "dialogue": {
+        "de": "Willkommen in den Goldauen! Geradeaus geht’s nach Sternhafen. Der Nordweg führt zum Schilfbruch.",
+        "en": "Welcome to the Amberfields! Straight ahead for Starhaven. The northern fork will take you to Reedfen."
+      },
+      "offers": []
+    },
+    {
+      "id": 101, "role": "Villager", "at": { "x": -72, "z": -23 },
+      "name": { "de": "Müller Benno", "en": "Benno the miller" },
+      "appearance": { "people": "Human", "gender": "Masculine", "age": 63, "skin": 2, "hair": 5, "eyes": 0, "cloak": 1, "style": 3, "face": 7, "physique": 2, "beard": 5, "fullness": 24 },
+      "costume": { "coat": "Linen", "head": "Bare", "shoulders": "Bare", "arms": "Wraps", "legs": "Breeches", "feet": "Turnshoes", "back": "Bare", "dye": "Pearl", "trim": "Copper" },
+      "dialogue": {
+        "de": "Der Wind hat gedreht. Noch gestern roch es hier nach Salz und Teer, heute nach den Äpfeln von drüben. Riechst du’s?",
+        "en": "The wind has turned. Yesterday it was salt and tar. Today it’s the apples across the way. Can you smell them?"
+      },
+      "offers": []
+    },
+    {
+      "id": 102, "role": "Merchant", "at": { "x": 30, "z": 32 },
+      "name": { "de": "Finka Honigdaum", "en": "Finka Honeythumb" },
+      "appearance": { "people": "Foxfolk", "gender": "Feminine", "age": 36, "skin": 1, "hair": 2, "eyes": 1, "cloak": 3, "style": 8, "face": 5, "physique": 1, "height": -6 },
+      "costume": { "coat": "Pilgrim", "head": "Bare", "shoulders": "Scarf", "arms": "Gilded", "legs": "Quilted", "feet": "Sandals", "back": "Bare", "dye": "Amber", "trim": "Obsidian" },
+      "dialogue": {
+        "de": "Wunde Fersen? Meine Salbe enthält etwas Apfelblütenhonig. Denselben nehme ich auch für meinen Kuchen.",
+        "en": "Sore heels? My salve has a touch of apple blossom honey in it. The same kind I put in my cake."
+      },
+      "offers": [
+        { "item": "Beeswax", "price": 3 },
+        { "item": "MoonPetal", "price": 5 },
+        { "item": "Boots", "price": 9 },
+        { "item": "Hood", "price": 5 },
+        { "item": "Charm", "price": 8 }
+      ]
+    },
+    {
+      "id": 103, "role": "Villager", "at": { "x": 136, "z": -14 },
+      "name": { "de": "Hild Kernbeiß", "en": "Hild Pipcrunch" },
+      "appearance": { "people": "Dwarf", "gender": "Feminine", "age": 45, "skin": 4, "hair": 1, "eyes": 2, "cloak": 0, "style": 5, "face": 4, "physique": 2, "fullness": 16 },
+      "costume": { "coat": "Hide", "head": "Bare", "shoulders": "Scarf", "arms": "Leather", "legs": "Breeches", "feet": "Highboots", "back": "Bare", "dye": "Oxblood", "trim": "Copper" },
+      "dialogue": {
+        "de": "Eine Kerbe für jede Ernte, hier an meinem Gürtel. Für die letzte brauchte ich zwei. Wir hatten sogar an der Wintersonnenwende noch Most übrig.",
+        "en": "A notch on my belt for every harvest. I needed two for the last one. We still had cider to spare at midwinter."
+      },
+      "offers": []
+    },
+    {
+      "id": 104, "role": "Warden", "at": { "x": 32, "z": -152 },
+      "name": { "de": "Wachmann Olef", "en": "Watchman Olef" },
+      "appearance": { "people": "Human", "gender": "Masculine", "age": 28, "skin": 5, "hair": 0, "eyes": 4, "cloak": 3, "style": 1, "face": 2, "physique": 1, "height": 6 },
+      "costume": { "species": "Owl", "coat": "Mail", "head": "Bare", "shoulders": "Leather", "arms": "Studded", "legs": "Greaves", "feet": "Highboots", "back": "Pennant", "dye": "Indigo", "trim": "Brass" },
+      "dialogue": {
+        "de": "Siehst du die Lichter im Schilf? Die blauen wandern. Wer sich nach ihnen richtet, geht die ganze Nacht im Kreis.",
+        "en": "See those lights in the reeds? The blue ones wander. Follow them and you’ll walk in circles till dawn."
+      },
+      "offers": []
+    },
+    {
+      "id": 105, "role": "Enemy", "at": { "x": -172, "z": 59 },
+      "name": { "de": "Sperber vom Rain", "en": "Hedgerow hawk" },
+      "appearance": { "people": "Human", "gender": "Feminine", "age": 25, "skin": 2, "hair": 1, "eyes": 4, "cloak": 3, "style": 1, "face": 3, "physique": 0, "height": -7 },
+      "costume": { "species": "Hawk", "coat": "Falconer", "head": "Bare", "shoulders": "Leather", "arms": "Studded", "legs": "Chaps", "feet": "Turnshoes", "back": "Bare", "dye": "Umber", "trim": "Brass" },
+      "dialogue": {
+        "de": "Deine Karten spiegeln sich in meinen Augen. Kein Grund zur Sorge, ich kann sie nicht lesen.",
+        "en": "Your cards reflect in my eyes. Don’t worry, I can’t read them."
+      },
+      "offers": []
+    },
+    {
+      "id": 106, "role": "Enemy", "at": { "x": -148, "z": -41 },
+      "name": { "de": "Mehlpfote", "en": "Flourpaw" },
+      "appearance": { "people": "Catfolk", "gender": "Masculine", "age": 21, "skin": 1, "hair": 4, "eyes": 2, "cloak": 0, "style": 2, "face": 1, "physique": 0, "height": -12 },
+      "costume": { "species": "Hare", "coat": "Linen", "head": "Bare", "shoulders": "Scarf", "arms": "Wraps", "legs": "Breeches", "feet": "Sandals", "back": "Bare", "dye": "Azure", "trim": "Silver" },
+      "dialogue": {
+        "de": "Psst! Eine schnelle Runde, solange Benno den Mehlstaub von seinen Gläsern wischt.",
+        "en": "Shh! One quick round while Benno wipes the flour off his spectacles."
+      },
+      "offers": []
+    },
+    {
+      "id": 107, "role": "Enemy", "at": { "x": -27, "z": 33 },
+      "name": { "de": "Wanderspielerin Tilda", "en": "Tilda the travelling player" },
+      "appearance": { "people": "Human", "gender": "Feminine", "age": 27, "skin": 4, "hair": 1, "eyes": 5, "cloak": 5, "style": 9, "face": 2, "physique": 1, "sculpt": [4,-8,2,10,5,0,6,-3,7,5,12,8] },
+      "costume": { "coat": "Pilgrim", "head": "Bare", "shoulders": "Scarf", "arms": "Leather", "legs": "Quilted", "feet": "Sandals", "back": "Cape", "dye": "Heather", "trim": "Silver" },
+      "dialogue": {
+        "de": "Ein Spiel im Schatten der Mühle? Wer verliert, mischt das nächste Mal.",
+        "en": "A game in the shade of the mill? The loser shuffles next time."
+      },
+      "offers": []
+    },
+    {
+      "id": 108, "role": "Enemy", "disposition": "Aggressive", "at": { "x": -184, "z": 151 },
+      "name": { "de": "Garbenräuber", "en": "Sheaf snatcher" },
+      "appearance": { "people": "Foxfolk", "gender": "Masculine", "age": 36, "skin": 2, "hair": 0, "eyes": 3, "cloak": 4, "style": 3, "face": 5, "physique": 0 },
+      "costume": { "species": "Fox", "coat": "Brigand", "head": "Bare", "shoulders": "Leather", "arms": "Studded", "legs": "Chaps", "feet": "Highboots", "back": "Pelt", "dye": "Oxblood", "trim": "Obsidian" },
+      "dialogue": {
+        "de": "Halt! Für jeden Halm, den du knickst, schuldest du mir eine Partie.",
+        "en": "Hold it! You owe me a game for every stalk you bend."
+      },
+      "offers": []
+    },
+    {
+      "id": 109, "role": "Enemy", "at": { "x": 78, "z": -33 },
+      "name": { "de": "Mostdieb Krächz", "en": "Croak the cider thief" },
+      "appearance": { "people": "Elf", "gender": "Masculine", "age": 33, "skin": 5, "hair": 0, "eyes": 1, "cloak": 0, "style": 2, "face": 0, "physique": 0, "height": -4 },
+      "costume": { "species": "Raven", "coat": "Brigand", "head": "Bare", "shoulders": "Scarf", "arms": "Wraps", "legs": "Quilted", "feet": "Turnshoes", "back": "Bare", "dye": "Graphite", "trim": "Copper" },
+      "dialogue": {
+        "de": "Hild hat die Fässer gezählt. Aber hat sie auch den Inhalt gemessen?",
+        "en": "Hild counted the barrels. But did she measure the cider?"
+      },
+      "offers": []
+    },
+    {
+      "id": 110, "role": "Enemy", "disposition": "Aggressive", "at": { "x": 129, "z": 152 },
+      "name": { "de": "Bracheber", "en": "Fallow boar" },
+      "appearance": { "people": "Dwarf", "gender": "Masculine", "age": 44, "skin": 3, "hair": 1, "eyes": 5, "cloak": 2, "style": 0, "face": 1, "physique": 2, "height": 14, "fullness": 22 },
+      "costume": { "species": "Boar", "coat": "Hide", "head": "Bare", "shoulders": "Fur", "arms": "Studded", "legs": "Greaves", "feet": "Sabatons", "back": "Pelt", "dye": "Umber", "trim": "Copper" },
+      "dialogue": {
+        "de": "Wo meine Hauer die Erde wenden, wächst im Frühjahr das beste Korn!",
+        "en": "The finest grain grows where my tusks turn the earth!"
+      },
+      "offers": []
+    },
+    {
+      "id": 111, "role": "Enemy", "at": { "x": 60, "z": -163 },
+      "name": { "de": "Ährenkönigin Sanna", "en": "Sanna the harvest queen" },
+      "appearance": { "people": "Elf", "gender": "Feminine", "age": 39, "skin": 3, "hair": 4, "eyes": 2, "cloak": 2, "style": 6, "face": 4, "physique": 1, "height": 8 },
+      "costume": { "species": "Dryad", "coat": "Oracle", "head": "Circlet", "shoulders": "Sunburst", "arms": "Gilded", "legs": "Breeches", "feet": "Sandals", "back": "Cape", "dye": "Amber", "trim": "Jade" },
+      "equipped": ["BriarBand"],
+      "dialogue": {
+        "de": "Bei der ersten Ernte durfte ich die Krone nur eine Nacht tragen. Jetzt spiele ich jedes Jahr um eine weitere.",
+        "en": "At my first harvest I wore the crown for one night. Now I play for another year."
+      },
+      "offers": []
+    }
+  ],
+  "profiles": [
+    {
+      "id": 100, "personality": { "de": "umsichtig, denkt in Wegstrecken", "en": "careful, thinks in distances" },
+      "history": { "de": "Nach dem Hochwasser habe ich jeden Wegweiser bis Sternhafen neu geschnitzt.", "en": "After the flood I carved every signpost on the road to Starhaven anew." }
+    },
+    {
+      "id": 101, "personality": { "de": "gemütlich, feinste Nase im Tal", "en": "easygoing, keenest nose in the valley" },
+      "history": { "de": "Früher mahlte ich das Mehl für den Schiffszwieback der Flotte. Seither rieche ich die Flut.", "en": "I used to mill the flour for the fleet’s hardtack. I can still smell a rising tide." }
+    },
+    {
+      "id": 102, "personality": { "de": "herzlich und geschäftstüchtig", "en": "warm, with a head for business" },
+      "history": { "de": "Bei der letzten Ernte verkaufte ich hier mehr Salbe als Kuchen. Und ich bin gelernte Konditorin!", "en": "I sold more salve than cakes here last harvest. And I’m a trained confectioner!" }
+    },
+    {
+      "id": 103, "personality": { "de": "gesellig, zählt alles zweimal", "en": "sociable, counts everything twice" },
+      "history": { "de": "Den ganzen Hain zog ich aus den Kernen eines einzigen Apfels. Einen trage ich noch bei mir.", "en": "I raised the whole grove from the pips of one apple. I still carry one of them." }
+    },
+    {
+      "id": 104, "personality": { "de": "nachtwach und geduldig", "en": "nocturnal and patient" },
+      "history": { "de": "Bei meiner ersten Wache im Schilfbruch habe ich die ganze Nacht meine eigene Laterne gesucht.", "en": "I spent my first watch in Reedfen looking for my own lantern." }
+    },
+    {
+      "id": 105, "personality": { "de": "aufmerksam, liebt Wortspiele", "en": "alert, loves puns" },
+      "history": { "de": "Vom Mühlendach aus habe ich jede Partie auf dieser Straße gesehen.", "en": "I’ve watched every game on this road from the mill roof." }
+    },
+    {
+      "id": 106, "personality": { "de": "fahrig, ständig in Eile", "en": "fidgety, always in a hurry" },
+      "history": { "de": "Seit ich für Benno arbeite, spiele ich in jeder Pause. Manchmal schaffe ich sogar zwei Partien.", "en": "Ever since I started working for Benno I’ve played through every break. Sometimes I even fit in two games." }
+    },
+    {
+      "id": 107, "personality": { "de": "ermutigend und fair", "en": "encouraging and fair" },
+      "history": { "de": "Auf dem Weg zum Hafen habe ich schon drei Paar Schuhe verspielt und zwei davon zurückgewonnen.", "en": "On the road to the harbour I’ve lost three pairs of shoes at cards and won two of them back." }
+    },
+    {
+      "id": 108, "personality": { "de": "dreist und eigensinnig", "en": "brazen and stubborn" },
+      "history": { "de": "Seit Jahren gehört mir jede zehnte Garbe auf den südlichen Feldern. Frag bloß nicht den Bauern.", "en": "For years every tenth sheaf on the southern fields has been mine. Just don’t ask the farmer." }
+    },
+    {
+      "id": 109, "personality": { "de": "verschlagen, ständig durstig", "en": "sly, always thirsty" },
+      "history": { "de": "Letzten Herbst habe ich gelernt, wie man ein Fass mit einem Strohhalm leert.", "en": "Last autumn I learnt how to drain a barrel with a straw." }
+    },
+    {
+      "id": 110, "personality": { "de": "aufbrausend, stolz auf seine Kraft", "en": "hot-tempered, proud of his strength" },
+      "history": { "de": "Den letzten Pflug der Goldauen habe ich ganz allein aus dem Schlamm gezogen!", "en": "I hauled the last plough in the Amberfields out of the mud all by myself!" }
+    },
+    {
+      "id": 111, "personality": { "de": "großzügig, ehrgeizig am Tisch", "en": "generous, fiercely competitive at the table" },
+      "history": { "de": "Neun Herbste lang habe ich diesen Kranz aus Gerstenähren am Spieltisch verteidigt.", "en": "I’ve defended this barley wreath at the card table for nine autumns." }
+    }
+  ],
+  "patrols": [
+    { "id": 101, "route": [{ "x": -50, "z": -33 }, { "x": -52, "z": -63 }, { "x": -76, "z": -72 }] },
+    { "id": 103, "route": [{ "x": 181, "z": -16 }, { "x": 151, "z": -31 }] },
+    { "id": 104, "route": [{ "x": 34, "z": -105 }, { "x": 32, "z": -68 }] },
+    { "id": 105, "route": [{ "x": -135, "z": 45 }, { "x": -108, "z": 73 }] },
+    { "id": 108, "route": [{ "x": -172, "z": 119 }, { "x": -202, "z": 175 }] },
+    { "id": 109, "route": [{ "x": 91, "z": -72 }, { "x": 58, "z": -77 }] },
+    { "id": 110, "route": [{ "x": 172, "z": 133 }, { "x": 160, "z": 176 }] }
+  ],
+  "tiers": [
+    { "id": 111, "tier": 1 }
+  ],
+  "loot": [
+    { "id": 105, "level": 1, "xp": 45, "gold": 5, "gear": "Hood", "card": false, "respawn_secs": 25, "enemy_life": 5 },
+    { "id": 106, "level": 1, "xp": 45, "gold": 5, "gear": "Boots", "card": false, "respawn_secs": 25, "enemy_life": 5 },
+    { "id": 107, "level": 1, "xp": 45, "gold": 5, "gear": "Band", "card": false, "respawn_secs": 25, "enemy_life": 5 },
+    { "id": 108, "level": 2, "xp": 55, "gold": 6, "gear": "Mantle", "card": false, "respawn_secs": 35, "enemy_life": 6 },
+    { "id": 109, "level": 2, "xp": 55, "gold": 6, "gear": "Charm", "card": false, "respawn_secs": 35, "enemy_life": 6 },
+    { "id": 110, "level": 3, "xp": 65, "gold": 7, "gear": "BoarCap", "card": false, "respawn_secs": 40, "enemy_life": 6 },
+    { "id": 111, "level": 3, "xp": 75, "gold": 8, "gear": "BriarBand", "card": false, "respawn_secs": 70, "enemy_life": 7, "enemy_opening": "Fortune", "risk": 1 }
+  ]
+}

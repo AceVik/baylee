@@ -1,7 +1,7 @@
 //! Drive creation, movement, friends, party invitations and the optional trade.
 use crate::{check_party, local::Guest, player::Player};
 use anyhow::{Context, Result, ensure};
-use baylee_world_protocol::{Command, Event, Friend, Item, Notice, Trade, TradeSide};
+use baylee_world_protocol::{Command, Event, Friend, Item, Notice, Point, Trade, TradeSide};
 use futures_util::future::try_join_all;
 use tokio::try_join;
 
@@ -138,9 +138,7 @@ pub(super) async fn meet(
     others[0]
         .until("server-driven follow", |v| v.can_reach(shop))
         .await?;
-    others[0]
-        .command(Command::Steer(Default::default()))
-        .await?;
+    others[0].command(Command::Steer(Point::default())).await?;
     friends(players, guest)
         .await
         .context("friends and reconnect")?;

@@ -81,7 +81,7 @@ async fn exercise(listener: &TcpListener) {
         assert_eq!(
             receive(&mut peer).await,
             WorkerUp::Hello {
-                capacity: 1,
+                capacity: u8::try_from(Zone::ALL.len()).unwrap(),
                 content: world.digest()
             }
         );
@@ -147,7 +147,6 @@ async fn reconnects_with_empty_roster_after_mid_walk_disconnect() {
             "BAYLEE_WORLD_GATEWAY",
             format!("ws://{}", listener.local_addr().unwrap()),
         )
-        .env("BAYLEE_WORLD_CAPACITY", "1")
         .env("BAYLEE_WORLD_TOKEN", "x".repeat(32))
         .stdin(Stdio::null())
         .stderr(Stdio::null())

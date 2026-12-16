@@ -1,6 +1,6 @@
 //! Checked, versioned data shared by the realm and its workers.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::Read;
 use std::path::Path;
@@ -82,12 +82,20 @@ pub enum ContentError {
 pub struct World {
     digest: String,
     regions: &'static [Zone],
-    town: Region,
-    forest: Region,
-    dungeon: Region,
+    areas: [Region; Zone::ALL.len()],
+    residents: BTreeMap<u16, Resident>,
     quests: Vec<Quest>,
 }
 
+// Only the checked immutable package is indexed. The NPCs keep their authored
+// order for client snapshots and patrols, regardless of the number of zones.
+struct Resident {
+    zone: Zone,
+    index: usize,
+    tier: u8,
+}
+
+#[derive(Default)]
 struct Region {
     area: ZoneSpec,
     navigation: Navigation,
@@ -132,25 +140,33 @@ impl World {
 
     fn assemble(mut source: Package, bytes: &[u8]) -> Result<Self, ContentError> {
         let regions = source.prepare_trails()?;
-        let mut ids = BTreeSet::new();
-        let town = source.town.validate(Zone::Town, &mut ids)?;
-        let forest = source.forest.validate(Zone::Forest, &mut ids)?;
-        let dungeon = if let Some(area) = source.dungeon {
-            area.validate(Zone::Dungeon, &mut ids)?
-        } else {
-            // Version 1 has no lease, gate, inhabitants or quests here.
-            let area = ZoneSpec::default();
-            Region {
-                navigation: Navigation::new(&area),
-                area,
+        let mut residents = BTreeMap::new();
+        let mut areas = std::array::from_fn(|_| Region::default());
+        for zone in Zone::ALL {
+            match (regions.contains(&zone), source.take_zone(zone)) {
+                (true, Some(area)) => {
+                    areas[zone as usize] = area.validate(zone, &mut residents)?;
+                }
+                // Older content never leases these empty slots.
+                (false, None) => {}
+                (required, _) => {
+                    return Err(ContentError::Invalid {
+                        zone,
+                        id: 0,
+                        reason: if required {
+                            "missing region required by package version"
+                        } else {
+                            "unexpected region for package version"
+                        },
+                    });
+                }
             }
-        };
+        }
         let world = Self {
             digest: pack_digest(bytes),
             regions,
-            town,
-            forest,
-            dungeon,
+            areas,
+            residents,
             quests: source.quests,
         };
         world.validate_trails()?;
@@ -163,37 +179,28 @@ impl World {
         self.digest.clone()
     }
 
-    /// Active regions that need leases. Two for legacy content, three for v2.
+    /// Active regions that need leases. Older packs use only their own zones.
     pub fn regions(&self) -> &'static [Zone] {
         self.regions
     }
 
-    fn region(&self, zone: Zone) -> &Region {
-        match zone {
-            Zone::Town => &self.town,
-            Zone::Forest => &self.forest,
-            Zone::Dungeon => &self.dungeon,
-        }
-    }
-
-    /// Content for the requested region.
+    /// Content for the requested region. Check [`World::regions`] before
+    /// assigning a worker. Inactive regions in legacy packs have empty data.
     pub fn zone(&self, zone: Zone) -> &ZoneSpec {
-        &self.region(zone).area
+        &self.areas[zone as usize].area
     }
 
     pub(crate) fn navigation(&self, zone: Zone) -> &Navigation {
-        &self.region(zone).navigation
+        &self.areas[zone as usize].navigation
     }
 
     /// Find a globally unique NPC by stable authored ID.
     pub fn npc(&self, id: u16) -> Option<(Zone, &Npc)> {
-        self.regions.iter().find_map(|&zone| {
-            self.zone(zone)
-                .npcs
-                .iter()
-                .find(|npc| npc.id == id)
-                .map(|npc| (zone, npc))
-        })
+        let resident = self.residents.get(&id)?;
+        Some((
+            resident.zone,
+            &self.zone(resident.zone).npcs[resident.index],
+        ))
     }
 
     /// Ordered, stable quest chain.
@@ -204,11 +211,7 @@ impl World {
     /// Encounter difficulty. The realm resolves a validated enemy after
     /// checking proximity. Omitted entries use the ordinary encounter (0).
     pub fn tier(&self, id: u16) -> u8 {
-        self.regions
-            .iter()
-            .flat_map(|&zone| &self.zone(zone).tiers)
-            .find(|row| row.id == id)
-            .map_or(0, |row| row.tier)
+        self.residents.get(&id).map_or(0, |resident| resident.tier)
     }
 
     fn validate_quests(&self) -> Result<(), ContentError> {
@@ -263,7 +266,11 @@ impl ZoneSpec {
         self.patrols.iter().any(|patrol| patrol.id == id)
     }
 
-    fn validate(self, zone: Zone, ids: &mut BTreeSet<u16>) -> Result<Region, ContentError> {
+    fn validate(
+        self,
+        zone: Zone,
+        residents: &mut BTreeMap<u16, Resident>,
+    ) -> Result<Region, ContentError> {
         let invalid = |id, reason| ContentError::Invalid { zone, id, reason };
         if self.obstacles.len() > 32 || self.obstacles.iter().any(|block| !block.valid()) {
             return Err(invalid(0, "invalid geometry or more than 32 obstacles"));
@@ -273,8 +280,13 @@ impl ZoneSpec {
         }
         self.validate_details().map_err(|why| invalid(0, why))?;
         let nav = Navigation::new(&self);
-        for npc in &self.npcs {
-            if npc.id == 0 || !ids.insert(npc.id) {
+        for (index, npc) in self.npcs.iter().enumerate() {
+            let resident = Resident {
+                zone,
+                index,
+                tier: 0,
+            };
+            if npc.id == 0 || residents.insert(npc.id, resident).is_some() {
                 return Err(invalid(npc.id, "duplicate or zero NPC ID"));
             }
             if !npc.valid() {
@@ -295,15 +307,16 @@ impl ZoneSpec {
         self.validate_loot(zone)?;
         let mut enemies = BTreeSet::new();
         for row in &self.tiers {
-            if row.tier > 2
-                || !enemies.insert(row.id)
-                || !self
-                    .npcs
-                    .iter()
-                    .any(|n| n.id == row.id && n.role == NpcRole::Enemy)
-            {
+            let Some(resident) = residents
+                .get_mut(&row.id)
+                .filter(|r| r.zone == zone && self.npcs[r.index].role == NpcRole::Enemy)
+            else {
+                return Err(invalid(row.id, "expected a local enemy for tier"));
+            };
+            if row.tier > 2 || !enemies.insert(row.id) {
                 return Err(invalid(row.id, "expected one tier 0..2 per local enemy"));
             }
+            resident.tier = row.tier;
         }
         let mut patrols = BTreeSet::new();
         for patrol in &self.patrols {

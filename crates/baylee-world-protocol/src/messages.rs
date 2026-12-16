@@ -298,7 +298,7 @@ pub struct Arena {
     pub reinforcements: Vec<u16>,
     /// Online participants in seat order, by public character ID.
     pub players: Vec<Uuid>,
-    /// Reserved opponent for PvE, absent for practice.
+    /// Reserved opponent for `PvE`, absent for practice.
     pub enemy: Option<u16>,
 }
 
@@ -318,6 +318,8 @@ pub struct Exit {
 /// Full owner projection on entry or a change to the roster, area or progress.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
+    /// Public links of this realm, including only regions in the loaded pack.
+    pub routes: crate::RegionMap,
     /// Only visible enemies with custom settings need an entry.
     pub enemy_setup: Vec<(u16, crate::EnemySetup)>,
     /// Visible enemy id, level, personal victory XP and world life at risk.
@@ -481,7 +483,7 @@ pub enum Event {
         seat: u8,
         /// Public display information for this particular encounter.
         rival: crate::Rival,
-        /// Other PvE opponents in seat order.
+        /// Other `PvE` opponents in seat order.
         reinforcements: Vec<crate::Rival>,
     },
     /// Replace the line of an open conversation without opening a new one.

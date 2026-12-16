@@ -11,7 +11,7 @@ pub use rewards::{BattleLife, ELIMINATION_DIVISOR, XP_CUTOFF, enemy_level};
 pub use stats::*;
 pub use talents::*;
 
-use crate::{Character, Point, REACH, Zone};
+use crate::{Character, Point, REACH};
 use serde::{Deserialize, Serialize};
 
 /// Private, bounded hero data. No mutable values are shared by deck slots
@@ -69,7 +69,7 @@ impl Progress {
     /// so the realm can distinguish a lost duplicate allowance from other errors.
     #[must_use]
     pub fn apply(self, c: &mut Character) -> bool {
-        let town = c.zone == Zone::Town;
+        let town = c.zone.is_town();
         let old = c.rpg;
         let life = c.current_life();
         let level = c.level();

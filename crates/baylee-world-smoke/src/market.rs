@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 const PRICE: u16 = 3;
 
-async fn market(player: &mut Player, action: MarketCommand) -> Result<MarketView> {
+pub(super) async fn market(player: &mut Player, action: MarketCommand) -> Result<MarketView> {
     player.command(Command::Market(action)).await?;
     let view = player
         .wait("market response", |_, event| match event {

@@ -47,16 +47,20 @@ fn only_a_free_party_member_in_the_open_world_is_a_destination() {
         assert_eq!(target(&players, &groups), None);
         players.get_mut(&occupied).unwrap().busy = false;
     }
-    for (from, to) in [
-        (Zone::Forest, Zone::Forest),
-        (Zone::Dungeon, Zone::Forest),
-        (Zone::Town, Zone::Dungeon),
-        (Zone::Town, Zone::Town),
-    ] {
+    for from in Zone::ALL {
         players.get_mut(&a).unwrap().c.zone = from;
-        players.get_mut(&b).unwrap().c.zone = to;
-        assert_eq!(target(&players, &groups), None);
+        for to in Zone::ALL {
+            players.get_mut(&b).unwrap().c.zone = to;
+            let allowed = matches!(from, Zone::Town | Zone::Capital | Zone::Harbor)
+                && matches!(to, Zone::Forest | Zone::Meadow | Zone::Fen | Zone::Ridge);
+            assert_eq!(
+                target(&players, &groups),
+                allowed.then_some(b),
+                "{from:?} → {to:?}"
+            );
+        }
     }
+    players.get_mut(&a).unwrap().c.zone = Zone::Town;
     players.get_mut(&b).unwrap().c.zone = Zone::Forest;
     assert_eq!(target(&players, &groups), Some(b));
     players.remove(&b);
@@ -101,9 +105,13 @@ fn landing_keeps_clear_of_actors_obstacles_exits_and_moving_hostiles() {
     let spawns = Spawns::default();
     let mut players = BTreeMap::from([(Uuid::now_v7(), player(Zone::Forest, ally))]);
     let mut positions = BTreeMap::new();
-    let find = |ally, players: &_, positions: &_| landing(area, ally, players, positions, &spawns);
+    let find = |ally, players: &_, positions: &_| {
+        landing(Zone::Forest, area, ally, players, positions, &spawns)
+    };
     let first = find(ally, &players, &positions).unwrap();
     assert!(first != ally && near(first, ally) && area.traversable(first, ally));
+    players.insert(Uuid::now_v7(), player(Zone::Ridge, first));
+    assert_eq!(find(ally, &players, &positions), Some(first));
     players.insert(Uuid::now_v7(), player(Zone::Forest, first));
     let second = find(ally, &players, &positions).unwrap();
     assert_ne!(second, first);

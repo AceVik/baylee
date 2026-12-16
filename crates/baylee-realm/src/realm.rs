@@ -6,7 +6,7 @@ use std::time::Duration;
 use baylee_realm_store::{EnemyClaim, Error, Store};
 use baylee_world_engine::{Loot, World};
 use baylee_world_protocol::{
-    Actor, Character, Event, GatewayIn, Member, Notice, Point, RealmOut, Snapshot, Zone,
+    Actor, Character, Event, GatewayIn, Member, Notice, Point, RealmOut, RegionMap, Snapshot, Zone,
 };
 use tokio::time::Instant;
 use tracing::info;
@@ -43,7 +43,7 @@ impl Player {
 pub(super) struct Reservation {
     pub owners: Vec<String>,
     pub check_at: Instant,
-    /// Only an explicit practice reservation may be displayed as PvP.
+    /// Only an explicit practice reservation may be displayed as `PvP`.
     pub duel: bool,
     /// Old reservations predate per-enemy payouts.
     pub loot: Option<Loot>,
@@ -51,6 +51,7 @@ pub(super) struct Reservation {
 
 pub(super) struct Realm<'a> {
     pub world: &'a World,
+    routes: RegionMap,
     pub db: &'a Store,
     pub assignments: Assignments,
     pub players: BTreeMap<Uuid, Player>,
@@ -108,6 +109,7 @@ impl<'a> Realm<'a> {
         }
         Ok(Self {
             world,
+            routes: world.atlas(),
             db,
             assignments: Assignments::new(world.regions()),
             players: BTreeMap::new(),
@@ -340,6 +342,7 @@ impl<'a> Realm<'a> {
             npcs,
             exit: area.exit,
             exits: area.exits.clone(),
+            routes: self.routes,
             scenery: area.scenery.clone(),
             obstacles: area.obstacles.clone(),
             quest: quest.cloned(),

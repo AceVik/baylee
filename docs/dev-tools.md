@@ -79,7 +79,7 @@ it.
 
 `cargo dev stack up --world` stages the Adventure realm and world worker
 binaries beside the gateway. Startup waits for `GET /health` to report
-the realm online and both workers connected. Each worker can host all three
+the realm online and both workers connected. Each worker can host all eight
 starter zones. The supervisor generates separate realm and worker credentials
 for this run and gives the gateway both in its environment. Each outbound
 service gets its own credential. The realm also receives the connection

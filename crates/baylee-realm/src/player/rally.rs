@@ -34,7 +34,7 @@ impl Rallies {
     ) -> Option<Uuid> {
         let me = players.get(&session)?;
         if me.busy
-            || me.c.zone != Zone::Town
+            || !me.c.zone.is_town()
             || groups.proposed(session).is_some()
             || self.0.get(&me.c.id).is_some_and(|until| now < *until)
         {
@@ -45,7 +45,7 @@ impl Rallies {
                 && players.get(&id).is_some_and(|other| {
                     other.c.id == hero
                         && !other.busy
-                        && other.c.zone == Zone::Forest
+                        && other.c.zone.is_wilderness()
                         && groups.proposed(id).is_none()
                 })
         })
@@ -56,6 +56,7 @@ impl Rallies {
 // direct walk back to the ally without crossing an exit. Never substitute
 // the ally's occupied point when there is no safe landing.
 fn landing(
+    zone: Zone,
     area: &ZoneSpec,
     ally: Point,
     players: &BTreeMap<Uuid, Player>,
@@ -84,12 +85,13 @@ fn landing(
         })
         .find(|&at| {
             area.traversable(ally, at)
-                && area.exits.iter().all(|gate| {
-                    !near(at, gate.edge) && (gate.to == Zone::Town || !near(at, gate.at))
-                })
-                && players.values().all(|p| {
-                    p.c.zone != Zone::Forest || at.distance_squared(p.c.at) >= CLEARANCE.pow(2)
-                })
+                && area
+                    .exits
+                    .iter()
+                    .all(|gate| !near(at, gate.edge) && (gate.to.is_town() || !near(at, gate.at)))
+                && players
+                    .values()
+                    .all(|p| p.c.zone != zone || at.distance_squared(p.c.at) >= CLEARANCE.pow(2))
                 && area.npcs.iter().all(|npc| {
                     let patrol = positions.get(&npc.id).copied().unwrap_or(npc.at);
                     let distance = at.distance_squared(patrol);
@@ -111,21 +113,23 @@ impl Realm<'_> {
             .rallies
             .target(&self.players, &self.groups, session, hero, now)
             .ok_or(Notice::RallyUnavailable)?;
+        let me = &self.players[&session].c;
+        let ally = &self.players[&target].c;
         if self.trade(session).is_some()
             || self.trade(target).is_some()
             || self.behaviour.pursued(target)
             || !self
                 .assignments
-                .get(Zone::Town)
-                .is_some_and(|lease| self.assignments.owns(Zone::Town, lease, now))
+                .get(me.zone)
+                .is_some_and(|lease| self.assignments.owns(me.zone, lease, now))
         {
             return Err(Notice::RallyUnavailable.into());
         }
-        let me = &self.players[&session].c;
         let id = me.id;
         let at = landing(
-            self.world.zone(Zone::Forest),
-            self.players[&target].c.at,
+            ally.zone,
+            self.world.zone(ally.zone),
+            ally.at,
             &self.players,
             &self.positions,
             &self.spawns,
@@ -133,7 +137,7 @@ impl Realm<'_> {
         .ok_or(Notice::RallyUnavailable)?;
         let next = Character {
             at,
-            zone: Zone::Forest,
+            zone: ally.zone,
             portal: None,
             ..me.clone()
         };

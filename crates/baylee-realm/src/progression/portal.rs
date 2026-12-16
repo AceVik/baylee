@@ -99,7 +99,7 @@ mod tests {
     #[test]
     fn recall_and_return_survive_a_checkpoint_then_consume_the_saved_gate() {
         let world = World::builtin().unwrap();
-        for zone in [Zone::Forest, Zone::Dungeon] {
+        for zone in Zone::ALL.into_iter().filter(|&z| z != Zone::Town) {
             let away = outside(&world, zone);
             let recalled = use_portal(&world, &away).unwrap();
             assert!(recalled.valid() && recalled.zone == Zone::Town);

@@ -219,7 +219,7 @@ pub(super) async fn check(
     };
     ensure!(guests.len() == others.len() + 2, "missing guest login");
     let (viewer, rest) = others.split_at_mut(others.len().min(1));
-    let duel = pair(local, a, b, viewer.first_mut().zip(guests.get(2)));
+    let duel = Box::pin(pair(local, a, b, viewer.first_mut().zip(guests.get(2))));
     if rest.is_empty() {
         return duel.await;
     }

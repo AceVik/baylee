@@ -2658,7 +2658,7 @@ a region. Give access only to trusted operators. Account deletion currently
 requires [a separate realm erasure](privacy.md).
 
 `GET /world/status` expects the regular session bearer, including a guest's
-where enabled. It answers `{"version":14,"online":false}` with `no-store`
+where enabled. It answers `{"version":15,"online":false}` with `no-store`
 when the relay is disabled, absent or recovering. `Ready(true)` opens player
 admission and `Ready(false)` pauses it. New sessions and connections remain
 subject to bans, terms and the ordinary account authorization checks.
@@ -2672,9 +2672,9 @@ messages, invalid envelopes and excess input close the offending socket.
 
 | Upgrade (GET) | Credential | To gateway → from gateway | Input rate/s and burst |
 |---|---|---|---|
-| `/world/realm?version=12` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
-| `/world/worker?version=12` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
-| `/world/ws?version=12` | player session | `Command` → `Event` | 30, 60 |
+| `/world/realm?version=15` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
+| `/world/worker?version=15` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
+| `/world/ws?version=15` | player session | `Command` → `Event` | 30, 60 |
 
 - Operator credentials are disjoint, with no default or fallback to an agent
   token. A missing or wrong credential returns 401. A second coordinator gets
@@ -2735,6 +2735,18 @@ messages, invalid envelopes and excess input close the offending socket.
   both languages and limited to 20 Unicode characters. Each ticket carries
   only the opposing character's name. Both players see it in place of
   the other seat's account label in the Adventure HUD.
+
+**World version 15.** Upgrade all four roles together. The stable zone order is
+`Town, Forest, Dungeon, Meadow, Fen, Ridge, Capital, Harbor`. Version 3 world
+content uses all eight slots. Versions 1 and 2 use the first two or three.
+Existing saved zone identifiers keep their meanings.
+
+`Snapshot.routes.links` holds eight bytes, one per region. Bit j in byte i
+indicates an exit from i to j. Absent regions have all bits clear. Links
+are reciprocal, connected and have no loops. The current row must match
+`Snapshot.exits` exactly. `routes.levels` holds eight inclusive low/high
+pairs, with (0, 0) for no enemies. Both arrays come from the loaded package.
+The map gives no authority to travel or to determine an encounter's reward.
 
 **World version 14.** Upgrade the gateway, coordinator, workers and client
 together. `Progress::Talent` adds `Socket(school, rune?)` and `Refund(talent)`.

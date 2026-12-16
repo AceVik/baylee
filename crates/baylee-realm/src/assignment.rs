@@ -144,28 +144,40 @@ impl Assignments {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn old_generations_remain_fenced_after_live_migration_and_failback() {
         let mut a = Assignments::new(&Zone::ALL);
         let now = Instant::now();
         let (first, second) = (Uuid::now_v7(), Uuid::now_v7());
-        assert!(a.admit(first, 3, now));
-        assert_eq!(a.rebalance(now).len(), 3);
+        let all = Zone::ALL.len();
+        let capacity = u8::try_from(all).unwrap();
+        assert!(a.admit(first, capacity, now));
+        assert_eq!(a.rebalance(now).len(), all);
         assert!(a.ready());
-        let old = a.get(Zone::Forest).unwrap();
-        assert!(a.admit(second, 3, now));
-        assert_eq!(a.rebalance(now).len(), 1);
+        let initial = a.owners.clone();
+        assert!(a.admit(second, capacity, now));
+        assert_eq!(a.rebalance(now).len(), all / 2);
         assert!(a.rebalance(now).is_empty());
         assert_eq!(a.get(Zone::Forest).unwrap().worker, second);
+        let split = a.owners.clone();
         a.lost(second);
-        assert_eq!(a.rebalance(now).len(), 1);
-        let restored = a.get(Zone::Forest).unwrap();
-        assert_eq!(restored.worker, first);
-        assert!(!a.owns(Zone::Forest, old, now));
-        assert!(a.owns(Zone::Forest, restored, now));
-        assert!(!a.owns(Zone::Forest, restored, now + LEASE));
+        assert_eq!(a.rebalance(now).len(), all / 2);
+        assert!(a.ready());
+        for zone in Zone::ALL {
+            let restored = a.get(zone).unwrap();
+            assert_eq!(restored.worker, first);
+            assert!(a.owns(zone, restored, now));
+            assert!(!a.owns(zone, restored, now + LEASE));
+            if split[&zone].worker == second {
+                assert!(!a.owns(zone, initial[&zone], now));
+                assert!(!a.owns(zone, split[&zone], now));
+            } else {
+                assert_eq!(restored, initial[&zone]);
+            }
+        }
         assert!(!a.pulse(first, now + LEASE));
-        assert_eq!(a.rebalance(now + LEASE).len(), 3);
+        assert_eq!(a.rebalance(now + LEASE).len(), all);
         assert!(!a.ready());
     }
 
@@ -187,8 +199,8 @@ mod tests {
     }
 
     #[test]
-    fn two_partial_workers_cover_the_vault_but_cannot_fail_over_all_three() {
-        let mut a = Assignments::new(&Zone::ALL);
+    fn two_partial_workers_cover_a_v2_pack_but_cannot_fail_over_all_three() {
+        let mut a = Assignments::new(&[Zone::Town, Zone::Forest, Zone::Dungeon]);
         let now = Instant::now();
         let (first, second) = (Uuid::now_v7(), Uuid::now_v7());
         assert!(a.admit(first, 2, now));

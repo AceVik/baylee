@@ -3,12 +3,14 @@
 //! Run with `cargo run -p baylee-world-smoke -- --port PORT`.
 //! Add `--players 4 --trade --market --guild --chat` for the town and social checks.
 //! Add `--dungeon` to cross the forest on foot and reach the Bellkeeper.
+//! Add `--frontier` for the mill road, Starhaven, Embercrest and Reedfen loop.
 //! Add `--ambush` to verify optional participation in an automatic encounter.
 //! Add `--duel` to play a practice match. A third guest checks the watch stream.
 //! Creates guest characters in the selected database. Use disposable data.
 //! No server process is started or stopped by this program.
 mod ambush;
 mod dungeon;
+mod frontier;
 mod guild;
 mod local;
 mod market;
@@ -78,6 +80,9 @@ struct TableArgs {
     /// Explore the Echo Vault and reach its boss before returning to the forest.
     #[arg(long)]
     dungeon: bool,
+    /// Walk to Starhaven and return via the mountain road with a party rally.
+    #[arg(long)]
+    frontier: bool,
     /// End the run in the forest before the boss game.
     #[arg(long, conflicts_with = "concede")]
     exploration_only: bool,
@@ -403,6 +408,11 @@ async fn run(args: &Args) -> Result<()> {
     explore(&local, &mut players, args)
         .await
         .context("crossing the gate")?;
+    if args.table.frontier {
+        frontier::visit(&mut players)
+            .await
+            .context("walking the Starhaven circuit")?;
+    }
     if args.table.dungeon {
         dungeon::visit(&mut players)
             .await
@@ -431,7 +441,9 @@ async fn run(args: &Args) -> Result<()> {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    timeout(Duration::from_secs(300), Box::pin(run(&Args::parse())))
+    let args = Args::parse();
+    let seconds = if args.table.frontier { 420 } else { 300 };
+    timeout(Duration::from_secs(seconds), Box::pin(run(&args)))
         .await
         .context("Adventure smoke test timed out")??;
     println!("Adventure smoke test passed.");
@@ -457,10 +469,11 @@ mod tests {
             "--market",
             "--guild",
             "--duel",
+            "--frontier",
         ])
         .unwrap();
         assert!(all.town.market && all.town.guild && all.town.trade);
-        assert!(all.table.duel);
+        assert!(all.table.duel && all.table.frontier);
         for n in ["1", "5"] {
             assert!(Args::try_parse_from(["smoke", "--port", "12345", "--players", n]).is_err());
         }

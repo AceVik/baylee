@@ -21,7 +21,7 @@ pub enum ChatChannel {
 }
 
 impl ChatChannel {
-    /// Private destinations are character IDs, which are always UUIDv7.
+    /// Private destinations are character IDs, which are always `UUIDv7`.
     #[must_use]
     pub fn valid(self) -> bool {
         match self {

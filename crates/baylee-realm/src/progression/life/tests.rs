@@ -1,6 +1,8 @@
 use super::*;
 use crate::progression::{accept, complete, create};
-use baylee_world_protocol::{Appearance, Item, People, Point};
+use baylee_world_protocol::{Appearance, Item, People, Point, Zone};
+
+mod frontier;
 
 fn traveller() -> Character {
     create(Appearance::default(), 0, Point::default()).unwrap()
@@ -172,12 +174,20 @@ fn only_a_terminal_loss_can_respawn_and_only_town_offers_free_rest() {
     assert_eq!((hero.gold, hero.rpg.recovery, hero.rpg.xp), (77, 0, 0));
     assert_eq!(hero.at, world.zone(Zone::Forest).spawn);
     assert!(hero.valid());
-    hero.zone = Zone::Town;
-    hero.set_life(2, 3);
-    rest(&mut hero).unwrap();
-    assert_eq!(hero.current_life(), hero.max_life());
-    assert_eq!(hero.rpg.recovery, 0);
-    assert_eq!(hero.gold, 77);
+    for zone in Zone::ALL {
+        hero.zone = zone;
+        hero.set_life(2, 3);
+        if matches!(zone, Zone::Town | Zone::Capital | Zone::Harbor) {
+            rest(&mut hero).unwrap();
+            assert_eq!(hero.current_life(), hero.max_life());
+            assert_eq!(hero.rpg.recovery, 0);
+        } else {
+            let before = hero.clone();
+            assert_eq!(rest(&mut hero), Err(Notice::Unavailable));
+            assert_eq!(hero, before);
+        }
+        assert_eq!(hero.gold, 77);
+    }
 }
 
 #[test]

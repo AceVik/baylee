@@ -2,11 +2,24 @@
 //! the interaction point, safely outside the return crossing.
 
 use super::{ContentError, Exit, Package, Point, World, Zone, ZoneSpec};
-use baylee_world_protocol::{REACH, near};
+use baylee_world_protocol::{REACH, RegionMap, near, rpg};
 
 const CROSSING: i64 = 15;
 
 impl Package {
+    pub(super) fn take_zone(&mut self, zone: Zone) -> Option<ZoneSpec> {
+        match zone {
+            Zone::Town => Some(std::mem::take(&mut self.town)),
+            Zone::Forest => Some(std::mem::take(&mut self.forest)),
+            Zone::Dungeon => self.dungeon.take(),
+            Zone::Meadow => self.meadow.take(),
+            Zone::Fen => self.fen.take(),
+            Zone::Ridge => self.ridge.take(),
+            Zone::Capital => self.capital.take(),
+            Zone::Harbor => self.harbor.take(),
+        }
+    }
+
     pub(super) fn prepare_trails(&mut self) -> Result<&'static [Zone], ContentError> {
         let invalid = |reason| ContentError::Invalid {
             zone: Zone::Dungeon,
@@ -33,14 +46,38 @@ impl Package {
                 }
                 Ok(&[Zone::Town, Zone::Forest])
             }
-            2 if self.dungeon.is_some() => Ok(&Zone::ALL),
-            2 => Err(invalid("version 2 requires a dungeon")),
+            2 => Ok(&[Zone::Town, Zone::Forest, Zone::Dungeon]),
+            3 => Ok(&Zone::ALL),
             other => Err(ContentError::Version(other)),
         }
     }
 }
 
 impl World {
+    /// Project the complete pack's routes and difficulty for the public map.
+    /// This includes respawning enemies and excludes positions and rewards.
+    /// The coordinator can retain the result for this pack's lifetime.
+    #[must_use]
+    pub fn atlas(&self) -> RegionMap {
+        let regions = self.regions().iter().copied();
+        let roads = regions.clone().flat_map(|from| {
+            self.zone(from)
+                .exits
+                .iter()
+                .map(move |gate| (from, gate.to))
+        });
+        let levels = regions.flat_map(|zone| {
+            self.zone(zone).npcs.iter().filter_map(move |npc| {
+                let loot = self.loot(npc.id)?;
+                let level = loot
+                    .level
+                    .unwrap_or_else(|| rpg::enemy_level(self.tier(npc.id)));
+                Some((zone, level))
+            })
+        });
+        RegionMap::new(roads).with_levels(levels)
+    }
+
     /// Arrival at the opposite end of an authored trail. Version 1 used
     /// the destination's spawn rather than a reciprocal entrance.
     pub fn landing(&self, from: Zone, to: Zone) -> Option<Point> {
@@ -99,6 +136,20 @@ impl World {
                     return Err(invalid("duplicate destination or overlapping gates"));
                 }
             }
+        }
+        // Two pairs of reciprocal gates can still form disjoint islands.
+        // Every leased zone must be reachable on foot from a new hero's town.
+        let atlas = self.atlas();
+        if let Some(&zone) = self
+            .regions
+            .iter()
+            .find(|&&zone| zone != Zone::Town && atlas.next(Zone::Town, zone).is_none())
+        {
+            return Err(ContentError::Invalid {
+                zone,
+                id: 0,
+                reason: "region unreachable from starting town",
+            });
         }
         Ok(())
     }
