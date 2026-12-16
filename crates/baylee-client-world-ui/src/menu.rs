@@ -5,7 +5,7 @@ use crate::{
 };
 use baylee_client_core::{Phrase, audiomix::Channel};
 use baylee_client_kit::{
-    controls::{self, Slider},
+    controls::{self, Live, Slider, Weight},
     glyph, px_fixed, tokens,
 };
 use baylee_client_table::{settings::ClientSettings, shellkit::focus::Stop};
@@ -189,6 +189,7 @@ impl Canvas<'_, '_, '_> {
         } else {
             Phrase::Settings
         };
+        self.engrave(pane);
         self.headline(pane, glyph::GEAR, self.tr(title));
         let body = self.scroller(pane);
         if page == Page::Home {
@@ -198,24 +199,23 @@ impl Canvas<'_, '_, '_> {
                 self.tr(Phrase::Continue),
                 button("resume", Action::Close),
             );
-            self.compact(
-                body,
-                glyph::GEAR,
-                self.tr(Phrase::Settings),
-                button("settings", Action::Menu(Page::Audio)),
-            );
-            self.compact(
-                body,
-                glyph::SUN,
-                self.tr(Phrase::Graphics),
-                button("graphics", Action::Menu(Page::Graphics)),
-            );
-            self.compact(
-                body,
-                glyph::ARROW_LEFT,
-                self.tr(Phrase::BackToLobby),
-                button("exit", Action::Exit),
-            );
+            for (id, label, action) in [
+                ("settings", Phrase::Settings, Action::Menu(Page::Audio)),
+                ("graphics", Phrase::Graphics, Action::Menu(Page::Graphics)),
+                ("exit", Phrase::BackToLobby, Action::Exit),
+            ] {
+                let text = self.tr(label);
+                let row = controls::wide_button(
+                    self.cmd,
+                    self.kit,
+                    text,
+                    Weight::Secondary,
+                    Live::Yes,
+                    None,
+                    button(id, action),
+                );
+                self.cmd.entity(body).add_child(row);
+            }
             return;
         }
         if page == Page::Audio {
@@ -313,6 +313,7 @@ impl Canvas<'_, '_, '_> {
             row,
             Node {
                 width: Val::Percent(41.),
+                flex_direction: FlexDirection::Column,
                 flex_shrink: 0.,
                 ..default()
             },
@@ -345,14 +346,7 @@ impl Canvas<'_, '_, '_> {
         on: bool,
     ) {
         let row = self.row(parent, 10.);
-        let name = self.node(
-            row,
-            Node {
-                flex_grow: 1.,
-                flex_basis: px_fixed(0.),
-                ..default()
-            },
-        );
+        let name = self.column(row, 0.);
         self.body(name, self.tr(label));
         let (icon, text) = if on {
             (glyph::CHECK, Phrase::SoundFull)

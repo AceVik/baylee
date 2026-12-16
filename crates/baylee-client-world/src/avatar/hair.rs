@@ -91,7 +91,12 @@ pub(super) fn append(parts: &mut Vec<(Joint, Sculpt)>, p: &Palette, avatar: Avat
             1 => bob(&mut locks, p, s),
             3 => plait(&mut locks, p, s),
             _ => {
-                let end = if p.gender == Gender::Feminine {
+                let long = p.gender == Gender::Feminine
+                    && !matches!(cut, Fit::Hat)
+                    && avatar.appearance.style == 0;
+                let end = if long {
+                    -25. + s * 3.
+                } else if p.gender == Gender::Feminine {
                     -12.
                 } else {
                     -5.
@@ -103,10 +108,30 @@ pub(super) fn append(parts: &mut Vec<(Joint, Sculpt)>, p: &Palette, avatar: Avat
                         (vec3(s * 14., 18., 5.) * scale, 5.),
                         (vec3(s * 20., 12., 6.) * scale, 6.5 * scale),
                         (vec3(s * 21.6, 4., 7.4), 4.),
-                        (vec3(s * 21., end, 9.), 0.28),
+                        (vec3(s * 22., end * 0.55, 10.5), 3.),
+                        (vec3(s * 19., end, 13.), 0.28),
                     ],
                 );
                 flow::temple(&mut locks, p, s, end);
+                if long {
+                    // Offset the tips so the locks fan behind the ear and
+                    // fall outside the collar instead of ending in a shelf.
+                    for i in 0..4_u8 {
+                        let k = f32::from(i);
+                        locks.lock(
+                            p.hair.tone(0.79 + k * 0.085),
+                            0.92,
+                            &[
+                                (vec3(s * 14., 16., -11. + 3. * k), 4.),
+                                (vec3(s * 20., 6., -16. + 5. * k), 6.),
+                                (vec3(s * 21., -9., -18. + 5.7 * k), 5.5),
+                                (vec3(s * (23. + k), -20., -22. + 6.2 * k), 4.4),
+                                (vec3(s * 24., -31. + k * 1.6, -25. + 6.5 * k), 2.7),
+                                (vec3(s * (19. + k), -37. + k * 2. + s, -26. + 6. * k), 0.22),
+                            ],
+                        );
+                    }
+                }
             }
         }
         parts.push((Joint::Locks(index), locks));
