@@ -143,28 +143,48 @@ fn a_defender_pressed_after_a_placed_creature_moves_nothing_already_sent() {
     assert_eq!(declared(&i), attacks(&[(obj(111), seat(3))]));
 }
 
-/// The aim keys are a defender choice like a press: the first step takes
-/// the waiting creature, the next step only aims (and, moving nothing, is
-/// no step Undo counts), and Undo takes a carried creature back with its
-/// aim.
+/// The aim keys are a defender choice like a press, but one that walks:
+/// a run of steps carries the waiting creature to wherever it stops, and
+/// Undo takes a carried creature back with its aim, step by step.
 #[test]
-fn the_aim_key_takes_a_waiting_creature_one_step_and_undo_takes_it_back() {
+fn the_aim_key_walks_a_waiting_creature_and_undo_takes_it_back() {
     let mut i = five_seats(vec![obj(110)]);
     i.toggle(obj(110));
     assert_eq!(i.cycle_focus(1), Some(Pick::Seat(PlayerId::new(2))));
-    assert_eq!(i.assignment(obj(110)), Some(CombatFocus::Defender(seat(2))));
     assert_eq!(i.cycle_focus(1), Some(Pick::Seat(PlayerId::new(3))));
-    assert_eq!(
-        i.assignment(obj(110)),
-        Some(CombatFocus::Defender(seat(2))),
-        "placed: the next step aims and leaves it"
-    );
+    assert_eq!(i.assignment(obj(110)), Some(CombatFocus::Defender(seat(3))));
     assert!(i.undo_last_edit());
-    assert_eq!(i.combat_focus(), CombatFocus::Defender(seat(0)));
+    assert_eq!(i.assignment(obj(110)), Some(CombatFocus::Defender(seat(2))));
+    assert!(i.undo_last_edit());
     assert_eq!(i.assignment(obj(110)), Some(CombatFocus::Defender(seat(0))));
     // Back where it was before any defender was chosen: still waiting.
     i.toggle(obj(450));
     assert_eq!(declared(&i), attacks(&[(obj(110), walker(450))]));
+}
+
+/// Walked four steps to the third seat's planeswalker, the creature attacks
+/// the planeswalker the aim names, not the seat its first step met. A press
+/// ends the walk: the defender pressed next aims and moves it nowhere, and
+/// a walk begun after that carries nothing.
+#[test]
+fn a_creature_walked_to_its_defender_attacks_where_the_walk_stops() {
+    let mut i = five_seats(vec![obj(110), obj(111)]);
+    i.toggle(obj(110));
+    for _ in 0..4 {
+        i.cycle_focus(1);
+    }
+    assert_eq!(i.combat_focus(), CombatFocus::Defender(walker(350)));
+    assert_eq!(
+        i.assignment(obj(110)),
+        Some(CombatFocus::Defender(walker(350)))
+    );
+    i.toggle_player(PlayerId::new(2));
+    i.cycle_focus(1);
+    i.toggle(obj(111));
+    assert_eq!(
+        declared(&i),
+        attacks(&[(obj(110), walker(350)), (obj(111), seat(3))])
+    );
 }
 
 /// A creature the rules keep from the defender pressed stays where it was

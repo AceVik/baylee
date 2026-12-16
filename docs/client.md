@@ -1724,7 +1724,10 @@ new creature is the aim and moves nothing already sent (review of
 16.12.2026; it used to move the placed creature along, so a player who
 sent A at one seat and then pressed another to aim B there lost A's
 attack unannounced). A placed creature changes defender when it is
-pressed again where the aim now is (report 24's re-press). With one
+pressed again where the aim now is (report 24's re-press). The aim key
+(`C`) walks to a defender a step at a time, so a run of its steps is one
+choice and carries what its first step took to where the walk stops; a
+press on a defender, or a creature sent or withdrawn, ends the run. With one
 player to attack the first aim is a choice already
 made and nothing waits, so a duel declares as before, report 24's re-press
 included. A lead the rules keep from a defender (`AttackLimit`) stays
@@ -1743,10 +1746,7 @@ duel, or the last opponent standing) a creature pressed before a planeswalker
 stays at the player, and pressing it again moves it (report 24). At a
 table of several, a creature sent and confirmed without any defender
 chosen still attacks the first opponent in seat order; a creature
-pressed again where it now goes is withdrawn; the aim key (`C`) is a
-defender choice like a press, so its first step takes a waiting creature
-and its next steps only aim (a creature walked further is pressed again
-where the aim stands, or the aim is walked first); and while an attack is
+pressed again where it now goes is withdrawn; and while an attack is
 declared a seat's tab aims instead of visiting, so a parked board in
 Spotlight or the Focus ring is reached by the seat keys (`F`, `⇧F`) then.
 

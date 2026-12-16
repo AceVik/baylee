@@ -1592,9 +1592,9 @@ impl Interaction {
     /// exactly one thing to attack and the focus starts on it.
     pub fn cycle_focus(&mut self, delta: i32) -> Option<Pick> {
         let (len, focus) = match &mut self.mode {
-            // A defender chosen like any other: the step that meets a lead
-            // takes it, the next one only aims, and a step that moved one is
-            // a step Undo takes back.
+            // A defender chosen like any other: a run of steps carries the
+            // lead its first step took, and a step that moved one is a step
+            // Undo takes back.
             Mode::Attackers { .. } => {
                 self.edit(|i| i.walk_attack_aim(delta));
                 return self.aim();

@@ -38,6 +38,13 @@ pub enum AttackOption {
 /// again, where the aim now is, moves it (report 24's re-press). The next
 /// creature sent starts a new lead.
 ///
+/// The aim key is the one door that cannot point at a defender directly:
+/// it walks there a step at a time. So a run of its steps is one choice and
+/// carries what its first step took to wherever the walk stops (else a
+/// creature walked toward the fifth defender stayed at the second while the
+/// aim named the fifth). A press on a defender, or a creature sent or
+/// withdrawn, ends the run.
+///
 /// One player to attack is a choice already made, so a duel's declaration
 /// never leads, planeswalkers or not (report 24's re-press stays its way
 /// of moving a creature there).
@@ -46,6 +53,9 @@ pub(super) struct Lead {
     /// Sent at an aim nobody chose and not placed yet, in the order they
     /// were sent: what the rules kept from the last defender chosen stays.
     creatures: Vec<ObjectId>,
+    /// What the aim key's run of steps carries: placed by its first step,
+    /// moved on by each next one.
+    walked: Vec<ObjectId>,
     /// The last defender chosen took a lead, so a creature sent now starts
     /// a new one.
     placed: bool,
@@ -70,6 +80,7 @@ impl Lead {
 
     /// `id` was sent at the aim, or moved there by a press.
     pub(super) fn sent(&mut self, id: ObjectId) {
+        self.walked.clear();
         if self.chosen {
             return;
         }
@@ -84,11 +95,13 @@ impl Lead {
     /// `id` left the declaration, or was put somewhere on purpose.
     pub(super) fn withdrawn(&mut self, id: ObjectId) {
         self.creatures.retain(|c| *c != id);
+        self.walked.clear();
     }
 
     /// Every attacker left the declaration.
     pub(super) fn clear(&mut self) {
         self.creatures.clear();
+        self.walked.clear();
         self.placed = false;
     }
 }
@@ -108,21 +121,49 @@ pub(super) fn aim(
     lead: &mut Lead,
     at: usize,
 ) -> bool {
+    point(pending, defenders, pairs, focus, lead, at, false)
+}
+
+/// [`aim`], for a press (`walk` false) or a step of the aim key's walk,
+/// which goes on carrying what its run of steps took ([`Lead`]).
+fn point(
+    pending: &Pending,
+    defenders: &[Defender],
+    pairs: &mut [(ObjectId, Defender)],
+    focus: &mut usize,
+    lead: &mut Lead,
+    at: usize,
+    walk: bool,
+) -> bool {
     let Some(&defender) = defenders.get(at) else {
         return false;
     };
     *focus = at;
-    if lead.creatures.is_empty() {
+    let walked = std::mem::take(&mut lead.walked);
+    let walked = if walk { walked } else { Vec::new() };
+    if lead.creatures.is_empty() && walked.is_empty() {
         lead.chosen = true;
         return true;
     }
+    let mut run = Vec::new();
     for (attacker, to) in pairs.iter_mut() {
-        if lead.creatures.contains(attacker)
-            && super::attacker_may_attack(pending, *attacker, defender)
-        {
+        let waiting = lead.creatures.contains(attacker);
+        let walking = walked.contains(attacker);
+        if !waiting && !walking {
+            continue;
+        }
+        if super::attacker_may_attack(pending, *attacker, defender) {
             *to = defender;
             lead.creatures.retain(|c| c != attacker);
+            run.push(*attacker);
+        } else if walking {
+            // Kept from this one, it stays where the walk left it and goes
+            // on with the walk.
+            run.push(*attacker);
         }
+    }
+    if walk {
+        lead.walked = run;
     }
     lead.placed = true;
     lead.chosen = false;
@@ -218,8 +259,8 @@ impl Interaction {
     }
 
     /// The aim key's walk, by `delta` defenders and wrapping: a defender
-    /// chosen like any other, so its first step takes a lead and the next
-    /// step aims without it.
+    /// chosen like any other, except that a run of steps is one choice, so
+    /// what its first step took walks on with the aim ([`Lead`]).
     pub(super) fn walk_attack_aim(&mut self, delta: i32) {
         let pending = &self.pending;
         let Mode::Attackers {
@@ -239,13 +280,14 @@ impl Interaction {
             return;
         }
         let next = (i64::try_from(*focus).unwrap_or(0) + i64::from(delta)).rem_euclid(len);
-        aim(
+        point(
             pending,
             defenders,
             pairs,
             focus,
             lead,
             usize::try_from(next).unwrap_or(0),
+            true,
         );
     }
 }
