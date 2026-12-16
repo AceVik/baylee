@@ -66,7 +66,7 @@ pub(super) fn curl(m: &mut Sculpt, p: &Palette, angle: f32, end: f32) {
     for dir in SIDES {
         strand(m, p, 0.87, |t| {
             let (s, c) = (angle + dir * (0.042 + t * 0.096)).sin_cos();
-            let r = 20. + 7. * t + 5.4 * (PI * t).sin();
+            let r = 20. + 5.8 * t + 4.1 * (PI * t).sin();
             let point = vec3(r * s, 12. + (end - 12. + dir * 2.) * t, -r * c);
             (point, vec3(-c, 0., -s))
         });
