@@ -412,8 +412,16 @@ pub(crate) fn hand_refusal(duel: &Duel, object: ObjectId) -> Option<Phrase> {
                 .get(usize::from(card.card.face))
                 .is_some_and(|face| face.keywords.contains(baylee_cards_dsl::KeywordSet::FLASH))
     });
+    // A card the engine offers now is not at the wrong time, whatever it
+    // prints: flash granted by a filter (Sigarda's Aid) rides on no field
+    // of the view, and only the mana is then out of reach.
+    let offered = duel
+        .interaction
+        .as_ref()
+        .and_then(|i| i.legal_actions())
+        .is_some_and(|legal| baylee_client_core::timing::offered_ordinary(legal, card.id));
     Some(
-        if !priority || !baylee_client_core::timing::allows(view, card.types, flash) {
+        if !priority || !(offered || baylee_client_core::timing::allows(view, card.types, flash)) {
             Phrase::CardWrongTime
         } else {
             Phrase::CardCostsUnavailable

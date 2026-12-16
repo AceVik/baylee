@@ -2099,6 +2099,8 @@ mod attached_choice_tests;
 #[cfg(test)]
 mod controlled_turn_tests;
 #[cfg(test)]
+mod granted_flash_tests;
+#[cfg(test)]
 mod mana_ai_tests;
 #[cfg(test)]
 mod mana_hooks_tests;

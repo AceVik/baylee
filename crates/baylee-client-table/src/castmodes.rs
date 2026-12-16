@@ -158,6 +158,14 @@ pub fn reachable_modes(
     };
     let face_index = usize::from(hand.card.face);
     let modal_only = baylee_engine::casting::modes_are_the_only_way(def, face_index);
+    // The card's own timing, as far as the view can tell: printed flash and
+    // the grants the view carries (`flash_types`, Teferi's +1).
+    let printed_timing = baylee_client_core::timing::allows(
+        view,
+        hand.types,
+        def.keywords_for_face(face_index)
+            .contains(baylee_cards_dsl::KeywordSet::FLASH),
+    );
 
     // CR 202.1b: a face with no printed cost has no printed way to be cast,
     // which is the rule `casting::has_a_printed_cost` states engine-side and
@@ -167,10 +175,11 @@ pub fn reachable_modes(
         && (face.kicked_targets.is_none()
             || !crate::targeting::ordinary_targetless(view, hand.card))
     {
-        let printed_flash = def
-            .keywords_for_face(face_index)
-            .contains(baylee_cards_dsl::KeywordSet::FLASH);
-        let ordinary_timing = baylee_client_core::timing::allows(view, hand.types, printed_flash);
+        // A grant by a filter (Sigarda's Aid's "Aura and Equipment spells",
+        // CR 601.3b) rides on no field of the view; the engine asked the
+        // timing with it, so its offer of the ordinary way is its word.
+        let ordinary_timing =
+            printed_timing || baylee_client_core::timing::offered_ordinary(legal, card);
         if ordinary_timing || !face.optional_cost_grants_flash {
             offer(CastModeKind::Normal, face.mana_cost);
         }
@@ -289,6 +298,19 @@ pub fn reachable_modes(
         out.push(emerge_mode);
     }
     out.extend(face_modes(view, legal, card, &pool, life));
+    // Where the card's own timing is closed, a row stands only for a way
+    // the engine names (`LegalActions::cast_ways`, its timing asked per way,
+    // CR 601.3e). Concealed Weapon beside Sigarda's Aid in an opponent's
+    // turn is an Equipment with flash, and its disguise a face-down
+    // creature spell without it: the chooser offered both, and the engine
+    // refused the second. A card whose ways the engine does not list has
+    // only the ordinary one, which `reach` already holds to the offer.
+    if !printed_timing && legal.cast_ways.iter().any(|(id, _)| *id == card) {
+        out.retain(|mode| {
+            matches!(mode.kind, CastModeKind::PlayLandFace(_))
+                || baylee_client_core::timing::offered_way(legal, card, mode.kind)
+        });
+    }
     out.extend(foretell_mode(view, legal, card));
     out
 }

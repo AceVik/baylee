@@ -7222,6 +7222,16 @@ until it was listed (11.11.2026): the creature's `{1}{U}{U}` is out of
 reach, Petty Theft's `{1}{U}` is not. Alone in reach it is a chooser of one
 row, as a kicker is, so the row says which spell the click casts.
 
+Flash an effect grants by a filter (Sigarda's Aid's "Aura and Equipment
+spells", CR 601.3b) rides on no field of the view, so where the card's own
+timing is closed the list is the engine's: the ordinary row stands where
+the engine offers the ordinary way (`timing::offered_ordinary`), and every
+row stands only for a way `cast_ways` names (16.12.2026). Concealed Weapon
+beside Sigarda's Aid in an opponent's upkeep offered its disguise, a
+face-down creature spell without flash, beside the Equipment; it is now one
+way and one click (`granted_flash_tests`). The refusal under a card says
+"not now" only where the engine does not offer it either.
+
 **A spell that chooses more than one mode is ticked, then cast** (report
 01a27b3fc058, 15.12.2026). The engine offers "choose one or more", "choose
 two" and spree (CR 700.2a, 702.172a) as one option per **set** of modes,
