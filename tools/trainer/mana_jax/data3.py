@@ -182,9 +182,10 @@ def read_shards3(directories: list[Path], layout: Layout3, *, verify: bool = Tru
                  raw: bool = False) -> np.ndarray:
     """Every row under `directories` (`limit`: the first rows of each directory only).
 
-    As training rows, or with `raw=True` as the v3 rows the shards hold.
+    As training rows, or with `raw=True` as the v3 rows the shards hold. The result is allocated
+    once (the row counts are in the shard headers), so the peak is the data plus one shard.
     """
-    parts = []
+    plan: list[tuple[Path, dict, int]] = []
     for directory in directories:
         shards = sorted(directory.rglob("shard-*.bin"))
         if not shards:
@@ -193,17 +194,22 @@ def read_shards3(directories: list[Path], layout: Layout3, *, verify: bool = Tru
         for shard in shards:
             if limit is not None and taken >= limit:
                 break
-            data = np.fromfile(shard, dtype=np.uint8)
             header = json.loads(shard.with_suffix(".json").read_text())
             if header["layout"]["format"] != FORMAT3 or header["layout"]["row_bytes"] != layout.raw_row_bytes:
                 raise ValueError(f"{shard}: not rows of this layout")
-            if data.size != header["rows"] * layout.raw_row_bytes:
-                raise ValueError(f"{shard}: not the {header['rows']} rows its header names")
-            if verify and hashlib.sha256(data.tobytes()).hexdigest() != header["sha256"]:
-                raise ValueError(f"{shard}: SHA-256 differs from its header")
-            rows = data.reshape(-1, layout.raw_row_bytes)
-            if limit is not None:
-                rows = rows[: limit - taken]
-            taken += len(rows)
-            parts.append(rows if raw else convert(rows, layout))
-    return np.concatenate(parts)
+            rows = header["rows"] if limit is None else min(header["rows"], limit - taken)
+            taken += rows
+            plan.append((shard, header, rows))
+    width = layout.raw_row_bytes if raw else layout.row_bytes
+    out = np.empty((sum(rows for _, _, rows in plan), width), np.uint8)
+    at = 0
+    for shard, header, rows in plan:
+        data = np.fromfile(shard, dtype=np.uint8)
+        if data.size != header["rows"] * layout.raw_row_bytes:
+            raise ValueError(f"{shard}: not the {header['rows']} rows its header names")
+        if verify and hashlib.sha256(data.tobytes()).hexdigest() != header["sha256"]:
+            raise ValueError(f"{shard}: SHA-256 differs from its header")
+        part = data.reshape(-1, layout.raw_row_bytes)[:rows]
+        out[at : at + rows] = part if raw else convert(part, layout)
+        at += rows
+    return out

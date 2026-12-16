@@ -1025,6 +1025,14 @@ fn read3(scene: &Scene, format: u8, answers: mana4::Answers) -> (Read3, Vec<Stri
     if let Some(row) = &row {
         let net = Net::from_bytes(baylee_mana_net::model::EMBEDDED).expect("the built-in model");
         let pick = net.row_pick(shape3::v2_row(row)).map(|(slot, _)| slot);
+        // `MANA_V3_NET=<net.bmn>`: a `BMN3` net's pick on the serve inputs (what a client computes).
+        let p7 = std::env::var_os("MANA_V3_NET")
+            .and_then(|path| std::fs::read(path).ok())
+            .and_then(|bytes| baylee_mana_net::net3::Net::from_bytes(&bytes).ok());
+        let p7_pick = p7
+            .as_ref()
+            .and_then(|net| net.row_pick(row, false))
+            .map(|(slot, _)| slot);
         let fell = shape3::fell_back(row);
         lines.push(format!(
             "   v3 row: {} (amounts after {:?})",
@@ -1053,7 +1061,11 @@ fn read3(scene: &Scene, format: u8, answers: mana4::Answers) -> (Read3, Vec<Stri
                 extra[shape3::extra::FUTURE],
                 if bytes[at::LABEL_FLAGS] == FLAG_DOMINATED { "DOMINATED" } else { "front" },
                 if shape3::dominated(extra) { "DOMINATED" } else { "front" },
-                if pick == Some(slot) { " <- C1 PICK" } else { "" },
+                format!(
+                    "{}{}",
+                    if pick == Some(slot) { " <- C1 PICK" } else { "" },
+                    if p7_pick == Some(slot) { " <- P7 PICK" } else { "" },
+                ),
             ));
         }
     } else {

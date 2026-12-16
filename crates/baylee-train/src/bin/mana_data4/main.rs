@@ -23,6 +23,7 @@ use std::process::Command;
 
 mod leakage;
 mod v2;
+mod v3;
 
 use anyhow::{Context as _, bail, ensure};
 use baylee_mana_net::Net;
@@ -63,6 +64,21 @@ enum Do {
         /// Directories of shards.
         #[arg(required = true)]
         shards: Vec<PathBuf>,
+    },
+    /// Verify `mana4-shard-v3` shards (header, SHA-256, every row's v3 labels against its
+    /// resolved fields), judge a `BMN2` net (on the v2 prefix: the C1 reading) and/or a
+    /// `BMN3` net (serve and census inputs) on the v3 labels, and measure the train/serve gap
+    /// of the inputs. Each `name=dir[,dir]` is reported on its own.
+    Check3 {
+        /// A `BMN2` weights file.
+        #[arg(long)]
+        net2: Option<PathBuf>,
+        /// A `BMN3` weights file.
+        #[arg(long)]
+        net3: Option<PathBuf>,
+        /// Sets: `name=directory[,directory...]`.
+        #[arg(required = true)]
+        sets: Vec<String>,
     },
     /// Verify shards against their headers and count what they hold.
     Check {
@@ -1330,6 +1346,19 @@ fn main() -> anyhow::Result<()> {
             for directory in &shards {
                 println!("{}", v2::check(directory, net.as_ref(), latency)?);
             }
+        }
+        Do::Check3 { net2, net3, sets } => {
+            let (v2, v3) = v3::read_nets(net2.as_deref(), net3.as_deref())?;
+            let mut out = serde_json::Map::new();
+            for named in &sets {
+                let (name, dirs) = named.split_once('=').unwrap_or((named, named));
+                let dirs: Vec<PathBuf> = dirs.split(',').map(PathBuf::from).collect();
+                out.insert(
+                    name.to_string(),
+                    v3::check(name, &dirs, v2.as_ref(), v3.as_ref())?,
+                );
+            }
+            println!("{}", serde_json::to_string_pretty(&Value::Object(out))?);
         }
         Do::Check { shards } => {
             for directory in &shards {
