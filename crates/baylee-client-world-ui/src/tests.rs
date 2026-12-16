@@ -534,7 +534,23 @@ fn escape_belongs_to_the_frontmost_surface() {
     game.update();
     assert_eq!(client(&game).dialogue, None);
     assert!(!client(&game).exit);
+    game.world_mut().write_message(escape.clone());
+    game.update();
+    assert!(!client(&game).exit);
+    assert!(client(&game).keyboard_blocked);
+    press(&mut game, "settings", 0);
+    let world = game.world_mut();
+    assert!(
+        world
+            .query_filtered::<&Stop, With<crate::menu::Level>>()
+            .iter(world)
+            .any(|s| s.id == "dialogue")
+    );
+    game.world_mut().write_message(escape.clone());
+    game.update();
+    assert!(control(&mut game, "resume", 0).is_some());
     game.world_mut().write_message(escape);
     game.update();
-    assert!(client(&game).exit);
+    assert!(control(&mut game, "resume", 0).is_none());
+    assert!(!client(&game).exit);
 }

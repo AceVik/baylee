@@ -108,6 +108,25 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "leave",
         "close",
         "music",
+        "menu",
+        "resume",
+        "settings",
+        "graphics",
+        "master",
+        "score",
+        "ambient",
+        "dialogue",
+        "effects",
+        "interface",
+        "chat-level",
+        "battlefield",
+        "mute",
+        "background",
+        "duck",
+        "bloom",
+        "vignette",
+        "shadows",
+        "back",
         "exit",
     ],
     modal: false,
@@ -158,6 +177,7 @@ impl Panel {
 
 #[derive(Resource, Default)]
 pub(crate) struct Draft {
+    pub(crate) menu: Option<crate::menu::Page>,
     pub(crate) market: MarketDraft,
     pub(crate) guild_name: String,
     pub(crate) guild_confirm: Option<Uuid>,
@@ -189,6 +209,8 @@ impl Dye {
 
 #[derive(Component, Clone, PartialEq, Eq, Debug)]
 pub(crate) enum Action {
+    Menu(crate::menu::Page),
+    Switch(crate::menu::Switch),
     Market(MarketAction),
     GuildName,
     FoundGuild,
@@ -346,6 +368,7 @@ pub(crate) struct Controls<'w, 's> {
     name: Res<'w, NameFocus>,
     holds: Res<'w, KitHolds>,
     toggle: MessageWriter<'w, ToggleMusic>,
+    settings: ResMut<'w, baylee_client_table::settings::ClientSettings>,
 }
 
 fn dismiss(client: &mut WorldClient, draft: &mut Draft, modal: bool) {
@@ -361,6 +384,10 @@ fn dismiss(client: &mut WorldClient, draft: &mut Draft, modal: bool) {
         && !client.roster.is_empty()
     {
         creator::edit(client, Action::Creator(Pick::Roster));
+    } else if !modal && matches!(client.phase, Phase::Exploring | Phase::Editor) {
+        draft.menu = Some(crate::menu::Page::Home);
+        client.blocked = true;
+        client.keyboard_blocked = true;
     } else {
         draft.perform(client, if modal { Action::Close } else { Action::Exit });
         client.bag_open = draft.panel == Panel::Inventory;
@@ -421,7 +448,11 @@ pub(crate) fn handle(
 ) {
     let (keys, clicks) = controls.read();
     let Some(mut client) = client.filter(|c| !matches!(c.phase, Phase::Off | Phase::Duel)) else {
-        if draft.panel != Panel::None || draft.message.is_some() || draft.members != 0 {
+        if draft.menu.is_some()
+            || draft.panel != Panel::None
+            || draft.message.is_some()
+            || draft.members != 0
+        {
             *draft = Draft::default();
         }
         return;
@@ -435,6 +466,31 @@ pub(crate) fn handle(
         return;
     }
     draft.sync(&mut client, time.elapsed_secs_f64());
+    if let Some(page) = draft.menu {
+        client.blocked = true;
+        client.keyboard_blocked = true;
+        if !matches!(client.phase, Phase::Editor | Phase::Exploring)
+            || client
+                .view
+                .as_ref()
+                .is_some_and(|v| v.proposal.is_some() || v.battling)
+        {
+            draft.menu = None;
+        } else if !controls.holds.0 {
+            if keys.escape {
+                draft.menu = page.back();
+            } else {
+                match clicks.first() {
+                    Some(Action::Close) => draft.menu = None,
+                    Some(Action::Menu(next)) => draft.menu = Some(*next),
+                    Some(Action::Switch(switch)) => switch.apply(&mut controls.settings),
+                    Some(Action::Exit) => client.exit = true,
+                    _ => {}
+                }
+            }
+        }
+        return;
+    }
     if draft.panel != Panel::Guild {
         draft.guild_name.clear();
         draft.guild_confirm = None;
@@ -512,7 +568,11 @@ pub(crate) fn handle(
         draft.perform(&mut client, action);
     }
     for action in clicks {
-        if action == Action::Music {
+        if let Action::Menu(page) = action {
+            draft.menu = Some(page);
+            client.keyboard_blocked = true;
+            break;
+        } else if action == Action::Music {
             controls.toggle.write(ToggleMusic);
         } else {
             draft.perform(&mut client, action);

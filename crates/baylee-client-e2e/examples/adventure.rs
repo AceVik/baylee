@@ -213,6 +213,11 @@ fn enter(client: &Client) -> Result<Screen> {
 fn create(client: &mut Client) -> Result<()> {
     ui::name_hero(client, "Liora")?;
     photograph(client, "mensch")?;
+    click(client, "gender", 0)?;
+    client.wait_until("feminine preview", |s| {
+        s.at("/adventure/draft/gender") == "Feminine"
+    })?;
+    photograph(client, "heldin")?;
     for (index, people, picture) in [(2, "Elf", "elf"), (3, "Dwarf", "zwerg")] {
         click(client, "people", index)?;
         client.wait_until(people, |s| s.at("/adventure/draft/people") == people)?;
@@ -229,7 +234,7 @@ fn create(client: &mut Client) -> Result<()> {
     ] {
         click(client, name, index)?;
     }
-    let selected = json!({"people":"Catfolk", "skin":1, "hair":1, "eyes":3, "cloak":1, "style":1});
+    let selected = json!({"people":"Catfolk", "gender":"Feminine", "skin":1, "hair":1, "eyes":3, "cloak":1, "style":1});
     client.wait_until("all character choices applied", |s| {
         s.at("/adventure/draft") == &selected && s.at("/adventure/starter") == 1
     })?;
@@ -244,7 +249,21 @@ fn create(client: &mut Client) -> Result<()> {
             && town.at("/adventure/player/starter") == 1,
         "the created character differs from the preview"
     );
-    photograph(client, "sonnenhain")
+    photograph(client, "sonnenhain")?;
+    client.press("Escape")?;
+    client.wait_until("menu", |s| ui::visible(s, "resume", 0))?;
+    photograph(client, "spielmenue")?;
+    click(client, "settings", 0)?;
+    client.wait_until("audio", |s| ui::legible(s, "Dialoge"))?;
+    photograph(client, "audio")?;
+    client.press("Escape")?;
+    click(client, "graphics", 0)?;
+    client.wait_until("graphics", |s| ui::visible(s, "shadows", 0))?;
+    photograph(client, "grafik")?;
+    client.press("Escape")?;
+    click(client, "resume", 0)?;
+    client.wait_until("resume exploration", |s| ui::visible(s, "journal", 0))?;
+    Ok(())
 }
 
 // Exercise the real listing transaction and restore the ring for the duel.
@@ -474,6 +493,7 @@ fn town_portal(client: &mut Client) -> Result<()> {
 }
 
 fn return_to_hub(client: &Client) -> Result<()> {
+    click(client, "menu", 0)?;
     click(client, "exit", 0)?;
     client.wait_until("back in the hub", |s| {
         s.at("/adventure").is_null() && s.control("Hub(Adventure)").is_some()

@@ -183,3 +183,12 @@ WorldNeutralEnemy = Нейтральный
 WorldAggressiveEnemy = Агрессивный
 WorldNeutralTip = Нажми на соперника, чтобы вызвать его на дуэль.
 WorldAggressiveTip = Заметив тебя, бросится в погоню. Когда догонит, начнётся дуэль.
+
+WorldMenu = Меню игры
+WorldOnlineHint = Мир игры не ставится на паузу.
+WorldVoice = Диалоги
+WorldGlow = Свечение
+WorldVignette = Виньетка
+WorldShadows = Динамические тени
+WorldAmbience = Звуки окружения
+WorldEffects = Звуковые эффекты

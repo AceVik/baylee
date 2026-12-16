@@ -183,3 +183,12 @@ WorldNeutralEnemy = 중립
 WorldAggressiveEnemy = 적대적
 WorldNeutralTip = 상대를 클릭하면 결투를 신청할 수 있습니다.
 WorldAggressiveTip = 발견하면 추격합니다. 닿으면 결투가 시작됩니다.
+
+WorldMenu = 게임 메뉴
+WorldOnlineHint = 온라인 세계는 멈추지 않습니다.
+WorldVoice = 대화
+WorldGlow = 블룸
+WorldVignette = 비네트
+WorldShadows = 동적 그림자
+WorldAmbience = 환경음
+WorldEffects = 효과음

@@ -131,6 +131,9 @@ fn handle(
 ) {
     let guild = draft.panel == input::Panel::Guild;
     let Some(mut client) = client.filter(|c| {
+        if draft.menu.is_some() {
+            return false;
+        }
         if guild {
             c.phase == Phase::Exploring && c.guild.as_ref().is_none_or(|v| v.guild.is_none())
         } else {

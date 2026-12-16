@@ -183,3 +183,12 @@ WorldNeutralEnemy = 中立
 WorldAggressiveEnemy = 敵對
 WorldNeutralTip = 點擊對手即可發起決鬥。
 WorldAggressiveTip = 發現你就會追趕，接觸時開始決鬥。
+
+WorldMenu = 遊戲選單
+WorldOnlineHint = 線上世界仍在運行。
+WorldVoice = 對話
+WorldGlow = 泛光
+WorldVignette = 暗角
+WorldShadows = 動態陰影
+WorldAmbience = 環境音
+WorldEffects = 音效

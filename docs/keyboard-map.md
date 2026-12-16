@@ -118,6 +118,8 @@ The table's configurable card cursor takes over during encounters.
 
 | Input | Effect in the region |
 |---|---|
+| Escape | Dismiss the current input or panel first. From exploration open the game menu. Escape backs out of settings, then resumes. The online world continues to run. |
+| Tab, arrows, Shift + arrows, Home / End | Focus a settings slider, adjust by one or ten percentage points, or jump to its limits. |
 | Hold `W` / `S` | Walk towards the top / bottom of the view. |
 | Hold `A` / `D` | Walk towards the left / right of the view. |
 | Two directions | Move diagonally at the same speed limit. Opposite directions cancel. |

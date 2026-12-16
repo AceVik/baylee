@@ -32,6 +32,8 @@ struct SheetScroll;
 /// reach changes the prompt, walking another centimetre does not.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct Paint {
+    menu: Option<crate::menu::Page>,
+    switches: [bool; 4],
     phase: Phase,
     connection_failure: Option<ConnectionFailure>,
     revision: u64,
@@ -77,15 +79,27 @@ impl Screen<'_, '_> {
         let window = self.windows.single().ok()?;
         let mut viewport = Viewport::desktop(window.width(), window.height());
         viewport.input = *self.input;
-        let prompt = if draft.panel == Panel::None && client.dialogue.is_none() {
-            client.view.as_deref().and_then(Prompt::nearby)
-        } else {
-            None
-        };
+        let prompt =
+            if draft.menu.is_none() && draft.panel == Panel::None && client.dialogue.is_none() {
+                client.view.as_deref().and_then(Prompt::nearby)
+            } else {
+                None
+            };
         Some(Paint {
+            menu: draft.menu,
+            switches: [
+                self.settings.audio.muted,
+                self.settings.audio.mute_in_background,
+                self.settings.audio.lower_music,
+                self.settings.adventure.shadows,
+            ],
             phase: client.phase,
             connection_failure: client.connection_failure,
-            revision: client.revision,
+            revision: if draft.menu.is_some() {
+                0
+            } else {
+                client.revision
+            },
             // Sliders update their own readouts. Rebuilding the sheet for a
             // drag would despawn its pointer target after the first step.
             appearance: Appearance {
@@ -102,7 +116,7 @@ impl Screen<'_, '_> {
             enemy: self.hover.as_deref().and_then(|h| h.0),
             prompt,
             message: draft.message,
-            music: self.settings.music.gain() > 0.0,
+            music: draft.menu.is_none() && self.settings.music.gain() > 0.0,
             lang: Lang::of(&self.settings.lang),
             camera: self.cameras.single().ok(),
             size: scale::space(window, Some(&self.ui)),
@@ -150,6 +164,7 @@ pub(crate) fn draw(
     let scroll = if last.is_some_and(|old| {
         old.phase == paint.phase
             && old.panel == paint.panel
+            && old.menu == paint.menu
             && old.market == paint.market
             && old.dialogue == paint.dialogue
             && old.conversation == paint.conversation
@@ -176,6 +191,9 @@ pub(crate) fn draw(
             ..default()
         },
     ));
+    if paint.menu.is_some() {
+        root.insert(BackgroundColor(Color::srgba(0.012, 0.022, 0.04, 0.52)));
+    }
     if let Some(camera) = paint.camera {
         root.insert(UiTargetCamera(camera));
     }
@@ -202,6 +220,10 @@ pub(crate) fn draw(
         character_portrait: screen.portrait.as_ref().map(|portrait| &portrait.0),
         speaker: screen.speaker.as_deref(),
     };
+    if let Some(page) = paint.menu {
+        ui.options(page, &screen.settings);
+        return;
+    }
     match (client.phase, client.view.as_deref()) {
         (Phase::Editor, _) => {
             ui.editor(&client);
@@ -272,9 +294,9 @@ impl Canvas<'_, '_, '_> {
         self.compact(menu, icon, self.tr(label), button("music", Action::Music));
         self.compact(
             menu,
-            glyph::ARROW_LEFT,
-            self.tr(Phrase::BackToLobby),
-            button("exit", Action::Exit),
+            glyph::BARS,
+            self.tr(Phrase::WorldMenu),
+            button("menu", Action::Menu(crate::menu::Page::Home)),
         );
     }
     fn connection(&mut self, description: Phrase) {

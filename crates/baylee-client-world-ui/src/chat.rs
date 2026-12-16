@@ -221,6 +221,7 @@ fn visible(client: &WorldClient, draft: &Draft) -> bool {
     client.phase == Phase::Exploring
         && !client.deck_builder
         && draft.panel == Panel::None
+        && draft.menu.is_none()
         && client.dialogue.is_none()
         && client
             .view

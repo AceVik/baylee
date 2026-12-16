@@ -12,6 +12,7 @@ mod icons;
 mod input;
 mod line;
 mod map;
+mod menu;
 mod projection;
 mod shell;
 #[cfg(test)]
@@ -38,7 +39,13 @@ impl Plugin for WorldUiPlugin {
             .add_message::<ToggleMusic>()
             .add_systems(
                 Update,
-                (creator::adjust, input::handle, shell::draw)
+                (
+                    creator::adjust,
+                    menu::adjust,
+                    input::handle,
+                    shell::draw,
+                    menu::graphics,
+                )
                     .chain()
                     .after(focus::FocusSystems)
                     .in_set(WorldUiSet),

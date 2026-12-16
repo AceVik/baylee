@@ -192,3 +192,12 @@ WorldNeutralEnemy = Neutral
 WorldAggressiveEnemy = Aggressive
 WorldNeutralTip = Click this opponent to challenge them to a duel.
 WorldAggressiveTip = Gives chase on sight. Contact starts a duel.
+
+WorldMenu = Game menu
+WorldOnlineHint = The online world keeps running.
+WorldVoice = Dialogue
+WorldGlow = Bloom
+WorldVignette = Vignette
+WorldShadows = Dynamic shadows
+WorldAmbience = Ambient sounds
+WorldEffects = Sound effects
