@@ -120,10 +120,14 @@ impl History {
             );
             return Ok(());
         }
-        ensure!(
-            p.source != "House",
-            "neural actor fell back to house policy"
-        );
+        // A runtime fallback (loop guard, unsupported choice, engine refusal;
+        // convert4 --keep-fallback-games) is the house's answer on a neural
+        // seat: admitted like a forced action as long as it claims no
+        // probability, so no policy loss ever reads it.
+        if p.source == "House" {
+            ensure!(!p.has_logprob, "neural actor fell back to house policy");
+            return Ok(());
+        }
         if p.source == "Forced" {
             ensure!(
                 !p.has_logprob,
