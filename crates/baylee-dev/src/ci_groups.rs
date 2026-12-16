@@ -110,6 +110,8 @@ pub const GROUPS: [(&str, &[&str]); 5] = [
             "baylee-world-model",
             "baylee-world-protocol",
             "baylee-world-server",
+            // The Adventure smoke test, a client of a running stack.
+            "baylee-world-smoke",
             "baylee-realm*",
             "baylee-lab",
             "baylee-runner",
