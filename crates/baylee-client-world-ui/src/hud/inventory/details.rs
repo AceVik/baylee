@@ -181,6 +181,9 @@ pub(super) fn hover(
         return;
     };
     let mut canvas = Canvas {
+        tracker_folded: false,
+        music: false,
+        tracker_scroll: default(),
         guild_info: None,
         guild_confirm: None,
         root,

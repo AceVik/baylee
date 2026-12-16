@@ -3,6 +3,59 @@ use crate::tests::{guest, snapshot};
 use baylee_world_protocol::Zone;
 
 #[test]
+fn duel_seal_closes_both_ranks_and_shrinks_the_click_target() {
+    let mut view = snapshot(Zone::Forest);
+    view.obstacles.clear();
+    let mut at = view.npcs.iter().find(|npc| npc.id == 7).unwrap().at;
+    at.z += 35;
+    let actor = guest(at);
+    let id = actor.id;
+    view.actors.push(actor);
+    let field = layout(
+        &view,
+        &Arena {
+            players: vec![id],
+            enemy: Some(7),
+            reinforcements: vec![],
+        },
+    )
+    .unwrap();
+    let distance = field.actors[0].1.at.distance(field.actors[1].1.at);
+    assert!((1.22..1.26).contains(&distance));
+    assert!((1.28..1.31).contains(&field.shape.radius));
+}
+
+#[test]
+fn ember_shader_validates() {
+    let prelude = "
+    struct Vertex {
+        @builtin(instance_index) instance_index: u32,
+        @location(0) position: vec3<f32>,
+        @location(5) color: vec4<f32>,
+    }
+    struct Globals { time: f32 }
+    struct View { clip_from_world: mat4x4<f32> }
+    @group(0) @binding(0) var<uniform> view: View;
+    @group(0) @binding(11) var<uniform> globals: Globals;
+    fn decompress_vertex(v: Vertex, idx: u32) -> Vertex { return v; }
+    fn get_world_from_local(idx: u32) -> mat4x4<f32> { return mat4x4<f32>(); }
+    ";
+    let (_, body) = include_str!("ember.wesl").split_once(';').unwrap();
+    let source = format!(
+        "{prelude}{}",
+        body.replace("constants::MATERIAL_BIND_GROUP", "3")
+    );
+    let module = naga::front::wgsl::parse_str(&source)
+        .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
+    naga::valid::Validator::new(
+        naga::valid::ValidationFlags::all(),
+        naga::valid::Capabilities::empty(),
+    )
+    .validate(&module)
+    .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
+}
+
+#[test]
 fn reinforcement_ranks_stay_at_contact_and_face_each_other() {
     let mut view = snapshot(Zone::Forest);
     view.obstacles.clear();
@@ -66,7 +119,7 @@ fn refresh_keeps_the_ward_entity_and_retiring_the_fight_despawns_it() {
     })
     .init_resource::<Battlefields>()
     .init_resource::<Assets<Mesh>>()
-    .init_resource::<Assets<StandardMaterial>>()
+    .init_resource::<Assets<art::Ember>>()
     .add_systems(Update, sync);
     app.update();
     let key = Key::Players(id);

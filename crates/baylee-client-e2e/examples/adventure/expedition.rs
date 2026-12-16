@@ -393,16 +393,15 @@ fn dungeon(client: &mut Client) -> Result<()> {
         walk(client, x, z)?;
     }
     photograph(client, "waldtor")?;
-    // The arch catches clicks beyond its raised silhouette. Walk to its
-    // centre and hold W through the crossing until the handoff arrives.
-    walk(client, 0, -210)?;
+    // Keep the walk-through route independent of the atlas shortcut.
+    walk(client, 0, -189)?;
     hold(client, "KeyW", |s| {
         s.at("/adventure/player/zone") == "Dungeon"
     })?;
     client.wait_for("vault entrance", Duration::from_secs(60), |s| {
         s.at("/adventure/player/zone") == "Dungeon" && !s.flag("/adventure/player/paused")
     })?;
-    // Clear the tall arrival arch before turning toward the first hall.
+    // Clear the arrival point before turning toward the first hall.
     walk(client, 0, 145)?;
     photograph(client, "echogewoelbe")?;
     // The three stone partitions open on the left, right and centre.

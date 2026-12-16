@@ -141,6 +141,19 @@ fn aim(client: &Client, screen: &Screen, [x, y]: [f32; 2]) -> Result<()> {
     client.click(at(x, y))
 }
 
+pub(super) fn north_portal(client: &mut Client) -> Result<()> {
+    let screen = still(client)?;
+    photograph(client, "portal")?;
+    aim(
+        client,
+        &screen,
+        floor(screen.at("/adventure/ground"), 0, -210)?,
+    )?;
+    client.wait_until("portal opens destinations", |s| visible(s, "atlas-trip", 0))?;
+    photograph(client, "portalziele")?;
+    click(client, "atlas-trip", 0)
+}
+
 pub(super) fn walk(client: &Client, x: i16, z: i16) -> Result<()> {
     let screen = still(client)?;
     aim(

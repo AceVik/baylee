@@ -47,7 +47,7 @@ impl Canvas<'_, '_, '_> {
             return;
         }
         let m = self.kit.m;
-        // A short window also has to fit the quest, town portal and chat.
+        // Leave the bottom-left corner free for chat even on short screens.
         let compact = self.size.y < m.scaled(840.);
         let frames = self.node(
             stack,
@@ -118,7 +118,7 @@ impl Canvas<'_, '_, '_> {
             },
         );
         let (_, accent, _) = status(member);
-        let [head, body, _] = glass::tints(Density::Reading);
+        let [head, body, _] = glass::tints(Density::Clear);
         let edge = if compact { body } else { body.with_alpha(0.32) };
         let gradient = LinearGradient::to_right(vec![
             ColorStop::percent(head, 0.),

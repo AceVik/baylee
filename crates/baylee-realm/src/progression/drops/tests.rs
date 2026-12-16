@@ -14,7 +14,7 @@ fn arrival(world: &World) -> Character {
 fn a_full_bag_leaves_the_drop_available_for_later() {
     let world = World::builtin().unwrap();
     let mut hero = arrival(&world);
-    for _ in 0..baylee_world_protocol::BAG_SIZE {
+    for _ in 0..hero.bag.len() {
         assert!(hero.grant(Item::Boots));
     }
     let id = Uuid::now_v7();

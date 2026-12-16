@@ -32,7 +32,7 @@ pub(super) fn install(app: &mut App) {
 
 #[derive(Asset, AsBindGroup, Reflect, Clone, Debug)]
 struct Light {
-    // Speed, visibility through an occluding arch, opening time, gold variant.
+    // Speed, visibility, opening time, gold variant.
     #[uniform(0)]
     clock: Vec4,
 }
@@ -125,8 +125,8 @@ fn arrival(
                 .with_rotation(Quat::from_rotation_y(0.35)),
             Visibility::default(),
             Cover {
-                radius: 1.13,
-                height: 2.89,
+                radius: 0.78,
+                height: 1.93,
                 transparent: false,
             },
         ))
@@ -145,8 +145,21 @@ fn arrival(
     spawn(&mut commands, base, &mut meshes, opening(true), true);
 }
 
-pub(super) fn gate(draw: &mut Painter, arch: Entity) {
-    spawn(draw.commands, arch, draw.meshes, opening(false), false);
+pub(super) fn gate(draw: &mut Painter, at: Vec3) {
+    let base = draw
+        .commands
+        .spawn((
+            ChildOf(draw.parent),
+            Transform::from_translation(at).with_rotation(Quat::from_rotation_y(0.35)),
+            Visibility::default(),
+            Cover {
+                radius: 0.88,
+                height: 2.15,
+                transparent: false,
+            },
+        ))
+        .id();
+    spawn(draw.commands, base, draw.meshes, opening(false), false);
 }
 
 fn spawn(
@@ -217,11 +230,10 @@ impl Batch {
 fn opening(gold: bool) -> Mesh {
     let mut batch = Batch::default();
     let mut rng = Scatter(0xecef_3576);
-    let scale = if gold { 0.69 } else { 1. };
-    // The veil leans slightly away from the viewer, behind the traveller
-    // and the suspended quartz in the arch.
+    let scale = if gold { 0.46 } else { 0.52 };
+    // Lean the upper edge away from the viewer for a rounder silhouette.
     batch.push(
-        CORNERS.map(|[x, y]| Vec3::new(2.13 * x, 2.05 + 2.67 * y, -0.26 - 0.21 * y) * scale),
+        CORNERS.map(|[x, y]| Vec3::new(2.13 * x, 2.05 + 2.67 * y, -0.45 * y) * scale),
         0xff_ff_ff,
         Layer::Vortex,
     );

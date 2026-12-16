@@ -4,7 +4,13 @@
 use crate::{Character, Item, Point, Zone};
 use serde::{Deserialize, Serialize};
 
-/// Four rows of eight slots shared by all kinds of cargo.
+/// Number of sockets on the belt, filled from the right.
+pub const POUCH_LIMIT: usize = 6;
+
+/// One equipped pouch, including the one issued at creation.
+pub const POUCH_SIZE: usize = 8;
+
+/// Preserve capacity for legacy receipts that omit their slot vector.
 pub const BAG_SIZE: usize = 32;
 
 pub use crate::rpg::economy::offer_price;
@@ -63,7 +69,8 @@ impl Character {
                     .count()
                     <= BAG_SIZE;
         }
-        self.bag.len() == BAG_SIZE
+        self.bag.len() <= POUCH_SIZE * POUCH_LIMIT
+            && self.bag.len().is_multiple_of(POUCH_SIZE)
             && self.bag.iter().flatten().all(|s| {
                 self.inventory.contains(&s.item) && (1..=s.item.stack_limit()).contains(&s.count)
             })

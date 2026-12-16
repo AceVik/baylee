@@ -29,6 +29,7 @@ use super::{
     Action, Chat, Tab,
     composer::Editor,
     feed::{Feed, List},
+    placement::{Frame, Grip},
     visible,
 };
 use crate::{
@@ -42,9 +43,10 @@ pub(super) struct Root;
 impl Tab {
     pub(super) fn ink(self) -> Color {
         match self {
-            Self::Zone | Self::Guild => tokens::GOLD,
+            Self::Zone => tokens::GOLD,
+            Self::Guild => tokens::GAIN,
             Self::Party => tokens::ACCENT,
-            Self::Whisper => tokens::GAIN,
+            Self::Whisper => Color::srgb(0.94, 0.72, 1.0),
             Self::Log => tokens::SILVER,
         }
     }
@@ -100,12 +102,12 @@ pub(super) fn square(commands: &mut Commands, kit: Kit, parent: Entity, action: 
             Role::Button,
             button(action),
             Node {
-                width: px_fixed(kit.m.hit),
-                height: px_fixed(kit.m.hit),
+                width: px_fixed(kit.m.hit.min(kit.m.scaled(36.))),
+                height: px_fixed(kit.m.hit.min(kit.m.scaled(36.))),
                 flex_shrink: 0.,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(kit.m.px(4.)),
+                border_radius: BorderRadius::MAX,
                 ..default()
             },
             BackgroundColor(Color::NONE),
@@ -127,7 +129,7 @@ fn tab_button(
     let (symbol, label) = tab.label(kit.lang());
     let ink = if selected { tab.ink() } else { tokens::MUTED };
     let base = if selected {
-        ink.with_alpha(0.09)
+        ink.with_alpha(0.14)
     } else {
         Color::NONE
     };
@@ -136,18 +138,23 @@ fn tab_button(
             Role::Tab,
             button(Action::Open(tab)),
             Node {
-                height: px_fixed(m.hit),
+                height: px_fixed(m.hit.min(m.scaled(36.))),
                 min_width: px_fixed(m.hit),
                 flex_grow: 1.,
                 flex_basis: px_fixed(0.),
                 column_gap: m.px(6.),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border: UiRect::bottom(px_fixed(2.)),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::MAX,
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BorderColor::all(if selected { ink } else { tokens::BORDER }),
+            BorderColor::all(if selected {
+                ink.with_alpha(0.46)
+            } else {
+                Color::NONE
+            }),
             BackgroundColor(base),
             Feel::tinting_to(base, tab.ink().with_alpha(0.16)),
             ChildOf(row),
@@ -186,7 +193,7 @@ fn tab_button(
 #[derive(Clone, Copy, PartialEq)]
 struct Shape {
     owner: Option<uuid::Uuid>,
-    size: Vec2,
+    wide: bool,
     m: ShellMetrics,
     lang: Lang,
     camera: Option<Entity>,
@@ -198,37 +205,14 @@ struct Shape {
 }
 
 impl Shape {
-    fn width(self) -> f32 {
-        (self.size.x * 0.30)
-            .clamp(self.m.scaled(290.), self.m.scaled(456.))
-            .min(self.size.x * 0.34)
-    }
-
-    fn frame(self, commands: &mut Commands) -> Entity {
-        let m = self.m;
-        let height = if self.folded {
-            m.hit + m.scaled(6.) + 2.
-        } else {
-            (self.size.y * 0.25).clamp(m.scaled(186.), m.scaled(232.))
-        };
+    fn frame(self, commands: &mut Commands, bounds: Frame) -> Entity {
         let mut root = commands.spawn((
             Root,
             Name::new("Adventure chat"),
             GlobalZIndex(101),
             Role::Panel,
-            Node {
-                position_type: PositionType::Absolute,
-                left: m.px(16.),
-                bottom: m.px(18.),
-                width: px_fixed(self.width()),
-                height: px_fixed(height),
-                padding: UiRect::all(m.px(3.)),
-                border: UiRect::all(px_fixed(1.)),
-                border_radius: BorderRadius::all(m.px(6.)),
-                flex_direction: FlexDirection::Column,
-                ..default()
-            },
-            glass::ground(Density::Reading),
+            bounds.node(self.m, self.folded),
+            glass::ground(Density::Clear),
             frame::rim(),
             surfaces::elevation_card(),
             Pickable::default(),
@@ -251,14 +235,14 @@ impl Shape {
                 ChildOf(root),
             ))
             .id();
-        let wide = self.whisper.is_none() && self.width() >= self.m.scaled(430.);
+        grip(commands, kit, row, Grip::Move, glyph::BARS);
         let dots = [Tab::Zone, Tab::Party, Tab::Guild, Tab::Whisper, Tab::Log]
             .into_iter()
             .filter(|&tab| tab != Tab::Whisper || self.whisper.is_some())
             .map(|tab| {
                 (
                     tab,
-                    tab_button(commands, kit, row, tab, self.tab == tab, wide),
+                    tab_button(commands, kit, row, tab, self.tab == tab, self.wide),
                 )
             })
             .collect();
@@ -274,11 +258,36 @@ impl Shape {
             },
             tokens::GOLD,
         );
+        if !self.folded {
+            grip(commands, kit, row, Grip::Resize, glyph::RESIZE);
+        }
         dots
     }
 }
 
+fn grip(commands: &mut Commands, kit: Kit, row: Entity, role: Grip, symbol: char) {
+    let id = commands
+        .spawn((
+            role,
+            Node {
+                width: kit.m.px(24.),
+                height: px_fixed(kit.m.hit.min(kit.m.scaled(36.))),
+                flex_shrink: 0.,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::default(),
+            BackgroundColor(Color::NONE),
+            Feel::tinting_to(Color::NONE, tokens::GOLD.with_alpha(0.18)),
+            ChildOf(row),
+        ))
+        .id();
+    icon(commands, kit, id, symbol, tokens::GOLD);
+}
+
 pub(super) struct Mounted {
+    bounds: Frame,
     root: Entity,
     shape: Shape,
     dots: Vec<(Tab, Entity)>,
@@ -289,8 +298,8 @@ pub(super) struct Mounted {
 }
 
 impl Mounted {
-    fn mount(commands: &mut Commands, kit: Kit, shape: Shape, chat: &Chat) -> Self {
-        let root = shape.frame(commands);
+    fn mount(commands: &mut Commands, kit: Kit, shape: Shape, chat: &Chat, bounds: Frame) -> Self {
+        let root = shape.frame(commands, bounds);
         let dots = shape.tabs(commands, kit, root);
         let mut feed = Feed::default();
         let mut editor = None;
@@ -332,6 +341,7 @@ impl Mounted {
             }
         }
         Self {
+            bounds,
             root,
             shape,
             dots,
@@ -420,10 +430,14 @@ pub(super) fn draw(
     };
     let mut viewport = Viewport::desktop(window.width(), window.height());
     viewport.input = *screen.input;
+    let m = ShellMetrics::under(viewport, screen.settings.text_size, screen.ui.0);
+    let bounds = chat
+        .placement
+        .fit(scale::space(window, Some(&screen.ui)), m);
     let shape = Shape {
         owner: chat.owner,
-        size: scale::space(window, Some(&screen.ui)),
-        m: ShellMetrics::under(viewport, screen.settings.text_size, screen.ui.0),
+        wide: bounds.width >= m.scaled(if chat.whisper.is_some() { 600. } else { 474. }),
+        m,
         lang: Lang::of(&screen.settings.lang),
         camera: screen.cameras.single().ok(),
         tab: chat.tab,
@@ -442,7 +456,14 @@ pub(super) fn draw(
     {
         commands.entity(panel.root).despawn();
     }
-    let panel = mounted.get_or_insert_with(|| Mounted::mount(&mut commands, kit, shape, &chat));
+    let panel =
+        mounted.get_or_insert_with(|| Mounted::mount(&mut commands, kit, shape, &chat, bounds));
+    if panel.bounds != bounds {
+        panel.bounds = bounds;
+        commands
+            .entity(panel.root)
+            .insert(bounds.node(m, shape.folded));
+    }
     if let Some(editor) = &mut panel.editor {
         if chat.typing && screen.focus.get() != Some(editor.field) {
             screen.focus.set(editor.field, FocusCause::Navigated);

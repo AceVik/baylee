@@ -154,10 +154,10 @@ pub(crate) fn portal_glow(commands: &mut Commands, parent: Entity, at: Vec3) {
     glow(
         commands,
         parent,
-        at + Vec3::Y * 1.45,
+        at + Vec3::Y * 1.01,
         Color::srgb(0.32, 1.0, 0.94),
-        72_000.0,
-        5.2,
+        34_000.0,
+        3.6,
     );
 }
 
@@ -188,7 +188,7 @@ pub(crate) fn window_glow(
         Landmark::Tavern => &[(-1.8, 1.24, 2.175), (1.8, 1.24, 2.175)],
         Landmark::Townhouse => &[(-1.38, 1.25, 1.75), (1.38, 1.25, 1.75), (0.0, 3.44, 1.91)],
         Landmark::Clock => &[(-2.4, 1.4, 1.86), (2.4, 1.4, 1.86)],
-        Landmark::Fountain | Landmark::Lamp | Landmark::Portal | Landmark::Ruin => return,
+        Landmark::Fountain | Landmark::Lamp | Landmark::Ruin => return,
     };
     for &(x, y, z) in windows {
         glow(

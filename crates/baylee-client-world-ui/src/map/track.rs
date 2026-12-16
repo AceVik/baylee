@@ -19,7 +19,7 @@ pub(super) struct Chart {
 impl Chart {
     pub(super) fn travelling(factor: f32) -> Self {
         Self {
-            size: Vec2::new(192., 148.) * factor,
+            size: Vec2::new(284., 206.) * factor,
             mini: true,
             pixels: 9. * factor,
         }

@@ -55,7 +55,7 @@ impl Editor {
         let row = commands
             .spawn((
                 Node {
-                    height: px_fixed(m.hit),
+                    height: px_fixed(m.hit.min(m.scaled(36.))),
                     flex_shrink: 0.,
                     padding: UiRect::horizontal(m.px(3.)),
                     align_items: AlignItems::Center,
@@ -77,7 +77,7 @@ impl Editor {
                     align_items: AlignItems::Center,
                     padding: UiRect::horizontal(m.px(7.)),
                     border: UiRect::all(px_fixed(1.)),
-                    border_radius: BorderRadius::all(m.px(4.)),
+                    border_radius: BorderRadius::MAX,
                     ..default()
                 },
                 BackgroundColor(Color::BLACK.with_alpha(0.27)),

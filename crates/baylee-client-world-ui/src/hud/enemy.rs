@@ -154,7 +154,7 @@ mod tests {
     use crate::tests::{
         app,
         layout::{bounds, layout},
-        press, show, snapshot,
+        show, snapshot,
     };
     use baylee_client_world::EnemyHover;
     use baylee_world_client_core::WorldClient;
@@ -169,7 +169,7 @@ mod tests {
         view.npcs[0].offers.clear();
         view.me.at = view.npcs[0].at;
         show(&mut game, UpdateEvent::View(view));
-        press(&mut game, "interact", 0);
+        crate::tests::interact(&mut game);
         let client = game.world().resource::<WorldClient>();
         assert!(client.dialogue.is_none());
         assert_eq!(

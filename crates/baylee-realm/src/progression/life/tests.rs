@@ -88,7 +88,7 @@ fn net_healing_replenishes_tenths_and_never_grants_unbounded_life() {
     hero.set_life(1, 7);
     let recovered = hero.battle_life(Outcome::Victory, 1, 3);
     assert_eq!((recovered.life, recovered.recovery), (3, 1));
-    hero.inventory.push(Item::OracleEye);
+    assert!(hero.grant(Item::OracleEye));
     super::super::equip(&mut hero, Item::OracleEye, true).unwrap();
     hero.set_life(1, 0);
     let ordinary = hero.battle_life(Outcome::Victory, 1, 3);

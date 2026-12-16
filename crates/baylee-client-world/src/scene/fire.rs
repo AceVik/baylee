@@ -107,12 +107,6 @@ pub(super) fn sconce(draw: &mut Painter, wall: Entity, anchor: Vec3) {
     kindle(draw, anchor + 0.44 * Vec3::Z, 1.0, Some(wall));
 }
 
-pub(super) fn gate(draw: &mut Painter, arch: Entity, at: Vec3) {
-    for side in [-2.39, 2.39] {
-        kindle(draw, at + Vec3::new(side, 1.53, 0.88), 0.9, Some(arch));
-    }
-}
-
 pub(super) fn prop(draw: &mut Painter, at: Vec3, scale: f32) {
     kindle(draw, at + Vec3::Y * scale, scale, None);
 }

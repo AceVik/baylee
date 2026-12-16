@@ -31,7 +31,7 @@ fn keyboard_action_watches_a_reserved_reinforcement_instead_of_starting_another_
     });
     view.npcs.push(main);
     show(&mut game, Event::View(view));
-    press(&mut game, "interact", 0);
+    crate::tests::interact(&mut game);
     assert_eq!(
         game.world().resource::<WorldClient>().outbox,
         [Intent::Watch(id)]
@@ -227,14 +227,22 @@ fn the_full_group_fits_above_chat_without_covering_the_quest_or_portal() {
             bounds(game.world(), entity)
         };
         let last = button(&mut game, "party-frame", 3);
-        let quest = button(&mut game, "journal", 0);
+        let quest = button(&mut game, "quest-tracker", 0);
+        let world = game.world_mut();
+        let chat = world
+            .query::<(Entity, &Name)>()
+            .iter(world)
+            .find(|(_, name)| name.as_str() == "Adventure chat")
+            .unwrap()
+            .0;
+        let chat = bounds(world, chat);
         let portal = button(&mut game, "town-portal", 0);
         assert!(
-            last.height() >= 35. && last.max.y <= quest.min.y,
-            "{last:?} {quest:?}"
+            last.height() >= 35. && last.max.y <= chat.min.y && last.max.x < quest.min.x,
+            "{last:?} {quest:?} {chat:?}"
         );
         assert!(
-            portal.max.y < UVec2::new(width, height).as_vec2().y * 0.7,
+            portal.min.y > chat.max.y && portal.max.y <= height as f32,
             "{portal:?}"
         );
     }

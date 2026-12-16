@@ -440,9 +440,10 @@ fn market(client: &mut Client) -> Result<()> {
     // Click a clear path to the west of the fountain before targeting Fen.
     walk(client, -32, 18)?;
     talk(client, 3, "Fen")?;
-    client.wait_until("Fen’s stock and both empty bags", |s| {
+    client.wait_until("Fen’s stock and one empty starter bag", |s| {
         ui::visible(s, "offers", 0)
-            && ["Tauring", "Pfadstiefel", "Beutel 1", "Beutel 2", "0 / 32"]
+            && !ui::legible(s, "Beutel 2")
+            && ["Tauring", "Pfadstiefel", "Beutel 1", "0 / 8"]
                 .into_iter()
                 .all(|label| ui::legible(s, label))
     })?;
@@ -452,7 +453,7 @@ fn market(client: &mut Client) -> Result<()> {
         s.at("/adventure/player/inventory/0") == "Band"
             && s.at("/adventure/player/gold") == 7
             && ui::visible(s, "bag-item", 0)
-            && ui::legible(s, "1 / 32")
+            && ui::legible(s, "1 / 8")
     })?;
     click(client, "close", 0)?;
     town_services(client)?;
@@ -480,7 +481,7 @@ fn market(client: &mut Client) -> Result<()> {
     client.wait_until("ring worn and bag slot released", |s| {
         s.at("/adventure/player/equipped/0") == "Band"
             && ui::legible(s, "Angelegt")
-            && ui::legible(s, "0 / 32")
+            && ui::legible(s, "0 / 8")
     })?;
     ring(client)?;
     client.wait_until("worn ring details", |s| {
@@ -590,11 +591,12 @@ fn to_forest(client: &mut Client) -> Result<()> {
     client.wait_until("forest quest accepted", |s| {
         s.at("/adventure/player/active") == 2 && s.at("/adventure/dialogue").is_null()
     })?;
-    walk(client, 0, -210)?;
+    // Keep the gate closer than Juna without clicking the vortex itself.
+    walk(client, 12, -194)?;
     client.wait_until("at the forest gate", |s| {
         s.flag("/adventure/player/near_exit")
     })?;
-    click(client, "interact", 0)?;
+    client.press("E")?;
     client.wait_until("Whisperwood", |s| {
         s.at("/adventure/player/zone") == "Forest" && !s.flag("/adventure/player/paused")
     })?;
@@ -604,15 +606,14 @@ fn to_forest(client: &mut Client) -> Result<()> {
 
 fn town_portal(client: &mut Client) -> Result<()> {
     let before = client.wait_until("recall available outside town", |s| {
-        ui::visible(s, "town-portal", 0) && ui::legible(s, "Stadtportal")
+        ui::visible(s, "town-portal", 0) && s.at("/adventure/player/zone") == "Forest"
     })?;
     let away = before.at("/adventure/player");
-    client.press("T")?;
+    click(client, "town-portal", 0)?;
     client.wait_until("the town portal opens beside the traveller", |s| {
         s.at("/adventure/player/zone") == "Town"
             && !s.flag("/adventure/player/paused")
             && ui::visible(s, "town-portal", 0)
-            && ui::legible(s, "Rückkehrportal")
     })?;
     photograph(client, "stadtportal")?;
     client.press("T")?;
@@ -620,7 +621,6 @@ fn town_portal(client: &mut Client) -> Result<()> {
         s.at("/adventure/player/zone") == "Forest"
             && !s.flag("/adventure/player/paused")
             && ui::visible(s, "town-portal", 0)
-            && ui::legible(s, "Stadtportal")
     })?;
     let returned = after.at("/adventure/player");
     for field in [

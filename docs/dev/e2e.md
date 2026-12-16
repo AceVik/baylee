@@ -106,15 +106,16 @@ The driver checks the stack's loopback shortcut, captures the gateway
 picker and enters through that shortcut. It clicks the Adventure tile, names
 the hero, previews four ancestries, turns the model with the mouse and
 checks the appearance and starter the server returns.
-It accepts Mira's quest, opens the objective map, buys a ring and checks
+It accepts Mira's quest, opens the objective map, verifies the eight-slot
+starter pouch, buys a ring and checks
 the guild and reputation panel. The buyer lists the ring at a chosen
 buyout, withdraws it and verifies the returned item and unchanged purse.
 The driver checks the bag tooltip, equips the ring with a right-click,
 checks that the higher life cap alone does not heal, opens **C**, rests
 and checks the resulting life. It reads the personal log, crosses the bridge, collects
 Juna's reward, accepts her follow-up in the same conversation and travels
-to the forest. Pressing T brings the hero home and opens a private portal.
-The driver photographs it, presses T again and checks the exact forest
+to the forest. Clicking the recall slot brings the hero home and opens a private portal.
+The driver photographs it, presses T and checks the exact forest
 position, quests, equipment and gold on return. Pointer targets come from the
 HUD's focus stops and the camera projections in `/state.adventure`. Server
 responses confirm movement, gold, inventory, equipment and quest changes.
@@ -153,12 +154,13 @@ Use `--party` instead for the two-player run. Leave the local stack free of
 other guests in town. Two passive windows with independent profiles warm
 up at 1280 × 720 before the characters meet at the fountain. The driver
 returns both windows to Full HD for the shared plaza, checks delivery of
-a zone message, opens the nearby player's profile, confirms a friend
+a zone message, moves and resizes chat via its grips, opens the nearby player's profile, confirms a friend
 addition, sends and accepts a party invitation, checks both party panels
 and sends a party message in the other direction. Both sides must see
 the group dissolve when the second player leaves.
 Each window's captures are in its own `leader` or `friend` directory.
-Use `--seal` to extend the party run to a forest rally, a declined invitation,
+Use `--seal` to extend the party run to a portal click and atlas selection,
+a forest rally, a declined invitation,
 the visible Duel Seal and the public spectator view while the other client
 has a private opening hand.
 Each screenshot is checked for size and contrast. The example runs separately

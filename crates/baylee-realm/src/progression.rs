@@ -45,7 +45,8 @@ pub(super) fn create(appearance: Appearance, starter: u8, at: Point) -> Result<C
         earned: false,
         victories: 0,
         cards: vec![],
-        bag: vec![],
+        // An omitted vector belongs to a legacy character with 32 slots.
+        bag: vec![None; baylee_world_protocol::POUCH_SIZE],
         drops: vec![],
         portal: None,
     };
@@ -172,7 +173,9 @@ mod tests {
     #[test]
     fn replacing_shoulders_is_atomic_and_never_stacks_life() {
         let mut hero = create(Appearance::default(), 0, Point::default()).unwrap();
-        hero.inventory = vec![Item::Mantle, Item::Pauldrons, Item::Hood];
+        for item in [Item::Mantle, Item::Pauldrons, Item::Hood] {
+            assert!(hero.grant(item));
+        }
         equip(&mut hero, Item::Mantle, true).unwrap();
         equip(&mut hero, Item::Hood, true).unwrap();
         equip(&mut hero, Item::Pauldrons, true).unwrap();

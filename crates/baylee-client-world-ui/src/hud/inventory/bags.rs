@@ -1,8 +1,8 @@
-//! Two separately framed, numbered bags. Slot identity stays the same in
+//! Separately framed, numbered bags. Slot identity stays the same in
 //! the shop, on the character sheet and in move, split and sale requests.
 use baylee_client_core::Phrase;
 use baylee_client_kit::{Role, glyph, px_fixed, tokens};
-use baylee_world_protocol::{BAG_SIZE, Character, Command as Intent, Item, Stack};
+use baylee_world_protocol::{Character, Command as Intent, Item, POUCH_SIZE, Stack};
 use bevy::{
     prelude::*,
     ui::{ColorStop, LinearGradient},
@@ -15,8 +15,6 @@ use crate::{
     shell::Canvas,
 };
 
-const PER_BAG: usize = 16;
-
 impl Canvas<'_, '_, '_> {
     pub(super) fn bags(&mut self, parent: Entity, me: &Character, npc: Option<u16>) {
         let m = self.kit.m;
@@ -25,24 +23,28 @@ impl Canvas<'_, '_, '_> {
         self.section(
             parent,
             self.tr(Phrase::WorldBag),
-            &format!("{occupied} / {BAG_SIZE}"),
+            &format!("{occupied} / {}", slots.len()),
         );
         let width = (0.96 * self.size.x / m.factor).min(1208.) - 62.;
         let space = width * if npc.is_some() { 0.5 } else { 0.61 } - 20.;
-        let together = space >= 470.;
-        let side = ((space - 104.) / 8.).clamp(44., 72.);
-        let rack = if together {
-            self.row(parent, 12.)
+        let together = space >= 470. && slots.len() > POUCH_SIZE;
+        let side = if together {
+            ((space - 104.) / 8.).clamp(44., 72.)
         } else {
-            self.column(parent, 8.)
+            ((space - 46.) / 4.).clamp(44., 72.)
         };
-        for (number, page) in slots.chunks(PER_BAG).enumerate() {
+        let column = self.column(parent, 8.);
+        let mut rack = column;
+        for (number, page) in slots.chunks(POUCH_SIZE).enumerate() {
+            if together && number % 2 == 0 {
+                rack = self.row(column, 12.);
+            }
             let bag = self.bag_frame(rack, side);
             self.bag_heading(bag, number + 1, page.iter().flatten().count());
             for (line, row) in page.chunks(4).enumerate() {
                 let items = self.row(bag, 6.);
                 for (column, &stack) in row.iter().enumerate() {
-                    let i = number * PER_BAG + line * 4 + column;
+                    let i = number * POUCH_SIZE + line * 4 + column;
                     let slot = u8::try_from(i).expect("bounded bag");
                     let cell = Cell::Bag { slot, stack };
                     let tile = self.bag_cell(items, side, cell);
@@ -137,7 +139,7 @@ impl Canvas<'_, '_, '_> {
             ChildOf(row),
         ));
         self.spacer(row);
-        self.badge(row, &format!("{count} / {PER_BAG}"), tokens::SILVER);
+        self.badge(row, &format!("{count} / {POUCH_SIZE}"), tokens::SILVER);
         self.rule(bag);
     }
 
