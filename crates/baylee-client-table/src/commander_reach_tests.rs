@@ -128,11 +128,36 @@ fn a_flash_grant_by_filter_reaches_a_commander_on_another_turn() {
     let mut duel = table_with(3, 0);
     duel.view.as_mut().expect("the view").active = PlayerId::new(1);
     let commander = duel.view.as_ref().unwrap().seats[0].commanders[0].object;
+    // The engine does not list a sorcery-speed commander on another turn.
+    let mut legal = duel
+        .interaction
+        .as_ref()
+        .and_then(baylee_client_core::interaction::Interaction::legal_actions)
+        .expect("a priority")
+        .clone();
+    let offered = legal.payable.clone();
+    legal.payable.clear();
+    duel.interaction = Some(baylee_client_core::interaction::Interaction::new(
+        baylee_engine::choice::Pending::Priority {
+            player: PlayerId::new(0),
+            legal: Box::new(legal.clone()),
+        },
+        PlayerId::new(0),
+    ));
     assert!(
         !reachable(&duel).contains(&commander),
         "a creature commander is cast at sorcery speed"
     );
+    // With the grant in play the engine names it again.
     with_a_flash_grant(&mut duel);
+    legal.payable = offered;
+    duel.interaction = Some(baylee_client_core::interaction::Interaction::new(
+        baylee_engine::choice::Pending::Priority {
+            player: PlayerId::new(0),
+            legal: Box::new(legal),
+        },
+        PlayerId::new(0),
+    ));
     assert!(reachable(&duel).contains(&commander));
 }
 
