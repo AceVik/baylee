@@ -64,47 +64,89 @@ pub(super) fn tail(m: &mut Sculpt, p: &Palette, s: f32) {
 }
 
 pub(super) fn part(m: &mut Sculpt, p: &Palette) {
-    let center = p.gender == Gender::Feminine;
-    let split = if center { 0. } else { -8. };
-    for s in SIDES {
-        for i in 0..3_u8 {
-            let f = f32::from(i);
-            let z = 14. - f * 9.;
-            m.lock(
-                p.hair.tone(1.09 - f * 0.13),
-                0.91,
-                &[
-                    (vec3(split, 21., z * 0.8), 2.7),
-                    (vec3(split + s * 8., 24. + f, z), 5.4),
-                    (vec3(s * 16., 19. + f, z + 1.), 6.2),
-                    (vec3(s * 21., 12., z), 5.6),
-                    (vec3(s * 19., 5., z), 0.25),
-                ],
-            );
+    // A fan of neighbouring ribbons runs from a shallow part towards the
+    // temples. Share the edge positions but give the edges different paint.
+    let split = if p.gender == Gender::Feminine {
+        -0.035
+    } else {
+        -0.29
+    };
+    for side in SIDES {
+        for i in 0..23_u8 {
+            m.painted_panel(10, |t| {
+                SIDES.map(|edge| {
+                    let f = f32::from(i) + 0.5 + 0.5 * edge * side;
+                    let arc = (PI * t).sin();
+                    let angle = split * (1. - t) + side * t * 1.32;
+                    let (x, radius) = angle.sin_cos();
+                    let (y, z) = (0.50 + f * 0.079 + t * 0.19).sin_cos();
+                    let lift = 1. - (-12. * t).exp();
+                    let ridge = (f * 2.34 + side).sin();
+                    let breadth = 26. + arc * (2. + 0.6 * ridge);
+                    let point = vec3(
+                        x * breadth,
+                        y * radius * (26. + 3.8 * lift + 0.62 * ridge) + 1.7 * arc,
+                        z * radius * breadth - 1.5 + 2. * arc,
+                    );
+                    let gleam = lift * (0.72 + 0.22 * ridge + 0.22 * edge + 0.46 * arc);
+                    (point, p.hair.tone(0.25 + gleam))
+                })
+            });
         }
     }
 }
 
 pub(super) fn waves(m: &mut Sculpt, p: &Palette, side: f32) {
     let long = p.gender == Gender::Feminine;
-    for i in 0..5_u8 {
-        let f = f32::from(i);
-        let a = 0.2 + 0.42 * f;
-        let (s, c) = a.sin_cos();
-        let length = if long { 74. - 4.1 * f } else { 42. - 2.6 * f };
-        let path: [_; 10] = std::array::from_fn(|j| {
-            let t = j as f32 / 9.;
-            let (wave, bend) = (t * 3.1 * PI + 0.65 * f).sin_cos();
-            let spread = 18. + 10. * (3. * t).min(1.) + 3.4 * wave;
-            let back = if long { 17. * t * t } else { 3.5 * t };
-            let point = vec3(
-                side * (spread * s + 2.7 * bend * c),
-                14. - length * t,
-                -spread * c + 2.7 * bend * s - back,
-            );
-            (point, 7.1 - 6.9 * t.powi(4))
+    // Keep a continuous outer surface around the nape, then turn the
+    // leading edge back underneath itself to frame the cheek from the front.
+    let sample = |f: f32, t: f32, offset: f32| {
+        let u = (f / 22.).min(1.);
+        let fold = (f - 22.).max(0.) * 0.25;
+        let length = if long { 68. - 16. * u } else { 40. - 9. * u };
+        let phase = (if long { 2.75 } else { 1.92 }) * PI * t + u * 3.8 + side * 0.38;
+        let (wave, bend) = phase.sin_cos();
+        let spread = 1. - (-10. * t).exp();
+        let ridge = (f * 1.92 + t * 1.7).sin();
+        let depth = 18. + 8.3 * spread + (2.2 * wave + 0.71 * ridge) * spread;
+        let (s, c) = (2.065 * u - 0.035 + 0.065 * bend + 0.19 * (fold * PI).sin()).sin_cos();
+        let r = depth - 7.2 * fold + offset;
+        let behind = if long { 16. } else { 5. };
+        let point = vec3(
+            side * r * s,
+            17. - length * t + t.powi(4) * (4.3 * ridge + 2.6 * bend),
+            -r * c - behind * t * t,
+        );
+        let highlight = 0.19 * bend + 0.16 * ridge;
+        (
+            point,
+            (0.94 + highlight - 0.31 * fold - 0.29 * t.powi(3)).max(0.39),
+        )
+    };
+    for i in 0..26_u8 {
+        m.painted_panel(13, |t| {
+            SIDES.map(|edge| {
+                let f = f32::from(i) + 0.5 - 0.5 * edge * side;
+                let (point, shade) = sample(f, t, 0.);
+                (point, p.hair.tone(shade + 0.18 * edge))
+            })
         });
-        m.lock(p.hair.tone(0.94 + 0.14 * (2.6 * f).sin()), 0.92, &path);
+    }
+    // Individual flyaways lift away from the face and taper at both ends.
+    for i in 0..8_u8 {
+        let f = f32::from(i);
+        m.painted_panel(12, |t| {
+            let arc = (PI * t).sin();
+            let at = 16. + f * 1.15 + 0.66 * (8. * t + f).sin();
+            SIDES.map(|edge| {
+                let lane = at - edge * side * (0.04 + 0.27 * arc);
+                let (point, shade) = sample(lane, t * (0.78 + 0.03 * f), 1.6 * arc);
+                (
+                    point,
+                    p.hair.mix(p.ivory, 0.042 * arc).tone(shade + 0.28 * edge),
+                )
+            })
+        });
     }
 }
 

@@ -26,7 +26,7 @@ pub(super) fn crown(m: &mut Sculpt, p: &Palette, style: u8) {
     for i in 0..16_u8 {
         let a = TAU * f32::from(i) / 16.;
         let twist = match style {
-            1 | 8 => 0.24 * a.sin(),
+            1 => 0.24 * a.sin(),
             2 | 7 => -0.66 * a.sin(),
             3 | 9 => 0.48 * (a * 2.).sin(),
             _ => 0.61,

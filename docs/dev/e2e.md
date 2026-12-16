@@ -97,6 +97,10 @@ gateway has no terms to accept and its realm is online. It uses a fresh,
 silent German client at 1920 × 1080. `BAYLEE_E2E_MONITOR` chooses the
 display. `BAYLEE_E2E_CLIENT` can supply another matching dev-control build.
 
+Append `--portraits` after the port to inspect both haircut catalogues,
+the face close-up and beard changes. The test enters the realm and compares
+the returned character with the final preview.
+
 The driver checks the stack's loopback shortcut, captures the gateway
 picker and enters through that shortcut. It clicks the Adventure tile, names
 the hero, previews four ancestries, turns the model with the mouse and

@@ -115,10 +115,28 @@ impl Canvas<'_, '_, '_> {
             "",
             choice(id, 0, false, Action::Creator(pick(false))),
         );
-        self.spacer(row);
-        let title = self.column(row, 0.);
-        self.bold(title, self.tr(value), tokens::INK);
-        self.spacer(row);
+        let label = self.tr(value);
+        self.cmd.spawn((
+            Text::new(label),
+            baylee_client_kit::fonts::tf_bold(
+                self.kit.fonts,
+                if label.chars().count() > 11 {
+                    self.kit.m.small
+                } else {
+                    self.kit.m.text
+                },
+            ),
+            TextLayout::new(Justify::Center, bevy::text::LineBreak::WordOrCharacter),
+            TextColor(tokens::INK),
+            Node {
+                flex_grow: 1.,
+                flex_basis: px_fixed(0.),
+                min_width: px_fixed(0.),
+                ..default()
+            },
+            ChildOf(row),
+            Pickable::IGNORE,
+        ));
         self.compact(
             row,
             glyph::ARROW_RIGHT,

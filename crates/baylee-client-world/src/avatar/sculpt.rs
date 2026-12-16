@@ -16,6 +16,7 @@ pub(super) struct Sculpt {
     colors: Vec<[f32; 4]>,
     triangles: Vec<u32>,
     surfaces: Vec<Surface>,
+    locks: Vec<Surface>,
 }
 
 /// Ranges of broad, continuous quad grids, excluding their end caps.
@@ -97,6 +98,28 @@ impl Sculpt {
             .iter()
             .map(|&[x, y, z]| [3.8 * x + 1.9 * z, 3.8 * y - 1.32 * z + 0.33 * x])
             .collect::<Vec<_>>();
+        self.finish(grain)
+    }
+
+    /// Roots and tips share poles. Mirror a band around the lock so its
+    /// seam keeps the original shared normals. Plain skin samples white.
+    pub fn portrait_mesh(self) -> Mesh {
+        let mut uv = vec![[0.5, 0.]; self.positions.len()];
+        for &Surface { start, sides, rows } in &self.locks {
+            uv[start - 2] = [0.5, 0.2];
+            uv[start - 1] = [0.5, 0.98];
+            for row in 0..rows {
+                let t = row as f32 / (rows - 1).max(1) as f32;
+                for col in 0..sides {
+                    let u = (2. * col as f32 / sides as f32 - 1.).abs();
+                    uv[start + row * sides + col] = [0.02 + 0.96 * u, 0.2 + 0.78 * t];
+                }
+            }
+        }
+        self.finish(uv)
+    }
+
+    fn finish(self, grain: Vec<[f32; 2]>) -> Mesh {
         let mut mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
@@ -342,6 +365,13 @@ impl Sculpt {
         };
         let pointed = last > 1 && points[last].1 < 0.46 && points[last - 1].1 > points[last].1 * 2.;
         let start = usize::from(last > 2 && points[0].1 < 0.37 && points[1].1 > points[0].1 * 2.);
+        if hair {
+            self.locks.push(Surface {
+                start: self.positions.len() + 2,
+                sides: usize::from(sides),
+                rows: points.len() - start - usize::from(pointed),
+            });
+        }
         self.painted_rings(
             sides,
             points.len() - start - usize::from(pointed),
@@ -356,7 +386,7 @@ impl Sculpt {
                     let t = i as f32 / last as f32;
                     let highlight = (t * PI).sin();
                     let lines = (a * 5. + t).cos() + 0.6 * (a * 3.).cos();
-                    0.52 + highlight * (0.53 + 0.41 * lines)
+                    0.62 + highlight * (0.63 + 0.30 * lines)
                 } else {
                     0.79 + 0.27 * (a * 2. + 0.3).cos() + 0.08 * (a * 3.).sin()
                 };

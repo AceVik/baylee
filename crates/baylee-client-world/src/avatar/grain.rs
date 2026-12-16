@@ -26,10 +26,35 @@ pub(super) fn weave() -> Image {
             pixels.extend([pigment, pigment, pigment, 255]);
         }
     }
+    tile(SIDE, pixels, ImageAddressMode::Repeat)
+}
+
+/// One shared strip, aligned along the sculpted locks. The unpainted
+/// margin doubles as a white sample for the face. Mips suppress shimmer.
+pub(super) fn fibres() -> Image {
+    const SIDE: u32 = 128;
+    let mut pixels = Vec::with_capacity((SIDE * SIDE * 4) as usize);
+    for row in 0..SIDE {
+        let y = row as f32 / SIDE as f32;
+        for col in 0..SIDE {
+            let x = col as f32 / SIDE as f32;
+            let w = x * TAU + 0.052 * (TAU * y + x * 7.).sin();
+            let thread = (w * 17. + (w * 4.).sin()).cos();
+            let fine = (w * 36. + (y * 9. + x * 14.).cos()).sin();
+            let shine = (w * 5. + y * 4.).sin();
+            let amount = ((y - 0.125) * 16.).clamp(0., 1.);
+            let value = (255. - amount * (41. - 21. * thread - 15. * fine - 14. * shine)) as u8;
+            pixels.extend([value, value, value, 255]);
+        }
+    }
+    tile(SIDE, pixels, ImageAddressMode::ClampToEdge)
+}
+
+fn tile(side: u32, pixels: Vec<u8>, mode: ImageAddressMode) -> Image {
     let mut tile = Image::new(
         Extent3d {
-            width: SIDE,
-            height: SIDE,
+            width: side,
+            height: side,
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
@@ -38,12 +63,12 @@ pub(super) fn weave() -> Image {
         RenderAssetUsages::RENDER_WORLD,
     );
     tile.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        address_mode_u: ImageAddressMode::Repeat,
-        address_mode_v: ImageAddressMode::Repeat,
+        address_mode_u: mode,
+        address_mode_v: mode,
         ..ImageSamplerDescriptor::linear()
     });
     let pixels = tile.data.as_mut().expect("new weave has pixels");
-    let mut size = SIDE as usize;
+    let mut size = side as usize;
     while size > 1 {
         let start = pixels.len() - 4 * size * size;
         for y in (0..size).step_by(2) {

@@ -20,6 +20,7 @@ use std::{
 use ui::{click, photograph, talk, walk};
 
 enum Scenario {
+    Portraits,
     Journey,
     Duel,
     Party,
@@ -36,9 +37,12 @@ fn main() -> Result<()> {
         (None, None) => Scenario::Journey,
         (Some("--duel"), None) => Scenario::Duel,
         (Some("--party"), None) => Scenario::Party,
+        (Some("--portraits"), None) => Scenario::Portraits,
         (Some("--expedition"), None) => Scenario::Expedition,
         _ => {
-            bail!("expected the loopback port followed by optional --duel, --party or --expedition")
+            bail!(
+                "expected the loopback port followed by optional --duel, --party, --portraits or --expedition"
+            )
         }
     };
     let gateway = Devctl::new(port);
@@ -90,6 +94,7 @@ fn main() -> Result<()> {
     env::set_current_dir(&dir)?;
     let result = match scenario {
         Scenario::Party => party::run(&binary, &launch, &dir),
+        Scenario::Portraits => visit(&binary, &launch, &dir, portraits),
         Scenario::Expedition => visit(&binary, &launch, &dir, expedition::run),
         Scenario::Journey | Scenario::Duel => visit(&binary, &launch, &dir, |client| {
             journey(client, matches!(scenario, Scenario::Duel))
@@ -208,6 +213,51 @@ fn enter(client: &Client) -> Result<Screen> {
     client.wait_for("Sonnenhain", Duration::from_secs(60), |s| {
         s.at("/adventure/player/zone") == "Town" && ui::visible(s, "journal", 0)
     })
+}
+
+fn portraits(client: &mut Client) -> Result<()> {
+    guest(client, "Arven")?;
+    ui::name_hero(client, "Arven")?;
+    click(client, "zoom", 0)?;
+    click(client, "zoom", 0)?;
+    client.wait_until("face framing", |s| s.at("/adventure/zoom") == 4.0)?;
+    photograph(client, "portrait")?;
+    click(client, "cut-before", 0)?;
+    click(client, "beard", 0)?;
+    click(client, "face", 0)?;
+    client.wait_until("braids", |s| {
+        s.at("/adventure/draft/beard") == 7 && s.at("/adventure/draft/style") == 9
+    })?;
+    photograph(client, "flechtbart")?;
+    click(client, "beard", 0)?;
+    click(client, "face", 0)?;
+    click(client, "cut-before", 0)?;
+    photograph(client, "vollbart")?;
+    click(client, "gender", 1)?;
+    client.wait_until("long waves", |s| {
+        s.at("/adventure/draft/beard").is_null() && ui::legible(s, "Lange Wellen")
+    })?;
+    photograph(client, "wellen")?;
+    click(client, "cut-after", 0)?;
+    click(client, "face", 1)?;
+    photograph(client, "flechtkrone")?;
+    click(client, "people", 2)?;
+    click(client, "cut-before", 0)?;
+    click(client, "cut-before", 0)?;
+    click(client, "face", 0)?;
+    click(client, "face", 0)?;
+    photograph(client, "elfin")?;
+    click(client, "people", 3)?;
+    click(client, "gender", 0)?;
+    click(client, "beard", 0)?;
+    let preview = client.wait_until("dwarf beard", |s| s.at("/adventure/draft/beard") == 7)?;
+    photograph(client, "zwergenbart")?;
+    let town = enter(client)?;
+    ensure!(
+        town.at("/adventure/player/appearance") == preview.at("/adventure/draft"),
+        "realm changed the selected portrait"
+    );
+    return_to_hub(client)
 }
 
 fn create(client: &mut Client) -> Result<()> {
