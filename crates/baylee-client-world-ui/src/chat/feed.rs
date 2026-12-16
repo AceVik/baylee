@@ -304,6 +304,10 @@ impl Feed {
         self.received = client.chat_received;
         self.logged = client.log_received;
         let log = chat.tab == Tab::Log;
+        let arrivals = if log { events } else { messages };
+        if !pruned && arrivals == 0 {
+            return reviewing;
+        }
         let matches = |msg: &&ChatMessage| Tab::from(msg.channel) == chat.tab;
         let kept = if pruned {
             0
@@ -317,6 +321,7 @@ impl Feed {
                 .filter(matches)
                 .count()
         };
+        let removed = self.rows.len() > kept;
         while self.rows.len() > kept {
             let Some(row) = self.rows.pop_front() else {
                 break;
@@ -352,7 +357,10 @@ impl Feed {
         } else if let Some(quiet) = self.quiet.take() {
             commands.entity(quiet).despawn();
         }
-        if !reviewing && let Some(p) = position.as_mut() {
+        if !reviewing
+            && (removed || self.rows.len() != kept)
+            && let Some(p) = position.as_mut()
+        {
             p.y = BOTTOM;
         }
         reviewing

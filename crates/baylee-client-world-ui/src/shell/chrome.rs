@@ -56,6 +56,9 @@ impl Canvas<'_, '_, '_> {
                 ..default()
             },
         );
+        self.cmd
+            .entity(panel)
+            .insert(super::motion::Piece::Connection);
         self.headline(panel, glyph::COMPASS, self.tr(Phrase::WorldTown));
         self.body(panel, self.tr(description));
         self.submit(
@@ -92,6 +95,7 @@ impl Canvas<'_, '_, '_> {
             },
         );
         self.cmd.entity(slot).insert((
+            super::motion::Piece::Notice,
             Role::Toast,
             glass::ground(glass::Density::Solid),
             BorderColor {

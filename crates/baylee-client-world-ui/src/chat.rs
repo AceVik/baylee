@@ -4,6 +4,7 @@ mod composer;
 mod feed;
 mod insert;
 pub(crate) mod links;
+mod motion;
 mod panel;
 mod placement;
 #[cfg(test)]

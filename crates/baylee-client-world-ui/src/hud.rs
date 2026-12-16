@@ -65,7 +65,6 @@ impl Canvas<'_, '_, '_> {
         view: &Snapshot,
         panel: Panel,
         dialogue: Option<u16>,
-        hover: Option<u16>,
     ) {
         let beside_sheet = panel != Panel::None || dialogue.is_some();
         let stack = if beside_sheet {
@@ -105,7 +104,16 @@ impl Canvas<'_, '_, '_> {
         if view.committed() {
             return;
         }
-        if let Some(speaker) = dialogue.and_then(|id| npc(view, id)) {
+        if !beside_sheet {
+            self.action_bar(view);
+            if view.proposal.is_none() {
+                self.field_corner(client, view);
+            }
+        }
+    }
+
+    pub(crate) fn foreground(&mut self, client: &WorldClient, view: &Snapshot, panel: Panel) {
+        if let Some(speaker) = client.dialogue.and_then(|id| npc(view, id)) {
             self.conversation(view, speaker);
         } else {
             match panel {
@@ -119,15 +127,7 @@ impl Canvas<'_, '_, '_> {
                 Panel::Player(id) => self.player(client, view, id),
                 Panel::Barter(with) => self.barter(view, with),
                 Panel::Map => self.map(view),
-                Panel::None => {
-                    self.action_bar(view);
-                    if view.proposal.is_none() {
-                        self.field_corner(client, view);
-                    }
-                    if let Some(id) = hover {
-                        self.enemy_card(view, id);
-                    }
-                }
+                Panel::None => {}
             }
         }
     }

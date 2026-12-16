@@ -1,14 +1,19 @@
-//! Pan a single layer. Wheel movement updates its transform, without
-//! re-creating buttons, tooltips or any part of the rest of the HUD.
-use super::{
-    layout::{EXTENT, point},
-    *,
-};
+//! Camera and selection live across snapshot rebuilds. Only the graph layer
+//! moves during navigation. Selecting a talent animates its illustration,
+//! leaving the button itself and its pointer target in place.
+use super::{EXTENT, diameter, point};
 use crate::input::{Draft, Panel};
+use baylee_client_kit::motion::{self, ReduceMotion};
+use baylee_world_protocol::rpg::Talent;
 use bevy::{
+    ecs::system::SystemParam,
     input::mouse::{AccumulatedMouseScroll, MouseScrollUnit},
+    prelude::*,
     window::PrimaryWindow,
 };
+
+#[cfg(test)]
+mod tests;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Lens {
@@ -23,9 +28,50 @@ pub(crate) struct Viewport;
 #[derive(Component)]
 pub(crate) struct Layer;
 
-pub(crate) struct CameraState {
+#[derive(Component)]
+pub(crate) struct SelectedArt;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct View {
     zoom: f32,
     offset: Vec2,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            zoom: 1.,
+            offset: Vec2::ZERO,
+        }
+    }
+}
+
+impl View {
+    fn scale(self, size: Vec2) -> f32 {
+        (size / EXTENT).min_element() * self.zoom
+    }
+
+    fn bounded(mut self, size: Vec2) -> Self {
+        let max = ((EXTENT * self.scale(size) - size) * 0.5).max(Vec2::ZERO);
+        self.offset = self.offset.clamp(-max, max);
+        self
+    }
+
+    fn transform(self, size: Vec2) -> UiTransform {
+        UiTransform {
+            scale: Vec2::splat(self.scale(size)),
+            translation: Val2::px(self.offset.x, self.offset.y),
+            ..default()
+        }
+    }
+}
+
+pub(crate) struct CameraState {
+    shown: View,
+    target: View,
+    from: View,
+    progress: f32,
+    selection: f32,
     drag: Option<Vec2>,
     selected: Option<Talent>,
     size: Vec2,
@@ -34,8 +80,11 @@ pub(crate) struct CameraState {
 impl Default for CameraState {
     fn default() -> Self {
         Self {
-            zoom: 1.,
-            offset: Vec2::ZERO,
+            shown: default(),
+            target: default(),
+            from: default(),
+            progress: 1.,
+            selection: 1.,
             drag: None,
             selected: None,
             size: Vec2::ZERO,
@@ -44,39 +93,133 @@ impl Default for CameraState {
 }
 
 impl CameraState {
-    fn scale(&self) -> f32 {
-        (self.size / EXTENT).min_element() * self.zoom
+    fn aim(&mut self, view: View) {
+        let next = view.bounded(self.size);
+        if next != self.target {
+            self.from = self.shown;
+            self.target = next;
+            self.progress = 0.;
+        }
     }
 
+    /// Keep wheel increments even if the previous one is still easing.
+    /// Anchor to the point under the pointer in the *displayed* image.
     fn magnify(&mut self, amount: f32, anchor: Vec2) {
-        let before = self.zoom;
-        self.zoom = (before * amount).clamp(1., 3.5);
-        self.offset = anchor + (self.offset - anchor) * (self.zoom / before);
+        let zoom = (self.target.zoom * amount).clamp(1., 3.5);
+        let offset = anchor + (self.shown.offset - anchor) * (zoom / self.shown.zoom);
+        self.aim(View { zoom, offset });
         self.drag = None;
     }
 
-    fn constrain(&mut self) {
-        let max = ((EXTENT * self.scale() - self.size) * 0.5).max(Vec2::ZERO);
-        self.offset = self.offset.clamp(-max, max);
+    fn reveal(&mut self, selected: Talent) {
+        let scale = self.target.scale(self.size);
+        let position = point(selected) * scale;
+        let edge =
+            (position + self.target.offset).abs() + Vec2::splat(diameter(selected) * scale * 0.5);
+        if edge.cmpgt(self.size * 0.5).any() {
+            self.aim(View {
+                offset: -position,
+                ..self.target
+            });
+        }
     }
 
-    fn reveal(&mut self, selected: Talent) {
-        let position = point(selected) * self.scale();
-        let limit = (self.size * 0.5 - Vec2::splat(56. * self.scale())).max(Vec2::ZERO);
-        if (position + self.offset).abs().cmpgt(limit).any() {
-            self.offset = -position;
+    fn select(&mut self, node: Talent) {
+        if self.selected != Some(node) {
+            if self.selected.is_some() {
+                self.selection = 0.;
+            }
+            self.reveal(node);
+            self.selected = Some(node);
         }
-        self.selected = Some(selected);
+    }
+
+    /// Stop at exactly the last displayed position on pointer down. Direct
+    /// manipulation has no follow delay or drift on release.
+    fn drag(&mut self, local: Vec2, start: bool) {
+        if start {
+            self.drag = Some(local - self.shown.offset);
+            self.progress = 1.;
+            self.target = self.shown;
+        } else if let Some(origin) = self.drag {
+            self.shown = View {
+                offset: local - origin,
+                ..self.shown
+            }
+            .bounded(self.size);
+            self.target = self.shown;
+        }
+    }
+
+    fn advance(&mut self, delta: f32, still: bool) {
+        if self.progress < 1. {
+            self.progress = motion::step(self.progress, motion::ZOOM_IN, delta, still);
+            // One interpolation parameter keeps scale and translation in
+            // lockstep, preserving the cursor anchor throughout the zoom.
+            self.shown = if self.progress >= 1. {
+                self.target
+            } else {
+                let t = 1. - (1. - self.progress).powi(3);
+                View {
+                    zoom: self.from.zoom + t * (self.target.zoom - self.from.zoom),
+                    offset: self.from.offset.lerp(self.target.offset, t),
+                }
+                .bounded(self.size)
+            };
+        }
+    }
+}
+
+#[derive(SystemParam)]
+pub(crate) struct NavigationInput<'w, 's> {
+    windows: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
+    wheel: Option<Res<'w, AccumulatedMouseScroll>>,
+    mouse: Option<Res<'w, ButtonInput<MouseButton>>>,
+    time: Res<'w, Time>,
+    reduce: Option<Res<'w, ReduceMotion>>,
+}
+
+impl NavigationInput<'_, '_> {
+    fn pointer(&self, state: &mut CameraState, frame: &ComputedNode, pose: &UiGlobalTransform) {
+        let Some(at) = self
+            .windows
+            .single()
+            .ok()
+            .filter(|window| window.focused)
+            .and_then(Window::physical_cursor_position)
+        else {
+            state.drag = None;
+            return;
+        };
+        let local = (at - pose.translation) * frame.inverse_scale_factor();
+        let inside = frame.contains_point(*pose, at);
+        if let Some(mouse) = self.mouse.as_deref() {
+            if mouse.pressed(MouseButton::Left) {
+                state.drag(local, inside && mouse.just_pressed(MouseButton::Left));
+            } else {
+                state.drag = None;
+            }
+        }
+        if inside
+            && let Some(wheel) = self.wheel.as_deref()
+            && wheel.delta.y.is_finite()
+            && wheel.delta.y != 0.
+        {
+            let steps = match wheel.unit {
+                MouseScrollUnit::Line => wheel.delta.y,
+                MouseScrollUnit::Pixel => wheel.delta.y / 70.,
+            };
+            state.magnify(1.20_f32.powf(steps.clamp(-4., 4.)), local);
+        }
     }
 }
 
 pub(crate) fn navigate(
     mut draft: ResMut<Draft>,
-    windows: Query<&Window, With<PrimaryWindow>>,
-    wheel: Option<Res<AccumulatedMouseScroll>>,
-    mouse: Option<Res<ButtonInput<MouseButton>>>,
+    input: NavigationInput,
     viewport: Query<(&ComputedNode, &UiGlobalTransform), With<Viewport>>,
     mut layers: Query<&mut UiTransform, With<Layer>>,
+    mut selected: Query<&mut UiTransform, (With<SelectedArt>, Without<Layer>)>,
     mut state: Local<CameraState>,
 ) {
     let Panel::Growth(page) = draft.panel else {
@@ -85,54 +228,30 @@ pub(crate) fn navigate(
         }
         return;
     };
-    let (Ok((frame, pose)), Ok(mut layer), Ok(window)) =
-        (viewport.single(), layers.single_mut(), windows.single())
-    else {
+    let (Ok((frame, pose)), Ok(mut layer)) = (viewport.single(), layers.single_mut()) else {
         state.drag = None;
         return;
     };
-    let physical = frame.inverse_scale_factor();
     if frame.size().min_element() > 0. {
-        state.size = frame.size() * physical;
-        if let Some(at) = window.physical_cursor_position().filter(|_| window.focused) {
-            let local = (at - pose.translation) * physical;
-            let inside = frame.contains_point(*pose, at);
-            if let Some(mouse) = mouse {
-                if inside && mouse.just_pressed(MouseButton::Left) {
-                    state.drag = Some(local - state.offset);
-                }
-                if !mouse.pressed(MouseButton::Left) {
-                    state.drag = None;
-                } else if let Some(start) = state.drag {
-                    state.offset = local - start;
-                }
-            }
-            if inside
-                && let Some(wheel) = wheel
-                && wheel.delta.y != 0.
-            {
-                let steps = match wheel.unit {
-                    MouseScrollUnit::Line => wheel.delta.y,
-                    MouseScrollUnit::Pixel => wheel.delta.y / 70.,
-                };
-                state.magnify(1.20_f32.powf(steps.clamp(-4., 4.)), local);
-            }
-        } else {
+        let size = frame.size() * frame.inverse_scale_factor();
+        if state.size != size {
+            state.size = size;
+            state.shown = state.shown.bounded(size);
+            state.target = state.target.bounded(size);
             state.drag = None;
         }
+        input.pointer(&mut state, frame, pose);
     }
     if state.size.min_element() == 0. {
         // First layout has no physical bounds yet.
-        *layer = UiTransform::from_scale(Vec2::splat(0.001));
+        layer.set_if_neq(UiTransform::from_scale(Vec2::splat(0.001)));
         return;
     }
-    if state.selected != Some(page.node) {
-        state.reveal(page.node);
-    }
+    state.select(page.node);
     if draft.lens.is_some() {
         match draft.lens.take() {
             Some(Lens::In) => {
-                let anchor = point(page.node) * state.scale() + state.offset;
+                let anchor = point(page.node) * state.shown.scale(state.size) + state.shown.offset;
                 state.magnify(1.35, anchor);
                 state.reveal(page.node);
             }
@@ -141,34 +260,15 @@ pub(crate) fn navigate(
             None => {}
         }
     }
-    state.constrain();
-    let next = UiTransform {
-        scale: Vec2::splat(state.scale()),
-        translation: Val2::px(state.offset.x, state.offset.y),
-        ..default()
-    };
-    if *layer != next {
-        *layer = next;
+    let still = ReduceMotion::on(input.reduce.as_deref());
+    let delta = input.time.delta_secs();
+    state.advance(delta, still);
+    layer.set_if_neq(state.shown.transform(state.size));
+    if state.selection < 1. {
+        state.selection = motion::step(state.selection, motion::ZOOM_IN, delta, still);
+        if let Ok(mut art) = selected.single_mut() {
+            let scale = 0.5 + 0.5 * motion::opening(state.selection);
+            art.set_if_neq(UiTransform::from_scale(Vec2::splat(scale)));
+        }
     }
-}
-
-#[test]
-fn zoom_preserves_cursor_anchor_and_overview_fits_the_whole_graph() {
-    let mut nav = CameraState {
-        size: EXTENT,
-        ..default()
-    };
-    let cursor = Vec2::new(180., -80.);
-    nav.magnify(2., cursor);
-    nav.constrain();
-    assert_eq!(cursor * nav.scale() + nav.offset, cursor);
-    nav.magnify(8., cursor);
-    assert_eq!(nav.zoom, 3.5);
-    nav.offset = Vec2::splat(4000.);
-    nav.constrain();
-    assert_eq!(nav.offset, EXTENT * 1.25);
-    nav.magnify(0., cursor);
-    nav.constrain();
-    assert_eq!(nav.offset, Vec2::ZERO);
-    assert_eq!(nav.scale(), 1.);
 }
