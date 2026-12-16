@@ -3,7 +3,7 @@
 use baylee_client_core::Phrase;
 use baylee_client_kit::{
     controls::{self, Slider},
-    px_fixed,
+    px_fixed, tokens,
 };
 use baylee_client_table::shellkit::{KitHolds, focus::Stop};
 use baylee_world_client_core::{Phase, WorldClient};
@@ -71,10 +71,43 @@ impl Measure {
 }
 
 impl Canvas<'_, '_, '_> {
+    fn measure_group(&mut self, parent: Entity, title: Phrase, range: &str) -> Entity {
+        let m = self.kit.m;
+        if self.size.y >= m.scaled(980.) {
+            let group = self.column(parent, 0.);
+            self.section(group, self.tr(title), range);
+            return group;
+        }
+        let row = self.row(parent, 3.);
+        let caption = self.node(
+            row,
+            Node {
+                width: m.px(if self.shelf_extent().1 < m.scaled(365.) {
+                    115.
+                } else {
+                    142.
+                }),
+                flex_direction: FlexDirection::Column,
+                flex_shrink: 0.,
+                ..default()
+            },
+        );
+        self.note(caption, self.tr(title), tokens::INK);
+        if !range.is_empty() {
+            self.note(caption, range, tokens::MUTED);
+        }
+        let slider = self.column(row, 0.);
+        self.cmd
+            .entity(slider)
+            .entry::<Node>()
+            .and_modify(|mut node| node.flex_basis = px_fixed(0.));
+        slider
+    }
+
     pub(super) fn age(&mut self, parent: Entity, avatar: Appearance) {
         let age = Measure::Age;
         let range = format!("{} – {}", Appearance::MIN_AGE, Appearance::MAX_AGE);
-        self.section(parent, self.tr(Phrase::SculptAge), &range);
+        let group = self.measure_group(parent, Phrase::SculptAge, &range);
         let row = controls::slider_with_readout(
             self.cmd,
             self.kit,
@@ -82,12 +115,12 @@ impl Canvas<'_, '_, '_> {
             (age, Stop::new(ORDER.name, "age")),
             |v| Measure::Age.value(v).to_string(),
         );
-        self.add_track(parent, row);
+        self.add_track(group, row);
     }
 
     pub(super) fn proportions(&mut self, parent: Entity, avatar: Appearance) {
         let height = Measure::Height;
-        self.section(parent, self.tr(Phrase::WorldHeight), "");
+        let group = self.measure_group(parent, Phrase::WorldHeight, "");
         let row = controls::slider_with_readout(
             self.cmd,
             self.kit,
@@ -95,7 +128,7 @@ impl Canvas<'_, '_, '_> {
             (height, Stop::new(ORDER.name, "height")),
             |v| format!("{} %", 100 + Measure::Height.value(v)),
         );
-        self.add_track(parent, row);
+        self.add_track(group, row);
 
         let fullness = Measure::Fullness;
         let range = format!(
@@ -103,7 +136,7 @@ impl Canvas<'_, '_, '_> {
             self.tr(Phrase::WorldBuildSlim),
             self.tr(Phrase::WorldBuildSturdy)
         );
-        self.section(parent, self.tr(Phrase::WorldFullness), &range);
+        let group = self.measure_group(parent, Phrase::WorldFullness, &range);
         let row = controls::slider_with_readout(
             self.cmd,
             self.kit,
@@ -111,7 +144,7 @@ impl Canvas<'_, '_, '_> {
             (fullness, Stop::new(ORDER.name, "fullness")),
             |v| Measure::Fullness.value(v).to_string(),
         );
-        self.add_track(parent, row);
+        self.add_track(group, row);
     }
 
     pub(super) fn add_track(&mut self, parent: Entity, row: Entity) {

@@ -18,6 +18,7 @@ pub(super) struct Sculpt {
     surfaces: Vec<Surface>,
     locks: Vec<Surface>,
     coat_vertices: usize,
+    skin_vertices: usize,
 }
 
 /// Ranges of broad, continuous quad grids, excluding their end caps.
@@ -107,24 +108,55 @@ impl Sculpt {
         self.coat_vertices = self.positions.len();
     }
 
+    /// Only the anatomical surface gets pores. Details attached later
+    /// (lids, lips, jewellery and brows) keep their authored colour.
+    pub fn skin(&mut self) {
+        self.skin_vertices = self.positions.len();
+    }
+
+    /// Project in head space before posing. A cylindrical projection
+    /// keeps the temples from stretching when the player turns the face.
+    /// Zero is reserved for untextured vertices in the NPC editor.
+    pub fn complexion(&self) -> impl Iterator<Item = [f32; 2]> + '_ {
+        self.positions
+            .iter()
+            .enumerate()
+            .map(|(index, &[x, y, z])| {
+                if index >= self.skin_vertices {
+                    return [0.; 2];
+                }
+                let u = 0.5 + 0.5 * x.atan2(0.19 + z.max(0.));
+                [u.clamp(0.04, 0.96), (0.54 - y * 1.78).clamp(0.04, 0.96)]
+            })
+    }
+
     /// Roots and tips share poles. Mirror a band around the lock so its
-    /// seam keeps the original shared normals. Plain skin samples white.
-    pub fn portrait_mesh(self) -> Mesh {
-        let mut uv = vec![[0.5, 0.]; self.positions.len()];
+    /// seam keeps the original shared normals. Skin and fibres occupy
+    /// separate halves of one atlas and share a single draw per joint.
+    pub fn portrait_mesh(mut self) -> Mesh {
+        let mut uv = vec![[0.75, 0.]; self.positions.len()];
+        for (tex, [u, v]) in uv[..self.skin_vertices].iter_mut().zip(self.complexion()) {
+            *tex = [0.5 * u, v];
+        }
+        for colour in &mut self.colors[..self.skin_vertices] {
+            for value in &mut colour[..3] {
+                *value *= super::grain::SKIN_SCALE;
+            }
+        }
         // Sweep short fibres out from the bridge and down over both cheeks.
         // Continuous projected coordinates avoid seams at the temples.
         for (tex, &[x, y, z]) in uv[..self.coat_vertices].iter_mut().zip(&self.positions) {
             let sweep = x * (1. + 0.24 * (y * 17.).sin() + 0.32 * z);
-            *tex = [0.5 + (sweep * 3.4).tanh() * 0.48, 0.59 - y * 1.48];
+            *tex = [0.75 + (sweep * 3.4).tanh() * 0.24, 0.59 - y * 1.48];
         }
         for &Surface { start, sides, rows } in &self.locks {
-            uv[start - 2] = [0.5, 0.2];
-            uv[start - 1] = [0.5, 0.98];
+            uv[start - 2] = [0.75, 0.2];
+            uv[start - 1] = [0.75, 0.98];
             for row in 0..rows {
                 let t = row as f32 / (rows - 1).max(1) as f32;
                 for col in 0..sides {
                     let u = (2. * col as f32 / sides as f32 - 1.).abs();
-                    uv[start + row * sides + col] = [0.02 + 0.96 * u, 0.2 + 0.78 * t];
+                    uv[start + row * sides + col] = [0.51 + 0.48 * u, 0.2 + 0.78 * t];
                 }
             }
         }

@@ -121,7 +121,7 @@ pub(in crate::scene) fn tuft(plants: &mut Planting, at: Vec3, size: f32, seed: &
     }
 }
 
-/// Sparse curtains of leaves creep down from the arch in the editor.
+/// Sparse curtains of leaves trail over the stonework in the editor.
 pub(super) fn ivy(plants: &mut Planting, top: Vec3, length: f32, seed: &mut Scatter) {
     let root = pigment(0x15_33_2b);
     let tip = pigment(seed.pick(&[0x6a_8c_55, 0x5d_88_6d, 0x9a_9f_53]));

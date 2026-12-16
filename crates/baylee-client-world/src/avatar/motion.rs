@@ -2,18 +2,22 @@
 //! leads a stride at the hips and counters it at the shoulders. Clothes,
 //! wrist and head pivots are positioned from their parent bones.
 
-use baylee_world_protocol::{Appearance, Gender, NpcRole, NpcSpecies, People};
+mod gesture;
+
+use baylee_world_protocol::{Appearance, Gender, NpcSpecies, People};
 use bevy::prelude::*;
 
 use super::gait::Gait;
-use super::{Avatar, SIDES, lineage};
+use super::{Attention, Avatar, SIDES, features, lineage};
 use crate::ActorMotion;
+use gesture::Gesture;
 
 #[derive(Clone, Copy)]
 pub(super) enum Joint {
     Body,
     Hem,
     Head,
+    Ear(usize),
     Locks(usize),
     Eyes,
     Mantle,
@@ -197,6 +201,7 @@ pub(super) struct Pose {
     body: Transform,
     hem: Transform,
     head: Transform,
+    ear_flick: [f32; 2],
     pub(super) locks: super::hair::Locks,
     eyes: Transform,
     mantle: Transform,
@@ -224,9 +229,21 @@ fn posture(species: NpcSpecies, seconds: f32, idle: f32) -> (f32, f32) {
 
 impl Pose {
     pub fn sample(avatar: Avatar, motion: &ActorMotion, seconds: f32, reduced: bool) -> Self {
+        Self::perform(avatar, motion, seconds, reduced, default())
+    }
+
+    pub(super) fn perform(
+        avatar: Avatar,
+        motion: &ActorMotion,
+        seconds: f32,
+        reduced: bool,
+        attention: Attention,
+    ) -> Self {
         let t = if reduced { 0. } else { seconds };
+        let attention = if reduced { default() } else { attention };
         let build = Build::for_avatar(avatar);
-        let gait = Gait::sample(build, motion, reduced, t);
+        let rest = t * gesture::tempo(avatar.appearance.people);
+        let gait = Gait::sample(build, motion, reduced, rest);
         let Gait {
             stride,
             run,
@@ -237,9 +254,9 @@ impl Pose {
             ..
         } = gait;
         let idle = 1. - stride;
-        let gesture = Gesture::sample(avatar.role, t, idle);
-        let breath = (1.81 * t + 0.24 * (0.73 * t).sin()).sin() * idle;
-        let shift = (t * 0.87).sin() * idle;
+        let gesture = Gesture::sample(avatar, rest, idle, attention);
+        let breath = (1.81 * rest + 0.24 * (0.73 * rest).sin()).sin() * idle;
+        let shift = (rest * 0.87).sin() * idle;
         let species = avatar.costume.species;
         let (stoop, tilt) = posture(species, t, idle);
         let body = Transform::from_translation(pelvis)
@@ -255,15 +272,15 @@ impl Pose {
             .with_scale(build.torso * vec3(1., 1. + breath * 0.008, 1. + breath * 0.023));
         let head = Transform::from_translation(body.transform_point(vec3(0., 0.637, 0.032)))
             .with_rotation(
-                Quat::from_rotation_y(
-                    0.109 * (t * 0.71).sin() * idle + gesture.look - 0.025 * lead,
-                ) * Quat::from_rotation_x(
-                    -0.07 + 0.019 * breath + gesture.nod + 0.043 * run + 0.018 * rebound,
-                ) * Quat::from_rotation_z(0.021 * shift - 0.014 * sway + tilt),
+                Quat::from_rotation_y(gesture.look - 0.025 * lead)
+                    * Quat::from_rotation_x(
+                        -0.07 + 0.019 * breath + gesture.nod + 0.043 * run + 0.018 * rebound,
+                    )
+                    * Quat::from_rotation_z(0.021 * shift - 0.014 * sway + tilt + gesture.tilt),
             )
             .with_scale(build.head);
         let mut eyes = head;
-        eyes.scale.y *= blink(t);
+        eyes.scale.y *= blink(t) * gesture.aperture;
         let mantle = body.mul_transform(Transform::from_xyz(0., 0.46, -0.1).with_rotation(
             Quat::from_rotation_x(
                 0.058 + 0.17 * stride + 0.19 * run - 0.082 * rebound + 0.024 * (t * 2.85).sin(),
@@ -303,6 +320,7 @@ impl Pose {
             body,
             hem,
             head,
+            ear_flick: gesture.ears(rest, idle),
             locks: super::hair::Locks::sample(avatar, &gait, t),
             eyes,
             mantle,
@@ -318,6 +336,19 @@ impl Pose {
             Joint::Body => self.body,
             Joint::Hem => self.hem,
             Joint::Head => self.head,
+            Joint::Ear(i) => {
+                let anchor = features::ear_root(SIDES[i]) * 0.01;
+                let flick = self.ear_flick[i];
+                let rotation = self.head.rotation
+                    * Quat::from_rotation_z(-SIDES[i] * 0.22 * flick)
+                    * Quat::from_rotation_x(-0.15 * flick);
+                Transform {
+                    translation: self.head.transform_point(anchor)
+                        - rotation * (self.head.scale * anchor),
+                    rotation,
+                    scale: self.head.scale,
+                }
+            }
             Joint::Locks(i) => self.locks.at(self.head, i),
             Joint::Eyes => self.eyes,
             Joint::Mantle => self.mantle,
@@ -348,62 +379,4 @@ fn blink(seconds: f32) -> f32 {
         aperture = aperture.min(opening * opening * (3. - 2. * opening));
     }
     aperture.max(0.074)
-}
-
-/// A brief action between stretches of ordinary breathing. The cue and
-/// arm follow-through die away as a patrolling actor starts to move.
-struct Gesture {
-    role: Option<NpcRole>,
-    cue: f32,
-    beat: f32,
-    look: f32,
-    nod: f32,
-    lean: f32,
-    twist: f32,
-}
-
-impl Gesture {
-    fn sample(role: Option<NpcRole>, t: f32, idle: f32) -> Self {
-        let cue = ((t * 0.83 - 2.8).cos().max(0.) * idle).powi(2);
-        let beat = (t * 5.3).sin() * cue;
-        let (look, nod, lean, twist) = match role {
-            Some(NpcRole::Guide) => (0.22 * cue, 0.074 * beat, 0.024 * cue, 0.094 * cue),
-            Some(NpcRole::Merchant) => (
-                -0.24 * cue,
-                0.16 * cue + 0.062 * beat,
-                0.064 * cue,
-                -0.15 * cue,
-            ),
-            Some(NpcRole::Warden) => (0.39 * cue, -0.1 * cue, -0.035 * cue, 0.18 * cue),
-            Some(NpcRole::Enemy) => (-0.3 * cue, 0.067 * cue, 0.098 * idle, -0.12 * cue),
-            Some(NpcRole::Villager) => (-0.13 * cue, 0.23 * cue, 0.03 * cue, 0.047 * beat),
-            None => (0.13 * cue, 0.036 * beat, 0., 0.06 * cue),
-        };
-        Self {
-            role,
-            cue,
-            beat,
-            look,
-            nod,
-            lean,
-            twist,
-        }
-    }
-
-    fn arm(&self, s: f32) -> (f32, f32, f32, f32) {
-        let q = self.cue;
-        let b = self.beat;
-        match self.role {
-            // Welcome, offer a ware, survey the road, brace, check a cuff.
-            Some(NpcRole::Guide) if s > 0. => (0.96 * q, 0.74 * q + 0.18 * b, 0.97 * q, 0.33 * q),
-            Some(NpcRole::Merchant) if s < 0. => {
-                (0.65 * q, 0.21 * q, 0.68 * q + 0.18 * b, 0.21 * b)
-            }
-            Some(NpcRole::Warden) if s > 0. => (1.28 * q, 0.38 * q, 1.35 * q, -0.36 * q),
-            Some(NpcRole::Enemy) => (0.26 * q * s, 0.29 * q, 0.58 * q - 0.22 * b * s, 0.),
-            Some(NpcRole::Villager) => (0.39 * q, 0.064 * q, 0.67 * q + 0.13 * b * s, -0.56 * q),
-            None if s < 0. => (0.041 * q, 0.04 * q, 0.09 * q, 0.),
-            _ => (0., 0., 0., 0.),
-        }
-    }
 }

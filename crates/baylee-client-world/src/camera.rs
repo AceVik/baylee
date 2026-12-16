@@ -9,7 +9,6 @@ use bevy::camera::{Hdr, ScalingMode};
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::light::ShadowFilteringMethod;
 use bevy::prelude::*;
-use bevy::window::PrimaryWindow;
 
 use super::{
     Stage, View, WorldCamera,
@@ -17,7 +16,7 @@ use super::{
     avatar::Avatar,
 };
 pub(super) use atmosphere::breeze;
-pub(super) use lighting::{lantern, portal_glow, window_glow};
+pub(super) use lighting::{PortraitRim, lantern, portal_glow, window_glow};
 
 const VIEW_DIRECTION: Vec3 = Vec3::new(8.7, 19.5, 20.0);
 pub(super) const DEFAULT_HEIGHT: f32 = 10.8;
@@ -95,31 +94,28 @@ fn track(stage: &mut Stage, target: Vec3, dt: f32, still: bool) {
     };
 }
 
-fn portrait_camera(size: Vec2, zoom: f32, stature: f32, roster: bool) -> (Transform, f32) {
-    let zoom = if zoom > 0.0 {
-        zoom.clamp(0.83, 2.5)
+fn portrait_camera(zoom: f32, avatar: Avatar) -> (Transform, f32) {
+    let stature = avatar.stature();
+    // Both the roster and creator reserve the middle for the drag surface.
+    // Leave the bottom quarter for the name and actions. Short heroes retain
+    // some contrast in scale, while a taller silhouette never clips the top.
+    let (centre, height) = if zoom > 3. {
+        // Leave room for ears and tall hairstyles in the face editor.
+        let height = 0.88 * stature;
+        (avatar.head_centre() - 0.065 * height, height)
     } else {
-        1.0
+        let zoom = if zoom > 0.0 {
+            zoom.clamp(0.83, 2.5)
+        } else {
+            1.0
+        };
+        let close = (zoom - 1.).clamp(0., 1.);
+        let fit = (1. + 0.5 * (stature - 1.)).max(stature);
+        let height = 3.10 * (fit + (stature - fit) * close) / zoom;
+        let bust = 1.96 * stature - 0.38 * height;
+        ((0.26 * height).max(bust), height)
     };
-    // Keep a fixed yardstick when fitting the whole figure. As we zoom
-    // in, track the actual height of the face even at the slider limits.
-    let close = (zoom - 1.).clamp(0., 1.);
-    let height = (3.18 / zoom) * (1. + close * (stature - 1.));
-    let aspect = size.x / size.y.max(1.0);
-    // The creation screen has a right-hand details pane, the roster
-    // only a list on the left. Keep the model over the drag surface.
-    let offset = if roster {
-        if size.x < 900.0 { 0.22 } else { 0.15 }
-    } else if size.x < 1000.0 {
-        0.12
-    } else {
-        0.06
-    };
-    let target = Vec3::new(
-        -height * aspect * offset,
-        (1.88 - 1.0 / zoom) * stature,
-        0.0,
-    );
+    let target = Vec3::Y * centre;
     let pose =
         Transform::from_translation(target + Vec3::new(0.0, 3.1, 18.0)).looking_at(target, Vec3::Y);
     (pose, height)
@@ -129,7 +125,6 @@ pub(super) fn follow(
     time: Res<Time>,
     mut stage: ResMut<Stage>,
     client: Option<Res<WorldClient>>,
-    windows: Query<&Window, With<PrimaryWindow>>,
     player: Query<&Transform, (With<Hero>, Without<WorldCamera>)>,
     mut cameras: Query<(&mut Projection, &mut Transform), With<WorldCamera>>,
 ) {
@@ -137,25 +132,7 @@ pub(super) fn follow(
         return;
     };
     let (transform, height) = match stage.view {
-        View::Create => {
-            let Ok(window) = windows.single() else { return };
-            let avatar = Avatar::player(client.appearance);
-            let (mut camera, mut height) = portrait_camera(
-                Vec2::new(window.width(), window.height()),
-                client.preview_zoom,
-                avatar.stature(),
-                client.selected.is_some(),
-            );
-            if client.preview_zoom > 3. {
-                // Keep the horizontal centre between the panels as the
-                // lens closes in. Leave room for ears and tall hairstyles.
-                let close = 0.88 * avatar.stature();
-                camera.translation.x *= close / height;
-                camera.translation.y = 3.1 + avatar.head_centre() - 0.065 * close;
-                height = close;
-            }
-            (camera, height)
-        }
+        View::Create => portrait_camera(client.preview_zoom, Avatar::player(client.appearance)),
         View::Explore(..) => {
             let Ok(player) = player.single() else { return };
             if stage.focus != player.translation
@@ -318,20 +295,23 @@ mod tests {
     }
 
     #[test]
-    fn creator_keeps_the_tallest_elf_in_frame_and_tracks_the_face_on_zoom() {
-        for height in [-25, 0, 25] {
-            let scale = Avatar::player(baylee_world_protocol::Appearance {
-                height,
-                ..default()
-            })
-            .stature();
-            let project = |zoom: f32, y: f32| {
-                let (camera, h) = portrait_camera(Vec2::new(1280., 720.), zoom, scale, false);
-                let point = Vec3::Y * (y * scale);
-                0.5 - (camera.rotation.inverse() * (point - camera.translation)).y / h
-            };
-            assert!(project(1., 2.08) > 0.05 && project(1., 0.) < 0.83);
-            assert!((0.18..0.73).contains(&project(2.5, 1.72)));
+    fn creator_tracks_every_face_through_the_height_and_zoom_ranges() {
+        use baylee_world_protocol::{Appearance, People};
+        for people in People::PLAYABLE {
+            for height in [-Appearance::MAX_HEIGHT, 0, Appearance::MAX_HEIGHT] {
+                let avatar = Avatar::player(Appearance {
+                    people,
+                    height,
+                    ..default()
+                });
+                let project = |zoom: f32, y: f32| {
+                    let (camera, h) = portrait_camera(zoom, avatar);
+                    0.5 - (camera.rotation.inverse() * (Vec3::Y * y - camera.translation)).y / h
+                };
+                assert!(project(1., 2.08 * avatar.stature()) > 0.09 && project(1., 0.) < 0.78);
+                assert!((0.18..0.73).contains(&project(2., avatar.head_centre())));
+                assert!((0.42..0.45).contains(&project(4., avatar.head_centre())));
+            }
         }
     }
 
@@ -342,20 +322,17 @@ mod tests {
             Vec2::new(800.0, 600.0),
             Vec2::new(3440.0, 1440.0),
         ] {
-            let (camera, h) = portrait_camera(size, 0.0, 1., false);
+            let avatar = Avatar::player(default());
+            let (camera, h) = portrait_camera(0.0, avatar);
             let screen = |point: Vec3| {
                 let p = camera.rotation.inverse() * (point - camera.translation);
                 Vec2::new(0.5 + p.x / h * size.y / size.x, 0.5 - p.y / h)
             };
-            let head = screen(Vec3::Y * 1.95);
+            let head = screen(Vec3::Y * (1.95 * avatar.stature()));
             let feet = screen(Vec3::ZERO);
-            let expected = if size.x < 1000. { 0.62 } else { 0.56 };
-            assert!((head.x - expected).abs() < 0.001 && (0.12..0.22).contains(&head.y));
-            assert!((0.76..0.85).contains(&feet.y));
+            assert!((head.x - 0.5).abs() < 0.001 && (0.12..0.22).contains(&head.y));
+            assert!((0.74..0.78).contains(&feet.y));
             assert!((head.x - feet.x).abs() < 0.001);
-            let (roster, h) = portrait_camera(size, 0., 1., true);
-            let p = roster.rotation.inverse() * -roster.translation;
-            assert!((0.63..0.74).contains(&(0.5 + p.x / h * size.y / size.x)));
         }
     }
 }

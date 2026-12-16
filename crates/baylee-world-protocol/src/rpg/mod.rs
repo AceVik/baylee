@@ -65,6 +65,8 @@ pub enum Progress {
 impl Progress {
     /// Apply an eligible build change atomically. Healing is a separate
     /// server action. Raising the cap by changing a build never heals.
+    /// Check [`crate::decks::usable`] before committing the edited copy
+    /// so the realm can distinguish a lost duplicate allowance from other errors.
     #[must_use]
     pub fn apply(self, c: &mut Character) -> bool {
         let town = c.zone == Zone::Town;
@@ -77,7 +79,11 @@ impl Progress {
                 *slot = slot.saturating_add(1);
             }
             Self::ResetAttributes if town => c.rpg.allocated = [0; 8],
-            Self::Talent(TalentEdit::Reset | TalentEdit::Tradition(_)) if !town => return false,
+            Self::Talent(TalentEdit::Reset | TalentEdit::Refund(_) | TalentEdit::Tradition(_))
+                if !town =>
+            {
+                return false;
+            }
             Self::Talent(change) => {
                 if !c
                     .rpg

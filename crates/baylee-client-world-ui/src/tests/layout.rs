@@ -247,6 +247,7 @@ fn check_layout(size: UVec2) {
     check_bounds(&mut game);
     for label in [
         "Deine Figur",
+        "Thrun, the Last Troll",
         "Mensch",
         "Katzenvolk",
         "Elf",
@@ -274,7 +275,7 @@ fn check_layout(size: UVec2) {
         assert_ne!(game.world().get::<Role>(cursor), Some(&Role::Scroll));
     }
     assert!(bounds(game.world(), submit).min.y > bounds(game.world(), deck).max.y);
-    assert!(bounds(game.world(), swatch).max.x < size.as_vec2().x / 2.);
+    assert!(bounds(game.world(), swatch).min.x > size.as_vec2().x / 2.);
     let mut view = snapshot();
     view.quest.as_mut().unwrap().title.de = "Eine dunkle Brücke".into();
     view.me.starter = 1;

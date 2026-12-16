@@ -4,6 +4,8 @@
 
 mod catalogue;
 mod effects;
+mod runes;
+mod storage;
 #[cfg(test)]
 mod tests;
 
@@ -12,10 +14,24 @@ use crate::decks::expedition as ex;
 use crate::{Character, Opening, People, decks};
 pub use catalogue::{Talent, Tree};
 pub use effects::TalentEffects;
+pub use runes::Rune;
 use serde::{Deserialize, Serialize};
 
 /// Characters start with their own tradition and may adopt another at this level.
 pub const TRADITION_LEVEL: u8 = 15;
+
+/// Masteries are shared by all three decks.
+pub const MASTERY_LIMIT: u8 = 2;
+
+/// Number of distinct runes that may be active on one deck.
+pub const fn rune_capacity(level: u8) -> u8 {
+    match level {
+        0..=7 => 0,
+        8..=19 => 1,
+        20..=34 => 2,
+        _ => 3,
+    }
+}
 
 /// One point for each level gained after creation.
 pub fn talent_budget(level: u8) -> u8 {
@@ -51,12 +67,16 @@ pub enum TalentEdit {
     Signature(u8),
     /// Equip a starting permanent, addressed by the Adventure catalogue index.
     Permanent(u8),
+    /// Set or clear one unlocked socket in the selected deck.
+    Socket(Tree, Option<Rune>),
+    /// Return one point without resetting any other node or loadout.
+    Refund(Talent),
 }
 
-// Keys 26..32 are reserved for later additions and must remain zero in
-// today's records. Rejecting spare bits prevents a future upgrade from
-// silently granting an ability based on bytes previously accepted as padding.
-const SLOTS: usize = u32::BITS as usize;
+// Previous saves required the last six rank bytes and all bits above the
+// opening flags to be zero. Their exact encoding remains valid (see storage).
+const SLOTS: usize = 32;
+const RUNE_SHIFT: u32 = 14;
 
 /// Hero progress. Selection and rank buffers are fixed size on every wire.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -68,7 +88,7 @@ pub struct Talents {
 }
 
 /// A selected card is its own activation flag and can never disagree with a
-/// separate bit. Only non-card opening effects may set bits in `equipped`.
+/// separate bit. `equipped` stores non-card opening effects and six runes.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Loadout {
@@ -100,14 +120,33 @@ impl Loadout {
 }
 
 impl Talents {
-    /// Ranks learned, including abilities left out of the selected deck.
-    pub fn rank(&self, node: Talent) -> u8 {
-        self.ranks[node as usize]
-    }
-
     /// Points spent by the entire hero.
     pub fn spent(&self) -> u8 {
-        self.ranks.iter().copied().fold(0, u8::saturating_add)
+        Talent::ALL
+            .into_iter()
+            .map(|node| self.rank(node))
+            .fold(0, u8::saturating_add)
+    }
+
+    /// Masteries already learned across all schools.
+    pub fn mastery_count(&self) -> u8 {
+        Tree::ALL
+            .into_iter()
+            .map(|tree| self.rank(tree.mastery()))
+            .fold(0, u8::saturating_add)
+    }
+
+    /// The rune in this school's socket for one deck.
+    pub fn rune(&self, tree: Tree, starter: u8) -> Option<Rune> {
+        self.decks.get(usize::from(starter))?.rune(tree)
+    }
+
+    /// Number of occupied sockets for this deck.
+    pub fn rune_count(&self, starter: u8) -> u8 {
+        Tree::ALL
+            .into_iter()
+            .map(|tree| u8::from(self.rune(tree, starter).is_some()))
+            .sum()
     }
 
     /// The selected tradition or the hero's own when no other one is active.
@@ -115,25 +154,47 @@ impl Talents {
         self.tradition.unwrap_or(people)
     }
 
-    /// True for learned passives and opening effects equipped on this slot.
+    /// A socket is active only while this deck has a rune in it.
     pub fn active(&self, node: Talent, starter: u8) -> bool {
+        let Some(deck) = self.decks.get(usize::from(starter)) else {
+            return false;
+        };
         self.rank(node) != 0
-            && self
-                .decks
-                .get(usize::from(starter))
-                .is_some_and(|deck| node.focus_cost() == 0 || deck.contains(node))
+            && if node.is_socket() {
+                deck.rune(node.tree()).is_some()
+            } else {
+                node.focus_cost() == 0 || deck.contains(node)
+            }
+    }
+
+    fn focus_at(&self, node: Talent, rank: u8) -> u8 {
+        let base = node.focus_cost().saturating_mul(rank);
+        if base > 1
+            && Tree::ALL.into_iter().any(|tree| {
+                let mastery = tree.mastery();
+                mastery.discounts() == Some(node) && self.rank(mastery) != 0
+            })
+        {
+            base - 1
+        } else {
+            base
+        }
     }
 
     /// Focus cost of the learned rank, or the first rank for a preview.
     pub fn cost(&self, node: Talent) -> u8 {
-        node.focus_cost().saturating_mul(self.rank(node).max(1))
+        self.focus_at(node, self.rank(node).max(1))
+    }
+
+    /// Total focus for the next rank, including a learned mastery discount.
+    pub fn next_cost(&self, node: Talent) -> u8 {
+        self.focus_at(node, self.rank(node).saturating_add(1).min(node.max_rank()))
     }
 
     /// Earliest level for the next rank, assuming an otherwise empty deck.
     /// An upgrade also has to fit all slots currently using the ability.
     pub fn next_level(&self, node: Talent) -> u8 {
-        let next = self.rank(node).saturating_add(1).min(node.max_rank());
-        let cost = next.saturating_mul(node.focus_cost());
+        let cost = self.next_cost(node);
         (node.level()..=MAX_LEVEL)
             .find(|&level| cost <= focus_capacity(level))
             .unwrap_or(MAX_LEVEL)
@@ -144,8 +205,9 @@ impl Talents {
         let Some(&deck) = self.decks.get(usize::from(starter)) else {
             return 0;
         };
-        Talent::ALL
-            .into_iter()
+        Talent::ALL[..RUNE_SHIFT as usize]
+            .iter()
+            .copied()
             .filter(|&node| deck.contains(node))
             .map(|node| self.cost(node))
             .fold(0, u8::saturating_add)
@@ -176,18 +238,17 @@ impl Talents {
     /// Check all ranks, including inactive nodes, and every loadout. Card
     /// membership in the saved lists is checked by [`Self::valid_decks`].
     pub fn valid(&self, level: u8, people: People) -> bool {
-        let spent = self.spent();
         let capacity = focus_capacity(level);
         if !(1..=MAX_LEVEL).contains(&level)
             || !People::PLAYABLE.contains(&people)
-            || spent > talent_budget(level)
+            || self.mastery_count() > MASTERY_LIMIT
             || self.tradition.is_some_and(|choice| {
                 level < TRADITION_LEVEL || choice == people || !People::PLAYABLE.contains(&choice)
             })
         {
             return false;
         }
-        let mut learned = 0;
+        let mut remaining = talent_budget(level);
         let mut equippable = 0;
         for node in Talent::ALL {
             let rank = self.rank(node);
@@ -195,28 +256,31 @@ impl Talents {
                 continue;
             }
             if rank > node.max_rank()
+                || rank > remaining
                 || node.level() > level
                 || self.cost(node) > capacity
                 || node
                     .prerequisite()
                     .is_some_and(|parent| self.rank(parent) == 0)
+                || node
+                    .second_parent()
+                    .is_some_and(|parent| self.rank(parent) == 0)
             {
                 return false;
             }
-            learned += rank;
+            remaining -= rank;
             if node.focus_cost() != 0 && !matches!(node, Talent::Signature | Talent::Bond) {
                 equippable |= node.bit();
             }
         }
-        // A nonzero rank in a reserved slot was counted by spent() only.
-        learned == spent
-            && self.decks.iter().enumerate().all(|(slot, deck)| {
-                deck.equipped & !equippable == 0
-                    && (deck.signature.is_none() || self.rank(Talent::Signature) > 0)
-                    && (deck.permanent.is_none() || self.rank(Talent::Bond) > 0)
-                    && self.focused(slot as u8) <= capacity
-                    && self.opening(slot as u8).valid()
-            })
+        self.decks.iter().enumerate().all(|(slot, deck)| {
+            deck.opening_bits() & !equippable == 0
+                && deck.valid_runes(self, level)
+                && (deck.signature.is_none() || self.rank(Talent::Signature) > 0)
+                && (deck.permanent.is_none() || self.rank(Talent::Bond) > 0)
+                && self.focused(slot as u8) <= capacity
+                && self.opening(slot as u8).valid()
+        })
     }
 
     /// Apply a single change atomically, including cross-slot checks when
@@ -228,11 +292,15 @@ impl Talents {
             return false;
         };
         match edit {
-            TalentEdit::Learn(node) => {
-                let rank = &mut next.ranks[node as usize];
-                *rank = rank.saturating_add(1);
+            TalentEdit::Learn(node) if self.rank(node) < node.max_rank() => {
+                next.set_rank(node, self.rank(node) + 1);
             }
-            TalentEdit::Toggle(node) => deck.toggle(node),
+            TalentEdit::Refund(node) if self.rank(node) > 0 => {
+                next.set_rank(node, self.rank(node) - 1);
+            }
+            TalentEdit::Toggle(node) if node.focus_cost() != 0 => deck.toggle(node),
+            TalentEdit::Learn(_) | TalentEdit::Refund(_) | TalentEdit::Toggle(_) => return false,
+            TalentEdit::Socket(tree, rune) => deck.set_rune(tree, rune),
             TalentEdit::Tradition(origin) => next.tradition = (origin != people).then_some(origin),
             TalentEdit::Reset => {
                 next = Self {

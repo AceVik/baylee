@@ -41,16 +41,33 @@ test("balance compares playable peoples and optional loot overrides round-trip t
   const peoples = ["Human", "Catfolk", "Elf", "Dwarf", "Foxfolk", "Riverfolk", "Vampire"];
   const levels = Array.from({ length: 50 }, (_, index) => ({
     level: index + 1, xp: index * 100, free_points: index, talent_points: index, focus: index,
+    rune_capacity: index === 0 ? 0 : 3,
     profiles: peoples.map((people) => ({
       people, attributes: [2, 3, 4, 5, 6, 7, 8, 9], life: 4, life_with_max_gear: 5, regen_tenths: 13,
     })),
   }));
+  const base = { level: 2, max_rank: 1, focus_cost: 0, prerequisite: null, second_parent: null, discounts: null, effects: {} };
   const balance = {
     attributes: ["Vitality", "Constitution", "Intelligence", "Willpower", "Perception", "Luck", "Charisma", "Dexterity"],
     levels,
-    trees: [{ tree: "Survival", nodes: [{
-      talent: "Hardy", level: 2, max_rank: 2, focus_cost: 0, prerequisite: null, effects: { max_life: 1 },
-    }] }],
+    mastery_limit: 2,
+    trees: [
+      { tree: "Survival", socket: "SurvivalSocket", nodes: [
+        { ...base, talent: "Hardy", max_rank: 2, effects: { max_life: 1 } },
+        { ...base, talent: "SurvivalSocket", level: 8, prerequisite: "Hardy" },
+        { ...base, talent: "Endurance" },
+        { ...base, talent: "Kinship", level: 20, prerequisite: "Endurance", second_parent: "Pack" },
+        { ...base, talent: "Lifebloom" },
+        { ...base, talent: "Bulwark" },
+        { ...base, talent: "Immortal", level: 25, prerequisite: "Lifebloom", second_parent: "Bulwark",
+          discounts: "SecondChance", effects: { regen_tenths: 3 } },
+      ], runes: [
+        { rune: "Heart", affinity: "Survival", effects: { regen_tenths: 5 } },
+        { rune: "Ember", affinity: null, effects: { xp_percent: 5 } },
+      ] },
+      { tree: "Summoning", socket: "SummoningSocket", nodes: [{ ...base, talent: "Pack" }], runes: [] },
+      { tree: "Mysticism", socket: "MysticSocket", nodes: [{ ...base, talent: "SecondChance", focus_cost: 2 }], runes: [] },
+    ],
     tradition_level: 15,
     traditions: [["Human", { xp_percent: 10 }]],
     tiers: [{ tier: 0, level: 1, xp: 45, risk: 1 }],
@@ -73,10 +90,27 @@ test("balance compares playable peoples and optional loot overrides round-trip t
   const compare = page.getByRole("table", { name: "Völkervergleich" });
   await expect(compare.getByRole("columnheader")).toHaveCount(8);
   await expect(compare.getByRole("rowheader", { name: "Geschicklichkeit" })).toBeVisible();
+  await expect(page.locator(".balance-summary")).toContainText("0 Runenplätze pro Deck");
   await page.getByRole("slider", { name: "Stufe" }).press("End");
   await expect(page.locator(".balance-summary")).toContainText("49 Fokus");
-  await page.getByText("Überleben", { exact: true }).click();
-  await expect(page.getByRole("table", { name: "Überleben" })).toContainText("+1 Maximales Leben");
+  await expect(page.locator(".balance-summary")).toContainText("3 Runenplätze pro Deck");
+  await expect(page.locator("#balanceBody")).toContainText("bis zu 2 Meisterschaften");
+  await page.locator("summary").filter({ hasText: /^Überleben$/ }).click();
+  const school = page.getByRole("table", { name: "Überleben", exact: true });
+  await expect(school).toContainText("+1 Maximales Leben");
+  await expect(school.getByRole("row", { name: /Runensockel/ })).toContainText("Eine Rune je Deck");
+  const runes = page.getByRole("table", { name: "Runen · Überleben" });
+  await expect(runes.getByRole("row", { name: /Herz/ })).toContainText("Resonanz · +0,5 Regeneration");
+  await expect(runes.getByRole("row", { name: /Glut/ })).toContainText("Neutral");
+  const bridge = school.getByRole("row", { name: /Brückentalent/ });
+  await expect(bridge).toContainText("Ausdauer + Beschwörung · Rudelinstinkt");
+  await bridge.getByRole("button", { name: /Rudelinstinkt/ }).click();
+  await expect(page.getByRole("row", { name: /^Rudelinstinkt/ })).toBeFocused();
+  const mastery = school.getByRole("row", { name: /Meisterschaft/ });
+  await expect(mastery).toContainText("Lebensblüte + Bollwerk");
+  await expect(mastery).toContainText("−1 Fokus für Mystik · Zweite Chance");
+  await mastery.getByRole("button", { name: /Zweite Chance/ }).click();
+  await expect(page.getByRole("row", { name: /^Zweite Chance/ })).toBeFocused();
   await page.getByText("Gegner und Aufträge", { exact: true }).click();
   const encounter = page.getByRole("table", { name: "Basiswerte nach Schwierigkeit" });
   await expect(encounter.getByRole("columnheader", { name: "Gegnerstufe" })).toBeVisible();

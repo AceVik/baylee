@@ -2,6 +2,7 @@
 //! creator, wears this same rig. Appearance changes rebuild only that actor's
 //! meshes. Movement consults the scene's interpolated gait without any network I/O.
 
+mod attention;
 mod face;
 mod features;
 mod finery;
@@ -34,7 +35,10 @@ use baylee_world_protocol::{
 use bevy::prelude::*;
 use bevy::transform::TransformSystems;
 
+use crate::actors::Person;
 use crate::{ActorMotion, MotionSettings};
+use attention::Attention;
+pub use grain::complexion_rgba;
 use motion::{Joint, Pose};
 use palette::Palette;
 pub use palette::{CLOTH, EYES, FOX_FUR, FUR, HAIR, RIVER_SKIN, SKIN, STONE_SKIN, VAMPIRE_SKIN};
@@ -195,6 +199,13 @@ impl Avatar {
         let mut parts = Vec::with_capacity(20);
         parts.push((Joint::Head, head));
         parts.push((Joint::Eyes, eyes));
+        if p.feline {
+            for (i, side) in SIDES.into_iter().enumerate() {
+                let mut ear = Sculpt::default();
+                features::ear(&mut ear, &p, side);
+                parts.push((Joint::Ear(i), ear));
+            }
+        }
         hair::append(&mut parts, &p, self);
         raiment::dress(&mut parts, &p, self);
         lineage::append(&mut parts, &p, self);
@@ -220,6 +231,7 @@ struct Rig {
     costume: Arc<Costume>,
     joints: Vec<(Joint, Entity)>,
     hair: hair::Dynamics,
+    attention: Attention,
 }
 
 /// A character preview may pass through thousands of looks. Only currently
@@ -248,7 +260,7 @@ impl Wardrobe {
             .into_iter()
             .map(|(joint, part)| {
                 let mesh = match joint {
-                    Joint::Head | Joint::Locks(_) => part.portrait_mesh(),
+                    Joint::Head | Joint::Ear(_) | Joint::Locks(_) => part.portrait_mesh(),
                     _ => part.mesh(),
                 };
                 (joint, meshes.add(mesh))
@@ -311,10 +323,12 @@ fn dress(
         let skin = wardrobe
             .skin
             .get_or_insert_with(|| {
+                let (colour, roughness) = grain::portrait();
                 materials.add(StandardMaterial {
                     base_color: Color::linear_rgb(0.88, 0.88, 0.88),
-                    base_color_texture: Some(images.add(grain::fibres())),
-                    perceptual_roughness: 0.61,
+                    base_color_texture: Some(images.add(colour)),
+                    metallic_roughness_texture: Some(images.add(roughness)),
+                    perceptual_roughness: 1.,
                     reflectance: 0.29,
                     ..default()
                 })
@@ -335,7 +349,7 @@ fn dress(
             .iter()
             .map(|(joint, mesh)| {
                 let material = match joint {
-                    Joint::Head | Joint::Locks(_) => &skin,
+                    Joint::Head | Joint::Ear(_) | Joint::Locks(_) => &skin,
                     Joint::Eyes => &eyes,
                     _ => &fabric,
                 };
@@ -357,6 +371,7 @@ fn dress(
             costume,
             joints,
             hair: default(),
+            attention: current.map_or_else(Attention::default, |rig| rig.attention),
         });
     }
 }
@@ -369,6 +384,8 @@ type AnimatedActors<'w, 's> = Query<
         &'static Avatar,
         &'static ActorMotion,
         Option<&'static Transform>,
+        Option<&'static Person>,
+        Option<&'static portrait::Doll>,
         &'static mut Rig,
     ),
     Without<Mesh3d>,
@@ -379,35 +396,54 @@ fn pose(
     settings: Res<MotionSettings>,
     stage: Option<Res<crate::Stage>>,
     client: Option<Res<baylee_world_client_core::WorldClient>>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
     mut characters: AnimatedActors,
     mut transforms: Query<&mut Transform, With<Mesh3d>>,
 ) {
-    let editing_face = client.is_some_and(|c| c.face_editor.is_some())
-        && stage
+    let editor = client.as_deref().filter(|_| {
+        stage
             .as_ref()
-            .is_some_and(|s| s.view == crate::View::Create);
+            .is_some_and(|s| s.view == crate::View::Create)
+    });
+    let reduced = settings.reduced || editor.is_some_and(|c| c.face_editor.is_some());
+    let glance = editor
+        .and_then(|c| {
+            windows
+                .single()
+                .ok()
+                .map(|w| attention::glance(w, c.preview_yaw))
+        })
+        .unwrap_or_default();
+    let speaker = client.as_deref().and_then(|c| c.dialogue);
     let outdoors =
         !stage.is_some_and(|s| matches!(s.view, crate::View::Explore(crate::Zone::Dungeon, _)));
-    for (entity, &avatar, movement, actor_pose, mut rig) in &mut characters {
-        // Spread consecutive spawn indices across the idle cycle so a
-        // group arriving in one snapshot does not all blink together.
-        let actor = entity.index().index() as u16;
+    for (entity, &avatar, movement, actor_pose, person, doll, mut rig) in &mut characters {
+        // A speaker and their portrait share an idle clock. Spread the
+        // other actors across the cycle instead of blinking in unison.
+        let npc = match person {
+            Some(Person::Inhabitant(id)) => Some(*id),
+            _ => doll.and_then(|portrait| portrait.0),
+        };
+        let actor = npc.unwrap_or_else(|| entity.index().index() as u16);
         let skew = f32::from(actor.wrapping_mul(40_503)) * 0.000_641;
-        let mut now = Pose::sample(
+        let target = if matches!(person, Some(Person::Me)) {
+            glance
+        } else {
+            Vec2::ZERO
+        };
+        rig.attention
+            .advance(time.delta_secs(), target, npc.is_some() && npc == speaker);
+        let mut now = Pose::perform(
             avatar,
             movement,
             time.elapsed_secs() + skew,
-            settings.reduced || editing_face,
+            reduced,
+            rig.attention,
         );
         let head = now.at(Joint::Head);
         let world_head = actor_pose.map_or(head, |parent| parent.mul_transform(head));
-        rig.hair.advance(
-            &mut now.locks,
-            world_head,
-            &time,
-            outdoors,
-            settings.reduced,
-        );
+        rig.hair
+            .advance(&mut now.locks, world_head, &time, outdoors, reduced);
         for &(joint, child) in &rig.joints {
             if let Ok(mut transform) = transforms.get_mut(child) {
                 transform.set_if_neq(now.at(joint));

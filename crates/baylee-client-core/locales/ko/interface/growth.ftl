@@ -15,7 +15,7 @@ GrowthRest = 휴식
 GrowthTown = 마을에서 쉬면 생명점이 모두 회복됩니다.
 GrowthResetAttributes = 포인트 초기화
 GrowthResetTalents = 특성 초기화
-GrowthResetWarning = 모든 특성과 각 덱의 집중력 배분을 초기화할까요?
+GrowthResetWarning = 모든 특성과 각 덱의 집중력 배분을 초기화하고 룬을 전부 해제할까요?
 GrowthResetStatsWarning = 자유롭게 배분한 포인트를 모두 돌려받을까요?
 GrowthNext = 다음 레벨
 GrowthTraditions = 전통
@@ -80,3 +80,88 @@ GrowthPractice = 레벨 { $level }부터 활성 전통을 변경할 수 있습�
 GrowthResetHelp = 마을에서만 가능
 # Arguments: carry
 GrowthCarry = 다음 승리 시 회복할 생명점 { $carry } 보관 중
+
+GrowthInsight = 통찰
+GrowthClarity = 명료함
+GrowthOracle = 신탁
+GrowthMemory = 선조의 기억
+GrowthStarlight = 별빛
+GrowthSanctuary = 성역
+GrowthArchmage = 대마법사
+
+GrowthMending = 치유
+GrowthEndurance = 인내
+GrowthLifebloom = 생명의 꽃
+GrowthBulwark = 보루
+GrowthResolve = 결의
+GrowthKinship = 유대
+GrowthImmortal = 불멸
+
+GrowthPack = 무리의 본능
+GrowthOffering = 제물
+GrowthWildcall = 야생의 부름
+GrowthHoard = 숨겨진 보물
+GrowthPact = 피의 서약
+GrowthFortune = 행운의 축복
+GrowthBeastlord = 야수의 군주
+
+GrowthProsperity = 번영
+GrowthCuriosity = 호기심
+GrowthWindfall = 횡재
+GrowthArchivist = 기록관
+GrowthOmen = 징조
+GrowthPatronage = 후원
+GrowthDestiny = 숙명
+
+GrowthAppraisal = 감정
+GrowthInfluence = 영향력
+GrowthSilks = 비단 무역
+GrowthEmbassy = 사절단
+GrowthCaravan = 대상단
+GrowthWayfarer = 나그네
+GrowthGuildmaster = 길드장
+
+GrowthSprint = 전력 질주
+GrowthAmbush = 매복
+GrowthHorizon = 먼 지평선
+GrowthMoonwalk = 달빛 걸음
+GrowthPathfinder = 길잡이
+GrowthStargazer = 별을 읽는 자
+GrowthTrailblazer = 개척자
+
+GrowthRunePrism = 프리즘
+GrowthRuneHeart = 심장
+GrowthRuneFang = 송곳니
+GrowthRuneStar = 별
+GrowthRuneCrown = 왕관
+GrowthRuneFeather = 깃털
+GrowthRuneEmber = 불씨
+
+GrowthSocket = 룬 소켓
+GrowthRunes = 룬
+GrowthMastery = 숙련 특성
+GrowthBridge = 연결 특성
+GrowthPrimary = 주 특성
+GrowthRefund = 포인트 회수
+GrowthRuneHelp = 같은 룬은 덱마다 하나만 장착할 수 있습니다. 계열이 맞으면 룬이 강화됩니다. 20레벨과 35레벨에 장착 칸이 늘어납니다.
+GrowthSocketHelp = 이 소켓을 잠금 해제하면 덱마다 룬을 하나씩 장착할 수 있습니다.
+GrowthMapHelp = 드래그로 이동 · 마우스 휠로 확대 및 축소
+GrowthOverview = 전체 보기
+GrowthResonance = 공명
+GrowthUnequipRune = 룬 해제
+GrowthMasteryLimit = 숙련 특성은 최대 두 개까지 배울 수 있습니다.
+GrowthRefundHelp = 이 등급이 필요한 특성, 룬, 집중력 효과를 먼저 해제하세요.
+GrowthRuneLimit = 이 덱의 룬 장착 칸이 모두 찼습니다.
+GrowthRuneUsed = 이미 장착됨
+GrowthRunesUnlock = 8, 20, 35레벨에 룬 장착 칸 잠금 해제
+GrowthDetails = 상세 정보
+GrowthZoomIn = 확대
+GrowthZoomOut = 축소
+GrowthPath = 경로
+GrowthRefundWarning = 등급을 하나 낮추고 포인트를 회수할까요?
+
+GrowthPlan = 빌드 설계
+GrowthLeavePlan = 미리 보기 종료
+GrowthPlanHint = 50레벨 미리 보기입니다. 종료하면 초안이 삭제됩니다. 내 영웅은 그대로 유지됩니다.
+GrowthPlanPath = 경로 설계
+GrowthPlanTitle = 빌드 미리 보기

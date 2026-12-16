@@ -8,12 +8,11 @@ mod dungeon;
 pub(super) mod fire;
 mod garden;
 mod geometry;
+mod homeland;
 mod kit;
 pub(super) mod lod;
 mod magic;
 mod market;
-mod medallion;
-pub(super) use medallion::frame_face;
 mod shore;
 mod terrain;
 mod town;
@@ -24,6 +23,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 pub(super) use garden::GardenPlugin;
 use geometry::{Patch, Scatter, radial};
+pub(super) use homeland::frame_portrait;
 use terrain::Surface;
 pub(super) use terrain::{TerrainAssets, TerrainPlugin};
 
@@ -214,16 +214,6 @@ impl<'a, 'w, 's> Painter<'a, 'w, 's> {
         }
         self.inlay(inlay, at + Vec3::Y * 0.016);
     }
-
-    fn sparkle(&mut self, patch: Patch, motion: Drift) {
-        let mat = self.materials.add(StandardMaterial {
-            unlit: true,
-            ..matte()
-        });
-        let mesh = self.meshes.add(patch.mesh());
-        let id = self.prop(mesh, mat, Transform::from_translation(motion.origin));
-        self.commands.entity(id).insert((NotShadowCaster, motion));
-    }
 }
 
 fn matte() -> StandardMaterial {
@@ -289,8 +279,8 @@ pub(super) fn paint(
             }
         }
         View::Create => {
-            garden::portrait(&mut draw, &mut terrain.images);
-            medallion::mount(&mut draw);
+            garden::portrait(&mut draw);
+            homeland::mount(&mut draw, &mut terrain.images);
         }
         View::Away => {}
     }

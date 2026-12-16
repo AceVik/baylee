@@ -30,6 +30,20 @@ pub(super) async fn file(Path(name): Path<String>) -> Response {
         };
     }
     let (kind, body) = match name.as_str() {
+        "complexion.rgba" => {
+            // Share the desktop's generated linear texture across all
+            // previews. The first bake runs outside the async executor.
+            static SKIN: tokio::sync::OnceCell<Vec<u8>> = tokio::sync::OnceCell::const_new();
+            let Ok(bytes) = SKIN
+                .get_or_try_init(|| {
+                    tokio::task::spawn_blocking(baylee_client_world::complexion_rgba)
+                })
+                .await
+            else {
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            };
+            ("application/octet-stream", bytes.as_slice())
+        }
         "editor.css" => (
             "text/css; charset=utf-8",
             include_bytes!("../../../web/world-editor/editor.css").as_slice(),
@@ -37,6 +51,30 @@ pub(super) async fn file(Path(name): Path<String>) -> Response {
         "wardrobe.css" => (
             "text/css; charset=utf-8",
             include_bytes!("../../../web/world-editor/wardrobe.css").as_slice(),
+        ),
+        "homelands-a.png" => (
+            "image/png",
+            include_bytes!("../../../crates/baylee-client/assets/world/homelands-a.png").as_slice(),
+        ),
+        "homelands-b.png" => (
+            "image/png",
+            include_bytes!("../../../crates/baylee-client/assets/world/homelands-b.png").as_slice(),
+        ),
+        "homelands-c.png" => (
+            "image/png",
+            include_bytes!("../../../web/world-editor/homelands-c.png").as_slice(),
+        ),
+        "homelands-d.png" => (
+            "image/png",
+            include_bytes!("../../../web/world-editor/homelands-d.png").as_slice(),
+        ),
+        "homelands-e.png" => (
+            "image/png",
+            include_bytes!("../../../web/world-editor/homelands-e.png").as_slice(),
+        ),
+        "AlegreyaSans-Medium.woff2" => (
+            "font/woff2",
+            include_bytes!("../../../web/site/fonts/AlegreyaSans-Medium.woff2").as_slice(),
         ),
         "app.js" => script!("app.js"),
         "cbor.js" => script!("cbor.js"),

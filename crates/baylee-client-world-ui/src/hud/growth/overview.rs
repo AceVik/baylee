@@ -1,12 +1,12 @@
 use baylee_client_core::Phrase;
 use baylee_client_kit::{glyph, tokens};
 use baylee_world_protocol::{
-    Snapshot,
+    Character, Snapshot,
     rpg::{Progress, level, xp_for},
 };
 use bevy::prelude::*;
 
-use super::{Page, progress};
+use super::{Page, Preview, progress};
 use crate::{
     input::{Action, Panel, button},
     projection::ancestry,
@@ -28,12 +28,24 @@ fn xp_percent(xp: u32) -> u8 {
 }
 
 impl Canvas<'_, '_, '_> {
-    pub(super) fn growth_header(&mut self, pane: Entity, view: &Snapshot, page: Page) {
-        let me = &view.me;
+    pub(super) fn growth_header(
+        &mut self,
+        pane: Entity,
+        view: &Snapshot,
+        me: &Character,
+        page: Page,
+    ) {
         let row = self.row(pane, 14.);
         self.portrait(row, me.appearance.people, 55.);
         let identity = self.column(row, 3.);
-        self.title(identity, self.player_name(view));
+        self.title(
+            identity,
+            if self.plan.is_some() {
+                self.tr(Phrase::GrowthPlanTitle)
+            } else {
+                self.player_name(view)
+            },
+        );
         let level = Phrase::WorldRpgLevel.fill(self.lang(), &[&me.level().to_string()]);
         let label = format!(
             "{}  ·  {level}  ·  {}",
@@ -43,6 +55,7 @@ impl Canvas<'_, '_, '_> {
         self.note(identity, &label, tokens::GOLD);
         self.growth_meter(identity, f32::from(xp_percent(me.rpg.xp)), tokens::GOLD);
 
+        self.build_summary(row, me);
         let health = self.column(row, 3.);
         let life = self.row(health, 7.);
         self.icon(life, glyph::HEART, self.kit.m.text, tokens::DANGER);
@@ -60,22 +73,40 @@ impl Canvas<'_, '_, '_> {
         }
         let life_percent = 100. * f32::from(current) / f32::from(max);
         self.growth_meter(health, life_percent, tokens::DANGER);
-        if page.accepts(view, me.starter, Progress::Rest) {
+        if self.plan.is_none() && page.accepts(view, me.starter, Progress::Rest) {
             self.compact(
                 row,
                 glyph::HEART,
                 self.tr(Phrase::GrowthRest),
-                button("growth-rest", progress(me, Progress::Rest)),
+                button("growth-rest", progress(self.plan, me, Progress::Rest)),
             );
         }
-        self.compact(
-            row,
-            glyph::ZONES,
-            self.tr(Phrase::WorldBag),
-            button("inventory", Action::Open(Panel::Inventory)),
-        );
+        if page.confirm.is_none() {
+            let (action, label) = if self.plan.is_some() {
+                (Preview::Close, Phrase::GrowthLeavePlan)
+            } else {
+                (Preview::Start, Phrase::GrowthPlan)
+            };
+            self.compact(
+                row,
+                glyph::COMPASS,
+                self.tr(label),
+                button("growth-plan", Action::Preview(action)),
+            );
+        }
+        if self.plan.is_none() {
+            self.compact(
+                row,
+                glyph::ZONES,
+                self.tr(Phrase::WorldBag),
+                button("inventory", Action::Open(Panel::Inventory)),
+            );
+        }
         self.close_icon(row);
         self.movable(pane, row);
+        if self.plan.is_some() {
+            self.badge(pane, self.tr(Phrase::GrowthPlanHint), tokens::GOLD);
+        }
     }
 
     fn growth_meter(&mut self, parent: Entity, percent: f32, ink: Color) {

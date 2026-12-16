@@ -8,6 +8,10 @@ use bevy::prelude::*;
 use super::{View, field_camera};
 use crate::scene::Landmark;
 
+/// Only the light on the outline takes its colour from the selected homeland.
+#[derive(Component)]
+pub(crate) struct PortraitRim;
+
 /// Direction towards the light. The fog volumes share this axis.
 pub(super) fn shaft_axis(zone: Zone) -> Vec3 {
     match zone {
@@ -64,7 +68,7 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
         sun.insert(VolumetricLight);
     }
 
-    commands.spawn((
+    let mut rim = commands.spawn((
         ChildOf(parent),
         Name::new("Adventure · reflected light"),
         DirectionalLight {
@@ -85,6 +89,9 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
         }
         .looking_at(Vec3::ZERO, Vec3::Y),
     ));
+    if portrait {
+        rim.insert(PortraitRim);
+    }
     commands.entity(camera).insert(AmbientLight {
         color: if portrait {
             Color::srgb(0.82, 0.89, 1.0)

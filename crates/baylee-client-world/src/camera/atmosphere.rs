@@ -87,7 +87,7 @@ pub(super) fn install(
             } else {
                 0.42
             },
-            center: Vec2::new(if portrait { 0.65 } else { 0.50 }, 0.5),
+            center: Vec2::splat(0.5),
             radius: 0.73,
             smoothness: 1.65,
             ..default()

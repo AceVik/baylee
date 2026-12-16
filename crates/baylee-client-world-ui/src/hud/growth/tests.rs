@@ -8,7 +8,7 @@ use baylee_client_core::Lang;
 use baylee_world_client_core::WorldClient;
 use baylee_world_protocol::{
     Event as UpdateEvent, People,
-    rpg::{Attribute, MAX_LEVEL, xp_for},
+    rpg::{Attribute, MAX_LEVEL, Rune, Tree, xp_for},
 };
 use bevy::input::{
     ButtonState,
@@ -63,6 +63,7 @@ fn growth_shortcut_and_inventory_share_the_authoritative_character() {
     show(&mut game, UpdateEvent::View(view.clone()));
     press(&mut game, "inventory", 0);
     press(&mut game, "growth", 0);
+    press(&mut game, "growth-stats", 0);
     assert!(control(&mut game, "growth-attribute", 0).is_none());
     assert!(control(&mut game, "growth-rest", 0).is_none());
     press(&mut game, "growth-tree", 1);
@@ -80,6 +81,7 @@ fn growth_shortcut_and_inventory_share_the_authoritative_character() {
             change: Progress::Rest
         })
     );
+    press(&mut game, "growth-stats", 0);
     press(&mut game, "growth-attribute", 0);
     let change = Progress::Allocate(Attribute::Vitality);
     assert_eq!(take(&mut game), Some(Intent::Progress { slot: 0, change }));
@@ -132,7 +134,7 @@ fn learning_and_activating_use_the_confirmed_slot_and_focus_budget() {
     show(&mut game, UpdateEvent::View(view.clone()));
     let equip = Progress::Talent(TalentEdit::Toggle(Talent::Foresight));
     assert!(!Page::default().accepts(&view, 1, equip));
-    assert!(!Page::school(Tree::Fate).accepts(&view, 2, equip));
+    assert!(!Page::select(Talent::Lucky).accepts(&view, 2, equip));
     assert!(!Page::default().accepts(&view, 2, Progress::Talent(TalentEdit::Reset)));
     press(&mut game, "growth-focus", id);
     assert_eq!(
@@ -192,6 +194,12 @@ fn the_deck_controls_opening_card_choices_and_the_town_allows_traditions() {
     shortcut(&mut game);
     for (tree, action) in [(0, TalentEdit::Signature(2)), (2, TalentEdit::Permanent(2))] {
         press(&mut game, "growth-tree", tree);
+        let selected = if tree == 0 {
+            Talent::Signature
+        } else {
+            Talent::Bond
+        };
+        press(&mut game, "growth-node", selected as u8);
         assert!(control(&mut game, "growth-card", 14).is_none());
         press(&mut game, "growth-card", 2);
         assert_eq!(
@@ -228,7 +236,8 @@ fn progression_tabs_and_controls_fit_at_desktop_floor() {
     game.update();
     for (stop, index) in [
         ("growth-tree", 5),
-        ("growth-attribute", 7),
+        ("growth-stats", 0),
+        ("growth-zoom", 2),
         ("close", 0),
         ("growth-deck", 2),
         ("growth-traditions", 0),
@@ -240,6 +249,124 @@ fn progression_tabs_and_controls_fit_at_desktop_floor() {
             "out of bounds {stop} {rect:?}"
         );
     }
+    press(&mut game, "growth-stats", 0);
+    game.update();
+    assert!(control(&mut game, "growth-attribute", 7).is_some());
     one_line(&mut game, "Konstitution");
     one_line(&mut game, "Traditionen");
+}
+
+#[test]
+fn plan_cannot_submit_character_edits_and_path_purchase_is_atomic() {
+    let mut game = app();
+    let view = snapshot();
+    show(&mut game, UpdateEvent::View(view.clone()));
+    shortcut(&mut game);
+    press(&mut game, "growth-plan", 0);
+    let draft = |game: &App| game.world().resource::<crate::input::Draft>().plan.unwrap();
+    for mastery in [Talent::Archmage, Talent::Immortal] {
+        press(&mut game, "growth-node", mastery as u8);
+        press(&mut game, "growth-plan-path", mastery as u8);
+    }
+    let planned = draft(&game).project(&view.me);
+    assert_eq!(planned.level(), MAX_LEVEL);
+    assert_eq!(planned.rpg.talents.mastery_count(), 2);
+    assert_eq!(planned.rpg.talents.spent(), 16);
+    press(&mut game, "growth-node", Talent::Beastlord as u8);
+    assert!(control(&mut game, "growth-plan-path", Talent::Beastlord as u8).is_none());
+    assert!(super::plan::route(&planned, Talent::Beastlord).is_none());
+    press(&mut game, "growth-node", Talent::SurvivalSocket as u8);
+    press(&mut game, "growth-learn", Talent::SurvivalSocket as u8);
+    press(&mut game, "growth-rune", Rune::Heart as u8);
+    press(&mut game, "growth-deck", 1);
+    let projection = draft(&game).project(&view.me);
+    assert_eq!(projection.starter, 1);
+    assert_eq!(projection.rpg.talents.rune_count(0), 1);
+    assert_eq!(projection.rpg.talents.rune_count(1), 0);
+    press(&mut game, "growth-stats", 0);
+    press(&mut game, "growth-attribute", 0);
+    press(&mut game, "growth-plan", 0);
+    assert!(
+        game.world()
+            .resource::<crate::input::Draft>()
+            .plan
+            .is_none()
+    );
+    assert_eq!(
+        game.world()
+            .resource::<WorldClient>()
+            .view
+            .as_deref()
+            .unwrap()
+            .me,
+        view.me
+    );
+    assert!(control(&mut game, "growth-attribute", 0).is_none());
+    assert_eq!(take(&mut game), None);
+}
+
+#[test]
+fn inspecting_paths_is_free_and_rune_changes_require_a_confirmed_socket() {
+    let mut game = app();
+    let mut view = snapshot();
+    view.me.rpg.xp = xp_for(25);
+    let slot = view.me.starter;
+    let tree = Tree::Survival;
+    let socket = tree.socket();
+    let learn = |node| Progress::Talent(TalentEdit::Learn(node));
+    let equip = Progress::Talent(TalentEdit::Socket(tree, Some(Rune::Heart)));
+    assert!(learn(Talent::Hardy).apply(&mut view.me));
+    show(&mut game, UpdateEvent::View(view.clone()));
+    shortcut(&mut game);
+    press(&mut game, "growth-node", Talent::Sanctuary as u8);
+    for parent in [Talent::Clarity, Talent::Mending] {
+        assert!(control(&mut game, "growth-parent", parent as u8).is_some());
+    }
+    press(&mut game, "growth-parent", Talent::Mending as u8);
+    press(&mut game, "growth-node", socket as u8);
+    assert_eq!(take(&mut game), None);
+    assert!(control(&mut game, "growth-rune", Rune::Heart as u8).is_none());
+    press(&mut game, "growth-learn", socket as u8);
+    assert_eq!(
+        take(&mut game),
+        Some(Intent::Progress {
+            slot,
+            change: learn(socket)
+        })
+    );
+    assert!(learn(socket).apply(&mut view.me));
+    show(&mut game, UpdateEvent::View(view.clone()));
+    assert!(!Page::default().accepts(&view, slot, equip));
+    press(&mut game, "growth-rune", Rune::Heart as u8);
+    assert_eq!(
+        take(&mut game),
+        Some(Intent::Progress {
+            slot,
+            change: equip
+        })
+    );
+    assert!(equip.apply(&mut view.me));
+    show(&mut game, UpdateEvent::View(view.clone()));
+    assert!(control(&mut game, "growth-refund", 0).is_none());
+    press(&mut game, "growth-rune-out", 0);
+    let clear = Progress::Talent(TalentEdit::Socket(tree, None));
+    assert_eq!(
+        take(&mut game),
+        Some(Intent::Progress {
+            slot,
+            change: clear
+        })
+    );
+    assert!(clear.apply(&mut view.me));
+    show(&mut game, UpdateEvent::View(view));
+    press(&mut game, "growth-refund", 0);
+    assert_eq!(take(&mut game), None);
+    press(&mut game, "growth-confirm", 0);
+    assert_eq!(
+        take(&mut game),
+        Some(Intent::Progress {
+            slot,
+            change: Progress::Talent(TalentEdit::Refund(socket))
+        })
+    );
 }

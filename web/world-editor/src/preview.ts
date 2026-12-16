@@ -1,5 +1,5 @@
-// The editor receives the same posed mesh the desktop client draws. Only
-// the camera, light rig and studio floor are local to the browser.
+// The editor receives the same rig and sampled idle as the desktop client.
+// Camera, playback, lighting and stage are local to the browser.
 import type { Npc } from "./world.js";
 import { binary, cbor, encodePacket } from "./cbor.js";
 
@@ -9,36 +9,110 @@ type Figure = {
   floor: number;
   height: number;
   radius: number;
+  rig?: Rig;
+  skin?: { first: number; uv: Uint16Array };
+};
+type Rig = {
+  joint: Uint8Array;
+  frames: Float32Array;
+  pose: Float32Array;
+  period: number;
 };
 type Frame = {
   angle: number;
   pitch: number;
   center: number;
   span: number;
+  rim: readonly [number, number, number];
+  pose?: Float32Array;
 };
 type Stage = {
-  upload(figure: Figure): void;
+  upload(figure: Figure, complexion?: Uint8Array): void;
   draw(figure: Figure, frame: Frame): void;
   dispose(): void;
 };
 
 const limit = 8 * 1024 * 1024;
 const header = 12, stride = 24;
+const bfm1 = 0x42464d31, bfm2 = 0x42464d32, bfm3 = 0x42464d33;
+const skinSide = 512;
+const jointLimit = 48;
 const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 const rad = Math.PI / 180;
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(x, lo));
 
-// BFM1 from avatar/preview.rs. Keep the two buffers as views on the same
+// Shared across all characters, edits and dialog openings. A missing
+// optional texture must not prevent the original vertex paint from drawing.
+let pigment: Promise<Uint8Array | undefined> | undefined;
+async function fetchPigment() {
+  try {
+    const response = await fetch("/complexion.rgba", { signal: AbortSignal.timeout(6000) });
+    const size = skinSide * skinSide * 4;
+    if (!response.ok || Number(response.headers.get("Content-Length")) > size) throw Error();
+    const pixels = new Uint8Array(await response.arrayBuffer());
+    if (pixels.length !== size) throw Error();
+    return pixels;
+  } catch {
+    console.warn("Hautstruktur nicht verfügbar. Die Vorschau verwendet nur die Grundfarben.");
+    return undefined;
+  }
+}
+
+// The BFM2 trailer describes disjoint runs of vertices. Decode them to a
+// compact joint index once, keeping the resting mesh usable for BFM1 and
+// software rendering. No triangles or skin weights are sent per frame.
+function decodeRig(view: DataView, start: number, count: number): Rig {
+  const invalid = Error("Ungültige Modelldaten.");
+  const offset = Math.ceil(start / 4) * 4;
+  if (offset + 8 > view.byteLength) throw invalid;
+  const joints = view.getUint16(offset, true), samples = view.getUint16(offset + 2, true);
+  const period = view.getUint32(offset + 4, true);
+  const matrices = offset + 8 + 4 * joints;
+  if (!joints || joints > jointLimit || samples < 2 || samples > 240 ||
+      period < 100 || period > 30000 || matrices + samples * joints * 64 !== view.byteLength)
+    throw invalid;
+  const joint = new Uint8Array(count);
+  let first = 0;
+  for (let i = 0; i < joints; i++) {
+    const end = view.getUint32(offset + 8 + i * 4, true);
+    if (end <= first || end > count) throw invalid;
+    joint.fill(i, first, end);
+    first = end;
+  }
+  if (first !== count) throw invalid;
+  const frames = new Float32Array(view.buffer, matrices);
+  for (let i = 0; i < frames.length; i++) {
+    if (!littleEndian) frames[i] = view.getFloat32(matrices + i * 4, true);
+    if (!Number.isFinite(frames[i]) || Math.abs(frames[i]) > 32) throw invalid;
+  }
+  return { joint, frames, pose: new Float32Array(16 * joints), period };
+}
+
+// Interpolate adjacent, closely spaced joint deltas into one reusable GPU
+// palette. The same pose drives the lighting and shadow passes.
+export function poseAt({ frames, pose, period }: Rig, milliseconds: number) {
+  const t = milliseconds % period / period * (frames.length / pose.length);
+  const fraction = t - Math.floor(t);
+  const left = Math.floor(t) * pose.length, right = (left + pose.length) % frames.length;
+  for (let i = 0; i < pose.length; i++)
+    pose[i] = frames[left + i] * (1 - fraction) + frames[right + i] * fraction;
+  return pose;
+}
+
+// BFM1–3 from avatar/preview.rs. Keep buffers as views on the same
 // response, directly usable by WebGL. Validate before any GPU work.
 export function decodeFigure(data: ArrayBuffer): Figure {
   const invalid = Error("Ungültige Modelldaten.");
   if (data.byteLength < header || data.byteLength > limit) throw invalid;
   const view = new DataView(data);
-  if (view.getUint32(0) !== 0x42464d31) throw invalid; // BFM1
+  const version = view.getUint32(0);
+  if (version !== bfm1 && version !== bfm2 && version !== bfm3) throw invalid;
   const count = view.getUint32(4, true), size = view.getUint32(8, true);
   const offset = header + count * stride;
   const Index = count <= 65535 ? Uint16Array : Uint32Array;
-  if (count < 3 || size < 3 || size % 3 || offset + size * Index.BYTES_PER_ELEMENT !== data.byteLength)
+  const end = offset + size * Index.BYTES_PER_ELEMENT;
+  if (count < 3 || size < 3 || size % 3 || end > data.byteLength ||
+      (version === bfm1 && end !== data.byteLength))
     throw invalid;
   const vertices = new Uint8Array(data, header, count * stride);
   const indices = new Index(data, offset, size);
@@ -62,7 +136,24 @@ export function decodeFigure(data: ArrayBuffer): Figure {
   }
   const height = top - floor, radius = Math.sqrt(r2);
   if (height < 0.001 || height > 12 || radius > 12 || Math.abs(floor) > 12) throw invalid;
-  return { vertices, indices, floor, height, radius };
+  let trailer = Math.ceil(end / 4) * 4;
+  let skin: Figure["skin"];
+  if (version === bfm3) {
+    if (trailer + 8 > data.byteLength) throw invalid;
+    const first = view.getUint32(trailer, true), length = view.getUint32(trailer + 4, true);
+    trailer += 8;
+    if (first + length > count || (!length && first) || trailer + 4 * length > data.byteLength)
+      throw invalid;
+    if (length) {
+      const uv = new Uint16Array(data, trailer, length * 2);
+      if (!littleEndian)
+        for (let i = 0; i < uv.length; i++) uv[i] = view.getUint16(trailer + 2 * i, true);
+      skin = { first, uv };
+      trailer += 4 * length;
+    }
+  }
+  const rig = version === bfm1 ? undefined : decodeRig(view, trailer, count);
+  return { vertices, indices, floor, height, radius, rig, skin };
 }
 
 // The light stays on the camera's left as the turntable rotates. Its
@@ -84,6 +175,10 @@ precision highp float;
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
 layout(location=2) in vec3 color;
+layout(location=3) in uint joint;
+layout(location=4) in vec2 complexion;
+uniform mat4 bones[${jointLimit}];
+uniform bool posed;
 uniform vec2 turn;
 uniform vec2 tilt;
 uniform vec2 scale;
@@ -92,14 +187,25 @@ uniform bool fromLight;
 out vec3 world;
 out vec3 surface;
 out vec3 paint;
+out vec2 skinUV;
 ${light}
 vec3 rotateY(vec3 p) {
   return vec3(turn.x*p.x + turn.y*p.z, p.y, turn.x*p.z - turn.y*p.x);
 }
 void main() {
-  world = rotateY(position);
-  surface = rotateY(normal);
+  vec3 p = position, n = normal;
+  if (posed) {
+    mat4 skin = bones[joint];
+    p = (skin * vec4(p,1)).xyz;
+    // Cofactors preserve the normal under nonuniform scaling. The
+    // determinant drops out when normalizing in the fragment shader.
+    mat3 m = mat3(skin);
+    n = mat3(cross(m[1],m[2]),cross(m[2],m[0]),cross(m[0],m[1])) * n;
+  }
+  world = rotateY(p);
+  surface = rotateY(n);
   paint = color * 4.0;
+  skinUV = complexion;
   vec2 yz = world.yz - vec2(center,0);
   float height = dot(yz, vec2(tilt.x, -tilt.y));
   float depth = dot(yz, tilt.yx);
@@ -120,6 +226,7 @@ const lighting = `#version 300 es
 precision highp float;
 uniform highp sampler2DShadow depthMap;
 uniform vec2 tilt;
+uniform vec3 rimLight;
 out vec4 result;
 ${light}
 float noise(vec2 p) {
@@ -143,7 +250,21 @@ const portrait = lighting + `
 in vec3 world;
 in vec3 surface;
 in vec3 paint;
+in vec2 skinUV;
+uniform sampler2D skinMap;
 void main() {
+  // The bind-pose coordinates follow the head through every gesture.
+  // Filter in texture space, then retire detail at small portrait sizes.
+  vec3 pigment = paint;
+  float glossScale = 1.0;
+  vec2 du = dFdx(skinUV), dv = dFdy(skinUV);
+  if (skinUV.x > 0.0) {
+    float footprint = float(textureSize(skinMap, 0).x) * max(length(du), length(dv));
+    float detail = 1.0 - smoothstep(1.1, 3.4, footprint);
+    vec4 skin = textureGrad(skinMap, skinUV, du, dv);
+    pigment *= mix(vec3(1.0), skin.rgb * (255.0 / 221.0), detail);
+    glossScale -= 0.78 * skin.a * detail;
+  }
   vec3 view = vec3(0, tilt.y, tilt.x);
   vec3 n = normalize(surface + vec3(0,0,1e-6));
   if (dot(n,view) < 0.0) n = -n; // two-sided hems and vanes
@@ -154,10 +275,10 @@ void main() {
   float rim = max(dot(n, normalize(vec3(0.9,0.65,-0.48))), 0.0);
   float edge = pow(1.0 - clamp(dot(view,n),0.0,1.0), 2.8);
   float glint = pow(max(dot(n, normalize(view+sun)),0.0), 46.0);
-  vec3 gloss = vec3(1.0,0.85,0.6) * glint * lit * (0.024 + 0.18 * paint.r);
-  vec3 back = vec3(0.37,0.75,0.95) * rim * rim;
+  vec3 gloss = vec3(1.0,0.85,0.6) * glint * lit * (0.024 + 0.18 * pigment.r) * glossScale;
+  vec3 back = rimLight * rim * rim;
   float contact = smoothstep(0.0, 0.09, (world.y-bounds.x)/bounds.y);
-  vec3 linear = paint * (sky*(0.73+0.27*lit) + key + fill + back) + gloss;
+  vec3 linear = pigment * (sky*(0.73+0.27*lit) + key + fill + back) + gloss;
   linear += edge * (back*0.36 + vec3(0.23,0.16,0.08)*lit*max(-n.x,0.0));
   linear *= mix(0.56,1.0,contact);
   vec3 display = pow(max(linear/(1.0+0.43*linear), vec3(0)), vec3(1.0/2.2));
@@ -178,7 +299,7 @@ void main() {
   vec2 q = uv * scale;
   vec2 halo = uv*vec2(0.84,0.72) - vec2(0.1,0.17);
   float haze = exp(-2.2*dot(halo,halo));
-  vec3 bg = mix(vec3(0.028,0.058,0.078),vec3(0.23,0.365,0.38),haze);
+  vec3 bg = mix(vec3(0.028,0.058,0.078),rimLight*0.52,haze);
   vec2 amber = uv + vec2(0.54,-0.6);
   bg += vec3(0.125,0.079,0.025) * exp(-2.4*dot(amber,amber));
   // Inverse projection onto the floor. All distances below use stature units.
@@ -196,9 +317,10 @@ void main() {
   float floorLight = visibility(vec3(q.x,bounds.x,z), 1.9);
   ground *= 1.0 - (1.0-floorLight)*0.46*exp(-3.1*r*r);
   ground *= 1.0 - 0.68*exp(-60.0*r*r);
-  float fade = 1.0 - smoothstep(0.1,0.8,-floorUV.y);
+  float fade = (1.0 - smoothstep(0.08,0.75,-floorUV.y)) * (1.0 - smoothstep(0.37,0.95,r));
   vec3 color = mix(bg, ground, fade);
-  result = vec4(color + (noise(gl_FragCoord.xy)-0.5)*0.016,1);
+  float feather = smoothstep(0.0,0.24,1.0-max(abs(uv.x),abs(uv.y)));
+  result = vec4(color + (noise(gl_FragCoord.xy)-0.5)*0.016, mix(0.23*feather,1.0,fade));
 }
 `;
 
@@ -225,7 +347,9 @@ function shader(gl: WebGL2RenderingContext, vs: string, fs: string) {
 
 function hardware(gl: WebGL2RenderingContext): Stage {
   const resolution = 1024;
-  const vertices = gl.createBuffer(), triangles = gl.createBuffer();
+  const vertices = gl.createBuffer(), triangles = gl.createBuffer(), joints = gl.createBuffer();
+  const coordinates = gl.createBuffer(), skinMap = gl.createTexture();
+  let textured = false;
   const mesh = gl.createVertexArray();
   const shadow = gl.createTexture(), target = gl.createFramebuffer();
   const programs: WebGLProgram[] = [];
@@ -236,6 +360,9 @@ function hardware(gl: WebGL2RenderingContext): Stage {
     gl.deleteVertexArray(mesh);
     gl.deleteBuffer(vertices);
     gl.deleteBuffer(triangles);
+    gl.deleteBuffer(joints);
+    gl.deleteBuffer(coordinates);
+    gl.deleteTexture(skinMap);
     gl.deleteFramebuffer(target);
     gl.deleteTexture(shadow);
     for (const program of programs) gl.deleteProgram(program);
@@ -251,6 +378,21 @@ function hardware(gl: WebGL2RenderingContext): Stage {
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
     gl.vertexAttribPointer(1, 3, gl.SHORT, true, stride, 12);
     gl.vertexAttribPointer(2, 3, gl.UNSIGNED_SHORT, true, stride, 18);
+    gl.bindBuffer(gl.ARRAY_BUFFER, joints);
+    gl.vertexAttribIPointer(3, 1, gl.UNSIGNED_BYTE, 1, 0);
+    gl.enableVertexAttribArray(3);
+    gl.bindBuffer(gl.ARRAY_BUFFER, coordinates);
+    gl.vertexAttribPointer(4, 2, gl.UNSIGNED_SHORT, true, 4, 0);
+    gl.useProgram(programs[2]);
+    gl.uniform1i(gl.getUniformLocation(programs[2], "skinMap"), 1);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, skinMap);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE,
+      new Uint8Array([221, 221, 221, 0]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, shadow);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, resolution, resolution);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -274,6 +416,7 @@ function hardware(gl: WebGL2RenderingContext): Stage {
     const positions = {
       turn: loc("turn"), tilt: loc("tilt"), scale: loc("scale"), center: loc("center"),
       reach: loc("reach"), bounds: loc("bounds"), fromLight: loc("fromLight"),
+      bones: loc("bones[0]"), posed: loc("posed"), rim: loc("rimLight"),
     };
     return (figure: Figure, frame: Frame, fromLight = false) => {
       const { floor, height, radius } = figure;
@@ -286,22 +429,45 @@ function hardware(gl: WebGL2RenderingContext): Stage {
       gl.uniform1f(positions.reach, Math.hypot(radius, height * 0.5) * 1.05);
       gl.uniform2f(positions.bounds, floor, height);
       gl.uniform1i(positions.fromLight, Number(fromLight));
+      gl.uniform3f(positions.rim, ...frame.rim);
+      gl.uniform1i(positions.posed, Number(!!frame.pose));
+      if (frame.pose && positions.bones) gl.uniformMatrix4fv(positions.bones, false, frame.pose);
     };
   });
   let shadowAngle = NaN;
   return {
     dispose,
-    upload(figure) {
+    upload(figure, pixels) {
       gl.bindVertexArray(mesh);
       gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
       gl.bufferData(gl.ARRAY_BUFFER, figure.vertices, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, joints);
+      gl.bufferData(gl.ARRAY_BUFFER, figure.rig?.joint ?? new Uint8Array(figure.vertices.length / stride), gl.STATIC_DRAW);
+      if (pixels && !textured) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, skinMap);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, skinSide, skinSide, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.activeTexture(gl.TEXTURE0);
+        textured = true;
+      }
+      if (figure.skin && textured) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, coordinates);
+        // A new WebGL allocation is zero-filled, including the leading
+        // and trailing plain vertices omitted from the wire representation.
+        gl.bufferData(gl.ARRAY_BUFFER, figure.vertices.length / stride * 4, gl.STATIC_DRAW);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 4 * figure.skin.first, figure.skin.uv);
+        gl.enableVertexAttribArray(4);
+      } else {
+        gl.disableVertexAttribArray(4);
+        gl.vertexAttrib2f(4, 0, 0);
+      }
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, figure.indices, gl.STATIC_DRAW);
       shadowAngle = NaN;
     },
     draw(figure, frame) {
       const indexType = figure.indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
-      // Only a new costume or horizontal turn changes the depth seen by the sun.
-      if (frame.angle !== shadowAngle) {
+      if (frame.pose || frame.angle !== shadowAngle) {
         gl.bindTexture(gl.TEXTURE_2D, null);
         gl.bindFramebuffer(gl.FRAMEBUFFER, target);
         gl.viewport(0, 0, resolution, resolution);
@@ -315,7 +481,7 @@ function hardware(gl: WebGL2RenderingContext): Stage {
         gl.disable(gl.POLYGON_OFFSET_FILL);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.bindTexture(gl.TEXTURE_2D, shadow);
-        shadowAngle = frame.angle;
+        shadowAngle = frame.pose ? NaN : frame.angle;
       }
       gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
       gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -337,11 +503,12 @@ function software(ctx: CanvasRenderingContext2D): Stage {
   return {
     upload() {},
     dispose() {},
-    draw({ vertices, indices }, { angle, pitch, span, center }) {
+    draw({ vertices, indices }, { angle, pitch, span, center, rim }) {
       const { width, height } = ctx.canvas;
+      ctx.clearRect(0, 0, width, height);
       const bg = ctx.createRadialGradient(width/2, height/2, 0, width/2, height/2, height*0.68);
-      bg.addColorStop(0, "#395758");
-      bg.addColorStop(1, "#0b151a");
+      bg.addColorStop(0, "rgba(" + rim.map((v) => Math.round(v*150)).join(",") + ",0.32)");
+      bg.addColorStop(1, "#0b151a00");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, width, height);
       const frame = ctx.getImageData(0, 0, width, height);
@@ -383,6 +550,7 @@ function software(ctx: CanvasRenderingContext2D): Stage {
             const p = y*width+x, z = wa*xy[a+2] + wb*xy[b+2] + wd*xy[d+2];
             if (z <= depth[p]) continue;
             depth[p] = z;
+            frame.data[p*4+3] = 255;
             for (let k = 0; k < 3; k++) {
               frame.data[p*4+k] = wa*xy[a+3+k] + wb*xy[b+3+k] + wd*xy[d+3+k];
             }
@@ -395,6 +563,13 @@ function software(ctx: CanvasRenderingContext2D): Stage {
 }
 
 type Focus = "full" | "head" | "chest";
+export type Pose = "still" | "idle" | "gesture";
+const neutral = [0.46, 0.73, 0.87] as const;
+// Rim tints in the order of the eight homeland paintings.
+const sunlight = [
+  [0.93, 0.79, 0.52], [0.36, 0.85, 0.57], [1.32, 0.49, 0.18], [1.04, 0.76, 0.43],
+  [0.24, 0.91, 1.05], [1.12, 0.35, 0.52], [1.20, 0.57, 0.27], [0.67, 0.51, 1.24],
+] as const;
 
 /** One instance per open wardrobe. Local turns, focus and zoom never send a request. */
 export class Preview {
@@ -404,11 +579,17 @@ export class Preview {
   private stage?: Stage;
   private fallback = false;
   private figure?: Figure;
+  private complexion?: Uint8Array;
   private displayed = "";
   private request?: AbortController;
   private payload = "";
   private timer = 0;
   private frame = 0;
+  private animationTimer = 0;
+  private start = 0;
+  private mode: Pose = "still";
+  private rim: Frame["rim"] = neutral;
+  private hideHeadwear = false;
   private angle = -15 * rad;
   private pitch = 9 * rad;
   private scale = 1;
@@ -420,10 +601,17 @@ export class Preview {
   private sampleTimer = 0;
   private pendingSample?: Npc;
 
-  constructor(private canvas: HTMLCanvasElement, private report: (text: string) => void) {
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private report: (text: string, animatable: boolean) => void,
+  ) {
     const { signal } = this.events;
     this.observer = new ResizeObserver(() => this.draw());
     this.observer.observe(canvas);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) window.clearTimeout(this.animationTimer);
+      else this.draw();
+    }, { signal });
     canvas.addEventListener("webglcontextlost", (event) => {
       event.preventDefault();
       this.stage = undefined;
@@ -432,7 +620,7 @@ export class Preview {
     canvas.addEventListener("webglcontextrestored", () => {
       this.setup();
       if (this.figure && this.stage) {
-        this.stage.upload(this.figure);
+        this.stage.upload(this.figure, this.complexion);
         this.draw();
       }
     }, { signal });
@@ -455,11 +643,11 @@ export class Preview {
   private setup() {
     try {
       const gl = this.canvas.getContext("webgl2", {
-        antialias: true, alpha: false, preserveDrawingBuffer: true,
+        antialias: true, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true,
       });
       if (gl) this.stage = hardware(gl);
       else {
-        const ctx = this.canvas.getContext("2d", { alpha: false, willReadFrequently: true });
+        const ctx = this.canvas.getContext("2d", { alpha: true, willReadFrequently: true });
         if (ctx) {
           this.stage = software(ctx);
           this.fallback = true;
@@ -474,7 +662,23 @@ export class Preview {
   private status(state: string, text = "") {
     if (this.canvas.dataset.preview === state && !text) return;
     this.canvas.dataset.preview = state;
-    this.report(text);
+    this.report(text, state === "ready" && !!this.figure?.rig);
+  }
+
+  lighting(tile: number) {
+    this.rim = sunlight[tile] ?? neutral;
+    this.draw();
+  }
+
+  headwear(hidden: boolean) {
+    this.hideHeadwear = hidden;
+  }
+
+  pose(mode: Pose) {
+    this.mode = mode;
+    this.start = performance.now();
+    window.clearTimeout(this.animationTimer);
+    this.draw();
   }
 
   sizing(enabled: boolean) {
@@ -510,7 +714,9 @@ export class Preview {
     this.pendingSample = undefined;
     if (this.events.signal.aborted || (!this.stage && !this.figure)) return;
     this.stature = 1 + (appearance.height ?? 0) / 100;
-    const body = JSON.stringify({ role, appearance, equipped, costume });
+    const body = JSON.stringify({
+      role, appearance, equipped, costume: this.hideHeadwear ? { ...costume, head: "Bare" } : costume,
+    });
     if (this.payload === body) return;
     this.payload = body;
     this.request?.abort();
@@ -548,9 +754,13 @@ export class Preview {
       const data = await response.arrayBuffer();
       if (signal.aborted) return;
       const figure = decodeFigure(data);
+      if (figure.skin && !this.fallback) {
+        this.complexion = await (pigment ??= fetchPigment());
+        if (signal.aborted) return;
+      }
       this.figure = figure;
       this.tall = tall;
-      this.stage?.upload(figure);
+      this.stage?.upload(figure, this.complexion);
       this.displayed = body;
       this.draw();
     } catch {
@@ -607,11 +817,12 @@ export class Preview {
 
   private draw() {
     if (this.frame || !this.figure || !this.stage) return;
-    this.frame = requestAnimationFrame(() => {
+    window.clearTimeout(this.animationTimer);
+    this.frame = requestAnimationFrame((time) => {
       this.frame = 0;
       const { canvas, figure, stage } = this;
       const w = canvas.clientWidth, h = canvas.clientHeight;
-      if (!stage || !figure || w < 1 || h < 1) return;
+      if (!stage || !figure || w < 1 || h < 1 || document.hidden) return;
       const ratio = Math.min(devicePixelRatio, 2, (this.fallback ? 800 : 2048) / Math.max(w, h));
       if (canvas.width !== Math.round(w * ratio)) canvas.width = Math.round(w * ratio);
       if (canvas.height !== Math.round(h * ratio)) canvas.height = Math.round(h * ratio);
@@ -634,11 +845,19 @@ export class Preview {
         span *= room;
         pivot *= room;
       }
+      const rig = this.fallback || this.mode === "still" ? undefined : figure.rig;
+      const milliseconds = this.mode === "gesture" ? 3230 : Math.max(0, time - this.start);
       stage.draw(figure, {
         angle: this.angle, pitch: this.pitch, span: span / this.scale,
         center: floor + height * pivot + span * this.shift,
+        rim: this.rim, pose: rig && poseAt(rig, milliseconds),
       });
       if (this.displayed === this.payload) this.status(this.fallback ? "fallback" : "ready");
+      // Camera and pointer changes draw immediately. Idle alone never
+      // drives the browser at the monitor's native (up to 240 Hz) rate.
+      if (rig && this.mode === "idle") {
+        this.animationTimer = window.setTimeout(() => this.draw(), 30);
+      }
     });
   }
 
@@ -647,6 +866,7 @@ export class Preview {
     this.request?.abort();
     this.observer.disconnect();
     this.pointers.clear();
+    window.clearTimeout(this.animationTimer);
     window.clearTimeout(this.sampleTimer);
     window.clearTimeout(this.timer);
     cancelAnimationFrame(this.frame);

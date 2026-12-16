@@ -116,7 +116,11 @@
     </main>
     <dialog id="wardrobe" aria-labelledby="wardrobeTitle">
       <header>
+        <button id="wardLibrary" aria-label="Figurenliste" aria-expanded="true" aria-controls="wardCast" title="Figurenliste ein- oder ausblenden">
+          <svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM10 4v16M6 8h1M6 12h1M6 16h1"/></svg>
+        </button>
         <h2 id="wardrobeTitle">Charaktereditor</h2>
+        <button id="wardCompare" aria-pressed="false">Original ansehen</button>
         <button id="wardUndo" aria-label="In der Garderobe rückgängig" title="Rückgängig (⌘/Strg Z)">
           <svg viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M4 11h10a6 6 0 0 1 6 6v2" /></svg>
         </button>
@@ -127,20 +131,40 @@
         <button id="wardClose" aria-label="Garderobe schließen">×</button>
       </header>
       <div class="ward-workspace">
-        <section class="ward-library" aria-label="Alle Figuren">
-          <input type="search" id="wardSearch" aria-label="Figuren suchen" placeholder="Name, Volk oder Nummer">
+        <section id="wardCast" class="ward-library" aria-label="Alle Figuren">
+          <div class="ward-count">
+            <small id="wardCount"></small>
+            <button id="wardChanged" aria-pressed="false" title="Nur geänderte Figuren anzeigen">Geändert</button>
+          </div>
+          <input type="search" id="wardSearch" aria-label="Figuren suchen" placeholder="Name, Volk, Rolle, Ort, #">
           <div id="wardRoster"></div>
         </section>
-        <section class="fitting" aria-label="Figurenvorschau">
+        <section class="fitting" id="wardStage" aria-label="Figurenvorschau">
           <div class="fitting-heading">
-            <div><small id="wardOrigin"></small><h2 id="wardName"></h2></div>
-            <button id="wardCompare" aria-pressed="false">Original ansehen</button>
+            <small id="wardOrigin"></small><h2 id="wardName"></h2>
+            <details id="wardHomeland">
+              <summary title="Anregung für die Figur anzeigen">Heimat · <span id="wardPlace"></span></summary>
+              <p id="wardStory"></p>
+            </details>
           </div>
           <div class="fitting-body">
             <canvas id="figure" aria-label="3D-Vorschau. Ziehen zum Drehen, Mausrad zum Zoomen."></canvas>
+            <div class="stage-options" role="group" aria-label="Vorschauoptionen">
+              <button id="wardStudio" aria-pressed="false" aria-label="Neutrales Licht" title="Neutrales Studiolicht">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>
+              </button>
+              <button id="wardBare" aria-pressed="false" aria-label="Kopfbedeckung ausblenden" title="Kopfbedeckung nur in der Vorschau ausblenden">
+                <svg viewBox="0 0 24 24"><path d="M4 13c0-6 2-10 8-10s8 4 8 10v5l-5 3v-6l4-3-7-2-7 2 4 3v6l-5-3zM12 3v7"/></svg>
+              </button>
+            </div>
             <output id="figureStatus" aria-live="polite"></output>
           </div>
           <div class="fitting-controls">
+            <select id="wardPose" aria-label="Pose" title="Bewegung nur in der Vorschau">
+              <option value="idle">Lebendig</option>
+              <option value="still">Ruhepose</option>
+              <option value="gesture">Geste</option>
+            </select>
             <div role="group" aria-label="Bildausschnitt">
               <button data-frame="full">Ganzkörper</button>
               <button data-frame="chest">Oberkörper</button>

@@ -723,6 +723,30 @@ dialog::backdrop {
 .balance-table thead {
   background: #213635;
 }
+.balance-trees small {
+  display: block;
+  letter-spacing: 0.6px;
+}
+.balance-trees :is(strong, small) {
+  color: var(--gold);
+}
+.balance-link {
+  display: inline;
+  padding: 0;
+  min-height: 0;
+  border: none;
+  background: none;
+  color: var(--mint);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.balance-trees tr:focus {
+  background: #29423d;
+  outline: 1px solid var(--mint);
+  outline-offset: -1px;
+}
 #balanceBody h3 {
   margin-top: 20px;
 }

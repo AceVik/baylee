@@ -22,6 +22,55 @@ export const species = {
     Dryad: "Dryade",
 };
 export const ancestry = { ...people, ...species };
+const scenes = {
+    Human: ["a", 0, 0], Elf: ["a", 1, 1], Dwarf: ["a", 2, 2], Catfolk: ["a", 3, 3],
+    Riverfolk: ["b", 0, 4], Vampire: ["b", 1, 5], Foxfolk: ["b", 2, 6], Stoneborn: ["b", 3, 7],
+    Orc: ["c", 0, 6], Goblin: ["c", 1, 4], Troll: ["c", 2, 4],
+    Ogre: ["c", 3, 2], Demon: ["c", 4, 5], Raven: ["c", 5, 7],
+    Owl: ["c", 6, 4], Hawk: ["c", 7, 3], Lizard: ["c", 8, 1],
+    Drake: ["d", 0, 2], Wolf: ["d", 1, 4], Fox: ["d", 2, 6],
+    Hare: ["d", 3, 0], Stag: ["d", 4, 6], Boar: ["d", 5, 3],
+    Minotaur: ["d", 6, 3], Satyr: ["d", 7, 1], Dryad: ["d", 8, 7],
+    Angel: ["e", 0, 0],
+};
+// Local writing prompts only. They are never assigned to the NPC or sent to the server.
+export const places = {
+    Human: ["Sonnenhain", "Die Fährleute erkennen ihre Fahrgäste am Schritt auf den Planken. Seit Wochen fährt einer von ihnen abends mit einem leeren Boot hinaus und kassiert den vollen Fahrpreis."],
+    Elf: ["Silberfälle", "Unter dem Rauschen der Fälle hört man noch die Lieder der ersten Brückenbauer. Eine junge Sängerin kennt die fehlende Strophe."],
+    Dwarf: ["Glutgrat", "Jeder Lehrling schmiedet einen Schlüssel, ehe er den Berg verlässt. Erst bei der Rückkehr erfährt er, welche Tür sich damit öffnen lässt."],
+    Catfolk: ["Weiße Säulen", "Die Schatten der Säulen weisen bei Tagesanbruch zur nächsten Quelle. Heute hat jemand einen der Steine versetzt."],
+    Riverfolk: ["Leuchtriff", "Nach jedem Sturm sammeln die Taucher leuchtende Muscheln für die Palastfenster. Eine davon flüstert den Namen eines verschollenen Kindes."],
+    Vampire: ["Dämmerdom", "Wer eine Schuld begleicht, darf im Dom eine rote Kerze löschen. Auf der Empore brennt seit drei Jahrhunderten dieselbe Flamme."],
+    Foxfolk: ["Rotahornpass", "An jeder Kehre hüten die Kitsune ein Licht für verirrte Wanderer. Wenn Nebel aufzieht, wandert das letzte Licht den Berg hinab."],
+    Stoneborn: ["Amethystkamm", "Bei Frost singen die Kristalle im Fels. Seit der letzten Schneeschmelze fehlt dem Chor eine Stimme."],
+    Orc: ["Rotwindfeste", "Jedes Banner am Tor steht für ein gegebenes Wort. Wer das älteste lösen will, muss erst den letzten Zeugen finden."],
+    Goblin: ["Funkensteg", "Die Goblins der Grotte vermieten ihre Stege bei Nacht an den Meistbietenden. Ein Fremder bezahlt seit Jahren für einen Steg, der im Nichts endet."],
+    Troll: ["Steinbogen", "Die Brückenhüter zählen im Frühling jeden Stein, den der Fluss fortträgt. Dieses Jahr haben sie einen zu viel."],
+    Ogre: ["Rauchklippen", "Über den Feuerstellen der Höhlen hängen Töpfe für unerwartete Gäste. Seit gestern kocht im verlassenen oberen Dorf wieder eine Suppe."],
+    Angel: ["Morgenpforte", "Auf der Treppe über den Wolken legen Boten ihre Flügel ab, bevor sie unter Sterbliche treten. Ein Paar wartet schon lange auf seine Besitzerin."],
+    Demon: ["Schwarzglut", "Die Schmiede am Lavastrom gießen gebrochene Versprechen in schwarzes Glas. Manchmal hört man die Stimmen der Schuldner darin."],
+    Raven: ["Sturmglocke", "Wenn die Glocke der Ruine schlägt, bringen die Raben Nachrichten aus dem Moor. Seit dem letzten Blitzschlag fehlt der Glocke der Klöppel."],
+    Owl: ["Mondforst", "Unter den verschneiten Kiefern bewahren die Eulen die Träume der Winterschläfer. Ein Traum hat sich davongemacht."],
+    Hawk: ["Sonnengipfel", "Die Falken kennen jeden Aufwind über dem Wolkenmeer. Seit Tagen kreisen sie über einer Stelle, an der der Wind plötzlich abwärts zieht."],
+    Lizard: ["Fluttempel", "Bei Niedrigwasser führen die Stufen ins Innere des Tempels. Die Echsen lesen in den feuchten Fußspuren, wer vor ihnen dort war."],
+    Drake: ["Aschenkrone", "Im Krater schlüpfen die Jungen, wenn die ersten Kristalle glühen. Die älteste Hüterin wärmt immer noch ein Ei aus ihrer eigenen Brutzeit."],
+    Wolf: ["Blaufichten", "Vor Einbruch der Nacht ruft das Rudel seine Streuner heim. Gestern antwortete eine vertraute Stimme von jenseits des Gletschers."],
+    Fox: ["Wurzelstube", "Im hohlen Stamm tauschen Reisende Geschichten gegen ein trockenes Lager. Wer dieselbe Geschichte zweimal erzählt, muss sie zu Ende bringen."],
+    Hare: ["Kleeweiden", "An den Feldwegen markieren Gänseblümchen die Eingänge zu den Bauen. Eine frische Spur führt mitten durch die alte Steinmauer."],
+    Stag: ["Bernsteinsee", "Wenn das erste Birkenblatt fällt, treffen sich die Hirsche am See. Im Wasser spiegelt sich ein Geweih mehr, als am Ufer steht."],
+    Boar: ["Dornbruch", "Im Schlamm unter den Dornen wühlen die Keiler nach süßen Wurzeln. Heute kam ein versiegelter Krug voller Eicheln aus Silber zum Vorschein."],
+    Minotaur: ["Mittagslabyrinth", "Bei Sonnenhöchststand verraten die Schatten der Mauern den kürzesten Weg hinaus. Ein alter Führer kennt einen längeren Weg, den er nur Freunden zeigt."],
+    Satyr: ["Rebenbucht", "Zur Weinlese spielen die Satyrn von den Terrassen aus den Booten zum Tanz. Dieses Jahr antwortet eine Flöte vom Meeresgrund."],
+    Dryad: ["Blauregenhof", "Die Dryaden binden Erinnerungen in die Blütentrauben über dem Wasser. Wer eine Blüte pflückt, trägt für einen Tag ein fremdes Leben mit sich."],
+};
+export function homeland(ancestry) {
+    const [sheet, tile, light] = scenes[ancestry];
+    const anchors = sheet === "e" ? ["center"] : sheet === "a" || sheet === "b"
+        ? ["start", "end"] : ["start", "center", "end"];
+    return {
+        sheet, light, column: anchors[tile % anchors.length], row: anchors[Math.floor(tile / anchors.length)],
+    };
+}
 // Keep the six browser swatches aligned with avatar/palette.rs and
 // avatar/lineage.rs. Paint mixes in linear light before display conversion.
 const pigments = {

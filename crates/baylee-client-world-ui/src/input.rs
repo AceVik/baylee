@@ -38,6 +38,8 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "hero-roster",
         "hero-name",
         "people",
+        "look-random",
+        "look-reset",
         "gender",
         "face",
         "age",
@@ -85,6 +87,8 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "inventory",
         "growth",
         "growth-rest",
+        "growth-plan",
+        "growth-plan-path",
         "growth-deck",
         "expedition-expand",
         "expedition-size",
@@ -93,6 +97,14 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "growth-attribute",
         "growth-reset-points",
         "growth-tree",
+        "growth-zoom",
+        "growth-stats",
+        "growth-details",
+        "growth-node",
+        "growth-parent",
+        "growth-rune",
+        "growth-rune-out",
+        "growth-refund",
         "growth-traditions",
         "growth-learn",
         "growth-focus",
@@ -258,6 +270,8 @@ impl Panel {
 
 #[derive(Resource, Default)]
 pub(crate) struct Draft {
+    pub(crate) plan: Option<growth::Plan>,
+    pub(crate) lens: Option<growth::Lens>,
     pub(crate) quest_detail: Option<(u64, u16)>,
     pub(crate) tracker_folded: bool,
     pub(crate) menu: Option<crate::menu::Page>,
@@ -308,6 +322,8 @@ pub(crate) enum Action {
     Starter(bool),
     Rotate,
     Zoom,
+    GrowthLens(growth::Lens),
+    Preview(growth::Preview),
     Enter,
     Open(Panel),
     Social(Uuid, social::Interaction),
@@ -465,6 +481,15 @@ impl Draft {
                 self.selection = Selection::default();
             }
             action if client.phase == Phase::Editor => creator::edit(client, action),
+            Action::GrowthLens(lens) if matches!(self.panel, Panel::Growth(_)) => {
+                self.lens = Some(lens);
+            }
+            Action::Preview(edit) => {
+                if let (Panel::Growth(page), Some(view)) = (self.panel, client.view.as_deref()) {
+                    edit.apply(&mut self.plan, &view.me, page);
+                    self.panel = Panel::Growth(page.after_change());
+                }
+            }
             Action::Open(panel) if client.phase == Phase::Exploring => {
                 if panel == Panel::Market {
                     self.market.open(client);
@@ -505,6 +530,9 @@ impl Draft {
     }
 
     fn send(&mut self, client: &mut WorldClient, intent: Intent) {
+        if self.plan.is_some() && matches!(self.panel, Panel::Growth(_)) {
+            return;
+        }
         if let Intent::Barter { with, .. } = &intent {
             if self.panel != Panel::Barter(*with)
                 || client
@@ -846,6 +874,15 @@ pub(crate) fn handle(
         return;
     }
     draft.sync(&mut client, time.elapsed_secs_f64());
+    if let Some(plan) = draft.plan
+        && (!matches!(draft.panel, Panel::Growth(_))
+            || client
+                .view
+                .as_deref()
+                .is_none_or(|view| !plan.belongs_to(&view.me)))
+    {
+        draft.plan = None;
+    }
     if std::mem::take(&mut client.open_atlas)
         && draft.panel == Panel::None
         && draft.menu.is_none()

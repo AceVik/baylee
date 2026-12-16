@@ -2,6 +2,7 @@
 use baylee_client_core::Phrase;
 use baylee_world_client_core::WorldClient;
 use baylee_world_protocol::{Appearance, Command as Intent, Gender, HERO_LIMIT, valid_name};
+use std::hash::{BuildHasher, RandomState};
 use uuid::Uuid;
 
 use crate::input::{Action, Dye};
@@ -12,6 +13,8 @@ pub(crate) enum Pick {
     New,
     Roster,
     Name,
+    Randomize,
+    Reset,
     ToggleGender,
     Face(bool),
     Sculpt,
@@ -33,7 +36,8 @@ fn cycle(current: u8, forward: bool, count: u8) -> u8 {
 /// Every adventurer needs a name, using the same comparison as the realm.
 pub(super) fn name_error(client: &WorldClient) -> Option<Phrase> {
     let name = client.name.trim();
-    if name.is_empty() {
+    // Keep the 2–20 character hint steady while typing the first letter.
+    if name.chars().count() < 2 {
         return Some(Phrase::WorldHeroRequired);
     }
     if !valid_name(name) {
@@ -120,6 +124,19 @@ fn customize(client: &mut WorldClient, action: Action) {
     }
     let avatar = &mut client.appearance;
     match action {
+        Action::Creator(pick @ (Pick::Randomize | Pick::Reset)) if client.face_editor.is_none() => {
+            *avatar = if pick == Pick::Randomize {
+                variation(*avatar)
+            } else {
+                Appearance {
+                    people: avatar.people,
+                    gender: avatar.gender,
+                    ..Appearance::default()
+                }
+            };
+            // Deliberately remount the slider thumbs as well as the portrait.
+            client.revision = client.revision.wrapping_add(1);
+        }
         Action::Creator(Pick::ToggleGender) => {
             avatar.gender = match avatar.gender {
                 Gender::Masculine | Gender::Legacy => Gender::Feminine,
@@ -146,5 +163,36 @@ fn customize(client: &mut WorldClient, action: Action) {
     }
     if !avatar.supports_beard() {
         avatar.beard = 0;
+    }
+}
+
+/// Local cosmetic suggestions only. Keep ancestry, gender and deck intact
+/// and stay near the artist's default landmark proportions.
+fn variation(base: Appearance) -> Appearance {
+    let seed = RandomState::new();
+    let mut draw = 0;
+    let mut pick = |count: u8| {
+        draw += 1;
+        seed.hash_one(draw).to_le_bytes()[0] % count
+    };
+    Appearance {
+        people: base.people,
+        gender: base.gender,
+        skin: pick(6),
+        hair: pick(6),
+        eyes: pick(6),
+        cloak: pick(6),
+        style: pick(Appearance::STYLES),
+        face: pick(Appearance::FACES),
+        beard: if base.supports_beard() {
+            pick(Appearance::BEARDS)
+        } else {
+            0
+        },
+        physique: pick(3),
+        age: Appearance::MIN_AGE + pick(Appearance::MAX_AGE - Appearance::MIN_AGE + 1),
+        height: i8::try_from(pick(21)).unwrap_or_default() - 10,
+        fullness: i8::try_from(pick(41)).unwrap_or_default() - 20,
+        sculpt: std::array::from_fn(|_| i8::try_from(pick(41)).unwrap_or_default() - 20),
     }
 }

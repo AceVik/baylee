@@ -1,3 +1,6 @@
+mod paths;
+mod sockets;
+
 use super::*;
 use crate::{
     Appearance, Zone,
@@ -18,6 +21,18 @@ fn unlock(set: &mut Talents, nodes: &[Talent]) {
     }
 }
 
+fn learn_path(set: &mut Talents, node: Talent) {
+    if set.rank(node) == 0 {
+        for parent in [node.prerequisite(), node.second_parent()]
+            .into_iter()
+            .flatten()
+        {
+            learn_path(set, parent);
+        }
+        unlock(set, &[node]);
+    }
+}
+
 #[test]
 fn each_branch_is_reachable_and_each_rank_has_an_effect() {
     let mut seen = Vec::new();
@@ -29,6 +44,10 @@ fn each_branch_is_reachable_and_each_rank_has_an_effect() {
             assert!(node.prerequisite().is_none_or(|parent| {
                 parent.tree() == tree && seen.contains(&parent) && parent.level() <= node.level()
             }));
+            if let Some(second) = node.second_parent() {
+                assert!(second.level() <= node.level());
+                learn_path(&mut set, second);
+            }
             seen.push(node);
             assert!(node.max_rank() > 0);
             for rank in 1..=node.max_rank() {
@@ -36,7 +55,7 @@ fn each_branch_is_reachable_and_each_rank_has_an_effect() {
                 unlock(&mut set, &[node]);
                 assert_eq!(set.rank(node), rank);
                 if node.focus_cost() == 0 {
-                    assert_ne!(before, set.effects(People::Human, 0));
+                    assert_eq!(before == set.effects(People::Human, 0), node.is_socket());
                     assert!(!set.edit(Toggle(node), MAX_LEVEL, People::Human, 0));
                 } else {
                     assert_eq!(before, set.effects(People::Human, 0));

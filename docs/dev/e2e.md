@@ -95,12 +95,15 @@ Stop the stack with the last command even if the driver failed. The driver
 accepts a numeric port on `127.0.0.1` and verifies that the local guest
 gateway has no terms to accept and its realm is online. It uses a fresh,
 silent German client at 1920 × 1080. `BAYLEE_E2E_MONITOR` chooses the
-display. `BAYLEE_E2E_CLIENT` can supply another matching dev-control build.
+display. For a smaller window, place `--laptop` (1440 × 900) or
+`--small` (1280 × 720) directly after the port and before any scenario.
+`BAYLEE_E2E_CLIENT` can supply another matching dev-control build.
 
 Append `--portraits` after the port to inspect both haircut catalogues,
-all seven playable ancestries, apparent age, the face close-up and beard changes. The test enters the realm and compares
-the returned character with the final preview. It captures the Catfolk
-muzzle and ears up close and the town at normal and extended zoom.
+the seven playable ancestries with their homelands, apparent age, face
+sculpting and beard changes. The test enters the realm and compares the
+returned character with the final preview. It captures the Catfolk muzzle
+and ears up close and the town at normal and extended zoom.
 
 The driver checks the stack's loopback shortcut, captures the gateway
 picker and enters through that shortcut. It clicks the Adventure tile, names
@@ -111,8 +114,11 @@ starter pouch, buys a ring and checks
 the guild and reputation panel. The buyer lists the ring at a chosen
 buyout, withdraws it and verifies the returned item and unchanged purse.
 The driver checks the bag tooltip, equips the ring with a right-click,
-checks that the higher life cap alone does not heal, opens **C**, rests
-and checks the resulting life. It reads the personal log, crosses the bridge, collects
+checks that the higher life cap alone does not heal and opens **C**.
+The level 50 preview follows two mastery paths, takes a bridge between
+schools, sockets a resonant Heart rune and zooms in. On leaving the
+preview, the driver checks that the original hero is unchanged. It rests,
+checks the resulting life, reads the personal log, crosses the bridge, collects
 Juna's reward, accepts her follow-up in the same conversation and travels
 to the forest. Clicking the recall slot brings the hero home and opens a private portal.
 The driver photographs it, presses T and checks the exact forest

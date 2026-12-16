@@ -1,5 +1,10 @@
 # Sonnenhain art register
 
+The [talent tree](talents.md) has three original paintings, including two
+icon sheets. The client draws all paths, rings and highlights separately.
+The [homeland paintings](homelands.md) supply eight scenes shared with
+the character chooser and another 19 exclusive to the editor.
+
 On 16 December 2026, four additional selection portraits were generated
 from original text prompts using OpenAI ImageGen. No card art was used.
 The PNG icons in `crates/baylee-client/assets/world/icons` were scaled to
@@ -18,9 +23,11 @@ versioned local assets. The realm sends identifiers, never media URLs.
 * The [resident models and wardrobe](../../../crates/baylee-client-world/src/avatar.rs)
   are original procedural geometry. The rig articulates the same painted
   meshes in the world and the conversation portraits. The separate editor
-  displays a resting pose with its own studio lights and original vector
+  animates the same geometry with its own lighting and original vector
   illustrations. The new anatomy, fabric, armour and crests use no
-  third-party models, textures or character art.
+  third-party models, textures or character art. The
+  [skin map](../../../crates/baylee-client-world/src/avatar/grain/complexion.rs)
+  is generated locally by Rust and shared with the NPC editor.
 * [Town and forest kit](models/README.md) covers Blender sources, exports
   and how to rebuild the client meshes.
 * [Score and voices](audio/README.md) records the ElevenLabs dialogue,

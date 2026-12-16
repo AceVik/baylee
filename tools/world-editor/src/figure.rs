@@ -74,7 +74,7 @@ mod tests {
         });
         let figure = from_value::<Figure>(request.clone()).unwrap();
         let mesh = figure.bake().unwrap();
-        assert_eq!(&mesh[..4], b"BFM1");
+        assert_eq!(&mesh[..4], b"BFM3");
         assert!(mesh.len() > 1024);
         request["equipped"] = json!(["Crown", "Hood"]);
         assert_eq!(

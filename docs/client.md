@@ -42,8 +42,14 @@ same rig. See the [art register](../art/baylee/world/README.md).
 The private portrait camera frames the whole character for equipment and
 the current speaker's face during dialogue. A new conversation discards
 the previous portrait. NPC anatomy and wardrobe choices apply only to the
-named inhabitant. The separate world editor bakes a resting pose from the
-same geometry and vertex colours for its turntable.
+named inhabitant. The speaker and the conversation portrait share an
+animation clock. The separate world editor reads the same geometry,
+vertex colours, skin coordinates and joint information for its turntable.
+Only the skull uses the complexion map. UVs follow the unposed head
+through turns and animations. The desktop material packs linear pigment
+and hair side by side and reads perceptual roughness from a second map.
+The WebGL preview samples the same skin tile. Mip levels filter out pores
+at a distance. Fur, eyes, brows and ornaments keep their own surfaces.
 
 The Adventure interface owns chat focus and modal panels. It handles
 these before the scene reads a pointer click, a drag or the wheel.
@@ -55,8 +61,9 @@ The map uses the same server quest step as the journal. Both maps move
 markers with the current projection. The chat composer keeps plain text
 separate from structured personal events. The equipment panel displays
 confirmed possessions and the cheapest local offer for a missing piece.
-An ancestry painting illustrates the choice while the 3D preview
-reflects the player's individual appearance.
+Each ancestry has a painted landscape, reflected light and a characteristic
+idle motion. The portrait follows the pointer while facing the viewer.
+Face sculpting holds the rig and hair still for precise adjustments.
 
 The character chooser can open a saved hero or create another. Character
 and guild name fields and chat own keyboard focus before steering or deck
