@@ -17,7 +17,9 @@
 //! sheet can cover the offered permanents while also asking about the stack
 //! or another pile. That sheet repeats only the offered battlefield cards,
 //! so every legal answer stays reachable inside the question's own dialog.
-//! Board-only choices still use the table, and the hand remains outside it.
+//! Board-only choices still use the table, and the hand remains outside it,
+//! except a card question about permanents lying under their hosts (#305)
+//! that a click on the table cannot answer (`offers_what_lies_under`).
 //!
 //! # The state it keeps, and the state it does not
 //!
@@ -1556,17 +1558,38 @@ impl Browser {
     /// where it is chosen. Akiri, Fearless Voyager asks for "an Equipment
     /// from a creature you control", and every answer lay folded under its
     /// creature with no list to pick from (15.12.2026). Such a question
-    /// opens the sheet with the offered permanents as its rows. A target
-    /// question has its own list in the drawer and stays there.
+    /// opens the sheet with the offered permanents as its rows where the
+    /// table cannot answer it: every card offered lies under a host, or a
+    /// host carries two offered cards, or a host is offered as well as a
+    /// card under it. One offered card under a host that is not offered,
+    /// beside permanents that stand on their own, stays on the table: a
+    /// click on the host is a click on it (`input::activation::answer_with`).
+    /// A target question has its own list in the drawer and stays there.
     fn offers_what_lies_under(view: &PlayerView, interaction: &Interaction) -> bool {
-        matches!(
+        if !matches!(
             interaction.pending(),
             baylee_engine::choice::Pending::ChooseCards { .. }
-        ) && interaction.selectable().iter().any(|id| {
-            view.battlefield
-                .iter()
-                .any(|o| o.id == *id && o.attached_to.is_some())
-        })
+        ) {
+            return false;
+        }
+        let offered = interaction.selectable();
+        let hosts: Vec<ObjectId> = offered
+            .iter()
+            .filter_map(|id| {
+                view.battlefield
+                    .iter()
+                    .find(|o| o.id == *id)
+                    .and_then(|o| o.attached_to)
+            })
+            .collect();
+        if hosts.is_empty() {
+            return false;
+        }
+        let all_under = hosts.len() == offered.len();
+        let crowded = hosts
+            .iter()
+            .any(|host| offered.contains(host) || hosts.iter().filter(|h| *h == host).count() > 1);
+        all_under || crowded
     }
 
     /// Triggers going on the stack are no objects yet and stand in no zone,

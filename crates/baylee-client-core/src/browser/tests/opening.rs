@@ -568,3 +568,42 @@ fn a_card_question_about_equipment_under_its_creature_opens_the_sheet() {
     table.follow(&view, Some(&bears));
     assert!(!table.is_open(), "a permanent standing alone is clicked");
 }
+
+/// Where the table can answer, it does: one Equipment under a creature
+/// the question does not ask for, beside a permanent standing alone, is
+/// chosen by a click on the creature; a creature asked for together with
+/// the Equipment under it is not, and the sheet opens.
+#[test]
+fn a_mixed_card_question_opens_the_sheet_only_where_the_table_cannot_answer() {
+    let mut sword = printed(3, 0, "Short Sword", 1);
+    sword.attached_to = Some(obj(2));
+    let view = ViewBuilder::new(2)
+        .with_battlefield(
+            0,
+            vec![
+                printed(2, 0, "Grizzly Bears", 2),
+                sword,
+                printed(5, 0, "Ornithopter", 1),
+            ],
+        )
+        .build();
+    let asked = |options| {
+        Interaction::new(
+            Pending::ChooseCards {
+                player: me(),
+                options,
+                min: 1,
+                max: 1,
+                prompt: ChoicePrompt::CostSacrifice,
+                total: None,
+            },
+            me(),
+        )
+    };
+    let mut table = Browser::new();
+    table.follow(&view, Some(&asked(vec![obj(3), obj(5)])));
+    assert!(!table.is_open(), "the Bears' click reaches the Sword");
+    let mut sheet = Browser::new();
+    sheet.follow(&view, Some(&asked(vec![obj(2), obj(3), obj(5)])));
+    assert!(sheet.is_open(), "a click on the Bears is the Bears");
+}

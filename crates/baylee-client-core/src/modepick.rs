@@ -64,9 +64,18 @@ pub struct ModeSets {
 
 impl ModeSets {
     /// The sets among `options`, or `None` when no option is a set of modes:
-    /// such a chooser stays a list of rows.
+    /// such a chooser stays a list of rows. So does a "choose one" offered
+    /// beside a set, which is entwine (CR 702.42a: one mode, or all of them
+    /// for the entwine cost): its modes are not ticked, and its rows say so.
     #[must_use]
     pub fn of(options: impl IntoIterator<Item = (usize, CastModeKind)>) -> Option<Self> {
+        let options: Vec<(usize, CastModeKind)> = options.into_iter().collect();
+        if options
+            .iter()
+            .any(|(_, kind)| matches!(kind, CastModeKind::Mode(_)))
+        {
+            return None;
+        }
         let offered: Vec<(u8, usize)> = options
             .into_iter()
             .filter_map(|(at, kind)| match kind {
@@ -333,6 +342,16 @@ mod tests {
         assert_eq!(sets.answer(0b01), Some(1));
         assert_eq!(sets.answer(0b10), None);
         assert!(ModeSets::of([(0, CastModeKind::Mode(1))]).is_none());
+        // Entwine: each mode alone, or all of them for the entwine cost. A
+        // "choose one" beside a set is no ticking chooser.
+        assert!(
+            ModeSets::of([
+                (0, CastModeKind::Mode(0)),
+                (1, CastModeKind::Mode(1)),
+                (2, CastModeKind::Modes(0b11)),
+            ])
+            .is_none()
+        );
     }
 
     /// One offered set is the only answer, so it stands ticked from the
