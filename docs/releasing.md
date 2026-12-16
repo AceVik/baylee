@@ -341,11 +341,17 @@ restored by every run of the group. Three steps make that safe
 
 The debug suite builds without a commit in its stamp (`BAYLEE_BUILD_STAMP=none`,
 as the local gate), so a commit is no news to the crates above `baylee-build`.
-A `ci-release` build stamps its commit, so there the game host, client,
-gateway and the other stamped crates build every time, and the engine, the
-cards and their tests do not. The repository variable `CI_WORKSPACE_CACHE=off`
+The optimized suite asks the same since 16.12.2026 (owner): `baylee-build`
+honours the variable in the debug profiles and in `ci-release`, which nothing
+ships, and in no other profile (it reads the profile's name from its
+`OUT_DIR`), so `release`, `dist` and `package-check` say their commit
+whatever the environment holds. Before, a `ci-release` build stamped its
+commit, and the game host, client, gateway, seat, engine server and
+`baylee-train` built again on every commit: 28 and 36 minutes of the two
+optimized jobs of run 49501917390, whose diff was three documents. The repository variable `CI_WORKSPACE_CACHE=off`
 turns all of it off without a commit. Each entry's size is in the `build`
-step's last line; the entries share the repository's 35 GB
+step's last line; the entries share the repository's 50 GB (35 until
+16.12.2026)
 (`gh api repos/AceVik/baylee/actions/cache/storage-limit`) with the package
 caches (about 14 GB) and are evicted least recently used first. On
 16.12.2026, before the groups, one commit's test caches took 15.5 GB (rust-cache
@@ -500,8 +506,9 @@ done after 36. Test time on main, the sum over all tests: 11,061 s debug and
 optimized), the game host's eight survival shards (about 240 s debug, 148 s
 optimized each) and `the_house_ladder_covers_every_stage_and_starter_with_legal_reachable_builds`
 (tower content, 259 s debug). Run time dominates the debug suite and build
-time the optimized one, so the groups are balanced by test time and the
-stamped crates are spread over three of them. A `nextest archive` built once
+time the optimized one. The groups are balanced by test time, and since
+16.12.2026 the optimized suite builds without the stamp as well (§"Build
+reuse and caches"), so it compiles what changed and no more. A `nextest archive` built once
 and run on several runners would only shorten the run, which the groups
 already bring to 6–11 minutes, and would ship gigabytes of test binaries.
 

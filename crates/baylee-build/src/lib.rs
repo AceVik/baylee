@@ -167,12 +167,24 @@ mod tests {
         assert_eq!(line.contains("-dirty"), DIRTY);
     }
 
-    /// A debug build that asked not to be stamped (`BAYLEE_BUILD_STAMP=none`,
-    /// as the gate's test step does) names no commit, so a commit is no
-    /// reason to compile it again. Run with and without it to see both sides.
+    /// A debug build or a `ci-release` one that asked not to be stamped
+    /// (`BAYLEE_BUILD_STAMP=none`, as the gate's test step and CI's test jobs
+    /// do) names no commit, so a commit is no reason to compile it again; a
+    /// build in a profile that ships names it whatever it asked. Run in
+    /// `gate`, `ci-release` and `release`, with and without the variable, to
+    /// see every side.
     #[test]
-    fn a_debug_build_that_asks_goes_unstamped() {
-        if option_env!("BAYLEE_BUILD_STAMP") == Some("none") && PROFILE == "debug" {
+    fn only_a_test_profile_that_asks_goes_unstamped() {
+        let asked = option_env!("BAYLEE_BUILD_STAMP") == Some("none");
+        let test_profile = PROFILE == "debug" || env!("BAYLEE_PROFILE_DIR") == "ci-release";
+        let unstamped = env!("BAYLEE_UNSTAMPED") == "1";
+        assert_eq!(
+            unstamped,
+            asked && test_profile,
+            "{}",
+            env!("BAYLEE_PROFILE_DIR")
+        );
+        if unstamped {
             assert_eq!(
                 [COMMIT, COMMIT_SHORT, BRANCH, BUILT_AT, BUILD_NUMBER],
                 ["unknown", "unknown", "unknown", "unknown", "0"]

@@ -360,9 +360,10 @@ jobs:
   # (game host, client, gateway, seat, engine server, `baylee-train` under
   # the gateway's tests and xtask) builds again on every commit, and a run
   # whose diff was three documents still compiled for 28 and 36 minutes
-  # (run 49501917390). Groups split that between jobs: `cards` and `rules`
-  # are below the stamp, and the stamped crates are spread over `host`,
-  # `client` and `servers`. `docs/releasing.md` §"CI" has the numbers.
+  # (run 49501917390). Since 16.12.2026 these jobs ask for no stamp, as the
+  # debug suite does (`BAYLEE_BUILD_STAMP=none`, honoured in `ci-release`
+  # alone of the optimized profiles; owner): they compile only what changed.
+  # `docs/releasing.md` §"CI" has the numbers.
   test-release:
     name: test-release (${{ matrix.group }})
     needs: changes
@@ -393,6 +394,10 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://baylee:baylee@127.0.0.1:5432/baylee
+      # A fixed stamp, as in `test`: the commit is no news to the crates above
+      # `baylee-build`. Only `ci-release` and the debug profiles honour it
+      # (`crates/baylee-build/build.rs`); what ships says its commit.
+      BAYLEE_BUILD_STAMP: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -406,9 +411,7 @@ jobs:
           shared-key: tests-optimized-${{ matrix.group }}
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
-      # Our own crates, as in `test`. The crates above `baylee-build` build
-      # again on every commit here (the stamp above); the engine, the cards
-      # and their tests need not.
+      # Our own crates, as in `test`.
       - if: vars.CI_WORKSPACE_CACHE != 'off'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
