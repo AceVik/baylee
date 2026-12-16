@@ -85,11 +85,11 @@ impl Actor {
     /// Public avatar data suitable for a local scene.
     #[must_use]
     pub fn valid(&self) -> bool {
-        self.id.get_version_num() == 7
+        valid_id(self.id)
             && self.at.in_bounds()
             && self.appearance.valid_player()
             && crate::valid_equipment(&self.equipped)
-            && text(&self.name, 128)
+            && display_name(&self.name)
     }
 }
 
@@ -97,13 +97,46 @@ impl Member {
     /// Group members can be in a different zone.
     #[must_use]
     pub fn valid(&self) -> bool {
-        self.id.get_version_num() == 7 && text(&self.name, 128)
+        valid_id(self.id)
+            && crate::People::PLAYABLE.contains(&self.people)
+            && display_name(&self.name)
     }
+}
+
+fn valid_id(id: Uuid) -> bool {
+    id.get_version_num() == 7 && id.get_variant() == uuid::Variant::RFC4122
+}
+
+// Legacy account labels can differ from a newly chosen hero name, but
+// must obey the same single-line constraints on plates and chat links.
+fn display_name(name: &str) -> bool {
+    name.len() <= 128 && crate::valid_chat(name)
 }
 
 fn distinct<T: Ord>(mut ids: impl Iterator<Item = T>) -> bool {
     let mut seen = BTreeSet::new();
     ids.all(|id| seen.insert(id))
+}
+
+/// Motion is the frequent update. Its two bounded lists need no heap
+/// allocation to rule out two positions for the same actor in one frame.
+fn valid_motion<const LIMIT: usize, P, Id: Copy + Default + Ord>(
+    positions: &[P],
+    valid_key: impl Fn(&P) -> Option<Id>,
+) -> bool {
+    if positions.len() > LIMIT {
+        return false;
+    }
+    let mut keys = [Id::default(); LIMIT];
+    let keys = &mut keys[..positions.len()];
+    for (key, position) in keys.iter_mut().zip(positions) {
+        let Some(id) = valid_key(position) else {
+            return false;
+        };
+        *key = id;
+    }
+    keys.sort_unstable();
+    keys.windows(2).all(|pair| pair[0] != pair[1])
 }
 
 impl Snapshot {
@@ -189,7 +222,7 @@ impl Snapshot {
             && self.party.iter().all(Member::valid)
             && distinct(self.party.iter().map(|m| m.id))
             && self.invitation.as_ref().is_none_or(|offer| {
-                offer.id.get_version_num() == 7
+                valid_id(offer.id)
                     && offer.leader.valid()
                     && offer.leader.id != self.me.id
                     && self
@@ -202,7 +235,7 @@ impl Snapshot {
             })
             && self.quest.as_ref().is_none_or(Quest::valid)
             && self.proposal.is_none_or(|check| {
-                check.id.get_version_num() == 7
+                valid_id(check.id)
                     && check.enemy != 0
                     && (1..=crate::JOIN_SECONDS).contains(&check.seconds)
                     && self.party.iter().any(|m| m.id == check.initiator)
@@ -213,7 +246,7 @@ impl Snapshot {
                 } else {
                     (t.receive, t.give)
                 };
-                t.id.get_version_num() == 7
+                valid_id(t.id)
                     && t.other != self.me.id
                     && give.valid_offer(receive)
                     && self
@@ -245,35 +278,27 @@ impl Event {
                     && crate::valid_chat(&greeting.de)
                     && crate::valid_chat(&greeting.en)
             }
-            Self::View(snapshot) => snapshot.valid() && snapshot.me.tale.is_empty(),
+            Self::View(snapshot) => snapshot.me.tale.is_empty() && snapshot.valid(),
             Self::Chat(message) => message.valid(),
-            Self::DuelInvitation(invite) => invite.as_ref().is_none_or(|offer| {
-                offer.id.get_version_num() == 7
-                    && offer.id.get_variant() == uuid::Variant::RFC4122
-                    && offer.challenger.valid()
-            }),
+            Self::DuelInvitation(invite) => invite
+                .as_ref()
+                .is_none_or(|offer| valid_id(offer.id) && offer.challenger.valid()),
             Self::Friends { me, entries } => {
-                me.get_version_num() == 7
+                valid_id(*me)
                     && entries.len() <= crate::FRIEND_LIMIT
                     && distinct(entries.iter().map(|f| f.id))
-                    && entries.iter().all(|f| {
-                        f.id != *me
-                            && f.id.get_version_num() == 7
-                            && f.name.len() <= 128
-                            && crate::valid_chat(&f.name)
-                    })
+                    && entries
+                        .iter()
+                        .all(|f| f.id != *me && valid_id(f.id) && display_name(&f.name))
             }
             Self::Guild(view) => view.valid(),
             Self::Market(view) => view.valid(),
             Self::Motion { actors, npcs, .. } => {
-                actors.len() <= ZONE_LIMIT
-                    && npcs.len() <= NPC_LIMIT
-                    && actors
-                        .iter()
-                        .all(|p| p.id.get_version_num() == 7 && p.at.in_bounds())
-                    && npcs.iter().all(|p| p.id != 0 && p.at.in_bounds())
-                    && distinct(actors.iter().map(|p| p.id))
-                    && distinct(npcs.iter().map(|p| p.id))
+                valid_motion::<ZONE_LIMIT, _, _>(actors, |p| {
+                    (valid_id(p.id) && p.at.in_bounds()).then_some(p.id)
+                }) && valid_motion::<NPC_LIMIT, _, _>(npcs, |p| {
+                    (p.id != 0 && p.at.in_bounds()).then_some(p.id)
+                })
             }
             Self::Watch { game } => valid_game(game),
             Self::Seat {
@@ -300,6 +325,5 @@ impl Event {
 }
 
 fn valid_game(game: &str) -> bool {
-    game.len() == 36
-        && Uuid::try_parse(game).is_ok_and(|id| id.get_version_num() == 7 && id.to_string() == game)
+    game.len() == 36 && Uuid::try_parse(game).is_ok_and(|id| valid_id(id) && id.to_string() == game)
 }

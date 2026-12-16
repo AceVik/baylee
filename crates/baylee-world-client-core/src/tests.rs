@@ -1,6 +1,7 @@
 use super::*;
 use baylee_world_protocol::{
-    Actor, Character, ChatChannel, Item, Member, Point, Position, Quest, Words, Zone,
+    Actor, Character, ChatChannel, DuelInvitation, Item, Member, Npc, NpcRole, People, Point,
+    Position, Quest, Words, Zone,
 };
 use uuid::Uuid;
 
@@ -27,6 +28,86 @@ fn private_actions_and_friends_belong_to_one_character() {
     c.apply(update);
     assert!(c.friends.is_empty());
     assert!(c.social.is_none() && c.following.is_none() && c.whisper.is_none());
+}
+
+#[test]
+fn owner_switch_drops_queued_commands_and_never_releases_the_previous_speaker() {
+    let mut client = WorldClient::default();
+    let mut view = projection(Zone::Town);
+    let words = Words {
+        de: "Hallo".into(),
+        en: "Hello".into(),
+    };
+    view.npcs.push(Npc {
+        id: 8,
+        name: words.clone(),
+        dialogue: words.clone(),
+        at: view.me.at,
+        voice: None,
+        role: NpcRole::Guide,
+        disposition: default(),
+        appearance: default(),
+        costume: default(),
+        equipped: vec![],
+        offers: vec![],
+    });
+    client.apply(Event::View(view.clone()));
+    client.apply(Event::Reunion {
+        id: 8,
+        greeting: words.clone(),
+    });
+    assert_eq!(client.dialogue, Some(8));
+    client.send(Command::UseDeck(2));
+    client.apply(Event::View(view));
+    assert_eq!(client.outbox.len(), 1);
+    client.apply(Event::View(projection(Zone::Town)));
+    assert!(client.outbox.is_empty());
+    assert!(client.dialogue.is_none() && client.greeting.is_none());
+    let revision = client.revision;
+    client.apply(Event::Dialogue(8));
+    client.apply(Event::Greeting {
+        id: 8,
+        greeting: words,
+    });
+    assert_eq!(client.revision, revision);
+    assert!(client.dialogue.is_none() && client.greeting.is_none());
+    client.send(Command::Talk(8));
+    client.apply(Event::Create);
+    assert!(client.outbox.is_empty());
+}
+
+#[test]
+fn a_duel_invitation_requires_a_visible_opponent_in_the_current_region() {
+    let mut client = WorldClient::default();
+    let mut view = projection(Zone::Town);
+    let other = Uuid::now_v7();
+    let invite = |id, zone| {
+        Event::DuelInvitation(Some(DuelInvitation {
+            id: Uuid::now_v7(),
+            challenger: Member {
+                id,
+                zone,
+                name: "Rin".into(),
+                people: People::Human,
+                ready: false,
+                battling: false,
+            },
+        }))
+    };
+    client.apply(Event::View(view.clone()));
+    client.apply(invite(view.me.id, Zone::Town));
+    client.apply(invite(other, Zone::Town));
+    assert!(client.duel_invitation.is_none());
+    view.actors.push(Actor {
+        id: other,
+        name: "Rin".into(),
+        ..view.actors[0].clone()
+    });
+    client.apply(Event::View(view));
+    client.apply(invite(other, Zone::Forest));
+    assert!(client.duel_invitation.is_none());
+    client.apply(invite(other, Zone::Town));
+    assert_eq!(client.duel_invitation.unwrap().challenger.id, other);
 }
 
 fn projection(zone: Zone) -> Box<Snapshot> {
@@ -156,6 +237,31 @@ fn selling_partial_stacks_and_the_last_spare_card_records_each_sale_once() {
             LogEntry::Gold(2),
             LogEntry::SoldCard("Treetop Village"),
             LogEntry::Gold(2)
+        ])
+    );
+}
+
+#[test]
+fn converting_legacy_slots_and_splitting_a_stack_do_not_create_spurious_sales() {
+    let mut client = WorldClient::default();
+    let mut view = projection(Zone::Town);
+    view.me.inventory = vec![Item::Band, Item::Beeswax];
+    view.me.equipped.push(Item::Band);
+    client.apply(Event::View(view.clone()));
+    view.me.bag = view.me.bag_slots();
+    view.me.gold += 2;
+    client.apply(Event::View(view.clone()));
+    assert!(view.me.grant(Item::Beeswax));
+    client.apply(Event::View(view.clone()));
+    assert!(view.me.move_item(0, 3, 1, Item::Beeswax));
+    view.me.gold += 3;
+    client.apply(Event::View(view));
+    assert_eq!(
+        client.log,
+        VecDeque::from([
+            LogEntry::Entered(Zone::Town),
+            LogEntry::Gold(2),
+            LogEntry::Gold(3),
         ])
     );
 }
@@ -313,7 +419,7 @@ fn chat_is_scoped_bounded_and_separate_from_confirmed_activity() {
         name: name.clone(),
         zone: Zone::Forest,
         ready: false,
-        people: Default::default(),
+        people: People::default(),
         battling: false,
     };
     view.invitation = Some(baylee_world_protocol::PartyInvitation {
@@ -343,7 +449,7 @@ fn chat_is_scoped_bounded_and_separate_from_confirmed_activity() {
             name: "Lina".into(),
             zone: view.me.zone,
             ready: false,
-            people: Default::default(),
+            people: People::default(),
             battling: false,
         },
     ];

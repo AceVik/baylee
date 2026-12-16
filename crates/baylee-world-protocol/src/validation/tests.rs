@@ -1,12 +1,12 @@
 use crate::{
-    Actor, Appearance, Character, Event, Item, Member, Npc, NpcRole, PARTY_LIMIT, Point, Position,
-    Snapshot, Trade, TradeSide, Words, ZONE_LIMIT, Zone,
+    Actor, Appearance, Character, Event, Item, Member, Npc, NpcPosition, NpcRole, PARTY_LIMIT,
+    People, Point, Position, Snapshot, Trade, TradeSide, Words, ZONE_LIMIT, Zone,
 };
 use uuid::Uuid;
 
 #[test]
 fn adult_age_is_optional_and_bounded_for_all_ancestries() {
-    use crate::{Appearance, People, wire};
+    use crate::wire;
     let legacy = Appearance::default();
     assert_eq!(legacy.apparent_age(), 30);
     assert!(!serde_json::to_string(&legacy).unwrap().contains("\"age\""));
@@ -452,6 +452,34 @@ fn owner_ids_locations_and_every_portrait_are_checked_before_drawing() {
 }
 
 #[test]
+fn avatar_labels_and_party_portraits_share_the_player_restrictions() {
+    let mut view = snapshot();
+    let mut member = Member {
+        id: view.me.id,
+        name: "Rin".into(),
+        zone: view.me.zone,
+        ready: false,
+        people: People::Human,
+        battling: false,
+    };
+    assert!(member.valid());
+    let mut bytes = member.id.into_bytes();
+    bytes[8] = 0;
+    member.id = Uuid::from_bytes(bytes);
+    assert!(!member.valid());
+    member.id = view.me.id;
+    member.people = People::Stoneborn;
+    assert!(!member.valid());
+    member.people = People::Human;
+    for label in ["Rin\u{202e}", "Rin\u{2028}Jin", "Rin\u{200b}"] {
+        member.name = label.into();
+        view.actors[0].name = label.into();
+        assert!(!member.valid());
+        assert!(!view.valid());
+    }
+}
+
+#[test]
 fn private_offer_requires_a_different_available_actor_in_the_same_region() {
     let mut view = snapshot();
     let other = Uuid::now_v7();
@@ -469,7 +497,7 @@ fn private_offer_requires_a_different_available_actor_in_the_same_region() {
         name: "Kai".into(),
         zone: Zone::Forest,
         ready: false,
-        people: Default::default(),
+        people: People::default(),
         battling: false,
     });
     assert!(!view.valid(), "a remote party member cannot trade");
@@ -566,7 +594,7 @@ fn oversized_groups_and_motion_updates_or_duplicate_ids_fail_as_a_whole() {
             name: "Kai".into(),
             zone: Zone::Forest,
             ready: false,
-            people: Default::default(),
+            people: People::default(),
             battling: false,
         });
     }
@@ -591,4 +619,40 @@ fn oversized_groups_and_motion_updates_or_duplicate_ids_fail_as_a_whole() {
     });
     assert!(!delta(positions.clone()).valid());
     assert!(!delta(vec![positions[0], positions[0]]).valid());
+}
+
+#[test]
+fn motion_accepts_unsorted_unique_keys_up_to_both_limits() {
+    let mut actors = (0..ZONE_LIMIT)
+        .map(|_| Position {
+            id: Uuid::now_v7(),
+            at: Point::default(),
+        })
+        .collect::<Vec<_>>();
+    actors.reverse();
+    let mut npcs = (1..=crate::NPC_LIMIT)
+        .rev()
+        .map(|id| NpcPosition {
+            id: id as u16,
+            at: Point::default(),
+        })
+        .collect::<Vec<_>>();
+    let check = |actors, npcs| {
+        let frame = crate::wire::encode(&Event::Motion {
+            zone: Zone::Town,
+            actors,
+            npcs,
+        })
+        .unwrap();
+        crate::wire::decode::<Event>(&frame).unwrap().valid()
+    };
+    assert!(check(actors.clone(), npcs.clone()));
+    let last = actors.len() - 1;
+    actors[last].id = actors[0].id;
+    assert!(!check(actors, vec![]));
+    let last = npcs.len() - 1;
+    npcs[last].id = npcs[0].id;
+    assert!(!check(vec![], npcs.clone()));
+    npcs[last].id = 0;
+    assert!(!check(vec![], npcs));
 }
