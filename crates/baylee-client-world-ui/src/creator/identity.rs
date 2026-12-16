@@ -64,11 +64,12 @@ impl Canvas<'_, '_, '_> {
         );
         let avatar = client.appearance;
         let gender = match avatar.gender {
-            Gender::Neutral => Phrase::WorldGenderNeutral,
-            Gender::Masculine => Phrase::WorldGenderMasculine,
+            Gender::Masculine | Gender::Legacy => Phrase::WorldGenderMasculine,
             Gender::Feminine => Phrase::WorldGenderFeminine,
         };
-        self.feature(body, Phrase::WorldGender, gender, "gender", Pick::Gender);
+        self.feature(body, Phrase::WorldGender, gender, "gender", |_| {
+            Pick::ToggleGender
+        });
         let face = match avatar.face {
             1 => Phrase::WorldFaceAngular,
             2 => Phrase::WorldFaceSoft,

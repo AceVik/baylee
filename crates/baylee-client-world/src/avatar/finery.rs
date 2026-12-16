@@ -1,7 +1,7 @@
 //! Wearable head and shoulder pieces. Trim and lining use the enclosing
 //! mesh's vertex colours, so the complete outfit keeps one draw per joint.
 
-use baylee_world_protocol::Item;
+use baylee_world_protocol::{Gender, Item};
 use bevy::prelude::*;
 
 use super::SIDES;
@@ -11,6 +11,7 @@ use super::sculpt::Sculpt;
 
 /// Dawn Crown. An alternating row of deep flutes and seven taller leaves.
 pub(super) fn crown(m: &mut Sculpt, p: &Palette, item: Item) {
+    let diadem = p.gender == Gender::Feminine;
     let Setting { metal, gem, glint } = Setting::new(p, item);
     let band = [
         (8.5, 27.1, p.leather),
@@ -29,7 +30,12 @@ pub(super) fn crown(m: &mut Sculpt, p: &Palette, item: Item) {
             let (height, radius, colour) = band[i];
             let (lateral, front) = a.sin_cos();
             let flute = (a * 7.).cos();
-            let crest = flute * (i as f32 * 0.63) + 2. * lateral.abs();
+            let crest = flute * (i as f32 * 0.63) + 2. * lateral.abs()
+                - if diadem {
+                    4.1 * front.max(0.).powi(8)
+                } else {
+                    0.
+                };
             (
                 vec3(radius * lateral, height + crest, radius * front - 0.8),
                 colour.tone(1. + 0.38 * flute),
@@ -49,12 +55,17 @@ pub(super) fn crown(m: &mut Sculpt, p: &Palette, item: Item) {
         };
         m.painted_rings(6, 3, base, base + Vec3::Y * rise, metal, |row, a| {
             let (level, width, flare) = [(0., 4.8, 0.), (0.33, 5.2, 1.2), (0.94, 0.7, 0.4)][row];
-            let across = a.sin() * width;
+            let across = a.sin() * width * if diadem { 0.69 } else { 1.08 };
             let out = a.cos() * 2.4 + flare;
             let point = base
                 + vec3(
                     front * across + lateral * out,
-                    level * rise,
+                    level * rise
+                        - if diadem {
+                            3.2 * (1. - level) * front
+                        } else {
+                            0.
+                        },
                     front * out - lateral * across,
                 );
             (point, metal.tone(0.83 + 0.56 * (a + 0.51).cos()))
@@ -74,6 +85,7 @@ pub(super) fn crown(m: &mut Sculpt, p: &Palette, item: Item) {
 /// then turn it back under itself. Recessing the last cap behind the eyes
 /// leaves the opening clear even while the wearer nods or turns.
 pub(super) fn hood(m: &mut Sculpt, p: &Palette, item: Item) {
+    let close = p.gender == Gender::Feminine;
     let (shell, metal, stone) = if item == Item::BoarCap {
         (
             Paint::from([129, 70, 40]),
@@ -106,9 +118,9 @@ pub(super) fn hood(m: &mut Sculpt, p: &Palette, item: Item) {
             let (depth, up, width, height, paint) = rows[i];
             let (lateral, down) = angle.sin_cos();
             let fold = (angle * 8. + depth * 0.075).cos();
-            let peak = (-down).max(0.).powi(5);
+            let peak = (-down).max(0.).powi(if close { 9 } else { 4 });
             let forward = depth + 12. * peak + 2. * fold - down.max(0.) * 10.;
-            let drape = down.max(0.).powi(2) * 10.;
+            let drape = down.max(0.).powi(2) * if close { 14. } else { 8. };
             let point = vec3(
                 lateral * (width + fold),
                 up - height * down - drape + fold,
@@ -131,6 +143,7 @@ pub(super) fn hood(m: &mut Sculpt, p: &Palette, item: Item) {
 /// Amberleaf Mantle. The outer ruff sits across the back and breaks into
 /// individual tufts around the collar, with the pendant slot below it.
 pub(super) fn mantle(m: &mut Sculpt, p: &Palette, finish: Mantle) {
+    let narrow = p.gender == Gender::Feminine;
     let Mantle {
         dye,
         fur,
@@ -161,7 +174,9 @@ pub(super) fn mantle(m: &mut Sculpt, p: &Palette, finish: Mantle) {
             let tuft = (16. * angle).cos() + 0.56 * (9. * angle).sin();
             let point = vec3(
                 (width + tuft) * lateral,
-                height - 4.8 * front + 1.13 * tuft,
+                height - 4.8 * front
+                    + 1.13 * tuft
+                    + if narrow { 4.2 * lateral * lateral } else { 0. },
                 depth * front + 1.65,
             );
             (point, colour.tone(0.93 + 0.27 * tuft))
@@ -172,7 +187,7 @@ pub(super) fn mantle(m: &mut Sculpt, p: &Palette, finish: Mantle) {
             let drift = f32::from(i);
             let root = vec3(
                 (6. + 4.8 * drift) * side,
-                44. + 0.42 * drift,
+                44. + if narrow { 1.13 } else { 0.42 } * drift,
                 18.7 - 0.63 * drift * drift,
             );
             m.sweep(

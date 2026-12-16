@@ -249,7 +249,7 @@ pub(super) fn satyr(p: &Palette, avatar: Avatar) -> (Sculpt, Sculpt) {
         || (avatar.costume.head == Headdress::Auto
             && avatar.worn.head.and_then(Item::model) != Some(Item::Hood))
     {
-        hair::dress(&mut skull, p, avatar.appearance.style, None);
+        hair::dress(&mut skull, p, avatar);
     }
     ears(
         &mut skull,

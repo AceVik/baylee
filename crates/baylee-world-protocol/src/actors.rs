@@ -61,13 +61,25 @@ pub enum People {
 /// Cosmetic presentation. Does not affect gameplay or available equipment.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub enum Gender {
-    /// Keep the original silhouette for characters created before version three.
-    #[default]
-    Neutral,
+    /// COMPAT(world v3): preserve omitted gender in old settlement receipts.
+    /// Render as masculine. Never offer this value in an editor.
+    #[serde(rename = "Neutral")]
+    Legacy,
     /// Masculine presentation.
+    #[default]
     Masculine,
     /// Feminine presentation.
     Feminine,
+}
+
+impl Gender {
+    fn legacy() -> Self {
+        Self::Legacy
+    }
+
+    fn is_legacy(&self) -> bool {
+        *self == Self::Legacy
+    }
 }
 
 fn is_default<T: PartialEq + Default>(value: &T) -> bool {
@@ -91,7 +103,7 @@ pub struct Appearance {
     /// Haircut.
     pub style: u8,
     /// Silhouette and facial proportions.
-    #[serde(default, skip_serializing_if = "is_default")]
+    #[serde(default = "Gender::legacy", skip_serializing_if = "Gender::is_legacy")]
     pub gender: Gender,
     /// Facial preset.
     #[serde(default, skip_serializing_if = "is_default")]

@@ -12,7 +12,7 @@ pub(crate) enum Pick {
     New,
     Roster,
     Name,
-    Gender(bool),
+    ToggleGender,
     Face(bool),
     Build(bool),
 }
@@ -22,14 +22,6 @@ fn cycle(current: u8, forward: bool, count: u8) -> u8 {
         (current % count + 1) % count
     } else {
         (current % count + count - 1) % count
-    }
-}
-
-fn gender(current: Gender, next: bool) -> Gender {
-    match (current, next) {
-        (Gender::Neutral, true) | (Gender::Feminine, false) => Gender::Masculine,
-        (Gender::Masculine, true) | (Gender::Neutral, false) => Gender::Feminine,
-        (Gender::Feminine, true) | (Gender::Masculine, false) => Gender::Neutral,
     }
 }
 
@@ -109,7 +101,12 @@ pub(crate) fn edit(client: &mut WorldClient, action: Action) {
 fn customize(client: &mut WorldClient, action: Action) {
     let avatar = &mut client.appearance;
     match action {
-        Action::Creator(Pick::Gender(next)) => avatar.gender = gender(avatar.gender, next),
+        Action::Creator(Pick::ToggleGender) => {
+            avatar.gender = match avatar.gender {
+                Gender::Masculine | Gender::Legacy => Gender::Feminine,
+                Gender::Feminine => Gender::Masculine,
+            };
+        }
         Action::Creator(Pick::Face(next)) => avatar.face = cycle(avatar.face, next, 4),
         Action::Creator(Pick::Build(next)) => avatar.physique = cycle(avatar.physique, next, 3),
         Action::People(people) => avatar.people = people,

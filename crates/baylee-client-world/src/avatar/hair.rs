@@ -1,22 +1,46 @@
 //! A fitted cap, directional locks and four hairstyles. The ends of the long
 //! styles turn out past the collar so they remain readable from the map camera.
 
-use baylee_world_protocol::NpcRole;
+mod flow;
+pub(super) use flow::pose;
+
+use baylee_world_protocol::{Gender, Headdress, Item, NpcRole, NpcSpecies};
 use bevy::prelude::*;
 
-use super::SIDES;
 use super::palette::Palette;
 use super::sculpt::Sculpt;
+use super::{Avatar, Joint, SIDES};
 
-pub(super) fn dress(m: &mut Sculpt, p: &Palette, style: u8, role: Option<NpcRole>) {
-    let hair = p.hair;
-    if role == Some(NpcRole::Enemy) {
-        return;
+/// The scalp and the two moving sections must disappear together under a hood.
+#[derive(Clone, Copy)]
+enum Fit {
+    Open,
+    Hat,
+}
+
+fn fit(avatar: Avatar) -> Option<Fit> {
+    use NpcSpecies::{Angel, Base, Demon, Dryad};
+    match (avatar.costume.species, avatar.costume.head) {
+        (Base | Angel | Demon | Dryad, Headdress::Bare | Headdress::Circlet) => Some(Fit::Open),
+        (Angel | Demon | Dryad, Headdress::Auto) if avatar.worn.head.is_none() => Some(Fit::Open),
+        (Base, Headdress::Auto) => match avatar.worn.head {
+            Some(item) if item.model() == Some(Item::Hood) => None,
+            Some(_) => Some(Fit::Open),
+            None => match avatar.role {
+                Some(NpcRole::Enemy) => None,
+                Some(NpcRole::Merchant | NpcRole::Warden | NpcRole::Villager) => Some(Fit::Hat),
+                _ => Some(Fit::Open),
+            },
+        },
+        _ => None,
     }
-    let hat = matches!(
-        role,
-        Some(NpcRole::Merchant | NpcRole::Warden | NpcRole::Villager)
-    );
+}
+
+pub(super) fn dress(m: &mut Sculpt, p: &Palette, avatar: Avatar) {
+    let Some(cut) = fit(avatar) else { return };
+    let hat = matches!(cut, Fit::Hat);
+    let style = avatar.appearance.style;
+    let hair = p.hair;
     let fit = if hat { 0.925 } else { 1.0 };
     let crown = vec3(0., 27.1 * fit, -3.);
     m.painted_rings(40, 6, Vec3::ZERO, crown, hair.tone(0.82), |i, a| {
@@ -38,21 +62,8 @@ pub(super) fn dress(m: &mut Sculpt, p: &Palette, style: u8, role: Option<NpcRole
         )
     });
 
-    if style == 1 {
-        bob(m, p);
-    } else {
-        for s in SIDES {
-            m.lock(
-                hair.tone(0.94),
-                0.88,
-                &[
-                    (vec3(s * 14., 18., 5.) * fit, 5.),
-                    (vec3(s * 20., 12., 6.) * fit, 6.5 * fit),
-                    (vec3(s * 20.8, 4., 7.4), 4.),
-                    (vec3(s * 21., -4., 8.), 0.56),
-                ],
-            );
-        }
+    if !hat {
+        flow::crown(m, p, style);
     }
 
     if hat && style != 3 {
@@ -63,6 +74,37 @@ pub(super) fn dress(m: &mut Sculpt, p: &Palette, style: u8, role: Option<NpcRole
         2 => knot(m, p),
         3 => braid(m, p),
         _ => sweep(m, p),
+    }
+}
+
+pub(super) fn append(parts: &mut Vec<(Joint, Sculpt)>, p: &Palette, avatar: Avatar) {
+    let Some(cut) = fit(avatar) else { return };
+    let scale = if matches!(cut, Fit::Hat) { 0.925 } else { 1. };
+    for (index, s) in SIDES.into_iter().enumerate() {
+        let mut locks = Sculpt::default();
+        match avatar.appearance.style {
+            1 => bob(&mut locks, p, s),
+            3 => plait(&mut locks, p, s),
+            _ => {
+                let end = if p.gender == Gender::Feminine {
+                    -12.
+                } else {
+                    -5.
+                };
+                locks.lock(
+                    p.hair.tone(0.94),
+                    0.88,
+                    &[
+                        (vec3(s * 14., 18., 5.) * scale, 5.),
+                        (vec3(s * 20., 12., 6.) * scale, 6.5 * scale),
+                        (vec3(s * 21.6, 4., 7.4), 4.),
+                        (vec3(s * 21., end, 9.), 0.28),
+                    ],
+                );
+                flow::temple(&mut locks, p, s, end);
+            }
+        }
+        parts.push((Joint::Locks(index), locks));
     }
 }
 
@@ -106,12 +148,17 @@ fn sweep(m: &mut Sculpt, p: &Palette) {
     }
 }
 
-fn bob(m: &mut Sculpt, p: &Palette) {
+fn bob(m: &mut Sculpt, p: &Palette, dir: f32) {
     let hair = p.hair;
-    for i in -4_i8..=4 {
-        let angle = f32::from(i) * 0.446;
+    for i in 0..5_u8 {
+        let angle = dir * (f32::from(i) + 0.5) * 0.4;
         let (s, c) = angle.sin_cos();
-        let side = f32::from(i.abs());
+        let side = f32::from(i);
+        let end = if p.gender == Gender::Feminine {
+            -30.
+        } else {
+            -23.
+        };
         let shade = if i % 2 == 0 { 0.91 } else { 1.05 };
         m.lock(
             hair.tone(shade),
@@ -120,10 +167,11 @@ fn bob(m: &mut Sculpt, p: &Palette) {
                 (vec3(14. * s, 18., -14. * c), 5.),
                 (vec3(18.5 * s, 10., -18.5 * c), 8.),
                 (vec3(21.3 * s, -3., -21.3 * c), 7.5),
-                (vec3(21. * s, -16. + side, -22. * c), 6.),
-                (vec3(26. * s, -23. + side, -26. * c), 1.38),
+                (vec3(21. * s, end * 0.68 + side, -22. * c), 6.),
+                (vec3(26. * s, end + side, -26. * c), 0.31),
             ],
         );
+        flow::curl(m, p, angle, end + side);
     }
 }
 
@@ -191,29 +239,32 @@ fn braid(m: &mut Sculpt, p: &Palette) {
                 (vec3(s * 20., 10., 12.), 0.72),
             ],
         );
-        for i in 0..3_u8 {
-            let phase = f32::from(i) * std::f32::consts::TAU / 3.;
-            let path: [_; 17] = std::array::from_fn(|j| {
-                let drop = j as f32 / 16.;
-                let (x, z) = (phase + drop * 16.).sin_cos();
-                let at = vec3(
-                    (21.5 - drop * 2. + x * 3.) * s,
-                    5. - drop * 39.,
-                    -13. - drop * 2. + 2.4 * x * z,
-                );
-                (at, 3.47 - 1.94 * drop)
-            });
-            m.lock(p.hair.tone(1. + 0.2 * phase.sin()), 1., &path);
-        }
-        m.bead(p.gold, vec3(19.45 * s, -34., -15.1), vec3(3., 2.2, 3.));
-        m.lock(
-            p.hair,
-            0.87,
-            &[
-                (vec3(19.45 * s, -34., -15.), 1.93),
-                (vec3(20. * s, -38., -16.), 3.4),
-                (vec3(24. * s, -44., -18.), 0.3),
-            ],
-        );
     }
+}
+
+fn plait(m: &mut Sculpt, p: &Palette, s: f32) {
+    for i in 0..3_u8 {
+        let phase = f32::from(i) * std::f32::consts::TAU / 3.;
+        let path: [_; 17] = std::array::from_fn(|j| {
+            let drop = j as f32 / 16.;
+            let (x, z) = (phase + drop * 16.).sin_cos();
+            let at = vec3(
+                (21.5 + drop * 2. + x * 3.) * s,
+                5. - drop * 39.,
+                -13. - drop * 2. + 2.4 * x * z,
+            );
+            (at, 3.47 - 1.94 * drop)
+        });
+        m.lock(p.hair.tone(1. + 0.2 * phase.sin()), 1., &path);
+    }
+    m.bead(p.gold, vec3(23.45 * s, -34., -15.1), vec3(3.6, 2.2, 3.));
+    m.lock(
+        p.hair,
+        0.87,
+        &[
+            (vec3(23.45 * s, -34., -15.), 1.93),
+            (vec3(24. * s, -38., -16.), 3.4),
+            (vec3(28. * s, -44., -18.), 0.3),
+        ],
+    );
 }

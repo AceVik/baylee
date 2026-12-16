@@ -24,6 +24,16 @@ const starter = readFileSync(
   "utf8",
 );
 
+test("legacy gender defaults do not change neutral enemy behaviour", () => {
+  const source = JSON.parse(starter);
+  const enemy = source.forest.npcs.find((n) => n.role === "Enemy");
+  enemy.appearance.gender = "Neutral";
+  enemy.disposition = "Neutral";
+  const imported = decode(JSON.stringify(source)).forest.npcs.find((n) => n.id === enemy.id);
+  assert.equal(imported.appearance.gender, "Masculine");
+  assert.equal(imported.disposition, "Neutral");
+});
+
 test("each lineage has six skin swatches, preserves clothes and uses its correct base", () => {
   const actor = decode(starter).town.npcs[0];
   const clothes = outfit(actor);
@@ -81,7 +91,7 @@ test("sparse legacy figures can try looks and return to defaults with no pack ch
   delete first.appearance.physique;
   const room = new DressingRoom(source);
   room.edit(first.id, (n) => {
-    Object.assign(n.appearance, { gender: "Neutral", face: 0, physique: 0 });
+    Object.assign(n.appearance, { gender: "Masculine", face: 0, physique: 0 });
   });
   assert.equal(room.past.length, 0);
   room.edit(first.id, (n) => dress(n, presets.Winterfell));

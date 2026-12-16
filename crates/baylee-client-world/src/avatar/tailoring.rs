@@ -1,7 +1,7 @@
 //! Folded shoulder cowl, metalwork and the cut of the surcoat. Seam
 //! highlights and cast shadows are painted onto the same rows as the folds.
 
-use baylee_world_protocol::People;
+use baylee_world_protocol::{Gender, People};
 use bevy::prelude::*;
 
 use super::SIDES;
@@ -30,11 +30,17 @@ pub(super) fn belt(m: &mut Sculpt, p: &Palette) {
         },
     );
     let buckle = vec3(0., 8.6, 15.4);
+    let ornate = p.gender == Gender::Feminine;
     for side in SIDES {
         let edge = buckle + Vec3::X * side * 4.3;
         let rail = buckle + Vec3::Y * side * 3.25;
-        m.cord(p.gold, 0.84, edge - Vec3::Y * 3.44, edge + Vec3::Y * 3.44);
-        m.cord(p.gold, 0.84, rail - Vec3::X * 4.5, rail + Vec3::X * 4.5);
+        if ornate {
+            m.cord(p.gold, 0.76, edge, buckle + Vec3::Y * 3.82);
+            m.cord(p.gold, 0.76, edge, buckle - Vec3::Y * 3.82);
+        } else {
+            m.cord(p.gold, 0.84, edge - Vec3::Y * 3.44, edge + Vec3::Y * 3.44);
+            m.cord(p.gold, 0.84, rail - Vec3::X * 4.5, rail + Vec3::X * 4.5);
+        }
         m.cord(
             p.leather.tone(1.75),
             1.15,
@@ -45,12 +51,16 @@ pub(super) fn belt(m: &mut Sculpt, p: &Palette) {
             m.bead(p.gold, vec3(x * side, 8.5, z), Vec3::splat(0.93));
         }
     }
-    m.cord(
-        p.gold.tone(1.3),
-        0.61,
-        buckle - Vec3::X * 1.6,
-        buckle + Vec3::X * 4.65,
-    );
+    if ornate {
+        m.bead(p.jewel, buckle, vec3(1.75, 2.19, 1.15));
+    } else {
+        m.cord(
+            p.gold.tone(1.3),
+            0.61,
+            buckle - Vec3::X * 1.6,
+            buckle + Vec3::X * 4.65,
+        );
+    }
 }
 
 pub(super) fn coat(m: &mut Sculpt, dye: Paint) {
@@ -90,6 +100,10 @@ pub(super) fn coat(m: &mut Sculpt, dye: Paint) {
 }
 
 pub(super) fn skirt(m: &mut Sculpt, p: &Palette, dye: Paint) {
+    if p.gender == Gender::Feminine {
+        riding_skirt(m, p, dye);
+        return;
+    }
     let rows = [
         (-17.8, 25.2, 19.8, p.ink),
         (-17., 25.7, 19.4, p.gold),
@@ -111,9 +125,10 @@ pub(super) fn skirt(m: &mut Sculpt, p: &Palette, dye: Paint) {
             let (y, width, depth, colour) = rows[i];
             let (lateral, front) = a.sin_cos();
             let pleat = (10. * a + 0.2 * (y * 0.5_f32).cos()).cos();
-            let split = front.max(0.).powi(32) * 6.;
+            // Two slits leave a square tabard between the thighs.
+            let split = (1. - (lateral.abs() - 0.41).abs() * 5.).max(0.) * 6.;
             let fall = (3. - y) / 20.;
-            let hem = fall * (split - lateral * 2.4 + (a * 5.).sin() * 1.6);
+            let hem = fall * (split - front.abs() * 3.6 + (a * 5.).sin() * 0.74);
             let edge = 1.43 * fall * pleat;
             (
                 vec3(
@@ -123,6 +138,42 @@ pub(super) fn skirt(m: &mut Sculpt, p: &Palette, dye: Paint) {
                 ),
                 colour.tone(0.87 + 0.48 * pleat),
             )
+        },
+    );
+}
+
+/// One continuous surface turns out over the underskirt at the piping.
+/// The shorter front clears the knee, the back falls in a fan of pleats.
+fn riding_skirt(m: &mut Sculpt, p: &Palette, dye: Paint) {
+    let rows = [
+        (1., 29., 22., p.ink),
+        (0.969, 29., 22., p.gold),
+        (0.934, 28.7, 21.7, p.hem),
+        (0.79, 27., 20., p.hem),
+        (0.78, 28.2, 21.5, p.gold),
+        (0.74, 27.8, 21., dye),
+        (0.51, 24.7, 18.3, dye),
+        (0.24, 21.1, 15.6, dye),
+        (0., 17., 12., p.hem),
+    ];
+    m.painted_rings(
+        44,
+        rows.len(),
+        Vec3::NEG_Y * 21.,
+        Vec3::Y * 2.,
+        p.ink,
+        |i, a| {
+            let (t, width, depth, dye) = rows[i];
+            let (side, front) = a.sin_cos();
+            let ridge = (a * 11. + 0.51 * t).cos();
+            let fold = t * (1.57 * ridge - 0.2 * (22. * a).cos());
+            let length = 30. - front * 6. - 6. * front.max(0.).powi(8) + 1.7 * (a * 5.).cos();
+            let point = vec3(
+                (width + fold) * side,
+                2. - length * t,
+                (depth + fold) * front,
+            );
+            (point, dye.tone(0.84 + ridge * 0.39))
         },
     );
 }
@@ -151,7 +202,12 @@ pub(super) fn scarf(m: &mut Sculpt, p: &Palette, dye: Paint) {
         let front = facing.max(0.).powi(2);
         let drape = (i as f32 * 0.37).cos() * lateral * 1.7;
         let folds = (a * 6. + y * 0.29).cos();
-        let line = y + drape - 3.8 * front + 1.4 * (3. * a).sin() + 0.38 * folds;
+        let sweep = if p.gender == Gender::Feminine {
+            5.3 * front + 2.6 * lateral
+        } else {
+            3.8 * front
+        };
+        let line = y + drape - sweep + 1.4 * (3. * a).sin() + 0.38 * folds;
         let point = vec3(
             width * lateral,
             line,

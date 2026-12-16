@@ -171,9 +171,10 @@ impl Avatar {
             Headdress::Bare => {}
             _ => raiment::hat(&mut head, &p, self),
         }
-        let mut parts = Vec::with_capacity(18);
+        let mut parts = Vec::with_capacity(20);
         parts.push((Joint::Head, head));
         parts.push((Joint::Eyes, eyes));
+        hair::append(&mut parts, &p, self);
         raiment::dress(&mut parts, &p, self);
         lineage::append(&mut parts, &p, self);
         parts
@@ -181,16 +182,7 @@ impl Avatar {
 
     fn base_head(self, p: &Palette) -> Sculpt {
         let mut head = face::head(p);
-        match self.costume.head {
-            Headdress::Auto if self.worn.head.and_then(Item::model) != Some(Item::Hood) => {
-                let hat = self.role.filter(|_| self.worn.head.is_none());
-                hair::dress(&mut head, p, self.appearance.style, hat);
-            }
-            Headdress::Bare | Headdress::Circlet => {
-                hair::dress(&mut head, p, self.appearance.style, None);
-            }
-            _ => {}
-        }
+        hair::dress(&mut head, p, self);
         if p.people == People::Dwarf
             && p.gender != Gender::Feminine
             && self.role != Some(NpcRole::Enemy)

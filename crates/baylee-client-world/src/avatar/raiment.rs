@@ -4,6 +4,7 @@
 
 mod coat;
 mod drape;
+mod fit;
 mod gear;
 mod leather;
 mod metal;
@@ -52,10 +53,18 @@ pub(super) fn tint(p: &mut Palette, avatar: Avatar) {
 }
 
 pub(super) fn hat(head: &mut Sculpt, p: &Palette, avatar: Avatar) {
-    gear::hat(head, p, avatar);
+    head.shape_layer(|m| gear::hat(m, p, avatar), |v| fit::headpiece(p, v));
 }
 
 pub(super) fn dress(parts: &mut Vec<(Joint, Sculpt)>, p: &Palette, avatar: Avatar) {
+    let start = parts.len();
+    assemble(parts, p, avatar);
+    for (joint, mesh) in &mut parts[start..] {
+        fit::garment(mesh, *joint, p.gender);
+    }
+}
+
+fn assemble(parts: &mut Vec<(Joint, Sculpt)>, p: &Palette, avatar: Avatar) {
     let clothes = avatar.costume;
     let fitted = Build::for_avatar(avatar);
     let inherited = clothes.shoulders == Shoulders::Auto;

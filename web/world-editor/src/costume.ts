@@ -393,7 +393,7 @@ function identity(n: Npc) {
     a.hair,
     a.cloak,
     a.style,
-    a.gender ?? "Neutral",
+    a.gender ?? "Masculine",
     a.face ?? 0,
     a.physique ?? 0,
     a.height ?? 0,

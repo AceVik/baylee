@@ -111,7 +111,7 @@ export type Npc = {
     skin: number;
     cloak: number;
     style: number;
-    gender?: "Neutral" | "Masculine" | "Feminine";
+    gender?: "Masculine" | "Feminine";
     face?: number;
     physique?: number;
     height?: number;
@@ -200,7 +200,10 @@ export function blocker(prop: Scenery): Obstacle | undefined {
   return { Rect: { min: corner(-1), max: corner(1) } };
 }
 export function decode(text: string): World {
-  const world = JSON.parse(text) as World;
+  // Match the client's legacy appearance without changing neutral enemy behaviour.
+  const world = JSON.parse(text, (key, value) =>
+    key === "gender" && value === "Neutral" ? "Masculine" : value,
+  ) as World;
   // Match the engine's compatibility view for legacy two-zone packages.
   if (world.version === 1) {
     for (const zone of ["town", "forest"] as const) {
@@ -301,7 +304,7 @@ export function newNpc(w: World, role: Role, at: Point): Npc {
     name: { de: roles[role] + " " + id, en: role + " " + id },
     dialogue: { de: "Willkommen.", en: "Welcome." },
     offers: role === "Merchant" ? [{ item: "Band", price: 5 }] : [],
-    appearance: { people: "Human", skin: 1, hair: 1, eyes: 2, cloak: 3, style: 1 },
+    appearance: { people: "Human", skin: 1, hair: 1, eyes: 2, cloak: 3, style: 1, gender: "Masculine" },
   };
 }
 export function place(scene: Scene, tool: Tool, at: Point) {

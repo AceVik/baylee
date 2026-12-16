@@ -1,7 +1,7 @@
 //! Eye visibility across faces, measured from the front of the editor portrait.
 
 use crate::avatar::{Avatar, Palette, SIDES, lineage};
-use baylee_world_protocol::{Appearance, NpcCostume, NpcRole, NpcSpecies};
+use baylee_world_protocol::{Appearance, Gender, NpcCostume, NpcRole, NpcSpecies, People};
 use bevy::mesh::{Indices, VertexAttributeValues::Float32x3};
 use bevy::prelude::*;
 
@@ -32,6 +32,34 @@ fn front(mesh: &Mesh, probe: Vec2) -> f32 {
     }
     assert!(depth.is_finite(), "no surface at {probe}");
     depth
+}
+
+#[test]
+fn both_hero_profiles_keep_the_whites_and_pupils_visible() {
+    for people in [People::Human, People::Dwarf, People::Catfolk, People::Elf] {
+        for gender in [Gender::Masculine, Gender::Feminine] {
+            for face in 0..4 {
+                let appearance = Appearance {
+                    people,
+                    gender,
+                    face,
+                    ..default()
+                };
+                let (skull, eyes) =
+                    lineage::head(&Palette::new(appearance), Avatar::player(appearance));
+                let (skull, eyes) = (skull.mesh(), eyes.mesh());
+                for side in SIDES {
+                    for x in [0.055, 0.081, 0.109] {
+                        let probe = vec2(side * x, 0.);
+                        assert!(
+                            front(&eyes, probe) > front(&skull, probe),
+                            "{people:?} {gender:?}, face {face}, probe {probe}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[test]

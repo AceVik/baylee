@@ -93,6 +93,15 @@ test("wardrobe keeps clothing, anatomy and NPC data separate", async ({ page }, 
   await expect(page.locator("#wardName")).toHaveText(source.name.de);
   await ready();
   await expect(page.locator("#wardTab-body")).toHaveAttribute("aria-pressed", "true");
+  const gender = page.locator("#wardBody-gender");
+  await expect(gender.locator("option")).toHaveText(["Männlich", "Weiblich"]);
+  const initialGender = source.appearance.gender === "Feminine" ? "1" : "0";
+  const alternate = initialGender === "1" ? "0" : "1";
+  await expect(gender).toHaveValue(initialGender);
+  await gender.selectOption(alternate);
+  await expect(gender).toHaveValue(alternate);
+  await click("wardUndo");
+  await expect(gender).toHaveValue(initialGender);
   const height = page.locator("#wardBody-height");
   const fullness = page.locator("#wardBody-fullness");
   await height.press("Home");

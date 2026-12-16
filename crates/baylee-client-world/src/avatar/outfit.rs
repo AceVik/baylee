@@ -1,7 +1,7 @@
 //! Clothes are cut around the same joint locations for the traveller and
 //! the town professions. Cloth, trim and fasteners share the skin's draw call.
 
-use baylee_world_protocol::{Item, NpcRole, People};
+use baylee_world_protocol::{Gender, Item, NpcRole, People};
 use bevy::prelude::*;
 
 use super::finish::{Mantle, Setting};
@@ -68,7 +68,8 @@ pub(super) fn tunic(
 pub(super) fn charm(m: &mut Sculpt, p: &Palette, item: Item) {
     let Setting { metal, gem, glint } = Setting::new(p, item);
     // The Lantern Charm's oak-leaf cage surrounds an amber core.
-    let here = vec3(0., 24., 17.6);
+    let pendant = p.gender == Gender::Feminine;
+    let here = vec3(0., if pendant { 21. } else { 24. }, 17.6);
     for s in SIDES {
         m.cord(metal, 0.48, vec3(10. * s, 38., 15.5), here + Vec3::Y * 4.);
         m.sweep(
@@ -89,7 +90,12 @@ pub(super) fn charm(m: &mut Sculpt, p: &Palette, item: Item) {
             Quat::from_rotation_z(s * 0.81),
         );
     }
-    m.bead(gem, here, vec3(3.26, 3.88, 2.86));
+    let cut = if pendant {
+        vec3(2.56, 4.45, 2.86)
+    } else {
+        vec3(3.43, 3.39, 2.86)
+    };
+    m.bead(gem, here, cut);
     m.bead(glint, here + Vec3::Z * 2.46, vec3(1.34, 1.72, 0.74));
     m.bead(metal, here - Vec3::Y * 4.66, vec3(1.27, 1.88, 1.27));
 }
@@ -101,6 +107,15 @@ pub(super) fn hem(p: &Palette, job: Option<NpcRole>) -> Sculpt {
     tailoring::skirt(&mut m, p, coat);
     if linen {
         apron(&mut m, p);
+    } else if p.gender == Gender::Feminine {
+        for side in SIDES {
+            m.cord(
+                p.gold,
+                0.61,
+                vec3(side * 13.8, -14., 18.7),
+                vec3(side * 4., 0., 12.),
+            );
+        }
     } else {
         for s in SIDES {
             m.cord(
@@ -195,10 +210,18 @@ pub(super) fn mantle(p: &Palette, job: Option<NpcRole>, finish: Option<Mantle>) 
             People::Elf => 84.,
         }
     };
-    let width = |t: f32| 25. + 10. * t - 7. * (1. - t).powi(3);
+    let fitted = p.gender == Gender::Feminine;
+    let width = |t: f32| {
+        if fitted {
+            18. + 16. * t * t
+        } else {
+            26. + 9. * t - 8. * (1. - t).powi(3)
+        }
+    };
     let point = |t: f32, x: f32, side: f32| {
         let pleat = (x * 15. + t * 0.72).cos();
-        let scallop = 1.9 * pleat + 1.37 * (x * 21.).sin() + 2.4 * x;
+        let edge = if fitted { (1. - x.abs()) * 8. } else { 2.4 * x };
+        let scallop = 1.9 * pleat + 1.37 * (x * 21.).sin() + edge;
         let y = -t * (length - x.abs() * 9. - scallop);
         let z = -5. - t * 11. + 10. * x * x - (1.36 + t) * pleat + side;
         vec3(x * width(t), y, z)

@@ -333,7 +333,7 @@ export function wardrobe(
     const grid = el("div", "cloth-grid");
     const [style, cuts, tint] = hairstyle(origin(n));
     for (const [key, name, labels] of [
-      ["gender", "Geschlecht", ["Neutral", "Männlich", "Weiblich"]],
+      ["gender", "Geschlecht", ["Männlich", "Weiblich"]],
       ["physique", "Körperbau", ["Ausgewogen", "Schlank", "Kräftig"]],
       ["face", "Gesicht", ["Ausgewogen", "Kantig", "Sanft", "Gezeichnet"]],
       ["style", style, cuts],
@@ -342,9 +342,9 @@ export function wardrobe(
         picker = el("select");
       picker.id = "wardBody-" + key;
       labels.forEach((value, i) => picker.add(new Option(value, String(i))));
-      const genders = ["Neutral", "Masculine", "Feminine"] as const;
+      const genders = ["Masculine", "Feminine"] as const;
       picker.selectedIndex =
-        key === "gender" ? genders.indexOf(appearance.gender ?? "Neutral") : (appearance[key] ?? 0);
+        key === "gender" ? genders.indexOf(appearance.gender ?? "Masculine") : (appearance[key] ?? 0);
       picker.onchange = () =>
         edit((actor) => {
           if (key === "gender") actor.appearance.gender = genders[picker.selectedIndex];

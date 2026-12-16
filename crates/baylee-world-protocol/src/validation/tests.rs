@@ -5,6 +5,26 @@ use crate::{
 use uuid::Uuid;
 
 #[test]
+fn new_appearances_are_explicit_and_legacy_gender_keeps_its_receipt_encoding() {
+    use crate::Gender;
+    use serde_json::{from_value, to_value};
+    let mut look = to_value(Appearance::default()).unwrap();
+    assert_eq!(look["gender"], "Masculine");
+    for gender in [Gender::Masculine, Gender::Feminine] {
+        look["gender"] = to_value(gender).unwrap();
+        let appearance = from_value::<Appearance>(look.clone()).unwrap();
+        assert_eq!(appearance.gender, gender);
+        assert_eq!(to_value(appearance).unwrap(), look);
+    }
+    look["gender"] = "Neutral".into();
+    let legacy = from_value::<Appearance>(look.clone()).unwrap();
+    assert_eq!(legacy.gender, Gender::Legacy);
+    look.as_object_mut().unwrap().remove("gender");
+    assert_eq!(from_value::<Appearance>(look.clone()).unwrap(), legacy);
+    assert_eq!(to_value(legacy).unwrap(), look);
+}
+
+#[test]
 fn shared_measurements_are_optional_bounded_and_persist_for_both_kinds_of_actor() {
     use serde_json::{from_value, to_value};
     let old = to_value(Appearance::default()).unwrap();
