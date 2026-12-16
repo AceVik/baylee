@@ -2,11 +2,22 @@
 //! gateway, an account, or time-dependent visual comparisons.
 
 use baylee_world_engine::World as Content;
-use baylee_world_protocol::{Appearance, Character, Event, Snapshot};
+use baylee_world_protocol::{Actor, Appearance, Character, Event, Snapshot};
 use bevy::input::mouse::MouseWheel;
 use uuid::Uuid;
 
 use super::*;
+
+pub(super) fn guest(at: Point) -> Actor {
+    Actor {
+        id: Uuid::now_v7(),
+        name: "Guest".into(),
+        appearance: Appearance::default(),
+        at,
+        equipped: Vec::new(),
+        busy: false,
+    }
+}
 
 pub(super) fn snapshot(zone: Zone) -> Snapshot {
     let source = Content::builtin().expect("shipped realm");
@@ -117,7 +128,7 @@ fn projected_clicks_go_to_the_hud_then_the_inhabitant_or_terrain() {
     use bevy::camera::RenderTargetInfo;
     use bevy::window::{PrimaryWindow, WindowResolution};
     let mut app = scene();
-    let town = snapshot(Zone::Town);
+    let mut town = snapshot(Zone::Town);
     let guide = town
         .npcs
         .iter()
@@ -126,6 +137,10 @@ fn projected_clicks_go_to_the_hud_then_the_inhabitant_or_terrain() {
     let person = ground(guide.at) + Vec3::Y;
     let guide_id = guide.id;
     let target = Point { x: 0, z: 68 };
+    let guest = guest(Point { x: 25, z: 44 });
+    let guest_pixel_aim = ground(guest.at) + Vec3::Y;
+    let guest_id = guest.id;
+    town.actors.push(guest);
     app.insert_resource(WorldClient {
         phase: Phase::Exploring,
         view: Some(Box::new(town)),
@@ -138,7 +153,7 @@ fn projected_clicks_go_to_the_hud_then_the_inhabitant_or_terrain() {
     window.focused = false;
     let surface = app.world_mut().spawn((window, PrimaryWindow)).id();
     app.update();
-    let (screen, ground_pixel) = {
+    let (screen, ground_pixel, guest_pixel) = {
         let w = app.world_mut();
         let mut query = w
             .query_filtered::<(&mut Camera, &GlobalTransform, &mut Projection), With<WorldCamera>>(
@@ -151,12 +166,23 @@ fn projected_clicks_go_to_the_hud_then_the_inhabitant_or_terrain() {
             scale_factor: 2.0,
         });
         let project = |p| camera.world_to_viewport(global, p).unwrap();
-        (project(person), project(ground(target)))
+        (
+            project(person),
+            project(ground(target)),
+            project(guest_pixel_aim),
+        )
     };
-    for (pos, blocked, expected) in [
-        (screen, true, None),
-        (screen, false, Some(Intent::Talk(guide_id))),
-        (ground_pixel, false, Some(Intent::Move(target))),
+    for (pos, blocked, expected, social) in [
+        (screen, true, None, None),
+        (screen, false, Some(Intent::Talk(guide_id)), None),
+        (guest_pixel, true, None, None),
+        (guest_pixel, false, None, Some(guest_id)),
+        (
+            ground_pixel,
+            false,
+            Some(Intent::Move(target)),
+            Some(guest_id),
+        ),
     ] {
         let w = app.world_mut();
         w.get_mut::<Window>(surface)
@@ -169,6 +195,8 @@ fn projected_clicks_go_to_the_hud_then_the_inhabitant_or_terrain() {
         let mut client = app.world_mut().resource_mut::<WorldClient>();
         assert_eq!(client.outbox.pop_front(), expected);
         assert!(client.outbox.is_empty());
+        assert_eq!(client.social, social);
+        assert!(client.following.is_none());
         app.world_mut()
             .resource_mut::<ButtonInput<MouseButton>>()
             .reset_all();

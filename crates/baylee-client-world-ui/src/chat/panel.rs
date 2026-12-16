@@ -1,5 +1,6 @@
 //! Retain tabs, scroll controls and composer while the world moves or new
 //! messages arrive. The sheet has its own root, independent from terrain hits.
+use baylee_client_core::social::ChatPhrase;
 use baylee_client_core::{Lang, Phrase};
 use baylee_client_kit::{
     InputClass, Role, ShellMetrics, Viewport,
@@ -43,16 +44,18 @@ impl Tab {
         match self {
             Self::Zone | Self::Guild => tokens::GOLD,
             Self::Party => tokens::ACCENT,
+            Self::Whisper => tokens::GAIN,
             Self::Log => tokens::SILVER,
         }
     }
 
-    fn label(self) -> (char, Phrase) {
+    fn label(self, lang: Lang) -> (char, &'static str) {
         match self {
-            Self::Zone => (glyph::COMPASS, Phrase::WorldChatZone),
-            Self::Party => (glyph::FRIENDS, Phrase::WorldParty),
-            Self::Guild => (glyph::SHIELD, Phrase::GuildChat),
-            Self::Log => (glyph::LOG, Phrase::WorldChatLog),
+            Self::Zone => (glyph::COMPASS, Phrase::WorldChatZone.text(lang)),
+            Self::Party => (glyph::FRIENDS, Phrase::WorldParty.text(lang)),
+            Self::Guild => (glyph::SHIELD, Phrase::GuildChat.text(lang)),
+            Self::Whisper => (glyph::CHAT, ChatPhrase::WhisperButton.text(lang)),
+            Self::Log => (glyph::LOG, Phrase::WorldChatLog.text(lang)),
         }
     }
 }
@@ -62,6 +65,7 @@ pub(super) fn button(action: Action) -> impl Bundle {
         Action::Open(Tab::Zone) => "chat-zone",
         Action::Open(Tab::Party) => "chat-party",
         Action::Open(Tab::Guild) => "chat-guild",
+        Action::Open(Tab::Whisper) => "chat-whisper",
         Action::Open(Tab::Log) => "chat-log",
         Action::Fold => "chat-minimize",
         Action::Write => "chat-write",
@@ -120,7 +124,7 @@ fn tab_button(
     wide: bool,
 ) -> Entity {
     let m = kit.m;
-    let (symbol, phrase) = tab.label();
+    let (symbol, label) = tab.label(kit.lang());
     let ink = if selected { tab.ink() } else { tokens::MUTED };
     let base = if selected {
         ink.with_alpha(0.09)
@@ -153,7 +157,7 @@ fn tab_button(
         icon(commands, kit, id, symbol, ink);
     }
     commands.spawn((
-        Text::new(phrase.text(kit.lang())),
+        Text::new(label),
         tf_bold(kit.fonts, m.small),
         TextColor(ink),
         TextLayout::no_wrap(),
@@ -190,6 +194,7 @@ struct Shape {
     folded: bool,
     writable: bool,
     zone: Option<Zone>,
+    whisper: Option<uuid::Uuid>,
 }
 
 impl Shape {
@@ -234,7 +239,7 @@ impl Shape {
         root.id()
     }
 
-    fn tabs(self, commands: &mut Commands, kit: Kit, root: Entity) -> [Entity; 4] {
+    fn tabs(self, commands: &mut Commands, kit: Kit, root: Entity) -> Vec<(Tab, Entity)> {
         let row = commands
             .spawn((
                 Node {
@@ -246,9 +251,17 @@ impl Shape {
                 ChildOf(root),
             ))
             .id();
-        let wide = self.width() >= self.m.scaled(430.);
-        let dots = [Tab::Zone, Tab::Party, Tab::Guild, Tab::Log]
-            .map(|tab| tab_button(commands, kit, row, tab, self.tab == tab, wide));
+        let wide = self.whisper.is_none() && self.width() >= self.m.scaled(430.);
+        let dots = [Tab::Zone, Tab::Party, Tab::Guild, Tab::Whisper, Tab::Log]
+            .into_iter()
+            .filter(|&tab| tab != Tab::Whisper || self.whisper.is_some())
+            .map(|tab| {
+                (
+                    tab,
+                    tab_button(commands, kit, row, tab, self.tab == tab, wide),
+                )
+            })
+            .collect();
         let fold = square(commands, kit, row, Action::Fold);
         icon(
             commands,
@@ -268,8 +281,8 @@ impl Shape {
 pub(super) struct Mounted {
     root: Entity,
     shape: Shape,
-    dots: [Entity; 4],
-    unread: [bool; 4],
+    dots: Vec<(Tab, Entity)>,
+    unread: [bool; 5],
     feed: Feed,
     editor: Option<Editor>,
     latest: Option<Entity>,
@@ -322,7 +335,7 @@ impl Mounted {
             root,
             shape,
             dots,
-            unread: [false; 4],
+            unread: [false; 5],
             editor,
             feed,
             latest: None,
@@ -417,6 +430,7 @@ pub(super) fn draw(
         folded: chat.folded,
         writable: chat.can_write(),
         zone: chat.zone,
+        whisper: chat.whisper,
     };
     let kit = Kit {
         fonts: &screen.fonts,
@@ -447,7 +461,8 @@ pub(super) fn draw(
     if !chat.folded && !reviewing {
         chat.unread[shape.tab as usize] = false;
     }
-    for (i, &dot) in panel.dots.iter().enumerate() {
+    for &(tab, dot) in &panel.dots {
+        let i = tab as usize;
         if panel.unread[i] != chat.unread[i] {
             panel.unread[i] = chat.unread[i];
             commands.entity(dot).insert(if chat.unread[i] {

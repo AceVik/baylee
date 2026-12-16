@@ -10,6 +10,7 @@ use bevy::{
     prelude::*,
     window::PrimaryWindow,
 };
+use uuid::Uuid;
 
 use super::{
     Stage, View, WorldCamera,
@@ -19,6 +20,7 @@ use super::{
 };
 
 mod collect;
+pub(super) mod follow;
 mod keyboard;
 mod mark;
 mod portal;
@@ -33,7 +35,7 @@ const TIMEOUT: f64 = 15.0;
 #[derive(Default, Component)]
 pub(super) struct Route {
     follow: Option<Person>,
-    pickup: Option<uuid::Uuid>,
+    pickup: Option<Uuid>,
     portal: Option<baylee_world_protocol::ReturnPortal>,
     last: Option<Point>,
     pending: Option<Point>,
@@ -220,6 +222,22 @@ impl Route {
         self.pressed.is_some_and(|(start, since)| {
             now - since >= HOLD_DELAY || cursor.distance_squared(start) >= 25.0
         })
+    }
+
+    fn select_guest(
+        &mut self,
+        client: &mut WorldClient,
+        visible: &mut Visibility,
+        id: Uuid,
+        at: Point,
+    ) {
+        let moving = self.last.is_some_and(|last| last != at);
+        self.suspend(true);
+        *visible = Visibility::Hidden;
+        client.social = Some(id);
+        if moving {
+            client.send(Intent::Steer(Point::default()));
+        }
     }
 
     fn keyboard(
@@ -441,6 +459,11 @@ pub(super) fn navigate(
     let pick = cursor
         .filter(|&pos| click || ((down || release) && route.steering(pos, now)))
         .and_then(|pos| pointer.pick(pos, window.scale_factor(), world, click));
+    if click && let Some((_, Some(Person::Guest(id)))) = pick {
+        let at = world.me.at;
+        route.select_guest(&mut client, &mut visible, id, at);
+        return;
+    }
     let intents = route.step(world, now, click, pick);
     if !down {
         route.pressed = None;
@@ -456,6 +479,9 @@ pub(super) fn navigate(
         visible,
         pose,
     );
+    if click && pick.is_some() {
+        client.following = None;
+    }
     for intent in intents {
         client.send(intent);
     }

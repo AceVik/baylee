@@ -21,6 +21,15 @@ pub(crate) use settlement::{Binding, ending};
 
 const STORAGE_WAIT: Duration = Duration::from_secs(3);
 
+pub(super) enum Foe {
+    House {
+        tier: u8,
+        enemy: EnemySetup,
+        rival: Rival,
+    },
+    Duel([Rival; 2]),
+}
+
 fn reply(state: &Shared, encounter: Uuid, result: Outcome, ending: PartyEnding) {
     // On a dropped connection the realm asks again with the same ID.
     let delivered = state.world.send_realm(&GatewayIn::Outcome {
@@ -32,21 +41,15 @@ fn reply(state: &Shared, encounter: Uuid, result: Outcome, ending: PartyEnding) 
     tracing::debug!(%encounter, ?result, delivered, "world encounter status");
 }
 
-pub(super) async fn launch(
-    state: Shared,
-    encounter: Uuid,
-    players: Vec<Entrant>,
-    tier: u8,
-    enemy: EnemySetup,
-    rival: Rival,
-) {
-    let Ok(party) = u8::try_from(players.len()) else {
-        return reply(&state, encounter, Outcome::Aborted, PartyEnding::default());
+pub(super) async fn launch(state: Shared, encounter: Uuid, players: Vec<Entrant>, foe: Foe) {
+    // The durable outcome names the size of one side. In a practice
+    // duel both seats are human and seat zero is the challenger's side.
+    let party = match &foe {
+        Foe::House { .. } if (1..=PARTY_LIMIT).contains(&players.len()) => players.len() as u8,
+        Foe::Duel(_) if players.len() == 2 => 1,
+        _ => return reply(&state, encounter, Outcome::Aborted, PartyEnding::default()),
     };
-    if encounter.get_version_num() != 7
-        || encounter.get_variant() != uuid::Variant::RFC4122
-        || !(1..=PARTY_LIMIT).contains(&players.len())
-    {
+    if encounter.get_version_num() != 7 || encounter.get_variant() != uuid::Variant::RFC4122 {
         return reply(&state, encounter, Outcome::Aborted, PartyEnding::default());
     }
     // No engine can be ordered until the unique reservation is durable. A
@@ -59,9 +62,9 @@ pub(super) async fn launch(
             return reply(&state, encounter, Outcome::Active, PartyEnding::default());
         }
     };
-    match start(&state, &game, party, &players, tier, enemy, rival) {
+    match start(&state, &game, party, &players, foe) {
         Ok(finished) => {
-            tracing::info!(%encounter, game_id = game, party, tier, "world encounter started");
+            tracing::info!(%encounter, game_id = game, party, humans=players.len(), "world encounter started");
             reply(&state, encounter, Outcome::Active, PartyEnding::default());
             // One wake-up per live game, no polling task and no reference
             // cycle keeping the gateway alive during shutdown.
@@ -90,7 +93,7 @@ fn bind(
     game: &str,
     seats: &mut [LobbySeat],
     players: &[Entrant],
-    rival: &Rival,
+    rivals: &[Rival],
 ) -> Result<Vec<(Uuid, Event)>, &'static str> {
     let mut tickets = Vec::with_capacity(players.len());
     let mut accounts = std::collections::BTreeSet::new();
@@ -118,7 +121,13 @@ fn bind(
             player.session,
             Event::Seat {
                 game: game.to_owned(),
-                rival: rival.clone(),
+                rival: match (rivals, seat.seat) {
+                    ([house], _) => house,
+                    ([_, guest], 0) => guest,
+                    ([host, _], 1) => host,
+                    _ => return Err("invalid world opponent"),
+                }
+                .clone(),
                 token,
                 seat: u8::try_from(seat.seat).map_err(|_| "invalid seat")?,
             },
@@ -132,18 +141,20 @@ fn start(
     id: &str,
     party: u8,
     players: &[Entrant],
-    tier: u8,
-    enemy: EnemySetup,
-    rival: Rival,
+    foe: Foe,
 ) -> Result<oneshot::Receiver<()>, &'static str> {
-    let (preset, mut seats) = scenario::table(
-        players,
-        tier,
-        enemy,
-        auth::new_game_seed(),
-        state.reconnect_secs,
-        &state.blocks,
-    )?;
+    let seed = auth::new_game_seed();
+    let (preset, mut seats) = match &foe {
+        Foe::House { tier, enemy, .. } => scenario::table(
+            players,
+            *tier,
+            *enemy,
+            seed,
+            state.reconnect_secs,
+            &state.blocks,
+        ),
+        Foe::Duel(_) => scenario::practice(players, seed, state.reconnect_secs, &state.blocks),
+    }?;
     let tickets = bind(
         &state.world,
         &state.sessions,
@@ -151,11 +162,20 @@ fn start(
         id,
         &mut seats,
         players,
-        &rival,
+        match &foe {
+            Foe::House { rival, .. } => std::slice::from_ref(rival),
+            Foe::Duel(rivals) => rivals,
+        },
     )?;
     let rules = preset.house_rules.clone();
     let prints = crate::table_prints(&preset);
-    let (binding, finished) = Binding::new(party, rival);
+    let (binding, finished) = Binding::new(
+        party,
+        match foe {
+            Foe::House { rival, .. } => Some(rival),
+            Foe::Duel(_) => None,
+        },
+    );
     let mut game = LobbyGame::playing(id.to_owned(), seats, preset, auth::now_secs());
     game.world = Some(binding);
     game.allow_spectators = false;

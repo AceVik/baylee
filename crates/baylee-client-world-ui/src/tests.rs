@@ -441,13 +441,19 @@ fn group_invite_and_ready_are_explicit_and_table_handoff_removes_every_stop() {
         game.world().resource::<Draft>().message,
         Some(Notice::Invited)
     );
-    view.invitation = Some(leader.clone());
+    let invitation = Uuid::now_v7();
+    view.invitation = Some(baylee_world_protocol::PartyInvitation {
+        id: invitation,
+        leader: leader.clone(),
+        size: 1,
+    });
     show(&mut game, UpdateEvent::View(view.clone()));
     press(&mut game, "answer", 0);
     assert_eq!(
         sent(&mut game),
         Intent::Answer {
             leader: leader.id,
+            invitation,
             accept: true
         }
     );

@@ -171,6 +171,34 @@ fn an_earned_exception_allows_the_real_copies_only_while_active() {
 }
 
 #[test]
+fn practice_seats_only_the_two_adventurers_on_opposite_sides() {
+    let mut players = [hero(2, 60), hero(1, 40)];
+    players[0].life = 3;
+    players[1].life = 7;
+    let launch =
+        |players: &[Entrant]| super::scenario::practice(players, 19, 60, &Blocks::default());
+    let (preset, seats) = launch(&players).unwrap();
+    assert_eq!(seats.len(), 2);
+    assert_eq!(preset.seats.len(), 2);
+    for (i, seat) in seats.iter().enumerate() {
+        assert_eq!(seat.kind, super::SeatKind::Human);
+        assert!(seat.ai.is_none());
+        assert_eq!(seat.team, Some(i as u8));
+        assert_eq!(preset.seats[i].team, seat.team);
+        assert_eq!(preset.seats[i].controller, super::SeatController::Open);
+        assert_eq!(
+            preset.seats[i].starting_life,
+            Some(i32::from(players[i].life))
+        );
+    }
+    assert!(Session::<NoLoopDetection>::with_detection(&preset).is_some());
+    assert!(launch(&players[..1]).is_err());
+    assert!(launch(&[players[0].clone(), players[0].clone()]).is_err());
+    players[1].deck.clear();
+    assert!(launch(&players).is_err());
+}
+
+#[test]
 fn card_blocks_cover_the_command_zone() {
     let hero = hero(0, 40);
     let name = ex::CARDS[usize::from(ex::commander(0).unwrap())];

@@ -2,11 +2,11 @@
 //! displayed for the specific proposal, including its leader's vote.
 use baylee_client_core::Phrase;
 use baylee_client_kit::{glyph, tokens};
-use baylee_world_protocol::{Command as Intent, Member, PARTY_LIMIT, Snapshot};
+use baylee_world_protocol::{Command as Intent, PARTY_LIMIT, Snapshot};
 use bevy::prelude::*;
 
 use crate::{
-    input::{Action, button, choice},
+    input::{Action, Panel, button, choice},
     projection::{leader, npc, words, zone_name},
     shell::Canvas,
 };
@@ -20,13 +20,17 @@ impl Canvas<'_, '_, '_> {
             } else {
                 self.icon(row, glyph::PERSON, self.kit.m.text, tokens::MUTED);
             }
-            let name = self.column(row, 0.);
+            let name = if member.id != view.me.id && view.proposal.is_none() {
+                self.profile_area(row, "party-player", i, member.id)
+            } else {
+                self.column(row, 0.)
+            };
             self.body(name, &member.name);
             self.badge(row, self.tr(zone_name(member.zone)), tokens::MUTED);
             if member.ready {
                 self.icon(row, glyph::CHECK, self.kit.m.text, tokens::GAIN);
             }
-            self.trade_link(row, view, member, i);
+            self.trade_link(row, view, member.id, i);
         }
     }
 
@@ -47,15 +51,26 @@ impl Canvas<'_, '_, '_> {
         )
     }
 
-    pub(super) fn answer_invitation(&mut self, pane: Entity, leader: &Member) {
-        self.body(
-            pane,
-            &Phrase::WorldPartyInvite.fill(self.lang(), &[&leader.name]),
-        );
+    pub(super) fn answer_invitation(
+        &mut self,
+        pane: Entity,
+        invite: &baylee_world_protocol::PartyInvitation,
+        grouped: bool,
+    ) {
+        let leader = &invite.leader;
+        let label = match (grouped, invite.size > 1) {
+            (true, true) => Phrase::AdventureSocialMerge.fill(self.lang(), &[&leader.name]),
+            (true, false) => Phrase::AdventureSocialJoinRequest.fill(self.lang(), &[&leader.name]),
+            (false, true) => Phrase::AdventureSocialGroupInvite
+                .fill(self.lang(), &[&leader.name, &invite.size.to_string()]),
+            (false, false) => Phrase::WorldPartyInvite.fill(self.lang(), &[&leader.name]),
+        };
+        self.body(pane, &label);
         let row = self.row(pane, 8.);
         let answer = |accept| {
             Action::Send(Intent::Answer {
                 leader: leader.id,
+                invitation: invite.id,
                 accept,
             })
         };
@@ -117,11 +132,19 @@ impl Canvas<'_, '_, '_> {
             PARTY_LIMIT
         );
         let body = self.detail(glyph::FRIENDS, &title);
+        let links = self.row(body, 0.);
+        self.shortcut(
+            links,
+            glyph::FRIENDS,
+            self.tr(Phrase::ActFriends),
+            "friends",
+            Panel::Friends,
+        );
         if let Some(trade) = view.trade {
             self.trade_offer(body, view, trade);
             self.rule(body);
         } else if let Some(leader) = &view.invitation {
-            self.answer_invitation(body, leader);
+            self.answer_invitation(body, leader, !view.party.is_empty());
             self.rule(body);
         }
         self.roster(body, view);
@@ -152,7 +175,7 @@ impl Canvas<'_, '_, '_> {
         for (index, actor) in nearby {
             let row = self.row(body, 8.);
             self.icon(row, glyph::PERSON, self.kit.m.text, tokens::MUTED);
-            let name = self.column(row, 0.);
+            let name = self.profile_area(row, "nearby-player", index, actor.id);
             self.body(name, &actor.name);
             if actor.busy {
                 self.icon(row, glyph::HOURGLASS, self.kit.m.text, tokens::GOLD);

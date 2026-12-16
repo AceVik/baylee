@@ -133,15 +133,7 @@ async fn migration_preserves_a_legacy_snapshot_even_during_an_encounter() {
     isolated(|db| async move {
         // Recreate version one in this test's private schema, leaving the
         // original digest installed. Seed an old snapshot with no name field.
-        let reset = "DROP TABLE @realm.market_listings, @realm.market_purses;
-                     DROP TABLE @realm.guild_members, @realm.guilds;
-                     DROP TABLE @realm.enemy_claims, @realm.characters, @realm.encounters;
-                     DELETE FROM @realm.schema_version WHERE version>1;";
-        db.db
-            .execute_unprepared(&db.sql(reset))
-            .await
-            .map_err(|_| ())
-            .unwrap();
+        super::reset_fixture(&db, 1).await;
         db.db
             .execute_unprepared(&db.sql(include_str!("../schema.sql")))
             .await
@@ -180,6 +172,7 @@ async fn migration_preserves_a_legacy_snapshot_even_during_an_encounter() {
             .map_err(|_| ())
             .unwrap();
         let restarted = Store::open(&endpoint(), &db.schema).await.unwrap();
+        assert_eq!(restarted.is_duel(duel).await, Ok(false));
         assert_eq!(
             restarted.reserved(&owner, duel).await,
             Ok(Some(old.clone()))

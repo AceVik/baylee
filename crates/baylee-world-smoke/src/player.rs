@@ -105,9 +105,9 @@ impl Player {
     // Keep the original in-memory projection for comparison after switching
     // back. The next trade and encounter now run with a multi-hero owner.
     async fn second_character(&mut self, guest: &Guest<'_>) -> Result<()> {
-        let name = "Willow";
+        let name = crate::unique_name("Willow");
         self.command(Command::CreateNamed {
-            name: name.into(),
+            name: name.clone(),
             appearance: Appearance::default(),
             starter: 2,
         })
@@ -482,7 +482,7 @@ impl Player {
     ) -> Result<Notice> {
         let mut expected = self.view.me.clone();
         let (end, notice) = tokio::try_join!(
-            table::play(local, seat, entries, concede),
+            table::play(local, seat, table::Encounter::Boss(entries), concede),
             self.settlement(),
         )?;
         ensure!(end.outcome == notice, "world and seat results differ");

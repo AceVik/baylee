@@ -9,8 +9,18 @@ use uuid::Uuid;
 #[derive(Default)]
 pub(super) struct Groups {
     rosters: BTreeMap<Uuid, Vec<Uuid>>,
-    invites: BTreeMap<Uuid, (Uuid, Instant)>,
+    // One incoming offer per deciding leader. A solo player acts on their
+    // own behalf.
+    invites: BTreeMap<Uuid, Offer>,
     proposals: BTreeMap<Uuid, Proposal>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Offer {
+    pub id: Uuid,
+    pub leader: Uuid,
+    pub size: u8,
+    until: Instant,
 }
 
 struct Proposal {
@@ -31,8 +41,8 @@ impl Groups {
             .and_then(|id| self.rosters.get(&id))
             .map_or(&[], Vec::as_slice)
     }
-    pub fn invitation(&self, session: Uuid) -> Option<Uuid> {
-        self.invites.get(&session).map(|p| p.0)
+    pub fn invitation(&self, session: Uuid) -> Option<&Offer> {
+        self.invites.get(&session)
     }
     pub fn proposed(&self, session: Uuid) -> Option<ReadyCheck> {
         self.leader(session)
@@ -49,62 +59,89 @@ impl Groups {
             .is_some_and(|p| p.ready.contains(&session))
     }
 
-    pub fn invite(&mut self, host: Uuid, guest: Uuid, now: Instant) -> Result<(), Notice> {
-        if host == guest
-            || self.leader(guest).is_some()
-            || self.leader(host).is_some_and(|id| id != host)
-            || self.roster(host).len() >= PARTY_LIMIT
-            || self.proposals.contains_key(&host)
-            || self.invites.contains_key(&guest)
-        {
+    /// Only the two leaders can commit their rosters. Both sides retain
+    /// their membership and seat order until the receiving leader agrees.
+    fn can_join(&self, from: Uuid, to: Uuid) -> bool {
+        let left = self.roster(from);
+        let right = self.roster(to);
+        from != to
+            && left.first().is_none_or(|&id| id == from)
+            && right.first().is_none_or(|&id| id == to)
+            && left.len().max(1) + right.len().max(1) <= PARTY_LIMIT
+            && !self.proposals.contains_key(&from)
+            && !self.proposals.contains_key(&to)
+    }
+
+    /// Target any member in the sender's region. The caller must refresh
+    /// the returned session, which can be a leader in another region.
+    pub fn invite(&mut self, from: Uuid, target: Uuid, now: Instant) -> Result<Uuid, Notice> {
+        let to = self.leader(target).unwrap_or(target);
+        if !self.can_join(from, to) || self.invites.contains_key(&to) {
             return Err(Notice::Party);
         }
-        self.invites
-            .insert(guest, (host, now + Duration::from_secs(60)));
-        Ok(())
+        let size = self.rosters.get(&from).map_or(1, Vec::len);
+        self.invites.insert(
+            to,
+            Offer {
+                id: Uuid::now_v7(),
+                leader: from,
+                size: u8::try_from(size).map_err(|_| Notice::Party)?,
+                until: now + Duration::from_secs(60),
+            },
+        );
+        Ok(to)
     }
 
     pub fn answer(
         &mut self,
-        guest: Uuid,
-        host: Uuid,
+        to: Uuid,
+        from: Uuid,
+        invitation: Uuid,
         accept: bool,
         now: Instant,
     ) -> Result<(), Notice> {
-        if !self
-            .invites
-            .get(&guest)
-            .is_some_and(|&(id, until)| id == host && now < until)
-        {
+        if !self.invites.get(&to).is_some_and(|offer| {
+            offer.id == invitation && offer.leader == from && now < offer.until
+        }) {
             return Err(Notice::Party);
         }
-        self.invites.remove(&guest);
         if !accept {
+            self.invites.remove(&to);
             return Ok(());
         }
-        if self.leader(guest).is_some()
-            || self.leader(host).is_some_and(|id| id != host)
-            || self.roster(host).len() >= PARTY_LIMIT
-            || self.proposals.contains_key(&host)
-        {
+        if !self.can_join(from, to) {
             return Err(Notice::Party);
         }
-        self.invites
-            .retain(|&id, (leader, _)| *leader != guest && id != host);
-        let roster = self.rosters.entry(host).or_insert_with(|| vec![host]);
-        roster.push(guest);
-        if roster.len() == PARTY_LIMIT {
-            self.invites.retain(|_, (id, _)| *id != host);
-        }
+        // A solo request to an existing party keeps its current leader.
+        // For two solos or two parties the sender leads the new roster.
+        let (leader, joining) =
+            if !self.rosters.contains_key(&from) && self.rosters.contains_key(&to) {
+                (to, from)
+            } else {
+                (from, to)
+            };
+        self.clear_offers(from);
+        self.clear_offers(to);
+        let added = self
+            .rosters
+            .remove(&joining)
+            .unwrap_or_else(|| vec![joining]);
+        self.rosters
+            .entry(leader)
+            .or_insert_with(|| vec![leader])
+            .extend(added);
         Ok(())
     }
 
-    pub fn cancel(&mut self, session: Uuid) {
-        if let Some(host) = self.leader(session) {
-            self.proposals.remove(&host);
-        }
+    fn clear_offers(&mut self, leader: Uuid) {
         self.invites
-            .retain(|&guest, (leader, _)| guest != session && *leader != session);
+            .retain(|&to, offer| to != leader && offer.leader != leader);
+    }
+
+    pub fn cancel(&mut self, session: Uuid) {
+        let leader = self.leader(session).unwrap_or(session);
+        self.proposals.remove(&leader);
+        self.clear_offers(leader);
     }
 
     pub fn leave(&mut self, session: Uuid) {
@@ -125,7 +162,7 @@ impl Groups {
         if self.leader(host) != Some(host) || self.proposals.contains_key(&host) {
             return Err(Notice::Party);
         }
-        self.invites.retain(|_, (id, _)| *id != host);
+        self.clear_offers(host);
         self.proposals.insert(
             host,
             Proposal {
@@ -170,11 +207,14 @@ impl Groups {
 
     pub fn expire(&mut self, now: Instant) -> bool {
         let before = self.invites.len() + self.proposals.len();
-        self.invites.retain(|_, (_, until)| *until > now);
+        self.invites.retain(|_, offer| offer.until > now);
         self.proposals.retain(|_, p| p.until > now);
         before != self.invites.len() + self.proposals.len()
     }
 }
+
+#[cfg(test)]
+mod invitations;
 
 #[cfg(test)]
 mod tests {
@@ -186,7 +226,8 @@ mod tests {
         let [leader, first, second, third, extra] = std::array::from_fn(|_| Uuid::now_v7());
         for other in [first, second, third] {
             groups.invite(leader, other, now).unwrap();
-            groups.answer(other, leader, true, now).unwrap();
+            let invitation = groups.invitation(other).unwrap().id;
+            groups.answer(other, leader, invitation, true, now).unwrap();
         }
         assert!(groups.invite(leader, extra, now).is_err());
         assert!(groups.propose(first, 7, now).is_err());
@@ -217,7 +258,8 @@ mod tests {
         let [a, b, c, d] = std::array::from_fn(|_| Uuid::now_v7());
         for (host, guest, enemy) in [(a, b, 7), (c, d, 8)] {
             groups.invite(host, guest, now).unwrap();
-            groups.answer(guest, host, true, now).unwrap();
+            let invitation = groups.invitation(guest).unwrap().id;
+            groups.answer(guest, host, invitation, true, now).unwrap();
             groups.propose(host, enemy, now).unwrap();
         }
         let stale = groups.proposed(a).unwrap().id;
@@ -233,8 +275,9 @@ mod tests {
         let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
         let now = Instant::now();
         g.invite(a, b, now).unwrap();
+        let invitation = g.invitation(b).unwrap().id;
         let late = now + Duration::from_secs(61);
-        assert!(g.answer(b, a, true, late).is_err());
+        assert!(g.answer(b, a, invitation, true, late).is_err());
         assert!(g.expire(late));
         assert_eq!(g.invitation(b), None);
     }

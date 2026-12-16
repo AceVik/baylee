@@ -128,6 +128,8 @@ The table's configurable card cursor takes over during encounters.
 | `I` | Open or close your equipment and bags. The Talents button opens your character sheet. |
 | `C` | Open or close your character sheet. Spend attribute and talent points, then assign focus to each deck. In town you can also rest, reset points and change your unlocked tradition. |
 | `H` | Open or close the fixed-price Auction House. Trade in Sonnenhain. |
+| `P` / `F` / `G` | Open or close the party, friends or guild panel. |
+| Click a player or right-click a profile entry or chat name | Open player actions. |
 | `T` | Recall to Sonnenhain. In town, walk to your portal, then press again within reach to return. Taking a normal exit closes the portal. |
 | Click the return portal | Walk to your private portal and return automatically on arrival. Choose another destination to cancel the approach. |
 | `B` | Open the existing deck builder for the active slot. Save with `Ctrl`/`Cmd`+`S` and return to Adventure with Back. |

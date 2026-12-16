@@ -12,8 +12,15 @@ use tokio::time::Instant;
 use tracing::info;
 use uuid::Uuid;
 
+mod practice;
 mod spawns;
+pub(super) use practice::Invitations;
 pub(super) use spawns::Spawns;
+
+struct Frozen {
+    snapshots: Vec<(String, baylee_world_protocol::Character)>,
+    players: Vec<Entrant>,
+}
 
 /// Keep both sets of facts aligned with the durable launch order, even when
 /// the players have disconnected. A partial set must never grant a payout.
@@ -135,9 +142,30 @@ impl Realm<'_> {
         loot.site = Some(self.positions.get(&enemy).copied().unwrap_or(npc.at));
         loot.tier = Some(tier);
         loot.level.get_or_insert_with(|| rpg::enemy_level(tier));
+        let Frozen { snapshots, players } = self.freeze(&team, now).await?;
+        let encounter = Uuid::now_v7();
+        self.db
+            .reserve_enemy_at(encounter, &snapshots, loot)
+            .await?;
+        self.spawns.engage(enemy);
+        self.groups.cancel_challenges(enemy);
+        info!(%encounter, seats=team.len(),enemy,"reserved adventure encounter");
+        self.depart(encounter, &team, snapshots, Some(loot), now);
+        self.out.push(RealmOut::Launch {
+            encounter,
+            rival,
+            players,
+            tier,
+            enemy: loot.enemy_setup(),
+        });
+        self.refresh_all();
+        Ok(())
+    }
+
+    async fn freeze(&mut self, team: &[Uuid], now: Instant) -> ResultOf<Frozen> {
         let mut snapshots = Vec::new();
         let mut players = Vec::new();
-        for &session in &team {
+        for &session in team {
             self.checkpoint(session, now).await?;
             let p = &self.players[&session];
             snapshots.push((p.identity.owner.clone(), p.c.clone()));
@@ -155,22 +183,26 @@ impl Realm<'_> {
                 deck: p.c.decks[usize::from(p.c.starter)].clone(),
             });
         }
-        let encounter = Uuid::now_v7();
-        self.db
-            .reserve_enemy_at(encounter, &snapshots, loot)
-            .await?;
-        self.spawns.engage(enemy);
-        self.groups.cancel_challenges(enemy);
-        info!(%encounter, seats=team.len(),enemy,"reserved adventure encounter");
+        Ok(Frozen { snapshots, players })
+    }
+
+    fn depart(
+        &mut self,
+        encounter: Uuid,
+        team: &[Uuid],
+        snapshots: Vec<(String, baylee_world_protocol::Character)>,
+        loot: Option<baylee_world_engine::Loot>,
+        now: Instant,
+    ) {
         self.pending.insert(
             encounter,
             Reservation {
-                loot: Some(loot),
+                loot,
                 owners: snapshots.into_iter().map(|(owner, _)| owner).collect(),
                 check_at: now + Duration::from_secs(12),
             },
         );
-        for session in team {
+        for &session in team {
             self.stories.interrupt_dialogue(session);
             self.behaviour.forget(session);
             self.groups.cancel(session);
@@ -179,15 +211,6 @@ impl Realm<'_> {
                 p.busy = true;
             }
         }
-        self.out.push(RealmOut::Launch {
-            encounter,
-            rival,
-            players,
-            tier,
-            enemy: loot.enemy_setup(),
-        });
-        self.refresh_all();
-        Ok(())
     }
 
     pub async fn settle(
@@ -204,18 +227,33 @@ impl Realm<'_> {
         if result == Outcome::Active {
             return Ok(());
         }
-        let seats = recorded_seats(res.owners.len(), final_life, eliminated)?;
+        // Historical encounters also had no loot. Only an explicit durable
+        // duel reservation may bypass the PvE settlement path on recovery.
+        let duel = res.loot.is_none() && self.db.is_duel(encounter).await?;
+        let (life, lost) = if duel {
+            if res.owners.len() != 2 {
+                return Err(Error::Corrupt);
+            }
+            // The gateway confirms one winning side. Its life evidence
+            // describes seat zero only and never modifies either hero.
+            (&[][..], &[][..])
+        } else {
+            (final_life, eliminated)
+        };
+        let seats = recorded_seats(res.owners.len(), life, lost)?;
         let mut updates = Vec::with_capacity(res.owners.len());
         let mut messages = Vec::with_capacity(res.owners.len());
-        for (owner, (end, lost)) in res.owners.iter().zip(seats) {
+        for (seat, (owner, (end, lost))) in res.owners.iter().zip(seats).enumerate() {
             let mut c = self
                 .db
                 .reserved(owner, encounter)
                 .await?
                 .ok_or(Error::Corrupt)?;
-            messages.push(progression::settle(
-                self.world, &mut c, result, res.loot, encounter, end, lost,
-            ));
+            messages.push(if duel {
+                practice::result(result, seat == 0)
+            } else {
+                progression::settle(self.world, &mut c, result, res.loot, encounter, end, lost)
+            });
             c.revision = c.revision.checked_add(1).ok_or(Error::Invalid)?;
             updates.push((owner.clone(), c));
         }

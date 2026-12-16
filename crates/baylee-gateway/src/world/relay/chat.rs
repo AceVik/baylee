@@ -3,6 +3,7 @@
 //! sees the body, the public tag, account IDs or the block list.
 use super::{Peer, Relay};
 use crate::{Shared, sessions, social::Social};
+use baylee_protocol::social::WhispersFrom;
 use baylee_world_protocol::{
     ChatChannel, ChatMessage, Event, GatewayIn, Notice, PARTY_LIMIT, ZONE_LIMIT, valid_chat,
 };
@@ -122,6 +123,9 @@ impl Peer {
         channel: ChatChannel,
         text: String,
     ) -> Result<(), Notice> {
+        if !channel.valid() {
+            return Err(Notice::ChatInvalid);
+        }
         let profile = self.profile.as_ref().ok_or(Notice::Unavailable)?;
         let live = self.live.as_ref().ok_or(Notice::Unavailable)?;
         self.relay.admit(
@@ -140,6 +144,7 @@ impl Peer {
             ChatChannel::Zone => (ZONE_LIMIT, Notice::Unavailable),
             ChatChannel::Party => (PARTY_LIMIT, Notice::Party),
             ChatChannel::Guild => (baylee_world_protocol::GUILD_LIMIT, Notice::Unavailable),
+            ChatChannel::Whisper(_) => (2, Notice::Unavailable),
         };
         if ids.len() > limit || !ids.contains(&self.id) {
             return Err(refusal);
@@ -148,10 +153,6 @@ impl Peer {
         ids.dedup();
         let recipients = self.relay.accounts(&ids);
         let sender = Uuid::try_parse(live.account()).map_err(|_| Notice::Unavailable)?;
-        let accounts: Vec<_> = recipients.iter().map(|&(_, account)| account).collect();
-        let blocked = baylee_db::social::blockers_of(&state.db, sender, &accounts)
-            .await
-            .map_err(|_| Notice::Interrupted)?;
         let event = Event::Chat(ChatMessage {
             channel,
             author,
@@ -159,10 +160,35 @@ impl Peer {
             name: profile.name.clone(),
             tag: profile.tag.clone(),
         });
-        if !event.valid()
-            || !live.stands(sessions::now())
-            || !self.relay.routes.lock().contains_key(&self.id)
-        {
+        if !event.valid() {
+            return Err(Notice::Unavailable);
+        }
+        if matches!(channel, ChatChannel::Whisper(_)) {
+            let [(a, first), (b, second)] = recipients.as_slice() else {
+                return Err(Notice::Unavailable);
+            };
+            let (other, partner) = if (*a, *first) == (self.id, sender) {
+                (*b, *second)
+            } else if (*b, *second) == (self.id, sender) {
+                (*a, *first)
+            } else {
+                return Err(Notice::Unavailable);
+            };
+            if !may_whisper(state, sender, partner).await?
+                || !live.stands(sessions::now())
+                || !self.relay.routes.lock().contains_key(&self.id)
+                || !self.relay.send_player(other, &event)
+            {
+                return Err(Notice::Unavailable);
+            }
+            self.relay.send_player(self.id, &event);
+            return Ok(());
+        }
+        let accounts: Vec<_> = recipients.iter().map(|&(_, account)| account).collect();
+        let blocked = baylee_db::social::blockers_of(&state.db, sender, &accounts)
+            .await
+            .map_err(|_| Notice::Interrupted)?;
+        if !live.stands(sessions::now()) || !self.relay.routes.lock().contains_key(&self.id) {
             return Err(Notice::Unavailable);
         }
         self.deliver(&event, &recipients, &blocked);
@@ -176,6 +202,27 @@ impl Peer {
             }
         }
     }
+}
+
+async fn may_whisper(state: &Shared, sender: Uuid, partner: Uuid) -> Result<bool, Notice> {
+    if sender == partner {
+        return Ok(false);
+    }
+    let relation = baylee_db::social::relation(&state.db, sender, partner)
+        .await
+        .map_err(|_| Notice::Interrupted)?;
+    if relation.blocked || relation.blocks_me {
+        return Ok(false);
+    }
+    if relation.friend {
+        return Ok(true);
+    }
+    let settings = baylee_db::social::settings_of(&state.db, &[partner])
+        .await
+        .map_err(|_| Notice::Interrupted)?;
+    Ok(settings.first().is_some_and(|(_, prefs)| {
+        WhispersFrom::from_code(prefs.whispers_from) == WhispersFrom::FriendsAndTables
+    }))
 }
 
 #[cfg(test)]

@@ -55,7 +55,7 @@ fn private_table(party: u8) -> (LobbyGame, tokio::sync::oneshot::Receiver<()>) {
         seat.seat_token_hash = Some(auth::token_hash(&auth::new_token()));
     }
     let mut game = LobbyGame::playing(Uuid::now_v7().to_string(), seats, preset, 0);
-    let (binding, rx) = Binding::new(party, rival());
+    let (binding, rx) = Binding::new(party, Some(rival()));
     game.world = Some(binding);
     (game, rx)
 }
@@ -290,7 +290,7 @@ fn each_grant_matches_one_live_player_and_only_its_hash_enters_the_lobby() {
         &game_id,
         &mut seats,
         &roster,
-        &rival(),
+        &[rival()],
     )
     .unwrap();
     assert_eq!(tickets.len(), 2);
@@ -335,7 +335,7 @@ fn each_grant_matches_one_live_player_and_only_its_hash_enters_the_lobby() {
             &game_id,
             &mut seats,
             &duplicate,
-            &rival()
+            &[rival()]
         )
         .is_err()
     );
@@ -348,7 +348,7 @@ fn each_grant_matches_one_live_player_and_only_its_hash_enters_the_lobby() {
             &game_id,
             &mut seats,
             &roster,
-            &rival()
+            &[rival()]
         )
         .is_err()
     );
@@ -357,7 +357,7 @@ fn each_grant_matches_one_live_player_and_only_its_hash_enters_the_lobby() {
 #[test]
 fn every_party_size_names_only_the_opposing_chairs() {
     for party in 1..=4 {
-        let (binding, _) = Binding::new(party, rival());
+        let (binding, _) = Binding::new(party, Some(rival()));
         let humans = usize::from(party);
         assert!((0..humans).all(|seat| binding.opponent(seat).is_none()));
         for i in 0..humans {

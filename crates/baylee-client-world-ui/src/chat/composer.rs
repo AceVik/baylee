@@ -1,6 +1,7 @@
 //! A separate buffer for each audience. The shared editor only borrows
 //! the active draft for the duration of a keyboard or clipboard event.
 use baylee_client_core::Phrase;
+use baylee_client_core::social::ChatPhrase;
 use baylee_client_kit::{Role, controls::Kit, fonts::tf, glyph, px_fixed, tokens};
 use baylee_world_protocol::CHAT_LIMIT;
 use bevy::prelude::*;
@@ -26,11 +27,31 @@ pub(super) struct Editor {
     track: TrackView,
     glyph: Entity,
     count: Entity,
+    recipient: Option<(Entity, String)>,
 }
 
 impl Editor {
     pub(super) fn mount(commands: &mut Commands, kit: Kit, parent: Entity, chat: &Chat) -> Self {
         let m = kit.m;
+        let recipient = (chat.tab == Tab::Whisper).then(|| {
+            let label = commands
+                .spawn((
+                    Text::default(),
+                    tf(kit.fonts, m.small),
+                    TextColor(chat.tab.ink()),
+                    TextLayout::no_wrap(),
+                    Node {
+                        flex_shrink: 0.,
+                        overflow: Overflow::clip(),
+                        padding: UiRect::horizontal(m.px(7.)),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                    ChildOf(parent),
+                ))
+                .id();
+            (label, String::new())
+        });
         let row = commands
             .spawn((
                 Node {
@@ -82,6 +103,7 @@ impl Editor {
             track,
             glyph,
             count,
+            recipient,
         }
     }
 
@@ -89,6 +111,14 @@ impl Editor {
         let field = chat.draft();
         let ink = chat.tab.ink();
         let hint = Phrase::WorldChatPrompt.text(kit.lang());
+        if let Some((entity, shown)) = self.recipient.as_mut()
+            && let Some(name) = chat.recipient()
+            && shown.as_str() != name
+        {
+            let recipient = ChatPhrase::WriteWhisper.fill(kit.lang(), &[name]);
+            commands.entity(*entity).insert(Text::new(recipient));
+            *shown = name.to_owned();
+        }
         if !self
             .track
             .sync(commands, kit, field, chat.typing, hint, ink)

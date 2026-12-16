@@ -134,6 +134,8 @@ pub enum Command {
     Answer {
         /// Leader's avatar ID.
         leader: Uuid,
+        /// One-use offer ID. Replies cannot approve a replacement offer.
+        invitation: Uuid,
         /// Whether to join.
         accept: bool,
     },
@@ -148,7 +150,7 @@ pub enum Command {
         /// Whether to join the encounter.
         accept: bool,
     },
-    /// Offer an owned item for a specific item from a party member.
+    /// Offer an owned item for a specific item from another character.
     Barter {
         /// Public character ID of the intended recipient.
         with: Uuid,
@@ -181,6 +183,46 @@ pub enum Command {
         /// Expected item in the source slot.
         item: Item,
     },
+    /// Challenge a nearby character to a friendly match.
+    ChallengePlayer(Uuid),
+    /// Answer this exact challenge from this character.
+    AnswerDuel {
+        /// Public character ID.
+        challenger: Uuid,
+        /// One-use invitation shown to the recipient.
+        invitation: Uuid,
+        /// Start a friendly table.
+        accept: bool,
+    },
+    /// Change the current character's private friends list.
+    Friend {
+        /// Public character ID.
+        player: Uuid,
+        /// Add a connected character or remove an existing bookmark.
+        add: bool,
+    },
+    /// Ask the realm to track a nearby hero. Manual movement cancels.
+    Follow(Uuid),
+}
+
+/// Private, short-lived offer of an unscored table.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DuelInvitation {
+    /// Different for every challenge, including rematches.
+    pub id: Uuid,
+    /// Public character identity of the other seat.
+    pub challenger: Member,
+}
+
+/// Visible only to the person who can accept this roster change.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartyInvitation {
+    /// One-use invitation.
+    pub id: Uuid,
+    /// Public identity of the sending leader or solo applicant.
+    pub leader: Member,
+    /// Number of seats represented by the sender.
+    pub size: u8,
 }
 
 /// Unique even if the party retries the same target immediately.
@@ -197,7 +239,7 @@ pub struct ReadyCheck {
 pub struct Trade {
     /// One-use offer ID.
     pub id: Uuid,
-    /// The other party member's public character ID.
+    /// The other trader's public character ID.
     pub other: Uuid,
     /// Item the viewer would give up.
     pub give: Item,
@@ -278,7 +320,7 @@ pub struct Snapshot {
     /// Current group in leader-first order, empty while solo.
     pub party: Vec<Member>,
     /// Pending group invitation.
-    pub invitation: Option<Member>,
+    pub invitation: Option<PartyInvitation>,
     /// Pending encounter NPC. Ready is required for a party.
     pub proposal: Option<ReadyCheck>,
     /// Only the two parties see an outstanding exchange.
@@ -335,6 +377,16 @@ pub enum Notice {
     ChatLimited,
     /// The requested change would leave an illegal active list.
     DeckConflict,
+    /// Waiting for the opponent.
+    DuelSent,
+    /// Invitation refused.
+    DuelDeclined,
+    /// Practice victory.
+    DuelWon,
+    /// Practice loss.
+    DuelLost,
+    /// Practice draw.
+    DuelDraw,
 }
 
 /// Public movement delta for a single avatar.
@@ -407,5 +459,14 @@ pub enum Event {
         id: u16,
         /// Validated bilingual speech. Never a URL or voice asset selector.
         greeting: crate::Words,
+    },
+    /// A pending friendly challenge or its cancellation.
+    DuelInvitation(Option<DuelInvitation>),
+    /// Private bookmarks. Never sent to a different character.
+    Friends {
+        /// Recipient.
+        me: Uuid,
+        /// Saved names and live availability.
+        entries: Vec<crate::Friend>,
     },
 }

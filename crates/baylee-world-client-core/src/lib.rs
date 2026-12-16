@@ -75,6 +75,16 @@ pub enum ConnectionFailure {
 #[derive(Resource, Default)]
 #[allow(clippy::struct_excessive_bools)] // Independent preferences, input capture and navigation.
 pub struct WorldClient {
+    /// Public avatar requested by a scene, roster or chat click.
+    pub social: Option<uuid::Uuid>,
+    /// Private bookmarks of the current hero.
+    pub friends: Vec<baylee_world_protocol::Friend>,
+    /// Incoming friendly challenge.
+    pub duel_invitation: Option<baylee_world_protocol::DuelInvitation>,
+    /// One-shot request to open the whisper composer.
+    pub whisper: Option<(uuid::Uuid, String)>,
+    /// Local movement target. No movement authority is transferred.
+    pub following: Option<uuid::Uuid>,
     /// Private guild directory and invitation for the selected character.
     pub guild: Option<baylee_world_protocol::GuildView>,
     /// Which presentation owns the screen.
@@ -143,6 +153,53 @@ pub struct WorldClient {
 }
 
 impl WorldClient {
+    /// Resolve a public ID, preferring current character names over chat handles.
+    pub fn player_name(&self, id: uuid::Uuid) -> Option<&str> {
+        let view = self.view.as_ref()?;
+        view.actors
+            .iter()
+            .find(|a| a.id == id)
+            .map(|a| a.name.as_str())
+            .or_else(|| {
+                view.party
+                    .iter()
+                    .find(|m| m.id == id)
+                    .map(|m| m.name.as_str())
+            })
+            .or_else(|| {
+                self.friends
+                    .iter()
+                    .find(|f| f.id == id)
+                    .map(|f| f.name.as_str())
+            })
+            .or_else(|| {
+                self.guild
+                    .as_ref()?
+                    .guild
+                    .as_ref()?
+                    .members
+                    .iter()
+                    .find(|m| m.id == id)
+                    .map(|m| m.name.as_str())
+            })
+            .or_else(|| {
+                self.chat
+                    .iter()
+                    .rev()
+                    .find(|line| line.author == id)
+                    .map(|line| line.name.as_str())
+            })
+    }
+
+    fn clear_social(&mut self) {
+        self.social = None;
+        self.friends.clear();
+        self.duel_invitation = None;
+        self.following = None;
+        self.whisper = None;
+        self.guild = None;
+    }
+
     /// Leave the close-up, preserving the sculpted appearance.
     pub fn close_face_editor(&mut self) {
         if let Some(editor) = self.face_editor.take() {
@@ -151,6 +208,7 @@ impl WorldClient {
     }
 
     fn enter_editor(&mut self) {
+        self.clear_social();
         self.close_face_editor();
         self.market = None;
         self.name.clear();
@@ -250,6 +308,24 @@ impl WorldClient {
                 self.roster = heroes;
             }
             Event::View(view) => {
+                if self
+                    .view
+                    .as_ref()
+                    .is_some_and(|old| old.me.id != view.me.id)
+                {
+                    self.clear_social();
+                    self.clear_history();
+                }
+                if view.battling
+                    || self
+                        .view
+                        .as_ref()
+                        .is_some_and(|old| old.me.zone != view.me.zone)
+                {
+                    self.social = None;
+                    self.following = None;
+                    self.duel_invitation = None;
+                }
                 self.close_face_editor();
                 if view.me.zone != baylee_world_protocol::Zone::Town
                     || self.view.as_ref().is_none_or(|old| old.me.id != view.me.id)
@@ -282,6 +358,13 @@ impl WorldClient {
                 self.record_message(message);
                 return;
             }
+            Event::Friends { me, entries } => {
+                if self.view.as_ref().is_none_or(|v| v.me.id != me) {
+                    return;
+                }
+                self.friends = entries;
+            }
+            Event::DuelInvitation(invite) => self.duel_invitation = invite,
             Event::Guild(view) => {
                 if self.view.as_ref().is_none_or(|v| v.me.id != view.me) || !view.valid() {
                     return;

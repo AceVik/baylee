@@ -23,6 +23,7 @@ pub use actors::{WorldPositions, ground};
 pub use avatar::{CLOTH, EYES, FOX_FUR, FUR, HAIR, RIVER_SKIN, SKIN, STONE_SKIN, VAMPIRE_SKIN};
 pub use avatar::{CharacterPortrait, SpeakerPortrait, npc_mesh};
 pub use input::EnemyHover;
+pub use input::follow::can_follow;
 pub use item_art::item_png;
 pub use scene::fire::sconces;
 
@@ -74,6 +75,7 @@ impl Plugin for WorldScenePlugin {
                     actors::glide,
                     scene::drops::sync,
                     input::navigate,
+                    input::follow::walk,
                     input::inspect,
                     camera::follow,
                     (

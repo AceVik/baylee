@@ -6,6 +6,7 @@ mod assignment;
 mod behaviour;
 mod chat;
 mod encounters;
+mod friends;
 mod groups;
 mod guild;
 mod player;

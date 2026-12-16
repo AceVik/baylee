@@ -141,9 +141,30 @@ impl Hub {
                     Order::Launch {
                         encounter,
                         players,
-                        tier,
-                        enemy,
-                        rival,
+                        foe: duel::Foe::House { tier, enemy, rival },
+                    },
+                );
+            }
+            RealmOut::Duel {
+                encounter,
+                players,
+                rivals,
+            } => {
+                if players[0].session == players[1].session
+                    || rivals[0].zone != rivals[1].zone
+                    || !rivals
+                        .iter()
+                        .all(baylee_world_protocol::Rival::is_character_name)
+                {
+                    return false;
+                }
+                return self.order(
+                    link,
+                    encounter,
+                    Order::Launch {
+                        encounter,
+                        players: Vec::from(*players),
+                        foe: duel::Foe::Duel(rivals),
                     },
                 );
             }

@@ -28,7 +28,10 @@ the v2 domain. Retries also check the original v1 JSON hash when needed.
   the guilds advisory lock and check the owner and active reservation.
   Reload the directory on each selection. Presence and invitations live
   only in coordinator memory.
-* For an exchange the coordinator checks party membership and both players'
+* Migration 6 marks two-player practice reservations for settlement without
+  rewards or penalties. Migration 7 stores private character bookmarks.
+  Erasing either character deletes the link.
+* For an exchange the coordinator checks regional availability and both players'
   consent, then checkpoints their positions. The store locks both characters
   in owner order and matches the exact snapshots before swapping one
   unequipped item per side. Both revisions advance together. An active
@@ -50,6 +53,11 @@ the v2 domain. Retries also check the original v1 JSON hash when needed.
   `pending` and `enemy_claims` before accepting players. Resolve each
   encounter against the authenticated gateway using the original ID.
   A disconnect alone proves neither a loss nor an abort.
+* Call `reserve_duel_at` after both players agree to a practice duel.
+  The challenger sits first. On recovery use `is_duel` to distinguish
+  these reservations from historical encounters without a reward.
+  The store enforces a revision-only change for both participants
+  regardless of who wins. No enemy is claimed.
 * Settlement commits every player's next revision together, including on an
   abort. Retrying the same outcome and updates is safe. A conflicting retry
   fails. The store replaces the roster with a SHA-256 receipt and keeps the

@@ -82,6 +82,7 @@ impl Realm<'_> {
                         }
                     }
                     self.react(zone, now).await?;
+                    self.track_followers(zone, now);
                 }
             }
             WorkerUp::WalkSpeedApplied {
@@ -143,6 +144,11 @@ impl Realm<'_> {
     }
 
     pub fn presence(&mut self, session: Uuid, entering: bool) {
+        if !entering {
+            self.end_follows(session);
+        } else if let Some(order) = self.follows.get_mut(&session) {
+            order.destination = None;
+        }
         let c = &self.players[&session].c;
         let zone = c.zone;
         self.walk_speeds.remove(&session);
@@ -194,6 +200,11 @@ impl Realm<'_> {
     /// Cancel an already queued destination on the worker before a modal
     /// conversation or ready check takes over the player's controls.
     pub(super) fn stop_walk(&mut self, session: Uuid) {
+        self.follows.remove(&session);
+        self.brake(session);
+    }
+
+    pub(super) fn brake(&mut self, session: Uuid) {
         let c = &self.players[&session].c;
         if let Some(Lease { worker, epoch }) = self.assignments.get(c.zone) {
             self.out.push(RealmOut::Worker {

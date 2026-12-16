@@ -6,6 +6,8 @@ mod panel;
 #[cfg(test)]
 mod tests;
 
+use std::collections::VecDeque;
+
 use baylee_client_core::textbuf::TextBuffer;
 use baylee_client_kit::{controls, scroll};
 use baylee_client_table::{
@@ -69,6 +71,7 @@ enum Tab {
     Zone,
     Party,
     Guild,
+    Whisper,
     Log,
 }
 
@@ -78,6 +81,7 @@ impl From<ChatChannel> for Tab {
             ChatChannel::Zone => Self::Zone,
             ChatChannel::Party => Self::Party,
             ChatChannel::Guild => Self::Guild,
+            ChatChannel::Whisper(_) => Self::Whisper,
         }
     }
 }
@@ -99,11 +103,13 @@ struct Chat {
     guild: Vec<Uuid>,
     tab: Tab,
     channel: ChatChannel,
+    whisper: Option<Uuid>,
+    contacts: VecDeque<(Uuid, String)>,
     folded: bool,
     typing: bool,
-    drafts: [TextBuffer; 3],
+    drafts: [TextBuffer; 4],
     paste: Option<bevy::clipboard::ClipboardRead>,
-    unread: [bool; 4],
+    unread: [bool; 5],
     received: u64,
     logged: u64,
 }
@@ -122,10 +128,14 @@ impl Chat {
             ChatChannel::Zone => true,
             ChatChannel::Party => !self.party.is_empty(),
             ChatChannel::Guild => !self.guild.is_empty(),
+            ChatChannel::Whisper(id) => self.whisper == Some(id),
         }
     }
 
     fn select(&mut self, tab: Tab) {
+        if tab == Tab::Whisper && self.whisper.is_none() {
+            return;
+        }
         self.tab = tab;
         self.folded = false;
         self.typing = false;
@@ -134,8 +144,47 @@ impl Chat {
             Tab::Zone => self.channel = ChatChannel::Zone,
             Tab::Party => self.channel = ChatChannel::Party,
             Tab::Guild => self.channel = ChatChannel::Guild,
+            Tab::Whisper => {
+                if let Some(id) = self.whisper {
+                    self.channel = ChatChannel::Whisper(id);
+                }
+            }
             Tab::Log => {}
         }
+    }
+
+    fn select_whisper(&mut self, id: Uuid, name: String) {
+        self.remember(id, name);
+        if self.whisper != Some(id) {
+            self.drafts[Tab::Whisper as usize].clear();
+        }
+        self.whisper = Some(id);
+        self.select(Tab::Whisper);
+        self.typing = true;
+    }
+
+    fn remember(&mut self, id: Uuid, name: String) {
+        self.contacts.retain(|(known, _)| *known != id);
+        self.contacts.push_back((id, name));
+        if self.contacts.len() > 100
+            && let Some(oldest) = self
+                .contacts
+                .iter()
+                .position(|(id, _)| Some(*id) != self.whisper)
+        {
+            self.contacts.remove(oldest);
+        }
+    }
+
+    fn contact(&self, id: Uuid) -> Option<&str> {
+        self.contacts
+            .iter()
+            .find(|(known, _)| *known == id)
+            .map(|(_, name)| name.as_str())
+    }
+
+    fn recipient(&self) -> Option<&str> {
+        self.whisper.and_then(|id| self.contact(id))
     }
 
     /// A draft is for a particular audience, including across modal sheets.
@@ -173,9 +222,17 @@ impl Chat {
             self.reset_channel(ChatChannel::Guild);
         }
         let count = client.chat_received.saturating_sub(self.received) as usize;
-        for line in client.chat.iter().rev().take(count) {
+        for line in client
+            .chat
+            .iter()
+            .skip(client.chat.len().saturating_sub(count))
+        {
             if line.author != view.me.id {
                 self.unread[Tab::from(line.channel) as usize] = true;
+                if matches!(line.channel, ChatChannel::Whisper(target) if target == view.me.id) {
+                    self.remember(line.author, line.name.clone());
+                    self.whisper.get_or_insert(line.author);
+                }
             }
         }
         if client.log_received > self.logged && self.logged != 0 {
@@ -195,7 +252,7 @@ impl Chat {
     }
 
     fn send(&mut self, client: &mut WorldClient) {
-        if !self.can_write() || self.tab == Tab::Log || self.folded {
+        if !self.can_write() || self.tab != Tab::from(self.channel) || self.folded {
             return;
         }
         let text = self.draft().text().trim();
@@ -223,6 +280,7 @@ fn visible(client: &WorldClient, draft: &Draft) -> bool {
         && draft.panel == Panel::None
         && draft.menu.is_none()
         && client.dialogue.is_none()
+        && client.social.is_none()
         && client
             .view
             .as_ref()
@@ -330,6 +388,13 @@ fn handle(
             .as_ref()
             .is_some_and(|m| m.just_pressed(MouseButton::Left));
     chat.typing = ui.writing() && !clicked_away && chat.can_write();
+    if let Some((id, name)) = client
+        .whisper
+        .take()
+        .filter(|(id, _)| Some(*id) != chat.owner)
+    {
+        chat.select_whisper(id, name);
+    }
     for action in presses {
         match action {
             Action::Open(tab) => chat.select(tab),

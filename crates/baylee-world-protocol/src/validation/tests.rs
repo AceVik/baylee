@@ -404,7 +404,7 @@ fn owner_ids_locations_and_every_portrait_are_checked_before_drawing() {
 }
 
 #[test]
-fn private_offer_requires_a_different_member_in_the_same_region() {
+fn private_offer_requires_a_different_available_actor_in_the_same_region() {
     let mut view = snapshot();
     let other = Uuid::now_v7();
     let trade = Trade {
@@ -419,8 +419,15 @@ fn private_offer_requires_a_different_member_in_the_same_region() {
     view.party.push(Member {
         id: other,
         name: "Kai".into(),
-        zone: view.me.zone,
+        zone: Zone::Forest,
         ready: false,
+    });
+    assert!(!view.valid(), "a remote party member cannot trade");
+    view.party.clear();
+    view.actors.push(Actor {
+        id: other,
+        name: "Kai".into(),
+        ..view.actors[0].clone()
     });
     assert!(view.valid());
     view.trade = Some(Trade {
@@ -429,7 +436,13 @@ fn private_offer_requires_a_different_member_in_the_same_region() {
     });
     assert!(!view.valid());
     view.trade = Some(trade);
-    view.party[0].zone = Zone::Forest;
+    view.actors[1].busy = true;
+    assert!(!view.valid());
+    view.actors[1].busy = false;
+    view.trade = Some(Trade {
+        give: Item::HeroicIntervention,
+        ..trade
+    });
     assert!(!view.valid());
 }
 

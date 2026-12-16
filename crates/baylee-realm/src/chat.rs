@@ -16,17 +16,24 @@ pub(super) fn audience(
     let sender = players.get(&session).filter(|p| !p.busy);
     let mut recipients = Vec::new();
     if let Some(from) = sender {
-        let party = groups.roster(session);
-        let guild = guilds.of(from.c.id);
-        for (&id, player) in players {
-            let member = match channel {
-                ChatChannel::Zone => player.c.zone == from.c.zone,
-                ChatChannel::Party => party.contains(&id),
-                ChatChannel::Guild => guild.is_some_and(|group| group.contains(player.c.id)),
-            };
-            if member && !player.busy {
-                recipients.push(id);
+        if let ChatChannel::Whisper(target) = channel {
+            if target != from.c.id
+                && let Some((&other, _)) = players.iter().find(|(_, p)| p.c.id == target && !p.busy)
+            {
+                recipients.extend([session, other]);
             }
+        } else {
+            let party = groups.roster(session);
+            let guild = guilds.of(from.c.id);
+            recipients.extend(players.iter().filter_map(|(&id, player)| {
+                let member = match channel {
+                    ChatChannel::Zone => player.c.zone == from.c.zone,
+                    ChatChannel::Party => party.contains(&id),
+                    ChatChannel::Guild => guild.is_some_and(|group| group.contains(player.c.id)),
+                    ChatChannel::Whisper(_) => false,
+                };
+                (member && !player.busy).then_some(id)
+            }));
         }
     }
     RealmOut::Chat {
@@ -98,10 +105,30 @@ mod tests {
             assert!(expected.iter().all(|id| recipients.contains(id)));
         };
         check(&groups, sender, ChatChannel::Zone, &[sender, near]);
+        check(
+            &groups,
+            sender,
+            ChatChannel::Whisper(players[&far].c.id),
+            &[sender, far],
+        );
+        check(
+            &groups,
+            sender,
+            ChatChannel::Whisper(players[&sender].c.id),
+            &[],
+        );
+        check(
+            &groups,
+            sender,
+            ChatChannel::Whisper(players[&busy].c.id),
+            &[],
+        );
+        check(&groups, sender, ChatChannel::Whisper(Uuid::now_v7()), &[]);
         check(&groups, busy, ChatChannel::Zone, &[]);
         check(&groups, departed, ChatChannel::Zone, &[]);
         check(&groups, sender, ChatChannel::Party, &[]);
-        groups.answer(far, sender, true, now).unwrap();
+        let invitation = groups.invitation(far).unwrap().id;
+        groups.answer(far, sender, invitation, true, now).unwrap();
         check(&groups, far, ChatChannel::Party, &[sender, far]);
         groups.leave(sender);
         check(&groups, far, ChatChannel::Party, &[]);

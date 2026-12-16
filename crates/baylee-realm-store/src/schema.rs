@@ -12,6 +12,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema_loot.sql"),
     include_str!("schema_guild.sql"),
     include_str!("schema_market.sql"),
+    include_str!("schema_duel.sql"),
+    include_str!("schema_friends.sql"),
 ];
 const SCHEMA: &str = "baylee_realm";
 
@@ -189,16 +191,7 @@ mod tests {
             check.db.close().await.map_err(|_| ()).unwrap();
             // Simulate an empty schema with only the version table. An admin
             // command must leave it untouched, even if migrations would succeed.
-            db.db
-                .execute_unprepared(&db.sql(
-                    "DROP TABLE @realm.market_listings, @realm.market_purses;
-                     DROP TABLE @realm.guild_members, @realm.guilds;
-                     DROP TABLE @realm.enemy_claims, @realm.characters, @realm.encounters;
-                     DELETE FROM @realm.schema_version",
-                ))
-                .await
-                .map_err(|_| ())
-                .unwrap();
+            crate::tests::reset_fixture(&db, 0).await;
             assert!(matches!(
                 Store::start(&endpoint(), &db.schema, Startup::Check).await,
                 Err(Error::Schema)

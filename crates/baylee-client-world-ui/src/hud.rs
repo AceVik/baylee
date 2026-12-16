@@ -8,13 +8,15 @@ pub(crate) mod guild;
 pub(crate) mod inventory;
 pub(crate) mod market;
 mod party;
-mod trade;
+pub(crate) mod social;
+pub(crate) mod trade;
 
 use baylee_client_core::Phrase;
 use baylee_client_kit::{
     controls::{self, Live, Weight},
     glyph, tokens,
 };
+use baylee_world_client_core::WorldClient;
 use baylee_world_protocol::{Command as Intent, PARTY_LIMIT, Snapshot, Zone};
 use bevy::prelude::*;
 
@@ -28,6 +30,7 @@ use crate::{
 impl Canvas<'_, '_, '_> {
     pub(crate) fn hud(
         &mut self,
+        client: &WorldClient,
         view: &Snapshot,
         panel: Panel,
         dialogue: Option<u16>,
@@ -79,17 +82,21 @@ impl Canvas<'_, '_, '_> {
                 Panel::Market => self.market(view),
                 Panel::Guild => self.guild(view),
                 Panel::Party => self.party(view),
+                Panel::Friends => self.friends(client),
+                Panel::Player(id) => self.player(client, view, id),
                 Panel::Barter(with) => self.barter(view, with),
                 Panel::Map => self.map(view),
                 Panel::None => {
                     self.shortcuts(view);
                     self.quick_decks(&view.me);
-                    if let Some(offer) = view.trade {
+                    if let Some(challenger) = &client.duel_invitation {
+                        self.duel_invitation(challenger);
+                    } else if let Some(offer) = view.trade {
                         let pane = self.pending_pane();
                         self.trade_offer(pane, view, offer);
                     } else if let Some(leader) = &view.invitation {
                         let pane = self.pending_pane();
-                        self.answer_invitation(pane, leader);
+                        self.answer_invitation(pane, leader, !view.party.is_empty());
                     } else if let Some(invite) =
                         self.guild_info.and_then(|state| state.invitation.as_ref())
                     {

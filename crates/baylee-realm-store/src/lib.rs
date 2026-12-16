@@ -12,6 +12,7 @@ mod character;
 mod encounter;
 mod enemy;
 mod exchange;
+mod friends;
 mod guild;
 mod market;
 mod record;

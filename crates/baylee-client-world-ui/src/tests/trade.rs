@@ -98,16 +98,42 @@ fn own_inventory_alone_determines_possible_offers_and_no_exchange_is_optimistic(
     );
     view.trade = None;
     view.party[1].zone = Zone::Forest;
+    view.actors.retain(|actor| actor.id != other);
     show(&mut game, UpdateEvent::View(view));
     assert!(control(&mut game, "trade", 1).is_none());
     assert!(control(&mut game, "reject", 0).is_none());
 }
 
 #[test]
-fn recipient_can_only_accept_the_exact_live_offer_when_eligible() {
+fn a_visible_non_party_player_can_receive_a_direct_offer() {
+    let mut game = app();
+    let mut view = two_players();
+    let other = view.actors[0].id;
+    view.party.clear();
+    view.actors[0].at = view.me.at;
+    show(&mut game, UpdateEvent::View(view.clone()));
+    press(&mut game, "party", 0);
+    press(&mut game, "nearby-player", 0);
+    press(&mut game, "trade", 0);
+    assert!(client(&game).outbox.is_empty());
+    press(&mut game, "barter", 0);
+    assert_eq!(
+        sent(&mut game),
+        Intent::Barter {
+            with: other,
+            give: Item::Band,
+            receive: Item::Charm,
+        }
+    );
+    assert_eq!(client(&game).view.as_ref().unwrap().me, view.me);
+}
+
+#[test]
+fn a_recipient_outside_the_senders_party_can_only_accept_the_exact_live_offer_when_eligible() {
     let mut game = app();
     let mut view = two_players();
     let other = view.party[1].id;
+    view.party.clear();
     for (give, receive) in [
         (Item::Boots, Item::Charm), // equipped
         (Item::Band, Item::Boots),  // already owned

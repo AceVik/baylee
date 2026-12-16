@@ -29,7 +29,7 @@ pub struct Roster {
 #[derive(Default)]
 pub struct Names {
     source: Option<Roster>,
-    /// Localized NPC labels in opposing team order for one Adventure game.
+    /// Opposing character or localized NPCs for one Adventure game.
     opponent: Option<(String, Vec<String>)>,
     display: Option<GameStatic>,
     revision: u64,
@@ -45,8 +45,8 @@ impl Names {
             .filter(|(game, _)| *game == raw.game_id)
         {
             let party = raw.seats.len() / 2;
-            // House stand-ins for absent humans still belong to team 0.
-            // Seat IDs, not the order of the static frame, identify opponents.
+            // In a practice duel either seat can be ours. In a party,
+            // team zero may include stand-ins for absent adventurers.
             if party == 0 || party > labels.len() || raw.seats.len() != 2 * party {
                 self.forget_display();
                 return;
@@ -54,7 +54,17 @@ impl Names {
             let mut shown = raw.clone();
             for seat in &mut shown.seats {
                 let id = usize::from(seat.player.get());
-                if seat.is_ai && seat.team == Some(1) && (party..2 * party).contains(&id) {
+                if party == 1
+                    && seat.player.get() < 2
+                    && seat.team == Some(seat.player.get())
+                    && seat.player != raw.your_seat
+                {
+                    seat.display_name.clone_from(&labels[0]);
+                } else if party > 1
+                    && seat.is_ai
+                    && seat.team == Some(1)
+                    && (party..2 * party).contains(&id)
+                {
                     seat.display_name.clone_from(&labels[id - party]);
                 }
             }
@@ -209,6 +219,30 @@ mod tests {
             game: game.into(),
             handles: [Some("Laurel#1234".into()), None],
             ai: [None, None],
+        }
+    }
+
+    #[test]
+    fn a_private_adventure_duel_labels_only_the_opposing_character_on_either_side() {
+        for you in 0..=1 {
+            let mut raw = roster("practice");
+            raw.your_seat = PlayerId::new(you);
+            for seat in &mut raw.seats {
+                seat.team = Some(seat.player.get());
+            }
+            let mut duel = Duel {
+                statics: Some(raw),
+                ..Duel::default()
+            };
+            duel.adventure_opponents("practice".into(), vec!["Rae".into()]);
+            let shown = duel.display_statics().unwrap();
+            let rival = PlayerId::new(1 - you);
+            assert_eq!(shown.seat_name(rival), "Rae");
+            assert_eq!(shown.seat_name(shown.your_seat), format!("Seat {you}"));
+            assert!(shown.seats.iter().all(|seat| !seat.is_ai));
+            assert_ne!(duel.statics.as_ref().unwrap().seat_name(rival), "Rae");
+            duel.watching = true;
+            assert_ne!(duel.display_statics().unwrap().seat_name(rival), "Rae");
         }
     }
 

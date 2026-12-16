@@ -153,7 +153,8 @@ Use `--party` instead for the two-player run. Leave the local stack free of
 other guests in town. Two passive windows with independent profiles warm
 up at 1280 × 720 before the characters meet at the fountain. The driver
 returns both windows to Full HD for the shared plaza, checks delivery of
-a zone message, sends and accepts an invitation, checks both party panels
+a zone message, opens the nearby player's profile, confirms a friend
+addition, sends and accepts a party invitation, checks both party panels
 and sends a party message in the other direction. Both sides must see
 the group dissolve when the second player leaves.
 Each window's captures are in its own `leader` or `friend` directory.

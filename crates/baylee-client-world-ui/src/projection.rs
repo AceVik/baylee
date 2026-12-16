@@ -136,6 +136,11 @@ pub(crate) fn notice(message: Notice) -> Phrase {
         Notice::ChatInvalid => Phrase::WorldChatInvalid,
         Notice::ChatLimited => Phrase::WorldChatLimited,
         Notice::DeckConflict => Phrase::ExpeditionConflict,
+        Notice::DuelSent => Phrase::WorldDuelSent,
+        Notice::DuelDeclined => Phrase::WorldDuelDeclined,
+        Notice::DuelWon => Phrase::WorldDuelWon,
+        Notice::DuelLost => Phrase::WorldDuelLost,
+        Notice::DuelDraw => Phrase::WorldDuelDraw,
     }
 }
 

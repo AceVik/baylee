@@ -316,6 +316,53 @@ fn byte_limit_covers_in_flight_writes_and_single_frame_cap() {
 }
 
 #[test]
+fn malformed_practice_grants_never_enter_the_launch_queue() {
+    let (hub, _orders) = Hub::new(None);
+    let (link, _upstream) = Relay::new();
+    let entrant = || Entrant {
+        session: Uuid::now_v7(),
+        starter: 0,
+        life: 5,
+        opening: Opening::default(),
+        expedition: Some(baylee_world_protocol::decks::expedition::Permit::strongest(
+            1,
+        )),
+        earned: false,
+        victories: 0,
+        cards: vec![],
+        deck: baylee_world_protocol::decks::expedition::starter(0, 40)
+            .unwrap()
+            .to_vec(),
+    };
+    let launch = |players, rivals| {
+        hub.dispatch(
+            &link,
+            RealmOut::Duel {
+                encounter: Uuid::now_v7(),
+                players: Box::new(players),
+                rivals,
+            },
+        )
+    };
+    let pair = [entrant(), entrant()];
+    let hero = || {
+        let mut label = rival();
+        label.name.de = "𐐀".repeat(baylee_world_protocol::NAME_LIMIT);
+        label.name.en.clone_from(&label.name.de);
+        label
+    };
+    assert!(!launch(
+        [pair[0].clone(), pair[0].clone()],
+        [hero(), hero()]
+    ));
+    assert!(!launch(pair.clone(), [rival(), hero()]));
+    let mut remote = hero();
+    remote.zone = baylee_world_protocol::Zone::Town;
+    assert!(!launch(pair.clone(), [hero(), remote]));
+    assert!(launch(pair, [hero(), hero()]));
+}
+
+#[test]
 fn congested_admission_never_reports_an_unconfirmed_abort() {
     let (hub, _orders) = Hub::new(None);
     let (link, mut upstream) = Relay::new();

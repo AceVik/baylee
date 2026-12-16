@@ -82,7 +82,7 @@ impl Canvas<'_, '_, '_> {
             self.tr(Phrase::GuildMembers),
             &format!("{}/{}", group.members.len(), GUILD_LIMIT),
         );
-        for (index, member) in group.members.iter().enumerate() {
+        for (index, member) in (0u8..).zip(&group.members) {
             let row = self.row(body, 8.);
             let keeper = index == 0;
             self.icon(
@@ -91,7 +91,11 @@ impl Canvas<'_, '_, '_> {
                 self.kit.m.text,
                 if keeper { tokens::GOLD } else { tokens::MUTED },
             );
-            let col = self.column(row, 0.);
+            let col = if member.id == view.me.id {
+                self.column(row, 0.)
+            } else {
+                self.profile_area(row, "guild-player", index, member.id)
+            };
             self.body(col, &member.name);
             if keeper {
                 self.note(col, self.tr(Phrase::GuildKeeper), tokens::GOLD);
@@ -134,7 +138,7 @@ impl Canvas<'_, '_, '_> {
         }
         for (index, actor) in (0u8..).zip(nearby) {
             let row = self.row(body, 8.);
-            let col = self.column(row, 0.);
+            let col = self.profile_area(row, "guild-nearby", index, actor.id);
             self.body(col, &actor.name);
             self.compact(
                 row,
