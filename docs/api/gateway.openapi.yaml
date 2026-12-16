@@ -7091,7 +7091,8 @@ paths:
       description: |-
         Requires the gateway session in the Authorization header.
         An absent or recovering realm answers online=false. The world protocol
-        version is independent of the protocol used at a table.
+        version is independent of the protocol used at a table. Send
+        Accept: application/cbor for a binary status object.
       operationId: world_status
       tags:
       - Gateway

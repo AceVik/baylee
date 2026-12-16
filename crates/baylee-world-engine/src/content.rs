@@ -5,19 +5,30 @@ use std::fmt::Write as _;
 use std::io::Read;
 use std::path::Path;
 
-use baylee_world_protocol::{Exit, MAX_FRAME, NPC_LIMIT, Npc, NpcRole, Point, Quest, Zone};
-use serde::Deserialize;
+use baylee_world_protocol::{Exit, MAX_FRAME, NPC_LIMIT, Npc, NpcRole, Point, Quest, Zone, wire};
 use sha2::{Digest, Sha256};
 
-use crate::Obstacle;
 use crate::navigation::Navigation;
 
+mod codec;
 mod loot;
+mod schema;
 mod trails;
-pub use loot::Loot;
+pub use codec::PackFormat;
+use schema::Package;
+pub use schema::{Loot, MAX_PACK_BYTES, Profile, ZoneSpec};
 
-const BUILTIN: &[u8] = include_bytes!("../content/sonnenhain.json");
-const MAX_BYTES: usize = 512 * 1024;
+/// Compiled starter used by the realm, workers and local editor.
+pub const STARTER_PACK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/sonnenhain.bayworld"));
+
+/// Exact source revision, including the container header or legacy JSON spacing.
+pub fn pack_digest(bytes: &[u8]) -> String {
+    let mut digest = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        write!(digest, "{byte:02x}").expect("write to string");
+    }
+    digest
+}
 
 /// A malformed package never becomes a partially playable world.
 #[derive(Debug, thiserror::Error)]
@@ -26,8 +37,14 @@ pub enum ContentError {
     #[error("could not read world content: {0}")]
     Io(#[from] std::io::Error),
     /// Limit both disk reads and in-memory decoding before allocating content.
-    #[error("world content exceeds {MAX_BYTES} bytes")]
+    #[error("world content exceeds {MAX_PACK_BYTES} bytes")]
     TooLarge,
+    /// Invalid or incomplete binary package.
+    #[error("invalid binary world package")]
+    Binary,
+    /// Container version independent of the authored world version.
+    #[error("unsupported binary world package version {0}")]
+    Format(u8),
     /// Position of a structural mistake, without echoing arbitrary file data.
     #[error("invalid world content at line {line}, column {column}")]
     Json {
@@ -36,7 +53,7 @@ pub enum ContentError {
         /// One-based character column.
         column: usize,
     },
-    /// Recognized JSON with an unsupported content contract.
+    /// Recognized package with an unsupported content contract.
     #[error("unsupported world content version {0}")]
     Version(u16),
     /// Content invariant failed. ID zero identifies a zone-wide check.
@@ -76,66 +93,13 @@ struct Region {
     navigation: Navigation,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Package {
-    version: u16,
-    town: ZoneSpec,
-    forest: ZoneSpec,
-    dungeon: Option<ZoneSpec>,
-    quests: Vec<Quest>,
-}
-
-/// The immutable geometry and inhabitants of a single region.
-#[derive(Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ZoneSpec {
-    /// First arrival or fallback if a saved checkpoint is obsolete.
-    pub spawn: Point,
-    /// Primary interaction point.
-    pub exit: Point,
-    /// All gates and the walkable paths beyond them.
-    #[serde(default)]
-    pub exits: Vec<Exit>,
-    /// Visual props. Only explicit obstacle footprints block movement.
-    #[serde(default)]
-    pub scenery: Vec<baylee_world_protocol::Prop>,
-    /// Optional dialogue context retained by the server.
-    #[serde(default)]
-    pub profiles: Vec<crate::Profile>,
-    /// Physical footprints in decimetres, before clearance for pedestrians.
-    pub obstacles: Vec<Obstacle>,
-    /// Home positions, dialogue, model and shop inventory.
-    pub npcs: Vec<Npc>,
-    #[serde(default)]
-    pub(crate) patrols: Vec<Patrol>,
-    #[serde(default)]
-    tiers: Vec<EnemyTier>,
-    #[serde(default)]
-    loot: Vec<Loot>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct EnemyTier {
-    id: u16,
-    tier: u8,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Patrol {
-    pub(crate) id: u16,
-    pub(crate) route: Vec<Point>,
-}
-
 impl World {
     /// Load the shipped adventure.
     ///
     /// # Errors
     /// Reports an invalid package exactly as for custom content.
     pub fn builtin() -> Result<Self, ContentError> {
-        Self::from_json(BUILTIN)
+        Self::from_bytes(STARTER_PACK)
     }
 
     /// Load a replacement package supplied by the operator.
@@ -145,24 +109,28 @@ impl World {
     pub fn load(path: &Path) -> Result<Self, ContentError> {
         let mut bytes = Vec::new();
         std::fs::File::open(path)?
-            .take((MAX_BYTES + 1) as u64)
+            .take((MAX_PACK_BYTES + 1) as u64)
             .read_to_end(&mut bytes)?;
-        Self::from_json(&bytes)
+        Self::from_bytes(&bytes)
     }
 
-    /// Validate and index an entire content file before accepting players.
+    /// Validate a binary or legacy JSON package, identified by its bytes.
+    ///
+    /// # Errors
+    /// The package is too large, malformed or internally inconsistent.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, ContentError> {
+        Self::assemble(Package::parse(bytes)?, bytes)
+    }
+
+    /// Validate a legacy JSON file before accepting players.
     ///
     /// # Errors
     /// The package is too large, malformed or internally inconsistent.
     pub fn from_json(bytes: &[u8]) -> Result<Self, ContentError> {
-        if bytes.len() > MAX_BYTES {
-            return Err(ContentError::TooLarge);
-        }
-        let mut source: Package =
-            serde_json::from_slice(bytes).map_err(|e| ContentError::Json {
-                line: e.line(),
-                column: e.column(),
-            })?;
+        Self::assemble(Package::json(bytes)?, bytes)
+    }
+
+    fn assemble(mut source: Package, bytes: &[u8]) -> Result<Self, ContentError> {
         let regions = source.prepare_trails()?;
         let mut ids = BTreeSet::new();
         let town = source.town.validate(Zone::Town, &mut ids)?;
@@ -177,12 +145,8 @@ impl World {
                 area,
             }
         };
-        let mut digest = String::with_capacity(64);
-        for byte in Sha256::digest(bytes) {
-            write!(digest, "{byte:02x}").expect("write to string");
-        }
         let world = Self {
-            digest,
+            digest: pack_digest(bytes),
             regions,
             town,
             forest,
@@ -325,7 +289,7 @@ impl ZoneSpec {
         }
         // Reserve half the relay frame for the player, other actors, quest,
         // party, movement offsets and the gateway's routing envelope.
-        if serde_json::to_vec(&self.npcs).map_or(true, |v| v.len() > MAX_FRAME / 2) {
+        if wire::encode(&self.npcs).map_or(true, |v| v.len() > MAX_FRAME / 2) {
             return Err(invalid(0, "NPC catalogue exceeds the snapshot budget"));
         }
         self.validate_loot(zone)?;

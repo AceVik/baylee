@@ -2666,15 +2666,15 @@ subject to bans, terms and the ordinary account authorization checks.
 All three upgrades require `Authorization: Bearer …` in the HTTP header.
 Keep credentials out of URLs and logs. Use WSS outside numeric loopback.
 Only the required `version` query field is accepted. A version mismatch
-returns 409. Each WebSocket message is a single UTF-8 JSON text value in
-the [shared wire types](../crates/baylee-world-protocol/src/lib.rs). Binary
+returns 409. Each binary WebSocket message contains one CBOR value in
+the [shared wire types](../crates/baylee-world-protocol/src/lib.rs). Text
 messages, invalid envelopes and excess input close the offending socket.
 
 | Upgrade (GET) | Credential | To gateway → from gateway | Input rate/s and burst |
 |---|---|---|---|
-| `/world/realm?version=7` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
-| `/world/worker?version=7` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
-| `/world/ws?version=7` | player session | `Command` → `Event` | 30, 60 |
+| `/world/realm?version=8` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
+| `/world/worker?version=8` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
+| `/world/ws?version=8` | player session | `Command` → `Event` | 30, 60 |
 
 - Operator credentials are disjoint, with no default or fallback to an agent
   token. A missing or wrong credential returns 401. A second coordinator gets
@@ -2709,6 +2709,11 @@ messages, invalid envelopes and excess input close the offending socket.
   The Adventure client localizes that name and selects the arena by zone.
   The enemy tier and each traveller's starter determine the opposing
   decks independently of these display fields.
+
+**World version 8.** Upgrade all peers together. CBOR preserves named fields,
+omitted defaults and byte strings. The decoder rejects trailing data and
+limits nesting to 48 levels. The desktop requests `application/cbor` from
+`/world/status`. Existing HTTP probes receive JSON by default.
 
 **World version 7.** Upgrade all relay peers together. Appearance allows
 hair styles 0–9 and faces 0–7. The optional beard index 0–7 is omitted

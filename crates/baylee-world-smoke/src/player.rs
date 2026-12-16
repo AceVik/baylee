@@ -7,7 +7,7 @@ use crate::{
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use baylee_world_protocol::{
     Appearance, ChatChannel, Command, Event, Item, Notice, People, Point, Prize, Snapshot, Zone,
-    near,
+    near, wire,
 };
 use futures_util::{SinkExt, StreamExt};
 use std::time::Duration;
@@ -22,8 +22,9 @@ pub(super) struct Player {
 }
 
 async fn send(socket: &mut Socket, command: &Command) -> Result<()> {
+    let bytes = wire::encode(command).map_err(|_| anyhow!("could not encode a world command"))?;
     socket
-        .send(Message::Text(serde_json::to_string(command)?.into()))
+        .send(Message::Binary(bytes.into()))
         .await
         .map_err(|_| anyhow!("could not send a world command"))
 }
@@ -31,12 +32,15 @@ async fn send(socket: &mut Socket, command: &Command) -> Result<()> {
 async fn receive(socket: &mut Socket) -> Result<Event> {
     while let Some(frame) = socket.next().await {
         match frame.map_err(|_| anyhow!("world socket failed"))? {
-            Message::Text(payload) => {
-                return serde_json::from_str(&payload).map_err(|_| anyhow!("invalid world event"));
+            Message::Binary(payload) => {
+                let event: Event =
+                    wire::decode(&payload).map_err(|_| anyhow!("invalid world event"))?;
+                ensure!(event.valid(), "invalid world event");
+                return Ok(event);
             }
             Message::Ping(_) | Message::Pong(_) => {}
             Message::Close(_) => break,
-            _ => bail!("unexpected non-text world message"),
+            _ => bail!("expected a binary world message"),
         }
     }
     bail!("world closed the player socket")

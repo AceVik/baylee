@@ -1,6 +1,8 @@
 //! A package loads completely or never becomes reachable.
 
-use baylee_world_engine::{ContentError, Simulation, World};
+use baylee_world_engine::{
+    ContentError, MAX_PACK_BYTES, PackFormat, STARTER_PACK, Simulation, World,
+};
 use baylee_world_protocol::{Item, Point, Zone};
 use serde_json::{Value, json};
 
@@ -33,7 +35,8 @@ fn authored_quests_cannot_overlap_personal_story_ids() {
 fn adding_an_inhabitant_requires_only_authored_data() {
     let builtin = World::builtin().unwrap();
     let same = World::load(std::path::Path::new("content/sonnenhain.json")).unwrap();
-    assert_eq!(same.digest(), builtin.digest());
+    assert_ne!(same.digest(), builtin.digest());
+    assert_eq!(same.quests(), builtin.quests());
     assert_eq!(builtin.digest().len(), 64);
     let extra = change(|data| {
         let mut npc = data["town"]["npcs"][4].clone();
@@ -53,6 +56,34 @@ fn adding_an_inhabitant_requires_only_authored_data() {
     assert_eq!(npc.name.de, "Mole");
     assert!(extra.zone(zone).patrols(npc.id));
     assert!(builtin.npc(50).is_none());
+}
+
+#[test]
+fn compiled_and_editor_packages_match_and_reject_bad_frames() {
+    let bytes = PackFormat::Binary.convert(SOURCE).unwrap();
+    assert_eq!(bytes, STARTER_PACK);
+    assert!(bytes.starts_with(b"BAYWORLD\x01"));
+    let json = PackFormat::Json.convert(&bytes).unwrap();
+    assert_eq!(PackFormat::Binary.convert(&json).unwrap(), bytes);
+    for len in [0, 7, 8, 9, bytes.len() - 1] {
+        assert!(World::from_bytes(&bytes[..len]).is_err());
+    }
+    let mut invalid = bytes;
+    invalid.push(0);
+    assert!(matches!(
+        World::from_bytes(&invalid),
+        Err(ContentError::Binary)
+    ));
+    invalid[8] = 9;
+    assert!(matches!(
+        World::from_bytes(&invalid),
+        Err(ContentError::Format(9))
+    ));
+    invalid.resize(MAX_PACK_BYTES + 1, 0);
+    assert!(matches!(
+        World::from_bytes(&invalid),
+        Err(ContentError::TooLarge)
+    ));
 }
 
 #[test]
@@ -181,7 +212,11 @@ fn reject_ambiguous_malformed_or_oversized_data() {
         Err(ContentError::Json { .. })
     ));
     assert!(change(|data| data["forest"]["npcs"][1]["id"] = json!(1)).is_err());
-    assert!(change(|data| data["town"]["npcs"][0]["appearance"]["style"] = json!(4)).is_err());
+    assert!(
+        change(|data| data["town"]["npcs"][0]["appearance"]["style"] =
+            json!(baylee_world_protocol::Appearance::STYLES))
+        .is_err()
+    );
     assert!(change(|data| data["town"]["npcs"][0]["voice"] = json!("../bad")).is_err());
     assert!(change(|data| data["forest"]["npcs"][0]["dialogue"]["en"] = json!("")).is_err());
     assert!(change(|data| data["town"]["npcs"][2]["offers"][1]["item"] = json!("Band")).is_err());
@@ -190,7 +225,9 @@ fn reject_ambiguous_malformed_or_oversized_data() {
 
 #[test]
 fn two_region_packs_retain_explicit_travel_and_original_arrivals() {
-    let world = change(|data| {
+    let mut legacy: Value = serde_json::from_slice(SOURCE).unwrap();
+    {
+        let data = &mut legacy;
         data["version"] = json!(1);
         data.as_object_mut().unwrap().remove("dungeon");
         data["quests"].as_array_mut().unwrap().truncate(11);
@@ -200,8 +237,12 @@ fn two_region_packs_retain_explicit_travel_and_original_arrivals() {
                 area.remove(key);
             }
         }
-    })
-    .unwrap();
+    }
+    let json = serde_json::to_vec(&legacy).unwrap();
+    let binary = PackFormat::Binary.convert(&json).unwrap();
+    let world = World::from_bytes(&binary).unwrap();
+    let restored = PackFormat::Json.convert(&binary).unwrap();
+    assert_eq!(World::from_json(&restored).unwrap().regions().len(), 2);
     assert_eq!(world.regions(), [Zone::Town, Zone::Forest]);
     let forest = world.zone(Zone::Forest);
     assert_eq!(forest.gate(forest.exit), Some(Zone::Town));

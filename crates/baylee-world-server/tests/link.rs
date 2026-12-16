@@ -1,6 +1,6 @@
 //! Control messages travel on real, bounded, authenticated sockets.
 
-use baylee_world_protocol::{MAX_FRAME, VERSION, WorkerDown};
+use baylee_world_protocol::{MAX_FRAME, VERSION, WorkerDown, wire};
 use baylee_world_server::{Endpoint, Error};
 use futures_util::{SinkExt, StreamExt};
 use std::time::Duration;
@@ -88,7 +88,7 @@ async fn cancelled_receives_preserve_the_link_and_answer_pings() {
         let mut link = endpoint.connect().await.unwrap();
         tokio::select! {
             done = cancel => done.unwrap(),
-            _ = link.recv::<WorkerDown>() => panic!("read returned before any JSON was sent"),
+            _ = link.recv::<WorkerDown>() => panic!("read returned before any command was sent"),
         }
         link
     };
@@ -97,10 +97,8 @@ async fn cancelled_receives_preserve_the_link_and_answer_pings() {
     }))
     .await
     .unwrap();
-    peer.send(Message::Text(
-        serde_json::to_string(&WorkerDown::Heartbeat)
-            .unwrap()
-            .into(),
+    peer.send(Message::Binary(
+        wire::encode(&WorkerDown::Heartbeat).unwrap().into(),
     ))
     .await
     .unwrap();
@@ -112,11 +110,11 @@ async fn cancelled_receives_preserve_the_link_and_answer_pings() {
 }
 
 #[tokio::test]
-async fn reject_binary_malformed_and_oversized_input_without_echo() {
+async fn reject_text_malformed_and_oversized_input_without_echo() {
     for data in [
-        Message::Binary(vec![1].into()),
-        Message::Text("bad".into()),
-        Message::Text("0".repeat(MAX_FRAME + 1).into()),
+        Message::Text(r#""Heartbeat""#.into()),
+        Message::Binary(vec![0xff].into()),
+        Message::Binary(vec![0; MAX_FRAME + 1].into()),
     ] {
         let (listener, endpoint) = listener().await;
         let peer = async {

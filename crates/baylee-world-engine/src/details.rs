@@ -1,20 +1,7 @@
 //! Per-inhabitant authored background and presentation safeguards.
 use crate::ZoneSpec;
-use baylee_world_protocol::{Words, valid_scenery};
-use serde::Deserialize;
+use baylee_world_protocol::valid_scenery;
 use std::collections::BTreeSet;
-
-/// Author notes belong to world content, separate from player memories.
-#[derive(Deserialize, Debug)]
-#[serde(deny_unknown_fields)]
-pub struct Profile {
-    /// Speaker.
-    pub id: u16,
-    /// Disposition in conversation.
-    pub personality: Words,
-    /// A remembered event in this speaker's own life.
-    pub history: Words,
-}
 
 impl ZoneSpec {
     pub(crate) fn validate_details(&self) -> Result<(), &'static str> {

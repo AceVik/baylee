@@ -5,7 +5,7 @@ mod encounter;
 
 use crate::common::{Gateway, Socket, WAIT_BUDGET, http, json_field, spawn_gateway_with};
 use baylee_world_protocol::{
-    Command, Event, GatewayIn, RealmOut, Status, VERSION, WorkerDown, WorkerUp,
+    Command, Event, GatewayIn, RealmOut, Status, VERSION, WorkerDown, WorkerUp, wire,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
@@ -52,6 +52,28 @@ impl World {
         let (status, body) = http(self.gateway.port, "GET", "/world/status", Some(session), "");
         assert_eq!(status, 200);
         serde_json::from_str(&body).unwrap()
+    }
+
+    fn native_status(&self, session: &str) -> Status {
+        let url = format!("http://127.0.0.1:{}/world/status", self.gateway.port);
+        let response = ureq::get(url)
+            .header("Authorization", format!("Bearer {session}"))
+            .header("Accept", "application/cbor")
+            .call()
+            .expect("authenticated Adventure discovery");
+        assert_eq!(response.status(), 200);
+        assert_eq!(response.headers()["Content-Type"], "application/cbor");
+        assert_eq!(response.headers()["Cache-Control"], "no-store");
+        assert!(
+            response
+                .headers()
+                .get_all("Vary")
+                .iter()
+                .any(|value| value == "Accept")
+        );
+        let bytes = response.into_body().read_to_vec().unwrap();
+        assert!(bytes.len() <= 1024, "must fit the native discovery budget");
+        wire::decode(&bytes).unwrap()
     }
 
     async fn upgrade(&self, role: &str, version: u16, bearer: &str) -> Result<Socket, u16> {
@@ -105,7 +127,7 @@ async fn transport_trace_never_prints_the_contents_of_a_frame() {
 }
 
 async fn send(socket: &mut Socket, packet: &impl Serialize) {
-    let frame = Message::Text(serde_json::to_string(packet).unwrap().into());
+    let frame = Message::Binary(wire::encode(packet).unwrap().into());
     timeout(WAIT_BUDGET, socket.send(frame))
         .await
         .unwrap()
@@ -125,11 +147,15 @@ async fn read(socket: &mut Socket) -> Message {
     .unwrap()
 }
 
-async fn received<T: serde::de::DeserializeOwned>(socket: &mut Socket) -> T {
-    let Message::Text(text) = read(socket).await else {
-        panic!("expected world message")
+async fn payload(socket: &mut Socket) -> bytes::Bytes {
+    let Message::Binary(bytes) = read(socket).await else {
+        panic!("expected binary world message")
     };
-    serde_json::from_str(&text).unwrap()
+    bytes
+}
+
+async fn received<T: serde::de::DeserializeOwned>(socket: &mut Socket) -> T {
+    wire::decode(&payload(socket).await).unwrap()
 }
 
 #[tokio::test]
@@ -148,13 +174,12 @@ async fn role_version_and_availability_are_checked_before_upgrade() {
         http(w.gateway.port, "GET", "/world/status", None, "").0,
         401
     );
-    assert_eq!(
-        w.status(&guest),
-        Status {
-            version: VERSION,
-            online: false
-        }
-    );
+    let offline = Status {
+        version: VERSION,
+        online: false,
+    };
+    assert_eq!(w.status(&guest), offline);
+    assert_eq!(w.native_status(&guest), offline);
     assert!(matches!(
         w.upgrade("realm", VERSION, &w.worker).await,
         Err(401)
@@ -167,7 +192,8 @@ async fn role_version_and_availability_are_checked_before_upgrade() {
         w.upgrade("realm", VERSION, &guest).await,
         Err(401)
     ));
-    assert!(matches!(w.upgrade("realm", 0, &w.realm).await, Err(409)));
+    assert!(matches!(w.upgrade("realm", 7, &w.realm).await, Err(409)));
+    assert!(matches!(w.upgrade("worker", 7, &w.worker).await, Err(409)));
     assert!(matches!(
         w.upgrade("worker", VERSION, &w.worker).await,
         Err(503)
@@ -178,7 +204,40 @@ async fn role_version_and_availability_are_checked_before_upgrade() {
         Err(409)
     ));
     assert!(matches!(w.upgrade("ws", VERSION, &guest).await, Err(503)));
-    assert!(matches!(w.upgrade("ws", 0, &guest).await, Err(409)));
+    assert!(matches!(w.upgrade("ws", 7, &guest).await, Err(409)));
+}
+
+#[tokio::test]
+async fn text_and_concatenated_commands_close_only_the_sending_socket() {
+    let w = World::new();
+    let guest = w.guest();
+    let mut realm = w.upgrade("realm", VERSION, &w.realm).await.unwrap();
+    send(&mut realm, &RealmOut::Ready(true)).await;
+    encounter::wait_for_status(&w, &guest, true).await;
+
+    let command = wire::encode(&Command::Travel).unwrap();
+    for frame in [
+        Message::Text(r#""Travel""#.into()),
+        Message::Binary(command.repeat(2).into()),
+    ] {
+        let mut player = w.upgrade("ws", VERSION, &guest).await.unwrap();
+        let GatewayIn::Join { session, .. } = received(&mut realm).await else {
+            panic!("missing join")
+        };
+        timeout(WAIT_BUDGET, player.send(frame))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            matches!(read(&mut player).await, Message::Close(Some(frame))
+            if u16::from(frame.code) == 1008)
+        );
+        assert!(
+            matches!(received(&mut realm).await, GatewayIn::Leave { session: id }
+            if id == session)
+        );
+    }
+    assert!(w.status(&guest).online);
 }
 
 #[tokio::test]
@@ -210,6 +269,13 @@ async fn guest_and_worker_share_one_relay_with_private_replies_and_revocation() 
         WorkerDown::Heartbeat
     );
     assert!(w.status(&guest).online);
+    assert_eq!(
+        w.native_status(&guest),
+        Status {
+            version: VERSION,
+            online: true
+        }
+    );
     let mut player = w.upgrade("ws", VERSION, &guest).await.unwrap();
     let GatewayIn::Join { session, owner, .. } = received(&mut realm).await else {
         panic!("missing join")

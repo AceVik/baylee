@@ -1,13 +1,13 @@
 //! Non-blocking, bounded links. Charge the serialized frame until the socket
 //! write finishes. A slow player must never hold up the whole realm.
-use axum::extract::ws::Utf8Bytes;
-use baylee_world_protocol::MAX_FRAME;
+use baylee_world_protocol::{MAX_FRAME, wire};
+use bytes::Bytes;
 use serde::Serialize;
 use std::sync::Arc;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 
 pub(super) struct Packet {
-    pub text: Utf8Bytes,
+    pub bytes: Bytes,
     _charge: OwnedSemaphorePermit,
 }
 
@@ -41,15 +41,15 @@ impl Queue {
     }
 
     fn encode(&self, value: &impl Serialize) -> Option<Packet> {
-        let text = serde_json::to_string(value).ok()?;
-        if text.len() > MAX_FRAME {
+        let bytes = wire::encode(value).ok()?;
+        if bytes.len() > MAX_FRAME {
             return None;
         }
         let charge = Arc::clone(&self.bytes)
-            .try_acquire_many_owned(u32::try_from(text.len()).ok()?)
+            .try_acquire_many_owned(u32::try_from(bytes.len()).ok()?)
             .ok()?;
         Some(Packet {
-            text: text.into(),
+            bytes: bytes.into(),
             _charge: charge,
         })
     }

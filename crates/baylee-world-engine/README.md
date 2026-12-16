@@ -6,6 +6,21 @@ simulates a leased region against the same immutable data. The client
 receives the current NPCs, dialogue, appearance, offers and quest through
 the gateway.
 
+## File formats
+
+The Rust build script compiles the JSON source into the embedded
+`sonnenhain.bayworld`. A binary package begins with the eight ASCII bytes
+`BAYWORLD`, a one-byte container version (`01` in hex), then a single
+CBOR record. Its content version is independent of the container version.
+The loader also accepts the existing JSON format. Both paths apply the
+same checks before a worker can use a region.
+
+The [editor](../../web/world-editor/README.md) saves and exports binary
+packages by default. Import a JSON file and save it as a new project to
+convert it. To continue editing a JSON file, pass its path to `--file`.
+The 512 KiB limit includes the header. The editor also requires the
+compact JSON representation to fit in 512 KiB.
+
 ## Extend a region
 
 1. Copy the version 2 package. In `town.npcs`, duplicate villager 5. Give
@@ -24,7 +39,9 @@ the gateway.
    run `cargo run -p baylee-world-server -- --check-content`. This validates
    all regions and prints the digest and counts without connecting.
 4. Deploy identical bytes to the realm and every worker, set the same
-   variable for each process and restart them. The digest includes whitespace.
+   variable for each process and restart them. The digest covers the exact
+   file, including its binary header or any JSON whitespace. The JSON
+   source and compiled starter have different digests.
    The embedded package is the default when the variable is absent.
 
 New NPCs, patrols, quests and stock using the installed models and items
