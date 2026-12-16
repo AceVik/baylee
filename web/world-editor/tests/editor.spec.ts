@@ -11,9 +11,10 @@ function offlineAsset(route: Route, path: string) {
     "": "index.html",
     "editor.css": "editor.css",
     "wardrobe.css": "wardrobe.css",
+    "regions.png": "../../crates/baylee-client/assets/world/regions.png",
   };
   for (const module of [
-    "app", "draft", "fields", "world", "map", "armory", "balance", "construction",
+    "app", "draft", "fields", "world", "map", "landscape", "labels", "armory", "balance", "construction",
     "wardrobe", "emblem", "costume", "preview", "cbor",
   ])
     roots[module + ".js"] = "compiled/" + module + ".js";
@@ -31,6 +32,96 @@ function offlineAsset(route: Route, path: string) {
     },
   });
 }
+
+test("inspect linked gates, navigate eight districts and undo a legacy import", async ({ page }, info) => {
+  const live = info.project.name === "local";
+  const base = live ? "http://127.0.0.1:28797/" : "http://127.0.0.1:28796/";
+  const root = resolve("../../crates/baylee-world-engine/content");
+  const legacy = await readFile(resolve(root, "sonnenhain.json"));
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const regions = ["meadow", "fen", "ridge", "capital", "harbor"];
+  if (!live) {
+    const world = JSON.parse(legacy.toString());
+    world.version = 3;
+    for (const zone of regions)
+      world[zone] = JSON.parse(await readFile(resolve(root, zone + ".json"), "utf8"));
+    world.town.exits.push({ at: { x: 210, z: 10 }, edge: { x: 235, z: 10 }, to: "Meadow" });
+    world.forest.exits.push({ at: { x: 210, z: 65 }, edge: { x: 235, z: 65 }, to: "Fen" });
+    const source = JSON.stringify(world);
+    await page.route("**/*", (route) => {
+      const path = new URL(route.request().url()).pathname.slice(1);
+      if (path === "api/pack") return route.fulfill({
+        json: { source, revision: "new", name: "editor-qa.json" },
+      });
+      if (path === "api/check") return route.fulfill({ body: "ok" });
+      if (path === "api/figure") return route.fulfill({
+        contentType: "application/octet-stream", body: Buffer.from(movingTriangle()),
+      });
+      return offlineAsset(route, path);
+    });
+  }
+  await page.goto(base);
+  await expect(page.locator("#message")).toContainText("Paket gültig");
+  await expect(page.locator("#filename")).toContainText("editor-qa.json");
+  const tabs = page.locator("#regions button:visible");
+  await expect(tabs).toHaveCount(8);
+  for (const width of [860, 1179, 1180, 1440, 1600, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    const overflow = await page.evaluate(() => {
+      const header = document.querySelector("body > header")!;
+      return [...header.querySelectorAll("button")].filter((b) => {
+        const rect = b.getBoundingClientRect();
+        return b.scrollWidth > b.clientWidth + 1 || rect.top < 0 ||
+          rect.bottom > header.getBoundingClientRect().bottom + 1 ||
+          rect.x < 0 || rect.right > innerWidth || rect.height < 30;
+      }).map((node) => node.id);
+    });
+    expect(overflow, String(width)).toEqual([]);
+  }
+  const pictures = new Set<string>();
+  const sheet = page.waitForResponse(base + "regions.png");
+  for (const zone of regions) {
+    const tab = page.locator("#" + zone);
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-current", "location");
+    await expect(page.locator("#regionTitle")).toHaveText((await tab.getAttribute("aria-label"))!);
+    if (zone === "meadow") expect((await sheet).ok()).toBe(true);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    pictures.add(await page.locator("#atlas").evaluate((canvas: HTMLCanvasElement) =>
+      canvas.toDataURL("image/jpeg", .5)));
+    await page.screenshot({ path: info.outputPath(zone + ".png") });
+  }
+  expect(pictures.size).toBe(5);
+  await page.locator("#objects").click();
+  await page.locator("#catalog .entry").filter({ hasText: "Oberstadt" }).click();
+  await page.locator("#oppositeGate").click();
+  await expect(page.locator("#capital")).toHaveAttribute("aria-current", "location");
+  await expect(page.locator("#details h2")).toContainText("Hafenviertel");
+  await expect(page.locator("#oppositeGate")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#harbor")).toHaveAttribute("aria-current", "location");
+  await expect(page.locator("#undo")).toBeDisabled();
+  await page.locator("#capital").click();
+  await page.locator("#fitActor").click();
+  await page.locator("#wardTab-looks").click();
+  await page.locator("#wardStyle-Hide").click();
+  await page.locator("#wardApply").click();
+  await expect(page.locator("#wardrobe")).toBeHidden();
+  await page.locator("#harbor").click();
+  await page.getByLabel("Name · DE").click();
+  await page.getByLabel("Name · DE").fill("Gast am Anleger");
+  await page.locator("#check").click();
+  await expect(page.locator("#message")).toContainText("Paket gültig");
+  await page.locator("#file").setInputFiles({
+    name: "legacy.json", mimeType: "application/json", buffer: legacy,
+  });
+  await expect(tabs).toHaveCount(3);
+  await page.locator("#undo").click();
+  await expect(tabs).toHaveCount(8);
+  await expect(page.getByLabel("Name · DE")).toHaveValue("Gast am Anleger");
+  expect(errors).toEqual([]);
+});
 
 test("map updates coalesce and native dialogs survive fast navigation and reduced motion", async ({ page }, info) => {
   test.skip(info.project.name !== "offline");
@@ -389,7 +480,7 @@ test("review each DeepSeek request locally before sending it once", async ({ pag
 
 // The usual suite is entirely offline. The optional local run targets only
 // the disposable fixture described in README.md.
-test("author all three zones, review an AI diff, save and export", async ({ page }, info) => {
+test("author the three original zones, review an AI diff, save and export", async ({ page }, info) => {
   let source = await readFile(
     resolve("../../crates/baylee-world-engine/content/sonnenhain.json"),
     "utf8",

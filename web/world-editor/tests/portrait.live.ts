@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { decodePacket } from "../compiled/cbor.js";
 
-test("the binary editor retains a sculpted face across export and reload", async ({page}, info) => {
+test("the binary editor retains a sculpted face and harbour edits across export, import and reload", async ({page}, info) => {
   const url = "http://127.0.0.1:28798/";
   const opened = page.waitForResponse(url + "api/pack");
   await page.goto(url);
@@ -24,15 +25,46 @@ test("the binary editor retains a sculpted face across export and reload", async
   await page.screenshot({path: info.outputPath("portrait.png")});
   await click("wardApply");
   await expect(page.locator("#wardrobe")).toBeHidden();
+  await click("harbor");
+  const name = page.getByLabel("Name · DE");
+  const original = await name.inputValue();
+  await name.click();
+  await expect(name).toBeFocused();
+  await name.fill("Hafenmeisterin am Weststeg");
+  await expect(name).toHaveValue("Hafenmeisterin am Weststeg");
+  await expect(page.locator("#details h2")).toHaveText("Hafenmeisterin am Weststeg");
   const saved = page.waitForRequest(url + "api/pack");
   await click("save");
   expect((await saved).headers()["content-type"]).toBe("application/cbor");
+  const world = decodePacket((await saved).postDataBuffer()!) as Record<string, unknown>;
+  expect(world).toHaveProperty("harbor.npcs.0.name.de", "Hafenmeisterin am Weststeg");
   await expect(page.locator("#message")).toContainText("Gespeichert");
+  await page.locator("#file").setInputFiles({
+    name: "unvollstaendig.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ ...world, harbor: undefined })),
+  });
+  await expect(page.locator("#message")).toContainText(
+    "Sternhafen · Hafenviertel · Diese Region fehlt im Weltpaket.",
+  );
+  await expect(name).toHaveValue("Hafenmeisterin am Weststeg");
   const download = page.waitForEvent("download");
   await click("export");
   const bytes = await readFile(await (await download).path());
   expect(bytes.subarray(0, 9)).toEqual(Buffer.from("BAYWORLD\x01"));
+  await click("undo");
+  await expect(name).toHaveValue(original);
+  const imported = page.waitForResponse(url + "api/import");
+  await page.locator("#file").setInputFiles({
+    name: "districts.bayworld", mimeType: "application/octet-stream", buffer: bytes,
+  });
+  expect((await imported).headers()["content-type"]).toBe("application/cbor");
+  await expect(page.locator("#town")).toHaveAttribute("aria-current", "location");
+  await click("harbor");
+  await expect(name).toHaveValue("Hafenmeisterin am Weststeg");
   await page.reload();
+  await click("harbor");
+  await expect(name).toHaveValue("Hafenmeisterin am Weststeg");
+  await click("town");
   await click("fitActor");
   await click("wardTab-species");
   await expect(page.locator("#wardSpecies-Stoneborn")).toHaveAttribute("aria-pressed", "true");

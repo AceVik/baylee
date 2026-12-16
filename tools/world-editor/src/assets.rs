@@ -52,6 +52,10 @@ pub(super) async fn file(Path(name): Path<String>) -> Response {
             "text/css; charset=utf-8",
             include_bytes!("../../../web/world-editor/wardrobe.css").as_slice(),
         ),
+        "regions.png" => (
+            "image/png",
+            include_bytes!("../../../crates/baylee-client/assets/world/regions.png").as_slice(),
+        ),
         "homelands-a.png" => (
             "image/png",
             include_bytes!("../../../crates/baylee-client/assets/world/homelands-a.png").as_slice(),
@@ -87,6 +91,8 @@ pub(super) async fn file(Path(name): Path<String>) -> Response {
         "construction.js" => script!("construction.js"),
         "world.js" => script!("world.js"),
         "map.js" => script!("map.js"),
+        "landscape.js" => script!("landscape.js"),
+        "labels.js" => script!("labels.js"),
         "fields.js" => script!("fields.js"),
         "draft.js" => script!("draft.js"),
         "human.png" => icon!("human.png"),

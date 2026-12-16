@@ -3,6 +3,7 @@ import {
   blocker,
   bytes,
   catalogue,
+  destination,
   enemyOpenings,
   footprint,
   gear,
@@ -12,7 +13,7 @@ import {
   roles,
   zones,
 } from "./world.js";
-import type { Item, Loot, Npc, Point, Profile, Quest, Scene, Tool, Words, Zone } from "./world.js";
+import type { Item, Loot, Npc, Point, Profile, Quest, Scene, Tool, Words } from "./world.js";
 import {
   ancestry, assignBeard, assignGender, assignOrigin, beards, canGrowBeard,
   facePresets, hairstyle, origin, type Ancestry,
@@ -67,6 +68,7 @@ export function inspector(
   trash: () => void,
   showSolids: () => void,
   fitActor: (id: number, tab: "body") => void,
+  followGate: () => void,
 ) {
   const world = scene.world;
   const region = world[scene.zone];
@@ -188,7 +190,7 @@ export function inspector(
     );
     region.exits.forEach((g, index) =>
       root.append(
-        hint("Nach " + zones[g.to.toLowerCase() as Zone]),
+        hint("Nach " + zones[destination(g)]),
         coords(g.at, (p) => move(region, { kind: "exit", index }, p)),
         ...(world.version === 1 ? [] : [hint("Übergang am Rand"), coords(g.edge)]),
       ),
@@ -538,8 +540,11 @@ export function inspector(
   }
   if (kind === "exit") {
     const gate = region.exits[index];
-    heading("Nach " + zones[gate.to.toLowerCase() as Zone], "Übergang");
+    heading("Nach " + zones[destination(gate)], "Übergang");
+    const reverse = button("Gegentor öffnen →", followGate, "wide");
+    reverse.id = "oppositeGate";
     root.append(
+      reverse,
       title("Tor"),
       coords(gate.at, (p) => move(region, selection, p)),
       ...(world.version === 1 ? [] : [title("Grenzpunkt"), coords(gate.edge)]),

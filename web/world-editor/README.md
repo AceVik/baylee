@@ -3,7 +3,7 @@
 This German-language development client runs independently of the game.
 The [Rust binary](../../tools/world-editor/) embeds the UI, the project's
 [portraits and landscape](../../art/baylee/world/README.md) and the
-[starter world](../../crates/baylee-world-engine/content/sonnenhain.json).
+[starter world](../../crates/baylee-world-engine/content/).
 A desktop browser and the binary are sufficient to edit a world. No player
 account, database, running realm, JavaScript package manager or model is
 required.
@@ -75,9 +75,20 @@ buildings, market and water help orient the author. The **Objekte** list
 identifies the package's editable placements, blocked areas, spawn and
 gates, even where they overlap. Verify the final appearance in the game.
 
-1. Select **Sonnenhain**, **Flüsterwald** or **Echogewölbe**. Older version
-   1 projects retain their two original regions. The coordinates in the
-   inspector are integer decimetres, increasing east and south.
+1. Select a region in the header. Version 3 adds **Goldauen** (levels 1–3),
+   **Schilfbruch** (4–6), **Glutkamm** (7–10) and the two districts of
+   Sternhafen, **Oberstadt** and **Hafenviertel**. Open **Objekte** and
+   select an exit. **Gegentor öffnen** takes you to the matching gate
+   in the neighbouring region. Use the same button to return. The mint
+   line shows the crossing from a gate to the region boundary.
+   The coordinates in the inspector are integer decimetres, increasing
+   east and south.
+
+   Older projects keep their regions and version, including after saving.
+   Version 1 has Sonnenhain and Flüsterwald. Version 2 also has Echogewölbe.
+   The repository's `sonnenhain.json` is this legacy version 2 base. To
+   edit the complete starter use a new project file. The five individual
+   region files are build inputs. Import and export use whole worlds.
 2. In **Bauen**, choose a model and click the map to place it. Edit the
    angle, position and scale in **Eigenschaften**. Hatched areas represent
    collision. Draw a rectangle or circle, or select **Sperrfläche ableiten**
@@ -355,12 +366,15 @@ The default suite intercepts all web requests, exercises edits and reviews a
 model fixture without accessing a server or writing a world. It checks
 that a dialog can reopen immediately, focus returns to its owner and
 multiple map changes within a frame produce just one paint.
+The map tests cover all eight regions, return gates, header layout at six
+display widths and restoring the expanded world after a legacy import.
 
 Opt-in browser checks use a separately started binary.
 
 * With a fresh disposable file named `portrait-qa.bayworld` and port
   28798, `npm --prefix web/world-editor exec -- playwright test --project=portrait`
-  exercises the actual binary portrait preview, save, export and reload.
+  edits a face and a harbour resident, rejects a package with a missing
+  district and checks binary save, export, import and reload.
 
 * With a fresh disposable file named `editor-qa.json` and port 28797,
   `npm --prefix web/world-editor run live` edits and **saves** that

@@ -1,4 +1,15 @@
-export const zones = { town: "Sonnenhain", forest: "Flüsterwald", dungeon: "Echogewölbe" };
+export const zones = {
+    town: "Sonnenhain",
+    forest: "Flüsterwald",
+    dungeon: "Echogewölbe",
+    meadow: "Goldauen",
+    fen: "Schilfbruch",
+    ridge: "Glutkamm",
+    capital: "Sternhafen · Oberstadt",
+    harbor: "Sternhafen · Hafenviertel",
+};
+// Keep the full names for search, inspectors and accessible button names.
+export const captions = { ...zones, capital: "Oberstadt", harbor: "Hafenviertel" };
 export const keys = Object.keys(zones);
 export const roles = {
     Guide: "Wegweiser",
@@ -96,6 +107,15 @@ export const coord = (n) => clamp(Math.round(n));
 export const equal = (a, b) => a?.kind === b.kind && a.index === b.index;
 export const available = (w) => keys.filter((k) => w[k]);
 export const allNpcs = (w) => available(w).flatMap((k) => w[k].npcs);
+export const destination = (gate) => gate.to.toLowerCase();
+/** Match by name. Exits can be listed in different orders on the two banks. */
+export function oppositeGate(world, from, index) {
+    const zone = destination(world[from].exits[index]);
+    const reverse = world[zone]?.exits.findIndex((gate) => destination(gate) === from);
+    if (reverse === undefined || reverse < 0)
+        return;
+    return { zone, index: reverse };
+}
 // Visual extents of the client's modular kit in decimetres. Tree canopies
 // extend beyond their collidable trunk, arches and roofs remain passable.
 const extents = {

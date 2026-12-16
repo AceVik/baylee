@@ -1,4 +1,4 @@
-import { allNpcs, blocker, bytes, catalogue, enemyOpenings, footprint, gear, items, models, move, roles, zones, } from "./world.js";
+import { allNpcs, blocker, bytes, catalogue, destination, enemyOpenings, footprint, gear, items, models, move, roles, zones, } from "./world.js";
 import { ancestry, assignBeard, assignGender, assignOrigin, beards, canGrowBeard, facePresets, hairstyle, origin, } from "./costume.js";
 import { portrait } from "./emblem.js";
 export function el(tag, cls = "", text) {
@@ -36,7 +36,7 @@ function row(...children) {
     box.append(...children);
     return box;
 }
-export function inspector(root, scene, lang, change, tool, trash, showSolids, fitActor) {
+export function inspector(root, scene, lang, change, tool, trash, showSolids, fitActor, followGate) {
     const world = scene.world;
     const region = world[scene.zone];
     const selection = scene.selected;
@@ -135,7 +135,7 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
     if (!selection) {
         heading(zones[scene.zone], "Region · 48 × 48 m");
         root.append(hint("Wähle ein Objekt in der Karte oder in der Liste aus. Ziehen verschiebt es. Die rechte Maustaste bewegt die Karte."), title("Startpunkt"), coords(region.spawn), title("Übergänge"));
-        region.exits.forEach((g, index) => root.append(hint("Nach " + zones[g.to.toLowerCase()]), coords(g.at, (p) => move(region, { kind: "exit", index }, p)), ...(world.version === 1 ? [] : [hint("Übergang am Rand"), coords(g.edge)])));
+        region.exits.forEach((g, index) => root.append(hint("Nach " + zones[destination(g)]), coords(g.at, (p) => move(region, { kind: "exit", index }, p)), ...(world.version === 1 ? [] : [hint("Übergang am Rand"), coords(g.edge)])));
         return;
     }
     const { kind, index } = selection;
@@ -333,8 +333,10 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
     }
     if (kind === "exit") {
         const gate = region.exits[index];
-        heading("Nach " + zones[gate.to.toLowerCase()], "Übergang");
-        root.append(title("Tor"), coords(gate.at, (p) => move(region, selection, p)), ...(world.version === 1 ? [] : [title("Grenzpunkt"), coords(gate.edge)]));
+        heading("Nach " + zones[destination(gate)], "Übergang");
+        const reverse = button("Gegentor öffnen →", followGate, "wide");
+        reverse.id = "oppositeGate";
+        root.append(reverse, title("Tor"), coords(gate.at, (p) => move(region, selection, p)), ...(world.version === 1 ? [] : [title("Grenzpunkt"), coords(gate.edge)]));
     }
     if (kind === "spawn") {
         heading("Startpunkt", zones[scene.zone]);

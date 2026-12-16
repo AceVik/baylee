@@ -92,6 +92,40 @@ pub(super) fn save(file: &Path, bytes: &[u8], expected: &str) -> Result<String, 
 mod tests {
     use super::*;
     use baylee_world_engine::World;
+    use baylee_world_protocol::Zone;
+
+    #[test]
+    fn every_starter_region_is_editable_and_the_worker_reads_the_city_changes() {
+        let draft = tempfile::tempdir().unwrap();
+        let file = draft.path().join("districts.bayworld");
+        let (source, revision) = read(&file).unwrap();
+        let mut world: serde_json::Value = serde_json::from_str(&source).unwrap();
+        assert_eq!(world["version"], 3);
+        for zone in Zone::ALL {
+            let key = serde_json::to_value(zone).unwrap();
+            let region = &mut world[key.as_str().unwrap().to_ascii_lowercase()];
+            assert!(region["exits"].as_array().is_some_and(|g| !g.is_empty()));
+            region["npcs"][0]["name"]["de"] = format!("Gast aus {zone:?}").into();
+        }
+        let bytes = serde_json::to_vec(&world).unwrap();
+        let hash = save(&file, &bytes, &revision).unwrap();
+        let worker = World::load(&file).unwrap();
+        assert_eq!(worker.digest(), hash);
+        assert_eq!(worker.regions(), &Zone::ALL);
+        for zone in Zone::ALL {
+            assert_eq!(
+                worker.zone(zone).npcs[0].name.de,
+                format!("Gast aus {zone:?}")
+            );
+        }
+        world.as_object_mut().unwrap().remove("harbor");
+        let invalid = serde_json::to_vec(&world).unwrap();
+        assert_eq!(
+            save(&file, &invalid, &hash).unwrap_err().0,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(read(&file).unwrap().1, hash);
+    }
 
     #[test]
     fn binary_save_export_import_and_worker_agree_on_exact_bytes() {
