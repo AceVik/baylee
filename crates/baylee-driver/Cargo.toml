@@ -46,7 +46,6 @@ baylee-view.workspace = true
 getrandom.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
 zeroize.workspace = true
 ort = { workspace = true, optional = true }
 
