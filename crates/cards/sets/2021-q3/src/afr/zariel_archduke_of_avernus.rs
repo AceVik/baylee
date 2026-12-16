@@ -14,7 +14,7 @@ card!(
     oracle_id = "04ddb495-e9b0-47bf-b892-c7ae7b87c10c",
     scryfall_id = "7be5b866-d479-4698-98b2-87a973f6b8f6",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Zariel, Archduke of Avernus",
         mana_cost = mana!("{2}{R}{R}"),

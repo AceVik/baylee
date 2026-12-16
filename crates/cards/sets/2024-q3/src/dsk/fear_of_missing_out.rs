@@ -14,7 +14,7 @@ card!(
     oracle_id = "236ce592-1321-4a7c-b695-fd84496f8924",
     scryfall_id = "9d48aaff-46ab-411b-9456-171d4709f951",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Fear of Missing Out",
         mana_cost = mana!("{1}{R}"),

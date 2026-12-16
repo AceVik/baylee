@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod fear_of_missing_out;
 mod spirit_of_the_labyrinth;
 
 mod spirited_companion;

@@ -20,7 +20,7 @@ card!(
     scryfall_id = "bfedfd30-8075-429e-a0fa-4919920c8632",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::FLYING.union(KeywordSet::TRAMPLE),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Earthquake Dragon",
         mana_cost = mana!("{14}{G}"),

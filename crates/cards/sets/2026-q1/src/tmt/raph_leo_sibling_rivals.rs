@@ -12,7 +12,7 @@ card!(
     scryfall_id = "49293f77-5d7b-4106-b485-db6ce0ed37e6",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Raph & Leo, Sibling Rivals",
         mana_cost = mana!("{1}{R/W}{R/W}"),

@@ -15,7 +15,7 @@ card!(
     oracle_id = "f7f78825-10d6-441a-ae26-51b77cc271cd",
     scryfall_id = "f75e6145-79a4-4400-8e0a-c334e4a780fb",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hexplate Wallbreaker",
         mana_cost = mana!("{3}{R}{R}"),

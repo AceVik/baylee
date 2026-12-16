@@ -9,4 +9,5 @@ use super::mv_2::{
 use super::*;
 
 mod genji_glove;
+mod hexplate_wallbreaker;
 mod pariah_s_shield;

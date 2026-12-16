@@ -17,7 +17,7 @@ card!(
     oracle_id = "fe9f6825-597b-4d80-ab7c-f4ee4e824b6f",
     scryfall_id = "95318d85-4a08-47ac-a43d-ea83c0bea81c",
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Summon: Bahamut",
         mana_cost = mana!("{9}"),

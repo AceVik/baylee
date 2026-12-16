@@ -11,7 +11,7 @@ card!(
     oracle_id = "05678253-a40f-4c11-8ac4-335b3a02532e",
     scryfall_id = "ad89ace6-b872-4a56-8128-795119ceb972",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Blue, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Finest Hour",
         mana_cost = mana!("{2}{G}{W}{U}"),

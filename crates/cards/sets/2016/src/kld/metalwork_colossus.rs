@@ -17,7 +17,7 @@ card!(
     index = index::METALWORK_COLOSSUS,
     oracle_id = "64ffe529-ba53-48ec-8af1-b046fbd1f0cc",
     scryfall_id = "d7e2d686-1fbc-449a-9af4-f00a71ff7911",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Metalwork Colossus",
         mana_cost = mana!("{11}"),

@@ -26,7 +26,7 @@ card!(
     scryfall_id = "b9f1dbdc-e590-48a4-bc52-e9e4e907fb82",
     color_identity = ColorSet::from_slice(&[Color::Green]),
     keywords = KeywordSet::TRAMPLE,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Nyxborn Behemoth",
         mana_cost = mana!("{10}{G}{G}"),
