@@ -364,8 +364,8 @@ pub fn unit_dirs(build: &Path, files: &BTreeSet<PathBuf>) -> BTreeSet<PathBuf> {
 /// one this build did not have and removed it, so every build after it, the
 /// test step's and the next run's, compiled the 20 such binaries again and
 /// every test above them: the gateway's whole crate among them (`gateway`
-/// has no library), 8 minutes of a debug job whose diff was three documents
-/// (run 49501917390). The copy is a hard link where cargo could make one and
+/// has no library), most of a debug job's 8-minute build for a diff of three
+/// documents (run 49501917390). The copy is a hard link where cargo could make one and
 /// a copy where not, so the contents decide.
 fn uplifted_from(build: &Path, file: &Path) -> BTreeSet<PathBuf> {
     let (Some(dir), Some(profile)) = (file.parent(), build.parent()) else {

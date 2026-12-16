@@ -18,13 +18,16 @@
 //! 30.10.2026; [`NOT_CI`]).
 //!
 //! `-p` differs from `--workspace` in one more thing: cargo unifies features
-//! over the packages a command selects. A group builds the crates below it
-//! with the features its own packages ask for, not with every feature any
-//! crate of the workspace asks for, so its tests run against a build closer
-//! to the shipped one; a crate that compiled only because another crate
-//! turned a feature on for it no longer does. The crates that turn features
-//! on in each other (the card tests and `baylee-engine/test-support`, the
-//! client crates and `baylee-client-core/test-support`) share a group.
+//! over the packages a command selects, so a group builds what it tests with
+//! the features its own packages ask for. The crates that turn features on in
+//! each other share a group (the card tests and `baylee-engine/test-support`,
+//! the client crates and `baylee-client-core/test-support`, the gateway and
+//! `baylee-mcp/http`), and the game host turns its shipped `foresight` on for
+//! its own tests. Compared on 16.12.2026, every package a group tests had the
+//! features it had under `--workspace` but one: `rules` builds
+//! `baylee-engine` without `fork`, `fuzz` and `test-support`. Its unit tests
+//! do not notice (all three are `cfg(any(test, feature = …))` there); its two
+//! integration tests and its bench build it without them.
 use crate::{gate::BENCH_SMOKE, run};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;

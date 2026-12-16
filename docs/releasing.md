@@ -292,9 +292,9 @@ restored by every run of the group. Three steps make that safe
   names that build only by its copy in `target/<profile>/`; until 16.12.2026
   the removal took those 20 units for stale, so every later build, the test
   step's and the next run's, compiled them and every test above them again
-  (the gateway's whole crate among them: 8 minutes of a debug job whose diff
-  was three documents, run 49501917390, and 2.7 more in each optimized job's
-  test step). It now finds each one's unit by the copy's contents.
+  (the gateway's whole crate among them: most of the 8 minutes a debug job
+  built for a diff of three documents, run 49501917390, and all of the 2.7
+  minutes each optimized job's test step compiled). It now finds each one's unit by the copy's contents.
 - The cache is saved before any test runs, so nothing a test writes is kept.
 - `cargo dev ci-cache prepare <name>`, after the restore: a fresh checkout makes
   every file newer than any cached build, so Cargo would rebuild everything.
@@ -440,11 +440,18 @@ in none or in two stops every test job before it builds, and `baylee-dev`'s
 tests say so first. `REQUIRED_JOBS` names all ten rows, and tests in
 `baylee-dev` and `baylee-tools` pin both matrices to the groups and to that
 list. `-p` also means Cargo unifies features over the group's packages, not
-the whole workspace, so a crate below them is built with the features its
-group asks for; the crates that turn features on in each other (the card
-tests and the engine's `test-support`, the client crates and the client
-core's) share a group. Each group builds from its own caches (§"Build reuse
-and caches").
+the whole workspace, so nearly every unit's hash differs from a `--workspace`
+build's and from the other groups': each group builds from its own caches
+(§"Build reuse and caches"). The crates that turn features on in each other
+share a group (the card tests and the engine's `test-support`, the client
+crates and the client core's, the gateway and `baylee-mcp`'s `http`, whose
+tests exist only with it), and the game host turns its shipped `foresight`
+on for its own tests. Compared on 16.12.2026: the five groups list the same
+36,806 tests as the workspace, none twice, and every package a group tests
+has the features it had under `--workspace` but the engine in `rules`, built
+without `fork`, `fuzz` and `test-support`. Its unit tests do not notice (the
+three are `cfg(any(test, feature = …))` there); its two integration tests and
+its bench build it without them.
 
 Measured before the groups (seven green main pushes, 10.–15.12.2026,
 minutes; the step times of `cargo tools release timings`): every other job
@@ -452,9 +459,10 @@ was done by minute 42, the four test jobs were the run's end. A debug half
 took 38–58: 7–24 building, 22–42 running its half of the tests. An
 optimized half took 51–75: 25–51 building, 15–26 running. Run 49501917390
 (15.12.2026, a diff of three documents) built for 8 minutes per debug half
-and 28 and 36 per optimized half. The debug build was the 20 binaries
-`ci-cache` removed after every build (§"Build reuse and caches"), the
-optimized one the commit stamp: `baylee-train` (under the gateway's tests and
+and 28 and 36 per optimized half. Most of the debug build was the 20
+binaries `ci-cache` removed after every build (§"Build reuse and caches");
+it also rebuilt the client table, the world UI and `baylee-tools`, for a
+reason not found yet. The optimized build was the commit stamp: `baylee-train` (under the gateway's tests and
 xtask) started 4 minutes in and the gateway after 17, and the last crate was
 done after 36. Test time on main, the sum over all tests: 11,061 s debug and
 8,364 s optimized, 36,665 tests each; the longest are
