@@ -3,6 +3,7 @@
 mod composer;
 mod feed;
 mod panel;
+mod placement;
 #[cfg(test)]
 mod tests;
 
@@ -97,6 +98,7 @@ enum Action {
 
 #[derive(Resource, Default)]
 struct Chat {
+    placement: placement::Placement,
     owner: Option<Uuid>,
     zone: Option<Zone>,
     party: Vec<Uuid>,
@@ -289,6 +291,17 @@ fn visible(client: &WorldClient, draft: &Draft) -> bool {
 
 #[derive(SystemParam)]
 struct Controls<'w, 's> {
+    grips: Query<
+        'w,
+        's,
+        (
+            &'static placement::Grip,
+            &'static ComputedNode,
+            &'static UiGlobalTransform,
+        ),
+    >,
+    windows: Query<'w, 's, &'static Window, With<bevy::window::PrimaryWindow>>,
+    scale: Res<'w, UiScale>,
     roots: Query<'w, 's, Entity, With<panel::Root>>,
     hover: Option<Res<'w, HoverMap>>,
     parents: Query<'w, 's, &'static ChildOf>,
@@ -308,6 +321,41 @@ struct Controls<'w, 's> {
 }
 
 impl Controls<'_, '_> {
+    fn drag(&self, placement: &mut placement::Placement) -> bool {
+        let captured = placement.drag.is_some();
+        let Some(mouse) = self
+            .mouse
+            .as_deref()
+            .filter(|m| m.pressed(MouseButton::Left))
+        else {
+            placement.drag = None;
+            return captured;
+        };
+        let Ok(window) = self.windows.single() else {
+            placement.drag = None;
+            return captured;
+        };
+        let Some(cursor) = baylee_client_kit::scale::cursor(window, Some(&self.scale)) else {
+            placement.drag = None;
+            return captured;
+        };
+        if mouse.just_pressed(MouseButton::Left) {
+            // A press and a cursor move can arrive in the same frame.
+            // Hit test the rendered grip directly, before the next hover pass.
+            let physical = cursor * self.scale.0 * window.scale_factor();
+            if let Some((&grip, _, _)) = self
+                .grips
+                .iter()
+                .find(|(_, node, pose)| node.contains_point(**pose, physical))
+            {
+                placement.begin(grip, cursor);
+            }
+        } else {
+            placement.update(cursor);
+        }
+        placement.drag.is_some()
+    }
+
     fn writing(&self) -> bool {
         self.focus.get().and_then(|e| self.actions.get(e).ok()) == Some(&Action::Write)
     }
@@ -371,13 +419,15 @@ fn handle(
     }
     capture.typing = chat.typing;
     if !visible(&client, &draft) || ui.holds.0 {
+        chat.placement.drag = None;
         chat.typing = false;
         chat.paste = None;
         ui.blur();
         ui.keys.clear();
         return;
     }
-    capture.hovered = !presses.is_empty()
+    capture.hovered = ui.drag(&mut chat.placement)
+        || !presses.is_empty()
         || ui
             .roots
             .iter()

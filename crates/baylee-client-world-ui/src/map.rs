@@ -8,6 +8,8 @@ mod regions;
 #[cfg(test)]
 mod tests;
 mod track;
+mod tracker;
+pub(crate) use tracker::Tracker;
 
 use baylee_client_core::Phrase;
 use baylee_client_kit::{controls, glyph, px_fixed, surfaces::ModalScrim, tokens};
@@ -45,12 +47,25 @@ impl Plugin for MapPlugin {
 impl Canvas<'_, '_, '_> {
     pub(crate) fn minimap(&mut self, view: &Snapshot) {
         let m = self.kit.m;
-        let frame = self.glass(
+        let mut chart = Chart::travelling(m.factor);
+        chart.size = chart.size.min(self.size * Vec2::new(0.30, 0.32));
+        let rail = self.node(
             self.root,
             Node {
                 position_type: PositionType::Absolute,
-                top: m.px(86.),
+                top: m.px(16.),
                 right: m.px(20.),
+                width: px_fixed(chart.size.x + m.scaled(10.) + 2.),
+                max_height: px_fixed((self.size.y - m.scaled(144.)).max(0.)),
+                row_gap: m.px(8.),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },
+        );
+        let frame = self.glass(
+            rail,
+            Node {
+                flex_shrink: 0.,
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 padding: UiRect::all(m.px(5.)),
@@ -60,10 +75,10 @@ impl Canvas<'_, '_, '_> {
         let label = AccessibleLabel::new(self.tr(Phrase::WorldMap));
         self.cmd.entity(frame).insert((
             Name::new("Adventure · minimap"),
+            baylee_client_kit::glass::ground(baylee_client_kit::glass::Density::Clear),
             label,
             button("map", Action::Open(Panel::Map)),
         ));
-        let chart = Chart::travelling(m.factor);
         self.plot(frame, view, chart);
         let foot = self.node(
             frame,
@@ -80,6 +95,7 @@ impl Canvas<'_, '_, '_> {
         if let Some(cap) = controls::key_cap(self.cmd, self.kit, Panel::Map.shortcut()) {
             self.cmd.entity(foot).add_child(cap);
         }
+        self.quest_tracker(rail, view);
     }
 
     pub(crate) fn map(&mut self, view: &Snapshot) {
@@ -131,8 +147,9 @@ impl Canvas<'_, '_, '_> {
         self.headline(legend, glyph::COMPASS, self.tr(zone_name(view.me.zone)));
         self.rule(legend);
         let body = self.scroller(legend);
-        self.objective(body, view);
+        self.destinations(body, view);
         self.regions(body, view);
+        self.objective(body, view);
         self.section(body, self.tr(Phrase::WorldMap), "");
         self.key(body, view);
         self.spacer(legend);
@@ -143,6 +160,42 @@ impl Canvas<'_, '_, '_> {
             self.tr(Phrase::ShellClose),
             button("close", Action::Close),
         );
+    }
+
+    fn destinations(&mut self, body: Entity, view: &Snapshot) {
+        use baylee_world_client_core::AtlasTrip;
+        if let Some(place) = view.me.portal {
+            let label = format!(
+                "{} · {}",
+                self.tr(Phrase::WorldReturnPortal),
+                self.tr(zone_name(place.origin))
+            );
+            self.compact(
+                body,
+                glyph::COMPASS,
+                &label,
+                crate::input::choice(
+                    "atlas-trip",
+                    0,
+                    false,
+                    Action::AtlasTrip(AtlasTrip::Return(place)),
+                ),
+            );
+        }
+        for (index, gate) in view.exits.iter().enumerate() {
+            let trip = AtlasTrip::Exit(view.me.zone, gate.to);
+            self.compact(
+                body,
+                glyph::COMPASS,
+                &crate::projection::travel(gate.to, self.lang()),
+                crate::input::choice(
+                    "atlas-trip",
+                    index as u8 + u8::from(view.me.portal.is_some()),
+                    false,
+                    Action::AtlasTrip(trip),
+                ),
+            );
+        }
     }
 
     fn objective(&mut self, body: Entity, view: &Snapshot) {

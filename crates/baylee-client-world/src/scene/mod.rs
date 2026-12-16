@@ -35,12 +35,11 @@ const INK: u32 = 0x19_3b_4a;
 const GOLD: u32 = 0xe9_ad_52;
 const BRONZE: u32 = 0x76_50_34;
 
-const MODELS: [&[u8]; 8] = [
+const MODELS: [&[u8]; 7] = [
     include_bytes!("../../../baylee-client/assets/world/models/fountain.bin"),
     include_bytes!("../../../baylee-client/assets/world/models/lamp.bin"),
     include_bytes!("../../../baylee-client/assets/world/models/house.bin"),
     include_bytes!("../../../baylee-client/assets/world/models/tavern.bin"),
-    include_bytes!("../../../baylee-client/assets/world/models/portal.bin"),
     include_bytes!("../../../baylee-client/assets/world/models/ruin.bin"),
     include_bytes!("../../../baylee-client/assets/world/models/clock.bin"),
     include_bytes!("../../../baylee-client/assets/world/models/townhouse.bin"),
@@ -52,7 +51,6 @@ pub(crate) enum Landmark {
     Lamp,
     House,
     Tavern,
-    Portal,
     Ruin,
     Clock,
     Townhouse,
@@ -174,13 +172,6 @@ impl<'a, 'w, 's> Painter<'a, 'w, 's> {
             Landmark::Fountain => {
                 self.building(mesh, pose, 1.15, 2.45);
             }
-            Landmark::Portal => {
-                let arch = self.building(mesh, pose, 3.0, 5.2);
-                self.threshold(at);
-                magic::gate(self, arch);
-                crate::camera::portal_glow(self.commands, self.parent, at);
-                fire::gate(self, arch, at);
-            }
             Landmark::Ruin => {
                 self.building(mesh, pose, 0.79, 4.0);
             }
@@ -199,6 +190,9 @@ impl<'a, 'w, 's> Painter<'a, 'w, 's> {
     }
 
     fn threshold(&mut self, at: Vec3) {
+        magic::gate(self, at);
+        crate::camera::portal_glow(self.commands, self.parent, at);
+        let scale = 0.48;
         let mut inlay = Patch::default();
         for (r, outer, hue) in [
             (1.57, 1.64, GOLD),
@@ -207,10 +201,10 @@ impl<'a, 'w, 's> Painter<'a, 'w, 's> {
             (2.81, 2.88, TEAL),
             (2.88, 2.91, GOLD),
         ] {
-            inlay.band(Vec3::ZERO, r, outer, 84, hue);
+            inlay.band(Vec3::ZERO, r * scale, outer * scale, 84, hue);
         }
         for i in 0..28 {
-            let dir = radial(i, 28);
+            let dir = radial(i, 28) * scale;
             let w = Vec3::Y.cross(dir) * 0.08;
             let mid = dir * 2.18;
             let tip = dir * if i % 7 == 0 { 2.76 } else { 2.47 };
@@ -289,9 +283,9 @@ pub(super) fn paint(
                 Zone::Dungeon => dungeon::paint(&mut draw, &snapshot.obstacles),
             }
             kit::paint(&mut draw, &snapshot.scenery);
-            draw.landmark(Landmark::Portal, crate::ground(exit), 0.0);
+            draw.threshold(crate::ground(exit));
             for passage in snapshot.exits.iter().skip(1) {
-                draw.landmark(Landmark::Portal, crate::ground(passage.at), 0.0);
+                draw.threshold(crate::ground(passage.at));
             }
         }
         View::Create => {
@@ -394,7 +388,7 @@ mod tests {
             let mut commands = world.commands();
             let mut draw = Painter::new(&mut commands, parent, &mut meshes, &mut materials);
             for centre in ends {
-                draw.landmark(Landmark::Portal, centre, 0.0);
+                draw.threshold(centre);
             }
         }
         world.flush();
@@ -411,7 +405,7 @@ mod tests {
                     }
                 }
             }
-            assert_eq!((teal, amber), (1, 2));
+            assert_eq!((teal, amber), (1, 0));
         }
         world.despawn(parent);
         assert!(lights.iter(&world).next().is_none());

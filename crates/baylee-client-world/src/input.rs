@@ -37,7 +37,7 @@ const TIMEOUT: f64 = 15.0;
 pub(super) struct Route {
     follow: Option<Person>,
     pickup: Option<Uuid>,
-    portal: Option<baylee_world_protocol::ReturnPortal>,
+    portal: Option<baylee_world_client_core::AtlasTrip>,
     last: Option<Point>,
     pending: Option<Point>,
     pressed: Option<(Vec2, f64)>,
@@ -106,16 +106,17 @@ fn tile(p: Vec3) -> Point {
     }
 }
 
-// Tap a tall gate to approach its interaction point. Holding and dragging
-// through the arch still aims at the ground beyond the crossing.
+// Only a tap on a vortex opens the atlas. Dragging still aims at the ground.
 fn portal(ray: Ray3d, world: &Snapshot) -> Option<Point> {
     world
         .exits
         .iter()
-        .filter_map(|gate| {
-            let centre = ground(gate.at) + Vec3::Y * 1.45 - ray.origin;
+        .map(|gate| gate.at)
+        .chain(world.me.portal.map(|place| place.town))
+        .filter_map(|at| {
+            let centre = ground(at) + Vec3::Y * 1.0 - ray.origin;
             let distance = ray.direction.cross(centre).length_squared();
-            (distance < 2.2 * 2.2 && ray.direction.dot(centre) > 0.0).then_some((distance, gate.at))
+            (distance < 0.96 * 0.96 && ray.direction.dot(centre) > 0.0).then_some((distance, at))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, at)| at)
@@ -433,6 +434,7 @@ pub(super) fn navigate(
     else {
         return;
     };
+    let trip = client.atlas_trip.take();
     let Some(world) = client
         .view
         .as_ref()
@@ -461,6 +463,18 @@ pub(super) fn navigate(
             client.send(Intent::Steer(direction));
         }
     }
+    if let Some(trip) = trip
+        && !locked
+        && let Some(view) = client.view.as_deref()
+    {
+        visible.set_if_neq(Visibility::Hidden);
+        let intents = route.through_portal(view, now, true, Some(trip));
+        client.following = None;
+        for intent in intents.unwrap_or_default() {
+            client.send(intent);
+        }
+        return;
+    }
     if locked || hud_route || client.blocked {
         route.suspend(locked || hud_route || click);
         visible.set_if_neq(Visibility::Hidden);
@@ -483,11 +497,9 @@ pub(super) fn navigate(
     if !click && route.until <= 0.0 {
         return;
     }
-    let clicked_portal =
-        click && focused && cursor.is_some_and(|pos| pointer.portal_at(pos, world));
     if let Some(intents) = route
         .collect(world, now, click, drop)
-        .or_else(|| route.through_portal(world, now, click, clicked_portal))
+        .or_else(|| route.through_portal(world, now, click, None))
     {
         visible.set_if_neq(Visibility::Hidden);
         for intent in intents {
@@ -509,6 +521,19 @@ pub(super) fn navigate(
     let Some(world) = client.view.as_deref() else {
         return;
     };
+    if click
+        && focused
+        && let Some((at, None)) = pick
+        && (world.exits.iter().any(|gate| gate.at == at)
+            || world.me.portal.is_some_and(|place| place.town == at))
+    {
+        route.suspend(true);
+        visible.set_if_neq(Visibility::Hidden);
+        client.open_atlas = true;
+        client.following = None;
+        client.send(Intent::Steer(Point::default()));
+        return;
+    }
     let intents = route.step(world, now, click, pick);
     if !down {
         route.pressed = None;
@@ -548,7 +573,7 @@ mod tests {
     }
 
     #[test]
-    fn both_forest_portals_approach_the_arch_and_ground_clicks_pass_through() {
+    fn both_forest_vortices_are_pickable_and_ground_clicks_pass_through() {
         let view = snapshot(Zone::Forest);
         assert_eq!(view.exits.len(), 2);
         let above = |at| Ray3d::new(ground(at) + Vec3::Y * 10.0, Dir3::NEG_Y);

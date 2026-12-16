@@ -47,6 +47,7 @@ pub(super) fn run(binary: &Path, launch: &Launch, dir: &Path, seal: bool) -> Res
             host.resize(launch.opens_at())?;
             friend.resize(launch.opens_at())?;
             converse(host, friend, "chat-zone", "Treffen wir uns am Brunnen?")?;
+            arrange_chat(friend)?;
             photograph(friend, "gebietschat")?;
             invite(host, friend, &leader, &ally)?;
             click(host, "close", 0)?;
@@ -63,6 +64,29 @@ pub(super) fn run(binary: &Path, launch: &Launch, dir: &Path, seal: bool) -> Res
         })?;
         if seal { Ok(()) } else { return_to_hub(host) }
     })
+}
+
+/// The grips sit immediately outside the channel and collapse controls.
+fn arrange_chat(client: &Client) -> Result<()> {
+    let before = client.wait_until("chat grips", |s| visible(s, "chat-zone", 0))?;
+    let zone = ui::matches(&before, "chat-zone", 0)[0];
+    let from = at(zone.x - 10., zone.centre().1);
+    client.drag(from, at(zone.x + 35., zone.centre().1 - 26.))?;
+    let moved = client.wait_until("move chat", |s| {
+        ui::matches(s, "chat-zone", 0)
+            .first()
+            .is_some_and(|r| r.x > zone.x + 15. && r.y < zone.y - 8.)
+    })?;
+    let fold = ui::matches(&moved, "chat-minimize", 0)[0];
+    let x = fold.x + fold.w + 10.;
+    let y = fold.centre().1;
+    client.drag(at(x, y), at(x + 86., y - 43.))?;
+    client.wait_until("resize chat", |s| {
+        ui::matches(s, "chat-minimize", 0)
+            .first()
+            .is_some_and(|r| r.x > fold.x + 25. && r.y < fold.y - 10.)
+    })?;
+    Ok(())
 }
 
 /// Wait for the other client to render the line. An optimistic local echo
@@ -145,10 +169,10 @@ fn duel_seal(host: &mut Client, friend: &mut Client) -> Result<()> {
     use std::time::Duration;
     // The fountain blocks a direct northbound path from the meeting spot.
     walk(host, -32, 18)?;
-    for z in [-55, -108, -160, -210] {
+    for z in [-55, -108, -160] {
         walk(host, 0, z)?;
     }
-    click(host, "interact", 0)?;
+    ui::north_portal(host)?;
     host.wait_until("forest arrival", |s| {
         s.at("/adventure/player/zone") == "Forest"
     })?;

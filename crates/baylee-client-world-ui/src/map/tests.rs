@@ -146,6 +146,29 @@ fn pin(game: &mut App, subject: Subject) -> (Entity, UiTransform) {
 }
 
 #[test]
+fn portal_click_opens_the_atlas_and_only_a_selection_requests_a_route() {
+    use baylee_world_client_core::AtlasTrip;
+    let mut game = app();
+    let mut view = snapshot();
+    view.me.zone = Zone::Forest;
+    view.exits = vec![gate(Zone::Town, 180), gate(Zone::Dungeon, -180)];
+    view.exit = view.exits[0].at;
+    show(&mut game, Event::View(view));
+    game.world_mut().resource_mut::<WorldClient>().open_atlas = true;
+    game.update();
+    assert!(control(&mut game, "atlas-trip", 0).is_some());
+    assert!(game.world().resource::<WorldClient>().atlas_trip.is_none());
+    press(&mut game, "atlas-trip", 1);
+    let client = game.world().resource::<WorldClient>();
+    assert_eq!(
+        client.atlas_trip,
+        Some(AtlasTrip::Exit(Zone::Forest, Zone::Dungeon))
+    );
+    assert!(client.outbox.is_empty() && !client.open_atlas);
+    assert!(control(&mut game, "atlas-trip", 0).is_none());
+}
+
+#[test]
 fn private_portal_shortcut_respects_reach_and_modal_panels() {
     use baylee_world_protocol::{Command as Intent, ReturnPortal};
     use bevy::input::{
@@ -205,7 +228,7 @@ fn private_portal_shortcut_respects_reach_and_modal_panels() {
     view.me.at = town;
     assert_eq!(Prompt::nearby(&view), Some(Prompt::Portal(Zone::Forest)));
     show(&mut game, Event::View(view));
-    press(&mut game, "interact", 0);
+    crate::tests::interact(&mut game);
     assert_eq!(intent(&mut game), Some(Intent::TownPortal));
     shortcut(&mut game);
     assert_eq!(intent(&mut game), Some(Intent::TownPortal));
@@ -314,4 +337,23 @@ fn dungeon_walls_stop_at_the_passage_and_modular_torches_keep_their_position() {
     assert!(sample(-183, -22)[0] > 220);
     assert!(sample(-183, -59)[0] < 180);
     assert!(sample(0, 235)[0] > 175, "gilt trail in the shaded margin");
+}
+
+#[test]
+fn folding_the_tracker_keeps_the_map_and_survives_view_updates() {
+    let mut game = app();
+    let view = snapshot();
+    let visible = |game: &mut App| {
+        let world = game.world_mut();
+        world.query::<&super::Tracker>().iter(world).count()
+    };
+    show(&mut game, Event::View(view.clone()));
+    assert_eq!(visible(&mut game), 1);
+    press(&mut game, "quest-tracker", 0);
+    assert_eq!(visible(&mut game), 0);
+    show(&mut game, Event::View(view));
+    assert_eq!(visible(&mut game), 0);
+    assert!(control(&mut game, "map", 0).is_some());
+    press(&mut game, "quest-tracker", 0);
+    assert_eq!(visible(&mut game), 1);
 }

@@ -75,6 +75,18 @@ pub(crate) fn control(app: &mut App, id: &'static str, index: u8) -> Option<Enti
     found
 }
 
+pub(crate) fn interact(game: &mut App) {
+    game.world_mut().write_message(KeyboardInput {
+        key_code: KeyCode::KeyE,
+        logical_key: bevy::input::keyboard::Key::Character("e".into()),
+        state: bevy::input::ButtonState::Pressed,
+        text: None,
+        repeat: false,
+        window: Entity::PLACEHOLDER,
+    });
+    game.update();
+}
+
 pub(crate) fn press(app: &mut App, id: &'static str, item: u8) {
     let entity = control(app, id, item).unwrap_or_else(|| panic!("missing {id} {item}"));
     app.world_mut().write_message(Activated {
@@ -380,14 +392,15 @@ fn movement_uses_live_reach_without_replacing_unaffected_controls() {
         npcs: vec![],
     };
     show(&mut game, motion(30));
-    let button = control(&mut game, "interact", 0).unwrap();
+    assert!(control(&mut game, "interact", 0).is_none());
+    let button = control(&mut game, "journal", 0).unwrap();
     show(&mut game, motion(29));
-    assert_eq!(control(&mut game, "interact", 0), Some(button));
-    press(&mut game, "interact", 0);
+    assert_eq!(control(&mut game, "journal", 0), Some(button));
+    interact(&mut game);
     assert_eq!(sent(&mut game), Intent::Talk(18));
     assert!(client(&game).dialogue.is_none());
     show(&mut game, motion(-100));
-    press(&mut game, "interact", 0);
+    interact(&mut game);
     assert_eq!(sent(&mut game), Intent::Travel);
 }
 

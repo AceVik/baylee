@@ -75,7 +75,12 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "enter",
         "interact",
         "town-portal",
+        "atlas-trip",
         "journal",
+        "quest-tracker",
+        "quick-heal",
+        "hero-sheet",
+        "pouch",
         "character",
         "inventory",
         "growth",
@@ -244,6 +249,7 @@ impl Panel {
 
 #[derive(Resource, Default)]
 pub(crate) struct Draft {
+    pub(crate) tracker_folded: bool,
     pub(crate) menu: Option<crate::menu::Page>,
     pub(crate) market: MarketDraft,
     pub(crate) guild_name: String,
@@ -284,6 +290,7 @@ pub(crate) enum Action {
     LeaveGuild(Uuid),
     DeckBuilder,
     Portal,
+    AtlasTrip(baylee_world_client_core::AtlasTrip),
     Creator(Pick),
     People(People),
     Dye(Dye, u8),
@@ -302,6 +309,7 @@ pub(crate) enum Action {
     Gift(baylee_world_protocol::Item),
     Close,
     Music,
+    ToggleTracker,
     Exit,
     Send(Intent),
 }
@@ -378,6 +386,12 @@ impl Draft {
 
     fn perform(&mut self, client: &mut WorldClient, action: Action) {
         match action {
+            Action::AtlasTrip(trip)
+                if self.panel == Panel::Map && client.phase == Phase::Exploring =>
+            {
+                client.atlas_trip = Some(trip);
+                self.panel = Panel::None;
+            }
             Action::Social(id, interaction) if self.panel == Panel::Player(id) => {
                 if interaction.apply(client, id) {
                     self.panel = Panel::None;
@@ -456,7 +470,9 @@ impl Draft {
             return;
         }
         if let Intent::Consume { slot, item } = &intent
-            && (self.panel != Panel::Inventory
+            && (!matches!(self.panel, Panel::Inventory | Panel::None)
+                || client.dialogue.is_some()
+                || self.menu.is_some()
                 || client.view.as_deref().is_none_or(|view| {
                     view.battling
                         || view.paused
@@ -531,6 +547,7 @@ fn dismiss(client: &mut WorldClient, draft: &mut Draft, modal: bool) {
 
 #[derive(Default)]
 struct Shortcuts {
+    interact: bool,
     escape: bool,
     panel: Option<Panel>,
     quick: Option<u8>,
@@ -550,6 +567,25 @@ impl Shortcuts {
             return false;
         }
         let shortcut = !modifiers && clicks.is_empty();
+        if shortcut
+            && self.interact
+            && let Some(prompt) = client
+                .view
+                .as_deref()
+                .and_then(crate::projection::Prompt::nearby)
+        {
+            use crate::projection::Prompt;
+            client.send(match prompt {
+                Prompt::Talk(id) => Intent::Talk(id),
+                Prompt::Challenge(id) => Intent::Challenge(id),
+                Prompt::Watch(id) => Intent::Watch(id),
+                Prompt::Portal(_) => Intent::TownPortal,
+                Prompt::Travel(_) => Intent::Travel,
+            });
+            client.blocked = true;
+            client.keyboard_blocked = true;
+            return true;
+        }
         if clicks.contains(&Action::DeckBuilder) || (self.builder && shortcut) {
             client.deck_builder = true;
             client.blocked = true;
@@ -583,6 +619,7 @@ impl Controls<'_, '_> {
             keys.panel = keys.panel.or_else(|| Panel::for_key(&event.logical_key));
             if let Key::Character(key) = &event.logical_key {
                 keys.builder |= key.eq_ignore_ascii_case(DECK_SHORTCUT);
+                keys.interact |= key.eq_ignore_ascii_case("e");
                 keys.portal |= key.eq_ignore_ascii_case(PORTAL_SHORTCUT);
                 keys.quick = keys.quick.or_else(|| match key.as_str() {
                     "1" => Some(0),
@@ -666,6 +703,18 @@ pub(crate) fn handle(
         return;
     }
     draft.sync(&mut client, time.elapsed_secs_f64());
+    if std::mem::take(&mut client.open_atlas)
+        && draft.panel == Panel::None
+        && draft.menu.is_none()
+        && client.dialogue.is_none()
+        && client.phase == Phase::Exploring
+        && client
+            .view
+            .as_ref()
+            .is_some_and(|v| !v.battling && !v.paused && !v.committed())
+    {
+        draft.panel = Panel::Map;
+    }
     if let Some(page) = draft.menu {
         controls.menu_input(&mut client, &mut draft, page, keys.escape, clicks.first());
         return;
@@ -735,6 +784,8 @@ pub(crate) fn handle(
             draft.menu = Some(page);
             client.keyboard_blocked = true;
             break;
+        } else if action == Action::ToggleTracker {
+            draft.tracker_folded = !draft.tracker_folded;
         } else if action == Action::Music {
             controls.toggle.write(ToggleMusic);
         } else {

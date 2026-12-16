@@ -129,7 +129,11 @@ fn portal(uv: vec2<f32>, ground: bool, pixel: f32, t: f32) -> vec4<f32> {
     let fill = smoothstep(-1.,1.,0.58*veil+0.32*stream+0.1*threads);
     let web = trace(stream-0.58*veil,0.19+pixel)*smoothstep(0.3,1.,fill);
     let whorl = trace(r-0.85,0.60) * (0.25*fill+0.16*web);
-    let liquid = core + body*mix(vec3(0.012,0.053,0.24),vec3(0.34,0.024,0.052),gold)*fill + glow*whorl;
+    // Nested light fronts sink toward an offset vanishing point.
+    let throat = length(p - vec2(0.10,-0.05)*(1.-body));
+    let fronts = pow(0.5+0.5*cos(24.*throat+3.1*t+0.65*veil), 6.);
+    let depth = fronts * smoothstep(0.09,0.42,throat) * (1.-smoothstep(0.53,0.91,throat));
+    let liquid = core + body*mix(vec3(0.012,0.053,0.24),vec3(0.34,0.024,0.052),gold)*fill + glow*(whorl+0.43*depth);
     let crest = 0.019*sin(5.*turn+1.61*t) + 0.018*sin(9.*turn+0.72*veil);
     let rim = r-0.93-crest;
     let wire = trace(rim,0.024+pixel);

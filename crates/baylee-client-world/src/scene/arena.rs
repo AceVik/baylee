@@ -14,8 +14,9 @@ use crate::{
 };
 
 mod art;
+pub(crate) use art::SealPlugin;
 
-const HEIGHT: f32 = 3.28;
+const HEIGHT: f32 = 2.76;
 const SIDES: u32 = 96;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -47,22 +48,15 @@ impl Shape {
         }
         // Test the inscribed floor disc and a few cage cross sections.
         // This leaves the space above the tapered sides available to walk.
-        [
-            (0.055, 1.0),
-            (0.90, 0.96),
-            (1.7, 0.86),
-            (2.42, 0.70),
-            (2.95, 0.45),
-            (HEIGHT, 0.2),
-        ]
-        .into_iter()
-        .filter_map(|(height, fraction)| {
-            let depth = (height - origin.y) / direction.y;
-            let at = origin + direction * depth;
-            (depth >= 0. && at.xz().length_squared() <= (self.radius * fraction).powi(2))
-                .then_some(depth)
-        })
-        .min_by(f32::total_cmp)
+        art::RIB
+            .into_iter()
+            .filter_map(|(height, fraction, _)| {
+                let depth = (height - origin.y) / direction.y;
+                let at = origin + direction * depth;
+                (depth >= 0. && at.xz().length_squared() <= (self.radius * fraction).powi(2))
+                    .then_some(depth)
+            })
+            .min_by(f32::total_cmp)
     }
 }
 
@@ -131,7 +125,7 @@ fn row_position(
     [1.0, 0.68, 0.36, 0.0]
         .into_iter()
         .find_map(|width| {
-            let at = centre + side * (offset * width * 0.93);
+            let at = centre + side * (offset * width * 0.86);
             let tile = point(at);
             (tile.in_bounds()
                 && view
@@ -156,7 +150,7 @@ fn ranks(
         .unwrap_or(Vec3::Z);
     let side = Vec3::Y.cross(forward);
     let middle = (player_centre + enemy_centre) * 0.5;
-    let half_gap = (player_centre.distance(enemy_centre) * 0.5).clamp(0.90, 1.65);
+    let half_gap = 0.62 + 0.04 * (players.len().max(enemies.len()) - 1) as f32;
     let ally_rank = middle - forward * half_gap;
     let enemy_rank = middle + forward * half_gap;
     players
@@ -221,7 +215,14 @@ fn layout(view: &Snapshot, arena: &Arena) -> Option<Layout> {
                     person,
                     Participant {
                         watch: avatar,
-                        at,
+                        at: if let [(_, _, a), (_, _, b)] = players.as_slice() {
+                            let axis = (*b - *a).try_normalize().unwrap_or(Vec3::X);
+                            let target =
+                                (*a + *b) * 0.5 + axis * if index == 0 { -0.62 } else { 0.62 };
+                            row_position(view, at, target, Vec3::ZERO, 0, 1)
+                        } else {
+                            at
+                        },
                         face: players.get(other).map(|&(_, _, at)| at),
                     },
                 )
@@ -242,7 +243,7 @@ fn layout(view: &Snapshot, arena: &Arena) -> Option<Layout> {
         watch,
         shape: Shape {
             centre,
-            radius: (radius + 1.1).max(1.95),
+            radius: (radius + 0.67).max(1.29),
         },
         actors,
     })
@@ -269,7 +270,7 @@ impl Orbit {
 #[derive(SystemParam)]
 pub(crate) struct Drawing<'w, 's> {
     meshes: ResMut<'w, Assets<Mesh>>,
-    materials: ResMut<'w, Assets<StandardMaterial>>,
+    materials: ResMut<'w, Assets<art::Ember>>,
     shared: Local<'s, Option<art::Art>>,
 }
 
@@ -286,7 +287,7 @@ fn spawn(commands: &mut Commands, parent: Entity, drawing: &mut Drawing, plan: &
         ))
         .id();
     let phase = f32::from(plan.watch.as_bytes()[15]) * 0.026;
-    for (mesh, speed) in art.layers.iter().zip([0., -0.23, 0.44]) {
+    for (mesh, speed) in art.layers.iter().zip([0., -0.46, 1.14]) {
         let mut layer = commands.spawn((
             ChildOf(entity),
             Mesh3d(mesh.clone()),
@@ -355,11 +356,20 @@ pub(crate) fn sync(
 pub(crate) fn animate(
     time: Res<Time>,
     motion: Res<MotionSettings>,
-    mut layers: Query<(&Orbit, &mut Transform)>,
+    mut layers: Query<(&Orbit, &mut Transform, &MeshMaterial3d<art::Ember>)>,
+    mut materials: ResMut<Assets<art::Ember>>,
 ) {
     // Wrapping both orbits at whole turns keeps long sessions numerically
     // stable without a discontinuity in either rotation.
-    for (orbit, mut pose) in &mut layers {
+    for (orbit, mut pose, material) in &mut layers {
+        let running = u32::from(!motion.reduced);
+        if materials
+            .get(&material.0)
+            .is_some_and(|m| m.running != running)
+            && let Some(mut m) = materials.get_mut(&material.0)
+        {
+            m.running = running;
+        }
         pose.set_if_neq(orbit.pose(time.elapsed_secs_f64(), motion.reduced));
     }
 }

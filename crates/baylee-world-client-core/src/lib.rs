@@ -71,10 +71,23 @@ pub enum ConnectionFailure {
     Unavailable,
 }
 
+/// Local atlas selection. The server still chooses both travel endpoints.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AtlasTrip {
+    /// Approach a particular exit in the current region.
+    Exit(baylee_world_protocol::Zone, baylee_world_protocol::Zone),
+    /// Approach this hero's temporary gate before returning.
+    Return(baylee_world_protocol::ReturnPortal),
+}
+
 /// Shared desktop presentation state. No authentication data lives here.
 #[derive(Resource, Default)]
 #[allow(clippy::struct_excessive_bools)] // Independent preferences, input capture and navigation.
 pub struct WorldClient {
+    /// A portal click requests the destination picker on the next HUD frame.
+    pub open_atlas: bool,
+    /// One-shot handoff from the map to the movement controller.
+    pub atlas_trip: Option<AtlasTrip>,
     /// Public avatar requested by a scene, roster or chat click.
     pub social: Option<uuid::Uuid>,
     /// Private bookmarks of the current hero.
@@ -192,6 +205,8 @@ impl WorldClient {
     }
 
     fn clear_social(&mut self) {
+        self.open_atlas = false;
+        self.atlas_trip = None;
         self.social = None;
         self.friends.clear();
         self.duel_invitation = None;

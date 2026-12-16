@@ -64,10 +64,23 @@ Keeper can leave their rings if you win.
 
 ### Finding your way
 
-The minimap follows the player. Open the region map with **M** to check
+Click an NPC directly or press **E** to interact with the closest available
+target in reach. The minimap follows the player. Open the region map with **M** to check
 the current quest destination. If the destination is in the other region,
 head for the gate. Use **J** for the journal, **I** for your character and
-equipment, and **P** for your party. Each hero has 32 bag slots. Drag to
+equipment, and **P** for your party. Collapse the objective below the
+minimap by clicking its heading. Scroll within it for longer objectives.
+The bottom strip tracks level progress and local standing, with citizens
+in town and wardens elsewhere. Hover the icons for actions and shortcuts.
+The healing slot uses the first supply in bag order when wounded. Gold
+appears beside the last bag. The painted action atlas and mirrored
+gold wing are original OpenAI ImageGen artwork made for Baylee on
+16 December 2026 from text prompts for sixteen fantasy items and an
+antique gold feather ornament with a teal cabochon.
+
+New heroes start with one eight-slot pouch at the far right. The belt
+has room for six pouches. Existing 32-slot inventories keep all four
+pouches and their slot order. Click a fitted pouch for the inventory. Drag to
 move, merge or swap items. Hold **Shift** while dragging to split a stack.
 Materials stack up to 99. Gear takes one slot
 per piece. Right-click a piece to put it on or take it off, or drag it to
@@ -81,8 +94,10 @@ in your bag, or select its slot and choose **Use**. Each use spends one
 supply. At full life the supply stays in your bag.
 
 Outside town, press **T** to return to the fountain in Sonnenhain. A golden
-portal remembers your exact departure point. Click it to walk back to the
-portal and return, or press **T** again beside it. Only your hero can use
+portal remembers your exact departure point. Click any vortex to open the
+map, then choose the golden return route or a connected region. Your hero
+approaches the selected opening and travels once in reach. You can also
+press **T** again beside your golden portal. Only your hero can use
 this portal. Using it or leaving town by a regular exit closes it.
 
 Head, shoulders, neck, ring and feet each accept one item. Gear can
@@ -162,7 +177,8 @@ Scroll with the wheel or **Page Up** and **Page Down**. Use **Latest** to
 follow new messages. Zone chat reaches
 travellers in your region. Party and guild chat cross the gate. The **Log** tab
 tracks personal events such as purchases, equipment changes and quest
-rewards. Chat and log history last only for this visit.
+rewards. Drag the top left grip to move chat and the upper right grip
+to resize it. Placement, chat and log history last only for this visit.
 
 ### Expedition Commander
 

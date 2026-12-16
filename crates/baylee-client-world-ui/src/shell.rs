@@ -15,11 +15,10 @@ use baylee_world_protocol::{Appearance, Notice};
 use bevy::{ecs::system::SystemParam, prelude::*, window::PrimaryWindow};
 
 use crate::{
-    hud::inventory::{self, Selection},
+    hud::inventory::Selection,
     icons::ItemArt,
     input::{Draft, Panel},
     map::MapArt,
-    projection::Prompt,
 };
 
 #[derive(Component)]
@@ -28,10 +27,10 @@ pub(crate) struct Surface;
 #[derive(Component)]
 struct SheetScroll;
 
-/// Snapshot revision deliberately excludes motion. A target coming into
-/// reach changes the prompt, walking another centimetre does not.
+/// Motion alone does not require rebuilding the field controls.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct Paint {
+    tracker_folded: bool,
     menu: Option<crate::menu::Page>,
     switches: [bool; 4],
     phase: Phase,
@@ -47,7 +46,6 @@ pub(crate) struct Paint {
     dialogue: Option<u16>,
     conversation: u64,
     enemy: Option<u16>,
-    prompt: Option<Prompt>,
     message: Option<Notice>,
     music: bool,
     lang: Lang,
@@ -90,6 +88,7 @@ pub(crate) struct Screen<'w, 's> {
     windows: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
     roots: Query<'w, 's, Entity, With<Surface>>,
     scroll: Query<'w, 's, &'static ScrollPosition, With<SheetScroll>>,
+    tracker: Query<'w, 's, (&'static crate::map::Tracker, &'static ScrollPosition)>,
     cameras: Query<'w, 's, Entity, With<WorldCamera>>,
     ui: Res<'w, UiScale>,
     fonts: Res<'w, UiFonts>,
@@ -107,13 +106,8 @@ impl Screen<'_, '_> {
         let window = self.windows.single().ok()?;
         let mut viewport = Viewport::desktop(window.width(), window.height());
         viewport.input = *self.input;
-        let prompt =
-            if draft.menu.is_none() && draft.panel == Panel::None && client.dialogue.is_none() {
-                client.view.as_deref().and_then(Prompt::nearby)
-            } else {
-                None
-            };
         Some(Paint {
+            tracker_folded: draft.tracker_folded,
             menu: draft.menu,
             switches: [
                 self.settings.audio.muted,
@@ -146,7 +140,6 @@ impl Screen<'_, '_> {
             dialogue: client.dialogue,
             conversation: client.conversation,
             enemy: self.hover.as_deref().and_then(|h| h.0),
-            prompt,
             message: draft.message,
             music: draft.menu.is_none() && self.settings.music.gain() > 0.0,
             lang: Lang::of(&self.settings.lang),
@@ -211,6 +204,21 @@ pub(crate) fn draw(
     }
     let id = paint.spawn_surface(&mut commands);
     let mut ui = Canvas {
+        music: paint.music,
+        tracker_folded: paint.tracker_folded,
+        tracker_scroll: screen
+            .tracker
+            .single()
+            .ok()
+            .filter(|(tracker, _)| {
+                client
+                    .view
+                    .as_ref()
+                    .and_then(|view| view.quest.as_ref())
+                    .is_some_and(|quest| quest.id == tracker.0)
+            })
+            .map(|(_, pos)| pos.clone())
+            .unwrap_or_default(),
         guild_info: client.guild.as_ref(),
         guild_confirm: draft.guild_confirm,
         root: id,
@@ -243,21 +251,7 @@ pub(crate) fn draw(
         }
         (Phase::Exploring, Some(view)) => {
             ui.hover_host();
-            ui.hud(
-                &client,
-                view,
-                draft.panel,
-                client.dialogue,
-                paint.prompt,
-                paint.enemy,
-            );
-            if !matches!(
-                draft.panel,
-                Panel::Map | Panel::Inventory | Panel::Market | Panel::Growth(_)
-            ) && !inventory::shopping(view, client.dialogue)
-            {
-                ui.menu(paint.music);
-            }
+            ui.hud(&client, view, draft.panel, client.dialogue, paint.enemy);
         }
         (Phase::Failed, _) => ui.connection(connection_message(paint.connection_failure)),
         (Phase::Connecting | Phase::Exploring, _) => ui.connection(Phrase::WorldConnecting),
@@ -288,4 +282,7 @@ pub(crate) struct Canvas<'a, 'w, 's> {
     pub(crate) greeting: Option<&'a baylee_world_protocol::Words>,
     pub(crate) follow_up: Option<u16>,
     pub(crate) scroll: ScrollPosition,
+    pub(crate) music: bool,
+    pub(crate) tracker_folded: bool,
+    pub(crate) tracker_scroll: ScrollPosition,
 }

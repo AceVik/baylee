@@ -2820,7 +2820,9 @@ Older clients cannot decode the extra field or validate the expanded ranges.
 together. A private character includes ordered bag slots, additional card
 counts, unclaimed drops and an optional return portal. Old receipts omit
 these fields. Load a legacy inventory as one copy of each unworn item in
-acquisition order. The first bag edit persists all 32 slots. `MoveItem`
+acquisition order. An omitted bag retains the legacy capacity of 32 slots.
+New heroes have an explicit eight-slot bag. Capacity is the server-owned
+vector length in units of eight, up to six pouches. `MoveItem`
 checks source, item, count and destination. `UnequipTo` requires a vacant
 slot. `Sell` and `SellCard` require a reachable merchant. The coordinator
 derives every price, using the resale value as the minimum purchase price.

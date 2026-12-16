@@ -64,6 +64,7 @@ impl Plugin for WorldScenePlugin {
             .init_resource::<scene::arena::Battlefields>()
             .add_plugins((
                 avatar::AvatarPlugin,
+                scene::arena::SealPlugin,
                 scene::TerrainPlugin,
                 scene::GardenPlugin,
             ))

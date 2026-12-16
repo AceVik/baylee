@@ -255,12 +255,12 @@ mod tests {
         let mut c = crate::progression::create(Appearance::default(), 0, Point::default()).unwrap();
         let allowed = |c: &Character| can_swap(c, Item::Boots, Item::Band);
         assert!(!allowed(&c));
-        c.inventory.push(Item::Boots);
+        assert!(c.grant(Item::Boots));
         assert!(allowed(&c));
-        c.equipped.push(Item::Boots);
+        assert!(c.set_worn(Item::Boots, true, None));
         assert!(!allowed(&c));
-        c.equipped.clear();
-        c.inventory.push(Item::Band);
+        assert!(c.set_worn(Item::Boots, false, None));
+        assert!(c.grant(Item::Band));
         assert!(!allowed(&c));
     }
 }

@@ -31,6 +31,34 @@ fn builder(game: &mut App) {
 }
 
 #[test]
+fn field_consumption_uses_the_first_healing_slot_only_when_wounded() {
+    use baylee_world_protocol::{Item, POUCH_SIZE, Stack};
+    let mut game = app();
+    let mut view = snapshot();
+    view.me.bag = vec![None; POUCH_SIZE];
+    view.me.bag[5] = Some(Stack {
+        item: Item::Beeswax,
+        count: 2,
+    });
+    view.me.inventory = vec![Item::Beeswax];
+    view.me.rpg.life = None;
+    show(&mut game, UpdateEvent::View(view.clone()));
+    assert!(control(&mut game, "quick-heal", 0).is_none());
+    assert!(control(&mut game, "pouch", 1).is_none());
+    view.me.rpg.life = Some(1);
+    show(&mut game, UpdateEvent::View(view));
+    press(&mut game, "quick-heal", 0);
+    let client = game.world().resource::<WorldClient>();
+    assert_eq!(
+        client.outbox.back(),
+        Some(&Intent::Consume {
+            slot: 5,
+            item: Item::Beeswax
+        })
+    );
+}
+
+#[test]
 fn keyboard_and_dock_picks_send_the_same_intent() {
     let mut game = app();
     show(&mut game, UpdateEvent::View(snapshot()));
@@ -105,33 +133,41 @@ fn busy_or_modal_world_cannot_open_the_builder() {
 }
 
 #[test]
-fn german_dock_fits_between_chat_and_inventory_below_interaction() {
+fn german_dock_aligns_abilities_menu_bag_and_currency_without_a_talk_button() {
     for size in [UVec2::new(1280, 720), UVec2::new(1920, 1080)] {
         let mut game = layout(size);
         let mut view = snapshot();
         view.me.at = view.npcs[0].at;
         show(&mut game, UpdateEvent::View(view));
         game.update();
-        let talk = control(&mut game, "interact", 0).unwrap();
-        let prompt = bounds(game.world(), talk);
-        let mut edge = size.as_vec2().x * 0.34;
+        assert!(control(&mut game, "interact", 0).is_none());
+        let world = game.world_mut();
+        let coin = world
+            .query_filtered::<Entity, With<crate::AdventureCoin>>()
+            .single(world)
+            .unwrap();
+        let money = bounds(world, coin);
+        let mut edge = 0.;
         for (id, index) in [
             ("deck-pick", 0),
             ("deck-pick", 1),
             ("deck-pick", 2),
             ("decks", 0),
+            ("hero-sheet", 0),
+            ("journal", 0),
+            ("menu", 0),
+            ("inventory", 0),
         ] {
             let entity = control(&mut game, id, index).unwrap();
             let rect = bounds(game.world(), entity);
             assert!(
                 rect.min.x >= edge
                     && rect.max.cmple(size.as_vec2()).all()
-                    && rect.min.y > prompt.max.y,
+                    && (rect.center().y - money.center().y).abs() <= 1.,
                 "{rect:?}"
             );
             edge = rect.max.x;
         }
-        let bag = control(&mut game, "inventory", 0).unwrap();
-        assert!(edge < bounds(game.world(), bag).min.x);
+        assert!(edge < money.min.x && money.max.x <= size.x as f32);
     }
 }
