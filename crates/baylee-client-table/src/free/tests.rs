@@ -555,3 +555,32 @@ fn still_frames_are_not_written_again() {
             .is_newer_than(tick, now)
     );
 }
+
+/// A board laid over another keeps its plate: where the boards meet, the
+/// plate that found no room off the other's felt stands over it rather
+/// than hiding, at a table whose boards apart keep their plates off each
+/// other as the ring's do.
+#[test]
+fn a_plate_stays_where_the_player_laid_one_board_over_another() {
+    use crate::hud::seatbar::attached::plate_on;
+    let mut duel = free_duel(2, None);
+    let base = duel.free.base.clone().expect("free");
+    let (lo, hi) = base.extent().expect("seats");
+    let mine = base.slots[0].footprint_center();
+    let far = base.slots[1].footprint_center();
+    // The far board laid half over mine, turned a little.
+    let shift = (mine + Vec2::new(1.5, 2.5) - far) / (hi - lo);
+    duel.free.boards[1] = Some(Placed::new(shift, 0.3, 1.0, 1));
+    relay(&mut duel);
+    let layout = duel.layout.clone().expect("laid");
+    assert!(free::overlap(&layout.slots[0], &layout.slots[1]));
+    let lens = home_lens(&duel);
+    let hand_top = WINDOW.y - crate::hud::HAND_ZONE_H;
+    for slot in &layout.slots {
+        assert!(
+            plate_on(&layout, &lens, slot.player, (1.0, hand_top)).is_some(),
+            "{:?} lost its plate",
+            slot.player
+        );
+    }
+}

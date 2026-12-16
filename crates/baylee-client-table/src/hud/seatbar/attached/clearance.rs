@@ -91,17 +91,33 @@ fn plate_at(
         }
     }
     let steps = &steps[..count];
-    (0..=12u8)
-        .map(|k| f32::from(k) * half.x * 0.5)
-        .take_while(|slide| *slide <= room.max(0.0))
-        .find_map(|slide| {
-            let middle = corner + along * (half.x + slide) + away * (half.y + BAND_AIR);
-            let at = middle - size * 0.5;
-            let quad = drawn_quad(at, size, tilt, scale);
-            (clear_of_the_hud(&quad, window, hand_top)
-                && !on_another_seat(&quad, layout, slot.player, lens)
-                && !placed.iter().any(|other| overlaps(&quad, other))
-                && !steps.iter().any(|other| overlaps(&quad, other)))
-            .then_some((at, tilt, scale, quad))
-        })
+    let search = |off_other_seats: bool| {
+        (0..=12u8)
+            .map(|k| f32::from(k) * half.x * 0.5)
+            .take_while(|slide| *slide <= room.max(0.0))
+            .find_map(|slide| {
+                let middle = corner + along * (half.x + slide) + away * (half.y + BAND_AIR);
+                let at = middle - size * 0.5;
+                let quad = drawn_quad(at, size, tilt, scale);
+                (clear_of_the_hud(&quad, window, hand_top)
+                    && !(off_other_seats && on_another_seat(&quad, layout, slot.player, lens))
+                    && !placed.iter().any(|other| overlaps(&quad, other))
+                    && !steps.iter().any(|other| overlaps(&quad, other)))
+                .then_some((at, tilt, scale, quad))
+            })
+    };
+    // A board the player laid over another (the free table: no other
+    // arrangement lets two boards meet) keeps its plate where the boards
+    // meet rather than losing it: over the other board's felt, still clear
+    // of the HUD, the plates placed before it and every seat's steps.
+    search(true).or_else(|| {
+        layout
+            .on_felt()
+            .any(|other| {
+                other.player != slot.player
+                    && baylee_client_core::layout::free::overlap(slot, other)
+            })
+            .then(|| search(false))
+            .flatten()
+    })
 }
