@@ -406,10 +406,11 @@ pub fn sync_drawer(
     (mut textures, assets): (Option<ResMut<CardTextures>>, Option<Res<AssetServer>>),
     mut cloth: Option<ResMut<crate::frontal::Cloth>>,
     mut materials: Option<ResMut<Assets<crate::frontal::FrontalMaterial>>>,
-    (pills, windows, strips): (
+    (pills, windows, strips, banners): (
         Query<(), With<SheetPill>>,
         Query<&Window>,
         crate::hud::stack::StripQuery,
+        crate::hud::lostbanner::BannerPills,
     ),
     (ui, safe): (
         Option<Res<UiScale>>,
@@ -490,7 +491,16 @@ pub fn sync_drawer(
         Ok(w) if ring && (open || !kids.is_empty()) => {
             let window = crate::hud::scale::space(w, ui.as_deref());
             let stood = held.stood();
-            let clear = held.place(window, super::players::laid_out(&strips), foot, asking);
+            // The banner that stands beside the strip at a ring is the
+            // roster's too (`lostbanner::Stands`).
+            let strip = match (
+                super::players::laid_out(&strips),
+                crate::hud::lostbanner::shown_pill(&banners),
+            ) {
+                (Some(strip), Some(banner)) => Some(strip.union(banner)),
+                (strip, banner) => strip.or(banner),
+            };
+            let clear = held.place(window, strip, foot, asking);
             if open && !kids.is_empty() && !clear.stands_as(stood) {
                 for kid in kids.drain(..) {
                     commands.entity(kid).try_despawn();

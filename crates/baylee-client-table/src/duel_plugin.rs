@@ -200,6 +200,9 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // connection is lost: built once, written once a second.
                     hud::spawn_lost_banner,
                     hud::tick_lost_banner,
+                    // At a ring, beside the players' strip rather than over the
+                    // far boards (`lostbanner::Stands`).
+                    hud::place_lost_banner,
                     // And who decides for whom (CR 723.5): built once,
                     // written when the line changes.
                     hud::spawn_control_banner,

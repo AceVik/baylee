@@ -9,6 +9,10 @@
 //! frame past change detection and writes the `Text` only when the
 //! [`Banner`] value (the case and the shown second) or the language
 //! changes. No tree is rebuilt on a tick.
+//!
+//! **Where it stands.** A duel's at the top of the table; at a ring beside
+//! the players' strip on the shelf's edge, where it lies on no seat's place
+//! ([`Stands::at`] says why, [`place_lost_banner`] stands it there).
 
 use super::{UiFonts, palette, tf_bold};
 use crate::Duel;
@@ -127,6 +131,126 @@ pub fn tick_lost_banner(
     }
 }
 
+/// Between the players' strip and the banner standing beside it.
+const BESIDE_AIR: f32 = 6.0;
+
+/// Where the banner's row stands, as its root node's edges.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Stands {
+    /// At the top of the table, centred: a duel's, as it always stood.
+    Top,
+    /// On the shelf's edge, right of the players' strip and as tall as it:
+    /// `left` from the window's left edge, its foot `bottom` over the
+    /// window's, at most `wide`.
+    Beside { left: f32, bottom: f32, wide: f32 },
+}
+
+impl Stands {
+    /// Where the banner stands at a table of `seats` in a `window` (UI
+    /// units) whose players' strip is laid out at `strip`.
+    ///
+    /// At the top it lay on the far boards wherever the ring's depth
+    /// binds: at three and four seats on every desktop window, and at five
+    /// on 1920 × 1080 (report 01a27b892711, 15.12.2026: "Die Haus-KI spielt
+    /// für …" over two far boards). Keeping the ring below it costs 7 to 12 %
+    /// of every board's size there; the shelf's edge right of the strip
+    /// costs nothing, because the camera already keeps every seat's place
+    /// above the strip's band at a ring (`camera::reaches_the_strips`,
+    /// `camera::space::TableSpace`), and it stands beside the roster that
+    /// names the same seat. A duel keeps the top: its strip's band is not
+    /// kept clear of the table.
+    #[must_use]
+    pub(super) fn at(seats: usize, window: Vec2, strip: Option<Rect>) -> Self {
+        let Some(strip) = strip.filter(|s| seats >= 3 && s.width() > 0.0 && s.height() > 0.0)
+        else {
+            return Self::Top;
+        };
+        let left = strip.max.x + BESIDE_AIR;
+        Self::Beside {
+            left,
+            bottom: (window.y - strip.max.y) + ((strip.height() - PILL_H) / 2.0).max(0.0),
+            wide: (window.x - super::EDGE - left).max(0.0),
+        }
+    }
+
+    /// The banner's root `node`, standing here.
+    pub(super) fn apply(self, node: &mut Node) {
+        let (top, bottom, left, width, max_width, justify) = match self {
+            Self::Top => (
+                px(14),
+                Val::Auto,
+                px(0),
+                percent(100),
+                Val::Auto,
+                JustifyContent::Center,
+            ),
+            Self::Beside { left, bottom, wide } => (
+                Val::Auto,
+                px(bottom),
+                px(left),
+                Val::Auto,
+                px(wide),
+                JustifyContent::FlexStart,
+            ),
+        };
+        node.top = top;
+        node.bottom = bottom;
+        node.left = left;
+        node.width = width;
+        node.max_width = max_width;
+        node.justify_content = justify;
+    }
+}
+
+/// Stands the banner where [`Stands::at`] says: at a ring beside the
+/// players' strip, in a duel at the top. Read every frame from the strip as
+/// bevy laid it out, written only when it moves.
+pub fn place_lost_banner(
+    duel: Res<Duel>,
+    windows: Query<&Window>,
+    ui: Option<Res<UiScale>>,
+    strips: super::stack::StripQuery,
+    mut roots: Query<&mut Node, With<LostBannerRoot>>,
+) {
+    let Ok(mut node) = roots.single_mut() else {
+        return;
+    };
+    let seats = duel.view.as_ref().map_or(0, |v| v.seats.len());
+    let stands = windows.single().map_or(Stands::Top, |w| {
+        let window = super::scale::space(w, ui.as_deref());
+        Stands::at(seats, window, super::ledge::players::laid_out(&strips))
+    });
+    // Written only when it moves: a changed `Node` lays the interface out
+    // again.
+    let mut want = node.clone();
+    stands.apply(&mut want);
+    if *node != want {
+        *node = want;
+    }
+}
+
+/// The banner's pill, as `shown_pill` reads it.
+pub type BannerPills<'w, 's> = Query<
+    'w,
+    's,
+    (&'static ComputedNode, &'static bevy::ui::UiGlobalTransform),
+    With<LostBannerPill>,
+>;
+
+/// The banner's pill as bevy laid it out, while it is shown: what the
+/// drawer keeps clear of beside the strip (`drawer::place`).
+pub(super) fn shown_pill(pills: &BannerPills) -> Option<Rect> {
+    pills
+        .iter()
+        // A hidden pill (`Display::None`) is laid out at no size.
+        .filter(|(computed, _)| computed.size().x > 0.0)
+        .map(|(computed, place)| {
+            let scale = computed.inverse_scale_factor;
+            Rect::from_center_size(place.translation * scale, computed.size() * scale)
+        })
+        .next()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,6 +262,98 @@ mod tests {
 
     fn count(texts: Query<(), (Changed<Text>, With<LostBannerText>)>, mut writes: ResMut<Writes>) {
         writes.0 += texts.iter().count();
+    }
+
+    /// A duel keeps the banner at the top; at a ring it stands beside the
+    /// players' strip, on the same edge and inside its band (which the
+    /// camera keeps clear of every seat's place at a ring), and ends on the
+    /// window.
+    #[test]
+    fn a_ring_stands_the_banner_beside_the_strip_and_a_duel_at_the_top() {
+        for window in [Vec2::new(1280.0, 720.0), Vec2::new(1920.0, 1080.0)] {
+            // The strip as five seats leave it, measured live (16.12.2026).
+            let foot = window.y - crate::hud::HAND_ZONE_H + 1.0;
+            let strip = Rect::new(12.0, foot - 47.0, 889.0, foot);
+            assert_eq!(Stands::at(2, window, Some(strip)), Stands::Top);
+            assert_eq!(Stands::at(5, window, None), Stands::Top);
+            let Stands::Beside { left, bottom, wide } = Stands::at(5, window, Some(strip)) else {
+                panic!("a ring stands it beside the strip");
+            };
+            let pill = Rect::new(
+                left,
+                window.y - bottom - PILL_H,
+                left + wide,
+                window.y - bottom,
+            );
+            assert!(pill.min.x > strip.max.x, "{pill:?} on the chips {strip:?}");
+            assert!(
+                pill.max.x <= window.x - crate::hud::EDGE + 0.5,
+                "{pill:?} off {window}"
+            );
+            assert!(
+                pill.min.y >= strip.min.y - 0.5 && pill.max.y <= strip.max.y + 0.5,
+                "{pill:?} out of the strip's band {strip:?}"
+            );
+        }
+    }
+
+    /// Placed every frame, written only when it moves: a table at rest
+    /// writes the banner's root once and then never again.
+    #[test]
+    fn the_banner_s_place_is_written_once_at_rest() {
+        #[derive(Resource, Default)]
+        struct Moves(usize);
+        fn count(
+            roots: Query<(), (Changed<Node>, With<LostBannerRoot>)>,
+            mut moves: ResMut<Moves>,
+        ) {
+            moves.0 += roots.iter().count();
+        }
+        let mut app = App::new();
+        app.insert_resource(Duel {
+            view: Some(baylee_client_core::test_support::ViewBuilder::new(5).build()),
+            ..Duel::default()
+        })
+        .init_resource::<Moves>()
+        .add_systems(Update, (place_lost_banner, count).chain());
+        let mut window = Window::default();
+        window.resolution.set(1280.0, 720.0);
+        app.world_mut().spawn(window);
+        app.world_mut().spawn((
+            crate::hud::PlayersStrip,
+            ComputedNode {
+                size: Vec2::new(877.0, 47.0),
+                inverse_scale_factor: 1.0,
+                ..default()
+            },
+            bevy::ui::UiGlobalTransform::from_xy(12.0 + 877.0 / 2.0, 497.0),
+            InheritedVisibility::VISIBLE,
+        ));
+        app.world_mut()
+            .spawn((LostBannerRoot, Node::default()))
+            .insert(Node {
+                position_type: PositionType::Absolute,
+                top: px(14),
+                width: percent(100),
+                justify_content: JustifyContent::Center,
+                ..default()
+            });
+        app.update();
+        let placed = app
+            .world_mut()
+            .query_filtered::<&Node, With<LostBannerRoot>>()
+            .single(app.world())
+            .expect("one root")
+            .left;
+        assert_eq!(placed, px(889.0 + BESIDE_AIR), "beside the strip");
+        let moved = app.world().resource::<Moves>().0;
+        app.update();
+        app.update();
+        assert_eq!(
+            app.world().resource::<Moves>().0,
+            moved,
+            "rewritten at rest"
+        );
     }
 
     /// The pill ticks once a second — a frame inside a second writes

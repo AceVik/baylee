@@ -40,6 +40,9 @@ struct Seed {
     /// A short, linked conversation in an offline, memory-only social session.
     chat_preview: bool,
     stack: usize,
+    /// A seat marked away in the roster the table holds, so the house plays
+    /// for it and the banner says so (`hud::lostbanner`).
+    away: Option<u8>,
     /// Pictures by tag: `"still"` or `"moving"`.
     portraits: std::collections::BTreeMap<String, String>,
     /// Optional 3D table theme override: `"standard"` or `"ranked:<0..=11>"`.
@@ -90,7 +93,7 @@ pub(super) fn answer(
     body: &str,
     host: Option<&mut SocialHost>,
     lobby: Option<&mut LobbyState>,
-    duel: Option<&mut Duel>,
+    mut duel: Option<&mut Duel>,
     pictures: Option<&mut Pictures>,
 ) -> String {
     let Ok(seed) = serde_json::from_str::<Seed>(body) else {
@@ -127,6 +130,14 @@ pub(super) fn answer(
         };
         social = seed_the_machine(machine, &seed);
     }
+    let away = if let Some(seat) = seed.away {
+        let Some(duel) = duel.as_deref_mut() else {
+            return "{\"error\":\"no duel\"}".to_string();
+        };
+        mark_away(duel, seat)
+    } else {
+        false
+    };
     let stack = if seed.stack > 0 {
         let Some(duel) = duel else {
             return "{\"error\":\"no duel\"}".to_string();
@@ -159,7 +170,9 @@ pub(super) fn answer(
         let _ = pictures;
         0
     };
-    format!("{{\"ok\":true,\"frames\":{social},\"stack\":{stack},\"portraits\":{portraits}}}")
+    format!(
+        "{{\"ok\":true,\"frames\":{social},\"stack\":{stack},\"away\":{away},\"portraits\":{portraits}}}"
+    )
 }
 
 /// What a seed's word for a picture asks: `"still"` or `"moving"` (a
@@ -286,6 +299,25 @@ fn line(n: usize) -> Down {
         })
         .unwrap_or_default(),
     }
+}
+
+/// Marks `seat` away in the roster the table holds and shows: the house
+/// plays for it from here, as a gateway says of a chair whose player left.
+/// The engine knows nothing of it. Answers whether the seat was there.
+fn mark_away(duel: &mut Duel, seat: u8) -> bool {
+    let player = baylee_core::ids::PlayerId::new(seat);
+    let mut found = false;
+    // The raw roster: a local game has no projected one over it.
+    for identity in duel
+        .statics
+        .iter_mut()
+        .flat_map(|statics| statics.seats.iter_mut())
+        .filter(|s| s.player == player)
+    {
+        identity.away = true;
+        found = true;
+    }
+    found
 }
 
 /// Stands `count` copies of a permanent on the stack, in the view the table

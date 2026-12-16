@@ -8624,6 +8624,18 @@ the left side."*
   from two to eight seats; `the_drawer_s_own_nodes_stand_clear_of_the_strip`).
   A maximised zone dialog covers the strip, while the owed strip stays at
   `Z_TRAY` over both, because a payment is read while it is made.
+- **The lost connection's banner stands beside it at a ring** (report
+  01a27b892711, 16.12.2026: "The house AI plays for …" lay on two far
+  boards). At the top it lies on the far boards wherever a ring's depth
+  binds, at three and four seats on every desktop window and at five on
+  1920 × 1080; keeping the ring below it would cost every board 7 to 12 %
+  there. Beside the strip, on the same edge and as tall, it costs nothing:
+  the camera keeps every seat's place above the strip's band at a ring
+  (`camera::reaches_the_strips`, `camera::space::TableSpace`), and it
+  stands by the roster naming the same seat (`lostbanner::Stands`,
+  `place_lost_banner`, cut at the window's edge). The drawer keeps clear
+  of it as of the strip (`lostbanner::shown_pill`). A duel keeps it at the
+  top.
 
 ### Two lines, and a plate at the mat's end (08.10.2026)
 
@@ -13124,6 +13136,9 @@ accounts), so a seed of friends or lines first stands up the harness's own
 memory-only session (`LobbyState::seeded_social`, `SocialHost::start_seeded`): no
 gateway, no token, nothing sent, and the contacts open as for an account. It exists
 in `dev-control` builds alone. The engine knows nothing of that stack, and its next view takes it away.
+`"away": 2` marks that seat away in the roster the table holds, so the house plays
+for it and the banner says so (`hud::lostbanner`; beside the players' strip at a
+ring); a later roster from the host takes it back.
 `/images` lists what the image assets hold, largest first, for telling a texture
 budget from a render target.
 

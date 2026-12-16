@@ -1788,7 +1788,7 @@ pub use ledge::{
     DecisionClockLabel, LedgeLayout, LedgeRevision, LedgeShelf, count_down_the_decision, sync_ledge,
 };
 pub use ledge::{Weight as ButtonWeight, answer_sized};
-pub use lostbanner::{spawn_lost_banner, tick_lost_banner};
+pub use lostbanner::{place_lost_banner, spawn_lost_banner, tick_lost_banner};
 pub use overlay::answer_button;
 pub use overlay::{PreviewPop, despawn_overlay, pop_the_preview, sync_overlay};
 pub use rail::same_team;
