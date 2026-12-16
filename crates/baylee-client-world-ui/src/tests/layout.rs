@@ -221,6 +221,26 @@ fn guild_reputation_and_directory_labels_fit_the_sheet() {
     }
 }
 
+#[test]
+fn expedition_commander_and_experience_fit_the_profile() {
+    use baylee_world_protocol::decks::expedition;
+    for size in [UVec2::new(1280, 720), UVec2::new(1920, 1080)] {
+        let mut game = layout(size);
+        let mut view = snapshot();
+        view.me.starter = 1;
+        view.me.decks = [0, 1, 2].map(|slot| expedition::starter(slot, 40).unwrap().to_vec());
+        show(&mut game, UpdateEvent::View(view));
+        check_bounds(&mut game);
+        for label in [
+            "Loran of the Third Path · 40 Karten",
+            "Stufe 1",
+            "0 / 100 EP",
+        ] {
+            one_line(&mut game, label);
+        }
+    }
+}
+
 fn check_layout(size: UVec2) {
     let mut game = layout(size);
     show(&mut game, UpdateEvent::Create);
@@ -236,6 +256,7 @@ fn check_layout(size: UVec2) {
         "Vampir",
         "Maximale LeP  5",
         "Vitalität  4",
+        "4 ist der Durchschnitt",
         "Sichtbares Alter",
         "Größe",
         "100 %",

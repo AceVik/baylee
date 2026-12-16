@@ -96,8 +96,9 @@ impl Canvas<'_, '_, '_> {
             self.tr(labels::name(node)),
             node.max_rank()
         );
+        let name = self.column(header, 0.);
         self.bold(
-            header,
+            name,
             &title,
             if rank > 0 { tokens::GOLD } else { tokens::INK },
         );
