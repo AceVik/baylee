@@ -149,7 +149,18 @@ impl Snapshot {
             && distinct(self.npcs.iter().map(|n| n.id))
             && self.party.iter().all(Member::valid)
             && distinct(self.party.iter().map(|m| m.id))
-            && self.invitation.as_ref().is_none_or(Member::valid)
+            && self.invitation.as_ref().is_none_or(|offer| {
+                offer.id.get_version_num() == 7
+                    && offer.leader.valid()
+                    && offer.leader.id != self.me.id
+                    && self
+                        .party
+                        .first()
+                        .is_none_or(|leader| leader.id == self.me.id)
+                    && !self.party.iter().any(|m| m.id == offer.leader.id)
+                    && offer.size > 0
+                    && usize::from(offer.size) + self.party.len().max(1) <= PARTY_LIMIT
+            })
             && self.quest.as_ref().is_none_or(Quest::valid)
             && self
                 .proposal
@@ -158,10 +169,12 @@ impl Snapshot {
                 t.id.get_version_num() == 7
                     && t.other != self.me.id
                     && t.give != t.receive
+                    && t.give.card().is_none()
+                    && t.receive.card().is_none()
                     && self
-                        .party
+                        .actors
                         .iter()
-                        .any(|m| m.id == t.other && m.zone == self.me.zone)
+                        .any(|actor| actor.id == t.other && !actor.busy)
             })
     }
 }
@@ -189,6 +202,22 @@ impl Event {
             }
             Self::View(snapshot) => snapshot.valid() && snapshot.me.tale.is_empty(),
             Self::Chat(message) => message.valid(),
+            Self::DuelInvitation(invite) => invite.as_ref().is_none_or(|offer| {
+                offer.id.get_version_num() == 7
+                    && offer.id.get_variant() == uuid::Variant::RFC4122
+                    && offer.challenger.valid()
+            }),
+            Self::Friends { me, entries } => {
+                me.get_version_num() == 7
+                    && entries.len() <= crate::FRIEND_LIMIT
+                    && distinct(entries.iter().map(|f| f.id))
+                    && entries.iter().all(|f| {
+                        f.id != *me
+                            && f.id.get_version_num() == 7
+                            && f.name.len() <= 128
+                            && crate::valid_chat(&f.name)
+                    })
+            }
             Self::Guild(view) => view.valid(),
             Self::Market(view) => view.valid(),
             Self::Motion { actors, npcs, .. } => {
@@ -208,7 +237,7 @@ impl Event {
                 rival,
             } => {
                 usize::from(*seat) < PARTY_LIMIT
-                    && rival.name.valid(64)
+                    && (rival.name.valid(64) || rival.is_character_name())
                     && game.len() == 36
                     && Uuid::try_parse(game)
                         .is_ok_and(|id| id.get_version_num() == 7 && id.to_string() == *game)

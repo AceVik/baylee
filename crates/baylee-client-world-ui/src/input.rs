@@ -22,9 +22,9 @@ use bevy::{
 use uuid::Uuid;
 
 use crate::creator::{self, NameFocus, Pick};
-use crate::hud::growth;
 use crate::hud::inventory::{BagGesture, Sale, Selection, has_consumable};
 use crate::hud::market::{MarketAction, MarketDraft};
+use crate::hud::{growth, social, trade};
 use crate::{ToggleMusic, chat::WorldChatFocus, projection::npc, shell::Surface};
 
 pub(crate) const DECK_SHORTCUT: &str = "B";
@@ -97,7 +97,22 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "growth-cancel",
         "growth-confirm",
         "party",
+        "party-player",
+        "nearby-player",
+        "friends",
+        "friend-player",
+        "profile",
+        "player-whisper",
+        "player-follow",
+        "player-friend",
+        "player-invite",
+        "player-guild",
+        "player-duel",
+        "duel-accept",
+        "duel-decline",
         "guild",
+        "guild-player",
+        "guild-nearby",
         "guild-name",
         "guild-found",
         "guild-answer",
@@ -120,6 +135,7 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "chat-zone",
         "chat-party",
         "chat-guild",
+        "chat-whisper",
         "chat-log",
         "chat-minimize",
         "chat-write",
@@ -179,6 +195,8 @@ pub(crate) enum Panel {
     Inventory,
     Growth(growth::Page),
     Party,
+    Friends,
+    Player(Uuid),
     Guild,
     Market,
     Map,
@@ -192,10 +210,11 @@ impl Panel {
             Self::Growth(_) => "C",
             Self::Journal => "J",
             Self::Party => "P",
+            Self::Friends => "F",
             Self::Guild => "G",
             Self::Market => "H",
             Self::Map => "M",
-            Self::None | Self::Barter(_) => "",
+            Self::None | Self::Barter(_) | Self::Player(_) => "",
         }
     }
 
@@ -208,6 +227,7 @@ impl Panel {
             Self::Inventory,
             Self::Growth(growth::Page::default()),
             Self::Party,
+            Self::Friends,
             Self::Guild,
             Self::Market,
             Self::Map,
@@ -268,6 +288,7 @@ pub(crate) enum Action {
     Zoom,
     Enter,
     Open(Panel),
+    Social(Uuid, social::Interaction),
     Sale(Sale),
     SelectConsumable {
         slot: u8,
@@ -296,6 +317,7 @@ pub(crate) fn choice(id: &'static str, i: u8, selected: bool, action: Action) ->
 
 impl Draft {
     fn sync(&mut self, client: &mut WorldClient, now: f64) {
+        let player = client.social.take();
         if let Some(message) = client.notice.take() {
             self.message = Some(message);
             self.expires = now + 4.0;
@@ -319,17 +341,27 @@ impl Draft {
             }
         }
         if let Panel::Barter(with) = self.panel
-            && (view.trade.is_some()
-                || !view
-                    .party
-                    .iter()
-                    .any(|m| m.id == with && m.zone == view.me.zone))
+            && (view.trade.is_some() || !trade::available(view, with))
         {
-            self.panel = Panel::Party;
+            self.panel = if view.party.iter().any(|m| m.id == with) {
+                Panel::Party
+            } else {
+                Panel::None
+            };
         }
         let busy = view.battling || view.paused || view.proposal.is_some();
         let close = busy || client.dialogue.is_some_and(|id| npc(view, id).is_none());
         if busy || client.dialogue.is_some() {
+            self.panel = Panel::None;
+        } else if self.menu.is_none()
+            && let Some(id) = player
+            && id != view.me.id
+            && client.player_name(id).is_some()
+        {
+            self.panel = Panel::Player(id);
+        } else if let Panel::Player(id) = self.panel
+            && (id == view.me.id || client.player_name(id).is_none())
+        {
             self.panel = Panel::None;
         }
         self.selection
@@ -341,6 +373,11 @@ impl Draft {
 
     fn perform(&mut self, client: &mut WorldClient, action: Action) {
         match action {
+            Action::Social(id, interaction) if self.panel == Panel::Player(id) => {
+                if interaction.apply(client, id) {
+                    self.panel = Panel::None;
+                }
+            }
             Action::Market(action) if self.panel == Panel::Market => {
                 self.market.apply(client, action);
             }
@@ -387,43 +424,59 @@ impl Draft {
                 self.selection.gift = Some(item);
             }
             Action::Send(intent) if client.phase == Phase::Exploring => {
-                if let Intent::Consume { slot, item } = &intent
-                    && (self.panel != Panel::Inventory
-                        || client.view.as_deref().is_none_or(|view| {
-                            view.battling
-                                || view.paused
-                                || view.proposal.is_some()
-                                || view.me.current_life() == view.me.max_life()
-                                || !has_consumable(&view.me, *slot, *item)
-                        }))
-                {
-                    return;
-                }
-                if matches!(intent, Intent::Progress { .. } | Intent::ExpandDeck { .. }) {
-                    let Panel::Growth(page) = self.panel else {
-                        return;
-                    };
-                    let Some(view) = client.view.as_deref() else {
-                        return;
-                    };
-                    if !page.accepts_intent(view, &intent) {
-                        return;
-                    }
-                    self.panel = Panel::Growth(page.after_change());
-                }
-                if matches!(intent, Intent::Sell { .. } | Intent::SellCard { .. }) {
-                    if !self.selection.confirms(client, &intent) {
-                        return;
-                    }
-                    self.selection.sale = None;
-                }
-                let close = matches!(intent, Intent::Accept(_) | Intent::Challenge(_));
-                client.send(intent);
-                if close {
-                    client.end_dialogue();
-                }
+                self.send(client, intent);
             }
             _ => {}
+        }
+    }
+
+    fn send(&mut self, client: &mut WorldClient, intent: Intent) {
+        if let Intent::AnswerDuel {
+            challenger,
+            invitation,
+            ..
+        } = &intent
+            && client
+                .duel_invitation
+                .as_ref()
+                .is_none_or(|offer| offer.id != *invitation || offer.challenger.id != *challenger)
+        {
+            return;
+        }
+        if let Intent::Consume { slot, item } = &intent
+            && (self.panel != Panel::Inventory
+                || client.view.as_deref().is_none_or(|view| {
+                    view.battling
+                        || view.paused
+                        || view.proposal.is_some()
+                        || view.me.current_life() == view.me.max_life()
+                        || !has_consumable(&view.me, *slot, *item)
+                }))
+        {
+            return;
+        }
+        if matches!(intent, Intent::Progress { .. } | Intent::ExpandDeck { .. }) {
+            let Panel::Growth(page) = self.panel else {
+                return;
+            };
+            let Some(view) = client.view.as_deref() else {
+                return;
+            };
+            if !page.accepts_intent(view, &intent) {
+                return;
+            }
+            self.panel = Panel::Growth(page.after_change());
+        }
+        if matches!(intent, Intent::Sell { .. } | Intent::SellCard { .. }) {
+            if !self.selection.confirms(client, &intent) {
+                return;
+            }
+            self.selection.sale = None;
+        }
+        let close = matches!(intent, Intent::Accept(_) | Intent::Challenge(_));
+        client.send(intent);
+        if close {
+            client.end_dialogue();
         }
     }
 }

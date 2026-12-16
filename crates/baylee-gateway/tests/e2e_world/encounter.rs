@@ -26,7 +26,7 @@ async fn play(socket: &mut Socket, action: &PlayerAction) {
 
 /// Turn zero is an unscored technical closure. Keep the opening hand
 /// after the curtain, then wait for a positive turn before conceding.
-async fn concede_after_opening(socket: &mut Socket) {
+async fn keep_until_turn_one(socket: &mut Socket) {
     let mut views = baylee_view::ViewReader::default();
     let mut curtain = false;
     let mut question = false;
@@ -47,8 +47,7 @@ async fn concede_after_opening(socket: &mut Socket) {
                 // Decode every delta to keep the reader in sync, but only
                 // respond to a view after our opening answer.
                 let view = views.read(&delta.view_frame).unwrap();
-                if kept && view.is_some_and(|view| view.turn > 0) {
-                    play(socket, &PlayerAction::Concede).await;
+                if kept && view.is_some_and(|view| view.turn > 0 && view.deciding.is_empty()) {
                     return;
                 }
             }
@@ -73,7 +72,7 @@ async fn outcome(realm: &mut Socket, encounter: Uuid) -> Outcome {
     };
     assert_eq!(id, encounter);
     if result == Outcome::Defeat {
-        // The sole adventurer conceded while still at positive life.
+        // The first team conceded while still at positive life.
         // The stored result must be identical after a realm reconnect.
         assert_eq!(final_life, [0]);
         assert_eq!(eliminated, [true]);
@@ -167,9 +166,10 @@ async fn one_launch_one_private_ticket_and_one_engine_verdict() {
     .await;
     assert!(matches!(received(&mut player).await, Event::Create));
     let mut table = common::dial_seat(port, &game, &token).await;
-    timeout(WAIT_BUDGET, concede_after_opening(&mut table))
+    timeout(WAIT_BUDGET, keep_until_turn_one(&mut table))
         .await
         .unwrap();
+    play(&mut table, &PlayerAction::Concede).await;
     assert_eq!(outcome(&mut realm, encounter).await, Outcome::Defeat);
     let rematch = format!("/lobby/games/{game}/rematch");
     assert_eq!(http(port, "POST", &rematch, Some(&guest), "{}").0, 409);
@@ -181,5 +181,86 @@ async fn one_launch_one_private_ticket_and_one_engine_verdict() {
     assert_eq!(outcome(&mut replacement, encounter).await, Outcome::Defeat);
     send(&mut replacement, &launch(encounter)).await;
     assert_eq!(outcome(&mut replacement, encounter).await, Outcome::Defeat);
+    agent.abort();
+}
+
+#[tokio::test]
+async fn two_humans_share_one_private_practice_duel() {
+    let w = World::new();
+    let port = w.gateway.port;
+    let agent = common::attach_agent(&w.gateway).await;
+    let mut realm = w.upgrade("realm", VERSION, &w.realm).await.unwrap();
+    send(&mut realm, &RealmOut::Ready(true)).await;
+    let guests = [w.guest(), w.guest()];
+    wait_for_status(&w, &guests[0], true).await;
+    let mut peers = Vec::new();
+    let mut seats = Vec::new();
+    for (i, bearer) in guests.iter().enumerate() {
+        peers.push(w.upgrade("ws", VERSION, bearer).await.unwrap());
+        let GatewayIn::Join { session, .. } = received(&mut realm).await else {
+            panic!("missing practice participant");
+        };
+        seats.push(Entrant {
+            session,
+            starter: i as u8,
+            life: 4 + i as u8,
+            opening: Opening::default(),
+            expedition: Some(ex::Permit::strongest(1)),
+            earned: false,
+            victories: 0,
+            cards: vec![],
+            deck: ex::starter(i as u8, 40).unwrap().to_vec(),
+        });
+    }
+    let encounter = Uuid::now_v7();
+    let rivals = ["Ala", "Boro"].map(|name| baylee_world_protocol::Rival {
+        zone: baylee_world_protocol::Zone::Town,
+        name: baylee_world_protocol::Words {
+            de: name.into(),
+            en: name.into(),
+        },
+    });
+    let launch = RealmOut::Duel {
+        encounter,
+        players: Box::new(seats.try_into().unwrap()),
+        rivals: rivals.clone(),
+    };
+    send(&mut realm, &launch).await;
+    assert_eq!(outcome(&mut realm, encounter).await, Outcome::Active);
+    let mut games = Vec::new();
+    let mut tickets = Vec::new();
+    for (i, peer) in peers.iter_mut().enumerate() {
+        let Event::Seat {
+            game,
+            token,
+            seat,
+            rival,
+        } = received(peer).await
+        else {
+            panic!("missing private practice seat");
+        };
+        assert_eq!(usize::from(seat), i);
+        assert_eq!(rival, rivals[1 - i]);
+        games.push(game);
+        tickets.push(token);
+    }
+    assert_eq!(games[0], games[1]);
+    assert!(tickets[0] != tickets[1]);
+    let (mut challenger, mut guest) = tokio::join!(
+        common::dial_seat(port, &games[0], &tickets[0]),
+        common::dial_seat(port, &games[1], &tickets[1])
+    );
+    timeout(WAIT_BUDGET, async {
+        tokio::join!(
+            keep_until_turn_one(&mut challenger),
+            keep_until_turn_one(&mut guest)
+        );
+    })
+    .await
+    .unwrap();
+    play(&mut challenger, &PlayerAction::Concede).await;
+    assert_eq!(outcome(&mut realm, encounter).await, Outcome::Defeat);
+    send(&mut realm, &launch).await;
+    assert_eq!(outcome(&mut realm, encounter).await, Outcome::Defeat);
     agent.abort();
 }

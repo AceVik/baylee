@@ -244,13 +244,18 @@ Other players can see a character ID, character name, appearance,
 equipped items and position. The authenticated chat identity remains
 separate. Only an owner receives their list of characters.
 With social features enabled, a traveller can send a line of text with
-their public name and tag to their current zone, party or guild. Adventure chat
+their public name and tag to their current zone, party, guild or one online
+whisper recipient. The sender receives a copy of a delivered whisper. Adventure chat
 does not use the store-and-forward mailbox. The gateway holds pending
 messages in memory and requests an audience from the coordinator without
 sending it the message body. World workers receive no chat. The desktop
 keeps up to 100 chat lines and 100 personal events in memory. It clears
 zone messages on travel, party or guild messages on leaving that group, and
 chat on disconnect. Leaving Adventure discards both histories.
+
+The realm stores private, one-way friendship links between character IDs
+until removed or either character is erased. The list shows names and
+current presence. Presence is kept in memory.
 
 The realm stores a guild name and its lowercase lookup key until the last
 member leaves. Each membership saves the hero ID, the hero's name on joining

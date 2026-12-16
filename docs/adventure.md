@@ -34,7 +34,7 @@ selecting a gateway and signing in.
    their patrol while you talk. Close the dialogue or walk away to let
    them continue.
 4. Invite a player in the same area through the party panel. Invitations
-   expire after a minute. A party member can offer another member one
+   expire after a minute. Any two available heroes in the area can trade one
    unequipped item for one missing item. Review the terms before accepting.
    Neither inventory changes until both sides agree. A party can split
    across zones but must gather around the same enemy to fight together.
@@ -112,6 +112,18 @@ are offline. Use **Refresh** to see new offers and **Collect gold** to
 transfer your proceeds to your purse. Keep space to receive your purchase
 or reclaim an unsold item.
 
+Click another hero or right-click their profile entry or chat name to
+open player actions. Follow ends when you take over movement or lose
+the target. A practice duel requires acceptance within 30 seconds and
+changes neither campaign progress nor rewards. Press **F** to see your
+character's private list of up to 100 friends. Adding someone does not
+add you to their list or change their whisper permissions.
+
+Open **Party** with **P**. Select any member of a party to send its leader
+a request. A solo player joins the existing party on approval. Two leaders
+can combine two pairs into one party of four. The inviting leader keeps
+the lead. A roster change invalidates pending requests.
+
 Open **Guild** with **G**. Choose a unique name of 3–20 characters
 starting with a letter. As keeper, invite heroes in your region from this
 sheet. An invitation lasts one minute. Each hero can belong to one guild
@@ -128,7 +140,8 @@ pay for your items or spare cards. Prices round to whole gold, and the
 purchase price covers the highest possible merchant resale price.
 You keep your reputation when you change guilds.
 
-Select **Zone**, **Party** or **Guild** in the chat panel. Press **Enter** to write
+Choose **Whisper** on a profile to address one online hero, or select
+**Zone**, **Party** or **Guild** in chat. Press **Enter** to write
 and again to send. **Escape** dismisses the input and keeps the draft.
 Scroll with the wheel or **Page Up** and **Page Down**. Use **Latest** to
 follow new messages. Zone chat reaches
@@ -363,7 +376,7 @@ before deploying a pack. Set `BAYLEE_WORLD_CONTENT` to its absolute path
 for all world services at startup. Saving a project leaves the current
 realm alone. A running player can never edit its terrain or payouts.
 
-The client, workers, gateway and coordinator must run world protocol 10
+The client, workers, gateway and coordinator must run world protocol 11
 together. All three Adventure sockets use CBOR. Persistent characters,
 claims and listings use versioned binary records. Legacy JSON records
 remain readable and new writes use binary. Back up the realm before
@@ -382,7 +395,7 @@ listings and unclaimed proceeds survive a restart.
 
 A trade binds a fresh offer ID to two sessions, direction and items for 60
 seconds. Only the recipient can accept. An old answer cannot apply to a new
-offer. The coordinator checks consent and party state, then the store locks
+offer. The coordinator checks consent and availability, then the store locks
 both rows in owner order and compares exact checkpoints. Only loose copies
 can be given. A recipient can accept additional materials or new gear. The
 store rejects reserved characters and writes both revisions in one transaction.
@@ -449,14 +462,21 @@ victory share. The coordinator rejects partial lists of seat values.
   `cargo run -p baylee-world-smoke -- --port 28766 --wait-for-failover`.
   Use the actual gateway port. At the prompt run
   `cargo dev stack fail-worker --slot 1` in another terminal. The test
-  uses two guest accounts and checks presence, movement, party state,
+  uses two guest accounts and checks private friends across reconnects,
+  presence, movement, party state,
   shopping, private seats and a game result. It checks each seat's opening
   life, compares the table's ending life with world recovery, and verifies
   XP and gold after reconnect. A win lets the leader learn a talent that
   raises the life cap, then rest to fill it.
+  Use `--players 3` for a solo request through a nonleader and `--players 4`
+  for a merger of two pairs. Add `--duel` to decline a challenge, play a
+  private match and compare both characters before and after settlement.
   Add `--market` for cancellation, an offline seller, buyouts and proceeds.
   Add `--ambush` to enter the Moss runner's sight as a group, verify a
   shared challenge without a player request, decline and withdraw.
+  Add `--duel` to reject a stale invitation, decline the first challenge,
+  accept a second one and verify that both characters return unchanged
+  after a concession. Use `--duel --exploration-only` to skip the boss.
   Add `--guild` for invitations, reconnects and succession. Both work with
   two guests. Combine them with `--players 4 --trade --chat --dungeon` to
   check a gear swap, chat across the gate, the dungeon route and all eight

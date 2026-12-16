@@ -92,7 +92,17 @@ fn invite(host: &mut Client, friend: &mut Client) -> Result<()> {
     let [item] = invites.as_slice() else {
         bail!("expected only Enno to be available for an invitation in this isolated stack");
     };
-    click(host, "invite", *item)?;
+    click(host, "nearby-player", *item)?;
+    host.wait_until("player actions for Enno", |s| {
+        s.shows(FRIEND) && visible(s, "player-friend", 0) && visible(s, "player-invite", 0)
+    })?;
+    photograph(host, "spieleraktionen")?;
+    click(host, "player-friend", 0)?;
+    host.wait_until("friend addition confirmed by the realm", |s| {
+        s.shows("Aus Freundesliste entfernen")
+    })?;
+    click(host, "player-invite", 0)?;
+    click(host, "party", 0)?;
     friend.wait_until("invitation from Liora", |s| {
         s.shows("Liora lädt dich") && visible(s, "answer", 0)
     })?;

@@ -11,14 +11,14 @@ use uuid::Uuid;
 
 pub(crate) struct Binding {
     party: u8,
-    rival: baylee_world_protocol::Rival,
+    rival: Option<baylee_world_protocol::Rival>,
     done: Option<oneshot::Sender<()>>,
 }
 
 impl Binding {
     pub(super) fn new(
         party: u8,
-        rival: baylee_world_protocol::Rival,
+        rival: Option<baylee_world_protocol::Rival>,
     ) -> (Self, oneshot::Receiver<()>) {
         let (done, finished) = oneshot::channel();
         (
@@ -34,10 +34,11 @@ impl Binding {
     // The host carries the public English fallback even when recovering a
     // seat via the ordinary lobby, without a new localized Adventure ticket.
     pub(crate) fn opponent(&self, seat: usize) -> Option<String> {
+        let rival = self.rival.as_ref()?;
         let party = usize::from(self.party);
         (party..2 * party)
             .contains(&seat)
-            .then(|| self.rival.label(false, seat - party))
+            .then(|| rival.label(false, seat - party))
     }
 
     pub(crate) fn notify(&mut self) {
@@ -91,6 +92,7 @@ pub(crate) fn ending(
     Some(match outcome(i16::from(binding.party), winners) {
         // The engine releases every human chair if only stand-ins remain.
         // A table the house finished against itself cannot earn a prize.
+        Outcome::Victory if binding.rival.is_none() => true,
         Outcome::Victory => game
             .seats
             .iter()

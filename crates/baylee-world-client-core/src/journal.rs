@@ -100,6 +100,7 @@ impl WorldClient {
         // The gateway authenticates the account handle. Only the public
         // avatar ID joins that handle to a possibly different hero name.
         let visible = match message.channel {
+            ChatChannel::Whisper(target) => target == view.me.id || message.author == view.me.id,
             ChatChannel::Guild => self
                 .guild
                 .as_ref()
@@ -156,7 +157,7 @@ impl WorldClient {
             self.retain_chat(|line| match line.channel {
                 ChatChannel::Zone => !moved,
                 ChatChannel::Party => !disbanded,
-                ChatChannel::Guild => true,
+                ChatChannel::Guild | ChatChannel::Whisper(_) => true,
             });
         }
         for entry in changes {
@@ -277,7 +278,7 @@ fn party(old: &Snapshot, next: &Snapshot, changes: &mut Vec<LogEntry>) {
     if let Some(from) = &next.invitation
         && old.invitation.as_ref().map(|m| m.id) != Some(from.id)
     {
-        changes.push(LogEntry::Invitation(from.name.clone()));
+        changes.push(LogEntry::Invitation(from.leader.name.clone()));
     }
     if !old.party.is_empty() && next.party.is_empty() {
         changes.push(LogEntry::PartyEnded);

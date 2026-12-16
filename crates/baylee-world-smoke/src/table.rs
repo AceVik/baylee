@@ -20,6 +20,12 @@ use tokio_tungstenite::tungstenite::Message;
 // brings the life recorded in their own reserved world snapshot.
 const BOSS_LIFE: i32 = 13;
 
+#[derive(Clone, Copy)]
+pub(super) enum Encounter<'a> {
+    Boss(&'a [u8]),
+    Practice([u8; 2]),
+}
+
 fn opening_life(entries: &[u8]) -> Vec<i32> {
     let allies = entries.iter().copied().map(i32::from);
     allies
@@ -27,7 +33,7 @@ fn opening_life(entries: &[u8]) -> Vec<i32> {
         .collect()
 }
 
-fn check_opening(view: &PlayerView, number: u8, entries: &[u8]) -> Result<()> {
+fn check_opening(view: &PlayerView, number: u8, encounter: Encounter<'_>) -> Result<()> {
     ensure!(view.seat.get() == number, "seat received a foreign view");
     ensure!(
         view.seats
@@ -37,12 +43,15 @@ fn check_opening(view: &PlayerView, number: u8, entries: &[u8]) -> Result<()> {
         "expected one commander and 39 other cards per starter"
     );
     let life: Vec<_> = view.seats.iter().map(|s| s.life).collect();
-    let expected = opening_life(entries);
+    let expected = match encounter {
+        Encounter::Boss(entries) => opening_life(entries),
+        Encounter::Practice(entries) => entries.map(i32::from).to_vec(),
+    };
     ensure!(
         life == expected,
         "seat {number} got opening life {life:?}, expected {expected:?}"
     );
-    let size = entries.len();
+    let size = expected.len() / 2;
     println!("Seat {number} joined the {size}v{size} table, opening life {life:?}");
     Ok(())
 }
@@ -86,7 +95,7 @@ fn result(winner: Option<Victor>) -> Result<Notice> {
     }
 }
 
-fn agent_for(seat: &Seat, statics: &[u8], size: usize) -> Result<HeuristicAgent> {
+fn agent_for(seat: &Seat, statics: &[u8], encounter: Encounter<'_>) -> Result<HeuristicAgent> {
     let roster: GameStatic = wire::decode(statics)?;
     ensure!(
         roster.view_version == baylee_view::VIEW_VERSION,
@@ -96,6 +105,10 @@ fn agent_for(seat: &Seat, statics: &[u8], size: usize) -> Result<HeuristicAgent>
         roster.game_id == seat.game && roster.your_seat.get() == seat.number,
         "wrong private seat"
     );
+    let (size, house) = match encounter {
+        Encounter::Boss(entries) => (entries.len(), true),
+        Encounter::Practice(_) => (1, false),
+    };
     ensure!(
         roster.seats.len() == size * 2
             && roster
@@ -103,16 +116,17 @@ fn agent_for(seat: &Seat, statics: &[u8], size: usize) -> Result<HeuristicAgent>
                 .iter()
                 .enumerate()
                 .all(|(i, identity)| identity.team == Some(u8::from(i >= size))
-                    && identity.is_ai == (i >= size)),
-        "expected the party allied against an equal number of house seats"
+                    && identity.is_ai == (house && i >= size)),
+        "unexpected human, house or team assignment"
     );
     ensure!(
-        roster
-            .seats
-            .iter()
-            .skip(size)
-            .enumerate()
-            .all(|(i, foe)| foe.display_name == seat.rival.label(false, i)),
+        !house
+            || roster
+                .seats
+                .iter()
+                .skip(size)
+                .enumerate()
+                .all(|(i, foe)| foe.display_name == seat.rival.label(false, i)),
         "host did not label the opposing seats with the challenged NPC"
     );
     Ok(HeuristicAgent::new(AIProfile::SHARP)
@@ -183,10 +197,9 @@ fn terminal(reader: &ViewReader, number: u8, outcome: Notice) -> Result<Terminal
 pub(super) async fn play(
     local: &Local,
     seat: &Seat,
-    entries: &[u8],
+    encounter: Encounter<'_>,
     concede: bool,
 ) -> Result<Terminal> {
-    let size = entries.len();
     let mut socket = local.table(&seat.game, &seat.token).await?;
     let mut reader = ViewReader::default();
     let mut agent = None;
@@ -203,7 +216,7 @@ pub(super) async fn play(
         match Envelope::decode(data)?.msg {
             Some(Msg::HelloAck(_)) => bail!("incompatible table protocol"),
             Some(Msg::GameStatic(msg)) if agent.is_none() => {
-                agent = Some(agent_for(seat, &msg.statics, size)?);
+                agent = Some(agent_for(seat, &msg.statics, encounter)?);
                 send(&mut socket, declaration(concede)).await?;
                 send(&mut socket, Msg::SeatReady(v1::SeatReady {})).await?;
             }
@@ -212,7 +225,7 @@ pub(super) async fn play(
                 if let Some(view) = reader.read(&delta.view_frame)?
                     && opening
                 {
-                    check_opening(view, seat.number, entries)?;
+                    check_opening(view, seat.number, encounter)?;
                 }
             }
             Some(Msg::ChoiceRequest(question)) => {

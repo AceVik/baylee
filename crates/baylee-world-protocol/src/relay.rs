@@ -19,18 +19,25 @@ pub enum Outcome {
 }
 
 /// Public encounter presentation, frozen when the realm accepts a challenge.
-/// Only one inhabitant is challenged, even if a party faces multiple seats.
+/// Each participant sees their opponent, even if a party faces several copies.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rival {
     /// Arena of the actual encounter, independent of difficulty.
     pub zone: Zone,
-    /// Both authored translations for every participant.
+    /// Two NPC translations or the same public character name in both languages.
     pub name: crate::Words,
 }
 
 impl Rival {
-    /// Name the first seat as the NPC and distinguish the remaining copies.
+    /// A player name is never localized. A full twenty letters may need
+    /// more than the 64 UTF-8 bytes reserved for an authored NPC name.
+    #[must_use]
+    pub fn is_character_name(&self) -> bool {
+        self.name.de == self.name.en && crate::valid_name(&self.name.en)
+    }
+
+    /// Keep the opponent's name and distinguish additional NPC copies.
     #[must_use]
     pub fn label(&self, german: bool, offset: usize) -> String {
         let name = if german { &self.name.de } else { &self.name.en };
@@ -214,9 +221,9 @@ pub enum GatewayIn {
     Outcome {
         /// Reservation key.
         encounter: Uuid,
-        /// Team result.
+        /// First team's result. In a practice duel this is the challenger.
         result: Outcome,
-        /// Engine-confirmed remaining life in the exact launch order, with
+        /// First team's engine-confirmed life in the exact launch order, with
         /// zero for eliminated players. Absent for active or aborted games
         /// and for records completed before world protocol version 10.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -281,6 +288,16 @@ pub enum RealmOut {
     },
     /// Publish or withdraw access to the realm.
     Ready(bool),
+    /// Two consenting human seats in a practice duel. Seat zero challenged
+    /// seat one. Settlement always uses seat zero's side as the reference.
+    Duel {
+        /// Durable correlation ID, shared with the character reservation.
+        encounter: Uuid,
+        /// Frozen loadouts in seat order.
+        players: Box<[Entrant; 2]>,
+        /// Public character labels in seat order. Each ticket gets its opponent.
+        rivals: [Rival; 2],
+    },
 }
 
 /// Zone reports. A worker has no write access to progress or possessions.

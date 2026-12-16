@@ -132,6 +132,69 @@ fn key(game: &mut App, logical_key: Key) {
 }
 
 #[test]
+fn private_replies_stay_in_the_whisper_channel_and_names_open_profiles() {
+    use super::feed::Author;
+    use bevy::{
+        camera::{ManualTextureViewHandle, NormalizedRenderTarget},
+        picking::{
+            backend::HitData,
+            events::{Pointer, PointerClick},
+            pointer::{Location, PointerButton, PointerId},
+        },
+    };
+
+    let mut game = app();
+    let view = snapshot();
+    let owner = view.me.id;
+    let sender = uuid::Uuid::now_v7();
+    show(&mut game, UpdateEvent::View(view));
+    show(
+        &mut game,
+        UpdateEvent::Chat(ChatMessage {
+            channel: ChatChannel::Whisper(owner),
+            author: sender,
+            name: "Rae".into(),
+            tag: "00a1".into(),
+            text: "Meet me at the gate?".into(),
+        }),
+    );
+    assert!(matches!(game.world().resource::<Chat>().tab, Tab::Zone));
+    press(&mut game, "chat-whisper");
+    let world = game.world_mut();
+    let name = world
+        .query_filtered::<Entity, With<Author>>()
+        .single(world)
+        .unwrap();
+    let click = |button| PointerClick {
+        entity: name,
+        pointer: Pointer::new(
+            PointerId::Mouse,
+            Location {
+                target: NormalizedRenderTarget::TextureView(ManualTextureViewHandle(1)),
+                position: Vec2::ZERO,
+            },
+        ),
+        button,
+        hit: HitData::new(Entity::PLACEHOLDER, 0., None, None),
+        duration: default(),
+        count: 1,
+    };
+    world.trigger(click(PointerButton::Primary));
+    game.update();
+    key(&mut game, Key::Character("Yes.".into()));
+    key(&mut game, Key::Enter);
+    assert_eq!(
+        game.world().resource::<WorldClient>().outbox,
+        [Intent::Chat {
+            channel: ChatChannel::Whisper(sender),
+            text: "Yes.".into(),
+        }]
+    );
+    game.world_mut().trigger(click(PointerButton::Secondary));
+    assert_eq!(game.world().resource::<WorldClient>().social, Some(sender));
+}
+
+#[test]
 fn guild_sheet_submits_a_name_and_requires_a_second_press_to_leave() {
     use crate::tests::press as choose;
     use baylee_world_protocol::{Guild, GuildCommand, GuildMember, GuildView};
@@ -437,20 +500,20 @@ fn reviewing_keeps_the_scroll_and_editor_and_blocking_removes_the_line() {
     assert!((game.world().get::<ScrollPosition>(list).unwrap().y - 75.).abs() < 0.1);
     press(&mut game, "chat-latest");
     assert!((game.world().get::<ScrollPosition>(list).unwrap().y - 400.).abs() < 0.1);
-    let spans = |game: &mut App| {
+    let messages = |game: &mut App| {
         let world = game.world_mut();
         world
-            .query::<&TextSpan>()
+            .query::<&Text>()
             .iter(world)
             .filter(|s| s.0 == "hello" || s.0 == "again")
             .count()
     };
-    assert_eq!(spans(&mut game), 2);
+    assert_eq!(messages(&mut game), 2);
     game.world_mut()
         .resource_mut::<WorldClient>()
         .retain_chat(|_| false);
     game.update();
-    assert_eq!(spans(&mut game), 0);
+    assert_eq!(messages(&mut game), 0);
 }
 
 #[test]

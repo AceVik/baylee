@@ -41,6 +41,7 @@ pub(crate) struct Paint {
     face_group: Option<baylee_world_client_core::FaceGroup>,
     starter: u8,
     panel: Panel,
+    player_reach: Option<crate::hud::social::Reach>,
     selection: Selection,
     market: crate::hud::market::MarketDraft,
     dialogue: Option<u16>,
@@ -139,6 +140,7 @@ impl Screen<'_, '_> {
             face_group: client.face_editor.map(|editor| editor.group),
             starter: client.starter,
             panel: draft.panel,
+            player_reach: crate::hud::social::Reach::for_panel(client, draft.panel),
             selection: draft.selection,
             market: draft.market,
             dialogue: client.dialogue,
@@ -242,6 +244,7 @@ pub(crate) fn draw(
         (Phase::Exploring, Some(view)) => {
             ui.hover_host();
             ui.hud(
+                &client,
                 view,
                 draft.panel,
                 client.dialogue,

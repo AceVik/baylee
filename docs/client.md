@@ -48,6 +48,10 @@ same geometry and vertex colours for its turntable.
 
 The Adventure interface owns chat focus and modal panels. It handles
 these before the scene reads a pointer click, a drag or the wheel.
+Click another player's avatar or nameplate to open their social actions.
+Follow sends the chosen character ID to the realm. The realm uses
+confirmed positions to stay nearby and stops when the target disappears.
+Taking over movement or losing the target ends the follow.
 The map uses the same server quest step as the journal. Both maps move
 markers with the current projection. The chat composer keeps plain text
 separate from structured personal events. The equipment panel displays

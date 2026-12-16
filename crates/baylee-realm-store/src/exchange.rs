@@ -1,5 +1,6 @@
 //! A confirmed offer exchanges one unequipped item per player. There is no
-//! durable offer state. The coordinator checks consent and party membership.
+//! durable offer state. The coordinator checks consent and that both players
+//! are available in the same zone.
 
 use super::{
     ConnectionTrait, Error, Store,

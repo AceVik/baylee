@@ -54,8 +54,9 @@ impl Terms {
         };
         // Do not probe the other player's inventory until they explicitly accept.
         self.from != self.to
-            && groups.roster(self.from).contains(&self.to)
+            && a.identity.owner != b.identity.owner
             && groups.proposed(self.from).is_none()
+            && groups.proposed(self.to).is_none()
             && !a.busy
             && !b.busy
             && a.c.zone == b.c.zone
@@ -78,7 +79,7 @@ impl Realm<'_> {
         Some(terms.project(id, session, self.players.get(&peer)?.c.id))
     }
 
-    /// Revoke on logout, party breakup, travel, challenge or loss of the offered item.
+    /// Revoke on logout, travel, challenge or loss of the offered item.
     pub fn prune_trades(&mut self, now: Instant) {
         let mut affected = Vec::new();
         self.trades.0.retain(|_, t| {
@@ -101,7 +102,7 @@ impl Realm<'_> {
         receive: Item,
         now: Instant,
     ) -> Result<(), Notice> {
-        let to = self.session_for(with).ok_or(Notice::Party)?;
+        let to = self.session_for(with).ok_or(Notice::Unavailable)?;
         let terms = Terms {
             from,
             to,
@@ -173,7 +174,53 @@ impl Realm<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use baylee_world_protocol::{Appearance, Point};
+    use crate::realm::Identity;
+    use baylee_world_protocol::{Appearance, Point, Zone};
+
+    #[test]
+    fn a_direct_offer_needs_live_local_players_but_no_party_or_recipient_item() {
+        let [from, to, third] = std::array::from_fn(|_| Uuid::now_v7());
+        let now = Instant::now();
+        let player = |session: Uuid| Player {
+            identity: Identity {
+                owner: session.to_string(),
+                name: "Rin".into(),
+            },
+            c: crate::progression::create(Appearance::default(), 0, Point::default()).unwrap(),
+            busy: false,
+            dirty: false,
+            checkpoint: now,
+        };
+        let mut players = BTreeMap::from([(from, player(from)), (to, player(to))]);
+        assert!(players.get_mut(&from).unwrap().c.grant(Item::Boots));
+        let offer = Terms {
+            from,
+            to,
+            give: Item::Boots,
+            receive: Item::Band,
+            until: now + Duration::from_secs(60),
+        };
+        let mut groups = Groups::default();
+        assert!(offer.valid(&groups, &players));
+        assert!(!can_swap(&players[&to].c, Item::Band, Item::Boots));
+
+        groups.invite(to, third, now).unwrap();
+        let invitation = groups.invitation(third).unwrap().id;
+        groups.answer(third, to, invitation, true, now).unwrap();
+        assert!(offer.valid(&groups, &players));
+        groups.propose(to, 7, now).unwrap();
+        assert!(!offer.valid(&groups, &players));
+        groups.leave(third);
+        assert!(offer.valid(&groups, &players));
+
+        players.get_mut(&to).unwrap().busy = true;
+        assert!(!offer.valid(&groups, &players));
+        players.get_mut(&to).unwrap().busy = false;
+        players.get_mut(&to).unwrap().c.zone = Zone::Forest;
+        assert!(!offer.valid(&groups, &players));
+        players.remove(&to);
+        assert!(!offer.valid(&groups, &players));
+    }
 
     #[test]
     fn only_a_live_recipient_can_commit_the_exact_reversed_terms() {

@@ -7,8 +7,11 @@ database (`baylee_realm_dev` in the local stack). Its coordinator installs
 the versioned `baylee_realm` schema. The gateway's migration 39 stores
 only the encounter-to-game correlation and party size in `world_encounter`.
 Migration 40 adds nullable `game_record.world_life` and `world_eliminated`
-arrays. The record writer stores each human seat's final life and elimination
-flag in launch order together with the authenticated winners, turn and reason.
+arrays. The record writer stores each seat's final life and elimination
+flag for the first team in launch order together with the authenticated
+winners, turn and reason. In a practice duel that team is the challenger.
+The realm keeps both seats in its reservation and ignores the life and
+elimination evidence for both players.
 Ordinary games and earlier records leave both arrays null. A new Adventure
 verdict requires a complete game record and evidence for the entire party.
 No cross-database queries are needed. Give the workers neither database

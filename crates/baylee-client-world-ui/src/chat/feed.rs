@@ -2,6 +2,7 @@
 //! Each projected message stays plain text, separate from the author's ink.
 use std::collections::VecDeque;
 
+use baylee_client_core::social::ChatPhrase;
 use baylee_client_core::{Lang, Phrase};
 use baylee_client_kit::{
     Role,
@@ -12,8 +13,13 @@ use baylee_client_kit::{
     scrollbars, tokens,
 };
 use baylee_world_client_core::{LogEntry, WorldClient};
-use baylee_world_protocol::ChatMessage;
-use bevy::{prelude::*, text::LineBreak};
+use baylee_world_protocol::{ChatChannel, ChatMessage};
+use bevy::{
+    picking::{events::PointerClick, pointer::PointerButton},
+    prelude::*,
+    text::LineBreak,
+};
+use uuid::Uuid;
 
 use super::{Chat, Tab};
 use crate::projection::{item_name, notice, words, zone_name};
@@ -22,7 +28,7 @@ use crate::projection::{item_name, notice, words, zone_name};
 pub(super) struct List;
 
 enum Line<'a> {
-    Message(&'a ChatMessage),
+    Message(&'a ChatMessage, Option<&'a str>),
     Event(&'a LogEntry),
     Quiet,
 }
@@ -58,22 +64,45 @@ impl Line<'_> {
             ChildOf(row),
         );
         match self {
-            Self::Message(msg) => {
+            Self::Message(msg, target) => {
                 let ink = if own {
                     tokens::GAIN
                 } else {
                     Tab::from(msg.channel).ink()
                 };
-                commands.spawn((
-                    Text::new(format!("{}#{}  ", msg.name, msg.tag)),
+                let name = match target {
+                    Some(name) => ChatPhrase::WhisperTo.fill(kit.lang(), &[name]),
+                    None => format!("{}#{}", msg.name, msg.tag),
+                };
+                let mut author = commands.spawn((
+                    Text::new(name),
                     tf_bold(kit.fonts, m.small),
                     TextColor(ink),
+                    TextLayout::no_wrap(),
+                    Node {
+                        max_width: Val::Percent(48.),
+                        flex_shrink: 0.,
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    ChildOf(row),
+                ));
+                if own {
+                    author.insert(Pickable::IGNORE);
+                } else {
+                    author
+                        .insert(Author {
+                            id: msg.author,
+                            name: msg.name.clone(),
+                            reply: matches!(msg.channel, ChatChannel::Whisper(_)),
+                        })
+                        .observe(choose_author);
+                }
+                commands.spawn((
+                    Text::new(msg.text.clone()),
+                    tf(kit.fonts, m.small),
+                    TextColor(tokens::INK),
                     layout,
-                    children![(
-                        TextSpan::new(msg.text.clone()),
-                        tf(kit.fonts, m.small),
-                        TextColor(tokens::INK),
-                    )],
                 ));
             }
             Self::Event(entry) => {
@@ -109,6 +138,31 @@ impl Line<'_> {
         }
         row
     }
+}
+
+#[derive(Component)]
+pub(super) struct Author {
+    id: Uuid,
+    name: String,
+    reply: bool,
+}
+
+fn choose_author(
+    mut event: On<PointerClick>,
+    authors: Query<&Author>,
+    client: Option<ResMut<WorldClient>>,
+) {
+    let (Ok(author), Some(mut client)) = (authors.get(event.entity), client) else {
+        return;
+    };
+    match event.button {
+        PointerButton::Secondary => client.social = Some(author.id),
+        PointerButton::Primary if author.reply => {
+            client.whisper = Some((author.id, author.name.clone()));
+        }
+        _ => return,
+    }
+    event.propagate(false);
 }
 
 fn describe(entry: &LogEntry, lang: Lang) -> (char, Color, String) {
@@ -255,7 +309,7 @@ impl Feed {
         self.received = client.chat_received;
         self.logged = client.log_received;
         let log = chat.tab == Tab::Log;
-        let matches = |msg: &&ChatMessage| msg.channel == chat.channel;
+        let matches = |msg: &&ChatMessage| Tab::from(msg.channel) == chat.tab;
         let kept = if pruned {
             0
         } else if log {
@@ -289,8 +343,12 @@ impl Feed {
         } else {
             for msg in client.chat.iter().filter(matches).skip(kept) {
                 let own = Some(msg.author) == chat.owner;
+                let to = match msg.channel {
+                    ChatChannel::Whisper(id) if own => chat.contact(id),
+                    _ => None,
+                };
                 self.rows
-                    .push_back(Line::Message(msg).draw(commands, kit, list, own));
+                    .push_back(Line::Message(msg, to).draw(commands, kit, list, own));
             }
         }
         if self.rows.is_empty() && chat.can_write() && !log {

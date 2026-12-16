@@ -2672,9 +2672,9 @@ messages, invalid envelopes and excess input close the offending socket.
 
 | Upgrade (GET) | Credential | To gateway → from gateway | Input rate/s and burst |
 |---|---|---|---|
-| `/world/realm?version=10` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
-| `/world/worker?version=10` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
-| `/world/ws?version=10` | player session | `Command` → `Event` | 30, 60 |
+| `/world/realm?version=11` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
+| `/world/worker?version=11` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
+| `/world/ws?version=11` | player session | `Command` → `Event` | 30, 60 |
 
 - Operator credentials are disjoint, with no default or fallback to an agent
   token. A missing or wrong credential returns 401. A second coordinator gets
@@ -2699,7 +2699,7 @@ messages, invalid envelopes and excess input close the offending socket.
   The gateway gives each admitted player their own `Seat` through their
   authenticated socket. A seat credential never travels over the relay
   or a worker link. A coordinator attempting to send one is disconnected.
-  `Launch` and `Reconcile` share a serial queue across reconnects. A full
+  `Launch`, `Duel` and `Reconcile` share a serial queue across reconnects. A full
   queue reports `Active` to trigger a later check. Only a confirmed result
   can settle a pending encounter.
 - The authenticated engine's `GameEnded.final_life` and `GameEnded.eliminated`
@@ -2707,11 +2707,15 @@ messages, invalid envelopes and excess input close the offending socket.
   seat is zero. Its elimination flag records the rules outcome even if it
   lost at positive life or belonged to the winning team. A scored Adventure
   result requires both vectors to cover exactly twice the reserved party size.
-  After the final record chunk the gateway stores the human half of each vector
+  After the final record chunk the gateway stores the first team's half of each vector
   atomically with the verdict. Live completion and recovery read that same
   verdict. `GatewayIn::Outcome` carries `final_life` and `eliminated` in original
   `Launch.players` order and omits them for pending, aborted or pre-migration
   results. Players and workers have no access to this evidence.
+  For `Duel` the two teams each consist of one human. The gateway reports
+  the verdict from the challenger's perspective. The coordinator uses the
+  practice marker on the reservation to release both participants without
+  applying the life vectors to campaign state.
 - Both `Launch` and the resulting `Seat` carry the challenged NPC's
   `rival` with its zone and German and English name (64 bytes per language).
   The realm supplies these from the active pack. The gateway labels the
@@ -2719,6 +2723,28 @@ messages, invalid envelopes and excess input close the offending socket.
   The Adventure client localizes that name and selects the arena by zone.
   The enemy tier and each traveller's starter determine the opposing
   decks independently of these display fields.
+  For `Duel` both character names travel in seat order, each identical in
+  both languages and limited to 20 Unicode characters. Each ticket carries
+  only the opposing character's name. Both players see it in place of
+  the other seat's account label in the Adventure HUD.
+
+**World version 11.** Upgrade all peers together. An invitation targets
+any local member and goes to the receiving leader. Only leaders commit
+existing parties. A solo applicant joins the receiving party. For two
+pairs the inviting leader keeps the lead. `PartyInvitation` carries a
+single-use ID, leader and size. `Answer` echoes the ID and leader, and
+the coordinator rechecks both rosters and the four-player limit.
+
+`Friend` edits the current character's private bookmarks. `Friends`
+identifies that character and lists up to 100 names, IDs and online flags.
+This list grants no account-level permissions. `ChallengePlayer` offers
+a private practice match. `AnswerDuel` names the invitation and challenger.
+The invitation expires after 30 seconds. A practice reservation settles
+without campaign rewards or losses. Chat adds a private whisper audience.
+`Follow(character_id)` binds the two sessions in the current region within
+20 metres. The realm computes route updates using confirmed positions.
+Ordinary worker speed limits, collision checks and lease checks apply.
+Direct movement, a region change or losing the target cancels tracking.
 
 **World version 10.** Upgrade all peers together. Private characters gain
 an optional `rpg` record. Its absence means level one, full life and no
@@ -2902,13 +2928,20 @@ and carries either a private directory with online status, an invitation
 or an empty membership, plus an optional response.
 
 **Adventure chat.** A player sends `Chat {channel, text}` for `Zone`,
-`Party` or `Guild`. A message is a single trimmed line of 1–240 Unicode scalars.
+`Party`, `Guild` or `Whisper(character_id)`. A message is a single trimmed
+line of 1–240 Unicode scalars.
 The gateway keeps the text while asking the coordinator for the current
 recipients of a single-use request. The coordinator receives the channel
 and connection identifier. It resolves the speaker's public character and
-the active sessions in the same zone, party or guild. The gateway applies blocks
-and supplies the authenticated display name and tag. Only players receive
-`Event::Chat`. The client checks the sender against its current roster.
+the active sessions in the same zone, party or guild. For a whisper it
+resolves only the sender and the named online, non-battling character in
+the realm, including across regions. The gateway applies blocks and
+supplies the authenticated display name and tag. For private messages it
+checks blocks in both directions. The recipient's friends-only preference
+requires a gateway friendship. The default admits other active characters
+in the realm. The successful sender echo keeps the original destination.
+Only players receive `Event::Chat`. The client checks public senders against
+the relevant roster and accepts whispers addressed to the local character.
 See [privacy](privacy.md#adventure-development-realm) for retention.
 
 **Party challenges.** The leader's `Challenge(enemy)` starts a 30-second
@@ -2920,8 +2953,8 @@ approve or cancel a new one, even against the same enemy. On unanimous
 acceptance, the realm checks every member's proximity and availability
 again before reserving their characters.
 
-**Party trades.** `Barter {with, give, receive}` names a fellow party
-member's public character ID and one item on each side. Both players must
+**Direct trades.** `Barter {with, give, receive}` names another
+hero's public character ID and one item on each side. Both players must
 be in the same zone and free of a pending or active challenge. Each may
 take part in one offer at a time. Only these two sessions see
 `Snapshot.trade` with `{id, other, give, receive, outgoing}`. The viewer
@@ -2931,8 +2964,8 @@ about the recipient's inventory.
 
 `Respond {offer, accept}` must name that exact single-use offer UUID. Either
 party may cancel. Only the recipient may accept. An offer expires after 60
-seconds or when either player leaves, changes zones or enters combat, the
-party breaks up, a challenge is proposed, or the sender can no longer make
+seconds or when either player leaves, changes zones or enters combat,
+a challenge is proposed, or the sender can no longer make
 the proposed exchange. On acceptance the coordinator rechecks both inventories.
 Each side must own the unequipped item they give and have room for the item
 they receive without duplicating it. Both changes commit in a single

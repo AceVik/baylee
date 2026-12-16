@@ -3,17 +3,18 @@ use super::{
     Command, Event, GatewayIn, RealmOut, Socket, Uuid, VERSION, World, encounter::wait_for_status,
     http, payload, received, send,
 };
+use baylee_protocol::social::{SocialSettings, WhispersFrom};
 use baylee_world_protocol::{ChatChannel, ChatMessage, Notice, wire};
 
 const MARKER: &str = "private-adventure-chat-sentinel";
 
-async fn speak(
+async fn grant(
     sender: &mut Socket,
     realm: &mut Socket,
     ids: [Uuid; 2],
     author: Uuid,
     channel: ChatChannel,
-) -> ChatMessage {
+) -> RealmOut {
     send(
         sender,
         &Command::Chat {
@@ -45,6 +46,17 @@ async fn speak(
         recipients: ids.into(),
     };
     send(realm, &ack).await;
+    ack
+}
+
+async fn speak(
+    sender: &mut Socket,
+    realm: &mut Socket,
+    ids: [Uuid; 2],
+    author: Uuid,
+    channel: ChatChannel,
+) -> ChatMessage {
+    let ack = grant(sender, realm, ids, author, channel).await;
     let Event::Chat(echo) = received(sender).await else {
         panic!("missing echo")
     };
@@ -54,6 +66,25 @@ async fn speak(
     // This duplicate grant must never echo twice, even if a new send follows.
     send(realm, &ack).await;
     echo
+}
+
+fn set_whispers(w: &World, token: &str, whispers_from: WhispersFrom) {
+    let settings = SocialSettings {
+        whispers_from,
+        ..Default::default()
+    };
+    let body = serde_json::to_string(&settings).unwrap();
+    assert_eq!(
+        http(
+            w.gateway.port,
+            "PUT",
+            "/social/settings",
+            Some(token),
+            &body
+        )
+        .0,
+        204
+    );
 }
 
 #[tokio::test]
@@ -94,6 +125,19 @@ async fn audience_grants_are_single_use_and_blocks_apply_to_an_open_socket() {
     let echo = speak(&mut sender, &mut realm, ids, author, ChatChannel::Zone).await;
     assert_eq!(echo.name, name);
     assert!(matches!(received(&mut receiver).await, Event::Chat(message) if message == echo));
+    let partner = Uuid::now_v7();
+    let whisper = ChatChannel::Whisper(partner);
+    let line = speak(&mut sender, &mut realm, ids, author, whisper).await;
+    assert!(matches!(received(&mut receiver).await, Event::Chat(message) if message == line));
+
+    set_whispers(&w, &b, WhispersFrom::Friends);
+    grant(&mut sender, &mut realm, ids, author, whisper).await;
+    assert!(matches!(
+        received(&mut sender).await,
+        Event::Notice(Notice::Unavailable)
+    ));
+    set_whispers(&w, &b, WhispersFrom::FriendsAndTables);
+
     let block = serde_json::json!({ "tag": echo.tag }).to_string();
     assert_eq!(
         http(w.gateway.port, "POST", "/social/blocks", Some(&b), &block).0,
@@ -101,6 +145,19 @@ async fn audience_grants_are_single_use_and_blocks_apply_to_an_open_socket() {
     );
     let second = speak(&mut sender, &mut realm, ids, author, ChatChannel::Party).await;
     assert_eq!(second.tag, echo.tag);
+    // Blocks apply in the other direction as well. This reverses who sends.
+    grant(
+        &mut receiver,
+        &mut realm,
+        [to, from],
+        partner,
+        ChatChannel::Whisper(author),
+    )
+    .await;
+    assert!(matches!(
+        received(&mut receiver).await,
+        Event::Notice(Notice::Unavailable)
+    ));
     // The following acknowledgement fences both prior grants on the same link.
     send(
         &mut realm,

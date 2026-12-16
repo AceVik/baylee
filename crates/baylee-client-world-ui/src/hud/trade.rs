@@ -5,7 +5,7 @@ use baylee_client_kit::{
     controls::{self, Live, Weight},
     glyph, tokens,
 };
-use baylee_world_protocol::{Character, Command as Intent, Item, Member, Snapshot, Trade};
+use baylee_world_protocol::{Actor, Character, Command as Intent, Item, Snapshot, Trade};
 use bevy::prelude::*;
 use uuid::Uuid;
 
@@ -28,15 +28,22 @@ fn requests(me: &Character, give: Item) -> impl Iterator<Item = Item> + '_ {
         .filter(move |&receive| me.barter(give, receive).is_some())
 }
 
-fn peer(view: &Snapshot, other: Uuid) -> Option<&Member> {
-    view.party
+fn peer(view: &Snapshot, other: Uuid) -> Option<&Actor> {
+    view.actors
         .iter()
-        .find(|m| m.id == other && other != view.me.id && m.zone == view.me.zone)
+        .find(|actor| actor.id == other && other != view.me.id)
+}
+
+pub(crate) fn available(view: &Snapshot, other: Uuid) -> bool {
+    !view.paused
+        && !view.battling
+        && view.proposal.is_none()
+        && peer(view, other).is_some_and(|actor| !actor.busy)
 }
 
 impl Canvas<'_, '_, '_> {
-    pub(super) fn trade_link(&mut self, row: Entity, view: &Snapshot, member: &Member, index: u8) {
-        if view.trade.is_some() || view.proposal.is_some() || peer(view, member.id).is_none() {
+    pub(super) fn trade_link(&mut self, row: Entity, view: &Snapshot, other: Uuid, index: u8) {
+        if view.trade.is_some() || !available(view, other) {
             return;
         }
         let live = if payments(&view.me).next().is_some() {
@@ -44,12 +51,7 @@ impl Canvas<'_, '_, '_> {
         } else {
             Live::No(self.tr(Phrase::WorldTradeRule))
         };
-        let action = choice(
-            "trade",
-            index,
-            false,
-            Action::Open(Panel::Barter(member.id)),
-        );
+        let action = choice("trade", index, false, Action::Open(Panel::Barter(other)));
         let label = self.tr(Phrase::WorldTrade);
         let entity = controls::button_compact_squared(
             self.cmd,
@@ -83,7 +85,7 @@ impl Canvas<'_, '_, '_> {
 
     pub(super) fn barter(&mut self, view: &Snapshot, with: Uuid) {
         let Some(other) = peer(view, with) else {
-            return self.party(view);
+            return;
         };
         let title = Phrase::WorldWith.fill(self.lang(), &[&other.name]);
         let body = self.detail(glyph::REFRESH, &title);
@@ -132,12 +134,14 @@ impl Canvas<'_, '_, '_> {
                 choice("barter", index, false, Action::Send(request)),
             );
         }
-        self.compact(
-            body,
-            glyph::ARROW_LEFT,
-            self.tr(Phrase::WorldParty),
-            button("party", Action::Open(Panel::Party)),
-        );
+        if view.party.iter().any(|member| member.id == with) {
+            self.compact(
+                body,
+                glyph::ARROW_LEFT,
+                self.tr(Phrase::WorldParty),
+                button("party", Action::Open(Panel::Party)),
+            );
+        }
     }
 
     pub(super) fn trade_offer(&mut self, body: Entity, view: &Snapshot, trade: Trade) {
@@ -166,7 +170,8 @@ impl Canvas<'_, '_, '_> {
             Phrase::PlaceDecline
         };
         if !trade.outgoing {
-            let can_swap = other.is_some() && view.me.barter(trade.give, trade.receive).is_some();
+            let can_swap =
+                available(view, trade.other) && view.me.barter(trade.give, trade.receive).is_some();
             let live = if can_swap {
                 Live::Yes
             } else {

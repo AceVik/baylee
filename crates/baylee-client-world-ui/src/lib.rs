@@ -37,6 +37,7 @@ impl Plugin for WorldUiPlugin {
             .init_resource::<icons::ItemArt>()
             .add_plugins(hud::inventory::BagPlugin)
             .add_plugins((chat::WorldChatPlugin, map::MapPlugin, creator::NamePlugin))
+            .add_observer(hud::social::secondary)
             .add_message::<ToggleMusic>()
             .add_systems(
                 Update,

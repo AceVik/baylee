@@ -4,6 +4,31 @@ use baylee_world_protocol::{
 };
 use uuid::Uuid;
 
+#[test]
+fn private_actions_and_friends_belong_to_one_character() {
+    let mut c = WorldClient::default();
+    let first = projection(Zone::Town);
+    let id = Uuid::now_v7();
+    let update = Event::Friends {
+        me: first.me.id,
+        entries: vec![baylee_world_protocol::Friend {
+            id,
+            name: "Rin".into(),
+            online: true,
+        }],
+    };
+    c.apply(Event::View(first));
+    c.apply(update.clone());
+    assert_eq!(c.friends[0].id, id);
+    c.social = Some(id);
+    c.following = Some(id);
+    c.whisper = Some((id, "Rin".into()));
+    c.apply(Event::View(projection(Zone::Town)));
+    c.apply(update);
+    assert!(c.friends.is_empty());
+    assert!(c.social.is_none() && c.following.is_none() && c.whisper.is_none());
+}
+
 fn projection(zone: Zone) -> Box<Snapshot> {
     let id = Uuid::now_v7();
     let appearance = Appearance::default();
@@ -288,7 +313,11 @@ fn chat_is_scoped_bounded_and_separate_from_confirmed_activity() {
         zone: Zone::Forest,
         ready: false,
     };
-    view.invitation = Some(member.clone());
+    view.invitation = Some(baylee_world_protocol::PartyInvitation {
+        id: Uuid::now_v7(),
+        leader: member.clone(),
+        size: 1,
+    });
     c.apply(Event::View(view.clone()));
     let line = |channel, author, name: &str| {
         Event::Chat(ChatMessage {
@@ -301,6 +330,7 @@ fn chat_is_scoped_bounded_and_separate_from_confirmed_activity() {
     };
     c.apply(line(ChatChannel::Party, id, &name));
     c.apply(line(ChatChannel::Zone, Uuid::now_v7(), &name));
+    c.apply(line(ChatChannel::Whisper(Uuid::now_v7()), id, &name));
     assert!(c.chat.is_empty());
     view.invitation = None;
     view.party = vec![

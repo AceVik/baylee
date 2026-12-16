@@ -1,5 +1,7 @@
 //! Connection lifecycle, authority checks and durable player actions.
+mod follow;
 mod loadout;
+pub(super) use follow::Follow;
 mod market;
 pub(super) use loadout::convert_decks;
 use loadout::{expand_deck, select_deck};
@@ -87,6 +89,7 @@ impl Realm<'_> {
         mut c: Character,
         now: Instant,
     ) -> Result<(), Error> {
+        let friends = self.db.friends(&identity.owner, c.id).await?;
         if let Some(guild) = self.db.guild(&identity.owner, c.id).await? {
             self.guilds.install(guild);
         }
@@ -106,6 +109,7 @@ impl Realm<'_> {
             dirty |= self.stories.restore(self.world, &mut c);
         }
         let zone = c.zone;
+        self.friends.enter(session, c.id, friends);
         self.players.insert(
             session,
             Player {
@@ -134,6 +138,7 @@ impl Realm<'_> {
             }
             self.groups.leave(session);
             if let Some(player) = self.players.remove(&session) {
+                self.friends.leave(session, player.c.id);
                 self.guilds.disconnect(session, player.c.id, &self.players);
             }
             self.refresh_all();
@@ -283,6 +288,40 @@ impl Realm<'_> {
         Ok(())
     }
 
+    // A separated party member can be at a table on their own. Never
+    // merge a roster while any of its characters is reserved for battle.
+    fn party_peer(&self, session: Uuid, avatar: Uuid) -> Result<Uuid, Notice> {
+        let other = self.session_for(avatar).ok_or(Notice::Party)?;
+        for id in [session, other] {
+            let roster = self.groups.roster(id);
+            let seats = if roster.is_empty() {
+                std::slice::from_ref(&id)
+            } else {
+                roster
+            };
+            if seats
+                .iter()
+                .any(|seat| self.players.get(seat).is_none_or(|p| p.busy))
+            {
+                return Err(Notice::Party);
+            }
+        }
+        Ok(other)
+    }
+
+    fn invite_party(&mut self, session: Uuid, avatar: Uuid, now: Instant) -> ResultOf<()> {
+        let target = self.party_peer(session, avatar)?;
+        // The targeted actor shares this zone. Their leader can answer
+        // remotely. A transfer on either side cancels the invitation.
+        if self.players[&target].c.zone != self.players[&session].c.zone {
+            return Err(Notice::Party.into());
+        }
+        let recipient = self.groups.invite(session, target, now)?;
+        self.refresh(recipient);
+        self.send(session, Event::Notice(Notice::Invited));
+        Ok(())
+    }
+
     async fn act(&mut self, session: Uuid, command: Command, now: Instant) -> ResultOf<()> {
         if let Command::EndDialogue(id) = command {
             self.stories.end_dialogue(session, id);
@@ -300,9 +339,21 @@ impl Realm<'_> {
         let area = self.world.zone(zone);
         match command {
             Command::Guild(request) => self.guild_command(session, request, now).await?,
+            Command::Friend { player, add } => self.edit_friend(session, player, add).await?,
+            Command::ChallengePlayer(target) => self.challenge_player(session, target, now)?,
+            Command::AnswerDuel {
+                challenger,
+                invitation,
+                accept,
+            } => {
+                self.answer_duel(session, challenger, invitation, accept, now)
+                    .await?
+            }
             Command::Market(action) => self.market_command(session, action, now).await?,
+            Command::Follow(id) => self.follow(session, id, now)?,
             Command::Move(to) => {
                 let to = area.approach(p.c.at, to).ok_or(Notice::Unavailable)?;
+                self.follows.remove(&session);
                 self.out.push(RealmOut::Worker {
                     worker,
                     message: WorkerDown::Move {
@@ -317,6 +368,7 @@ impl Realm<'_> {
                 if !direction.valid_steering() {
                     return Err(Notice::Unavailable.into());
                 }
+                self.follows.remove(&session);
                 self.out.push(RealmOut::Worker {
                     worker,
                     message: WorkerDown::Steer {
@@ -336,20 +388,16 @@ impl Realm<'_> {
                 let next = progression::portal::use_portal(self.world, &p.c)?;
                 self.transfer(session, next, now).await?;
             }
-            Command::Invite(id) | Command::Answer { leader: id, .. } => {
-                let other = self.session_for(id).ok_or(Notice::Party)?;
-                let peer = &self.players[&other];
-                if peer.busy || peer.c.zone != zone {
-                    return Err(Notice::Party.into());
-                }
-                if let Command::Answer { accept, .. } = command {
-                    self.groups.answer(session, other, accept, now)?;
-                    self.refresh_all();
-                } else {
-                    self.groups.invite(session, other, now)?;
-                    self.refresh(other);
-                    self.send(session, Event::Notice(Notice::Invited));
-                }
+            Command::Invite(id) => self.invite_party(session, id, now)?,
+            Command::Answer {
+                leader,
+                invitation,
+                accept,
+            } => {
+                let sender = self.party_peer(session, leader)?;
+                self.groups
+                    .answer(session, sender, invitation, accept, now)?;
+                self.refresh_all();
             }
             Command::LeaveParty => self.leave_party(session)?,
             Command::Challenge(enemy) => self.challenge(session, enemy, now).await?,

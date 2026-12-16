@@ -58,7 +58,10 @@ pub(super) struct Realm<'a> {
     pub behaviour: crate::behaviour::Behaviour,
     pub groups: Groups,
     pub guilds: crate::guild::Guilds,
+    pub friends: crate::friends::Directories,
+    pub follows: BTreeMap<Uuid, crate::player::Follow>,
     pub trades: crate::trades::Trades,
+    pub duels: crate::encounters::Invitations,
     pub pending: BTreeMap<Uuid, Reservation>,
     pub spawns: Spawns,
     pub stories: crate::story::Planner<'a>,
@@ -102,7 +105,10 @@ impl<'a> Realm<'a> {
             behaviour: crate::behaviour::Behaviour::default(),
             groups: Groups::default(),
             guilds: crate::guild::Guilds::default(),
+            friends: crate::friends::Directories::default(),
+            follows: BTreeMap::new(),
             trades: crate::trades::Trades::default(),
+            duels: crate::encounters::Invitations::default(),
             pending,
             spawns,
             stories: crate::story::Planner::new(writer),
@@ -166,6 +172,9 @@ impl<'a> Realm<'a> {
         }
         for &zone in self.world.regions() {
             self.react(zone, now).await?;
+            // Idle workers omit empty frames. Finish a throttled retarget
+            // even if the other hero stopped during the last interval.
+            self.track_followers(zone, now);
         }
         // Bound recovery traffic after an outage. A result always refers to
         // the immutable reservation even if all its people have gone away.
@@ -220,6 +229,7 @@ impl<'a> Realm<'a> {
 
     fn publish(&mut self, now: Instant) {
         self.prune_trades(now);
+        self.prune_duels(now);
         let ready = self.assignments.ready();
         if self.published != ready {
             self.published = ready;
@@ -236,6 +246,7 @@ impl<'a> Realm<'a> {
             }
         }
         self.guilds.publish(&self.players, now, &mut self.out);
+        self.publish_friends();
     }
 
     pub fn session_for(&self, avatar: Uuid) -> Option<Uuid> {
@@ -245,7 +256,7 @@ impl<'a> Realm<'a> {
             .map(|(&id, _)| id)
     }
 
-    fn member(&self, session: Uuid) -> Option<Member> {
+    pub(super) fn member(&self, session: Uuid) -> Option<Member> {
         let p = self.players.get(&session)?;
         Some(Member {
             id: p.c.id,
@@ -328,10 +339,13 @@ impl<'a> Realm<'a> {
                 .iter()
                 .filter_map(|&id| self.member(id))
                 .collect(),
-            invitation: self
-                .groups
-                .invitation(session)
-                .and_then(|id| self.member(id)),
+            invitation: self.groups.invitation(session).and_then(|offer| {
+                Some(baylee_world_protocol::PartyInvitation {
+                    id: offer.id,
+                    leader: self.member(offer.leader)?,
+                    size: offer.size,
+                })
+            }),
             proposal: self.groups.proposed(session),
             trade: self.trade(session),
             battling: player.busy,

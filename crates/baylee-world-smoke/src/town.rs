@@ -1,7 +1,7 @@
-//! Drive creation, movement, party invitations and the optional two-sided trade.
+//! Drive creation, movement, friends, party invitations and the optional trade.
 use crate::{check_party, local::Guest, player::Player};
 use anyhow::{Context, Result, ensure};
-use baylee_world_protocol::{Command, Item, Notice, Trade};
+use baylee_world_protocol::{Command, Event, Friend, Item, Notice, Trade};
 use futures_util::future::try_join_all;
 use tokio::try_join;
 
@@ -18,6 +18,63 @@ pub(super) async fn reload(players: &mut [Player], guest: &Guest<'_>) -> Result<
         "stale reservation or party on reconnect"
     );
     Ok(())
+}
+
+async fn directory(owner: &mut Player, expected: &[Friend]) -> Result<()> {
+    let (recipient, entries) = owner
+        .wait("private friends list", |_, event| match event {
+            Event::Friends { me, entries } => Some((me, entries)),
+            _ => None,
+        })
+        .await?;
+    ensure!(
+        recipient == owner.view.me.id && entries == expected,
+        "incorrect friends list, presence or recipient"
+    );
+    Ok(())
+}
+
+async fn friends(players: &mut [Player], guest: &Guest<'_>) -> Result<()> {
+    let [owner, peer, ..] = players else {
+        anyhow::bail!("missing friend")
+    };
+    let player = peer.view.me.id;
+    let expected = [Friend {
+        id: player,
+        name: peer.view.me.name.clone(),
+        online: true,
+    }];
+    let add = Command::Friend { player, add: true };
+    owner.command(add.clone()).await?;
+    directory(owner, &expected).await?;
+    owner.reject(add, Notice::Unavailable).await?;
+
+    // The target did not subscribe in return. An unsolicited event would
+    // precede the refusal on the same connection.
+    peer.command(Command::Friend {
+        player: owner.view.me.id,
+        add: false,
+    })
+    .await?;
+    let private = peer
+        .wait("one-way friendship", |_, event| match event {
+            Event::Friends { .. } => Some(false),
+            Event::Notice(Notice::Unavailable) => Some(true),
+            _ => None,
+        })
+        .await?;
+    ensure!(
+        private,
+        "private friend list leaked or changed the recipient's list"
+    );
+
+    reload(players, guest).await?;
+    let owner = &mut players[0];
+    directory(owner, &expected).await?;
+    let remove = Command::Friend { player, add: false };
+    owner.command(remove.clone()).await?;
+    directory(owner, &[]).await?;
+    owner.reject(remove, Notice::Unavailable).await
 }
 
 pub(super) async fn meet(
@@ -56,6 +113,10 @@ pub(super) async fn meet(
 
     let (leader, others) = players.split_first_mut().context("missing leader")?;
     let id = leader.view.me.id;
+    leader
+        .reject(Command::Follow(id), Notice::Unavailable)
+        .await?;
+    others[0].command(Command::Follow(id)).await?;
     let shop = leader
         .view
         .npcs
@@ -74,9 +135,17 @@ pub(super) async fn meet(
                     .any(|actor| actor.id == id && actor.at == shop)))
         )
     )?;
-    reload(players, guest).await?;
+    others[0]
+        .until("server-driven follow", |v| v.can_reach(shop))
+        .await?;
+    others[0]
+        .command(Command::Steer(Default::default()))
+        .await?;
+    friends(players, guest)
+        .await
+        .context("friends and reconnect")?;
     println!(
-        "Distinct characters met, accepted a quest and observed movement. Gear survived reconnect."
+        "Gear and a private friend survived reconnect. Only the owner could remove the bookmark."
     );
     if args.market {
         crate::market::check(players, guest)
@@ -89,35 +158,87 @@ pub(super) async fn meet(
             .context("town guild")?;
     }
 
-    let (leader, others) = players.split_first_mut().context("missing leader")?;
-    try_join_all(others.iter_mut().map(|p| p.approach(3))).await?;
-    // Seat order is invitation acceptance order. Await each committed
-    // membership so concurrent answers cannot reorder the expected team.
-    for member in others {
-        let peer = member.view.me.id;
-        leader.command(Command::Invite(peer)).await?;
-        member
-            .until("invitation", |v| {
-                v.invitation.as_ref().is_some_and(|m| m.id == id)
-            })
-            .await?;
-        member
-            .command(Command::Answer {
-                leader: id,
-                accept: true,
-            })
-            .await?;
-        leader
-            .until("new member", |v| v.party.iter().any(|m| m.id == peer))
-            .await?;
+    try_join_all(players.iter_mut().skip(1).map(|p| p.approach(3))).await?;
+    if args.trade {
+        exchange(players).await.context("direct gear exchange")?;
+    }
+
+    let [leader, partner, rest @ ..] = players else {
+        anyhow::bail!("missing party members")
+    };
+    invite(leader, partner, None).await?;
+    match rest {
+        [] => {}
+        // A solo request to the second player reaches the first.
+        [solo] => invite(solo, leader, Some(partner)).await?,
+        // Both existing pairs must retain their seat order after the merge.
+        [other, member] => {
+            invite(other, member, None).await?;
+            invite(leader, other, Some(member)).await?;
+        }
+        _ => anyhow::bail!("invalid party size"),
     }
     check_party(players).await
 }
 
-pub(super) async fn exchange(players: &mut [Player]) -> Result<()> {
+async fn invite(
+    sender: &mut Player,
+    recipient: &mut Player,
+    member: Option<&mut Player>,
+) -> Result<()> {
+    let leader = sender.view.me.id;
+    let peer = recipient.view.me.id;
+    let target = member.as_ref().map_or(peer, |p| p.view.me.id);
+    sender.command(Command::Invite(target)).await?;
+    recipient
+        .until("invitation to the deciding leader", |v| {
+            v.invitation
+                .as_ref()
+                .is_some_and(|offer| offer.leader.id == leader)
+        })
+        .await?;
+    let offer = recipient
+        .view
+        .invitation
+        .as_ref()
+        .context("missing party offer")?;
+    ensure!(
+        usize::from(offer.size) == sender.view.party.len().max(1),
+        "wrong number of incoming party members"
+    );
+    let answer = Command::Answer {
+        leader,
+        invitation: offer.id,
+        accept: true,
+    };
+    if let Some(target) = member {
+        target.reject(answer.clone(), Notice::Party).await?;
+        ensure!(
+            target.view.invitation.is_none(),
+            "nonleader received a party offer"
+        );
+    }
+    recipient.command(answer.clone()).await?;
+    try_join!(
+        sender.until("accepted invitation", |v| v
+            .party
+            .iter()
+            .any(|m| m.id == peer)),
+        recipient.until("confirmed membership", |v| {
+            v.invitation.is_none() && v.party.iter().any(|m| m.id == leader)
+        }),
+    )?;
+    recipient.reject(answer, Notice::Party).await
+}
+
+async fn exchange(players: &mut [Player]) -> Result<()> {
     let [seller, buyer, observers @ ..] = players else {
         anyhow::bail!("missing trade partners")
     };
+    ensure!(
+        seller.view.party.is_empty() && buyer.view.party.is_empty(),
+        "direct trade must work before either player joins a party"
+    );
     buyer
         .command(Command::Buy {
             npc: 3,

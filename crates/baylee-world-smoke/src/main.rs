@@ -4,6 +4,7 @@
 //! Add `--players 4 --trade --market --guild --chat` for the town and social checks.
 //! Add `--dungeon` to cross the forest on foot and reach the Bellkeeper.
 //! Add `--ambush` to attract a patrol and decline its automatic party check.
+//! Add `--duel` to decline a challenge and play a private practice match.
 //! Creates guest characters in the selected database. Use disposable data.
 //! No server process is started or stopped by this program.
 mod ambush;
@@ -12,6 +13,7 @@ mod guild;
 mod local;
 mod market;
 mod player;
+mod practice;
 mod table;
 mod town;
 
@@ -68,11 +70,15 @@ struct TownArgs {
 }
 
 #[derive(clap::Args)]
+#[allow(clippy::struct_excessive_bools)] // Independent command-line switches.
 struct TableArgs {
+    /// Decline a challenge, then accept the reverse challenge and play it.
+    #[arg(long)]
+    duel: bool,
     /// Explore the Echo Vault and check the boss challenge before returning to the forest.
     #[arg(long)]
     dungeon: bool,
-    /// End the run in the forest without opening a game.
+    /// End the run in the forest before the boss game.
     #[arg(long, conflicts_with = "concede")]
     exploration_only: bool,
     /// All guests concede after the first turn starts to check loss settlement.
@@ -335,6 +341,15 @@ async fn encounter(local: &Local, players: &mut [Player], concede: bool) -> Resu
     Ok(())
 }
 
+// A disposable stack may serve several consecutive multiplayer exercises.
+fn unique_name(base: &str) -> String {
+    let mut name = base.to_owned();
+    for byte in &uuid::Uuid::now_v7().as_bytes()[10..] {
+        name.push(char::from(b'a' + byte % 26));
+    }
+    name
+}
+
 async fn run(args: &Args) -> Result<()> {
     let local = Local::new(args.port);
     let workers = local.online_workers()?;
@@ -353,21 +368,20 @@ async fn run(args: &Args) -> Result<()> {
         .take(usize::from(args.players))
         .map(|(name, _, _)| local.guest(name))
         .collect::<Result<_>>()?;
-    let mut players = try_join_all(
-        guests
-            .iter()
-            .zip(profiles)
-            .map(|(guest, (name, starter, people))| Player::enter(guest, name, starter, people)),
-    )
+    let mut players = try_join_all(guests.iter().zip(profiles).map(
+        |(guest, (name, starter, people))| async move {
+            Player::enter(guest, &unique_name(name), starter, people).await
+        },
+    ))
     .await?;
+    if args.table.duel {
+        practice::check(&local, &mut players)
+            .await
+            .context("friendly challenge in town")?;
+    }
     town::meet(&mut players, &guests[0], &args.town, args.chat)
         .await
         .context("meeting in town")?;
-    if args.town.trade {
-        town::exchange(&mut players)
-            .await
-            .context("gear exchange")?;
-    }
     explore(&local, &mut players, args)
         .await
         .context("crossing the gate")?;
@@ -424,9 +438,11 @@ mod tests {
             "--trade",
             "--market",
             "--guild",
+            "--duel",
         ])
         .unwrap();
         assert!(all.town.market && all.town.guild && all.town.trade);
+        assert!(all.table.duel);
         for n in ["1", "5"] {
             assert!(Args::try_parse_from(["smoke", "--port", "12345", "--players", n]).is_err());
         }
