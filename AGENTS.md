@@ -90,6 +90,12 @@ unofficial, non-commercial fan project.
   come from the owner (`docs/dev/environment.md`, `docs/llm-seat.md`).
 - **A client you start for a test, you close**, also on failure, and you
   check that it exited (`docs/dev/conventions.md`).
+- **Owner's Mac display (16.12.2026).** Open every visible client, including
+  automated test runs, on the 4K OLED (PG32UCDMR). Check the display mapping
+  before launch. While it is primary use `BAYLEE_E2E_MONITOR=primary` for
+  the harness and `--monitor 0` for the stack. If the mapping changes, use
+  the OLED's current index. For a visible automated run start the stack
+  with `--no-client` and open only the test window.
 - **Interactive local runs (`cargo dev stack`).** Start the local stack and
   interactive client with `cargo dev stack up` (`docs/dev/commands.md`
   §"Running"; defaults to `--monitor 2` on the left 2K display and builds
