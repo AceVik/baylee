@@ -207,16 +207,40 @@ installers. Both executables carry the same engine input key for the local pipe
 handshake. Before uploading packages, `release check-engine` checks the built
 pair in both playing modes from the packaged directory.
 
-Self-hosted Mac release rows send the four compiled programs and any dSYM in
-one archive per architecture. The hosted Mac jobs check the source commit,
-run and target, then create and check the app, ZIP, DMG and standalone engine
-component. The Tart VM can finish after sending the compile outputs.
+Since December 2026 a row builds in **halves**, each on a runner of its own:
+`build (<target>, engine)` (`cargo build-engine`, or `engine-prepare` for a
+tag) and `build (<target>, renderer)` (`cargo build-client-front`, or the
+profile-guided `pgo client ship`). Cargo resolves features for the binaries a
+command asks for, so the two never shared a build: in the 0.4.0 release a
+row's engine step and renderer step each compiled the same 163 crates (card
+pool, engine, AI and their dependencies), one after the other, and the
+engine's 8 to 16 minutes now run beside the renderer. The engine half runs on
+GitHub's image of the row's platform and checks the client crates for the
+target (`cargo check-client`). The key names the machine an engine is built
+on (its compiler and image), so for a tag `engine key (<target>)` computes it
+on a runner like the engine's (`release engine-key`) and the renderer half,
+wherever it builds, compiles with that one. The two Mac rows build both
+halves in one job (`all`): on the owner's Mac a second job would only wait for
+the one VM. Every half hands on its programs, the renderer's symbols and who
+built it in one archive (`release handoff pack`, artifacts
+`handoff-<part>-<target>`, kept for a day). `package (<target>)` then runs on
+GitHub's image of the platform: `release handoff stage` takes only parts of
+this run and commit, for this target and profile, the two halves or one
+whole build, built with one engine key, puts the programs where `cargo build`
+would have, and for a tag packs the engine component from that key (this
+runner's own key would differ). The row then checks the glibc floor, checks
+the client crates if no half did, creates and checks the archive and the
+installers, and uploads them. The owner's Mac and acenb so only hand on
+programs; the upload of the packages (1.3 GB for Linux x64) leaves them. On
+0.4.0 that upload from acenb stalled after 80 minutes of building and failed
+the row, and the re-run came 2 h 15 min later.
 
 `.github/workflows/client-packages.yml` is the one packaging recipe. Main CI
 builds the four desktop programs (`baylee-client`, `baylee-launch`,
-`baylee-engine-local`, and `baylee-seat`, selected by `cargo build-client`) on each of the six shipping
-targets, with `--workspace` as the selection so their dependencies' features
-unify exactly as a whole-workspace build would, checks every target of the
+`baylee-engine-local`, and `baylee-seat`: `cargo build-client`, or its two
+halves `cargo build-client-front` and `cargo build-engine`) on each of the six
+shipping targets, with `--workspace` as the selection so their dependencies'
+features unify as a whole-workspace build of those binaries would, checks every target of the
 client crates that carry a platform `cfg` (`cargo check-client`), and uploads
 the client/launcher archives. A main push builds them in `package-check`: the `dist` recipe
 without LTO and at 16 codegen units, because they are never shipped. A tag
