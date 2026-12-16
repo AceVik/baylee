@@ -91,7 +91,8 @@ fn runtime_probe(
             Some(bytes) => {
                 baylee_ai::mana::Engine::with(baylee_mana_net::model::Model::unverified(bytes))
             }
-            None => baylee_ai::mana::Engine::embedded(),
+            // The census rows are v2 rows: the runtime it compares with is the v2 net.
+            None => baylee_ai::mana::Engine::with(baylee_mana_net::model::Model::fallback_v2()),
         });
         let planned = Instant::now();
         let plan = baylee_ai::plan_for_spell(price, &pool, view, legal, card, CastModeKind::Normal);

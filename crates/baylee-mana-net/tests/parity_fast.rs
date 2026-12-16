@@ -204,7 +204,7 @@ fn the_model_file_is_what_the_sidecar_says() {
     }
     // The shipped net: the P7 net (`models/mana-v3-p7.bmn`).
     let embedded = Model::embedded().expect("the built-in model verifies");
-    assert_eq!(embedded.id().to_string(), "bmn3-w64r2-cbd5cc45364ef702");
+    assert_eq!(embedded.id().to_string(), "bmn3-w64r2-a96ddc40ac4adb46");
     assert_eq!(embedded.id().bytes, 81_936);
     // The v2 fallback: the net the client shipped before, the fixture's.
     let fallback = Model::fallback_v2().expect("the fallback verifies");
