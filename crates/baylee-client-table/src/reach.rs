@@ -227,8 +227,18 @@ pub(super) fn reachable(duel: &Duel) -> std::collections::HashSet<ObjectId> {
             {
                 return !castmodes::reachable_modes(view, legal, card.id).is_empty();
             }
-            manasources::hand_cost(card)
-                .is_some_and(|cost| affordable(card.id, Some(card.card), cost))
+            // The engine names the ways a card with a price of its own may be
+            // cast now. If it names some and the ordinary one is not among
+            // them, the front is not castable now (an adventure's instant
+            // half on an opponent's turn): its cost is no way in.
+            let ways = crate::mana_run::named_ways(legal, card.id);
+            let front_now = ways.is_empty()
+                || ways
+                    .iter()
+                    .any(|(kind, _)| matches!(kind, baylee_engine::choice::CastModeKind::Normal));
+            (front_now
+                && manasources::hand_cost(card)
+                    .is_some_and(|cost| affordable(card.id, Some(card.card), cost)))
                 || !castmodes::reachable_modes(view, legal, card.id).is_empty()
         })
         // And there has to be something to point it at (CR 601.2c). Last in

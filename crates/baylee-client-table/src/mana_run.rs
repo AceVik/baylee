@@ -24,6 +24,10 @@ pub struct ManaRun {
     asking: Option<baylee_core::mana::ManaColor>,
     /// The colour for the same ability's second question, when it asks two.
     asking_next: Option<baylee_core::mana::ManaColor>,
+    /// Whether the tap just sent is one whose cost asks the player something
+    /// (a creature to sacrifice, a permanent to tap): the run waits for the
+    /// answer rather than ending, and goes on when priority returns.
+    asked: bool,
     /// The card all of this is for — the spell being paid for, or, under
     /// [`RunEnd::Float`], the permanent whose own mana was asked for.
     card: ObjectId,
@@ -94,6 +98,7 @@ impl ManaRun {
             steps: plan.steps.into(),
             asking: None,
             asking_next: None,
+            asked: false,
             card,
             then,
             cast_first: None,
@@ -111,6 +116,7 @@ impl ManaRun {
             steps: std::collections::VecDeque::new(),
             asking: None,
             asking_next: None,
+            asked: false,
             card,
             then: RunEnd::Cast,
             cast_first: Some(CastFirst::Unsent),
@@ -183,6 +189,7 @@ pub(super) fn run_mana_plan(mut duel: ResMut<Duel>) {
 /// loop does — press, send, take the answer, press again. A run asserted on
 /// through its `ManaRun` alone would prove the plan and not the spending, and
 /// spending is where every one of this function's failure modes lives.
+#[allow(clippy::too_many_lines)] // one arm per question the engine may ask mid-run
 pub fn advance_mana_run(duel: &mut Duel) {
     if duel.mana_run.is_none() {
         return;
@@ -220,6 +227,18 @@ pub fn advance_mana_run(duel: &mut Duel) {
         }
         Pending::Priority { player, legal } if *player == seat => {
             let step = duel.mana_run.as_mut().and_then(|r| r.steps.pop_front());
+            let asks = step.as_ref().is_some_and(|step| {
+                crate::manasources::plan_asks(
+                    duel.view.as_ref(),
+                    &baylee_client_core::manaplan::Plan {
+                        steps: vec![*step],
+                        ..Default::default()
+                    },
+                )
+            });
+            if let Some(run) = duel.mana_run.as_mut() {
+                run.asked = false;
+            }
             if let Some(step) = step {
                 action = tap_action(&step, legal);
                 if action.is_none() {
@@ -227,6 +246,7 @@ pub fn advance_mana_run(duel: &mut Duel) {
                 } else if let Some(run) = duel.mana_run.as_mut() {
                     run.asking = step.color;
                     run.asking_next = step.second;
+                    run.asked = asks;
                 }
             } else {
                 // Every tap is made; the mana is floating and the engine is
@@ -273,6 +293,11 @@ pub fn advance_mana_run(duel: &mut Duel) {
                 finished = true;
             }
         }
+        // The question the tap just sent asks: which creature to sacrifice,
+        // which permanent to tap. It is the player's; the run waits and goes
+        // on from the priority that follows the answer.
+        Pending::ChooseCards { player, .. } | Pending::ChooseTargets { player, .. }
+            if *player == seat && duel.mana_run.as_ref().is_some_and(|r| r.asked) => {}
         // Mana abilities do not use the stack, so priority never leaves the
         // seat in the middle of a plan. Anything else means the game moved on
         // without us and the plan is void.

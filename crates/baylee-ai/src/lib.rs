@@ -1548,7 +1548,7 @@ pub fn plan_for_spell_among(
 /// generic. Those helpers are never in the plan, which is the taps of the
 /// mana alone; the engine asks for them when the spell is cast. A spell
 /// without either keyword is planned exactly as [`plan_for_spell_among`]
-/// plans it.
+/// plans it: `None` here, for a caller that has asked it already.
 ///
 /// Delve is not counted here: `cost` is already the price less what the
 /// graveyard pays ([`less_delve`]).
@@ -1576,6 +1576,36 @@ fn plan_for_spell_core(
     admit: &dyn Fn(ObjectId) -> bool,
     assisted: bool,
 ) -> Option<baylee_client_core::manaplan::Plan> {
+    let (plan, shared) = plan_for_spell_help(cost, pool, view, legal, spell, way, admit, assisted)?;
+    if !shared {
+        return Some(plan);
+    }
+    // A permanent taps or is sacrificed once. The plan spends one for mana
+    // (a sacrifice, a tap of another permanent) while the help counted the
+    // same board for convoke or improvise, which the engine does not pay
+    // twice: plan again with no help counted at all, the stricter reading.
+    plan_for_spell_help(cost, pool, view, legal, spell, way, admit, false).map(|(plan, _)| plan)
+}
+
+/// [`plan_for_spell_core`] once: the plan, and whether it spends a permanent
+/// for mana beside help that was counted off the same board.
+#[allow(clippy::too_many_arguments)]
+fn plan_for_spell_help(
+    cost: &baylee_core::mana::ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    spell: ObjectId,
+    way: baylee_engine::choice::CastModeKind,
+    admit: &dyn Fn(ObjectId) -> bool,
+    assisted: bool,
+) -> Option<(baylee_client_core::manaplan::Plan, bool)> {
+    // A spell with neither keyword has nothing for the helpers to pay, and
+    // [`plan_for_spell_among`] is its planner.
+    if assisted && !spell_face(view, spell, way).is_some_and(|face| face.convoke || face.improvise)
+    {
+        return None;
+    }
     let mut plain = seat_mana_sources(view, legal);
     plain.retain(|source| admit(source.id));
     spend::repeat_counter_sources(view, &mut plain);
@@ -1583,6 +1613,7 @@ fn plan_for_spell_core(
     // the cost left for the mana to pay.
     let mut cost = *cost;
     let mut helpers: Vec<ObjectId> = Vec::new();
+    let mut helped = false;
     if assisted
         && let Some(face) = spell_face(view, spell, way)
         && (face.convoke || face.improvise)
@@ -1602,6 +1633,7 @@ fn plan_for_spell_core(
             .generic
             .saturating_sub(u32::try_from(delved).unwrap_or(u32::MAX));
         cost = cost.with_less_generic(generic.min(cost.generic_total()));
+        helped = generic > 0 || !assist.convoke.is_empty();
         helpers.extend(assist.convoke.iter().map(|source| source.id));
         plain.extend(assist.convoke);
         // The colourless helpers and artifacts were counted as generic only;
@@ -1645,7 +1677,24 @@ fn plan_for_spell_core(
         run(&plain, &restricted)
     }?;
     plan.steps.retain(|step| !helpers.contains(&step.source));
-    Some(plan)
+    let spends_a_permanent = plan.steps.iter().any(|step| {
+        // A tap that asks for a permanent: one to sacrifice or to tap.
+        matches!(
+            step.tap,
+            baylee_client_core::manaplan::Tap::Ability(index)
+                if matches!(
+                    activate::printed(view, step.source, index),
+                    Some(
+                        baylee_cards_dsl::AbilityDef::Activated { cost, .. }
+                            | baylee_cards_dsl::AbilityDef::ActivatedConditional { cost, .. }
+                    ) if cost
+                        .parts
+                        .iter()
+                        .any(baylee_engine::choice::cost_part_needs_choice)
+                )
+        )
+    });
+    Some((plan, helped && spends_a_permanent))
 }
 
 fn spell_face(

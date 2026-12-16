@@ -42,6 +42,14 @@ use baylee_cards_dsl::{AbilityDef, Cost, CostPart, Effect};
 /// board mid-cast with no way back.
 #[must_use]
 pub fn sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
+    sources_in(view, legal, true)
+}
+
+/// [`sources`], with or without the taps that ask the player something
+/// ([`add_taps_that_ask`]). A payment window is answered in one action and
+/// has no answer for the question such a tap raises, so it is planned
+/// without them.
+fn sources_in(view: &PlayerView, legal: &LegalActions, asking: bool) -> Vec<Source> {
     let mut sources = Vec::new();
 
     // The CR 305.6 shortcut. The colours follow from the *projected* subtypes
@@ -145,7 +153,9 @@ pub fn sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
     );
     keep_what_restricted_mana_is_for(&mut sources, view, legal);
     baylee_client_core::manaplan::keep_the_larger_price(&mut sources);
-    add_taps_that_ask(&mut sources, view, legal);
+    if asking {
+        add_taps_that_ask(&mut sources, view, legal);
+    }
     sources
 }
 
@@ -406,17 +416,15 @@ fn plan_spend_own(
     }
 }
 
-/// [`plan_spend_own`], and where this client's reading of the sources finds
-/// no payment, the seat's reading of them: [`baylee_ai::seat_mana_sources`]
-/// and the planners beside it, which the house and the Mana-AI pay with.
+/// [`plan_spend_own`], and for a spell with convoke or improvise, where this
+/// client's reading of the sources finds no payment, the seat's planner that
+/// counts what they pay (CR 702.51a, 702.126a): [`baylee_ai::plan_for_spell_assisted`].
+/// Their creatures and artifacts are tapped when the spell is cast, which the
+/// engine asks; the plan is the mana alone. A card they pay for was refused by
+/// the highlight although the engine casts it.
 ///
-/// Both have to be asked, because they read different boards. This client's
-/// reading leaves out a source whose tap asks the player something (a
-/// sacrifice, a permanent to tap: Ashnod's Altar, Phyrexian Tower, Urza,
-/// Lord High Artificer, Springleaf Drum), which the seat's reading counts
-/// with the permanents that may be spent on it; and it does not count what
-/// convoke and improvise pay (CR 702.51a, 702.126a). A card they pay for was
-/// refused by the highlight although the engine casts it.
+/// (A tap that asks the player something, Ashnod's Altar or Urza, is read
+/// into [`sources`] itself, [`add_taps_that_ask`].)
 ///
 /// The client's plan is tried first and kept wherever it exists, so nothing
 /// that was payable before is paid differently. The seat's plan only ever
@@ -455,10 +463,6 @@ fn plan_spend(
                 way,
                 admit.unwrap_or(&|_| true),
             ),
-            // Never the source itself: the strictest reading of "the rest pays".
-            Spend::Activate(source) if admit.is_none() => {
-                baylee_ai::plan_for_activation(cost, pool, view, legal, source, true)
-            }
             _ => None,
         }
     })
@@ -602,7 +606,7 @@ pub fn spend_inputs(
     pool: &baylee_view::ManaPoolView,
     spend: Spend,
 ) -> baylee_client_core::paystage::WindowMana {
-    let mut plain = sources(view, legal);
+    let mut plain = sources_in(view, legal, false);
     baylee_ai::spend::repeat_counter_sources(view, &mut plain);
     let restricted = restricted_sources(view, legal);
     baylee_ai::spend::inputs_for(

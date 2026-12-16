@@ -2123,6 +2123,8 @@ mod mana_hooks_tests;
 #[cfg(test)]
 mod modesheet_tests;
 #[cfg(test)]
+mod reach_scenes_tests;
+#[cfg(test)]
 mod reachable_tests;
 #[cfg(test)]
 mod x_cap_tests;
