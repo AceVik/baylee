@@ -2552,7 +2552,14 @@ press resolves (`stack_tests`).
 
 For the selected ability (or the top ability without a selection), independent
 “Always pass” and Ask / Always yes / Always no controls apply to its exact
-`AbilityRef`, across copies of that card. Preferences persist locally and through
+`AbilityRef`, across copies of that card. Every button in the panel is one
+line of words beside its mark on a 26-px button (the owner, 16.12.2026: they
+stood 47 px tall with each label broken at its longest word); a set of
+choices stands side by side only where all of its labels fit the panel
+(`stack::controls::in_a_row`, from `hud::text_width`), else one under
+another across the panel — French and Spanish "Always ask" — and "Stop
+before {card}" cuts the name to fit
+(`every_label_stands_on_one_line_in_every_language`, all eleven languages). Preferences persist locally and through
 account settings; individual rules or all rules can be cleared in automation
 settings. Only optional, automatable yes/no prompts accept standing answers;
 targets, payments and other choices remain manual. Rules are applied to the

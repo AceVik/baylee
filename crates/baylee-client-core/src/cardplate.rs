@@ -1020,7 +1020,7 @@ pub fn badge_quad_rect(place: BadgePlace) -> [f32; 4] {
 /// under its right end in its lane, where its badge turns to lie. The
 /// widest body ([`BADGE_REACH`]) fills it.
 pub const BADGE_ROOM: f32 =
-    crate::layout::HELD_PITCH - (crate::layout::CARD_SPAN + crate::layout::CARD_WIDTH) * 0.5;
+    crate::layout::HELD_PITCH - f32::midpoint(crate::layout::CARD_SPAN, crate::layout::CARD_WIDTH);
 const _: () = assert!(BADGE_REACH <= BADGE_ROOM);
 
 /// How much larger a merged card's count of `count` stands on the table than
