@@ -94,6 +94,104 @@ pub mod extra {
 /// are multiplied by to become inputs (clamped at 127).
 pub const AFTER_SCALE: [u8; 3] = [16, 8, 64];
 
+/// Class token features of a v3 net: the v2 token and the amount after.
+pub const CLASS_FEATURES3: usize = shape2::CLASS_FEATURES + 1;
+/// Context features a v3 net adds: a one-hot of [`from`] for every source but the hand.
+pub const SOURCES: usize = 4;
+/// Context features of a v3 net.
+pub const CONTEXT3: usize = shape2::CONTEXT + SOURCES;
+/// What a one-hot source feature is multiplied by (`AFTER_SCALE[2]`).
+pub const SOURCE_SCALE: u8 = AFTER_SCALE[2];
+/// What the static or resolved mana left is multiplied by in head F's input (`AFTER_SCALE[1]`).
+pub const LEFT_SCALE: u8 = AFTER_SCALE[1];
+/// What the riders are multiplied by in head F's input.
+pub const RIDERS_SCALE: u8 = 64;
+/// What the mana later is multiplied by in head F's input.
+pub const FUTURE_SCALE: u8 = 8;
+
+/// [`shape2::CLASS_SCALE`] and the scale of the amount after.
+pub const CLASS_SCALE3: [u8; CLASS_FEATURES3] = {
+    let mut out = [AFTER_SCALE[0]; CLASS_FEATURES3];
+    let mut at = 0;
+    while at < shape2::CLASS_FEATURES {
+        out[at] = shape2::CLASS_SCALE[at];
+        at += 1;
+    }
+    out
+};
+/// [`shape2::CONTEXT_SCALE`] and the scale of the source features.
+pub const CONTEXT_SCALE3: [u8; CONTEXT3] = {
+    let mut out = [SOURCE_SCALE; CONTEXT3];
+    let mut at = 0;
+    while at < shape2::CONTEXT {
+        out[at] = shape2::CONTEXT_SCALE[at];
+        at += 1;
+    }
+    out
+};
+
+/// A v3 class token: the v2 token and the class's amount after.
+#[must_use]
+pub fn class_token(token: &[u8; shape2::CLASS_FEATURES], after: u8) -> [u8; CLASS_FEATURES3] {
+    let mut out = [after; CLASS_FEATURES3];
+    out[..shape2::CLASS_FEATURES].copy_from_slice(token);
+    out
+}
+
+/// A v3 context: the v2 context and the source as a one-hot (a hand cast is all zeros).
+#[must_use]
+pub fn context_of(context: &[u8; shape2::CONTEXT], source: u8) -> [u8; CONTEXT3] {
+    let mut out = [0; CONTEXT3];
+    out[..shape2::CONTEXT].copy_from_slice(context);
+    if (from::COMMAND..=from::OTHER).contains(&source) {
+        out[shape2::CONTEXT + usize::from(source - from::COMMAND)] = 1;
+    }
+    out
+}
+
+/// The per-candidate inputs a v3 net reads beside the v2 ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Inputs {
+    /// Bit `s`: demand slot `s` stays payable once the spell has resolved (replaces the v2 pay bits).
+    pub pay: u16,
+    /// Mana left once the spell has resolved.
+    pub left: u8,
+    /// Riders gained.
+    pub riders: u8,
+    /// Mana later.
+    pub future: u8,
+}
+
+/// The inputs a client can compute at the table (`serve`): the static pay bits
+/// and static mana left of the trailer, riders and mana later 0 (neither has a
+/// static reading yet).
+#[must_use]
+pub fn serve_inputs(extra: &[u8]) -> Inputs {
+    Inputs {
+        pay: shape2::u16_at(extra, extra::STATIC_PAY),
+        left: extra[extra::STATIC_LEFT],
+        riders: 0,
+        future: 0,
+    }
+}
+
+/// The inputs read off the fork that resolved the spell (`census`): its mana
+/// left, riders and mana later. On a [`FLAG_FALLBACK`] row there is no fork
+/// answer (the byte holds `-taps`), so the serve inputs stand.
+#[must_use]
+pub fn census_inputs(extra: &[u8], fallback: bool) -> Inputs {
+    let serve = serve_inputs(extra);
+    if fallback {
+        return serve;
+    }
+    Inputs {
+        left: u8::try_from(shape2::signed(extra[extra::WALK_LEFT]).clamp(0, 255)).unwrap_or(0),
+        riders: extra[extra::RIDERS],
+        future: extra[extra::FUTURE],
+        ..serve
+    }
+}
+
 /// The v2 row a v2 net reads: the prefix of a v3 row.
 #[must_use]
 pub fn v2_row(row: &[u8]) -> &[u8] {
