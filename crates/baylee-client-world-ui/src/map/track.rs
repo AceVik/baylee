@@ -87,7 +87,7 @@ pub(super) enum Subject {
 
 #[derive(Component)]
 pub(super) struct Anchor {
-    chart: Chart,
+    pub(super) chart: Chart,
     pub(super) subject: Subject,
     pub(super) objective: bool,
 }

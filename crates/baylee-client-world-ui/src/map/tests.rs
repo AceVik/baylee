@@ -105,7 +105,7 @@ fn a_named_foe_routes_through_the_forest_and_back_without_marking_other_patrols(
     show(&mut game, Event::View(view.clone()));
     assert_eq!(targets(&mut game), [Subject::Exit(1)]);
     press(&mut game, "map", 0);
-    assert_eq!(targets(&mut game), [Subject::Exit(1)]);
+    assert_eq!(targets(&mut game), [Subject::Exit(1); 2]);
     pin(&mut game, Subject::Exit(0));
     press(&mut game, "close", 0);
 
@@ -138,10 +138,13 @@ fn a_named_foe_routes_through_the_forest_and_back_without_marking_other_patrols(
 
 fn pin(game: &mut App, subject: Subject) -> (Entity, UiTransform) {
     let world = game.world_mut();
+    let mini = world.resource::<crate::input::Draft>().panel != crate::input::Panel::Map;
     world
         .query::<(Entity, &Anchor, &UiTransform)>()
         .iter(world)
-        .find_map(|(id, anchor, pose)| (anchor.subject == subject).then_some((id, *pose)))
+        .find_map(|(id, anchor, pose)| {
+            (anchor.chart.mini == mini && anchor.subject == subject).then_some((id, *pose))
+        })
         .expect("visible on the map")
 }
 
@@ -268,7 +271,7 @@ fn opening_and_closing_consume_input_and_motion_moves_the_same_pins() {
     assert!(game.world().resource::<WorldClient>().blocked);
     assert!(control(&mut game, "inventory", 0).is_none());
     assert!(control(&mut game, "map", 0).is_none());
-    assert_eq!(targets(&mut game), [Subject::Inhabitant(0)]);
+    assert_eq!(targets(&mut game), [Subject::Inhabitant(0); 2]);
     let close = control(&mut game, "close", 0).expect("a way out");
     let actor = pin(&mut game, Subject::Player(0));
     let quest = pin(&mut game, Subject::Inhabitant(0));

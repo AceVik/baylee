@@ -325,6 +325,28 @@ pub(crate) enum Action {
     Send(Intent),
 }
 
+/// Background copies retain their visual state but never claim keyboard
+/// focus or dispatch an action with the same stop as the foreground sheet.
+pub(crate) fn read_only(commands: &mut Commands, root: Entity) {
+    commands.queue(move |world: &mut World| {
+        let descendants: Vec<_> = world
+            .query::<&Children>()
+            .query(world)
+            .iter_descendants(root)
+            .collect();
+        for entity in descendants {
+            if let Some(mut target) = world.get_mut::<Pickable>(entity) {
+                *target = Pickable::IGNORE;
+            }
+            if world.get::<Stop>(entity).is_some() {
+                world
+                    .entity_mut(entity)
+                    .remove::<(Stop, UiButton, Clickable, Action)>();
+            }
+        }
+    });
+}
+
 pub(crate) fn button(id: &'static str, action: Action) -> impl Bundle {
     (UiButton, Clickable, Stop::new(ORDER.name, id), action)
 }

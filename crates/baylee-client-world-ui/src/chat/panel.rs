@@ -215,6 +215,7 @@ struct Shape {
     tab: Tab,
     folded: bool,
     writable: bool,
+    background: bool,
     zone: Option<Zone>,
     whisper: Option<uuid::Uuid>,
 }
@@ -224,7 +225,7 @@ impl Shape {
         let mut root = commands.spawn((
             Root,
             Name::new("Adventure chat"),
-            GlobalZIndex(101),
+            GlobalZIndex(if self.background { 99 } else { 101 }),
             Role::Panel,
             bounds.node(self.m, self.folded),
             glass::ground(Density::Clear),
@@ -356,6 +357,9 @@ impl Mounted {
                 }
             }
         }
+        if shape.background {
+            crate::input::read_only(commands, root);
+        }
         Self {
             bounds,
             root,
@@ -437,11 +441,9 @@ pub(super) fn draw(
 ) {
     let (Some(client), Ok(window)) = (
         client.filter(|c| {
-            // Let the entire shop or inventory be used until Enter opens
-            // the composer for linking a card or a piece of equipment.
-            visible(c, &draft)
-                && (chat.typing
-                    || (draft.panel == crate::input::Panel::None && c.dialogue.is_none()))
+            c.phase == baylee_world_client_core::Phase::Exploring
+                && !c.deck_builder
+                && c.view.as_deref().is_some_and(|v| !v.battling && !v.paused)
         }),
         screen.windows.single(),
     ) else {
@@ -465,6 +467,9 @@ pub(super) fn draw(
         tab: chat.tab,
         folded: chat.folded,
         writable: chat.can_write(),
+        background: !visible(&client, &draft)
+            || (!chat.typing
+                && (draft.panel != crate::input::Panel::None || client.dialogue.is_some())),
         zone: chat.zone,
         whisper: chat.whisper,
     };
@@ -500,7 +505,7 @@ pub(super) fn draw(
         &mut screen.positions,
         &screen.sizes,
     );
-    panel.review(&mut commands, kit, reviewing);
+    panel.review(&mut commands, kit, reviewing && !shape.background);
     if !chat.folded && !reviewing {
         chat.unread[shape.tab as usize] = false;
     }
