@@ -85,6 +85,16 @@ impl Default for StackFold {
     }
 }
 impl StackFold {
+    /// How much of a placed panel stands above the hand zone while nobody
+    /// holds it ([`room_for`]'s `tall`): its head and controls as last laid
+    /// out, and one top row. The one reading of it, for who draws the panel
+    /// ([`fold_the_stack`]) and who takes hold of it where it is drawn
+    /// ([`stack_drag`]).
+    #[must_use]
+    pub(in crate::hud) fn standing(&self) -> f32 {
+        self.unlisted + STACK_FULL_HEIGHT
+    }
+
     /// Whether the stack group anchored at `group_id` is expanded.
     #[must_use]
     pub fn is_group_expanded(&self, group_id: ObjectId) -> bool {
@@ -717,7 +727,7 @@ pub fn fold_the_stack(
         // Unmarked: what watches the fold is the player's folding.
         fold.bypass_change_detection().unlisted = measured;
     }
-    let unlisted = fold.unlisted;
+    let standing = fold.standing();
     let mut room = windows.single().map_or(
         PanelRoom {
             top: TOP_CLEAR,
@@ -735,7 +745,7 @@ pub fn fold_the_stack(
                     strip_right(strips.iter()),
                 ),
                 placed_at,
-                unlisted + STACK_FULL_HEIGHT,
+                standing,
             )
         },
     );

@@ -45,6 +45,10 @@ pub struct StackDrag {
     /// Whether this hold has moved the panel yet: a press and release that
     /// moved nothing writes nothing to the disk.
     moved: bool,
+    /// Whether the mouse holds it. Its button is then read every frame as
+    /// well: a release outside the window reaches no entity, so it is no
+    /// `PointerRelease`, and the panel would follow a hand that has let go.
+    by_mouse: bool,
 }
 
 impl StackDrag {
@@ -137,8 +141,13 @@ fn corner_of(room: PanelRoom, window: Vec2) -> Vec2 {
 /// panel's own fold button; the pointer's offset from the panel's corner is
 /// kept, and every frame the panel's place becomes the cursor less that
 /// offset, held over the table ([`placed`], at the height the panel is
-/// drawn, so it never shrinks under the hand). The release lets go and keeps
-/// the place on this device once. Nothing here is a click: a press and its
+/// drawn, so it never shrinks under the hand). The offset is taken from the
+/// corner where the panel stands when pressed, which for a panel let down
+/// low is where [`StackFold::standing`] stood it up, not the place kept.
+/// The primary button's release lets go and keeps the place on this device
+/// once; another button's release leaves the hold alone, and a mouse whose
+/// primary button is up lets go too, wherever it came up (outside the
+/// window no release reaches the panel). Nothing here is a click: a press and its
 /// release on the head answer nothing in `input::pointer`, and a release
 /// that the hand carried onto an entry or the table is no click there
 /// either, since it did not start on what it ends on.
@@ -154,9 +163,9 @@ pub fn stack_drag(
     parents: Query<&ChildOf>,
     panels: Query<&ComputedNode, With<StackPanel>>,
     strips: StripQuery,
-    windows: Query<&Window>,
+    (windows, mouse): (Query<&Window>, Option<Res<ButtonInput<MouseButton>>>),
     ui: Option<Res<UiScale>>,
-    duel: Res<Duel>,
+    (duel, fold): (Res<Duel>, Res<StackFold>),
     mut drag: ResMut<StackDrag>,
     mut settings: ResMut<crate::settings::ClientSettings>,
 ) {
@@ -191,18 +200,33 @@ pub fn stack_drag(
         let Some(at) = cursor else {
             continue;
         };
-        let room = room_for(space, strips, settings.stack_panel_at, 0.0);
+        // Against the corner as `fold_the_stack` draws it: a panel let down
+        // low stands higher than its place while its controls need the room,
+        // and a grip taken off the place would jump it and keep the hand
+        // off the head for the whole drag.
+        let room = room_for(space, strips, settings.stack_panel_at, fold.standing());
         *drag = StackDrag {
             held: Some(at - corner_of(room, space)),
             from: at,
             moved: false,
+            by_mouse: down.pointer.id.is_mouse(),
         };
     }
     let mut let_go = false;
-    for _up in ups.read() {
-        let_go = true;
+    for up in ups.read() {
+        let_go |= up.button == PointerButton::Primary;
     }
+    // A hand that let go where no release reaches the panel — outside the
+    // window — or came back over it with the button up has let go, and
+    // the cursor it brings back moves nothing. `None`: nothing reads the
+    // mouse here (a harness), and the release alone says it.
+    let lifted = drag.by_mouse
+        && drag.held.is_some()
+        && mouse
+            .as_deref()
+            .is_some_and(|mouse| !mouse.pressed(MouseButton::Left));
     if let (Some(grip), Some(at)) = (drag.held, cursor)
+        && !lifted
         && (drag.moved || at.distance(drag.from) > HOLD_SLOP)
     {
         let tall = panels
@@ -233,7 +257,7 @@ pub fn stack_drag(
         }
         drag.moved = true;
     }
-    if let_go && drag.held.is_some() {
+    if (let_go || lifted) && drag.held.is_some() {
         if drag.moved {
             settings.save();
         }

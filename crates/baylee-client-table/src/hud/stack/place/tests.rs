@@ -119,9 +119,13 @@ impl Harness {
     }
 
     fn release(&mut self, entity: Entity) {
+        self.release_button(entity, PointerButton::Primary);
+    }
+
+    fn release_button(&mut self, entity: Entity, button: PointerButton) {
         let location = self.location();
         let event = crate::test_pointer::Release {
-            button: PointerButton::Primary,
+            button,
             hit: HitData::new(entity, 0.0, None, None),
         };
         self.app.world_mut().write_message(crate::test_pointer::aim(
@@ -348,6 +352,7 @@ fn a_drag_by_the_head_answers_nothing_but_the_move() {
     app.add_message::<PointerPress>()
         .add_message::<PointerRelease>()
         .init_resource::<StackDrag>()
+        .init_resource::<StackFold>()
         .add_systems(Update, stack_drag.before(crate::input::pointer));
     let mut window = Window::default();
     window.resolution.set(WINDOW.x, WINDOW.y);
@@ -462,4 +467,142 @@ fn a_panel_beside_the_players_strip_ends_over_it() {
         "clear of the strip the panel ends at {}",
         clear.top + clear.max_height
     );
+}
+
+impl Harness {
+    /// Gives the panel a list under its head, as the overlay builds it.
+    fn with_list(&mut self) -> Entity {
+        let list = self
+            .app
+            .world_mut()
+            .spawn((StackViewport, Node::default()))
+            .id();
+        self.app.world_mut().entity_mut(self.panel).add_child(list);
+        list
+    }
+
+    /// Lays the panel out `panel` tall with a list `listed` tall, runs one
+    /// frame and answers where the panel is drawn.
+    fn lay(&mut self, list: Entity, panel: f32, listed: f32) -> Rect {
+        for (entity, tall) in [(self.panel, panel), (list, listed)] {
+            let mut node = self
+                .app
+                .world_mut()
+                .get_mut::<ComputedNode>(entity)
+                .expect("laid out");
+            node.size.y = tall;
+            node.inverse_scale_factor = 1.0;
+        }
+        self.app.update();
+        self.drawn(WINDOW)
+    }
+
+    fn holding(&self) -> bool {
+        self.app.world().resource::<StackDrag>().holding()
+    }
+}
+
+/// A panel let down low and stood up for its controls is taken where it is
+/// drawn: the hand that presses its head keeps the spot on the head it
+/// pressed for the whole drag, and the panel does not jump to the place
+/// kept under it.
+#[test]
+fn a_panel_stood_up_for_its_controls_is_taken_where_it_is_drawn() {
+    let mut h = harness();
+    let column = column();
+    let foot = column.top + column.max_height;
+    h.app
+        .world_mut()
+        .resource_mut::<crate::settings::ClientSettings>()
+        .stack_panel_at = Some(StackPanelPlace {
+        left: 200.0,
+        top: foot - PLACED_LEAST,
+    });
+    let list = h.with_list();
+    let drawn = h.lay(list, 420.0, 120.0);
+    assert!(
+        drawn.min.y < foot - PLACED_LEAST - 100.0,
+        "the panel stands up for its controls: {drawn:?}"
+    );
+    let on_the_head = drawn.min + Vec2::new(40.0, 20.0);
+    h.cursor_to(on_the_head);
+    h.press(h.head, 1);
+    // Up and to the right, clear of every edge the window holds it to.
+    let moved = Vec2::new(250.0, -150.0);
+    h.cursor_to(on_the_head + moved);
+    let now = h.drawn(WINDOW);
+    assert!(
+        (now.min - (drawn.min + moved)).length() < 0.6,
+        "the panel stood at {:?} and moved {moved} with the hand to {:?}",
+        drawn.min,
+        now.min
+    );
+    h.release(h.head);
+    assert!(!h.holding());
+}
+
+/// Only the primary button's release lets go: a right click during the
+/// drag leaves the panel in the hand.
+#[test]
+fn another_buttons_release_leaves_the_panel_held() {
+    let mut h = harness();
+    h.press(h.head, 1);
+    h.cursor_to(Vec2::new(700.0, 300.0));
+    h.release_button(h.head, PointerButton::Secondary);
+    assert!(h.holding(), "a right click let go of the panel");
+    h.cursor_to(Vec2::new(600.0, 350.0));
+    let place = h.place().expect("moved");
+    let start = corner(column());
+    let moved = Vec2::new(600.0, 350.0) - Vec2::new(1200.0, 70.0);
+    assert!(
+        (Vec2::new(place.left, place.top) - (start + moved)).length() < 0.01,
+        "the panel still follows the hand: {place:?}"
+    );
+    h.release(h.head);
+    assert!(!h.holding());
+}
+
+/// A primary button let go where no release reaches the panel — outside
+/// the window — lets go of it all the same: the cursor coming back with the
+/// button up moves nothing, and the place the drag reached is kept.
+#[test]
+fn a_mouse_that_let_go_outside_the_window_has_let_go() {
+    let mut h = harness();
+    h.app
+        .init_resource::<ButtonInput<MouseButton>>()
+        .world_mut()
+        .resource_mut::<ButtonInput<MouseButton>>()
+        .press(MouseButton::Left);
+    h.press(h.head, 1);
+    h.cursor_to(Vec2::new(700.0, 300.0));
+    assert!(h.holding());
+    let reached = h.place().expect("the drag moved the panel");
+
+    // Out of the window, the button let go there: no release arrives.
+    h.app
+        .world_mut()
+        .resource_mut::<ButtonInput<MouseButton>>()
+        .release(MouseButton::Left);
+    let mut windows = h
+        .app
+        .world_mut()
+        .query_filtered::<&mut Window, With<PrimaryWindow>>();
+    windows
+        .single_mut(h.app.world_mut())
+        .expect("a window")
+        .set_cursor_position(None);
+    h.app.update();
+    assert!(
+        !h.holding(),
+        "a hand with the button up still holds the panel"
+    );
+
+    // Back over the window, the button up: the panel stays where it was.
+    h.cursor_to(Vec2::new(300.0, 500.0));
+    assert_eq!(
+        h.place(),
+        Some(reached),
+        "the panel followed a hand that let go"
+    );
+    assert!(!h.holding());
 }
