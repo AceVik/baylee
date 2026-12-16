@@ -4,14 +4,15 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Binaries: the server's deploy and reboot commands (baylee-deploy, baylee-reboot) and the retired closed-beta key command (baylee-invite), installed by a deploy into /usr/local/sbin"
+description = "Binaries: the server's deploy and reboot commands (baylee-deploy, baylee-reboot) and the retired closed-beta key command (baylee-invite), installed by a deploy into /usr/local/sbin; and the release pipeline's server package (baylee-server-package)"
 publish = false
 
 [lints]
 workspace = true
 
-# Small on purpose: a deploy builds this first, from the commit it deploys,
-# before anything else. It drives the machine through the commands an
+# Small on purpose: a deploy that builds builds this with the server, from
+# the commit it deploys; one that takes the release's server package (package.rs)
+# builds nothing. It drives the machine through the commands an
 # operator would type (git, cargo, sudo, systemctl, curl), so its tests stand
 # those in on PATH; it reads the gateway's JSON itself.
 [dependencies]

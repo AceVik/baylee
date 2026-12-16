@@ -28,6 +28,15 @@
 # release notes. So is the client's profile, with its `.sha256` and a section
 # on rebuilding the release from it (`docs/releasing.md` §"The client's
 # profile"), when the release was built from one.
+#
+# While `SERVER_PACKAGES` below is `on`, a tag also builds the server package
+# (`docs/releasing.md` §"The server package"; owner, 16.12.2026): the Linux
+# x86-64 programs the production server runs, built from this commit as
+# `baylee-deploy stage` builds them there, beside the client rows. Its
+# manifest is signed in `server-sign` with the server's own key (the secret
+# BAYLEE_SERVER_SIGNING_KEY of the environment `server-release`, which only a
+# `v*` tag may enter), and `publish-server` adds it to the release `publish`
+# made. A server package that fails holds no client back.
 name: release
 
 on:
@@ -72,6 +81,11 @@ env:
   # 0.4.1-beta.o1 ships without client profiles (owner, 16.12.2026: the live
   # fixes had to go out that evening; Windows' training alone took 2.5 h).
   CLIENT_PROFILES: 'off'
+  # `on`: a tag builds, signs and publishes the server package, and a dry run
+  # builds and self-tests it (`server-package`); `off`: neither, and the
+  # production server builds the tag itself where it is set to (`docs/
+  # deploy-hooks.md` §"Release packages"). From 0.4.2 (owner, 16.12.2026).
+  SERVER_PACKAGES: 'on'
 
 jobs:
   # `version`, `legacy-archives` and `notes` hold no write token and no
@@ -93,6 +107,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       ci-run: ${{ steps.v.outputs.ci-run }}
       client-profile: ${{ steps.v.outputs.client-profile }}
+      server-package: ${{ steps.v.outputs.server-package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -154,6 +169,11 @@ jobs:
             version="$version-dev.${GITHUB_SHA::10}"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          # A promotion re-signs CI's client archives; no CI run has a
+          # server package to promote.
+          if [ "$SERVER_PACKAGES" = on ] && [ "$PROMOTE_CI" != true ]; then
+            echo "server-package=on" >> "$GITHUB_OUTPUT"
+          fi
           echo "releasing $version"
 
   # The profiles lie in a draft, which only write access can read, and the
@@ -279,6 +299,119 @@ jobs:
           path: target/tools/baylee-update-sign
           retention-days: 1
           if-no-files-found: error
+      # The server package's signer (`server-sign`), on the same terms: built
+      # here, in its own cargo run, where no secret is.
+      - if: needs.version.outputs.server-package == 'on' && github.ref_type == 'tag'
+        run: cargo build --locked -q -p baylee-ops --bin baylee-server-package --profile tools
+      - if: needs.version.outputs.server-package == 'on' && github.ref_type == 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-signer
+          path: target/tools/baylee-server-package
+          retention-days: 1
+          if-no-files-found: error
+
+  # The server package (docs/releasing.md §"The server package"): what the
+  # production server runs, built from this commit exactly as `baylee-deploy
+  # stage` builds it there (`baylee-server-package build` runs the same code:
+  # the same packages in one cargo run, the three engine variants each from
+  # its own profile, then Adventure's programs), packed with an unsigned
+  # manifest and put through a deploy's whole check with a throwaway key. It
+  # needs nothing of the client rows and starts beside them.
+  #
+  # The programs must start on the server's glibc, and the machine that links
+  # them sets the newest they need: so Ubuntu 22.04 (2.35, which the
+  # production server's 26.04 with 2.43 runs). While the repository variable
+  # `SERVER_RELEASE_RUNNER` is `self-hosted`, a tag or a dispatch builds in
+  # acenb's 22.04 container (label `baylee-acenb-jammy`), where the Linux
+  # client row builds too: with one runner there the two take turns. Else on
+  # GitHub's ubuntu-22.04, the same floor on 4 cores (unmeasured; a fallback).
+  # No secret and no write token reach this job.
+  server-package:
+    needs: version
+    if: needs.version.outputs.server-package == 'on'
+    runs-on: ${{ vars.SERVER_RELEASE_RUNNER == 'self-hosted' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && fromJSON('["self-hosted","Linux","X64","baylee-acenb-jammy"]') || 'ubuntu-22.04' }}
+    timeout-minutes: 360
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # libsecret's headers, which the engine server, the seat bridge and the
+      # seat agent link (docs/releasing.md §"What the server builds with");
+      # the container has them in its image.
+      - uses: ./.github/actions/linux-deps
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        with:
+          toolchain: stable
+          components: llvm-tools
+      # No RUSTFLAGS and no target: the server builds for the host, as
+      # `baylee-deploy stage` does. The packer runs from outside target/, so
+      # the build it starts never replaces the program running it; it is also
+      # the rustc wrapper of the engine's profile-guided build.
+      - name: Build and pack the server programs
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cargo build --release --locked -q -p baylee-ops --bin baylee-server-package
+          install -D -m755 target/release/baylee-server-package "$RUNNER_TEMP/packer/baylee-server-package"
+          "$RUNNER_TEMP/packer/baylee-server-package" build server --version "$PACKAGE_VERSION" --commit "$GITHUB_SHA"
+      - name: Check the glibc the server programs need
+        shell: bash
+        run: cargo tools release glibc-floor 2.35 server/programs/*
+      - name: Check the package as a deploy does
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ needs.version.outputs.version }}
+        run: '"$RUNNER_TEMP/packer/baylee-server-package" selftest server/package --tag "v$PACKAGE_VERSION" --commit "$GITHUB_SHA"'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-package
+          path: server/package/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  # Signs the server package's manifest with the server's own key, not the
+  # client's update key: the seed is the secret BAYLEE_SERVER_SIGNING_KEY of
+  # the environment `server-release`, which only a `v*` tag may enter, so no
+  # branch and no dry run can make a package a server takes. It first checks
+  # the package against this tag and commit (the archive and every program
+  # the manifest names), and refuses a secret whose public half is not in
+  # `scripts/server/server-release-keys`. As in `sign`, nothing is checked out
+  # or compiled here: the signer and the package come in as artifacts.
+  server-sign:
+    needs: [version, server-package, signer]
+    if: github.ref_type == 'tag' && needs.version.outputs.server-package == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: server-release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server-signer
+          path: signer
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server-package
+          path: server
+      - name: Sign
+        shell: bash
+        env:
+          BAYLEE_SERVER_SIGNING_KEY: ${{ secrets.BAYLEE_SERVER_SIGNING_KEY }}
+        run: |
+          chmod +x signer/baylee-server-package
+          signer/baylee-server-package sign server --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-signature
+          path: server/*.manifest.json.sig
+          if-no-files-found: error
+          retention-days: 14
 
   # Signs every archive, then checks each signature against the keys the
   # client is compiled with, so a secret that is not the client's key fails
@@ -463,3 +596,45 @@ jobs:
             [[ $asset =~ ^out/[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || { echo "::error::not a file in out/: $asset"; exit 1; }
           done
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" --verify-tag $pre --title "Baylee $VERSION" --notes-file notes.md --generate-notes
+
+  # Adds the signed server package to the release `publish` made: the
+  # archive, then the signature, the manifest last, one at a time, so a
+  # deploy that finds the manifest finds the other two (docs/deploy-hooks.md
+  # §"Release packages"; until then it waits). A job apart from `publish`, so
+  # a server package that failed never holds the client release back: the
+  # server then waits for it, or builds the tag itself by hand
+  # (`baylee-deploy stage <tag> --from-source`). `--clobber` lets a re-run
+  # replace what a failed attempt uploaded. The write token, and nothing that
+  # compiles or was compiled here.
+  publish-server:
+    needs: [version, publish, server-package, server-sign]
+    if: github.ref_type == 'tag' && needs.version.outputs.server-package == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server-package
+          path: server
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server-signature
+          path: server
+      - name: Publish the server package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          stem="baylee-server-$VERSION-x86_64-unknown-linux-gnu"
+          [[ $stem =~ ^baylee-server-[0-9]+\.[0-9]+\.[0-9]+[-+a-zA-Z0-9.]*-x86_64-unknown-linux-gnu$ ]] || { echo "::error::not a package name: $stem"; exit 1; }
+          files=("server/$stem.tar.gz" "server/$stem.manifest.json.sig" "server/$stem.manifest.json")
+          for file in "${files[@]}"; do
+            [ -s "$file" ] || { echo "::error::$file is missing"; exit 1; }
+          done
+          for file in "${files[@]}"; do
+            gh release upload "$GITHUB_REF_NAME" "$file" --clobber
+          done
