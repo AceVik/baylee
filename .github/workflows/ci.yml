@@ -228,7 +228,14 @@ jobs:
         group: [cards, rules, host, client, servers]
     services:
       postgres:
-        image: postgres:18-alpine
+        # The official image, `postgres:18-alpine` as of 16.12.2026, pinned by
+        # digest and pulled from Amazon's mirror of the Docker Official Images
+        # (the same digest on both registries): on 16.12.2026 Docker Hub
+        # refused GitHub's runners ("incorrect username or password", then
+        # "too many failed login attempts"), and every test job failed before
+        # its first step (runs 49895543620, 49905954513). A new PostgreSQL is a
+        # new digest here and in `test-release`.
+        image: public.ecr.aws/docker/library/postgres@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
         env:
           POSTGRES_USER: baylee
           POSTGRES_PASSWORD: baylee
@@ -380,7 +387,8 @@ jobs:
         group: [cards, rules, host, client, servers]
     services:
       postgres:
-        image: postgres:18-alpine
+        # The image of `test` (where its comment says why it is pinned there).
+        image: public.ecr.aws/docker/library/postgres@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
         env:
           POSTGRES_USER: baylee
           POSTGRES_PASSWORD: baylee
@@ -677,7 +685,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      # cargo-deny 0.22.2, the version `EmbarkStudios/cargo-deny-action` v2.1.5
+      # ran, as its release binary, checked against the SHA-256 in
+      # install-action's manifest (also the release's own `.sha256`). The
+      # action built a container from Docker Hub, which refused GitHub's
+      # runners on 16.12.2026 (runs 49895543620, 49905954513). Its command and
+      # `deny.toml` are unchanged; no fallback to a build from source.
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-deny@0.22.2
+          fallback: none
+      - run: cargo deny --log-level warn --manifest-path ./Cargo.toml --all-features check
 
   # Main pushes and the nightly: a new advisory arrives without a push, which
   # is what the nightly is for.
