@@ -64,9 +64,12 @@ card!(
                     then: &[]
                 }],
                 // The creature is tapped and shielded before the Equipment
-                // comes off, while it can still be told by what it carries;
-                // nothing in between can see the order, as one resolution
-                // gives no player priority and checks no state-based action.
+                // comes off, while it can still be told by what it carries.
+                // One resolution gives no priority and checks no state-based
+                // action in between; the one difference is a trigger on the
+                // host becoming tapped that asks whether it is equipped
+                // (Warchanter Skald), which triggers here and does nothing,
+                // as its "if" is asked again on resolution (CR 603.4).
                 then: &[
                     Effect::TapAll {
                         filter: &THAT_CREATURE

@@ -9124,25 +9124,26 @@ main of 09.12.2026:
   Look for a card's name in the DSL's doc comments before building.
 - Akiri and Armored Skyhunter are hand-owned: their reference scripts chain
   remembered choices the reader does not follow. Both compose existing
-  pieces (`CaptureAffected` + `ChooseCard` + `CaptureMatching` with
-  `AttachedHostOfRemembered` for "that creature"; `PeekAndReveal` +
-  `IfEventObjectMatches` + `RelocateAttachment`).
+  pieces (`CaptureAffected` + `ChooseCard`, then `TapAll`/`PumpFilter` by
+  `AttachedHostOfRemembered` for "that creature" and `Unattach`;
+  `PeekAndReveal` + `IfEventObjectMatches` + `RelocateAttachment`).
 - "That creature" is the one the Equipment is on, not "the remembered
   creature that is no Equipment": a Rabbit Battery standing as a creature
   wears Equipment too, and a reconfigured one is a creature again the
   moment it comes off (CR 702.151b). Akiri first told the two apart by
   subtype and so never tapped a Battery; it now taps and shields the host
   by `AttachedHostOfRemembered` before the Equipment comes off, inside one
-  resolution where the order cannot be seen. Found by the advisor's
-  question during the final check, not by the review: test the creature
-  that is also the other kind of thing.
+  resolution; only a tap trigger asking "if it's equipped" (Warchanter
+  Skald) sees the order, and its "if" fails on resolution (CR 603.4).
+  Found by the advisor's question during the final check, not by the
+  review: test the creature that is also the other kind of thing.
 - "Volcano of Roku's Island" is no card: it is the flavor name of the TLE
   printing of Valakut, the Molten Pinnacle, which the pool has implemented
   and tested. Read off the code, not observed: the catalog SQL files
   flavor names as English local names and the client's deck paste matches
   `alt_names`, so a pasted line should resolve where the gateway's catalog
   holds the TLE printing; the offline and dev-board paths know pool names
-  only and refuse it (a dev board naming it panics in `by_name`).
+  only and refuse it (a dev board refuses a name the pool does not hold).
 - Played in the client (dev-control, a dealt board), every card's main
   sentence answered. One defect was the client's, not the card's: Sigarda's
   Aid's flash for Equipment was refused with "This card cannot be played in
