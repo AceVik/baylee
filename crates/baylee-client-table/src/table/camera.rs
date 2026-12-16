@@ -1210,6 +1210,9 @@ pub fn frame_table(
         .visiting
         .is_some_and(|seat| layout.slot(seat).is_none())
         || (visit.is_none() && duel.camera_visit().is_some())
+        // A seat chosen while the boards are arranged is not visited
+        // afterwards: the hands held the table home.
+        || (duel.free.arranging && duel.visiting.is_some())
     {
         duel.visiting = None;
     }

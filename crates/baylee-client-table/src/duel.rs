@@ -1783,11 +1783,16 @@ impl Duel {
 
     /// The seat the **camera** visits: [`Self::visiting`] under a camera
     /// arrangement, nothing under a layout one, whose seat of interest is
-    /// answered by moving cards while the camera stays home (DESIGN-v8 §0).
+    /// answered by moving cards while the camera stays home (DESIGN-v8 §0),
+    /// and nothing while the free table's boards are being arranged: the
+    /// hands that hold them hold the table still.
     #[must_use]
     pub fn camera_visit(&self) -> Option<PlayerId> {
-        self.visiting
-            .filter(|_| !self.arrangement.moves_cards() && !self.inspection.overview(self))
+        self.visiting.filter(|_| {
+            !self.arrangement.moves_cards()
+                && !self.inspection.overview(self)
+                && !self.free.arranging
+        })
     }
 
     /// Which tap the ability sheet is asking the colour of, if it is asking.

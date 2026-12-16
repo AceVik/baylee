@@ -282,11 +282,14 @@ pub fn sync_table(
     // cool at one bank, molten at the other — and at six it is a pool lit
     // from whoever's turn it is, which is the same statement without needing
     // the table to have ends.
+    // From where the active seat's board is drawn: at a free table the
+    // board as laid, not the ring the slab is cut to.
+    let laid = duel.settled_layout().unwrap_or(layout);
     let source = board
         .pods
         .iter()
         .find(|pod| pod.is_active)
-        .and_then(|pod| layout.shown(pod.player))
+        .and_then(|pod| laid.shown(pod.player))
         .map_or(Vec4::new(0.0, -1.0, 0.0, 1.0), |slot| {
             let inward = (-slot.center).try_normalize().unwrap_or(Vec2::Y);
             Vec4::new(slot.center.x, slot.center.y, inward.x, inward.y)
