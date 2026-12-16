@@ -8633,9 +8633,19 @@ the left side."*
   the camera keeps every seat's place above the strip's band at a ring
   (`camera::reaches_the_strips`, `camera::space::TableSpace`), and it
   stands by the roster naming the same seat (`lostbanner::Stands`,
-  `place_lost_banner`, cut at the window's edge). The drawer keeps clear
-  of it as of the strip (`lostbanner::shown_pill`). A duel keeps it at the
-  top.
+  `place_lost_banner`), its text at 12 pt on up to two lines in the band.
+  Where the strip leaves less room than the language's longest sentence
+  needs for a long name (`lostbanner::beside_need`, at least 300 px) it
+  stays at the top, which is clear there: a strip that long stands only
+  where the ring's width binds and its far boards stand well down
+  (`the_banner_lies_on_no_seat_and_no_chip`, three to five seats, 1280,
+  1920 × 1080 and 1920 × 1009, every language). The drawer's one-row forms
+  take the same room: while one stands there the banner steps aside
+  (`lostbanner::DrawerBeside`), since lifted they lay on the near land rows
+  at three and four seats, and the away seat's chip still says it. A duel
+  keeps the banner at the top. Six to eight seats are not held to it: at
+  eight on 1920 × 1080 the strip leaves less than 300 px, and the top row
+  meets a far board's corner.
 
 ### Two lines, and a plate at the mat's end (08.10.2026)
 

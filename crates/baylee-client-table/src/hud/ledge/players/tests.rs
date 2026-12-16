@@ -531,3 +531,215 @@ fn the_drawer_stands_clear_of_every_chip() {
         }
     }
 }
+
+/// The players' strip as the table builds it for `seats` (long names,
+/// busy counters on every other seat), laid out by bevy with the shipped
+/// fonts in a `window` at text step 1, as a rectangle in UI units.
+fn laid_out_chips(app: &mut App, fonts: &UiFonts, window: Vec2, seats: u8) -> Rect {
+    let mut view = baylee_client_core::test_support::ViewBuilder::new(seats).build();
+    let facts: Vec<SeatFacts> = (0..seats)
+        .map(|at| {
+            let name = format!("Player {}#{:04x}", at + 1, at + 1);
+            seat_facts(&mut view, at, &name, at % 2 == 1)
+        })
+        .collect();
+    let tier = Tier::fitting(window.x, &facts, facts.len(), 1.0, Lang::En);
+    let frame = app
+        .world_mut()
+        .spawn(Node {
+            width: px(window.x),
+            height: px(window.y),
+            ..default()
+        })
+        .id();
+    let mut commands = app.world_mut().commands();
+    let strip = commands
+        .spawn((
+            PlayersStrip,
+            Node {
+                height: px(PLAYERS_STRIP_H),
+                max_width: px(window.x - 2.0 * EDGE - owed_reserve(window.x)),
+                ..strip_node(StripSide::Left)
+            },
+        ))
+        .id();
+    commands.entity(frame).add_child(strip);
+    for (at, seat) in facts.iter().enumerate() {
+        let gap = if at == 0 { 0.0 } else { GAP_TEAMS };
+        let chip = spawn_button(&mut commands, fonts, seat, gap, 1.0, Lang::En, tier);
+        let words = write(&mut commands, fonts, seat, tier, 1.0, Lang::En, None);
+        commands.entity(chip).add_child(words);
+        commands.entity(strip).add_child(chip);
+    }
+    app.world_mut().flush();
+    app.update();
+    app.update();
+    let world = app.world();
+    let computed = world.get::<ComputedNode>(strip).expect("laid out");
+    let place = world
+        .get::<bevy::ui::UiGlobalTransform>(strip)
+        .expect("placed");
+    let scale = computed.inverse_scale_factor();
+    let chips = Rect::from_center_size(place.translation * scale, computed.size() * scale);
+    app.world_mut().entity_mut(frame).despawn();
+    chips
+}
+
+/// The lost connection's banner lies on no seat's place and no chip at a
+/// ring's home, three to five seats, on 1280 × 720, 1920 × 1080 and the
+/// report's 1920 × 1009, in every language, as the boards grow from the
+/// opening to a full row (report 01a27b892711: it lay on two far boards at
+/// the top). Beside the strip it stands in the strip's band, right of the
+/// chips, which the camera keeps clear of every seat's place at a ring, its
+/// longest sentences for a long name laid out inside it; where the strip
+/// leaves too little room it stands at the top, which must then be clear:
+/// a centred row as wide as its longest sentence, from 14 to 48 px, against
+/// every seat's place as the camera draws it.
+#[test]
+fn the_banner_lies_on_no_seat_and_no_chip() {
+    use crate::hud::lostbanner::{Stands, beside_need};
+    use crate::table::{CameraRig, Canvas, Lens, Shot};
+    use baylee_client_core::layout::{Seat, TableLayout};
+    use baylee_client_core::tableview::Arrangement;
+    let long = "Abcdefghijklmn#ffff";
+    let (mut app, fonts) = crate::face::tests::layout_app();
+    for window in [
+        Vec2::new(1280.0, 720.0),
+        Vec2::new(1920.0, 1080.0),
+        Vec2::new(1920.0, 1009.0),
+    ] {
+        for seats in 3u8..=5 {
+            let chips = laid_out_chips(&mut app, &fonts, window, seats);
+            for lang in Lang::ALL {
+                let stands = Stands::at(usize::from(seats), window, Some(chips), beside_need(lang));
+                let at = format!("{window}, {seats} seats, {lang:?}: {stands:?}, chips {chips:?}");
+                let said = [
+                    Phrase::LostWaiting.fill(lang, &[long, "2:41"]),
+                    Phrase::LostHousePlays.fill(lang, &[long]),
+                ];
+                match stands {
+                    Stands::Beside {
+                        left,
+                        bottom,
+                        tall,
+                        wide,
+                    } => {
+                        let band = Rect::new(
+                            left,
+                            window.y - bottom - tall,
+                            left + wide,
+                            window.y - bottom,
+                        );
+                        assert!(band.min.x > chips.max.x, "{at}: on the chips");
+                        assert!(band.max.x <= window.x, "{at}: off the window");
+                        assert!(
+                            band.min.y >= chips.min.y - 0.5 && band.max.y <= chips.max.y + 0.5,
+                            "{at}: out of the strip's band"
+                        );
+                        for said in &said {
+                            let drawn = laid_out_banner(&mut app, &fonts, window, stands, said);
+                            assert!(
+                                drawn.min.y >= band.min.y - 0.5
+                                    && drawn.max.y <= band.max.y + 0.5
+                                    && drawn.min.x >= band.min.x - 0.5
+                                    && drawn.max.x <= window.x,
+                                "{at}: \"{said}\" drawn at {drawn:?}, out of {band:?}"
+                            );
+                        }
+                    }
+                    Stands::Top => {
+                        let wide = said
+                            .iter()
+                            .map(|s| crate::hud::text_width(s, 15.0 * UI_SCALE, true))
+                            .fold(0.0, f32::max)
+                            + 38.0;
+                        let row = Rect::new(
+                            (window.x - wide) / 2.0,
+                            14.0,
+                            f32::midpoint(window.x, wide),
+                            48.0,
+                        );
+                        for busiest in [8, 13, 24] {
+                            let roster: Vec<Seat> =
+                                (0..seats).map(|p| Seat::alone(PlayerId::new(p))).collect();
+                            let aspect = Canvas::for_table(window, Arrangement::Ring).aspect();
+                            let layout = TableLayout::playing_ring(&roster, aspect, busiest);
+                            let mut canvas = Canvas::hud(window);
+                            if seats <= 4 {
+                                canvas.bottom += STRIPS_H;
+                            }
+                            let rig = CameraRig::home_shot(&layout, canvas, Shot::default()).0;
+                            let lens = Lens::new(rig, window);
+                            for place in layout.corners(0.0).chunks(4) {
+                                let drawn = place.iter().filter_map(|p| lens.project(*p)).fold(
+                                    Rect {
+                                        min: Vec2::splat(f32::INFINITY),
+                                        max: Vec2::splat(f32::NEG_INFINITY),
+                                    },
+                                    |r, p| Rect {
+                                        min: r.min.min(p),
+                                        max: r.max.max(p),
+                                    },
+                                );
+                                assert!(
+                                    drawn.intersect(row).is_empty(),
+                                    "{at}, {busiest} cells: a seat's place {drawn:?} under the \
+                                     top row {row:?}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The lost connection's banner saying `said`, standing as `stands` in a
+/// `window`, built as `lostbanner` builds and dresses it and laid out by
+/// bevy with the shipped fonts: its pill's rectangle in UI units.
+fn laid_out_banner(
+    app: &mut App,
+    fonts: &UiFonts,
+    window: Vec2,
+    stands: crate::hud::lostbanner::Stands,
+    said: &str,
+) -> Rect {
+    let frame = app
+        .world_mut()
+        .spawn(Node {
+            width: px(window.x),
+            height: px(window.y),
+            ..default()
+        })
+        .id();
+    let mut root = Node {
+        position_type: PositionType::Absolute,
+        ..default()
+    };
+    stands.apply(&mut root);
+    let mut pill = Node {
+        align_items: AlignItems::Center,
+        border: UiRect::all(px(1)),
+        ..default()
+    };
+    let mut font = tf_bold(fonts, 15.0);
+    stands.dress(&mut pill, &mut font);
+    let mut commands = app.world_mut().commands();
+    let text = commands.spawn((Text::new(said.to_owned()), font)).id();
+    let pill = commands.spawn(pill).add_child(text).id();
+    let root = commands.spawn(root).add_child(pill).id();
+    commands.entity(frame).add_child(root);
+    app.world_mut().flush();
+    app.update();
+    app.update();
+    let world = app.world();
+    let computed = world.get::<ComputedNode>(pill).expect("laid out");
+    let place = world
+        .get::<bevy::ui::UiGlobalTransform>(pill)
+        .expect("placed");
+    let scale = computed.inverse_scale_factor();
+    let drawn = Rect::from_center_size(place.translation * scale, computed.size() * scale);
+    app.world_mut().entity_mut(frame).despawn();
+    drawn
+}

@@ -406,11 +406,10 @@ pub fn sync_drawer(
     (mut textures, assets): (Option<ResMut<CardTextures>>, Option<Res<AssetServer>>),
     mut cloth: Option<ResMut<crate::frontal::Cloth>>,
     mut materials: Option<ResMut<Assets<crate::frontal::FrontalMaterial>>>,
-    (pills, windows, strips, banners): (
+    (pills, windows, strips): (
         Query<(), With<SheetPill>>,
         Query<&Window>,
         crate::hud::stack::StripQuery,
-        crate::hud::lostbanner::BannerPills,
     ),
     (ui, safe): (
         Option<Res<UiScale>>,
@@ -420,7 +419,10 @@ pub fn sync_drawer(
         Option<Res<DrawerSyntax>>,
         Option<Res<crate::shellkit::InputClass>>,
     ),
-    layout: Option<Res<LedgeLayout>>,
+    (layout, beside): (
+        Option<Res<LedgeLayout>>,
+        Option<ResMut<crate::hud::lostbanner::DrawerBeside>>,
+    ),
     mut retained: Local<(Option<u64>, ForecastCache, place::Memory)>,
 ) {
     let Ok((root, standing, mut node)) = root.single_mut() else {
@@ -491,16 +493,7 @@ pub fn sync_drawer(
         Ok(w) if ring && (open || !kids.is_empty()) => {
             let window = crate::hud::scale::space(w, ui.as_deref());
             let stood = held.stood();
-            // The banner that stands beside the strip at a ring is the
-            // roster's too (`lostbanner::Stands`).
-            let strip = match (
-                super::players::laid_out(&strips),
-                crate::hud::lostbanner::shown_pill(&banners),
-            ) {
-                (Some(strip), Some(banner)) => Some(strip.union(banner)),
-                (strip, banner) => strip.or(banner),
-            };
-            let clear = held.place(window, strip, foot, asking);
+            let clear = held.place(window, super::players::laid_out(&strips), foot, asking);
             if open && !kids.is_empty() && !clear.stands_as(stood) {
                 for kid in kids.drain(..) {
                     commands.entity(kid).try_despawn();
@@ -513,6 +506,13 @@ pub fn sync_drawer(
             Clear::default()
         }
     };
+    // Standing one row beside the strip, it takes the room the lost
+    // connection's banner stands in at a ring, which steps aside for it.
+    if let Some(mut beside) = beside {
+        beside.set_if_neq(crate::hud::lostbanner::DrawerBeside(
+            clear.left > clear.right + 0.5,
+        ));
+    }
     let bottom = px(drawer_foot(replaying) + clear.lift);
     if node.bottom != bottom {
         node.bottom = bottom;
