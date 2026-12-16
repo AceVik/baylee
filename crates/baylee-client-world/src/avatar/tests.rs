@@ -4,7 +4,7 @@ mod stride;
 
 use std::f32::consts::TAU;
 
-use baylee_world_protocol::People;
+use baylee_world_protocol::{Gender, People};
 use bevy::mesh::VertexAttributeValues::Float32x3;
 
 use super::*;
@@ -38,60 +38,65 @@ fn narrow_trim_reflects_radially_without_pull_from_the_end_caps() {
 #[test]
 fn every_cut_has_indexed_finite_geometry_within_the_editor_frame() {
     for people in [People::Human, People::Catfolk, People::Dwarf, People::Elf] {
-        for style in 0..4 {
-            for role in [
-                None,
-                Some(NpcRole::Warden),
-                Some(NpcRole::Merchant),
-                Some(NpcRole::Villager),
-                Some(NpcRole::Guide),
-                Some(NpcRole::Enemy),
-            ] {
-                let mut look = Avatar::player(Appearance {
-                    people,
-                    style,
-                    ..default()
-                })
-                .equipped(&[Item::Band, Item::Charm, Item::Boots]);
-                look.role = role;
-                let pose = Pose::sample(look, &ActorMotion::default(), 0., true);
-                let mut highest = 0_f32;
-                let mut lowest = 1_f32;
-                let mut triangles = 0;
-                for (joint, surface) in look.parts() {
-                    let mesh = surface.mesh();
-                    let indices = mesh.indices().unwrap();
-                    triangles += indices.len() / 3;
-                    let Some(Float32x3(vertices)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
-                        panic!("missing joint positions");
-                    };
-                    assert!(indices.iter().all(|i| i < vertices.len()));
-                    for point in vertices {
-                        let p = pose.at(joint).transform_point(Vec3::from(*point));
-                        assert!(p.is_finite() && p.x.abs() < 0.64 && p.z.abs() < 0.85, "{p}");
-                        highest = highest.max(p.y);
-                        lowest = lowest.min(p.y);
+        for style in 0..Appearance::STYLES {
+            for gender in [Gender::Masculine, Gender::Feminine] {
+                for role in [
+                    None,
+                    Some(NpcRole::Warden),
+                    Some(NpcRole::Merchant),
+                    Some(NpcRole::Villager),
+                    Some(NpcRole::Guide),
+                    Some(NpcRole::Enemy),
+                ] {
+                    let mut look = Avatar::player(Appearance {
+                        people,
+                        style,
+                        gender,
+                        ..default()
+                    })
+                    .equipped(&[Item::Band, Item::Charm, Item::Boots]);
+                    look.role = role;
+                    let pose = Pose::sample(look, &ActorMotion::default(), 0., true);
+                    let mut highest = 0_f32;
+                    let mut lowest = 1_f32;
+                    let mut triangles = 0;
+                    for (joint, surface) in look.parts() {
+                        let mesh = surface.mesh();
+                        let indices = mesh.indices().unwrap();
+                        triangles += indices.len() / 3;
+                        let Some(Float32x3(vertices)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION)
+                        else {
+                            panic!("missing joint positions");
+                        };
+                        assert!(indices.iter().all(|i| i < vertices.len()));
+                        for point in vertices {
+                            let p = pose.at(joint).transform_point(Vec3::from(*point));
+                            assert!(p.is_finite() && p.x.abs() < 0.64 && p.z.abs() < 0.85, "{p}");
+                            highest = highest.max(p.y);
+                            lowest = lowest.min(p.y);
+                        }
+                        let Some(Float32x3(normals)) = mesh.attribute(Mesh::ATTRIBUTE_NORMAL)
+                        else {
+                            panic!("missing joint normals");
+                        };
+                        assert_eq!(normals.len(), vertices.len());
+                        for (&n, &pos) in normals.iter().zip(vertices) {
+                            assert!(Vec3::from(n).is_normalized(), "vertex {pos:?} has {n:?}");
+                        }
                     }
-                    let Some(Float32x3(normals)) = mesh.attribute(Mesh::ATTRIBUTE_NORMAL) else {
-                        panic!("missing joint normals");
+                    assert!(
+                        triangles < 24000,
+                        "{triangles} triangles in {role:?} {people:?} {gender:?} style {style}"
+                    );
+                    let height = match people {
+                        People::Dwarf => 1.35..1.59,
+                        People::Human | People::Elf | People::Catfolk => 1.63..1.96,
                     };
-                    assert_eq!(normals.len(), vertices.len());
-                    for (&n, &pos) in normals.iter().zip(vertices) {
-                        assert!(Vec3::from(n).is_normalized(), "vertex {pos:?} has {n:?}");
-                    }
+                    assert!(
+                        lowest.abs() < 0.001 && height.contains(&highest),
+                        "{lowest}..{highest} {people:?} {gender:?} style {style}"
+                    );
                 }
-                assert!(
-                    triangles < 24000,
-                    "{triangles} triangles in {role:?} {people:?}"
-                );
-                let height = match people {
-                    People::Dwarf => 1.35..1.59,
-                    People::Human | People::Elf | People::Catfolk => 1.63..1.96,
-                };
-                assert!(
-                    lowest.abs() < 0.001 && height.contains(&highest),
-                    "{lowest}..{highest}"
-                );
             }
         }
     }

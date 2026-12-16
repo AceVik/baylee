@@ -476,6 +476,9 @@
   left: 50%;
 }
 @media (max-width: 1120px) {
+  .cloth-grid label:has(#wardBody-style, #wardBody-beard) {
+    grid-column: 1 / -1;
+  }
   .ward-workspace {
     grid-template-columns: 186px minmax(0, 1fr) 354px;
   }

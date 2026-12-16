@@ -1,11 +1,17 @@
 import { button, el } from "./fields.js";
 import {
   ancestry,
+  assignBeard,
+  assignGender,
   assignOrigin,
+  beards,
   bodyColors,
+  canGrowBeard,
   colors,
   dress,
   DressingRoom,
+  facePresets,
+  hairstyle,
   matches,
   origin,
   outfit,
@@ -28,22 +34,6 @@ const tabs = {
   colors: "Farben",
 };
 type Tab = keyof typeof tabs;
-function hairstyle(key: Ancestry): [string, string[], string] {
-  switch (key) {
-    case "Hawk": case "Raven": case "Owl":
-      return ["Federkrone", ["Kurz", "Leicht erhöht", "Hoch", "Sehr hoch"], "Federn"];
-    case "Lizard": case "Drake":
-      return ["Kopfkamm", ["Einzelspitze", "Fächer", "Hoher Kamm", "Breiter Kamm"], "Kammfarbe"];
-    case "Orc": case "Goblin": case "Troll":
-      return ["Haarkamm", ["Kurz", "Mittel", "Hoch", "Sehr hoch"], "Haare"];
-    case "Ogre":
-      return ["Haarknoten", ["Zurückgelegt", "Links", "Hochgesteckt", "Rechts"], "Haare"];
-    case "Wolf": case "Fox": case "Hare": case "Stag": case "Boar": case "Minotaur":
-      return ["Stirnlocke", ["Natürlich", "Seitlich", "Aufgestellt", "Geflochten"], "Mähne"];
-    default:
-      return ["Frisur", ["Windzerzaust", "Bob", "Hochsteckfrisur", "Flechtzopf"], "Haare"];
-  }
-}
 const population: Record<string, Ancestry[]> = {
   Grundvölker: ["Human", "Catfolk", "Elf", "Dwarf"],
   "Orks und Riesen": ["Orc", "Goblin", "Troll", "Ogre"],
@@ -331,13 +321,15 @@ export function wardrobe(
     options.append(measure(n, "height"), measure(n, "fullness"));
     section("Körper und Gesicht");
     const grid = el("div", "cloth-grid");
-    const [style, cuts, tint] = hairstyle(origin(n));
+    const [style, cuts, tint] = hairstyle(n);
     for (const [key, name, labels] of [
       ["gender", "Geschlecht", ["Männlich", "Weiblich"]],
       ["physique", "Körperbau", ["Ausgewogen", "Schlank", "Kräftig"]],
-      ["face", "Gesicht", ["Ausgewogen", "Kantig", "Sanft", "Gezeichnet"]],
+      ["face", "Gesicht", facePresets(n)],
       ["style", style, cuts],
+      ["beard", "Bart", beards],
     ] as const) {
+      if (key === "beard" && !canGrowBeard(n)) continue;
       const label = el("label", "", name),
         picker = el("select");
       picker.id = "wardBody-" + key;
@@ -347,7 +339,8 @@ export function wardrobe(
         key === "gender" ? genders.indexOf(appearance.gender ?? "Masculine") : (appearance[key] ?? 0);
       picker.onchange = () =>
         edit((actor) => {
-          if (key === "gender") actor.appearance.gender = genders[picker.selectedIndex];
+          if (key === "gender") assignGender(actor, genders[picker.selectedIndex]);
+          else if (key === "beard") assignBeard(actor, picker.selectedIndex);
           else actor.appearance[key] = picker.selectedIndex;
         });
       label.append(picker);

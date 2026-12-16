@@ -65,7 +65,7 @@ fn create(client: &mut Client, name: &str) -> Result<()> {
         ELF => (
             2,
             0,
-            json!({"people":"Elf","gender":"Feminine","face":3,"physique":1}),
+            json!({"people":"Elf","gender":"Feminine","face":7,"physique":1}),
             "sivra",
             "brunnen",
         ),

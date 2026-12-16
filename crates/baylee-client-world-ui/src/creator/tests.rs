@@ -184,6 +184,27 @@ fn drag_and_keyboard_shape_only_the_draft_until_entering() {
 }
 
 #[test]
+fn facial_hair_and_cuts_wrap_and_incompatible_choices_are_cleared() {
+    let mut game = app();
+    show(&mut game, UpdateEvent::Create);
+    press(&mut game, "cut-before", 0);
+    press(&mut game, "beard", 0);
+    assert_eq!(client(&game).appearance.style, 9);
+    assert_eq!(client(&game).appearance.beard, 7);
+    press(&mut game, "gender", 1);
+    assert_eq!(client(&game).appearance.beard, 0);
+    assert!(control(&mut game, "beard", 0).is_none());
+    press(&mut game, "cut-after", 0);
+    assert_eq!(client(&game).appearance.style, 0);
+    press(&mut game, "gender", 1);
+    press(&mut game, "beard", 1);
+    press(&mut game, "people", 1);
+    assert!(control(&mut game, "beard", 0).is_none());
+    assert_eq!(client(&game).appearance.beard, 0);
+    assert!(client(&game).appearance.valid());
+}
+
+#[test]
 fn edit_unicode_after_validation_redraw_then_confirm_the_preview() {
     let mut game = app();
     show(&mut game, UpdateEvent::Create);
@@ -210,7 +231,7 @@ fn edit_unicode_after_validation_redraw_then_confirm_the_preview() {
     press(&mut game, "build", 1);
     let appearance = Appearance {
         gender: Gender::Feminine,
-        face: 3,
+        face: 7,
         physique: 1,
         ..default()
     };

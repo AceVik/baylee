@@ -2,7 +2,7 @@
 //! call, cast shadows and have no alpha sorting or per-frame mesh uploads.
 
 use super::super::gait::Gait;
-use super::{Avatar, Palette, SIDES, Sculpt, fit};
+use super::{Avatar, Fit, Palette, SIDES, Sculpt, fit, lengths};
 use bevy::prelude::*;
 use std::f32::consts::{PI, TAU};
 
@@ -26,9 +26,9 @@ pub(super) fn crown(m: &mut Sculpt, p: &Palette, style: u8) {
     for i in 0..16_u8 {
         let a = TAU * f32::from(i) / 16.;
         let twist = match style {
-            1 => 0.24 * a.sin(),
-            2 => -0.66 * a.sin(),
-            3 => 0.48 * (a * 2.).sin(),
+            1 | 8 => 0.24 * a.sin(),
+            2 | 7 => -0.66 * a.sin(),
+            3 | 9 => 0.48 * (a * 2.).sin(),
             _ => 0.61,
         };
         for dir in SIDES {
@@ -82,12 +82,15 @@ pub(in crate::avatar) fn pose(
     gait: &Gait,
     t: f32,
 ) -> [Transform; 2] {
-    if fit(avatar).is_none() {
+    let Some(cut) = fit(avatar) else {
         return [head; 2];
-    }
+    };
     let (root, flex) = match avatar.appearance.style {
         1 => (vec3(0.12, 0.12, -0.12), 0.52),
         3 => (vec3(0.215, 0.05, -0.13), 1.),
+        4 | 5 => (vec3(0.2, 0.12, 0.1), 0.22),
+        7 if matches!(cut, Fit::Open) => (lengths::anchor(avatar.appearance.gender) * 0.01, 0.93),
+        8 => (vec3(0.14, 0.13, -0.09), 0.61),
         _ => (vec3(0.2, 0.12, 0.06), 0.43),
     };
     let lag = 0.084 * gait.lead - 0.048 * gait.sway;
@@ -149,7 +152,7 @@ mod tests {
 
     #[test]
     fn a_hood_covers_both_moving_sections_of_every_cut() {
-        for style in 0..4 {
+        for style in 0..Appearance::STYLES {
             let avatar = Avatar::player(Appearance { style, ..default() });
             let p = Palette::new(avatar.appearance);
             let mut parts = Vec::new();

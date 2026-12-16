@@ -96,7 +96,12 @@ figure as it looked when the wardrobe opened.
   colours transfer. Each character keeps their body, people and equipment.
 * **Völker** offers the four original peoples and nineteen NPC-only options.
   The latter store a species in `costume` with `Human` as the base.
-  **Körper** adjusts gender, build, face, hairstyle and individual colours.
+  **Körper** offers eight faces and ten hairstyles per gender for the four
+  original peoples, angels, demons, dryads and satyrs. Other species have
+  four variations for feathers, crests or hair. Male humans, elves and
+  dwarves can also choose a beard. Switching to an incompatible body
+  clears the beard and resets any unavailable hairstyle. Undo restores
+  the entire previous look in one step.
   **Größe** scales the selected build from 75 to 125 percent. **Körperfülle**
   adjusts width and depth from −50 to +50. A reset arrow beside either
   slider restores the unmodified build. A single drag is one undo step.

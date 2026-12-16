@@ -65,6 +65,14 @@ impl Paint {
         Self((self.0 * amount).min(Vec3::ONE))
     }
 
+    /// Warm a skin tone while preserving its underlying pigmentation.
+    pub fn flush(self, amount: f32) -> Self {
+        Self(
+            (self.0 * vec3(1. + 0.13 * amount, 1. - 0.51 * amount, 1. - 0.28 * amount))
+                .min(Vec3::ONE),
+        )
+    }
+
     pub fn mix(self, b: Self, amount: f32) -> Self {
         Self(self.0.lerp(b.0, amount))
     }
@@ -79,6 +87,7 @@ pub(super) struct Palette {
     pub people: People,
     pub gender: Gender,
     pub face: u8,
+    pub beard: u8,
     pub skin: Paint,
     pub hair: Paint,
     pub eye: Paint,
@@ -106,6 +115,7 @@ impl Palette {
             people: appearance.people,
             gender: appearance.gender,
             face: appearance.face,
+            beard: appearance.beard,
             skin: pick(if feline { FUR } else { SKIN }, appearance.skin),
             hair: pick(HAIR, appearance.hair),
             eye: pick(EYES, appearance.eyes),

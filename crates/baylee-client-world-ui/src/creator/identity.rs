@@ -74,6 +74,10 @@ impl Canvas<'_, '_, '_> {
             1 => Phrase::WorldFaceAngular,
             2 => Phrase::WorldFaceSoft,
             3 => Phrase::WorldFaceWeathered,
+            4 => Phrase::LookOval,
+            5 => Phrase::LookHeart,
+            6 => Phrase::LookChiselled,
+            7 => Phrase::LookFreckles,
             _ => Phrase::WorldBalanced,
         };
         self.feature(body, Phrase::WorldFace, face, "face", Pick::Face);
@@ -112,7 +116,8 @@ impl Canvas<'_, '_, '_> {
             choice(id, 0, false, Action::Creator(pick(false))),
         );
         self.spacer(row);
-        self.bold(row, self.tr(value), tokens::INK);
+        let title = self.column(row, 0.);
+        self.bold(title, self.tr(value), tokens::INK);
         self.spacer(row);
         self.compact(
             row,

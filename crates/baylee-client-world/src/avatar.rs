@@ -28,7 +28,7 @@ mod tests;
 use std::sync::{Arc, Weak};
 
 use baylee_world_protocol::{
-    Appearance, Gender, Headdress, Item, NpcCostume, NpcRole, NpcSpecies, People, Slot,
+    Appearance, Headdress, Item, NpcCostume, NpcRole, NpcSpecies, People, Slot,
 };
 use bevy::prelude::*;
 use bevy::transform::TransformSystems;
@@ -43,7 +43,7 @@ use sculpt::Sculpt;
 
 const SIDES: [f32; 2] = [-1., 1.];
 /// Keep the actor and all attachments in proportion with the doors and
-/// market stalls. A neutral human now stands about 1.69 m to the crown.
+/// market stalls. A human of average height stands about 1.69 m to the crown.
 const WORLD_STATURE: f32 = 0.93;
 
 /// Distance between two landings of the same foot in metres. Shared by
@@ -90,6 +90,14 @@ pub(crate) struct Avatar {
 impl Avatar {
     pub(crate) fn stature(self) -> f32 {
         WORLD_STATURE * self.appearance.stature()
+    }
+
+    /// Face framing follows ancestry and physique without tracking idle motion.
+    pub(crate) fn head_centre(self) -> f32 {
+        Pose::sample(self, &ActorMotion::default(), 0., true)
+            .at(Joint::Head)
+            .translation
+            .y
     }
 
     pub(crate) fn label_height(self) -> f32 {
@@ -148,6 +156,18 @@ impl Avatar {
 
     fn parts(self) -> Vec<(Joint, Sculpt)> {
         let mut p = Palette::new(self.appearance);
+        let masked = self.role == Some(NpcRole::Enemy)
+            && self.costume.head == Headdress::Auto
+            && self.worn.head.is_none();
+        if self.costume.species != NpcSpecies::Base
+            || !self.appearance.supports_beard()
+            || self.costume.head == Headdress::GreatHelm
+            || masked
+        {
+            // Hide both the locks and their shadow under a visor or
+            // anatomical muzzle. This never changes the saved look.
+            p.beard = 1;
+        }
         lineage::palette(&mut p, self);
         raiment::tint(&mut p, self);
         let (mut head, eyes) = if self.costume.species == NpcSpecies::Base {
@@ -183,13 +203,7 @@ impl Avatar {
     fn base_head(self, p: &Palette) -> Sculpt {
         let mut head = face::head(p);
         hair::dress(&mut head, p, self);
-        if p.people == People::Dwarf
-            && p.gender != Gender::Feminine
-            && self.role != Some(NpcRole::Enemy)
-            && self.costume.head != Headdress::GreatHelm
-        {
-            features::beard(&mut head, p);
-        }
+        features::beard(&mut head, p);
         head
     }
 }
@@ -211,6 +225,8 @@ struct Rig {
 struct Wardrobe {
     live: Vec<Weak<Costume>>,
     material: Option<Handle<StandardMaterial>>,
+    skin: Option<Handle<StandardMaterial>>,
+    eyes: Option<Handle<StandardMaterial>>,
 }
 
 impl Wardrobe {
@@ -270,18 +286,49 @@ fn dress(
             }
         }
         let costume = wardrobe.outfit(avatar, &mut meshes);
-        let material = wardrobe.material.get_or_insert_with(|| {
-            materials.add(StandardMaterial {
-                base_color_texture: Some(images.add(grain::weave())),
-                perceptual_roughness: 0.72,
-                reflectance: 0.23,
-                ..default()
+        let fabric = wardrobe
+            .material
+            .get_or_insert_with(|| {
+                materials.add(StandardMaterial {
+                    base_color_texture: Some(images.add(grain::weave())),
+                    perceptual_roughness: 0.72,
+                    reflectance: 0.23,
+                    ..default()
+                })
             })
-        });
+            .clone();
+        // Keep woven fibres off skin and the tiny eye highlights. Shared
+        // material handles survive changes to the individual head meshes.
+        let skin = wardrobe
+            .skin
+            .get_or_insert_with(|| {
+                materials.add(StandardMaterial {
+                    base_color: Color::linear_rgb(0.88, 0.88, 0.88),
+                    perceptual_roughness: 0.61,
+                    reflectance: 0.29,
+                    ..default()
+                })
+            })
+            .clone();
+        let eyes = wardrobe
+            .eyes
+            .get_or_insert_with(|| {
+                materials.add(StandardMaterial {
+                    perceptual_roughness: 0.31,
+                    reflectance: 0.38,
+                    ..default()
+                })
+            })
+            .clone();
         let joints = costume
             .pieces
             .iter()
             .map(|(joint, mesh)| {
+                let material = match joint {
+                    Joint::Head | Joint::Locks(_) => &skin,
+                    Joint::Eyes => &eyes,
+                    _ => &fabric,
+                };
                 let child = commands
                     .spawn((
                         Mesh3d(mesh.clone()),

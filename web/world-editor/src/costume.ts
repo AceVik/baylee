@@ -343,6 +343,60 @@ export function origin(n: Npc): Ancestry {
   return lineage && lineage !== "Base" ? lineage : n.appearance.people;
 }
 
+export const faces = [
+  "Ausgewogen", "Kantig", "Sanft", "Gezeichnet", "Oval", "Herzförmig", "Markant", "Sommersprossen",
+];
+export const beards = [
+  "Automatisch", "Glatt rasiert", "Dreitagebart", "Schnurrbart",
+  "Kinnbart", "Kurzbart", "Vollbart", "Geflochtener Bart",
+];
+const cuts = {
+  Masculine: [
+    "Seitenscheitel", "Pagenschnitt", "Samurai-Knoten", "Kriegerzöpfe", "Bürstenschnitt",
+    "Irokesenschnitt", "Lockenkopf", "Pferdeschwanz", "Wellen", "Geflochtener Kamm",
+  ],
+  Feminine: [
+    "Seitenschwung", "Bob", "Hochsteckfrisur", "Doppelzopf", "Pixie",
+    "Undercut", "Lockenkranz", "Hoher Pferdeschwanz", "Lange Wellen", "Flechtkrone",
+  ],
+};
+
+export function hairstyle(n: Npc): [string, string[], string] {
+  switch (origin(n)) {
+    case "Hawk": case "Raven": case "Owl":
+      return ["Federkrone", ["Kurz", "Leicht erhöht", "Hoch", "Sehr hoch"], "Federn"];
+    case "Lizard": case "Drake":
+      return ["Kopfkamm", ["Einzelspitze", "Fächer", "Hoher Kamm", "Breiter Kamm"], "Kammfarbe"];
+    case "Orc": case "Goblin": case "Troll":
+      return ["Haarkamm", ["Kurz", "Mittel", "Hoch", "Sehr hoch"], "Haare"];
+    case "Ogre":
+      return ["Haarknoten", ["Zurückgelegt", "Links", "Hochgesteckt", "Rechts"], "Haare"];
+    case "Wolf": case "Fox": case "Hare": case "Stag": case "Boar": case "Minotaur":
+      return ["Stirnlocke", ["Natürlich", "Seitlich", "Aufgestellt", "Geflochten"], "Mähne"];
+    default:
+      return ["Frisur", cuts[n.appearance.gender ?? "Masculine"], "Haare"];
+  }
+}
+
+export function canGrowBeard(n: Npc) {
+  return n.appearance.gender !== "Feminine" && ["Human", "Dwarf", "Elf"].includes(origin(n));
+}
+
+// The same head rig supplies both the extended hair and face catalogues.
+export function facePresets(n: Npc) {
+  return hairstyle(n)[1].length === 4 ? faces.slice(0, 4) : faces;
+}
+
+export function assignGender(n: Npc, gender: NonNullable<Npc["appearance"]["gender"]>) {
+  n.appearance.gender = gender;
+  if (!canGrowBeard(n)) delete n.appearance.beard;
+}
+
+export function assignBeard(n: Npc, index: number) {
+  if (index && canGrowBeard(n)) n.appearance.beard = index;
+  else delete n.appearance.beard;
+}
+
 export function assignOrigin(n: Npc, key: Ancestry) {
   if (Object.hasOwn(people, key)) {
     n.appearance.people = key as keyof typeof people;
@@ -352,6 +406,9 @@ export function assignOrigin(n: Npc, key: Ancestry) {
     (n.costume ??= {}).species = key as keyof typeof species;
   }
   if (n.costume && !Object.keys(n.costume).length) delete n.costume;
+  if (!canGrowBeard(n)) delete n.appearance.beard;
+  if (n.appearance.style >= hairstyle(n)[1].length) n.appearance.style = 0;
+  if ((n.appearance.face ?? 0) >= facePresets(n).length) delete n.appearance.face;
 }
 export function outfit(n: Npc): Outfit {
   const copy = { ...n.costume };
@@ -395,6 +452,7 @@ function identity(n: Npc) {
     a.style,
     a.gender ?? "Masculine",
     a.face ?? 0,
+    a.beard ?? 0,
     a.physique ?? 0,
     a.height ?? 0,
     a.fullness ?? 0,

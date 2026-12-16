@@ -38,7 +38,7 @@ fn front(mesh: &Mesh, probe: Vec2) -> f32 {
 fn both_hero_profiles_keep_the_whites_and_pupils_visible() {
     for people in [People::Human, People::Dwarf, People::Catfolk, People::Elf] {
         for gender in [Gender::Masculine, Gender::Feminine] {
-            for face in 0..4 {
+            for face in 0..Appearance::FACES {
                 let appearance = Appearance {
                     people,
                     gender,
@@ -72,7 +72,7 @@ fn neither_socket_is_hidden_by_a_brow_or_muzzle() {
             Satyr | Angel | Demon | Dryad => 0.083,
             _ => 0.102,
         };
-        for face in 0..4 {
+        for face in 0..Appearance::FACES {
             let appearance = Appearance { face, ..default() };
             let look = Avatar::npc(appearance, NpcRole::Villager).costumed(NpcCostume {
                 species,

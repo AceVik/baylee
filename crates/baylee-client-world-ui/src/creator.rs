@@ -16,7 +16,7 @@ use baylee_client_core::Phrase;
 use baylee_client_kit::{Role, controls, feel::Feel, fonts::tf_bold, glyph, px_fixed, tokens};
 use baylee_client_world::{CLOTH, EYES, FUR, HAIR, SKIN};
 use baylee_world_client_core::WorldClient;
-use baylee_world_protocol::People;
+use baylee_world_protocol::{Appearance, Gender, People};
 use bevy::prelude::*;
 
 use crate::{
@@ -71,28 +71,7 @@ impl Canvas<'_, '_, '_> {
         self.ancestries(body, avatar.people);
 
         self.section(body, self.tr(Phrase::WorldWardrobe), "");
-        let cut = match avatar.style {
-            1 => Phrase::WorldBob,
-            2 => Phrase::WorldKnot,
-            3 => Phrase::WorldBraid,
-            _ => Phrase::WorldSweep,
-        };
-        let row = self.row(body, 6.);
-        self.note(row, self.tr(Phrase::WorldStyle), tokens::MUTED);
-        self.spacer(row);
-        self.compact(
-            row,
-            glyph::ARROW_LEFT,
-            "",
-            button("cut-before", Action::Haircut(false)),
-        );
-        self.bold(row, self.tr(cut), tokens::INK);
-        self.compact(
-            row,
-            glyph::ARROW_RIGHT,
-            "",
-            button("cut-after", Action::Haircut(true)),
-        );
+        self.grooming(body, avatar);
 
         let dyes = self.column(body, 0.);
         let (label, palette) = if feline {
@@ -105,7 +84,92 @@ impl Canvas<'_, '_, '_> {
         self.swatches(dyes, Dye::Eyes, Phrase::WorldEyes, EYES, avatar.eyes);
         self.swatches(dyes, Dye::Cloak, Phrase::WorldCloak, CLOTH, avatar.cloak);
         self.section(body, self.tr(Phrase::WorldStarter), "");
+        self.starter_deck(pane, body, client);
+    }
 
+    fn grooming(&mut self, body: Entity, avatar: Appearance) {
+        let cuts: [Phrase; Appearance::STYLES as usize] = if avatar.gender == Gender::Feminine {
+            [
+                Phrase::LookSideSweep,
+                Phrase::LookBobCut,
+                Phrase::LookHighBun,
+                Phrase::LookTwins,
+                Phrase::LookPixie,
+                Phrase::LookUndercut,
+                Phrase::LookCrownCurls,
+                Phrase::LookHighPony,
+                Phrase::LookLongWaves,
+                Phrase::LookCrownBraid,
+            ]
+        } else {
+            [
+                Phrase::LookSidePart,
+                Phrase::LookPageboy,
+                Phrase::LookTopknot,
+                Phrase::LookWarriorBraids,
+                Phrase::LookCrew,
+                Phrase::LookMohawk,
+                Phrase::LookCurls,
+                Phrase::LookPony,
+                Phrase::LookWaves,
+                Phrase::LookCrest,
+            ]
+        };
+        let cut = cuts[usize::from(avatar.style)];
+        let row = self.row(body, 6.);
+        self.note(row, self.tr(Phrase::WorldStyle), tokens::MUTED);
+        self.spacer(row);
+        self.compact(
+            row,
+            glyph::ARROW_LEFT,
+            "",
+            button("cut-before", Action::Haircut(false)),
+        );
+        let title = self.column(row, 0.);
+        self.bold(title, self.tr(cut), tokens::INK);
+        self.compact(
+            row,
+            glyph::ARROW_RIGHT,
+            "",
+            button("cut-after", Action::Haircut(true)),
+        );
+
+        if avatar.supports_beard() {
+            let beards: [Phrase; Appearance::BEARDS as usize] = [
+                Phrase::LookAncestry,
+                Phrase::LookClean,
+                Phrase::LookStubble,
+                Phrase::LookMoustache,
+                Phrase::LookGoatee,
+                Phrase::LookShort,
+                Phrase::LookFull,
+                Phrase::LookPlaits,
+            ];
+            let row = self.row(body, 6.);
+            self.note(row, self.tr(Phrase::LookBeard), tokens::MUTED);
+            self.spacer(row);
+            self.compact(
+                row,
+                glyph::ARROW_LEFT,
+                "",
+                choice("beard", 0, false, Action::Creator(Pick::Beard(false))),
+            );
+            let title = self.column(row, 0.);
+            self.bold(
+                title,
+                self.tr(beards[usize::from(avatar.beard)]),
+                tokens::INK,
+            );
+            self.compact(
+                row,
+                glyph::ARROW_RIGHT,
+                "",
+                choice("beard", 1, true, Action::Creator(Pick::Beard(true))),
+            );
+        }
+    }
+
+    fn starter_deck(&mut self, pane: Entity, body: Entity, client: &WorldClient) {
         let deck = starter(client.starter);
         let row = self.row(body, 8.);
         self.compact(
