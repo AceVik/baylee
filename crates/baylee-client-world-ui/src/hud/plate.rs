@@ -16,24 +16,11 @@ impl Canvas<'_, '_, '_> {
     }
 
     pub(super) fn plate(&mut self, parent: Entity, node: Node) -> Entity {
-        let body = self.node(parent, node);
-        self.cmd.entity(body).insert(Pickable::default());
-        let background = self.node(
-            body,
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(0.),
-                left: Val::Px(0.),
-                width: Val::Percent(100.),
-                height: Val::Percent(100.),
-                ..default()
-            },
-        );
-        self.cmd.entity(background).insert(ImageNode {
-            image_mode: bevy::ui::widget::NodeImageMode::Stretch,
-            color: Color::WHITE.with_alpha(0.90),
-            ..ImageNode::new(self.art.plaque.clone())
-        });
+        let body = self.glass(parent, node);
+        self.cmd.entity(body).insert((
+            baylee_client_kit::glass::ground(baylee_client_kit::glass::Density::Clear),
+            BorderColor::all(Color::srgba(0.78, 0.68, 0.51, 0.38)),
+        ));
         body
     }
 
@@ -51,7 +38,7 @@ impl Canvas<'_, '_, '_> {
             },
         );
         for (extent, image) in [
-            (79., self.art.portrait(people)),
+            (85., self.art.portrait(people)),
             (100., self.art.bezel.clone()),
         ] {
             let layer = self.node(
@@ -64,7 +51,14 @@ impl Canvas<'_, '_, '_> {
                     ..default()
                 },
             );
-            self.cmd.entity(layer).insert(ImageNode::new(image));
+            self.cmd.entity(layer).insert(ImageNode {
+                color: if extent == 100. {
+                    Color::srgba(0.83, 0.87, 0.92, 0.83)
+                } else {
+                    Color::WHITE
+                },
+                ..ImageNode::new(image)
+            });
         }
     }
 }

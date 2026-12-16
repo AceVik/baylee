@@ -3,6 +3,7 @@
 mod chrome;
 pub(crate) mod frame;
 mod widgets;
+pub(crate) mod windows;
 
 use baylee_client_core::{Lang, Phrase};
 use baylee_client_kit::{
@@ -45,6 +46,7 @@ pub(crate) struct Paint {
     market: crate::hud::market::MarketDraft,
     dialogue: Option<u16>,
     conversation: u64,
+    quest_detail: Option<(u64, u16)>,
     enemy: Option<u16>,
     message: Option<Notice>,
     music: bool,
@@ -139,6 +141,7 @@ impl Screen<'_, '_> {
             market: draft.market,
             dialogue: client.dialogue,
             conversation: client.conversation,
+            quest_detail: draft.quest_detail,
             enemy: self.hover.as_deref().and_then(|h| h.0),
             message: draft.message,
             music: draft.menu.is_none() && self.settings.music.gain() > 0.0,
@@ -191,6 +194,7 @@ pub(crate) fn draw(
             && old.panel == paint.panel
             && old.menu == paint.menu
             && old.market == paint.market
+            && old.selection.barter == paint.selection.barter
             && old.dialogue == paint.dialogue
             && old.conversation == paint.conversation
     }) {
@@ -237,6 +241,7 @@ pub(crate) fn draw(
         art: &screen.art,
         greeting: client.greeting.as_ref(),
         follow_up: client.follow_up,
+        quest_detail: draft.quest_detail,
         character_portrait: screen.portrait.as_ref().map(|portrait| &portrait.0),
         speaker: screen.speaker.as_deref(),
     };
@@ -280,6 +285,7 @@ pub(crate) struct Canvas<'a, 'w, 's> {
     pub(crate) speaker: Option<&'a SpeakerPortrait>,
     pub(crate) art: &'a ItemArt,
     pub(crate) greeting: Option<&'a baylee_world_protocol::Words>,
+    pub(crate) quest_detail: Option<(u64, u16)>,
     pub(crate) follow_up: Option<u16>,
     pub(crate) scroll: ScrollPosition,
     pub(crate) music: bool,

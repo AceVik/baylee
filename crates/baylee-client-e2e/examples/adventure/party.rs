@@ -56,6 +56,7 @@ pub(super) fn run(binary: &Path, launch: &Launch, dir: &Path, seal: bool) -> Res
             converse(friend, host, "chat-party", "Ich bin bereit. Zum Waldtor!")?;
             photograph(host, "gruppenchat")?;
             links(friend, host)?;
+            gift(host, friend)?;
             if seal {
                 return duel_seal(host, friend);
             }
@@ -66,6 +67,36 @@ pub(super) fn run(binary: &Path, launch: &Launch, dir: &Path, seal: bool) -> Res
         })?;
         if seal { Ok(()) } else { return_to_hub(host) }
     })
+}
+
+/// Check both independent realm views before and after consent.
+fn gift(host: &mut Client, friend: &mut Client) -> Result<()> {
+    let purse = |s: &Screen| s.at("/adventure/player/gold").as_u64();
+    let before = host.wait_until("party member", |s| visible(s, "party-frame", 1))?;
+    let sender = purse(&before).context("sender balance")?;
+    let recipient = purse(&friend.wait_until("recipient balance", |s| purse(s).is_some())?)
+        .context("recipient balance")?;
+    let (x, y) = ui::matches(&before, "party-frame", 1)[0].centre();
+    host.right_click(at(x, y))?;
+    click(host, "trade", 0)?;
+    click(host, "trade-gold", 0)?;
+    host.wait_until("gold editor", |s| visible(s, "trade-clear", 0))?;
+    host.type_text("2")?;
+    click(host, "trade-done", 0)?;
+    click(host, "trade-review", 0)?;
+    host.wait_until("exact payment", |s| {
+        ui::legible(s, "2 Gold") && purse(s) == Some(sender)
+    })?;
+    photograph(host, "goldangebot")?;
+    click(host, "barter", 0)?;
+    friend.wait_until("gift awaiting consent", |s| {
+        visible(s, "confirm", 0) && ui::legible(s, "2 Gold") && purse(s) == Some(recipient)
+    })?;
+    photograph(friend, "goldgeschenk")?;
+    click(friend, "confirm", 0)?;
+    host.wait_until("gold debited", |s| purse(s) == sender.checked_sub(2))?;
+    friend.wait_until("gold received", |s| purse(s) == Some(recipient + 2))?;
+    Ok(())
 }
 
 /// Inspect the other client's rendered links, not a local draft.

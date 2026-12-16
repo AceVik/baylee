@@ -1,9 +1,9 @@
 //! A trade is a single-use offer between two live sessions. Only consent to
-//! these exact terms can change either inventory. No escrow or partial debit.
+//! these exact terms can change either inventory or purse. No escrow or partial debit.
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use baylee_world_protocol::{Character, Item, Notice, Trade};
+use baylee_world_protocol::{Notice, Trade, TradeSide};
 use tokio::time::Instant;
 use uuid::Uuid;
 
@@ -20,8 +20,8 @@ pub(super) struct Trades(BTreeMap<Uuid, Terms>);
 struct Terms {
     from: Uuid,
     to: Uuid,
-    give: Item,
-    receive: Item,
+    give: TradeSide,
+    receive: TradeSide,
     until: Instant,
 }
 
@@ -52,7 +52,7 @@ impl Terms {
         let (Some(a), Some(b)) = (players.get(&self.from), players.get(&self.to)) else {
             return false;
         };
-        // Do not probe the other player's inventory until they explicitly accept.
+        // Do not probe the other player's inventory or balance until they accept.
         self.from != self.to
             && a.identity.owner != b.identity.owner
             && groups.proposed(self.from).is_none()
@@ -60,12 +60,9 @@ impl Terms {
             && !a.busy
             && !b.busy
             && a.c.zone == b.c.zone
-            && can_swap(&a.c, self.give, self.receive)
+            && self.give.valid_offer(self.receive)
+            && a.c.barter(self.give, self.receive).is_some()
     }
-}
-
-fn can_swap(c: &Character, give: Item, receive: Item) -> bool {
-    c.barter(give, receive).is_some()
 }
 
 impl Realm<'_> {
@@ -79,7 +76,7 @@ impl Realm<'_> {
         Some(terms.project(id, session, self.players.get(&peer)?.c.id))
     }
 
-    /// Revoke on logout, travel, challenge or loss of the offered item.
+    /// Revoke on logout, travel, challenge or loss of the offered item or gold.
     pub fn prune_trades(&mut self, now: Instant) {
         let mut affected = Vec::new();
         self.trades.0.retain(|_, t| {
@@ -98,8 +95,8 @@ impl Realm<'_> {
         &mut self,
         from: Uuid,
         with: Uuid,
-        give: Item,
-        receive: Item,
+        give: TradeSide,
+        receive: TradeSide,
         now: Instant,
     ) -> Result<(), Notice> {
         let to = self.session_for(with).ok_or(Notice::Unavailable)?;
@@ -145,7 +142,7 @@ impl Realm<'_> {
             return Ok(());
         }
         if !terms.valid(&self.groups, &self.players)
-            || !can_swap(&self.players[&to].c, receive, give)
+            || self.players[&to].c.barter(receive, give).is_none()
         {
             return Err(Notice::Unavailable.into());
         }
@@ -175,7 +172,7 @@ impl Realm<'_> {
 mod tests {
     use super::*;
     use crate::realm::Identity;
-    use baylee_world_protocol::{Appearance, Point, Zone};
+    use baylee_world_protocol::{Appearance, Character, Item, Point, Zone};
 
     #[test]
     fn a_direct_offer_needs_live_local_players_but_no_party_or_recipient_item() {
@@ -196,13 +193,37 @@ mod tests {
         let offer = Terms {
             from,
             to,
-            give: Item::Boots,
-            receive: Item::Band,
+            give: Item::Boots.into(),
+            receive: Item::Band.into(),
             until: now + Duration::from_secs(60),
         };
         let mut groups = Groups::default();
         assert!(offer.valid(&groups, &players));
-        assert!(!can_swap(&players[&to].c, Item::Band, Item::Boots));
+        assert!(players[&to].c.barter(Item::Band, Item::Boots).is_none());
+
+        players.get_mut(&to).unwrap().c.gold = 0;
+        let sale = Terms {
+            receive: TradeSide::gold(1),
+            ..offer
+        };
+        assert!(sale.valid(&groups, &players));
+        assert!(players[&to].c.barter(sale.receive, sale.give).is_none());
+
+        let gift = Terms {
+            give: TradeSide::gold(1),
+            receive: TradeSide::default(),
+            ..offer
+        };
+        let demand = Terms {
+            give: gift.receive,
+            receive: gift.give,
+            ..offer
+        };
+        players.get_mut(&from).unwrap().c.gold = 1;
+        assert!(gift.valid(&groups, &players));
+        assert!(!demand.valid(&groups, &players));
+        players.get_mut(&from).unwrap().c.gold = 0;
+        assert!(!gift.valid(&groups, &players));
 
         groups.invite(to, third, now).unwrap();
         let invitation = groups.invitation(third).unwrap().id;
@@ -232,8 +253,11 @@ mod tests {
         let t = Terms {
             from,
             to,
-            give: Item::Boots,
-            receive: Item::Band,
+            give: TradeSide {
+                item: Some(Item::Boots),
+                gold: 3,
+            },
+            receive: Item::Band.into(),
             until: now + Duration::from_secs(60),
         };
         assert!(t.verify(from, true, now).is_err());
@@ -253,7 +277,7 @@ mod tests {
     #[test]
     fn both_sides_must_own_spare_gear_and_have_an_empty_target_slot() {
         let mut c = crate::progression::create(Appearance::default(), 0, Point::default()).unwrap();
-        let allowed = |c: &Character| can_swap(c, Item::Boots, Item::Band);
+        let allowed = |c: &Character| c.barter(Item::Boots, Item::Band).is_some();
         assert!(!allowed(&c));
         assert!(c.grant(Item::Boots));
         assert!(allowed(&c));

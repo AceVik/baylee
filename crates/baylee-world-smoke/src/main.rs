@@ -58,7 +58,7 @@ struct Args {
 
 #[derive(clap::Args)]
 struct TownArgs {
-    /// Exchange gear between two members before leaving town.
+    /// Trade gear with gold and send a separate gold gift before leaving town.
     #[arg(long)]
     trade: bool,
     /// Cancel an offer, buy from an offline seller and collect both payments.

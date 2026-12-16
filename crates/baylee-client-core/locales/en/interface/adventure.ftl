@@ -84,7 +84,11 @@ WorldGive = You give
 WorldReceive = You get
 WorldOffer = Send offer
 WorldExpires = The offer expires after one minute.
-WorldTradeRule = Trade one item from your bag for treasure or a piece of gear you don’t own.
+WorldTradeRule = Choose up to one item per side. You can give or request gold. Leave the return empty for a gift.
+WorldTradeItem = Choose item
+WorldTradeReview = Review offer
+WorldTradeGift = This is a gift. You get nothing in return.
+WorldTradeAmount = Type an amount or use the buttons. Enter applies it. Esc cancels.
 WorldExchanged = Trade complete
 WorldSent = Offer sent
 

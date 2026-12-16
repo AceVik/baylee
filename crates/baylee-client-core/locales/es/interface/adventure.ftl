@@ -78,7 +78,11 @@ WorldGive = Das
 WorldReceive = Recibes
 WorldOffer = Enviar oferta
 WorldExpires = La oferta caduca al cabo de un minuto.
-WorldTradeRule = Cambia un objeto de tu bolsa por un tesoro o una pieza de equipo que no tengas.
+WorldTradeRule = Elige hasta un objeto por lado. Puedes dar o pedir oro. Si es un regalo, no pidas nada a cambio.
+WorldTradeItem = Elegir objeto
+WorldTradeReview = Revisar oferta
+WorldTradeGift = Es un regalo. No recibirás nada a cambio.
+WorldTradeAmount = Escribe la cantidad o usa los botones. Intro la aplica. Esc cancela.
 WorldExchanged = Intercambio completado
 WorldSent = Oferta enviada
 

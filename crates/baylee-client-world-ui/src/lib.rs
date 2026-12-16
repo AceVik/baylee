@@ -58,6 +58,7 @@ impl Plugin for WorldUiPlugin {
                     menu::adjust,
                     input::handle,
                     shell::draw,
+                    shell::windows::position,
                     hud::party::countdown,
                     menu::graphics,
                 )

@@ -487,7 +487,12 @@ fn handle(
     for key in ui.keys.read().filter(|key| key.state.is_pressed()) {
         match key.logical_key {
             Key::Enter if !key.repeat && chat.typing => chat.send(&mut client),
-            Key::Enter if !key.repeat && !walking && chat.can_write() => {
+            Key::Enter
+                if !key.repeat
+                    && !walking
+                    && !draft.selection.barter.typing()
+                    && chat.can_write() =>
+            {
                 chat.folded = false;
                 chat.tab = chat.channel.into();
                 chat.typing = true;

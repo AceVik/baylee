@@ -1,12 +1,18 @@
 //! Offers are private, one-use proposals. Only the local inventory is known.
 //! The other player's possessions never filter which items we may ask for.
+mod draft;
+mod editor;
 use baylee_client_core::Phrase;
 use baylee_client_kit::{
     controls::{self, Live, Weight},
     glyph, px_fixed, tokens,
 };
-use baylee_world_protocol::{Actor, Character, Command as Intent, Item, Snapshot, Trade};
+use baylee_world_protocol::{
+    Actor, Character, Command as Intent, Item, Snapshot, Trade, TradeSide,
+};
 use bevy::prelude::*;
+pub(crate) use draft::{Edit, OfferDraft};
+use draft::{Page, Side};
 use uuid::Uuid;
 
 use crate::{
@@ -15,18 +21,6 @@ use crate::{
     projection::{item_name, rarity_color},
     shell::Canvas,
 };
-
-fn payments(me: &Character) -> impl Iterator<Item = Item> + '_ {
-    Item::ALL
-        .into_iter()
-        .filter(move |&give| me.can_give(give) && requests(me, give).next().is_some())
-}
-
-fn requests(me: &Character, give: Item) -> impl Iterator<Item = Item> + '_ {
-    Item::ALL
-        .into_iter()
-        .filter(move |&receive| me.barter(give, receive).is_some())
-}
 
 fn peer(view: &Snapshot, other: Uuid) -> Option<&Actor> {
     view.actors
@@ -41,12 +35,19 @@ pub(crate) fn available(view: &Snapshot, other: Uuid) -> bool {
         && peer(view, other).is_some_and(|actor| !actor.busy)
 }
 
+pub(crate) fn can_accept(view: &Snapshot, trade: Trade) -> bool {
+    !trade.outgoing
+        && available(view, trade.other)
+        && trade.receive.valid_offer(trade.give)
+        && view.me.barter(trade.give, trade.receive).is_some()
+}
+
 impl Canvas<'_, '_, '_> {
     pub(super) fn trade_link(&mut self, row: Entity, view: &Snapshot, other: Uuid, index: u8) {
         if view.trade.is_some() || !available(view, other) {
             return;
         }
-        let live = if payments(&view.me).next().is_some() {
+        let live = if view.me.gold > 0 || view.me.bag_slots().iter().any(Option::is_some) {
             Live::Yes
         } else {
             Live::No(self.tr(Phrase::WorldTradeRule))
@@ -105,61 +106,65 @@ impl Canvas<'_, '_, '_> {
         };
         let title = Phrase::WorldWith.fill(self.lang(), &[&other.name]);
         let body = self.detail(glyph::REFRESH, &title);
-        let brief = self.row(body, 9.);
-        self.portrait(brief, other.appearance.people, 46.);
-        let rules = self.column(brief, 2.);
-        self.body(rules, self.tr(Phrase::WorldTradeRule));
-        self.note(rules, self.tr(Phrase::WorldExpires), tokens::SILVER);
-        // Show one payment at a time. Enumerating the Cartesian product
-        // would exhaust the focus index and bury later payments offscreen.
-        let gifts = payments(&view.me).collect::<Vec<_>>();
-        let position = gifts
-            .iter()
-            .position(|&gift| Some(gift) == self.selection.gift)
-            .unwrap_or_default();
-        let Some(&give) = gifts.get(position) else {
-            return;
-        };
-        self.section(body, self.tr(Phrase::WorldGive), "");
-        let row = self.trade_item(body, give, None);
-        if gifts.len() > 1 {
-            let prev = gifts[(position + gifts.len() - 1) % gifts.len()];
-            let next = gifts[(position + 1) % gifts.len()];
-            self.compact(
-                row,
-                glyph::ARROW_LEFT,
-                "",
-                button("gift-before", Action::Gift(prev)),
-            );
-            self.compact(
-                row,
-                glyph::ARROW_RIGHT,
-                "",
-                button("gift-after", Action::Gift(next)),
-            );
+        let draft = self.selection.barter;
+        match draft.page {
+            Page::Terms => self.trade_terms(body, view, other),
+            Page::Items(side) => self.trade_picker(body, &view.me, side),
+            Page::Gold(amount) => self.trade_amount(body, &view.me, amount),
+            Page::Review => {
+                self.trade_summary(body, draft.give, draft.receive);
+                self.note(body, self.tr(Phrase::WorldExpires), tokens::MUTED);
+                let row = self.row(body, 8.);
+                self.trade_back(row);
+                self.spacer(row);
+                if let Some(request) = draft.request(view, with) {
+                    self.compact(
+                        row,
+                        glyph::SEND,
+                        self.tr(Phrase::WorldOffer),
+                        button("barter", Action::Send(request)),
+                    );
+                } else {
+                    self.note(row, self.tr(Phrase::EchoesUnavailable), tokens::DANGER);
+                }
+            }
         }
-        self.section(body, self.tr(Phrase::WorldReceive), "");
-        for (index, receive) in (0u8..).zip(requests(&view.me, give)) {
-            let row = self.trade_item(body, receive, None);
-            let request = Intent::Barter {
-                with,
-                give,
-                receive,
+    }
+
+    fn trade_summary(&mut self, body: Entity, give: TradeSide, receive: TradeSide) {
+        for (side, label, tint) in [
+            (give, Phrase::WorldGive, tokens::GOLD),
+            (receive, Phrase::WorldReceive, tokens::GAIN),
+        ] {
+            let row = if let Some(item) = side.item {
+                self.trade_item(body, item, Some((label, tint)))
+            } else {
+                let row = self.row(body, 8.);
+                let direction = self.column(row, 0.);
+                self.bold(direction, self.tr(label), tint);
+                row
             };
-            self.compact(
-                row,
-                glyph::SEND,
-                self.tr(Phrase::WorldOffer),
-                choice("barter", index, false, Action::Send(request)),
-            );
+            if side.gold > 0 {
+                let row = if side.item.is_some() {
+                    let gold = self.row(body, 6.);
+                    self.spacer(gold);
+                    self.icon(gold, glyph::PLUS, self.kit.m.small, tint);
+                    gold
+                } else {
+                    row
+                };
+                self.icon(row, glyph::COINS, self.kit.m.text, tokens::GOLD);
+                self.badge(
+                    row,
+                    &format!("{} {}", side.gold, self.tr(Phrase::EchoesGold)),
+                    tokens::GOLD,
+                );
+            } else if side.is_empty() {
+                self.badge(row, "—", tokens::SILVER);
+            }
         }
-        if view.party.iter().any(|member| member.id == with) {
-            self.compact(
-                body,
-                glyph::ARROW_LEFT,
-                self.tr(Phrase::WorldParty),
-                button("party", Action::Open(Panel::Party)),
-            );
+        if receive.is_empty() {
+            self.bold(body, self.tr(Phrase::WorldTradeGift), tokens::GOLD);
         }
     }
 
@@ -180,12 +185,7 @@ impl Canvas<'_, '_, '_> {
         if trade.outgoing {
             self.note(heading, self.tr(Phrase::WorldSent), tokens::GAIN);
         }
-        self.trade_item(body, trade.give, Some((Phrase::WorldGive, tokens::GOLD)));
-        self.trade_item(
-            body,
-            trade.receive,
-            Some((Phrase::WorldReceive, tokens::GAIN)),
-        );
+        self.trade_summary(body, trade.give, trade.receive);
         self.note(body, self.tr(Phrase::WorldExpires), tokens::MUTED);
         let row = self.row(body, 8.);
         let answer = |accept| {
@@ -200,12 +200,12 @@ impl Canvas<'_, '_, '_> {
             Phrase::PlaceDecline
         };
         if !trade.outgoing {
-            let can_swap =
-                available(view, trade.other) && view.me.barter(trade.give, trade.receive).is_some();
-            let live = if can_swap {
+            let live = if can_accept(view, trade) {
                 Live::Yes
+            } else if trade.give.gold > view.me.gold {
+                Live::No(self.tr(Phrase::WorldInsufficient))
             } else {
-                Live::No(self.tr(Phrase::WorldTradeRule))
+                Live::No(self.tr(Phrase::EchoesUnavailable))
             };
             let label = self.tr(Phrase::PlaceAccept);
             let accept = controls::button_compact_squared(
@@ -250,8 +250,11 @@ mod tests {
         view.trade = Some(Trade {
             id: Uuid::now_v7(),
             other: view.actors[0].id,
-            give: Item::Band,
-            receive: Item::GriffinGuard,
+            give: Item::Band.into(),
+            receive: TradeSide {
+                item: Some(Item::GriffinGuard),
+                gold: 37,
+            },
             outgoing: false,
         });
         show(&mut game, Event::View(view));
@@ -259,6 +262,7 @@ mod tests {
         game.update();
         one_line(&mut game, "Du gibst");
         one_line(&mut game, "Du erhältst");
+        one_line(&mut game, "37 Gold");
         let accept = control(&mut game, "confirm", 0).unwrap();
         let cancel = control(&mut game, "reject", 0).unwrap();
         let accept = bounds(game.world(), accept);

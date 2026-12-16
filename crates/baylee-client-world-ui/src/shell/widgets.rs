@@ -73,7 +73,7 @@ impl Canvas<'_, '_, '_> {
             .spawn((
                 Node {
                     border: UiRect::all(px_fixed(1.)),
-                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
+                    border_radius: BorderRadius::all(self.kit.m.px(21.)),
                     ..node
                 },
                 Role::Panel,

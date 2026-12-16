@@ -78,7 +78,11 @@ WorldGive = 주는 아이템
 WorldReceive = 받는 아이템
 WorldOffer = 제안 보내기
 WorldExpires = 제안은 1분 후에 만료됩니다.
-WorldTradeRule = 가방 속 아이템 하나를 보물이나 아직 없는 장비와 교환하세요.
+WorldTradeRule = 양쪽에 아이템을 하나씩 선택할 수 있습니다. 골드를 주거나 요청할 수 있습니다. 선물하려면 받을 항목을 비워 두세요.
+WorldTradeItem = 아이템 선택
+WorldTradeReview = 제안 검토
+WorldTradeGift = 선물입니다. 대가로 받는 것이 없습니다.
+WorldTradeAmount = 금액을 입력하거나 버튼으로 조절하세요. Enter로 적용하고 Esc로 취소합니다.
 WorldExchanged = 교환 완료
 WorldSent = 제안을 보냈습니다
 

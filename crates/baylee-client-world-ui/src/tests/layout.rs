@@ -291,6 +291,8 @@ fn check_layout(size: UVec2) {
     one_line(&mut game, "Eine dunkle Brücke");
     show(&mut game, UpdateEvent::Dialogue(18));
     check_bounds(&mut game);
+    press(&mut game, "quest-detail", 0);
+    check_bounds(&mut game);
     for label in [
         &quest_gold,
         &quest_xp,

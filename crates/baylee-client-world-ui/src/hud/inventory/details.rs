@@ -209,6 +209,7 @@ pub(super) fn hover(
         art: &art,
         greeting: None,
         follow_up: None,
+        quest_detail: None,
         scroll: default(),
     };
     let card = canvas.glass(root, host.place(anchor, preview, 0.));

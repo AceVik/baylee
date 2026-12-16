@@ -270,12 +270,8 @@ impl Canvas<'_, '_, '_> {
         let row = self.row(pane, 10.);
         let heading = self.column(row, 0.);
         self.headline(heading, icon, title);
-        self.compact(
-            row,
-            glyph::CLOSE,
-            self.tr(Phrase::ShellClose),
-            button("close", Action::Close),
-        );
+        self.close_icon(row);
+        self.movable(pane, row);
         self.rule(pane);
         self.scroller(pane)
     }

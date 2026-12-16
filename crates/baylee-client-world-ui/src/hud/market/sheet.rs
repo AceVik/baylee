@@ -81,12 +81,8 @@ impl Canvas<'_, '_, '_> {
                 button("market-refresh", Action::Market(Pick::Refresh)),
             );
         }
-        self.compact(
-            header,
-            glyph::CLOSE,
-            self.tr(Phrase::ShellClose),
-            button("close", Action::Close),
-        );
+        self.close_icon(header);
+        self.movable(pane, header);
         self.rule(pane);
         if view.me.zone != Zone::Town {
             self.body(pane, self.tr(Phrase::MarketTown));

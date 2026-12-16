@@ -45,7 +45,7 @@ impl Sale {
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub(crate) struct Selection {
     pub(crate) sale: Option<Sale>,
-    pub(crate) gift: Option<Item>,
+    pub(crate) barter: crate::hud::trade::OfferDraft,
     pub(crate) consumable: Option<(u8, Item)>,
 }
 
@@ -55,7 +55,7 @@ impl Selection {
             dialogue == Some(sale.npc) && super::shopping(view, dialogue) && sale.valid(&view.me)
         });
         if !matches!(panel, Panel::Barter(_)) {
-            self.gift = None;
+            self.barter = crate::hud::trade::OfferDraft::default();
         }
         self.consumable = self.consumable.filter(|&(slot, item)| {
             panel == Panel::Inventory && has_consumable(&view.me, slot, item)

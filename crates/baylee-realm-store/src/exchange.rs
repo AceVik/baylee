@@ -1,4 +1,4 @@
-//! A confirmed offer exchanges one unequipped item per player. There is no
+//! A confirmed offer transfers loose items and gold together. There is no
 //! durable offer state. The coordinator checks consent and that both players
 //! are available in the same zone.
 
@@ -7,28 +7,29 @@ use super::{
     character::{Snapshot, decode},
     column, valid_owner,
 };
-use baylee_world_protocol::{Character, Item};
+use baylee_world_protocol::{Character, TradeSide};
 
 impl Store {
-    /// Swap gear between the proposer and recipient, returning their next
+    /// Trade between the proposer and recipient, returning their next
     /// states in that order. Both inputs must be exact durable checkpoints.
     /// After an ambiguous commit reload both characters before making an offer.
     ///
     /// # Errors
-    /// Invalid participants or items, missing or changed character, active
+    /// Invalid participants, terms or balances, missing or changed character, active
     /// reservation, corrupted snapshot or database failure.
     pub async fn exchange(
         &self,
         proposer: (&str, &Character),
         recipient: (&str, &Character),
-        give: Item,
-        receive: Item,
+        give: impl Into<TradeSide>,
+        receive: impl Into<TradeSide>,
     ) -> Result<(Character, Character), Error> {
+        let (give, receive) = (give.into(), receive.into());
         if !valid_owner(proposer.0)
             || !valid_owner(recipient.0)
             || proposer.0 == recipient.0
             || proposer.1.id == recipient.1.id
-            || give == receive
+            || !give.valid_offer(receive)
         {
             return Err(Error::Invalid);
         }
@@ -71,7 +72,7 @@ impl Store {
     }
 }
 
-fn replace(current: &Character, give: Item, receive: Item) -> Result<Character, Error> {
+fn replace(current: &Character, give: TradeSide, receive: TradeSide) -> Result<Character, Error> {
     let mut next = current.barter(give, receive).ok_or(Error::Invalid)?;
     next.revision = current.revision.checked_add(1).ok_or(Error::Invalid)?;
     Ok(next)

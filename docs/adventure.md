@@ -34,8 +34,10 @@ selecting a gateway and signing in.
    their patrol while you talk. Close the dialogue or walk away to let
    them continue.
 4. Invite a player in the same area through the party panel. Invitations
-   expire after a minute. Any two available heroes in the area can trade one
-   unequipped item for one missing item. Review the terms before accepting.
+   expire after a minute. Two available heroes in the area can exchange
+   an unequipped item each and add a gold payment in either direction.
+   You can also offer just gold, including as a gift. Check the recipient
+   and what each side gives before sending or accepting an offer.
    Neither inventory changes until both sides agree. A party can split
    across zones but must gather around the same enemy to fight together.
 5. Hover over an enemy to see its details in the lower right. A yellow
@@ -65,7 +67,11 @@ Keeper can leave their rings if you win.
 ### Finding your way
 
 Click an NPC directly or press **E** to interact with the closest available
-target in reach. The minimap follows the player. Open the region map with **M** to check
+target in reach. Select the quest title below the greeting to inspect its
+details and rewards before accepting or handing it in. After a hand-in,
+the next quest opens automatically. Drag a window by its title bar to
+reposition it. Use the **×** in the header or **Esc** to dismiss it.
+The minimap follows the player. Open the region map with **M** to check
 the current quest destination. A gold marker identifies the objective.
 Select an illustrated region with an arrow to approach its gate. Regions
 without an arrow have no direct route from here.
@@ -75,12 +81,13 @@ minimap by clicking its heading. Scroll within it for longer objectives.
 The bottom strip tracks level progress and local standing, with citizens
 in town and wardens elsewhere. Hover the icons for actions and shortcuts.
 The healing slot uses the first supply in bag order when wounded. Gold
-appears beside the last bag. The painted action atlas and mirrored
-gold wing are original OpenAI ImageGen artwork made for Baylee on
+appears below the bag slots in the inventory and shop. The painted action
+atlas and the original wing reference are OpenAI ImageGen artwork made for Baylee on
 16 December 2026 from text prompts for sixteen fantasy items and an
 antique gold feather ornament with a teal cabochon. The matching
 hammered-steel plaque and portrait setting were generated with the same
-tool using that wing as a style reference.
+tool using that wing as a style reference. The bar uses only the centre
+texture of the plaque, with rounded ends and no wing ornaments.
 
 New heroes start with one eight-slot pouch at the far right. The belt
 has room for six pouches. Existing 32-slot inventories keep all four
@@ -416,7 +423,7 @@ before deploying a pack. Set `BAYLEE_WORLD_CONTENT` to its absolute path
 for all world services at startup. Saving a project leaves the current
 realm alone. A running player can never edit its terrain or payouts.
 
-The client, workers, gateway and coordinator must run world protocol 12
+The client, workers, gateway and coordinator must run world protocol 13
 together. All three Adventure sockets use CBOR. Persistent characters,
 claims and listings use versioned binary records. Legacy JSON records
 remain readable and new writes use binary. Back up the realm before
@@ -433,12 +440,14 @@ failure can roll movement back to the last durable checkpoint. Party offers,
 uncompleted walks, parties and invitations are transient. Auction House
 listings and unclaimed proceeds survive a restart.
 
-A trade binds a fresh offer ID to two sessions, direction and items for 60
-seconds. Only the recipient can accept. An old answer cannot apply to a new
-offer. The coordinator checks consent and availability, then the store locks
-both rows in owner order and compares exact checkpoints. Only loose copies
-can be given. A recipient can accept additional materials or new gear. The
-store rejects reserved characters and writes both revisions in one transaction.
+A trade binds a fresh offer ID to two sessions and the exact items and gold
+for 60 seconds. Only the recipient can accept. An old answer cannot apply
+to a new offer. The coordinator checks consent and availability, then the
+store locks both rows in owner order and compares exact checkpoints. Only
+loose copies can be given. A recipient can accept additional materials or
+new gear. A reserved character, insufficient gold, a balance overflow or
+insufficient bag space cancels the entire exchange. The store writes both
+revisions in one transaction.
 
 A challenge freezes one to four exact character snapshots and the enemy's
 reward settings under a new encounter ID. The gateway correlates that ID

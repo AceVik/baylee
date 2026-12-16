@@ -153,6 +153,7 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "chat-latest",
         "answer",
         "decline",
+        "quest-detail",
         "quests",
         "offers",
         "equipment",
@@ -164,8 +165,16 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "sell-all",
         "sell",
         "trade",
-        "gift-before",
-        "gift-after",
+        "trade-item",
+        "trade-remove",
+        "trade-select",
+        "trade-gold",
+        "trade-step",
+        "trade-clear",
+        "trade-all",
+        "trade-done",
+        "trade-back",
+        "trade-review",
         "barter",
         "confirm",
         "reject",
@@ -249,6 +258,7 @@ impl Panel {
 
 #[derive(Resource, Default)]
 pub(crate) struct Draft {
+    pub(crate) quest_detail: Option<(u64, u16)>,
     pub(crate) tracker_folded: bool,
     pub(crate) menu: Option<crate::menu::Page>,
     pub(crate) market: MarketDraft,
@@ -302,11 +312,12 @@ pub(crate) enum Action {
     Open(Panel),
     Social(Uuid, social::Interaction),
     Sale(Sale),
+    QuestDetail(u16),
     SelectConsumable {
         slot: u8,
         item: baylee_world_protocol::Item,
     },
-    Gift(baylee_world_protocol::Item),
+    Trade(trade::Edit),
     Close,
     Music,
     ToggleTracker,
@@ -344,6 +355,7 @@ impl Draft {
         else {
             self.panel = Panel::None;
             self.selection = Selection::default();
+            self.quest_detail = None;
             client.end_dialogue();
             return;
         };
@@ -364,6 +376,14 @@ impl Draft {
         }
         let busy = view.battling || view.paused || view.committed();
         let close = busy || client.dialogue.is_some_and(|id| npc(view, id).is_none());
+        if self.quest_detail.is_some_and(|(conversation, id)| {
+            close
+                || client.dialogue.is_none()
+                || conversation != client.conversation
+                || view.quest.as_ref().map(|quest| quest.id) != Some(id)
+        }) {
+            self.quest_detail = None;
+        }
         if busy || client.dialogue.is_some() {
             self.panel = Panel::None;
         } else if self.menu.is_none()
@@ -434,13 +454,26 @@ impl Draft {
             Action::Sale(sale) if client.dialogue == Some(sale.npc) => {
                 self.selection.sale = Some(sale);
             }
+            Action::QuestDetail(id)
+                if client.dialogue.is_some()
+                    && client
+                        .view
+                        .as_deref()
+                        .and_then(|view| view.quest.as_ref())
+                        .is_some_and(|quest| quest.id == id) =>
+            {
+                let selected = (client.conversation, id);
+                self.quest_detail = (self.quest_detail != Some(selected)).then_some(selected);
+            }
             Action::SelectConsumable { slot, item }
                 if self.panel == Panel::Inventory && client.phase == Phase::Exploring =>
             {
                 self.selection.consumable = Some((slot, item));
             }
-            Action::Gift(item) if matches!(self.panel, Panel::Barter(_)) => {
-                self.selection.gift = Some(item);
+            Action::Trade(edit) if matches!(self.panel, Panel::Barter(_)) => {
+                if let Some(view) = client.view.as_deref() {
+                    self.selection.barter.apply(&view.me, edit);
+                }
             }
             Action::Send(intent) if client.phase == Phase::Exploring => {
                 self.send(client, intent);
@@ -450,6 +483,29 @@ impl Draft {
     }
 
     fn send(&mut self, client: &mut WorldClient, intent: Intent) {
+        if let Intent::Barter { with, .. } = &intent {
+            if self.panel != Panel::Barter(*with)
+                || client
+                    .view
+                    .as_deref()
+                    .and_then(|view| self.selection.barter.request(view, *with))
+                    .as_ref()
+                    != Some(&intent)
+            {
+                return;
+            }
+            self.selection.barter = trade::OfferDraft::default();
+            self.panel = Panel::None;
+        }
+        if let Intent::Respond { offer, accept } = &intent
+            && client.view.as_deref().is_none_or(|view| {
+                view.trade.is_none_or(|deal| {
+                    deal.id != *offer || (*accept && !trade::can_accept(view, deal))
+                })
+            })
+        {
+            return;
+        }
         if let Intent::Ready { check, .. } = &intent
             && client.view.as_deref().is_none_or(|view| {
                 view.committed() || view.proposal.is_none_or(|offer| offer.id != *check)
@@ -547,6 +603,7 @@ fn dismiss(client: &mut WorldClient, draft: &mut Draft, modal: bool) {
 
 #[derive(Default)]
 struct Shortcuts {
+    amount: Vec<trade::Edit>,
     interact: bool,
     escape: bool,
     panel: Option<Panel>,
@@ -608,13 +665,77 @@ impl Shortcuts {
 }
 
 impl Controls<'_, '_> {
+    fn shortcuts(
+        &self,
+        client: &mut WorldClient,
+        draft: &mut Draft,
+        keys: &Shortcuts,
+        clicks: &[Action],
+        busy: bool,
+        modal: bool,
+    ) -> bool {
+        if keys.escape {
+            if !matches!(draft.panel, Panel::Barter(_)) || !draft.selection.barter.back() {
+                dismiss(client, draft, modal);
+            }
+            return true;
+        }
+        let chord = self
+            .keys
+            .as_ref()
+            .is_some_and(|keys| keys.any_pressed([Key::Control, Key::Alt, Key::Super, Key::Meta]));
+        if draft.selection.barter.typing() {
+            // Some layouts need Shift for digits. Enter commits the field
+            // alone, even if a focused button was activated on this frame.
+            if !chord {
+                for &edit in &keys.amount {
+                    draft.perform(client, Action::Trade(edit));
+                }
+            }
+            return !keys.amount.is_empty() || clicks.is_empty();
+        }
+        let modifiers = chord
+            || self
+                .keys
+                .as_ref()
+                .is_some_and(|keys| keys.pressed(Key::Shift));
+        if keys.exclusive_action(client, clicks, modifiers) {
+            return true;
+        }
+        if !busy && clicks.is_empty() && !modifiers {
+            if let Some(slot) = keys.quick
+                && !modal
+            {
+                client.send(Intent::UseDeck(slot));
+            }
+            if let Some(panel) = keys.panel
+                && client.dialogue.is_none()
+            {
+                client.blocked = true;
+                let action = if panel == draft.panel
+                    || matches!((panel, draft.panel), (Panel::Growth(_), Panel::Growth(_)))
+                {
+                    Action::Close
+                } else {
+                    Action::Open(panel)
+                };
+                draft.perform(client, action);
+            }
+        }
+        false
+    }
+
     fn read(&mut self) -> (Shortcuts, Vec<Action>) {
         let mut keys = Shortcuts::default();
-        for event in self
-            .keyboard
-            .read()
-            .filter(|key| key.state.is_pressed() && !key.repeat)
-        {
+        for event in self.keyboard.read().filter(|key| key.state.is_pressed()) {
+            if let Some(edit) = trade::Edit::key(&event.logical_key)
+                && (!event.repeat || edit == trade::Edit::Erase)
+            {
+                keys.amount.push(edit);
+            }
+            if event.repeat {
+                continue;
+            }
             keys.escape |= event.logical_key == Key::Escape;
             keys.panel = keys.panel.or_else(|| Panel::for_key(&event.logical_key));
             if let Key::Character(key) = &event.logical_key {
@@ -745,39 +866,8 @@ pub(crate) fn handle(
     if controls.holds.0 || controls.chat.typing || controls.name.typing {
         return;
     }
-    if keys.escape {
-        dismiss(&mut client, &mut draft, modal);
+    if controls.shortcuts(&mut client, &mut draft, &keys, &clicks, busy, modal) {
         return;
-    }
-    let modifiers = controls.keys.as_ref().is_some_and(|keys| {
-        keys.any_pressed([Key::Control, Key::Alt, Key::Super, Key::Meta, Key::Shift])
-    });
-    if keys.exclusive_action(&mut client, &clicks, modifiers) {
-        return;
-    }
-    if let Some(slot) = keys.quick
-        && !busy
-        && !modal
-        && !modifiers
-        && clicks.is_empty()
-    {
-        client.send(Intent::UseDeck(slot));
-    }
-    if let Some(panel) = keys.panel
-        && !busy
-        && clicks.is_empty()
-        && client.dialogue.is_none()
-        && !modifiers
-    {
-        client.blocked = true;
-        let action = if panel == draft.panel
-            || matches!((panel, draft.panel), (Panel::Growth(_), Panel::Growth(_)))
-        {
-            Action::Close
-        } else {
-            Action::Open(panel)
-        };
-        draft.perform(&mut client, action);
     }
     for action in clicks {
         if let Action::Menu(page) = action {

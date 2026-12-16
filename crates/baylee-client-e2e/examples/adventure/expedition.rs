@@ -184,6 +184,7 @@ fn revisit(client: &mut Client) -> Result<()> {
     talk(client, 1, "Mira")?;
     client.wait_until("Mira remembers this hero", |s| reunion(&first, s))?;
     photograph(client, "wiedersehen")?;
+    click(client, "quest-detail", 0)?;
     click(client, "quests", 0)?;
     client.wait_until("bridge quest accepted", |s| {
         s.at("/adventure/player/active") == 1 && visible(s, "decks", 0)

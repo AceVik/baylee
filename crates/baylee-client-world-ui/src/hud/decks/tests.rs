@@ -133,7 +133,8 @@ fn busy_or_modal_world_cannot_open_the_builder() {
 }
 
 #[test]
-fn german_dock_aligns_abilities_menu_bag_and_currency_without_a_talk_button() {
+fn german_dock_aligns_abilities_menu_bag_and_keeps_currency_in_the_inventory_without_a_talk_button()
+{
     for size in [UVec2::new(1280, 720), UVec2::new(1920, 1080)] {
         let mut game = layout(size);
         let mut view = snapshot();
@@ -142,11 +143,15 @@ fn german_dock_aligns_abilities_menu_bag_and_currency_without_a_talk_button() {
         game.update();
         assert!(control(&mut game, "interact", 0).is_none());
         let world = game.world_mut();
-        let coin = world
-            .query_filtered::<Entity, With<crate::AdventureCoin>>()
-            .single(world)
-            .unwrap();
-        let money = bounds(world, coin);
+        assert!(
+            world
+                .query_filtered::<Entity, With<crate::AdventureCoin>>()
+                .iter(world)
+                .next()
+                .is_none()
+        );
+        let inventory = control(&mut game, "inventory", 0).unwrap();
+        let baseline = bounds(game.world(), inventory).center().y;
         let mut edge = 0.;
         for (id, index) in [
             ("deck-pick", 0),
@@ -163,11 +168,18 @@ fn german_dock_aligns_abilities_menu_bag_and_currency_without_a_talk_button() {
             assert!(
                 rect.min.x >= edge
                     && rect.max.cmple(size.as_vec2()).all()
-                    && (rect.center().y - money.center().y).abs() <= 1.,
+                    && (rect.center().y - baseline).abs() <= 1.,
                 "{rect:?}"
             );
             edge = rect.max.x;
         }
-        assert!(edge < money.min.x && money.max.x <= size.x as f32);
+        press(&mut game, "inventory", 0);
+        game.update();
+        let world = game.world_mut();
+        let coin = world
+            .query_filtered::<Entity, With<crate::AdventureCoin>>()
+            .single(world)
+            .unwrap();
+        assert!(bounds(world, coin).max.cmple(size.as_vec2()).all());
     }
 }

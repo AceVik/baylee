@@ -330,7 +330,7 @@ impl Brush {
             .iter()
             .map(|&[r, g, b, _]| ((u16::from(r) + 2 * u16::from(g) + u16::from(b)) / 4) as u8)
             .collect();
-        // A shaded deckle outside the walkable area, then two fine gilt rules.
+        // The soft falloff outside the walkable area joins the glass surround.
         for row in 0..SIZE {
             for col in 0..SIZE {
                 let edge = row.min(col).min(SIZE - 1 - row.max(col));
@@ -348,39 +348,6 @@ impl Brush {
                 for value in channels {
                     *value = (f32::from(*value) * wash + grain) as u8;
                 }
-            }
-        }
-        for side in [-1., 1.] {
-            for (at, color) in [(27.3, BRASS), (26.95, 0x83_6c_40)] {
-                self.block(0., at * side, at * 2., 0.095, color);
-                self.block(at * side, 0., 0.095, at * 2., color);
-            }
-            for sign in [-1., 1.] {
-                // Inlaid cabochon and four tapered brass points.
-                let x = side * 25.55;
-                let z = sign * 25.55;
-                for (dx, dz) in [(0., 1.), (1., 0.), (0., -1.), (-1., 0.)] {
-                    for j in 0..24_i16 {
-                        let t = f32::from(j) / 24.;
-                        let reach = t * if dx * side + dz * sign < 0. {
-                            2.36
-                        } else {
-                            1.7
-                        };
-                        self.pool(x + dx * reach, z + dz * reach, 0.42 * (1. - t), BRASS);
-                    }
-                }
-                for (r, paint) in [
-                    (0.92, BRASS),
-                    (0.80, INK),
-                    (0.58, LIGHT),
-                    (0.49, 0x12_49_50),
-                    (0.38, JADE),
-                    (0.27, 0x36_ac_a1),
-                ] {
-                    self.pool(x, z, r, paint);
-                }
-                self.pool(x - 0.15, z - 0.16, 0.10, 0xc0_ff_e6);
             }
         }
     }
