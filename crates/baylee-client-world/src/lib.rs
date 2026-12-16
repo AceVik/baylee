@@ -35,6 +35,10 @@ pub struct PassiveInput;
 #[derive(Component)]
 pub struct WorldCamera;
 
+/// The one Adventure light that owns the region's shadow map.
+#[derive(Component)]
+pub struct WorldSun;
+
 /// Draws an Adventure scene inside an existing Baylee application.
 pub struct WorldScenePlugin;
 

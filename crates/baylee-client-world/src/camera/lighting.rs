@@ -41,6 +41,7 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
             "Adventure · sunlight"
         }),
         ChildOf(parent),
+        crate::WorldSun,
         DirectionalLight {
             color,
             illuminance,

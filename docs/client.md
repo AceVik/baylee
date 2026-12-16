@@ -11,8 +11,13 @@ movement authority and encounter settlement on the server.
 
 The recorded Adventure score crossfades between Sonnenhain, Whisperwood and
 the Echo Vault. The regular Music control also applies here. Atmosphere
-controls the market, woods, vault, running water and nearby fires. Interface
-controls the spoken dialogue. Each hero hears a recording once per visit
+controls the market, woods, vault, running water and nearby fires. Dialogue
+has its own level. Both follow master volume, background mute and account
+sound independently of the effects fader. Escape opens the Adventure menu
+after dismissing text entry or a sheet. The menu captures local input while
+the realm continues. Bloom and vignette scale each region's authored levels.
+The shadow toggle applies only to the Adventure sun.
+Each hero hears a recording once per visit
 in the selected language. A quest offer takes priority over an introduction
 when its speaker cue and visible objective match the local recording.
 Personalised reunions stay in text. The [audio register](../art/baylee/world/audio/README.md)

@@ -183,3 +183,12 @@ WorldNeutralEnemy = Neutrale
 WorldAggressiveEnemy = Aggressivo
 WorldNeutralTip = Fai clic su questo avversario per sfidarlo a duello.
 WorldAggressiveTip = Ti insegue appena ti vede. Il duello inizia al contatto.
+
+WorldMenu = Menu di gioco
+WorldOnlineHint = Il mondo online resta attivo.
+WorldVoice = Dialoghi
+WorldGlow = Bagliore
+WorldVignette = Vignettatura
+WorldShadows = Ombre dinamiche
+WorldAmbience = Suoni ambientali
+WorldEffects = Effetti sonori
