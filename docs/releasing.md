@@ -256,8 +256,11 @@ no other run can read, and on 08.10.2026 those PR writes plus the PR platform
 matrix had pushed the repository past its then 10 GB, so most jobs restored
 nothing (§"CI"). The limit is 25 GB since 29.10.2026.
 
-The first debug-test partition writes a shared cache consumed read-only by
-Clippy, `shipped-features` and validation. One writer avoids an
+Each test job writes the cache of its own package group (`tests-debug-<group>`,
+`tests-optimized-<group>`, §"CI"): `-p` builds the third-party crates with the
+features its group's packages ask for, so one group's build is no other's.
+Clippy, `shipped-features`, validation and the nightly's Linux row read
+`tests-debug-servers` and write none. A test job as the only writer avoids an
 immutable key being filled first by an incomplete Clippy-only build. Exact
 finished client packages live in the 14-day artifact store. Cache
 eviction or compiler/profile changes can still cause cold builds. No signing
@@ -270,19 +273,28 @@ describe the underlying behavior.
 third-party crates, and its key changes only with the lockfile or the
 toolchain, so it could never hold ours: every run compiled all of them again,
 20 minutes of each debug partition and 42 to 54 of `test-release`, on a full
-cache hit (runs 46126600625 and 46137558980). The two test jobs now also keep
+cache hit (runs 46126600625 and 46137558980). The test jobs now also keep
 `target/<profile>/build/baylee-*` and `…/xtask` (Cargo's per-unit
-directories) in a cache of their own, `ws-tests-debug-…` and
-`ws-tests-optimized-…`: one entry per main commit, written by the first
-partition of a main push or the nightly, the newest restored by every run.
-Three steps make that safe (`crates/baylee-dev/src/ci_cache.rs`):
+directories) in a cache of their own, `ws-tests-debug-<group>-…` and
+`ws-tests-optimized-<group>-…`: one entry per main commit and package group,
+written by that group's job on a main push or the nightly, the newest
+restored by every run of the group. Three steps make that safe
+(`crates/baylee-dev/src/ci_cache.rs`):
 
-- `cargo dev ci-cache build <name> --profile <p> -- <args>` builds the suite
-  with `cargo test --no-run` and the test step's own arguments, so the test
-  step finds it fresh. After a green build it removes the units of our crates
-  this build no longer has (a version bump renames all of them) and records
-  the commit it built (`target/ci-ws/<name>`); before the build it deletes the
-  old record, so a failed build leaves none.
+- `cargo dev ci-cache build <name> --profile <p> [--group <g>] -- <args>`
+  builds the suite with `cargo test --no-run`, the test step's own arguments
+  and the group's packages (`-p` each), so the test step finds it fresh.
+  After a green build it removes the units of our crates this build no longer
+  has (a version bump renames all of them) and records the commit it built
+  (`target/ci-ws/<name>`); before the build it deletes the old record, so a
+  failed build leaves none. A binary an integration test starts
+  (`CARGO_BIN_EXE_<name>`) is built once more as a plain binary, and Cargo
+  names that build only by its copy in `target/<profile>/`; until 16.12.2026
+  the removal took those 20 units for stale, so every later build, the test
+  step's and the next run's, compiled them and every test above them again
+  (the gateway's whole crate among them: 8 minutes of a debug job whose diff
+  was three documents, run 49501917390, and 2.7 more in each optimized job's
+  test step). It now finds each one's unit by the copy's contents.
 - The cache is saved before any test runs, so nothing a test writes is kept.
 - `cargo dev ci-cache prepare <name>`, after the restore: a fresh checkout makes
   every file newer than any cached build, so Cargo would rebuild everything.
@@ -303,8 +315,12 @@ A `ci-release` build stamps its commit, so there the game host, client,
 gateway and the other stamped crates build every time, and the engine, the
 cards and their tests do not. The repository variable `CI_WORKSPACE_CACHE=off`
 turns all of it off without a commit. Each entry's size is in the `build`
-step's last line; the entries share the repository's 35 GB with the package
-caches (about 13.5 GB) and are evicted oldest first.
+step's last line; the entries share the repository's 35 GB
+(`gh api repos/AceVik/baylee/actions/cache/storage-limit`) with the package
+caches (about 14 GB) and are evicted least recently used first. On
+16.12.2026, before the groups, one commit's test caches took 15.5 GB (rust-cache
+3.4 and 5.7, workspace 2.9 and 3.5), and the previous commit's workspace
+entries stayed until evicted: 39.5 GB in all.
 
 `ci-release` inherits release optimization (`opt-level=3`) and explicitly keeps
 debug assertions and overflow checks disabled, but disables LTO and uses 16
@@ -349,9 +365,9 @@ push run of the tagged commit green (§"Cutting one").
 
 | Trigger | Runs |
 | --- | --- |
-| main push (code or CI changed) | everything: fmt, clippy, test ×2, test-release ×2, shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages ×6 |
-| main push (docs only) | fmt, test ×2 (tests read docs); not taggable |
-| pull request | fmt, and as their inputs changed: clippy, test ×2, shipped-features, validate, deny, web-feedback |
+| main push (code or CI changed) | everything: fmt, clippy, test ×5, test-release ×5 (one per package group), shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages ×6 |
+| main push (docs only) | fmt, test ×5 (tests read docs); not taggable |
+| pull request | fmt, and as their inputs changed: clippy, test ×5, shipped-features, validate, deny, web-feedback |
 | pull request labelled `ci:full`, or changing CI | as a main push (its packages are never promotable) |
 | nightly | as a main push without packages, plus the five-platform `build` matrix (every binary but the training crates' on Linux x86_64, the client elsewhere, the three servers also on Linux arm64) |
 | `workflow_dispatch` | `full` (default on) as a main push; `platforms` adds the matrix |
@@ -397,12 +413,67 @@ The same job validates the exact dependency scope of the reviewed
 
 `cargo dev ci-changes` decides what a diff touches (try it with
 `git diff --name-only origin/main | cargo dev ci-changes`). Every job has a
-`timeout-minutes` of about 1.5× its measured p95. The debug suite runs in two
-nextest partitions (`--partition count:i/2`), each compiling for itself, in
-the profile `gate` since 13.11.2026 (the local gate's: hot crates at
-opt-level 1, no debug info); the optimized suite (`test-release`) in two as
-well since 28.11.2026. Both build from the workspace cache (§"Build reuse and
-caches").
+`timeout-minutes` of about 1.5× its measured p95. The debug suite (in the
+profile `gate` since 13.11.2026: the local gate's, hot crates at opt-level 1,
+no debug info) and the optimized suite (`test-release`) each run as one job
+per **package group** since December 2026, `test (<group>)` and
+`test-release (<group>)`. `cargo dev ci-groups` lists the groups
+(`crates/baylee-dev/src/ci_groups.rs`):
+
+| Group | Packages | Debug test time | Optimized test time | Longest test |
+| --- | --- | --- | --- | --- |
+| `cards` | the card tests, their kit and the card crates (79) | 2,106 s | 2,060 s | 7 s |
+| `rules` | engine, core, view, record, protocol, mana net and the crates beside them (11) | 1,426 s | 1,020 s | 199 s |
+| `host` | game host, AI, advent, challenges (4) | 2,464 s | 1,260 s | 249 s |
+| `client` | the client crates, local engine, launcher, keyring (17) | 2,637 s | 2,342 s | 673 s |
+| `servers` | gateway, agent, engine server, seat, towers, worlds, the MCP crate, and the tools and xtask (35) | 2,427 s | 1,681 s | 259 s |
+
+Test time is the sum over a group's tests on main (run 49501917390,
+15.12.2026, 36,665 tests a suite); on four cores a group runs in about a
+quarter of it. Each job selects its group's packages with `-p`
+(`cargo dev ci-cache build … --group <g>` for the build,
+`cargo dev ci-groups run <g> -- nextest run …` for the tests,
+`cargo dev ci-groups benches <g> -- test …` for the benches its packages
+own), so it compiles only what they need and runs only their tests. Every
+workspace package but the training crates is in exactly one group: a package
+in none or in two stops every test job before it builds, and `baylee-dev`'s
+tests say so first. `REQUIRED_JOBS` names all ten rows, and tests in
+`baylee-dev` and `baylee-tools` pin both matrices to the groups and to that
+list. `-p` also means Cargo unifies features over the group's packages, not
+the whole workspace, so a crate below them is built with the features its
+group asks for; the crates that turn features on in each other (the card
+tests and the engine's `test-support`, the client crates and the client
+core's) share a group. Each group builds from its own caches (§"Build reuse
+and caches").
+
+Measured before the groups (seven green main pushes, 10.–15.12.2026,
+minutes; the step times of `cargo tools release timings`): every other job
+was done by minute 42, the four test jobs were the run's end. A debug half
+took 38–58: 7–24 building, 22–42 running its half of the tests. An
+optimized half took 51–75: 25–51 building, 15–26 running. Run 49501917390
+(15.12.2026, a diff of three documents) built for 8 minutes per debug half
+and 28 and 36 per optimized half. The debug build was the 20 binaries
+`ci-cache` removed after every build (§"Build reuse and caches"), the
+optimized one the commit stamp: `baylee-train` (under the gateway's tests and
+xtask) started 4 minutes in and the gateway after 17, and the last crate was
+done after 36. Test time on main, the sum over all tests: 11,061 s debug and
+8,364 s optimized, 36,665 tests each; the longest are
+`every_file_decodes_whole_and_finite` (client core, 435 s debug, 673 s
+optimized), the game host's eight survival shards (about 240 s debug, 148 s
+optimized each) and `the_house_ladder_covers_every_stage_and_starter_with_legal_reachable_builds`
+(tower content, 259 s debug). Run time dominates the debug suite and build
+time the optimized one, so the groups are balanced by test time and the
+stamped crates are spread over three of them. A `nextest archive` built once
+and run on several runners would only shorten the run, which the groups
+already bring to 6–11 minutes, and would ship gigabytes of test binaries.
+
+Locally (Apple M1 Max, ten cores; another agent building beside it), the
+whole debug suite built cold in 12.0 min, 4,366 unit-seconds of it our own
+crates and 669 third-party ones: engine 599, client 499, client table 490,
+client core 399, game host 294. CI's near-cold build after the dependency
+run of 14.12.2026 took 19–24 minutes. The groups' own crates take 1.5–6.3 GB
+each in `target/gate` (22.2 GB together, against about 19 for one
+`--workspace` build), the third-party ones 0.2–2.6 GB (Bevy's in `client`).
 
 Measured before that (main pushes 25.–28.11.2026, the first attempt of 23
 runs that finished): a run took 65–91 minutes from its first job to its last
@@ -458,9 +529,10 @@ show it.
 On 14.12.2026, [run 49326626570](https://github.com/AceVik/baylee/actions/runs/49326626570)
 spent 33 minutes rebuilding the second debug partition. The 65-minute limit
 cancelled it after 18,257 of 18,258 tests. The optimized builds each took
-over an hour just to compile. Each debug partition now has 100 minutes and
-each optimized partition 150, including build, cache and test time. Both
-partitions of both suites still have to pass.
+over an hour just to compile. Each debug partition then had 100 minutes and
+each optimized partition 150, including build, cache and test time. Since the
+groups a debug job has 60 and an optimized one 90, about 1.5× a cold build of
+the largest group and its tests; every job of both suites still has to pass.
 
 The former feature job passed in 32 minutes in run `39966346270`, including
 795 seconds for `dev-table-test`. Run `40019996413` spent almost seven minutes
