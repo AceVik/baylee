@@ -1,39 +1,25 @@
-//! Only the server can add a member or start a table. Ready consent is
-//! displayed for the specific proposal, including its leader's vote.
+//! Only the realm can add a member or launch an encounter. Each passenger
+//! chooses independently whether to travel to the Duel Seal.
+mod frames;
+mod join;
+#[cfg(test)]
+mod tests;
 use baylee_client_core::Phrase;
-use baylee_client_kit::{glyph, tokens};
+use baylee_client_kit::{
+    glass::{self, Density},
+    glyph, tokens,
+};
 use baylee_world_protocol::{Command as Intent, PARTY_LIMIT, Snapshot};
 use bevy::prelude::*;
+pub(crate) use join::countdown;
 
 use crate::{
     input::{Action, Panel, button, choice},
-    projection::{leader, npc, words, zone_name},
+    projection::leader,
     shell::Canvas,
 };
 
 impl Canvas<'_, '_, '_> {
-    fn roster(&mut self, body: Entity, view: &Snapshot) {
-        for (i, member) in (0u8..).zip(&view.party) {
-            let row = self.row(body, 8.);
-            if i == 0 {
-                self.icon(row, glyph::CROWN, self.kit.m.text, tokens::GOLD);
-            } else {
-                self.icon(row, glyph::PERSON, self.kit.m.text, tokens::MUTED);
-            }
-            let name = if member.id != view.me.id && view.proposal.is_none() {
-                self.profile_area(row, "party-player", i, member.id)
-            } else {
-                self.column(row, 0.)
-            };
-            self.body(name, &member.name);
-            self.badge(row, self.tr(zone_name(member.zone)), tokens::MUTED);
-            if member.ready {
-                self.icon(row, glyph::CHECK, self.kit.m.text, tokens::GAIN);
-            }
-            self.trade_link(row, view, member.id, i);
-        }
-    }
-
     pub(super) fn pending_pane(&mut self) -> Entity {
         let m = self.kit.m;
         self.glass(
@@ -88,42 +74,6 @@ impl Canvas<'_, '_, '_> {
         );
     }
 
-    pub(super) fn ready(&mut self, view: &Snapshot, target: baylee_world_protocol::ReadyCheck) {
-        let pane = self.sheet(false);
-        self.headline(pane, glyph::SHIELD, self.tr(Phrase::WorldProposed));
-        let body = self.scroller(pane);
-        if let Some(enemy) = npc(view, target.enemy) {
-            self.title(body, words(&enemy.name, self.lang()));
-            self.enemy_rewards(body, view, enemy.id, tokens::GOLD);
-        }
-        self.roster(body, view);
-        if !view.party.iter().any(|m| m.id == view.me.id && m.ready) {
-            self.submit(
-                pane,
-                self.tr(Phrase::HostedReady),
-                button(
-                    "answer",
-                    Action::Send(Intent::Ready {
-                        check: target.id,
-                        accept: true,
-                    }),
-                ),
-            );
-        }
-        self.compact(
-            pane,
-            glyph::CLOSE,
-            self.tr(Phrase::ActCancel),
-            button(
-                "decline",
-                Action::Send(Intent::Ready {
-                    check: target.id,
-                    accept: false,
-                }),
-            ),
-        );
-    }
-
     pub(super) fn party(&mut self, view: &Snapshot) {
         let title = format!(
             "{}  ·  {}/{}",
@@ -131,7 +81,9 @@ impl Canvas<'_, '_, '_> {
             view.party.len().max(1),
             PARTY_LIMIT
         );
-        let body = self.detail(glyph::FRIENDS, &title);
+        let pane = self.sheet(false);
+        self.cmd.entity(pane).insert(glass::ground(Density::Clear));
+        let body = self.detail_body(pane, glyph::FRIENDS, &title);
         let links = self.row(body, 0.);
         self.shortcut(
             links,
@@ -167,14 +119,14 @@ impl Canvas<'_, '_, '_> {
             }
             self.rule(body);
         }
-        self.bold(body, self.tr(Phrase::WorldNearby), tokens::ACCENT);
+        self.section(body, self.tr(Phrase::WorldNearby), "");
         if nearby.peek().is_none() {
             self.note(body, self.tr(Phrase::WorldAlone), tokens::MUTED);
         }
         let invite = leader(view) && view.party.len() < PARTY_LIMIT;
         for (index, actor) in nearby {
             let row = self.row(body, 8.);
-            self.icon(row, glyph::PERSON, self.kit.m.text, tokens::MUTED);
+            self.portrait(row, actor.appearance.people, 38.);
             let name = self.profile_area(row, "nearby-player", index, actor.id);
             self.body(name, &actor.name);
             if actor.busy {

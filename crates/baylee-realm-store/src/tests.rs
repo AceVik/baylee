@@ -66,7 +66,7 @@ pub(super) async fn reset_fixture(db: &Store, versions: i32) {
         .unwrap();
 }
 
-fn character() -> Character {
+pub(super) fn character() -> Character {
     Character {
         name: String::new(),
         decks: Default::default(),
@@ -95,7 +95,7 @@ fn character() -> Character {
     }
 }
 
-fn next(old: &Character) -> Character {
+pub(super) fn next(old: &Character) -> Character {
     Character {
         revision: old.revision + 1,
         ..old.clone()

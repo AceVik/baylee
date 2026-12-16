@@ -193,10 +193,12 @@ player can use the illustrated **Switch gateway** shortcut to reopen the
 picker. It cannot start a world session.
 
 The client uses the gateway's bearer header for both discovery and
-`/world/ws`. It keeps the world connection during a duel. The existing
-`NetworkHost` takes the private seat and the normal duel controls handle the
-game. Closing that table returns to the latest projection of the world.
-No duel result grants a local reward. The realm sends the updated character.
+`/world/ws`. It keeps the world connection during a duel or while watching.
+`NetworkHost` takes a private seat when playing. To watch, it uses the
+current login to buy a single-use ticket for the read-only gallery. Stop
+watching or closing a finished table returns to the latest world projection.
+If the hero receives a seat while watching, the gallery closes and their own
+table opens. The realm sends any changes to the character after playing.
 
 On interruption the client discards queued actions and waits for a new
 projection before accepting further input. Retries start after one second

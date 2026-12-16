@@ -97,11 +97,16 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "growth-cancel",
         "growth-confirm",
         "party",
+        "party-frame",
+        "party-join",
+        "party-pass",
         "party-player",
         "nearby-player",
         "friends",
         "friend-player",
         "profile",
+        "player-watch",
+        "player-rally",
         "player-whisper",
         "player-follow",
         "player-friend",
@@ -349,7 +354,7 @@ impl Draft {
                 Panel::None
             };
         }
-        let busy = view.battling || view.paused || view.proposal.is_some();
+        let busy = view.battling || view.paused || view.committed();
         let close = busy || client.dialogue.is_some_and(|id| npc(view, id).is_none());
         if busy || client.dialogue.is_some() {
             self.panel = Panel::None;
@@ -431,6 +436,13 @@ impl Draft {
     }
 
     fn send(&mut self, client: &mut WorldClient, intent: Intent) {
+        if let Intent::Ready { check, .. } = &intent
+            && client.view.as_deref().is_none_or(|view| {
+                view.committed() || view.proposal.is_none_or(|offer| offer.id != *check)
+            })
+        {
+            return;
+        }
         if let Intent::AnswerDuel {
             challenger,
             invitation,
@@ -448,7 +460,7 @@ impl Draft {
                 || client.view.as_deref().is_none_or(|view| {
                     view.battling
                         || view.paused
-                        || view.proposal.is_some()
+                        || view.committed()
                         || view.me.current_life() == view.me.max_life()
                         || !has_consumable(&view.me, *slot, *item)
                 }))
@@ -500,14 +512,7 @@ pub(crate) struct Controls<'w, 's> {
 }
 
 fn dismiss(client: &mut WorldClient, draft: &mut Draft, modal: bool) {
-    if let Some(check) = client.view.as_ref().and_then(|v| v.proposal)
-        && client.phase == Phase::Exploring
-    {
-        client.send(Intent::Ready {
-            check: check.id,
-            accept: false,
-        });
-    } else if client.phase == Phase::Editor && client.face_editor.is_some() {
+    if client.phase == Phase::Editor && client.face_editor.is_some() {
         client.close_face_editor();
     } else if client.phase == Phase::Editor
         && client.selected.is_none()
@@ -616,7 +621,7 @@ impl Controls<'_, '_> {
             || client
                 .view
                 .as_ref()
-                .is_some_and(|v| v.proposal.is_some() || v.battling)
+                .is_some_and(|v| v.committed() || v.battling)
         {
             draft.menu = None;
         } else if !self.holds.0 {
@@ -677,7 +682,7 @@ pub(crate) fn handle(
         || client
             .view
             .as_ref()
-            .is_none_or(|v| v.battling || v.paused || v.proposal.is_some());
+            .is_none_or(|v| v.battling || v.paused || v.committed());
     client.bag_open = draft.panel == Panel::Inventory;
     client.keyboard_blocked =
         busy || modal || controls.holds.0 || controls.chat.typing || controls.name.typing;

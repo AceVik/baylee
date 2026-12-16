@@ -235,6 +235,17 @@ pub enum GatewayIn {
     },
 }
 
+/// An additional authored opponent with its own difficulty and modifiers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reinforcement {
+    /// Public identity.
+    pub rival: Rival,
+    /// Authored deck and AI difficulty.
+    pub tier: u8,
+    /// Opening effects and starting life.
+    pub enemy: EnemySetup,
+}
+
 /// Private realm responses. May contain credentials via an event.
 #[derive(Serialize, Deserialize)]
 pub enum RealmOut {
@@ -270,6 +281,8 @@ pub enum RealmOut {
     },
     /// Reserve an engine for this party.
     Launch {
+        /// Extra opponents, one per additional house seat.
+        reinforcements: Vec<Reinforcement>,
         /// Same authored challenge modifiers that the player inspected.
         enemy: EnemySetup,
         /// Durable correlation ID.
@@ -297,6 +310,13 @@ pub enum RealmOut {
         players: Box<[Entrant; 2]>,
         /// Public character labels in seat order. Each ticket gets its opponent.
         rivals: [Rival; 2],
+    },
+    /// The coordinator verified visibility against an active reservation.
+    Watch {
+        /// Authorized viewer's live link.
+        session: Uuid,
+        /// Internal reservation, never supplied by a player.
+        encounter: Uuid,
     },
 }
 

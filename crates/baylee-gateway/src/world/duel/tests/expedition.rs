@@ -1,7 +1,9 @@
 //! Limited Commander tables use the same command zone and tax as ordinary
 //! Commander, with progression-specific sizes and starting life.
 
-use super::{Blocks, Entrant, NoLoopDetection, PlayerId, Session, player, table};
+use super::{
+    Blocks, Entrant, NoLoopDetection, PlayerId, Session, opponents, player, scenario, table,
+};
 use baylee_cards::{decks, dsl::Coverage, formats, print_rules};
 use baylee_core::{
     color::{Color, ColorSet},
@@ -115,6 +117,45 @@ fn a_party_can_mix_sizes_and_slots_but_not_formats() {
 }
 
 #[test]
+fn each_reinforcement_matches_a_hero_in_rotation_before_opening_effects() {
+    let mut party = [hero(0, 40), hero(1, 60), hero(2, 80), hero(0, 100)];
+    party[0].opening.permanent = Some(2);
+    let mut house = opponents(4, 0);
+    for (foe, tier) in house.iter_mut().zip([1, 2, 0, 2]) {
+        foe.tier = tier;
+    }
+    for humans in 1..=party.len() {
+        for enemies in 1..=house.len() {
+            let (preset, seats) = scenario::table(
+                &party[..humans],
+                &house[..enemies],
+                19,
+                60,
+                &Blocks::default(),
+            )
+            .unwrap();
+            let session = Session::<NoLoopDetection>::with_detection(&preset).unwrap();
+            assert_eq!(session.seat_count(), humans + enemies);
+            assert_eq!(seats.len(), humans + enemies);
+            assert_eq!(preset.seats[0].deck.len(), 38);
+            for (i, foe) in house[..enemies].iter().enumerate() {
+                let hero = &party[i % humans];
+                let slot = enemy_starter(foe.tier, hero.starter).unwrap();
+                let leader = ex::CARDS[usize::from(ex::commander(slot).unwrap())];
+                let opponent = &preset.seats[humans + i];
+                assert_eq!(opponent.team, Some(1));
+                assert_eq!(opponent.commanders.len(), 1);
+                assert_eq!(opponent.commanders[0].card, decks::by_name(leader).unwrap());
+                assert_eq!(
+                    opponent.deck.len() + 1,
+                    usize::from(ex::size(&hero.deck).unwrap())
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn commander_size_color_and_ownership_are_checked_before_start() {
     let reject = |hero| assert!(table(&[hero], 0, 23, 60, &Blocks::default()).is_err());
     let legal = hero(0, 40);
@@ -175,8 +216,7 @@ fn practice_seats_only_the_two_adventurers_on_opposite_sides() {
     let mut players = [hero(2, 60), hero(1, 40)];
     players[0].life = 3;
     players[1].life = 7;
-    let launch =
-        |players: &[Entrant]| super::scenario::practice(players, 19, 60, &Blocks::default());
+    let launch = |players: &[Entrant]| scenario::practice(players, 19, 60, &Blocks::default());
     let (preset, seats) = launch(&players).unwrap();
     assert_eq!(seats.len(), 2);
     assert_eq!(preset.seats.len(), 2);
@@ -200,7 +240,6 @@ fn practice_seats_only_the_two_adventurers_on_opposite_sides() {
 
 #[test]
 fn card_blocks_cover_the_command_zone() {
-    let hero = hero(0, 40);
     let name = ex::CARDS[usize::from(ex::commander(0).unwrap())];
     let blocks = Blocks::default();
     blocks.set(vec![crate::blocks::Block {
@@ -209,5 +248,11 @@ fn card_blocks_cover_the_command_zone() {
         reason: "testing".into(),
         until: None,
     }]);
-    assert!(table(&[hero], 1, 1, 60, &blocks).is_err());
+    assert!(table(&[hero(0, 40)], 1, 1, 60, &blocks).is_err());
+    // Only the last NPC has the blocked green commander.
+    let players = [hero(1, 40)];
+    let mut house = opponents(2, 2);
+    house[1].tier = 1;
+    assert!(scenario::table(&players, &house[..1], 1, 60, &blocks).is_ok());
+    assert!(scenario::table(&players, &house, 1, 60, &blocks).is_err());
 }

@@ -7,7 +7,7 @@ pub(crate) mod growth;
 pub(crate) mod guild;
 pub(crate) mod inventory;
 pub(crate) mod market;
-mod party;
+pub(crate) mod party;
 pub(crate) mod social;
 pub(crate) mod trade;
 
@@ -46,8 +46,16 @@ impl Canvas<'_, '_, '_> {
                 && dialogue.is_none()
                 && !view.paused
                 && !view.battling
-                && view.proposal.is_none();
+                && !view.committed();
             let stack = self.location(view, exploring);
+            self.party_frames(stack, view, dialogue.is_none());
+            if !view.paused
+                && !view.battling
+                && let Some(target) = view.proposal
+            {
+                let beside_sheet = panel != Panel::None || dialogue.is_some();
+                self.ready(view, target, beside_sheet.then_some(stack));
+            }
             if exploring {
                 self.tracker(stack, view);
                 self.portal_shortcut(stack, view);
@@ -70,9 +78,13 @@ impl Canvas<'_, '_, '_> {
             self.icon(dock, glyph::HOURGLASS, self.kit.m.text, tokens::GOLD);
             let text = self.column(dock, 0.);
             self.body(text, self.tr(status));
-        } else if let Some(target) = view.proposal {
-            self.ready(view, target);
-        } else if let Some(speaker) = dialogue.and_then(|id| npc(view, id)) {
+            return;
+        }
+        // The host and those who opted in only need the countdown.
+        if view.committed() {
+            return;
+        }
+        if let Some(speaker) = dialogue.and_then(|id| npc(view, id)) {
             self.conversation(view, speaker);
         } else {
             match panel {
@@ -89,21 +101,8 @@ impl Canvas<'_, '_, '_> {
                 Panel::None => {
                     self.shortcuts(view);
                     self.quick_decks(&view.me);
-                    if let Some(challenger) = &client.duel_invitation {
-                        self.duel_invitation(challenger);
-                    } else if let Some(offer) = view.trade {
-                        let pane = self.pending_pane();
-                        self.trade_offer(pane, view, offer);
-                    } else if let Some(leader) = &view.invitation {
-                        let pane = self.pending_pane();
-                        self.answer_invitation(pane, leader, !view.party.is_empty());
-                    } else if let Some(invite) =
-                        self.guild_info.and_then(|state| state.invitation.as_ref())
-                    {
-                        let pane = self.pending_pane();
-                        self.guild_invitation(pane, invite);
-                    } else {
-                        self.minimap(view);
+                    if view.proposal.is_none() {
+                        self.field_corner(client, view);
                     }
                     self.interact(view, prompt);
                     if let Some(id) = hover {
@@ -111,6 +110,23 @@ impl Canvas<'_, '_, '_> {
                     }
                 }
             }
+        }
+    }
+
+    fn field_corner(&mut self, client: &WorldClient, view: &Snapshot) {
+        if let Some(challenger) = &client.duel_invitation {
+            self.duel_invitation(challenger);
+        } else if let Some(offer) = view.trade {
+            let pane = self.pending_pane();
+            self.trade_offer(pane, view, offer);
+        } else if let Some(leader) = &view.invitation {
+            let pane = self.pending_pane();
+            self.answer_invitation(pane, leader, !view.party.is_empty());
+        } else if let Some(invite) = self.guild_info.and_then(|state| state.invitation.as_ref()) {
+            let pane = self.pending_pane();
+            self.guild_invitation(pane, invite);
+        } else {
+            self.minimap(view);
         }
     }
 
@@ -362,6 +378,11 @@ impl Canvas<'_, '_, '_> {
                 self.tr(Phrase::WorldEncounter).to_owned(),
                 Intent::Challenge(id),
             ),
+            Some(Prompt::Watch(id)) => (
+                glyph::EYE,
+                self.tr(Phrase::AdventurePartyWatch).to_owned(),
+                Intent::Watch(id),
+            ),
             Some(Prompt::Travel(to)) => (glyph::COMPASS, travel(to, self.lang()), Intent::Travel),
             Some(Prompt::Portal(to)) => {
                 (glyph::COMPASS, travel(to, self.lang()), Intent::TownPortal)
@@ -399,6 +420,10 @@ impl Canvas<'_, '_, '_> {
 
     fn detail(&mut self, icon: char, title: &str) -> Entity {
         let pane = self.sheet(false);
+        self.detail_body(pane, icon, title)
+    }
+
+    fn detail_body(&mut self, pane: Entity, icon: char, title: &str) -> Entity {
         let row = self.row(pane, 10.);
         let heading = self.column(row, 0.);
         self.headline(heading, icon, title);

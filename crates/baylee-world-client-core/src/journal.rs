@@ -295,7 +295,7 @@ fn party(old: &Snapshot, next: &Snapshot, changes: &mut Vec<LogEntry>) {
         }
     }
     if let Some(check) = next.proposal
-        && old.proposal != Some(check)
+        && old.proposal.is_none_or(|previous| previous.id != check.id)
         && let Some(npc) = next.npcs.iter().find(|n| n.id == check.enemy)
     {
         changes.push(LogEntry::Challenge(npc.name.clone()));

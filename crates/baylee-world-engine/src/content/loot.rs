@@ -5,6 +5,16 @@ use baylee_world_protocol::{EnemySetup, Item, Point, Rarity, rpg::MAX_LEVEL};
 use std::collections::BTreeSet;
 
 impl Loot {
+    /// Primary enemy followed by the other reserved combatants.
+    pub fn enemies(&self) -> impl Iterator<Item = u16> + '_ {
+        std::iter::once(self.id).chain(
+            self.reinforcements
+                .iter()
+                .copied()
+                .take_while(|id| *id != 0),
+        )
+    }
+
     /// Older content can omit the loot table.
     #[must_use]
     pub fn standard(id: u16) -> Self {
@@ -21,6 +31,7 @@ impl Loot {
             risk: None,
             enemy_life: None,
             enemy_opening: None,
+            reinforcements: [0; 3],
         }
     }
 
@@ -28,6 +39,12 @@ impl Loot {
     #[must_use]
     pub fn valid(self) -> bool {
         self.id != 0
+            && self.reinforcements.iter().enumerate().all(|(i, &id)| {
+                id == 0
+                    || (id != self.id
+                        && !self.reinforcements[..i].contains(&id)
+                        && !self.reinforcements[..i].contains(&0))
+            })
             && self.gold > 0
             && (1..=3600).contains(&self.respawn_secs)
             && self.gear.is_none_or(Item::equippable)
@@ -125,6 +142,12 @@ impl ZoneSpec {
                 });
             }
             if !row.valid()
+                || row.enemies().skip(1).any(|id| {
+                    !self
+                        .npcs
+                        .iter()
+                        .any(|npc| npc.id == id && npc.role == NpcRole::Enemy)
+                })
                 || row.site.is_some()
                 || row.tier.is_some()
                 || !enemies.insert(row.id)

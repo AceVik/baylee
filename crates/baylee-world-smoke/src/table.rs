@@ -23,17 +23,17 @@ const BOSS_LIFE: i32 = 13;
 #[derive(Clone, Copy)]
 pub(super) enum Encounter<'a> {
     Boss(&'a [u8]),
+    Wild(&'a [i32]),
     Practice([u8; 2]),
 }
 
 fn opening_life(entries: &[u8]) -> Vec<i32> {
     let allies = entries.iter().copied().map(i32::from);
-    allies
-        .chain(std::iter::repeat_n(BOSS_LIFE, entries.len()))
-        .collect()
+    allies.chain([BOSS_LIFE]).collect()
 }
 
-fn check_opening(view: &PlayerView, number: u8, encounter: Encounter<'_>) -> Result<()> {
+fn check_opening(view: &PlayerView, seat: &Seat, encounter: Encounter<'_>) -> Result<()> {
+    let number = seat.number;
     ensure!(view.seat.get() == number, "seat received a foreign view");
     ensure!(
         view.seats
@@ -43,20 +43,39 @@ fn check_opening(view: &PlayerView, number: u8, encounter: Encounter<'_>) -> Res
         "expected one commander and 39 other cards per starter"
     );
     let life: Vec<_> = view.seats.iter().map(|s| s.life).collect();
-    let expected = match encounter {
-        Encounter::Boss(entries) => opening_life(entries),
-        Encounter::Practice(entries) => entries.map(i32::from).to_vec(),
+    let (size, expected) = match encounter {
+        Encounter::Boss(entries) => {
+            let mut values = opening_life(entries);
+            for rival in &seat.reinforcements {
+                values.push(match rival.name.en.as_str() {
+                    "Thorn keeper" | "Moss runner" => 8,
+                    "Shadow scout" => 5,
+                    _ => bail!("unexpected forest escort"),
+                });
+            }
+            (entries.len(), values)
+        }
+        Encounter::Wild(entries) => {
+            ensure!(
+                life.starts_with(entries)
+                    && life.len() == entries.len() + 1 + seat.reinforcements.len(),
+                "wrong ambush roster"
+            );
+            return Ok(());
+        }
+        Encounter::Practice(entries) => (1, entries.map(i32::from).to_vec()),
     };
     ensure!(
         life == expected,
         "seat {number} got opening life {life:?}, expected {expected:?}"
     );
-    let size = expected.len() / 2;
-    println!("Seat {number} joined the {size}v{size} table, opening life {life:?}");
+    let foes = expected.len() - size;
+    println!("Seat {number} joined the {size}v{foes} table, opening life {life:?}");
     Ok(())
 }
 
 pub(super) struct Seat {
+    pub reinforcements: Vec<Rival>,
     pub game: String,
     pub token: String,
     pub number: u8,
@@ -68,6 +87,7 @@ pub(super) fn check_grants(seats: &[Seat]) -> Result<()> {
     for (i, seat) in seats.iter().enumerate() {
         ensure!(
             seat.game == first.game
+                && seat.reinforcements == first.reinforcements
                 && seat.rival == first.rival
                 && usize::from(seat.number) == i
                 && seats[..i].iter().all(|other| other.token != seat.token),
@@ -107,10 +127,11 @@ fn agent_for(seat: &Seat, statics: &[u8], encounter: Encounter<'_>) -> Result<He
     );
     let (size, house) = match encounter {
         Encounter::Boss(entries) => (entries.len(), true),
+        Encounter::Wild(entries) => (entries.len(), true),
         Encounter::Practice(_) => (1, false),
     };
     ensure!(
-        roster.seats.len() == size * 2
+        roster.seats.len() == size + 1 + seat.reinforcements.len()
             && roster
                 .seats
                 .iter()
@@ -125,8 +146,8 @@ fn agent_for(seat: &Seat, statics: &[u8], encounter: Encounter<'_>) -> Result<He
                 .seats
                 .iter()
                 .skip(size)
-                .enumerate()
-                .all(|(i, foe)| foe.display_name == seat.rival.label(false, i)),
+                .zip(std::iter::once(&seat.rival).chain(&seat.reinforcements))
+                .all(|(foe, rival)| foe.display_name == rival.name.en),
         "host did not label the opposing seats with the challenged NPC"
     );
     Ok(HeuristicAgent::new(AIProfile::SHARP)
@@ -225,7 +246,7 @@ pub(super) async fn play(
                 if let Some(view) = reader.read(&delta.view_frame)?
                     && opening
                 {
-                    check_opening(view, seat.number, encounter)?;
+                    check_opening(view, seat, encounter)?;
                 }
             }
             Some(Msg::ChoiceRequest(question)) => {
@@ -287,14 +308,15 @@ mod tests {
     use super::*;
     #[test]
     fn the_forest_boss_faces_the_reserved_life_of_each_guest() {
-        assert_eq!(opening_life(&[5, 6]), [5, 6, 13, 13]);
-        assert_eq!(opening_life(&[3, 6, 5, 4]), [3, 6, 5, 4, 13, 13, 13, 13]);
+        assert_eq!(opening_life(&[5, 6]), [5, 6, 13]);
+        assert_eq!(opening_life(&[3, 6, 5, 4]), [3, 6, 5, 4, 13]);
     }
 
     #[test]
     fn grants_are_private_and_ordered_for_one_game() {
         let mut seats: Vec<_> = (0..4)
             .map(|number| Seat {
+                reinforcements: vec![],
                 number,
                 game: "same".to_owned(),
                 token: format!("mock-{number}"),

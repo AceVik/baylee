@@ -12,8 +12,10 @@ use tokio::time::Instant;
 use tracing::info;
 use uuid::Uuid;
 
+mod arena;
 mod practice;
 mod spawns;
+mod support;
 pub(super) use practice::Invitations;
 pub(super) use spawns::Spawns;
 
@@ -68,65 +70,97 @@ impl Realm<'_> {
         self.spawns.available(npc)
     }
 
-    fn eligible(&self, host: Uuid, enemy: u16) -> Result<Vec<Uuid>, Notice> {
-        let party = self.groups.roster(host);
-        if party.first().is_some_and(|id| *id != host) {
-            return Err(Notice::Party);
+    fn eligible(&self, host: Uuid, enemy: u16, now: Instant) -> Result<Uuid, Notice> {
+        let p = self.players.get(&host).ok_or(Notice::Unavailable)?;
+        if p.busy || self.groups.proposed(host).is_some() || self.groups.pending_enemy(enemy) {
+            return Err(Notice::Busy);
         }
-        let participants = if party.is_empty() {
-            vec![host]
-        } else {
-            party.to_vec()
-        };
-        for id in &participants {
-            let p = self.players.get(id).ok_or(Notice::Party)?;
-            if p.busy {
-                return Err(Notice::Busy);
-            }
-            let npc = self.nearby(&p.c, enemy)?;
-            if npc.role != NpcRole::Enemy {
-                return Err(Notice::Unavailable);
-            }
+        let zone = p.c.zone;
+        if !self
+            .assignments
+            .get(zone)
+            .is_some_and(|lease| self.assignments.owns(zone, lease, now))
+        {
+            return Err(Notice::Interrupted);
         }
-        Ok(participants)
+        if self.nearby(&p.c, enemy)?.role != NpcRole::Enemy {
+            return Err(Notice::Unavailable);
+        }
+        Ok(p.c.id)
     }
 
     pub async fn challenge(&mut self, host: Uuid, enemy: u16, now: Instant) -> ResultOf<()> {
-        let participants = self.eligible(host, enemy)?;
-        if participants.len() == 1 {
-            return self.reserve(participants, enemy, now).await;
+        let initiator = self.eligible(host, enemy, now)?;
+        // Attacking a different enemy opts out of any unanswered invitation.
+        // A second challenge against a held enemy cannot steal its claim.
+        if self.groups.invited(host) {
+            self.groups.cancel(host);
         }
-        self.groups.propose(host, enemy, now)?;
-        for session in participants {
-            self.stories.interrupt_dialogue(session);
-            self.stop_walk(session);
+        let guests: Vec<_> = self
+            .groups
+            .roster(host)
+            .iter()
+            .copied()
+            .filter(|&id| !self.groups.invited(id) && self.joinable(host, id).is_ok())
+            .collect();
+        if guests.is_empty() {
+            return self.reserve(vec![host], enemy, now).await;
         }
+        self.groups.propose(host, initiator, enemy, &guests, now)?;
+        self.stories.interrupt_dialogue(host);
+        self.stop_walk(host);
         self.refresh_all();
         Ok(())
     }
 
-    pub async fn launch(&mut self, host: Uuid, enemy: u16, now: Instant) -> ResultOf<()> {
-        let team = self.eligible(host, enemy)?;
-        self.reserve(team, enemy, now).await
+    pub async fn launch(&mut self, host: Uuid, now: Instant) -> Result<(), Error> {
+        let Some((enemy, seats)) = self.groups.take_team(host, now) else {
+            return Ok(());
+        };
+        self.refresh_all();
+        if let Err(reason) = self.eligible(host, enemy, now) {
+            for session in seats {
+                if self.players.contains_key(&session) {
+                    self.notify(session, reason);
+                }
+            }
+            return Ok(());
+        }
+        let guests = &seats[1..];
+        let previous: Vec<_> = guests
+            .iter()
+            .filter_map(|&id| {
+                let p = self.players.get(&id)?;
+                Some((id, p.c.at, p.dirty))
+            })
+            .collect();
+        let team = self.gather(host, guests);
+        match self.reserve(team, enemy, now).await {
+            Ok(()) => Ok(()),
+            Err(crate::player::Refusal::Storage(error)) => Err(error),
+            Err(crate::player::Refusal::Intent(reason)) => {
+                // Content refusals happen before checkpointing. Do not
+                // grant a free teleport or desync the worker on refusal.
+                for (id, at, dirty) in previous {
+                    if let Some(p) = self.players.get_mut(&id) {
+                        p.c.at = at;
+                        p.dirty = dirty;
+                    }
+                }
+                self.notify(host, reason);
+                Ok(())
+            }
+        }
     }
 
-    /// Gathered parties keep their normal ready check. A straggler who
-    /// attracts attention alone fights alone, without summoning distant allies.
+    /// Whichever traveller drew the enemy is the first seat.
     pub(super) async fn ambush(&mut self, session: Uuid, enemy: u16, now: Instant) -> ResultOf<()> {
         let p = self.players.get(&session).ok_or(Notice::Unavailable)?;
-        if p.busy || self.groups.proposed(session).is_some() {
-            return Err(Notice::Busy.into());
-        }
         let npc = self.nearby(&p.c, enemy)?;
         if npc.disposition != baylee_world_protocol::Disposition::Aggressive {
             return Err(Notice::Unavailable.into());
         }
-        if let Some(&leader) = self.groups.roster(session).first()
-            && self.eligible(leader, enemy).is_ok()
-        {
-            return self.challenge(leader, enemy, now).await;
-        }
-        self.reserve(vec![session], enemy, now).await
+        self.challenge(session, enemy, now).await
     }
 
     async fn reserve(&mut self, team: Vec<Uuid>, enemy: u16, now: Instant) -> ResultOf<()> {
@@ -142,16 +176,20 @@ impl Realm<'_> {
         loot.site = Some(self.positions.get(&enemy).copied().unwrap_or(npc.at));
         loot.tier = Some(tier);
         loot.level.get_or_insert_with(|| rpg::enemy_level(tier));
+        let reinforcements = self.support(&mut loot, team.len())?;
         let Frozen { snapshots, players } = self.freeze(&team, now).await?;
         let encounter = Uuid::now_v7();
         self.db
             .reserve_enemy_at(encounter, &snapshots, loot)
             .await?;
-        self.spawns.engage(enemy);
-        self.groups.cancel_challenges(enemy);
+        self.spawns.engage(loot, &self.positions);
+        for id in loot.enemies() {
+            self.groups.cancel_challenges(id);
+        }
         info!(%encounter, seats=team.len(),enemy,"reserved adventure encounter");
         self.depart(encounter, &team, snapshots, Some(loot), now);
         self.out.push(RealmOut::Launch {
+            reinforcements,
             encounter,
             rival,
             players,
@@ -197,6 +235,7 @@ impl Realm<'_> {
         self.pending.insert(
             encounter,
             Reservation {
+                duel: loot.is_none(),
                 loot,
                 owners: snapshots.into_iter().map(|(owner, _)| owner).collect(),
                 check_at: now + Duration::from_secs(12),
@@ -227,9 +266,7 @@ impl Realm<'_> {
         if result == Outcome::Active {
             return Ok(());
         }
-        // Historical encounters also had no loot. Only an explicit durable
-        // duel reservation may bypass the PvE settlement path on recovery.
-        let duel = res.loot.is_none() && self.db.is_duel(encounter).await?;
+        let duel = res.duel;
         let (life, lost) = if duel {
             if res.owners.len() != 2 {
                 return Err(Error::Corrupt);

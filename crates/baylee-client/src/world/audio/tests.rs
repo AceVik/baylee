@@ -139,6 +139,7 @@ fn village() -> Box<Snapshot> {
         quest_zone: None,
         quest: None,
         party: vec![],
+        arenas: vec![],
         invitation: None,
         proposal: None,
         trade: None,

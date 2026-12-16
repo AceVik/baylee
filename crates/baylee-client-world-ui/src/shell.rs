@@ -1,25 +1,25 @@
 //! All surfaces are native descendants of one non-pickable root. Only the
 //! glass (and its controls) can intercept a terrain click.
+mod chrome;
 pub(crate) mod frame;
 mod widgets;
 
 use baylee_client_core::{Lang, Phrase};
 use baylee_client_kit::{
-    InputClass, ShellMetrics, Viewport, controls::Kit, fonts::UiFonts, glyph, px_fixed, scale,
-    tokens,
+    InputClass, ShellMetrics, Viewport, controls::Kit, fonts::UiFonts, scale, tokens,
 };
 use baylee_client_table::settings::ClientSettings;
 use baylee_client_world::{CharacterPortrait, SpeakerPortrait, WorldCamera};
-use baylee_world_client_core::{ConnectionFailure, LogEntry, Phase, WorldClient};
+use baylee_world_client_core::{ConnectionFailure, Phase, WorldClient};
 use baylee_world_protocol::{Appearance, Notice};
 use bevy::{ecs::system::SystemParam, prelude::*, window::PrimaryWindow};
 
 use crate::{
     hud::inventory::{self, Selection},
     icons::ItemArt,
-    input::{Action, Draft, Panel, button},
+    input::{Draft, Panel},
     map::MapArt,
-    projection::{Prompt, item_name, notice},
+    projection::Prompt,
 };
 
 #[derive(Component)]
@@ -76,7 +76,7 @@ impl Paint {
             },
         ));
         if self.menu.is_some() {
-            root.insert(BackgroundColor(Color::srgba(0.012, 0.022, 0.04, 0.52)));
+            root.insert(BackgroundColor(tokens::SCRIM));
         }
         if let Some(camera) = self.camera {
             root.insert(UiTargetCamera(camera));
@@ -288,95 +288,4 @@ pub(crate) struct Canvas<'a, 'w, 's> {
     pub(crate) greeting: Option<&'a baylee_world_protocol::Words>,
     pub(crate) follow_up: Option<u16>,
     pub(crate) scroll: ScrollPosition,
-}
-
-impl Canvas<'_, '_, '_> {
-    fn menu(&mut self, music: bool) {
-        let m = self.kit.m;
-        let menu = self.dock(
-            self.root,
-            Node {
-                top: m.px(16.),
-                right: m.px(20.),
-                ..default()
-            },
-        );
-        let (icon, label) = if music {
-            (glyph::BELL, Phrase::MusicPlaying)
-        } else {
-            (glyph::BELL_SLASH, Phrase::MusicSilent)
-        };
-        self.compact(menu, icon, self.tr(label), button("music", Action::Music));
-        self.compact(
-            menu,
-            glyph::BARS,
-            self.tr(Phrase::WorldMenu),
-            button("menu", Action::Menu(crate::menu::Page::Home)),
-        );
-    }
-    fn connection(&mut self, description: Phrase) {
-        let m = self.kit.m;
-        let panel = self.glass(
-            self.root,
-            Node {
-                flex_direction: FlexDirection::Column,
-                width: m.px(410.),
-                padding: UiRect::all(px_fixed(m.pad)),
-                row_gap: px_fixed(m.gap),
-                ..default()
-            },
-        );
-        self.headline(panel, glyph::SUN, self.tr(Phrase::WorldTown));
-        self.body(panel, self.tr(description));
-        self.submit(
-            panel,
-            self.tr(Phrase::BackToLobby),
-            button("exit", Action::Exit),
-        );
-    }
-    fn toast(&mut self, message: Notice, client: &WorldClient) {
-        let m = self.kit.m;
-        let slot = self.dock(
-            self.root,
-            Node {
-                top: m.px(88.),
-                width: m.px(284.),
-                max_width: Val::Percent(48.),
-                ..default()
-            },
-        );
-        let (icon, color) = match message {
-            Notice::Purchased
-            | Notice::Sold
-            | Notice::PickedUp
-            | Notice::Completed
-            | Notice::Victory
-            | Notice::Invited
-            | Notice::Exchanged => (glyph::CHECK, tokens::GAIN),
-            _ => (glyph::INFO, tokens::GOLD),
-        };
-        // The victory acknowledgement precedes the updated inventory.
-        // Only show loot in the interval after that acknowledgement.
-        if message == Notice::Victory
-            && let Some(item) = client
-                .log
-                .iter()
-                .rev()
-                .take_while(|entry| !matches!(entry, LogEntry::Notice(_)))
-                .find_map(|entry| match entry {
-                    LogEntry::Loot(item) => Some(*item),
-                    _ => None,
-                })
-        {
-            self.item_art(slot, item, 52., true);
-            let text = self.column(slot, 1.);
-            self.bold(text, self.tr(notice(message)), color);
-            let found = Phrase::WorldLogLoot.fill(self.lang(), &[self.tr(item_name(item))]);
-            self.body(text, &found);
-            return;
-        }
-        self.icon(slot, icon, m.text, color);
-        let text = self.column(slot, 0.);
-        self.body(text, self.tr(notice(message)));
-    }
 }

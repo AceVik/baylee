@@ -3,8 +3,8 @@
 //! Run with `cargo run -p baylee-world-smoke -- --port PORT`.
 //! Add `--players 4 --trade --market --guild --chat` for the town and social checks.
 //! Add `--dungeon` to cross the forest on foot and reach the Bellkeeper.
-//! Add `--ambush` to attract a patrol and decline its automatic party check.
-//! Add `--duel` to decline a challenge and play a private practice match.
+//! Add `--ambush` to verify optional participation in an automatic encounter.
+//! Add `--duel` to play a practice match. A third guest checks the watch stream.
 //! Creates guest characters in the selected database. Use disposable data.
 //! No server process is started or stopped by this program.
 mod ambush;
@@ -38,7 +38,7 @@ struct Args {
     /// Gateway port on 127.0.0.1.
     #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
     port: u16,
-    /// Number of guest seats. The opposing team has the same size.
+    /// Number of guests. The opposing team depends on available defenders.
     #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(2..=4))]
     players: u8,
     #[command(flatten)]
@@ -49,8 +49,8 @@ struct Args {
     /// Wait with guests in each region while the operator removes one of two workers.
     #[arg(long)]
     wait_for_failover: bool,
-    /// Walk into the Moss runner's sight and verify an unsolicited challenge.
-    #[arg(long)]
+    /// Concede a solo ambush after every other party member declines.
+    #[arg(long, conflicts_with = "exploration_only")]
     ambush: bool,
     #[command(flatten)]
     table: TableArgs,
@@ -72,10 +72,10 @@ struct TownArgs {
 #[derive(clap::Args)]
 #[allow(clippy::struct_excessive_bools)] // Independent command-line switches.
 struct TableArgs {
-    /// Decline a challenge, then accept the reverse challenge and play it.
+    /// Play a practice duel. A third guest watches the public table.
     #[arg(long)]
     duel: bool,
-    /// Explore the Echo Vault and check the boss challenge before returning to the forest.
+    /// Explore the Echo Vault and reach its boss before returning to the forest.
     #[arg(long)]
     dungeon: bool,
     /// End the run in the forest before the boss game.
@@ -164,7 +164,19 @@ async fn explore(local: &Local, players: &mut [Player], args: &Args) -> Result<(
         leader.walk(Point { x: 0, z: 165 }),
         try_join_all(others.iter_mut().map(|p| p.walk(p.view.exit)))
     )?;
-    try_join_all(others.iter_mut().map(|p| p.travel(Zone::Forest))).await?;
+    let (traveller, rest) = others.split_first_mut().context("missing ally")?;
+    traveller.command(Command::Rally(leader.view.me.id)).await?;
+    traveller
+        .until("rally from town", |v| v.me.zone == Zone::Forest)
+        .await?;
+    ensure!(
+        traveller.view.can_reach(leader.view.me.at) && traveller.view.me.at != leader.view.me.at,
+        "unsafe rally landing"
+    );
+    traveller
+        .reject(Command::Rally(leader.view.me.id), Notice::RallyUnavailable)
+        .await?;
+    try_join_all(rest.iter_mut().map(|p| p.travel(Zone::Forest))).await?;
     check_party(players).await?;
     try_join_all(players.iter_mut().map(|p| p.approach(9))).await?;
     println!("Both regions accepted movement and the party regrouped at the forest boss.");
@@ -269,9 +281,6 @@ async fn encounter(local: &Local, players: &mut [Player], concede: bool) -> Resu
         }),
         "incorrect personal boss level, XP or risk preview"
     );
-    players[1]
-        .reject(Command::Challenge(9), Notice::Party)
-        .await?;
     players[0].command(Command::Challenge(9)).await?;
     try_join_all(players.iter_mut().map(|p| {
         p.until("ready check", |v| {
@@ -289,6 +298,15 @@ async fn encounter(local: &Local, players: &mut [Player], concede: bool) -> Resu
         "unexpected ready state"
     );
     let check = players[0].view.proposal.context("missing ready check")?.id;
+    players[1]
+        .reject(
+            Command::Ready {
+                check: uuid::Uuid::now_v7(),
+                accept: true,
+            },
+            Notice::Party,
+        )
+        .await?;
     ensure!(
         players
             .iter()
@@ -375,7 +393,7 @@ async fn run(args: &Args) -> Result<()> {
     ))
     .await?;
     if args.table.duel {
-        practice::check(&local, &mut players)
+        practice::check(&local, &mut players, &guests)
             .await
             .context("friendly challenge in town")?;
     }
@@ -391,7 +409,7 @@ async fn run(args: &Args) -> Result<()> {
             .context("exploring the Echo Vault")?;
     }
     if args.ambush {
-        ambush::visit(&mut players)
+        ambush::visit(&local, &mut players)
             .await
             .context("attracting the Moss runner")?;
     }
@@ -449,15 +467,11 @@ mod tests {
         assert!(Args::try_parse_from(["smoke"]).is_err());
         assert!(Args::try_parse_from(["smoke", "--port", "0"]).is_err());
         assert!(Args::try_parse_from(["smoke", "--port", "https://example.org"]).is_err());
-        assert!(
-            Args::try_parse_from([
-                "smoke",
-                "--port",
-                "12345",
-                "--exploration-only",
-                "--concede"
-            ])
-            .is_err()
-        );
+        for scenario in ["--ambush", "--concede"] {
+            assert!(
+                Args::try_parse_from(["smoke", "--port", "12345", "--exploration-only", scenario])
+                    .is_err()
+            );
+        }
     }
 }

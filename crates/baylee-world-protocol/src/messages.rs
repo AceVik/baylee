@@ -141,9 +141,9 @@ pub enum Command {
     },
     /// Leave the group.
     LeaveParty,
-    /// Leader starts a challenge against a nearby enemy.
+    /// Any free character may challenge a nearby enemy.
     Challenge(u16),
-    /// Agree to or cancel a party challenge.
+    /// Join or sit out a nearby ally's fight.
     Ready {
         /// A delayed answer cannot consent to a new challenge.
         check: Uuid,
@@ -203,6 +203,10 @@ pub enum Command {
     },
     /// Ask the realm to track a nearby hero. Manual movement cancels.
     Follow(Uuid),
+    /// Ask to spectate the public match of this character.
+    Watch(Uuid),
+    /// Request a safe landing near this party member from town.
+    Rally(Uuid),
 }
 
 /// Private, short-lived offer of an unscored table.
@@ -228,6 +232,10 @@ pub struct PartyInvitation {
 /// Unique even if the party retries the same target immediately.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReadyCheck {
+    /// Public character who made contact, irrespective of party rank.
+    pub initiator: Uuid,
+    /// Server countdown rounded up to seconds.
+    pub seconds: u8,
     /// Opaque one-use ID.
     pub id: Uuid,
     /// Specific opponent.
@@ -277,6 +285,21 @@ pub struct Member {
     pub zone: Zone,
     /// Has agreed to the proposed challenge.
     pub ready: bool,
+    /// Portrait ancestry, including across region boundaries.
+    pub people: crate::People,
+    /// Currently reserved for combat.
+    pub battling: bool,
+}
+
+/// Visible participants only. Never advertises a table address or credential.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Arena {
+    /// Additional reserved opponents in seat order.
+    pub reinforcements: Vec<u16>,
+    /// Online participants in seat order, by public character ID.
+    pub players: Vec<Uuid>,
+    /// Reserved opponent for PvE, absent for practice.
+    pub enemy: Option<u16>,
 }
 
 /// A trail leading to the reciprocal gate of one neighbouring region.
@@ -319,6 +342,8 @@ pub struct Snapshot {
     pub quest: Option<Quest>,
     /// Current group in leader-first order, empty while solo.
     pub party: Vec<Member>,
+    /// Active encounters in this region.
+    pub arenas: Vec<Arena>,
     /// Pending group invitation.
     pub invitation: Option<PartyInvitation>,
     /// Pending encounter NPC. Ready is required for a party.
@@ -387,6 +412,10 @@ pub enum Notice {
     DuelLost,
     /// Practice draw.
     DuelDraw,
+    /// No eligible public match is available.
+    WatchUnavailable,
+    /// Rally conditions or safe landing requirements were not met.
+    RallyUnavailable,
 }
 
 /// Public movement delta for a single avatar.
@@ -452,6 +481,8 @@ pub enum Event {
         seat: u8,
         /// Public display information for this particular encounter.
         rival: crate::Rival,
+        /// Other PvE opponents in seat order.
+        reinforcements: Vec<crate::Rival>,
     },
     /// Replace the line of an open conversation without opening a new one.
     Greeting {
@@ -462,6 +493,11 @@ pub enum Event {
     },
     /// A pending friendly challenge or its cancellation.
     DuelInvitation(Option<DuelInvitation>),
+    /// Gateway-only response. The viewer must still redeem a watch ticket.
+    Watch {
+        /// Canonical game ID, never a private seat token.
+        game: String,
+    },
     /// Private bookmarks. Never sent to a different character.
     Friends {
         /// Recipient.

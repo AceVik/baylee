@@ -4741,3 +4741,17 @@ AdventureSocialDuelRules
 AdventureSocialJoinRequest
 AdventureSocialMerge
 AdventureSocialGroupInvite
+AdventurePartyWatch
+AdventurePartyRally
+AdventurePartyInBattle
+AdventurePartyLeader
+AdventurePartyReady
+AdventurePartyMember
+WorldWatchUnavailable
+WorldRallyUnavailable
+AdventurePartyRallyTip
+AdventurePartyJoin
+AdventurePartyPass
+AdventurePartyCall
+AdventurePartyTimer
+AdventurePartySeal

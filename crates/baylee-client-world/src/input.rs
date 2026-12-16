@@ -17,6 +17,7 @@ use super::{
     actors::{Label, Person, ground},
     avatar::Avatar,
     camera,
+    scene::arena::Battlefields,
 };
 
 mod collect;
@@ -85,6 +86,7 @@ pub(super) struct Pointer<'w, 's> {
             &'static InheritedVisibility,
         ),
     >,
+    battlefields: Option<Res<'w, Battlefields>>,
     mouse: Res<'w, ButtonInput<MouseButton>>,
     keys: Option<Res<'w, ButtonInput<KeyCode>>>,
     #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
@@ -136,6 +138,15 @@ impl Pointer<'_, '_> {
                 MouseScrollUnit::Pixel => event.y / 72.0,
             })
             .sum()
+    }
+
+    fn watch(&self, cursor: Vec2, person: Option<Person>) -> Option<Uuid> {
+        let fields = self.battlefields.as_deref()?;
+        if let Some(person) = person {
+            return fields.participant(person);
+        }
+        let (camera, pose) = self.camera.single().ok()?;
+        fields.beneath(camera.viewport_to_world(pose, cursor).ok()?)
     }
 
     fn pick(
@@ -238,6 +249,30 @@ impl Route {
         if moving {
             client.send(Intent::Steer(Point::default()));
         }
+    }
+
+    fn select(
+        &mut self,
+        pointer: &Pointer,
+        client: &mut WorldClient,
+        visible: &mut Visibility,
+        cursor: Vec2,
+        pick: Option<(Point, Option<Person>)>,
+    ) -> bool {
+        let person = pick.and_then(|(_, person)| person);
+        if let Some(id) = pointer.watch(cursor, person) {
+            self.suspend(true);
+            *visible = Visibility::Hidden;
+            client.send(Intent::Watch(id));
+        } else if let Some(Person::Guest(id)) = person
+            && let Some(world) = client.view.as_deref()
+        {
+            let at = world.me.at;
+            self.select_guest(client, visible, id, at);
+        } else {
+            return false;
+        }
+        true
     }
 
     fn keyboard(
@@ -366,6 +401,12 @@ pub(super) fn inspect(
         else {
             return None;
         };
+        if pointer
+            .watch(cursor, Some(Person::Inhabitant(id)))
+            .is_some()
+        {
+            return None;
+        }
         world
             .npcs
             .iter()
@@ -405,7 +446,7 @@ pub(super) fn navigate(
     let click = pointer.mouse.just_pressed(MouseButton::Left);
     let now = time.elapsed_secs_f64();
     let inactive = client.exit || world.paused || world.battling;
-    let locked = inactive || client.dialogue.is_some() || world.proposal.is_some();
+    let locked = inactive || client.dialogue.is_some() || world.committed();
     // HUD input runs first. Mute held directions normally, but never let
     // the corresponding key-up replace the route just requested with T.
     let hud_route = client.keyboard_blocked
@@ -459,11 +500,15 @@ pub(super) fn navigate(
     let pick = cursor
         .filter(|&pos| click || ((down || release) && route.steering(pos, now)))
         .and_then(|pos| pointer.pick(pos, window.scale_factor(), world, click));
-    if click && let Some((_, Some(Person::Guest(id)))) = pick {
-        let at = world.me.at;
-        route.select_guest(&mut client, &mut visible, id, at);
+    if click
+        && let Some(cursor) = cursor
+        && route.select(&pointer, &mut client, &mut visible, cursor, pick)
+    {
         return;
     }
+    let Some(world) = client.view.as_deref() else {
+        return;
+    };
     let intents = route.step(world, now, click, pick);
     if !down {
         route.pressed = None;

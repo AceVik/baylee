@@ -8,7 +8,7 @@ use baylee_world_protocol::{
 use bevy::prelude::*;
 
 use crate::{
-    projection::{Goal, item_name, leader, npc, words},
+    projection::{Goal, item_name, npc, opponent_table, words},
     shell::Canvas,
 };
 
@@ -45,7 +45,13 @@ impl Canvas<'_, '_, '_> {
         let Some(enemy) = npc(view, id).filter(|n| n.role == NpcRole::Enemy) else {
             return;
         };
+        let watching = opponent_table(view, id).is_some();
         let (kind, hint, ink) = match enemy.disposition {
+            _ if watching => (
+                Phrase::AdventurePartyInBattle,
+                Phrase::AdventurePartyWatch,
+                tokens::ACCENT,
+            ),
             Disposition::Aggressive => (
                 Phrase::WorldAggressiveEnemy,
                 Phrase::WorldAggressiveTip,
@@ -86,17 +92,15 @@ impl Canvas<'_, '_, '_> {
         self.badge(row, self.tr(kind), ink);
         self.rule(pane);
         self.body(pane, self.tr(hint));
+        if watching {
+            return;
+        }
         self.enemy_rewards(pane, view, enemy.id, ink);
         if let Some((_, setup)) = view.enemy_setup.iter().find(|(id, _)| *id == enemy.id) {
             self.enemy_opening(pane, *setup, ink);
         }
         if !view.party.is_empty() {
-            let party = if leader(view) {
-                Phrase::WorldGather
-            } else {
-                Phrase::WorldLead
-            };
-            self.note(pane, self.tr(party), tokens::INK);
+            self.note(pane, self.tr(Phrase::WorldGather), tokens::INK);
         }
         if let Some(q) = &view.quest
             && Goal::for_quest(view, q).targets(enemy)

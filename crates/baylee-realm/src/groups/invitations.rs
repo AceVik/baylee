@@ -57,7 +57,7 @@ fn a_solo_request_reaches_only_the_leader_and_preserves_existing_seats() {
 }
 
 #[test]
-fn two_pairs_merge_in_inviting_leader_order_and_all_four_must_vote() {
+fn two_pairs_merge_in_inviting_leader_order_and_can_join_a_members_fight() {
     let mut groups = Groups::default();
     let now = Instant::now();
     let [a, b, c, d] = std::array::from_fn(|_| Uuid::now_v7());
@@ -77,13 +77,15 @@ fn two_pairs_merge_in_inviting_leader_order_and_all_four_must_vote() {
         assert_eq!(groups.roster(member), [c, d, a, b]);
         assert!(groups.invitation(member).is_none());
     }
-    assert_eq!(groups.propose(a, 9, now), Err(Notice::Party));
-    groups.propose(c, 9, now).unwrap();
-    let check = groups.proposed(b).unwrap().id;
-    for member in [d, a] {
+    groups
+        .propose(a, Uuid::now_v7(), 9, &[b, d, c], now)
+        .unwrap();
+    let check = groups.prompt(b, now).unwrap().id;
+    for member in [d, c] {
         assert_eq!(groups.vote(member, check, true, now), Ok(None));
     }
-    assert_eq!(groups.vote(b, check, true, now), Ok(Some((c, 9))));
+    assert_eq!(groups.vote(b, check, true, now), Ok(Some(a)));
+    assert_eq!(groups.take_team(a, now), Some((9, vec![a, c, d, b])));
 }
 
 #[test]
@@ -124,7 +126,10 @@ fn a_transfer_disconnect_or_ready_check_on_either_side_revokes_consent() {
         assert_eq!(groups.answer(c, a, travel, true, now), Err(Notice::Party));
         let ready = request(&mut groups, a, d, c, now);
         let leader = groups.roster(member)[0];
-        groups.propose(leader, 7, now).unwrap();
+        let partner = groups.roster(member)[1];
+        groups
+            .propose(leader, Uuid::now_v7(), 7, &[partner], now)
+            .unwrap();
         assert_eq!(groups.answer(c, a, ready, true, now), Err(Notice::Party));
         assert_eq!(groups.invite(a, d, now), Err(Notice::Party));
         groups.cancel_challenges(7);

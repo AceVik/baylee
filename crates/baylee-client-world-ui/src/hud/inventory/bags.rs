@@ -8,10 +8,10 @@ use bevy::{
     ui::{ColorStop, LinearGradient},
 };
 
-use super::{Sale, details::Preview, gestures::Cell, sale::Goods};
+use super::{Sale, details::Preview, gestures::Cell, item_panel, sale::Goods};
 use crate::{
     input::{Action, button, choice},
-    projection::item_name,
+    projection::{item_name, rarity_color},
     shell::Canvas,
 };
 
@@ -174,11 +174,11 @@ impl Canvas<'_, '_, '_> {
         );
         self.cmd.entity(bag).insert((
             BackgroundGradient::from(LinearGradient::to_bottom(vec![
-                ColorStop::percent(Color::srgb(0.134, 0.105, 0.087), 0.),
-                ColorStop::percent(Color::srgb(0.055, 0.055, 0.07), 27.),
-                ColorStop::percent(Color::srgb(0.089, 0.076, 0.079), 100.),
+                ColorStop::percent(Color::srgba(0.25, 0.20, 0.15, 0.56), 0.),
+                ColorStop::percent(Color::srgba(0.075, 0.10, 0.13, 0.60), 21.),
+                ColorStop::percent(Color::srgba(0.025, 0.045, 0.063, 0.85), 100.),
             ])),
-            BorderColor::all(tokens::BRONZE.with_alpha(0.55)),
+            BorderColor::all(tokens::BRONZE.with_alpha(0.34)),
         ));
         bag
     }
@@ -202,7 +202,7 @@ impl Canvas<'_, '_, '_> {
             cell,
             Role::Tile,
             Pickable::default(),
-            BackgroundColor(Color::srgb(0.026, 0.028, 0.043)),
+            BackgroundColor(Color::srgba(0.019, 0.035, 0.053, 0.72)),
             BorderColor {
                 top: Color::srgb(0.015, 0.013, 0.019),
                 bottom: Color::srgb(0.282, 0.228, 0.181),
@@ -214,7 +214,10 @@ impl Canvas<'_, '_, '_> {
             stack: Some(stack), ..
         } = cell
         {
-            self.item_art(tile, stack.item, side - 5., true);
+            self.cmd
+                .entity(tile)
+                .insert(item_panel(rarity_color(stack.item.rarity())));
+            self.item_art(tile, stack.item, side - 6., true);
             if stack.item.stackable() {
                 self.stack_label(tile, stack);
             }

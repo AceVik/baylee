@@ -14,6 +14,7 @@ use bevy::prelude::*;
 
 use super::{
     details::Preview,
+    item_panel,
     sale::{Goods, Sale},
 };
 use crate::{
@@ -82,6 +83,7 @@ impl Canvas<'_, '_, '_> {
                 slot.is_none_or(|stack| stack.item == item && stack.count < item.stack_limit())
             });
         let tint = rarity_color(item.rarity());
+        let available = !owned && !poor && !full;
         let tile = self.node(
             row,
             Node {
@@ -90,6 +92,7 @@ impl Canvas<'_, '_, '_> {
                 flex_grow: 1.,
                 align_self: AlignSelf::Stretch,
                 align_items: AlignItems::Center,
+                min_height: m.px(72.),
                 border: UiRect::all(px_fixed(1.)),
                 border_radius: BorderRadius::all(m.px(6.)),
                 column_gap: m.px(8.),
@@ -101,10 +104,9 @@ impl Canvas<'_, '_, '_> {
             Pickable::default(),
             Role::Tile,
             Preview::Stock(item, asking),
-            BackgroundColor(tint.with_alpha(0.052)),
-            BorderColor::all(tint.with_alpha(0.37)),
+            item_panel(tint),
         ));
-        self.item_art(tile, item, 56., true);
+        self.item_art(tile, item, 54., available);
         let label = self.column(tile, 2.);
         self.bold(label, self.tr(item_name(item)), tint);
         let cost = self.row(label, 6.);
@@ -127,28 +129,62 @@ impl Canvas<'_, '_, '_> {
                 };
                 self.note(label, self.tr(reason), tokens::DANGER);
             } else {
-                self.note(label, self.tr(Phrase::WorldBuy), tokens::INK);
+                let buy = self.row(label, 5.);
+                self.icon(buy, glyph::TAG, m.small, tokens::GAIN);
+                self.note(buy, self.tr(Phrase::WorldBuy), tokens::GAIN);
             }
         }
     }
 
     fn confirm_sale(&mut self, parent: Entity, sale: Sale, me: &Character) {
-        let (label, total) = match sale.goods {
+        let (item, label, total) = match sale.goods {
             Goods::Stack { stack, count, .. } => (
+                Some(stack.item),
                 self.tr(item_name(stack.item)),
                 u32::from(item_sale_price(me, stack.item)) * u32::from(count),
             ),
             Goods::Card(index) => (
+                None,
                 decks::CARDS[usize::from(index)],
                 u32::from(card_sale_price(me, index)),
             ),
         };
-        let row = self.row(parent, 8.);
-        let name = self.column(row, 0.);
+        let m = self.kit.m;
+        let tray = self.node(
+            parent,
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: m.px(7.),
+                padding: UiRect::all(m.px(8.)),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::all(m.px(6.)),
+                ..default()
+            },
+        );
+        self.cmd.entity(tray).insert(item_panel(tokens::GOLD));
+        let header = self.row(tray, 8.);
+        if let Some(item) = item {
+            self.item_art(header, item, 38., true);
+        } else {
+            self.icon(header, glyph::LIBRARY, m.text, tokens::ACCENT);
+        }
+        let name = self.column(header, 0.);
         self.bold(name, label, tokens::INK);
+        let row = self.node(
+            tray,
+            Node {
+                align_items: AlignItems::Center,
+                flex_wrap: FlexWrap::Wrap,
+                justify_content: JustifyContent::SpaceBetween,
+                column_gap: m.px(8.),
+                row_gap: m.px(5.),
+                ..default()
+            },
+        );
         if let Goods::Stack { slot, stack, count } = sale.goods
             && stack.count > 1
         {
+            let controls = self.row(row, 6.);
             let quantity = |count| {
                 Action::Sale(Sale {
                     goods: Goods::Stack { slot, stack, count },
@@ -156,20 +192,20 @@ impl Canvas<'_, '_, '_> {
                 })
             };
             self.compact(
-                row,
+                controls,
                 glyph::MINUS,
                 "",
                 button("sell-less", quantity(count.saturating_sub(1).max(1))),
             );
-            self.badge(row, &format!("{count} / {}", stack.count), tokens::INK);
+            self.badge(controls, &format!("{count} / {}", stack.count), tokens::INK);
             self.compact(
-                row,
+                controls,
                 glyph::PLUS,
                 "",
                 button("sell-more", quantity((count + 1).min(stack.count))),
             );
             self.compact(
-                row,
+                controls,
                 glyph::LIBRARY,
                 self.tr(Phrase::BrowseAll),
                 button("sell-all", quantity(stack.count)),
@@ -201,7 +237,18 @@ impl Canvas<'_, '_, '_> {
                 continue;
             }
             any = true;
-            let row = self.row(parent, 8.);
+            let m = self.kit.m;
+            let row = self.node(
+                parent,
+                Node {
+                    align_items: AlignItems::Center,
+                    padding: UiRect::axes(m.px(8.), m.px(4.)),
+                    column_gap: m.px(7.),
+                    border: UiRect::all(px_fixed(1.)),
+                    border_radius: BorderRadius::all(m.px(5.)),
+                    ..default()
+                },
+            );
             self.icon(row, glyph::LIBRARY, self.kit.m.text, tokens::ACCENT);
             let name = self.column(row, 0.);
             self.bold(name, label, tokens::INK);
@@ -211,6 +258,12 @@ impl Canvas<'_, '_, '_> {
                 goods: Goods::Card(index),
             };
             let selected = self.selection.sale == Some(sale);
+            let edge = if selected {
+                tokens::GOLD
+            } else {
+                tokens::ACCENT
+            };
+            self.cmd.entity(row).insert(item_panel(edge));
             let price = format!(
                 "{} {}",
                 card_sale_price(me, index),

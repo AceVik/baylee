@@ -34,14 +34,18 @@ impl Canvas<'_, '_, '_> {
             },
         );
         self.cmd.entity(stage).insert((
-            BorderColor::all(tokens::BORDER),
+            BorderColor {
+                top: tokens::GOLD.with_alpha(0.40),
+                bottom: tokens::BRONZE.with_alpha(0.32),
+                ..BorderColor::all(tokens::BORDER)
+            },
             BackgroundGradient::from(RadialGradient::new(
                 UiPosition::CENTER.at_y(Val::Percent(36.)),
-                RadialGradientShape::Ellipse(Val::Percent(49.), Val::Percent(70.)),
+                RadialGradientShape::Ellipse(Val::Percent(55.), Val::Percent(75.)),
                 vec![
-                    ColorStop::percent(Color::srgb(0.36, 0.27, 0.19), 0.),
-                    ColorStop::percent(Color::srgb(0.092, 0.119, 0.14), 63.),
-                    ColorStop::percent(tokens::OPAQUE, 100.),
+                    ColorStop::percent(Color::srgba(0.40, 0.32, 0.22, 0.93), 0.),
+                    ColorStop::percent(Color::srgba(0.11, 0.20, 0.24, 0.85), 57.),
+                    ColorStop::percent(tokens::OPAQUE.with_alpha(0.92), 100.),
                 ],
             )),
         ));

@@ -284,7 +284,7 @@ fn visible(client: &WorldClient, draft: &Draft) -> bool {
         && client
             .view
             .as_ref()
-            .is_some_and(|v| !v.battling && !v.paused && v.proposal.is_none())
+            .is_some_and(|v| !v.battling && !v.paused)
 }
 
 #[derive(SystemParam)]

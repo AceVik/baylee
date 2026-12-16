@@ -2,7 +2,7 @@
 //! Bevy transitions as the desktop client without a renderer or a real login.
 mod upgrade;
 
-use super::{Destination, Fault, LobbyShown, Visit, install_bridge, link};
+use super::{Destination, EncounterPresentation, Fault, LobbyShown, Visit, install_bridge, link};
 use crate::{DuelCommand, DuelPhase, InstalledHost, LobbyState, OpeningFormat};
 use baylee_client_core::lobby::LobbyEvent;
 use baylee_world_client_core::{Phase, WorldClient};
@@ -11,7 +11,7 @@ use baylee_world_protocol::{
     Point, Rival, Snapshot, VERSION, Words, Zone, wire,
 };
 use bevy::prelude::*;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 use tungstenite::Message;
@@ -37,23 +37,48 @@ fn accept(listener: &TcpListener) -> TcpStream {
     }
 }
 
-fn response(listener: &TcpListener, path: &str, credential: &str, body: &[u8]) {
-    let mut socket = accept(listener);
-    let mut request = BufReader::new(&socket).lines().map(Result::unwrap);
-    assert!(request.next().unwrap().starts_with(path));
+fn request(listener: &TcpListener, path: &str, credential: &str) -> (TcpStream, Vec<u8>) {
+    let socket = accept(listener);
+    let mut request = BufReader::new(&socket);
+    let mut line = String::new();
+    request.read_line(&mut line).unwrap();
+    assert!(line.starts_with(path));
     let expected = format!("Authorization: Bearer {credential}");
-    assert!(
-        request
-            .take_while(|line| !line.is_empty())
-            .any(|line| line.eq_ignore_ascii_case(&expected))
-    );
+    let mut authorized = false;
+    let mut length = 0;
+    loop {
+        line.clear();
+        assert_ne!(request.read_line(&mut line).unwrap(), 0);
+        let line = line.trim_end();
+        if line.is_empty() {
+            break;
+        }
+        authorized |= line.eq_ignore_ascii_case(&expected);
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("Content-Length")
+        {
+            length = value.trim().parse().unwrap();
+        }
+    }
+    assert!(authorized);
+    let mut body = vec![0; length];
+    request.read_exact(&mut body).unwrap();
+    (socket, body)
+}
+
+fn respond(mut socket: TcpStream, status: &str, body: &[u8]) {
     write!(
         socket,
-        "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+        "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
         body.len()
     )
     .unwrap();
     socket.write_all(body).unwrap();
+}
+
+fn response(listener: &TcpListener, path: &str, credential: &str, body: &[u8]) {
+    let (socket, _) = request(listener, path, credential);
+    respond(socket, "200 OK", body);
 }
 
 fn step_until(app: &mut App, done: impl Fn(&World) -> bool) {
@@ -110,7 +135,7 @@ fn dial(app: &mut App, listener: &TcpListener) {
 }
 
 #[allow(clippy::result_large_err)] // tungstenite's callback signature
-fn connected_desktop() -> (App, tungstenite::WebSocket<TcpStream>) {
+fn connected_desktop() -> (App, TcpListener, tungstenite::WebSocket<TcpStream>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let mut app = desktop(&listener);
@@ -125,7 +150,7 @@ fn connected_desktop() -> (App, tungstenite::WebSocket<TcpStream>) {
         },
     )
     .unwrap();
-    (app, peer)
+    (app, listener, peer)
 }
 
 fn saved_hero() -> Hero {
@@ -152,7 +177,7 @@ fn read_command(peer: &mut tungstenite::WebSocket<TcpStream>) -> Command {
 
 #[test]
 fn returning_player_can_select_a_hero_from_the_first_socket_event() {
-    let (mut app, mut peer) = connected_desktop();
+    let (mut app, _, mut peer) = connected_desktop();
     let hero = saved_hero();
     let roster = Event::Roster(vec![hero.clone()]);
     app.world_mut().resource_mut::<Visit>().attempts = 2;
@@ -172,7 +197,7 @@ fn returning_player_can_select_a_hero_from_the_first_socket_event() {
 
 #[test]
 fn discovered_gateway_handles_editor_then_logout_revokes_the_socket() {
-    let (mut app, mut peer) = connected_desktop();
+    let (mut app, _, mut peer) = connected_desktop();
     send_event(&mut peer, &Event::Create);
     step_until(&mut app, |world| {
         world.resource::<WorldClient>().phase == Phase::Editor
@@ -272,6 +297,7 @@ fn bellkeeper_ticket(game: &str, token: &str, seat: u8) -> Event {
         game: game.into(),
         token: token.into(),
         seat,
+        reinforcements: Vec::new(),
         rival: Rival {
             zone: Zone::Dungeon,
             name: Words {
@@ -296,6 +322,13 @@ fn malformed_events_and_untrusted_route_ids_are_rejected_before_handoff() {
     assert!(ticket("../other", &token, 0).is_err());
     assert!(ticket(&game, &token, 4).is_err());
     assert!(ticket(&game, "invalid", 0).is_err());
+    assert!(check(Event::Watch { game }).is_ok());
+    assert!(
+        check(Event::Watch {
+            game: "../other".into()
+        })
+        .is_err()
+    );
 }
 
 fn settlement() -> Event {
@@ -351,6 +384,7 @@ fn settlement() -> Event {
         quest_zone: None,
         quest: None,
         party: vec![],
+        arenas: vec![],
         invitation: None,
         proposal: None,
         trade: None,
@@ -364,7 +398,7 @@ fn scoped_builder_saves_to_the_same_world_socket_and_preserves_a_later_edit() {
     use crate::lobby::BuildPress;
     use baylee_client_core::deckbuilder::Zone as List;
 
-    let (mut app, mut peer) = connected_desktop();
+    let (mut app, _, mut peer) = connected_desktop();
     let mut event = settlement();
     send_event(&mut peer, &event);
     step_until(&mut app, |world| {
@@ -429,7 +463,7 @@ fn expedition_builder_saves_the_full_fixed_size_list_with_its_commander() {
     use baylee_client_core::deckbuilder::Zone as List;
     use baylee_world_protocol::decks::expedition as ex;
 
-    let (mut app, mut peer) = connected_desktop();
+    let (mut app, _, mut peer) = connected_desktop();
     let mut event = settlement();
     let Event::View(ref mut view) = event else {
         unreachable!()
@@ -492,11 +526,12 @@ fn roster_on_reconnect_waits_for_the_open_table_to_close() {
         &mut client,
         &mut app.world_mut().commands(),
         "",
+        "",
         Event::Roster(vec![hero]),
     );
     assert_eq!(client.phase, Phase::Duel);
     assert!(!visit.battling);
-    app.insert_resource(client);
+    app.insert_resource(client).insert_resource(visit);
     app.world_mut()
         .run_system_once(super::return_from_table)
         .unwrap();
@@ -517,12 +552,15 @@ fn each_encounter_opens_its_local_stage_only_once() {
         let mut world = World::new();
         world.insert_resource(Visit {
             last_game: Some(uuid::Uuid::now_v7().to_string()),
-            rival: Some(baylee_world_protocol::Rival {
-                zone,
-                name: baylee_world_protocol::Words {
-                    de: "Eule".into(),
-                    en: "Owl".into(),
+            presentation: Some(EncounterPresentation {
+                rival: Rival {
+                    zone,
+                    name: Words {
+                        de: "Eule".into(),
+                        en: "Owl".into(),
+                    },
                 },
+                reinforcements: Vec::new(),
             }),
             ..default()
         });
@@ -538,7 +576,7 @@ fn each_encounter_opens_its_local_stage_only_once() {
             world.resource::<ActiveTableTheme>().0,
             TableTheme::Adventure(place)
         );
-        assert!(world.resource::<Visit>().rival.is_none());
+        assert!(world.resource::<Visit>().presentation.is_none());
         world
             .run_system_once(crate::feltmat::reset_table_theme)
             .unwrap();
@@ -565,12 +603,16 @@ fn a_seat_opens_the_real_table_host_only_once_and_uses_its_own_credential() {
         &mut client,
         &mut app.world_mut().commands(),
         &gateway,
+        "fixture",
         ticket.clone(),
     );
     app.world_mut().flush();
     assert_eq!(client.phase, Phase::Duel);
     assert!(app.world().contains_resource::<InstalledHost>());
-    assert_eq!(visit.rival.as_ref().unwrap().zone, Zone::Dungeon);
+    assert_eq!(
+        visit.presentation.as_ref().unwrap().rival.zone,
+        Zone::Dungeon
+    );
     response(
         &listener,
         &format!("POST {} HTTP/", baylee_protocol::WS_TICKET_PATH),
@@ -581,6 +623,7 @@ fn a_seat_opens_the_real_table_host_only_once_and_uses_its_own_credential() {
         &mut client,
         &mut app.world_mut().commands(),
         &gateway,
+        "fixture",
         settlement(),
     );
     assert_eq!(
@@ -588,11 +631,12 @@ fn a_seat_opens_the_real_table_host_only_once_and_uses_its_own_credential() {
         Phase::Duel,
         "the table holds the result screen"
     );
-    app.insert_resource(client);
+    app.insert_resource(client).insert_resource(visit);
     app.world_mut()
         .run_system_once(super::return_from_table)
         .unwrap();
     let mut client = app.world_mut().remove_resource::<WorldClient>().unwrap();
+    let mut visit = app.world_mut().remove_resource::<Visit>().unwrap();
     assert_eq!(client.phase, Phase::Exploring);
     assert_eq!(client.view.as_ref().unwrap().me.gold, 42);
     assert!(!visit.battling);
@@ -600,11 +644,175 @@ fn a_seat_opens_the_real_table_host_only_once_and_uses_its_own_credential() {
         &mut client,
         &mut app.world_mut().commands(),
         &gateway,
+        "fixture",
         ticket,
     );
     app.world_mut().flush();
     assert_eq!(client.phase, Phase::Exploring);
     assert_eq!(app.world().resource::<Messages<DuelCommand>>().len(), 1);
+}
+
+fn begin_watching(
+    app: &mut App,
+    listener: &TcpListener,
+    peer: &mut tungstenite::WebSocket<TcpStream>,
+    game: &str,
+) -> TcpStream {
+    app.init_resource::<crate::Duel>()
+        .init_resource::<crate::feltmat::ActiveTableTheme>()
+        .add_systems(Update, |host: Option<ResMut<InstalledHost>>| {
+            if let Some(mut host) = host {
+                drop(host.0.poll());
+            }
+        });
+    send_event(peer, &settlement());
+    step_until(app, |world| {
+        world.resource::<WorldClient>().phase == Phase::Exploring
+    });
+    send_event(peer, &Event::Watch { game: game.into() });
+    step_until(app, |world| world.contains_resource::<InstalledHost>());
+    let world = app.world_mut();
+    assert!(world.resource::<InstalledHost>().0.watching());
+    assert_eq!(world.resource::<WorldClient>().phase, Phase::Duel);
+    assert!(!world.resource::<Visit>().battling);
+    assert!(world.resource::<Visit>().presentation.is_none());
+    world
+        .resource_mut::<NextState<DuelPhase>>()
+        .set(DuelPhase::Opening);
+    app.update();
+
+    let (socket, body) = request(
+        listener,
+        &format!("POST {} HTTP/", baylee_protocol::WS_TICKET_PATH),
+        "fixture",
+    );
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+        serde_json::json!({"socket": "watch", "game": game})
+    );
+    socket
+}
+
+#[test]
+#[allow(clippy::result_large_err)] // tungstenite's callback signature
+fn watching_uses_the_gallery_and_returns_to_the_live_adventure_visit() {
+    use bevy::ecs::system::RunSystemOnce as _;
+    let (mut app, listener, mut peer) = connected_desktop();
+    let game = uuid::Uuid::now_v7().to_string();
+    let ticket = begin_watching(&mut app, &listener, &mut peer, &game);
+    respond(ticket, "200 OK", br#"{"ticket":"adventure-fixture"}"#);
+
+    let gallery = std::thread::scope(|scope| {
+        let accepted = scope.spawn(|| {
+            tungstenite::accept_hdr(
+                accept(&listener),
+                |request: &tungstenite::handshake::server::Request, reply| {
+                    let path = baylee_protocol::watch_socket_path(&game, "adventure-fixture");
+                    assert_eq!(request.uri(), path.as_str());
+                    assert!(!request.headers().contains_key("Authorization"));
+                    Ok(reply)
+                },
+            )
+            .unwrap()
+        });
+        step_until(&mut app, |_| accepted.is_finished());
+        accepted.join().unwrap()
+    });
+    let mut latest = settlement();
+    if let Event::View(view) = &mut latest {
+        view.me.gold = 127;
+    }
+    send_event(&mut peer, &latest);
+    step_until(&mut app, |world| {
+        world
+            .resource::<WorldClient>()
+            .view
+            .as_ref()
+            .unwrap()
+            .me
+            .gold
+            == 127
+    });
+
+    let world = app.world_mut();
+    let mut duel = world.resource_mut::<crate::Duel>();
+    duel.watching = true;
+    crate::input::menu_click(&mut duel, crate::hud::MenuAction::Concede, false);
+    world
+        .run_system_once(crate::hud::spectators::leave_watching)
+        .unwrap();
+    let messages = world.resource::<Messages<DuelCommand>>();
+    assert!(
+        messages
+            .get_cursor()
+            .read(messages)
+            .any(|msg| matches!(msg, DuelCommand::Close))
+    );
+    world
+        .resource_mut::<NextState<DuelPhase>>()
+        .set(DuelPhase::Closed);
+    app.update();
+    let mut client = app.world_mut().resource_mut::<WorldClient>();
+    assert_eq!(client.phase, Phase::Exploring);
+    assert_eq!(client.view.as_ref().unwrap().me.gold, 127);
+    client.send(Command::Travel);
+    app.update();
+    assert_eq!(read_command(&mut peer), Command::Travel);
+    drop(gallery);
+}
+
+#[test]
+fn an_expired_gallery_grant_closes_the_opening_table() {
+    let (mut app, listener, mut peer) = connected_desktop();
+    let game = uuid::Uuid::now_v7().to_string();
+    let ticket = begin_watching(&mut app, &listener, &mut peer, &game);
+    respond(ticket, "409 Conflict", b"{}");
+    step_until(&mut app, |world| {
+        world.resource::<WorldClient>().notice
+            == Some(baylee_world_protocol::Notice::WatchUnavailable)
+    });
+    let messages = app.world().resource::<Messages<DuelCommand>>();
+    assert!(
+        messages
+            .get_cursor()
+            .read(messages)
+            .any(|msg| matches!(msg, DuelCommand::Close))
+    );
+}
+
+#[test]
+fn an_assigned_seat_takes_over_an_open_gallery() {
+    let (mut app, listener, mut peer) = connected_desktop();
+    let watched = uuid::Uuid::now_v7().to_string();
+    let watch_request = begin_watching(&mut app, &listener, &mut peer, &watched);
+    let played = uuid::Uuid::now_v7().to_string();
+    let token = "c".repeat(64);
+    send_event(&mut peer, &bellkeeper_ticket(&played, &token, 0));
+    step_until(&mut app, |world| {
+        let messages = world.resource::<Messages<DuelCommand>>();
+        messages
+            .get_cursor()
+            .read(messages)
+            .any(|msg| matches!(msg, DuelCommand::Close))
+    });
+    assert!(app.world().resource::<InstalledHost>().0.watching());
+    app.world_mut()
+        .resource_mut::<NextState<DuelPhase>>()
+        .set(DuelPhase::Closed);
+    step_until(&mut app, |world| {
+        !world.resource::<InstalledHost>().0.watching()
+    });
+    let (seat_request, body) = request(
+        &listener,
+        &format!("POST {} HTTP/", baylee_protocol::WS_TICKET_PATH),
+        &token,
+    );
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+        serde_json::json!({"socket": "seat", "game": played})
+    );
+    respond(seat_request, "200 OK", b"{}");
+    respond(watch_request, "409 Conflict", b"{}");
 }
 
 #[test]

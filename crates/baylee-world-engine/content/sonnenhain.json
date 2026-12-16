@@ -423,7 +423,7 @@
       { "id": 21, "level": 8, "gold": 8, "gear": "Charm", "card": false, "respawn_secs": 30 },
       { "id": 22, "level": 10, "gold": 10, "gear": "Hood", "card": false, "respawn_secs": 35 },
       { "id": 23, "level": 12, "gold": 14, "gear": "Pauldrons", "card": false, "respawn_secs": 55 },
-      { "id": 24, "level": 15, "gold": 25, "gear": "Crown", "card": true, "respawn_secs": 120 },
+      { "id": 24, "level": 15, "gold": 25, "gear": "Crown", "card": true, "respawn_secs": 120, "reinforcements": [22, 0, 0] },
       { "id": 31, "level": 20, "xp": 200, "risk": 3, "enemy_life": 14, "enemy_opening": "Supplies", "gold": 12, "gear": "BoarCap", "card": false, "respawn_secs": 70 },
       { "id": 32, "level": 26, "xp": 260, "risk": 4, "enemy_life": 17, "enemy_opening": "Insight", "gold": 15, "gear": "Irontreads", "card": false, "respawn_secs": 85 },
       { "id": 33, "level": 32, "xp": 340, "risk": 5, "enemy_life": 20, "enemy_opening": "Fortune", "gold": 19, "gear": "Tideglass", "card": false, "respawn_secs": 100 },

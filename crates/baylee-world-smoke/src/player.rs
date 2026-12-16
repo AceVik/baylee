@@ -437,11 +437,13 @@ impl Player {
     pub async fn seat(&mut self) -> Result<Seat> {
         self.wait("private seat", |_, event| match event {
             Event::Seat {
+                reinforcements,
                 game,
                 token,
                 seat: number,
                 rival,
             } => Some(Seat {
+                reinforcements,
                 game,
                 token,
                 number,
@@ -455,8 +457,12 @@ impl Player {
     async fn settlement(&mut self) -> Result<Notice> {
         let revision = self.view.me.revision;
         ensure!(
-            self.view.npcs.iter().all(|n| n.id != 9),
-            "reserved enemy still visible"
+            self.view.battling
+                && self.view.npcs.iter().any(|n| n.id == 9)
+                && self.view.arenas.iter().any(|arena| {
+                    arena.enemy == Some(9) && arena.players.contains(&self.view.me.id)
+                }),
+            "missing boss or hero in the active arena"
         );
         let notice = loop {
             match self.event().await? {
@@ -470,6 +476,13 @@ impl Player {
             !s.battling && s.me.revision > revision
         })
         .await?;
+        ensure!(
+            self.view
+                .arenas
+                .iter()
+                .all(|arena| !arena.players.contains(&self.view.me.id)),
+            "settled hero still in an arena"
+        );
         Ok(notice)
     }
 

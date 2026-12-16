@@ -79,8 +79,18 @@ fn gateway_binds_identity_and_rejects_role_confusion() {
     assert!(matches!(next(&mut upstream),
         GatewayIn::Worker { worker: id, message: WorkerUp::Heartbeat } if id == worker.id));
     assert!(!hub.send_player(worker.id, &Event::Create));
+    assert!(!hub.dispatch(
+        &link,
+        RealmOut::Player {
+            session: peer.id,
+            event: Event::Watch {
+                game: Uuid::now_v7().to_string()
+            },
+        }
+    ));
     assert!(!link.send_worker(peer.id, &WorkerDown::Heartbeat));
     let seat = Event::Seat {
+        reinforcements: vec![],
         game: String::new(),
         rival: rival(),
         token: String::new(),
@@ -363,6 +373,50 @@ fn malformed_practice_grants_never_enter_the_launch_queue() {
 }
 
 #[test]
+fn reinforcements_stay_in_the_same_zone_and_fit_one_opposing_team() {
+    let (hub, _orders) = Hub::new(None);
+    let (link, _upstream) = Relay::new();
+    let launch = |reinforcements| {
+        hub.dispatch(
+            &link,
+            RealmOut::Launch {
+                encounter: Uuid::now_v7(),
+                players: vec![Entrant {
+                    session: Uuid::now_v7(),
+                    starter: 0,
+                    life: 5,
+                    opening: Opening::default(),
+                    expedition: None,
+                    earned: false,
+                    victories: 0,
+                    cards: vec![],
+                    deck: vec![],
+                }],
+                tier: 0,
+                enemy: EnemySetup::default(),
+                rival: rival(),
+                reinforcements,
+            },
+        )
+    };
+    let mut foe = baylee_world_protocol::Reinforcement {
+        rival: rival(),
+        tier: 2,
+        enemy: EnemySetup::default(),
+    };
+    assert!(launch(vec![foe.clone(); 3]));
+    assert!(!launch(vec![foe.clone(); 4]));
+    foe.tier = 3;
+    assert!(!launch(vec![foe.clone()]));
+    foe.tier = 0;
+    foe.enemy.life = Some(0);
+    assert!(!launch(vec![foe.clone()]));
+    foe.enemy.life = None;
+    foe.rival.zone = baylee_world_protocol::Zone::Forest;
+    assert!(!launch(vec![foe]));
+}
+
+#[test]
 fn congested_admission_never_reports_an_unconfirmed_abort() {
     let (hub, _orders) = Hub::new(None);
     let (link, mut upstream) = Relay::new();
@@ -377,6 +431,7 @@ fn congested_admission_never_reports_an_unconfirmed_abort() {
         &link,
         RealmOut::Launch {
             encounter,
+            reinforcements: vec![],
             tier: 0,
             enemy: EnemySetup::default(),
             rival: rival(),
@@ -398,6 +453,7 @@ fn congested_admission_never_reports_an_unconfirmed_abort() {
         &link,
         RealmOut::Launch {
             encounter,
+            reinforcements: vec![],
             players: players.clone(),
             enemy: EnemySetup::default(),
             rival: rival(),
@@ -408,6 +464,7 @@ fn congested_admission_never_reports_an_unconfirmed_abort() {
         &link,
         RealmOut::Launch {
             encounter,
+            reinforcements: vec![],
             players: players.clone(),
             tier: 2,
             enemy: EnemySetup {
@@ -423,6 +480,7 @@ fn congested_admission_never_reports_an_unconfirmed_abort() {
         &link,
         RealmOut::Launch {
             encounter,
+            reinforcements: vec![],
             players: players.clone(),
             tier: 0,
             enemy: EnemySetup::default(),
@@ -433,6 +491,7 @@ fn congested_admission_never_reports_an_unconfirmed_abort() {
         &link,
         RealmOut::Launch {
             encounter,
+            reinforcements: vec![],
             rival: rival(),
             enemy: EnemySetup::default(),
             players,

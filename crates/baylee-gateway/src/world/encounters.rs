@@ -7,6 +7,11 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 pub(super) enum Order {
+    Watch {
+        session: Uuid,
+        encounter: Uuid,
+        requested: std::time::Instant,
+    },
     Launch {
         encounter: Uuid,
         players: Vec<Entrant>,
@@ -31,6 +36,13 @@ impl Orders {
             while let Some(order) = self.0.recv().await {
                 let Some(state) = state.upgrade() else { break };
                 match order {
+                    Order::Watch {
+                        session,
+                        encounter,
+                        requested,
+                    } => {
+                        super::watching::authorize(&state, session, encounter, requested);
+                    }
                     Order::Launch {
                         encounter,
                         players,

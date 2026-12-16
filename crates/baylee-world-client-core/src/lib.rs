@@ -239,7 +239,7 @@ impl WorldClient {
     fn update_dialogue(&mut self, view: &Snapshot) {
         let Some(id) = self.dialogue else { return };
         if view.battling
-            || view.proposal.is_some()
+            || view.committed()
             || view.paused
             || self
                 .view
@@ -381,7 +381,7 @@ impl WorldClient {
                 }
                 self.guild = Some(view);
             }
-            Event::Seat { .. } => return,
+            Event::Seat { .. } | Event::Watch { .. } => return,
             Event::Motion { zone, actors, npcs } => {
                 let Some(view) = self.view.as_mut().filter(|v| v.me.zone == zone) else {
                     return;

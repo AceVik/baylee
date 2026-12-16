@@ -60,6 +60,7 @@ pub(super) fn snapshot(zone: Zone) -> Snapshot {
         exit: area.exit,
         quest: source.quests().first().cloned(),
         party: vec![],
+        arenas: vec![],
         invitation: None,
         proposal: None,
         trade: None,
@@ -201,4 +202,29 @@ fn projected_clicks_go_to_the_hud_then_the_inhabitant_or_terrain() {
             .resource_mut::<ButtonInput<MouseButton>>()
             .reset_all();
     }
+    {
+        let w = app.world_mut();
+        let mut client = w.resource_mut::<WorldClient>();
+        client.social = None;
+        client
+            .view
+            .as_mut()
+            .unwrap()
+            .arenas
+            .push(baylee_world_protocol::Arena {
+                players: vec![guest_id],
+                enemy: None,
+                reinforcements: vec![],
+            });
+        client.revision += 1;
+        w.get_mut::<Window>(surface)
+            .unwrap()
+            .set_cursor_position(Some(guest_pixel));
+        w.resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+    }
+    app.update();
+    let mut client = app.world_mut().resource_mut::<WorldClient>();
+    assert_eq!(client.outbox.pop_front(), Some(Intent::Watch(guest_id)));
+    assert!(client.outbox.is_empty() && client.social.is_none());
 }

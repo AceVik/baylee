@@ -4,15 +4,7 @@ use baylee_world_protocol::{
     Command as Intent, DuelInvitation, Event, Friend, Guild, GuildCommand, GuildView, Member,
     Position, Zone,
 };
-use bevy::{
-    camera::{ManualTextureViewHandle, NormalizedRenderTarget},
-    picking::{
-        backend::HitData,
-        events::{Pointer, PointerClick},
-        pointer::{Location, PointerButton, PointerId},
-    },
-    prelude::*,
-};
+use bevy::prelude::*;
 use uuid::Uuid;
 
 use crate::{
@@ -20,7 +12,7 @@ use crate::{
     tests::{
         app, control,
         layout::{bounds, layout, one_line},
-        press, show, snapshot,
+        press, secondary, show, snapshot,
     },
 };
 
@@ -55,25 +47,6 @@ fn inspect(game: &mut App, id: Uuid) {
     game.update();
     assert_eq!(game.world().resource::<Draft>().panel, Panel::Player(id));
     assert!(game.world().resource::<WorldClient>().social.is_none());
-}
-
-fn secondary(game: &mut App, stop: &'static str) {
-    let entity = control(game, stop, 0).unwrap();
-    game.world_mut().trigger(PointerClick {
-        entity,
-        pointer: Pointer::new(
-            PointerId::Mouse,
-            Location {
-                target: NormalizedRenderTarget::TextureView(ManualTextureViewHandle(1)),
-                position: Vec2::new(4., 4.),
-            },
-        ),
-        button: PointerButton::Secondary,
-        hit: HitData::new(Entity::PLACEHOLDER, 0., None, None),
-        duration: default(),
-        count: 1,
-    });
-    game.update();
 }
 
 #[test]
@@ -219,6 +192,8 @@ fn only_a_nearby_opponent_can_be_challenged_and_each_response_is_explicit() {
                     name: "Rae".into(),
                     zone: Zone::Town,
                     ready: false,
+                    people: Default::default(),
+                    battling: false,
                 },
             })),
         );
@@ -251,6 +226,8 @@ fn a_delayed_click_cannot_accept_a_new_challenge_from_the_same_player() {
                 name: "Rae".into(),
                 zone: Zone::Town,
                 ready: false,
+                people: Default::default(),
+                battling: false,
             },
         }))
     };

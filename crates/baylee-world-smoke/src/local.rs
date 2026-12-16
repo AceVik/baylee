@@ -106,20 +106,25 @@ impl Local {
         Ok(socket)
     }
 
-    pub async fn table(&self, game: &str, token: &str) -> Result<Socket> {
+    fn game_ticket(&self, socket: &str, game: &str, token: &str) -> Result<String> {
         let id = uuid::Uuid::try_parse(game).context("invalid table ID")?;
         ensure!(
             id.to_string() == game && id.get_version_num() == 7,
             "unexpected table identity"
         );
         // The gateway waits for the engine on this socket. A single-use
-        // ticket goes into the upgrade path, never the seat token.
+        // ticket goes into the upgrade path, never the seat or login token.
         let ticket = self.request(
             baylee_protocol::WS_TICKET_PATH,
             Some(token),
-            Some(json!({"socket": "seat", "game": game})),
+            Some(json!({"socket": socket, "game": game})),
         )?;
-        let path = baylee_protocol::seat_socket_path(game, secret(&ticket, "ticket")?);
+        Ok(secret(&ticket, "ticket")?.to_owned())
+    }
+
+    pub async fn table(&self, game: &str, token: &str) -> Result<Socket> {
+        let ticket = self.game_ticket("seat", game, token)?;
+        let path = baylee_protocol::seat_socket_path(game, &ticket);
         self.connect(&path, None, 8 * 1024 * 1024).await
     }
 }
@@ -138,6 +143,12 @@ pub(super) struct Guest<'a> {
 }
 
 impl Guest<'_> {
+    pub async fn watch(&self, game: &str) -> Result<Socket> {
+        let ticket = self.local.game_ticket("watch", game, &self.token)?;
+        let path = baylee_protocol::watch_socket_path(game, &ticket);
+        self.local.connect(&path, None, 8 * 1024 * 1024).await
+    }
+
     pub async fn world(&self) -> Result<Socket> {
         self.local
             .connect(

@@ -47,11 +47,14 @@ the v2 domain. Retries also check the original v1 JSON hash when needed.
   mutation compares the acting character's exact checkpoint and advances
   it once. After an uncertain commit reload the character and browse again
   before deciding whether to submit another offer.
-* Flush position checkpoints before `reserve_enemy_at`. Each reservation
-  freezes one to four characters in seat order, the enemy ID and the
-  authored reward. Only one party can claim an enemy. On reconnect, load
+* Migration 8 adds up to four enemy seats per encounter. Older encounters
+  retain the original enemy in seat zero and keep existing respawn deadlines.
+  Flush position checkpoints before `reserve_enemy_at`. Each reservation
+  freezes both rosters in seat order and one reward from the primary enemy.
+  A conflict on any enemy rolls back the entire reservation. On reconnect, load
   `pending` and `enemy_claims` before accepting players. Resolve each
-  encounter against the authenticated gateway using the original ID.
+  encounter against the authenticated gateway using the original ID. Recovery
+  checks every occupied seat and yields one fighting claim per encounter.
   A disconnect alone proves neither a loss nor an abort.
 * Call `reserve_duel_at` after both players agree to a practice duel.
   The challenger sits first. On recovery use `is_duel` to distinguish
@@ -61,10 +64,10 @@ the v2 domain. Retries also check the original v1 JSON hash when needed.
 * Settlement commits every player's next revision together, including on an
   abort. Retrying the same outcome and updates is safe. A conflicting retry
   fails. The store replaces the roster with a SHA-256 receipt and keeps the
-  encounter ID to prevent reuse. A victory replaces the enemy claim with
-  a database-clock respawn deadline in that same transaction. The deadline
-  has no player or encounter identity. Defeat, draw and abort release the
-  enemy immediately. An expired row can be reused by the next encounter.
+  encounter ID to prevent reuse. A victory gives every claimed enemy the
+  same database-clock respawn deadline in that transaction. The deadline
+  has no player or encounter identity. Defeat, draw and abort release all
+  enemies immediately. An expired row can be reused by the next encounter.
 
 ## Manual erasure for opt-in development
 

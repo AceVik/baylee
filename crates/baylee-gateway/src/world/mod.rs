@@ -10,6 +10,7 @@ mod queue;
 mod relay;
 mod routes;
 mod socket;
+use relay::watching;
 #[cfg(test)]
 mod tests;
 
@@ -25,6 +26,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 pub(crate) use routes::routes;
+pub(crate) use watching::WatchPass;
 
 /// Counters only, with no identity, address, queue content or credential.
 /// @openapi
@@ -112,7 +114,10 @@ impl Hub {
                 }
             }
             RealmOut::Player { session, event } => {
-                if matches!(event, Event::Seat { .. } | Event::Chat(_)) {
+                if matches!(
+                    event,
+                    Event::Seat { .. } | Event::Watch { .. } | Event::Chat(_)
+                ) {
                     return false;
                 }
                 link.send_player(session, &event);
@@ -121,18 +126,33 @@ impl Hub {
                 link.send_worker(worker, &message);
             }
             RealmOut::Disconnect { session } => link.disconnect(session),
+            RealmOut::Watch { session, encounter } => {
+                return self.request_watch(link, session, encounter);
+            }
             RealmOut::Launch {
                 encounter,
                 players,
                 tier,
                 enemy,
                 rival,
+                mut reinforcements,
             } => {
-                if tier > 2
-                    || !enemy.valid()
-                    || !rival.name.valid(64)
-                    || !(1..=baylee_world_protocol::PARTY_LIMIT).contains(&players.len())
+                if !(1..=baylee_world_protocol::PARTY_LIMIT).contains(&players.len())
+                    || reinforcements.len() >= baylee_world_protocol::PARTY_LIMIT
                 {
+                    return false;
+                }
+                let zone = rival.zone;
+                reinforcements.insert(
+                    0,
+                    baylee_world_protocol::Reinforcement { tier, enemy, rival },
+                );
+                if !reinforcements.iter().all(|foe| {
+                    foe.tier <= 2
+                        && foe.enemy.valid()
+                        && foe.rival.zone == zone
+                        && foe.rival.name.valid(64)
+                }) {
                     return false;
                 }
                 return self.order(
@@ -141,7 +161,7 @@ impl Hub {
                     Order::Launch {
                         encounter,
                         players,
-                        foe: duel::Foe::House { tier, enemy, rival },
+                        foe: duel::Foe::House(reinforcements),
                     },
                 );
             }
@@ -181,6 +201,13 @@ impl Hub {
         }
         match self.orders.try_send(order) {
             Ok(()) => true,
+            Err(mpsc::error::TrySendError::Full(Order::Watch { session, .. })) => {
+                link.send_player(
+                    session,
+                    &Event::Notice(baylee_world_protocol::Notice::WatchUnavailable),
+                );
+                true
+            }
             // A backlog never establishes that an encounter was lost. Ask
             // the realm to check again instead of awarding any result.
             Err(mpsc::error::TrySendError::Full(_)) => link.upstream.send(&GatewayIn::Outcome {
