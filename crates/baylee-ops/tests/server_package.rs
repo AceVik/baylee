@@ -32,6 +32,7 @@ fn packed(dir: &Path) -> std::path::PathBuf {
             run: "",
             rustc: "rustc\n",
             profiles: &[("standard", "baylee-engine-server", &profile)],
+            trees: &[],
         },
         &out,
     )
@@ -174,5 +175,119 @@ fn options_are_each_given_once_and_none_is_unknown() {
     ] {
         let out = run(args, None);
         assert!(!out.status.success(), "{args:?}");
+    }
+}
+
+/// Parts as the workflow downloads them: the programs, each engine
+/// variant's program and profile, the trees; each with its commit and
+/// compiler.
+fn parts(dir: &Path) -> std::path::PathBuf {
+    let parts = dir.join("parts");
+    let write = |part: &str, file: &str, bytes: &[u8]| {
+        let path = parts.join(part).join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    };
+    for name in PROGRAMS {
+        let part = match name {
+            "baylee-engine-server" => "server-part-engine-standard",
+            "baylee-engine-standard-loops" => "server-part-engine-standard-loops",
+            "baylee-engine-tower" => "server-part-engine-tower",
+            _ => "server-part-programs",
+        };
+        write(part, &format!("programs/{name}"), name.as_bytes());
+    }
+    for variant in ["standard", "standard-loops", "tower"] {
+        let part = format!("server-part-engine-{variant}");
+        write(&part, &format!("profiles/{variant}.profdata"), b"counts");
+    }
+    write("server-part-trees", "trees/play/index.html", b"<html>");
+    write("server-part-trees", "trees/play/assets/x.js", b"x");
+    write(
+        "server-part-trees",
+        "trees/feedback-web/index.html",
+        b"<html>",
+    );
+    for part in std::fs::read_dir(&parts).unwrap() {
+        let part = part.unwrap().path();
+        std::fs::write(part.join("commit"), format!("{COMMIT}\n")).unwrap();
+        std::fs::write(part.join("rustc"), "rustc 1.99.0\n").unwrap();
+    }
+    parts
+}
+
+fn pack_args<'a>(parts: &'a str, out: &'a str) -> [&'a str; 7] {
+    [
+        "pack",
+        parts,
+        out,
+        "--version",
+        "0.4.2-beta.o1",
+        "--commit",
+        COMMIT,
+    ]
+}
+
+#[test]
+fn pack_assembles_the_parts_into_a_package_a_deploy_takes() {
+    let dir = tempfile::tempdir().unwrap();
+    let parts = parts(dir.path());
+    let out = dir.path().join("package");
+    let (parts_arg, out_arg) = (parts.display().to_string(), out.display().to_string());
+    let packed = run(&pack_args(&parts_arg, &out_arg), None);
+    assert!(packed.status.success(), "{}", said(&packed));
+    let ok = run(
+        &["selftest", &out_arg, "--tag", TAG, "--commit", COMMIT],
+        None,
+    );
+    assert!(ok.status.success(), "{}", said(&ok));
+    let manifest: baylee_ops::package::Manifest = serde_json::from_slice(
+        &std::fs::read(out.join(Names::of("0.4.2-beta.o1").manifest)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(manifest.engine_profiles.len(), 3);
+    assert_eq!(manifest.trees.len(), 2);
+    assert_eq!(manifest.rustc, "rustc 1.99.0\n");
+}
+
+/// What a case spoils of the parts, and what the refusal says.
+type Spoil = (&'static str, fn(&Path));
+
+/// Parts that do not make one package are refused: one of another commit,
+/// one built by another compiler, a program in two parts, a tree missing.
+#[test]
+fn pack_refuses_parts_that_do_not_make_one_package() {
+    let cases: [Spoil; 4] = [
+        ("is not a part of", |parts| {
+            std::fs::write(parts.join("server-part-trees/commit"), "f".repeat(40)).unwrap();
+        }),
+        ("different compilers", |parts| {
+            std::fs::write(
+                parts.join("server-part-engine-tower/rustc"),
+                "rustc 2.0.0\n",
+            )
+            .unwrap();
+        }),
+        ("in two parts", |parts| {
+            std::fs::create_dir_all(parts.join("server-part-trees/programs")).unwrap();
+            std::fs::write(
+                parts.join("server-part-trees/programs/baylee-gateway"),
+                b"x",
+            )
+            .unwrap();
+        }),
+        ("no feedback-web tree", |parts| {
+            std::fs::remove_dir_all(parts.join("server-part-trees/trees/feedback-web")).unwrap();
+        }),
+    ];
+    for (what, spoil) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let parts = parts(dir.path());
+        spoil(&parts);
+        let out = dir.path().join("package");
+        let (parts_arg, out_arg) = (parts.display().to_string(), out.display().to_string());
+        let packed = run(&pack_args(&parts_arg, &out_arg), None);
+        assert!(!packed.status.success(), "{what}: {}", said(&packed));
+        assert!(said(&packed).contains(what), "{what}: {}", said(&packed));
     }
 }

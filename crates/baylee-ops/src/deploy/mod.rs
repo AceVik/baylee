@@ -314,6 +314,9 @@ struct Deploy {
     /// The tag's server package is not published yet: `watch` goes on with
     /// what is staged.
     package_pending: bool,
+    /// This run's programs and trees come from a verified release package
+    /// (`release_dir`), so nothing is built.
+    from_package: bool,
 }
 
 /// `baylee-deploy <command>`; the exit status.
@@ -322,6 +325,7 @@ pub fn main(args: &[String]) -> i32 {
         p: Paths::from_env(),
         release_dir: PathBuf::from("target/release"),
         package_pending: false,
+        from_package: false,
     };
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match words.as_slice() {
@@ -625,6 +629,7 @@ impl Deploy {
                 }
                 release::Fetched::Ready(programs) => {
                     self.release_dir = programs;
+                    self.from_package = true;
                     let _ = fs::remove_file(self.p.state.join("refused"));
                     fs::write(self.p.state.join("last-release"), format!("{tag}\n"))
                         .map_err(|_| Stop(1))?;
@@ -1527,6 +1532,24 @@ impl Deploy {
     /// is logged and leaves nothing staged, so finish keeps the installed
     /// client. `--public-url /play/` because Caddy serves it there.
     fn play_build(&self) {
+        let dist = self.p.staged("play");
+        // From the release's package: its tree, staged as a build would be.
+        if self.from_package {
+            let tree = self.release_dir.join("play");
+            if !tree.join("index.html").is_file() {
+                say("the release package has no browser client; the one installed stays");
+                return;
+            }
+            if let Err(error) = build::copy_tree(&tree, &dist) {
+                let _ = fs::remove_dir_all(&dist);
+                say(&format!(
+                    "the package's browser client could not be staged ({error}); the one installed stays"
+                ));
+                return;
+            }
+            say("browser client staged from the release package");
+            return;
+        }
         if !sh::runnable(&self.p.trunk) {
             say("no trunk here: the browser client is not built, the one installed stays");
             return;
@@ -1544,31 +1567,7 @@ impl Deploy {
             );
             return;
         }
-        let dist = self.p.staged("play");
-        // trunk runs cargo from PATH, which a systemd unit's PATH may not have.
-        let cargo_dir = Path::new(&self.p.cargo)
-            .parent()
-            .map_or_default(Path::to_path_buf);
-        let path = std::env::join_paths(std::iter::once(cargo_dir).chain(std::env::split_paths(
-            &std::env::var_os("PATH").unwrap_or_default(),
-        )))
-        .unwrap_or_default();
-        let mut build = self.in_src(&[
-            self.p.trunk.as_str(),
-            "build",
-            "index.html",
-            "--release",
-            "--locked",
-            "--public-url",
-            "/play/",
-            "--dist",
-        ]);
-        build
-            .arg(&dist)
-            .current_dir(self.p.src.join("crates/baylee-client"))
-            .env("PWD", self.p.src.join("crates/baylee-client"))
-            .env("PATH", path);
-        if run_build(&mut build).is_err() || !dist.join("index.html").is_file() {
+        if !self.builder().play(&self.p.trunk, &dist) {
             let _ = fs::remove_dir_all(&dist);
             say("the browser client did not build; the one installed stays");
             return;
@@ -1608,22 +1607,25 @@ impl Deploy {
     /// `FEEDBACK_WEB_DIR` points, before the service restarts. Without npm,
     /// or when the build fails, the UI installed last stays.
     fn feedback_web(&self) {
-        if !sh::runnable(&self.p.npm) {
-            say("no npm here: the feedback web UI is not built, the one installed stays");
-            return;
-        }
-        let ui = self.p.src.join("web/feedback");
-        let built =
-            quiet(cmd(&[self.p.npm.as_str(), "ci", "--no-audit", "--no-fund"]).current_dir(&ui))
-                && quiet(cmd(&[self.p.npm.as_str(), "run", "build"]).current_dir(&ui));
-        if !built || !ui.join("dist/index.html").is_file() {
-            say("the feedback web UI did not build; the one installed stays");
-            return;
-        }
-        if self
-            .swap_in(Path::new("web/feedback/dist"), &self.p.web)
-            .is_ok()
-        {
+        let dist = if self.from_package {
+            let tree = self.release_dir.join("feedback-web");
+            if !tree.join("index.html").is_file() {
+                say("the release package has no feedback web UI; the one installed stays");
+                return;
+            }
+            tree
+        } else {
+            if !sh::runnable(&self.p.npm) {
+                say("no npm here: the feedback web UI is not built, the one installed stays");
+                return;
+            }
+            let Some(dist) = self.builder().feedback_web(&self.p.npm) else {
+                say("the feedback web UI did not build; the one installed stays");
+                return;
+            };
+            dist
+        };
+        if self.swap_in(&dist, &self.p.web).is_ok() {
             say(&format!(
                 "feedback web UI installed to {}",
                 self.p.web.display()
@@ -1744,6 +1746,9 @@ impl Deploy {
                     .strip_prefix("refs/tags/")
                     .map(str::to_owned)
             })
+            // `v*` matches a ref's tail after any `/`, so it also brings
+            // `server/v…`, the tags of the server packages' own releases.
+            .filter(|tag| tag.starts_with('v'))
             .collect();
         tags.sort_by(|a, b| version_cmp(a, b));
         tags.pop()

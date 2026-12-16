@@ -54,6 +54,13 @@ fn publish(server: &Server, tag: &str, commit: &str, signer: &Key, omit: Omit) {
         ),
         ("tower", "baylee-engine-tower", profile.as_path()),
     ];
+    let play = build.join("play");
+    std::fs::create_dir_all(play.join("assets")).unwrap();
+    std::fs::write(play.join("index.html"), format!("<html>{tag}</html>")).unwrap();
+    std::fs::write(play.join("assets/boot.js"), b"boot").unwrap();
+    let feedback = build.join("feedback-web");
+    std::fs::create_dir_all(&feedback).unwrap();
+    std::fs::write(feedback.join("index.html"), b"<html>feedback</html>").unwrap();
     let out = build.join("package");
     let manifest = package::pack(
         &Built {
@@ -63,12 +70,14 @@ fn publish(server: &Server, tag: &str, commit: &str, signer: &Key, omit: Omit) {
             run: "777",
             rustc: "rustc 1.99.0 (test)\n",
             profiles: &profiles,
+            trees: &[("play", &play), ("feedback-web", &feedback)],
         },
         &out,
     )
     .unwrap();
     let names = Names::of(version);
-    let release = server.ctl.join("releases").join(tag);
+    // Published under the package's own release, `server/<tag>`.
+    let release = server.ctl.join("releases").join(package::release_tag(tag));
     std::fs::create_dir_all(&release).unwrap();
     for name in [&names.archive, &names.manifest] {
         std::fs::copy(out.join(name), release.join(name)).unwrap();
@@ -480,5 +489,87 @@ fn built_here_adventure_builds_in_a_run_of_its_own() {
             .any(|b| b.ends_with("-p baylee-realm -p baylee-world-server -p baylee-realm-store")),
         "{}",
         ran.calls
+    );
+}
+
+/// A server that takes packages builds nothing at all: the browser client
+/// and the feedback service's web UI come from the package's trees, staged
+/// and installed as built ones were; neither trunk nor npm runs.
+#[test]
+fn the_browser_client_and_the_feedback_ui_come_from_the_package() {
+    let server = release_server(Server::bare(), TAG);
+    server.set("feedback", "");
+    let key = new_key();
+    pin(&server, &[&key], 0o644);
+    publish(&server, TAG, A, &key, Omit::Nothing);
+    server.set("running", "1");
+    let ran = server.run(&["watch"]);
+    assert!(ran.ok, "{}", ran.said);
+    assert!(!built(&ran), "{}", ran.calls);
+    for tool in ["trunk ", "npm "] {
+        assert!(ran.first(tool).is_none(), "{tool}ran:\n{}", ran.calls);
+    }
+    let staged = server.root.join("state/staged/play");
+    assert_eq!(
+        std::fs::read_to_string(staged.join("index.html")).unwrap(),
+        format!("<html>{TAG}</html>")
+    );
+    assert_eq!(
+        std::fs::read(staged.join("assets/boot.js")).unwrap(),
+        b"boot"
+    );
+    assert!(
+        ran.said
+            .contains("browser client staged from the release package")
+    );
+    let tree = server.root.join("state/package/programs/feedback-web");
+    let web = server.root.join("web/feedback");
+    ran.at(&format!(
+        "sudo cp -R {} {}.new",
+        tree.display(),
+        web.display()
+    ));
+    ran.at("sudo systemctl restart baylee-feedback");
+
+    server.set("running", "0");
+    let ran = server.run(&["watch"]);
+    assert!(ran.ok, "{}", ran.said);
+    let play = server.root.join("web/play");
+    ran.at(&format!(
+        "sudo cp -R {} {}.new",
+        staged.display(),
+        play.display()
+    ));
+}
+
+/// The timer never takes a server package's own release tag for a release.
+#[test]
+fn the_package_release_tag_is_never_a_release_to_stage() {
+    let server = release_server(Server::bare(), TAG);
+    let key = new_key();
+    pin(&server, &[&key], 0o644);
+    publish(&server, TAG, A, &key, Omit::Nothing);
+    // `git ls-remote … v*` matches a tail after a `/`: both come back.
+    server.set(
+        "tags",
+        &format!("{A}\trefs/tags/{TAG}\n{A}\trefs/tags/server/v9.9.9"),
+    );
+    let ran = server.run(&["watch"]);
+    assert!(ran.ok, "{}", ran.said);
+    assert!(
+        ran.said.contains("release v0.4.2-beta.o1 found"),
+        "{}",
+        ran.said
+    );
+    assert!(!ran.said.contains("v9.9.9"), "{}", ran.said);
+    // Alone it is still none: nothing is found, fetched or built.
+    let server = release_server(Server::bare(), TAG);
+    server.set("tags", &format!("{A}\trefs/tags/server/v9.9.9"));
+    let ran = server.run(&["watch"]);
+    assert!(ran.ok, "{}", ran.said);
+    assert!(
+        !ran.said.contains("found") && !downloaded(&ran) && !built(&ran),
+        "{}",
+        ran.said
     );
 }

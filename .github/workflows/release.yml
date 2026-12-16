@@ -31,12 +31,14 @@
 #
 # While `SERVER_PACKAGES` below is `on`, a tag also builds the server package
 # (`docs/releasing.md` §"The server package"; owner, 16.12.2026): the Linux
-# x86-64 programs the production server runs, built from this commit as
-# `baylee-deploy stage` builds them there, beside the client rows. Its
+# x86-64 programs the production server runs and its static web trees,
+# built from this commit as `baylee-deploy stage` builds them there, in
+# parts beside the client rows. Its
 # manifest is signed in `server-sign` with the server's own key (the secret
 # BAYLEE_SERVER_SIGNING_KEY of the environment `server-release`, which only a
-# `v*` tag may enter), and `publish-server` adds it to the release `publish`
-# made. A server package that fails holds no client back.
+# `v*` tag may enter), and `publish-server` publishes it at once under a
+# pre-release of its own, `server/<tag>`, while the client rows may still
+# build. A server package that fails holds no client back.
 name: release
 
 on:
@@ -313,27 +315,35 @@ jobs:
 
   # The server package (docs/releasing.md §"The server package"): what the
   # production server runs, built from this commit exactly as `baylee-deploy
-  # stage` builds it there (`baylee-server-package build` runs the same code:
-  # the same packages in one cargo run, the three engine variants each from
-  # its own profile, then Adventure's programs), packed with an unsigned
-  # manifest and put through a deploy's whole check with a throwaway key. It
-  # needs nothing of the client rows and starts beside them.
+  # stage` builds it there (`baylee-server-package` runs the same code), in
+  # five parts on five machines at once, beside the client rows and needing
+  # none of them: the server's programs with the Tower's and Adventure's;
+  # each engine variant trained, built and proven from its own profile (each
+  # always was cargo runs and target directories of its own); and the static
+  # trees, the browser client (trunk) and the feedback service's web UI
+  # (npm), so a server that takes the package builds nothing.
   #
   # The programs must start on the server's glibc, and the machine that links
   # them sets the newest they need: so Ubuntu 22.04 (2.35, which the
-  # production server's 26.04 with 2.43 runs). While the repository variable
-  # `SERVER_RELEASE_RUNNER` is `self-hosted`, a tag or a dispatch builds in
-  # acenb's 22.04 container (label `baylee-acenb-jammy`), where the Linux
-  # client row builds too: with one runner there the two take turns. Else on
-  # GitHub's ubuntu-22.04, the same floor on 4 cores (unmeasured; a fallback).
-  # No secret and no write token reach this job.
-  server-package:
+  # production server's 26.04 with 2.43 runs). By default GitHub's
+  # ubuntu-22.04: a fresh VM for every part, 4 cores and 16 GB each. While
+  # the repository variable `SERVER_RELEASE_RUNNER` is `self-hosted`, a tag or
+  # a dispatch builds in acenb's 22.04 container (label `baylee-acenb-jammy`)
+  # instead, whose one runner then takes the five parts and the Linux client
+  # row one after the other. No secret and no write token reach these jobs.
+  server-build:
+    name: server-build (${{ matrix.part }})
     needs: version
     if: needs.version.outputs.server-package == 'on'
     runs-on: ${{ vars.SERVER_RELEASE_RUNNER == 'self-hosted' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && fromJSON('["self-hosted","Linux","X64","baylee-acenb-jammy"]') || 'ubuntu-22.04' }}
     timeout-minutes: 360
     permissions:
       contents: read
+    strategy:
+      # One part that failed leaves no package to make.
+      fail-fast: true
+      matrix:
+        part: [programs, engine-standard, engine-standard-loops, engine-tower, trees]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -342,30 +352,102 @@ jobs:
       # seat agent link (docs/releasing.md §"What the server builds with");
       # the container has them in its image.
       - uses: ./.github/actions/linux-deps
+      # GitHub's image keeps about 14 GB free; a variant's three cold builds
+      # need more. Its preinstalled SDKs that nothing here uses go first.
+      - if: runner.environment == 'github-hosted'
+        shell: bash
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
           toolchain: stable
           components: llvm-tools
+          targets: wasm32-unknown-unknown
+      # The feedback UI's node, as `ci.yml`'s feedback job pins it.
+      - if: matrix.part == 'trees'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      # The browser client's bundler, the version the server built with
+      # (docs/releasing.md §"What the server builds with").
+      - if: matrix.part == 'trees'
+        name: Install trunk
+        shell: bash
+        run: |
+          if [ "$(trunk --version 2>/dev/null)" != "trunk 0.21.14" ]; then
+            cargo install --locked trunk --version 0.21.14
+          fi
       # No RUSTFLAGS and no target: the server builds for the host, as
       # `baylee-deploy stage` does. The packer runs from outside target/, so
       # the build it starts never replaces the program running it; it is also
       # the rustc wrapper of the engine's profile-guided build.
-      - name: Build and pack the server programs
+      - name: Build the part
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          cargo build --release --locked -q -p baylee-ops --bin baylee-server-package
+          install -D -m755 target/release/baylee-server-package "$RUNNER_TEMP/packer/baylee-server-package"
+          "$RUNNER_TEMP/packer/baylee-server-package" part "$PART" "server-part-$PART" --commit "$GITHUB_SHA"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-part-${{ matrix.part }}
+          path: server-part-${{ matrix.part }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      # The packer, for `server-package`, which then compiles none of it.
+      - if: matrix.part == 'programs'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-packer
+          path: ${{ runner.temp }}/packer/baylee-server-package
+          if-no-files-found: error
+          retention-days: 3
+
+  # Packs the parts: every program, profile and tree once, all of this
+  # commit and built by one compiler, checks the glibc every program needs,
+  # and puts the package through a deploy's whole check with a throwaway key.
+  # A dry run stops here, with the package as an artifact.
+  server-package:
+    needs: [version, server-build]
+    if: needs.version.outputs.server-package == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        with:
+          toolchain: stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server-packer
+          path: ${{ runner.temp }}/packer
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: server-part-*
+          path: parts
+      - name: Check the glibc the server programs need
+        shell: bash
+        run: |
+          shopt -s nullglob
+          programs=(parts/*/programs/*)
+          [ "${#programs[@]}" -gt 0 ] || { echo "::error::no programs in the parts"; exit 1; }
+          cargo tools release glibc-floor 2.35 "${programs[@]}"
+      - name: Pack and check the package as a deploy does
         shell: bash
         env:
           PACKAGE_VERSION: ${{ needs.version.outputs.version }}
         run: |
-          cargo build --release --locked -q -p baylee-ops --bin baylee-server-package
-          install -D -m755 target/release/baylee-server-package "$RUNNER_TEMP/packer/baylee-server-package"
-          "$RUNNER_TEMP/packer/baylee-server-package" build server --version "$PACKAGE_VERSION" --commit "$GITHUB_SHA"
-      - name: Check the glibc the server programs need
-        shell: bash
-        run: cargo tools release glibc-floor 2.35 server/programs/*
-      - name: Check the package as a deploy does
-        shell: bash
-        env:
-          PACKAGE_VERSION: ${{ needs.version.outputs.version }}
-        run: '"$RUNNER_TEMP/packer/baylee-server-package" selftest server/package --tag "v$PACKAGE_VERSION" --commit "$GITHUB_SHA"'
+          packer="$RUNNER_TEMP/packer/baylee-server-package"
+          chmod +x "$packer"
+          "$packer" pack parts server/package --version "$PACKAGE_VERSION" --commit "$GITHUB_SHA"
+          "$packer" selftest server/package --tag "v$PACKAGE_VERSION" --commit "$GITHUB_SHA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-package
@@ -597,17 +679,19 @@ jobs:
           done
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" --verify-tag $pre --title "Baylee $VERSION" --notes-file notes.md --generate-notes
 
-  # Adds the signed server package to the release `publish` made: the
-  # archive, then the signature, the manifest last, one at a time, so a
-  # deploy that finds the manifest finds the other two (docs/deploy-hooks.md
-  # §"Release packages"; until then it waits). A job apart from `publish`, so
-  # a server package that failed never holds the client release back: the
-  # server then waits for it, or builds the tag itself by hand
-  # (`baylee-deploy stage <tag> --from-source`). `--clobber` lets a re-run
-  # replace what a failed attempt uploaded. The write token, and nothing that
-  # compiles or was compiled here.
+  # Publishes the signed server package as soon as it is signed, while the
+  # client rows may still be building: under a pre-release of its own,
+  # `server/<tag>` (docs/releasing.md §"The server package"), never "latest"
+  # and created at this commit, so the production server can stage the tag
+  # without a client release half filled. That tag is no version and not one
+  # plain segment: the client's updater and Central's download page and
+  # changelog pass it by (`a_server_package_release_is_never_offered` in
+  # baylee-update). `gh release create` uploads to a draft and publishes it
+  # whole; a re-run replaces the assets of one that exists, the manifest
+  # last, so a deploy that finds the manifest finds the others. The write
+  # token, and nothing that compiles or was compiled here.
   publish-server:
-    needs: [version, publish, server-package, server-sign]
+    needs: [version, server-package, server-sign]
     if: github.ref_type == 'tag' && needs.version.outputs.server-package == 'on'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -635,6 +719,13 @@ jobs:
           for file in "${files[@]}"; do
             [ -s "$file" ] || { echo "::error::$file is missing"; exit 1; }
           done
-          for file in "${files[@]}"; do
-            gh release upload "$GITHUB_REF_NAME" "$file" --clobber
-          done
+          release="server/$GITHUB_REF_NAME"
+          if gh release view "$release" >/dev/null 2>&1; then
+            for file in "${files[@]}"; do
+              gh release upload "$release" "$file" --clobber
+            done
+          else
+            gh release create "$release" "${files[@]}" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Baylee server $VERSION" \
+              --notes "The production server's programs for $GITHUB_REF_NAME, with a signed manifest (docs/releasing.md, \"The server package\"). Not a client release: players install from $GITHUB_REF_NAME."
+          fi

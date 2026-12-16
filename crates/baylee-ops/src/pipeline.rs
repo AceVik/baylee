@@ -2,6 +2,8 @@
 //! package ([`crate::package`], `docs/releasing.md` §"The server package").
 //!
 //! ```text
+//! baylee-server-package part <part> <out> --commit <c>
+//! baylee-server-package pack <parts> <out> --version <v> --commit <c>
 //! baylee-server-package build <out> --version <v> --commit <c>
 //! baylee-server-package selftest <dir> --tag <t> --commit <c>
 //! baylee-server-package sign <dir> --tag <t> --commit <c>
@@ -9,12 +11,18 @@
 //! baylee-server-package key [--out <file>]
 //! ```
 //!
-//! - `build`, in a checkout of `<c>`, clean: builds what `baylee-deploy stage`
-//!   builds on the server, in the same steps (`deploy/build.rs`), with the
-//!   Tower's and Adventure's programs; checks that the checkout stayed `<c>`
-//!   and clean, so every program's stamp names it, built clean; copies the
-//!   programs to `<out>/programs/` and packs them into `<out>/package/`
-//!   with the unsigned manifest. No secret is near it.
+//! - `part`, in a checkout of `<c>`, clean: builds one part of what
+//!   `baylee-deploy stage` builds on the server, in the same steps
+//!   (`deploy/build.rs`): `programs` (the server's, the Tower's and
+//!   Adventure's), `engine-<variant>` (one profiled engine and its profile)
+//!   or `trees` (the browser client and the feedback UI). It checks that the
+//!   checkout stayed `<c>` and clean, so every program's stamp names it,
+//!   built clean, and writes the part, its compiler and its commit into
+//!   `<out>`. No secret is near it.
+//! - `pack`: the package (archive and unsigned manifest) from the parts
+//!   under `<parts>`, each program, profile and tree once, all of `<c>`, all
+//!   by one compiler.
+//! - `build`: every part on this machine, then `pack`.
 //! - `selftest`: signs `<dir>`'s manifest with a key made for the moment and
 //!   runs a deploy's whole check on the package, so a dry run tests the
 //!   format end to end without the real key.
@@ -31,7 +39,7 @@
 //!
 //! The program is also cargo's rustc wrapper during the profile-guided
 //! build (its `main` calls `baylee_pgo::wrap_rustc` first).
-use crate::deploy::build::{Build, WORLD_BINARIES};
+use crate::deploy::build::{Build, WORLD_BINARIES, copy_tree};
 use crate::package::{self, Built, Expect, Names, Package, Refused};
 use crate::sh::{Run, Stop, log, out_quiet};
 use std::{
@@ -59,6 +67,11 @@ pub fn main(args: &[String]) -> i32 {
     let result = match words.as_slice() {
         ["build", out, rest @ ..] => options(rest, &["--version", "--commit"])
             .and_then(|o| build(Path::new(out), &o[0], &o[1])),
+        ["part", name, out, rest @ ..] => {
+            options(rest, &["--commit"]).and_then(|o| part(name, Path::new(out), &o[0]))
+        }
+        ["pack", parts, out, rest @ ..] => options(rest, &["--version", "--commit"])
+            .and_then(|o| pack(Path::new(parts), Path::new(out), &o[0], &o[1])),
         ["selftest", dir, rest @ ..] => options(rest, &["--tag", "--commit"])
             .and_then(|o| selftest(Path::new(dir), &o[0], &o[1])),
         ["sign", dir, rest @ ..] => {
@@ -69,7 +82,7 @@ pub fn main(args: &[String]) -> i32 {
         ["key"] => default_key_path().and_then(|path| key(&path)),
         ["key", "--out", path] => key(Path::new(path)),
         _ => Err(fail(
-            "usage: baylee-server-package build <out> --version <v> --commit <c> | selftest|sign <dir> --tag <t> --commit <c> | verify <dir> --tag <t> --commit <c> --keys <file> | key [--out <file>]",
+            "usage: baylee-server-package part <part> <out> --commit <c> | pack <parts> <out> --version <v> --commit <c> | build <out> --version <v> --commit <c> | selftest|sign <dir> --tag <t> --commit <c> | verify <dir> --tag <t> --commit <c> --keys <file> | key [--out <file>]",
         )),
     };
     match result {
@@ -131,17 +144,51 @@ fn tool(name: &str, default: &str) -> String {
         .unwrap_or_else(|| default.to_owned())
 }
 
-fn build(out: &Path, version: &str, commit: &str) -> Run {
-    if !package::valid_version(version) {
-        return Err(fail(&format!("{version:?} is not a version")));
-    }
+/// The parts of a server package, each built on a machine of its own in the
+/// release workflow (and one after the other by `build`): the server's
+/// programs with the Tower's and Adventure's, each engine variant from its
+/// own profile, and the static trees. The variants are separate cargo runs
+/// in separate target directories wherever they are built
+/// (`deploy/build.rs`), so building them apart changes nothing of them.
+const PARTS: [&str; 5] = [
+    "programs",
+    "engine-standard",
+    "engine-standard-loops",
+    "engine-tower",
+    "trees",
+];
+
+/// The build in the working directory, which must be `commit`, clean.
+fn builder_here(commit: &str) -> Run<(PathBuf, [String; 3])> {
     let root = std::env::current_dir().map_err(|_| fail("no working directory"))?;
     checkout_is(&root, commit)?;
-    let (cargo, rustc, rustup) = (
-        tool("CARGO", "cargo"),
-        tool("RUSTC", "rustc"),
-        tool("RUSTUP", "rustup"),
-    );
+    Ok((
+        root,
+        [
+            tool("CARGO", "cargo"),
+            tool("RUSTC", "rustc"),
+            tool("RUSTUP", "rustup"),
+        ],
+    ))
+}
+
+fn copy_into(from: &Path, dir: &Path, name: &str) -> Run {
+    fs::create_dir_all(dir).map_err(|e| fail(&format!("{}: {e}", dir.display())))?;
+    fs::copy(from, dir.join(name)).map_err(|e| fail(&format!("{name}: {e}")))?;
+    Ok(())
+}
+
+/// `part <part> <out>`: builds one part into a new `out`: `programs/`,
+/// `profiles/<variant>.profdata`, `trees/<tree>/`, and the compiler
+/// (`rustc`) and commit (`commit`) it was built with.
+fn part(name: &str, out: &Path, commit: &str) -> Run {
+    if !PARTS.contains(&name) {
+        return Err(fail(&format!(
+            "{name:?} is not a part ({})",
+            PARTS.join(", ")
+        )));
+    }
+    let (root, [cargo, rustc, rustup]) = builder_here(commit)?;
     let build = Build {
         who: TAG,
         root: &root,
@@ -153,52 +200,182 @@ fn build(out: &Path, version: &str, commit: &str) -> Run {
         // neither (`deploy/tower.rs`, `deploy/world.rs`).
         tower: true,
     };
-    build.servers()?;
-    let profiles = build.engines(commit)?;
-    build.world()?;
-    checkout_is(&root, commit)?;
-    let release = build.release();
-    let gateway =
-        fs::read(release.join("baylee-gateway")).map_err(|e| fail(&format!("the gateway: {e}")))?;
-    if !gateway
-        .windows(commit.len())
-        .any(|w| w == commit.as_bytes())
-    {
-        return Err(fail("the gateway's build stamp does not name the commit"));
+    fs::create_dir(out).map_err(|e| fail(&format!("{}: {e}", out.display())))?;
+    let programs = out.join("programs");
+    match name {
+        "programs" => {
+            build.servers()?;
+            build.world()?;
+            let release = build.release();
+            let gateway = fs::read(release.join("baylee-gateway"))
+                .map_err(|e| fail(&format!("the gateway: {e}")))?;
+            if !gateway
+                .windows(commit.len())
+                .any(|w| w == commit.as_bytes())
+            {
+                return Err(fail("the gateway's build stamp does not name the commit"));
+            }
+            debug_assert!(WORLD_BINARIES.iter().all(|n| package::PROGRAMS.contains(n)));
+            for program in package::PROGRAMS
+                .into_iter()
+                .filter(|p| !p.starts_with("baylee-engine-"))
+            {
+                copy_into(&release.join(program), &programs, program)?;
+            }
+        }
+        "trees" => {
+            // So a server that takes the package builds nothing: the browser
+            // client (trunk, as the server built it) and the feedback
+            // service's web UI (npm).
+            let play = out.join("trees/play");
+            if !build.play(&tool("TRUNK", "trunk"), &play) {
+                return Err(fail("the browser client did not build"));
+            }
+            let feedback = build
+                .feedback_web(&tool("NPM", "npm"))
+                .ok_or_else(|| fail("the feedback web UI did not build"))?;
+            copy_tree(&root.join(feedback), &out.join("trees/feedback-web"))
+                .map_err(|e| fail(&format!("the feedback web UI: {e}")))?;
+        }
+        engine => {
+            let variant = engine.strip_prefix("engine-").unwrap_or_default();
+            let artifact = baylee_pgo::EngineArtifact::named(variant)
+                .ok_or_else(|| fail(&format!("{variant:?} is no engine variant")))?;
+            let plan = build.engine_plan(commit)?;
+            let (program, profile) = build.engine(&plan, artifact)?;
+            copy_into(&program, &programs, artifact.binary())?;
+            copy_into(
+                &profile,
+                &out.join("profiles"),
+                &format!("{}.profdata", artifact.name()),
+            )?;
+        }
     }
+    checkout_is(&root, commit)?;
     let compiler = out_quiet(Command::new(&rustc).arg("-vV"))
         .ok_or_else(|| fail("rustc -vV did not answer"))?;
+    fs::write(out.join("rustc"), compiler).map_err(|e| fail(&format!("rustc: {e}")))?;
+    fs::write(out.join("commit"), format!("{commit}\n"))
+        .map_err(|e| fail(&format!("commit: {e}")))?;
+    say(&format!("built the {name} part of {commit}"));
+    Ok(())
+}
 
-    let programs = out.join("programs");
-    fs::create_dir_all(&programs).map_err(|e| fail(&format!("{}: {e}", programs.display())))?;
-    for name in package::PROGRAMS {
-        fs::copy(release.join(name), programs.join(name))
-            .map_err(|e| fail(&format!("{name}: {e}")))?;
+/// `pack <parts> <out>`: the package from every part under `parts` (one
+/// directory each, as the workflow downloads them): each program, profile
+/// and tree once, all of them, every part of this commit and built by one
+/// compiler.
+fn pack(parts: &Path, out: &Path, version: &str, commit: &str) -> Run {
+    if !package::valid_version(version) {
+        return Err(fail(&format!("{version:?} is not a version")));
     }
-    debug_assert!(WORLD_BINARIES.iter().all(|n| package::PROGRAMS.contains(n)));
-    let profiles: Vec<(&str, &str, &Path)> = profiles
-        .iter()
-        .map(|(artifact, path)| (artifact.name(), artifact.binary(), path.as_path()))
-        .collect();
+    let read_dir = |dir: &Path| -> Run<Vec<fs::DirEntry>> {
+        let mut entries: Vec<fs::DirEntry> = fs::read_dir(dir)
+            .map_err(|e| fail(&format!("{}: {e}", dir.display())))?
+            .filter_map(Result::ok)
+            .collect();
+        entries.sort_by_key(fs::DirEntry::file_name);
+        Ok(entries)
+    };
+    let mut programs = std::collections::BTreeMap::new();
+    let mut profiles = std::collections::BTreeMap::new();
+    let mut trees = std::collections::BTreeMap::new();
+    let mut compiler: Option<String> = None;
+    for part in read_dir(parts)? {
+        let dir = part.path();
+        let said = |file: &str| fs::read_to_string(dir.join(file)).unwrap_or_default();
+        if said("commit").trim() != commit {
+            return Err(fail(&format!(
+                "{} is not a part of {commit}",
+                dir.display()
+            )));
+        }
+        let rustc = said("rustc");
+        if compiler.get_or_insert_with(|| rustc.clone()) != &rustc {
+            return Err(fail("the parts were built by different compilers"));
+        }
+        let gather = |sub: &str, into: &mut std::collections::BTreeMap<String, PathBuf>| -> Run {
+            if !dir.join(sub).is_dir() {
+                return Ok(());
+            }
+            for entry in read_dir(&dir.join(sub))? {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if into.insert(name.clone(), entry.path()).is_some() {
+                    return Err(fail(&format!("{sub}/{name} is in two parts")));
+                }
+            }
+            Ok(())
+        };
+        gather("programs", &mut programs)?;
+        gather("profiles", &mut profiles)?;
+        gather("trees", &mut trees)?;
+    }
+    let names: Vec<&str> = programs.keys().map(String::as_str).collect();
+    if names != {
+        let mut all = package::PROGRAMS.to_vec();
+        all.sort_unstable();
+        all
+    } {
+        return Err(fail(&format!(
+            "the parts hold {names:?}, not every program of a package"
+        )));
+    }
+    // One directory of programs for the archive.
+    let merged = out.with_extension("programs");
+    let _ = fs::remove_dir_all(&merged);
+    for (name, path) in &programs {
+        copy_into(path, &merged, name)?;
+    }
+    let mut variants = Vec::new();
+    for artifact in baylee_pgo::EngineArtifact::ALL {
+        let profile = profiles
+            .get(&format!("{}.profdata", artifact.name()))
+            .ok_or_else(|| fail(&format!("no profile of the {} engine", artifact.name())))?;
+        variants.push((artifact.name(), artifact.binary(), profile.as_path()));
+    }
+    let mut tree_dirs = Vec::new();
+    for tree in package::TREES {
+        let dir = trees
+            .get(tree)
+            .ok_or_else(|| fail(&format!("no {tree} tree")))?;
+        tree_dirs.push((tree, dir.as_path()));
+    }
     let run = std::env::var("GITHUB_RUN_ID").unwrap_or_default();
-    package::pack(
+    let packed = package::pack(
         &Built {
-            programs: &programs,
+            programs: &merged,
             version,
             commit,
             run: &run,
-            rustc: &compiler,
-            profiles: &profiles,
+            rustc: compiler.as_deref().unwrap_or_default(),
+            profiles: &variants,
+            trees: &tree_dirs,
         },
-        &out.join("package"),
-    )
-    .map_err(|e| fail(&format!("packing: {e}")))?;
+        out,
+    );
+    let _ = fs::remove_dir_all(&merged);
+    packed.map_err(|e| fail(&format!("packing: {e}")))?;
     say(&format!(
-        "packed {} programs of {commit} into {}",
-        package::PROGRAMS.len(),
-        out.join("package").display()
+        "packed {} programs and {} trees of {commit} into {}",
+        programs.len(),
+        tree_dirs.len(),
+        out.display()
     ));
     Ok(())
+}
+
+/// `build <out>`: every part on this machine, one after the other, into
+/// `<out>/parts/`, then the package into `<out>/package/`.
+fn build(out: &Path, version: &str, commit: &str) -> Run {
+    if !package::valid_version(version) {
+        return Err(fail(&format!("{version:?} is not a version")));
+    }
+    let parts = out.join("parts");
+    fs::create_dir_all(&parts).map_err(|e| fail(&format!("{}: {e}", parts.display())))?;
+    for name in PARTS {
+        part(name, &parts.join(name), commit)?;
+    }
+    pack(&parts, &out.join("package"), version, commit)
 }
 
 /// A package's three files in `dir`, by the tag's version.

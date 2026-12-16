@@ -75,43 +75,80 @@ fn the_server_key_is_read_only_where_a_tag_signs_and_nothing_compiles() {
 }
 
 #[test]
-fn the_package_is_built_on_the_glibc_floor_its_manifest_promises_and_self_tested() {
+fn the_package_is_built_in_parts_on_the_glibc_floor_its_manifest_promises_and_self_tested() {
     let workflow = workflow();
-    let build = job(&workflow, "server-package");
+    let build = job(&workflow, "server-build");
     assert!(!build.contains("secrets.") && !build.contains("contents: write"));
     assert!(build.contains("baylee-acenb-jammy") && build.contains("ubuntu-22.04"));
     assert!(
-        build.contains(&format!(
-            "cargo tools release glibc-floor {} server/programs/*",
-            package::GLIBC
-        )),
+        build.contains(
+            "part: [programs, engine-standard, engine-standard-loops, engine-tower, trees]"
+        ),
         "{build}"
     );
-    let at = |needle: &str| {
-        build
-            .find(needle)
-            .unwrap_or_else(|| panic!("no {needle} in {build}"))
-    };
-    assert!(at("baylee-server-package\" build server") < at("glibc-floor"));
-    assert!(at("glibc-floor") < at("baylee-server-package\" selftest server/package"));
-    assert!(at("selftest") < at("name: server-package"));
+    assert!(
+        build.contains(
+            "\"$RUNNER_TEMP/packer/baylee-server-package\" part \"$PART\" \"server-part-$PART\" --commit \"$GITHUB_SHA\""
+        ),
+        "{build}"
+    );
     // No target CPU or other flags the server's own build would not have.
     assert!(!build.contains("RUSTFLAGS") && !build.contains("--target"));
+    // The static trees are built there too, so the server builds nothing.
+    assert!(build.contains("targets: wasm32-unknown-unknown") && build.contains("trunk 0.21.14"));
+    assert!(build.contains("actions/setup-node@"));
+
+    let pack = job(&workflow, "server-package");
+    assert!(pack.contains("needs: [version, server-build]"), "{pack}");
+    assert!(!pack.contains("secrets.") && !pack.contains("contents: write"));
+    let at = |needle: &str| {
+        pack.find(needle)
+            .unwrap_or_else(|| panic!("no {needle} in {pack}"))
+    };
+    assert!(
+        pack.contains(&format!(
+            "cargo tools release glibc-floor {} \"${{programs[@]}}\"",
+            package::GLIBC
+        )),
+        "{pack}"
+    );
+    assert!(at("glibc-floor") < at("\"$packer\" pack parts server/package"));
+    assert!(at("\"$packer\" pack parts") < at("\"$packer\" selftest server/package"));
+    assert!(at("selftest") < at("name: server-package"));
 }
 
 #[test]
-fn the_manifest_is_published_last_and_only_after_the_release_exists() {
+fn the_package_is_published_under_its_own_release_without_waiting_for_the_clients() {
     let workflow = workflow();
     let publish = job(&workflow, "publish-server");
-    assert!(publish.contains("needs: [version, publish, server-package, server-sign]"));
+    // Signed is enough: no client row, no `publish`.
+    assert!(
+        publish.contains("needs: [version, server-package, server-sign]"),
+        "{publish}"
+    );
+    assert!(
+        publish.contains("release=\"server/$GITHUB_REF_NAME\""),
+        "{publish}"
+    );
+    assert_eq!(
+        package::release_tag("$GITHUB_REF_NAME"),
+        "server/$GITHUB_REF_NAME",
+        "the deploy downloads from the release this job makes"
+    );
+    assert!(
+        publish.contains("--target \"$GITHUB_SHA\" --prerelease --latest=false"),
+        "{publish}"
+    );
     let archive = publish.find("$stem.tar.gz\"").unwrap();
     let signature = publish.find("$stem.manifest.json.sig\"").unwrap();
     let manifest = publish.find("$stem.manifest.json\")").unwrap();
     assert!(archive < signature && signature < manifest, "{publish}");
-    assert!(publish.contains("gh release upload \"$GITHUB_REF_NAME\" \"$file\""));
-    // The client release does not wait for the server package.
+    // The client release neither waits for nor carries the server package.
     let client = job(&workflow, "publish");
     assert!(!client.contains("server"), "{client}");
+    for compiles in ["cargo ", "rust-toolchain", "actions/checkout"] {
+        assert!(!publish.contains(compiles), "{compiles} in publish-server");
+    }
 }
 
 #[test]

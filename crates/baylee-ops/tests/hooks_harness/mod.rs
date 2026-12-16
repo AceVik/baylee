@@ -234,7 +234,8 @@ exit 0"#,
             "systemctl",
             r#"[ "$1 $2" = "cat baylee-tower" ] && { [ -e "$CTL/tower" ] && exit 0; exit 1; }
 [ "$1 $2" = "cat baylee-realm" ] && { [ -e "$CTL/world" ] && exit 0; exit 1; }
-[ "$1 $2" = "cat baylee-feedback" ] && exit 1; exit 0"#,
+[ "$1 $2" = "cat baylee-feedback" ] && { [ -e "$CTL/feedback" ] && exit 0; exit 1; }
+exit 0"#,
         );
         self.write_curl_stub();
         // This machine's glibc, as Ubuntu 26.04 says it.

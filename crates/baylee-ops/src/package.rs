@@ -90,9 +90,19 @@ pub const MOST_ARCHIVE_BYTES: u64 = 4 << 30;
 /// The most one program and all of them together may weigh, unpacked.
 const MOST_PROGRAM_BYTES: u64 = 2 << 30;
 const MOST_UNPACKED_BYTES: u64 = 8 << 30;
-/// The most programs, profiles and keys a file may name.
+/// The most programs, profiles and trees a manifest, and keys a key file,
+/// may name.
 const MOST_ENTRIES: usize = 64;
 const MOST_KEYS: usize = 16;
+/// The most files one tree may hold, and the most directories deep one lies.
+const MOST_TREE_FILES: usize = 4096;
+const MOST_TREE_DEPTH: usize = 8;
+
+/// The static trees a package holds, each served as it is: the browser
+/// client (trunk's `dist`, installed to `/opt/baylee/web/play`) and the
+/// feedback service's web UI (vite's `dist`, `/opt/baylee/web/feedback`),
+/// so a server that takes packages builds nothing at all.
+pub const TREES: [&str; 2] = ["play", "feedback-web"];
 
 /// The manifest, read strictly: a field it does not know refuses it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,13 +134,27 @@ pub struct Manifest {
     pub programs: Vec<FileId>,
     /// The profile each engine variant was built from (merged `.profdata`).
     pub engine_profiles: Vec<ProfileId>,
+    /// The static trees ([`TREES`]), each file under `<tree>/` in the archive.
+    pub trees: Vec<Tree>,
+}
+
+/// A static tree: its name and every file in it, by its path inside the
+/// tree (`assets/fonts/x.ttf`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tree {
+    /// [`TREES`]' name for it.
+    pub name: String,
+    /// Its files, each by its path inside the tree.
+    pub files: Vec<FileId>,
 }
 
 /// A file by name, SHA-256 (lowercase hex) and size.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileId {
-    /// The file name, no directory.
+    /// The file name: no directory for a program, its path inside the tree
+    /// for a tree's file.
     pub name: String,
     /// Its SHA-256, lowercase hex.
     pub sha256: String,
@@ -150,6 +174,18 @@ pub struct ProfileId {
     pub sha256: String,
     /// Its size in bytes.
     pub size: u64,
+}
+
+/// The GitHub release a tag's server package is published under:
+/// `server/<tag>`, a pre-release of its own, never "latest", published as soon
+/// as it is signed and while the client rows still build. Not a version (the
+/// updater skips a tag it cannot read as one) and not one plain segment
+/// (Central's download page and changelog skip a tag with a `/`), so it is
+/// never offered as a client release (`docs/releasing.md` §"The server
+/// package").
+#[must_use]
+pub fn release_tag(tag: &str) -> String {
+    format!("server/{tag}")
 }
 
 /// The three file names of a version's package.
@@ -512,9 +548,10 @@ fn check_fields(manifest: &Manifest, expect: &Expect<'_>) -> Result<(), Refused>
         }
         total = total.saturating_add(program.size);
     }
+    total = total.saturating_add(check_trees(manifest, &names)?);
     if total > MOST_UNPACKED_BYTES {
         return Err(Refused::Entry(format!(
-            "programs of {total} bytes together"
+            "programs and trees of {total} bytes together"
         )));
     }
     for needed in PROGRAMS {
@@ -529,6 +566,71 @@ fn check_fields(manifest: &Manifest, expect: &Expect<'_>) -> Result<(), Refused>
         digest_shape(&profile.sha256, &profile.variant)?;
     }
     Ok(())
+}
+
+/// The trees' names and paths, and their files' bytes together.
+fn check_trees(manifest: &Manifest, programs: &BTreeSet<&str>) -> Result<u64, Refused> {
+    if manifest.trees.len() > MOST_ENTRIES {
+        return Err(Refused::Entry(format!("more than {MOST_ENTRIES} trees")));
+    }
+    let mut trees = BTreeSet::new();
+    let mut total = 0_u64;
+    for tree in &manifest.trees {
+        if !program_name(&tree.name) || programs.contains(tree.name.as_str()) {
+            return Err(Refused::BadName(tree.name.clone()));
+        }
+        if !trees.insert(tree.name.as_str()) {
+            return Err(Refused::Duplicate(tree.name.clone()));
+        }
+        if tree.files.len() > MOST_TREE_FILES {
+            return Err(Refused::Entry(format!(
+                "a tree of more than {MOST_TREE_FILES} files"
+            )));
+        }
+        let mut paths = BTreeSet::new();
+        for file in &tree.files {
+            let path = format!("{}/{}", tree.name, file.name);
+            if !tree_path(&file.name) {
+                return Err(Refused::BadName(path));
+            }
+            if !paths.insert(file.name.as_str()) {
+                return Err(Refused::Duplicate(path));
+            }
+            digest_shape(&file.sha256, &path)?;
+            if file.size > MOST_PROGRAM_BYTES {
+                return Err(Refused::ProgramSize(path));
+            }
+            total = total.saturating_add(file.size);
+        }
+        // A file and a directory of one name cannot both be written out.
+        for file in &tree.files {
+            let mut at = file.name.as_str();
+            while let Some((parent, _)) = at.rsplit_once('/') {
+                if paths.contains(parent) {
+                    return Err(Refused::Duplicate(format!("{}/{parent}", tree.name)));
+                }
+                at = parent;
+            }
+        }
+    }
+    Ok(total)
+}
+
+/// A path inside a tree: one to [`MOST_TREE_DEPTH`] parts parted by `/`,
+/// each `[A-Za-z0-9_-][A-Za-z0-9._-]*` of at most 128 bytes: no `.` or `..`,
+/// no hidden file, no absolute path, nothing a shell or URL reads otherwise.
+#[must_use]
+pub fn tree_path(path: &str) -> bool {
+    let parts: Vec<&str> = path.split('/').collect();
+    (1..=MOST_TREE_DEPTH).contains(&parts.len())
+        && parts.iter().all(|part| {
+            let mut bytes = part.bytes();
+            part.len() <= 128
+                && bytes
+                    .next()
+                    .is_some_and(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                && bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        })
 }
 
 fn digest_shape(digest: &str, of: &str) -> Result<(), Refused> {
@@ -621,8 +723,9 @@ fn io_refusal(what: &str) -> impl Fn(io::Error) -> Refused + '_ {
     move |e| Refused::Io(format!("{what}: {e}"))
 }
 
-/// Checks the archive's size and digest, then writes every program it holds
-/// to a new `dest`, each held to the manifest as it is written.
+/// Checks the archive's size and digest, then writes every program and
+/// every tree's file it holds to a new `dest`, each held to the manifest as
+/// it is written: programs at the top, a tree's files under `dest/<tree>/`.
 fn unpack(archive: &Path, manifest: &Manifest, dest: &Path) -> Result<(), Refused> {
     let mut file = fs::File::open(archive).map_err(io_refusal("opening the archive"))?;
     let meta = file.metadata().map_err(io_refusal("reading the archive"))?;
@@ -647,11 +750,18 @@ fn unpack(archive: &Path, manifest: &Manifest, dest: &Path) -> Result<(), Refuse
     file.rewind().map_err(io_refusal("reading the archive"))?;
 
     create_private_dir(dest).map_err(io_refusal("making the unpack directory"))?;
-    let wanted: BTreeMap<&str, &FileId> = manifest
+    // Every file the archive must hold, by its path in it: a program at the
+    // top, a tree's file under its tree; and the mode it is written with.
+    let mut wanted: BTreeMap<String, (&FileId, u32)> = manifest
         .programs
         .iter()
-        .map(|program| (program.name.as_str(), program))
+        .map(|program| (program.name.clone(), (program, 0o755)))
         .collect();
+    for tree in &manifest.trees {
+        for file in &tree.files {
+            wanted.insert(format!("{}/{}", tree.name, file.name), (file, 0o644));
+        }
+    }
     let mut seen = BTreeSet::new();
     let gz = flate2::read::GzDecoder::new(io::BufReader::new(file));
     let mut tar = tar::Archive::new(gz);
@@ -670,17 +780,20 @@ fn unpack(archive: &Path, manifest: &Manifest, dest: &Path) -> Result<(), Refuse
             .path()
             .map_err(|e| Refused::Entry(format!("an unreadable name ({e})")))?
             .into_owned();
-        let mut components = path.components();
-        let name = match (components.next(), components.next()) {
-            (Some(Component::Normal(name)), None) => name.to_str().unwrap_or_default().to_owned(),
-            _ => {
-                return Err(Refused::Entry(format!(
-                    "{} (not a plain name)",
-                    path.display()
-                )));
-            }
+        let parts: Option<Vec<&str>> = path
+            .components()
+            .map(|part| match part {
+                Component::Normal(part) => part.to_str(),
+                _ => None,
+            })
+            .collect();
+        let Some(name) = parts.map(|parts| parts.join("/")).filter(|n| !n.is_empty()) else {
+            return Err(Refused::Entry(format!(
+                "{} (not a plain path)",
+                path.display()
+            )));
         };
-        let Some(want) = wanted.get(name.as_str()) else {
+        let Some(&(want, mode)) = wanted.get(&name) else {
             return Err(Refused::Entry(format!(
                 "{name}, which the manifest does not name"
             )));
@@ -691,17 +804,20 @@ fn unpack(archive: &Path, manifest: &Manifest, dest: &Path) -> Result<(), Refuse
         if entry.size() != want.size {
             return Err(Refused::ProgramSize(name));
         }
+        // Directories only this unpack made: the archive holds no link and
+        // `dest` was empty, so nothing on the way points elsewhere.
         let out = dest.join(&name);
-        let mut written = create_program(&out).map_err(io_refusal("writing a program"))?;
+        if let Some(parent) = out.parent().filter(|p| *p != dest) {
+            fs::create_dir_all(parent).map_err(io_refusal("making a tree's directory"))?;
+        }
+        let mut written = create_file(&out, mode).map_err(io_refusal("writing a file"))?;
         let mut sha = Sha256::new();
         let copied = io::copy(
             &mut (&mut entry).take(want.size),
             &mut Tee(&mut written, &mut sha),
         )
         .map_err(|e| Refused::Entry(format!("{name} cut short ({e})")))?;
-        written
-            .sync_all()
-            .map_err(io_refusal("writing a program"))?;
+        written.sync_all().map_err(io_refusal("writing a file"))?;
         if copied != want.size {
             return Err(Refused::ProgramSize(name));
         }
@@ -711,8 +827,8 @@ fn unpack(archive: &Path, manifest: &Manifest, dest: &Path) -> Result<(), Refuse
         }
     }
     for name in wanted.keys() {
-        if !seen.contains(*name) {
-            return Err(Refused::Absent((*name).to_owned()));
+        if !seen.contains(name) {
+            return Err(Refused::Absent(name.clone()));
         }
     }
     Ok(())
@@ -755,11 +871,13 @@ pub fn create_private_dir(dir: &Path) -> io::Result<()> {
     builder.create(dir)
 }
 
-fn create_program(path: &Path) -> io::Result<fs::File> {
+fn create_file(path: &Path, mode: u32) -> io::Result<fs::File> {
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o755);
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, mode);
+    #[cfg(not(unix))]
+    let _ = mode;
     options.open(path)
 }
 
@@ -778,15 +896,88 @@ pub struct Built<'a> {
     pub rustc: &'a str,
     /// Each engine variant's name, program and merged profile.
     pub profiles: &'a [(&'a str, &'a str, &'a Path)],
+    /// Each static tree's name ([`TREES`]) and directory.
+    pub trees: &'a [(&'a str, &'a Path)],
+}
+
+/// One archive entry: a plain file at `mode`, owned by nobody in particular,
+/// dated 1970, its path a GNU long name where it needs one.
+fn append<W: io::Write>(
+    tar: &mut tar::Builder<W>,
+    name: &str,
+    path: &Path,
+    mode: u32,
+) -> io::Result<FileId> {
+    let (sha256, size) = file_id(path)?;
+    let mut header = tar::Header::new_gnu();
+    header.set_entry_type(tar::EntryType::Regular);
+    header.set_size(size);
+    header.set_mode(mode);
+    header.set_mtime(0);
+    header.set_uid(0);
+    header.set_gid(0);
+    tar.append_data(&mut header, name, fs::File::open(path)?.take(size))?;
+    Ok(FileId {
+        name: name.to_owned(),
+        sha256,
+        size,
+    })
+}
+
+/// Every plain file under `dir`, by its path inside it, in byte order. A
+/// link, a device or a name [`tree_path`] refuses stops the packing: a deploy
+/// would refuse the package.
+fn tree_files(dir: &Path) -> io::Result<Vec<(String, std::path::PathBuf)>> {
+    let mut found = Vec::new();
+    let mut pending = vec![(String::new(), dir.to_path_buf())];
+    while let Some((prefix, at)) = pending.pop() {
+        for entry in fs::read_dir(&at)? {
+            let entry = entry?;
+            let name = entry.file_name().into_string().map_err(|name| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("{} is not UTF-8", name.display()),
+                )
+            })?;
+            let rel = if prefix.is_empty() {
+                name
+            } else {
+                format!("{prefix}/{name}")
+            };
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                pending.push((rel, entry.path()));
+            } else if kind.is_file() && tree_path(&rel) {
+                found.push((rel, entry.path()));
+            } else {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "{}: not a plain file with a plain name",
+                        entry.path().display()
+                    ),
+                ));
+            }
+        }
+    }
+    found.sort();
+    if found.len() > MOST_TREE_FILES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{} holds more than {MOST_TREE_FILES} files", dir.display()),
+        ));
+    }
+    Ok(found)
 }
 
 /// Writes the archive and the unsigned manifest into `out`, a directory
-/// that must not exist yet, and answers the manifest's bytes. Every entry
-/// is a plain file at mode 0755, owned by nobody in particular, dated 1970,
-/// in the order of [`PROGRAMS`].
+/// that must not exist yet, and answers the manifest's bytes: the programs
+/// (mode 0755) in the order of [`PROGRAMS`], then each tree's files (0644)
+/// under `<tree>/` in byte order.
 ///
 /// # Errors
-/// A read or write that failed, or a version or commit no deploy would take.
+/// A read or write that failed, or a version, commit or tree no deploy
+/// would take.
 pub fn pack(built: &Built<'_>, out: &Path) -> io::Result<Vec<u8>> {
     let invalid = |what: &str| io::Error::new(io::ErrorKind::InvalidInput, what.to_owned());
     if !valid_version(built.version) {
@@ -795,10 +986,18 @@ pub fn pack(built: &Built<'_>, out: &Path) -> io::Result<Vec<u8>> {
     if !is_hex(built.commit, 40) {
         return Err(invalid("not a full lowercase commit"));
     }
+    if built
+        .trees
+        .iter()
+        .any(|(name, _)| !program_name(name) || PROGRAMS.contains(name))
+    {
+        return Err(invalid("not a tree's name"));
+    }
     let names = Names::of(built.version);
     fs::create_dir(out)?;
     let archive = out.join(&names.archive);
     let mut programs = Vec::new();
+    let mut trees = Vec::new();
     {
         let file = fs::OpenOptions::new()
             .write(true)
@@ -807,22 +1006,18 @@ pub fn pack(built: &Built<'_>, out: &Path) -> io::Result<Vec<u8>> {
         let gz = flate2::write::GzEncoder::new(file, flate2::Compression::default());
         let mut tar = tar::Builder::new(gz);
         for name in PROGRAMS {
-            let path = built.programs.join(name);
-            let (sha256, size) = file_id(&path)?;
-            let mut header = tar::Header::new_gnu();
-            header.set_path(name)?;
-            header.set_entry_type(tar::EntryType::Regular);
-            header.set_size(size);
-            header.set_mode(0o755);
-            header.set_mtime(0);
-            header.set_uid(0);
-            header.set_gid(0);
-            header.set_cksum();
-            tar.append(&header, fs::File::open(&path)?.take(size))?;
-            programs.push(FileId {
-                name: name.to_owned(),
-                sha256,
-                size,
+            programs.push(append(&mut tar, name, &built.programs.join(name), 0o755)?);
+        }
+        for (tree, dir) in built.trees {
+            let mut files = Vec::new();
+            for (rel, path) in tree_files(dir)? {
+                let mut id = append(&mut tar, &format!("{tree}/{rel}"), &path, 0o644)?;
+                id.name = rel;
+                files.push(id);
+            }
+            trees.push(Tree {
+                name: (*tree).to_owned(),
+                files,
             });
         }
         let gz = tar.into_inner()?;
@@ -857,6 +1052,7 @@ pub fn pack(built: &Built<'_>, out: &Path) -> io::Result<Vec<u8>> {
         },
         programs,
         engine_profiles,
+        trees,
     };
     let mut bytes = serde_json::to_vec_pretty(&manifest).map_err(io::Error::other)?;
     bytes.push(b'\n');

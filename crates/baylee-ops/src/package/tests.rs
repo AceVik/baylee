@@ -59,6 +59,14 @@ impl Fixture {
             .zip(programs_of)
             .map(|((variant, path), program)| (variant.as_str(), program, path.as_path()))
             .collect();
+        // The browser client's and the feedback UI's trees, one nested.
+        let play = dir.path().join("play");
+        fs::create_dir_all(play.join("assets/fonts")).unwrap();
+        fs::write(play.join("index.html"), b"<html>play</html>").unwrap();
+        fs::write(play.join("assets/fonts/Body-Regular.ttf"), b"font").unwrap();
+        let feedback = dir.path().join("feedback-web");
+        fs::create_dir_all(&feedback).unwrap();
+        fs::write(feedback.join("index.html"), b"<html>feedback</html>").unwrap();
         let out = dir.path().join("package");
         let manifest = pack(
             &Built {
@@ -68,6 +76,7 @@ impl Fixture {
                 run: "4242",
                 rustc: "rustc 1.99.0 (test)\nhost: x86_64-unknown-linux-gnu\n",
                 profiles: &profiles,
+                trees: &[("play", &play), ("feedback-web", &feedback)],
             },
             &out,
         )
@@ -676,4 +685,185 @@ fn versions_and_names_are_what_the_release_workflow_writes() {
     for name in PROGRAMS {
         assert!(program_name(name), "{name}");
     }
+}
+
+/// Every entry a whole archive of the fixture holds: the programs, then
+/// each tree's files under its name.
+fn all_entries(fixture: &Fixture) -> Vec<(String, Vec<u8>)> {
+    let mut entries: Vec<(String, Vec<u8>)> = PROGRAMS
+        .iter()
+        .map(|name| ((*name).to_owned(), program_bytes(fixture, name)))
+        .collect();
+    for tree in &fixture.parsed().trees {
+        for file in &tree.files {
+            let path = fixture.dir.path().join(&tree.name).join(&file.name);
+            entries.push((
+                format!("{}/{}", tree.name, file.name),
+                fs::read(path).unwrap(),
+            ));
+        }
+    }
+    entries
+}
+
+#[test]
+fn the_trees_unpack_under_their_names_as_plain_files() {
+    let fixture = Fixture::new();
+    let signature = sign(&key(1), &fixture.manifest);
+    let dest = fixture.dest();
+    let archive = fixture.archive();
+    let manifest = verify(
+        &Package {
+            manifest: &fixture.manifest,
+            signature: Some(signature.as_bytes()),
+            archive: Some(&archive),
+        },
+        &[key(1).verifying_key()],
+        &Expect {
+            tag: TAG,
+            commit: COMMIT,
+            glibc: None,
+        },
+        &dest,
+    )
+    .unwrap();
+    let names: Vec<&str> = manifest.trees.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, TREES);
+    assert_eq!(
+        fs::read(dest.join("play/assets/fonts/Body-Regular.ttf")).unwrap(),
+        b"font"
+    );
+    assert_eq!(
+        fs::read(dest.join("feedback-web/index.html")).unwrap(),
+        b"<html>feedback</html>"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = fs::metadata(dest.join("play/index.html"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o7777, 0o644);
+    }
+}
+
+#[test]
+fn a_tree_path_that_climbs_hides_or_collides_is_refused_before_unpacking() {
+    let fixture = Fixture::new();
+    for bad in [
+        "../x",
+        ".hidden",
+        "assets/../x",
+        "a//b",
+        "/etc/passwd",
+        "",
+        "a b",
+    ] {
+        let manifest = edited(&fixture.parsed(), |m| m.trees[0].files[0].name = bad.into());
+        assert!(
+            matches!(fixture.verify_signed(&manifest), Err(Refused::BadName(_))),
+            "{bad:?}"
+        );
+    }
+    // A tree named like a program would write over it.
+    let manifest = edited(&fixture.parsed(), |m| {
+        m.trees[0].name = "baylee-gateway".into();
+    });
+    assert_eq!(
+        fixture.verify_signed(&manifest),
+        Err(Refused::BadName("baylee-gateway".into()))
+    );
+    // A file and a directory of one name cannot both be written out.
+    let manifest = edited(&fixture.parsed(), |m| {
+        let mut file = m.trees[0].files[0].clone();
+        file.name = "assets".into();
+        m.trees[0].files.push(file);
+    });
+    assert!(matches!(
+        fixture.verify_signed(&manifest),
+        Err(Refused::Duplicate(_))
+    ));
+}
+
+/// An archive whose digest the manifest names may still not climb out of
+/// a tree or put a file the manifest does not name into one.
+#[test]
+fn an_archive_tree_entry_that_climbs_or_is_unnamed_is_refused() {
+    for extra in ["play/../../escaped", "play/unnamed.js"] {
+        let fixture = Fixture::new();
+        let mut entries = all_entries(&fixture);
+        entries.push((extra.to_owned(), b"x".to_vec()));
+        let borrowed: Vec<(&str, &[u8], tar::EntryType)> = entries
+            .iter()
+            .map(|(n, b)| (n.as_str(), b.as_slice(), tar::EntryType::Regular))
+            .collect();
+        let manifest = with_archive(&fixture, &borrowed, |_| {});
+        let refused = fixture.verify_signed(&manifest).unwrap_err();
+        assert!(matches!(refused, Refused::Entry(_)), "{extra}: {refused:?}");
+        assert!(!fixture.dir.path().join("escaped").exists());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn packing_refuses_a_tree_with_a_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let tree = dir.path().join("play");
+    fs::create_dir(&tree).unwrap();
+    std::os::unix::fs::symlink("/etc/passwd", tree.join("index.html")).unwrap();
+    let programs = dir.path().join("release");
+    fs::create_dir(&programs).unwrap();
+    for name in PROGRAMS {
+        fs::write(programs.join(name), name).unwrap();
+    }
+    let packed = pack(
+        &Built {
+            programs: &programs,
+            version: VERSION,
+            commit: COMMIT,
+            run: "",
+            rustc: "",
+            profiles: &[],
+            trees: &[("play", &tree)],
+        },
+        &dir.path().join("out"),
+    );
+    assert!(packed.is_err());
+}
+
+#[test]
+fn tree_paths_are_plain_relative_paths() {
+    for good in [
+        "index.html",
+        "assets/fonts/Body-Regular.ttf",
+        "baylee-client-0a1b_bg.wasm",
+        "_x",
+    ] {
+        assert!(tree_path(good), "{good}");
+    }
+    for bad in [
+        "",
+        ".",
+        "..",
+        "a/../b",
+        "./a",
+        "a/",
+        "/a",
+        ".git/config",
+        "a b",
+        "a\\b",
+    ] {
+        assert!(!tree_path(bad), "{bad:?}");
+    }
+}
+
+/// The release the package is published under is never a version nor one
+/// plain segment, so neither the updater nor Central's pages take it for a
+/// client release.
+#[test]
+fn the_package_release_is_neither_a_version_nor_a_plain_segment() {
+    let tag = release_tag(TAG);
+    assert_eq!(tag, "server/v0.4.2-beta.o1");
+    assert!(tag.contains('/') && !tag.starts_with('v'));
 }

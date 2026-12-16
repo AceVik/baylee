@@ -3,7 +3,8 @@
 //! 16.12.2026; `docs/deploy-hooks.md` §"Release packages").
 //!
 //! For a tag, the manifest, its signature and the archive are downloaded
-//! from the tag's GitHub release over HTTPS into `$state/package/`, and
+//! over HTTPS from the package's own GitHub release, `server/<tag>`
+//! ([`package::release_tag`]), into `$state/package/`, and
 //! [`crate::package::verify`] holds them to the keys pinned in
 //! `/etc/baylee/server-release-keys` (root's alone, not a link, in a
 //! directory that is root's alone, as `release-signers` must be), to the
@@ -27,7 +28,8 @@ use std::{
     process::{Command, Stdio},
 };
 
-/// Where a tag's release assets are.
+/// Where release assets are; a tag's server package is under
+/// [`package::release_tag`].
 const RELEASES: &str = "https://github.com/AceVik/baylee/releases/download";
 /// The most a pinned key file may weigh.
 const MOST_KEY_FILE_BYTES: u64 = 64 << 10;
@@ -260,7 +262,11 @@ fn fetch(tag: &str, name: &str, dir: &Path, most: u64) -> Download {
             "-o",
         ])
         .arg(&part)
-        .args(["-w", "%{http_code}", &format!("{RELEASES}/{tag}/{name}")])
+        .args([
+            "-w",
+            "%{http_code}",
+            &format!("{RELEASES}/{}/{name}", package::release_tag(tag)),
+        ])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output();

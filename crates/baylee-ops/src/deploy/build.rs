@@ -101,43 +101,20 @@ impl Build<'_> {
     /// the build, before anything is staged: an unprofiled engine does not go
     /// out silently.
     pub fn engines(&self, rev: &str) -> Run<Vec<(baylee_pgo::EngineArtifact, PathBuf)>> {
-        must(&mut self.command(&[self.rustup, "component", "add", "llvm-tools"]))?;
         let target = self.root.join("target");
-        let profiles = target.join("pgo-profiles");
         // A profile belongs to one commit: none outlives the deploy it was for.
-        let _ = fs::remove_dir_all(&profiles);
-        let fail = |failure: baylee_pgo::Failure| {
-            self.say(&format!("the profile-guided build stopped: {failure}"));
-            Stop(1)
-        };
-        let plan = baylee_pgo::Plan {
-            cargo: PathBuf::from(self.cargo),
-            profdata: baylee_pgo::profdata(self.rustc.as_ref()).map_err(fail)?,
-            // Cargo starts this program in rustc's place: its `main` calls
-            // `baylee_pgo::wrap_rustc` first.
-            wrapper: std::env::current_exe().map_err(|_| Stop(1))?,
-            root: self.root.to_path_buf(),
-            work: profiles.join(rev),
-            targets: target.join("pgo"),
-            plain: target.clone(),
-            profile: "release".to_owned(),
-            ship: Vec::new(),
-        };
+        let _ = fs::remove_dir_all(target.join("pgo-profiles"));
+        let plan = self.engine_plan(rev)?;
         let mut built = Vec::new();
         for artifact in baylee_pgo::EngineArtifact::ALL {
-            let variant = plan.for_artifact(artifact);
-            let directory = variant.build().map_err(fail)?;
-            built.push((artifact, directory, variant.work.join("merged.profdata")));
+            let (program, profile) = self.engine(&plan, artifact)?;
+            built.push((artifact, program, profile));
         }
         // All three proofs passed. A failed variant never makes a partial
         // immutable stage, and the agent stays alive until the verified drain.
         let mut merged = Vec::new();
-        for (artifact, directory, profile) in built {
-            fs::copy(
-                directory.join("baylee-engine-server"),
-                target.join("release").join(artifact.binary()),
-            )
-            .map_err(|error| {
+        for (artifact, program, profile) in built {
+            fs::copy(program, target.join("release").join(artifact.binary())).map_err(|error| {
                 self.say(&format!("the profiled {} engine: {error}", artifact.name()));
                 Stop(1)
             })?;
@@ -151,6 +128,93 @@ impl Build<'_> {
         Ok(merged)
     }
 
+    fn pgo_failed(&self, failure: &baylee_pgo::Failure) -> Stop {
+        self.say(&format!("the profile-guided build stopped: {failure}"));
+        Stop(1)
+    }
+
+    /// The profile-guided plan every variant of `rev` is built from: this
+    /// toolchain's `llvm-profdata`, and this program as the rustc wrapper
+    /// (cargo starts it in rustc's place; its `main` calls
+    /// `baylee_pgo::wrap_rustc` first).
+    pub fn engine_plan(&self, rev: &str) -> Run<baylee_pgo::Plan> {
+        must(&mut self.command(&[self.rustup, "component", "add", "llvm-tools"]))?;
+        let target = self.root.join("target");
+        Ok(baylee_pgo::Plan {
+            cargo: PathBuf::from(self.cargo),
+            profdata: baylee_pgo::profdata(self.rustc.as_ref())
+                .map_err(|failure| self.pgo_failed(&failure))?,
+            wrapper: std::env::current_exe().map_err(|_| Stop(1))?,
+            root: self.root.to_path_buf(),
+            work: target.join("pgo-profiles").join(rev),
+            targets: target.join("pgo"),
+            plain: target.clone(),
+            profile: "release".to_owned(),
+            ship: Vec::new(),
+        })
+    }
+
+    /// One variant, trained, built and proven in cargo runs and target
+    /// directories of its own (so on its own machine too, as the release
+    /// pipeline builds them): the profiled program and its merged profile.
+    pub fn engine(
+        &self,
+        plan: &baylee_pgo::Plan,
+        artifact: baylee_pgo::EngineArtifact,
+    ) -> Run<(PathBuf, PathBuf)> {
+        let variant = plan.for_artifact(artifact);
+        let directory = variant
+            .build()
+            .map_err(|failure| self.pgo_failed(&failure))?;
+        Ok((
+            directory.join("baylee-engine-server"),
+            variant.work.join("merged.profdata"),
+        ))
+    }
+
+    /// The browser client (#327), trunk's `dist` into `dist`, served at
+    /// `/play/`: true once it built and holds its page. trunk runs cargo
+    /// from `PATH`, which a systemd unit's `PATH` may not have, so the
+    /// cargo's directory comes first.
+    pub fn play(&self, trunk: &str, dist: &Path) -> bool {
+        let cargo_dir = Path::new(self.cargo)
+            .parent()
+            .map_or_default(Path::to_path_buf);
+        let path = std::env::join_paths(std::iter::once(cargo_dir).chain(std::env::split_paths(
+            &std::env::var_os("PATH").unwrap_or_default(),
+        )))
+        .unwrap_or_default();
+        let client = self.root.join("crates/baylee-client");
+        let mut build = self.command(&[
+            trunk,
+            "build",
+            "index.html",
+            "--release",
+            "--locked",
+            "--public-url",
+            "/play/",
+            "--dist",
+        ]);
+        build
+            .arg(dist)
+            .current_dir(&client)
+            .env("PWD", &client)
+            .env("PATH", path);
+        run_build(&mut build).is_ok() && dist.join("index.html").is_file()
+    }
+
+    /// The feedback service's web UI (`web/feedback`, #311): `npm ci` and
+    /// `npm run build`; where it lands, relative to the checkout
+    /// (`web/feedback/dist`, as the deploy's commands have always named it),
+    /// once it built and holds its page.
+    pub fn feedback_web(&self, npm: &str) -> Option<PathBuf> {
+        let ui = self.root.join("web/feedback");
+        let built = sh::quiet(cmd(&[npm, "ci", "--no-audit", "--no-fund"]).current_dir(&ui))
+            && sh::quiet(cmd(&[npm, "run", "build"]).current_dir(&ui));
+        let dist = PathBuf::from("web/feedback/dist");
+        (built && self.root.join(&dist).join("index.html").is_file()).then_some(dist)
+    }
+
     /// Step 3: Adventure's programs.
     pub fn world(&self) -> Run {
         let mut build = self.command(&[self.cargo, "build", "--release", "--locked"]);
@@ -159,4 +223,28 @@ impl Build<'_> {
         }
         run_build(&mut build)
     }
+}
+
+/// Copies the plain files and directories under `from` to a new `to`: a
+/// built or verified tree into a stage or a package. Anything else (a link,
+/// a device) is an error.
+pub(crate) fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    let _ = fs::remove_dir_all(to);
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let target = to.join(entry.file_name());
+        if kind.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            fs::copy(entry.path(), target)?;
+        } else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("{} is not a plain file", entry.path().display()),
+            ));
+        }
+    }
+    Ok(())
 }
