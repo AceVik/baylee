@@ -4,8 +4,8 @@
 //! ([`super::Engine`]) both write them with these functions.
 use baylee_core::mana::{ManaCost, ManaSymbol};
 use baylee_core::types::TypeSet;
-use baylee_mana_net::net2;
 use baylee_mana_net::shape2::{CLASSES, CONTEXT, DEMAND_FEATURES};
+use baylee_mana_net::{net2, net3};
 use baylee_view::{Phase, PlayerView};
 
 /// `value` as a byte, 255 where it does not fit.
@@ -217,9 +217,66 @@ pub fn candidate_input(
     out
 }
 
+/// A candidate as a v3 net reads it at the table (the **serve** inputs): the v2
+/// candidate with the pay bits the static function answers once the spell has
+/// resolved (`statik_after.pay`, from `StaticInput::new_after`), the static mana
+/// left (`static_left`, [`super::static_left`] of the class amounts after), and
+/// riders and mana later 0: neither has a static reading yet (see
+/// `shape3::serve_inputs`, which reads the same bytes off a census row).
+#[must_use]
+pub fn candidate_input3(
+    used: &[u16],
+    priced: u16,
+    planner: bool,
+    statik: &Fields,
+    statik_after: &Fields,
+    static_left: i32,
+) -> net3::Candidate {
+    let v2 = candidate_input(used, priced, planner, statik);
+    net3::Candidate {
+        used: v2.used,
+        taps: v2.taps,
+        priced: v2.priced,
+        planner: v2.planner,
+        pay: statik_after.pay,
+        pair: v2.pair,
+        creatures: v2.creatures,
+        power: v2.power,
+        life: v2.life,
+        permanents: v2.permanents,
+        left: byte(static_left.max(0)),
+        riders: 0,
+        future: 0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_v3_candidate_is_the_v2_one_with_the_pay_bits_after_and_the_mana_left() {
+        let before = Fields {
+            pay: 0b10,
+            pair: 3,
+            creatures: 2,
+            ..Fields::default()
+        };
+        let after = Fields {
+            pay: 0b110,
+            ..before
+        };
+        let v2 = candidate_input(&[1, 2], 1, true, &before);
+        let v3 = candidate_input3(&[1, 2], 1, true, &before, &after, 7);
+        assert_eq!((v3.pay, v3.left, v3.riders, v3.future), (0b110, 7, 0, 0));
+        assert_eq!(
+            (v3.taps, v3.priced, v3.pair, v3.creatures),
+            (v2.taps, v2.priced, v2.pair, v2.creatures)
+        );
+        assert!(v3.planner && v3.used == v2.used);
+        // A negative estimate is no mana.
+        assert_eq!(candidate_input3(&[], 0, false, &before, &after, -3).left, 0);
+    }
 
     #[test]
     fn a_cost_counts_its_symbols() {

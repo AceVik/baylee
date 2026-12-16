@@ -154,7 +154,7 @@ fn read(scene: &Scene, format: u8) -> Read {
             lines.push(format!("   census: {key} = {value}"));
         }
     }
-    let net = Net::from_bytes(baylee_mana_net::model::EMBEDDED).expect("the built-in model");
+    let net = Net::from_bytes(baylee_mana_net::model::FALLBACK_V2).expect("the built-in model");
     if let Some(row) = &row {
         let scored = net.row_scores(row).expect("scores");
         let pick = net.row_pick(row).map(|(slot, _)| slot);
@@ -223,7 +223,12 @@ fn read(scene: &Scene, format: u8) -> Read {
     }
 
     // The client's own path, as `mana_ai::plan_for` runs it.
-    let mut engine = Engine::embedded();
+    // The shipped net (v3) unless `HARABAZ_ENGINE_NET=v2` asks for the v2 fallback.
+    let mut engine = if std::env::var("HARABAZ_ENGINE_NET").is_ok_and(|net| net == "v2") {
+        Engine::with(baylee_ai::mana::model::Model::fallback_v2())
+    } else {
+        Engine::embedded()
+    };
     let question = Question {
         view: &view,
         legal: &legal,
@@ -560,7 +565,7 @@ fn slice_g1() {
     use baylee_mana_net::shape2::{CLASS_FEATURES, FLAG_PRESENT, OFFSETS, ROW_BYTES};
     use rayon::prelude::*;
     let dirs = std::env::var("HARABAZ_SHARDS").expect("HARABAZ_SHARDS");
-    let net = Net::from_bytes(baylee_mana_net::model::EMBEDDED).expect("model");
+    let net = Net::from_bytes(baylee_mana_net::model::FALLBACK_V2).expect("model");
     // [rows, open, errors, errors that are ties] per slice.
     const SLICES: [&str; 6] = [
         "all",
@@ -699,7 +704,7 @@ fn planner_front() {
     use rayon::prelude::*;
     let dirs = std::env::var("HARABAZ_SHARDS").expect("HARABAZ_SHARDS");
     let bytes = std::env::var("HARABAZ_NET").map_or_else(
-        |_| baylee_mana_net::model::EMBEDDED.to_vec(),
+        |_| baylee_mana_net::model::FALLBACK_V2.to_vec(),
         |path| std::fs::read(path).expect("net"),
     );
     let net = Net::from_bytes(&bytes).expect("model");

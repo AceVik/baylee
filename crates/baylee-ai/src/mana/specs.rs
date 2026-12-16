@@ -100,3 +100,97 @@ pub fn card_spec_priced(
     };
     (spec, priced.map(|(cost, _)| cost))
 }
+
+/// The spell a payment is asked for: what the net reads of it beyond the cost
+/// the caller plans for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpellRead {
+    /// Its mana value.
+    pub mana_value: u32,
+    /// Its types.
+    pub types: baylee_core::types::TypeSet,
+    /// The price the engine charges for the ordinary cast, `{X}` at one.
+    pub price: ManaCost,
+    /// Whether the price has an `{X}`.
+    pub variable: bool,
+    /// Where it is cast from ([`baylee_mana_net::shape3::from`]).
+    pub source: u8,
+}
+
+/// Where the card `card`, which is not in the hand and not a commander, is
+/// cast from: the graveyard, exile, or elsewhere (the top of a library).
+fn zone_source(view: &PlayerView, card: ObjectId) -> u8 {
+    use baylee_mana_net::shape3::from;
+    let held = |zones: &Vec<Vec<baylee_view::PublicObject>>| {
+        zones.iter().flatten().any(|object| object.id == card)
+    };
+    if held(&view.graveyards) {
+        from::GRAVEYARD
+    } else if held(&view.exile) {
+        from::EXILE
+    } else {
+        from::OTHER
+    }
+}
+
+/// The spell `spell` as the labeler reads it (`mana_census4`'s `spell_of`):
+/// a hand card by its price; a commander from the command zone by its printed
+/// price and `{2}` more for each earlier cast; any other card the table
+/// offers a cast of, by the cheapest way it lists. Priced as the client
+/// prices the cast (`mana_run::spell_cost`). `None` where nothing is known
+/// of the card or there is no price to read.
+#[must_use]
+pub fn spell_read(view: &PlayerView, legal: &LegalActions, spell: ObjectId) -> Option<SpellRead> {
+    use baylee_mana_net::shape3::from;
+    if let Some(hand) = view.hand.iter().find(|hand| hand.id == spell) {
+        let (price, variable) = price_of(view, legal, hand)?;
+        return Some(SpellRead {
+            mana_value: hand.mana_value,
+            types: hand.types,
+            price,
+            variable,
+            source: from::HAND,
+        });
+    }
+    let actor = view.decision_player.unwrap_or(view.seat);
+    let commander = view
+        .seat(actor)
+        .and_then(|seat| seat.commanders.iter().find(|c| c.object == spell));
+    if let Some(commander) = commander {
+        let identity = commander.card?;
+        let def = baylee_cards::by_index(identity.index)?;
+        let face = def
+            .faces
+            .get(usize::from(identity.face))
+            .or(def.faces.first())?;
+        return Some(SpellRead {
+            mana_value: face.mana_cost.cmc(),
+            types: face.types,
+            // The tax is `{2}` for each earlier cast from the command zone.
+            price: crate::spell_price(
+                view,
+                spell,
+                Some(identity),
+                legal,
+                CastModeKind::Normal,
+                face.mana_cost.with_more_generic(2 * commander.casts),
+            ),
+            variable: face.mana_cost.has_variable(),
+            source: from::COMMAND,
+        });
+    }
+    let object = view.object(spell)?;
+    let price = legal
+        .cast_ways
+        .iter()
+        .filter(|(id, _)| *id == spell)
+        .map(|(_, way)| way.cost)
+        .min_by_key(ManaCost::cmc)?;
+    Some(SpellRead {
+        mana_value: object.mana_value,
+        types: object.types,
+        variable: price.has_variable(),
+        price,
+        source: zone_source(view, spell),
+    })
+}

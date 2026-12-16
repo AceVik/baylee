@@ -122,10 +122,12 @@ fn candidates_cover_and_are_minimal() {
 }
 
 /// F3: the pick is the lexicographic best of the scores, and the scores are
-/// the definition's on the situation the engine read.
+/// the definition's on the situation the engine read: the v3 definition for
+/// the shipped (v3) net, the v2 one for the fallback.
 #[test]
 fn the_pick_is_the_lexicographic_best() {
     let model = Model::embedded().expect("the built-in model");
+    let fallback = Model::fallback_v2().expect("the v2 fallback");
     for (scene, spell) in paid_scenes() {
         let mut engine = Engine::embedded();
         let _ = assessed(&scene, spell, &mut engine);
@@ -133,10 +135,29 @@ fn the_pick_is_the_lexicographic_best() {
         assert_eq!(Net::pick(&read.scores), Some(read.pick), "{}", scene.name);
         assert_eq!(
             read.scores,
-            model.reference().scores(&read.situation()),
+            model
+                .reference3()
+                .expect("the shipped net is a v3 one")
+                .scores(&read.situation3()),
             "{}",
             scene.name
         );
+        assert_eq!(read.v3.candidates.len(), read.candidates.len());
+
+        let mut engine = Engine::with(Model::fallback_v2());
+        let _ = assessed(&scene, spell, &mut engine);
+        let read = engine.assessment();
+        assert_eq!(Net::pick(&read.scores), Some(read.pick), "{}", scene.name);
+        assert_eq!(
+            read.scores,
+            fallback
+                .reference()
+                .expect("a v2 net")
+                .scores(&read.situation()),
+            "{}",
+            scene.name
+        );
+        assert!(read.v3.candidates.is_empty());
     }
 }
 
@@ -719,11 +740,12 @@ fn a_sample_reads_back_and_rescores() {
     }
     let model = Model::unverified(&contrary_bytes).expect("the contrary net");
     let parsed = Row::read(&row).expect("the row reads");
-    let mut scratch = Scratch::new(model.packed().width());
+    let mut scratch = Scratch::new(model.width());
     for kernel in Kernel::available() {
         assert_eq!(
             model
                 .packed()
+                .expect("a v2 net")
                 .scores(kernel, &parsed.situation(), &mut scratch),
             &sample.scores()[..],
             "{}: the sample rescores",

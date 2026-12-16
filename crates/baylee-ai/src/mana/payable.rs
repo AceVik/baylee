@@ -214,10 +214,22 @@ pub fn demand(cost: &ManaCost, x: u32) -> Demand {
 
 impl StaticInput {
     /// Reads the classes of a walk through the sources the planner reads.
-    #[must_use]
     #[allow(clippy::too_many_lines, reason = "One mapping, source by source")]
     pub fn new(facts: &Facts<'_>, specs: &[DemandSpec], features: Features) -> Self {
-        let parts = Parts::new(facts, specs, features);
+        Self::new_after(facts, specs, features, None)
+    }
+
+    /// [`Self::new`] with each walk class pouring `after` (by class, as
+    /// [`super::amounts_after`] reads it) where that is more than nothing:
+    /// what an untapped source makes once the spell being paid has resolved.
+    #[must_use]
+    pub fn new_after(
+        facts: &Facts<'_>,
+        specs: &[DemandSpec],
+        features: Features,
+        after: Option<&[u8]>,
+    ) -> Self {
+        let parts = Parts::new_after(facts, specs, features, after);
         let mut prepared = Prepared::with_life(&parts.classes, &parts.demands, parts.life);
         if let Some(payer) = parts.payer {
             prepared = prepared.paying(payer);
@@ -247,8 +259,19 @@ impl StaticInput {
 impl Parts {
     /// Reads the classes of a walk through the sources the planner reads.
     #[must_use]
-    #[allow(clippy::too_many_lines, reason = "One mapping, source by source")]
     pub fn new(facts: &Facts<'_>, specs: &[DemandSpec], features: Features) -> Self {
+        Self::new_after(facts, specs, features, None)
+    }
+
+    /// [`Self::new`] with the amounts of `after` where given (see [`StaticInput::new_after`]).
+    #[must_use]
+    #[allow(clippy::too_many_lines, reason = "One mapping, source by source")]
+    pub fn new_after(
+        facts: &Facts<'_>,
+        specs: &[DemandSpec],
+        features: Features,
+        after: Option<&[u8]>,
+    ) -> Self {
         let Facts {
             view,
             legal,
@@ -315,7 +338,13 @@ impl Parts {
             }
             if let Some(source) = source {
                 let mut colors = colour_bits(&source.colors);
-                let mut amount = source.amount.max(1);
+                let main_amount = after
+                    .and_then(|after| after.get(at))
+                    .copied()
+                    .filter(|&grown| grown > 0)
+                    .unwrap_or(source.amount)
+                    .max(1);
+                let mut amount = main_amount;
                 if let Some(dear) = &source.dear {
                     colors |= colour_bits(&dear.colors);
                     amount = amount.max(dear.amount);
@@ -340,7 +369,7 @@ impl Parts {
                         base.ways = vec![
                             Way {
                                 colors: colour_bits(&source.colors),
-                                amount: source.amount.max(1),
+                                amount: main_amount,
                                 life: main_price.0,
                                 priced: class.priced.contains(&TapKind::of(source.tap)),
                                 permanents: main_price.1,
