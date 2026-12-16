@@ -1,22 +1,18 @@
-// The glass deepens behind the icons, then falls away to the ground.
-// Coordinates in bar heights keep the curved shoulders resolution independent.
+// Reuse the portrait plaque. The endcaps retain the original proportions.
+// Only the unadorned centre stretches, and the bottom dissolves into the world.
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
-@group(1) @binding(0) var<uniform> alloy: vec4<f32>;
+@group(1) @binding(0) var plate: texture_2d<f32>;
+@group(1) @binding(1) var finish: sampler;
 
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
-    let h = max(1.0, in.size.y);
-    let x = min(in.uv.x, 1.0-in.uv.x) * in.size.x / h;
-    let y = in.uv.y;
-    let aa = 0.85 / h;
-    let curve = 0.24 * (1.0-smoothstep(0.0, 0.48, x));
-    let d = y - curve;
-    let fade = smoothstep(0.01,0.36,x);
-    let glow = exp(-7.0*abs(d-0.06));
-    let mist = smoothstep(0.0,0.065,d) * (1.0-smoothstep(0.78,1.08,y));
-    let glass = mix(vec3<f32>(0.006,0.011,0.022),vec3<f32>(0.047,0.095,0.12),glow);
-    let ridge = min(abs(d-0.032)-0.007,abs(d-0.061)-0.003);
-    let gold = (1.0-smoothstep(-aa,aa,ridge)) * (0.62+0.18*cos(x*3.1));
-    let light = alloy.rgb * (0.86+0.14*cos(4.0*x));
-    return vec4<f32>(mix(glass,light,gold),fade*max(gold,mist*0.86));
+    let edge = min(in.uv.x, 1.0-in.uv.x);
+    let extent = min(0.48, 0.75 * in.size.y / max(1.0,in.size.x));
+    let cap = min(edge / extent,1.0) * 0.25;
+    let centre = max(edge-extent,0.0) * 0.25/(0.5-extent);
+    let u = select(cap+centre,1.0-cap-centre,in.uv.x>0.5);
+    let v = in.uv.y * 0.84 + 0.013;
+    let metal = textureSample(plate,finish,vec2<f32>(u,v));
+    let fade = 1.0-smoothstep(0.74,1.06,in.uv.y);
+    return vec4<f32>(metal.rgb,metal.a*fade*0.94);
 }

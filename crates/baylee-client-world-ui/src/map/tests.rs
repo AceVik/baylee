@@ -146,6 +146,30 @@ fn pin(game: &mut App, subject: Subject) -> (Entity, UiTransform) {
 }
 
 #[test]
+fn illustrated_destination_rows_follow_geography_but_keep_their_server_index() {
+    use crate::tests::layout::{bounds, layout};
+    for size in [UVec2::new(1280, 720), UVec2::new(1920, 1080)] {
+        let mut game = layout(size);
+        let mut view = snapshot();
+        view.me.zone = Zone::Forest;
+        view.exits = vec![gate(Zone::Town, 200), gate(Zone::Dungeon, -210)];
+        view.exit = view.exits[0].at;
+        show(&mut game, Event::View(view));
+        press(&mut game, "map", 0);
+        game.update();
+        let [south, north] = [0, 1].map(|i| {
+            let id = control(&mut game, "atlas-trip", i).unwrap();
+            bounds(game.world(), id)
+        });
+        assert!(north.max.y < south.min.y);
+        for rect in [north, south] {
+            assert!(rect.width() > 200. && rect.height() >= 44., "{rect:?}");
+            assert!(rect.min.cmpge(Vec2::ZERO).all() && rect.max.cmple(size.as_vec2()).all());
+        }
+    }
+}
+
+#[test]
 fn portal_click_opens_the_atlas_and_only_a_selection_requests_a_route() {
     use baylee_world_client_core::AtlasTrip;
     let mut game = app();

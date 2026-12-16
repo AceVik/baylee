@@ -29,7 +29,7 @@ use super::{
     Action, Chat, Tab,
     composer::Editor,
     feed::{Feed, List},
-    placement::{Frame, Grip},
+    placement::{Frame, Grip, tab_height},
     visible,
 };
 use crate::{
@@ -102,8 +102,8 @@ pub(super) fn square(commands: &mut Commands, kit: Kit, parent: Entity, action: 
             Role::Button,
             button(action),
             Node {
-                width: px_fixed(kit.m.hit.min(kit.m.scaled(36.))),
-                height: px_fixed(kit.m.hit.min(kit.m.scaled(36.))),
+                width: kit.m.px(36.),
+                height: kit.m.px(36.),
                 flex_shrink: 0.,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -133,15 +133,31 @@ fn tab_button(
     } else {
         Color::NONE
     };
-    let id = commands
+    // Keep a full pointer target around the compact, icon-height title.
+    let target = commands
         .spawn((
             Role::Tab,
             button(Action::Open(tab)),
             Node {
-                height: px_fixed(m.hit.min(m.scaled(36.))),
+                height: m.px(36.),
                 min_width: px_fixed(m.hit),
                 flex_grow: 1.,
                 flex_basis: px_fixed(0.),
+                align_items: AlignItems::Center,
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            Feel::tinting_to(Color::NONE, tab.ink().with_alpha(0.12)),
+            ChildOf(row),
+        ))
+        .id();
+    let id = commands
+        .spawn((
+            Pickable::IGNORE,
+            Node {
+                height: px_fixed(tab_height(m)),
+                width: Val::Percent(100.),
                 column_gap: m.px(6.),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -156,8 +172,7 @@ fn tab_button(
                 Color::NONE
             }),
             BackgroundColor(base),
-            Feel::tinting_to(base, tab.ink().with_alpha(0.16)),
-            ChildOf(row),
+            ChildOf(target),
         ))
         .id();
     if wide {
@@ -176,7 +191,7 @@ fn tab_button(
             Node {
                 position_type: PositionType::Absolute,
                 right: m.px(4.),
-                top: m.px(5.),
+                top: m.px(2.),
                 width: m.px(6.),
                 height: m.px(6.),
                 border_radius: BorderRadius::MAX,
@@ -227,6 +242,7 @@ impl Shape {
         let row = commands
             .spawn((
                 Node {
+                    margin: UiRect::top(kit.m.px(-5.)),
                     flex_shrink: 0.,
                     align_items: AlignItems::Center,
                     ..default()
@@ -271,7 +287,7 @@ fn grip(commands: &mut Commands, kit: Kit, row: Entity, role: Grip, symbol: char
             role,
             Node {
                 width: kit.m.px(24.),
-                height: px_fixed(kit.m.hit.min(kit.m.scaled(36.))),
+                height: px_fixed(tab_height(kit.m)),
                 flex_shrink: 0.,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -420,7 +436,13 @@ pub(super) fn draw(
     mut mounted: Local<Option<Mounted>>,
 ) {
     let (Some(client), Ok(window)) = (
-        client.filter(|c| visible(c, &draft)),
+        client.filter(|c| {
+            // Let the entire shop or inventory be used until Enter opens
+            // the composer for linking a card or a piece of equipment.
+            visible(c, &draft)
+                && (chat.typing
+                    || (draft.panel == crate::input::Panel::None && c.dialogue.is_none()))
+        }),
         screen.windows.single(),
     ) else {
         if let Some(panel) = mounted.take() {

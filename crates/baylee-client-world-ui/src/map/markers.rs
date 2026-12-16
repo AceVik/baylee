@@ -216,7 +216,7 @@ impl Canvas<'_, '_, '_> {
     ) {
         let m = self.kit.m;
         let diameter = match symbol {
-            Symbol::Hero => 19.,
+            Symbol::Hero => 22.,
             Symbol::Player => 14.,
             Symbol::Objective(..) => 22.,
             _ => 20.,
@@ -238,29 +238,53 @@ impl Canvas<'_, '_, '_> {
         self.cmd
             .entity(anchor)
             .insert((chart.anchor(subject, symbol.objective()), ZIndex(order)));
+        if symbol.objective() || symbol == Symbol::Hero {
+            let ink = if symbol == Symbol::Hero {
+                super::PATINA
+            } else {
+                GOLD
+            };
+            let halo = self.node(
+                anchor,
+                Node {
+                    position_type: PositionType::Absolute,
+                    border: UiRect::all(px_fixed(1.)),
+                    border_radius: BorderRadius::MAX,
+                    ..centred(size * 1.65)
+                },
+            );
+            self.cmd.entity(halo).insert((
+                BackgroundColor(ink.with_alpha(0.20)),
+                BorderColor::all(ink.with_alpha(0.86)),
+            ));
+        }
         self.symbol(anchor, symbol, size);
         if !chart.mini
             && let Some((name, left)) = label
         {
-            let offset = px_fixed(size + m.scaled(5.));
+            let offset = px_fixed(size + m.scaled(if symbol.objective() { 9. } else { 4. }));
             let panel = self.node(
                 anchor,
                 Node {
                     position_type: PositionType::Absolute,
                     left: if left { Val::Auto } else { offset },
                     right: if left { offset } else { Val::Auto },
-                    padding: UiRect::axes(m.px(6.), m.px(1.)),
-                    border_radius: BorderRadius::all(m.px(3.)),
+                    padding: UiRect::axes(m.px(7.), m.px(2.)),
+                    border_radius: BorderRadius::all(m.px(7.)),
+                    border: UiRect::all(px_fixed(1.)),
                     ..default()
                 },
             );
-            self.cmd.entity(panel).insert(BackgroundColor(tokens::MIST));
             let ink = if symbol.objective() {
                 GOLD
             } else {
-                tokens::INK
+                symbol.mark().1
             };
-            let text = controls::label(self.cmd, self.kit, name, m.scaled(14.), ink);
+            self.cmd.entity(panel).insert((
+                BackgroundColor(Color::srgba(0.02, 0.038, 0.052, 0.89)),
+                BorderColor::all(ink.with_alpha(if symbol.objective() { 0.95 } else { 0.38 })),
+            ));
+            let text = controls::label(self.cmd, self.kit, name, m.scaled(15.), ink);
             self.cmd.entity(panel).add_child(text);
         }
     }
@@ -341,14 +365,15 @@ impl Canvas<'_, '_, '_> {
                 ..centred(size)
             },
         );
-        self.cmd
-            .entity(frame)
-            .insert((BackgroundColor(tokens::MIST), BorderColor::all(IVORY)));
+        self.cmd.entity(frame).insert((
+            BackgroundColor(tokens::OPAQUE),
+            BorderColor::all(super::GILT),
+        ));
         let needle = self.node(frame, centred(size));
         self.cmd
             .entity(needle)
             .insert(chart.anchor(Subject::North, false));
-        self.icon(needle, glyph::CHEVRON_UP, size * 0.53, IVORY);
+        self.icon(needle, glyph::CHEVRON_UP, size * 0.53, super::PATINA);
         let label = self.node(
             frame,
             Node {

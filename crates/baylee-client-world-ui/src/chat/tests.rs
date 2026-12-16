@@ -551,6 +551,80 @@ fn fold_shows_unread_and_the_log_uses_confirmed_events() {
 }
 
 #[test]
+fn enter_over_inventory_links_instead_of_equipping_and_restores_the_sheet() {
+    use crate::hud::inventory::Preview;
+    use baylee_client_core::Lang;
+    use baylee_client_table::settings::ClientSettings;
+    use bevy::{
+        camera::{ManualTextureViewHandle, NormalizedRenderTarget},
+        picking::{
+            backend::HitData,
+            events::{Pointer, PointerClick},
+            pointer::{Location, PointerButton, PointerId},
+        },
+    };
+    let mut game = app();
+    let mut view = snapshot();
+    assert!(view.me.grant(Item::Boots));
+    show(&mut game, UpdateEvent::View(view));
+    crate::tests::press(&mut game, "inventory", 0);
+    assert!(control(&mut game, "chat-write").is_none());
+    key(&mut game, Key::Enter);
+    assert!(control(&mut game, "chat-send").is_some());
+    key(&mut game, Key::Character("Trade ".into()));
+    let world = game.world_mut();
+    let boots = world
+        .query::<(Entity, &Preview)>()
+        .iter(world)
+        .find(|(_, p)| matches!(p, Preview::Bag { .. }))
+        .unwrap()
+        .0;
+    world
+        .resource_mut::<bevy::input_focus::InputFocus>()
+        .clear();
+    game.update();
+    let world = game.world_mut();
+    assert!(world.resource::<Chat>().typing);
+    let card = world.spawn(Preview::Card(0)).id();
+    let secondary = |entity| PointerClick {
+        entity,
+        pointer: Pointer::new(
+            PointerId::Mouse,
+            Location {
+                target: NormalizedRenderTarget::TextureView(ManualTextureViewHandle(1)),
+                position: Vec2::ZERO,
+            },
+        ),
+        button: PointerButton::Secondary,
+        hit: HitData::new(Entity::PLACEHOLDER, 0., None, None),
+        duration: default(),
+        count: 1,
+    };
+    world.trigger(secondary(boots));
+    world.trigger(secondary(card));
+    game.update();
+    let world = game.world();
+    let lang = Lang::of(&world.resource::<ClientSettings>().lang);
+    let text = format!(
+        "Trade {} {}",
+        super::links::item(Item::Boots, lang),
+        super::links::card(baylee_world_protocol::decks::CARDS[0])
+    );
+    assert!(world.resource::<WorldClient>().outbox.is_empty());
+    assert_eq!(world.resource::<Chat>().draft().text(), text);
+    key(&mut game, Key::Enter);
+    assert_eq!(
+        game.world().resource::<WorldClient>().outbox,
+        [Intent::Chat {
+            channel: ChatChannel::Zone,
+            text
+        }]
+    );
+    assert_eq!(game.world().resource::<Draft>().panel, Panel::Inventory);
+    assert!(control(&mut game, "chat-write").is_none());
+}
+
+#[test]
 fn unicode_limit_preserves_the_tail_and_replacing_a_selection_frees_capacity() {
     let mut game = app();
     show(&mut game, UpdateEvent::View(snapshot()));

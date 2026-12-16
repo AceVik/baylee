@@ -17,6 +17,7 @@ use bevy::{
     ui::{ColorStop, LinearGradient},
 };
 
+pub(crate) use details::Preview;
 pub(crate) use gestures::{BagGesture, BagPlugin};
 pub(crate) use sale::{Sale, Selection, has_consumable};
 

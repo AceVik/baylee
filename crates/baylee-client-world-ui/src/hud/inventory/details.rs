@@ -22,7 +22,7 @@ use crate::{icons::ItemArt, projection::rarity_color, shell::Canvas};
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 #[require(Hovered)]
-pub(in crate::hud) enum Preview {
+pub(crate) enum Preview {
     Bag { stack: Stack, selling: bool },
     Worn(Slot, Option<Item>),
     Stock(Item, u16),
@@ -64,6 +64,7 @@ pub(super) struct Pointer<'w, 's> {
     windows: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
     ui: Res<'w, UiScale>,
     items: Query<'w, 's, HoverTarget>,
+    links: Query<'w, 's, (&'static Hovered, &'static Preview), With<TextSpan>>,
     cells: Query<'w, 's, &'static Cell>,
     state: Res<'w, PointerState>,
     ground: Option<Res<'w, GroundHover>>,
@@ -85,6 +86,11 @@ impl Pointer<'_, '_> {
             .map(Preview::Drag);
         if let Some(item) = dragged {
             return Some((point, item));
+        }
+        // Text spans share their paragraph's node. Anchor an inline item
+        // preview to the pointer instead of covering the whole transcript.
+        if let Some((_, preview)) = self.links.iter().find(|(hover, _)| hover.get()) {
+            return Some((point, *preview));
         }
         // Anchor to the entire socket, not the mouse tip. The overlay
         // must leave the item's art and status visible while inspecting it.

@@ -120,10 +120,12 @@ impl Cell {
 
 fn secondary(
     event: On<PointerClick>,
+    chat: Res<crate::chat::WorldChatFocus>,
     cells: Query<&Cell>,
     mut gestures: MessageWriter<BagGesture>,
 ) {
     if event.button == PointerButton::Secondary
+        && !chat.typing
         && let Ok(cell) = cells.get(event.entity)
         && let Some(request) = cell
             .consume()

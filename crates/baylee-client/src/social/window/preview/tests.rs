@@ -1,6 +1,47 @@
 use super::*;
 
 #[test]
+fn adventure_names_only_promote_public_card_definitions() {
+    let mut app = App::new();
+    app.init_resource::<Duel>()
+        .init_resource::<ChatUi>()
+        .init_resource::<ChatHover>()
+        .add_message::<bevy::picking::events::PointerOver>()
+        .add_message::<bevy::picking::events::PointerOut>()
+        .add_systems(Update, (adventure_links, hover).chain());
+    let known = baylee_world_protocol::decks::expedition::CARDS.map(|name| {
+        let entity = app
+            .world_mut()
+            .spawn((AdventureCardLink, TextSpan::new(format!("[{name}]"))))
+            .id();
+        (name, entity)
+    });
+    let unknown = app
+        .world_mut()
+        .spawn((
+            AdventureCardLink,
+            TextSpan::new("[https://example.invalid]"),
+        ))
+        .id();
+    let first = known[0].1;
+    app.insert_resource(Pinned(Some((first, Vec2::ZERO))));
+    app.update();
+    assert!(!app.world().resource::<ChatUi>().at_table);
+    assert_eq!(
+        app.world().resource::<ChatHover>().0.as_ref().unwrap().span,
+        first
+    );
+    for (name, entity) in known {
+        let link = app
+            .world()
+            .get::<rows::ChatCardLink>(entity)
+            .unwrap_or_else(|| panic!("missing card link for {name}"));
+        assert_eq!(link.card, baylee_cards::decks::by_name(name).unwrap().get());
+    }
+    assert!(app.world().get::<rows::ChatCardLink>(unknown).is_none());
+}
+
+#[test]
 fn touching_a_link_waits_for_a_tap_and_tapping_elsewhere_dismisses_it() {
     use crate::ui_button::testing;
     use bevy::picking::pointer::{PointerAction, PointerButton, PointerId};

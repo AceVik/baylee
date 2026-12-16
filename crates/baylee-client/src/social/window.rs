@@ -326,6 +326,7 @@ pub(crate) fn install(app: &mut App) {
                     .run_if(not(in_state(DuelPhase::Finished)))
                     .run_if(resource_exists::<Messages<bevy::picking::events::PointerScroll>>),
                 (
+                    preview::adventure_links,
                     preview::hover,
                     preview::sync,
                     preview::scryfall_links
@@ -1818,12 +1819,17 @@ fn skeleton(commands: &mut Commands, fonts: &UiFonts, frame: Frame, lang: Lang) 
     }
 }
 
+type NewLobbyLink = (
+    Added<rows::ChatCardLink>,
+    Without<baylee_client_world_ui::AdventureCardLink>,
+);
+
 /// In the lobby a chat card link previews as a pool row does (§12.3): the
 /// lobby's preview reads the [`crate::lobby::HoverCard`] it carries, the
 /// pool's printing when the pool has the card, else its text face.
 fn lobby_card_links(
     mut commands: Commands,
-    links: Query<(Entity, &rows::ChatCardLink), Added<rows::ChatCardLink>>,
+    links: Query<(Entity, &rows::ChatCardLink), NewLobbyLink>,
     lobby: Option<Res<crate::lobby::LobbyState>>,
 ) {
     for (entity, link) in &links {

@@ -2,6 +2,8 @@
 //! line. Closing a visit drops even unsent text and outstanding clipboard reads.
 mod composer;
 mod feed;
+mod insert;
+pub(crate) mod links;
 mod panel;
 mod placement;
 #[cfg(test)]
@@ -36,6 +38,7 @@ pub(crate) struct WorldChatPlugin;
 impl Plugin for WorldChatPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Chat>()
+            .add_observer(insert::secondary)
             .init_resource::<WorldChatFocus>()
             .init_resource::<InputFocus>()
             .init_resource::<InputFocusVisible>()
@@ -279,9 +282,16 @@ impl Chat {
 fn visible(client: &WorldClient, draft: &Draft) -> bool {
     client.phase == Phase::Exploring
         && !client.deck_builder
-        && draft.panel == Panel::None
+        && matches!(
+            draft.panel,
+            Panel::None | Panel::Inventory | Panel::Market | Panel::Barter(_)
+        )
         && draft.menu.is_none()
-        && client.dialogue.is_none()
+        && (client.dialogue.is_none()
+            || client
+                .view
+                .as_deref()
+                .is_some_and(|view| crate::hud::inventory::shopping(view, client.dialogue)))
         && client.social.is_none()
         && client
             .view
@@ -437,7 +447,11 @@ fn handle(
             .mouse
             .as_ref()
             .is_some_and(|m| m.just_pressed(MouseButton::Left));
-    chat.typing = ui.writing() && !clicked_away && chat.can_write();
+    // The modal focus scope can return focus to a slot between secondary
+    // press and release. Keep the composer alive for the entire gesture.
+    let over_sheet = draft.panel != Panel::None || client.dialogue.is_some();
+    chat.typing =
+        (ui.writing() || (chat.typing && over_sheet)) && !clicked_away && chat.can_write();
     if let Some((id, name)) = client
         .whisper
         .take()
@@ -447,7 +461,13 @@ fn handle(
     }
     for action in presses {
         match action {
-            Action::Open(tab) => chat.select(tab),
+            Action::Open(tab) => {
+                let linking = chat.typing && over_sheet;
+                chat.select(tab);
+                if linking && tab != Tab::Log && chat.can_write() {
+                    chat.typing = true;
+                }
+            }
             Action::Fold => {
                 chat.folded = !chat.folded;
                 chat.typing = false;
