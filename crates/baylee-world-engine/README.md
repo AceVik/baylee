@@ -51,7 +51,7 @@ recording, never a remote URL or filesystem path.
 
 ## Dressing an NPC
 
-The starter pack has 30 residents. Visit Arel the owl by the fountain,
+The starter pack has 36 residents. Visit Arel the owl by the fountain,
 Fen the goblin and Sol the angel at the stalls, then Bork the orc across
 the bridge. Each of the 19 NPC species appears in the pack alongside
 residents of all four playable ancestries.

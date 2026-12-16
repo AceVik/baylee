@@ -48,6 +48,7 @@ const trees: Record<string, string> = {
   Fate: "Schicksal", Trade: "Handel", Exploration: "Erkundung",
 };
 const talents: Record<string, string> = {
+  Echo: "Echo",
   Foresight: "Voraussicht", SecondChance: "Zweite Chance", Preparation: "Vorbereitung",
   ExpandedMind: "Erweiterter Geist", Signature: "Signatur", Hardy: "Abgehärtet",
   Recovery: "Erholung", InnerStrength: "Innere Stärke", Unyielding: "Unbeugsam",
@@ -68,6 +69,7 @@ const opening: Record<string, string> = {
   Bond: "Gewählte bleibende Karte zu Beginn im Spiel",
 };
 const effects: Record<string, string> = {
+  extra_duplicates: "zusätzliche Kartenkopie ab 60 Karten",
   max_life: "Maximales Leben", regen_tenths: "Regeneration",
   heal_percent: "Umwandlung überschüssiger Heilung", defeat_guard: "Lebensverlust bei Niederlage",
   fight_gold_percent: "Gold bei Sieg", discount_percent: "Kaufrabatt",
