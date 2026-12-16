@@ -8726,12 +8726,12 @@ The owner's six requests for the table, and what each became:
   name the end away from it (`JustifyContent::FlexEnd`, the column turned
   round by `place` where the mat is above the panel): over the tiles on my
   band, under them on the band across (the owner's third word). A plate
-  slides off every seat's steps. While a stack stands open on a desktop it
-  slides off the whole column the stack panel may grow into as well
-  (`stack::open_room`; QA 06.12.2026, #7: the opponent's life stood under
-  the stack), and a plate with no place clear of that column is placed as
-  if it were not there rather than not drawn
-  (`every_plate_stays_drawn_beside_the_stacks_room_and_a_duels_clear_it`).
+  slides off every seat's steps. It no longer steps aside for an open
+  stack (the owner, 16.12.2026: the stack panel is dragged where the player
+  wants it, and "in return" the plates stay put; QA 06.12.2026, #7 had them
+  slide off the panel's column): a plate stands where its seat puts it
+  whatever the stack does
+  (`a_plate_stands_where_it_stands_whatever_the_stack_does`).
   `every_plate_is_flush_with_its_battlefield_and_meets_no_other`
   measures both gaps (1.5 px) and the corner (2 px) for every built
   arrangement, two to eight seats, at 1708, 1280 and 844;

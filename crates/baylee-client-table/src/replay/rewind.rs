@@ -70,7 +70,6 @@ impl Duel {
             subtype_group: 0,
             decision_fold: Default::default(),
             stack_selected: None,
-            plate_shift: None,
             stack_stop_requested: false,
             autopilot: None,
             // ---- forgotten: what was read off the difference between two

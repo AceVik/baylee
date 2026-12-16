@@ -682,9 +682,6 @@ pub struct Duel {
     pub hand_drawer: baylee_client_core::handdrawer::HandDrawer,
     /// How far open the drawer is drawn, 0 to 1 (`hud::hand_drawer`).
     pub hand_shown: f32,
-    /// Blend from resting seat positions to the positions clear of the stack.
-    /// The plates, clocks, emblems and combat arrows all read the same frame.
-    pub plate_shift: Option<f32>,
     /// Whether the question's sheet is folded to its pill (the owner,
     /// 08.10.2026): the fold belongs to the question it was made on.
     pub decision_fold: baylee_client_core::decisionfold::DecisionFold,
