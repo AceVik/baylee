@@ -1043,7 +1043,7 @@ fn fire_cast_payment(
         };
         duel.last_error = None;
         duel.mana_run = Some(if payable {
-            crate::ManaRun::cast_first(object, confirmed, plan)
+            crate::ManaRun::cast_first(object, confirmed).carrying(plan)
         } else {
             crate::ManaRun::new(edited.unwrap_or(plan), object, crate::RunEnd::Cast)
         });
@@ -1058,7 +1058,7 @@ fn fire_cast_payment(
     } else if duel.reachable.contains(&object) {
         duel.last_error = None;
         duel.mana_run = Some(if payable {
-            crate::ManaRun::cast_first(object, confirmed, plan)
+            crate::ManaRun::cast_first(object, confirmed).carrying(plan)
         } else {
             crate::ManaRun::new(edited.unwrap_or(plan), object, crate::RunEnd::Cast)
         });

@@ -465,7 +465,9 @@ impl RowParts {
             *slot_slot = Some(candidates.len());
             candidates.push(Candidate::of(bytes, inputs));
         }
-        debug_assert!(slot_at::FUTURE < shape3::EXTRA_BYTES && CANDIDATE_BYTES == 57);
+        const {
+            assert!(slot_at::FUTURE < shape3::EXTRA_BYTES && CANDIDATE_BYTES == 57);
+        }
         Some(Self {
             classes,
             demands,

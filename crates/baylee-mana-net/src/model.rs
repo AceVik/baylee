@@ -138,7 +138,10 @@ impl core::fmt::Display for LoadError {
 /// The weights of one format: packed for the kernels, and the definition
 /// beside them.
 enum Weights {
-    V2 { packed: PackedNet, reference: Net },
+    V2 {
+        packed: PackedNet,
+        reference: Net,
+    },
     V3 {
         packed: PackedNet3,
         reference: net3::Net,
@@ -296,10 +299,47 @@ impl Model {
 #[doc(hidden)]
 #[must_use]
 pub fn contrary(width: u32) -> Vec<u8> {
+    contrary_of(
+        *b"BMN2",
+        1,
+        width,
+        [24, 24, 24],
+        net2::F_FIELDS,
+        net2::M_FIELDS,
+    )
+}
+
+/// [`contrary`] as a `BMN3` file (the v3 net's shape, serve inputs): the same
+/// three weights, so it too never prefers the planner's own payment.
+#[doc(hidden)]
+#[must_use]
+pub fn contrary3(width: u32) -> Vec<u8> {
+    use crate::shape3::{CLASS_FEATURES3, CONTEXT3};
+    contrary_of(
+        *b"BMN3",
+        3,
+        width,
+        [CLASS_FEATURES3, 24, CONTEXT3],
+        net3::F_FIELDS,
+        net3::M_FIELDS,
+    )
+}
+
+/// A net of `magic` and `version` whose three weights are those of
+/// [`contrary`]; `inputs` are the columns of the class, demand and context
+/// layers, `f_fields` and `m_fields` the extra inputs of heads F and M.
+fn contrary_of(
+    magic: [u8; 4],
+    version: u32,
+    width: u32,
+    inputs: [usize; 3],
+    f_fields: usize,
+    m_fields: usize,
+) -> Vec<u8> {
     let w = width as usize;
     let mut out = Vec::new();
-    out.extend_from_slice(b"BMN2");
-    for value in [1, width, 1, 1] {
+    out.extend_from_slice(&magic);
+    for value in [version, width, 1, 1] {
         // Version, width, one round, the flag that the planner is told.
         out.extend_from_slice(&value.to_le_bytes());
     }
@@ -315,8 +355,8 @@ pub fn contrary(width: u32) -> Vec<u8> {
         out.extend_from_slice(&bias.to_le_bytes());
         out.extend(std::iter::repeat_n(0, (rows - 1) * 4));
     };
-    for _ in 0..3 {
-        layer(w, 24, None, 0);
+    for cols in inputs {
+        layer(w, cols, None, 0);
     }
     layer(w, 3 * w, None, 0);
     layer(w, 3 * w, None, 0);
@@ -324,10 +364,10 @@ pub fn contrary(width: u32) -> Vec<u8> {
     // reads 64, the shift is one: (254 - 128 + 1) >> 1 = 63).
     layer(w, 4 * w + 3, Some((4 * w + 2, -2)), 254);
     // Head F hands that unit through, and its score is the unit.
-    layer(w, w + crate::net2::F_FIELDS, Some((0, 2)), 0);
+    layer(w, w + f_fields, Some((0, 2)), 0);
     layer(1, w, Some((0, 1)), 0);
     layer(2, 3 * w, None, 0);
-    layer(crate::net2::M_FIELDS, 2 * w, None, 0);
+    layer(m_fields, 2 * w, None, 0);
     out
 }
 
@@ -352,7 +392,10 @@ mod tests {
             let scores = model.reference().expect("v2").scores(&at);
             for kernel in crate::fast::kernel::Kernel::available() {
                 assert_eq!(
-                    model.packed().expect("v2").scores(kernel, &at, &mut scratch),
+                    model
+                        .packed()
+                        .expect("v2")
+                        .scores(kernel, &at, &mut scratch),
                     &scores[..]
                 );
             }

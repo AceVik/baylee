@@ -270,10 +270,10 @@ pub fn pours(view: &PlayerView, class: &Class, member: ObjectId) -> u8 {
         let Some(effects) = mana_effects(view, member, *index) else {
             continue;
         };
-        if variable_amount(effects).is_some() {
-            if let Some(now) = crate::mana_poured(view, member, effects) {
-                read = Some(read.map_or(now, |best| best.max(now)));
-            }
+        if variable_amount(effects).is_some()
+            && let Some(now) = crate::mana_poured(view, member, effects)
+        {
+            read = Some(read.map_or(now, |best| best.max(now)));
         }
     }
     read.map_or(base, |read| read.max(1))
@@ -300,14 +300,12 @@ pub fn pours_next(view: &PlayerView, class: &Class, member: ObjectId) -> u8 {
             best = best.max(Some(base));
             continue;
         };
-        let cost = match crate::activate::printed(view, member, *index) {
-            Some(
-                AbilityDef::Activated { cost, .. } | AbilityDef::ActivatedConditional { cost, .. },
-            ) => cost,
-            _ => {
-                best = best.max(Some(base));
-                continue;
-            }
+        let Some(
+            AbilityDef::Activated { cost, .. } | AbilityDef::ActivatedConditional { cost, .. },
+        ) = crate::activate::printed(view, member, *index)
+        else {
+            best = best.max(Some(base));
+            continue;
         };
         let mut amount = base;
         for part in cost.parts {
@@ -353,7 +351,7 @@ fn variable_amount(effects: &[baylee_cards_dsl::Effect]) -> Option<baylee_cards_
 /// filters a count-scaling mana ability reads (types, subtypes, colours,
 /// supertypes, power). `None` for a card the catalogue does not know.
 fn as_permanent(view: &PlayerView, id: ObjectId) -> Option<baylee_view::PublicObject> {
-    use baylee_core::types::{SubtypeSet, SupertypeSet};
+    use baylee_core::types::SubtypeSet;
     let hand = view.hand.iter().find(|hand| hand.id == id)?;
     let def = baylee_cards::by_index(hand.card.index)?;
     let face = def
@@ -377,7 +375,7 @@ fn as_permanent(view: &PlayerView, id: ObjectId) -> Option<baylee_view::PublicOb
         commander: false,
         status: baylee_view::ObjectStatus::default(),
         types: hand.types,
-        supertypes: SupertypeSet::from(face.supertypes),
+        supertypes: face.supertypes,
         subtypes,
         chosen_subtype: None,
         second_chosen_subtype: None,

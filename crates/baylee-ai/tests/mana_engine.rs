@@ -864,3 +864,76 @@ fn a_swapped_model_runs_the_switch() {
         }
     }
 }
+
+/// S4: a commander is asked about by a v3 net, from the command zone, at the
+/// price the client charges; every candidate pays that price and the net's
+/// pick is made into taps. A v2 net never saw such a spell and leaves it to
+/// the heuristic.
+#[test]
+fn a_commander_is_assessed_by_a_v3_net_and_left_by_a_v2_one() {
+    use baylee_mana_net::shape3::from;
+    let scene = common::commander_scene();
+    let commander = scene.view.seat(common::ME).expect("seat").commanders[0].clone();
+    let read = baylee_ai::mana::spell_read(&scene.view, &scene.legal, commander.object)
+        .expect("the commander is priced");
+    assert_eq!(
+        (read.source, read.price.cmc(), read.variable),
+        (from::COMMAND, 2, false)
+    );
+    let plan = baylee_ai::plan_for_spell(
+        &read.price,
+        &scene.pool(),
+        &scene.view,
+        &scene.legal,
+        commander.object,
+        CastModeKind::Normal,
+    )
+    .expect("the planner pays the commander");
+    let question = scene.question(commander.object, &read.price);
+
+    let mut v3 = Engine::embedded();
+    assert_eq!(v3.assess(&question, &plan), Ok(()));
+    let seen = v3.assessment();
+    assert_eq!(seen.source, from::COMMAND);
+    assert!(seen.candidates.len() > 1, "several payments of {{1}}{{G}}");
+    for candidate in &seen.candidates {
+        assert_eq!(
+            candidate.taps, 2,
+            "every candidate of a {{1}}{{G}} commander taps two lands"
+        );
+    }
+    assert_eq!(seen.v3.candidates.len(), seen.candidates.len());
+    assert_eq!(seen.v3.context[baylee_mana_net::shape2::CONTEXT], 1);
+    let mut calls = 0;
+    let played = {
+        let mut replan = |admit: &dyn Fn(ObjectId) -> bool| {
+            calls += 1;
+            baylee_ai::plan_for_spell_among(
+                &read.price,
+                &scene.pool(),
+                &scene.view,
+                &scene.legal,
+                commander.object,
+                CastModeKind::Normal,
+                admit,
+            )
+        };
+        v3.decide(Payment::Net, &question, Some(plan.clone()), &mut replan)
+    }
+    .expect("a payment");
+    assert_eq!(played.steps.len(), 2);
+    assert_eq!(
+        v3.ledger().counts().played_net,
+        1,
+        "the net's pick was played"
+    );
+    assert_eq!(v3.ledger().counts().outside_of(Outside::Unrealised), 0);
+
+    // The price the caller plans for must be the one read.
+    let dearer = read.price.with_more_generic(1);
+    let wrong = scene.question(commander.object, &dearer);
+    assert_eq!(v3.assess(&wrong, &plan), Err(Outside::CostDiffers));
+
+    let mut v2 = Engine::with(Model::fallback_v2());
+    assert_eq!(v2.assess(&question, &plan), Err(Outside::NotFromHand));
+}

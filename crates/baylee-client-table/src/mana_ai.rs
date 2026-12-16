@@ -79,8 +79,13 @@ pub(super) fn plan_for(
         }
         return Some(heuristic);
     };
-    // The price the heuristic planned for; the engine takes the question only
-    // when that is the card's own, cast from the hand.
+    // The price the heuristic planned for (`mana_run::spell_cost`: a hand card's
+    // printed cost, a commander's with its tax, a graveyard or exile card's
+    // cheapest way). The engine takes the question when that is the price it
+    // reads for the card itself: from the hand for every net, and from the
+    // command zone, the graveyard and exile for a v3 net, which says where the
+    // spell is cast from (`baylee_ai::mana::spell_read`). A v2 net, or a price
+    // that differs, is counted and the heuristic pays.
     let cost = heuristic.cost;
     let way = baylee_engine::choice::CastModeKind::Normal;
     let life = (!legal.castable.contains(&card)).then_some(seat.life);

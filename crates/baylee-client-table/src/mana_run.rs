@@ -106,11 +106,7 @@ impl ManaRun {
     /// the cast opens (CR 601.2g), for a card in `LegalActions::payable`,
     /// with the draft the player confirmed, if there was one.
     #[must_use]
-    pub fn cast_first(
-        card: ObjectId,
-        carried: Option<Confirmed>,
-        plan: baylee_client_core::manaplan::Plan,
-    ) -> Self {
+    pub fn cast_first(card: ObjectId, carried: Option<Confirmed>) -> Self {
         Self {
             steps: std::collections::VecDeque::new(),
             asking: None,
@@ -119,8 +115,16 @@ impl ManaRun {
             then: RunEnd::Cast,
             cast_first: Some(CastFirst::Unsent),
             carried,
-            plan: Some(plan),
+            plan: None,
         }
+    }
+
+    /// The plan the cast was armed with, for the payment window it opens to
+    /// suggest while the player leaves the draft alone (#614).
+    #[must_use]
+    pub fn carrying(mut self, plan: baylee_client_core::manaplan::Plan) -> Self {
+        self.plan = Some(plan);
+        self
     }
 
     /// The action a completed plan is paying for.

@@ -381,3 +381,28 @@ pub fn random_net(seed: u64, width: usize) -> Vec<u8> {
     layer(M_FIELDS, 2 * d);
     out
 }
+
+/// S4: a `{1}{G}` commander in the command zone with 2 Forest and 2 Island.
+/// Its card is the commander of seat `ME`; the hand is empty.
+pub fn commander_scene() -> Scene {
+    let mut preset = preset(
+        (&[], &["Forest", "Forest", "Island", "Island"]),
+        (&[], &[]),
+        915,
+    );
+    let mut entry = preset.seats[0].deck[0];
+    entry.card = baylee_cards::decks::by_name("Elvish Visionary").expect("the commander");
+    entry.rule_print = None;
+    entry.choices = baylee_core::card_metadata::DeckChoices::default();
+    preset.seats[0].commanders = vec![entry];
+    let mut session = Session::new(&preset).expect("a table");
+    session.take_over(ME);
+    session.take_over(THEM);
+    let (legal, view) = first_main(&mut session);
+    Scene {
+        name: "S4",
+        session,
+        view,
+        legal,
+    }
+}

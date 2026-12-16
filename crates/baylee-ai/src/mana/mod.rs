@@ -624,7 +624,22 @@ impl Engine {
             })
             .collect();
         let restricted = crate::spend::restricted_sources(view, legal);
-        let spell_spec = specs::card_spec_priced(view, legal, spell).0;
+        // The spell's own demand carries the price the payment must cover. A card
+        // outside the hand has no hand object for `card_spec_priced` to read
+        // (it would answer a free spell, which any tap pays), so its demand is
+        // made from the price read.
+        let spell_spec = if read.source == shape3::from::HAND {
+            specs::card_spec_priced(view, legal, spell).0
+        } else {
+            DemandSpec {
+                cost: price,
+                cost_x0: price,
+                own: None,
+                spend: Some(Spend::cast(spell, CastModeKind::Normal)),
+                alternatives: Vec::new(),
+                only_alternatives: false,
+            }
+        };
         let actor = view.decision_player.unwrap_or(view.seat);
         let facts = Facts {
             view,

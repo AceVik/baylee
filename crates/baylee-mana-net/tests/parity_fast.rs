@@ -196,7 +196,9 @@ fn a_scratch_of_another_width_is_refused() {
 #[cfg(feature = "embedded-model")]
 #[test]
 fn the_model_file_is_what_the_sidecar_says() {
-    use baylee_mana_net::model::{self, EMBEDDED, EMBEDDED_SUM, FALLBACK_V2, FALLBACK_V2_SUM, Model};
+    use baylee_mana_net::model::{
+        self, EMBEDDED, EMBEDDED_SUM, FALLBACK_V2, FALLBACK_V2_SUM, Model,
+    };
     for (bytes, sum) in [(EMBEDDED, EMBEDDED_SUM), (FALLBACK_V2, FALLBACK_V2_SUM)] {
         assert_eq!(Some(model::checksum(bytes)), model::parse_sum(sum));
     }

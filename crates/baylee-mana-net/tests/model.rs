@@ -173,3 +173,17 @@ fn the_shipped_model_is_a_serve_v3_net_and_the_fallback_is_the_v2_one() {
         "the fallback is the fixture's net"
     );
 }
+
+/// The contrary test nets load as the format they say, whatever the width.
+#[test]
+fn the_contrary_nets_load_in_both_formats() {
+    use baylee_mana_net::model::{contrary, contrary3};
+    for width in [16, 32, 64] {
+        let v2 = Model::unverified(&contrary(width)).expect("a v2 net");
+        assert_eq!((v2.id().version, v2.width()), (2, width as usize));
+        let v3 = Model::unverified(&contrary3(width)).expect("a v3 net");
+        assert_eq!((v3.id().version, v3.width()), (3, width as usize));
+        assert!(!v3.reference3().expect("v3").census_inputs());
+        assert!(v3.reference3().expect("v3").reads_planner());
+    }
+}

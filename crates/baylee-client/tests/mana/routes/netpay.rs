@@ -5,7 +5,7 @@
 //! stays theirs.
 
 use super::*;
-use baylee_ai::mana::model::{Model, contrary};
+use baylee_ai::mana::model::{Model, contrary, contrary3};
 use baylee_ai::mana::{Engine as ManaEngine, Payment};
 use baylee_core::generated::subtypes::creature as kind;
 use baylee_core::preset::FormatId;
@@ -234,4 +234,139 @@ fn the_shipped_net_taps_what_it_armed_in_every_format() {
             }
         }
     }
+}
+
+// ------------------------------------------------------- spells outside the hand
+
+/// What a counts record says about `engine`'s last decisions.
+fn asked(engine: &mut ManaEngine) -> (u32, u32, u32, u32) {
+    use baylee_ai::mana::Outside;
+    let counts = *engine.ledger().counts();
+    (
+        counts.decisions,
+        counts.compared,
+        counts.outside_of(Outside::NotFromHand),
+        counts.outside_of(Outside::CostDiffers),
+    )
+}
+
+/// A game where seat 0's commander is Isamaru, `{W}`, with `hand` and `mine`.
+fn commander_table(hand: &[&str], mine: &[&str]) -> Table {
+    let mut preset = preset("Plains", hand, mine, &[]);
+    preset.seats[0].commanders = vec![named("Isamaru, Hound of Konda")];
+    let mut table = Table::dealt(&preset);
+    table.duel.mana_format = Some(FormatId::Commander as u8);
+    table
+}
+
+fn commander(table: &Table) -> ObjectId {
+    table.view().seats[0].commanders[0].object
+}
+
+/// The commander from the command zone, at tax 0 and again after it died: the
+/// net is asked (the price it reads is the client's), and what is tapped is
+/// what was armed, for a net that does not agree with the heuristic and for
+/// the shipped one.
+#[test]
+fn a_commander_is_assessed_at_every_tax_and_tapped_as_armed() {
+    let mut table = commander_table(
+        &["Lightning Bolt"],
+        &["Plains", "Snow-Covered Plains", "Mountain", "Mountain"],
+    );
+    let mut contrary = ManaEngine::with(Model::unverified(&contrary3(16)));
+    let mut shipped = ManaEngine::embedded();
+    for tax in [0_u32, 2] {
+        let card = commander(&table);
+        assert_eq!(table.view().seats[0].commanders[0].casts * 2, tax);
+        assert!(table.lit(card), "the commander is payable at tax {tax}");
+        let heuristic = sources(&baylee_client::mana_for(&table.duel, card).expect("a plan"));
+        let picked =
+            baylee_client::mana_ai::to_play_with(&mut contrary, &table.duel, card).expect("a plan");
+        let (decisions, compared, not_from_hand, differs) = asked(&mut contrary);
+        assert_eq!(
+            (decisions, compared, not_from_hand, differs),
+            (tax / 2 + 1, tax / 2 + 1, 0, 0),
+            "tax {tax}: the net was asked and the prices agree"
+        );
+        if tax == 0 {
+            assert_ne!(sources(&picked), heuristic, "the net chose another payment");
+        }
+        // The shipped net is asked too, and what it armed is what is tapped.
+        let shipped_pick =
+            baylee_client::mana_ai::to_play_with(&mut shipped, &table.duel, card).expect("a plan");
+        let (.., not_from_hand, differs) = asked(&mut shipped);
+        assert_eq!((not_from_hand, differs), (0, 0), "tax {tax}: shipped net");
+        assert_eq!(shipped.ledger().counts().compared, tax / 2 + 1);
+        let tapped = fire_and_tapped(&mut table, card, picked.clone());
+        assert_eq!(tapped, sources(&picked), "tax {tax}: tapped what was armed");
+        let _ = shipped_pick;
+        table.resolve(&mut nothing);
+        if tax == 2 {
+            break;
+        }
+        // Lightning Bolt sends it home: the tax grows by {2}.
+        let isamaru = table.mine("Isamaru, Hound of Konda")[0];
+        let bolt = table.card("Lightning Bolt");
+        let mut aim = |_: &PlayerView, pending: &Pending| match pending {
+            Pending::ChooseTargets { .. } => Some(PlayerAction::ChooseTargets {
+                objects: vec![isamaru],
+                players: vec![],
+            }),
+            // To the command zone, where the tax counts it.
+            Pending::YesNo { .. } => Some(PlayerAction::YesNo(true)),
+            _ => None,
+        };
+        table.click_and_cast(bolt, &mut aim);
+        table.resolve(&mut aim);
+        assert!(
+            table.mine("Isamaru, Hound of Konda").is_empty(),
+            "the commander died"
+        );
+        let turn = table.view().turn + 1;
+        table.play_to_my_main(turn);
+    }
+}
+
+/// Without a v3 net the command zone is the heuristic's, as it was.
+#[test]
+fn a_v2_net_leaves_the_command_zone_to_the_heuristic() {
+    let table = commander_table(&[], &["Plains", "Snow-Covered Plains"]);
+    let card = commander(&table);
+    let mut v2 = ManaEngine::with(Model::fallback_v2());
+    let heuristic = baylee_client::mana_for(&table.duel, card);
+    assert_eq!(
+        baylee_client::mana_ai::to_play_with(&mut v2, &table.duel, card),
+        heuristic
+    );
+    let (_, compared, not_from_hand, _) = asked(&mut v2);
+    assert_eq!((compared, not_from_hand), (0, 1));
+}
+
+/// A flashback from the graveyard, priced as the engine names it: the net is
+/// asked with the price the client armed, and what is tapped is what was armed.
+#[test]
+fn a_flashback_is_assessed_and_tapped_as_armed() {
+    let mut table = Table::open(
+        "Mountain",
+        &["Faithless Looting", "Mountain", "Mountain"],
+        &["Mountain", "Mountain", "Mountain", "Mountain"],
+        &[],
+    );
+    table.duel.mana_format = Some(FormatId::Commander as u8);
+    let looting = table.card("Faithless Looting");
+    table.click_and_cast(looting, &mut nothing);
+    table.resolve(&mut nothing);
+    let looting = table.card("Faithless Looting");
+    assert!(table.lit(looting));
+    let mut engine = ManaEngine::embedded();
+    let picked =
+        baylee_client::mana_ai::to_play_with(&mut engine, &table.duel, looting).expect("a plan");
+    let (decisions, compared, not_from_hand, differs) = asked(&mut engine);
+    assert_eq!(
+        (decisions, compared, not_from_hand, differs),
+        (1, 1, 0, 0),
+        "the flashback was assessed at the client's price"
+    );
+    let tapped = fire_and_tapped(&mut table, looting, picked.clone());
+    assert_eq!(tapped, sources(&picked));
 }
