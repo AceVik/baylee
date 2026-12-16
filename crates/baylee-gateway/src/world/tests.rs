@@ -4,7 +4,9 @@ use super::{
     relay::Principal,
     sessions,
 };
-use baylee_world_protocol::{Command, Entrant, MAX_CLIENT, MAX_FRAME, WorkerDown, WorkerUp, wire};
+use baylee_world_protocol::{
+    Command, EnemySetup, Entrant, MAX_CLIENT, MAX_FRAME, Opening, WorkerDown, WorkerUp, wire,
+};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -64,6 +66,8 @@ fn gateway_binds_identity_and_rejects_role_confusion() {
     let forged = GatewayIn::Outcome {
         encounter: Uuid::now_v7(),
         result: Outcome::Victory,
+        final_life: vec![i32::MAX],
+        eliminated: vec![false],
     };
     assert!(!forward(&worker, &forged));
     assert!(!forward(&peer, &forged));
@@ -327,6 +331,7 @@ fn congested_admission_never_reports_an_unconfirmed_abort() {
         RealmOut::Launch {
             encounter,
             tier: 0,
+            enemy: EnemySetup::default(),
             rival: rival(),
             players: Vec::new()
         }
@@ -334,7 +339,9 @@ fn congested_admission_never_reports_an_unconfirmed_abort() {
     let players = vec![Entrant {
         session: Uuid::now_v7(),
         starter: 0,
-        bonus_life: 0,
+        life: 5,
+        opening: Opening::default(),
+        expedition: None,
         earned: false,
         victories: 0,
         cards: vec![],
@@ -345,8 +352,22 @@ fn congested_admission_never_reports_an_unconfirmed_abort() {
         RealmOut::Launch {
             encounter,
             players: players.clone(),
+            enemy: EnemySetup::default(),
             rival: rival(),
             tier: 3
+        }
+    ));
+    assert!(!hub.dispatch(
+        &link,
+        RealmOut::Launch {
+            encounter,
+            players: players.clone(),
+            tier: 2,
+            enemy: EnemySetup {
+                life: Some(31),
+                opening: None
+            },
+            rival: rival(),
         }
     ));
     let mut invalid = rival();
@@ -357,6 +378,7 @@ fn congested_admission_never_reports_an_unconfirmed_abort() {
             encounter,
             players: players.clone(),
             tier: 0,
+            enemy: EnemySetup::default(),
             rival: invalid,
         }
     ));
@@ -365,6 +387,7 @@ fn congested_admission_never_reports_an_unconfirmed_abort() {
         RealmOut::Launch {
             encounter,
             rival: rival(),
+            enemy: EnemySetup::default(),
             players,
             tier: 2
         }
@@ -375,6 +398,6 @@ fn congested_admission_never_reports_an_unconfirmed_abort() {
     assert!(upstream.try_recv().is_err());
     assert!(hub.dispatch(&link, RealmOut::Reconcile { encounter }));
     assert!(matches!(next(&mut upstream), GatewayIn::Outcome {
-        encounter: id, result: Outcome::Active
-    } if id == encounter));
+        encounter: id, result: Outcome::Active, final_life, eliminated
+    } if id == encounter && final_life.is_empty() && eliminated.is_empty()));
 }

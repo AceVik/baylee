@@ -354,38 +354,7 @@ async fn pump_engine(
                     }
                     Incoming::Msg(v1::envelope::Msg::GameEnded(ended)) => {
                         if ended.game_id != game_id { continue; }
-                        tracing::info!(game_id, winners = ?ended.winners, reason = ended.reason, "game over");
-                        let (ranked, world) = {
-                            let mut lobby = state.lobby.lock();
-                            let Some(game) = lobby.games.get_mut(game_id) else { return };
-                            let world = crate::world::duel::ending(game, &ended.winners, record.complete());
-                            if game.lab.is_some() {
-                                state.lab.ended(game_id, &ended.winners, ended.turn, &ended.reason);
-                            }
-                            (game.ranked.is_some(), world)
-                        };
-                        let valid_duel = record.complete() && matches!(ended.winners.as_slice(), [] | [0 | 1]);
-                        record.ended(crate::record::Ending {
-                            winners: ended
-                                .winners
-                                .iter()
-                                .filter_map(|&w| u8::try_from(w).ok())
-                                .collect(),
-                            turn: Some(ended.turn).filter(|&t| {
-                                t != 0 && (!ranked || valid_duel) && world.unwrap_or(true)
-                            }),
-                            reason: ended.reason.clone(),
-                        });
-                        if let Some(result) = crate::challenges::completion(state, game_id, &ended)
-                            && let Some(stored) = record.challenge(result) {
-                            crate::record::finalizing(state, game_id, stored);
-                        }
-                        if ranked || world.is_some() {
-                            let (done, stored) = tokio::sync::oneshot::channel();
-                            record.flushed(done);
-                            crate::record::finalizing(state, game_id, stored);
-                        }
-                        end_game(state, game_id);
+                        engine_ended(state, game_id, record, &ended);
                         return;
                     }
                     Incoming::Msg(_) | Incoming::Ignored => {}
@@ -394,4 +363,62 @@ async fn pump_engine(
             }
         }
     }
+}
+
+fn engine_ended(
+    state: &Shared,
+    game_id: &str,
+    record: &mut crate::record::Sink,
+    ended: &v1::GameEnded,
+) {
+    tracing::info!(game_id, winners = ?ended.winners, reason = ended.reason, "game over");
+    let (ranked, world) = {
+        let mut lobby = state.lobby.lock();
+        let Some(game) = lobby.games.get_mut(game_id) else {
+            return;
+        };
+        let world = crate::world::duel::ending(
+            game,
+            &ended.winners,
+            &ended.final_life,
+            &ended.eliminated,
+            record.complete(),
+        );
+        if game.lab.is_some() {
+            state
+                .lab
+                .ended(game_id, &ended.winners, ended.turn, &ended.reason);
+        }
+        (game.ranked.is_some(), world)
+    };
+    let valid_duel = record.complete() && matches!(ended.winners.as_slice(), [] | [0 | 1]);
+    record.ended(crate::record::Ending {
+        // The validated first team is exactly the ordered party.
+        world: (world == Some(true)).then(|| {
+            let party = ended.final_life.len() / 2;
+            baylee_db::world_encounter::PartyEnding {
+                final_life: ended.final_life[..party].to_vec(),
+                eliminated: ended.eliminated[..party].to_vec(),
+            }
+        }),
+        winners: ended
+            .winners
+            .iter()
+            .filter_map(|&w| u8::try_from(w).ok())
+            .collect(),
+        turn: Some(ended.turn)
+            .filter(|&t| t != 0 && (!ranked || valid_duel) && world.unwrap_or(true)),
+        reason: ended.reason.clone(),
+    });
+    if let Some(result) = crate::challenges::completion(state, game_id, ended)
+        && let Some(stored) = record.challenge(result)
+    {
+        crate::record::finalizing(state, game_id, stored);
+    }
+    if ranked || world.is_some() {
+        let (done, stored) = tokio::sync::oneshot::channel();
+        record.flushed(done);
+        crate::record::finalizing(state, game_id, stored);
+    }
+    end_game(state, game_id);
 }

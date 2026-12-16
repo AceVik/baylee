@@ -14,6 +14,7 @@ mod line;
 mod map;
 mod menu;
 mod projection;
+mod rpg;
 mod shell;
 #[cfg(test)]
 mod tests;

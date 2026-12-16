@@ -1,7 +1,7 @@
 //! Serialized orders keep reconciliation behind an already accepted launch,
 //! even across realm reconnects. Database work must not block simulation I/O.
 use crate::Shared;
-use baylee_world_protocol::Entrant;
+use baylee_world_protocol::{EnemySetup, Entrant};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 use uuid::Uuid;
@@ -11,6 +11,7 @@ pub(super) enum Order {
         encounter: Uuid,
         players: Vec<Entrant>,
         tier: u8,
+        enemy: EnemySetup,
         rival: baylee_world_protocol::Rival,
     },
     Reconcile {
@@ -36,9 +37,10 @@ impl Orders {
                         encounter,
                         players,
                         tier,
+                        enemy,
                         rival,
                     } => {
-                        super::duel::launch(state, encounter, players, tier, rival).await;
+                        super::duel::launch(state, encounter, players, tier, enemy, rival).await;
                     }
                     Order::Reconcile { encounter } => {
                         super::duel::reconcile(state, encounter).await;

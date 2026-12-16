@@ -1,4 +1,4 @@
-import { allNpcs, blocker, bytes, catalogue, footprint, gear, items, models, move, roles, zones, } from "./world.js";
+import { allNpcs, blocker, bytes, catalogue, enemyOpenings, footprint, gear, items, models, move, roles, zones, } from "./world.js";
 import { ancestry, assignBeard, assignGender, assignOrigin, beards, canGrowBeard, facePresets, hairstyle, origin, } from "./costume.js";
 import { portrait } from "./emblem.js";
 export function el(tag, cls = "", text) {
@@ -61,6 +61,30 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
         box.append(input);
         return box;
     };
+    const lootOverride = (name, loot, key, min, max) => {
+        const box = el("label", "", name);
+        const input = el("input");
+        input.type = "number";
+        input.min = String(min);
+        input.max = String(max);
+        input.placeholder = "Nach Schwierigkeit";
+        input.value = loot[key]?.toString() ?? "";
+        input.oninput = () => {
+            if (!input.validity.valid)
+                return;
+            change(() => {
+                if (input.value === "")
+                    delete loot[key];
+                else
+                    loot[key] = input.valueAsNumber;
+            }, input);
+        };
+        input.onblur = () => {
+            input.value = loot[key]?.toString() ?? "";
+        };
+        box.append(input);
+        return box;
+    };
     const text = (name, value, set, max, lines = 1) => {
         const box = el("label", "", name);
         const input = lines === 1 ? el("input") : el("textarea");
@@ -113,19 +137,24 @@ export function inspector(root, scene, lang, change, tool, trash, showSolids, fi
         const id = n.id;
         const tier = region.tiers?.find((t) => t.id === id);
         const loot = region.loot?.find((p) => p.id === id);
-        root.append(title("Begegnung"), select("Stufe", String(tier?.tier ?? 0), { 0: "Normal", 1: "Elite", 2: "Boss" }, (s) => {
+        root.append(title("Begegnung"), select("Schwierigkeit", String(tier?.tier ?? 0), { 0: "Normal", 1: "Elite", 2: "Boss" }, (s) => {
             if (tier)
                 tier.tier = Number(s);
             else
                 (region.tiers ??= []).push({ id, tier: Number(s) });
-        }), title("Beute und Rückkehr"));
+        }));
         if (loot) {
-            root.append(row(number("Gold", loot.gold, (n) => (loot.gold = n), 1), number("Rückkehr · s", loot.respawn_secs, (n) => (loot.respawn_secs = n), 1, 3600)), select("Ausrüstung", loot.gear ?? "", { "": "Keine", ...Object.fromEntries(gear.map((key) => [key, items[key]])) }, (s) => (loot.gear = s || null)), checkbox("Starterkarte", loot.card, (b) => (loot.card = b)), action("Standard verwenden", () => {
+            root.append(row(lootOverride("Gegner · Stufe", loot, "level", 1, 50), lootOverride("Gegner · Startleben", loot, "enemy_life", 1, 30)), select("Gegner · Startvorteil", loot.enemy_opening ?? "", { "": "Nach Schwierigkeit", ...enemyOpenings }, (s) => {
+                if (s)
+                    loot.enemy_opening = s;
+                else
+                    delete loot.enemy_opening;
+            }), title("Beute und Rückkehr"), row(number("Gold", loot.gold, (n) => (loot.gold = n), 1), number("Rückkehr · s", loot.respawn_secs, (n) => (loot.respawn_secs = n), 1, 3600)), row(lootOverride("Sieg · Basis-EP", loot, "xp", 0, 65535), lootOverride("Niederlage · Lebensverlust", loot, "risk", 1, 99)), hint("Leere Felder verwenden die Basiswerte der Schwierigkeit."), select("Ausrüstung", loot.gear ?? "", { "": "Keine", ...Object.fromEntries(gear.map((key) => [key, items[key]])) }, (s) => (loot.gear = s || null)), checkbox("Starterkarte", loot.card, (b) => (loot.card = b)), action("Standard verwenden", () => {
                 region.loot = region.loot.filter((p) => p.id !== id);
             }));
         }
         else {
-            root.append(hint("Standard · 6 Gold, Rückkehr nach 30 Sekunden"), action("Beute festlegen", () => {
+            root.append(title("Beute und Rückkehr"), hint("Standard · 6 Gold, Rückkehr nach 30 Sekunden"), action("Beute festlegen", () => {
                 (region.loot ??= []).push({ id, gold: 6, card: false, respawn_secs: 30 });
             }));
         }

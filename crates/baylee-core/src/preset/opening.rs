@@ -2,6 +2,69 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Closed set of starting tokens. Presets cannot define new token rules.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AdventureToken {
+    /// A white 1/1 Soldier.
+    Companion,
+    /// A Treasure, initially tapped.
+    Treasure,
+    /// A Food.
+    Food,
+}
+
+/// Additional opening effects reserved for the private Adventure table.
+/// The generic draw count, hand limit and mulligans stay in [`SeatOpening`].
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdventureStart {
+    /// The zero-based seat index.
+    pub seat: u8,
+    /// Look at this many cards after keeping the opening hand (0–3).
+    pub scry: u8,
+    /// An actual card from this seat's deck guaranteed in every opening deal.
+    pub signature: Option<crate::ids::CardIndex>,
+    /// Start with a companion token.
+    pub companion: bool,
+    /// Start with a tapped Treasure.
+    pub treasure: bool,
+    /// Start with a Food.
+    pub food: bool,
+}
+
+pub(super) fn valid_adventure(preset: &super::GamePreset) -> bool {
+    let house = &preset.house_rules;
+    let effects = &house.adventure;
+    if effects.is_empty() {
+        return true;
+    }
+    let supported = match preset.format {
+        super::FormatId::Freeform => preset.seats.iter().all(|seat| seat.commanders.is_empty()),
+        super::FormatId::Commander => preset.seats.iter().all(|seat| seat.commanders.len() == 1),
+        _ => false,
+    };
+    supported
+        && !house.ranked_duel
+        && house.challenge_policy_seed.is_none()
+        && house.rule_pack.is_none()
+        && house.supplies.is_empty()
+        && house.scenario.is_none()
+        && effects.len() <= preset.seats.len()
+        && effects.is_sorted_by(|a, b| a.seat < b.seat)
+        && effects.iter().all(|effect| {
+            effect.scry <= 3
+                && preset
+                    .seats
+                    .get(usize::from(effect.seat))
+                    .is_some_and(|seat| {
+                        effect.signature.is_none_or(|card| {
+                            seat.starting_hand.is_none()
+                                && seat.deck.iter().any(|entry| entry.card == card)
+                        })
+                    })
+        })
+}
+
 /// A seat's opening draw, London mulligan allowance and base hand limit.
 ///
 /// The explicit `SeatSpec::starting_hand` still takes precedence for the first

@@ -15,7 +15,7 @@ use baylee_world_protocol::{Character, Item, Npc, Slot, Snapshot};
 use bevy::prelude::*;
 
 pub(crate) use gestures::{BagGesture, BagPlugin};
-pub(crate) use sale::{Sale, Selection};
+pub(crate) use sale::{Sale, Selection, has_consumable};
 
 use crate::{
     input::{Action, button},

@@ -135,6 +135,7 @@ pub(crate) fn notice(message: Notice) -> Phrase {
         Notice::Exchanged => Phrase::WorldExchanged,
         Notice::ChatInvalid => Phrase::WorldChatInvalid,
         Notice::ChatLimited => Phrase::WorldChatLimited,
+        Notice::DeckConflict => Phrase::ExpeditionConflict,
     }
 }
 
@@ -225,7 +226,7 @@ pub(crate) fn portal_action(view: &Snapshot) -> Option<baylee_world_protocol::Co
         return Some(Command::TownPortal);
     }
     let place = view.me.portal?;
-    Some(if view.can_reach(place.town) {
+    Some(if view.can_reach_portal(place.town) {
         Command::TownPortal
     } else {
         Command::Move(place.town)
@@ -267,7 +268,7 @@ impl Prompt {
         let portal = view
             .me
             .portal
-            .filter(|place| view.can_reach(place.town))
+            .filter(|place| view.can_reach_portal(place.town))
             .map(|place| {
                 (
                     here.distance_squared(place.town),

@@ -14,3 +14,9 @@ WorldBagSell = Sell
 WorldBagSellHint = Select a bag item or a spare card to sell.
 WorldBagCards = Cards
 WorldBagNoCards = No spare cards. Your decks and starter collection are protected.
+
+WorldBagUseSupply = Use
+WorldBagUseSupplyHint = Select to use, or right-click to use immediately.
+WorldBagLifeFull = Life is full.
+# Arguments: life
+WorldBagSupplyHealing = Healing supply · +{ $life } world life

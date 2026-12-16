@@ -2,6 +2,8 @@
 //! counts in a fixed order so edits never carry names, printing IDs or rules.
 //! Unedited slots keep their exact starter order and accept the quest upgrade.
 
+pub mod expedition;
+
 use crate::Character;
 use std::sync::LazyLock;
 
@@ -185,6 +187,13 @@ pub fn sellable(c: &Character, index: u16) -> u8 {
     let reserved = c
         .decks
         .iter()
+        // Expedition supplies on-colour basics independently of the bag.
+        // A saved constructed list still needs its own real copies.
+        .filter(|deck| {
+            deck.len() != expedition::CARDS.len()
+                || !matches!(CARDS[i], "Forest" | "Plains" | "Island")
+        })
+        .chain(&c.archived_decks)
         .filter_map(|deck| deck.get(i))
         .copied()
         .max()
@@ -249,9 +258,44 @@ pub fn valid_with_cards(counts: &[u8], earned: bool, victories: u32, cards: &[u8
 
 /// The store and client check every slot, even ones that are inactive.
 pub fn valid(c: &Character) -> bool {
-    c.decks
-        .iter()
-        .all(|d| valid_with_cards(d, c.earned, c.victories, &c.cards))
+    let legacy = |d: &Vec<u8>| valid_with_cards(d, c.earned, c.victories, &c.cards);
+    if !is_expedition(c) {
+        return stock(&c.archived_decks) && c.decks.iter().all(legacy);
+    }
+    c.archived_decks.iter().all(legacy)
+        && c.decks.iter().enumerate().all(|(slot, d)| {
+            let permit = if slot == usize::from(c.starter) {
+                expedition::Permit::for_hero(c)
+            } else {
+                // Inactive decks can wait for an item or a talent to be re-equipped.
+                expedition::Permit::strongest(c.level())
+            };
+            expedition::valid(d, slot as u8, permit, c.earned, c.victories, &c.cards)
+        })
+}
+
+/// All slots are converted together on admission. Keep the legacy shape
+/// readable until the reserved character is released by its final receipt.
+pub fn is_expedition(c: &Character) -> bool {
+    c.decks[0].len() == expedition::CARDS.len()
+}
+
+/// Check the active hero's permissions before switching decks or equipment.
+pub fn usable(c: &Character, slot: u8) -> bool {
+    c.decks.get(usize::from(slot)).is_some_and(|deck| {
+        if is_expedition(c) {
+            expedition::valid(
+                deck,
+                slot,
+                expedition::Permit::for_hero(c),
+                c.earned,
+                c.victories,
+                &c.cards,
+            )
+        } else {
+            valid_with_cards(deck, c.earned, c.victories, &c.cards)
+        }
+    })
 }
 
 /// Keep unedited character serializations byte-identical to old receipts.

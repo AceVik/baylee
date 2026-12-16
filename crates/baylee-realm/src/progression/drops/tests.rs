@@ -4,6 +4,7 @@ use baylee_world_protocol::{Appearance, Item, Outcome, Zone};
 
 fn arrival(world: &World) -> Character {
     let mut hero = create(Appearance::default(), 0, Point::default()).unwrap();
+    hero.decks = Default::default();
     hero.zone = Zone::Forest;
     hero.at = world.npc(7).unwrap().1.at;
     hero
@@ -109,7 +110,8 @@ fn pending_cards_reserve_room_and_a_capped_pickup_is_retriable() {
         .unwrap();
     hero.cards[index] -= 1;
     let key = u16::try_from(index).unwrap();
-    assert_eq!(card(&hero, 0, 0), Some(Prize::Card(key)));
+    let list = opponent_cards(hero.starter, 0, None).unwrap();
+    assert_eq!(card(&hero, &list, 0), Some(Prize::Card(key)));
     let id = Uuid::now_v7();
     hero.drops.push(GroundDrop {
         id,
@@ -117,7 +119,7 @@ fn pending_cards_reserve_room_and_a_capped_pickup_is_retriable() {
         at: hero.at,
         prize: Prize::Card(key),
     });
-    assert_eq!(card(&hero, 0, 0), None);
+    assert_eq!(card(&hero, &list, 0), None);
     // A trade fills the last spot after this card was rolled.
     assert!(hero.grant_card(key));
     let before = hero.clone();
@@ -128,6 +130,97 @@ fn pending_cards_reserve_room_and_a_capped_pickup_is_retriable() {
     assert!(hero.drops.is_empty());
     assert_eq!(hero.cards[index], 99);
     assert!(hero.valid());
+}
+
+#[test]
+fn expedition_card_rewards_use_the_matched_library_and_tradable_prefix() {
+    let world = World::builtin().unwrap();
+    let loot = world.loot(7).unwrap();
+    let tier = world.tier(loot.id);
+    let encounter = Uuid::now_v7();
+    for starter in 0..3 {
+        let foe = decks::enemy_starter(tier, starter).unwrap();
+        let commander = usize::from(expedition::commander(foe).unwrap());
+        let basic = usize::from(expedition::basic(foe).unwrap());
+        for size in expedition::SIZES {
+            let mut hero = arrival(&world);
+            hero.starter = starter;
+            hero.rpg.xp = baylee_world_protocol::rpg::xp_for(expedition::min_level(size).unwrap());
+            hero.decks[usize::from(starter)] = expedition::starter(starter, size).unwrap().to_vec();
+            let list = expedition::starter(foe, size).unwrap();
+            let expected = opponent_cards(starter, tier, Some(size)).unwrap();
+            assert_eq!(expected[commander], 0);
+            for (index, &count) in expected.iter().enumerate() {
+                if index != commander {
+                    assert_eq!(count, list[index]);
+                }
+            }
+            scatter(&world, &mut hero, loot, encounter);
+            let mut found = false;
+            for drop in &hero.drops {
+                if let Prize::Card(index) = drop.prize {
+                    let index = usize::from(index);
+                    assert!(index < decks::CARDS.len() && index != commander && index != basic);
+                    assert!(list[index] > 0);
+                    found = true;
+                }
+            }
+            assert!(found, "starter {starter}, Expedition size {size}");
+        }
+    }
+}
+
+#[test]
+fn luck_can_upgrade_bonus_gear_without_creating_a_drop() {
+    let world = World::builtin().unwrap();
+    let loot = Loot {
+        tier: Some(0),
+        ..world.loot(7).unwrap()
+    };
+    let ordinary = loot.roll(0).unwrap();
+    let mythic = loot.roll(749).unwrap();
+    assert!(mythic.rarity() > ordinary.rarity());
+    assert_eq!(bonus_gear(loot, 0, true, 749), Some(Prize::Gear(mythic)));
+    assert_eq!(bonus_gear(loot, 0, false, 749), Some(Prize::Gear(ordinary)));
+    assert_eq!(bonus_gear(loot, 749, true, 0), Some(Prize::Gear(mythic)));
+    assert_eq!(bonus_gear(loot, 750, true, 749), None);
+}
+
+#[test]
+fn an_extra_card_roll_respects_the_space_reserved_by_the_ordinary_drop() {
+    let world = World::builtin().unwrap();
+    let mut hero = arrival(&world);
+    hero.id = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0001);
+    let chance = u32::from(hero.effects().card_percent);
+    assert!(chance > 0);
+    let encounter = (0..256_u16)
+        .map(|salt| Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0001_0000 | u128::from(salt)))
+        .find(|&id| roll(id, hero.id, 4).1 % 100 < chance)
+        .unwrap();
+    let loot = world.loot(7).unwrap();
+    let mut capped = hero.clone();
+    scatter(&world, &mut hero, loot, encounter);
+    assert_eq!(
+        hero.drops
+            .iter()
+            .filter(|drop| matches!(drop.prize, Prize::Card(_)))
+            .count(),
+        2
+    );
+    capped.cards = vec![99; decks::CARDS.len()];
+    let index = decks::CARDS
+        .iter()
+        .position(|&s| s == "Giant Growth")
+        .unwrap();
+    capped.cards[index] -= 1;
+    scatter(&world, &mut capped, loot, encounter);
+    let card_drops: Vec<_> = capped
+        .drops
+        .iter()
+        .filter(|drop| matches!(drop.prize, Prize::Card(_)))
+        .map(|drop| drop.prize)
+        .collect();
+    assert_eq!(card_drops, [Prize::Card(u16::try_from(index).unwrap())]);
 }
 
 #[test]

@@ -13,7 +13,7 @@ function offlineAsset(route: Route, path: string) {
     "wardrobe.css": "wardrobe.css",
   };
   for (const module of [
-    "app", "draft", "fields", "world", "map", "armory", "construction",
+    "app", "draft", "fields", "world", "map", "armory", "balance", "construction",
     "wardrobe", "emblem", "costume", "preview", "cbor",
   ])
     roots[module + ".js"] = "compiled/" + module + ".js";
@@ -31,6 +31,106 @@ function offlineAsset(route: Route, path: string) {
     },
   });
 }
+
+test("balance compares playable peoples and optional loot overrides round-trip through the draft", async ({ page }, info) => {
+  test.skip(info.project.name !== "offline");
+  const source = await readFile(
+    resolve("../../crates/baylee-world-engine/content/sonnenhain.json"),
+    "utf8",
+  );
+  const peoples = ["Human", "Catfolk", "Elf", "Dwarf", "Foxfolk", "Riverfolk", "Vampire"];
+  const levels = Array.from({ length: 50 }, (_, index) => ({
+    level: index + 1, xp: index * 100, free_points: index, talent_points: index, focus: index,
+    profiles: peoples.map((people) => ({
+      people, attributes: [2, 3, 4, 5, 6, 7, 8, 9], life: 4, life_with_max_gear: 5, regen_tenths: 13,
+    })),
+  }));
+  const balance = {
+    attributes: ["Vitality", "Constitution", "Intelligence", "Willpower", "Perception", "Luck", "Charisma", "Dexterity"],
+    levels,
+    trees: [{ tree: "Survival", nodes: [{
+      talent: "Hardy", level: 2, max_rank: 2, focus_cost: 0, prerequisite: null, effects: { max_life: 1 },
+    }] }],
+    tradition_level: 15,
+    traditions: [["Human", { xp_percent: 10 }]],
+    tiers: [{ tier: 0, level: 1, xp: 45, risk: 1 }],
+    quest_xp: 50,
+  };
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.slice(1);
+    if (path === "api/pack") return route.fulfill({ json: { source, revision: "start", name: "test.json" } });
+    if (path === "api/check") return route.fulfill({ body: "valid" });
+    if (path === "api/balance") {
+      expect(request.method()).toBe("GET");
+      expect(request.headers().accept).toBe(cbor);
+      return route.fulfill({ contentType: cbor, body: Buffer.from(encodePacket(balance)) });
+    }
+    return offlineAsset(route, path);
+  });
+  await page.goto("http://127.0.0.1:28796/");
+  await page.getByRole("button", { name: "RPG-Balance", exact: true }).click();
+  const compare = page.getByRole("table", { name: "Völkervergleich" });
+  await expect(compare.getByRole("columnheader")).toHaveCount(8);
+  await expect(compare.getByRole("rowheader", { name: "Geschicklichkeit" })).toBeVisible();
+  await page.getByRole("slider", { name: "Stufe" }).press("End");
+  await expect(page.locator(".balance-summary")).toContainText("49 Fokus");
+  await page.getByText("Überleben", { exact: true }).click();
+  await expect(page.getByRole("table", { name: "Überleben" })).toContainText("+1 Maximales Leben");
+  await page.getByText("Gegner und Aufträge", { exact: true }).click();
+  const encounter = page.getByRole("table", { name: "Basiswerte nach Schwierigkeit" });
+  await expect(encounter.getByRole("columnheader", { name: "Gegnerstufe" })).toBeVisible();
+  await expect(encounter.getByRole("row", { name: /Standard/ }).getByRole("cell").first())
+    .toHaveText("1");
+  await page.getByRole("button", { name: "RPG-Balance schließen" }).click();
+  await expect(page.locator("#undo")).toBeDisabled();
+
+  await page.locator("#forest").click();
+  await page.locator("#catalog .entry").filter({ hasText: /#7\b/ }).click();
+  const xp = page.getByLabel("Sieg · Basis-EP");
+  const risk = page.getByLabel("Niederlage · Lebensverlust");
+  await expect(xp).toHaveValue("");
+  await expect(risk).toHaveValue("");
+  await xp.fill("0");
+  await risk.fill("17");
+  const authored = page.waitForRequest((req) => req.url().endsWith("/api/check") &&
+    req.postDataJSON().forest.loot[0].risk === 17);
+  await page.locator("#check").click();
+  expect((await authored).postDataJSON().forest.loot[0]).toMatchObject({ xp: 0, risk: 17 });
+  await risk.fill("");
+  const cleared = page.waitForRequest((req) => req.url().endsWith("/api/check") &&
+    !Object.hasOwn(req.postDataJSON().forest.loot[0], "risk"));
+  await page.locator("#check").click();
+  expect((await cleared).postDataJSON().forest.loot[0]).toMatchObject({ xp: 0 });
+
+  const enemyLevel = page.getByLabel("Gegner · Stufe");
+  const life = page.getByLabel("Gegner · Startleben");
+  const opening = page.getByLabel("Gegner · Startvorteil");
+  await expect(enemyLevel).toHaveValue("1");
+  await expect(life).toHaveValue("");
+  await expect(opening).toHaveValue("");
+  await expect(opening.locator("option")).toHaveCount(7);
+  await enemyLevel.fill("42");
+  await life.fill("30");
+  await opening.selectOption("Insight");
+  const advantage = page.waitForRequest((req) => req.url().endsWith("/api/check") &&
+    req.postDataJSON().forest.loot[0].enemy_opening === "Insight");
+  await page.locator("#check").click();
+  expect((await advantage).postDataJSON().forest.loot[0]).toMatchObject({
+    level: 42, enemy_life: 30, enemy_opening: "Insight",
+  });
+  await enemyLevel.fill("");
+  await life.fill("");
+  await opening.selectOption("");
+  const reset = page.waitForRequest((req) => {
+    if (!req.url().endsWith("/api/check")) return false;
+    const loot = req.postDataJSON().forest.loot[0];
+    return !Object.hasOwn(loot, "level") && !Object.hasOwn(loot, "enemy_life") &&
+      !Object.hasOwn(loot, "enemy_opening");
+  });
+  await page.locator("#check").click();
+  expect((await reset).postDataJSON().forest.loot[0]).toMatchObject({ xp: 0 });
+});
 
 test("binary projects transfer files, preview and save the imported draft", async ({ page }, info) => {
   test.skip(info.project.name !== "offline");

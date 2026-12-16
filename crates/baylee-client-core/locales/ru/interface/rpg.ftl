@@ -1,0 +1,24 @@
+### Приключение · здоровье и характеристики
+
+WorldRpgLevel = Уровень { $level }
+WorldRpgXp = { $current } / { $next } опыта
+WorldRpgMaxLevel = { $current } опыта · Макс. уровень
+WorldRpgLife = { $current } / { $max }
+WorldRpgRecovery = +{ $amount } здоровья за победу
+WorldRpgEnemyRisk = Поражение: −{ $life } здоровья
+WorldRpgAttributes = Характеристики
+WorldRpgAttributeAverage = Среднее значение — 5
+WorldRpgVitality = Живучесть
+WorldRpgConstitution = Телосложение
+WorldRpgIntelligence = Интеллект
+WorldRpgWillpower = Сила воли
+WorldRpgPerception = Восприятие
+WorldRpgLuck = Удача
+WorldRpgCharisma = Харизма
+WorldRpgDexterity = Ловкость
+WorldRpgXpReward = +{ $xp } опыта
+# Arguments: current, max
+WorldRpgGearLifePreview = Здоровье после экипировки { $current } / { $max }
+WorldRpgHealingCap = Предел исцеления за счёт избытка здоровья
+# Arguments: detail
+WorldRpgEnemyOpening = Стартовое преимущество · { $detail }

@@ -2,6 +2,7 @@
 //! the realm's size interval and translates registry identities back to counts.
 use super::{Collection, Commander, DeckBuilder, Holding, PrintChoice, Zone};
 use crate::deckbuilder::{BuildField, Entry, MAX_DECK_CARDS, PoolCard};
+use baylee_core::ids::CardIndex;
 use std::{collections::BTreeMap, ops::RangeInclusive};
 
 impl DeckBuilder {
@@ -14,6 +15,15 @@ impl DeckBuilder {
         cards: impl IntoIterator<Item = (PoolCard, u16, u16)>,
         size: RangeInclusive<usize>,
     ) -> Option<Self> {
+        Self::adventure_editor(name, cards, size, false)
+    }
+
+    fn adventure_editor(
+        name: &str,
+        cards: impl IntoIterator<Item = (PoolCard, u16, u16)>,
+        size: RangeInclusive<usize>,
+        repair: bool,
+    ) -> Option<Self> {
         let minimum = u16::try_from(*size.start()).ok()?;
         let total = u16::try_from(*size.end()).ok()?;
         if minimum == 0 || size.is_empty() || u32::from(total) > MAX_DECK_CARDS {
@@ -24,10 +34,10 @@ impl DeckBuilder {
         let mut main = Vec::new();
         let mut room = total;
         for (card, copies, count) in cards {
-            if count > copies {
+            if count > copies && !repair {
                 return None;
             }
-            if copies == 0 {
+            if copies == 0 && count == 0 {
                 continue;
             }
             let holding = Holding {
@@ -77,7 +87,10 @@ impl DeckBuilder {
     /// Whether this is an isolated Adventure loadout, with no sideboard.
     #[must_use]
     pub const fn adventure(&self) -> bool {
-        matches!(self.limited, Some(Collection::Adventure { .. }))
+        matches!(
+            self.limited,
+            Some(Collection::Adventure { .. } | Collection::Expedition { .. })
+        )
     }
 
     /// The inclusive main-deck size range for this Adventure visit.
@@ -89,6 +102,74 @@ impl DeckBuilder {
             }
             _ => None,
         }
+    }
+
+    /// Open a fixed-size Adventure Commander list. The session supplies the
+    /// per-card limits, including ownership, identity and copy restrictions.
+    #[must_use]
+    pub fn for_expedition(
+        name: &str,
+        cards: impl IntoIterator<Item = (PoolCard, u16, u16)>,
+        size: usize,
+        leader: CardIndex,
+        extras: u8,
+    ) -> Option<Self> {
+        let mut builder = Self::adventure_editor(name, cards, size..=size, true)?;
+        let slot = builder.slot_of_index(leader.get())?;
+        if builder.count_of(slot, Zone::Main) != 1
+            || !builder.card(slot)?.commander
+            || usize::try_from(builder.counts().main).ok()? != size
+        {
+            return None;
+        }
+        let Some(Collection::Adventure { mut limits, .. }) = builder.limited.take() else {
+            return None;
+        };
+        limits.stock.get_mut(&leader.get())?.copies = 1;
+        builder.commanders = vec![slot];
+        builder.limited = Some(Collection::Expedition {
+            limits,
+            extras: u16::from(extras),
+        });
+        builder.recheck();
+        Some(builder)
+    }
+
+    /// Whether this Adventure visit uses a fixed commander.
+    #[must_use]
+    pub const fn expedition(&self) -> bool {
+        matches!(self.limited, Some(Collection::Expedition { .. }))
+    }
+
+    /// The number of nonbasic copies beyond singleton and the permitted total.
+    #[must_use]
+    pub fn expedition_copies(&self) -> Option<(u16, u16)> {
+        let Some(Collection::Expedition { extras, .. }) = &self.limited else {
+            return None;
+        };
+        let used = self
+            .main
+            .iter()
+            .filter(|entry| self.card(entry.slot).is_some_and(|card| !card.basic_land))
+            .map(|entry| entry.count.saturating_sub(1))
+            .sum();
+        Some((used, *extras))
+    }
+
+    /// The aggregate copy budget binds only a nonbasic card already in use.
+    #[must_use]
+    pub fn expedition_copy_limit(&self, slot: usize) -> bool {
+        self.expedition_copies().is_some_and(|(used, limit)| {
+            used >= limit
+                && self.card(slot).is_some_and(|card| !card.basic_land)
+                && self.count_of(slot, Zone::Main) > 0
+        })
+    }
+
+    /// The fixed commander is already counted once in the main deck.
+    #[must_use]
+    pub fn fixed_commander(&self, slot: usize) -> bool {
+        self.expedition() && self.is_commander(slot)
     }
 }
 
@@ -164,6 +245,82 @@ mod tests {
         assert!(deck.saveable());
         assert_eq!(deck.composition().0.len(), 80);
         assert!(deck.save().is_none());
+    }
+
+    #[test]
+    fn expedition_locks_the_commander_and_counts_extra_copies_across_cards() {
+        let leader = baylee_cards::decks::by_name("General Tazri").unwrap();
+        let mut deck = DeckBuilder::for_expedition(
+            "Expedition",
+            [
+                row("General Tazri", 1, 1),
+                row("Forest", 4, 2),
+                row("Lightning Bolt", 2, 1),
+                row("Island", 4, 1),
+                row("Sol Ring", 2, 0),
+            ],
+            5,
+            leader,
+            1,
+        )
+        .unwrap();
+        let fixed = deck.slot_of_index(leader.get()).unwrap();
+        let first = deck.slot_of("Lightning Bolt").unwrap();
+        let second = deck.slot_of("Sol Ring").unwrap();
+        let basic = deck.slot_of("Forest").unwrap();
+        assert!(deck.adventure() && deck.expedition() && deck.saveable());
+        assert_eq!(deck.counts().main, 5);
+        assert_eq!(deck.composition().2, [leader]);
+        assert_eq!(deck.composition().0.len(), 4);
+        assert!(!deck.remove(fixed, Zone::Main));
+        assert!(!deck.remove_at(deck.commander_row(fixed).unwrap(), Zone::Main));
+        assert!(!deck.add(fixed, Zone::Main));
+        deck.remove_commander(fixed);
+        deck.clear_commander();
+        assert_eq!(deck.commanders(), &[fixed]);
+
+        assert!(deck.remove(basic, Zone::Main));
+        assert!(!deck.saveable());
+        assert!(deck.add(first, Zone::Main));
+        assert_eq!(deck.expedition_copies(), Some((1, 1)));
+        assert!(deck.saveable());
+        assert!(deck.remove(basic, Zone::Main));
+        assert!(deck.add(second, Zone::Main));
+        assert!(deck.remove(deck.slot_of("Island").unwrap(), Zone::Main));
+        assert!(deck.expedition_copy_limit(second));
+        assert!(!deck.add(second, Zone::Main));
+        assert!(deck.remove(first, Zone::Main));
+        assert_eq!(deck.expedition_copies(), Some((0, 1)));
+        assert!(deck.add(second, Zone::Main));
+        assert!(deck.add(basic, Zone::Main));
+        assert!(deck.saveable());
+        assert_eq!(deck.expedition_copies(), Some((1, 1)));
+    }
+
+    #[test]
+    fn expedition_can_repair_a_deck_after_its_extra_copy_permission_changes() {
+        let leader = baylee_cards::decks::by_name("General Tazri").unwrap();
+        let mut deck = DeckBuilder::for_expedition(
+            "Expedition",
+            [
+                row("General Tazri", 1, 1),
+                row("Forest", 4, 2),
+                row("Lightning Bolt", 1, 2),
+            ],
+            5,
+            leader,
+            0,
+        )
+        .unwrap();
+        let spell = deck.slot_of("Lightning Bolt").unwrap();
+        let basic = deck.slot_of("Forest").unwrap();
+        assert_eq!(deck.expedition_copies(), Some((1, 0)));
+        assert!(!deck.saveable());
+        assert!(deck.overview(Lang::En).problems[0].text.contains("budget"));
+        assert!(deck.remove(spell, Zone::Main));
+        assert!(!deck.add(spell, Zone::Main));
+        assert!(deck.add(basic, Zone::Main));
+        assert!(deck.saveable());
     }
 
     #[test]

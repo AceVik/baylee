@@ -45,6 +45,7 @@ pub(super) async fn file(Path(name): Path<String>) -> Response {
         "preview.js" => script!("preview.js"),
         "wardrobe.js" => script!("wardrobe.js"),
         "armory.js" => script!("armory.js"),
+        "balance.js" => script!("balance.js"),
         "construction.js" => script!("construction.js"),
         "world.js" => script!("world.js"),
         "map.js" => script!("map.js"),

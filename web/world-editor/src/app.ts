@@ -1,6 +1,7 @@
 import { Atlas, icon } from "./map.js";
 import { binary, cbor, encodePacket, isPacket, negotiate, packet } from "./cbor.js";
 import { armory } from "./armory.js";
+import { balance } from "./balance.js";
 import { wardrobe } from "./wardrobe.js";
 import { origin, type Ancestry } from "./costume.js";
 import { portrait as thumbnail } from "./emblem.js";
@@ -106,6 +107,8 @@ function failure(message: string) {
     "a named target requires a victory against an enemy":
       "Das Ziel muss ein Gegner sein und einen Sieg erfordern.",
     "no forest opponent for the victory objective": "Es fehlt ein Gegner im Flüsterwald.",
+    "defeat risk must be 1..99 life": "Für eine Niederlage sind 1 bis 99 Lebenspunkte zulässig.",
+    "enemy starting life must be 1..30": "Das Startleben des Gegners muss zwischen 1 und 30 liegen.",
     "invalid title or description": "Titel und Beschreibung in beiden Sprachen prüfen.",
   };
   const match = message.match(
@@ -725,6 +728,7 @@ async function start() {
     (source) => post("check", source),
     (world) => edit(() => { scene.world = world; }),
   );
+  balance();
   region("town");
   await check();
 }

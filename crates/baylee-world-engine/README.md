@@ -157,6 +157,17 @@ then set `version` to 2. Migrate saved characters before removing a region.
   1 to 3600. The realm fills `site` and `tier` when combat starts. Leave
   both out of authored rows. Without a row a victory pays six base gold,
   with a 30 second respawn.
+  Optional `level` (1–50) is the opponent level used to scale victory XP
+  for each hero. Normal, elite and boss enemies default to levels 1, 5
+  and 10 respectively.
+  Optional `xp` (0–65,535) sets base victory experience and `risk` (1–99)
+  sets the base amount of world life lost on defeat. Omit either field to
+  use the enemy tier's value. Hero bonuses apply at settlement.
+  Optional `enemy_life` sets the enemy's starting life (1–30). Optional
+  `enemy_opening` selects one advantage for the duel setup: `Vanguard`
+  (1/1 token), `Supplies` (Food), `Treasure` (tapped Treasure), `Insight`
+  (scry 2), `Wisdom` (one extra opening card) or `Fortune` (one extra
+  free mulligan). Omitted fields use the tier defaults.
 * A patrol has 1–16 waypoints. The worker staggers initial departures
   over 32–54 ticks and pauses 32 ticks at subsequent stops. Omit the
   patrol to keep an inhabitant stationary between encounters.

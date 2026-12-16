@@ -305,7 +305,9 @@ fn settlement() -> Event {
     Event::View(Box::new(Snapshot {
         me: Character {
             name: String::new(),
+            rpg: baylee_world_protocol::rpg::Rpg::default(),
             decks: default(),
+            archived_decks: default(),
             met: vec![],
             tale: vec![],
             id,
@@ -344,6 +346,8 @@ fn settlement() -> Event {
         }],
         exit: at,
         npcs: vec![],
+        enemy_setup: vec![],
+        enemy_rpg: vec![],
         quest_zone: None,
         quest: None,
         party: vec![],
@@ -417,6 +421,56 @@ fn scoped_builder_saves_to_the_same_world_socket_and_preserves_a_later_edit() {
     let client = app.world().resource::<WorldClient>();
     assert!(!client.deck_builder);
     assert_eq!(client.view.as_ref().unwrap().me.decks[1][0], 1);
+}
+
+#[test]
+fn expedition_builder_saves_the_full_fixed_size_list_with_its_commander() {
+    use crate::lobby::BuildPress;
+    use baylee_client_core::deckbuilder::Zone as List;
+    use baylee_world_protocol::decks::expedition as ex;
+
+    let (mut app, mut peer) = connected_desktop();
+    let mut event = settlement();
+    let Event::View(ref mut view) = event else {
+        unreachable!()
+    };
+    let slot = 0;
+    let initial = ex::starter(slot, 40).unwrap();
+    view.me.starter = slot;
+    view.me.decks[usize::from(slot)] = initial.to_vec();
+    send_event(&mut peer, &event);
+    step_until(&mut app, |world| {
+        world.resource::<WorldClient>().phase == Phase::Exploring
+    });
+    app.world_mut().resource_mut::<WorldClient>().deck_builder = true;
+    step_until(&mut app, |world| {
+        world.contains_resource::<State<LobbyShown>>()
+    });
+    let mut state = app.world_mut().resource_mut::<LobbyState>();
+    let deck = state.lobby.builder_mut();
+    assert!(deck.expedition() && deck.saveable());
+    assert_eq!(deck.counts().main, 40);
+    let leader = usize::from(ex::commander(slot).unwrap());
+    let fixed = deck.slot_of(ex::CARDS[leader]).unwrap();
+    assert!(!deck.remove(fixed, List::Main));
+    let land = usize::from(ex::basic(slot).unwrap());
+    let basic = deck.slot_of(ex::CARDS[land]).unwrap();
+    assert!(deck.remove(basic, List::Main));
+    assert!(!deck.saveable());
+    let alternative = (0..deck.pool().len())
+        .find(|&at| deck.count_of(at, List::Main) == 0 && deck.can_add(at, List::Main))
+        .expect("an unlocked legal spell outside the starter");
+    assert!(deck.add(alternative, List::Main));
+    assert!(super::decks::press(&mut state, BuildPress::SaveDeck));
+    app.update();
+    let Command::SaveDeck { slot: sent, counts } = read_command(&mut peer) else {
+        panic!("expected an Expedition save")
+    };
+    assert_eq!(sent, slot);
+    assert_eq!(counts.len(), ex::CARDS.len());
+    assert_eq!(ex::size(&counts), Some(40));
+    assert_eq!(counts[leader], 1);
+    assert_eq!(counts[land], initial[land] - 1);
 }
 
 #[test]

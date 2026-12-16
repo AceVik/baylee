@@ -189,7 +189,12 @@ pub(super) fn toolbar(commands: &mut Commands, holder: Entity, env: &Env) {
         first.push(words(
             commands,
             kit,
-            Phrase::WorldDeckCopies.text(lang),
+            if deck.expedition() {
+                Phrase::ExpeditionBuilderCopiesAllowed
+            } else {
+                Phrase::WorldDeckCopies
+            }
+            .text(lang),
             m.small,
             tokens::GOLD,
         ));

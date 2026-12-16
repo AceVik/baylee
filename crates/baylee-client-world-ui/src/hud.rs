@@ -3,6 +3,7 @@
 mod decks;
 mod encounters;
 mod enemy;
+pub(crate) mod growth;
 pub(crate) mod guild;
 pub(crate) mod inventory;
 pub(crate) mod market;
@@ -14,14 +15,13 @@ use baylee_client_kit::{
     controls::{self, Live, Weight},
     glyph, tokens,
 };
-use baylee_world_protocol::{
-    BASE_LIFE, Command as Intent, PARTY_LIMIT, Snapshot, Zone, bonus_life,
-};
+use baylee_world_protocol::{Command as Intent, PARTY_LIMIT, Snapshot, Zone};
 use bevy::prelude::*;
 
 use crate::{
     input::{Action, Panel, button},
     projection::{Goal, Prompt, ancestry, npc, travel, words, zone_name},
+    rpg::life_tenths,
     shell::Canvas,
 };
 
@@ -34,8 +34,10 @@ impl Canvas<'_, '_, '_> {
         prompt: Option<Prompt>,
         hover: Option<u16>,
     ) {
-        if !matches!(panel, Panel::Map | Panel::Inventory | Panel::Market)
-            && !inventory::shopping(view, dialogue)
+        if !matches!(
+            panel,
+            Panel::Map | Panel::Inventory | Panel::Market | Panel::Growth(_)
+        ) && !inventory::shopping(view, dialogue)
         {
             let exploring = panel == Panel::None
                 && dialogue.is_none()
@@ -73,6 +75,7 @@ impl Canvas<'_, '_, '_> {
             match panel {
                 Panel::Journal => self.journal(view),
                 Panel::Inventory => self.inventory(view),
+                Panel::Growth(page) => self.growth(view, page),
                 Panel::Market => self.market(view),
                 Panel::Guild => self.guild(view),
                 Panel::Party => self.party(view),
@@ -123,8 +126,8 @@ impl Canvas<'_, '_, '_> {
             stack,
             Node {
                 padding: UiRect::axes(m.px(12.), m.px(8.)),
-                align_items: AlignItems::Center,
-                column_gap: m.px(12.),
+                flex_direction: FlexDirection::Column,
+                row_gap: m.px(3.),
                 ..default()
             },
         );
@@ -139,8 +142,9 @@ impl Canvas<'_, '_, '_> {
             );
             controls::attach_tooltip(self.cmd, dock, self.kit, &hint);
         }
-        self.portrait(dock, view.me.appearance.people, 62.);
-        let name = self.column(dock, 2.);
+        let profile = self.row(dock, 12.);
+        self.portrait(profile, view.me.appearance.people, 62.);
+        let name = self.column(profile, 2.);
         self.title(name, self.player_name(view));
         let row = self.row(name, 6.);
         let (icon, ink) = match view.me.zone {
@@ -153,9 +157,14 @@ impl Canvas<'_, '_, '_> {
         let deck = crate::creator::starter(view.me.starter);
         let row = self.row(name, 6.);
         self.icon(row, glyph::LIBRARY, m.small, deck.color);
-        self.note(row, self.tr(deck.title), deck.color);
+        let current = growth::expedition::summary(&view.me, view.me.starter, self.lang());
+        self.note(
+            row,
+            current.as_deref().unwrap_or_else(|| self.tr(deck.title)),
+            deck.color,
+        );
         let stats = self.node(
-            dock,
+            profile,
             Node {
                 flex_direction: FlexDirection::Column,
                 row_gap: m.px(2.),
@@ -164,14 +173,21 @@ impl Canvas<'_, '_, '_> {
         );
         let row = self.row(stats, 8.);
         self.icon(row, glyph::HEART, m.small, Color::srgb(0.96, 0.39, 0.31));
-        self.bold(
-            row,
-            &(BASE_LIFE + bonus_life(&view.me)).to_string(),
-            tokens::INK,
-        );
+        let current = view.me.current_life().to_string();
+        let max = view.me.max_life().to_string();
+        let life = Phrase::WorldRpgLife.fill(self.lang(), &[&current, &max]);
+        self.badge(row, &life, tokens::INK);
         let row = self.row(stats, 8.);
         self.icon(row, glyph::COINS, m.small, tokens::GOLD);
         self.bold(row, &view.me.gold.to_string(), tokens::GOLD);
+        let row = self.row(dock, 8.);
+        let level = Phrase::WorldRpgLevel.fill(self.lang(), &[&view.me.level().to_string()]);
+        self.badge(row, &level, tokens::GOLD);
+        let xp = self.rpg_xp(&view.me);
+        self.note(row, &xp, tokens::INK);
+        let recovery = life_tenths(self.lang(), view.me.regen_tenths());
+        let recovery = Phrase::WorldRpgRecovery.fill(self.lang(), &[&recovery]);
+        self.note(dock, &recovery, tokens::GAIN);
         stack
     }
 
@@ -190,6 +206,13 @@ impl Canvas<'_, '_, '_> {
 
     fn inventory_portals(&mut self, row: Entity) {
         self.spacer(row);
+        self.shortcut(
+            row,
+            glyph::MEDAL,
+            self.tr(Phrase::GrowthTitle),
+            "growth",
+            Panel::Growth(growth::Page::default()),
+        );
         self.compact(
             row,
             glyph::FRIENDS,

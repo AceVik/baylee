@@ -32,18 +32,21 @@ pub struct Commander {
     pub stock: BTreeMap<u32, Holding>,
 }
 
-/// The two limited sessions share a stock and physical zone capacities.
-/// Only Tower uses Commander format checks and allows selling unused cards.
+/// Scoped sessions share a stock and physical zone capacities. Tower applies
+/// the registry's Commander checks. Expedition applies its own copy rules.
 #[derive(Clone, Debug)]
 pub(super) enum Collection {
     Tower(Commander),
     Adventure { limits: Commander, minimum: u16 },
+    Expedition { limits: Commander, extras: u16 },
 }
 
 impl Collection {
     pub(super) const fn limits(&self) -> &Commander {
         match self {
-            Self::Tower(limits) | Self::Adventure { limits, .. } => limits,
+            Self::Tower(limits)
+            | Self::Adventure { limits, .. }
+            | Self::Expedition { limits, .. } => limits,
         }
     }
 
@@ -89,6 +92,13 @@ impl Collection {
                 }
                 problems
             }
+            Self::Expedition { .. } if have != u32::from(limits.total) => {
+                vec![Problem::WrongSize {
+                    have,
+                    need: u32::from(limits.total),
+                }]
+            }
+            Self::Expedition { .. } => Vec::new(),
         };
         if side.len() > usize::from(limits.side) {
             problems.push(Problem::SideboardTooBig {
@@ -96,7 +106,7 @@ impl Collection {
                 limit: u32::from(limits.side),
             });
         }
-        if leaders.len() != usize::from(matches!(self, Self::Tower(_))) {
+        if leaders.len() != usize::from(!matches!(self, Self::Adventure { .. })) {
             problems.push(Problem::Leaders {
                 have: u32::try_from(leaders.len()).unwrap_or(u32::MAX),
             });
@@ -157,7 +167,8 @@ impl DeckBuilder {
         let Some(holding) = limits.stock.get(&card.index) else {
             return false;
         };
-        self.limited_room(zone)
+        !self.expedition_copy_limit(slot)
+            && self.limited_room(zone)
             && u32::from(self.count_of(slot, Zone::Main))
                 + u32::from(self.count_of(slot, Zone::Side))
                 < u32::from(holding.copies)

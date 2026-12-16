@@ -1343,7 +1343,7 @@ pub(super) fn resume_may_do_inner(state: &mut GameState, res: &mut Resolution, y
 /// may take any of them in an order, and `away` — the bottom or a graveyard
 /// — that may take the rest. Top first, so the default answer, which fills
 /// the first pile with room, keeps every card where it was.
-pub(super) fn look_question(
+pub(crate) fn look_question(
     player: PlayerId,
     looked: Vec<ObjectId>,
     away: ArrangePlace,
@@ -1362,6 +1362,27 @@ pub(super) fn look_question(
                 ArrangePrompt::Scry
             }
         },
+    }
+}
+
+/// Commit a validated two-pile answer. Opening and resolving scries both
+/// read library piles top to bottom. A look without a scry has no event.
+pub(crate) fn finish_scry(
+    state: &mut GameState,
+    player: PlayerId,
+    top: &[ObjectId],
+    bottom: &[ObjectId],
+    scried_count: Option<u8>,
+) {
+    let library = ZoneLocation::Library(player);
+    for &card in bottom {
+        let _ = state.move_object(card, library, ZonePosition::Bottom, Cause::Effect);
+    }
+    for &card in top.iter().rev() {
+        let _ = state.move_object(card, library, ZonePosition::Top, Cause::Effect);
+    }
+    if let Some(count) = scried_count {
+        state.record_player_scried(player, count);
     }
 }
 
@@ -1508,16 +1529,7 @@ pub(super) fn resume_arranged_inner(
             },
             [top, bottom],
         ) => {
-            let library = ZoneLocation::Library(player);
-            for &card in bottom {
-                let _ = state.move_object(card, library, ZonePosition::Bottom, Cause::Effect);
-            }
-            for &card in top.iter().rev() {
-                let _ = state.move_object(card, library, ZonePosition::Top, Cause::Effect);
-            }
-            if let Some(count) = scried_count {
-                state.record_player_scried(player, count);
-            }
+            finish_scry(state, player, top, bottom, scried_count);
         }
         (
             AwaitingOp::ExploreScry {

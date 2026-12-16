@@ -51,6 +51,18 @@ impl Cell {
         })
     }
 
+    pub(super) fn consume(self) -> Option<(u8, Item)> {
+        let Self::Bag {
+            slot,
+            stack: Some(stack),
+        } = self
+        else {
+            return None;
+        };
+        stack.item.healing()?;
+        Some((slot, stack.item))
+    }
+
     pub(super) fn drop_on(self, target: Self, split: bool) -> Option<Intent> {
         match (self, target) {
             (
@@ -113,7 +125,10 @@ fn secondary(
 ) {
     if event.button == PointerButton::Secondary
         && let Ok(cell) = cells.get(event.entity)
-        && let Some(request) = cell.equip()
+        && let Some(request) = cell
+            .consume()
+            .map(|(slot, item)| Intent::Consume { slot, item })
+            .or_else(|| cell.equip())
     {
         gestures.write(BagGesture(request));
     }

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use baylee_world_protocol::{
-    Disposition, NpcOrder, NpcPosition, Point, Position, ZONE_LIMIT, Zone,
+    Disposition, NpcOrder, NpcPosition, Point, Position, ZONE_LIMIT, Zone, rpg::MAX_SPEED_PERCENT,
 };
 use uuid::Uuid;
 
@@ -16,7 +16,7 @@ use stride::Remainder;
 
 /// One fixed simulation step. A slow host never catches up by teleporting.
 pub const TICK_MILLIS: u64 = 100;
-/// At most five decimetres in one authoritative tick.
+/// The base walking and pursuit speed in decimetres per tick.
 pub const WALK_STEP: u16 = 5;
 /// At most two decimetres per patrol step.
 pub const PATROL_STEP: u16 = 2;
@@ -25,6 +25,16 @@ const DEPARTURE_WINDOW: u16 = 23;
 // Clients refresh once per tick. Losing focus, a connection or a key-up
 // cannot produce an unbounded walk, even before the lease is revoked.
 const STEERING_TICKS: u8 = 3;
+
+/// Maximum displacement in a single tick at this walking speed.
+#[must_use]
+pub fn walk_step_bound(speed_percent: u8) -> u16 {
+    WALK_STEP + stride_increase(speed_percent).div_ceil(100)
+}
+
+fn stride_increase(speed_percent: u8) -> u16 {
+    WALK_STEP * u16::from(speed_percent.min(MAX_SPEED_PERCENT))
+}
 
 /// Changed public coordinates only. Nothing here can affect an inventory.
 #[derive(Default, Debug, Eq, PartialEq)]
@@ -40,7 +50,7 @@ pub struct Motion {
 pub struct Simulation<'a> {
     zone: &'a ZoneSpec,
     nav: &'a Navigation,
-    actors: BTreeMap<Uuid, Walker>,
+    actors: BTreeMap<Uuid, Traveller>,
     patrols: Vec<Roamer>,
 }
 
@@ -62,12 +72,15 @@ impl Roamer {
         &mut self,
         zone: &ZoneSpec,
         nav: &Navigation,
-        actors: &BTreeMap<Uuid, Walker>,
+        actors: &BTreeMap<Uuid, Traveller>,
     ) -> Option<Point> {
         if self.held {
             return None;
         }
-        let target = self.target.and_then(|id| actors.get(&id)).map(Walker::at);
+        let target = self
+            .target
+            .and_then(|id| actors.get(&id))
+            .map(|p| p.walker.at());
         let origin = self.walker.at();
         if target.is_some() {
             self.pursuit.get_or_insert_with(|| Walker::new(origin));
@@ -102,6 +115,31 @@ impl Roamer {
             self.wait = REST_TICKS;
         }
         step
+    }
+}
+
+struct Traveller {
+    walker: Walker,
+    speed_percent: u8,
+    /// Hundredths of a decimetre carried between active walking ticks.
+    stride_carry: u16,
+}
+
+impl Traveller {
+    fn advance(&mut self, zone: &ZoneSpec, nav: &Navigation) -> Option<Point> {
+        if self.walker.idle() {
+            return None;
+        }
+        let extra = self.stride_carry + stride_increase(self.speed_percent);
+        self.stride_carry = extra % 100;
+        self.walker.advance(zone, nav, WALK_STEP + extra / 100)
+    }
+
+    fn set_speed(&mut self, speed_percent: u8) {
+        if self.speed_percent != speed_percent {
+            self.speed_percent = speed_percent;
+            self.stride_carry = 0;
+        }
     }
 }
 
@@ -271,10 +309,16 @@ impl<'a> Simulation<'a> {
         }
     }
 
-    /// Restore a legal checkpoint. Duplicate admissions are idempotent and
-    /// cannot rewind a moving actor. Each assignment has a hard capacity.
+    /// Restore a legal checkpoint at base walking speed.
     pub fn enter(&mut self, id: Uuid, at: Point) -> bool {
-        if id.get_version_num() != 7 || !self.zone.walkable(at) {
+        self.enter_at_speed(id, at, 0)
+    }
+
+    /// Restore a legal checkpoint and its walking speed. Duplicate
+    /// admissions are idempotent and cannot rewind a moving actor.
+    pub fn enter_at_speed(&mut self, id: Uuid, at: Point, speed_percent: u8) -> bool {
+        if id.get_version_num() != 7 || !self.zone.walkable(at) || speed_percent > MAX_SPEED_PERCENT
+        {
             return false;
         }
         if self.actors.contains_key(&id) {
@@ -283,7 +327,26 @@ impl<'a> Simulation<'a> {
         if self.actors.len() >= ZONE_LIMIT {
             return false;
         }
-        self.actors.insert(id, Walker::new(at));
+        self.actors.insert(
+            id,
+            Traveller {
+                walker: Walker::new(at),
+                speed_percent,
+                stride_carry: 0,
+            },
+        );
+        true
+    }
+
+    /// Apply a new walking speed, keeping any path or heading in progress.
+    pub fn set_walk_speed(&mut self, id: Uuid, speed_percent: u8) -> bool {
+        if speed_percent > MAX_SPEED_PERCENT {
+            return false;
+        }
+        let Some(actor) = self.actors.get_mut(&id) else {
+            return false;
+        };
+        actor.set_speed(speed_percent);
         true
     }
 
@@ -326,6 +389,7 @@ impl<'a> Simulation<'a> {
         if !self.zone.walkable(to) {
             return false;
         }
+        let actor = &mut actor.walker;
         if actor.steering.take().is_some() {
             actor.lateral = Remainder::default();
         }
@@ -342,6 +406,7 @@ impl<'a> Simulation<'a> {
         if !direction.valid_steering() {
             return false;
         }
+        let actor = &mut actor.walker;
         if direction == Point::default() || actor.steering.is_none() {
             *actor = Walker::new(actor.at());
         }
@@ -358,7 +423,7 @@ impl<'a> Simulation<'a> {
     pub fn tick(&mut self) -> Motion {
         let mut frame = Motion::default();
         for (&id, actor) in &mut self.actors {
-            if let Some(at) = actor.advance(self.zone, self.nav, WALK_STEP) {
+            if let Some(at) = actor.advance(self.zone, self.nav) {
                 frame.actors.push(Position { id, at });
             }
         }

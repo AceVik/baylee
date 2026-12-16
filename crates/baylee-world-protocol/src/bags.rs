@@ -7,15 +7,7 @@ use serde::{Deserialize, Serialize};
 /// Four rows of eight slots shared by all kinds of cargo.
 pub const BAG_SIZE: usize = 32;
 
-/// Keep custom merchant packs and reputation discounts from generating
-/// gold by immediately reselling a purchase to any other vendor.
-pub fn offer_price(hero: &Character, item: Item, base: u16) -> u16 {
-    let resale = item.card().map_or_else(
-        || item.value(),
-        |key| crate::decks::sale_price(u16::from(key)),
-    );
-    crate::trader_price(hero, base).max(resale)
-}
+pub use crate::rpg::economy::offer_price;
 
 /// One slot. Wearable gear always occupies a slot of its own.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

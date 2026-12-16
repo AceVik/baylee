@@ -18,6 +18,7 @@ async fn two_parties_cannot_claim_the_same_enemy_or_change_the_frozen_reward() {
             card: true,
             site: Some(a[0].1.at),
             tier: Some(2),
+            level: Some(12),
             ..Loot::standard(9)
         };
         let left = Uuid::now_v7();
@@ -44,6 +45,10 @@ async fn two_parties_cannot_claim_the_same_enemy_or_change_the_frozen_reward() {
             Loot { id: 8, ..loot },
             Loot { gold: 500, ..loot },
             Loot { site: None, ..loot },
+            Loot {
+                level: Some(13),
+                ..loot
+            },
             Loot {
                 tier: Some(1),
                 ..loot

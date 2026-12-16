@@ -127,10 +127,10 @@ fn customize(client: &mut WorldClient, action: Action) {
             };
         }
         Action::Creator(Pick::Face(next)) => {
-            avatar.face = cycle(avatar.face, next, Appearance::FACES)
+            avatar.face = cycle(avatar.face, next, Appearance::FACES);
         }
         Action::Creator(Pick::Beard(next)) if avatar.supports_beard() => {
-            avatar.beard = cycle(avatar.beard, next, Appearance::BEARDS)
+            avatar.beard = cycle(avatar.beard, next, Appearance::BEARDS);
         }
         Action::Creator(Pick::Build(next)) => avatar.physique = cycle(avatar.physique, next, 3),
         Action::People(people) => avatar.people = people,

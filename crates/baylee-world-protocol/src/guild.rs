@@ -32,13 +32,7 @@ pub fn discount(hero: &crate::Character) -> u16 {
         .sum()
 }
 
-/// NPC merchant price, rounded to the closest whole gold.
-#[must_use]
-pub fn trader_price(hero: &crate::Character, base: u16) -> u16 {
-    let reduction = (u32::from(base) * u32::from(discount(hero)) + 50) / 100;
-    base.saturating_sub(u16::try_from(reduction).unwrap_or_default())
-        .max(1)
-}
+pub use crate::rpg::economy::trader_price;
 
 /// Guilds share character naming rules with a minimum of three characters.
 #[must_use]

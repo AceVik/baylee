@@ -80,6 +80,14 @@ export const models = {
     Brazier: "Feuerschale",
     Stall: "Marktstand",
 };
+export const enemyOpenings = {
+    Vanguard: "Mit einem 1/1-Spielstein beginnen",
+    Supplies: "Mit einem Speise-Spielstein beginnen",
+    Treasure: "Mit einem getappten Schatz-Spielstein beginnen",
+    Insight: "Hellsicht 2 nach Annahme der Starthand",
+    Wisdom: "Eine zusätzliche Karte in der Starthand",
+    Fortune: "Ein zusätzlicher kostenloser Mulligan",
+};
 /** Years, including the implicit age of residents created before this field existed. */
 export const ages = { min: 18, max: 80, default: 30 };
 export const point = (x, z) => ({ x, z });

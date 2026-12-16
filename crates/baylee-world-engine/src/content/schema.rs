@@ -1,5 +1,7 @@
 //! The single package schema shared by the build script and runtime.
-use baylee_world_protocol::{Exit, Footprint, Item, Npc, Point, Prop, Quest, Words, wire};
+use baylee_world_protocol::{
+    BossOpening, Exit, Footprint, Item, Npc, Point, Prop, Quest, Words, wire,
+};
 use serde::{Deserialize, Serialize};
 
 /// Includes the container signature and version on disk.
@@ -88,7 +90,7 @@ pub struct Profile {
     pub history: Words,
 }
 
-/// One guaranteed reward for every member of a victorious party.
+/// Encounter rewards and optional progression overrides for each party member.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Loot {
@@ -108,4 +110,19 @@ pub struct Loot {
     /// Opponent difficulty frozen by the realm for the victory roll.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tier: Option<u8>,
+    /// Enemy level for scaling victory XP. Omitted entries use the tier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<u8>,
+    /// Base victory XP. Omitted entries use the opponent tier's value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xp: Option<u16>,
+    /// World life at stake on defeat before hero bonuses apply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub risk: Option<u8>,
+    /// Enemy's starting life in the duel. Omitted entries use the tier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enemy_life: Option<u8>,
+    /// An advantage granted to the enemy at the beginning of the duel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enemy_opening: Option<BossOpening>,
 }

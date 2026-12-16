@@ -59,6 +59,19 @@ An empty override list preserves existing serialized presets and continuation
 hashes; nonempty rules participate in the continuation hash. Public ordinary
 table setup does not accept these custom overrides.
 
+Private Adventure tables use `HouseRules::adventure` alongside these overrides.
+Expedition tables require one commander per seat and play in Commander mode.
+Earlier Adventure tables keep their Freeform preset.
+The realm freezes each active loadout. The gateway checks the deck, bans and
+allowed card choices before moving a chosen permanent into the starting board.
+A signature reserves one physical copy from that seat's shuffled library on
+every opening deal. The registry supplies the starting Soldier, Food and
+tapped Treasure as ordinary battlefield tokens. After all London bottoms,
+each eligible seat scries once in starting-player order through a private
+`Pending::Arrange`. Simulations can fork only after this window and discard
+the opening effects, including the signature. Only nonempty effects enter
+the preset serialization and the engine's continuation hash.
+
 An explicit compiled native pack raises the structural opening/hand/mulligan
 ceilings to 32. Its lookup still verifies the exact pack and derives the allowed
 resources before allocating the game. Ordinary presets retain 9/9/7. The Tower

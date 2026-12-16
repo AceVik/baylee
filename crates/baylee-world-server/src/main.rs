@@ -98,7 +98,9 @@ async fn serve(config: &Settings, mut link: Link) -> Result<(), Interrupted> {
                 }
             }
             received = link.recv::<WorkerDown>() => {
-                hosting.apply(&received?)?;
+                if let Some(applied) = hosting.apply(&received?)? {
+                    link.send(&applied).await?;
+                }
                 live_until = Instant::now() + MAX_SILENCE;
             }
         }

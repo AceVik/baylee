@@ -122,6 +122,23 @@ impl Snapshot {
                 .iter()
                 .all(|gate| gate.to != self.me.zone && gate.at.in_bounds() && gate.edge.in_bounds())
             && self.npcs.len() <= NPC_LIMIT
+            && self.enemy_rpg.len() <= self.npcs.len()
+            && self.enemy_setup.len() <= self.enemy_rpg.len()
+            && distinct(self.enemy_setup.iter().map(|row| row.0))
+            && self
+                .enemy_setup
+                .iter()
+                .all(|(id, setup)| setup.valid() && self.enemy_rpg.iter().any(|row| row.0 == *id))
+            && distinct(self.enemy_rpg.iter().map(|row| row.0))
+            && self.enemy_rpg.iter().all(|&(id, level, xp, risk)| {
+                (1..=crate::rpg::MAX_LEVEL).contains(&level)
+                    && xp <= crate::rpg::MAX_XP
+                    && (1..=99).contains(&risk)
+                    && self
+                        .npcs
+                        .iter()
+                        .any(|n| n.id == id && n.role == crate::NpcRole::Enemy)
+            })
             && self.party.len() <= PARTY_LIMIT
             && self.me.valid()
             && self.exit.in_bounds()

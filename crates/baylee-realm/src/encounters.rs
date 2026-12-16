@@ -6,7 +6,7 @@ use crate::{
     realm::{Realm, Reservation},
 };
 use baylee_realm_store::Error;
-use baylee_world_protocol::{Entrant, Notice, NpcRole, Outcome, RealmOut};
+use baylee_world_protocol::{Entrant, Notice, NpcRole, Outcome, RealmOut, rpg};
 use std::time::Duration;
 use tokio::time::Instant;
 use tracing::info;
@@ -14,6 +14,47 @@ use uuid::Uuid;
 
 mod spawns;
 pub(super) use spawns::Spawns;
+
+/// Keep both sets of facts aligned with the durable launch order, even when
+/// the players have disconnected. A partial set must never grant a payout.
+fn recorded_seats(
+    party: usize,
+    final_life: &[i32],
+    eliminated: &[bool],
+) -> Result<impl Iterator<Item = (Option<i32>, bool)>, Error> {
+    // COMPAT(world v9): archived outcomes carry no seat life at all.
+    if (!final_life.is_empty() && final_life.len() != party)
+        || (!eliminated.is_empty() && eliminated.len() != final_life.len())
+    {
+        return Err(Error::Invalid);
+    }
+    // COMPAT(world v10): no elimination evidence means no penalty.
+    // A zero or negative life total alone does not establish a loss.
+    Ok((0..party).map(move |seat| {
+        (
+            final_life.get(seat).copied(),
+            eliminated.get(seat).copied().unwrap_or(false),
+        )
+    }))
+}
+
+#[test]
+fn seat_evidence_is_ordered_complete_and_independent_of_life() {
+    let seats =
+        |life: &[i32], out: &[bool]| recorded_seats(2, life, out).map(Iterator::collect::<Vec<_>>);
+    assert_eq!(
+        seats(&[0, 7], &[false, true]),
+        Ok(vec![(Some(0), false), (Some(7), true)])
+    );
+    assert_eq!(
+        seats(&[5, 0], &[]),
+        Ok(vec![(Some(5), false), (Some(0), false)])
+    );
+    assert_eq!(seats(&[], &[]), Ok(vec![(None, false), (None, false)]));
+    assert_eq!(seats(&[5], &[false]), Err(Error::Invalid));
+    assert_eq!(seats(&[5, 4], &[true]), Err(Error::Invalid));
+    assert_eq!(seats(&[], &[false, false]), Err(Error::Invalid));
+}
 
 impl Realm<'_> {
     pub fn available(&self, npc: u16) -> bool {
@@ -93,6 +134,7 @@ impl Realm<'_> {
         let tier = self.world.tier(enemy);
         loot.site = Some(self.positions.get(&enemy).copied().unwrap_or(npc.at));
         loot.tier = Some(tier);
+        loot.level.get_or_insert_with(|| rpg::enemy_level(tier));
         let mut snapshots = Vec::new();
         let mut players = Vec::new();
         for &session in &team {
@@ -100,9 +142,13 @@ impl Realm<'_> {
             let p = &self.players[&session];
             snapshots.push((p.identity.owner.clone(), p.c.clone()));
             players.push(Entrant {
+                expedition: Some(baylee_world_protocol::decks::expedition::Permit::for_hero(
+                    &p.c,
+                )),
                 session,
                 starter: p.c.starter,
-                bonus_life: baylee_world_protocol::bonus_life(&p.c),
+                life: p.c.current_life(),
+                opening: p.c.rpg.talents.opening(p.c.starter),
                 earned: p.c.earned,
                 victories: p.c.victories,
                 cards: p.c.cards.clone(),
@@ -138,6 +184,7 @@ impl Realm<'_> {
             rival,
             players,
             tier,
+            enemy: loot.enemy_setup(),
         });
         self.refresh_all();
         Ok(())
@@ -147,6 +194,8 @@ impl Realm<'_> {
         &mut self,
         encounter: Uuid,
         result: Outcome,
+        final_life: &[i32],
+        eliminated: &[bool],
         now: Instant,
     ) -> Result<(), Error> {
         let Some(res) = self.pending.get(&encounter) else {
@@ -155,16 +204,17 @@ impl Realm<'_> {
         if result == Outcome::Active {
             return Ok(());
         }
+        let seats = recorded_seats(res.owners.len(), final_life, eliminated)?;
         let mut updates = Vec::with_capacity(res.owners.len());
         let mut messages = Vec::with_capacity(res.owners.len());
-        for owner in &res.owners {
+        for (owner, (end, lost)) in res.owners.iter().zip(seats) {
             let mut c = self
                 .db
                 .reserved(owner, encounter)
                 .await?
                 .ok_or(Error::Corrupt)?;
-            messages.push(progression::reward(
-                self.world, &mut c, result, res.loot, encounter,
+            messages.push(progression::settle(
+                self.world, &mut c, result, res.loot, encounter, end, lost,
             ));
             c.revision = c.revision.checked_add(1).ok_or(Error::Invalid)?;
             updates.push((owner.clone(), c));
@@ -191,6 +241,7 @@ impl Realm<'_> {
                     c.at = area.spawn;
                 }
                 p.dirty |= progression::drops::restore(self.world, &mut c);
+                p.dirty |= super::player::convert_decks(&mut c);
                 p.dirty |= progression::portal::restore(self.world, &mut c);
                 p.dirty |= self.stories.restore(self.world, &mut c);
                 p.c = c;

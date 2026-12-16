@@ -7,7 +7,9 @@ use std::{
 
 use baylee_realm_store::Error;
 use baylee_world_engine::ZoneSpec;
-use baylee_world_protocol::{Disposition, NpcOrder, Point, RealmOut, WorkerDown, Zone};
+use baylee_world_protocol::{
+    Disposition, NpcOrder, Point, RealmOut, WorkerDown, Zone, rpg::MAX_AGGRO_PERCENT,
+};
 use tokio::time::Instant;
 use uuid::Uuid;
 
@@ -27,6 +29,14 @@ struct Traveller {
     session: Uuid,
     actor: Uuid,
     at: Point,
+    aggro_percent: u8,
+}
+
+impl Traveller {
+    fn within_enemy_radius(&self, from: Point, radius: i64) -> bool {
+        let percent = 100 - i64::from(self.aggro_percent.min(MAX_AGGRO_PERCENT));
+        from.distance_squared(self.at) * 100_i64.pow(2) <= (radius * percent).pow(2)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -75,7 +85,7 @@ impl Behaviour {
         }
         if let Some(&chase) = self.chases.get(&id) {
             if let Some(target) = visitors.iter().find(|p| p.session == chase.target)
-                && at.distance_squared(target.at) <= PURSUIT.pow(2)
+                && target.within_enemy_radius(at, PURSUIT)
                 && chase.origin.distance_squared(target.at) <= LEASH.pow(2)
                 && area.traversable(at, target.at)
             {
@@ -88,7 +98,7 @@ impl Behaviour {
         }
         let target = visitors
             .iter()
-            .filter(|p| at.distance_squared(p.at) <= SIGHT.pow(2) && area.traversable(at, p.at))
+            .filter(|p| p.within_enemy_radius(at, SIGHT) && area.traversable(at, p.at))
             .min_by_key(|p| (at.distance_squared(p.at), p.actor))?;
         self.chases.insert(
             id,
@@ -138,6 +148,7 @@ impl Realm<'_> {
                     session,
                     actor: player.c.id,
                     at: player.c.at,
+                    aggro_percent: player.c.effects().aggro_percent,
                 });
             }
         }

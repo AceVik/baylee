@@ -24,11 +24,11 @@ WorldStormGuard = Hombreras de tormenta
 WorldGriffinGuard = Hombreras de grifo
 WorldPhoenixCloak = Manto de fénix
 WorldNightveil = Velo nocturno
-WorldBeeswax = Cera de abeja
-WorldMoonPetal = Flor de luna
+WorldBeeswax = Bálsamo de cera de abeja
+WorldMoonPetal = Tónico de flor de luna
 WorldShard = Fragmento de cristal
 WorldAmber = Ámbar
-WorldFirePlume = Pluma de ave de fuego
+WorldFirePlume = Elixir de pluma de ave de fuego
 WorldEmberstone = Piedra de ascuas
 WorldPearl = Perla del crepúsculo
 

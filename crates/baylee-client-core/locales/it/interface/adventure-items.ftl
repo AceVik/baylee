@@ -24,11 +24,11 @@ WorldStormGuard = Spallacci della tempesta
 WorldGriffinGuard = Spallacci del grifone
 WorldPhoenixCloak = Mantello della fenice
 WorldNightveil = Velo della notte
-WorldBeeswax = Cera d’api
-WorldMoonPetal = Fiore di luna
+WorldBeeswax = Unguento alla cera d’api
+WorldMoonPetal = Tonico di fiori di luna
 WorldShard = Scheggia di cristallo
 WorldAmber = Ambra
-WorldFirePlume = Piuma di uccello di fuoco
+WorldFirePlume = Elisir di piuma d’uccello di fuoco
 WorldEmberstone = Pietra di brace
 WorldPearl = Perla del crepuscolo
 

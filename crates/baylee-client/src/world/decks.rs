@@ -9,7 +9,7 @@ use baylee_client_core::{
     lobby::Screen,
 };
 use baylee_world_client_core::{Phase, WorldClient};
-use baylee_world_protocol::{Character, Command as Intent, Notice, decks};
+use baylee_world_protocol::{Character, Command as Intent, Notice, decks, decks::expedition as ex};
 use bevy::prelude::*;
 use std::time::Duration;
 use uuid::Uuid;
@@ -34,42 +34,109 @@ fn builder(state: &LobbyState, me: &Character) -> Option<DeckBuilder> {
     let title = [Phrase::WorldGreen, Phrase::WorldWhite, Phrase::WorldBlue]
         .get(slot)?
         .text(lang);
-    let stock = decks::playable(me);
-    let initial = decks::starter(me.starter, me.earned)?;
     let saved = me.decks.get(slot)?;
-    let counts = if saved.is_empty() {
-        &initial[..]
-    } else {
-        saved
-    };
-    let mut pool = Vec::new();
-    for (i, &name) in decks::CARDS.iter().enumerate() {
-        if stock[i] == 0 {
-            continue;
+    let mut editor = if saved.len() == ex::CARDS.len() {
+        let permit = ex::Permit::for_hero(me);
+        let size = ex::size(saved)?;
+        if !ex::valid(
+            saved,
+            me.starter,
+            ex::Permit::strongest(permit.level),
+            me.earned,
+            me.victories,
+            &me.cards,
+        ) {
+            return None;
         }
-        let definition = baylee_cards::by_index(baylee_cards::decks::by_name(name)?)?;
-        let card = PoolCard::from_registry(&baylee_cards::pool::row_without_partners(definition));
-        pool.push((card, u16::from(stock[i]), u16::from(*counts.get(i)?)));
-    }
-    let mut editor = DeckBuilder::for_adventure(title, pool, decks::SIZE)?;
+        let leader = ex::CARDS[usize::from(ex::commander(me.starter)?)];
+        let leader = baylee_cards::decks::by_name(leader)?;
+        let stock = ex::playable(me, me.starter, size);
+        DeckBuilder::for_expedition(
+            title,
+            pool(&ex::CARDS, &stock, saved)?,
+            usize::from(size),
+            leader,
+            permit.budget(size),
+        )?
+    } else {
+        let stock = decks::playable(me);
+        let initial = decks::starter(me.starter, me.earned)?;
+        let counts = if saved.is_empty() {
+            &initial[..]
+        } else {
+            saved
+        };
+        DeckBuilder::for_adventure(title, pool(&decks::CARDS, &stock, counts)?, decks::SIZE)?
+    };
     editor.localize_types(lang);
     Some(editor)
 }
 
-fn composition(deck: &DeckBuilder) -> Option<decks::Counts> {
+fn pool(names: &[&str], stock: &[u8], counts: &[u8]) -> Option<Vec<(PoolCard, u16, u16)>> {
+    if names.len() != stock.len() || names.len() != counts.len() {
+        return None;
+    }
+    let mut pool = Vec::new();
+    for ((&name, &owned), &used) in names.iter().zip(stock).zip(counts) {
+        if owned == 0 && used == 0 {
+            continue;
+        }
+        let definition = baylee_cards::by_index(baylee_cards::decks::by_name(name)?)?;
+        let card = PoolCard::from_registry(&baylee_cards::pool::row_without_partners(definition));
+        pool.push((card, u16::from(owned), u16::from(used)));
+    }
+    Some(pool)
+}
+
+fn requested(deck: &DeckBuilder, me: &Character, slot: u8) -> Option<Vec<u8>> {
     if !deck.adventure() || !deck.saveable() {
         return None;
     }
-    let (main, side, leaders) = deck.composition();
-    if !side.is_empty() || !leaders.is_empty() || !decks::SIZE.contains(&main.len()) {
+    let expedition = deck.expedition();
+    let names: &[&str] = if expedition {
+        &ex::CARDS
+    } else {
+        &decks::CARDS
+    };
+    let current = me.decks.get(usize::from(slot))?;
+    if expedition != (current.len() == ex::CARDS.len()) {
         return None;
     }
-    let mut counts = [0; decks::CARDS.len()];
-    for id in main {
+    let (main, side, leaders) = deck.composition();
+    if !side.is_empty() || leaders.len() != usize::from(expedition) {
+        return None;
+    }
+    let mut counts = vec![0u8; names.len()];
+    for id in main.into_iter().chain(leaders) {
         let name = baylee_cards::by_index(id)?.name();
-        counts[decks::CARDS.iter().position(|&s| s == name)?] += 1;
+        let count = &mut counts[names.iter().position(|&s| s == name)?];
+        *count = count.checked_add(1)?;
+    }
+    if expedition {
+        return (ex::size(&counts) == ex::size(current) && expedition_valid(&counts, me, slot))
+            .then_some(counts);
+    }
+    if !decks::valid_with_cards(&counts, me.earned, me.victories, &me.cards) {
+        return None;
+    }
+    // A restored legacy starter keeps its authored order and future quest upgrades.
+    if decks::starter(slot, me.earned)
+        .is_some_and(|starter| starter.as_slice() == counts.as_slice())
+    {
+        counts.clear();
     }
     Some(counts)
+}
+
+fn expedition_valid(counts: &[u8], me: &Character, slot: u8) -> bool {
+    ex::valid(
+        counts,
+        slot,
+        ex::Permit::for_hero(me),
+        me.earned,
+        me.victories,
+        &me.cards,
+    )
 }
 
 fn open(state: &mut LobbyState, me: &Character) -> bool {
@@ -132,6 +199,7 @@ pub(crate) fn press(state: &mut LobbyState, action: BuildPress) -> bool {
         | P::MoveRow(_)
         | P::SetCommander(_)
         | P::ChooseCommander(_)
+        | P::RemoveCommander(_)
         | P::AddPartner(_)
         | P::PickPrint(_)
         | P::PickRowPrint(_)
@@ -176,7 +244,7 @@ fn save(state: &mut LobbyState, client: &mut WorldClient, now: Duration) {
     if let Some((sent, deadline)) = &session.pending {
         // An older confirmation cannot clear edits made while saving.
         if current == sent && me.starter == slot {
-            let unchanged = composition(deck).is_some_and(|c| requested(&c, me, slot) == *sent);
+            let unchanged = requested(deck, me, slot).is_some_and(|counts| counts == *sent);
             session.pending = None;
             if unchanged {
                 state.lobby.builder_mut().saved(None);
@@ -200,10 +268,8 @@ fn save(state: &mut LobbyState, client: &mut WorldClient, now: Duration) {
         }
     } else if !view.paused
         && view.proposal.is_none()
-        && let Some(counts) = composition(deck)
-        && decks::valid_with_cards(&counts, me.earned, me.victories, &me.cards)
+        && let Some(counts) = requested(deck, me, slot)
     {
-        let counts = requested(&counts, me, slot);
         session.pending = Some((counts.clone(), now + Duration::from_secs(10)));
         client.notice = None;
         client.send(Intent::SaveDeck { slot, counts });
@@ -212,15 +278,6 @@ fn save(state: &mut LobbyState, client: &mut WorldClient, now: Duration) {
     session.pending = None;
     state.build.save = SaveState::Failed;
     state.lobby.tell_refusal(Phrase::BuildSaveFailed, &[]);
-}
-
-fn requested(counts: &decks::Counts, me: &Character, slot: u8) -> Vec<u8> {
-    // A restored starter keeps its authored order and future quest upgrades.
-    if decks::starter(slot, me.earned).as_ref() == Some(counts) {
-        Vec::new()
-    } else {
-        counts.to_vec()
-    }
 }
 
 /// Run after this frame's input, before the existing world socket drains.

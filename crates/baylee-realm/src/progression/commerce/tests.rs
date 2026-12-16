@@ -5,7 +5,8 @@ use baylee_world_engine::World;
 use baylee_world_protocol::{
     Appearance, BAG_SIZE,
     Item::{Amber, Band, Boots, Crown, HeroicIntervention, Hood, MoonPetal, Pearl, SunSeal},
-    Offer, Point, Stack, bonus_life, offer_price,
+    Offer, Point, Stack, bonus_life, decks, offer_price,
+    rpg::{Talent, TalentEdit, xp_for},
 };
 
 fn traveller() -> Character {
@@ -266,23 +267,59 @@ fn discounted_prices_never_let_a_customer_profit_from_immediate_resale() {
     c.completed = (1..=10).collect();
     c.victories = 10;
     c.gold = 200;
-    assert_eq!(offer_price(&c, SunSeal, 1), 18);
-    assert_eq!(offer_price(&c, HeroicIntervention, 1), 5);
-    assert_eq!(offer_price(&c, Amber, 100), 82);
+    assert_eq!(offer_price(&c, SunSeal, 1), 22);
+    assert_eq!(offer_price(&c, HeroicIntervention, 1), 6);
+    let amber_price = u32::from(offer_price(&c, Amber, 100));
+    assert_eq!(amber_price, 81);
     purchase(&mut c, &shop, SunSeal).unwrap();
     purchase(&mut c, &shop, HeroicIntervention).unwrap();
-    assert_eq!(c.gold, 177);
+    assert_eq!(c.gold, 172);
     sell(&mut c, &shop, 0, SunSeal, 1).unwrap();
     sell_card(&mut c, &shop, u16::from(HeroicIntervention.card().unwrap())).unwrap();
-    assert_eq!(c.gold, 200);
+    assert_eq!(c.gold, 195);
     purchase(&mut c, &shop, Amber).unwrap();
     purchase(&mut c, &shop, Amber).unwrap();
-    assert_eq!(c.gold, 36);
+    assert_eq!(c.gold, 195 - 2 * amber_price);
     assert_eq!(c.bag[0], stack(Amber, 2));
     let before = c.clone();
     assert_eq!(purchase(&mut c, &shop, Amber), Err(Notice::Poor));
     assert_eq!(c, before);
     assert!(c.valid());
+}
+
+#[test]
+fn a_barter_specialist_cannot_profit_by_reselling_another_heros_purchases() {
+    let shop = merchant(&[(SunSeal, 1), (HeroicIntervention, 1)]);
+    let mut buyer = traveller();
+    buyer.gold = 30;
+    let mut seller = traveller();
+    seller.rpg.xp = xp_for(5);
+    for node in [
+        Talent::Haggling,
+        Talent::Barter,
+        Talent::Barter,
+        Talent::Barter,
+    ] {
+        assert!(seller.rpg.talents.edit(
+            TalentEdit::Learn(node),
+            5,
+            seller.appearance.people,
+            seller.starter,
+        ));
+    }
+    let purse = buyer.gold + seller.gold;
+    let key = u16::from(HeroicIntervention.card().unwrap());
+    purchase(&mut buyer, &shop, SunSeal).unwrap();
+    purchase(&mut buyer, &shop, HeroicIntervention).unwrap();
+    assert!(buyer.withdraw(0, SunSeal, 1));
+    assert!(buyer.sell_card(key));
+    assert!(seller.grant(SunSeal));
+    assert!(seller.grant_card(key));
+    let before_sale = seller.gold;
+    sell(&mut seller, &shop, 0, SunSeal, 1).unwrap();
+    sell_card(&mut seller, &shop, key).unwrap();
+    assert_eq!(seller.gold - before_sale, 21 + 6);
+    assert!(buyer.gold + seller.gold <= purse);
 }
 
 #[test]

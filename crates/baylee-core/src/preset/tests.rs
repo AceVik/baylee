@@ -1,6 +1,50 @@
 use super::*;
 
 #[test]
+fn adventure_openings_are_optional_and_bounded_to_their_own_freeform_seats() {
+    let old = serde_json::to_value(HouseRules::default()).unwrap();
+    assert!(old.get("adventure").is_none());
+    assert!(
+        serde_json::from_value::<HouseRules>(old)
+            .unwrap()
+            .adventure
+            .is_empty()
+    );
+    let mut game = preset(2, 1, 0);
+    let start = AdventureStart {
+        scry: 3,
+        signature: Some(CardIndex::new(0)),
+        ..AdventureStart::default()
+    };
+    game.house_rules.adventure = vec![start];
+    assert_eq!(game.validate(), Err(PresetError::SeatOpening));
+    game.format = FormatId::Freeform;
+    game.validate().unwrap();
+    let json = serde_json::to_vec(&game).unwrap();
+    assert_eq!(game, serde_json::from_slice::<GamePreset>(&json).unwrap());
+    game.seats[0].starting_hand = Some(vec![]);
+    assert_eq!(game.validate(), Err(PresetError::SeatOpening));
+    game.seats[0].starting_hand = None;
+    for bad in [
+        vec![start, start],
+        vec![AdventureStart { seat: 1, ..start }, start],
+        vec![AdventureStart { seat: 2, ..start }],
+        vec![AdventureStart { scry: 4, ..start }],
+        vec![AdventureStart {
+            signature: Some(CardIndex::new(1)),
+            ..start
+        }],
+    ] {
+        game.house_rules.adventure = bad;
+        assert_eq!(game.validate(), Err(PresetError::SeatOpening));
+    }
+    game.house_rules = HouseRules::ranked();
+    game.house_rules.adventure = vec![start];
+    assert!(!game.house_rules.is_ranked());
+    assert!(game.validate().is_err());
+}
+
+#[test]
 fn native_pack_is_legacy_optional_and_checked_by_the_complete_preset() {
     let old = serde_json::to_value(HouseRules::default()).unwrap();
     assert!(old.get("rule_pack").is_none());

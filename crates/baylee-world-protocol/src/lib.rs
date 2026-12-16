@@ -14,6 +14,8 @@ mod messages;
 pub mod owner;
 mod relay;
 mod roster;
+/// Adventure progression, balance and private loadouts.
+pub mod rpg;
 mod scenery;
 mod validation;
 pub mod wire;
@@ -30,7 +32,7 @@ pub use roster::*;
 pub use scenery::*;
 
 /// The three gateway links negotiate this version independently of table rules.
-pub const VERSION: u16 = 9;
+pub const VERSION: u16 = 10;
 /// Maximum encoded player intent in bytes.
 pub const MAX_CLIENT: usize = 4096;
 /// Maximum encoded relay packet in bytes, including routing.
@@ -41,8 +43,6 @@ pub const PARTY_LIMIT: usize = 4;
 pub const TALE_IDS: [u16; 3] = [65_001, 65_002, 65_003];
 /// Operator-controlled amounts. No inference provider chooses a reward.
 pub const TALE_GOLD: [u16; 3] = [2, 3, 5];
-/// Starting life for a traveller before applying equipment.
-pub const BASE_LIFE: u8 = 12;
 /// Two exceptional pieces and three ordinary pieces.
 pub const MAX_BONUS: u8 = 7;
 /// Only one item per slot may contribute to a deck.

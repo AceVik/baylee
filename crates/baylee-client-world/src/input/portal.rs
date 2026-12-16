@@ -41,7 +41,7 @@ impl Route {
             *self = Self::default();
             return Some(vec![]);
         }
-        if world.can_reach(place.town) {
+        if world.can_reach_portal(place.town) {
             *self = Self::default();
             return Some(vec![Intent::TownPortal]);
         }

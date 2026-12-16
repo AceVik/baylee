@@ -17,4 +17,4 @@ pub use content::{
     pack_digest,
 };
 pub use geometry::Obstacle;
-pub use simulation::{Motion, PATROL_STEP, Simulation, TICK_MILLIS, WALK_STEP};
+pub use simulation::{Motion, PATROL_STEP, Simulation, TICK_MILLIS, WALK_STEP, walk_step_bound};

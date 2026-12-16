@@ -201,6 +201,17 @@ impl Item {
         matches!(self.stats().kind, Treasure)
     }
 
+    /// Persistent world life restored by using one supply from a bag.
+    #[must_use]
+    pub const fn healing(self) -> Option<u8> {
+        match self {
+            Self::Beeswax => Some(1),
+            Self::MoonPetal => Some(2),
+            Self::FirePlume => Some(4),
+            _ => None,
+        }
+    }
+
     /// Maximum copies in a bag cell. Shop cards bypass the bag.
     #[must_use]
     pub const fn stack_limit(self) -> u8 {

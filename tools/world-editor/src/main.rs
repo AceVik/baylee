@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod assets;
+mod balance;
 mod draft;
 mod figure;
 mod pack;
@@ -87,6 +88,7 @@ async fn main() -> Result<()> {
         .route("/", get(assets::index))
         .route("/{name}", get(assets::file))
         .route("/api/pack", get(open).post(save))
+        .route("/api/balance", get(balance::read))
         .route("/api/check", post(validate))
         .route("/api/import", post(import))
         .route("/api/export", post(export))

@@ -5,15 +5,20 @@ use crate::blocks::Blocks;
 use crate::lobby::{LobbySeat, SeatKind};
 use baylee_cards::decks::{self, LoadedDeck};
 use baylee_cards::formats::{self, Shape};
-use baylee_core::preset::{AIProfile, GamePreset, HouseRules, SeatController};
+use baylee_core::preset::{
+    AIProfile, AdventureStart, GamePreset, HouseRules, SeatController, SeatSpec,
+};
 use baylee_world_protocol::{
-    BASE_LIFE, Entrant, MAX_BONUS, PARTY_LIMIT,
+    EnemySetup, Entrant, Opening, PARTY_LIMIT,
     decks::{CARDS, STARTERS, valid_with_cards},
+    rpg::MAX_LIFE,
 };
 use time::OffsetDateTime;
 
+mod expedition;
+
 // Bosses use the strongest fair profile. Only Seer would see hidden cards.
-const TIERS: [(&str, i32); 3] = [("novice", 8), ("sharp", 10), ("expert", 13)];
+const TIERS: [(&str, i32); 3] = [("novice", 5), ("sharp", 8), ("expert", 13)];
 
 fn starter(index: u8, earned: bool) -> Result<LoadedDeck, &'static str> {
     let &(name, list, reward) = STARTERS.get(usize::from(index)).ok_or("unknown starter")?;
@@ -44,6 +49,9 @@ fn starter(index: u8, earned: bool) -> Result<LoadedDeck, &'static str> {
 }
 
 fn player_deck(player: &Entrant) -> Result<LoadedDeck, &'static str> {
+    if let Some(permit) = player.expedition {
+        return expedition::player(player, permit);
+    }
     if !valid_with_cards(&player.deck, player.earned, player.victories, &player.cards) {
         return Err("invalid Adventure collection");
     }
@@ -67,9 +75,64 @@ fn player_deck(player: &Entrant) -> Result<LoadedDeck, &'static str> {
     Ok(deck)
 }
 
+// Resolve catalogue choices only after deck validation and ban checks, so
+// a relocated permanent can neither evade those checks nor create a copy.
+fn opening(
+    index: usize,
+    seat: &mut SeatSpec,
+    rules: &mut HouseRules,
+    effects: Opening,
+) -> Result<(), &'static str> {
+    let id = u8::try_from(index).map_err(|_| "invalid opening seat")?;
+    if effects.extra_hand || effects.extra_card || effects.free_mulligan {
+        let mut rule = rules.opening_for(id);
+        rule.cards += u8::from(effects.extra_card);
+        rule.maximum_hand += u8::from(effects.extra_hand);
+        rule.free_mulligans += u8::from(effects.free_mulligan);
+        rules.opening.push(rule);
+    }
+
+    let locate = |card: u8| {
+        let name = CARDS
+            .get(usize::from(card))
+            .ok_or("invalid opening choice")?;
+        let selected = decks::by_name(name).ok_or("missing opening card")?;
+        seat.deck
+            .iter()
+            .position(|copy| copy.card == selected)
+            .ok_or("opening card is absent from the active deck")
+    };
+    let signature = effects
+        .signature
+        .map(locate)
+        .transpose()?
+        .map(|i| seat.deck[i].card);
+    if let Some(permanent) = effects.permanent {
+        let position = locate(permanent)?;
+        seat.starting_battlefield.push(seat.deck.remove(position));
+    }
+    if signature.is_some()
+        || effects.scry > 0
+        || effects.companion
+        || effects.treasure
+        || effects.food
+    {
+        rules.adventure.push(AdventureStart {
+            seat: id,
+            signature,
+            scry: effects.scry,
+            companion: effects.companion,
+            treasure: effects.treasure,
+            food: effects.food,
+        });
+    }
+    Ok(())
+}
+
 pub(super) fn table(
     players: &[Entrant],
     tier: u8,
+    enemy: EnemySetup,
     seed: u64,
     reconnect_secs: u32,
     blocks: &Blocks,
@@ -77,18 +140,31 @@ pub(super) fn table(
     if !(1..=PARTY_LIMIT).contains(&players.len()) {
         return Err("invalid party size");
     }
-    let &(house, life) = TIERS.get(usize::from(tier)).ok_or("unknown enemy tier")?;
+    let &(house, base_life) = TIERS.get(usize::from(tier)).ok_or("unknown enemy tier")?;
+    if !enemy.valid() {
+        return Err("invalid Adventure enemy setup");
+    }
+    let life = enemy.life.map_or(base_life, i32::from);
+    let is_expedition = players[0].expedition.is_some();
     let mut decks = Vec::with_capacity(players.len() * 2);
     for player in players {
-        if player.bonus_life > MAX_BONUS {
-            return Err("invalid equipment bonus");
+        if player.expedition.is_some() != is_expedition {
+            return Err("mixed Adventure formats");
+        }
+        if !(1..=MAX_LIFE).contains(&player.life) || !player.opening.valid() {
+            return Err("invalid Adventure opening");
         }
         decks.push(player_deck(player)?);
     }
-    for player in players {
+    for (i, player) in players.iter().enumerate() {
         let foe = baylee_world_protocol::decks::enemy_starter(tier, player.starter)
             .ok_or("missing house deck")?;
-        decks.push(starter(foe, false)?);
+        let opponent = if is_expedition {
+            expedition::opponent(foe, &decks[i])?
+        } else {
+            starter(foe, false)?
+        };
+        decks.push(opponent);
     }
     let now = OffsetDateTime::now_utc();
     for deck in &decks {
@@ -121,13 +197,15 @@ pub(super) fn table(
         seat.deck_name = deck.name;
         if let Some(player) = players.get(i) {
             spec.controller = SeatController::Open;
-            spec.starting_life = Some(i32::from(BASE_LIFE) + i32::from(player.bonus_life));
+            spec.starting_life = Some(i32::from(player.life));
+            opening(i, spec, &mut preset.house_rules, player.opening)?;
             spec.team = Some(0);
         } else {
             seat.kind = SeatKind::Ai;
             seat.ai = Some(house.into());
             spec.controller = SeatController::Ai(AIProfile::named(house).ok_or("unknown house")?);
             spec.starting_life = Some(life);
+            opening(i, spec, &mut preset.house_rules, enemy.effects())?;
             spec.team = Some(1);
         }
         seat.team = spec.team;

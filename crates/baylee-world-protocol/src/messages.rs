@@ -16,12 +16,26 @@ pub struct Status {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Command {
+    /// Apply to the expected active deck only. Never accept a client stat total.
+    Progress {
+        /// Reject a stale choice after switching decks.
+        slot: u8,
+        /// Requested change.
+        change: crate::rpg::Progress,
+    },
     /// Request or change a fixed-price listing in town.
     Market(crate::MarketCommand),
     /// Persistent fellowship and one-use invitations.
     Guild(crate::GuildCommand),
     /// Activate a loadout outside combat.
     UseDeck(u8),
+    /// Add owned cards to the active Expedition without discarding its choices.
+    ExpandDeck {
+        /// Expected current deck slot.
+        slot: u8,
+        /// Requested total, including the commander.
+        size: u8,
+    },
     /// Replace a private loadout with checked collection counts.
     SaveDeck {
         /// Loadout to edit.
@@ -160,6 +174,13 @@ pub enum Command {
     /// Direct ground-plane heading, scaled to 100. Zero cancels movement.
     /// The worker sets the speed, clips against scenery and expires stale input.
     Steer(Point),
+    /// Use one healing supply from a matching bag slot outside an encounter.
+    Consume {
+        /// Source slot.
+        slot: u8,
+        /// Expected item in the source slot.
+        item: Item,
+    },
 }
 
 /// Unique even if the party retries the same target immediately.
@@ -232,6 +253,10 @@ pub struct Exit {
 /// Full owner projection on entry or a change to the roster, area or progress.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
+    /// Only visible enemies with custom settings need an entry.
+    pub enemy_setup: Vec<(u16, crate::EnemySetup)>,
+    /// Visible enemy id, level, personal victory XP and world life at risk.
+    pub enemy_rpg: Vec<(u16, u8, u32, u8)>,
     /// Region of the current goal. Remains stable while an enemy respawns.
     pub quest_zone: Option<Zone>,
     /// Additional modular props selected by the realm.
@@ -308,6 +333,8 @@ pub enum Notice {
     ChatInvalid,
     /// Wait for the next send allowance.
     ChatLimited,
+    /// The requested change would leave an illegal active list.
+    DeckConflict,
 }
 
 /// Public movement delta for a single avatar.

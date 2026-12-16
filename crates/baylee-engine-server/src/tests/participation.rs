@@ -37,6 +37,40 @@ fn concession_releases_only_that_participant_while_others_keep_playing() {
 }
 
 #[test]
+fn the_terminal_report_marks_a_winning_teammate_who_conceded_at_positive_life() {
+    let mut preset = two_humans(0);
+    preset.seats.extend_from_within(..);
+    for (spec, (team, life)) in preset
+        .seats
+        .iter_mut()
+        .zip([(0, 3), (0, 6), (1, 5), (1, 8)])
+    {
+        spec.team = Some(team);
+        spec.starting_life = Some(life);
+    }
+    let mut runner = EngineRunner::new();
+    setup(&mut runner, &preset);
+    for seat in 0..4 {
+        sit(&mut runner, seat);
+    }
+    assert_eq!(runner.session().unwrap().final_life(), [3, 6, 5, 8]);
+    act(&mut runner, 0, &PlayerAction::Concede);
+    assert_eq!(runner.session().unwrap().state().players[0].life, 3);
+    act(&mut runner, 2, &PlayerAction::Concede);
+    let out = act(&mut runner, 3, &PlayerAction::Concede);
+    let ended = out
+        .iter()
+        .find_map(|frame| match &frame.msg {
+            Some(v1::envelope::Msg::GameEnded(ended)) => Some(ended),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(ended.winners, [0, 1]);
+    assert_eq!(ended.final_life, [0, 6, 0, 0]);
+    assert_eq!(ended.eliminated, [true, false, true, true]);
+}
+
+#[test]
 fn disconnect_and_explicit_leave_with_other_humans_do_not_end_participation() {
     let mut runner = table();
     assert!(ended(&detach(&mut runner, 0)).is_empty());

@@ -21,6 +21,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use baylee_db::world_encounter::PartyEnding;
 use baylee_protocol::v1;
 use parking_lot::Mutex;
 use tokio::sync::{mpsc, oneshot};
@@ -64,6 +65,8 @@ enum Entry {
 /// How a game ended, for the replay list (`docs/protocol.md` §"Replays").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ending {
+    /// Ordered human-seat evidence for a validated Adventure encounter only.
+    pub world: Option<PartyEnding>,
     /// The winning seats; empty for a draw.
     pub winners: Vec<u8>,
     /// The turn it ended on, where the engine said.
@@ -142,6 +145,18 @@ impl Store for Database {
     }
 
     async fn finish(&mut self, ending: Ending) -> Result<(), String> {
+        if let (Some(party), Some(turn)) = (ending.world, ending.turn) {
+            return baylee_db::world_encounter::finish(
+                &self.db,
+                &self.game_id,
+                &ending.winners,
+                turn,
+                &ending.reason,
+                party,
+            )
+            .await
+            .map_err(|e| e.to_string());
+        }
         baylee_db::records::finish(
             &self.db,
             &self.game_id,

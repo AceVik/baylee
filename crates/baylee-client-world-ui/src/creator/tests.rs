@@ -69,6 +69,42 @@ fn slider(game: &mut App, id: &str) -> Entity {
 }
 
 #[test]
+fn ancestry_preview_uses_the_selected_peoples_starting_attributes() {
+    use baylee_client_core::Lang;
+    use baylee_client_table::settings::ClientSettings;
+    use baylee_world_protocol::rpg::{Attribute, attributes};
+
+    let mut game = app();
+    game.world_mut().resource_mut::<ClientSettings>().lang = "en".into();
+    show(&mut game, UpdateEvent::Create);
+    for (index, people) in (0u8..).zip(People::PLAYABLE) {
+        press(&mut game, "people", index);
+        let expected = attributes(people, 1, [0; Attribute::ALL.len()]);
+        let world = game.world_mut();
+        let mut labels = world.query::<(&Text, &ChildOf)>();
+        for attribute in Attribute::ALL {
+            let name = crate::rpg::attribute_name(attribute).text(Lang::En);
+            let (_, label) = labels
+                .iter(world)
+                .find(|(text, _)| text.0 == name)
+                .expect("attribute label");
+            let row = world.get::<ChildOf>(label.parent()).unwrap().parent();
+            let value = world
+                .get::<Children>(row)
+                .unwrap()
+                .iter()
+                .find_map(|entity| world.get::<Text>(entity))
+                .expect("attribute value");
+            assert_eq!(
+                value.0,
+                expected[attribute.index()].to_string(),
+                "{people:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn drag_rotates_creation_and_roster_without_editing_the_hero() {
     use super::portrait::Stage;
     use baylee_client_table::shellkit::KitHolds;

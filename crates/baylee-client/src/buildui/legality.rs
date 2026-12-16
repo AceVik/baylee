@@ -289,7 +289,9 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
         body.push(surfaces::prose(
             commands,
             kit,
-            if deck.adventure() {
+            if deck.expedition() {
+                Phrase::ExpeditionRules.text(lang)
+            } else if deck.adventure() {
                 Phrase::WorldDeckGuide.text(lang)
             } else {
                 Phrase::EchoesRunDeckRules.text(lang)

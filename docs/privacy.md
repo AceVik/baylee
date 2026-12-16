@@ -290,7 +290,9 @@ has a separate review step for author-supplied text and world content.
 No remote writing is enabled by default.
 Settling an encounter removes the roster
 from its reservation. An encounter can remain linked to the gateway's usual
-game records through its game ID. Existing game record policies still apply.
+game records through its game ID. The gateway records final Adventurer
+life totals in seat order with the game outcome and forwards them to the
+coordinator for settlement. Existing game record policies still apply.
 
 **Erasure is separate.** A gateway account deletion, expired guest or guest
 sign-out currently leaves the owner's characters in the realm database. Use test

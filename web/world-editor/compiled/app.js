@@ -1,6 +1,7 @@
 import { Atlas, icon } from "./map.js";
 import { binary, cbor, encodePacket, isPacket, negotiate, packet } from "./cbor.js";
 import { armory } from "./armory.js";
+import { balance } from "./balance.js";
 import { wardrobe } from "./wardrobe.js";
 import { origin } from "./costume.js";
 import { portrait as thumbnail } from "./emblem.js";
@@ -74,6 +75,8 @@ function failure(message) {
         "unavailable quest giver or recipient": "Auftraggeber und Empfänger müssen freundliche Figuren sein.",
         "a named target requires a victory against an enemy": "Das Ziel muss ein Gegner sein und einen Sieg erfordern.",
         "no forest opponent for the victory objective": "Es fehlt ein Gegner im Flüsterwald.",
+        "defeat risk must be 1..99 life": "Für eine Niederlage sind 1 bis 99 Lebenspunkte zulässig.",
+        "enemy starting life must be 1..30": "Das Startleben des Gegners muss zwischen 1 und 30 liegen.",
         "invalid title or description": "Titel und Beschreibung in beiden Sprachen prüfen.",
     };
     const match = message.match(/^(Town, content ID|Forest, content ID|Dungeon, content ID|quest) (\d+): (.+)$/);
@@ -679,6 +682,7 @@ async function start() {
         fitActor(region.npcs[scene.selected?.kind === "npc" ? scene.selected.index : 0]?.id);
     });
     armory(() => scene.world, (source) => post("check", source), (world) => edit(() => { scene.world = world; }));
+    balance();
     region("town");
     await check();
 }

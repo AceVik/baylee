@@ -1,0 +1,24 @@
+### Aventura · vida e atributos
+
+WorldRpgLevel = Nível { $level }
+WorldRpgXp = { $current } / { $next } XP
+WorldRpgMaxLevel = { $current } XP · Nível máximo
+WorldRpgLife = { $current } / { $max }
+WorldRpgRecovery = +{ $amount } de vida por vitória
+WorldRpgEnemyRisk = Derrota: −{ $life } de vida
+WorldRpgAttributes = Atributos
+WorldRpgAttributeAverage = A média é 5
+WorldRpgVitality = Vitalidade
+WorldRpgConstitution = Constituição
+WorldRpgIntelligence = Inteligência
+WorldRpgWillpower = Força de vontade
+WorldRpgPerception = Percepção
+WorldRpgLuck = Sorte
+WorldRpgCharisma = Carisma
+WorldRpgDexterity = Destreza
+WorldRpgXpReward = +{ $xp } XP
+# Arguments: current, max
+WorldRpgGearLifePreview = Vida após equipar { $current } / { $max }
+WorldRpgHealingCap = Limite de cura por excedente
+# Arguments: detail
+WorldRpgEnemyOpening = Vantagem inicial · { $detail }

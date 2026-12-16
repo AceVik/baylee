@@ -162,6 +162,8 @@ impl<
             .map(|p| u32::from(p.get()))
             .collect();
         let reason = format!("{:?}", result.reason);
+        let final_life = session.final_life();
+        let eliminated = session.eliminated();
         let turn = session.state().turn.number;
         let outcome = if winners == [0] {
             v1::challenge_result::Outcome::Won
@@ -177,6 +179,8 @@ impl<
                 reason,
                 turn,
                 challenge: self.challenge_result(outcome),
+                final_life,
+                eliminated,
             })),
         });
         out

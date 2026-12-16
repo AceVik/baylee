@@ -19,12 +19,16 @@ use baylee_client_world::{
     CLOTH, EYES, FOX_FUR, FUR, HAIR, RIVER_SKIN, SKIN, STONE_SKIN, VAMPIRE_SKIN,
 };
 use baylee_world_client_core::WorldClient;
-use baylee_world_protocol::{Appearance, Gender, People};
+use baylee_world_protocol::{
+    Appearance, Gender, People,
+    rpg::{Attribute, Attributes, attributes, max_life},
+};
 use bevy::prelude::*;
 
 use crate::{
     input::{Action, Dye, button, choice},
     projection::ancestry,
+    rpg::attribute_name,
     shell::Canvas,
 };
 
@@ -79,7 +83,9 @@ impl Canvas<'_, '_, '_> {
                     node.row_gap = gap;
                 });
         }
+        let stats = attributes(avatar.people, 1, [0; Attribute::ALL.len()]);
         self.ancestries(body, avatar.people);
+        self.ancestry_summary(body, stats);
 
         self.section(body, self.tr(Phrase::WorldWardrobe), "");
         self.grooming(body, avatar);
@@ -97,8 +103,48 @@ impl Canvas<'_, '_, '_> {
         self.swatches(dyes, Dye::Hair, Phrase::WorldHair, HAIR, avatar.hair);
         self.swatches(dyes, Dye::Eyes, Phrase::WorldEyes, EYES, avatar.eyes);
         self.swatches(dyes, Dye::Cloak, Phrase::WorldCloak, CLOTH, avatar.cloak);
-        self.section(body, self.tr(Phrase::WorldStarter), "");
-        self.starter_deck(pane, body, client);
+        self.ancestry_attributes(body, stats);
+        self.starter_deck(pane, client);
+    }
+
+    fn ancestry_summary(&mut self, body: Entity, stats: Attributes) {
+        let row = self.row(body, 12.);
+        let vitality = stats[Attribute::Vitality.index()];
+        let life = max_life(vitality, 1, 0, 0);
+        self.badge(
+            row,
+            &format!("{}  {life}", self.tr(Phrase::GrowthMaximum)),
+            tokens::GAIN,
+        );
+        self.badge(
+            row,
+            &format!("{}  {vitality}", self.tr(Phrase::WorldRpgVitality)),
+            tokens::INK,
+        );
+    }
+
+    fn ancestry_attributes(&mut self, body: Entity, values: Attributes) {
+        self.section(
+            body,
+            self.tr(Phrase::WorldRpgAttributes),
+            self.tr(Phrase::WorldRpgAttributeAverage),
+        );
+        let rows = self.row(body, 12.);
+        for column in Attribute::ALL.chunks(4) {
+            let stats = self.column(rows, 1.);
+            for &attribute in column {
+                let row = self.row(stats, 5.);
+                let label = self.column(row, 0.);
+                self.note(label, self.tr(attribute_name(attribute)), tokens::INK);
+                let value = values[attribute.index()];
+                let ink = match value.cmp(&5) {
+                    std::cmp::Ordering::Less => tokens::MUTED,
+                    std::cmp::Ordering::Equal => tokens::INK,
+                    std::cmp::Ordering::Greater => tokens::GAIN,
+                };
+                self.badge(row, &value.to_string(), ink);
+            }
+        }
     }
 
     fn grooming(&mut self, body: Entity, avatar: Appearance) {
@@ -202,9 +248,20 @@ impl Canvas<'_, '_, '_> {
         ));
     }
 
-    fn starter_deck(&mut self, pane: Entity, body: Entity, client: &WorldClient) {
+    fn starter_deck(&mut self, pane: Entity, client: &WorldClient) {
         let deck = starter(client.starter);
-        let row = self.row(body, 8.);
+        let footer = self.node(
+            pane,
+            Node {
+                flex_direction: FlexDirection::Column,
+                flex_shrink: 0.,
+                row_gap: self.kit.m.px(3.),
+                padding: UiRect::horizontal(self.kit.m.px(5.)),
+                ..default()
+            },
+        );
+        self.section(footer, self.tr(Phrase::WorldStarter), "");
+        let row = self.row(footer, 8.);
         self.compact(
             row,
             glyph::ARROW_LEFT,
@@ -220,7 +277,7 @@ impl Canvas<'_, '_, '_> {
             "",
             button("deck-after", Action::Starter(true)),
         );
-        self.note(body, self.tr(deck.tip), tokens::INK);
+        self.note(footer, self.tr(deck.tip), tokens::INK);
         let live = actions::name_error(client)
             .map_or(controls::Live::Yes, |why| controls::Live::No(self.tr(why)));
         let label = self.tr(Phrase::WorldEnter);
