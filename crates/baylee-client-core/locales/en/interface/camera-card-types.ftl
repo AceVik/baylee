@@ -123,8 +123,8 @@ ArrFocusRing = Focus ring
 # What it does
 ArrFocusRingBlurb = A duel in the middle, the other seats as peeks at the edges.
 
-# A greyed row: a duel has one arrangement
-ArrNotInADuel = A duel has only one arrangement
+# A greyed row: an arrangement for the table of more than two
+ArrNotInADuel = Not in a duel
 
 # A greyed row: not built yet
 # Arguments: package

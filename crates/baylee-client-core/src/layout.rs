@@ -42,7 +42,7 @@ mod arrangement;
 mod frame;
 #[cfg(test)]
 use arrangement::upright_apart as arrangement_upright_apart;
-pub use arrangement::{Arrangement, IN_VIEW, peeks, rail_window, transition};
+pub use arrangement::{Arrangement, IN_VIEW, free, peeks, rail_window, transition};
 use baylee_core::ids::PlayerId;
 pub use frame::{DIAL_CLEAR, HEARTH_BAND, POD_GAP};
 use glam::Vec2;
@@ -1157,7 +1157,9 @@ impl TableLayout {
             }
             Arrangement::Pods => arrangement::pods(seats, aspect),
             Arrangement::ArcRail => arrangement::arc(seats, aspect),
-            Arrangement::Ring => Self::seated(seats, aspect, None),
+            // The ring's places: what the player did to each board is laid
+            // over them by the client (`free::lay`), from its own settings.
+            Arrangement::Ring | Arrangement::Free => Self::seated(seats, aspect, None),
         }
     }
 
@@ -1181,7 +1183,9 @@ impl TableLayout {
     ) -> Self {
         if frame == crate::tableview::TableFrame::Phone && seats.len() > 2 {
             match arrangement {
-                Arrangement::Ring => return Self::on_ring(seats, aspect, None),
+                Arrangement::Ring | Arrangement::Free => {
+                    return Self::on_ring(seats, aspect, None);
+                }
                 Arrangement::UprightRing => {
                     return arrangement::upright_of(
                         Self::on_ring(seats, aspect, None),

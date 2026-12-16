@@ -161,11 +161,15 @@ pub enum Action {
     CyclePerspective,
     /// Undo one gesture inside this question, never a submitted answer.
     UndoDraft,
+    /// Take the boards of the free table into the pointer's hands, or give
+    /// them back to play (the owner, 16.12.2026). Last in the enum, so a
+    /// stored keymap's order does not move.
+    ArrangeBoards,
 }
 
 impl Action {
     /// Every action, in the order a settings screen should list them.
-    pub const ALL: [Self; 53] = [
+    pub const ALL: [Self; 54] = [
         Self::Primary,
         Self::Confirm,
         Self::ConfirmTargetBatch,
@@ -185,6 +189,7 @@ impl Action {
         Self::CyclePerspective,
         Self::ArrangementMenu,
         Self::NextArrangement,
+        Self::ArrangeBoards,
         Self::HandDrawer,
         Self::CombatFocusNext,
         Self::CombatFocusPrev,
@@ -282,6 +287,7 @@ impl Action {
             Self::ChatOpen => Phrase::ActChatOpen,
             Self::Friends => Phrase::ActFriends,
             Self::CyclePerspective => Phrase::ActCyclePerspective,
+            Self::ArrangeBoards => Phrase::ActArrangeBoards,
         }
     }
 
@@ -312,6 +318,7 @@ impl Action {
             | Self::CyclePerspective
             | Self::ArrangementMenu
             | Self::NextArrangement
+            | Self::ArrangeBoards
             | Self::HandDrawer => Phrase::GroupMovingAround,
             Self::CombatFocusNext | Self::CombatFocusPrev | Self::CombatNone => Phrase::GroupCombat,
             Self::NextPhase
@@ -607,6 +614,7 @@ impl Keymap {
         bind(Action::CyclePerspective, vec![Chord::key("KeyU")]);
         bind(Action::ArrangementMenu, vec![Chord::key("KeyP")]);
         bind(Action::NextArrangement, vec![Chord::shift("KeyP")]);
+        bind(Action::ArrangeBoards, vec![Chord::key("KeyM")]);
         bind(Action::HandDrawer, vec![Chord::key("KeyI")]);
         bind(Action::FoldDecision, vec![Chord::key("KeyX")]);
         bind(Action::Report, vec![Chord::key("F8")]);
@@ -681,6 +689,7 @@ impl Keymap {
         map.bindings.remove(&Action::ChatOpen);
         map.bindings.remove(&Action::Friends);
         map.bindings.remove(&Action::CyclePerspective);
+        map.bindings.remove(&Action::ArrangeBoards);
         map
     }
 
@@ -2231,7 +2240,7 @@ mod tests {
     /// what they are bound to, and that the settings list names them.
     #[test]
     fn the_chat_actions_are_listed_grouped_and_bound_as_the_design_says() {
-        assert_eq!(Action::ALL.len(), 53);
+        assert_eq!(Action::ALL.len(), 54);
         let chat = [
             Action::ChatCommand,
             Action::ChatReply,

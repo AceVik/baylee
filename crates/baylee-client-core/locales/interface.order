@@ -4525,3 +4525,10 @@ AutoPassStackHint
 ImportSharedFlavorName
 ImportLeftOutShared
 ImportFlavorRead
+ArrFree
+ArrFreeBlurb
+ActArrangeBoards
+FreeArrangeHint
+FreeResetBoard
+FreeResetAll
+FreeDone

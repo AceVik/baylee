@@ -17,6 +17,7 @@
 use crate::i18n::Phrase;
 
 mod arc;
+pub mod free;
 mod pair;
 mod pods;
 pub mod transition;
@@ -103,6 +104,11 @@ pub enum Arrangement {
     /// Spotlight's pair, the parked seats as peeks in columns at the arena's
     /// edges (DESIGN-v6).
     FocusRing,
+    /// The ring's places, every board then moved, turned and sized by the
+    /// player (the owner, 16.12.2026): [`free`]. Placed by the ring's arm;
+    /// what the player did to each board is laid over it by the client,
+    /// from this device's settings, and never by anything a view says.
+    Free,
 }
 
 impl<'de> serde::Deserialize<'de> for Arrangement {
@@ -118,7 +124,7 @@ impl<'de> serde::Deserialize<'de> for Arrangement {
 impl Arrangement {
     /// Every arrangement, in the menu's order (DESIGN-v8 §1's numbering:
     /// the digit that chooses a row is its place here, plus one).
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Ring,
         Self::UprightRing,
         Self::Turntable,
@@ -127,6 +133,7 @@ impl Arrangement {
         Self::Spotlight,
         Self::TurntableRows,
         Self::FocusRing,
+        Self::Free,
     ];
 
     /// Its name, as the pill and the menu say it.
@@ -141,6 +148,7 @@ impl Arrangement {
             Self::Spotlight => Phrase::ArrSpotlight,
             Self::TurntableRows => Phrase::ArrTurntableRows,
             Self::FocusRing => Phrase::ArrFocusRing,
+            Self::Free => Phrase::ArrFree,
         }
     }
 
@@ -156,6 +164,7 @@ impl Arrangement {
             Self::Spotlight => Phrase::ArrSpotlightBlurb,
             Self::TurntableRows => Phrase::ArrTurntableRowsBlurb,
             Self::FocusRing => Phrase::ArrFocusRingBlurb,
+            Self::Free => Phrase::ArrFreeBlurb,
         }
     }
 
@@ -171,6 +180,7 @@ impl Arrangement {
             Self::Spotlight => "spotlight",
             Self::TurntableRows => "turntable_rows",
             Self::FocusRing => "focus_ring",
+            Self::Free => "free",
         }
     }
 
@@ -195,10 +205,12 @@ impl Arrangement {
                 | Self::Pods
                 | Self::ArcRail
                 | Self::FocusRing
+                | Self::Free
         )
     }
 
-    /// The work package that builds it (DESIGN-v8 §4).
+    /// The work package that builds it (DESIGN-v8 §4; the free table came
+    /// after the design, at the owner's asking of 16.12.2026).
     #[must_use]
     pub const fn package(self) -> &'static str {
         match self {
@@ -210,6 +222,7 @@ impl Arrangement {
             Self::Pods => "WA6",
             Self::ArcRail => "WA7",
             Self::FocusRing => "WA8",
+            Self::Free => "free",
         }
     }
 
@@ -251,10 +264,25 @@ impl Arrangement {
     /// (DESIGN-v8 §2.5), and if not, the sentence a greyed menu row and
     /// `/state.arrangement.reason` say instead.
     ///
+    /// A duel has the ring and the free table: every other arrangement
+    /// exists for the table of more than two, and a duel is the duel
+    /// (`every_arrangement_at_two_seats_is_the_duel`); the free table starts
+    /// from that same duel and lets the player move its two boards, which
+    /// the owner asked for at every table (16.12.2026). Not on a phone: its
+    /// boards are moved by a pointer's corners and knob, and a phone's
+    /// fingers already pinch the table's close-up (`inspect_table`).
+    ///
     /// # Errors
     /// The reason it is not offered.
     pub fn offered(self, seats: usize, frame: TableFrame) -> Result<(), Phrase> {
         use TableFrame::{Compact, Narrow, Phone, Vast, Wide};
+        if self == Self::Free {
+            return if frame == Phone {
+                Err(Phrase::ArrNotOnAPhone)
+            } else {
+                Ok(())
+            };
+        }
         if seats <= 2 {
             return if self == Self::Ring {
                 Ok(())
@@ -289,6 +317,7 @@ impl Arrangement {
                 Compact => Err(Phrase::ArrNotHereWindow),
                 Narrow | Wide | Vast => Ok(()),
             },
+            Self::Free => Ok(()),
         }
     }
 
@@ -348,8 +377,7 @@ impl Arrangement {
     }
 
     /// The placeholder pictogram: a letter in a disc, A for the first row to
-    /// H for the eighth, until the eight line drawings exist (DESIGN-v8
-    /// §7.6).
+    /// I for the ninth, until the line drawings exist (DESIGN-v8 §7.6).
     #[must_use]
     pub fn letter(self) -> char {
         char::from(b'A' + u8::try_from(self.index()).unwrap_or(0))
@@ -360,15 +388,50 @@ impl Arrangement {
 mod tests {
     use super::*;
 
-    /// A duel has one arrangement, the ring.
+    /// A duel has the ring and, off a phone, the free table; every other
+    /// arrangement is the ring there.
     #[test]
-    fn a_duel_offers_only_the_ring() {
+    fn a_duel_offers_the_ring_and_the_free_table() {
         for frame in TableFrame::ALL {
-            assert_eq!(Arrangement::offered_at(2, frame), vec![Arrangement::Ring]);
+            let want = if frame == TableFrame::Phone {
+                vec![Arrangement::Ring]
+            } else {
+                vec![Arrangement::Ring, Arrangement::Free]
+            };
+            assert_eq!(Arrangement::offered_at(2, frame), want, "{frame:?}");
             for arm in Arrangement::ALL {
-                assert_eq!(arm.effective(2, frame), Arrangement::Ring);
+                let effective = arm.effective(2, frame);
+                if arm == Arrangement::Free && frame != TableFrame::Phone {
+                    assert_eq!(effective, Arrangement::Free);
+                } else {
+                    assert_eq!(effective, Arrangement::Ring, "{arm:?} at {frame:?}");
+                }
             }
         }
+    }
+
+    /// The free table is offered at every seat count on every window but a
+    /// phone's, where the ring stands instead and says why.
+    #[test]
+    fn the_free_table_is_offered_everywhere_but_on_a_phone() {
+        for seats in 2..=8 {
+            for frame in TableFrame::ALL {
+                let offered = Arrangement::Free.offered(seats, frame);
+                if frame == TableFrame::Phone {
+                    assert_eq!(offered, Err(Phrase::ArrNotOnAPhone));
+                    assert_eq!(Arrangement::Free.effective(seats, frame), Arrangement::Ring);
+                } else {
+                    assert_eq!(offered, Ok(()), "{seats} seats, {frame:?}");
+                    assert_eq!(Arrangement::Free.effective(seats, frame), Arrangement::Free);
+                }
+            }
+        }
+        assert!(
+            !Arrangement::Free.moves_cards(),
+            "a seat of interest moves no board"
+        );
+        assert!(!Arrangement::Free.tears());
+        assert!(!Arrangement::Free.experimental());
     }
 
     /// The ring is offered on every window at every seat count.
@@ -408,6 +471,12 @@ mod tests {
         assert_eq!(at, Arrangement::Ring, "past the last is the first");
         assert_eq!(
             Arrangement::Ring.next_offered(2, frame),
+            Arrangement::Free,
+            "a duel walks the ring and the free table"
+        );
+        assert_eq!(Arrangement::Free.next_offered(2, frame), Arrangement::Ring);
+        assert_eq!(
+            Arrangement::Ring.next_offered(2, TableFrame::Phone),
             Arrangement::Ring,
             "one offered: a no-op"
         );
@@ -445,10 +514,10 @@ mod tests {
         }
     }
 
-    /// The letters run A to H in the menu's order.
+    /// The letters run A to I in the menu's order.
     #[test]
     fn the_placeholder_letters_run_in_the_menu_s_order() {
         let letters: String = Arrangement::ALL.iter().map(|a| a.letter()).collect();
-        assert_eq!(letters, "ABCDEFGH");
+        assert_eq!(letters, "ABCDEFGHI");
     }
 }
