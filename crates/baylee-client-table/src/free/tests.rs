@@ -638,3 +638,17 @@ fn the_free_table_s_home_is_the_ring_s() {
         "where the free table's home is not the ring's"
     );
 }
+
+/// While the boards are arranged the camera stays home: a seat chosen then
+/// is not visited, and is visited again once arranging is done.
+#[test]
+fn the_camera_stays_home_while_the_boards_are_arranged() {
+    let mut duel = free_duel(4, None);
+    let seat = duel.layout.as_ref().expect("laid").slots[2].player;
+    duel.visiting = Some(seat);
+    assert_eq!(duel.camera_visit(), Some(seat), "a free table visits");
+    duel.free.arranging = true;
+    assert_eq!(duel.camera_visit(), None, "not while arranging");
+    duel.free.arranging = false;
+    assert_eq!(duel.camera_visit(), Some(seat));
+}
