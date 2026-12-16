@@ -425,8 +425,11 @@ jobs:
     runs-on: ${{ (inputs.source-run != '' || !matrix.away) && 'ubuntu-24.04' || matrix.os }}
     # A promotion verifies and copies in 2–3 minutes, so 15 is its bound. A
     # package's own steps took 4–7 minutes in the rows before the halves
-    # (`release timings`), with `cargo tools` compiled on top.
-    timeout-minutes: ${{ inputs.source-run != '' && 15 || 45 }}
+    # (`release timings`), with `cargo tools` compiled on top. A Mac row from
+    # the owner's VM keeps the 90 minutes `package-mac` had: no half checked
+    # its client crates, so a cold `cargo check-client` runs here on GitHub's
+    # three-core macOS, beside compiling `cargo tools`.
+    timeout-minutes: ${{ inputs.source-run != '' && 15 || matrix.mac && matrix.away != '' && 90 || 45 }}
     strategy:
       fail-fast: false
       matrix:

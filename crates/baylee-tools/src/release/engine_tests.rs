@@ -108,3 +108,67 @@ fn an_engine_key_artifact_holds_exactly_one_key() {
         assert!(key_in(&bad).is_err());
     }
 }
+
+/// Which artifact a waiting half takes: the one its engine half uploaded in
+/// the attempt the run's jobs show, never an earlier attempt's, still listed
+/// beside it.
+#[test]
+fn a_half_takes_its_engine_halfs_artifact_of_this_attempt_only() {
+    use serde_json::json;
+    let half = "build (x86_64-unknown-linux-gnu, engine)";
+    let name = "handoff-engine-x86_64-unknown-linux-gnu";
+    let job = |status: &str, started: &str| {
+        json!([{
+            "name": format!("packages / {half}"),
+            "status": status,
+            "conclusion": if status == "completed" { "failure" } else { "" },
+            "started_at": started,
+        }])
+    };
+    let artifact = |id: u64, created: &str| json!({"name": name, "id": id, "expired": false, "created_at": created});
+    let stale = json!({"artifacts": [artifact(1, "2026-12-16T09:30:00Z")]});
+    let both = json!({"artifacts": [artifact(1, "2026-12-16T09:30:00Z"), artifact(2, "2026-12-16T10:20:00Z")]});
+    let running = job("in_progress", "2026-12-16T10:00:00Z");
+    let look = |jobs: &serde_json::Value, artifacts| {
+        look_at(jobs.as_array().unwrap(), artifacts, half, name).unwrap()
+    };
+    // "Re-run all jobs": attempt 1's artifact is older than the half.
+    assert_eq!(look(&running, &stale), Look::Waiting);
+    assert_eq!(look(&running, &both), Look::Found(2));
+    // "Re-run failed jobs" kept a half that succeeded in attempt 1.
+    let kept = job("in_progress", "2026-12-16T09:00:00Z");
+    assert_eq!(look(&kept, &stale), Look::Found(1));
+    // A half that ended without this attempt's artifact ends the wait.
+    let Look::Ended(why) = look(&job("completed", "2026-12-16T10:00:00Z"), &stale) else {
+        panic!("a finished half without its artifact is no reason to wait");
+    };
+    assert!(why.contains("failure") && why.contains(name), "{why}");
+    // A run without the half is an error, not a wait.
+    assert!(look_at(&[], &stale, half, name).is_err());
+}
+
+/// GitHub failing to answer a look is tried again; only twenty failures in
+/// a row end the wait, and an answer starts the count anew.
+#[test]
+fn a_look_github_did_not_answer_is_tried_again() {
+    let scripted = |script: Vec<Result<Look<u8>>>| {
+        let mut script = script.into_iter();
+        wait(move || script.next().unwrap(), || {})
+    };
+    let failures = |n| {
+        (0..n)
+            .map(|_| Err(anyhow::anyhow!("HTTP 502")))
+            .collect::<Vec<_>>()
+    };
+    let mut recovers = failures(UNANSWERED_POLLS - 1);
+    recovers.push(Ok(Look::Found(7)));
+    assert_eq!(scripted(recovers).unwrap(), 7);
+    assert!(scripted(failures(UNANSWERED_POLLS)).is_err());
+    let mut reset = failures(UNANSWERED_POLLS - 1);
+    reset.push(Ok(Look::Waiting));
+    reset.extend(failures(UNANSWERED_POLLS - 1));
+    reset.push(Ok(Look::Found(8)));
+    assert_eq!(scripted(reset).unwrap(), 8);
+    let ended = scripted(vec![Ok(Look::Ended("the half failed".into()))]).unwrap_err();
+    assert!(ended.to_string().contains("the half failed"));
+}
