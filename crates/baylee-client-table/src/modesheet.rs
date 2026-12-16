@@ -193,20 +193,19 @@ fn printed_modes(
     duel: &Duel,
     object: ObjectId,
 ) -> Option<(usize, &'static [baylee_cards_dsl::SpellMode])> {
+    // The card and the face it shows from one reading, in the order
+    // `choices::cast_card` reads the card: the rules the object answers to,
+    // else what is known of it.
     let view = duel.view.as_ref()?;
-    let card = crate::choices::cast_card(
-        crate::choices::FaceNames {
-            view: Some(view),
-            texts: None,
-        },
-        object,
-    )?;
-    let shown = baylee_client_core::decision::known_cards(view)
-        .find(|c| c.id == object)
-        .map(|c| c.card)
-        .or_else(|| view.object(object).and_then(|o| o.card))
-        .map_or(0, |card| usize::from(card.face));
-    spell_face(baylee_cards::by_index(card)?, shown)
+    let (card, shown) = match view.object(object).and_then(|o| o.rules) {
+        Some(rules) => (rules.card, rules.face),
+        None => baylee_client_core::decision::known_cards(view)
+            .find(|c| c.id == object)
+            .map(|c| c.card)
+            .or_else(|| view.object(object).and_then(|o| o.card))
+            .map(|card| (card.index, card.face))?,
+    };
+    spell_face(baylee_cards::by_index(card)?, usize::from(shown))
 }
 
 /// The face whose modal spell a sheet's sets of modes are, and its modes:
