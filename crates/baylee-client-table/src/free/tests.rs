@@ -584,3 +584,57 @@ fn a_plate_stays_where_the_player_laid_one_board_over_another() {
         );
     }
 }
+
+/// The first switch moves nothing on the screen either: the camera's home
+/// for a free table with nothing placed is the ring's. Except where the
+/// arranging button beside the pill would lie on a seat's place, which no
+/// HUD corner may (DESIGN-v8 §2.2): there the free table's home keeps below
+/// the pill and its button, about 60 px lower: eight seats from 1280 to
+/// 1708 wide (not at 1920), and a duel at 1024 × 640. Measured 16.12.2026; a
+/// table that starts or stops differing fails here.
+#[test]
+fn the_free_table_s_home_is_the_ring_s() {
+    use crate::table::Shot;
+    let mut moved = Vec::new();
+    for window in [
+        Vec2::new(1440.0, 900.0),
+        Vec2::new(1280.0, 800.0),
+        Vec2::new(1708.0, 1028.0),
+        Vec2::new(1920.0, 1080.0),
+        Vec2::new(1024.0, 640.0),
+    ] {
+        let canvas = Canvas::hud(window);
+        for seats in 2..=8_u8 {
+            // Laid for this window, as the client lays it.
+            let mut duel = free_duel(seats, None);
+            duel.canvas_aspect = Some(canvas.aspect());
+            duel.canvas_frame = Some(baylee_client_core::tableview::TableFrame::of(
+                window.x, window.y,
+            ));
+            crate::rebuild_board(&mut duel);
+            let layout = duel.framed_layout().expect("laid");
+            let shot = |arrangement| Shot {
+                arrangement,
+                ..Shot::default()
+            };
+            let ring = CameraRig::home_shot(layout, canvas, shot(Arrangement::Ring)).0;
+            let free = CameraRig::home_shot(layout, canvas, shot(Arrangement::Free)).0;
+            if ring == free {
+                continue;
+            }
+            let (ring, free) = (Lens::new(ring, window), Lens::new(free, window));
+            let most = layout
+                .corners(0.0)
+                .into_iter()
+                .filter_map(|p| Some(ring.project(p)?.distance(free.project(p)?)))
+                .fold(0.0_f32, f32::max);
+            assert!(most < 70.0, "{window}, {seats} seats: {most:.1} px");
+            moved.push((window.x as u32, seats));
+        }
+    }
+    assert_eq!(
+        moved,
+        [(1440, 8), (1280, 8), (1708, 8), (1024, 2)],
+        "where the free table's home is not the ring's"
+    );
+}

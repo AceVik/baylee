@@ -1549,12 +1549,15 @@ every window but a phone's.
   so every board is at least half on the table and on screen
   (`a_board_never_leaves_the_felt`). A board moved to the rim, or sized
   past it, may hang over the sky: the player's choice. The home shot is
-  the ring's, so it stays where it is while boards move; a duel's home
-  keeps below the pill and the arranging button where the far board would
-  reach them (1024 × 640), the one window where the free table's home is
-  not the ring's. A visit a player asks for (a chip, `F`) is the pods'
-  zoom (`zoom_visit`) onto the board as laid — upright, or across by the
-  visit camera — read from `Duel::settled_layout`, the laid table, so
+  the ring's, so it stays where it is while boards move; where a seat's
+  place would lie under the arranging button beside the pill (§2.2: no HUD
+  corner covers a seat), the free table's home keeps below the pill and
+  the button, about 60 px lower than the ring's: eight seats from 1280 to
+  1708 wide, and a duel at 1024 × 640 (`the_free_table_s_home_is_the_ring_s`
+  pins where). Everywhere else the first switch moves nothing on screen.
+  A visit a player asks for (a chip, `F`) is the pods' zoom
+  (`zoom_visit`) onto the board as laid — upright, or across by the visit
+  camera — read from `Duel::settled_layout`, the laid table, so
   every board keeps invariant 4's 40 px near; the follow switch does not
   visit here (`Inspection::overview`), so the table never turns by
   itself. The close-up (`inspect_table`) stays.

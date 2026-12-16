@@ -246,16 +246,16 @@ fn switch_to_free(client: &mut Client) -> Result<Screen> {
         before.len() == after.len(),
         "the same cards: {before:?} / {after:?}"
     );
-    // Nothing a player sees: the camera may keep a pixel or two lower,
-    // below the arranging button beside the pill, where a seat's corner
-    // would lie under it.
+    // Nothing on screen moves: at two, four and five seats the camera's home
+    // is the ring's (`free::tests::the_free_table_s_home_is_the_ring_s`),
+    // once it has settled.
     let mut most = 0.0f32;
     for ((a, pa), (b, pb)) in before.iter().zip(&after) {
         ensure!(a == b, "the same cards: {before:?} / {after:?}");
         let moved = (pa.0 - pb.0).hypot(pa.1 - pb.1);
         most = most.max(moved);
         ensure!(
-            moved < 3.0,
+            moved < 1.5,
             "card {a} moved on the first switch: {pa:?} -> {pb:?}"
         );
     }
