@@ -362,12 +362,27 @@ const SPANS: [(&str, Phrase, bool); 2] = [
 
 /// "Stop before {card}", the card's name cut to what the button holds
 /// beside its mark: a name is one thing and its head still names the card,
-/// where a label run past the panel would be cut by the button's edge.
+/// where a label run past the panel would be cut by the button's edge — in
+/// Japanese and Korean the verb after the name. Cut by the width
+/// [`crate::hud::text_width`] sets it at, so a name in a CJK script, whose
+/// letters stand a whole em wide, is cut as early as it has to be.
 pub(super) fn stop_at(lang: Lang, name: &str) -> String {
     let frame = Phrase::StackStopAt.fill(lang, &[""]);
     let room = INSIDE - button_width(&frame, true);
-    let budget = (room / (LABEL_PT * CHAR_WIDTH * 1.035)).max(4.0) as usize;
-    Phrase::StackStopAt.fill(lang, &[&cut(name, budget)])
+    let wide = |text: &str| crate::hud::text_width(text, LABEL_PT, true);
+    if wide(name) <= room {
+        return Phrase::StackStopAt.fill(lang, &[name]);
+    }
+    let mut kept = String::new();
+    for letter in name.chars() {
+        kept.push(letter);
+        if wide(&kept) + wide("…") > room {
+            kept.pop();
+            break;
+        }
+    }
+    kept.push('…');
+    Phrase::StackStopAt.fill(lang, &[&kept])
 }
 
 fn policy(
@@ -566,7 +581,17 @@ mod tests {
                 stop.contains("Okina"),
                 "{lang:?}: the cut name still names its card: {stop:?}"
             );
+            // A name in a CJK script stands an em a letter: cut by width,
+            // the verb after it in Japanese and Korean still stands.
+            let stop = stop_at(lang, "大いなる創造者、カーン、そして無限の連鎖の鍛冶");
+            fits(lang, &stop);
+            assert!(stop.contains("大いなる"), "{lang:?}: {stop:?}");
         }
+        let short = stop_at(Lang::De, "Elfischer Visionär");
+        assert_eq!(
+            short,
+            Phrase::StackStopAt.fill(Lang::De, &["Elfischer Visionär"])
+        );
         assert!(
             columns > 0,
             "no language stood a row of choices in a column: the fallback is untested"
