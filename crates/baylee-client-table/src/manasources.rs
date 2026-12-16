@@ -202,8 +202,7 @@ fn keep_what_restricted_mana_is_for(
             .collect();
         makers.sort_unstable();
         makers.dedup();
-        let value = 100_u32
-            .saturating_mul(u32::try_from(wanted.len()).unwrap_or(u32::MAX))
+        let value = 100_u32.saturating_mul(u32::try_from(wanted.len()).unwrap_or(u32::MAX))
             / u32::try_from(makers.len()).unwrap_or(u32::MAX).max(1);
         for source in sources.iter_mut().filter(|source| source.id == tap.id) {
             source.preserve = source.preserve.saturating_add(value.min(9_000));
