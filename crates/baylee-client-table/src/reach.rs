@@ -197,6 +197,10 @@ pub(super) fn reachable(duel: &Duel) -> std::collections::HashSet<ObjectId> {
                     face.optional_cost_grants_flash
                         && baylee_client_core::timing::allows(view, card.types, true)
                 })
+                // Flash granted by a filter (Sigarda's Aid: "Aura and
+                // Equipment spells"; Hungering Yeti on itself) rides on no
+                // field of the view; the engine asked the timing with it.
+                || (legal.payable.contains(&card.id) && grants_flash_by_filter(view, card.card))
         })
         // And it has to print a cost at all (CR 202.1b). A blank cost is
         // payable by an empty pool, so a suspend-only card was "reachable"
@@ -282,7 +286,8 @@ pub(super) fn reachable(duel: &Duel) -> std::collections::HashSet<ObjectId> {
                             printed_face(card)
                                 .map_or(baylee_core::types::TypeSet::EMPTY, |f| f.types),
                             has_flash(card),
-                        )
+                        ) || (legal.payable.contains(&c.object)
+                            && grants_flash_from(view, card, COMMAND_ZONE_STATICS))
                     })
                 })
                 .filter(|c| {
@@ -376,7 +381,8 @@ fn pile_card_reachable(
     if had_way {
         return any_way && pile_in_reach(duel, view, legal, o.id);
     }
-    baylee_client_core::timing::allows(view, o.types, has_flash(card))
+    (baylee_client_core::timing::allows(view, o.types, has_flash(card))
+        || flash_granted_in_a_pile(view, legal, o.id, card, check_cast_now))
         && pile_in_reach(duel, view, legal, o.id)
         && !targeting::provably_targetless_from(view, card, Some(o.id))
         && (!check_cast_now || baylee_ai::spell_can_be_cast_now(view, legal, o.id, card))
@@ -444,7 +450,8 @@ fn pile_way_reachable(
             };
             (face_def.types, has_flash(face_card))
         };
-        if !baylee_client_core::timing::allows(view, types, flash)
+        if !(baylee_client_core::timing::allows(view, types, flash)
+            || flash_granted_in_a_pile(view, legal, o.id, face_card, check_cast_now))
             || targeting::provably_targetless_from(view, face_card, Some(o.id))
             || (check_cast_now && !baylee_ai::spell_can_be_cast_now(view, legal, o.id, face_card))
         {
@@ -532,6 +539,94 @@ pub(super) fn printed_face(
 ) -> Option<&'static baylee_cards_dsl::FaceDef> {
     let def = baylee_cards::by_index(card.index)?;
     def.faces.get(card.face as usize).or(def.faces.first())
+}
+
+/// Whether a printed static lets spells matching a filter be cast as though
+/// they had flash (`Modifier::GrantFlash`, CR 601.3b) where it can reach
+/// `card` in hand: on a permanent on the battlefield (Sigarda's Aid's "Aura
+/// and Equipment spells", Quick Sliver's "Sliver spells"), or on the hand
+/// card itself, working outside the battlefield (Hungering Yeti, Dragon
+/// Grip). The view carries the card types an effect gives flash to
+/// (`PlayerView::flash_types`) but not such a filter, so where one is in
+/// reach the engine's `payable`, which asked the timing with it, decides.
+/// A grant the engine adds to an object rather than printing on it is not
+/// seen here, and the card stays refused as before.
+pub(super) fn grants_flash_by_filter(
+    view: &baylee_view::PlayerView,
+    card: baylee_view::CardIdentity,
+) -> bool {
+    grants_flash_from(
+        view,
+        card,
+        &[
+            baylee_cards_dsl::ZoneRef::Hand,
+            baylee_cards_dsl::ZoneRef::NotBattlefield,
+        ],
+    )
+}
+
+/// [`grants_flash_by_filter`] for a card cast from somewhere other than the
+/// hand: its own statics are read where they work from `own` (the command
+/// zone for a commander, CR 903.8; a graveyard or exile for a card cast from
+/// there), a permanent's on the battlefield as before.
+pub(super) fn grants_flash_from(
+    view: &baylee_view::PlayerView,
+    card: baylee_view::CardIdentity,
+    own: &[baylee_cards_dsl::ZoneRef],
+) -> bool {
+    use baylee_cards_dsl::ZoneRef;
+    let grants = |index, face: usize, zones: &[ZoneRef]| {
+        baylee_cards::by_index(index).is_some_and(|def| {
+            def.abilities_for_face(face).iter().any(|ability| {
+                matches!(
+                    ability,
+                    baylee_cards_dsl::AbilityDef::Static(sa)
+                        if matches!(sa.modifier, baylee_cards_dsl::Modifier::GrantFlash { .. })
+                            && zones.contains(&sa.source_zone)
+                )
+            })
+        })
+    };
+    grants(card.index, usize::from(card.face), own)
+        || view
+            .battlefield
+            .iter()
+            .filter_map(|obj| obj.rules)
+            .any(|r| {
+                grants(
+                    r.card,
+                    usize::from(r.face),
+                    &[ZoneRef::Battlefield, ZoneRef::BattlefieldOrCommand],
+                )
+            })
+}
+
+/// Where a commander's own statics work from while it stands in the
+/// command zone (CR 903.8).
+const COMMAND_ZONE_STATICS: &[baylee_cards_dsl::ZoneRef] = &[
+    baylee_cards_dsl::ZoneRef::Command,
+    baylee_cards_dsl::ZoneRef::NotBattlefield,
+    baylee_cards_dsl::ZoneRef::BattlefieldOrCommand,
+];
+
+/// Whether flash granted by a filter (`grants_flash_from`) lets a card in
+/// a graveyard or, with `exiled`, in exile through where the client's own
+/// timing rule would not: the engine's `payable` asked the timing with the
+/// grant, as for a hand card (`reachable`).
+fn flash_granted_in_a_pile(
+    view: &baylee_view::PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    id: ObjectId,
+    card: baylee_view::CardIdentity,
+    exiled: bool,
+) -> bool {
+    use baylee_cards_dsl::ZoneRef;
+    let own: &[ZoneRef] = if exiled {
+        &[ZoneRef::Exile, ZoneRef::NotBattlefield]
+    } else {
+        &[ZoneRef::Graveyard, ZoneRef::NotBattlefield]
+    };
+    legal.payable.contains(&id) && grants_flash_from(view, card, own)
 }
 
 /// Whether the card behind a view's handle prints flash (CR 702.8a).

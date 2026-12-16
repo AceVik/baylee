@@ -244,6 +244,14 @@ impl Duel {
                 ))
             .then_some(*prompt);
         }
+        // An answer leaves its draft behind: the same question asked again
+        // after it is a new one (`Interaction::new_keeping`). A setting is
+        // no answer, and the question it leaves standing keeps its draft.
+        if !action.is_automation_setting()
+            && let Some(i) = self.interaction.as_mut()
+        {
+            i.mark_sent();
+        }
         self.outbox.push(action);
     }
 
@@ -1500,6 +1508,7 @@ impl Duel {
         // it is a chooser, and it is a chooser about a card the game may have
         // just moved.
         self.cast_menu = None;
+        self.mode_ticks = baylee_client_core::modepick::Ticks::default();
         // …and so is a half-pressed concession. The game moved on.
         self.concede_armed = false;
         self.leave_armed = false;

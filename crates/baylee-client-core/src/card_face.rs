@@ -469,6 +469,19 @@ fn dungeon_blocks(dungeon: baylee_core::dungeon::Dungeon, active_room: usize) ->
 /// Subtypes are grouped behind the type they belong to and in the same order,
 /// which is what makes Dryad Arbor read `Land Creature — Forest Dryad` and not
 /// `Land Creature — Dryad Forest`.
+/// The English type line a permanent has **now**, where an effect changed
+/// its card types from `printed`, and `None` where it did not: what its
+/// label says about a creature card returned as a Treasure artifact
+/// (report 01a27b3afa14, Vraska, the Silencer), a crewed Vehicle or an
+/// animated land, none of which its print can say. Card types alone: a
+/// subtype gained (a changeling, Maskwood Nexus) changes no row and is not
+/// worth a label. A face-down permanent says nothing of what it was.
+#[must_use]
+pub fn changed_type_line(object: &PublicObject, printed: TypeSet) -> Option<String> {
+    (object.types != printed && !object.status.is_face_down())
+        .then(|| projected_type_line(&Characteristics::projected(object)))
+}
+
 pub(crate) fn projected_type_line(object: &Characteristics) -> String {
     let mut line = String::with_capacity(48);
     for word in object.supertypes.words() {

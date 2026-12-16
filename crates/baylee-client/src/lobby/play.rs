@@ -208,8 +208,12 @@ pub(super) fn draw(
         .id();
     commands.entity(root).add_child(body);
     let lane = activity_lane(commands, body, metrics, kit, scrolled, solo);
+    // Where the lane carries the Daily and Weekly tasks the Adventure stands
+    // below them (owner, 15.12.2026); elsewhere it opens the lane.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    activities::adventure(commands, lane, state, kit);
+    if !activities {
+        activities::adventure(commands, lane, state, kit);
+    }
     // A guest at a gateway has the ranked tile alone; an account has it in
     // the modes' rows (`activities::draw`).
     #[cfg(not(target_arch = "wasm32"))]
@@ -218,6 +222,8 @@ pub(super) fn draw(
     }
     let hero_more = if activities {
         activities::draw(commands, lane, state, kit);
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        activities::adventure(commands, lane, state, kit);
         HeroAnchors::default()
     } else if state.lobby.offline() {
         let hero = hero(commands, lane, state, metrics, kit);

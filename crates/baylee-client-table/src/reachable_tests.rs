@@ -709,3 +709,66 @@ fn the_switch_decides_whose_payment_is_played() {
     assert_eq!(mana_ai::to_play_with(&mut none, &duel, card), Some(planned));
     assert_eq!(none.ledger().counts().fallbacks, 1);
 }
+
+/// Sigarda's Aid: "You may cast Aura and Equipment spells as though they
+/// had flash" (`Modifier::GrantFlash`). The engine offers a held Equipment
+/// as payable on somebody else's turn, and the view has no field that says
+/// why; with a permanent of that kind out, the engine's word is taken, and
+/// without one the Equipment waits for a main phase as before.
+#[test]
+fn a_flash_grant_by_kind_of_spell_lets_the_engine_s_payable_through() {
+    use baylee_core::generated::index;
+    let bonesplitter = baylee_cards::by_index(index::BONESPLITTER).expect("Bonesplitter");
+    let mut without = duel_holding(bonesplitter);
+    without.view.as_mut().expect("the view").active = PlayerId::new(1);
+    assert!(
+        reachable(&without).is_empty(),
+        "an Equipment is cast as a sorcery"
+    );
+
+    let mut with = duel_holding(bonesplitter);
+    let view = with.view.as_mut().expect("the view");
+    view.active = PlayerId::new(1);
+    let mut aid = token(60, 0, "Sigarda's Aid", 0, 0);
+    aid.types = TypeSet::ENCHANTMENT;
+    aid.power = None;
+    aid.toughness = None;
+    aid.rules = Some(baylee_view::RulesFace {
+        card: index::SIGARDA_S_AID,
+        face: 0,
+    });
+    view.battlefield.push(aid);
+    assert_eq!(
+        reachable(&with).len(),
+        1,
+        "with Sigarda's Aid out the Equipment is reached for at instant speed"
+    );
+}
+
+/// Hungering Yeti grants itself flash from the hand ("As long as you
+/// control a green or blue permanent, you may cast this spell as though it
+/// had flash", a `GrantFlash` working outside the battlefield). With nothing
+/// on the battlefield granting anything, the engine's `payable` decides,
+/// because the grant is printed on the card being cast.
+#[test]
+fn a_card_s_own_flash_grant_is_read_from_the_hand() {
+    use baylee_core::generated::index;
+    let yeti = baylee_cards::by_index(index::HUNGERING_YETI).expect("Hungering Yeti");
+    let duel = duel_holding(yeti);
+    assert!(
+        reach::grants_flash_by_filter(
+            duel.view.as_ref().expect("the view"),
+            duel.view.as_ref().expect("the view").hand[0].card
+        ),
+        "the Yeti's own static is read from the hand"
+    );
+    let bonesplitter = baylee_cards::by_index(index::BONESPLITTER).expect("Bonesplitter");
+    let held = duel_holding(bonesplitter);
+    assert!(
+        !reach::grants_flash_by_filter(
+            held.view.as_ref().expect("the view"),
+            held.view.as_ref().expect("the view").hand[0].card
+        ),
+        "nothing grants a plain Equipment flash"
+    );
+}

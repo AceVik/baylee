@@ -1249,16 +1249,81 @@ impl TableLayout {
     /// Reserve room for a full opening hand, then grow in four-card steps
     /// up to the normal board width. The caller counts public *groups*,
     /// before temporary fans, never members of a token pile.
+    ///
+    /// The busiest row changes how wide the boards are and never the
+    /// table's **shape** (reports 01a27b44d4ec and 01a27b892711, 15.12.2026):
+    /// which sides stand on which edge, and how far a flank turns, is chosen
+    /// once for the seats and the canvas ([`Self::steadiest_shape`]), and
+    /// every width lays that same shape. Chosen afresh at every step, one
+    /// more card on the busiest board (twelve groups to thirteen, five seats
+    /// on a 1920 × 1009 window) turned the table from three boards along the
+    /// near edge into two turned flanks in the middle of a game, and every
+    /// seat changed place under the players.
+    /// Only a shape that cannot seat the wider boards at all is chosen again.
     #[must_use]
     pub fn playing_ring(seats: &[Seat], aspect: f32, busiest: usize) -> Self {
         if seats.len() <= 2 {
             return Self::seated(seats, aspect, None);
         }
-        let cells = busiest.clamp(8, 24).next_multiple_of(4);
-        let needed = cells as f32 * (CARD_SPAN + CARD_GAP) * MULTIPLAYER_CARD_SCALE;
-        let width = standard_board(seats.len(), aspect).min(needed.max(MIN_POD_WIDTH));
+        let board = |cells: usize| {
+            let needed = cells as f32 * (CARD_SPAN + CARD_GAP) * MULTIPLAYER_CARD_SCALE;
+            standard_board(seats.len(), aspect).min(needed.max(MIN_POD_WIDTH))
+        };
+        let shape = Self::steadiest_shape(seats, aspect, board);
+        let width = board(busiest.clamp(8, 24).next_multiple_of(4));
+        Self::in_shape(seats, aspect, width, shape)
+            .unwrap_or_else(|| Self::live_shape(seats, aspect, width).0)
+    }
+
+    /// The one shape a live ring keeps at every width
+    /// ([`Self::playing_ring`]): of the shape the opening's boards are laid
+    /// in and the shape the fullest boards are laid in, the one that is
+    /// never far from the other. Each is priced at every width the boards
+    /// grow through ([`frame::price`], what the least favoured board pays),
+    /// and the shape whose worst width costs the least against the other is
+    /// kept. Measured at five seats on a 1920 × 1009 window: three boards
+    /// along the near edge, 0–13 % dearer than the turned flanks once the
+    /// boards are full; the turned flanks would have been 26 % dearer at the
+    /// opening. At six seats on a 16:9 window the other way round: the
+    /// opening's frame would cost the full boards 29 %, the full boards'
+    /// shape the opening nothing.
+    fn steadiest_shape(seats: &[Seat], aspect: f32, board: impl Fn(usize) -> f32) -> Shape {
+        let (_, opening) = Self::live_shape(seats, aspect, board(SHAPE_CELLS));
+        let (_, full) = Self::live_shape(seats, aspect, board(24));
+        if opening == full {
+            return opening;
+        }
+        let price = |shape, cells| {
+            Self::in_shape(seats, aspect, board(cells), shape)
+                .and_then(|table| table.price(aspect))
+                .unwrap_or(f32::INFINITY)
+        };
+        // The worst a shape costs against the other, over every width.
+        let worst = |kept, other| {
+            (SHAPE_CELLS..=24)
+                .step_by(4)
+                .map(|cells| price(kept, cells) / price(other, cells))
+                .fold(0.0_f32, f32::max)
+        };
+        if worst(opening, full) <= worst(full, opening) {
+            opening
+        } else {
+            full
+        }
+    }
+
+    /// What this table costs its least favoured board on a canvas of
+    /// `aspect` ([`frame::price`]: lower draws it larger).
+    fn price(&self, aspect: f32) -> Option<f32> {
+        let (lo, hi) = self.extent()?;
+        Some(frame::price(hi - lo, aspect.clamp(0.45, 2.8), &self.slots))
+    }
+
+    /// The table [`Self::playing_ring`] would lay with boards `width` wide
+    /// if it chose its shape there, and that shape.
+    fn live_shape(seats: &[Seat], aspect: f32, width: f32) -> (Self, Shape) {
         let ring = Self::ring_at_width(seats, aspect, None, duel_depth(aspect), width);
-        let table = Self::frame_at_width(ring, seats, aspect, width);
+        let (table, shape) = Self::shaped_at_width(ring, seats, aspect, width);
         // Two opposing runs fill a very wide canvas. On a laptop the
         // far side alone binds the fit, leaving sky above and below the
         // table and shrinking the local team's boards.
@@ -1269,12 +1334,34 @@ impl TableLayout {
             && let Some((lo, hi)) = table.extent()
             && rows.price < frame::price(hi - lo, aspect, &table.slots) * 0.99
         {
-            return Self {
+            let rows = Self {
                 slots: rows.slots,
                 radius: rows.radius,
             };
+            return (rows, Shape::Rows);
         }
-        table
+        (table, shape)
+    }
+
+    /// `shape` laid with boards `width` wide, or `None` where it cannot
+    /// seat them: an ellipse that would bring two boards nearer than a
+    /// frame's gap, a frame its boards no longer fit.
+    fn in_shape(seats: &[Seat], aspect: f32, width: f32, shape: Shape) -> Option<Self> {
+        let half = Vec2::new(width, POD_DEPTH) * 0.5;
+        let framed = match shape {
+            Shape::Ring => {
+                let ring = Self::ring_at_width(seats, aspect, None, duel_depth(aspect), width);
+                return ring.keeps_clear().then_some(ring);
+            }
+            Shape::Frame(split, tilt) => {
+                frame::reframe(seats, (split, tilt), half, aspect.clamp(0.45, 2.8))?
+            }
+            Shape::Rows => frame::opposite_teams(seats, half, aspect)?,
+        };
+        Some(Self {
+            slots: framed.slots,
+            radius: framed.radius,
+        })
     }
 
     /// [`Self::seated`] without a focus, over its ellipse already laid
@@ -1282,10 +1369,12 @@ impl TableLayout {
     /// frame where one draws the least board larger. The upright ring asks
     /// for both and lays the ellipse once.
     pub(crate) fn framed_or(ring: Self, seats: &[Seat], aspect: f32) -> Self {
-        Self::frame_at_width(ring, seats, aspect, standard_board(seats.len(), aspect))
+        Self::shaped_at_width(ring, seats, aspect, standard_board(seats.len(), aspect)).0
     }
 
-    fn frame_at_width(ring: Self, seats: &[Seat], aspect: f32, standard: f32) -> Self {
+    /// The ellipse `ring` or the frame of boards `standard` wide, whichever
+    /// draws the least board larger, and which of the two it is.
+    fn shaped_at_width(ring: Self, seats: &[Seat], aspect: f32, standard: f32) -> (Self, Shape) {
         let n = seats.len();
         let parties = sides_of(seats);
         let alone = parties.iter().all(|party| party.len() == 1);
@@ -1293,11 +1382,11 @@ impl TableLayout {
         // ([`ROUND_COST`]) — wherever their ring keeps the gaps a frame
         // keeps.
         if n < 3 {
-            return ring;
+            return (ring, Shape::Ring);
         }
         let holds = ring.keeps_clear();
         if alone && parties.len() == 3 && holds {
-            return ring;
+            return (ring, Shape::Ring);
         }
         let aspect = aspect.clamp(0.45, 2.8);
         // An ellipse that brings two boards nearer than a frame's gap is no
@@ -1309,11 +1398,14 @@ impl TableLayout {
         match frame::frame(seats, &parties, standard * 0.5, POD_DEPTH * 0.5, aspect) {
             // A hundredth's margin: a frame that only matches the ellipse
             // is not worth the table changing shape for.
-            Some(framed) if framed.price < ellipse * 0.99 => Self {
-                slots: framed.slots,
-                radius: framed.radius,
-            },
-            _ => ring,
+            Some(framed) if framed.price < ellipse * 0.99 => (
+                Self {
+                    slots: framed.slots,
+                    radius: framed.radius,
+                },
+                Shape::Frame(framed.shape.0, framed.shape.1),
+            ),
+            _ => (ring, Shape::Ring),
         }
     }
 
@@ -1691,6 +1783,23 @@ fn standard_board(seats: usize, aspect: f32) -> f32 {
 /// camera to zoom out to make it so, and it was the ceiling that moved
 /// ([`MAX_RING_X`]), not this.
 const MIN_POD_WIDTH: f32 = 12.0;
+
+/// The opening's board width, in cells of the busiest row: every game
+/// starts there, and it is one of the two widths a live ring's shape is
+/// chosen between ([`TableLayout::steadiest_shape`]).
+const SHAPE_CELLS: usize = 8;
+
+/// Which shape a live ring stands in: the one thing about it
+/// [`TableLayout::playing_ring`] keeps while its boards grow.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Shape {
+    /// The ellipse ([`TableLayout::on_ring`]).
+    Ring,
+    /// A frame: how many sides on each edge, how far its columns turn.
+    Frame(frame::Split, f32),
+    /// Two opposing team runs ([`frame::opposite_teams`]).
+    Rows,
+}
 
 /// The furthest out the ring may stand, whatever the seat count asks for.
 ///

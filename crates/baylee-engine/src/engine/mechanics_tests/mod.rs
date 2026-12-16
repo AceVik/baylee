@@ -51,6 +51,7 @@ mod draw_replacements;
 mod effects;
 mod exile_counters;
 mod exile_trig_and_dig_hand;
+mod first_attack_and_combat;
 mod flanking;
 mod flip_omen_set_state_meld;
 mod granted_abilities_and_phasing;

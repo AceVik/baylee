@@ -80,6 +80,7 @@ TapForRestricted = Tappen für { $mana } (eingeschränkt)
 TapForVariable = Tappen für X Mana ({ $mana })
 SheetPressAgain = zum Bestätigen
 SheetDigitPicks = Mit Ziffer wählen
+SheetDigitTicks = Mit Ziffer ankreuzen
 SheetCloses = schließen
 SheetMorePage = Weitere – Seite { $page } von { $total }
 TapFor = Tappen für { $mana }

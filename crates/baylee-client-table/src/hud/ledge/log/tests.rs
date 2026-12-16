@@ -551,6 +551,60 @@ fn the_log_says_a_modes_words_as_the_cast_chooser_does() {
     assert_eq!(lookup.text(charm, 0), None, "and no text filed");
 }
 
+/// A report's log is written with no catalog text, and the lookup it is
+/// written through is this one: Farewell cast for creatures and
+/// enchantments names both in the card's English words. The report's own
+/// lookup had no `mode` and wrote "mode: Mode 1" (report 01a27b3fc058).
+#[test]
+fn a_reports_log_names_the_chosen_modes_in_the_cards_words() {
+    use baylee_view::{LogObject, RulesFace};
+    let farewell = baylee_cards::decks::by_name("Farewell").expect("in the pool");
+    let view = baylee_client_core::test_support::ViewBuilder::new(2).build();
+    let mut book = baylee_client_core::gamelog::LogBook::default();
+    let entry = LogEntry {
+        step: None,
+        at: 0,
+        turn: 1,
+        repeat: 1,
+        phase: None,
+        event: LogEvent::Aimed {
+            controller: view.seat,
+            source: LogObject::Known {
+                id: ObjectId::new(40, 0),
+                card: Some(baylee_view::CardIdentity {
+                    index: farewell,
+                    print: baylee_core::ids::PrintRef::new(0),
+                    face: 0,
+                }),
+                token: None,
+                name: "Farewell".to_string(),
+            },
+            ability: false,
+            rules: Some(RulesFace {
+                card: farewell,
+                face: 0,
+            }),
+            modes: 0b0110,
+            targets: Vec::new(),
+        },
+    };
+    book.append(
+        &LogTail {
+            from: 0,
+            entries: vec![entry],
+        },
+        &view,
+    );
+    let log = baylee_client_core::bugreport::seat_log(&book, None, view.seat, &LogTexts(None));
+    let said: Vec<&str> = log.lines.iter().map(|line| line.text.as_str()).collect();
+    assert!(
+        said.iter().any(|line| line.contains("Exile all creatures.")
+            && line.contains("Exile all enchantments.")
+            && !line.contains("Mode ")),
+        "{said:?}"
+    );
+}
+
 /// A line that happened more than once says how often, after the
 /// sentence, and a line that happened once says nothing.
 #[test]

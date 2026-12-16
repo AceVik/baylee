@@ -115,6 +115,7 @@ pub fn sync_ledge(
         window_w,
         controls,
         replay: duel.replay.is_some(),
+        switches: super::switches::SWITCHES.map(|rule| rule.get(prefs.auto())),
     };
     // The second half of the gate is what covers a shelf that was spawned
     // afresh with the revision still describing the tree before it. Everything
@@ -192,7 +193,10 @@ pub fn sync_ledge(
 
     // The middle is built first because it is the only one that knows how
     // wide it is, and how wide it is decides the arrangement of all three.
-    let answers = answers_for(&duel, lang, over, waiting, elsewhere);
+    let mut answers = answers_for(&duel, lang, over, waiting, elsewhere);
+    // While nobody asks this seat anything, the shelf's two switches stand
+    // where its answers stand (`ledge/switches.rs`).
+    answers.extend(super::switches::switches(&duel, lang, over, waiting));
     // A payment being drafted — an armed deed that taps for its mana, or an
     // open window — is answered on one row of its own, whoever it is for
     // (`ledge/payrow.rs`), in place of the armed row and the window's
@@ -460,9 +464,24 @@ pub fn sync_ledge(
                 Says::Command(super::MenuAction::ReleaseHold) => Weight::Ghost,
                 Says::Answer(_) if i == 0 => Weight::Candle,
                 Says::Answer(_) | Says::Command(_) => Weight::Secondary,
+                Says::Switch(rule) => {
+                    let on = rule.get(prefs.auto());
+                    let button = super::switches::switch(
+                        &mut commands,
+                        &fonts,
+                        lang,
+                        controls,
+                        (*rule, label.as_str()),
+                        on,
+                    );
+                    commands.entity(row).add_child(button);
+                    continue;
+                }
             };
             let button = controls.answer(&mut commands, &fonts, label, weight, cap);
             match *says {
+                // Drawn whole above, never reached.
+                Says::Switch(_) => {}
                 Says::Answer(action) => {
                     commands.entity(button).insert(PromptButton {
                         action,

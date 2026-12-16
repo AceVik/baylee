@@ -50,6 +50,7 @@ impl Duel {
             granted_menu: Default::default(),
             cast_menu: None,
             cast_answer: None,
+            mode_ticks: baylee_client_core::modepick::Ticks::default(),
             ability_pick: 0,
             ability_page: 0,
             ability_tap: None,
@@ -69,7 +70,6 @@ impl Duel {
             subtype_group: 0,
             decision_fold: Default::default(),
             stack_selected: None,
-            plate_shift: None,
             stack_stop_requested: false,
             autopilot: None,
             // ---- forgotten: what was read off the difference between two

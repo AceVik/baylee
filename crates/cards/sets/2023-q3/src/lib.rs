@@ -305,6 +305,8 @@ pub mod neva_stalked_by_nightmares;
 pub mod night_of_the_sweets_revenge;
 #[path = "woe/not_dead_after_all.rs"]
 pub mod not_dead_after_all;
+#[path = "cmm/nyxborn_behemoth.rs"]
+pub mod nyxborn_behemoth;
 #[path = "woe/obyra_dreaming_duelist.rs"]
 pub mod obyra_dreaming_duelist;
 #[path = "woe/obyra_s_attendants.rs"]

@@ -37,7 +37,7 @@ pub(super) fn spawn(
     fonts: &UiFonts,
     words: &DrawerRevision,
     root: Entity,
-) {
+) -> Entity {
     let panel = commands
         .spawn((
             SheetPill,
@@ -70,6 +70,7 @@ pub(super) fn spawn(
         .id();
     fill(commands, fonts, words, panel);
     crate::hud::add_child_if_alive(commands, root, panel);
+    panel
 }
 
 pub(super) fn fill(

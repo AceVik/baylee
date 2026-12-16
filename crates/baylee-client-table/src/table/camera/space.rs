@@ -50,15 +50,24 @@ pub(crate) fn playing_layout(duel: &Duel, seats: &[Seat], board: &BoardModel) ->
     TableLayout::arranged_in(seats, aspect, duel.arrangement, duel.visiting, frame)
 }
 
-/// A selection splits a pile, but selecting a whole pile leaves it as
-/// one cell. Recover the grouping before the proposal only on a row
-/// that could change the size of the ring.
+/// The cells a row holds, counted by what its cards **are** and never by
+/// what they are doing.
+///
+/// On the felt a pile splits for every visible difference: a selection or
+/// a mana plan's taps, and the turn's own passing states, a tapped land, a
+/// damaged or a summoning-sick creature (`PublicObject::summary_key`).
+/// Counted as drawn, one tapped Forest of two made a ninth group on a
+/// board of eight (report 01a27b44d4ec, 15.12.2026): every board grew from
+/// eight cells to twelve and the camera stood back the moment the spell it
+/// paid for was cast, until the land untapped a round later. So the count
+/// merges what only the moment tells apart, on a row that could change the
+/// size of the ring.
 fn stable_cells(duel: &Duel, lane: &baylee_client_core::board::Lane) -> usize {
     let cells = lane.groups.len();
     let Some(view) = duel.view.as_ref() else {
         return cells;
     };
-    if cells <= 8 || !lane.groups.iter().any(|g| g.proposed.is_some()) {
+    if cells <= 8 {
         return cells;
     }
     let mut keys = std::collections::HashSet::new();
@@ -68,7 +77,7 @@ fn stable_cells(duel: &Duel, lane: &baylee_client_core::board::Lane) -> usize {
             || group.status.is_face_down()
             || view
                 .object(group.representative)
-                .is_none_or(|o| keys.insert(o.summary_key()))
+                .is_none_or(|o| keys.insert(at_rest(o).summary_key()))
         {
             count += 1;
             if count == 24 {
@@ -77,4 +86,16 @@ fn stable_cells(duel: &Duel, lane: &baylee_client_core::board::Lane) -> usize {
         }
     }
     count
+}
+
+/// The object as it is grouped at rest: untapped, undamaged and no longer
+/// new to the battlefield ([`stable_cells`]).
+fn at_rest(object: &baylee_view::PublicObject) -> baylee_view::PublicObject {
+    let mut rest = object.clone();
+    rest.status = baylee_view::ObjectStatus::from_bits(
+        rest.status.bits() & !baylee_view::ObjectStatus::TAPPED.bits(),
+    );
+    rest.damage = 0;
+    rest.summoning_sick = false;
+    rest
 }

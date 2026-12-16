@@ -141,8 +141,73 @@ pub fn sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
         &costs,
         &crate::cardart::taps_beyond_mana,
     );
+    keep_what_restricted_mana_is_for(&mut sources, view, legal);
     baylee_client_core::manaplan::keep_the_larger_price(&mut sources);
     sources
+}
+
+/// Keeps back a permanent whose *restricted* tap is what a card in hand
+/// needs (Cavern of Souls' one mana of any colour, for a creature of the
+/// chosen type).
+///
+/// The plain reading of such a permanent is its unrestricted `{C}`; to
+/// [`baylee_client_core::manaplan::prioritize`] it is a land that makes only
+/// colourless mana, the *least* flexible source there is, and so the first
+/// the matcher taps for a generic pip (QA 15.12.2026: the Cavern was tapped
+/// for a creature that needed no green and the green 2-drop it was named for
+/// had no green left). The colours of the restricted tap are valued here
+/// exactly as `prioritize` values a source's own: by the pips the hand asks
+/// of them, over the permanents that make them, for the cards the engine
+/// that the restriction admits (`baylee_ai::mana_sources_in_view_for`).
+fn keep_what_restricted_mana_is_for(
+    sources: &mut [Source],
+    view: &PlayerView,
+    legal: &LegalActions,
+) {
+    let restricted = restricted_sources(view, legal);
+    for tap in &restricted {
+        let wanted: Vec<baylee_core::mana::ManaSymbol> = view
+            .hand
+            .iter()
+            .filter(|hand| {
+                // The view alone, as the window offers no statement of what
+                // the Cavern is for until the spell is cast.
+                baylee_ai::mana_sources_in_view_for(view, hand.id)
+                    .1
+                    .contains(&(tap.id, tap.tap))
+            })
+            .filter_map(hand_cost)
+            .flat_map(|cost| cost.symbols().collect::<Vec<_>>())
+            .filter(|symbol| {
+                baylee_client_core::manaplan::colors_of(symbol.colors())
+                    .iter()
+                    .any(|color| tap.colors.contains(color))
+            })
+            .collect();
+        if wanted.is_empty() {
+            continue;
+        }
+        let makes = |colors: &[ManaColor]| {
+            wanted.iter().any(|symbol| {
+                baylee_client_core::manaplan::colors_of(symbol.colors())
+                    .iter()
+                    .any(|color| colors.contains(color))
+            })
+        };
+        let mut makers: Vec<baylee_core::ids::ObjectId> = sources
+            .iter()
+            .filter(|source| makes(&source.colors))
+            .map(|source| source.id)
+            .chain(restricted.iter().filter(|r| makes(&r.colors)).map(|r| r.id))
+            .collect();
+        makers.sort_unstable();
+        makers.dedup();
+        let value = 100_u32.saturating_mul(u32::try_from(wanted.len()).unwrap_or(u32::MAX))
+            / u32::try_from(makers.len()).unwrap_or(u32::MAX).max(1);
+        for source in sources.iter_mut().filter(|source| source.id == tap.id) {
+            source.preserve = source.preserve.saturating_add(value.min(9_000));
+        }
+    }
 }
 
 /// The costs the seat's colours are valued by: every card in hand but

@@ -76,6 +76,7 @@ TapForRestricted = Повернуть для получения { $mana } (с о
 TapForVariable = Повернуть для получения X маны ({ $mana })
 SheetPressAgain = подтвердить
 SheetDigitPicks = Выбор цифрой
+SheetDigitTicks = Отметка цифрой
 SheetCloses = закрыть
 SheetMorePage = Ещё – страница { $page } из { $total }
 TapFor = Повернуть для получения { $mana }

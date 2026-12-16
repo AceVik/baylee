@@ -9,6 +9,7 @@ pub(super) fn draw(
     commands: &mut Commands,
     kit: Kit,
     duel: &Duel,
+    stack_placed: Option<crate::settings::StackPanelPlace>,
     canvas: Vec2,
     lang: Lang,
     scroll_y: f32,
@@ -59,7 +60,7 @@ pub(super) fn draw(
             action: MenuAction::ToggleTowerItems,
         },
     ));
-    let stack_clear = super::super::stack::stack_clearance(duel, canvas);
+    let stack_clear = super::super::stack::stack_clearance(duel, stack_placed, canvas);
     let right = if stack_clear > 0.0 && canvas.x - stack_clear >= 340.0 {
         stack_clear
     } else {

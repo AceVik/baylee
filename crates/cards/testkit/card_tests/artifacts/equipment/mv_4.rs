@@ -4,5 +4,6 @@
 use super::*;
 
 mod grappling_hook;
+mod hammer_of_nazahn;
 mod manaforce_mace;
 mod nightmare_lash;

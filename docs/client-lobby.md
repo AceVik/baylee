@@ -178,7 +178,9 @@ On desktop, Play offers [Adventure](adventure.md) after a gateway confirms
 an online realm and a compatible protocol in `GET /world/status`. Guests and
 account holders use their current session. Offline play, a pending table
 seat and a ranked search keep the entry out of the way. A late discovery
-reply belongs only to its original gateway and login.
+reply belongs only to its original gateway and login. Where Play carries the
+Daily and Weekly tasks, the Adventure tile stands below them (owner,
+15.12.2026); `orders::PLAY` follows.
 
 When launched by a local `--world` stack, the desktop debug client's
 gateway picker offers the matching loopback address above the list.

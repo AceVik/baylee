@@ -132,6 +132,7 @@ mod jhovall_rider;
 mod joven;
 mod jungle_wurm;
 mod kami_of_tattered_shoji;
+mod karlach_fury_of_avernus;
 mod karmic_guide;
 mod karplusan_yeti;
 mod kavu_chameleon;

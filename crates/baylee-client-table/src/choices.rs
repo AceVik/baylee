@@ -88,7 +88,7 @@ const CAST_FACE: usize = 0;
 /// `PlayerView::object` does not answer for, and on the battlefield (or
 /// anywhere else the view shows it) when it is the source of a modal
 /// trigger.
-fn cast_card(names: FaceNames<'_>, object: ObjectId) -> Option<CardIndex> {
+pub(crate) fn cast_card(names: FaceNames<'_>, object: ObjectId) -> Option<CardIndex> {
     let view = names.view?;
     if let Some(rules) = view.object(object).and_then(|object| object.rules) {
         return Some(rules.card);
@@ -137,9 +137,20 @@ fn card_sentence(
     line: fn(CardIndex, usize, usize) -> Option<baylee_cards::lines::AbilityLine>,
     at: usize,
 ) -> Option<String> {
-    let found = line(card, CAST_FACE, at)?;
+    face_sentence(texts, card, CAST_FACE, line, at)
+}
+
+/// [`card_sentence`] for the sentences printed on face `face`.
+fn face_sentence(
+    texts: Option<&crate::cardtext::CardTexts>,
+    card: CardIndex,
+    face: usize,
+    line: fn(CardIndex, usize, usize) -> Option<baylee_cards::lines::AbilityLine>,
+    at: usize,
+) -> Option<String> {
+    let found = line(card, face, at)?;
     let printed = baylee_view::StackText {
-        face: u8::try_from(CAST_FACE).ok()?,
+        face: u8::try_from(face).ok()?,
         line: found.line,
         of: found.of,
     };
@@ -190,11 +201,23 @@ fn without_spree_cost(said: &str) -> &str {
 
 /// What one mode of a modal card says: its printed sentence, the card's own
 /// words for a choice made inside one sentence, and failing both its number.
-fn mode_label(lang: Lang, object: ObjectId, names: FaceNames<'_>, i: usize) -> String {
+pub(crate) fn mode_label(lang: Lang, object: ObjectId, names: FaceNames<'_>, i: usize) -> String {
+    face_mode_label(lang, object, names, CAST_FACE, i)
+}
+
+/// [`mode_label`] for the modes printed on face `face`: the "choose one or
+/// more" sheet's, whose spell may be a back face's (`crate::modesheet`).
+pub(crate) fn face_mode_label(
+    lang: Lang,
+    object: ObjectId,
+    names: FaceNames<'_>,
+    face: usize,
+    i: usize,
+) -> String {
     // One-based in the fallback, because the printed card numbers its
     // modes from one and a player reads the card, not the index.
     cast_card(names, object)
-        .and_then(|card| mode_words(names.texts, card, i))
+        .and_then(|card| face_mode_words(names.texts, card, face, i))
         .unwrap_or_else(|| Phrase::CastModeNumber.fill(lang, &[&(i + 1).to_string()]))
 }
 
@@ -207,8 +230,18 @@ pub fn mode_words(
     card: CardIndex,
     i: usize,
 ) -> Option<String> {
-    card_sentence(texts, card, baylee_cards::lines::mode_line, i)
-        .or_else(|| baylee_cards::lines::inline_mode_words(card, CAST_FACE, i).map(str::to_string))
+    face_mode_words(texts, card, CAST_FACE, i)
+}
+
+/// [`mode_words`] for the modes printed on face `face`.
+fn face_mode_words(
+    texts: Option<&crate::cardtext::CardTexts>,
+    card: CardIndex,
+    face: usize,
+    i: usize,
+) -> Option<String> {
+    face_sentence(texts, card, face, baylee_cards::lines::mode_line, i)
+        .or_else(|| baylee_cards::lines::inline_mode_words(card, face, i).map(str::to_string))
 }
 
 /// A non-interactive caption before a group of related choice rows.

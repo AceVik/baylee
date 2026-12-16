@@ -76,6 +76,7 @@ TapForRestricted = Vire para gerar { $mana } (restrito)
 TapForVariable = Vire para gerar X manas ({ $mana })
 SheetPressAgain = para confirmar
 SheetDigitPicks = Um número seleciona
+SheetDigitTicks = Um número marca
 SheetCloses = fechar
 SheetMorePage = Mais – página { $page } de { $total }
 TapFor = Vire para gerar { $mana }

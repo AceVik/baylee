@@ -33,6 +33,7 @@ mod archivist;
 mod argothian_elder;
 mod argothian_swine;
 mod armored_griffin;
+mod armored_skyhunter;
 mod ashen_ghoul;
 mod asmira_holy_avenger;
 mod aura_thief;

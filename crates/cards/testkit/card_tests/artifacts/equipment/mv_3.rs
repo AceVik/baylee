@@ -35,6 +35,7 @@ mod strider_harness;
 mod sword_of_fire_and_ice;
 mod sword_of_hearth_and_home;
 mod sword_of_vengeance;
+mod sword_of_war_and_peace;
 mod tenza_godo_s_maul;
 mod umbral_mantle;
 mod vulshok_battlegear;

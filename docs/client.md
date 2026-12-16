@@ -1111,6 +1111,33 @@ accident, and arithmetic borrows nothing.
   from four seats (`a_phone_s_home_holds_the_dial_s_hub`; at three only its
   centre, where the hub's far half turns the circle's second seat under the
   report button).
+- **A live ring keeps its shape** (reports 01a27b44d4ec, 01a27b892711,
+  15.12.2026). Since 13.12 a ring at play sizes every board to its busiest
+  row (`TableLayout::playing_ring`: room for an opening hand, then four
+  cards a step up to a duel's width), and the camera stands back each time
+  a board grows; that zoom is the point of it, and it comes back in only
+  when the busiest row empties again. Two things made it move when nothing
+  had grown. The row was counted as drawn, where a pile splits for a
+  tapped land, a damaged or a summoning-sick creature: one Forest of two
+  tapped for a spell made a ninth group on a board of eight, every board
+  grew to twelve cells as the spell was cast, and stayed until the land
+  untapped a round later. It is counted at rest now
+  (`camera::space::stable_cells`, `at_rest`;
+  `a_tapped_damaged_or_new_card_does_not_grow_the_ring`). And it chose
+  ellipse or frame, and which frame, afresh at every step: five seats on a
+  1920 × 1009 window went from three boards along the near edge to two
+  turned flanks when one board reached thirteen groups, mid-game, every
+  seat to another place. The shape (`layout::Shape`: the ellipse, a
+  frame's split and tilt, or two team runs) is now chosen once per seats
+  and canvas (`TableLayout::steadiest_shape`: of the opening's shape and
+  the full boards' shape, the one whose worst width costs the least
+  favoured board the least against the other, `frame::price`) and laid at
+  every width (`frame::reframe`); only a shape that cannot seat the wider
+  boards is chosen again. Five seats on a desktop keep the near edge of
+  three, at most 13 % smaller cards than the turned flanks once full, where
+  the flanks would have cost the opening 26 %
+  (`a_growing_board_keeps_the_table_s_shape`,
+  `five_seats_on_a_desktop_keep_three_boards_along_the_near_edge`).
 - Lanes fan when crowded, and a row that cannot fan legibly with its merged
   cards' cells held whole scrolls (§"A row that does not fit scrolls").
 - A seat's tab carries a **second life total** when one applies. Twenty-one
@@ -1671,6 +1698,58 @@ it and "Take back: … → …" for each already blocking; a row is the click th
 table takes (`Interaction::toggle`), the blockers page and the attackers stay,
 and the ordinary confirmation still sends.
 
+**A creature pressed before its defender (15.12.2026).** In a five-seat
+Commander game three players' attacks went to the same player, whom none
+of them had picked (reports 01a27b18b198, 01a27b283da7, 01a27b2b9c9b). The
+record settled it: the declarations already named that seat on the wire.
+A declaration starts aimed at the engine's first defender, which at a
+table of several opponents is the first of them in seat order and nobody's
+choice. The players pressed the creature and then the planeswalker or
+player meant for it; the press only moved the aim, so the creature stayed
+at the first opponent, and two creatures pressed in turn with a defender
+after each went one defender late each. A seat's plate refused the press
+outright, and a seat's tab moved the camera to that seat instead, a
+sudden change of view in the middle of the declaration. Now
+`interaction::attack::Lead`
+holds the creatures sent at an aim the player did not choose, and the next
+defender chosen takes them there, through `attack::aim`, the one door
+every way of choosing goes through: a planeswalker or battle on the table,
+a seat's plate or tab (`Interaction::toggle_player`, which aims during an
+attack as it targets during a spell, so the tab leaves the camera home),
+the list's *Aim* row and the aim keys. Aiming first works as it always
+did: a defender chosen with nothing waiting is the aim, and creatures sent
+at it wait for nothing. A creature a defender took is placed and waits no
+longer: the next creature waits anew, and a defender pressed before any
+new creature is the aim and moves nothing already sent (review of
+16.12.2026; it used to move the placed creature along, so a player who
+sent A at one seat and then pressed another to aim B there lost A's
+attack unannounced). A placed creature changes defender when it is
+pressed again where the aim now is (report 24's re-press). The aim key
+(`C`) walks to a defender a step at a time, so a run of its steps is one
+choice and carries what its first step took to where the walk stops; a
+press on a defender, or a creature sent or withdrawn, ends the run. With one
+player to attack the first aim is a choice already
+made and nothing waits, so a duel declares as before, report 24's re-press
+included. A lead the rules keep from a defender (`AttackLimit`) stays
+where it is and waits on. Undo takes a carried lead back with its aim, and
+the same question asked again (a re-sent view) keeps the draft, aim and
+lead with it (`Interaction::new_keeping`), where it used to put the aim
+back on the first defender unannounced; once the declaration is sent
+(`Duel::submit` marks it, `Interaction::mark_sent`) the same question is a
+new one and starts empty. Pinned by `interaction::tests::attack_lead` and,
+through the real `pointer`, `input::tests::combat`'s
+`at_five_seats_each_creature_attacks_what_was_pressed_after_it` and
+`an_attack_re_sent_keeps_its_draft_until_it_is_sent`.
+
+Choices this makes, for the owner to weigh: with one player to attack (a
+duel, or the last opponent standing) a creature pressed before a planeswalker
+stays at the player, and pressing it again moves it (report 24). At a
+table of several, a creature sent and confirmed without any defender
+chosen still attacks the first opponent in seat order; a creature
+pressed again where it now goes is withdrawn; and while an attack is
+declared a seat's tab aims instead of visiting, so a parked board in
+Spotlight or the Focus ring is reached by the seat keys (`F`, `⇧F`) then.
+
 **The three action dialogs read alike (30.10.2026).** The owner, 29.10.2026:
 unify the dialogs for targets, attackers and blockers where possible, fix
 their glitches, and play them several times. Played on a dealt board
@@ -1797,6 +1876,20 @@ the roomier flank beside the preview and the window's height allow, from the
 `Normal` picture. They were a third of the preview from the table's
 thumbnail, and the pointer cannot reach them to ask for more: it is on the
 host, and leaving it closes the preview.
+
+A **question about a card under its host** is not answered on the table
+alone (15.12.2026: Akiri, Fearless Voyager's "unattach an Equipment from a
+creature you control" offered two Equipment folded under one creature, and
+the shelf said "Click what you are choosing" over nothing to click). A
+`ChooseCards` that offers a permanent attached to another opens the zone
+browser's sheet on the battlefield's offered permanents
+(`Browser::offers_what_lies_under`, locked to `BrowseZone::Battlefield`), one
+row each with its picture, ticked and sent as every card question there is;
+a target question keeps the drawer's list. And a click on a host the
+question does not ask for, with exactly one card under it the question
+does, is a click on that card (`input::activation::answer_with`): the peek
+is a sliver 0.11 of a card wide or nothing. Two such cards under one host
+are not guessed between; the sheet tells them apart.
 
 The preview also says what the permanent has been **granted** (report 22:
 *"when Great Divide Guide grants another Ally its ability, the other Allies
@@ -2364,6 +2457,30 @@ wrapped, smaller thumbnails, no arrow and no subtitle. The size ramp **is**
 the depth cue, which is why there is no numeral beside the rows — position
 already carries the order and the badge already carries the count.
 
+**On a desktop the player moves it** (the owner, 16.12.2026: *"Gib dem
+Stack die Möglichkeit, frei verschoben zu werden"*). The panel's head — the
+title, the count and whose answer is awaited — is its grip
+(`stack::StackGrip`; the fold button on it stays a button): pressed and
+dragged, the panel follows the hand anywhere over the table, held whole
+there at the height it is drawn (`stack::place::placed`): edge to edge
+across, and from under the corner buttons, where its column starts, down to
+its column's foot over the hand zone, whose bar and hand would be drawn
+over it, and over the players' strip where it stands beside it. The release keeps the place on this device (`ClientSettings::stack_panel_at`,
+beside the zone browser's and the chat window's places). A window made
+smaller moves the panel inside at every read and never writes that clamp
+back. A double click on the head puts it back in its column. Like the
+zone browser's sheet it is not a `PointerDrag`: the overlay is rebuilt on
+every hover, so `stack::stack_drag` keeps the grip's offset from a press and
+reads the cursor every frame, and the drag writes only the stored place,
+which `stack::room_for` turns into the panel's room for both the rebuild and
+`fold_the_stack`. A press that starts on the head and ends on an entry or
+the table is no click on either. In return the seats' plates no longer step
+aside for it (§"Two lines, and a plate at the mat's end"). The game log, the
+zone browser and the Tower drawer keep left of the panel's column while
+a stack is open and the panel stands in it (`stack::stack_clearance`); put
+elsewhere, it leaves the column empty and they keep their own edges. A
+phone's panel is not moved: it stands where `panel_room` puts it.
+
 On a desktop the panel is capped at 76% of the window height (`stack::panel_room`). Its body scrolls through
 all entries using a bounded rendering window and height-preserving spacers:
 queued rows are a fixed 82 px, and the next entry is as tall as what it
@@ -2436,7 +2553,14 @@ press resolves (`stack_tests`).
 
 For the selected ability (or the top ability without a selection), independent
 “Always pass” and Ask / Always yes / Always no controls apply to its exact
-`AbilityRef`, across copies of that card. Preferences persist locally and through
+`AbilityRef`, across copies of that card. Every button in the panel is one
+line of words beside its mark on a 26-px button (the owner, 16.12.2026: they
+stood 47 px tall with each label broken at its longest word); a set of
+choices stands side by side only where all of its labels fit the panel
+(`stack::controls::in_a_row`, from `hud::text_width`), else one under
+another across the panel — French and Spanish "Always ask" — and "Stop
+before {card}" cuts the name to fit
+(`every_label_stands_on_one_line_in_every_language`, all eleven languages). Preferences persist locally and through
 account settings; individual rules or all rules can be cleared in automation
 settings. Only optional, automatable yes/no prompts accept standing answers;
 targets, payments and other choices remain manual. Rules are applied to the
@@ -3233,9 +3357,49 @@ on objects of its own:
   its power and toughness: beside the printed box over the black border,
   on the card's own foot in a fan, upright under a tapped card ("The plate
   says what the card *is* in numbers", below; `docs/legal.md` §3).
-- **The count badge** stands at the card's top-right corner, outside it:
-  over the top edge in a duel, beside the right edge at a ring ("Grouping
-  and the token summary").
+- **The count badge** stands at the card's top-right corner: outside it,
+  over the top edge in an ultrawide duel and beside the right edge
+  elsewhere, or grown onto the corner where it must to be read ("Grouping
+  and the token summary"). On the battlefield it is drawn larger than on
+  the preview where its room allows (the owner, 16.12.2026: *"Mach die xN
+  auf den Kartenstapeln auf dem Battlefield größer"*): beside the card the
+  whole badge — body, figures, shadow — grows from the printed border at
+  the card's top edge into all of `cardplate::BADGE_ROOM`, the room the
+  held cell after a merged card leaves past a tapped neighbour and a tapped
+  card leaves under its own right end (`cardplate::table_badge_scale`,
+  `table_badge_rect`; the material draws the count's own quad,
+  `BadgeMaterial::on_table`, and the table stretches the one badge mesh to
+  it). That is 1.34× for a count of one figure, which piles mostly are, and
+  about 1.01× for two and three, whose body already filled the room. Over
+  the card (an ultrawide duel) it stays as it was, since its rows leave it
+  `BADGE_RISE` of felt and no more; an attachment mark stays as it was;
+  the preview's badge and a pile's number beside its zone keep their own
+  quads (`only_the_battlefields_count_is_drawn_larger`).
+
+  **Readable at every seat count** (the owner's option A, 16.12.2026). The
+  room alone left a ring's figures two or three pixels tall. So beside its
+  card a count grows on until its figures stand `cardplate::TABLE_FIGURE_PX`
+  (10 interface pixels) tall on the screen, measured each frame off how
+  long one width of its card is drawn through the camera as it stands
+  (`table::size_the_counts`, `CountSight`; a camera going round or a
+  resized window lays it again, and at rest nothing is written). Grown past
+  its room it lies wholly on its own card's top-right corner, over the
+  cost: its right end on the card's right edge, its top on its top edge, no
+  wider than the card and no lower than the art's foot, or than the strip's
+  shadow where the card wears a strip (`cardplate::table_foot`,
+  `table_badge_most`) — so it reaches no other card, tapped or not: a merged
+  card holds the cell after it, and what lies under the card lies under its
+  badge too (`no_badge_lies_on_another_cards_print` runs every table with
+  the badges grown as for a card a few pixels wide). Where the card is
+  drawn too small for the floor even so, it stops at that corner: a ring of
+  five on a 1280 × 720 window, cards about 23 px wide, gets figures of about
+  8 px on a land and 7 on a creature wearing a strip, up from 2. Over its
+  card (an ultrawide duel) it keeps its size: the rows leave it the felt
+  `BADGE_RISE` tall, and a fanned row there lays the next card over the
+  card's corner. An attachment mark keeps its size. Under a tapped card the
+  plate still keeps off what the badge can reach past the edge, which a
+  grown badge no longer does (`a_rings_count_is_grown_to_be_read_and_rests`,
+  `a_count_on_the_table_reads_at_every_size_from_its_own_corner`).
 - **The offer's light** lies on the felt round the card (`floormat.rs`,
   `floor.wesl`, `floor_light`): a quad under the card, `floormat::REACH`
   (0.10 card widths) past it on every side, added to the felt at
@@ -6542,6 +6706,19 @@ armed deed before a window; another payment starts with an empty draft.
   Only where nothing else pays does a twin come back. An untouched armed
   draft is exactly the plan it was armed with (`compute_owed_plan`), so a
   player who never clicks pays as before.
+- **A mana ability the draft cannot stand for opens the sheet** (report
+  01a27b92c254, 15.12.2026). Baldur's Gate's `{2}, {T}: Add X mana of any
+  one color` costs mana and makes a number no plan here counts, so the
+  draft only ever taps the Gate for its `{C}`; a click on it could strike
+  that tap or choose it again and nothing else, and the second ability,
+  reachable from its sheet at free priority, was unreachable once a spell
+  was armed. Now a click on such a source while an armed deed's draft does
+  not tap it (dark, or struck by the click before) opens its sheet
+  (`activation::leaves_the_payment`): its pip chooses the `{C}` for the
+  payment as the click did, and its written row puts the deed down and arms
+  the ability as it is armed outside a payment, so its mana is made first
+  and the deed, one click away again, plans against what floats. In a
+  window the spell is already cast and the click corrects as before.
 - **Colour without a question where one answer will do**
   (`choose_by_hand`, `Staging::colour_for`, `paystage::hand_tap`). Each
   colour a hand-chosen source makes is tried by choosing it in that colour
@@ -7046,6 +7223,48 @@ until it was listed (11.11.2026): the creature's `{1}{U}{U}` is out of
 reach, Petty Theft's `{1}{U}` is not. Alone in reach it is a chooser of one
 row, as a kicker is, so the row says which spell the click casts.
 
+Flash an effect grants by a filter (Sigarda's Aid's "Aura and Equipment
+spells", CR 601.3b) rides on no field of the view, so where the card's own
+timing is closed the list is the engine's: the ordinary row stands where
+the engine offers the ordinary way (`timing::offered_ordinary`), and every
+row stands only for a way `cast_ways` names (16.12.2026). Concealed Weapon
+beside Sigarda's Aid in an opponent's upkeep offered its disguise, a
+face-down creature spell without flash, beside the Equipment; it is now one
+way and one click (`granted_flash_tests`). The refusal under a card says
+"not now" only where the engine does not offer it either.
+
+**A spell that chooses more than one mode is ticked, then cast** (report
+01a27b3fc058, 15.12.2026). The engine offers "choose one or more", "choose
+two" and spree (CR 700.2a, 702.172a) as one option per **set** of modes,
+`CastModeKind::Modes(mask)`, each at that set's price. Drawn one row per
+option, Farewell was fifteen rows that all said `{4}{W}{W}`, the sheet drew the
+first nine, and the cursor stood on "Exile all artifacts" alone, which a
+player who meant two modes cast. The sheet now draws one row per **mode** in
+the card's own words with a box to tick, any other way to cast the card as an
+ordinary row, and one row that casts what is ticked, with the price once: the
+ticked set's, or before anything is ticked the cheapest set's, so the row
+never changes width. `client-core::modepick` is the arithmetic and reads
+nothing but the offer: the ticks are the option whose mask is exactly them; a
+mode may be ticked only where some offered set holds it beside what is
+already ticked, so "choose two" refuses a third tick, a mode whose targets
+the board lacks cannot be ticked at all and is drawn dim, and a spree set the
+mana does not reach cannot be built. Nothing is ticked at first unless the
+offer is one set. `crate::modesheet` reads the question from either end — this
+client's `CastMenu` and the engine's own `Prompt::CastMode` (a free cast, a
+cast from a pile) — and the cast row answers through the door a row always
+did: the set's kind is remembered in `cast_answer` and the cast is armed, or
+the engine's option is picked. Ticks live on `Duel::mode_ticks` for one card
+and start over when a chooser opens. The rows, their words and spree's
+`+ {N}` are read off the face whose modal spell is cast (`modesheet::spell_face`:
+the face the card shows if it prints one, else the first that does), not
+always the front (review of 16.12.2026); a `Modes` option names no face, so
+a card with such a spell on both faces cast by its back from exile would
+still read the front. A spell's mode line in the log and its
+stack row already named the modes' words; the report's own log did not (its
+lookup had no `mode` and wrote "mode: Mode 1") and reads the compiled Oracle
+now. `RepeatedModes` (a mode chosen more than once, CR 700.2d) is a count per
+mode, not a tick, and stays one row per option.
+
 One way is not a question, and the click then does exactly what it always did.
 `fire_armed` had to learn one thing for this: a chosen way with taps left to
 make goes to the run and **never** to the engine's standing offer, because
@@ -7225,9 +7444,14 @@ reader asking for *abilities* rightly does not see it. It is not a field on
 **Whether there is a pager.** `abilitysheet::paged` counts against
 `Duel::ability_page`, which `turn_the_page` writes and `ability_menu_keys`
 turns with `0`. A cast list has no counter of its own, so a pager there would
-claim there is more to see and then refuse to show it. Nothing in this pool
-reaches ten ways to cast a card; the day one does, this is where it asks for a
-counter rather than quietly losing the tenth row.
+claim there is more to see and then refuse to show it. A spell that chooses
+more than one mode was the card that reached ten: Farewell's four modes were
+fifteen ways, and the six past the ninth were quietly never drawn (report
+01a27b3fc058, 15.12.2026). Such a spell is drawn as its modes to tick now, which
+is at most nine rows (§"Which way to cast it is asked before anything is
+tapped"); a list of ten ways of any other kind is still where this asks for a
+counter rather than losing the tenth row. `RepeatedModes` (a mode chosen more
+than once) is one row per option still, and is the one shape that can.
 
 **Whether the head carries its cross.** Every door out of this sheet — the
 cross, `Esc`, a press outside it, the row itself — works by clearing the menu
@@ -8463,11 +8687,59 @@ the left side."*
   last chips while a payment is open. The text step scales the chips and is
   part of the fit. A wheel or trackpad
   scrolls the strip sideways if the narrowest tier still exceeds its space.
-- **The drawer stands over it.** The strip is at the shelf's rung and spawned
-  before the drawer, which grows out of the same edge, centred; at eight seats
-  the row reaches past the window's middle, and a question is read over the
-  roster. A maximised zone dialog covers it too, while the owed strip stays
-  at `Z_TRAY` over both, because a payment is read while it is made.
+- **The drawer stands clear of it** (report 01a27b892711, 16.12.2026). The
+  drawer grows out of the same edge, centred, and it was read over the
+  roster; but a chip is a seat to press — during an attack declaration the
+  defender the waiting creatures go to (`attack::aim`), during a question
+  that can target a player that player — and the open sheet, its folded
+  pill and the line saying what an attack brings stood over the last chips:
+  measured live, three of five at 1280 × 720 (the strip ends at 889 px) and
+  the fifth at 1920 × 1080. At a ring (three seats and more; a duel's drawer
+  stands as it did) `drawer::place::Clear` stands it, in this order,
+  centred where that is clear of the strip as bevy laid it out
+  (`players::laid_out`); narrowed, still centred, to end `STRIP_AIR` (6 px)
+  clear of it while that leaves `NARROWEST` (480 px); one row high (the
+  folded pill, a line of combat that fits unwrapped, `drawer::one_row`),
+  right of the strip on the same edge, in the band the camera already keeps
+  clear of every seat for the strip, while that leaves `BESIDE` (300 px);
+  otherwise on the strip's top line at its full width, its foot closed and
+  rounded (`drawer::lip`), its scroll room the shorter by as much. Lifted,
+  the pill and the line lay on the near land rows at three and four seats
+  on a laptop, which is why the one-row forms go beside first; at 1920 the
+  pill then stands some 440 px right of the shelf's middle. The drawer
+  stands still while it is open (`place::Memory`: placed by the strip's
+  widest right edge since it opened, so a life total losing a digit does not
+  step it sideways; a resized window's strip read moved by the change of
+  height until it is laid out again), a leaving panel never moves, and
+  where the reading changes how it must stand (a sheet folded to its pill, a
+  declaration answered and the line of combat in its place) what hangs goes
+  at once and the drawer opens afresh there
+  (`the_drawer_stands_clear_of_every_chip`, laid out with the shipped fonts
+  from two to eight seats; `the_drawer_s_own_nodes_stand_clear_of_the_strip`).
+  A maximised zone dialog covers the strip, while the owed strip stays at
+  `Z_TRAY` over both, because a payment is read while it is made.
+- **The lost connection's banner stands beside it at a ring** (report
+  01a27b892711, 16.12.2026: "The house AI plays for …" lay on two far
+  boards). At the top it lies on the far boards wherever a ring's depth
+  binds, at three and four seats on every desktop window and at five on
+  1920 × 1080; keeping the ring below it would cost every board 7 to 12 %
+  there. Beside the strip, on the same edge and as tall, it costs nothing:
+  the camera keeps every seat's place above the strip's band at a ring
+  (`camera::reaches_the_strips`, `camera::space::TableSpace`), and it
+  stands by the roster naming the same seat (`lostbanner::Stands`,
+  `place_lost_banner`), its text at 12 pt on up to two lines in the band.
+  Where the strip leaves less room than the language's longest sentence
+  needs for a long name (`lostbanner::beside_need`, at least 300 px) it
+  stays at the top, which is clear there: a strip that long stands only
+  where the ring's width binds and its far boards stand well down
+  (`the_banner_lies_on_no_seat_and_no_chip`, three to five seats, 1280,
+  1920 × 1080 and 1920 × 1009, every language). The drawer's one-row forms
+  take the same room: while one stands there the banner steps aside
+  (`lostbanner::DrawerBeside`), since lifted they lay on the near land rows
+  at three and four seats, and the away seat's chip still says it. A duel
+  keeps the banner at the top. Six to eight seats are not held to it: at
+  eight on 1920 × 1080 the strip leaves less than 300 px, and the top row
+  meets a far board's corner.
 
 ### Two lines, and a plate at the mat's end (08.10.2026)
 
@@ -8535,12 +8807,12 @@ The owner's six requests for the table, and what each became:
   name the end away from it (`JustifyContent::FlexEnd`, the column turned
   round by `place` where the mat is above the panel): over the tiles on my
   band, under them on the band across (the owner's third word). A plate
-  slides off every seat's steps. While a stack stands open on a desktop it
-  slides off the whole column the stack panel may grow into as well
-  (`stack::open_room`; QA 06.12.2026, #7: the opponent's life stood under
-  the stack), and a plate with no place clear of that column is placed as
-  if it were not there rather than not drawn
-  (`every_plate_stays_drawn_beside_the_stacks_room_and_a_duels_clear_it`).
+  slides off every seat's steps. It no longer steps aside for an open
+  stack (the owner, 16.12.2026: the stack panel is dragged where the player
+  wants it, and "in return" the plates stay put; QA 06.12.2026, #7 had them
+  slide off the panel's column): a plate stands where its seat puts it
+  whatever the stack does
+  (`a_plate_stands_where_it_stands_whatever_the_stack_does`).
   `every_plate_is_flush_with_its_battlefield_and_meets_no_other`
   measures both gaps (1.5 px) and the corner (2 px) for every built
   arrangement, two to eight seats, at 1708, 1280 and 844;
@@ -10415,6 +10687,21 @@ only where `skip` is off and left out of a blob that has none: a client from
 before it reads a hard stop as a stop, and drops it when it saves the
 account's preferences, after which it is a stop.
 
+**The shelf's two switches** (owner, 15.12.2026; `docs/keyboard-map.md`
+§"The shelf's two switches"). While this seat is not being asked, the
+answers' row holds *Auto-pass turns* (`skip_opponent_turns`, the row above
+on this page) and *Auto-pass stack* (`AutoRules::pass_stack`, appended last
+to the stored blob, so a client from before reads it as off and drops it
+when it saves, as with `hard`), each drawn on or off and flipped on its
+press (`hud/ledge/switches.rs`, `Says::Switch` in the row, `ShelfSwitch`,
+`press_switches`). They take the answers' height (`BUTTON_H`, the touch
+hit), so the shelf neither grows nor moves when the question comes back,
+and their state is in `LedgeRevision::switches`, so a press on this page
+redraws them. `automation::auto_answer` passes for them only
+`Pending::Priority`, above the opposing-stack guard and below the payment
+and run-item ones; every decision is still asked
+(`automation::shelf_switches`).
+
 **A fresh account starts with three red steps** (owner, 09.12.2026, for
 0.3.4): its own two main phases and an opponent's end step
 (`automation::STANDARD_HARD`, part of `RailPreset::Standard`, so the default
@@ -11494,6 +11781,23 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   3.68 ms of fragment work a frame with it and 3.59 and 3.56 ms without
   (`/hide chat_glass`, two interleaved rounds of Metal System Trace at
   Retina, 30.10.2026), the rounds differing more than the switch.
+- **What counts as unread** (owner, 15.12.2026). The public lobby channel adds
+  to no count (header bubble, pill, tab, bell) unless the line mentions this
+  player (`Body::mentions_tag`): whispers, team, groups and table chat do.
+  Opening a tab clears its count. A line in a group the window is not
+  reading toasts as well (`ChatPhrase::ToastGroupLine`; at a table the peek
+  line stands for it). The head's minus folds the lobby window to its head
+  and unfolds it again, and a tab pressed on the folded head opens it
+  (`ChatUi::toggle_minimised`, `unfold`); before, the folded head had no way
+  back. Seen on screen 16.12.2026 (local stack, whisper, group and mention
+  arriving with the chat closed): the count pills were 14 px with 9 px
+  digits and read poorly, so they are 18 px with 11 px digits and a dark rim
+  (`window::COUNT_PILL`, the header's bubble and bell badges likewise), and
+  the header bubble's badge beats once, 1 to 1.35 and back in 0.6 s, when
+  its count rises (`BadgePulse`; a transform, so no layout moves). The
+  dev-control seed takes `{"arrivals":[{"kind":"whisper|group|team|lobby",
+  "text":"..","mention":true}]}`: lines filed as a sealed one would be
+  (the seed has no keys), unread and with their toasts.
 - **Where things stand** (played 29.10.2026). The header's chat count is a
   badge on the bubble's shoulder, out of the row (it lay over the word's
   last letter). Unlocked, nothing floats and nothing locks the chat again:
@@ -12944,6 +13248,9 @@ accounts), so a seed of friends or lines first stands up the harness's own
 memory-only session (`LobbyState::seeded_social`, `SocialHost::start_seeded`): no
 gateway, no token, nothing sent, and the contacts open as for an account. It exists
 in `dev-control` builds alone. The engine knows nothing of that stack, and its next view takes it away.
+`"away": 2` marks that seat away in the roster the table holds, so the house plays
+for it and the banner says so (`hud::lostbanner`; beside the players' strip at a
+ring); a later roster from the host takes it back.
 `/images` lists what the image assets hold, largest first, for telling a texture
 budget from a render target.
 
@@ -14048,6 +14355,17 @@ chosen").
   every annotation does. The strip's marks stay keywords only: a new mark is
   a new glyph through `MARK_GLYPHS`, which docs/legal.md §2a would have to
   allow first.
+- **A permanent whose card types changed says so (report 01a27b3afa14,
+  15.12.2026).** A creature card Vraska, the Silencer returned as a Treasure
+  artifact stood in the support row, as it should, under a creature's print,
+  and the owner asked why it was not with the creatures. The row is decided
+  by the view's types (`board::lane_of`), which were right; what was missing
+  is the sentence. Where an object's card types differ from its face's
+  printed ones, the same label says "Now: Artifact — Treasure"
+  (`Phrase::HudNowTypes`, `card_face::changed_type_line`, the line
+  translated by `type_names`): a crewed Vehicle and an animated land say it
+  too. Card types only, never a subtype gained, and nothing on a face-down
+  permanent.
 - **Leaving a table (report 33).** The game menu's *Leave the table*
   (`MenuAction::LeaveGame`, two presses like the concession, disarmed by the
   same things) closes the table without conceding. At a networked table the

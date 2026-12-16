@@ -291,8 +291,9 @@ field out and reads it as `false`, exactly as for `does_not_untap` above.
 ## Rules revision
 
 `HouseRules.rules_revision` names the rules a game plays by
-(`baylee_core::preset::RULES_REVISION`, 1 from 07.12.2026). A rule or card fix
-that changes play is written for a revision, and a game below it plays as
+(`baylee_core::preset::RULES_REVISION`, 1 from 07.12.2026, 2 from 15.12.2026).
+A rule or card fix that changes play is written for a revision, and a game
+below it plays as
 before, so a record replays exactly, every engine hash included (owner,
 07.12.2026: the trained AI learns from those records). Absent and never
 written as 0, it reads 0 on every record from before it. A new table and a
@@ -336,8 +337,12 @@ Undergrowth, Binding Agony, Ebony Charm, Mangara's Blessing, Elephant
 Grass, Relentless Assault, Pallimud, Hand to Hand, Haunting Apparition,
 Warping Wurm, Rhox, Thorn Elemental and Balduvian Dead play every printed
 rule. Mask of the Mimic and Bifurcate, stubs below it, put the card they find
-onto the battlefield before the library is shuffled. The revision is folded
-into the continuation hash only when non-zero.
+onto the battlefield before the library is shuffled.
+Revision 2 asks a rebounding card's owner at their upkeep whether to cast it
+(CR 702.88a, `YesNoPrompt::CastWithoutPaying`, report 01a27b0ee69b), and a
+suspended card's owner as its last time counter is removed (CR 702.62a); a
+no leaves the card in exile. Below it the cast begins at once. The revision is folded into the continuation hash
+only when non-zero.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
@@ -346,8 +351,9 @@ a table with a compatibility switch off (`colorless_pays_generic_first`,
 (owner, 08.12.2026; in a doc comment the marker stands in backticks, for
 Clippy's `doc_markdown`), so `rg 'COMPAT\('` lists every one, and they can go
 together once the records below that revision are retired. A revision that
-has not shipped yet (1 until the next release) may still take further fixes;
-one that has shipped is closed, and a later fix is written for the next.
+has not shipped yet (2 until the next release; 1 shipped with 0.4.0) may still
+take further fixes; one that has shipped is closed, and a later fix is written
+for the next.
 
 ### The two miracle questions (rules revision 1, view 116)
 

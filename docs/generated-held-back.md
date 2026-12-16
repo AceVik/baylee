@@ -38,8 +38,7 @@ never a reason to edit a card by hand.
 - Swashbuckler's Whip: its compound Equipment grant leaves `Modifier::GrantActivated` (`Discover 10`) without a printed line in `generated_lines.rs` (`lines::tests::every_grant_is_found_on_its_own_face`).
 - Reroute: `scriptgen` emits nonexistent `TargetSpec::ActivatedAbility` instead of `TargetSpec::AbilityOnStack` for `"target activated ability with a single target"`.
 - Rikala, Homarid King: corpus script erroneously marks its mandatory upkeep tide-counter trigger optional (`OptionalDecider$ You`), wrapping the entire trigger in `Effect::MayDo`.
-- Sword of War and Peace: `DealsCombatDamageToPlayer` lowers damage recipient as `TargetSpec::EventObject` (which is `None`) instead of `DamagedPlayer`.
-- Furnace Scamp: `DealsCombatDamageToPlayer` lowers sacrifice-then-damage recipient as `TargetSpec::EventObject` instead of `DamagedPlayer`.
+- Furnace Scamp: `DealsCombatDamageToPlayer` lowers sacrifice-then-damage recipient as `TargetSpec::EventObject` instead of `DamagedPlayer`. Stale since a later reader fix: on 15.12.2026 the reader writes `TargetSpec::Player(PlayerRel::DamagedPlayer)` for it, as for Sword of War and Peace, which left this list that day with its card test; the Scamp still waits for its own.
 - Temporal Firestorm: `DealDamageEach` is emitted inside `ChooseCard.then` (`max: TimesKicked`) instead of after `ChooseCard`, dealing 0 damage unkicked and duplicated damage when kicked twice.
 - Taborax, Hope's Demise: `MayDo` wraps an unconditional `draw(1)` outside `IfCondition(Cleric)`, letting the controller draw when a non-Cleric dies.
 - Durkwood Tracker: `TargetPower` fight-back lowers `Durkwood Tracker` (`ThisObject` damage) as the source dealing damage to itself instead of the target creature dealing damage to `Durkwood Tracker`.
@@ -62,7 +61,7 @@ never a reason to edit a card by hand.
   - `Graf Rats`: meld card defines inline `TokenDef {` which fails `tokens::tests::no_card_file_defines_its_own_token` (`reader-gap`).
   - `Valleymaker`, `Victory Chimes`: `mana::sheet` row cannot name its printed sentence (`reader-gap`).
   - `Captive Audience`: `departed_control_tests` flags `"enters under the control of an opponent"` as player control (`lint-gap`).
-  - `Cytoshape`, `Geier Reach Bandit // Vildin-Pack Alpha`, `Sigarda's Aid`, `Hammer of Nazahn`, `Rhuk, Hexgold Nabber`, `Unexpected Request`: `EventObject` field unread by engine in `this_object_tests` (`engine-gap`).
+  - `Cytoshape`, `Geier Reach Bandit // Vildin-Pack Alpha`, `Rhuk, Hexgold Nabber`, `Unexpected Request`: `EventObject` field unread by engine in `this_object_tests` (`engine-gap`). (Sigarda's Aid and Hammer of Nazahn left on 15.12.2026: the engine always read `AttachObject { object: EventObject }`; the census lacked its spelling.)
 - Phase 2 Tier-1 drain holds (27 cards in `data/held-back.tsv` — 10 reader gaps, 11 lint gaps, 6 engine gaps including 1 lore/time-counter AI-guard hold; plus 3 readable stubs left uncompleted: `Mesmeric Fiend`, `Tayam, Luminous Enigma`, and `Dodecapod`):
   - `Brine Comber // Brinebound Gift`, `Silence the Believers`: emits nonexistent `Filter::AURA` (`reader-gap`).
   - `Thunderous Debut`: emits nonexistent `Condition::WasBargained` instead of `Bargained` (`reader-gap`).

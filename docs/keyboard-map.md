@@ -63,6 +63,7 @@ Two consequences worth knowing before changing anything here:
 | Let the stack resolve (stop asking me) | `F6` | implemented |
 | Nothing more this turn (stop asking me) | `F7` | implemented |
 | Ask me again (cancel a hold) | `F6` / `F7`, or the way out on the shelf | implemented |
+| Auto-pass turns / auto-pass stack (standing switches, on until pressed off; only priority, never a decision; §Automation) | the two switches on the shelf while this seat is not being asked, or Settings › Gameplay › Automation | implemented |
 | Report a problem: the report form, over the lobby or the table (#309); while it is up every key is the form's, `Esc` shuts it, `Ctrl`/`Cmd`+`V` pastes | `F8`, the table's corner button or game menu row, or the lobby's button | implemented |
 | Settings over the table (report of 30.10.2026): the settings screen's own sections that leave the table where it is; while it stands every key is the screen's: Tab and the arrows walk it, `Enter`/`Space` press, its search and a row being rebound type, and the table, the chat's `/` and `R` and a replay's keys hear none; `Esc` empties the search, closes a sheet, then puts it away (a report form over it has its `Esc` first) | the game menu's row | implemented |
 | Report sheet (window B): Tab walks kind → text → Attachments (and its rows while open) → What is sent → Copy as text (nowhere only) → Close → Send; the confirmation Back → Send now. `Ctrl`/`Cmd`+`Enter` sends from the text, `Enter` is a line break. `#` + a letter or `@` + a character opens suggestions (field behaviour, a text change, so `AltGr`+`Q` typing `@` fires nothing): `↑`/`↓` move, `Enter`/`Tab` take, `Esc` puts them away, a second `Esc` closes the sheet (draft kept) | in the report sheet | implemented |
@@ -194,11 +195,13 @@ Two independent things, both stored per account:
   opponent's. None ever skips a row where *this* seat is the one declaring:
   a skip is `DeclareNoAttackers` / `DeclareNoBlockers` there, not a pass, and
   a preset that skipped a declaration step would be answering it.
-- **`AutoRules`** — four switches (`prefs::AutoRules`): pass a window that
+- **`AutoRules`** — five switches (`prefs::AutoRules`): pass a window that
   offers nothing at all (off by default since 12.11.2026, as the owner's own
   account has it; on before); pass through opponents' turns
-  (priority only, never a block; off by default); answer "no attackers" when
-  nothing can attack (on); the same for blocks (on).
+  (priority only, never a block; off by default); pass whenever something is
+  on the stack (`pass_stack`, off by default, 15.12.2026); answer "no
+  attackers" when nothing can attack (on); the same for blocks (on). The
+  second and the third are also **the shelf's two switches** (below).
 - **Priority holds** — `F6` and `F7`, and the only automation that lives in
   the *engine* rather than in the client. The rail and `AutoRules` answer for
   a player who is still being asked; a hold tells the engine not to ask, which
@@ -209,8 +212,8 @@ Three things about holds are load-bearing. Every one of them **cancels
 itself** (`PriorityHold` in `crates/baylee-engine/src/choice/automation.rs`): `F6` ends
 when the stack empties *or* when anything is added to it, because the moment
 somebody responds to what was being let through is exactly the moment a player
-wants the question back. There is deliberately no "never ask me again" — a
-hold that could outlive its reason is a hold that loses a game quietly.
+wants the question back. A hold that could outlive its reason is a hold that
+loses a game quietly, which is why neither key starts one that lasts.
 
 Both keys **cancel** a running hold rather than replacing it, so a player who
 has stopped being asked does not have to remember which key did it. And a
@@ -233,6 +236,50 @@ That is also why the decision clock is anchored to `Session::decision_seq`
 rather than to `Session::seq`: a hold produces a frame without moving the game,
 and a clock counting frames would restart on every press of `F6` at the other
 end of the table. Nobody but the seat being asked may wind its clock.
+
+### The shelf's two switches: "never ask me" for priority alone
+
+This section used to say there was deliberately no "never ask me again". The
+owner overrode that on 15.12.2026 for a five-player table, where a seat is
+handed priority dozens of times a turn and answers almost none of them: *"man
+wird nur dann aufgefordert, wenn man eine Entscheidung treffen muss"*. So
+while this seat is **not** being asked, two switches stand on the shelf where
+its answers stand (`hud/ledge/switches.rs`):
+
+- **Auto-pass turns** (de *Züge automatisch passen*, a fast-forward mark):
+  `AutoRules::skip_opponent_turns`, the same switch as *Pass through
+  opponents' turns* in Settings › Gameplay, so a press on either is one
+  write and the other redraws. On another player's turn it passes priority;
+  this seat's own turn is untouched, and a red rail step still asks, as it
+  did. With another side's spell or ability on the stack it asks, as it did.
+- **Auto-pass stack** (de *Stapel automatisch passen*, the layer-group mark
+  with a small fast-forward): `AutoRules::pass_stack`, its own row in the
+  settings. Whenever this seat gets priority with anything on the stack,
+  whoever's it is and on any turn, it passes. It is the one pass a red step
+  does not hold, because a red step names a step and the step's own window,
+  with the stack empty, still asks; and a cleanup window with a trigger on
+  the stack is a stack like any other.
+
+Both stay on until pressed off (they are the account's, like the rail), and
+each draws its state: a candle edge, candle marks and a lit switch glyph when
+on, a hairline ghost when off. A switch answers the **press**: the shelf is
+rebuilt on every view, and views stream in exactly while the switches are
+passing for the seat, so a click whose release landed on the rebuilt shelf
+would be lost.
+
+Why they are safe to leave on where a hold that outlived its reason was not:
+they answer **only a plain priority window** (`Pending::Priority`) and
+nothing that is a decision. Declaring attackers or blockers, targets, modes,
+a "may", the mulligan and its bottom, a discard, the order of triggers, a
+number, a card, a player, a colour or a pile is asked exactly as before
+(`automation::shelf_switches`, an exhaustive match over the engine's
+questions, so a new kind of question does not compile until somebody says
+which side it is on). Nor do they pass a payment window (a miracle, a tax),
+a run's equipment resolving, a stack stop the player marked, or under a plan
+of taps in flight. The engine holds (`F6`, `F7`) are unchanged and still
+cancel themselves; the switches are the client's and never reach the wire.
+Together, the two leave a seat asked for its own turn's empty windows, its
+red steps and its decisions.
 
 ## Arming
 
@@ -382,6 +429,21 @@ way the ability sheet closes when one of its rows arms.
 
 One way is not a question and no chooser opens — the click then arms what it
 always armed, in two presses rather than three.
+
+**A spell that chooses more than one mode ticks** ("choose one or more",
+"choose two", spree; `docs/client.md` §"Which way to cast it is asked before
+anything is tapped"). Its rows are its modes, each with a box, and a last row
+that casts what is ticked and carries the `Enter` cap instead of a digit. The
+keys are the zone browser's sheet's (§"The sheet a question opened"): a digit
+ticks or unticks the mode on its row and casts nothing, so several digits in a
+row tick several modes; `Space` and the activate key tick the row the cursor
+is on, or press it when it is the cast row or another way to cast; `Enter`
+casts what is ticked, and with nothing castable ticked holds the frame and
+does nothing. `W`/`S` and `A`/`D` walk every row, the cast row included. A
+mode that cannot join what is ticked (a third mode of "choose two", a mode
+with no legal target) is drawn dim and refuses the tick. The cast row arms,
+as every row here does, and the next press pays. `Esc` puts this client's
+own chooser away with its ticks; the engine's own cannot be put away.
 
 While it stands it holds the **whole** prompt bar: the pass and skip-turn
 answers are not drawn under it, because those answer the priority window it

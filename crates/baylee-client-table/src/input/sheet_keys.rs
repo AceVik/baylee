@@ -55,6 +55,20 @@ pub(super) fn sheet_digits(typed: &mut MessageReader<KeyboardInput>, duel: &mut 
     if pressed.is_empty() {
         return false;
     }
+    // A "choose one or more" chooser, from either end: each digit ticks the
+    // mode it names, so every digit of the frame is read; a digit on another
+    // way takes it, and the frame ends there (`crate::modesheet`).
+    if crate::modesheet::standing(duel).is_some() {
+        for digit in pressed {
+            if !digit
+                .to_digit(10)
+                .is_some_and(|digit| mode_sheet_digit(duel, digit))
+            {
+                break;
+            }
+        }
+        return true;
+    }
     let mut took = false;
     for digit in pressed {
         if duel.granted_menu.open {

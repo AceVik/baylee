@@ -440,6 +440,8 @@ enum Mode {
         /// rather than a `Defender` so it can be stepped through with one
         /// key, which is the whole point of having it.
         focus: usize,
+        /// The creatures the next defender chosen takes ([`attack::Lead`]).
+        lead: attack::Lead,
     },
     /// Blocker declarations.
     Blockers {
@@ -550,6 +552,8 @@ pub struct Interaction {
     /// Local detail view of this question. Never part of an answer.
     split_choices: bool,
     history: undo::History,
+    /// The answer built here went to the host ([`Self::mark_sent`]).
+    sent: bool,
 }
 
 impl Interaction {
@@ -572,6 +576,7 @@ impl Interaction {
             choice_index: matches!(mode, Mode::Prevention(_)).then_some(0),
             split_choices: false,
             history: undo::History::default(),
+            sent: false,
             mode,
             picks: Vec::new(),
             number,
@@ -630,7 +635,27 @@ impl Interaction {
             *fresh = built.clone();
             next.choice_index = old.choice_index;
         }
+        // An attack declaration asked again keeps its pairs, its aim and
+        // its lead. Built afresh it put the aim back on the first defender
+        // with nothing said, and a creature pressed next went there: at a
+        // table of several opponents, a seat the player never chose. Only
+        // a draft still being built: one already sent is an answer, and the
+        // same question after it (a refusal, a second combat) starts over.
+        if let Some(old) = previous.filter(|old| old.seat == seat && !old.sent)
+            && same_attack_question(&old.pending, &next.pending)
+            && let (fresh @ Mode::Attackers { .. }, built @ Mode::Attackers { .. }) =
+                (&mut next.mode, &old.mode)
+        {
+            *fresh = built.clone();
+        }
         next
+    }
+
+    /// The answer built here has gone to the host. The same question asked
+    /// again is then a new one, and [`Self::new_keeping`] keeps none of
+    /// this draft for it.
+    pub const fn mark_sent(&mut self) {
+        self.sent = true;
     }
 
     fn mode_for(pending: &Pending, seat: PlayerId) -> Mode {
@@ -687,6 +712,7 @@ impl Interaction {
                 defenders: defenders.clone(),
                 pairs: Vec::new(),
                 focus: 0,
+                lead: attack::Lead::opening(defenders),
             },
             // The blocks a requirement asks for (CR 509.1c) start chosen:
             // the engine refuses a declaration obeying fewer of them, and a
@@ -1092,6 +1118,7 @@ impl Interaction {
                 defenders,
                 pairs,
                 focus,
+                ..
             } => {
                 defenders.contains(&Defender::Planeswalker(id))
                     || defenders.contains(&Defender::Battle(id))
@@ -1239,15 +1266,17 @@ impl Interaction {
                 defenders,
                 pairs,
                 focus,
+                lead,
             } => {
                 // A planeswalker is both a thing to attack and, for its
                 // controller, a permanent on the board. Here it can only mean
-                // "send the next attacker at this", so that comes first.
+                // "send the next attacker at this", or the ones just sent
+                // with nowhere chosen (`attack::Lead`), so that comes first.
                 if let Some(at) = defenders
                     .iter()
                     .position(|d| matches!(d, Defender::Planeswalker(object) | Defender::Battle(object) if *object == id))
                 {
-                    *focus = at;
+                    attack::aim(&self.pending, defenders, pairs, focus, lead, at);
                     return SelectionOutcome::Added;
                 }
                 if !candidates.contains(&id) {
@@ -1266,15 +1295,18 @@ impl Interaction {
                     if pairs[pos].1 == defender || !attacker_may_attack(&self.pending, id, defender)
                     {
                         pairs.remove(pos);
+                        lead.withdrawn(id);
                         return SelectionOutcome::Removed;
                     }
                     pairs[pos].1 = defender;
+                    lead.sent(id);
                     return SelectionOutcome::Added;
                 }
                 if !attacker_may_attack(&self.pending, id, defender) {
                     return SelectionOutcome::Rejected;
                 }
                 pairs.push((id, defender));
+                lead.sent(id);
                 SelectionOutcome::Added
             }
             Mode::Blockers {
@@ -1560,9 +1592,13 @@ impl Interaction {
     /// exactly one thing to attack and the focus starts on it.
     pub fn cycle_focus(&mut self, delta: i32) -> Option<Pick> {
         let (len, focus) = match &mut self.mode {
-            Mode::Attackers {
-                defenders, focus, ..
-            } => (defenders.len(), focus),
+            // A defender chosen like any other: a run of steps carries the
+            // lead its first step took, and a step that moved one is a step
+            // Undo takes back.
+            Mode::Attackers { .. } => {
+                self.edit(|i| i.walk_attack_aim(delta));
+                return self.aim();
+            }
             Mode::Blockers {
                 attackers, focus, ..
             } => (attackers.len(), focus),
@@ -1736,9 +1772,16 @@ impl Interaction {
         self.choice_index = None;
         match &mut self.mode {
             Mode::TextReplacement(draft) => *draft = crate::text_choice::Draft::new(draft.kind),
-            Mode::Attackers { pairs, focus, .. } => {
+            Mode::Attackers {
+                defenders,
+                pairs,
+                focus,
+                lead,
+                ..
+            } => {
                 pairs.clear();
                 *focus = 0;
+                *lead = attack::Lead::opening(defenders);
             }
             Mode::Blockers { pairs, focus, .. } => {
                 pairs.clear();
@@ -1773,6 +1816,7 @@ impl Interaction {
             candidates,
             defenders,
             pairs,
+            lead,
             ..
         } = &mut self.mode
         else {
@@ -1783,6 +1827,8 @@ impl Interaction {
         }
         pairs.retain(|(a, _)| *a != attacker);
         pairs.push((attacker, defender));
+        // Named with its defender, so it goes where it was put.
+        lead.withdrawn(attacker);
         true
     }
 
@@ -1926,11 +1972,34 @@ impl Interaction {
     /// `ObjectId` to be named by — not because targeting a face is a
     /// different kind of choice. `min`/`max` count across both halves, so
     /// the two must be answered together.
+    ///
+    /// In an attack declaration a seat the engine offers as a defender is
+    /// aimed at, as a planeswalker tapped on the table is: a seat's plate
+    /// or tab is where a player points at a face. Until 15.12.2026 the
+    /// press was refused there, and a tab moved the camera instead.
     pub fn toggle_player(&mut self, player: PlayerId) -> SelectionOutcome {
         self.edit(|i| i.edit_seat(player))
     }
 
     fn edit_seat(&mut self, player: PlayerId) -> SelectionOutcome {
+        if let Mode::Attackers {
+            defenders,
+            pairs,
+            focus,
+            lead,
+            ..
+        } = &mut self.mode
+        {
+            return match defenders
+                .iter()
+                .position(|d| *d == Defender::Player(player))
+            {
+                Some(at) if attack::aim(&self.pending, defenders, pairs, focus, lead, at) => {
+                    SelectionOutcome::Added
+                }
+                _ => SelectionOutcome::Rejected,
+            };
+        }
         let Mode::Objects {
             options,
             player_options,
@@ -2444,6 +2513,10 @@ fn cast_choice_headline(options: &[CastModeDesc], lang: Lang) -> String {
             .all(|option| matches!(option.kind, baylee_engine::choice::CastModeKind::Counter(_)))
     {
         Phrase::ChooseCounterKind
+    } else if crate::modepick::ModeSets::of_options(options).is_some() {
+        // Sets of modes are drawn as modes to tick and one row that casts
+        // them (`modepick`), so the headline says what the rows ask.
+        Phrase::ChooseModes
     } else if !options.is_empty()
         && options
             .iter()
@@ -2468,6 +2541,43 @@ fn attacker_may_attack(pending: &Pending, attacker: ObjectId, defender: Defender
             .find(|l| l.creature == attacker)
             .is_none_or(|l| l.defenders.contains(&defender)),
         _ => true,
+    }
+}
+
+/// Whether two questions are the same attack declaration asked again: the
+/// same player, creatures, defenders and every rule on them, so a draft
+/// built against one is a draft of the other.
+fn same_attack_question(a: &Pending, b: &Pending) -> bool {
+    match (a, b) {
+        (
+            Pending::ChooseAttackers {
+                player,
+                attackers,
+                defenders,
+                required,
+                alone,
+                minimum_required,
+                limits,
+            },
+            Pending::ChooseAttackers {
+                player: player_b,
+                attackers: attackers_b,
+                defenders: defenders_b,
+                required: required_b,
+                alone: alone_b,
+                minimum_required: minimum_b,
+                limits: limits_b,
+            },
+        ) => {
+            player == player_b
+                && attackers == attackers_b
+                && defenders == defenders_b
+                && required == required_b
+                && alone == alone_b
+                && minimum_required == minimum_b
+                && limits == limits_b
+        }
+        _ => false,
     }
 }
 

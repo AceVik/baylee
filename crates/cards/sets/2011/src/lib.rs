@@ -1065,6 +1065,8 @@ pub mod suture_priest;
 pub mod swiftfoot_boots;
 #[path = "mbs/sword_of_feast_and_famine.rs"]
 pub mod sword_of_feast_and_famine;
+#[path = "nph/sword_of_war_and_peace.rs"]
+pub mod sword_of_war_and_peace;
 #[path = "cmd/syphon_flesh.rs"]
 pub mod syphon_flesh;
 #[path = "mbs/tangle_hulk.rs"]

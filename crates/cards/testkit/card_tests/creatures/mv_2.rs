@@ -276,6 +276,7 @@ mod plaguebearer;
 mod plant_elemental;
 mod priest_of_titania;
 mod priest_of_yawgmoth;
+mod professor_hojo;
 mod prosperous_innkeeper;
 mod putrid_leech;
 mod putrid_warrior;

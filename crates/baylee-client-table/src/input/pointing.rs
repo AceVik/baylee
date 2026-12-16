@@ -179,7 +179,8 @@ pub fn pointer(
                 continue;
             }
             // A seat is a legal target of what is being cast ("any target",
-            // CR 115.4), so the tab is how a player points at a face. It only
+            // CR 115.4), or a defender this seat's attack may be sent at, so
+            // the tab is how a player points at a face. It only
             // stops being a camera control while that is true — and a click
             // past `max` is swallowed rather than moving the camera, because
             // the player was aiming at a face and missing by one is not a

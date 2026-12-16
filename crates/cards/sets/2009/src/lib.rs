@@ -323,6 +323,8 @@ pub mod fight_to_the_death;
 pub mod filigree_angel;
 #[path = "con_/filigree_fracture.rs"]
 pub mod filigree_fracture;
+#[path = "arb/finest_hour.rs"]
+pub mod finest_hour;
 #[path = "arb/firewild_borderpost.rs"]
 pub mod firewild_borderpost;
 #[path = "con_/fleshformer.rs"]

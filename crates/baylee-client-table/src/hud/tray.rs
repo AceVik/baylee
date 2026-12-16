@@ -619,7 +619,9 @@ pub struct TrayRevision {
     window: (i32, i32),
     /// Whether the search field's `?` syntax sheet stands open.
     syntax: bool,
-    /// Whether the Stack panel stands on the right edge (shifts sheet left of it).
+    /// Whether the Stack panel stands in its column on the right edge (shifts
+    /// the sheet left of it): an open stack whose panel the player has not
+    /// put elsewhere (`stack::holds_its_column`).
     stack_open: bool,
     /// Set by whatever has just finished changing the sheet's **size**.
     ///
@@ -705,7 +707,7 @@ pub fn sync_tray(
     };
     let raw_syntax = syntax.is_some_and(|s| s.open);
     let syntax_open = raw_syntax && browser.sheet.open() && duel.browser.builder().is_none();
-    let stack_open = duel.board.as_ref().is_some_and(|b| !b.stack.is_empty());
+    let stack_open = super::stack::holds_its_column(&duel, settings.stack_panel_at);
     if raw_syntax && !syntax_open {
         commands.insert_resource(TraySyntax { open: false });
     }
@@ -858,7 +860,7 @@ pub fn sync_tray(
         duel.interaction.as_ref(),
         view,
         band_in(window),
-        super::stack::stack_clearance(&duel, window),
+        super::stack::stack_clearance(&duel, settings.stack_panel_at, window),
         settings.zone_browser,
     );
     let keys = prefs.as_deref().and_then(|prefs| keys_hint(prefs, lang));

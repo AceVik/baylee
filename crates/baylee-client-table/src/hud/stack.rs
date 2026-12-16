@@ -51,6 +51,7 @@ mod cards;
 mod controls;
 mod entry;
 mod motion;
+mod place;
 pub(in crate::hud) mod sentence;
 
 use cards::{spawn_stack_card, spawn_stack_sentence, spawn_stack_targets, stack_face};
@@ -58,6 +59,8 @@ use controls::spawn_controls;
 pub(in crate::hud) use entry::stack_item_goods;
 use entry::{bar_colours, fill_bar, spawn_stack_entry};
 pub use motion::ease_the_stack_in;
+pub(in crate::hud) use place::room_for;
+pub use place::{StackDrag, StackGrip, stack_drag};
 pub(super) use sentence::*;
 
 /// Remember the user's choice across retained HUD rebuilds.
@@ -66,6 +69,10 @@ pub struct StackFold {
     collapsed: bool,
     open: f32,
     groups: Vec<(ObjectId, bool, f32)>,
+    /// How tall the panel's head and controls stood at its last layout,
+    /// in logical pixels: kept across a rebuild, whose fresh panel is not
+    /// laid out yet, so a placed panel does not drop for a frame.
+    unlisted: f32,
 }
 impl Default for StackFold {
     fn default() -> Self {
@@ -73,10 +80,21 @@ impl Default for StackFold {
             collapsed: false,
             open: 1.0,
             groups: Vec::new(),
+            unlisted: 0.0,
         }
     }
 }
 impl StackFold {
+    /// How much of a placed panel stands above the hand zone while nobody
+    /// holds it ([`room_for`]'s `tall`): its head and controls as last laid
+    /// out, and one top row. The one reading of it, for who draws the panel
+    /// ([`fold_the_stack`]) and who takes hold of it where it is drawn
+    /// ([`stack_drag`]).
+    #[must_use]
+    pub(in crate::hud) fn standing(&self) -> f32 {
+        self.unlisted + STACK_FULL_HEIGHT
+    }
+
     /// Whether the stack group anchored at `group_id` is expanded.
     #[must_use]
     pub fn is_group_expanded(&self, group_id: ObjectId) -> bool {
@@ -412,7 +430,11 @@ fn moved(from: f32, to: f32) -> bool {
 type StackViewportQuery<'w, 's> = Query<
     'w,
     's,
-    (&'static mut Node, &'static mut Visibility),
+    (
+        &'static mut Node,
+        &'static mut Visibility,
+        &'static ComputedNode,
+    ),
     (
         With<StackViewport>,
         Without<StackPanel>,
@@ -593,7 +615,7 @@ type StackGroupBodyQuery<'w, 's> = Query<
 type StackPanelQuery<'w, 's> = Query<
     'w,
     's,
-    &'static mut Node,
+    (&'static mut Node, &'static ComputedNode),
     (
         With<StackPanel>,
         Without<StackViewport>,
@@ -606,39 +628,32 @@ type StackGroupToggleQuery<'w, 's> =
 
 /// Right-edge horizontal clearance that keeps desktop in-game panels (Tower
 /// items drawer, Game Log, Zone Browser / Trigger Order) completely left of an
-/// open Stack panel. Returns zero while the stack is empty or on a phone.
+/// open Stack panel standing in its column. Returns zero while the stack is
+/// empty, on a phone, and where the player has put the panel elsewhere
+/// (`placed`, [`crate::settings::ClientSettings::stack_panel_at`]): the
+/// column is empty then, and the player chose where the panel stands.
 #[must_use]
-pub(in crate::hud) fn stack_clearance(duel: &Duel, window: Vec2) -> f32 {
+pub(in crate::hud) fn stack_clearance(
+    duel: &Duel,
+    placed: Option<crate::settings::StackPanelPlace>,
+    window: Vec2,
+) -> f32 {
     use baylee_client_core::tableview::TableFrame;
-    let stack_open = duel.board.as_ref().is_some_and(|b| !b.stack.is_empty());
-    if !stack_open || TableFrame::of(window.x, window.y) == TableFrame::Phone {
+    if !holds_its_column(duel, placed) || TableFrame::of(window.x, window.y) == TableFrame::Phone {
         return 0.0;
     }
     EDGE + STACK_PANEL_W + 12.0
 }
 
-/// The room an open stack panel may take on a desktop, as a window
-/// rectangle, for what must stay clear of it: a seat's plate with its life
-/// total stood under the panel, which then covered it (QA 06.12.2026, #7).
-/// The whole column the panel may grow into, so a stack that grows does not
-/// cover the plate a frame later. `None` while no stack is open, and on a
-/// phone, whose panel stands elsewhere.
+/// Whether an open stack's panel stands in its column on the right edge:
+/// what a gate on [`stack_clearance`] compares, since the drag writes the
+/// place without marking the settings changed.
 #[must_use]
-pub(in crate::hud) fn open_room(duel: &Duel, window: Vec2) -> Option<Rect> {
-    (stack_clearance(duel, window) > 0.0).then(|| room_rect(window))
-}
-
-/// [`open_room`]'s rectangle, for a desktop window, whether or not a stack
-/// stands in it.
-#[must_use]
-pub(in crate::hud) fn room_rect(window: Vec2) -> Rect {
-    let room = panel_room(window, 0.0, 0.0);
-    Rect::new(
-        window.x - room.right - room.width,
-        room.top,
-        window.x - room.right,
-        room.top + room.max_height,
-    )
+pub(in crate::hud) fn holds_its_column(
+    duel: &Duel,
+    placed: Option<crate::settings::StackPanelPlace>,
+) -> bool {
+    placed.is_none() && duel.board.as_ref().is_some_and(|b| !b.stack.is_empty())
 }
 
 type StackMenuQuery<'w, 's> = Query<
@@ -678,6 +693,7 @@ pub fn fold_the_stack(
     mut toggles: Query<&mut Text, (With<StackToggle>, Without<StackGroupToggleText>)>,
     mut group_bodies: StackGroupBodyQuery,
     mut group_toggles: StackGroupToggleQuery,
+    settings: Option<Res<crate::settings::ClientSettings>>,
 ) {
     let reduce_motion = prefs.all().reduce_motion;
     let step = crate::hud::motion::exp_step(16.0, time.delta_secs(), reduce_motion);
@@ -693,6 +709,25 @@ pub fn fold_the_stack(
             fold.open = next;
         }
     }
+    let placed_at = settings.as_deref().and_then(|s| s.stack_panel_at);
+    // What a placed panel keeps above the hand zone: all of it that is not
+    // its list — the head and the controls, which grow with the entry they
+    // answer for — and one top row. Measured off the last layout, so a panel
+    // let down low stands up as far as a new entry's controls need and back
+    // down when they go, and the place the player chose is kept.
+    if let Some(measured) = panels
+        .iter()
+        .zip(bodies.iter())
+        .map(|((_, panel), (_, _, list))| {
+            (panel.size().y - list.size().y) * panel.inverse_scale_factor()
+        })
+        .find(|rest| *rest > 0.0)
+        && (measured - fold.unlisted).abs() > 0.5
+    {
+        // Unmarked: what watches the fold is the player's folding.
+        fold.bypass_change_detection().unlisted = measured;
+    }
+    let standing = fold.standing();
     let mut room = windows.single().map_or(
         PanelRoom {
             top: TOP_CLEAR,
@@ -702,15 +737,22 @@ pub fn fold_the_stack(
             phone: false,
         },
         |w| {
-            panel_room(
+            room_for(
                 crate::hud::scale::space(w, ui.as_deref()),
-                // No table, no drawer to follow: drawn open.
-                duel.as_ref().map_or(1.0, |duel| duel.hand_shown),
-                strip_right(strips.iter()),
+                (
+                    // No table, no drawer to follow: drawn open.
+                    duel.as_ref().map_or(1.0, |duel| duel.hand_shown),
+                    strip_right(strips.iter()),
+                ),
+                placed_at,
+                standing,
             )
         },
     );
+    // The game menu opens over the column's foot; a panel the player put
+    // elsewhere is not in its way.
     if !room.phone
+        && placed_at.is_none()
         && duel
             .as_ref()
             .is_some_and(|d| d.game_menu && d.ending().is_none())
@@ -723,7 +765,7 @@ pub fn fold_the_stack(
             }
         }
     }
-    for mut node in &mut panels {
+    for (mut node, _) in &mut panels {
         // Through `bypass_change_detection` and marked changed only on a
         // real move: every frame used to write all of these.
         let node_ref = node.bypass_change_detection();
@@ -743,7 +785,7 @@ pub fn fold_the_stack(
     } else {
         0.0
     };
-    for (mut node, mut visibility) in &mut bodies {
+    for (mut node, mut visibility, _) in &mut bodies {
         let node_ref = node.bypass_change_detection();
         if set_px(&mut node_ref.max_height, cap) | set_px(&mut node_ref.min_height, floor) {
             node.set_changed();
@@ -1382,8 +1424,13 @@ pub(super) fn spawn_stack_panel(
     // spent a second line of a panel that has to fit `STACK_COMPACT_ROWS`
     // entries under it — and read as a second heading rather than as a note
     // beside the first.
+    // The head is what the player drags the panel by on a desktop (the
+    // owner, 16.12.2026; `place::stack_drag`): it takes the pointer, and
+    // its words do not, so a press on the title holds the panel. On a phone
+    // the panel stands where `panel_room` puts it and the drag lets it be.
     let head = commands
         .spawn((
+            StackGrip,
             Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
@@ -1391,7 +1438,7 @@ pub(super) fn spawn_stack_panel(
                 column_gap: px(8),
                 ..default()
             },
-            Pickable::IGNORE,
+            Pickable::default(),
         ))
         .id();
     commands.entity(panel).add_child(head);

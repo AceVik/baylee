@@ -1013,6 +1013,139 @@ pub fn badge_quad_rect(place: BadgePlace) -> [f32; 4] {
     with_its_shadow(badge_rect(COUNT_MAX, place))
 }
 
+/// The room a merged card's count has past its card's right edge
+/// [`BadgePlace::Beside`], shadow and all, in card widths: what the cell a
+/// merged card holds after it ([`crate::layout::HELD_PITCH`]) leaves when
+/// the card after it stands tapped, which is also what a tapped card leaves
+/// under its right end in its lane, where its badge turns to lie. The
+/// widest body ([`BADGE_REACH`]) fills it.
+pub const BADGE_ROOM: f32 =
+    crate::layout::HELD_PITCH - f32::midpoint(crate::layout::CARD_SPAN, crate::layout::CARD_WIDTH);
+const _: () = assert!(BADGE_REACH <= BADGE_ROOM);
+
+/// How tall a merged card's figures stand on the screen at the least, in
+/// the interface's pixels (the owner, 16.12.2026, option A: "readable at
+/// every seat count"): a little over a pile's ([`PILE_FIGURE_PX`]), which
+/// is read beside a zone and not on a card.
+pub const TABLE_FIGURE_PX: f32 = 10.0;
+
+/// How far down its own card a grown count may reach on a card that wears
+/// no strip, in card widths: the art's foot ([`crate::cardrail::M15_SEAM`]).
+/// The type line, the text and the printed box stay in sight.
+pub const TABLE_FOOT_BARE: f32 = crate::cardrail::M15_SEAM * crate::cardrail::CARD_TALL;
+
+/// What a count on the table is drawn for: how long one card width of its
+/// card stands on the screen, in the interface's pixels (`None`: not
+/// measured, the room alone decides), and how far down its own card a grown
+/// count may reach ([`table_foot`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CountSight {
+    /// One card width on the screen.
+    pub card_px: Option<f32>,
+    /// The lowest a grown count reaches down its card, in card widths.
+    pub foot: f32,
+}
+
+impl CountSight {
+    /// Not measured: the count grows into its room and no further.
+    pub const UNMEASURED: Self = Self {
+        card_px: None,
+        foot: TABLE_FOOT_BARE,
+    };
+}
+
+/// How far down its card a grown count may reach: to the art's foot, or
+/// above the card's strip, shadow and all, where it wears one (`strip_top`,
+/// [`crate::cardrail::Strip::rect`]'s top), so the two never lie on each
+/// other.
+#[must_use]
+pub fn table_foot(strip_top: Option<f32>) -> f32 {
+    strip_top.map_or(TABLE_FOOT_BARE, |top| {
+        (top - crate::cardrail::SHADOW_MARGIN).min(TABLE_FOOT_BARE)
+    })
+}
+
+/// How much larger a merged card's count of `count` stands on the table
+/// than on the preview.
+///
+/// Beside its card it first grows into its room off the card's right edge
+/// (16.12.2026, "Mach die xN auf den Kartenstapeln auf dem Battlefield
+/// größer": a third larger for one figure). Where that leaves its figures
+/// shorter than [`TABLE_FIGURE_PX`] on the screen — every table but the
+/// largest cards' — it grows on to that floor (the owner's option A of the
+/// same day), lying wholly on its own card's top-right corner
+/// ([`table_badge_rect`]): no wider than the card and no lower than
+/// `sight.foot`, so on the smallest boards it stops short of the floor. Over
+/// its card (an ultrawide duel) it stays as it is: its rows leave it the
+/// felt [`BADGE_RISE`] tall and no more, and a fanned row there lays the
+/// next card over its card's corner. An attachment mark ([`BADGE_ATTACHED`])
+/// is not a count and stays as it is too.
+#[must_use]
+pub fn table_badge_scale(count: u32, place: BadgePlace, sight: CountSight) -> f32 {
+    if place == BadgePlace::Above || count & BADGE_ATTACHED != 0 {
+        return 1.0;
+    }
+    let room = room_scale(count, place);
+    let floor = sight
+        .card_px
+        .filter(|px| *px > 0.0)
+        .map_or(0.0, |px| TABLE_FIGURE_PX / (badge_cap(count) * px));
+    if floor <= room {
+        return room;
+    }
+    floor.min(table_badge_most(count, sight.foot)).max(room)
+}
+
+/// The room's own growth beside a card: the whole badge from the printed
+/// border to the end of [`BADGE_ROOM`].
+fn room_scale(count: u32, place: BadgePlace) -> f32 {
+    let [x0, _, x1, _] = with_its_shadow(badge_rect(count, place));
+    ((1.0 + BADGE_ROOM - x0) / (x1 - x0)).max(1.0)
+}
+
+/// The most a count beside its card grows lying on its own card: its quad,
+/// shadow and all, no wider than the card and no lower than `foot`.
+#[must_use]
+pub fn table_badge_most(count: u32, foot: f32) -> f32 {
+    let [x0, y0, x1, y1] = with_its_shadow(badge_rect(count, BadgePlace::Beside));
+    (1.0 / (x1 - x0)).min(foot / (y1 - y0))
+}
+
+/// The quad a badge saying `count` is drawn in on a card on the table, the
+/// same way round as [`badge_rect`], before [`table_badge_scale`]: a count's
+/// own body and all of its shadow, so the room it is scaled into is the
+/// room its figures take, and an attachment mark's [`badge_quad_rect`].
+#[must_use]
+pub fn table_badge_quad_rect(count: u32, place: BadgePlace) -> [f32; 4] {
+    if count & BADGE_ATTACHED != 0 {
+        badge_quad_rect(place)
+    } else {
+        with_its_shadow(badge_rect(count, place))
+    }
+}
+
+/// Where that quad lies on its card, grown by [`table_badge_scale`].
+///
+/// Grown into its room alone, from the corner it is anchored by: beside the
+/// card its top-left, on the printed border at the card's top edge, so it
+/// grows right off the card and down its edge; over the card its
+/// bottom-right. Grown past its room to the floor, beside the card, it lies
+/// wholly on its own card instead: its right end on the card's right edge
+/// and its top on the card's top edge, over the cost, so it reaches no other
+/// card however its own taps — a merged card holds the cell after it, and
+/// whatever lies under it lies under the badge too.
+#[must_use]
+pub fn table_badge_rect(count: u32, place: BadgePlace, sight: CountSight) -> [f32; 4] {
+    let [x0, y0, x1, y1] = table_badge_quad_rect(count, place);
+    let grow = table_badge_scale(count, place, sight);
+    let (w, h) = ((x1 - x0) * grow, (y1 - y0) * grow);
+    match place {
+        BadgePlace::Beside if grow > room_scale(count, place) + 1e-4 => [1.0 - w, 0.0, 1.0, h],
+        BadgePlace::Beside => [x0, y0, x0 + w, y0 + h],
+        BadgePlace::Above => [x1 - w, y1 - h, x1, y1],
+    }
+}
+
 /// A badge's body and all of its shadow.
 fn with_its_shadow([x0, y0, x1, y1]: [f32; 4]) -> [f32; 4] {
     let [dx, dy] = BADGE_DROP;
@@ -1709,6 +1842,122 @@ mod tests {
             "the quad stands {} over the card, BADGE_RISE says {BADGE_RISE}",
             -y0
         );
+    }
+
+    /// The owner, 16.12.2026: the counts on the battlefield's piles drawn
+    /// larger. Beside its card a count grows into all of its room and no
+    /// further: for every count its grown quad, shadow and all, starts on
+    /// the printed border, stands on the card's top edge and not over it,
+    /// and ends inside [`BADGE_ROOM`]; one figure — the piles there mostly
+    /// are — grows by a third and more; nothing grows over the card, nor an
+    /// attachment mark; and the preview's badge is what it was.
+    #[test]
+    fn a_count_on_the_table_grows_into_its_room_and_no_further() {
+        let border = 1.0 - crate::cardrail::PRINTED_BORDER;
+        for count in COUNT_MIN..=COUNT_MAX {
+            let [x0, y0, x1, y1] =
+                table_badge_rect(count, BadgePlace::Beside, CountSight::UNMEASURED);
+            let grow = table_badge_scale(count, BadgePlace::Beside, CountSight::UNMEASURED);
+            assert!(grow >= 1.0, "×{count} shrank to {grow}");
+            assert!(
+                x0 >= border - 1e-6,
+                "×{count} starts inside the printed border"
+            );
+            assert!(y0 >= 0.0, "×{count} stands {y0} above its card");
+            assert!(
+                x1 - 1.0 <= BADGE_ROOM + 1e-6,
+                "×{count} reaches {} past its card and the room is {BADGE_ROOM}",
+                x1 - 1.0
+            );
+            assert!(
+                y1 < crate::cardrail::CARD_TALL,
+                "×{count} runs off the card's side"
+            );
+            assert!(
+                (table_badge_scale(count, BadgePlace::Above, CountSight::UNMEASURED) - 1.0).abs()
+                    < f32::EPSILON,
+                "×{count} grew over its card, where the rows leave it no room"
+            );
+        }
+        for count in COUNT_MIN..=9 {
+            assert!(
+                table_badge_scale(count, BadgePlace::Beside, CountSight::UNMEASURED) > 1.3,
+                "×{count} is not drawn clearly larger"
+            );
+        }
+        let mark = attached_word(2);
+        assert!(
+            (table_badge_scale(mark, BadgePlace::Beside, CountSight::UNMEASURED) - 1.0).abs()
+                < f32::EPSILON
+        );
+        assert_eq!(
+            table_badge_quad_rect(mark, BadgePlace::Beside),
+            badge_quad_rect(BadgePlace::Beside)
+        );
+    }
+
+    /// The owner's option A, 16.12.2026: a count on the table is readable at
+    /// every seat count. For every count and every card size from a ring's
+    /// smallest to a duel's largest, beside its card the figures stand
+    /// [`TABLE_FIGURE_PX`] tall on the screen, or as tall as its own card's
+    /// corner lets them where the card is drawn smaller than that allows;
+    /// grown past its room it lies wholly on its own card, under its top edge,
+    /// inside its width and above `foot`; where the room already allows more
+    /// it keeps the room's growth; over its card and as an attachment mark it
+    /// is what it was.
+    #[test]
+    fn a_count_on_the_table_reads_at_every_size_from_its_own_corner() {
+        let border = 1.0 - crate::cardrail::PRINTED_BORDER;
+        for foot in [
+            table_foot(None),
+            table_foot(Some(0.667)),
+            table_foot(Some(0.4)),
+        ] {
+            for count in [2, 3, 9, 10, 47, 99, 100, 999] {
+                for px in [8.0, 15.0, 20.0, 24.0, 30.0, 45.0, 60.0, 90.0, 140.0, 400.0] {
+                    let sight = CountSight {
+                        card_px: Some(px),
+                        foot,
+                    };
+                    let grow = table_badge_scale(count, BadgePlace::Beside, sight);
+                    let room = table_badge_scale(count, BadgePlace::Beside, CountSight::UNMEASURED);
+                    let figures = badge_cap(count) * grow * px;
+                    let most = table_badge_most(count, foot).max(room);
+                    let what = format!("×{count} on a card {px} px wide, foot {foot}");
+                    assert!(grow >= room - 1e-6, "{what}: shrank below its room");
+                    assert!(
+                        figures >= TABLE_FIGURE_PX - 1e-3 || (grow - most).abs() < 1e-4,
+                        "{what}: figures {figures:.1} px, and it could still grow"
+                    );
+                    let [x0, y0, x1, y1] = table_badge_rect(count, BadgePlace::Beside, sight);
+                    assert!(y0 >= 0.0, "{what}: stands over its card's top edge");
+                    if grow > room + 1e-4 {
+                        assert!(
+                            x0 >= -1e-5 && x1 <= 1.0 + 1e-5,
+                            "{what}: grown, it leaves its card: {x0}..{x1}"
+                        );
+                        assert!(y1 <= foot + 1e-5, "{what}: reaches {y1} below {foot}");
+                    } else {
+                        assert!(x0 >= border - 1e-6, "{what}: inside the printed border");
+                        assert!(x1 - 1.0 <= BADGE_ROOM + 1e-6, "{what}: past its room");
+                    }
+                    assert!(
+                        (table_badge_scale(count, BadgePlace::Above, sight) - 1.0).abs()
+                            < f32::EPSILON,
+                        "{what}: grew over its card"
+                    );
+                }
+            }
+        }
+        // A duel on a laptop: a card some 57 px wide reaches the floor.
+        let laptop = CountSight {
+            card_px: Some(57.0),
+            foot: TABLE_FOOT_BARE,
+        };
+        let grow = table_badge_scale(3, BadgePlace::Beside, laptop);
+        assert!((badge_cap(3) * grow * 57.0 - TABLE_FIGURE_PX).abs() < 1e-3);
+        let mark = attached_word(2);
+        assert!((table_badge_scale(mark, BadgePlace::Beside, laptop) - 1.0).abs() < f32::EPSILON);
     }
 
     /// And beside the card nothing of it stands above the card's top edge,

@@ -389,6 +389,8 @@ pub mod garland_knight_of_cornelia;
 pub mod gau_feral_youth;
 #[path = "fic/general_leo_cristophe.rs"]
 pub mod general_leo_cristophe;
+#[path = "fin/genji_glove.rs"]
+pub mod genji_glove;
 #[path = "fin/gigantoad.rs"]
 pub mod gigantoad;
 #[path = "fin/giott_king_of_the_dwarves.rs"]
@@ -641,6 +643,8 @@ pub mod piercing_exhale;
 pub mod poised_practitioner;
 #[path = "fin/poison_the_waters.rs"]
 pub mod poison_the_waters;
+#[path = "fic/professor_hojo.rs"]
+pub mod professor_hojo;
 #[path = "fic/protection_magic.rs"]
 pub mod protection_magic;
 #[path = "fin/pu_pu_ufo.rs"]
@@ -861,6 +865,8 @@ pub mod sultai_monument;
 pub mod summit_intimidator;
 #[path = "fin/summon_anima.rs"]
 pub mod summon_anima;
+#[path = "fin/summon_bahamut.rs"]
+pub mod summon_bahamut;
 #[path = "fin/summon_choco_mog.rs"]
 pub mod summon_choco_mog;
 #[path = "fin/summon_esper_ramuh.rs"]

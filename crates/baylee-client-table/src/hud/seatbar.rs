@@ -441,11 +441,11 @@ pub fn measure_shelves(
 #[allow(clippy::too_many_arguments)] // shared projection for bars and their attached mana
 pub fn place_seat_bars(
     shelves: Res<Shelves>,
-    mut duel: ResMut<Duel>,
+    duel: Res<Duel>,
     shown: Res<crate::table::ShownRig>,
     settings: Res<crate::settings::ClientSettings>,
     windows: Query<&Window>,
-    (ui, time, prefs): (Option<Res<UiScale>>, Res<Time>, Res<crate::prefs::Prefs>),
+    ui: Option<Res<UiScale>>,
     mut bars: Query<(
         &mut SeatBar,
         &mut Node,
@@ -459,21 +459,9 @@ pub fn place_seat_bars(
     let lens = shown.rig().zip(windows.single().ok()).map(|(rig, window)| {
         crate::table::Lens::new(rig, crate::hud::scale::space(window, ui.as_deref()))
     });
-    if let Some(lens) = &lens {
-        let open = crate::hud::stack::open_room(&duel, lens.window()).is_some();
-        let shift = attached::slide(
-            duel.plate_shift,
-            open,
-            time.delta_secs(),
-            prefs.all().reduce_motion,
-        );
-        if duel.plate_shift != Some(shift) {
-            duel.bypass_change_detection().plate_shift = Some(shift);
-        }
-        if let Some(layout) = duel.layout.as_ref() {
-            for (mount, mut node) in &mut pools {
-                mount.orient(layout, lens, &mut node);
-            }
+    if let (Some(lens), Some(layout)) = (&lens, duel.layout.as_ref()) {
+        for (mount, mut node) in &mut pools {
+            mount.orient(layout, lens, &mut node);
         }
     }
     for (mut bar, mut node, mut turn, panel) in &mut bars {

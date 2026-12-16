@@ -447,6 +447,20 @@ impl ChatUi {
     pub fn holds_keyboard(&self) -> bool {
         self.typing || self.swallow || self.vault_open
     }
+
+    /// The head's minimise button: it folds the open window to its head and,
+    /// pressed on the folded head, unfolds it again. (Only the pill stood
+    /// for a way back, and the pill is drawn only while the window is
+    /// shut, so a folded window could not be opened any more.)
+    pub fn toggle_minimised(&mut self) {
+        self.minimised = !self.minimised;
+        self.typing = false;
+    }
+
+    /// A tab pressed on the folded head opens the window on that tab.
+    pub fn unfold(&mut self) {
+        self.minimised = false;
+    }
 }
 
 /// Which of the chat's text boxes has the keys while [`ChatUi::typing`].
@@ -484,6 +498,39 @@ pub enum HeaderCount {
     Chat,
     /// The friends button: the friends online, and `•` while something waits.
     Friends,
+}
+
+/// A badge beating once after its count rose: its scale swells and settles
+/// in [`BadgePulse::SECONDS`] (owner, 15.12.2026), then the component goes.
+#[derive(Component, Default)]
+pub(crate) struct BadgePulse(f32);
+
+impl BadgePulse {
+    /// How long one beat lasts.
+    pub(crate) const SECONDS: f32 = 0.6;
+
+    /// The scale `t` seconds into a beat: 1, up to 1.35 and back, no jump.
+    pub(crate) fn scale(t: f32) -> f32 {
+        let x = (t / Self::SECONDS).clamp(0.0, 1.0);
+        1.0 + 0.35 * (std::f32::consts::PI * x).sin()
+    }
+}
+
+/// Runs the beats.
+fn pulse_badges(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut beats: Query<(Entity, &mut BadgePulse, &mut UiTransform)>,
+) {
+    for (entity, mut beat, mut transform) in &mut beats {
+        beat.0 += time.delta_secs();
+        if beat.0 >= BadgePulse::SECONDS {
+            transform.scale = Vec2::ONE;
+            commands.entity(entity).remove::<BadgePulse>();
+        } else {
+            transform.scale = Vec2::splat(BadgePulse::scale(beat.0));
+        }
+    }
 }
 
 /// The header counts as last written, so a header the lobby draws again
@@ -538,6 +585,8 @@ fn lobby_side(
     mut ui: ResMut<ChatUi>,
     mut counts: Query<(&HeaderCount, &mut Text, Option<&ChildOf>)>,
     mut badges: Query<&mut Visibility, With<crate::shellkit::role::Role>>,
+    mut commands: Commands,
+    mut shown: Local<usize>,
     mut fired: MessageReader<crate::shellkit::keys::ShellFired>,
     mut typed: MessageReader<bevy::input::keyboard::KeyboardInput>,
     stack: Option<Res<crate::shellkit::keys::ShellStack>>,
@@ -695,6 +744,14 @@ fn lobby_side(
             } else {
                 Visibility::Inherited
             });
+            // A count that rises beats once (`pulse_badges`); one that
+            // falls or stays does not.
+            if unread as usize > *shown {
+                commands
+                    .entity(parent.parent())
+                    .insert(BadgePulse::default());
+            }
+            *shown = unread as usize;
         }
     }
 }
@@ -775,7 +832,7 @@ pub(crate) fn install(app: &mut App) {
         .init_resource::<ChatUi>()
         .init_resource::<zoom::Zoom>()
         .init_resource::<zoom::Shell>()
-        .add_systems(Update, follow_the_zoom)
+        .add_systems(Update, (follow_the_zoom, pulse_badges))
         .add_systems(
             Update,
             (

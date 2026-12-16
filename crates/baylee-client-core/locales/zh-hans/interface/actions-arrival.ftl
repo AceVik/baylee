@@ -76,6 +76,7 @@ TapForRestricted = 横置以产生 { $mana }（有限制）
 TapForVariable = 横置以产生 X 点法术力（{ $mana }）
 SheetPressAgain = 确认
 SheetDigitPicks = 数字键选择
+SheetDigitTicks = 数字键勾选
 SheetCloses = 关闭
 SheetMorePage = 更多 – 第 { $page } 页，共 { $total } 页
 TapFor = 横置以产生 { $mana }

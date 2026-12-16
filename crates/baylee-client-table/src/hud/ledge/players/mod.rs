@@ -61,13 +61,16 @@
 //! third line. Eight seats on a laptop are the middle tier; eight on a phone
 //! held sideways are initials, life and hand.
 //!
-//! # The drawer stands over it
+//! # The drawer stands clear of it
 //!
-//! The drawer grows out of the same edge, centred, and at eight seats the row
-//! reaches past the window's middle. So the strip stands at the shelf's rung
-//! ([`Z_LEDGE`]) and is spawned before the drawer: a question that needs
-//! more than a line is read over the roster, and the roster is back when the
-//! question is answered.
+//! The drawer grows out of the same edge, centred, and from three seats the
+//! row reaches past where the drawer's left edge would be. It used to be read
+//! over the roster; but a chip is a seat to press, during an attack
+//! declaration the defender the waiting creatures go to, and the sheet, its
+//! folded pill and the incoming-attack line stood over three of five chips
+//! on a laptop (report 01a27b892711, 15.12.2026). So the drawer narrows,
+//! still centred, until it ends clear of the row, or stands on the row's top
+//! line where that would leave it too narrow (`drawer::place`, [`laid_out`]).
 //!
 //! # A press
 //!
@@ -631,6 +634,20 @@ pub(in crate::hud) fn spawn_players_strip(commands: &mut Commands) -> Entity {
             Pickable::IGNORE,
         ))
         .id()
+}
+
+/// The strip as bevy laid it out, in UI units (a frame old, which a strip
+/// standing still does not mind): what the drawer stands clear of
+/// (`drawer::place`). `None` while it is hidden or not laid out yet.
+pub(in crate::hud) fn laid_out(strips: &crate::hud::stack::StripQuery) -> Option<Rect> {
+    strips
+        .iter()
+        .filter(|(computed, _, seen)| seen.get() && computed.size().x > 0.0)
+        .map(|(computed, place, _)| {
+            let scale = computed.inverse_scale_factor;
+            Rect::from_center_size(place.translation * scale, computed.size() * scale)
+        })
+        .reduce(|a, b| a.union(b))
 }
 
 /// Who sits where, as the row lists them: the reader first, then the table's

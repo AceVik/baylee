@@ -132,6 +132,7 @@ mod duplicity;
 mod enchanted_evening;
 mod energy_vortex;
 mod festering_evil;
+mod finest_hour;
 mod gratuitous_violence;
 mod gravitational_shift;
 mod intimidation;

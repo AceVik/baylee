@@ -175,6 +175,8 @@ pub mod hazardous_blast;
 pub mod hexgold_halberd;
 #[path = "one/hexgold_hoverwings.rs"]
 pub mod hexgold_hoverwings;
+#[path = "onc/hexplate_wallbreaker.rs"]
+pub mod hexplate_wallbreaker;
 #[path = "pw23/ice_out.rs"]
 pub mod ice_out;
 #[path = "one/ichor_synthesizer.rs"]

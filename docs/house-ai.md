@@ -1192,7 +1192,21 @@ can happen:
   their end step; never in an upkeep or a draw step.
 
 A sorcery-speed card is not timed: the engine offers it in a main phase
-alone. And what such a level keeps up in its own main phase
+alone. Flash an effect grants counts as printed flash from generation 35
+(`AIProfile::GRANTED_FLASH`): an Equipment beside Sigarda's Aid ("Aura and
+Equipment spells", CR 601.3b), a creature under a Leyline. The view has no
+field for a grant by a filter, so the house reads the engine's offer
+(`timing::offered_ordinary`: the card in `castable` or `payable`, its
+ordinary way among the `cast_ways` it names, or, where it names none, a
+card in hand or the command zone that prints no other way, whose ways the
+engine never names) outside a sorcery window, taps
+for the card there and times it as lasting (`policy::flash_granted_now`,
+`tests/granted_flash.rs`). In its own main phase the offer cannot tell, and
+the card is cast there as a sorcery-speed one is: it does not spend the
+mana kept up for an instant, and what that mana was not spent on goes on
+it in the opponent's end step. What only the view reads (`worth::mana_price`'s
+"an instant in hand", `permissions::cast_this_turn`) still knows printed
+flash alone. And what such a level keeps up in its own main phase
 (`timed_reserve`) is a counterspell's mana while it has a creature and an
 opponent holds a card, and, before combat while a creature of its own can
 attack, a trick's: what it would develop goes down after combat, where the
@@ -1851,6 +1865,11 @@ asks `profile.plays(...)`. The generations so far:
     Soul of Winter's trigger or a Paralyze. The search positions of
     generations from 32 hash the current view and so now carry the flag;
     the frozen ones before 32 keep their own encoding without it.
+35. `GRANTED_FLASH`: a card an effect lets the seat cast as though it had
+    flash is tapped for and cast where the engine offers it outside a
+    sorcery window, and timed as a flash card is (§"When an instant is
+    cast"). Before it the house cast an Equipment beside Sigarda's Aid in
+    its own main phase or not at all.
 
 Generations 24 to 31 were built on 12.11.2026 as 18 to 25, on a base whose
 newest generation was 17 (`CARD_SKILL`), and renumbered in the same order

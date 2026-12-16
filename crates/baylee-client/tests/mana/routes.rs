@@ -23,6 +23,8 @@ use baylee_engine::turn::Step;
 use baylee_gamehost::{RegistryLookup, SeatContext, owed_payment, player_view};
 use baylee_view::PlayerView;
 
+mod cavern;
+
 const ME: PlayerId = PlayerId::new(0);
 
 /// An answer to a question the table is asked on the way, `None` for its

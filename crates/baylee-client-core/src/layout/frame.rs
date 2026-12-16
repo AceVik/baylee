@@ -230,12 +230,16 @@ pub(super) struct Framed {
     pub(super) slots: Vec<SeatSlot>,
     pub(super) radius: Vec2,
     pub(super) price: f32,
+    /// Which sides stand on which edge, and how far its columns turn: the
+    /// shape, which [`solve`] lays again at another board width
+    /// ([`reframe`]) so a ring growing its boards keeps it.
+    pub(super) shape: (Split, f32),
 }
 
 /// How many sides each edge holds, in the order the walk meets them: beside
 /// mine on the near edge to its left, the left edge, the far edge, the right
 /// edge, beside mine on the near edge to its right.
-type Split = [usize; 5];
+pub(super) type Split = [usize; 5];
 
 /// The best frame for these sides on a canvas of `aspect`, every seat handed
 /// a board `half_width` either side of its middle (piles not included) and
@@ -315,6 +319,19 @@ pub(super) fn frame(
         }
     }
     best.map(|(_, framed)| framed)
+}
+
+/// The frame of one shape ([`Framed::shape`]) laid again with boards
+/// `half` in extent: the same sides on the same edges, the columns turned
+/// the same way, only its size new. `None` where that shape cannot seat
+/// these boards at all.
+pub(super) fn reframe(
+    seats: &[Seat],
+    (split, tilt): (Split, f32),
+    half: Vec2,
+    aspect: f32,
+) -> Option<Framed> {
+    solve(seats, &super::sides_of(seats), split, tilt, half, aspect)
 }
 
 /// Three teams of at least two players otherwise require a whole flank
@@ -406,6 +423,7 @@ fn solve(
         slots,
         radius,
         price,
+        shape: (split, tilt),
     })
 }
 

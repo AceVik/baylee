@@ -178,6 +178,7 @@ pub fn keyboard(
     // instead would pick a second ability rather than send the first.
     if armed_keys(fired, &mut duel)
         || ability_menu_keys(fired, &mut duel)
+        || mode_sheet_keys(fired, &mut duel)
         || cast_menu_keys(fired, &mut duel)
         || arrange_keys(fired, &mut duel)
     {

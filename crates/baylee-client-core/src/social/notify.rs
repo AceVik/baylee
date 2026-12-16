@@ -90,7 +90,7 @@ pub fn on_line(
             ConvKind::Global => (false, None),
             ConvKind::Whisper => (true, prefs.sounds.whisper.then_some(ChatCue::Whisper)),
             ConvKind::Group => (
-                false,
+                true,
                 (prefs.sounds.group && !ctx.focused).then_some(ChatCue::GroupLine),
             ),
             ConvKind::Table | ConvKind::Team => {

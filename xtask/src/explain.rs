@@ -52,8 +52,20 @@ pub(crate) fn explain(
             let parsed = lookup.parse(&text);
             println!("== transcoder ==");
             let tokens = tokengen::TokenLookup::beside(&dir)?;
-            if scriptgen::transcode(&parsed, &cats, tokens.as_ref()).is_some() {
+            if let Some(body) = scriptgen::transcode(&parsed, &cats, tokens.as_ref()) {
+                // What it reads the card as, not only that it does: a card
+                // read in full can still be read wrong, and a held-back card
+                // is held for exactly that.
                 println!("read in full");
+                if !body.statics.is_empty() {
+                    println!("{}", body.statics.trim_end());
+                }
+                for keyword in &body.keywords {
+                    println!("keyword: {keyword}");
+                }
+                for ability in &body.abilities {
+                    println!("ability: {ability}");
+                }
             } else {
                 println!(
                     "refused: {}",

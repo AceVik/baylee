@@ -76,6 +76,7 @@ TapForRestricted = タップして{ $mana }を加える（制限あり）
 TapForVariable = タップしてXマナを加える（{ $mana }）
 SheetPressAgain = 確定
 SheetDigitPicks = 数字で選択
+SheetDigitTicks = 数字でチェック
 SheetCloses = 閉じる
 SheetMorePage = 続き – { $page } / { $total }ページ
 TapFor = タップして{ $mana }を加える

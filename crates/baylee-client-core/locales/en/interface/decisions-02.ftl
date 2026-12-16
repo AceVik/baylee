@@ -474,6 +474,12 @@ ChooseHowToCast = Choose how to cast
 # A "choose one" whose rows are modes and nothing else: a modal spell's, or
 # a triggered or activated ability's, where nothing is being cast.
 ChooseMode = Choose a mode
+
+# Tick the modes, then cast
+#
+# The headline over a spell that chooses more than one mode (choose one or
+# more, choose two, spree): one row per mode to tick, then one row casts.
+ChooseModes = Tick the modes, then cast
 ChooseCardAction = Choose what to do with this card
 CastNormally = Cast
 # Choose a pile to put into your hand (Fact or Fiction)

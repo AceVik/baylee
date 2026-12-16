@@ -99,6 +99,7 @@ pub use baylee_client_kit::manaui;
 pub mod markatlas;
 pub mod marksmat;
 pub mod matmat;
+pub mod modesheet;
 pub mod net;
 pub mod outside;
 pub mod participant_names;
@@ -681,9 +682,6 @@ pub struct Duel {
     pub hand_drawer: baylee_client_core::handdrawer::HandDrawer,
     /// How far open the drawer is drawn, 0 to 1 (`hud::hand_drawer`).
     pub hand_shown: f32,
-    /// Blend from resting seat positions to the positions clear of the stack.
-    /// The plates, clocks, emblems and combat arrows all read the same frame.
-    pub plate_shift: Option<f32>,
     /// Whether the question's sheet is folded to its pill (the owner,
     /// 08.10.2026): the fold belongs to the question it was made on.
     pub decision_fold: baylee_client_core::decisionfold::DecisionFold,
@@ -846,6 +844,11 @@ pub struct Duel {
     /// row only ever costs a press. See [`CastMenu`] for why the client asks
     /// this at all and [`crate::castmodes`] for what it may ask about.
     pub cast_menu: Option<CastMenu>,
+    /// What the cast chooser of a "choose one or more" spell has ticked,
+    /// and where its cursor stands ([`crate::modesheet`]). Held for one card
+    /// and read through [`baylee_client_core::modepick::Ticks::for_card`], so
+    /// a chooser about another card starts afresh.
+    pub mode_ticks: baylee_client_core::modepick::Ticks,
     /// The way the player picked, and the card they picked it for.
     ///
     /// It outlives the chooser on purpose. Between the press that answers
@@ -1558,6 +1561,8 @@ fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>) {
                         hud::same_team(duel.statics.as_ref(), a, b)
                     })
                 }),
+                // Anything at all, for the shelf's stack switch.
+                stack: !view.stack.is_empty(),
                 item_stack: view.stack.iter().any(itemart::identity::run_ability),
                 // What this client is offering that the engine's list does
                 // not name. Without it `pass_when_nothing_to_do` reads an
@@ -2090,11 +2095,17 @@ mod library_owner_tests;
 #[cfg(test)]
 mod activation_payment_tests;
 #[cfg(test)]
+mod attached_choice_tests;
+#[cfg(test)]
 mod controlled_turn_tests;
+#[cfg(test)]
+mod granted_flash_tests;
 #[cfg(test)]
 mod mana_ai_tests;
 #[cfg(test)]
 mod mana_hooks_tests;
+#[cfg(test)]
+mod modesheet_tests;
 #[cfg(test)]
 mod reachable_tests;
 #[cfg(test)]
@@ -2135,6 +2146,11 @@ pub fn registry_printed(slot: u32, controller: u8, name: &str) -> baylee_view::P
     let mut object = baylee_client_core::test_support::printed(slot, controller, name, 0);
     if let Some(card) = object.card.as_mut() {
         card.index = index;
+    }
+    // Its card types are its print's, as a view's are until an effect
+    // changes them: a label says so where they differ (report 01a27b3afa14).
+    if let Some(face) = baylee_cards::by_index(index).and_then(|d| d.faces.first()) {
+        object.types = face.types;
     }
     object.rules = object.card.map(baylee_view::RulesFace::from);
     object

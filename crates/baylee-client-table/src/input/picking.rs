@@ -143,6 +143,11 @@ pub fn pick_choice(duel: &mut Duel, index: usize) {
         }
         return;
     }
+    // A "choose one or more" chooser's own rows: a tick, or the row that
+    // casts what is ticked (`crate::modesheet`).
+    if super::mode_picks::press_mode_row(duel, index) {
+        return;
+    }
     // This client's own chooser first, because while it stands it *is* the
     // question on the bar — the engine is still holding an ordinary priority
     // window behind it. See [`take_cast_row`].

@@ -80,3 +80,57 @@ fn lotus_bloom_suspends_three_turns_then_sacrifices_for_three_mana_of_one_color(
     );
     assert_eq!(engine.state().players[0].mana_pool.total(), 3);
 }
+
+/// "When the last is removed, you may cast it without paying its mana cost"
+/// (CR 702.62a: "you may play it … if able. If you don't, it remains
+/// exiled"). From rules revision 2 the owner is asked on that upkeep, and a
+/// no leaves the Bloom in exile; below it, `COMPAT(rules_revision 2)`, it was
+/// cast at once with nobody asked.
+#[test]
+fn lotus_bloom_asks_before_its_suspend_casts_it() {
+    let p0 = PlayerId::new(0);
+    for revision in [1, baylee_core::preset::RULES_REVISION] {
+        let bloom = card_index("04cf02dc-f053-414e-87d8-1537f25bcbf4");
+        let mut engine = Duel::new(SEED, forest())
+            .house_rules(baylee_core::preset::HouseRules {
+                rules_revision: revision,
+                ..baylee_core::preset::HouseRules::default()
+            })
+            .hand(0, &[bloom])
+            .start();
+        keep_mulligans(&mut engine);
+        reach_main_phase(&mut engine, p0);
+        let card = in_hand(&engine, p0, bloom).unwrap();
+        engine.apply(p0, PlayerAction::Suspend { card }).unwrap();
+        for turn in [3, 5] {
+            pass_until(&mut engine, |e| e.state().turn.number >= turn);
+        }
+        if revision < 2 {
+            pass_until(&mut engine, |e| {
+                on_battlefield(e, p0, bloom).is_some() && stack_is_empty(e)
+            });
+            assert_eq!(engine.state().turn.number, 7, "cast unasked on turn 7");
+            continue;
+        }
+        pass_until(&mut engine, |e| {
+            e.state().turn.number == 7 && !matches!(e.pending(), Pending::Priority { .. })
+        });
+        let Pending::YesNo {
+            player,
+            prompt: baylee_engine::choice::YesNoPrompt::CastWithoutPaying { card: offered },
+            ..
+        } = engine.pending().clone()
+        else {
+            panic!("the owner is asked first: {:?}", engine.pending())
+        };
+        assert_eq!((player, offered), (p0, card));
+        engine.apply(p0, PlayerAction::YesNo(false)).unwrap();
+        pass_until(&mut engine, |e| e.state().turn.number == 9);
+        assert_eq!(
+            engine.state().object(card).unwrap().zone,
+            Zone::Exile,
+            "declined, the Bloom remains exiled"
+        );
+        assert!(on_battlefield(&engine, p0, bloom).is_none());
+    }
+}

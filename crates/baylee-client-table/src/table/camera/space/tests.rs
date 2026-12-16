@@ -237,3 +237,42 @@ fn following_the_turn_keeps_the_same_overview_above_the_hand_and_players() {
         }
     }
 }
+
+/// Report 01a27b44d4ec: one tapped land of a pair made a ninth group on a
+/// board of eight, and every board grew to twelve cells the moment the
+/// spell it paid for was cast. A tapped, damaged or summoning-sick card
+/// splits its pile on the felt and never the ring.
+#[test]
+fn a_tapped_damaged_or_new_card_does_not_grow_the_ring() {
+    use baylee_client_core::board::Openings;
+    use baylee_client_core::test_support::{ViewBuilder, token};
+    let seats = (0..5)
+        .map(|p| Seat::alone(PlayerId::new(p)))
+        .collect::<Vec<_>>();
+    let board = |change: &dyn Fn(&mut baylee_view::PublicObject)| {
+        // Seven kinds and a pair: eight groups at rest.
+        let mut cards: Vec<_> = (0..7)
+            .map(|i| token(i, 0, &format!("Token {i}"), 1, 1))
+            .collect();
+        cards.push(token(7, 0, "Pair", 1, 1));
+        let mut twin = token(8, 0, "Pair", 1, 1);
+        change(&mut twin);
+        cards.push(twin);
+        let view = ViewBuilder::new(5).with_battlefield(0, cards).build();
+        let duel = Duel {
+            view: Some(view.clone()),
+            arrangement: Arrangement::Ring,
+            ..default()
+        };
+        let model = BoardModel::from_view(&view, Openings::none(), &[], crate::cardart::registry());
+        playing_layout(&duel, &seats, &model)
+    };
+    let rest = board(&|_| {});
+    assert_eq!(rest, TableLayout::playing_ring(&seats, 16. / 9., 8));
+    let tapped = board(&|o| o.status = baylee_view::ObjectStatus::TAPPED);
+    let damaged = board(&|o| o.damage = 1);
+    let new = board(&|o| o.summoning_sick = true);
+    for (what, layout) in [("tapped", tapped), ("damaged", damaged), ("new", new)] {
+        assert_eq!(layout, rest, "{what}");
+    }
+}

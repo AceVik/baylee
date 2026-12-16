@@ -16,13 +16,35 @@ use bevy::ecs::world::CommandQueue;
 /// stands the badge at another corner and this goes red.
 #[test]
 fn the_badge_lies_where_cardplate_puts_it() {
-    for place in [BadgePlace::Above, BadgePlace::Beside] {
-        let at = badge_transform(0.0, place).translation;
-        let size = crate::badgemat::quad_size();
+    let small = cardplate::CountSight {
+        card_px: Some(20.0),
+        foot: cardplate::TABLE_FOOT_BARE,
+    };
+    for (place, count, sight) in [
+        (BadgePlace::Above, 2, cardplate::CountSight::UNMEASURED),
+        (BadgePlace::Beside, 2, cardplate::CountSight::UNMEASURED),
+        (BadgePlace::Beside, 47, cardplate::CountSight::UNMEASURED),
+        (
+            BadgePlace::Beside,
+            cardplate::attached_word(1),
+            cardplate::CountSight::UNMEASURED,
+        ),
+        (BadgePlace::Beside, 2, small),
+        (BadgePlace::Beside, 47, small),
+    ] {
+        let laid = badge_transform(0.0, place, count, sight);
+        let at = laid.translation;
+        let size = crate::badgemat::quad_size() * laid.scale.truncate();
         let (w, h) = (size.x * CARD_WIDTH, size.y * DOWN_THE_CARD);
         let top = (CARD_HEIGHT * 0.5 - (at.y + h * 0.5)) / DOWN_THE_CARD;
         let left = (at.x - w * 0.5) / CARD_WIDTH + 0.5;
-        let [x0, y0, x1, y1] = cardplate::badge_quad_rect(place);
+        let [x0, y0, x1, y1] = cardplate::table_badge_rect(count, place, sight);
+        assert!(
+            (size.x - (x1 - x0)).abs() < 1e-5 && (size.y - (y1 - y0)).abs() < 1e-5,
+            "{place:?} ×{count}: the badge is laid {size} and cardplate says {}×{}",
+            x1 - x0,
+            y1 - y0
+        );
         assert!(
             (top - y0).abs() < 1e-5,
             "{place:?}: the badge's quad starts {top} card widths down the card, not at {y0}"
@@ -35,6 +57,10 @@ fn the_badge_lies_where_cardplate_puts_it() {
             BadgePlace::Above => assert!(
                 top + (y1 - y0) < 0.0,
                 "the badge over the card reaches down onto it"
+            ),
+            BadgePlace::Beside if sight == small => assert!(
+                left + (x1 - x0) <= 1.0 + 1e-5,
+                "the grown badge hangs off its card"
             ),
             BadgePlace::Beside => assert!(
                 left + (x1 - x0) > 1.0,
@@ -80,9 +106,14 @@ fn a_badge_lies_on_its_card_and_under_the_next_one() {
             assert_eq!(card.badge, 2, "the placement carries the count");
             let face = card.lift + CARD_THICKNESS;
             let badge = card.lift
-                + badge_transform(card.rung, card.slot.badge_place())
-                    .translation
-                    .z;
+                + badge_transform(
+                    card.rung,
+                    card.slot.badge_place(),
+                    card.badge,
+                    cardplate::CountSight::UNMEASURED,
+                )
+                .translation
+                .z;
             assert!(
                 badge > face,
                 "in a row of {n}, badge {i} is not above its card"
@@ -391,7 +422,10 @@ type Laid = (Entity, [Vec2; 4]);
 /// Every card of `placed` at its resting pose with its badge on it, as the
 /// scene spawns them: each card's pose and entity, and each badge's quad on
 /// the table.
-fn laid_badges(placed: &[Placement]) -> (Vec<Transform>, Vec<Entity>, Vec<Laid>) {
+fn laid_badges(
+    placed: &[Placement],
+    card_px: Option<f32>,
+) -> (Vec<Transform>, Vec<Entity>, Vec<Laid>) {
     let mut world = World::new();
     let mut index = SceneIndex {
         badge_quad: Some(Handle::default()),
@@ -417,6 +451,13 @@ fn laid_badges(placed: &[Placement]) -> (Vec<Transform>, Vec<Entity>, Vec<Laid>)
             &home(),
         );
         queue.apply(&mut world);
+    }
+    // As `size_the_counts` grows them for a card drawn `card_px` wide.
+    for (size, mut local) in world
+        .query::<(&CountSize, &mut Transform)>()
+        .iter_mut(&mut world)
+    {
+        *local = size.laid(card_px);
     }
     let size = crate::badgemat::quad_size();
     let half = Vec2::new(size.x * CARD_WIDTH, size.y * DOWN_THE_CARD) * 0.5;
@@ -549,7 +590,11 @@ fn no_badge_lies_on_another_cards_print() {
                         p.position += forward * STAGE_STEP;
                         p.badge = 0;
                     }
-                    lay_against_the_prints(&placed, &table, &mut count);
+                    // As the room lays them, and grown as far as a card
+                    // drawn a few pixels wide grows them.
+                    for card_px in [None, Some(4.0)] {
+                        lay_against_the_prints(&placed, &table, &mut count, card_px);
+                    }
                 }
             }
         }
@@ -599,8 +644,13 @@ struct Tally {
 /// Spawns every badge of `placed` as the scene does and lays each one's
 /// quad against every other drawn card, the print being the whole card:
 /// it lies on none. `table` names the table in a failure.
-fn lay_against_the_prints(placed: &[Placement], table: &str, count: &mut Tally) {
-    let (poses, cards, laid) = laid_badges(placed);
+fn lay_against_the_prints(
+    placed: &[Placement],
+    table: &str,
+    count: &mut Tally,
+    card_px: Option<f32>,
+) {
+    let (poses, cards, laid) = laid_badges(placed, card_px);
     let whole = [0.0, 0.0, 1.0, cardrail::CARD_TALL];
     let bodies: Vec<[Vec2; 4]> = poses.iter().map(|pose| on_table(pose, whole)).collect();
     for (card, badge) in &laid {
@@ -620,7 +670,13 @@ fn lay_against_the_prints(placed: &[Placement], table: &str, count: &mut Tally) 
         for (other, body) in bodies.iter().enumerate() {
             // A card folded all the way under the badge's own (#305) shows
             // nothing: its own card lies over all of it.
-            if own == other || (placed[other].lift < placed[own].lift && within(body, &bodies[own]))
+            // A card under the badge's own covers nothing of it, and a
+            // badge lying wholly on its own card (grown to be read, the
+            // owner's option A) lies over everything under that card.
+            let under = placed[other].lift < placed[own].lift;
+            if own == other
+                || (under && within(body, &bodies[own]))
+                || (under && within(badge, &bodies[own]))
             {
                 continue;
             }
@@ -743,4 +799,164 @@ fn every_drawn_card_stands_inside_its_lane() {
         }
     }
     assert!(hidden > 500, "only {hidden} cards were left out");
+}
+
+/// The owner, 16.12.2026: "Mach die xN auf den Kartenstapeln größer (nur auf
+/// dem Battlefield)". A merged card's count at a ring, where its card is
+/// drawn smallest, is laid a third larger and more than the quad its count
+/// is drawn in, and drawn on the table's own material for that quad; the
+/// preview's badge and a pile's number beside its zone keep the quads they
+/// always had, and so their size.
+#[test]
+fn only_the_battlefields_count_is_drawn_larger() {
+    let card = placements(&crowded(6, 16.0 / 9.0, 3, |_| false))
+        .into_iter()
+        .find(|p| p.badge > 0)
+        .expect("a merged card");
+    assert_eq!(
+        card.slot.badge_place(),
+        BadgePlace::Beside,
+        "the premise: a ring of six"
+    );
+    assert!(card.badge < 10, "the premise: a count of one figure");
+    let mut world = World::new();
+    let mut index = SceneIndex {
+        badge_quad: Some(Handle::default()),
+        ..default()
+    };
+    let mut materials = Assets::<BadgeMaterial>::default();
+    let entity = world.spawn(Transform::default()).id();
+    let mut queue = CommandQueue::default();
+    let mut commands = Commands::new(&mut queue, &world);
+    sync_badge(
+        &mut commands,
+        &mut index,
+        &mut materials,
+        entity,
+        &card,
+        &home(),
+    );
+    queue.apply(&mut world);
+    let (local, drawn) = world
+        .query::<(&Transform, &MeshMaterial3d<BadgeMaterial>)>()
+        .single(&world)
+        .map(|(local, drawn)| (*local, drawn.0.clone()))
+        .expect("one badge");
+    let [x0, y0, x1, y1] = cardplate::table_badge_quad_rect(card.badge, BadgePlace::Beside);
+    let mesh = crate::badgemat::quad_size();
+    let grown = Vec2::new(
+        local.scale.x * mesh.x / (x1 - x0),
+        local.scale.y * mesh.y / (y1 - y0),
+    );
+    assert!(
+        grown.x > 1.3 && (grown.x - grown.y).abs() < 1e-4,
+        "the count is laid {grown} times its quad"
+    );
+    let quad = materials.get(&drawn).expect("its material").params.quad;
+    assert_eq!(quad, Vec4::new(x0, y0, x1, y1), "drawn in its count's quad");
+
+    let preview = crate::badgemat::BadgeParams::new(card.badge, crate::badgemat::PREVIEW);
+    assert_eq!(
+        preview.quad,
+        Vec4::from_array(cardplate::badge_quad_rect(crate::badgemat::PREVIEW)),
+        "the preview's badge changed its quad"
+    );
+    let pile = BadgeMaterial::pile(card.badge, cardplate::Tally::Library);
+    assert_eq!(
+        pile.params.quad,
+        Vec4::from_array(cardplate::pile_badge_quad_rect()),
+        "a pile's number changed its quad"
+    );
+}
+
+/// The owner's option A live: at a ring of five on a 1280×720 window, where
+/// a card is drawn some twenty pixels wide, `size_the_counts` grows a count
+/// beside its card onto its own corner, its figures as tall on the screen as
+/// [`cardplate::TABLE_FIGURE_PX`] or as its corner lets them, and far taller
+/// than the room alone left them; a second frame at rest writes nothing.
+#[test]
+fn a_rings_count_is_grown_to_be_read_and_rests() {
+    use crate::table::{Canvas, Lens};
+    let duel = crowded(5, 16.0 / 9.0, 3, |_| false);
+    let card = placements(&duel)
+        .into_iter()
+        .find(|p| p.badge > 0)
+        .expect("a merged card");
+    assert_eq!(card.slot.badge_place(), BadgePlace::Beside, "the premise");
+    let window = Vec2::new(1280.0, 720.0);
+    let layout = duel.layout.as_ref().expect("a layout");
+    let rig = CameraRig::home(layout, Canvas::hud(window));
+    let mut world = World::new();
+    world.insert_resource(ShownRig::standing(rig));
+    let mut screen = Window::default();
+    screen.resolution.set(window.x, window.y);
+    world.spawn(screen);
+    let pose = scene::pose_of(&card, None, true, 0.0).0;
+    let entity = world.spawn(pose).id();
+    let mut index = SceneIndex {
+        badge_quad: Some(Handle::default()),
+        ..default()
+    };
+    let mut materials = Assets::<BadgeMaterial>::default();
+    let mut queue = CommandQueue::default();
+    let mut commands = Commands::new(&mut queue, &world);
+    sync_badge(
+        &mut commands,
+        &mut index,
+        &mut materials,
+        entity,
+        &card,
+        &home(),
+    );
+    queue.apply(&mut world);
+    let size = world.register_system(size_the_counts);
+    let changed =
+        world.register_system(|badges: Query<Ref<Transform>, With<CountBadge>>| -> bool {
+            badges.iter().any(|t| t.is_changed())
+        });
+    world.run_system(size).expect("sizes");
+    world.run_system(changed).expect("reads");
+
+    let local = *world
+        .query_filtered::<&Transform, With<CountBadge>>()
+        .single(&world)
+        .expect("one badge");
+    let lens = Lens::new(rig, window);
+    let half = Vec3::X * (CARD_WIDTH * 0.5);
+    let card_px = lens
+        .project_world(pose.transform_point(-half))
+        .zip(lens.project_world(pose.transform_point(half)))
+        .map(|(a, b)| a.distance(b))
+        .expect("the card is on the screen");
+    assert!(card_px < 40.0, "the premise: a small card, {card_px} px");
+    let [x0, y0, x1, y1] = cardplate::table_badge_quad_rect(card.badge, BadgePlace::Beside);
+    let mesh = crate::badgemat::quad_size();
+    let grow = local.scale.y * mesh.y / (y1 - y0);
+    assert!(
+        (local.scale.x * mesh.x / (x1 - x0) - grow).abs() < 1e-3,
+        "grown alike"
+    );
+    let figures = cardplate::badge_cap(card.badge) * grow * card_px;
+    let strip = cardrail::Strip::new(card.marks, Some(card.corner), card.crests);
+    let foot = cardplate::table_foot((!strip.is_empty()).then(|| strip.rect()[1]));
+    let most = cardplate::table_badge_most(card.badge, foot);
+    assert!(
+        figures >= cardplate::TABLE_FIGURE_PX - 0.01 || (grow - most).abs() < 1e-3,
+        "figures {figures:.1} px on a {card_px:.1}-px card, grown {grow:.2} of at most {most:.2}"
+    );
+    let room = cardplate::table_badge_scale(
+        card.badge,
+        BadgePlace::Beside,
+        cardplate::CountSight::UNMEASURED,
+    );
+    assert!(
+        grow > 2.0 * room,
+        "grown only {grow:.2}, the room gave {room:.2}"
+    );
+
+    world.run_system(size).expect("sizes again");
+    assert!(
+        !world.run_system(changed).expect("reads"),
+        "a count at rest was written again"
+    );
 }

@@ -66,6 +66,7 @@ fn drawer_omits_opponent_potions_even_if_an_invalid_view_contains_them() {
         &mut world.commands(),
         kit,
         &duel,
+        None,
         Vec2::new(1280.0, 720.0),
         Lang::En,
         0.0,
@@ -126,6 +127,7 @@ fn owned_item_opens_regular_ability_chooser_without_spending_and_rejects_stale_o
             ),
         },
         &duel,
+        None,
         Vec2::new(1280.0, 720.0),
         Lang::En,
         0.0,
@@ -295,6 +297,7 @@ fn drawer_wears_wooden_frame_omits_empty_opponent_slots_and_separates_rarity() {
         &mut world.commands(),
         kit,
         &duel,
+        None,
         Vec2::new(1280.0, 720.0),
         Lang::De,
         42.0,
@@ -429,7 +432,7 @@ fn tower_drawer_steps_left_of_open_stack_panel_and_restores_when_stack_empties()
 
         let duel_empty = fixture();
         assert_eq!(
-            super::super::stack::stack_clearance(&duel_empty, canvas),
+            super::super::stack::stack_clearance(&duel_empty, None, canvas),
             0.0
         );
         let mut world_empty = World::new();
@@ -437,6 +440,7 @@ fn tower_drawer_steps_left_of_open_stack_panel_and_restores_when_stack_empties()
             &mut world_empty.commands(),
             kit,
             &duel_empty,
+            None,
             canvas,
             Lang::En,
             0.0,
@@ -453,7 +457,7 @@ fn tower_drawer_steps_left_of_open_stack_panel_and_restores_when_stack_empties()
         duel_stacked.board = Some(board_with_stack.clone());
         let expected_clear = super::super::EDGE + super::super::stack::STACK_PANEL_W + 12.0;
         assert_eq!(
-            super::super::stack::stack_clearance(&duel_stacked, canvas),
+            super::super::stack::stack_clearance(&duel_stacked, None, canvas),
             expected_clear
         );
         let mut world_stacked = World::new();
@@ -461,6 +465,7 @@ fn tower_drawer_steps_left_of_open_stack_panel_and_restores_when_stack_empties()
             &mut world_stacked.commands(),
             kit,
             &duel_stacked,
+            None,
             canvas,
             Lang::En,
             0.0,
@@ -479,6 +484,69 @@ fn tower_drawer_steps_left_of_open_stack_panel_and_restores_when_stack_empties()
     }
 }
 
+/// A stack panel the player has put elsewhere leaves its column empty: the
+/// drawer keeps its own edge then, and steps aside again once a double click
+/// puts the panel back. The drag writes the place without marking the
+/// settings changed, so this runs the drawer's own gate, twice each way.
+#[test]
+fn tower_drawer_keeps_its_edge_while_the_stack_panel_stands_elsewhere() {
+    let spell = baylee_client_core::test_support::printed(99, 0, "Lightning Bolt", 1);
+    let view_with_stack = ViewBuilder::new(2).with_stack(vec![spell]).build();
+    let mut duel = fixture();
+    duel.board = Some(baylee_client_core::BoardModel::from_view(
+        &view_with_stack,
+        baylee_client_core::board::Openings::none(),
+        &[],
+        crate::cardart::registry(),
+    ));
+    let mut app = App::new();
+    app.insert_resource(duel)
+        .insert_resource(UiFonts::default())
+        .init_resource::<ClientSettings>()
+        .init_resource::<Drawn>()
+        .add_systems(Update, sync);
+    let right = |app: &mut App| {
+        app.update();
+        app.world_mut()
+            .query_filtered::<&Node, (With<Root>, Without<MenuButton>)>()
+            .single(app.world())
+            .expect("tower drawer root")
+            .right
+    };
+    let place = |app: &mut App, at: Option<crate::settings::StackPanelPlace>| {
+        app.world_mut()
+            .resource_mut::<ClientSettings>()
+            .bypass_change_detection()
+            .stack_panel_at = at;
+    };
+    let column = shellkit::px_fixed(super::super::EDGE + super::super::stack::STACK_PANEL_W + 12.0);
+    assert_eq!(
+        right(&mut app),
+        column,
+        "in its column, the drawer steps aside"
+    );
+
+    place(
+        &mut app,
+        Some(crate::settings::StackPanelPlace {
+            left: 200.0,
+            top: 300.0,
+        }),
+    );
+    for _ in 0..2 {
+        assert_eq!(
+            right(&mut app),
+            shellkit::px_fixed(16.0),
+            "the panel stands where the player put it, and its column is empty"
+        );
+    }
+
+    place(&mut app, None);
+    for _ in 0..2 {
+        assert_eq!(right(&mut app), column, "back in its column");
+    }
+}
+
 #[test]
 fn tower_drawer_max_height_keeps_top_clearance_at_720p() {
     let fonts = UiFonts::default();
@@ -493,7 +561,15 @@ fn tower_drawer_max_height_keeps_top_clearance_at_720p() {
     };
     let duel = fixture();
     let mut world = World::new();
-    draw::draw(&mut world.commands(), kit, &duel, canvas, Lang::De, 0.0);
+    draw::draw(
+        &mut world.commands(),
+        kit,
+        &duel,
+        None,
+        canvas,
+        Lang::De,
+        0.0,
+    );
     world.flush();
 
     let root_node = world

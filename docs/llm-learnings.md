@@ -9094,3 +9094,122 @@ main of 09.12.2026:
 - 562 cards were promoted (`codegen --promote-generated`, only the coverage
   line changes), six more precons became playable in training, and Endrek
   Sahr's wave 5 test (the sacrifice at seven Thrulls) joined its existing one.
+
+## 2026-12-15 — The owner's twelve cards (Equipment, extra combats, Hojo)
+
+- Three of the twelve were held back for reasons that had gone away.
+  Sigarda's Aid and Hammer of Nazahn were held as "`AttachObject {
+  object: EventObject }` unread by the engine"; the engine had read it all
+  along (`resolve_spec_attachments`, played in
+  `animate_and_attach.rs`), and only the census
+  `every_event_object_in_the_pool_is_one_the_engine_reads` lacked the
+  spelling. Sword of War and Peace was held for a `DamagedPlayer` recipient
+  the reader has written since a later fix (Furnace Scamp's entry is stale
+  the same way). Render the card before trusting a hold: `xtask explain`
+  now prints what the reader makes of it, not only that it reads it.
+- "Attacks for the first time each turn" is not "triggers only once each
+  turn": a creature that attacked before it had the ability, or a blinked
+  one (CR 400.7), answers differently. `PerTurn::attacked` already held one
+  entry per declaration, so the condition needed no new state, only to be
+  read as the trigger triggers (`Condition::TriggerOnly`), since the
+  ability resolves after Aurelia or Godo has left.
+- "The first combat phase of the turn" needed a count the engine did not
+  keep, and a count of every game's combats would have changed the hash of
+  every recorded game. It is counted always and hashed only where a card
+  reads it (`PerTurnCombatPhases`, the `PerTurnTracked` pattern), and an
+  engine test holds both halves.
+- Professor Hojo's static had a modifier written for it already
+  (`FirstActivatedAbilityEachTurnCostLess`); the trigger was refused only
+  because `TargetSourceKind::Ability` also matches triggered abilities.
+  Look for a card's name in the DSL's doc comments before building.
+- Akiri and Armored Skyhunter are hand-owned: their reference scripts chain
+  remembered choices the reader does not follow. Both compose existing
+  pieces (`CaptureAffected` + `ChooseCard`, then `TapAll`/`PumpFilter` by
+  `AttachedHostOfRemembered` for "that creature" and `Unattach`;
+  `PeekAndReveal` + `IfEventObjectMatches` + `RelocateAttachment`).
+- "That creature" is the one the Equipment is on, not "the remembered
+  creature that is no Equipment": a Rabbit Battery standing as a creature
+  wears Equipment too, and a reconfigured one is a creature again the
+  moment it comes off (CR 702.151b). Akiri first told the two apart by
+  subtype and so never tapped a Battery; it now taps and shields the host
+  by `AttachedHostOfRemembered` before the Equipment comes off, inside one
+  resolution; only a tap trigger asking "if it's equipped" (Warchanter
+  Skald) sees the order, and its "if" fails on resolution (CR 603.4).
+  Found by the advisor's question during the final check, not by the
+  review: test the creature that is also the other kind of thing.
+- "Volcano of Roku's Island" is no card: it is the flavor name of the TLE
+  printing of Valakut, the Molten Pinnacle, which the pool has implemented
+  and tested. Read off the code, not observed: the catalog SQL files
+  flavor names as English local names and the client's deck paste matches
+  `alt_names`, so a pasted line should resolve where the gateway's catalog
+  holds the TLE printing; the offline and dev-board paths know pool names
+  only and refuse it (a dev board refuses a name the pool does not hold).
+- Played in the client (dev-control, a dealt board), every card's main
+  sentence answered. One defect was the client's, not the card's: Sigarda's
+  Aid's flash for Equipment was refused with "This card cannot be played in
+  this window" while the engine listed the card as payable, because the
+  client's reach checks timing a second time and knows only printed flash
+  and the card types of `flash_types`, not `Modifier::GrantFlash` by a
+  filter (24 cards of the pool print one). Fixed in `reach.rs` by taking the
+  engine's `payable` where such a permanent is out, or where the card
+  grants itself flash from the hand (Hungering Yeti; the second review
+  found that half). Still awkward, not
+  fixed: Akiri's "choose up to one Equipment" lists no rows, and the
+  Equipment tucked under its creature shows a strip of a few pixels to
+  click.
+
+## 2026-12-16 — What the twelve cards' reader rules reach
+
+- **Measure a reader rule by the reader before it.** The rules of
+  `6b3de15af0` were written for five of the owner's twelve cards. Built once
+  with the three reader files of the commit before (`3a0a1bbeeb`) and once as
+  they are, `transcode-report --list-read --samples` over the same corpus
+  (Card-Forge commit bf2e330ee54) read 27,599 and 27,614 scripts in full,
+  none lost. The fifteen new are the five plus ten cards nobody had asked
+  for, all admitted and played here. `reach-list`, which names only cards
+  not yet in the pool, would have said 21: the ten, and eleven names the
+  reader before the rules read just as well, which are not this batch's.
+- **A refusal moved is not a card one short.** The report names a script's
+  first refusal only. Three scripts' first refusal moved: Scourge of the
+  Throne to `CheckDefinedPlayer`, Leyline of Combustion and Psychic Battle
+  to the new `BecomesTargetOnce` guard. Whether anything stands behind the
+  next refusal is unknown until it is patched and measured again.
+- **A dev-board Saga has entered.** A Saga placed with `Duel::battlefield`
+  gets its first lore counter at the start, and chapter I asks before the
+  first main phase; set the lore counter after answering it, or the test
+  meets chapter I where it waited for chapter IV.
+- **`reach_main_phase` answers priority only.** From the other player's
+  turn it meets their attack declaration and panics; `reach_their_main_phase`
+  (a `pass_until`) walks past it.
+- **An anthem in the board is part of the arithmetic.** Fear of Missing
+  Out's first attack was made under the Glorious Anthem that later became
+  its graveyard's fourth card type, as a 3/4.
+- **The end of combat comes without attackers** (CR 508.8 skips declare
+  blockers and combat damage only): Zariel's emblem triggered after a first
+  combat nobody attacked in, as printed.
+- `codegen --promote-generated --check` prints whole-file diffs. Apply it
+  and read `git diff -U0` instead: here only the ten coverage lines moved.
+- A copied `data/scryfall-cache` from another checkout can lack the cards
+  admitted since; `batch` then stops at `codegen --tables` ("no cached
+  printing"). `xtask scryfall-cache` fetches the gaps and the pinned
+  printings; then restart the batch from a clean tree.
+- The review (Claude Sonnet 5.5) found no rules defect in the ten; what
+  the author left out were boundaries a sentence draws that no first draft
+  reached for: an intervening "if" that fails between triggering and
+  resolving (Fear of Missing Out's delirium), "you attack" against an
+  opponent's attack (Karlach), and a creature that arrives after a
+  "creatures you control get" resolved (Zariel's +1, CR 611.2c). Write
+  those three cases with the first draft.
+- Write a `Reviewed:` trailer after the last rebase. The review commit of
+  this batch named the commits by their SHAs before the rebase that
+  preceded the push, which then named nothing on the branch; a later
+  commit names them again (`5b0cddad74`, `4ce8143386`).
+- **A script can count less than its card prints.** Earthquake Dragon's
+  script counts the mana value of Dragon creatures (the type under
+  `Creature.`) where its sentence says "Dragons you control", which is
+  every Dragon permanent (CR 109.2, 205.3m): a Kindred artifact with
+  changeling counts too. The reader read the script faithfully, and the
+  card test, all of whose Dragons were creatures, could not tell. The
+  `$CardManaCost` rule now drops `Creature.` where the sentence names the
+  type and not "creature"; a test with a noncreature of the type (Firdoch
+  Core) is the one that tells.

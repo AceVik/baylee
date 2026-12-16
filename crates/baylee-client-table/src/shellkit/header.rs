@@ -459,9 +459,10 @@ pub fn bell(commands: &mut Commands, kit: Kit, unread: usize, action: impl Bundl
                 // Sized by its number, never under 16: a scaled height
                 // shorter than the digit's line let it spill (step 1).
                 Node {
-                    min_width: px_fixed(16.0),
-                    min_height: px_fixed(16.0),
-                    padding: UiRect::axes(px_fixed(4.0), px_fixed(0.0)),
+                    min_width: px_fixed(18.0),
+                    min_height: px_fixed(18.0),
+                    padding: UiRect::axes(px_fixed(5.0), px_fixed(0.0)),
+                    border: UiRect::all(px_fixed(1.0)),
                     margin: UiRect::left(kit.m.px(-6.0)),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
@@ -469,6 +470,7 @@ pub fn bell(commands: &mut Commands, kit: Kit, unread: usize, action: impl Bundl
                     ..default()
                 },
                 BackgroundColor(tokens::GOLD),
+                BorderColor::all(Color::srgba(0.02, 0.04, 0.06, 0.92)),
                 BoxShadow(vec![ShadowStyle {
                     color: Color::srgba(0.0, 0.0, 0.0, 0.42),
                     x_offset: px_fixed(0.0),
@@ -482,7 +484,7 @@ pub fn bell(commands: &mut Commands, kit: Kit, unread: usize, action: impl Bundl
         let n = commands
             .spawn((
                 Text::new(format_badge_count(unread)),
-                tf_bold(kit.fonts, kit.m.small * 0.85),
+                tf_bold(kit.fonts, kit.m.small),
                 TextColor(tokens::OPAQUE),
                 Pickable::IGNORE,
             ))
