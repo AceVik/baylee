@@ -267,7 +267,8 @@ def fit_cmd(kit, resume):
          "--device", "cpu" if TEST.get("cpu") else "cuda", "--thinking-steps", "2", "--pilot-class", kit["pilot_class"],
          "--batch-size", str(TEST.get("lanes", 8)), "--unroll", "32", "--epochs", "1", "--max-steps", str(TEST.get("max_steps", 100000)),
          "--lr", "1e-5", "--target-kl", "0.02", "--value-trunk-grad", "off", "--gae-lambda", str(kit["lambda"]),
-         "--episode-batch", str(TEST.get("group", 32)), "--audit-every", str(TEST.get("audit_every", 20)), "--collation", "native",
+         "--episode-batch", str(TEST.get("group", 32)), "--audit-every", str(TEST.get("audit_every", 20)),
+         "--audit-batch-size", str(TEST.get("audit_lanes", 64)), "--collation", "native",
          "--beta-kl-by-format", kit["beta_kl_by_format"], "--seed", "31431"]
     if kit.get("critic"): c += ["--critic-checkpoint", f"{W}/critic/critic.baked.pt"]
     if TEST.get("cpu"): c += ["--collation-threads", "2"]
