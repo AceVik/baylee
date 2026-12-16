@@ -151,9 +151,10 @@ jobs:
     steps:
       # What this leg builds: `engine`, `renderer`, `all` or `none`. A Mac row
       # on the owner's Mac (the condition of `runs-on`) builds both halves in
-      # its renderer leg, since its one VM (`Settings::max_vms`,
-      # docs/releasing.md §"The macOS runner") would only run a second job
-      # after the first, and its engine leg does nothing, on Linux.
+      # its renderer leg, since its VMs (two, `Settings::max_vms`,
+      # docs/releasing.md §"The macOS runner") are the two Mac rows' and four
+      # halves would wait for each other, and its engine leg does nothing, on
+      # Linux.
       - name: Decide what this leg builds
         shell: bash
         env:

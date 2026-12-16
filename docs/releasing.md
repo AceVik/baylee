@@ -223,12 +223,13 @@ target (`cargo check-client`). The key names the machine an engine is built
 on (its compiler and image), so for a tag the engine half says it before it
 builds (`release engine-key`, artifact `engine-key-<target>`) and the
 renderer half, wherever it builds, waits for that artifact and compiles with
-it (`release engine-key --await`); no other leg waits. A Mac row on the owner's Mac
-builds both halves in one job (`all`), since its one VM would only run a
-second job after the first; on GitHub's image it splits like the others. A
-first step decides each leg's part (`HALF`), and a test holds the condition
-the same wherever an expression asks it. Every half hands on its programs, the renderer's symbols and who
-built it in one archive (`release handoff pack`, artifacts
+it (`release engine-key --await`); no other leg waits. A Mac row on the
+owner's Mac builds both halves in one job (`all`), since its two VMs are the
+two Mac rows' and four halves would wait for each other; on GitHub's image
+it splits like the others. A first step decides each leg's part (`HALF`),
+and a test holds the condition the same wherever an expression asks it.
+Every half hands on its programs, the renderer's symbols and who built it
+in one archive (`release handoff pack`, artifacts
 `handoff-<part>-<target>`, kept for a day). `package (<target>)` then runs on
 GitHub's image of the platform: `release handoff stage` takes only parts of
 this run and commit, for this target and profile, the two halves or one
@@ -689,15 +690,18 @@ Each job runs in a throwaway Tart VM (`crates/baylee-runner`):
   busy-status lookup is unknown, not evidence that a running job is idle;
   the three-hour absolute limit still applies.
 - **One VM, or two.** macOS allows two per Mac, and the runner can run
-  both packages side by side (`Settings::max_vms`, 1 since 30.10.2026). Two
-  are faster: three main pushes on 30.10.2026 had both packages done after
-  43–44 minutes, against 70 one after the other (run 40884505445). A first
-  two-VM run took 68 (40950996798), while the disk was filling up; the owner
-  chose one VM on that number, before the others were in. With two, each VM
-  waits for the one before it to reach the network or give up: two started
-  together both stayed offline for twelve minutes, while the second one,
-  started once the first reached github.com, had the network in two seconds
-  (measured 29.10.2026).
+  both packages side by side (`Settings::max_vms`: 2 since 16.12.2026, owner;
+  1 from 30.10.2026). Two are faster: three main pushes on 30.10.2026 had
+  both packages done after 43–44 minutes, against 70 one after the other
+  (run 40884505445). A first two-VM run took 68 (40950996798), while the
+  disk was filling up; the owner chose one VM on that number, before the
+  others were in, and two again for the tags from 0.4.2 on, with the disk
+  cleared (each VM may grow to its 120 GB, `vm_disk_gb`). The change
+  reaches the Mac with `cargo run -p baylee-runner -- install`. With two,
+  each VM waits for the one before it to reach the network or give up: two
+  started together both stayed offline for twelve minutes, while the second
+  one, started once the first reached github.com, had the network in two
+  seconds (measured 29.10.2026).
 - **Release trust.** The macOS archives a dry run promotes were built where
   that main push built them; `release verify-run` checks that they come from
   a main push run, not where the run built them. A tag's macOS archives are
