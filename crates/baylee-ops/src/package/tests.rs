@@ -1,0 +1,679 @@
+//! Every refusal of [`super::verify`] by name: a package signed by another
+//! key, a program changed after signing, a manifest for another commit, one
+//! without its signature, an older release offered for a newer tag, and the
+//! archive's own tricks. Each test names the [`Refused`] it expects, so one
+//! that stops for a reason other than the one it is about fails.
+
+use super::*;
+use std::path::PathBuf;
+
+const VERSION: &str = "0.4.2-beta.o1";
+const TAG: &str = "v0.4.2-beta.o1";
+const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+const OTHER: &str = "fedcba9876543210fedcba9876543210fedcba98";
+
+fn key(seed: u8) -> SigningKey {
+    SigningKey::from_bytes(&[seed; 32])
+}
+
+/// A built release: every program (a few distinct bytes each), the three
+/// engine profiles, packed into `out`.
+struct Fixture {
+    dir: tempfile::TempDir,
+    out: PathBuf,
+    names: Names,
+    manifest: Vec<u8>,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        Self::of(VERSION, COMMIT)
+    }
+
+    fn of(version: &str, commit: &str) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let programs = dir.path().join("release");
+        fs::create_dir(&programs).unwrap();
+        for (at, name) in PROGRAMS.iter().enumerate() {
+            fs::write(
+                programs.join(name),
+                format!("#!program {at} {name}\n").repeat(at + 1),
+            )
+            .unwrap();
+        }
+        let profiles: Vec<(String, PathBuf)> = ["standard", "standard-loops", "tower"]
+            .iter()
+            .map(|variant| {
+                let path = dir.path().join(format!("{variant}.profdata"));
+                fs::write(&path, variant.as_bytes()).unwrap();
+                ((*variant).to_owned(), path)
+            })
+            .collect();
+        let programs_of = [
+            "baylee-engine-server",
+            "baylee-engine-standard-loops",
+            "baylee-engine-tower",
+        ];
+        let profiles: Vec<(&str, &str, &Path)> = profiles
+            .iter()
+            .zip(programs_of)
+            .map(|((variant, path), program)| (variant.as_str(), program, path.as_path()))
+            .collect();
+        let out = dir.path().join("package");
+        let manifest = pack(
+            &Built {
+                programs: &programs,
+                version,
+                commit,
+                run: "4242",
+                rustc: "rustc 1.99.0 (test)\nhost: x86_64-unknown-linux-gnu\n",
+                profiles: &profiles,
+            },
+            &out,
+        )
+        .unwrap();
+        Self {
+            out,
+            names: Names::of(version),
+            manifest,
+            dir,
+        }
+    }
+
+    fn archive(&self) -> PathBuf {
+        self.out.join(&self.names.archive)
+    }
+
+    fn parsed(&self) -> Manifest {
+        serde_json::from_slice(&self.manifest).unwrap()
+    }
+
+    /// A directory to unpack into that does not exist yet.
+    fn dest(&self) -> PathBuf {
+        static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        self.dir.path().join(format!(
+            "unpacked-{}",
+            RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ))
+    }
+
+    /// [`verify`] of `manifest` with `signature` and this archive, by `keys`,
+    /// expecting `tag` at `commit` on a machine with glibc 2.43.
+    fn verify_with(
+        &self,
+        manifest: &[u8],
+        signature: Option<&str>,
+        keys: &[VerifyingKey],
+        tag: &str,
+        commit: &str,
+    ) -> Result<Manifest, Refused> {
+        let dest = self.dest();
+        let archive = self.archive();
+        let verdict = verify(
+            &Package {
+                manifest,
+                signature: signature.map(str::as_bytes),
+                archive: Some(&archive),
+            },
+            keys,
+            &Expect {
+                tag,
+                commit,
+                glibc: Some("glibc 2.43"),
+            },
+            &dest,
+        );
+        if verdict.is_err() {
+            assert!(!dest.exists(), "a refused package leaves nothing unpacked");
+        }
+        verdict
+    }
+
+    /// Signed by the right key, expected as it is.
+    fn verify_signed(&self, manifest: &[u8]) -> Result<Manifest, Refused> {
+        let signature = sign(&key(1), manifest);
+        self.verify_with(
+            manifest,
+            Some(&signature),
+            &[key(1).verifying_key()],
+            TAG,
+            COMMIT,
+        )
+    }
+}
+
+/// A manifest changed by `edit`, as a compromised packer would sign it.
+fn edited(manifest: &Manifest, edit: impl FnOnce(&mut Manifest)) -> Vec<u8> {
+    let mut manifest = manifest.clone();
+    edit(&mut manifest);
+    serde_json::to_vec_pretty(&manifest).unwrap()
+}
+
+/// A gzip'd tar of `entries` (name, bytes, type) at `path`, written raw so
+/// it can hold what [`pack`] never writes.
+fn write_tar(path: &Path, entries: &[(&str, &[u8], tar::EntryType)]) {
+    let gz = flate2::write::GzEncoder::new(
+        fs::File::create(path).unwrap(),
+        flate2::Compression::default(),
+    );
+    let mut tar = tar::Builder::new(gz);
+    for (name, bytes, kind) in entries {
+        let mut header = tar::Header::new_gnu();
+        // Raw, so `..` and `/` reach the archive as a forger would write them.
+        let field = &mut header.as_old_mut().name;
+        field[..name.len()].copy_from_slice(name.as_bytes());
+        header.set_entry_type(*kind);
+        header.set_size(bytes.len() as u64);
+        header.set_mode(0o755);
+        if *kind == tar::EntryType::Symlink {
+            header.set_link_name("/etc/passwd").unwrap();
+        }
+        header.set_cksum();
+        tar.append(&header, *bytes).unwrap();
+    }
+    tar.into_inner().unwrap().finish().unwrap();
+}
+
+/// The archive replaced by `entries`, and a manifest naming the new
+/// archive's digest and size but the programs as `programs` says.
+fn with_archive(
+    fixture: &Fixture,
+    entries: &[(&str, &[u8], tar::EntryType)],
+    programs: impl FnOnce(&mut Vec<FileId>),
+) -> Vec<u8> {
+    write_tar(&fixture.archive(), entries);
+    let (sha256, size) = file_id(&fixture.archive()).unwrap();
+    edited(&fixture.parsed(), |m| {
+        m.archive.sha256 = sha256;
+        m.archive.size = size;
+        programs(&mut m.programs);
+    })
+}
+
+/// The program `name` of the fixture, as the packer read it.
+fn program_bytes(fixture: &Fixture, name: &str) -> Vec<u8> {
+    fs::read(fixture.dir.path().join("release").join(name)).unwrap()
+}
+
+#[test]
+fn a_signed_package_verifies_and_unpacks_every_program() {
+    let fixture = Fixture::new();
+    let signature = sign(&key(1), &fixture.manifest);
+    let dest = fixture.dest();
+    let archive = fixture.archive();
+    let manifest = verify(
+        &Package {
+            manifest: &fixture.manifest,
+            signature: Some(signature.as_bytes()),
+            archive: Some(&archive),
+        },
+        // Behind a key that is not the signer's: a rotation list.
+        &[key(2).verifying_key(), key(1).verifying_key()],
+        &Expect {
+            tag: TAG,
+            commit: COMMIT,
+            glibc: Some("2.35"),
+        },
+        &dest,
+    )
+    .unwrap();
+    assert_eq!(manifest.commit, COMMIT);
+    assert_eq!(manifest.programs.len(), PROGRAMS.len());
+    assert_eq!(manifest.engine_profiles.len(), 3);
+    for name in PROGRAMS {
+        assert_eq!(
+            fs::read(dest.join(name)).unwrap(),
+            program_bytes(&fixture, name)
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = fs::metadata(dest.join(name)).unwrap().permissions().mode();
+            assert_eq!(mode & 0o7777, 0o755, "{name}");
+        }
+    }
+}
+
+#[test]
+fn packing_the_same_programs_twice_writes_the_same_bytes() {
+    let (a, b) = (Fixture::new(), Fixture::new());
+    assert_eq!(a.manifest, b.manifest);
+    assert_eq!(
+        fs::read(a.archive()).unwrap(),
+        fs::read(b.archive()).unwrap()
+    );
+}
+
+#[test]
+fn a_package_signed_by_another_key_is_refused() {
+    let fixture = Fixture::new();
+    let signature = sign(&key(2), &fixture.manifest);
+    assert_eq!(
+        fixture.verify_with(
+            &fixture.manifest,
+            Some(&signature),
+            &[key(1).verifying_key()],
+            TAG,
+            COMMIT
+        ),
+        Err(Refused::BadSignature)
+    );
+}
+
+#[test]
+fn a_package_without_its_signature_or_with_a_broken_one_is_refused() {
+    let fixture = Fixture::new();
+    let keys = [key(1).verifying_key()];
+    assert_eq!(
+        fixture.verify_with(&fixture.manifest, None, &keys, TAG, COMMIT),
+        Err(Refused::NoSignature)
+    );
+    for broken in ["", "not base64!", &STANDARD.encode([0u8; 63])] {
+        assert_eq!(
+            fixture.verify_with(&fixture.manifest, Some(broken), &keys, TAG, COMMIT),
+            Err(Refused::MalformedSignature),
+            "{broken:?}"
+        );
+    }
+    // Well formed, signs nothing.
+    assert_eq!(
+        fixture.verify_with(
+            &fixture.manifest,
+            Some(&STANDARD.encode([0u8; 64])),
+            &keys,
+            TAG,
+            COMMIT
+        ),
+        Err(Refused::BadSignature)
+    );
+}
+
+#[test]
+fn no_pinned_key_trusts_nothing() {
+    let fixture = Fixture::new();
+    let signature = sign(&key(1), &fixture.manifest);
+    assert_eq!(
+        fixture.verify_with(&fixture.manifest, Some(&signature), &[], TAG, COMMIT),
+        Err(Refused::NoKeys)
+    );
+}
+
+#[test]
+fn one_changed_byte_of_the_manifest_is_refused() {
+    let fixture = Fixture::new();
+    let signature = sign(&key(1), &fixture.manifest);
+    let mut changed = fixture.manifest.clone();
+    let at = changed.len() / 2;
+    changed[at] ^= 1;
+    assert_eq!(
+        fixture.verify_with(
+            &changed,
+            Some(&signature),
+            &[key(1).verifying_key()],
+            TAG,
+            COMMIT
+        ),
+        Err(Refused::BadSignature)
+    );
+}
+
+/// A program changed after the manifest was signed: the archive's digest no
+/// longer matches, and nothing of it is parsed.
+#[test]
+fn a_program_changed_after_signing_is_refused() {
+    // One byte of the archive, its size kept: the digest alone tells.
+    let fixture = Fixture::new();
+    let mut bytes = fs::read(fixture.archive()).unwrap();
+    let at = bytes.len() / 2;
+    bytes[at] ^= 1;
+    fs::write(fixture.archive(), &bytes).unwrap();
+    assert_eq!(
+        fixture.verify_signed(&fixture.manifest),
+        Err(Refused::ArchiveDigest)
+    );
+
+    // The gateway changed and packed again: another archive altogether.
+    let fixture = Fixture::new();
+    let mut entries: Vec<(String, Vec<u8>)> = PROGRAMS
+        .iter()
+        .map(|name| ((*name).to_owned(), program_bytes(&fixture, name)))
+        .collect();
+    entries[0].1[0] ^= 1;
+    let entries: Vec<(&str, &[u8], tar::EntryType)> = entries
+        .iter()
+        .map(|(n, b)| (n.as_str(), b.as_slice(), tar::EntryType::Regular))
+        .collect();
+    write_tar(&fixture.archive(), &entries);
+    let refused = fixture.verify_signed(&fixture.manifest).unwrap_err();
+    assert!(
+        matches!(
+            refused,
+            Refused::ArchiveDigest | Refused::ArchiveSize { .. }
+        ),
+        "{refused:?}"
+    );
+}
+
+/// A packer that signed an archive whose program is not the one it names:
+/// the archive's digest holds, the program's does not.
+#[test]
+fn a_program_that_is_not_the_one_the_manifest_names_is_refused() {
+    let fixture = Fixture::new();
+    let mut entries: Vec<(String, Vec<u8>)> = PROGRAMS
+        .iter()
+        .map(|name| ((*name).to_owned(), program_bytes(&fixture, name)))
+        .collect();
+    let last = entries.len() - 1;
+    entries[last].1[0] ^= 1;
+    let borrowed: Vec<(&str, &[u8], tar::EntryType)> = entries
+        .iter()
+        .map(|(n, b)| (n.as_str(), b.as_slice(), tar::EntryType::Regular))
+        .collect();
+    let manifest = with_archive(&fixture, &borrowed, |_| {});
+    assert_eq!(
+        fixture.verify_signed(&manifest),
+        Err(Refused::ProgramDigest(PROGRAMS[last].to_owned()))
+    );
+}
+
+#[test]
+fn a_manifest_for_another_commit_is_refused() {
+    let fixture = Fixture::of(VERSION, OTHER);
+    assert_eq!(
+        fixture.verify_signed(&fixture.manifest),
+        Err(Refused::Field {
+            field: "commit",
+            found: OTHER.into(),
+            expected: COMMIT.into(),
+        })
+    );
+}
+
+/// An older release, signed and whole, offered as the newer one: its tag
+/// says what it is.
+#[test]
+fn an_older_release_offered_for_a_newer_tag_is_refused() {
+    let older = Fixture::of("0.4.1-beta.o1", COMMIT);
+    assert_eq!(
+        older.verify_signed(&older.manifest),
+        Err(Refused::Field {
+            field: "tag",
+            found: "v0.4.1-beta.o1".into(),
+            expected: TAG.into(),
+        })
+    );
+    // Its commit too, when the tags differ in nothing else.
+    let older = Fixture::of(VERSION, OTHER);
+    let signature = sign(&key(1), &older.manifest);
+    assert!(matches!(
+        older.verify_with(
+            &older.manifest,
+            Some(&signature),
+            &[key(1).verifying_key()],
+            TAG,
+            COMMIT
+        ),
+        Err(Refused::Field {
+            field: "commit",
+            ..
+        })
+    ));
+}
+
+#[test]
+fn a_tag_whose_version_differs_from_the_manifests_is_refused() {
+    let fixture = Fixture::new();
+    let manifest = edited(&fixture.parsed(), |m| m.version = "0.4.3-beta.o1".into());
+    assert!(matches!(
+        fixture.verify_signed(&manifest),
+        Err(Refused::Field {
+            field: "version",
+            ..
+        })
+    ));
+}
+
+#[test]
+fn programs_that_need_a_newer_glibc_than_this_machine_has_are_refused() {
+    let fixture = Fixture::new();
+    let manifest = edited(&fixture.parsed(), |m| m.glibc = "2.44".into());
+    assert_eq!(
+        fixture.verify_signed(&manifest),
+        Err(Refused::GlibcTooNew {
+            needs: "2.44".into(),
+            has: "glibc 2.43".into(),
+        })
+    );
+    assert_eq!(glibc("glibc 2.43"), Some(vec![2, 43]));
+    assert!(glibc("2.9") < glibc("2.35"));
+    assert_eq!(glibc("2"), None);
+}
+
+#[test]
+fn a_field_the_manifest_should_not_have_is_refused() {
+    let fixture = Fixture::new();
+    let mut value: serde_json::Value = serde_json::from_slice(&fixture.manifest).unwrap();
+    value["install"] = "curl | sh".into();
+    let manifest = serde_json::to_vec(&value).unwrap();
+    assert!(matches!(
+        fixture.verify_signed(&manifest),
+        Err(Refused::MalformedManifest(_))
+    ));
+}
+
+#[test]
+fn a_package_without_a_program_this_deploy_needs_is_refused() {
+    let fixture = Fixture::new();
+    let manifest = edited(&fixture.parsed(), |m| {
+        m.programs.retain(|p| p.name != "baylee-gateway");
+    });
+    assert_eq!(
+        fixture.verify_signed(&manifest),
+        Err(Refused::Missing("baylee-gateway".into()))
+    );
+}
+
+#[test]
+fn a_name_that_could_leave_the_directory_is_refused_before_unpacking() {
+    let fixture = Fixture::new();
+    for bad in [
+        "../baylee-gateway",
+        "bin/baylee-gateway",
+        "Baylee",
+        ".hidden",
+        "",
+    ] {
+        let manifest = edited(&fixture.parsed(), |m| m.programs[0].name = bad.into());
+        assert_eq!(
+            fixture.verify_signed(&manifest),
+            Err(Refused::BadName(bad.into())),
+            "{bad:?}"
+        );
+    }
+}
+
+/// An archive's entries, as a test changes them.
+type Entries = Vec<(String, Vec<u8>, tar::EntryType)>;
+/// A case: what it is, how it changes the entries, which refusal it meets.
+type Case = (
+    &'static str,
+    Box<dyn Fn(&mut Entries)>,
+    fn(&Refused) -> bool,
+);
+
+/// What the archive may not hold even where its digest is signed: a link,
+/// a path, an entry the manifest does not name, an entry twice, too few.
+#[test]
+fn an_archive_entry_that_is_not_a_named_plain_file_is_refused() {
+    let base: Vec<(String, Vec<u8>)> = PROGRAMS
+        .iter()
+        .map(|name| ((*name).to_owned(), Vec::new()))
+        .collect();
+    let cases: Vec<Case> = vec![
+        (
+            "a link",
+            Box::new(|e| e[0].2 = tar::EntryType::Symlink),
+            |r| matches!(r, Refused::Entry(_)),
+        ),
+        (
+            "a path out",
+            Box::new(|e| e[0].0 = "../baylee-gateway".into()),
+            |r| matches!(r, Refused::Entry(_)),
+        ),
+        (
+            "an absolute path",
+            Box::new(|e| e[0].0 = "/usr/local/sbin/baylee-deploy".into()),
+            |r| matches!(r, Refused::Entry(_)),
+        ),
+        (
+            "an unnamed entry",
+            Box::new(|e| e.push(("baylee-extra".into(), Vec::new(), tar::EntryType::Regular))),
+            |r| matches!(r, Refused::Entry(_)),
+        ),
+        (
+            "an entry twice",
+            Box::new(|e| {
+                let first = e[0].clone();
+                e.push(first);
+            }),
+            |r| matches!(r, Refused::Duplicate(_)),
+        ),
+        (
+            "an entry missing",
+            Box::new(|e| {
+                e.pop();
+            }),
+            |r| matches!(r, Refused::Absent(_)),
+        ),
+        (
+            "a directory",
+            Box::new(|e| e[0].2 = tar::EntryType::Directory),
+            |r| matches!(r, Refused::Entry(_)),
+        ),
+    ];
+    for (what, change, expected) in cases {
+        let fixture = Fixture::new();
+        let mut entries: Entries = base
+            .iter()
+            .map(|(n, _)| {
+                (
+                    n.clone(),
+                    program_bytes(&fixture, n),
+                    tar::EntryType::Regular,
+                )
+            })
+            .collect();
+        change(&mut entries);
+        // Keep a link's or a directory's size at what the header may say.
+        for entry in &mut entries {
+            if entry.2 != tar::EntryType::Regular {
+                entry.1.clear();
+            }
+        }
+        let borrowed: Vec<(&str, &[u8], tar::EntryType)> = entries
+            .iter()
+            .map(|(n, b, k)| (n.as_str(), b.as_slice(), *k))
+            .collect();
+        let manifest = with_archive(&fixture, &borrowed, |_| {});
+        let refused = fixture.verify_signed(&manifest).unwrap_err();
+        assert!(expected(&refused), "{what}: {refused:?}");
+    }
+}
+
+#[test]
+fn a_manifest_with_an_archive_too_short_for_it_is_refused() {
+    let fixture = Fixture::new();
+    let manifest = edited(&fixture.parsed(), |m| m.archive.size += 1);
+    assert!(matches!(
+        fixture.verify_signed(&manifest),
+        Err(Refused::ArchiveSize { .. })
+    ));
+    let signature = sign(&key(1), &fixture.manifest);
+    let dest = fixture.dest();
+    assert_eq!(
+        verify(
+            &Package {
+                manifest: &fixture.manifest,
+                signature: Some(signature.as_bytes()),
+                archive: None,
+            },
+            &[key(1).verifying_key()],
+            &Expect {
+                tag: TAG,
+                commit: COMMIT,
+                glibc: None,
+            },
+            &dest,
+        ),
+        Err(Refused::NoArchive)
+    );
+}
+
+#[test]
+fn the_key_file_takes_keys_comments_and_blank_lines_and_nothing_else() {
+    let (a, b) = (key(1).verifying_key(), key(2).verifying_key());
+    let text = format!(
+        "# the release key\n\n{}\n  {}  \n",
+        public_text(&a),
+        public_text(&b)
+    );
+    assert_eq!(parse_keys(&text), Ok(vec![a, b]));
+    assert_eq!(parse_keys("# none yet\n\n"), Err(Refused::NoKeys));
+    assert!(matches!(
+        parse_keys(&format!("{}\nssh-ed25519 AAAA\n", public_text(&a))),
+        Err(Refused::KeyFile(_))
+    ));
+    // The identity point: a key of small order verifies forgeries.
+    let mut identity = [0u8; 32];
+    identity[0] = 1;
+    assert!(matches!(
+        parse_keys(&STANDARD.encode(identity)),
+        Err(Refused::KeyFile(_))
+    ));
+}
+
+/// The repository's list is the signer's reference: it parses, or names no
+/// key yet, and never holds a line a server would refuse.
+#[test]
+fn the_repositorys_key_list_parses() {
+    match parse_keys(REPOSITORY_KEYS) {
+        Ok(_) | Err(Refused::NoKeys) => {}
+        Err(other) => panic!("scripts/server/server-release-keys: {other}"),
+    }
+}
+
+#[test]
+fn a_seed_signs_what_its_public_key_verifies() {
+    let text = new_seed_text().unwrap();
+    let signer = signing_key(&format!("{text}\n")).unwrap();
+    let public = public_key(&public_text(&signer.verifying_key())).unwrap();
+    let signature = sign(&signer, b"manifest");
+    assert_eq!(
+        check_signature(b"manifest", signature.as_bytes(), &[public]),
+        Ok(0)
+    );
+    assert!(signing_key("c2hvcnQ=").is_none());
+    assert_ne!(new_seed_text().unwrap(), text);
+}
+
+#[test]
+fn versions_and_names_are_what_the_release_workflow_writes() {
+    for good in [
+        "0.4.2",
+        "0.4.2-beta.o1",
+        "1.0.0+build.7",
+        "0.2.0-beta.o1-dev.0123456789",
+    ] {
+        assert!(valid_version(good), "{good}");
+    }
+    for bad in ["", "0.4", "v0.4.2", "0.4.2 ", "0.4.2/../x", "0..2"] {
+        assert!(!valid_version(bad), "{bad}");
+    }
+    assert_eq!(
+        Names::of(VERSION).archive,
+        "baylee-server-0.4.2-beta.o1-x86_64-unknown-linux-gnu.tar.gz"
+    );
+    for name in PROGRAMS {
+        assert!(program_name(name), "{name}");
+    }
+}
