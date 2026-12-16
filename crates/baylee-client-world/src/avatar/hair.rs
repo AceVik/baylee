@@ -19,9 +19,14 @@ enum Fit {
 }
 
 fn fit(avatar: Avatar) -> Option<Fit> {
-    use NpcSpecies::{Angel, Base, Demon, Dryad};
+    use NpcSpecies::{Angel, Base, Demon, Dryad, Satyr};
     match (avatar.costume.species, avatar.costume.head) {
-        (Base | Angel | Demon | Dryad, Headdress::Bare | Headdress::Circlet) => Some(Fit::Open),
+        (Base | Angel | Demon | Dryad | Satyr, Headdress::Bare | Headdress::Circlet) => {
+            Some(Fit::Open)
+        }
+        (Satyr, Headdress::Auto) if avatar.worn.head.and_then(Item::model) != Some(Item::Hood) => {
+            Some(Fit::Open)
+        }
         (Angel | Demon | Dryad, Headdress::Auto) if avatar.worn.head.is_none() => Some(Fit::Open),
         (Base, Headdress::Auto) => match avatar.worn.head {
             Some(item) if item.model() == Some(Item::Hood) => None,
