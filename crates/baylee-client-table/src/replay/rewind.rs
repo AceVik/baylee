@@ -140,6 +140,9 @@ impl Duel {
             arrangement_menu_asked: old.arrangement_menu_asked,
             arrangement_latch: old.arrangement_latch,
             interest_laid: old.interest_laid,
+            // The player's placements and the arranging hands: the next view
+            // lays the boards again over its ring.
+            free: old.free,
             canvas_aspect: old.canvas_aspect,
             canvas_frame: old.canvas_frame,
             attack_list_folded: old.attack_list_folded,

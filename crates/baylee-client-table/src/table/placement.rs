@@ -587,6 +587,13 @@ pub(super) fn placements_into(duel: &Duel, out: &mut Vec<Placement>) {
         if let Some(tear) = duel.tear.as_ref() {
             placement.lift += tear.lift(placement.slot.player);
         }
+        // A free table's board laid over another lies over it, cards and
+        // all (`free::raises`); the lift is drawn at the board's scale, the
+        // raise is the table's.
+        let raise = duel.free.raise_of(placement.slot.player);
+        if raise > 0.0 {
+            placement.lift += raise / placement.slot.scale.max(1e-3);
+        }
     }
 }
 

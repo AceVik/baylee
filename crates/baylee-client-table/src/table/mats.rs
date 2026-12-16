@@ -249,7 +249,7 @@ pub fn sync_table(
 ) {
     // Cut to the table the tear ends on: a slab that followed its stages
     // would be re-cut three times in a second.
-    let (Some(board), Some(layout)) = (duel.board.as_ref(), duel.settled_layout()) else {
+    let (Some(board), Some(layout)) = (duel.board.as_ref(), duel.framed_layout()) else {
         return;
     };
     let Some((min, max)) = layout.extent() else {
@@ -585,7 +585,9 @@ pub fn sync_zones(
         // a uniform can carry. See [`Zone::slot`] for what this cost.
         // How high the seat's board rides: a piece of a tearing table turns
         // lifted over the rest, and the ground on it with its cards.
-        let lift = duel.tear.as_ref().map_or(0.0, |t| t.lift(pod.player));
+        // And a free table's board laid over another lies over it.
+        let lift =
+            duel.tear.as_ref().map_or(0.0, |t| t.lift(pod.player)) + duel.free.raise_of(pod.player);
         let moved = index
             .zones
             .get(&pod.player)
@@ -687,6 +689,9 @@ pub fn sync_zones(
                 zone.places = places;
                 if let Some(fresh) = fresh {
                     zone.piles = fresh;
+                    // Spawned at the table's height: a raised board carries
+                    // its new piles up with it on the next frame.
+                    zone.raised = 0.0;
                 }
             });
             continue;

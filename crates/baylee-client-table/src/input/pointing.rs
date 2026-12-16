@@ -77,14 +77,22 @@ pub fn pointer(
     mut duel: ResMut<Duel>,
     mut prefs: ResMut<crate::prefs::Prefs>,
     mut touched: ResMut<crate::touch::Touched>,
-    (keys, outer): (
+    (keys, outer, arranging): (
         Option<Res<ButtonInput<KeyCode>>>,
         Option<Res<crate::outside::OuterKeys>>,
+        crate::free::OverTheHud,
     ),
 ) {
     let whole = shift_held(keys.as_deref());
     for click in clicks.read() {
         if duel.inspection.consumed(click.pointer.id) || touched.reading.blocked(click.pointer.id) {
+            continue;
+        }
+        // While the free table's boards are being arranged, the table's own
+        // presses — a card, a pile, the felt, a seat's plate or step — move
+        // boards (`free::hold_the_boards`) and answer nothing here; the HUD
+        // around the table plays on.
+        if duel.free.arranging && arranging.on_the_table(click.entity) {
             continue;
         }
         let e = click.entity;
@@ -524,6 +532,21 @@ pub fn pointer_hover(
         *source = HoverSource::Elsewhere;
         *zone = None;
     }
+    // While the free table's boards are being arranged the pointer moves
+    // boards: no card on the table opens its preview, no pile its fan.
+    let arranging = duel.free.arranging;
+    if arranging {
+        if duel.hovered.is_some() && matches!(*source, HoverSource::Table | HoverSource::HeldTable)
+        {
+            duel.hovered = None;
+            duel.hovered_at = None;
+            *source = HoverSource::Elsewhere;
+            *zone = None;
+        }
+        if duel.hovered_pile.is_some() {
+            duel.hovered_pile = None;
+        }
+    }
 
     // A hovered card can leave without ever firing an `Out`, and playing the
     // card under the pointer is the ordinary way into that: the hand zone is
@@ -622,7 +645,7 @@ pub fn pointer_hover(
             // later than the card reports its `Over`.
             duel.hovered_pile = None;
             if let Some((card, v)) = lineage_bearer(over.entity, &cards, &parents) {
-                if matches!(over.pointer.id, PointerId::Touch(_)) {
+                if arranging || matches!(over.pointer.id, PointerId::Touch(_)) {
                     continue;
                 }
                 duel.hovered = Some(v.object);
@@ -700,7 +723,8 @@ pub fn pointer_hover(
                 duel.hovered = Some(t.object);
                 duel.hovered_at = Some(choice_spot(row, at, &ui_nodes, ui.as_deref()));
                 *source = HoverSource::Choice;
-            } else if let Some(pile) = find_in_lineage(over.entity, &piles, &parents) {
+            } else if !arranging && let Some(pile) = find_in_lineage(over.entity, &piles, &parents)
+            {
                 // A *place* rather than a card, which in practice means a
                 // library. It writes neither `hovered` nor `hovered_at`:
                 // there is no card here to look at, and a pile that opened

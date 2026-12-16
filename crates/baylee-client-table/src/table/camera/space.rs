@@ -37,7 +37,11 @@ impl TableSpace<'_, '_> {
 pub(crate) fn playing_layout(duel: &Duel, seats: &[Seat], board: &BoardModel) -> TableLayout {
     let aspect = duel.canvas_aspect.unwrap_or(16.0 / 9.0);
     let frame = duel.canvas_frame.unwrap_or(TableFrame::Wide);
-    if seats.len() >= 3 && duel.arrangement == Arrangement::Ring && frame != TableFrame::Phone {
+    // The free table lays its boards over this same live ring.
+    if seats.len() >= 3
+        && matches!(duel.arrangement, Arrangement::Ring | Arrangement::Free)
+        && frame != TableFrame::Phone
+    {
         let busiest = board
             .pods
             .iter()

@@ -81,6 +81,7 @@ pub mod feltmat;
 pub mod filterui;
 pub mod flip;
 pub mod floormat;
+pub mod free;
 pub mod frontal;
 pub mod gpu;
 pub mod hand_order;
@@ -686,6 +687,11 @@ pub struct Duel {
     /// differs from it is seated again ([`arrangement::lay_the_interest`]),
     /// whoever moved the interest.
     pub interest_laid: Option<PlayerId>,
+    /// The free table (the owner, 16.12.2026; [`free`]): the player's
+    /// placements of the boards in effect at this table, the ring they are
+    /// laid over, how high each board lies, and whether the pointer is
+    /// arranging them.
+    pub free: free::FreeTable,
     /// The hand's drawer on a phone (DESIGN-v8 WA11,
     /// `client-core::handdrawer`): what the player last did with it.
     pub hand_drawer: baylee_client_core::handdrawer::HandDrawer,
@@ -2036,6 +2042,14 @@ pub fn rebuild_board(duel: &mut Duel) {
     let mut layout = table::playing_layout(duel, &seats, &board);
     duel.interest_laid = duel.visiting;
     reclaim_unused_command_space(&mut layout, view);
+    // The free table: every board carried as the player put it, over the
+    // ring just seated, which stays the table the camera frames.
+    if duel.arrangement == baylee_client_core::tableview::Arrangement::Free {
+        duel.free.seats = seats.len();
+        duel.free.lay_over(&mut layout);
+    } else {
+        duel.free.forget();
+    }
 
     // A tear under way keeps its stages: the table rebuilt is the one it
     // ends on, and what the cards glide to now is the stage it is in.

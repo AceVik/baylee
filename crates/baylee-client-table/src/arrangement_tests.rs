@@ -108,6 +108,7 @@ fn p_opens_the_menu_and_esc_shuts_it() {
     );
     assert_eq!(duel.arrangement_menu, None, "P again shuts it");
 
+    // A duel off a phone has the ring and the free table: the menu opens.
     let mut duel = Duel::default();
     let mut measured = table(2);
     press(
@@ -117,7 +118,26 @@ fn p_opens_the_menu_and_esc_shuts_it() {
         &mut settings,
         &mut measured,
     );
-    assert_eq!(duel.arrangement_menu, None, "a duel has one arrangement");
+    assert_eq!(
+        duel.arrangement_menu,
+        Some(0),
+        "a duel has the free table too"
+    );
+    assert!(measured.switchable());
+    press(
+        &[Action::ArrangementMenu],
+        &[],
+        &mut duel,
+        &mut settings,
+        &mut measured,
+    );
+    // On a phone a duel has the ring alone: nothing to switch.
+    let mut measured = ArrangementFrame {
+        frame: Some(TableFrame::Phone),
+        ..table(2)
+    };
+    assert!(!measured.switchable(), "a phone's duel has one arrangement");
+    let mut duel = Duel::default();
     assert!(
         !press(
             &[Action::FocusHome],
