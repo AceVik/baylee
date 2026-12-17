@@ -70,13 +70,24 @@ def sha256_file(path) -> str:
     return digest.hexdigest()
 
 
+#: meta.json fields convert4 writes differently on each run of the same input.
+VOLATILE_META = ('elapsed_secs',)
+
+
 def dataset_identity(dataset) -> dict:
     """The collection by content: the file digests of its collection.json (bound to the data by the
-    Rust admission) where it has one, else the store's fingerprint (sizes and times of its shards)."""
-    manifest = Path(dataset.data_dir) / 'collection.json'
+    Rust admission) where it has one, else the store's fingerprint (sizes and times of its shards).
+    meta.json counts without its volatile fields, so a second convert of the same records (a recreated
+    VM without the prep artifact) keeps the key."""
+    root = Path(dataset.data_dir)
+    manifest = root / 'collection.json'
     if manifest.is_file():
         files = json.loads(manifest.read_text()).get('dataset_files')
         if files:
+            files = dict(files)
+            if 'meta.json' in files and (root / 'meta.json').is_file():
+                meta = {k: v for k, v in json.loads((root / 'meta.json').read_text()).items() if k not in VOLATILE_META}
+                files['meta.json'] = hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest()
             return dict(files=hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest())
     return dict(fingerprint=dataset.fingerprint)
 
