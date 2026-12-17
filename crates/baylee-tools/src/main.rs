@@ -3,7 +3,6 @@ mod art;
 mod colab_seal;
 mod forge;
 mod gpu_launch;
-mod h2b_launch;
 mod highlander;
 mod hooks;
 mod installers;
