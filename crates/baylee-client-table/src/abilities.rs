@@ -343,7 +343,9 @@ pub fn options_for(
     // `offered_as_mana` is which tap it claimed, so the list below does not
     // offer the same button again under its own name.
     let mut offered_as_mana = None;
-    if let Some(source) = crate::manasources::sources(view, legal)
+    // A tap that asks the player something (an Altar's sacrifice) is no
+    // pip: it is listed below as the activation it is, and sent on its own.
+    if let Some(source) = crate::manasources::sources_in(view, legal, false)
         .into_iter()
         .find(|s| s.id == object)
     {
@@ -1321,7 +1323,7 @@ fn mana_pip_options(
     // before anything is tapped.
     if offers.is_empty() {
         offers.extend(
-            crate::manasources::sources(view, legal)
+            crate::manasources::sources_in(view, legal, false)
                 .into_iter()
                 .filter(|source| source.id == object)
                 .find_map(|source| {

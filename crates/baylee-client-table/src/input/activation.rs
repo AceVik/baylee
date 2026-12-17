@@ -984,7 +984,10 @@ fn staging_step(
     };
     let view = duel.view.as_ref()?;
     let legal = duel.interaction.as_ref()?.legal_actions()?;
-    let asks_nothing = crate::manasources::sources(view, legal)
+    // Without the taps that ask (an Altar's sacrifice, Urza's artifact): a
+    // window is paid in one action that has no answer for their question,
+    // so they are sent on their own, as any other activation is.
+    let asks_nothing = crate::manasources::sources_in(view, legal, false)
         .iter()
         .filter(|s| s.id == object)
         .any(|s| {
@@ -1042,13 +1045,15 @@ fn fire_cast_payment(
             return;
         };
         duel.last_error = None;
-        duel.mana_run = Some(
-            if payable && !crate::manasources::plan_asks(duel.view.as_ref(), &plan) {
-                crate::ManaRun::cast_first(object, confirmed).carrying(plan)
-            } else {
-                crate::ManaRun::new(edited.unwrap_or(plan), object, crate::RunEnd::Cast)
-            },
-        );
+        // The window pays what the player corrected where there is any, and
+        // a tap in it that asks a question is refused with the whole payment.
+        let asks =
+            crate::manasources::plan_asks(duel.view.as_ref(), edited.as_ref().unwrap_or(&plan));
+        duel.mana_run = Some(if payable && !asks {
+            crate::ManaRun::cast_first(object, confirmed).carrying(plan)
+        } else {
+            crate::ManaRun::new(edited.unwrap_or(plan), object, crate::RunEnd::Cast)
+        });
     } else if let Some(action) = duel
         .interaction
         .as_ref()
@@ -1059,13 +1064,13 @@ fn fire_cast_payment(
         duel.submit(action);
     } else if duel.reachable.contains(&object) {
         duel.last_error = None;
-        duel.mana_run = Some(
-            if payable && !crate::manasources::plan_asks(duel.view.as_ref(), &plan) {
-                crate::ManaRun::cast_first(object, confirmed).carrying(plan)
-            } else {
-                crate::ManaRun::new(edited.unwrap_or(plan), object, crate::RunEnd::Cast)
-            },
-        );
+        let asks =
+            crate::manasources::plan_asks(duel.view.as_ref(), edited.as_ref().unwrap_or(&plan));
+        duel.mana_run = Some(if payable && !asks {
+            crate::ManaRun::cast_first(object, confirmed).carrying(plan)
+        } else {
+            crate::ManaRun::new(edited.unwrap_or(plan), object, crate::RunEnd::Cast)
+        });
     } else {
         duel.last_error = Some(Refusal::Said(Phrase::DeedWithdrawn));
     }
