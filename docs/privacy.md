@@ -177,6 +177,7 @@ from sync and normal history pruning and remain until removed locally.
 | Which terms version this device accepted at each gateway (a copy) | the player's device, `client-settings.json` (`terms`, by gateway address) | until the next acceptance there replaces it | the player |
 | Game record | Postgres, written by the gateway (#315) | without a time limit | nothing |
 | Crash file | the player's device, `crash-report.json` | until the next start sends or discards it | the client |
+| Public login and tavern loops, signed media inventory | native client, local `vista/` cache and GitHub's raw content host | local copies until removed, GitHub's own terms for requests | player can remove the directory while the client is closed |
 | Update check (#326) | leaves a desktop client for `api.github.com` and GitHub's download hosts | GitHub's own terms | switching "Check for updates automatically" off |
 | Update choice and payloads | the player's device: `update.json`; per-user updater state (paths below) | choices until changed; active and previous payload retained; older payloads removed on a safe next launch | the player; the launcher when no runtime is using them |
 | Where the player was, across "Restart to update" (no secret) | the player's device, `resume.json` beside the settings (desktop only) | until the next start reads it; ignored after ten minutes | the client, at the next start |
@@ -1111,6 +1112,17 @@ hashes, which stay in the file only.
     sends `Referrer-Policy: no-referrer`, so not which page asked;
   - a session is sent to the gateway it belongs to and to no other host
     (`artreader::authorization`, `cardtext::text_request`).
+  - **Animated scenery (native):** before sign-in, a missing or damaged
+    loop can trigger a request to `raw.githubusercontent.com` for one
+    public rendition of each scene. GitHub sees the IP address, time,
+    content revision and filename (scene, size class and codec). The
+    request carries no account, cookie or Baylee session. A matching
+    SHA-256 in the local `vista/` cache avoids the movie download. The
+    stills ship with the client. A client with a media key also requests
+    a common signed catalog from the same host at most once per launch
+    when scenery or event art is used. That request does not name any
+    private design, account or table. This runs independently of the
+    app updater. The host sees the IP address and time of the request.
   - **Updates (#326, desktop only):** at start and every six hours the
     client asks `api.github.com` for the list of releases, without an
     account or any identifier of the player: the request carries

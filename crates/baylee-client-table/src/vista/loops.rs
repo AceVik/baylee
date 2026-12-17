@@ -4,9 +4,11 @@
 //! Each is an AVIF image sequence of our own (`loops/world.avif`,
 //! `loops/tavern.avif`: 3840 × 2160, 60/1 frames a second, `2 × 4` tiles,
 //! low-delay 1-frame-per-sample; `art/baylee/README.md` has their provenance
-//! and the Topaz Video AI + `ffmpeg` commands that made them), shipped inside
-//! desktop binaries. Phones embed the 720p30 tracks instead. Both paths use
-//! `baylee-avif` with NEON on `AArch64`.
+//! and the Topaz Video AI + `ffmpeg` commands that made them). The client
+//! embeds the first still and fetches one matching loop per scene on demand.
+//! Phones use the 720p30 tracks. Each scene has a
+//! matching HEVC track for hardware that cannot play the AV1 track.
+//! `MotionPlayer` keeps the original AVIF clock across decoder changes.
 //!
 //! How a loop plays:
 //!
@@ -19,8 +21,8 @@
 //! - **Lazy, duel-evictable lock-free SPSC lookahead.** One background worker
 //!   per loop decodes `256`-byte row-aligned YUV420 planes directly into a
 //!   single-producer/single-consumer ring (`133.3` ms lookahead at either
-//!   resolution, four ticks at 30 fps idle; `0` per-frame heap
-//!   allocations after warm-up, no `Mutex`), parking whenever the ring is full
+//!   resolution, four ticks at 30 fps idle, reusable slots, no `Mutex`),
+//!   parking whenever the ring is full
 //!   or the window is paused. Unseen loops hold `0` bytes of YUV plane memory
 //!   at startup and release all ring buffers back to `0` bytes in
 //!   [`evict_player`] after [`KEEP`] unseen during a duel.
@@ -35,8 +37,8 @@
 //!   after [`KEEP`], resetting [`Loop::showing`] and bumping its generation so
 //!   stale GPU frames never flash.
 //!
-//! The files are ours and are read under `Bounds::SHIPPED_LOOP`; no file from
-//! outside reaches this decoder (`baylee-avif`'s own docs say why).
+//! Only bytes matching a built-in length and SHA-256 digest are treated as
+//! shipped artwork, whether they came from the local cache or over HTTPS.
 
 use std::cell::UnsafeCell;
 use std::num::NonZeroU64;
@@ -44,7 +46,9 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use baylee_avif::{AlignedPlanes, Bounds, Matrix, Player, Sequence};
+#[cfg(test)]
+use baylee_avif::Player;
+use baylee_avif::{AlignedPlanes, Backend, Bounds, Hevc, Matrix, MotionPlayer, Sequence};
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_asset::RenderAssets;
@@ -57,16 +61,19 @@ use bevy::render::texture::GpuImage;
 
 use super::{FrontScene, Vista, VistaClock, VistaMaterial};
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod delivery;
+mod download;
+
+#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
 const WORLD: &[u8] = include_bytes!("loops/world.avif");
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
 const TAVERN: &[u8] = include_bytes!("loops/tavern.avif");
 
 #[cfg(any(test, target_os = "android", target_os = "ios"))]
 mod mobile;
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
-use mobile::{TAVERN, THREADS as DECODE_THREADS, WORLD};
+use mobile::THREADS as DECODE_THREADS;
 
 /// How long a loop takes to come in over its still.
 const FADE_IN: f32 = 0.6;
@@ -281,23 +288,40 @@ impl Loop {
         }
     }
 
-    /// Reads a shipped file's tables, pre-allocates its textures and SPSC ring,
-    /// and spawns its parked worker thread.
-    fn start(tavern: bool, bytes: &'static [u8], images: &mut Assets<Image>) -> Option<Arc<Self>> {
-        Self::start_with_keep(tavern, bytes, images, KEEP)
-    }
-
+    #[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
     fn start_with_keep(
         tavern: bool,
         bytes: &'static [u8],
         images: &mut Assets<Image>,
         keep: Duration,
     ) -> Option<Arc<Self>> {
-        let sequence = Sequence::read(bytes, &Bounds::SHIPPED_LOOP).ok()?;
-        let track = &sequence.colour;
-        if track.samples.is_empty() || track.total_ticks == 0 {
-            return None;
-        }
+        let track = Self::track(bytes, Backend::HardwareAv1)?;
+        Self::start(
+            tavern,
+            Arc::from(bytes),
+            Backend::HardwareAv1,
+            track,
+            images,
+            keep,
+        )
+    }
+
+    fn track(bytes: &[u8], backend: Backend) -> Option<baylee_avif::Track> {
+        let track = match backend {
+            Backend::HardwareHevc => Hevc::read(bytes, &Bounds::SHIPPED_LOOP).ok()?.track,
+            _ => Sequence::read(bytes, &Bounds::SHIPPED_LOOP).ok()?.colour,
+        };
+        (!track.samples.is_empty() && track.total_ticks > 0).then_some(track)
+    }
+
+    fn start(
+        tavern: bool,
+        bytes: Arc<[u8]>,
+        backend: Backend,
+        track: baylee_avif::Track,
+        images: &mut Assets<Image>,
+        keep: Duration,
+    ) -> Option<Arc<Self>> {
         let size = UVec2::new(track.width, track.height);
         let chroma = (size + UVec2::ONE) / 2;
         let durations_ticks: Vec<u64> = track.samples.iter().map(|s| s.duration_ticks).collect();
@@ -347,7 +371,7 @@ impl Loop {
         let theirs = Arc::downgrade(&lp);
         let worker = std::thread::Builder::new()
             .name(if tavern { "tavern-loop" } else { "world-loop" }.to_string())
-            .spawn(move || work(&theirs, bytes, keep))
+            .spawn(move || work(&theirs, &bytes, backend, keep))
             .ok()?;
         let _ = lp.worker.set(worker.thread().clone());
         Some(lp)
@@ -367,7 +391,7 @@ impl Loop {
 /// Drops an unseen decoder and all 4K ring plane buffers after `keep`,
 /// resetting `showing` and bumping `generation` so stale GPU frames never flash
 /// when the scene is entered again and duels hold `0` bytes of YUV ring RAM.
-fn evict_player(lp: &Loop, player: &mut Option<Player>, stream_ticks: &mut u64) {
+fn evict_player(lp: &Loop, player: &mut Option<MotionPlayer>, stream_ticks: &mut u64) {
     let has_buffers = lp.ring.allocated_bytes.load(Ordering::Relaxed) > 0
         || lp.ring.write_pos.load(Ordering::Relaxed) > 0;
     if player.is_some() || has_buffers {
@@ -380,7 +404,7 @@ fn evict_player(lp: &Loop, player: &mut Option<Player>, stream_ticks: &mut u64) 
 /// Decodes one aligned sample into `ring.slots[slot_idx]` and publishes it.
 fn decode_into_slot(
     lp: &Loop,
-    decoder: &mut Player,
+    decoder: &mut MotionPlayer,
     write_pos: u64,
     generation: u64,
     stream_ticks: &mut u64,
@@ -406,6 +430,7 @@ fn decode_into_slot(
     // `write_pos.store(write_pos + 1, Release)` below.
     let slot = unsafe { &mut *lp.ring.slots[slot_idx].get() };
     let before_slot = slot.planes.allocated_bytes();
+    let previous = decoder.backend();
     let index = match decoder.advance_aligned(&mut slot.planes) {
         Ok(step) => step,
         Err(e) => {
@@ -413,6 +438,10 @@ fn decode_into_slot(
             return false;
         }
     };
+    if *stream_ticks == 0 || previous != decoder.backend() {
+        debug!(scene = if lp.tavern { "tavern" } else { "world" },
+            backend = ?decoder.backend(), "Vista frame decoded");
+    }
     let after_slot = slot.planes.allocated_bytes();
     if after_slot > before_slot {
         lp.ring
@@ -438,8 +467,8 @@ fn decode_into_slot(
 /// Background decode worker: fills the lookahead ring while active or
 /// warming, parks immediately when full or paused, and frees its decoder and
 /// plane buffers after `keep` unseen.
-fn work(lp: &std::sync::Weak<Loop>, bytes: &'static [u8], keep: Duration) {
-    let mut player: Option<Player> = None;
+fn work(lp: &std::sync::Weak<Loop>, bytes: &Arc<[u8]>, backend: Backend, keep: Duration) {
+    let mut player: Option<MotionPlayer> = None;
     let mut stream_ticks = 0u64;
     let mut active_gen = 0u64;
     let mut unseen_since: Option<Instant> = None;
@@ -471,7 +500,7 @@ fn work(lp: &std::sync::Weak<Loop>, bytes: &'static [u8], keep: Duration) {
             continue;
         }
         if player.is_none() {
-            match Player::open_static(bytes, &Bounds::SHIPPED_LOOP, DECODE_THREADS) {
+            match MotionPlayer::open_shipped(Arc::clone(bytes), backend, DECODE_THREADS) {
                 Ok(opened) => {
                     stream_ticks = 0;
                     active_gen = lp.generation.load(Ordering::Acquire);
@@ -504,31 +533,53 @@ fn work(lp: &std::sync::Weak<Loop>, bytes: &'static [u8], keep: Duration) {
 }
 
 /// The loops, in the main world and the render world alike.
-#[derive(Resource, Clone)]
-pub struct Loops(Arc<[Arc<Loop>]>);
+#[derive(Resource, Clone, Default)]
+pub struct Loops {
+    slots: Arc<[OnceLock<Arc<Loop>>; 2]>,
+    waiting: [bool; 2],
+    current: Option<bool>,
+}
 
 impl Loops {
+    fn iter(&self) -> impl Iterator<Item = &Arc<Loop>> {
+        self.slots.iter().filter_map(OnceLock::get)
+    }
+
+    fn ready(&self, tavern: bool) -> bool {
+        let slot = usize::from(tavern);
+        self.slots[slot].get().map_or(!self.waiting[slot], |lp| {
+            lp.showing() || lp.failed.load(Ordering::Acquire)
+        })
+    }
+
+    /// Arrival may reveal motion after the first texture submission.
+    #[must_use]
+    pub fn arrival_ready(&self) -> bool {
+        self.current.is_none_or(|tavern| self.ready(tavern))
+    }
+
+    /// Release a portal transition on a ready or unavailable tavern.
+    #[must_use]
+    pub fn tavern_ready(&self) -> bool {
+        self.current.is_none() || self.ready(true)
+    }
+
     /// The loop a surface of this kind draws.
     fn of(&self, kind: Vista) -> Option<&Arc<Loop>> {
-        self.0.iter().find(|lp| lp.plays(kind))
+        self.slots[usize::from(kind == Vista::Interior)].get()
     }
 }
 
-/// Starts both loops, parked, and wires the render-world DMA uploader.
+/// The two worlds share the same write-once slots, including late arrivals.
 pub(super) fn install(app: &mut App) {
-    let Some(mut images) = app.world_mut().get_resource_mut::<Assets<Image>>() else {
-        return;
-    };
-    let loops: Vec<Arc<Loop>> = [(false, WORLD), (true, TAVERN)]
-        .into_iter()
-        .filter_map(|(tavern, bytes)| Loop::start(tavern, bytes, &mut images))
-        .collect();
-    if loops.is_empty() {
+    if !app.world().contains_resource::<Assets<Image>>() {
         return;
     }
-    let loops = Loops(Arc::from(loops));
-    app.insert_resource(loops.clone())
-        .add_systems(Update, (step, light).chain().after(super::paint));
+    let loops = Loops::default();
+    app.insert_resource(loops.clone()).add_systems(
+        Update,
+        (delivery::receive, step, light).chain().after(super::paint),
+    );
     if let Some(render) = app.get_sub_app_mut(bevy::render::RenderApp) {
         render
             .insert_resource(loops)
@@ -596,7 +647,7 @@ fn step(
                 .is_some_and(|f| f.entering || !f.shown || f.stage.hour > 0.0));
 
     let mut any_active = false;
-    for lp in loops.0.iter() {
+    for lp in loops.iter() {
         let visible = clock_val.energy
             && surfaces.iter().any(|(kind, handle, own, inherited)| {
                 lp.plays(*kind)
@@ -648,7 +699,13 @@ fn light(
             continue;
         };
         let now = material.params.moving.x;
-        let next = super::towards(now, if lp.showing() { 1.0 } else { 0.0 }, fade_step);
+        // Keep the poster's valid bindings until the render world has
+        // actually prepared and filled every new plane.
+        let showing = lp.showing();
+        if !showing && now == 0.0 {
+            continue;
+        }
+        let next = super::towards(now, if showing { 1.0 } else { 0.0 }, fade_step);
         let wired = material
             .planes()
             .zip(&lp.planes)
@@ -887,14 +944,14 @@ fn copy(
         return;
     };
     pool.reclaim();
-    let any_live = loops.0.iter().any(|lp| {
+    let any_live = loops.iter().any(|lp| {
         lp.active.load(Ordering::Acquire) || lp.warm.load(Ordering::Acquire) || lp.showing()
     });
     if !any_live {
         pool.release_idle();
         return;
     }
-    for lp in loops.0.iter() {
+    for lp in loops.iter() {
         if lp.paused.load(Ordering::Acquire)
             || (!lp.active.load(Ordering::Acquire) && !lp.warm.load(Ordering::Acquire))
         {

@@ -860,7 +860,7 @@ mod seats {
 
     #[test]
     fn a_table_cache_hit_still_requires_the_exact_current_seat_and_metadata() {
-        let art = meta(15);
+        let art = picture().0;
         let hit = |asset| {
             Reply::json(
                 200,
@@ -898,6 +898,39 @@ mod seats {
         };
         assert_eq!(ask(Some(art.digest), hit(changed)).0, Err(Error::Conflict));
         assert!(ask(Some(art.digest), Reply::json(403, "{}")).0.is_err());
+    }
+
+    #[test]
+    fn unsigned_art_does_not_send_any_request_even_for_a_seat_with_a_sealed_copy() {
+        let server = Server::new(Vec::new());
+        let art = meta(15);
+        let gateway = server.gateway();
+        let slot = (2, Kind::Playmat);
+        for cached in [None, Some(art.digest)] {
+            assert_eq!(
+                gateway.advent_table_asset_if_changed(
+                    Uuid::now_v7(),
+                    HEX,
+                    slot,
+                    &art,
+                    cached,
+                    || true
+                ),
+                Err(Error::Rejected)
+            );
+            assert_eq!(
+                gateway.advent_table_variant_if_changed(
+                    Uuid::now_v7(),
+                    HEX,
+                    slot,
+                    &art,
+                    cached,
+                    || true
+                ),
+                Err(Error::Rejected)
+            );
+        }
+        assert!(server.seen().is_empty());
     }
 
     #[test]

@@ -30,6 +30,7 @@ use bevy::{
 use crate::{Duel, DuelCommand, DuelPhase, InstalledHost, hud::UiFonts};
 
 pub(crate) mod lineup;
+mod login;
 
 const INK: Color = Color::srgb(0.84, 0.79, 0.68);
 const GOLD_PILL: Color = Color::srgb(0.91, 0.74, 0.44);
@@ -100,7 +101,7 @@ impl Prepared {
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Clone)]
-struct PassageMaterial {
+pub(crate) struct PassageMaterial {
     #[uniform(0)]
     params: PassageParams,
 }
@@ -111,6 +112,8 @@ struct PassageParams {
     scene: Vec4,
     // actual preparation milestone, table/login, ranked prestige flag, league tier (0..11)
     state: Vec4,
+    // Login emblem height, progress rail width, error, orbit radius (height units).
+    login: Vec4,
 }
 
 impl UiMaterial for PassageMaterial {
@@ -162,7 +165,13 @@ pub(crate) fn install(app: &mut App) {
     #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(
         PostUpdate,
-        (cover_requests, paint, lineup::sync, lineup::motion::animate)
+        (
+            cover_requests,
+            paint,
+            login::update,
+            lineup::sync,
+            lineup::motion::animate,
+        )
             .chain()
             .before(crate::rank_art::Dress)
             .before(bevy::ui::UiSystems::Prepare),
@@ -170,7 +179,13 @@ pub(crate) fn install(app: &mut App) {
     #[cfg(target_arch = "wasm32")]
     app.add_systems(
         PostUpdate,
-        (cover_requests, paint, lineup::sync, lineup::motion::animate)
+        (
+            cover_requests,
+            paint,
+            login::update,
+            lineup::sync,
+            lineup::motion::animate,
+        )
             .chain()
             .before(bevy::ui::UiSystems::Prepare),
     );
@@ -321,6 +336,17 @@ fn play_after_table_arrival(duel: &Duel, next: &mut NextState<DuelPhase>) {
     }
 }
 
+/// Optional scenery loads concurrently with the normal scene. Give only the
+/// initial login reveal a bounded wait, measured from the start of loading.
+/// A pending download can never stop a table or interrupt an ongoing flight.
+#[cfg(not(target_arch = "wasm32"))]
+fn wait_for_scenery(journey: &Journey, elapsed: f64, ready: bool) -> bool {
+    journey.destination == Destination::Login
+        && journey.departure.is_none()
+        && !ready
+        && elapsed < 12.0
+}
+
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::too_many_lines)] // startup readiness includes fonts, login art and destination assets
 fn prepare(
@@ -330,6 +356,7 @@ fn prepare(
     assets: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
     vista_art: Option<Res<crate::vista::VistaArt>>,
+    #[cfg(not(target_arch = "wasm32"))] loops: Option<Res<crate::vista::Loops>>,
     meshes: Query<&Mesh3d>,
     textures: Res<crate::textures::CardTextures>,
     lobby: Option<Res<crate::lobby::LobbyState>>,
@@ -433,6 +460,18 @@ fn prepare(
     if !prepared.ready() {
         return;
     }
+    // Keep rendering and acknowledging the scene under the loading screen.
+    // This leaves the window reveal and the initial music fade independent.
+    #[cfg(not(target_arch = "wasm32"))]
+    if wait_for_scenery(
+        &journey,
+        now - since,
+        loops
+            .as_deref()
+            .is_none_or(crate::vista::Loops::arrival_ready),
+    ) {
+        return;
+    }
     if journey.milestone != 3 {
         journey.milestone = 3;
     }
@@ -465,7 +504,12 @@ fn prepare(
 }
 
 #[allow(clippy::too_many_lines)]
-fn spawn(mut commands: Commands, mut materials: ResMut<Assets<PassageMaterial>>) {
+fn spawn(
+    mut commands: Commands,
+    mut materials: ResMut<Assets<PassageMaterial>>,
+    assets: Res<AssetServer>,
+    images: Option<Res<Assets<Image>>>,
+) {
     commands
         .spawn((
             Cover,
@@ -481,7 +525,7 @@ fn spawn(mut commands: Commands, mut materials: ResMut<Assets<PassageMaterial>>)
             },
             GlobalZIndex(500),
             Visibility::Hidden,
-            BackgroundColor(Color::srgb(0.009, 0.013, 0.029)),
+            BackgroundColor(login::INK),
         ))
         .with_children(|root| {
             root.spawn((
@@ -496,9 +540,13 @@ fn spawn(mut commands: Commands, mut materials: ResMut<Assets<PassageMaterial>>)
                 MaterialNode(materials.add(PassageMaterial { params: default() })),
                 Pickable::IGNORE,
             ));
+            if images.is_some() {
+                login::mount(root, assets.load("brand/baylee-logo.png"));
+            }
             lineup::mount(root);
             // Top header: brand mark + optional Ranked/Format prestige badge.
             root.spawn((
+                login::Layer::Table,
                 Node {
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
@@ -552,6 +600,7 @@ fn spawn(mut commands: Commands, mut materials: ResMut<Assets<PassageMaterial>>)
             // Cancel button anchored cleanly below the astrolabe and lineup
             // across 1280x720, 1440x900, and 1920x1080 with zero overlap.
             root.spawn((
+                login::Layer::Table,
                 Node {
                     width: Val::Percent(92.0),
                     flex_direction: FlexDirection::Column,
@@ -768,7 +817,7 @@ fn paint(
                             Phrase::RoomRulesPlayers.fill(lang, &["Commander", &count.to_string()]),
                         ),
                     ),
-                    None => (false, 11u8, None),
+                    Some(DevPreviewMode::Login { .. }) | None => (false, 11u8, None),
                 }
                 #[cfg(not(feature = "dev-control"))]
                 {
@@ -805,6 +854,7 @@ fn paint(
                 if table && ranked_backdrop { 1.0 } else { 0.0 },
                 f32::from(ranked_tier),
             ),
+            login: login::geometry(canvas, journey.error.is_some()),
         };
         if materials
             .get(&handle.0)
@@ -815,15 +865,23 @@ fn paint(
         }
     }
     // Opaque even before the shader has compiled. Reveal only after readiness.
-    backdrop.set_if_neq(BackgroundColor(
-        Color::srgb(0.009, 0.013, 0.029).with_alpha(if progress > 0.0 { 0.0 } else { 1.0 }),
-    ));
+    let ink = if table {
+        Color::srgb(0.009, 0.013, 0.029)
+    } else {
+        login::INK
+    };
+    backdrop.set_if_neq(BackgroundColor(ink.with_alpha(if progress > 0.0 {
+        0.0
+    } else {
+        1.0
+    })));
+    if !table {
+        return;
+    }
     let title = if journey.error.is_some() {
         Phrase::ArrivalHeld
-    } else if table {
-        Phrase::ArrivalTable
     } else {
-        Phrase::ArrivalLogin
+        Phrase::ArrivalTable
     };
     let status = status(&journey, now, lang);
     let fade = (1.0 - progress * 3.0).clamp(0.0, 1.0);
@@ -831,12 +889,7 @@ fn paint(
         let value = match word.0 {
             0 => title.text(lang),
             1 => status.as_str(),
-            2 => if table {
-                Phrase::ArrivalTableSteps
-            } else {
-                Phrase::ArrivalLoginSteps
-            }
-            .text(lang),
+            2 => Phrase::ArrivalTableSteps.text(lang),
             4 => "B A Y L E E",
             _ => if lobby.is_some() {
                 Phrase::ArrivalLeave
@@ -972,6 +1025,24 @@ fn cancel(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn optional_scenery_only_delays_the_initial_reveal_and_has_a_deadline() {
+        let mut journey = Journey {
+            destination: Destination::Login,
+            ..default()
+        };
+        assert!(wait_for_scenery(&journey, 0.1, false));
+        assert!(wait_for_scenery(&journey, 11.99, false));
+        assert!(!wait_for_scenery(&journey, 12.0, false));
+        assert!(!wait_for_scenery(&journey, 0.1, true));
+        journey.departure = Some(0.5);
+        assert!(!wait_for_scenery(&journey, 0.6, false));
+        journey.departure = None;
+        journey.destination = Destination::Table;
+        assert!(!wait_for_scenery(&journey, 0.1, false));
+    }
 
     #[test]
     fn stale_render_acknowledgements_do_not_release_the_next_table() {

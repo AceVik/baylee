@@ -65,6 +65,7 @@ pub(crate) struct LoadScoped {
 pub(crate) struct DecodeCasual {
     pub scope: AssetScope,
     pub asset: AssetMeta,
+    pub rendition: AssetMeta,
     pub bytes: Vec<u8>,
 }
 #[derive(Message)]

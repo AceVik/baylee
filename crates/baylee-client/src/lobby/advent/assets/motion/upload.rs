@@ -1,19 +1,28 @@
 //! Move each batch to the render thread without extracting an Image clone.
 //! The GPU texture and its bindings stay in place until the handle expires.
 
+mod compute;
+
 use super::{Clip, FRAME_PIXELS, Frame, MAX_STREAMS};
 use bevy::{
     prelude::*,
     render::{
-        ExtractSchedule, MainWorld, Render, RenderApp, RenderSystems,
+        ExtractSchedule, GpuResourceAppExt, MainWorld, RenderApp,
         render_asset::RenderAssets,
         render_resource::{
             TexelCopyBufferLayout, TextureDescriptor, TextureDimension, TextureFormat,
             TextureUsages,
         },
-        renderer::RenderQueue,
+        renderer::{
+            RenderAdapter, RenderAdapterInfo, RenderContext, RenderDevice, RenderGraph,
+            RenderGraphSystems, RenderQueue,
+        },
         texture::GpuImage,
     },
+};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
 };
 
 #[cfg(feature = "dev-control")]
@@ -73,6 +82,7 @@ struct Upload {
 pub(super) struct Uploads {
     jobs: Vec<Upload>,
     pixels: u32,
+    pub(super) gpu: Arc<AtomicBool>,
 }
 
 impl Uploads {
@@ -86,13 +96,18 @@ impl Uploads {
         };
         // Sizes come from a verified, bounded poster, never from the child.
         let pixels = target.size.x * target.size.y;
+        let rgba_bytes = pixels as usize * 4;
+        let valid = frame.packed.map_or_else(
+            || frame.data.len() == rgba_bytes,
+            |planes| planes.matches(target.size.x, target.size.y, frame.data.len()),
+        );
         if !self.room_for(pixels)
-            || frame.rgba.len() != pixels as usize * 4
+            || !valid
             || !target.matches(&poster.texture_descriptor)
             || poster
                 .data
                 .as_ref()
-                .is_none_or(|data| data.len() != frame.rgba.len())
+                .is_none_or(|data| data.len() != rgba_bytes)
             || self.jobs.iter().any(|job| job.target.id == target.id)
         {
             return false;
@@ -119,7 +134,41 @@ fn extract(mut main: ResMut<MainWorld>, mut ready: ResMut<Uploads>) {
     std::mem::swap(&mut *ready, &mut *pending);
 }
 
-fn write(mut ready: ResMut<Uploads>, images: Res<RenderAssets<GpuImage>>, queue: Res<RenderQueue>) {
+/// Bevy re-initialises this resource after device loss. The shared flag only
+/// selects a wire representation. No GPU objects cross the thread boundary.
+#[derive(Resource)]
+struct Accelerator(Option<compute::Kernel>);
+
+impl FromWorld for Accelerator {
+    fn from_world(world: &mut World) -> Self {
+        let available = !crate::gpu::is_software(world.resource::<RenderAdapterInfo>().device_type)
+            && world
+                .resource::<RenderAdapter>()
+                .get_downlevel_capabilities()
+                .flags
+                .contains(wgpu::DownlevelFlags::COMPUTE_SHADERS);
+        let kernel = if available {
+            compute::Kernel::new(world.resource::<RenderDevice>().wgpu_device())
+        } else {
+            None
+        };
+        world
+            .resource::<Uploads>()
+            .gpu
+            .store(kernel.is_some(), Ordering::Relaxed);
+        Self(kernel)
+    }
+}
+
+fn write(
+    mut ready: ResMut<Uploads>,
+    images: Res<RenderAssets<GpuImage>>,
+    queue: Res<RenderQueue>,
+    device: Res<RenderDevice>,
+    mut context: RenderContext,
+    mut accelerator: ResMut<Accelerator>,
+) {
+    let mut batch = compute::Batch::default();
     for job in &ready.jobs {
         let target = &job.target;
         let Some(gpu) = images.get(target.id) else {
@@ -130,11 +179,15 @@ fn write(mut ready: ResMut<Uploads>, images: Res<RenderAssets<GpuImage>>, queue:
         if !target.matches(&gpu.texture_descriptor) {
             continue;
         }
+        if let Some(planes) = job.frame.packed {
+            batch.push(&gpu.texture, planes, &job.frame.data);
+            continue;
+        }
         // Queue writes accept tight row pitches even for odd-width posters.
         // wgpu copies the data before returning, so it is safe to recycle.
         queue.write_texture(
             gpu.texture.as_image_copy(),
-            &job.frame.rgba,
+            &job.frame.data,
             TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(target.size.x * 4),
@@ -144,7 +197,38 @@ fn write(mut ready: ResMut<Uploads>, images: Res<RenderAssets<GpuImage>>, queue:
         );
         #[cfg(feature = "dev-control")]
         if let Some(probe) = &target.probe {
-            probe.record(&job.frame.rgba);
+            probe.record(&job.frame.data);
+        }
+    }
+    if let Some(kernel) = &mut accelerator.0 {
+        if batch.is_empty() {
+            kernel.idle();
+        } else if kernel
+            .convert(
+                device.wgpu_device(),
+                &queue,
+                context.command_encoder(),
+                &batch,
+            )
+            .is_none()
+        {
+            // Drop this batch and any packed frame in flight. All workers
+            // resume as RGBA on the same timeline, without blocking render.
+            ready.gpu.store(false, Ordering::Relaxed);
+            accelerator.0 = None;
+            warn!("Cosmetic compute disabled. Continuing with worker conversion.");
+        } else {
+            #[cfg(feature = "dev-control")]
+            for job in &ready.jobs {
+                if job.frame.packed.is_some()
+                    && let Some(probe) = &job.target.probe
+                    && images
+                        .get(job.target.id)
+                        .is_some_and(|gpu| job.target.matches(&gpu.texture_descriptor))
+                {
+                    probe.record(&job.frame.data);
+                }
+            }
         }
     }
     ready.clear();
@@ -155,16 +239,16 @@ pub(super) fn install(app: &mut App) -> bool {
         // Headless clients have no reason to open a decoder.
         return false;
     };
+    let uploads = Uploads::default();
     render
-        .init_resource::<Uploads>()
+        .insert_resource(Uploads {
+            gpu: uploads.gpu.clone(),
+            ..default()
+        })
+        .init_gpu_resource::<Accelerator>()
         .add_systems(ExtractSchedule, extract)
-        .add_systems(
-            Render,
-            write
-                .after(RenderSystems::PrepareAssets)
-                .before(RenderSystems::Render),
-        );
-    app.init_resource::<Uploads>();
+        .add_systems(RenderGraph, write.in_set(RenderGraphSystems::Begin));
+    app.insert_resource(uploads);
     true
 }
 
@@ -188,7 +272,7 @@ mod tests {
         let mut images = Assets::<Image>::default();
         let handle = images.add(Image::default());
         let frame = Frame::synthetic(vec![123; 4], Duration::ZERO);
-        let address = frame.rgba.as_ptr();
+        let address = frame.data.as_ptr();
         let mut pending = Uploads::default();
         assert!(pending.push(&images, &pixel(handle.id()), frame));
         let mut main = MainWorld::default();
@@ -199,7 +283,7 @@ mod tests {
         render.run_system_once(extract).unwrap();
         let ready = render.resource::<Uploads>();
         assert_eq!(ready.jobs.len(), 1);
-        assert_eq!(ready.jobs[0].frame.rgba.as_ptr(), address);
+        assert_eq!(ready.jobs[0].frame.data.as_ptr(), address);
         assert_eq!(ready.pixels, 1);
         let main = render.resource::<MainWorld>();
         assert!(main.resource::<Uploads>().jobs.is_empty());
@@ -215,6 +299,32 @@ mod tests {
                 .jobs
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn packed_uploads_match_the_original_dimensions_and_native_length() {
+        let mut images = Assets::<Image>::default();
+        let mut uploads = Uploads::default();
+        let handle = images.add(Image::default());
+        let target = pixel(handle.id());
+        let packed = |width| {
+            Frame::for_gpu(&baylee_avif::Frame {
+                width,
+                height: 1,
+                y: vec![180; width as usize],
+                u: vec![128],
+                v: vec![128],
+                ..default()
+            })
+        };
+        // A 2x1 YUV image can also be four bytes, as long as a 1x1 RGBA image.
+        // The layout is mandatory even when the byte counts happen to match.
+        assert!(!uploads.push(&images, &target, packed(2)));
+        let mut extra = packed(1);
+        extra.data.push(255);
+        assert!(!uploads.push(&images, &target, extra));
+        assert!(uploads.push(&images, &target, packed(1)));
+        assert_eq!(uploads.jobs[0].frame.data.len(), 3);
     }
 
     #[test]

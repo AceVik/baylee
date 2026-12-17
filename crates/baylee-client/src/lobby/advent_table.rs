@@ -26,6 +26,18 @@ use std::{
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+// Always run on a media worker. Probe real frames once, before requesting
+// any artwork. Only the resulting codec preference leaves this process.
+fn prefer_hevc() -> bool {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        baylee_avif::preferred_backend() == baylee_avif::Backend::HardwareHevc
+    }
+    // Mobile inventory displays the primary poster.
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    false
+}
+
 /// Run on the image thread. Each page occupies a single account-worker job so
 /// presence, gameplay and chat can run between pages even on a slow connection.
 pub(super) fn load_asset(
@@ -33,10 +45,14 @@ pub(super) fn load_asset(
     scope: AssetScope,
     meta: &AssetMeta,
     cancelled: &AtomicBool,
-) -> Result<Vec<u8>, Error> {
-    account.cosmetics.central(
+) -> Result<(AssetMeta, Vec<u8>), Error> {
+    // Loading the independent media approval list may block. Do this on
+    // the image thread before scheduling anything on the account worker.
+    crate::media::refresh();
+    account.cosmetics.selected(
         scope,
         meta,
+        !matches!(scope, AssetScope::Calendar { .. }) && prefer_hevc(),
         || !cancelled.load(Ordering::Acquire) && account.is_active(),
         |request| account.call(move |a| a.advent(request)),
     )
@@ -107,11 +123,62 @@ enum Reply {
         presented: bool,
     },
     File {
-        slot: Box<Slot>,
+        selection: Box<(Slot, AssetMeta)>,
         bytes: Vec<u8>,
     },
+    Unapproved(Box<Slot>),
 }
 type Answer = Result<Reply, Error>;
+
+fn home_art(
+    http: &GatewayHttp,
+    origin: &str,
+    cache: &cache::Cache,
+    game: Uuid,
+    token: &str,
+    slot @ (seat, kind, asset): Slot,
+    active: &AtomicBool,
+) -> Answer {
+    let current = || active.load(Ordering::Acquire);
+    if !current() {
+        return Err(Error::Conflict);
+    }
+    // This worker also serves guests with no account or local media cache.
+    crate::media::refresh();
+    if !current() {
+        return Err(Error::Conflict);
+    }
+    let rendition = if prefer_hevc()
+        && let Some((primary, variant)) = http.advent_table_variants(game, token, (seat, kind))?
+    {
+        cache::select(&asset, primary, variant)?
+    } else {
+        asset
+    };
+    if !crate::media::approved(&rendition.digest) {
+        // The design is unavailable. Leave the default appearance in place
+        // without resetting every other authorized seat on this table.
+        return Ok(Reply::Unapproved(Box::new(slot)));
+    }
+    let bytes = cache.home(origin, &rendition, current, |cached| {
+        if rendition == asset {
+            http.advent_table_asset_if_changed(game, token, (seat, kind), &asset, cached, current)
+        } else {
+            http.advent_table_variant_if_changed(
+                game,
+                token,
+                (seat, kind),
+                &rendition,
+                cached,
+                current,
+            )
+        }
+    })?;
+    Ok(Reply::File {
+        selection: Box::new((slot, rendition)),
+        bytes,
+    })
+}
 
 #[derive(Resource, Default)]
 struct Bridge {
@@ -201,8 +268,8 @@ impl Bridge {
                 }
                 self.next = Some(now + Duration::from_secs(5));
             }
-            Ok(Reply::File { slot, bytes }) if self.known.contains(slot.as_ref()) => {
-                let (seat, kind, asset) = *slot;
+            Ok(Reply::File { selection, bytes }) if self.known.contains(&selection.0) => {
+                let ((seat, kind, asset), rendition) = *selection;
                 out.decode.write(DecodeCasual {
                     scope: AssetScope::Equipped {
                         match_id: table,
@@ -210,11 +277,17 @@ impl Bridge {
                         kind,
                     },
                     asset,
+                    rendition,
                     bytes,
                 });
                 self.delivered.push((seat, kind, asset));
             }
             Ok(Reply::File { .. }) => {}
+            Ok(Reply::Unapproved(slot)) => {
+                if self.known.contains(&slot) {
+                    self.delivered.push(*slot);
+                }
+            }
             Err(_) => {
                 self.forget(out);
                 self.next = Some(now + Duration::from_secs(5));
@@ -290,23 +363,8 @@ impl Bridge {
                                         presented: false,
                                     })
                             }
-                            Some(slot @ (seat, kind, asset)) => {
-                                let current = || active.load(Ordering::Acquire);
-                                cache
-                                    .home(&origin, &asset, current, |cached| {
-                                        http.advent_table_asset_if_changed(
-                                            game,
-                                            &token,
-                                            (seat, kind),
-                                            &asset,
-                                            cached,
-                                            current,
-                                        )
-                                    })
-                                    .map(|bytes| Reply::File {
-                                        slot: Box::new(slot),
-                                        bytes,
-                                    })
+                            Some(slot) => {
+                                home_art(&http, &origin, &cache, game, &token, slot, &active)
                             }
                         };
                         let _ = send.send(result);

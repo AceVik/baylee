@@ -458,7 +458,7 @@ fn table_motion(duel: &crate::Duel) -> TableMotion {
 ///
 /// A window that is not visible is not minimised, and [`pace`] never parks
 /// it: the only one is the desktop window drawing the frames it will be shown
-/// with (`standalone::show_the_window`).
+/// with (`standalone::opening`).
 fn window_minimised(entity: Entity, window: &Window) -> bool {
     if window.resolution.physical_width() == 0 || window.resolution.physical_height() == 0 {
         return true;
@@ -728,7 +728,7 @@ fn pace(
         Err(_) => (true, true, false, current_monitor_mhz(None, &monitors)),
     };
     // A window not shown yet is drawing the frames it will be shown with
-    // (`standalone::show_the_window`), whatever the system said about it
+    // (`standalone::opening`), whatever the system said about it
     // meanwhile. Windows sends a hidden window no event at all, not even the
     // redraw winit asks for, so parked at 0 fps it could sleep before it was
     // shown: 0.2.3-beta.o1 on Windows played its music with no window on
@@ -971,7 +971,7 @@ mod tests {
 
     /// A window not shown yet draws at the active rate, also once the system
     /// called it occluded, and is paced as any other once shown: hidden
-    /// before its first frames is not minimised (`standalone::show_the_window`,
+    /// before its first frames is not minimised (`standalone::opening`,
     /// whose join with this pacer `standalone::tests` holds).
     #[test]
     fn a_window_not_shown_yet_is_never_parked() {

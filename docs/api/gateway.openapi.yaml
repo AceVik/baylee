@@ -3239,8 +3239,8 @@ paths:
     post:
       summary: Read a current participant's equipped event image
       description: >-
-        Return a bounded range or validate an exact cache digest after checking the
-        viewer and wearer.
+        Return the available formats, one authorized page or a validated cache digest
+        after checking the viewer and wearer.
       operationId: read_event_art
       tags:
       - Lobby
@@ -3270,11 +3270,17 @@ paths:
         required: true
       responses:
         "200":
-          description: The authorized chunk or validated cache entry
+          description: The authorized descriptors, chunk or validated cache entry
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/EventArtReply"
+        "400":
+          description: The selected format, metadata or cache parameters conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "403":
           description: There is no current appearance for this seat
           content:
@@ -9236,6 +9242,18 @@ components:
           - $ref: "#/components/schemas/Digest"
           - type: "null"
           description: Optional digest of the previously authorized image at offset zero.
+        variants:
+          type:
+          - boolean
+          - "null"
+          description: Set true at offset zero without cached or digest to read metadata only.
+        digest:
+          anyOf:
+          - $ref: "#/components/schemas/Digest"
+          - type: "null"
+          description: >-
+            Select one authorized rendition by its digest on every page, including a cache
+            check.
       required:
       - seat
       - kind
@@ -9244,6 +9262,24 @@ components:
       description: A released appearance on one of the participants' chairs.
     EventArtReply:
       oneOf:
+      - type: object
+        required:
+        - variants
+        additionalProperties: false
+        properties:
+          variants:
+            type: object
+            required:
+            - asset
+            - hevc
+            additionalProperties: false
+            properties:
+              asset:
+                $ref: "#/components/schemas/AssetMeta"
+              hevc:
+                oneOf:
+                - $ref: "#/components/schemas/AssetMeta"
+                - type: "null"
       - type: object
         required:
         - asset

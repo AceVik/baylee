@@ -293,9 +293,11 @@ or damaged entry triggers a normal authorized download, and a denied or
 failed check reveals no image. A failed disk write leaves the current
 preview usable. Leaving a table still releases its textures.
 
-A sleeve or playmat may carry an AVIF loop in a single trailing `BAV1`
-chunk after its static WebP picture. The same authorization and digest
-cover the complete file. On desktop, deck banners, gallery thumbnails,
+A sleeve or playmat may carry one AVIF (`BAV1`) or HEVC (`BHVC`) loop
+after its static WebP picture. The same authorization and digest cover
+the complete file. [The download choice](client.md#animated-event-sleeves-and-playmats)
+uses a local hardware test before requesting any image data. A second
+format stays on Central. On desktop, deck banners, gallery thumbnails,
 reward sheets, shader previews, card backs and playmats share one animated
 texture for identical verified artwork. All six tiles on the open collection
 page request their own authorized images and hold them across redraws.
@@ -312,7 +314,7 @@ one frame ready ahead of the display. The client never decodes an entire
 loop into memory or makes a second request for the animation.
 
 The [desktop helper](../crates/baylee-client/src/cosmetic_frames.rs)
-isolates AV1 decoding in a child process. An invalid sequence or a failed
+isolates media decoding in a child process. An invalid sequence or a failed
 helper leaves the poster on screen. The poster also stands when the
 window is hidden, the application suspends, the image leaves view,
 or the player chooses reduced motion. Automatic quality settings and low

@@ -41,10 +41,12 @@ const MIN_FRAME: Duration = Duration::from_micros(33_333);
 pub(super) fn carrier(bytes: &[u8], meta: AssetMeta) -> Option<Arc<[u8]>> {
     let bounds = &Bounds::COSMETIC;
     let (w, h) = (u32::from(meta.width), u32::from(meta.height));
-    if !bounds.contains_frame(w, h) {
+    // Both callers have already verified these exact bytes with the poster.
+    // Recheck the independent approval before inspecting any movie chunks.
+    if !bounds.contains_frame(w, h) || !crate::media::approved(&meta.digest) {
         return None;
     }
-    baylee_avif::cosmetic_loop(bytes)?;
+    baylee_avif::cosmetic_tracks(bytes)?;
     Some(Arc::from(bytes))
 }
 
@@ -267,9 +269,16 @@ impl Playback {
                 continue;
             }
             self.launch = now.saturating_add(LAUNCH_INTERVAL);
-            if let Some(stream) =
-                Stream::start(clip.webp.clone(), clip.meta.width, clip.meta.height)
-            {
+            if !crate::media::approved(&clip.meta.digest) {
+                self.failed.push(clip.id);
+                break;
+            }
+            if let Some(stream) = Stream::start(
+                clip.webp.clone(),
+                clip.meta.width,
+                clip.meta.height,
+                uploads.gpu.clone(),
+            ) {
                 self.playing.push(Playing {
                     screen: Screen::new(clip),
                     stream,

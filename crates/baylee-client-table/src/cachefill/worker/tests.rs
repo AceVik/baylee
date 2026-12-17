@@ -2,7 +2,7 @@
 //! reader: what a fake clock cannot prove. Nothing here leaves the machine.
 
 use super::*;
-use crate::artreader::{ArtReader, allowed, fill_one, key};
+use crate::artreader::{ArtReader, allowed, fill_one, key, test_jpeg};
 use baylee_client_core::cachefill::{
     Answer, Budget, FREE_FLOOR, FillChoices, MAX_FAILURES, Pace, Reach, Status, Steering, Stop,
     Trouble, plan,
@@ -15,13 +15,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
 use std::time::Instant;
 
-/// One pixel of PNG: what a reader asks of a picture is its header.
-const ONE_PIXEL: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\0\0\0\rIDATx\x9cc\0\x01\0\0\x05\0\x01\r\n-\xb4\0\0\0\0IEND\xaeB`\x82";
-
 /// The picture a test server hands out, as a server's bytes: a real one, and
 /// after its end the path that asked, so that no two are the same.
 fn picture_of(path: &str) -> Vec<u8> {
-    [ONE_PIXEL, path.as_bytes()].concat()
+    [test_jpeg(), path.as_bytes()].concat()
 }
 
 /// How a test server answers one path.
@@ -477,6 +474,10 @@ fn a_full_disk_or_a_full_cache_asks_for_nothing() {
         .expect("made")
         .set_len(Budget::Two.bytes())
         .expect("sized");
+    assert!(
+        !list(&dir).names.contains("large"),
+        "too large for a picture"
+    );
     let fill = worker(&server, &dir, little_pool);
     begin(&fill, Pace::Brisk, Reach::Thumbnails);
     run(&fill, 2, |status| matches!(status, Status::Stopped(_)));

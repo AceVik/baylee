@@ -153,8 +153,8 @@ fn extras() -> Vec<&'static str> {
 /// What a cache directory holds.
 #[derive(Debug, Default)]
 pub struct Listing {
-    /// The file names with a picture in them. An empty file is none: the
-    /// reader treats it as missing too.
+    /// Candidate pictures. Empty and oversized files count towards the
+    /// disk budget but the reader treats them as missing.
     pub names: HashSet<String>,
     /// How many bytes it holds.
     pub bytes: u64,
@@ -197,7 +197,7 @@ pub fn list(dir: &Path) -> Listing {
             continue;
         }
         listing.bytes += meta.len();
-        if meta.len() > 0 {
+        if artreader::possible_file(&meta) {
             listing.names.insert(name);
         }
     }

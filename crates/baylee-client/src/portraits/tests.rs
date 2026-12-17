@@ -66,6 +66,37 @@ fn the_decoder_writes_exactly_the_frames_and_nothing_else() {
     assert!(helper::read_frames(&mut &output[..output.len() - 1], 6).is_err());
 }
 
+#[test]
+fn frame_count_is_bounded_before_allocating_or_reading_the_pipe() {
+    let limit = baylee_client_core::portrait::MAX_FRAMES;
+    for count in [0, limit + 1, usize::MAX] {
+        let mut input = std::io::Cursor::new([1u8]);
+        assert_eq!(
+            helper::read_frames(&mut input, count),
+            Err(helper::Refused::Child)
+        );
+        assert_eq!(input.position(), 0);
+    }
+}
+
+#[test]
+fn the_parent_checks_the_playback_duration_before_starting_the_decoder() {
+    // At 10,240 ticks/s, a 12.5 ms first frame is shown for 100 ms.
+    // With an 8.5 s last frame this plays for exactly 10 s.
+    let mut bytes = MOVING.to_vec();
+    let table = bytes.windows(4).position(|w| w == b"stts").unwrap();
+    let first = table + 16;
+    let last = first + 8 * (MOVING_MS.len() - 1);
+    bytes[first..first + 4].copy_from_slice(&128u32.to_be_bytes());
+    bytes[last..last + 4].copy_from_slice(&87_040u32.to_be_bytes());
+    assert!(helper::durations(&bytes).is_some());
+    // Another 25 ms stays under the encoded limit but exceeds the
+    // playback limit after the first frame's duration is adjusted.
+    bytes[last..last + 4].copy_from_slice(&87_296u32.to_be_bytes());
+    assert!(baylee_avif::Sequence::read(&bytes, &baylee_avif::Bounds::PICTURE).is_ok());
+    assert!(helper::durations(&bytes).is_none());
+}
+
 /// A sequence as Central's encoder makes one with SVT-AV1 (Central's own
 /// fixture, `central-picture-codec/tests/fixtures/opaque-sequence.avif`):
 /// hidden frames inside its samples, and a last sample of three bytes that
@@ -204,6 +235,21 @@ fn a_still_is_a_png_of_exactly_256_pixels() {
     let mut big = png(256, [0; 4]);
     big.resize(MAX_STILL_BYTES_FOR_TEST + 1, 0);
     assert!(fetch::still(&big).is_none());
+}
+
+#[test]
+fn a_still_cannot_be_an_animated_png() {
+    // A one-frame APNG. The control chunks follow IHDR and describe
+    // the existing 256 × 256 image, displayed for 1/10 s per pass.
+    let mut bytes = png(256, [10, 20, 30, 255]);
+    let controls = b"\0\0\0\x08acTL\0\0\0\x01\0\0\0\0\xb4\x2d\xe9\xa0\
+                     \0\0\0\x1afcTL\0\0\0\0\0\0\x01\0\0\0\x01\0\
+                     \0\0\0\0\0\0\0\0\0\x01\0\x0a\0\0\xff\x69\xc1\xb7";
+    bytes.splice(33..33, controls.iter().copied());
+    let decoder = image::codecs::png::PngDecoder::new(std::io::Cursor::new(&bytes)).unwrap();
+    assert!(decoder.is_apng().unwrap());
+    assert!(image::DynamicImage::from_decoder(decoder).is_ok());
+    assert!(fetch::still(&bytes).is_none());
 }
 
 const MAX_STILL_BYTES_FOR_TEST: usize = baylee_client_core::portrait::MAX_STILL_BYTES;

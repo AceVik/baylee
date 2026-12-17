@@ -243,19 +243,95 @@ pub(crate) struct EventArt {
     offset: u32,
     /// @description Optional digest of the previously authorized image at offset zero.
     cached: Option<advent::Digest>,
+    /// @description Set true at offset zero without cached or digest to read metadata only.
+    variants: Option<bool>,
+    /// @description Select one authorized rendition by its digest on every page, including a cache check.
+    digest: Option<advent::Digest>,
+}
+
+impl EventArt {
+    fn host_request(&self, game: advent::Id, proof: Proof) -> Result<HostRequest, Failure> {
+        let Self {
+            seat,
+            kind,
+            offset,
+            cached,
+            variants,
+            digest,
+        } = *self;
+        if variants == Some(true) {
+            if offset != 0 || cached.is_some() || digest.is_some() {
+                return Err(err(StatusCode::BAD_REQUEST, "expected metadata request"));
+            }
+            return Ok(HostRequest::Variants {
+                game,
+                seat,
+                kind,
+                proof,
+            });
+        }
+        if let Some(digest) = digest {
+            if cached.is_some_and(|known| offset != 0 || known != digest) {
+                return Err(err(StatusCode::BAD_REQUEST, "invalid image cache selector"));
+            }
+            return Ok(HostRequest::ArtVariant {
+                game,
+                seat,
+                kind,
+                proof,
+                digest,
+                offset,
+                cached,
+            });
+        }
+        Ok(HostRequest::Art {
+            game,
+            seat,
+            kind,
+            proof,
+            offset,
+            cached,
+        })
+    }
+
+    fn reply(&self, answer: HostResponse) -> Result<advent::Response, Failure> {
+        if self.variants == Some(true) {
+            return match answer {
+                HostResponse::Variants { asset, hevc } => {
+                    Ok(advent::Response::Variants { asset, hevc })
+                }
+                _ => Err(denied()),
+            };
+        }
+        match answer {
+            HostResponse::Asset { page }
+                if page.offset == self.offset
+                    && self.digest.is_none_or(|d| d == page.asset.digest) =>
+            {
+                Ok(advent::Response::Asset { page })
+            }
+            HostResponse::Cached { asset }
+                if self.offset == 0 && self.cached == Some(asset.digest) =>
+            {
+                Ok(advent::Response::Cached { asset })
+            }
+            _ => Err(denied()),
+        }
+    }
 }
 
 /// @route POST /games/{id}/event-art
 /// @scope public
 /// @summary Read a current participant's equipped event image
-/// @description Return a bounded range or validate an exact cache digest after checking the viewer and wearer.
+/// @description Return the available formats, one authorized page or a validated cache digest after checking the viewer and wearer.
 /// @tag Lobby
 /// @security `seatToken`
 /// @operation-id `read_event_art`
 /// @path-param id: String "The game's id"
 /// @header-param baylee-mat-framing: String optional `pattern=^1$` "Send 1 once to receive available playmat composition with image pages and cache hits"
 /// @body `$EventArt`
-/// @return 200: `$EventArtReply` "The authorized chunk or validated cache entry"
+/// @return 200: `$EventArtReply` "The authorized descriptors, chunk or validated cache entry"
+/// @return 400: `$ErrorBody` "The selected format, metadata or cache parameters conflict"
 /// @return 403: `$ErrorBody` "There is no current appearance for this seat"
 pub(crate) async fn art(
     State(state): State<Shared>,
@@ -283,22 +359,11 @@ pub(crate) async fn art(
     let game = Uuid::parse_str(&id).map_err(|_| denied())?.into_bytes();
     let _slot = capacity()?;
     let bridge = state.central.get().ok_or_else(denied)?;
-    let mut response = match bridge
-        .casual_appearance(HostRequest::Art {
-            game,
-            seat: body.seat,
-            kind: body.kind,
-            offset: body.offset,
-            cached: body.cached,
-            proof,
-        })
+    let answer = bridge
+        .casual_appearance(body.host_request(game, proof)?)
         .await
-        .map_err(|code| err(code, "appearance unavailable"))?
-    {
-        HostResponse::Asset { page } => advent::Response::Asset { page },
-        HostResponse::Cached { asset } => advent::Response::Cached { asset },
-        HostResponse::Confirmed { .. } | HostResponse::Closed => return Err(denied()),
-    };
+        .map_err(|code| err(code, "appearance unavailable"))?;
+    let mut response = body.reply(answer)?;
     let lobby = state.lobby.lock();
     let table = lobby
         .games
@@ -316,4 +381,53 @@ pub(crate) async fn art(
         response.omit_framing();
     }
     Ok((PRIVATE, Json(response)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn query() -> EventArt {
+        EventArt {
+            seat: 1,
+            kind: advent::Kind::Playmat,
+            offset: 0,
+            cached: None,
+            variants: None,
+            digest: None,
+        }
+    }
+
+    #[test]
+    fn metadata_and_pinned_pages_are_distinct_authorized_operations() {
+        let proof = Proof::generate().unwrap();
+        let id = Uuid::now_v7().into_bytes();
+        let request = |body: &EventArt| body.host_request(id, proof.clone());
+        assert!(matches!(request(&query()), Ok(HostRequest::Art { .. })));
+        let mut metadata = query();
+        metadata.variants = Some(true);
+        assert!(matches!(
+            request(&metadata),
+            Ok(HostRequest::Variants { game, seat: 1, kind: advent::Kind::Playmat, proof: p })
+                if game == id && p.digest() == proof.digest()
+        ));
+        metadata.cached = Some([1; 32]);
+        assert!(request(&metadata).is_err());
+        metadata.cached = None;
+        metadata.offset = advent::PAGE_BYTES;
+        assert!(request(&metadata).is_err());
+        metadata.offset = 0;
+        metadata.digest = Some([2; 32]);
+        assert!(request(&metadata).is_err());
+        metadata.variants = None;
+        metadata.cached = Some([1; 32]);
+        assert!(request(&metadata).is_err());
+        metadata.cached = metadata.digest;
+        assert!(matches!(
+            request(&metadata),
+            Ok(HostRequest::ArtVariant { game, seat: 1, kind: advent::Kind::Playmat, proof: p,
+                digest, offset: 0, cached: Some(cached) })
+                if game == id && p.digest() == proof.digest() && digest == cached && digest == [2; 32]
+        ));
+    }
 }

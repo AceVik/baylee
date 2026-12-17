@@ -2036,6 +2036,15 @@ aforementioned permissions if only public resources are requested".
 The player requests one file. No repository is crawled and the deck-site
 restrictions above remain in force. See `docs/deck-format.md` §"A pasted link".
 
+### Hardware playback of the vista loops · 17 December 2026
+
+The HEVC companions are local transcodes of the December animations
+described below. They introduce no additional artwork or audio. The
+[encoding record](../art/baylee/loops/HEVC.md) identifies the source
+tracks and encoder. The client includes neither the x265 encoder nor
+FFmpeg binaries. On Linux it can use an existing system FFmpeg installation
+for hardware decoding. Other supported native platforms use system APIs.
+
 ### Vista loops from Higgsfield · 4 December 2026
 
 At the owner's request both vista loops were made anew a third time

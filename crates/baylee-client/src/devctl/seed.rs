@@ -123,7 +123,7 @@ pub(super) fn answer(
         && spec != "clear"
         && crate::arrival::DevPreviewMode::parse(spec).is_none()
     {
-        return r#"{"error":"expected ranked_1v1, ffa_N, teams_N, seats:012.. or clear"}"#.into();
+        return r#"{"error":"expected login:0..3, ranked_1v1, ffa_N, teams_N, seats:012.. or clear"}"#.into();
     }
     let mut social = 0;
     if seed.chat_preview

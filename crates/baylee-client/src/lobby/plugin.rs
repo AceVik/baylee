@@ -39,6 +39,7 @@ impl Plugin for LobbyPlugin {
         // Closing the application only disconnects. Explicit table actions
         // alone may depart; dropping the World must leave the seat resumable.
         crate::vista::install(app);
+        scenery::install(app);
         app.add_plugins((memorial::CloudPlugin, memorial::BookPlugin));
         // The same orchestra continues through the lobby and every table.
         crate::music::install(app);

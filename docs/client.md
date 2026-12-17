@@ -3054,11 +3054,24 @@ text the ramp exists to prevent.
 ## Animated event sleeves and playmats
 
 The [collection](client-lobby.md#the-advent-calendar) and table use one
-authorized asset per design. A single RIFF WebP contains a static VP8 or
-VP8L poster and, optionally, one zero-padded `BAV1` chunk containing an AVIF
-sequence. The digest covers the entire file. The same bytes pass through
-inventory, the encrypted cache and table sharing. No external URL, second
-download or bundled catalog is needed. Mobile and browser builds use the poster.
+authorized representation per download. A RIFF WebP contains a static VP8 or
+VP8L poster and at most one animation, either an AVIF sequence in `BAV1`
+or a silent HEVC MP4 in `BHVC`. The digest covers that entire file.
+Both Central and the home gateway must supply a rendition that is in the
+[approved inventory](dev/media.md). The client checks the independent
+approval and the received bytes before parsing the poster or animation,
+including on cache reads. Missing approval leaves the ordinary design in
+place. The inventory includes only opaque SHA-256 values for private art.
+It confers no ownership, access to a table, or right to open an asset.
+Third-party card images and player avatars have separate validation paths.
+On the first media job the client tests embedded synthetic frames on a worker.
+Hardware AV1 selects the primary file. Only a working HEVC decoder without
+hardware AV1 requests alternative metadata, then the selected file. Without
+either accelerator the client uses the primary file and software AV1.
+The inventory and match keep their canonical item metadata, while transfers,
+cache entries and texture reuse use the chosen file's digest. Every page
+requires authorization. A failed transfer or a later decoder failure never
+triggers a second codec download. Mobile and browser builds use the poster.
 
 On desktop, [the player](../crates/baylee-client/src/lobby/advent/assets/motion.rs)
 keeps the poster in the original Bevy image. It selects visible designs within a
@@ -3068,15 +3081,17 @@ takes ownership of the batch and writes directly into matching GPU textures
 after asset preparation. Playback avoids per-frame asset clones and UI
 invalidation. Stopping, reduced motion and suspension restore the poster
 with one asset event. Each stream holds at most one ready frame and one
-spare RGBA buffer. When the display lags, the decoder advances up to eight
+spare upload buffer. When the display lags, the decoder advances up to eight
 samples per demand and copies only the last. When decoding itself takes
 the whole frame interval, it resumes with a single sample to bound catch-up.
 The [decoder child](../crates/baylee-client/src/cosmetic_frames.rs) receives
-only the sequence on its pipe. Each frame is requested explicitly, has a
+only media bytes on its pipe. Each frame is requested explicitly, has a
 deadline and carries tightly packed 8-bit 4:2:0 samples, optional full-size
 alpha and a two-bit colour tag. The parent determines every length from
-the verified track and poster, rejects unknown bits, converts the planes
-on its worker and verifies the exact RGBA byte count before upload. The container is
+the verified track and poster and rejects unknown bits. A single compute
+dispatch converts the due images into pitched RGBA and writes them into
+the original sRGB textures. The worker converts on the CPU if compute
+is unavailable. The container is
 limited to 16 MiB, each side to 2048 pixels, the area to two million pixels
 and each pass to 300 frames and ten seconds. A malformed or unavailable
 animation leaves the still usable.
@@ -5523,8 +5538,32 @@ curled-up Baylee sleeps on a separate cloud with garden birds, pigeons and flowe
 Both wordmark and icon include her. Asset provenance, exact generation calls
 and photo mapping are in `art/baylee/README.md`.
 
-Each scene moves (`vista::loops`, updated 12.12.2026). Native builds embed
-the world and tavern as AVIF sequences. Desktop uses 3840 × 2160 at 60 fps,
+Press **Control + Shift + H** during sign-in, gateway selection or in the
+lobby to see the artwork unobstructed. The same shortcut or Escape returns
+to the retained controls and drafts. The 320 ms fade can reverse partway
+and respects reduced motion. The cover shares the current animation clock
+and textures. It suppresses input to the controls beneath it.
+
+Each scene moves (`vista::loops`, updated 17.12.2026). Native builds embed
+the first still of the world and tavern. An off-thread decoder test picks a
+single video per scene. [The download worker](../crates/baylee-client-table/src/vista/loops/download.rs)
+checks each cached file against an approved SHA-256 digest and length on
+every launch. The built-in catalog supplies the minimum revision. With a
+provisioned media key, one small anonymous catalog request can also update
+the list independently of app releases. A cached movie starts without
+waiting for this check. Changes to a running scene are staged for the next
+launch. On a cold start, the worker
+fetches the login movie first and hands it to playback before fetching
+the tavern. Cached files take priority over network requests.
+The loader uses anonymous HTTPS GETs to the public
+`raw.githubusercontent.com/AceVik/baylee` repository. The first release
+has immutable source paths. Later scenes use content-addressed paths on
+the dedicated `media-v1` branch. The client never uses a server-supplied URL.
+After a failure, later retries run in the background. A stalled request
+can delay the arrival screen by at most twelve seconds. Cached movies work
+offline. The bundled still remains usable on a fresh offline installation.
+
+Desktop uses 3840 × 2160 at 60 fps,
 Android and iOS use 1280 × 720 at 30 fps. The `baylee-avif` decoder fills
 a lock-free SPSC ring (eight desktop slots, four phone slots) and uploads
 via reusable staging buffers as three 8-bit planes into three `R8` textures that
@@ -5542,6 +5581,17 @@ below 30 fps even when unfocused). A surface shows its matching 3840 × 2160 fra
 first frame is on the GPU, then the loop comes in over 0.6 s; an unseen loop
 parks at once and drops both its decoder and its ring buffers (`0` bytes held
 during duels) after 4 s. Browsers show the stills.
+
+[MotionPlayer](../crates/baylee-avif/src/motion.rs) prefers hardware
+AV1, then hardware HEVC, then software AV1. If AV1 hardware fails
+during playback, software can resume at the same sample from the
+same file. HEVC failure leaves the still visible. Unsupported layouts
+such as separate alpha use software. The adapters use VideoToolbox on Apple,
+Media Foundation and D3D11 on Windows, MediaCodec on Android 10+ and
+system FFmpeg (libavcodec 61–63) with VA-API or CUDA on Linux. Custom
+loader or driver paths can disable the Linux adapter. Hardware decode
+still involves a transfer of frame planes through host memory.
+
 Before, the client piped 3840 × 2160 RGBA from a player's own `ffmpeg`, which
 players do not have (`docs/perf-client.md` has both measurements).
 
@@ -5556,9 +5606,19 @@ rest). Both loops run at 1.0× wall-clock tempo. The existing
 forms, legal footer, QR and authentication logic remain unchanged. Hub panels
 leave a 180-pixel strip of sky clear for Baylee and her caption, so their hit
 areas cannot cover the cloud at narrow widths or XL text size.
-The existing passage timings remain; a feathered light aperture reveals the
-lobby after accepted authentication. Rejected credentials and offline entry
-never start that flight. Reduced motion uses the existing short colour change.
+While the startup screen is visible, the login scene and its animation
+prepare in parallel. On native builds the initial reveal waits up to
+12 seconds from the start of loading for the first uploaded animation frame.
+The window and music can already start during this time. A disabled or
+unavailable animation leaves the still visible without that extra wait.
+The deadline applies only to initial login, never to joining a table.
+
+A feathered light aperture reveals the lobby after accepted authentication.
+The 1.65-second flight gives a pending tavern animation up to 600 ms extra
+between 20% and 35% progress, before the aperture opens. The flight keeps
+moving and resumes its usual speed as soon as the tavern is ready. Rejected
+credentials and offline entry never start that flight. Reduced motion uses
+the existing short colour change.
 
 `lobby::memorial` draws the approved cloud as an accessible button. Its portrait
 UVs remain fixed; warm contour light and botanical engraving respond to hover
@@ -9879,6 +9939,11 @@ first 20 seconds and at most once in 45; an edge inside either is dropped, so
 a quiet game hears none and one lethal swing exactly one. While a stinger
 sounds the combat bed ducks by 7 dB (80 ms down, 1.2 s back); stingers play
 only at the table.
+
+On desktop, `music::Instruments` prepares the synthesiser and resamples its
+instruments on a worker while the renderer starts. The first player spawns
+at zero gain after both the instruments and the first visible frame are
+ready. Its usual gain envelope then brings in the music at the user's level.
 
 The recordings play inside the same stream as the orchestra, so the music
 volume, mute, background silence, the paused sink and the priority cue's duck
@@ -14201,23 +14266,32 @@ native build calls — is an explicit no-op in winit's web backend. So a
 browser window that fills the screen is Chrome's own window doing it. Framing
 the canvas is a change to that stylesheet and to nothing in Rust.
 
-**The desktop window opens hidden and is shown on its third frame**
-(`standalone::show_the_window`). Bevy shows a window at its default size and
-maximizes it on the first frame, so whatever that frame costs used to stand on
-screen as a small white window; created hidden, it appears maximized with the
-front door in it. A browser's canvas and a phone's surface are the page's and
-the system's to show, and keep `visible` as bevy sets it. A minimised window
+**The desktop waits for a rendered arrival screen** (`standalone::opening`).
+The window opens hidden so winit can position and maximise it first. On
+Windows and Linux, the renderer checks for a presented frame with a drawable
+arrival material and a compiled blit to the window format. A GPU queue
+completion callback then releases the window. Metal skips drawable acquisition
+for an invisible window, so macOS shows a native Baylee logo on that same
+window during startup. The callback crossfades it into the rendered arrival
+screen over 140 ms, immediately with reduced motion. Neither path waits on
+network probes or the animated background. Drivers that need a mapped window
+get one within three seconds. The GPU watchdog gives them eight seconds from
+the first visible update to finish drawing before releasing the cover and
+music. Stalled frames that outlast the crossfade skip it. Logs distinguish `window
+shown on frame N`, `arrival visible on frame N` and the watchdog warning.
+
+A browser's canvas and a phone's surface are the page's and the system's
+to show, and keep `visible` as bevy sets it. A minimised window
 draws no frames: Windows sends no occlusion for it but resizes it to
 nothing, which `quality::window_minimised` reads (`docs/perf-client.md`
 §"Windows"). The hidden window is never paced as minimised or occluded
 (`quality::pace`): Windows sends a hidden window no event at all, not even
-the redraw winit asks for, so a loop paused at 0 fps before the third frame
+the redraw winit asks for, so a loop paused at 0 fps before first paint
 could sleep for good with the window hidden. The pause came with 84b743bca
 (15.11.2026); 0.2.3-beta.o1, the first release with it, was seen that way on
 Windows: music, a process in the Task Manager, no window and no taskbar
 button (28.11.2026;
 `standalone::tests::the_pacer_never_parks_the_window_before_it_is_shown`).
-The client logs `window shown on frame N` when it shows the window.
 
 ## Verification
 
@@ -14278,6 +14352,13 @@ initial saved-gateway probes and optional auth-config request, and renderer
 preparation of the login behind it. A failed gateway probe is a terminal result:
 the login can show that gateway as unavailable and still offer offline play.
 Auth configuration has the same bounded timeout as the gateway probes.
+
+On macOS an AppKit panel draws the sky, mountains, logo and renderer
+milestones while Metal warms up. The login cover carries the same theme
+through gateway and scene preparation, with a shortcut hint. Real events
+advance the indicators. The orchestra waits for the visible window and the
+first submission callback, with a recovery timeout for an occluded drawable.
+Reduced motion skips the animated transition.
 
 For a game, the cover appears on the frame that grants a seat. The actual table
 renders beneath it in `DuelPhase::Opening`; required opening art must either

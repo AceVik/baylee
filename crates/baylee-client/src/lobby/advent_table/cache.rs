@@ -44,37 +44,66 @@ impl Cache {
         })))
     }
 
-    pub(super) fn central(
+    /// Ask for metadata only on HEVC devices. Pick one file and stick with
+    /// its authenticated digest through every page and cache validation.
+    pub(super) fn selected(
         &self,
         scope: AssetScope,
-        meta: &AssetMeta,
+        primary: &AssetMeta,
+        hevc: bool,
         active: impl Fn() -> bool,
         mut request: impl FnMut(advent::Request) -> Result<advent::Response, Error>,
-    ) -> Result<Vec<u8>, Error> {
+    ) -> Result<(AssetMeta, Vec<u8>), Error> {
+        primary.validate()?;
+        if !active() {
+            return Err(Error::Conflict);
+        }
+        let rendition = if hevc && !matches!(scope, AssetScope::Calendar { .. }) {
+            match request(advent::Request::Variants { scope }) {
+                Ok(advent::Response::Variants { asset, hevc }) => select(primary, asset, hevc)?,
+                // Older Central versions reject unknown requests. A fresh
+                // primary read must still prove permission for this scope.
+                Err(Error::Rejected) => *primary,
+                Err(error) => return Err(error),
+                Ok(_) => return Err(Error::Rejected),
+            }
+        } else {
+            *primary
+        };
         // Central releases the calendar mosaic for a limited time only.
         let file = match scope {
-            AssetScope::Owned { .. } | AssetScope::Equipped { .. } => self.file(None, meta),
+            AssetScope::Owned { .. } | AssetScope::Equipped { .. } => self.file(None, &rendition),
             AssetScope::Calendar { .. } => None,
         };
-        transfer(file.as_ref(), meta, &active, |cached| {
-            let (actual, bytes) =
-                baylee_account::sdk::advent::read_asset(scope, cached, |query| {
-                    if !active() {
-                        return Err(Error::Conflict);
-                    }
-                    let response = request(query)?;
-                    if let advent::Response::Asset { page } = &response
-                        && page.asset != *meta
-                    {
-                        return Err(Error::Conflict);
-                    }
-                    Ok(response)
-                })?;
-            if actual != *meta {
+        let bytes = transfer(file.as_ref(), &rendition, &active, |cached| {
+            let page = |query| {
+                if !active() {
+                    return Err(Error::Conflict);
+                }
+                let response = request(query)?;
+                if let advent::Response::Asset { page } = &response
+                    && page.asset != rendition
+                {
+                    return Err(Error::Conflict);
+                }
+                Ok(response)
+            };
+            let (actual, bytes) = if rendition == *primary {
+                baylee_account::sdk::advent::read_asset(scope, cached, page)?
+            } else {
+                baylee_account::sdk::advent::read_asset_variant(
+                    scope,
+                    rendition.digest,
+                    cached,
+                    page,
+                )?
+            };
+            if actual != rendition {
                 return Err(Error::Conflict);
             }
             Ok(bytes)
-        })
+        })?;
+        Ok((rendition, bytes))
     }
 
     pub(super) fn home(
@@ -109,6 +138,32 @@ impl Cache {
     }
 }
 
+/// Only encoded length and digest may differ from the visible equipment.
+pub(super) fn select(
+    expected: &AssetMeta,
+    primary: AssetMeta,
+    hevc: Option<AssetMeta>,
+) -> Result<AssetMeta, Error> {
+    primary.validate()?;
+    if *expected != primary {
+        return Err(Error::Conflict);
+    }
+    let Some(variant) = hevc else {
+        return Ok(primary);
+    };
+    variant.validate()?;
+    if variant.digest == primary.digest
+        || (AssetMeta {
+            digest: variant.digest,
+            size: variant.size,
+            ..primary
+        }) != variant
+    {
+        return Err(Error::Rejected);
+    }
+    Ok(variant)
+}
+
 fn transfer(
     file: Option<&File<'_>>,
     meta: &AssetMeta,
@@ -119,11 +174,21 @@ fn transfer(
     if !active() {
         return Err(Error::Conflict);
     }
+    // Neither a valid seat nor a server-supplied digest can approve bytes.
+    // Apply this to the selected file even for an older gateway or a guest.
+    if !crate::media::approved(&meta.digest) {
+        return Err(Error::Rejected);
+    }
     let local = file.and_then(|file| file.read(meta));
     // Never serve stale bytes on denied, interrupted or unavailable requests.
     let fresh = authorize(local.as_ref().map(|_| meta.digest))?;
     if !active() {
         return Err(Error::Conflict);
+    }
+    // An authority refresh can finish while the remote authorization is
+    // pending. Do not revive a cached file that has since been withdrawn.
+    if !crate::media::approved(&meta.digest) {
+        return Err(Error::Rejected);
     }
     let Some(bytes) = fresh else {
         return local
@@ -135,7 +200,7 @@ fn transfer(
         && let Some(file) = file
     {
         // Disk pressure or an inaccessible cache must not break a valid image.
-        file.write(&bytes, active);
+        file.write(&bytes, &|| active() && crate::media::approved(&meta.digest));
     }
     if !active() {
         return Err(Error::Conflict);
@@ -179,6 +244,9 @@ impl File<'_> {
 }
 
 fn store(path: &Path, bytes: &[u8], active: &impl Fn() -> bool) -> io::Result<()> {
+    if !active() {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
     let root = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let mut dir = fs::DirBuilder::new();
     let mut options = fs::OpenOptions::new();

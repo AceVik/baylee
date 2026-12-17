@@ -16,6 +16,26 @@ pub(super) struct Layout {
     alpha: bool,
 }
 
+/// Exactly the native 8-bit planes the worker verified and read in order.
+/// The renderer gets no child-controlled offsets, lengths or matrix values.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Packed {
+    layout: Layout,
+    pub(crate) matrix: Matrix,
+    pub(crate) full_range: bool,
+}
+
+impl Packed {
+    pub(crate) fn matches(self, width: u32, height: u32, bytes: usize) -> bool {
+        (self.layout.width, self.layout.height) == (width, height)
+            && bytes == self.layout.payload() - 1
+    }
+
+    pub(crate) fn alpha(self) -> bool {
+        self.layout.alpha
+    }
+}
+
 impl Layout {
     pub(super) fn new(width: u32, height: u32, alpha: bool) -> Option<Self> {
         Bounds::COSMETIC
@@ -41,7 +61,7 @@ impl Layout {
         1 + self.luma() * (1 + usize::from(self.alpha)) + self.chroma() * 2
     }
 
-    pub(super) fn read(self, input: &mut impl Read, pixels: &mut Frame) -> io::Result<()> {
+    fn header(self, input: &mut impl Read) -> io::Result<Packed> {
         let mut header = [0; 5];
         input.read_exact(&mut header)?;
         let [a, b, c, d, tag] = header;
@@ -50,14 +70,34 @@ impl Layout {
         {
             return Err(io::ErrorKind::InvalidData.into());
         }
+        Ok(Packed {
+            layout: self,
+            matrix: if tag & BT709 != 0 {
+                Matrix::Bt709
+            } else {
+                Matrix::Bt601
+            },
+            full_range: tag & FULL_RANGE != 0,
+        })
+    }
+
+    pub(super) fn read_packed(
+        self,
+        input: &mut impl Read,
+        data: &mut Vec<u8>,
+    ) -> io::Result<Packed> {
+        let packed = self.header(input)?;
+        data.resize(self.payload() - 1, 0);
+        input.read_exact(data)?;
+        Ok(packed)
+    }
+
+    pub(super) fn read(self, input: &mut impl Read, pixels: &mut Frame) -> io::Result<()> {
+        let packed = self.header(input)?;
         pixels.width = self.width;
         pixels.height = self.height;
-        pixels.matrix = if tag & BT709 != 0 {
-            Matrix::Bt709
-        } else {
-            Matrix::Bt601
-        };
-        pixels.full_range = tag & FULL_RANGE != 0;
+        pixels.matrix = packed.matrix;
+        pixels.full_range = packed.full_range;
         pixels.y.resize(self.luma(), 0);
         pixels.u.resize(self.chroma(), 0);
         pixels.v.resize(self.chroma(), 0);

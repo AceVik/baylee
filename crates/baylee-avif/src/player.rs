@@ -11,6 +11,7 @@ enum Source {
     Static(&'static [u8]),
     Shared(Arc<[u8]>),
     Owned(Vec<u8>),
+    Carrier(Vec<u8>),
 }
 
 impl Source {
@@ -19,6 +20,7 @@ impl Source {
             Self::Static(bytes) => bytes,
             Self::Shared(bytes) => bytes,
             Self::Owned(bytes) => bytes,
+            Self::Carrier(webp) => crate::cosmetic_loop(webp).unwrap_or_default(),
         }
     }
 }
@@ -37,6 +39,10 @@ pub struct Player {
 }
 
 impl Player {
+    pub(crate) fn open_carrier(webp: Vec<u8>) -> Result<Self, Error> {
+        Self::open_source(Source::Carrier(webp), &Bounds::COSMETIC, 1)
+    }
+
     /// Reads the sequence in `bytes` within `bounds` and opens a decoder for
     /// each of its tracks on `threads` threads.
     ///

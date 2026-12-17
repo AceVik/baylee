@@ -3,7 +3,7 @@
 // (`p.state.z > 0.5`, `p.state.w` = tier 0..11). One UI pass, zero textures.
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 
-struct PassageParams { scene: vec4<f32>, state: vec4<f32> }
+struct PassageParams { scene: vec4<f32>, state: vec4<f32>, login: vec4<f32> }
 @group(1) @binding(0) var<uniform> p: PassageParams;
 const TAU: f32 = 6.28318530718;
 fn hash(x: f32) -> f32 { return fract(sin(x * 127.1 + 31.7) * 43758.5453); }
@@ -26,8 +26,92 @@ fn tier_accent(tier: f32) -> vec3<f32> {
     return vec3<f32>(0.88, 0.69, 0.36);
 }
 
+// The same ink, deep blue and antique gold as the native launch window.
+// The orbit is decorative. Only real readiness advances the three marks.
+fn login_scene(uv: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
+    let aspect = max(p.scene.x, 0.1);
+    let t = p.scene.y;
+    let q = (uv - vec2<f32>(0.5, 0.41)) * vec2<f32>(aspect, 1.0);
+    let radius = max(0.02, p.login.w);
+    let r = length(q);
+    let aa = max(fwidth(q.x), 0.00028);
+    let gold = vec3<f32>(0.815, 0.565, 0.220);
+    let ink = vec3<f32>(0.0021, 0.0040, 0.0116);
+    let indigo = vec3<f32>(0.006, 0.0185, 0.0545);
+    let teal = vec3<f32>(0.0176, 0.074, 0.102);
+    let sky = uv - vec2<f32>(0.5, 0.42);
+    let light = exp(-dot(sky, sky) * 6.3);
+    var c = mix(ink, indigo, light);
+    let spill = q - vec2<f32>(0.02, -0.035);
+    c = mix(c, teal, exp(-dot(spill,spill) * 9.0) * 0.85);
+    // A very light star field over the same three receding ridges as
+    // the launch panel. All details stay fixed with reduced motion.
+    if (uv.y < 0.56) {
+        let tile = q * 13.0;
+        let seed = dot(floor(tile), vec2<f32>(1.0, 71.0));
+        let offset = vec2<f32>(hash(seed), hash(seed + 11.0));
+        let star = length(fract(tile) - 0.15 - offset * 0.7);
+        c += vec3<f32>(0.44, 0.61, 0.72) * (1.0 - smoothstep(0.003, 0.024, star))
+            * (0.26 + 0.09 * sin(t * 0.76 + seed));
+    }
+    if (uv.y > 0.3) {
+        let side = abs(uv.x - 0.5);
+        let peaks = abs(fract(uv.x * 7.5) - 0.5) + 0.25 * abs(fract(uv.x * 22.0) - 0.5);
+        let ridge = 0.60 - 0.39 * side + 0.13 * peaks;
+        let shoulder = 0.66 - 1.1 * side * side + 0.08 * (0.6 - peaks);
+        let vale = 0.71 - 1.04 * side * side + 0.065 * peaks;
+        c = mix(c, vec3<f32>(0.010, 0.028, 0.061), smoothstep(ridge, ridge + aa, uv.y));
+        c = mix(c, vec3<f32>(0.005, 0.014, 0.038), smoothstep(shoulder, shoulder + aa, uv.y));
+        c = mix(c, ink, smoothstep(vale, vale + aa, uv.y) * 0.7);
+        c = mix(c, ink, smoothstep(0.67, 1.0, uv.y));
+    }
+    let normal = q / max(r, 0.0001);
+    let head = dot(normal, vec2<f32>(cos(t * 0.76), sin(t * 0.76)));
+    let glint = pow(max(0.0, head), 22.0);
+    let breath = 0.5 + 0.5 * sin(t * 1.35);
+    let arc = r - radius;
+    let edge = line(arc, aa * 0.32, aa);
+    let echo = line(arc + radius * 0.027, aa * 0.25, aa) + line(arc + radius * 0.125, aa * 0.18, aa) * 0.55;
+    c += gold * (edge * (0.13 + glint * 0.58) + echo * (0.07 + 0.09 * breath));
+    c += gold * exp(-abs(arc) * 115.0) * (0.009 + glint * 0.12);
+    let cut = abs(vec2<f32>(max(abs(q.x), abs(q.y)) - radius, min(abs(q.x), abs(q.y))));
+    let gem = cut.x + cut.y * 1.5;
+    c += gold * (0.76 * (1.0 - smoothstep(0.008, 0.008 + aa, gem))
+        + 0.26 * line(gem - 0.016, aa * 0.28, aa));
+    // Two small cut stones, with quiet light behind the moving one.
+    let orbit = radius * vec2<f32>(cos(t * 0.76), sin(t * 0.76));
+    let d = min(length(q - orbit), length(q + orbit));
+    c += gold * (exp(-d * 125.0) * 0.23 + (1.0 - smoothstep(0.0022, 0.0022 + aa, d)) * 0.83);
+    let rail_y = uv.y - 0.826;
+    if (p.login.z < 0.5 && abs(rail_y) < 0.09 && abs(q.x) < p.login.y * 0.5 + 0.09) {
+        let segment = p.login.y / 3.0;
+        let half_span = 0.445 * segment;
+        let sweep = 0.39 * sin(t * 2.3);
+        // Each capsule contributes beyond both tips. Its light can overlap
+        // the next one without being clipped to a rectangular segment.
+        for (var i = 0; i < 3; i += 1) {
+            let id = f32(i);
+            let local_x = q.x - (id - 1.0) * segment;
+            let nearest = clamp(local_x, -half_span, half_span);
+            let dist = length(vec2<f32>(local_x - nearest, rail_y));
+            let offset = nearest / max(segment, 0.001) - sweep;
+            let shine = exp(-offset * offset * 21.0);
+            let active_light = 0.32 + 0.64 * shine;
+            let intensity = select(select(0.065, active_light, id == p.state.x), 0.9, id < p.state.x);
+            let glow = exp(-dist * 185.0) * 0.115 + exp(-dist * dist * 3700.0) * 0.021;
+            c += gold * intensity * (line(dist, 0.0014, aa) + glow);
+        }
+    }
+    let noise = hash(dot(pixel, vec2<f32>(0.067, 0.113))) - 0.5;
+    c += noise * 0.0006;
+    return vec4<f32>(c, 1.0 - smoothstep(0.1, 1.0, p.scene.z));
+}
+
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
+    if (p.state.y < 0.5) {
+        return login_scene(in.uv, in.position.xy);
+    }
     let aspect = max(p.scene.x, 0.1);
     let flight = p.scene.z;
     let t = p.scene.y + flight * flight * 12.0 * (1.0 - p.scene.w);

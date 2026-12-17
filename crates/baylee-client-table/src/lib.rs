@@ -109,6 +109,7 @@ pub use baylee_client_kit::manaui;
 pub mod markatlas;
 pub mod marksmat;
 pub mod matmat;
+pub mod media;
 pub mod modesheet;
 pub mod net;
 pub mod outside;

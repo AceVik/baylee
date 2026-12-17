@@ -1,13 +1,14 @@
-//! Plays AVIF image sequences (`avis`): the format Central stores a moving
-//! profile picture in, and the format the front door's two loops ship in.
+//! Plays AVIF image sequences and HEVC renditions of animated artwork.
+//! Profile pictures always use the isolated AVIF-only path.
 //!
-//! Two halves, and only one of them trusts anything:
+//! Trust boundaries:
 //!
 //! | What | Where | Reads outside input |
 //! | --- | --- | --- |
 //! | The file's boxes and sample tables, every length checked against its parent and the [`Bounds`] before it is used | [`Sequence::read`] | yes, safe Rust only |
 //! | The AV1 decoder (rav1d, the owner's choice of 12.11.2026) | [`Player`] over the private `dav1d` module | yes, through rav1d's C interface |
 //! | A decoded picture's planes and their conversion to RGBA | [`Frame`] | no |
+//! | Hardware loop selection and fallback | [`MotionPlayer`] | trusted backgrounds or the isolated cosmetic helper |
 //!
 //! A picture from another player reaches this crate only after Central has
 //! decoded, bounded and re-encoded it itself (another player chooses pixels,
@@ -22,8 +23,9 @@
 //! aborted `rav1d` 1.1.0 on damaged bitstreams
 //! (`tests/real_file.rs::a_damaged_frame_is_an_error_and_never_a_panic`), and
 //! enables ARM64 NEON assembly on `aarch64`. As defense in depth, [`Player`]
-//! is opened in the client's own process only on assets shipped with the
-//! client ([`Bounds::SHIPPED_LOOP`]). Untrusted profile pictures from the
+//! is opened in the client's own process only on embedded assets or loops
+//! matching a digest compiled into the client ([`Bounds::SHIPPED_LOOP`]).
+//! Untrusted profile pictures from the
 //! network ([`Bounds::PICTURE`]) touch only the 100% safe [`Sequence::read`]
 //! there; their frames are decoded by [`Player`] in a child process of their
 //! own (`baylee-client`'s `portraits::helper`, the PM's decision of
@@ -36,17 +38,40 @@
 
 #![deny(unsafe_code)]
 
+#[cfg(any(test, target_os = "android"))]
+mod android_video;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod apple;
 mod boxes;
 mod cosmetics;
 #[cfg(not(target_arch = "wasm32"))]
 mod dav1d;
 mod frame;
+mod hevc;
+#[cfg(target_os = "linux")]
+mod linux_video;
+#[cfg(not(target_arch = "wasm32"))]
+mod motion;
+#[cfg(any(
+    test,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "windows",
+    target_os = "android"
+))]
+mod nv12;
 #[cfg(not(target_arch = "wasm32"))]
 mod player;
 mod sequence;
+#[cfg(any(target_os = "windows", test))]
+mod windows_video;
 
-pub use cosmetics::cosmetic_loop;
+pub use cosmetics::{CosmeticTracks, cosmetic_loop, cosmetic_sequence, cosmetic_tracks};
 pub use frame::{AlignedPlanes, Frame, Matrix, ROW_ALIGNMENT};
+pub use hevc::Hevc;
+#[cfg(not(target_arch = "wasm32"))]
+pub use motion::{Backend, MotionPlayer, preferred_backend, probe_backend};
 #[cfg(not(target_arch = "wasm32"))]
 pub use player::Player;
 pub use sequence::{MIN_FRAME_MS, Sample, Sequence, Track};
@@ -93,8 +118,8 @@ impl Bounds {
         exact_side: None,
     };
 
-    /// A loop the client ships itself: trusted, but held to the size it was
-    /// made at so a wrong file is refused rather than played at any cost.
+    /// An embedded clip or a loop authenticated against a digest compiled
+    /// into the client. A wrong file still has to fail within these bounds.
     pub const SHIPPED_LOOP: Self = Self {
         max_bytes: 32 * 1024 * 1024,
         max_side: 3840,

@@ -374,10 +374,12 @@ impl Screen {
         !self.at("/view").is_null()
     }
 
-    /// The startup veil has lifted and the front door is not moving.
+    /// The startup veil, front panels and login portal have all finished.
     pub fn at_rest(&self) -> bool {
         let loading = self.at("/loading/destination");
-        (loading.is_null() || loading == "hidden") && !self.flag("/account/front_moving")
+        (loading.is_null() || loading == "hidden")
+            && !self.flag("/account/front_moving")
+            && !self.flag("/account/entrance_active")
     }
 
     /// The node's own text and every descendant's, in tree order, joined by

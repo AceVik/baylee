@@ -5427,7 +5427,7 @@ from a curl recipe into a contract:
 | fetch one | `GET /images/{id}` | the stored JPEG |
 | what a table wears | `GET /games/{id}/cosmetics`, `Authorization: Bearer <seat token>` | Per-seat optional `sleeve` and `playmat` upload IDs and `event_sleeve` and `event_playmat` metadata |
 | present a casual event appearance | `POST /games/{id}/event-look` with the wearer's seat bearer | `{"proof":...}` confirms the native player's short-lived Central invitation. A null proof removes the local appearance. |
-| read an equipped casual image | `POST /games/{id}/event-art` with the viewer's seat bearer | `{seat,kind,offset,cached}` returns one authorized image page or a verified cache digest. |
+| read an equipped casual image | `POST /games/{id}/event-art` with the viewer's seat bearer | `{seat,kind,offset,cached?,variants?,digest?}` returns authorized rendition metadata, one image page or a verified cache digest. |
 | the card pool | `GET /pool?lang=de` | `{total, pool_hash, lang, has_text, cards:[…]}` |
 | what a pool card is filtered by | `GET /pool/facts?have=` (§"Pool facts") | `{version, formats, sets, verdicts, cards}`; `304` when `have` is the version |
 | a card's printings | `GET /printings?card=42` | `{card, english_name, from_catalog, printings:[…]}` |
@@ -5454,6 +5454,18 @@ the seat, a supporting gateway includes the playmat's optional composition
 alongside its dimensions and digest. The original wire shape remains
 available to clients that omit the header. The same negotiation applies to
 the gateway and account transports at Central.
+
+**Event art formats.** An ordinary read still selects the primary image.
+For a decoder preferring HEVC, send `variants: true`, `offset: 0` and
+neither digest to `event-art`. The response contains only the authorized
+primary descriptor `variants.asset` and optional `variants.hevc`. The client
+checks the primary against the current chair and selects one descriptor
+before requesting any image data. Pin its `digest` on every page and
+use `cached` only with that same digest on the first page. The viewer's
+seat, wearer's current grant and requested slot are checked on each call.
+An old gateway rejects the metadata query with HTTP 422 before serving
+any bytes, so the client can use the original primary request. Failed
+transfers never trigger a download of the other rendition.
 
 The duel composition locates the focal point in the original artwork. A
 protected rectangle can keep significant details in view. Coordinates run

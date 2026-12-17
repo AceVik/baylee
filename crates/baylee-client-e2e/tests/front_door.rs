@@ -4,6 +4,50 @@ use baylee_client_e2e::prelude::*;
 
 #[test]
 #[ignore = "opens a client window: cargo dev e2e"]
+fn scenery_toggles_on_login_gateways_and_lobby() {
+    e2e::run(|client| {
+        let gateways = "Front(WithoutAccount)";
+        let back = "Front(BackToCentral)";
+        scenery_round_trip(client, "login", gateways)?;
+        client.click(press(gateways))?;
+        client.wait_until("the gateway picker", |s| s.control(back).is_some())?;
+        scenery_round_trip(client, "gateways", back)?;
+        client.click(press(back))?;
+        client.wait_until("the sign-in form", |s| s.control(gateways).is_some())?;
+        client.settled()?;
+        client.play_offline()?;
+        scenery_round_trip(client, "lobby", "Play(ChangeDeck)")
+    });
+}
+
+fn scenery_round_trip(client: &mut Client, name: &str, action: &str) -> Result<()> {
+    let toggle = Key::named("KeyH").ctrl().shift();
+    client.hover(at(4.0, 4.0))?;
+    client.settled()?.locate(&press(action))?;
+    client.screenshot(&format!("{name}-before"))?;
+    client.press(toggle.clone())?;
+    client.wait_until("the unobstructed background", |s| {
+        s.at("/presentation/scenery").as_f64() == Some(1.0)
+    })?;
+    client.screenshot(&format!("{name}-scenery"))?;
+    // Click through the cover at the retained control's coordinates.
+    // The very same control must still be there when the cover lifts.
+    client.click(press(action))?;
+    client.type_text("ignored")?;
+    client.press("Tab")?;
+    client.hover(at(4.0, 4.0))?;
+    ensure!(client.settled()?.at("/presentation/scenery").as_f64() == Some(1.0));
+    client.press(toggle)?;
+    client.wait_until("the restored interface", |s| {
+        s.at("/presentation/scenery").as_f64() == Some(0.0)
+    })?;
+    client.settled()?.locate(&press(action))?;
+    client.screenshot(&format!("{name}-restored"))?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
 fn the_front_door_fits_every_viewport() {
     e2e::run(|client| {
         client.across(Viewport::ALL, |client, _| {

@@ -75,6 +75,7 @@ pub struct LobbyPlugin;
 
 pub(crate) mod destination;
 mod plugin;
+pub(crate) mod scenery;
 
 /// Which of Central's forms went off the stage last, so that it leaves drawn
 /// as it stood, with its own way out and no other.

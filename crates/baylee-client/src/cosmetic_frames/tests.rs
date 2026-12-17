@@ -34,6 +34,14 @@ fn odd_plane_edges_alpha_and_colour_tags_survive_the_pipe_exactly() {
                 layout.read(&mut reader, &mut received).unwrap();
                 assert!(reader.is_empty());
                 assert_eq!(received, expected);
+                let packed = Frame::for_gpu(&expected);
+                let info = packed.packed.unwrap();
+                assert!(info.matches(3, 5, packed.data.len()));
+                assert!(!info.matches(5, 3, packed.data.len()));
+                assert_eq!(info.matrix, matrix);
+                assert_eq!(info.full_range, full_range);
+                assert_eq!(info.alpha(), alpha);
+                assert_eq!(packed.data.as_slice(), &wire[5..]);
             }
         }
     }
@@ -43,12 +51,13 @@ fn odd_plane_edges_alpha_and_colour_tags_survive_the_pipe_exactly() {
 fn a_finished_upload_returns_at_most_one_buffer_and_never_waits() {
     let (recycle, spare) = mpsc::sync_channel(1);
     let frame = || Frame {
-        rgba: vec![7; 256],
+        data: vec![7; 256],
+        packed: None,
         duration: MIN_HOLD,
         recycle: recycle.clone(),
     };
     let first = frame();
-    let pixels = first.rgba.as_ptr();
+    let pixels = first.data.as_ptr();
     drop(first);
     drop(frame());
     let reused = spare.try_recv().unwrap();
@@ -173,11 +182,23 @@ fn the_parent_refuses_short_long_and_truncated_frames() {
         &[0, 0, 0, 4, 4, 1, 2, 3],
         &[255, 255, 255, 255, 0],
     ] {
-        let (send, received) = mpsc::sync_channel(1);
-        let (signal, _events) = mpsc::channel();
-        let mut output = data;
-        assert!(pump(&mut Vec::new(), &mut output, &plan, &send, &Cancel(signal)).is_err());
-        assert!(received.try_recv().is_err());
+        for enabled in [false, true] {
+            let (send, received) = mpsc::sync_channel(1);
+            let (signal, _events) = mpsc::channel();
+            let mut output = data;
+            assert!(
+                pump(
+                    &mut Vec::new(),
+                    &mut output,
+                    &plan,
+                    &send,
+                    &Cancel(signal),
+                    &AtomicBool::new(enabled)
+                )
+                .is_err()
+            );
+            assert!(received.try_recv().is_err());
+        }
     }
 }
 
@@ -205,6 +226,8 @@ fn watchdog_allows_a_paused_stream_but_ends_a_hung_read_or_a_cancelled_stream() 
 fn a_waiting_frame_stops_decoding_until_it_is_consumed_or_dropped() {
     let (send, frames) = mpsc::sync_channel(0);
     let (signal, events) = mpsc::channel();
+    let enabled = Arc::new(AtomicBool::new(true));
+    let gpu = enabled.clone();
     let mut stream = Stream {
         frames: Mutex::new(frames),
         _cancel: Cancel(signal.clone()),
@@ -226,11 +249,15 @@ fn a_waiting_frame_stops_decoding_until_it_is_consumed_or_dropped() {
             &plan,
             &send,
             &Cancel(signal),
+            &gpu,
         )
         .unwrap();
         commands
     });
     assert!(matches!(events.recv_timeout(DEADLINE), Ok(Phase::Waiting)));
+    // Simulate renderer loss after the first frame was read. The next read
+    // must switch representations without reopening or rewinding the child.
+    enabled.store(false, Ordering::Relaxed);
     let start = std::time::Instant::now();
     let first = loop {
         match stream.try_recv() {
@@ -239,11 +266,24 @@ fn a_waiting_frame_stops_decoding_until_it_is_consumed_or_dropped() {
             Err(error) => panic!("missing first frame: {error}"),
         }
     };
-    assert_eq!(first.rgba, [1, 1, 1, 255]);
+    assert_eq!(first.data, [1, 128, 128]);
+    assert!(first.packed.is_some());
     assert_eq!(first.duration, Duration::from_millis(50));
+    assert!(matches!(events.recv_timeout(DEADLINE), Ok(Phase::Reading)));
+    assert!(matches!(events.recv_timeout(DEADLINE), Ok(Phase::Waiting)));
+    let second = stream
+        .frames
+        .get_mut()
+        .unwrap()
+        .recv_timeout(DEADLINE)
+        .unwrap();
+    assert_eq!(second.data, [2, 2, 2, 255]);
+    assert!(second.packed.is_none());
     assert!(matches!(events.recv_timeout(DEADLINE), Ok(Phase::Reading)));
     assert!(matches!(events.recv_timeout(DEADLINE), Ok(Phase::Waiting)));
     drop(stream);
     assert!(matches!(events.recv_timeout(DEADLINE), Ok(Phase::Stop)));
-    assert_eq!(worker.join().unwrap(), [NEXT, NEXT]);
+    let commands = worker.join().unwrap();
+    assert_eq!(commands.len(), 3);
+    assert_eq!(&commands[..2], &[NEXT, NEXT]);
 }

@@ -34,6 +34,13 @@ fn read(directory: &Path, kind: Kind) -> Option<Design> {
         .take(u64::from(MAX_ART_BYTES) + 1)
         .read_to_end(&mut bytes)
         .ok()?;
+    if bytes.len() as u64 != info.len() {
+        return None;
+    }
+    let digest = Sha256::digest(&bytes).into();
+    if !crate::media::approved(&digest) {
+        return None;
+    }
     // Let the production decoder and playback scheduler choose between
     // a poster and a loop. The recording test checks actual pixel changes.
     let (width, height) = WebPDecoder::new(Cursor::new(&bytes)).ok()?.dimensions();
@@ -48,7 +55,7 @@ fn read(directory: &Path, kind: Kind) -> Option<Design> {
         },
     );
     item.source = Source::Unknown;
-    item.asset.digest = Sha256::digest(&bytes).into();
+    item.asset.digest = digest;
     let manifest = directory.join("catalog.json");
     if let Ok(info) = fs::symlink_metadata(&manifest) {
         if !info.is_file() || info.len() > 65_536 {

@@ -801,6 +801,7 @@ impl Plugin for DevControlPlugin {
                 stage_advent,
             )
                 .chain()
+                .before(crate::lobby::scenery::SceneryInput)
                 .after(bevy::input::InputSystems),
         );
         app.add_systems(Update, exit_when_idle);

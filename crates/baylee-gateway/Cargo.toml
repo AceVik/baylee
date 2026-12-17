@@ -102,6 +102,7 @@ url.workspace = true
 rustix.workspace = true
 
 [dev-dependencies]
+baylee-media = { workspace = true, features = ["fixture-art"] }
 image = { workspace = true, features = ["webp"] }
 baylee-tower-content.workspace = true
 baylee-tower-service.workspace = true

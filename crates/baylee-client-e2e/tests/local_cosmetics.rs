@@ -95,8 +95,19 @@ fn stage(client: &Client, action: &str) -> Result<()> {
 fn photograph(client: &mut Client, name: &str) -> Result<()> {
     client.hover(at(95.0, 120.0))?;
     client.settled()?;
-    client.screenshot(name)?;
-    Ok(())
+    let path = client.screenshot(name)?;
+    // A passive Metal window can still be occluded during the first
+    // capture after a resize. Never accept an empty drawable as evidence.
+    for attempt in 0..3 {
+        if attempt != 0 {
+            client.devctl().post("screenshot", &json!({"path": path}))?;
+        }
+        let frame = image::open(&path)?.into_rgb8();
+        if frame.as_raw().iter().any(|&value| value > 0) {
+            return Ok(());
+        }
+    }
+    anyhow::bail!("no visible pixels in {name} after three captures")
 }
 
 /// Record each surface separately and keep the camera fixed. Check

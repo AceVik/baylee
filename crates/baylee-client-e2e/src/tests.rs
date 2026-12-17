@@ -20,6 +20,23 @@ fn screen(recorded: &str) -> Screen {
     Screen::from_recording(recorded).expect("a recording")
 }
 
+#[test]
+fn controls_are_not_ready_under_the_arrival_cover_or_login_portal() {
+    let at_rest = |destination: &str, entering: bool| {
+        Screen::new(
+            json!({
+                "loading": {"destination": destination},
+                "account": {"front_moving": false, "entrance_active": entering}
+            }),
+            (1280.0, 720.0),
+        )
+        .at_rest()
+    };
+    assert!(!at_rest("login", false));
+    assert!(!at_rest("hidden", true));
+    assert!(at_rest("hidden", false));
+}
+
 /// A recording with one edit made to its `/state`.
 fn edited(recorded: &str, edit: impl FnOnce(&Screen, &mut Value)) -> Screen {
     let before = screen(recorded);

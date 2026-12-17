@@ -301,22 +301,26 @@ pub(super) fn read_answer(
 /// with limits on its size and on what decoding it may allocate.
 #[must_use]
 pub(super) fn still(bytes: &[u8]) -> Option<Vec<u8>> {
+    use image::ImageDecoder as _;
+
     if bytes.len() > MAX_STILL_BYTES || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return None;
     }
-    let mut reader =
-        image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Png);
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(SERVED_SIDE);
     limits.max_image_height = Some(SERVED_SIDE);
-    // Four 16-bit channels of 256 × 256 and the decoder's own rows.
+    // Reserve the largest possible output (four 16-bit channels) before
+    // giving the rest of the budget to the PNG reader.
     limits.max_alloc = Some(4 * 1024 * 1024);
-    reader.limits(limits);
-    let decoded = reader.decode().ok()?;
-    if decoded.width() != SERVED_SIDE || decoded.height() != SERVED_SIDE {
+    limits.reserve(u64::from(SERVED_SIDE).pow(2) * 8).ok()?;
+    let decoder =
+        image::codecs::png::PngDecoder::with_limits(std::io::Cursor::new(bytes), limits).ok()?;
+    // Only the isolated decoder handles moving pictures.
+    if decoder.dimensions() != (SERVED_SIDE, SERVED_SIDE) || decoder.is_apng().ok()? {
         return None;
     }
-    halve(decoded.to_rgba8().as_raw(), SERVED_SIDE)
+    let decoded = image::DynamicImage::from_decoder(decoder).ok()?;
+    halve(decoded.into_rgba8().as_raw(), SERVED_SIDE)
 }
 
 /// The pictures' directory in the cache.

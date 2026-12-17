@@ -1,19 +1,24 @@
-//! Desktop cosmetic loops. The client reads safe AVIF tables and converts
-//! bounded planes. The decoder is a child of this executable and sees only
-//! the sequence, never a path, account or credential. The parent decides
+//! Desktop cosmetic loops. The client reads safe AVIF tables and accepts
+//! bounded planes. The decoder is a child of this executable and receives
+//! media bytes without a path, account or credential. The parent decides
 //! the frame size and timing. A failed stream leaves the poster in place.
 
 use std::io::{self, Read, Write};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+    mpsc,
+};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use baylee_avif::{Bounds, Sequence};
+use baylee_avif::{Bounds, CosmeticTracks};
 use baylee_worker::frame;
 
 mod planes;
 use planes::Layout;
+pub(crate) use planes::Packed;
 
 const FLAG: &str = "--cosmetic-frames";
 const NEXT: u8 = 1;
@@ -23,7 +28,9 @@ const DEADLINE: Duration = Duration::from_secs(10);
 
 /// One full-sized frame, timed by the parent's safe reading of the track.
 pub(crate) struct Frame {
-    pub(crate) rgba: Vec<u8>,
+    /// Y, U, V and optional alpha when `packed` is set, otherwise RGBA.
+    pub(crate) data: Vec<u8>,
+    pub(crate) packed: Option<Packed>,
     pub(crate) duration: Duration,
     recycle: mpsc::SyncSender<Vec<u8>>,
 }
@@ -32,7 +39,7 @@ impl Drop for Frame {
     fn drop(&mut self) {
         // A single spare per stream. The renderer never waits for a
         // consumer, including during cancellation or device shutdown.
-        let _ = self.recycle.try_send(std::mem::take(&mut self.rgba));
+        let _ = self.recycle.try_send(std::mem::take(&mut self.data));
     }
 }
 
@@ -40,10 +47,24 @@ impl Drop for Frame {
 impl Frame {
     pub(crate) fn synthetic(rgba: Vec<u8>, duration: Duration) -> Self {
         Self {
-            rgba,
+            data: rgba,
+            packed: None,
             duration,
             recycle: mpsc::sync_channel(0).0,
         }
+    }
+
+    pub(crate) fn for_gpu(pixels: &baylee_avif::Frame) -> Self {
+        let layout = Layout::new(pixels.width, pixels.height, pixels.alpha.is_some()).unwrap();
+        let mut wire = Vec::new();
+        layout.write(&mut wire, pixels).unwrap();
+        let mut result = Self::synthetic(Vec::new(), Duration::ZERO);
+        result.packed = Some(
+            layout
+                .read_packed(&mut wire.as_slice(), &mut result.data)
+                .unwrap(),
+        );
+        result
     }
 }
 
@@ -55,7 +76,12 @@ pub(crate) struct Stream {
 }
 
 impl Stream {
-    pub(crate) fn start(webp: Arc<[u8]>, width: u16, height: u16) -> Option<Self> {
+    pub(crate) fn start(
+        webp: Arc<[u8]>,
+        width: u16,
+        height: u16,
+        gpu: Arc<AtomicBool>,
+    ) -> Option<Self> {
         Layout::new(width.into(), height.into(), false)?;
         // A rendezvous holds exactly one ready frame in the sender. Until
         // the UI takes it, the decoder waits for the next command.
@@ -65,7 +91,7 @@ impl Stream {
         thread::Builder::new()
             .name("baylee-cosmetic-stream".into())
             .spawn(move || {
-                let _ = run(&webp, width, height, &send, Cancel(signal), events);
+                let _ = run(&webp, width, height, &send, Cancel(signal), events, &gpu);
             })
             .ok()?;
         Some(Self {
@@ -87,8 +113,16 @@ struct Plan {
     durations: Vec<Duration>,
 }
 
-fn inspect(avif: &[u8], width: u16, height: u16) -> Option<Plan> {
-    let sequence = Sequence::read(avif, &Bounds::COSMETIC).ok()?;
+// Keep bare AVIF support. A HEVC track stays inside its bounded envelope.
+fn encoded(webp: &[u8]) -> Option<&[u8]> {
+    match baylee_avif::cosmetic_tracks(webp)? {
+        CosmeticTracks::Avif { avif, hevc: None } => Some(avif),
+        _ => Some(webp),
+    }
+}
+
+fn inspect(source: &[u8], width: u16, height: u16) -> Option<Plan> {
+    let sequence = baylee_avif::cosmetic_sequence(source).ok()?;
     let track = sequence.colour;
     if track.width != u32::from(width)
         || track.height != u32::from(height)
@@ -155,9 +189,10 @@ fn run(
     send: &mpsc::SyncSender<Frame>,
     cancel: Cancel,
     events: mpsc::Receiver<Phase>,
+    gpu: &AtomicBool,
 ) -> io::Result<()> {
-    let avif = baylee_avif::cosmetic_loop(webp).ok_or(io::ErrorKind::InvalidData)?;
-    let plan = inspect(avif, width, height).ok_or(io::ErrorKind::InvalidData)?;
+    let source = encoded(webp).ok_or(io::ErrorKind::InvalidData)?;
+    let plan = inspect(source, width, height).ok_or(io::ErrorKind::InvalidData)?;
     if events.try_recv().is_ok() {
         return Ok(());
     }
@@ -181,8 +216,8 @@ fn run(
             watch(events, DEADLINE);
             drop(decoder);
         })?;
-    frame::write(&mut input, avif, Bounds::COSMETIC.max_bytes)?;
-    pump(&mut input, &mut output, &plan, send, &cancel)
+    frame::write(&mut input, source, Bounds::COSMETIC.max_bytes)?;
+    pump(&mut input, &mut output, &plan, send, &cancel, gpu)
 }
 
 /// The UI may present much more slowly than the source track. Decode all
@@ -228,6 +263,7 @@ fn pump(
     plan: &Plan,
     send: &mpsc::SyncSender<Frame>,
     cancel: &Cancel,
+    gpu: &AtomicBool,
 ) -> io::Result<()> {
     let mut cursor = Cursor::default();
     let mut start = None;
@@ -238,14 +274,22 @@ fn pump(
         let duration = plan.durations[cursor.index];
         let requested = Instant::now();
         input.write_all(&[count])?;
-        plan.layout.read(output, &mut pixels)?;
-        let mut rgba = spare.try_recv().unwrap_or_default();
-        pixels.to_rgba(&mut rgba);
+        let mut data = spare.try_recv().unwrap_or_default();
+        // A renderer change takes effect on the next sample. Packed frames
+        // need only one bounded pipe read and no full-sized RGBA allocation.
+        let packed = if gpu.load(Ordering::Relaxed) {
+            Some(plan.layout.read_packed(output, &mut data)?)
+        } else {
+            plan.layout.read(output, &mut pixels)?;
+            pixels.to_rgba(&mut data);
+            None
+        };
         let work = requested.elapsed();
         if cancel.0.send(Phase::Waiting).is_err()
             || send
                 .send(Frame {
-                    rgba,
+                    data,
+                    packed,
                     duration,
                     recycle: recycle.clone(),
                 })
@@ -273,11 +317,11 @@ pub fn helper_if_asked() -> bool {
     std::process::exit(i32::from(!ok));
 }
 
-/// Child only. One length-bounded AVIF, then one command per frame.
+/// Child only. One bounded asset, then one command per frame.
 fn serve(input: &mut impl Read, output: &mut impl Write) -> io::Result<()> {
     let bytes = frame::read(input, Bounds::COSMETIC.max_bytes)?;
-    let mut player = baylee_avif::Player::open_owned(bytes, &Bounds::COSMETIC, 1)
-        .map_err(|_| io::ErrorKind::InvalidData)?;
+    let mut player =
+        baylee_avif::MotionPlayer::open_cosmetic(bytes).map_err(|_| io::ErrorKind::InvalidData)?;
     let track = &player.sequence().colour;
     let layout = Layout::new(track.width, track.height, player.sequence().alpha.is_some())
         .ok_or(io::ErrorKind::InvalidData)?;

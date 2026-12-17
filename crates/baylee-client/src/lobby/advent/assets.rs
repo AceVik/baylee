@@ -22,7 +22,7 @@ use std::{
 struct Task {
     scope: AssetScope,
     meta: AssetMeta,
-    bytes: Option<Vec<u8>>,
+    bytes: Option<(AssetMeta, Vec<u8>)>,
 }
 struct Pending {
     scope: AssetScope,
@@ -37,10 +37,14 @@ impl Drop for Pending {
 }
 struct Ready {
     scope: AssetScope,
+    // The equipment selector stays stable across devices. Only share pixels
+    // if the separately verified downloaded file has the same digest too.
     meta: AssetMeta,
+    rendition: AssetMeta,
     image: Handle<Image>,
 }
 struct Decoded {
+    rendition: AssetMeta,
     poster: Image,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     carrier: Option<Arc<[u8]>>,
@@ -49,6 +53,7 @@ struct Decoded {
 impl Decoded {
     fn read(bytes: &[u8], meta: AssetMeta) -> Result<Self, Error> {
         Ok(Self {
+            rendition: meta,
             poster: decode(bytes, meta)?,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             carrier: motion::carrier(bytes, meta),
@@ -85,7 +90,12 @@ impl Library {
         meta: AssetMeta,
         image: Handle<Image>,
     ) {
-        self.ready.push_back(Ready { scope, meta, image });
+        self.ready.push_back(Ready {
+            scope,
+            meta,
+            rendition: meta,
+            image,
+        });
     }
     #[cfg(all(
         feature = "dev-control",
@@ -107,7 +117,12 @@ impl Library {
                 matches!(scope, AssetScope::Owned { .. }),
             );
         }
-        self.ready.push_back(Ready { scope, meta, image });
+        self.ready.push_back(Ready {
+            scope,
+            meta,
+            rendition: meta,
+            image,
+        });
     }
 
     // Called after the new scope's complete authorization and verification.
@@ -117,10 +132,10 @@ impl Library {
             .iter()
             .find(|r| {
                 !matches!(r.scope, AssetScope::Calendar { .. })
-                    && r.meta.digest == meta.digest
-                    && r.meta.width == meta.width
-                    && r.meta.height == meta.height
-                    && r.meta.size == meta.size
+                    && r.rendition.digest == meta.digest
+                    && r.rendition.width == meta.width
+                    && r.rendition.height == meta.height
+                    && r.rendition.size == meta.size
             })
             .map(|r| r.image.clone())
     }
@@ -133,25 +148,31 @@ impl Library {
         decoded: Decoded,
     ) {
         let calendar = matches!(scope, AssetScope::Calendar { .. });
+        let rendition = decoded.rendition;
         let image = if calendar {
             images.add(decoded.poster)
         } else {
-            let shared = self.shared(&meta);
+            let shared = self.shared(&rendition);
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            let shared = shared.or_else(|| self.clips.pinned(images, &meta));
+            let shared = shared.or_else(|| self.clips.pinned(images, &rendition));
             shared.unwrap_or_else(|| images.add(decoded.poster))
         };
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if let Some(carrier) = decoded.carrier {
             self.clips.add(
                 image.id(),
-                meta,
+                rendition,
                 carrier,
                 matches!(scope, AssetScope::Owned { .. }),
             );
         }
         self.ready.retain(|r| r.scope != scope);
-        self.ready.push_back(Ready { scope, meta, image });
+        self.ready.push_back(Ready {
+            scope,
+            meta,
+            rendition,
+            image,
+        });
     }
     /// Every picture fetched, with what it is the picture of.
     pub(super) fn ready(&self) -> impl Iterator<Item = (&AssetScope, &AssetMeta, &Handle<Image>)> {
@@ -198,7 +219,7 @@ impl Library {
         });
     }
 
-    fn queue(&mut self, scope: AssetScope, meta: AssetMeta, bytes: Option<Vec<u8>>) {
+    fn queue(&mut self, scope: AssetScope, meta: AssetMeta, bytes: Option<(AssetMeta, Vec<u8>)>) {
         if self.image(&scope, &meta).is_some()
             || self
                 .pending
@@ -254,7 +275,8 @@ impl Library {
                     (None, None) => Err(Error::Unavailable),
                 };
                 if !stop.load(Ordering::Acquire) {
-                    let _ = tx.send(bytes.and_then(|bytes| Decoded::read(&bytes, meta)));
+                    let _ =
+                        tx.send(bytes.and_then(|(actual, bytes)| Decoded::read(&bytes, actual)));
                 }
             })
             .is_err()
@@ -328,7 +350,7 @@ pub(super) fn poll(
             book.media.queue(
                 event.scope,
                 event.asset,
-                Some(std::mem::take(&mut event.bytes)),
+                Some((event.rendition, std::mem::take(&mut event.bytes))),
             );
         }
     }

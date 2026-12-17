@@ -145,14 +145,21 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
+On 17.12.2026 the single-representation artwork transport pins Central at
+`a7e98dbd84fe6f281da12f4376e16c6f5592c680`. Against the pin below the
+changes are limited to artwork authorization, variants, the related
+migrations, grants and tests. The crypto tree remains
+`247d20fd65e4bd0ee252b10e6ea5ab42bfd48e79`. No Central manifest or
+lockfile changed. The all-feature reverse tree still reaches
+`crypto-bigint` 0.5.5 only through `elliptic-curve` 0.13.8.
+
 On 13.12.2026 we checked the table-presentation branch's Central pin
 `d8afa04951df3ff6f4b2e480f98cbf365c1a3d28` against `06a65f3f`. The diff
 is confined to the assistant's loop policies, their tests and documentation.
 Both revisions have the same `crates/central-crypto` Git tree
 (`247d20fd65e4bd0ee252b10e6ea5ab42bfd48e79`), manifests and lockfile.
 `cargo tree --locked --workspace --all-features -i crypto-bigint` shows
-the same versions and reverse paths as the review below. The source check
-now requires that exact Central commit.
+the same versions and reverse paths as the review below.
 
 The waiting-room branch (12.12.2026) pins Central at
 `06a65f3f8871bd29080fe78cf36f1afda733182e` for the optional

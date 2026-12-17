@@ -49,28 +49,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
-/// The largest picture fetched. Scryfall's largest, `png`, is under 2 MB.
-const LARGEST: u64 = 16 * 1024 * 1024;
-
-/// The longest side a card picture may say it has. Scryfall's largest is
-/// 745 × 1040, and a texture past what the GPU takes ends the client.
-const LONGEST_SIDE: u32 = 2048;
-
-/// Whether `bytes` say they are a picture of a card's size, by their header
-/// alone, so nothing is decoded and the fill stays free of that (`fill_one`).
-///
-/// A gateway's mirror answers what it likes, and what is kept here is drawn
-/// at every other table too ([`key`]), so a picture is judged before it is
-/// kept and again when it is read.
-fn picture_fits(bytes: &[u8]) -> bool {
-    image::ImageReader::new(io::Cursor::new(bytes))
-        .with_guessed_format()
-        .ok()
-        .and_then(|reader| reader.into_dimensions().ok())
-        .is_some_and(|(width, height)| {
-            (1..=LONGEST_SIDE).contains(&width) && (1..=LONGEST_SIDE).contains(&height)
-        })
-}
+mod limits;
+pub(crate) use limits::possible_file;
+#[cfg(test)]
+pub(crate) use limits::test_jpeg;
+use limits::{LARGEST, picture_fits};
 
 /// The base a request may go to besides the Scryfall CDNs, asked for on every
 /// request because signing in changes it.
@@ -255,13 +238,13 @@ impl AssetReader for ArtReader {
     }
 }
 
-/// Whether `url` is somewhere card art comes from: under a Scryfall CDN, or
+/// Whether `url` asks for a JPEG under a Scryfall CDN, or
 /// under `base`, the gateway mirror the client was told to use.
 ///
 /// # Errors
 ///
-/// A refusal naming the host, for anywhere else and for a path that climbs
-/// out with `..`.
+/// A refusal naming the host for another source, extension or a path that
+/// climbs out with `..`.
 pub fn allowed(url: &str, base: &str) -> Result<(), String> {
     let under = |root: &str| {
         url.strip_prefix(root.trim_end_matches('/'))
@@ -269,6 +252,9 @@ pub fn allowed(url: &str, base: &str) -> Result<(), String> {
     };
     let climbs = url.split(['/', '?']).any(|segment| segment == "..");
     if !climbs
+        && Path::new(url)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("jpg"))
         && [SCRYFALL_CDN, SCRYFALL_BACKS_CDN, base]
             .into_iter()
             .any(under)
@@ -279,8 +265,8 @@ pub fn allowed(url: &str, base: &str) -> Result<(), String> {
         .split_once("://")
         .map_or(url, |(_, rest)| rest.split('/').next().unwrap_or(rest));
     Err(format!(
-        "card art is fetched only from the Scryfall CDN and the gateway's art mirror, \
-         not from {host} ({url})"
+        "expected a card JPEG on the Scryfall CDN or the gateway's art mirror, \
+         refused {host} ({url})"
     ))
 }
 
@@ -384,9 +370,8 @@ fn fetch(
 /// The picture in `file`, if the cache holds it. A cache that cannot be read
 /// is one warning and no picture.
 fn cached(file: &Path) -> Option<Vec<u8>> {
-    match std::fs::read(file) {
-        Ok(bytes) if picture_fits(&bytes) => Some(bytes),
-        Ok(_) => None,
+    match limits::read(file) {
+        Ok(bytes) => bytes,
         Err(err) if err.kind() == io::ErrorKind::NotFound => None,
         Err(err) => {
             warn_once("read", file, &err);
@@ -409,7 +394,7 @@ pub fn fill_one(url: &str, base: &str, cache: &Path, give_way: &dyn Fn() -> bool
         return Answer::Refused(0);
     }
     let file = cache.join(key(url, base));
-    if std::fs::metadata(&file).is_ok_and(|meta| meta.len() > 0) {
+    if std::fs::metadata(&file).is_ok_and(|meta| possible_file(&meta)) {
         return Answer::Already;
     }
     match download(url, None, give_way) {
@@ -650,10 +635,6 @@ mod tests {
         }
     }
 
-    /// The picture every test server hands out: a real one, one pixel of PNG,
-    /// because anything else is not kept ([`picture_fits`]).
-    const PICTURE: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\0\0\0\rIDATx\x9cc\0\x01\0\0\x05\0\x01\r\n-\xb4\0\0\0\0IEND\xaeB`\x82";
-
     /// What a mirror says it is sent is judged by its header: a picture of a
     /// card's size passes, and bytes that are none, or a picture of a size
     /// the GPU refuses, are neither kept nor handed to the decoder.
@@ -673,8 +654,8 @@ mod tests {
                 .expect("a jpeg");
             out.into_inner()
         };
-        assert!(picture_fits(PICTURE));
-        assert!(picture_fits(&png(488, 680)));
+        assert!(picture_fits(test_jpeg()));
+        assert!(!picture_fits(&png(488, 680)));
         assert!(picture_fits(&jpeg(488, 680)));
         assert!(!picture_fits(&png(65_000, 1)));
         assert!(!picture_fits(&jpeg(4000, 1)));
@@ -690,12 +671,20 @@ mod tests {
         let file = dir.join("kept.jpg");
         store(&file, b"<html>not a picture</html>").expect("stored");
         assert!(cached(&file).is_none());
-        store(&file, PICTURE).expect("stored");
-        assert_eq!(cached(&file).as_deref(), Some(PICTURE));
+        store(&file, test_jpeg()).expect("stored");
+        assert_eq!(cached(&file).as_deref(), Some(test_jpeg()));
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&file)
+            .expect("the cached JPEG")
+            .set_len(LARGEST + 1)
+            .expect("oversized sparse file");
+        assert!(cached(&file).is_none());
+        std::fs::remove_dir_all(&dir).expect("cleaned up");
     }
 
     /// A web server on loopback that answers every request with `head` and
-    /// [`PICTURE`], counting requests. Returns its art base (`…/art`).
+    /// [`test_jpeg`], counting requests. Returns its art base (`…/art`).
     fn serve(head: String) -> (String, Arc<AtomicUsize>) {
         let (base, served, _) = listen(head);
         (base, served)
@@ -733,9 +722,9 @@ mod tests {
                 let _ = write!(
                     stream,
                     "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                    PICTURE.len()
+                    test_jpeg().len()
                 );
-                let _ = stream.write_all(PICTURE);
+                let _ = stream.write_all(test_jpeg());
             }
         });
         (base, served, seen)
@@ -789,8 +778,8 @@ mod tests {
         let art = reader(&base, Some(cache.clone()));
 
         let url = format!("{base}/normal/front/a/b/one.jpg");
-        assert_eq!(read(&art, &url).expect("the picture loads"), PICTURE);
-        assert_eq!(read(&art, &url).expect("and again"), PICTURE);
+        assert_eq!(read(&art, &url).expect("the picture loads"), test_jpeg());
+        assert_eq!(read(&art, &url).expect("and again"), test_jpeg());
         assert_eq!(served.load(Ordering::SeqCst), 2, "downloaded both times");
         assert!(!cache.exists());
 
@@ -806,12 +795,12 @@ mod tests {
         let art = reader(&base, Some(dir.join("art")));
 
         let url = format!("{base}/normal/front/a/b/two.jpg");
-        assert_eq!(read(&art, &url).expect("downloaded"), PICTURE);
-        assert_eq!(read(&art, &url).expect("cached"), PICTURE);
+        assert_eq!(read(&art, &url).expect("downloaded"), test_jpeg());
+        assert_eq!(read(&art, &url).expect("cached"), test_jpeg());
         assert_eq!(served.load(Ordering::SeqCst), 1, "the second came off disk");
         assert_eq!(
             std::fs::read(file_of(&dir.join("art"), &url, &base)).expect("the cache file"),
-            PICTURE
+            test_jpeg()
         );
         std::fs::remove_dir_all(&dir).expect("cleaned up");
     }
@@ -854,8 +843,8 @@ mod tests {
         let shelf = dir.join("art").join("scryfall");
         let art = reader(&base, Some(shelf.clone()));
         let url = format!("{base}/normal/front/a/b/two.jpg");
-        store(&shelf.join(key(&url, &base)), PICTURE).expect("filed");
-        assert_eq!(read(&art, &url).expect("from the shelf"), PICTURE);
+        store(&shelf.join(key(&url, &base)), test_jpeg()).expect("filed");
+        assert_eq!(read(&art, &url).expect("from the shelf"), test_jpeg());
         assert_eq!(served.load(Ordering::SeqCst), 0);
         std::fs::remove_dir_all(&dir).expect("cleaned up");
     }
@@ -890,6 +879,10 @@ mod tests {
         }
         for (url, host) in [
             ("https://evil.example/x.jpg", "evil.example"),
+            (
+                "https://cards.scryfall.io/normal/front/a/b/x.png",
+                "cards.scryfall.io",
+            ),
             (
                 "https://cards.scryfall.io.evil.example/x.jpg",
                 "cards.scryfall.io.evil.example",
@@ -1020,15 +1013,15 @@ mod tests {
             Err(io::Error::other("the process died here"))
         };
 
-        assert!(store_via(&file, PICTURE, halfway).is_err());
+        assert!(store_via(&file, test_jpeg(), halfway).is_err());
         assert!(!file.exists(), "half a picture was left under its name");
 
         store(&file, b"older").expect("stored");
-        assert!(store_via(&file, PICTURE, halfway).is_err());
+        assert!(store_via(&file, test_jpeg(), halfway).is_err());
         assert_eq!(std::fs::read(&file).expect("still there"), b"older");
 
-        store(&file, PICTURE).expect("stored");
-        assert_eq!(std::fs::read(&file).expect("replaced"), PICTURE);
+        store(&file, test_jpeg()).expect("stored");
+        assert_eq!(std::fs::read(&file).expect("replaced"), test_jpeg());
         let left: Vec<_> = std::fs::read_dir(dir.join("art"))
             .expect("listed")
             .map(|entry| entry.expect("an entry").file_name())

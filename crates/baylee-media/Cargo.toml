@@ -1,0 +1,49 @@
+[package]
+name = "baylee-media"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Bounded signed catalogs of Baylee animation and artwork digests."
+
+[lints]
+workspace = true
+
+[features]
+default = []
+signing = []
+fixture-art = []
+operator = ["signing", "dep:zeroize", "dep:getrandom", "dep:libc", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
+
+[build-dependencies]
+sha2.workspace = true
+
+[dependencies]
+libc = { version = "0.2", optional = true }
+ed25519-dalek.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+zeroize = { workspace = true, optional = true }
+getrandom = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6.5", optional = true }
+objc2-app-kit = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem"] }
+objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSArray", "NSData", "NSString", "NSObject"] }
+
+[[bin]]
+name = "media-key"
+path = "src/bin/media-key.rs"
+required-features = ["operator"]
+
+[[bin]]
+name = "media-publish"
+path = "src/bin/media-publish.rs"
+required-features = ["operator"]
+
+[[bin]]
+name = "media-deploy"
+path = "src/bin/media-deploy.rs"
+required-features = ["operator"]

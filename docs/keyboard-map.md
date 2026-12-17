@@ -19,6 +19,12 @@ Two consequences worth knowing before changing anything here:
   bindings, and the keymap tells them apart — which is why the input handler
   has no `if !shift` guards in it any more.
 
+On the login screen, at gateway selection and in the lobby,
+`Ctrl`+`Shift`+`H` (Control on macOS) fades out the whole interface to
+show the animated background. Repeat the chord or press `Esc` to return.
+The shortcut is fixed. Typing and clicking while viewing the scenery leave
+the form and its draft alone. Reduced motion skips the fade.
+
 | Action | Default | Status |
 |---|---|---|
 | The click (a sheet holding the question → card under cursor → phase toggle → pass) | `Enter` | implemented |

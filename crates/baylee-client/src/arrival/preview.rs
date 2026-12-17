@@ -11,12 +11,18 @@ pub(crate) struct DevPreview {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum DevPreviewMode {
+    Login { milestone: u8 },
     Ranked1v1,
     Seats { count: u8, teams: [u8; 8] },
 }
 
 impl DevPreviewMode {
     pub(crate) fn parse(spec: &str) -> Option<Self> {
+        if let Some([level @ b'0'..=b'3']) = spec.strip_prefix("login:").map(str::as_bytes) {
+            return Some(Self::Login {
+                milestone: *level - b'0',
+            });
+        }
         if spec == "ranked_1v1" {
             return Some(Self::Ranked1v1);
         }
@@ -49,6 +55,7 @@ impl DevPreviewMode {
 
     pub(crate) const fn count(self) -> u8 {
         match self {
+            Self::Login { .. } => 0,
             Self::Ranked1v1 => 2,
             Self::Seats { count, .. } => count,
         }
@@ -67,6 +74,18 @@ impl DevPreview {
             *self = Self::default();
             journey.hold_table_preview(false);
         } else if let Some(mode) = DevPreviewMode::parse(spec) {
+            if let DevPreviewMode::Login { milestone } = mode {
+                *self = Self {
+                    mode: Some(mode),
+                    ..default()
+                };
+                *journey = Journey {
+                    destination: super::Destination::Login,
+                    milestone,
+                    ..default()
+                };
+                return;
+            }
             let bounded = |items: Vec<String>| {
                 items
                     .into_iter()
@@ -97,6 +116,24 @@ impl DevPreview {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn login_preview_tracks_only_real_stages_and_clears() {
+        let mut preview = DevPreview::default();
+        let mut journey = Journey::default();
+        for stage in 0..=3 {
+            preview.apply(&mut journey, &format!("login:{stage}"), vec![], vec![]);
+            assert_eq!(journey.destination, crate::arrival::Destination::Login);
+            assert_eq!(journey.milestone, stage);
+            assert_eq!(journey.total, 0);
+            assert!(journey.departure.is_none());
+        }
+        for invalid in ["login:-1", "login:4", "login:", "login:01"] {
+            assert!(DevPreviewMode::parse(invalid).is_none());
+        }
+        preview.apply(&mut journey, "clear", vec![], vec![]);
+        assert!(!journey.active());
+    }
 
     #[test]
     fn arbitrary_seating_is_bounded_and_clear_releases_the_actual_cover() {
