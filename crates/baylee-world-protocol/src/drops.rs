@@ -35,7 +35,7 @@ pub(crate) fn valid_drops(drops: &[GroundDrop]) -> bool {
     drops.len() <= DROP_LIMIT
         && drops.iter().enumerate().all(|(i, drop)| {
             drop.id.get_version_num() == 7
-                && drop.at.in_bounds()
+                && drop.at.within(drop.zone.radius())
                 && !drops[..i].iter().any(|old| old.id == drop.id)
                 && match drop.prize {
                     Prize::Gear(item) => item.card().is_none(),
@@ -63,7 +63,10 @@ mod tests {
             ..drop
         }]));
         assert!(!valid_drops(&[GroundDrop {
-            at: Point { x: 241, z: 0 },
+            at: Point {
+                x: Point::LIMIT + 1,
+                z: 0
+            },
             ..drop
         }]));
         assert!(!valid_drops(&[GroundDrop {

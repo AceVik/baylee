@@ -4,12 +4,14 @@ use crate::{Exit, Zone};
 use serde::{Deserialize, Serialize};
 
 const N: usize = Zone::ALL.len();
-const _: () = assert!(N <= u8::BITS as usize);
+type Neighbours = u16;
+const _: () = assert!(N <= Neighbours::BITS as usize);
+const KNOWN: Neighbours = Neighbours::MAX >> (Neighbours::BITS as usize - N);
 
 /// A bounded map of the links in the active package, in stable zone order.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct RegionMap {
-    links: [u8; N],
+    links: [Neighbours; N],
     /// Inclusive ranges of authored opponents, including those respawning.
     levels: [(u8, u8); N],
 }
@@ -49,7 +51,9 @@ impl RegionMap {
     /// from the coordinator, including realms using an older package.
     #[must_use]
     pub fn starter() -> Self {
-        use Zone::{Capital, Dungeon, Fen, Forest, Harbor, Meadow, Ridge, Town};
+        use Zone::{
+            Bloom, Capital, Dungeon, Fen, Forest, Frost, Gorge, Harbor, Meadow, Ridge, Summit, Town,
+        };
         Self::new(
             [
                 (Town, Forest),
@@ -61,10 +65,27 @@ impl RegionMap {
                 (Meadow, Capital),
                 (Ridge, Capital),
                 (Capital, Harbor),
+                (Ridge, Frost),
+                (Frost, Gorge),
+                (Gorge, Bloom),
+                (Bloom, Summit),
+                (Summit, Capital),
+                (Ridge, Bloom),
             ]
             .into_iter()
             .flat_map(|(a, b)| [(a, b), (b, a)]),
         )
+    }
+
+    /// The highlands first appear in v4, which also opens the older
+    /// outskirts. Earlier packages retain their original playable squares.
+    #[must_use]
+    pub fn radius(self, zone: Zone) -> i16 {
+        if self.contains(Zone::Frost) {
+            zone.radius()
+        } else {
+            crate::Point::COMPACT
+        }
     }
 
     /// All inhabited regions have at least one exit, even in old packages.
@@ -107,7 +128,8 @@ impl RegionMap {
 
     pub(crate) fn agrees(self, here: Zone, exits: &[Exit]) -> bool {
         let local = exits.iter().fold(0, |row, gate| row | bit(gate.to));
-        self.links[here as usize] == local
+        self.links.iter().all(|row| row & !KNOWN == 0)
+            && self.links[here as usize] == local
             && self.contains(Zone::Town)
             && Zone::ALL.into_iter().all(|a| {
                 !self.links(a, a)
@@ -122,7 +144,7 @@ impl RegionMap {
     }
 }
 
-fn bit(zone: Zone) -> u8 {
+fn bit(zone: Zone) -> Neighbours {
     1 << (zone as usize)
 }
 
@@ -150,6 +172,31 @@ mod tests {
                 assert_eq!(at, end);
             }
         }
+    }
+
+    #[test]
+    fn outdoor_bounds_follow_the_package_and_spare_bits_cannot_define_unknown_zones() {
+        let full = RegionMap::starter();
+        let old = RegionMap::new([(Town, Forest), (Forest, Town)]);
+        for zone in Zone::ALL {
+            assert_eq!(old.radius(zone), 240);
+            assert_eq!(
+                full.radius(zone),
+                if zone.is_wilderness() { 480 } else { 240 }
+            );
+        }
+        let mut bad = old;
+        bad.links[Forest as usize] |= 1 << 15;
+        let exit = Exit {
+            at: Point::default(),
+            edge: Point::default(),
+            to: Forest,
+        };
+        assert!(old.agrees(Town, &[exit]));
+        assert!(!bad.agrees(Town, &[exit]));
+        assert!(Point { x: -480, z: 480 }.in_bounds());
+        assert!(!Point { x: -481, z: 0 }.in_bounds());
+        assert!(!Point::default().within(i16::MIN));
     }
 
     #[test]

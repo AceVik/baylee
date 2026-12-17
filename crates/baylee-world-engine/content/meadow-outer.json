@@ -1,0 +1,162 @@
+{
+  "obstacles": [
+    { "Rect": { "min":{"x":-444,"z":-411},"max":{"x":-361,"z":-358} } },
+    { "Rect": { "min":{"x":-299,"z":179},"max":{"x":-238,"z":246} } },
+    { "Rect": { "min":{"x":238,"z":278},"max":{"x":314,"z":376} } },
+    { "Disc": {"center":{"x":-360,"z":285},"radius":23} },
+    { "Disc": {"center":{"x":-322,"z":312},"radius":12} },
+    { "Disc": {"center":{"x":-397,"z":309},"radius":14} },
+    { "Disc": {"center":{"x":-411,"z":340},"radius":10} },
+    { "Disc": {"center":{"x":-316,"z":-376},"radius":16} },
+    { "Disc": {"center":{"x":-278,"z":-374},"radius":6} },
+    { "Disc": {"center":{"x":-298,"z":-304},"radius":5} },
+    { "Disc": {"center":{"x":187,"z":-367},"radius":9} },
+    { "Disc": {"center":{"x":250,"z":-402},"radius":7} },
+    { "Disc": {"center":{"x":303,"z":-338},"radius":8} },
+    { "Disc": {"center":{"x":395,"z":-284},"radius":9} },
+    { "Disc": {"center":{"x":421,"z":-378},"radius":7} },
+    { "Disc": {"center":{"x":398,"z":314},"radius":15} },
+    { "Disc": {"center":{"x":420,"z":408},"radius":7} }
+  ],
+  "scenery": [
+    {"model":"Stall","at":{"x":-316,"z":-376},"yaw":0,"scale":83},
+    {"model":"Crate","at":{"x":-282,"z":-375},"yaw":90,"scale":80},
+    {"model":"Crate","at":{"x":-274,"z":-373},"yaw":75,"scale":67},
+    {"model":"Brazier","at":{"x":-298,"z":-304},"yaw":0,"scale":76}
+  ],
+  "npcs": [
+    {
+      "id":445,"role":"Merchant","at":{"x":-316,"z":-351},
+      "name":{"de":"Tuchhändlerin Dalia","en":"Dalia the Draper"},
+      "appearance":{"people":"Foxfolk","gender":"Feminine","skin":3,"hair":2,"eyes":4,"cloak":3,"style":7,"face":6,"age":46},
+      "costume":{"coat":"Pilgrim","head":"Turban","shoulders":"Scarf","arms":"Wraps","dye":"Heather","trim":"Brass"},
+      "dialogue":{"de":"Diesen Stoff webe ich aus Flachs und Brennnesseln. Ja, du darfst ihn anfassen.","en":"I weave flax and nettles into this cloth. Yes, you can touch it."},
+      "offers":[{"item":"Hood","price":5},{"item":"Mantle","price":5},{"item":"Beeswax","price":3},{"item":"MossCape","price":16}]
+    },
+    {
+      "id":446,"role":"Villager","at":{"x":352,"z":-351},
+      "name":{"de":"Baumwart Ovin","en":"Ovin the Orchard Keeper"},
+      "appearance":{"people":"Dwarf","gender":"Masculine","skin":5,"hair":1,"eyes":0,"cloak":4,"style":4,"beard":5,"age":55},
+      "costume":{"coat":"Linen","head":"Bare","arms":"Leather","legs":"Breeches","dye":"Moss","trim":"Jade"},
+      "dialogue":{"de":"Mein ältester Apfelbaum trägt drei Sorten. Auf jedem Ast schmeckt der Herbst ein bisschen anders.","en":"My oldest tree bears three kinds of apple. Autumn tastes a little different on each branch."},
+      "offers":[]
+    },
+    {
+      "id":447,"role":"Guide","at":{"x":-355,"z":333},
+      "name":{"de":"Müllerin Nanna","en":"Nanna the Miller"},
+      "appearance":{"people":"Human","gender":"Feminine","skin":1,"hair":5,"eyes":2,"cloak":1,"style":8,"face":7,"age":68,"fullness":21},
+      "costume":{"coat":"Linen","head":"Bare","shoulders":"Scarf","feet":"Turnshoes","dye":"Pearl","trim":"Copper"},
+      "dialogue":{"de":"Wenn der Wind von Süden kommt, mahle ich zuerst. Erst hinter meinem Hügel fängt Bennos Mühle an zu drehen.","en":"When the wind comes from the south I grind first. Beyond my hill Benno’s mill is just beginning to turn."},
+      "offers":[]
+    },
+    {
+      "id":448,"role":"Enemy","at":{"x":-384,"z":-293},
+      "name":{"de":"Kornmesserin Jil","en":"Jil the Grain Weigher"},
+      "appearance":{"people":"Catfolk","gender":"Feminine","skin":3,"hair":2,"eyes":3,"cloak":1,"style":5,"face":3,"age":24},
+      "costume":{"coat":"Linen","head":"RangerCap","shoulders":"Bare","dye":"Amber","trim":"Brass"},
+      "dialogue":{"de":"Eine kurze Runde in der Mittagspause?","en":"A quick game over lunch?"},
+      "offers":[]
+    },
+    {
+      "id":449,"role":"Enemy","at":{"x":-240,"z":363},
+      "name":{"de":"Kleehüpfer","en":"Clover Hopper"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":1,"hair":1,"eyes":4,"cloak":3,"style":0,"height":-13},
+      "costume":{"species":"Hare","coat":"Linen","head":"Bare","shoulders":"Scarf","dye":"Moss","trim":"Silver"},
+      "dialogue":{"de":"Vier Blätter bringen Glück. Vier Karten auch?","en":"Four leaves bring luck. Do four cards?"},
+      "offers":[]
+    },
+    {
+      "id":450,"role":"Enemy","at":{"x":182,"z":315},
+      "name":{"de":"Strohflechter Eno","en":"Eno the Straw Weaver"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":4,"hair":1,"eyes":3,"cloak":2,"style":3,"age":27},
+      "costume":{"species":"Goblin","coat":"Hide","head":"Bare","arms":"Wraps","dye":"Moss","trim":"Brass"},
+      "dialogue":{"de":"Mit einer Hand flechten, mit der anderen spielen. Das geht schon!","en":"I can weave with one hand and play with the other. Watch!"},
+      "offers":[]
+    },
+    {
+      "id":451,"role":"Enemy","at":{"x":244,"z":-325},
+      "name":{"de":"Fallobstfuchs","en":"Windfall Fox"},
+      "appearance":{"people":"Foxfolk","gender":"Feminine","skin":3,"hair":1,"eyes":0,"cloak":3,"style":1,"height":-5},
+      "costume":{"species":"Fox","coat":"Ranger","head":"Bare","dye":"Rose","trim":"Copper"},
+      "dialogue":{"de":"Der erste Apfel am Boden gehört mir.","en":"The first apple to fall is mine."},
+      "offers":[]
+    },
+    {
+      "id":452,"role":"Enemy","at":{"x":-303,"z":425},"disposition":"Aggressive",
+      "name":{"de":"Mehlsackreißer","en":"Sack Shredder"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":2,"hair":4,"eyes":3,"cloak":1,"style":1},
+      "costume":{"species":"Wolf","coat":"Hide","head":"Bare","dye":"Umber","trim":"Copper"},
+      "dialogue":{"de":"Dein Beutel raschelt so schön.","en":"Your bag makes such a lovely rustle."},
+      "offers":[]
+    },
+    {
+      "id":453,"role":"Enemy","at":{"x":360,"z":363},
+      "name":{"de":"Wächter der Garben","en":"Keeper of the Sheaves"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":3,"hair":2,"eyes":4,"cloak":5,"style":0,"physique":2},
+      "costume":{"species":"Minotaur","coat":"Hide","head":"Bare","shoulders":"Leather","dye":"Amber","trim":"Jade"},
+      "dialogue":{"de":"Die Vögel fürchten mich kein bisschen. Und du?","en":"The birds aren’t afraid of me at all. Are you?"},
+      "offers":[]
+    },
+    {
+      "id":454,"role":"Enemy","at":{"x":365,"z":-189},"disposition":"Aggressive",
+      "name":{"de":"Rindenwühler","en":"Barkroot Boar"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":4,"hair":1,"eyes":4,"cloak":3,"style":3,"height":6},
+      "costume":{"species":"Boar","coat":"Scale","head":"Bare","dye":"Umber","trim":"Obsidian"},
+      "dialogue":{"de":"Die süßesten Wurzeln liegen unter deinen Füßen.","en":"The sweetest roots are under your feet."},
+      "offers":[]
+    },
+    {
+      "id":455,"role":"Enemy","at":{"x":-361,"z":143},
+      "name":{"de":"Krähenfängerin Idael","en":"Idael the Crow Catcher"},
+      "appearance":{"people":"Elf","gender":"Feminine","skin":2,"hair":4,"eyes":1,"cloak":4,"style":6,"face":4,"age":39},
+      "costume":{"coat":"Falconer","head":"RangerCap","arms":"Leather","back":"Cape","dye":"Azure","trim":"Silver"},
+      "dialogue":{"de":"Manchmal sammle ich nur die Federn ein, die sie mir lassen.","en":"Some days all I catch are the feathers they leave behind."},
+      "offers":[]
+    },
+    {
+      "id":456,"role":"Enemy","at":{"x":376,"z":214},
+      "name":{"de":"Korvin, König der Krähen","en":"Corvin, King of Crows"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":5,"hair":0,"eyes":4,"cloak":1,"style":2,"height":12},
+      "costume":{"species":"Raven","coat":"Astral","head":"Bare","shoulders":"Sunburst","arms":"Gilded","dye":"Graphite","trim":"Brass"},
+      "dialogue":{"de":"Ein Korn von jeder Ähre. So viel fordert meine Krone.","en":"One grain from every ear. That is the tribute my crown demands."},
+      "offers":[]
+    }
+  ],
+  "patrols": [
+    {"id":446,"route":[{"x":333,"z":-392},{"x":374,"z":-426}]},
+    {"id":447,"route":[{"x":-366,"z":382},{"x":-414,"z":408}]},
+    {"id":448,"route":[{"x":-415,"z":-257},{"x":-351,"z":-216}]},
+    {"id":449,"route":[{"x":-207,"z":292},{"x":-265,"z":331}]},
+    {"id":450,"route":[{"x":192,"z":387},{"x":137,"z":419}]},
+    {"id":451,"route":[{"x":199,"z":-265},{"x":164,"z":-301}]},
+    {"id":452,"route":[{"x":-201,"z":432}]},
+    {"id":454,"route":[{"x":434,"z":-135},{"x":411,"z":-222}]},
+    {"id":455,"route":[{"x":-420,"z":189},{"x":-356,"z":221}]}
+  ],
+  "tiers":[{"id":456,"tier":1}],
+  "loot":[
+    {"id":448,"level":1,"xp":45,"gold":5,"gear":"Band","card":false,"respawn_secs":25,"enemy_life":5},
+    {"id":449,"level":1,"xp":45,"gold":5,"gear":"Boots","card":false,"respawn_secs":25,"enemy_life":5},
+    {"id":450,"level":1,"xp":45,"gold":5,"gear":"Hood","card":false,"respawn_secs":25,"enemy_life":5},
+    {"id":451,"level":2,"xp":55,"gold":6,"gear":"Charm","card":false,"respawn_secs":35,"enemy_life":6},
+    {"id":452,"level":2,"xp":55,"gold":6,"gear":"Mantle","card":false,"respawn_secs":35,"enemy_life":6},
+    {"id":453,"level":2,"xp":55,"gold":6,"gear":"Boots","card":false,"respawn_secs":35,"enemy_life":6},
+    {"id":454,"level":3,"xp":65,"gold":7,"gear":"BoarCap","card":false,"respawn_secs":40,"enemy_life":6},
+    {"id":455,"level":3,"xp":65,"gold":7,"gear":"MossCape","card":false,"respawn_secs":40,"enemy_life":6},
+    {"id":456,"level":3,"xp":75,"gold":8,"gear":"FrostSignet","card":false,"respawn_secs":70,"enemy_life":7,"enemy_opening":"Treasure","risk":1}
+  ],
+  "profiles":[
+    {"id":445,"personality":{"de":"neugierig auf neue Fasern","en":"curious about new fibres"},"history":{"de":"Mein erstes Tuch wurde ein Segel für die Mühle.","en":"My first bolt of cloth became a mill sail."}},
+    {"id":446,"personality":{"de":"geduldig und erfinderisch","en":"patient and inventive"},"history":{"de":"Mein Vater zeigte mir, wie man Zweige veredelt.","en":"My father taught me to graft branches."}},
+    {"id":447,"personality":{"de":"liest den Wind am Gras","en":"reads wind in the grass"},"history":{"de":"Benno und ich teilten uns früher eine Mühle.","en":"Benno and I used to share one mill."}},
+    {"id":448,"personality":{"de":"genau und pünktlich","en":"precise and punctual"},"history":{"de":"Bei meiner ersten Ernte führte ich die Waage.","en":"I ran the scales at my first harvest."}},
+    {"id":449,"personality":{"de":"vertraut auf sein Glück","en":"trusts his luck"},"history":{"de":"Ich fand ein Kleeblatt mit fünf Blättern.","en":"I once found a five-leaf clover."}},
+    {"id":450,"personality":{"de":"ständig in Bewegung","en":"always moving"},"history":{"de":"Mit sechs flocht ich meinen ersten Korb.","en":"I wove my first basket at six."}},
+    {"id":451,"personality":{"de":"listig und flink","en":"clever and quick"},"history":{"de":"Ovin pflanzte den Baum über meinem Bau.","en":"Ovin planted the tree over my den."}},
+    {"id":452,"personality":{"de":"unersättlich","en":"ravenous"},"history":{"de":"Ein geplatzter Sack bescherte mir ein Festessen.","en":"A split sack once gave me a feast."}},
+    {"id":453,"personality":{"de":"freundlicher Riese","en":"gentle giant"},"history":{"de":"Eine Krähe nistete einen Sommer auf meiner Schulter.","en":"A crow nested on my shoulder one summer."}},
+    {"id":454,"personality":{"de":"wild und hartnäckig","en":"wild and stubborn"},"history":{"de":"Meine Hauer haben die härteste Wurzel gespalten.","en":"My tusks split the toughest root."}},
+    {"id":455,"personality":{"de":"liebt den Wettstreit","en":"loves competition"},"history":{"de":"Korvin entwischte mir bisher jedes Mal.","en":"Corvin has escaped me every time so far."}},
+    {"id":456,"personality":{"de":"spricht wie ein Fürst","en":"speaks like a prince"},"history":{"de":"Mein erstes Nest hing über dem Kornspeicher.","en":"My first nest hung over the granary."}}
+  ]
+}

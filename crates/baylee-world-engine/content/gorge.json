@@ -1,0 +1,326 @@
+{
+  "spawn": { "x": -425, "z": 0 },
+  "exit": { "x": -450, "z": 0 },
+  "exits": [
+    { "at": { "x": -450, "z": 0 }, "to": "Frost", "edge": { "x": -475, "z": 0 } },
+    { "at": { "x": 0, "z": 450 }, "to": "Bloom", "edge": { "x": 0, "z": 475 } }
+  ],
+  "obstacles": [
+    { "Rect": { "min": { "x": -335, "z": 89 }, "max": { "x": -220, "z": 175 } } },
+    { "Rect": { "min": { "x": -352, "z": -284 }, "max": { "x": -238, "z": -193 } } },
+    { "Rect": { "min": { "x": -173, "z": -338 }, "max": { "x": -66, "z": -252 } } },
+    { "Rect": { "min": { "x": 143, "z": -251 }, "max": { "x": 239, "z": -153 } } },
+    { "Rect": { "min": { "x": 126, "z": 225 }, "max": { "x": 229, "z": 345 } } },
+    { "Rect": { "min": { "x": -182, "z": 218 }, "max": { "x": -63, "z": 307 } } },
+    { "Disc": { "center": { "x": -357, "z": -74 }, "radius": 32 } },
+    { "Disc": { "center": { "x": -414, "z": 62 }, "radius": 11 } },
+    { "Disc": { "center": { "x": -374, "z": 204 }, "radius": 13 } },
+    { "Disc": { "center": { "x": -341, "z": 252 }, "radius": 22 } },
+    { "Disc": { "center": { "x": -303, "z": 363 }, "radius": 23 } },
+    { "Disc": { "center": { "x": -182, "z": 68 }, "radius": 11 } },
+    { "Disc": { "center": { "x": -59, "z": 188 }, "radius": 15 } },
+    { "Disc": { "center": { "x": -96, "z": 358 }, "radius": 10 } },
+    { "Disc": { "center": { "x": -272, "z": -118 }, "radius": 15 } },
+    { "Disc": { "center": { "x": -240, "z": -153 }, "radius": 10 } },
+    { "Disc": { "center": { "x": -317, "z": -327 }, "radius": 23 } },
+    { "Disc": { "center": { "x": -97, "z": -131 }, "radius": 26 } },
+    { "Disc": { "center": { "x": -68, "z": -381 }, "radius": 8 } },
+    { "Disc": { "center": { "x": 101, "z": -145 }, "radius": 11 } },
+    { "Disc": { "center": { "x": 65, "z": -298 }, "radius": 23 } },
+    { "Disc": { "center": { "x": 206, "z": -307 }, "radius": 10 } },
+    { "Disc": { "center": { "x": 277, "z": -258 }, "radius": 14 } },
+    { "Disc": { "center": { "x": 373, "z": -168 }, "radius": 24 } },
+    { "Disc": { "center": { "x": 188, "z": 47 }, "radius": 12 } },
+    { "Disc": { "center": { "x": 285, "z": 153 }, "radius": 23 } },
+    { "Disc": { "center": { "x": 364, "z": 171 }, "radius": 14 } },
+    { "Disc": { "center": { "x": 260, "z": 349 }, "radius": 10 } },
+    { "Disc": { "center": { "x": 404, "z": 279 }, "radius": 22 } },
+    { "Disc": { "center": { "x": 96, "z": 372 }, "radius": 10 } }
+  ],
+  "scenery": [
+    { "model": "Brazier", "at": { "x": -322, "z": -43 }, "yaw": 11, "scale": 97 },
+    { "model": "Crate", "at": { "x": -302, "z": -61 }, "yaw": 70, "scale": 104 },
+    { "model": "Crate", "at": { "x": -291, "z": -66 }, "yaw": 11, "scale": 65 },
+    { "model": "Crate", "at": { "x": -277, "z": -61 }, "yaw": 344, "scale": 83 },
+    { "model": "Pillar", "at": { "x": -421, "z": 67 }, "yaw": 0, "scale": 58 },
+    { "model": "Pillar", "at": { "x": -196, "z": 70 }, "yaw": 29, "scale": 91 },
+    { "model": "Brazier", "at": { "x": 57, "z": -51 }, "yaw": 0, "scale": 103 },
+    { "model": "Crate", "at": { "x": 71, "z": -73 }, "yaw": 10, "scale": 95 },
+    { "model": "Crate", "at": { "x": 64, "z": -83 }, "yaw": 4, "scale": 71 },
+    { "model": "Boulder", "at": { "x": -323, "z": -305 }, "yaw": 79, "scale": 65 },
+    { "model": "Boulder", "at": { "x": -304, "z": -310 }, "yaw": 111, "scale": 48 },
+    { "model": "Pillar", "at": { "x": 266, "z": -243 }, "yaw": 0, "scale": 54 },
+    { "model": "Brazier", "at": { "x": 286, "z": 106 }, "yaw": 19, "scale": 97 },
+    { "model": "Brazier", "at": { "x": -66, "z": 398 }, "yaw": 0, "scale": 85 },
+    { "model": "Pillar", "at": { "x": 270, "z": 354 }, "yaw": 40, "scale": 77 },
+    { "model": "Pillar", "at": { "x": 387, "z": 291 }, "yaw": 8, "scale": 87 },
+    { "model": "Brazier", "at": { "x": 272, "z": 344 }, "yaw": 0, "scale": 104 },
+    { "model": "Brazier", "at": { "x": 384, "z": 301 }, "yaw": 0, "scale": 104 }
+  ],
+  "npcs": [
+    {
+      "id": 330, "role": "Guide", "at": { "x": -395, "z": 33 },
+      "name": { "de": "Karawanenführerin Tessa", "en": "Tessa the caravan guide" },
+      "appearance": { "people": "Human", "gender": "Feminine", "age": 46, "skin": 5, "hair": 1, "eyes": 0, "cloak": 2, "style": 6, "face": 6, "physique": 1, "sculpt": [4,8,-2,7,-4,2,6,9,13,9,4,8] },
+      "costume": { "coat": "Pilgrim", "head": "Turban", "shoulders": "Scarf", "arms": "Leather", "legs": "Breeches", "feet": "Highboots", "back": "Cape", "dye": "Amber", "trim": "Jade" },
+      "dialogue": { "de": "Willkommen in der Sonnenklamm! An der Kreuzung geht’s rechts nach Süden in den Mondblütenhain.", "en": "Welcome to Sunrift! Turn right at the crossroads and head south to Moonbloom." },
+      "offers": []
+    },
+    {
+      "id": 331, "role": "Merchant", "at": { "x": -292, "z": -41 },
+      "name": { "de": "Wasserhändler Samil", "en": "Samil the water seller" },
+      "appearance": { "people": "Riverfolk", "gender": "Masculine", "age": 58, "skin": 3, "hair": 5, "eyes": 1, "cloak": 3, "style": 4, "face": 7, "beard": 2, "physique": 2, "fullness": 20 },
+      "costume": { "coat": "Linen", "head": "Turban", "shoulders": "Scarf", "arms": "Wraps", "legs": "Breeches", "feet": "Sandals", "dye": "Lagoon", "trim": "Brass" },
+      "dialogue": { "de": "Am Morgen verkaufe ich Tropfen, am Mittag Schatten. Die Salbe für die Nase gibt’s den ganzen Tag.", "en": "I sell drops by morning and shade by noon. Salve for your nose is available all day." },
+      "offers": [
+        { "item": "Beeswax", "price": 3 }, { "item": "MoonPetal", "price": 5 },
+        { "item": "FirePlume", "price": 9 }, { "item": "Hood", "price": 6 },
+        { "item": "FrostSignet", "price": 15 }, { "item": "Tideglass", "price": 31 }
+      ]
+    },
+    {
+      "id": 332, "role": "Warden", "at": { "x": -154, "z": 27 },
+      "name": { "de": "Brunnenwache Sora", "en": "Sora the well guard" },
+      "appearance": { "people": "Catfolk", "gender": "Feminine", "age": 32, "skin": 2, "hair": 0, "eyes": 4, "cloak": 1, "style": 7, "face": 4, "physique": 1, "height": 4 },
+      "costume": { "coat": "Scale", "head": "Bare", "shoulders": "Lamellar", "arms": "Gilded", "legs": "Greaves", "feet": "Sabatons", "back": "Pennant", "dye": "Azure", "trim": "Copper" },
+      "dialogue": { "de": "Die Straße halte ich frei. Zwischen den Oasen liegt der Sand selbst bei Windstille selten still.", "en": "I keep the road clear. Between the oases the sand rarely rests, even when the wind does." },
+      "offers": []
+    },
+    {
+      "id": 333, "role": "Merchant", "at": { "x": 42, "z": -81 },
+      "name": { "de": "Gewürzhändlerin Meral", "en": "Meral the spice trader" },
+      "appearance": { "people": "Dwarf", "gender": "Feminine", "age": 60, "skin": 4, "hair": 5, "eyes": 2, "cloak": 0, "style": 9, "face": 6, "physique": 2, "fullness": 16 },
+      "costume": { "coat": "Oracle", "head": "Circlet", "shoulders": "Scarf", "arms": "Gilded", "legs": "Quilted", "feet": "Turnshoes", "dye": "Oxblood", "trim": "Brass" },
+      "dialogue": { "de": "Alles riecht ein bisschen nach Zimt, selbst die Karten. Ich hätte die Kisten beschriften sollen.", "en": "Everything smells faintly of cinnamon, even the cards. I should have labelled the crates." },
+      "offers": [
+        { "item": "FirePlume", "price": 9 }, { "item": "BriarBand", "price": 27 },
+        { "item": "Firewalkers", "price": 60 }, { "item": "PhoenixCloak", "price": 74 },
+        { "item": "TreetopVillage", "price": 11 }, { "item": "Hexdrinker", "price": 24 }
+      ]
+    },
+    {
+      "id": 334, "role": "Villager", "at": { "x": 313, "z": 85 },
+      "name": { "de": "Glasmaler Banu", "en": "Banu the glass painter" },
+      "appearance": { "people": "Human", "gender": "Masculine", "age": 53, "skin": 5, "hair": 0, "eyes": 3, "cloak": 4, "style": 3, "face": 7, "beard": 4, "height": -7 },
+      "costume": { "coat": "Linen", "head": "Bare", "shoulders": "Bare", "arms": "Wraps", "legs": "Breeches", "feet": "Sandals", "dye": "Pearl", "trim": "Copper" },
+      "dialogue": { "de": "In der Mittagssonne zeichnet mein Glas zwei Schatten. Der zweite weist zur Königin der Spiegel.", "en": "At noon my glass casts two shadows. The second points to the mirror queen." },
+      "offers": []
+    },
+    {
+      "id": 335, "role": "Villager", "at": { "x": -47, "z": 381 },
+      "name": { "de": "Taubotin Junaï", "en": "Junaï the dew courier" },
+      "appearance": { "people": "Elf", "gender": "Feminine", "age": 28, "skin": 3, "hair": 1, "eyes": 2, "cloak": 5, "style": 5, "face": 3, "height": 6 },
+      "costume": { "coat": "Ranger", "head": "Cowl", "shoulders": "Leather", "arms": "Leather", "legs": "Chaps", "feet": "Highboots", "back": "Cape", "dye": "Heather", "trim": "Jade" },
+      "dialogue": { "de": "Odrin schickt mir jede Nacht ein Fläschchen Tau. Heute früh erinnerte ich mich an sein erstes Wort.", "en": "Odrin sends me a vial of dew each night. This morning I remembered his first word." },
+      "offers": []
+    },
+    {
+      "id": 336, "role": "Enemy", "at": { "x": -395, "z": 132 },
+      "name": { "de": "Datteldieb", "en": "Date thief" },
+      "appearance": { "people": "Dwarf", "gender": "Masculine", "age": 25, "skin": 4, "hair": 1, "eyes": 4, "cloak": 2, "style": 0, "face": 2, "height": -9 },
+      "costume": { "species": "Goblin", "coat": "Brigand", "head": "Bare", "shoulders": "Scarf", "arms": "Wraps", "legs": "Breeches", "feet": "Sandals", "dye": "Moss", "trim": "Brass" },
+      "dialogue": { "de": "Merkst du, wie meine Karten kleben? Diesmal waren die Datteln besonders reif.", "en": "Feel how sticky my cards are? The dates were especially ripe this time." },
+      "offers": []
+    },
+    {
+      "id": 337, "role": "Enemy", "disposition": "Aggressive", "at": { "x": -407, "z": -208 },
+      "name": { "de": "Sandjägerin", "en": "Sand huntress" },
+      "appearance": { "people": "Foxfolk", "gender": "Feminine", "skin": 3, "hair": 4, "eyes": 3, "cloak": 0, "style": 2, "face": 1, "physique": 1 },
+      "costume": { "species": "Fox", "coat": "Hide", "head": "Bare", "shoulders": "Leather", "arms": "Studded", "legs": "Chaps", "back": "Pelt", "dye": "Amber", "trim": "Obsidian" },
+      "dialogue": { "de": "Der Wind hat deinen Geruch schon vor Stunden hergetragen.", "en": "The wind brought your scent here hours ago." },
+      "offers": []
+    },
+    {
+      "id": 338, "role": "Enemy", "at": { "x": -198, "z": -92 },
+      "name": { "de": "Schattenschneider", "en": "Shade cutter" },
+      "appearance": { "people": "Vampire", "gender": "Masculine", "age": 44, "skin": 1, "hair": 0, "eyes": 5, "cloak": 4, "style": 7, "face": 5, "beard": 1, "height": 8 },
+      "costume": { "coat": "Falconer", "head": "Cowl", "shoulders": "Bare", "arms": "Leather", "legs": "Breeches", "back": "Cape", "dye": "Graphite", "trim": "Silver" },
+      "dialogue": { "de": "Mein Platz am Tisch liegt im Schatten. Das ist die einzige Bedingung.", "en": "My seat at the table must be in the shade. That’s my only condition." },
+      "offers": []
+    },
+    {
+      "id": 339, "role": "Enemy", "disposition": "Aggressive", "at": { "x": -256, "z": 305 },
+      "name": { "de": "Dünenwühler", "en": "Dune burrower" },
+      "appearance": { "people": "Dwarf", "gender": "Masculine", "skin": 3, "hair": 0, "eyes": 3, "cloak": 2, "style": 1, "face": 3, "physique": 2, "fullness": 25 },
+      "costume": { "species": "Boar", "coat": "Hide", "head": "Bare", "shoulders": "Fur", "arms": "Leather", "legs": "Quilted", "dye": "Umber", "trim": "Copper" },
+      "dialogue": { "de": "Du stehst auf meinem Dach!", "en": "You’re standing on my roof!" },
+      "offers": []
+    },
+    {
+      "id": 340, "role": "Enemy", "at": { "x": -210, "z": -342 },
+      "name": { "de": "Kupferschreiberin", "en": "Copper scribe" },
+      "appearance": { "people": "Human", "gender": "Feminine", "age": 52, "skin": 5, "hair": 3, "eyes": 1, "cloak": 1, "style": 8, "face": 6, "physique": 1 },
+      "costume": { "coat": "Oracle", "head": "Turban", "shoulders": "Scarf", "arms": "Gilded", "legs": "Breeches", "dye": "Azure", "trim": "Copper" },
+      "dialogue": { "de": "Dein bester Zug bekommt eine eigene Zeile in meiner Tafel.", "en": "Your best move gets a line of its own on my tablet." },
+      "offers": []
+    },
+    {
+      "id": 341, "role": "Enemy", "at": { "x": -355, "z": -374 },
+      "name": { "de": "Schakal der Zisterne", "en": "Cistern jackal" },
+      "appearance": { "people": "Catfolk", "gender": "Masculine", "skin": 1, "hair": 0, "eyes": 4, "cloak": 4, "style": 3, "face": 0, "physique": 1, "height": 8 },
+      "costume": { "species": "Wolf", "coat": "Scale", "head": "Bare", "shoulders": "Lamellar", "arms": "Gilded", "legs": "Greaves", "dye": "Graphite", "trim": "Brass" },
+      "dialogue": { "de": "In dieser Tiefe hört selbst das Wasser zu.", "en": "At this depth even the water listens." },
+      "offers": []
+    },
+    {
+      "id": 342, "role": "Enemy", "disposition": "Aggressive", "at": { "x": -90, "z": 84 },
+      "name": { "de": "Salzkriecher", "en": "Salt crawler" },
+      "appearance": { "people": "Riverfolk", "gender": "Masculine", "skin": 3, "hair": 2, "eyes": 1, "cloak": 5, "style": 1, "face": 1, "height": -7 },
+      "costume": { "species": "Lizard", "coat": "Brigand", "head": "Bare", "shoulders": "Leather", "arms": "Studded", "legs": "Chaps", "dye": "Pearl", "trim": "Jade" },
+      "dialogue": { "de": "Für einen Tropfen würde ich um alles spielen!", "en": "For a drop of water I’d stake everything!" },
+      "offers": []
+    },
+    {
+      "id": 343, "role": "Enemy", "disposition": "Aggressive", "at": { "x": 75, "z": -216 },
+      "name": { "de": "Klammfalke", "en": "Rift falcon" },
+      "appearance": { "people": "Elf", "gender": "Feminine", "skin": 4, "hair": 0, "eyes": 4, "cloak": 4, "style": 2, "face": 1, "height": 4 },
+      "costume": { "species": "Hawk", "coat": "Falconer", "head": "Bare", "shoulders": "Leather", "arms": "Gilded", "feet": "Turnshoes", "dye": "Oxblood", "trim": "Brass" },
+      "dialogue": { "de": "Hier oben sieht der ganze Pass wie ein einziger Spieltisch aus.", "en": "From up here the whole pass looks like a single card table." },
+      "offers": []
+    },
+    {
+      "id": 344, "role": "Enemy", "at": { "x": 252, "z": -57 },
+      "name": { "de": "Spiegelhändler Nadir", "en": "Nadir the mirror dealer" },
+      "appearance": { "people": "Human", "gender": "Masculine", "age": 49, "skin": 4, "hair": 2, "eyes": 3, "cloak": 3, "style": 2, "face": 4, "beard": 6, "physique": 2 },
+      "costume": { "coat": "Pilgrim", "head": "Turban", "shoulders": "Scarf", "arms": "Gilded", "legs": "Quilted", "back": "Cape", "dye": "Lagoon", "trim": "Silver" },
+      "dialogue": { "de": "Die Spiegel sind verhängt. Dein Blatt bleibt dein Geheimnis.", "en": "The mirrors are covered. Your hand remains your secret." },
+      "offers": []
+    },
+    {
+      "id": 345, "role": "Enemy", "at": { "x": 118, "z": -393 },
+      "name": { "de": "Morgensternleserin", "en": "Reader of the morning star" },
+      "appearance": { "people": "Elf", "gender": "Feminine", "age": 59, "skin": 3, "hair": 5, "eyes": 3, "cloak": 1, "style": 9, "face": 7, "physique": 1, "height": 9 },
+      "costume": { "coat": "Astral", "head": "Circlet", "shoulders": "Sunburst", "arms": "Gilded", "legs": "Breeches", "dye": "Indigo", "trim": "Silver" },
+      "dialogue": { "de": "Die Sterne verraten mir viel. Doch beim letzten Zug schweigen sie.", "en": "The stars tell me much. On the final move they fall silent." },
+      "offers": []
+    },
+    {
+      "id": 346, "role": "Enemy", "disposition": "Aggressive", "at": { "x": 364, "z": -335 },
+      "name": { "de": "Sandsturmriese", "en": "Sandstorm giant" },
+      "appearance": { "people": "Stoneborn", "gender": "Masculine", "skin": 4, "hair": 4, "eyes": 2, "cloak": 0, "style": 0, "face": 2, "physique": 2, "height": 22, "fullness": 22 },
+      "costume": { "species": "Ogre", "coat": "Hide", "head": "Bare", "shoulders": "Spaulders", "arms": "Gauntlets", "legs": "Greaves", "dye": "Umber", "trim": "Copper" },
+      "dialogue": { "de": "Ein Atemzug, und die Straße ist fort.", "en": "One breath and the road is gone." },
+      "offers": []
+    },
+    {
+      "id": 347, "role": "Enemy", "disposition": "Aggressive", "at": { "x": 135, "z": 88 },
+      "name": { "de": "Goldstaubräuberin", "en": "Gold dust raider" },
+      "appearance": { "people": "Foxfolk", "gender": "Feminine", "age": 31, "skin": 3, "hair": 2, "eyes": 0, "cloak": 4, "style": 3, "face": 6, "physique": 1 },
+      "costume": { "coat": "Brigand", "head": "Cowl", "shoulders": "Leather", "arms": "Studded", "feet": "Highboots", "back": "Cape", "dye": "Oxblood", "trim": "Brass" },
+      "dialogue": { "de": "Wer mit goldenen Sohlen geht, hinterlässt eine schöne Spur.", "en": "Golden soles leave a lovely trail." },
+      "offers": []
+    },
+    {
+      "id": 348, "role": "Enemy", "at": { "x": -161, "z": 394 },
+      "name": { "de": "Flaschengeist Rih", "en": "Rih the bottle spirit" },
+      "appearance": { "people": "Riverfolk", "gender": "Masculine", "age": 66, "skin": 5, "hair": 4, "eyes": 1, "cloak": 1, "style": 1, "face": 6, "physique": 1, "height": 12 },
+      "costume": { "species": "Demon", "coat": "Oracle", "head": "Bare", "shoulders": "Bare", "arms": "Gilded", "back": "Bare", "dye": "Azure", "trim": "Brass" },
+      "dialogue": { "de": "Drei Wünsche hätte ich. Alle drei betreffen meine Starthand.", "en": "I have three wishes. All three concern my opening hand." },
+      "offers": []
+    },
+    {
+      "id": 349, "role": "Enemy", "disposition": "Aggressive", "at": { "x": -380, "z": 400 },
+      "name": { "de": "Sichelhorn", "en": "Sicklehorn" },
+      "appearance": { "people": "Stoneborn", "gender": "Masculine", "skin": 1, "hair": 0, "eyes": 5, "cloak": 4, "style": 0, "face": 2, "physique": 2, "height": 14 },
+      "costume": { "species": "Minotaur", "coat": "Mail", "head": "Bare", "shoulders": "Lamellar", "arms": "Gauntlets", "legs": "Greaves", "dye": "Graphite", "trim": "Copper" },
+      "dialogue": { "de": "Bis zur nächsten Düne gehören alle Wege mir.", "en": "Every path to the next dune is mine." },
+      "offers": []
+    },
+    {
+      "id": 350, "role": "Enemy", "at": { "x": 84, "z": 214 },
+      "name": { "de": "Sonnengardistin Zaya", "en": "Zaya of the sun guard" },
+      "appearance": { "people": "Human", "gender": "Feminine", "age": 39, "skin": 5, "hair": 0, "eyes": 4, "cloak": 0, "style": 8, "face": 6, "physique": 2, "height": 7, "sculpt": [4,6,5,4,2,-3,8,-5,9,7,10,5] },
+      "costume": { "coat": "Sentinel", "head": "Bare", "shoulders": "Sunburst", "arms": "Gauntlets", "legs": "Tassets", "feet": "Sabatons", "back": "Pennant", "dye": "Amber", "trim": "Brass" },
+      "equipped": ["SunMask", "Irontreads"],
+      "dialogue": { "de": "Die Straße nach Süden ist offen. Für ein Duell lege ich die Maske ab.", "en": "The road south is open. I’ll set my mask aside for a duel." },
+      "offers": []
+    },
+    {
+      "id": 351, "role": "Enemy", "at": { "x": 284, "z": 268 },
+      "name": { "de": "Träger des Prismas", "en": "Prism bearer" },
+      "appearance": { "people": "Stoneborn", "gender": "Masculine", "age": 57, "skin": 0, "hair": 5, "eyes": 3, "cloak": 3, "style": 2, "face": 7, "physique": 2, "height": 12 },
+      "costume": { "coat": "Scale", "head": "Bare", "shoulders": "Spaulders", "arms": "Gilded", "legs": "Greaves", "back": "Cape", "dye": "Pearl", "trim": "Jade" },
+      "dialogue": { "de": "Im richtigen Winkel sehen wir die Züge der Spiegelkönigin zweimal.", "en": "At the right angle we see the mirror queen’s moves twice." },
+      "offers": []
+    },
+    {
+      "id": 352, "role": "Enemy", "at": { "x": 382, "z": 358 },
+      "name": { "de": "Nesrin, Königin der Spiegel", "en": "Nesrin the mirror queen" },
+      "appearance": { "people": "Elf", "gender": "Feminine", "age": 48, "skin": 3, "hair": 1, "eyes": 4, "cloak": 3, "style": 5, "face": 4, "physique": 1, "height": 18 },
+      "costume": { "species": "Angel", "coat": "Cathedral", "head": "Circlet", "shoulders": "Sunburst", "arms": "Gilded", "legs": "Tassets", "feet": "Sandals", "dye": "Lagoon", "trim": "Brass" },
+      "equipped": ["SunSeal", "StarCirclet"],
+      "dialogue": { "de": "Die Sonne steht günstig. Mein Prismenträger und ich empfangen dich zum Spiel.", "en": "The sun is in our favour. My prism bearer and I welcome you to the game." },
+      "offers": []
+    }
+  ],
+  "profiles": [
+    { "id": 330, "personality": { "de": "bedacht, prüft den Horizont", "en": "thoughtful, scans the horizon" }, "history": { "de": "Als Kind erkannte ich jede Karawane am Läuten ihrer Glocken.", "en": "As a child I could tell every caravan by the sound of its bells." } },
+    { "id": 331, "personality": { "de": "verschmitzt und sparsam", "en": "wry and thrifty" }, "history": { "de": "Meinen ersten Krug kaufte ich für eine Handvoll Eis aus dem Frosthain.", "en": "I bought my first jug with a handful of ice from Frostwood." } },
+    { "id": 332, "personality": { "de": "wachsam, rechnet in Tagesmärschen", "en": "vigilant, measures distance in days" }, "history": { "de": "Im Sandsturm bin ich einmal zwei Tage lang um denselben Brunnen gelaufen.", "en": "Once I walked around the same well for two days in a sandstorm." } },
+    { "id": 333, "personality": { "de": "warmherzig, verlegt ständig Dinge", "en": "kind, always misplacing things" }, "history": { "de": "Gestern fand ich meine besten Karten zwischen den Safranfäden.", "en": "Yesterday I found my best cards among the saffron threads." } },
+    { "id": 334, "personality": { "de": "feinsinnig, achtet auf Farben", "en": "sensitive to colour" }, "history": { "de": "Aus einem Splitter Donnerglas habe ich ein Fenster voller Sterne gemalt.", "en": "I painted a window full of stars from a shard of thunder glass." } },
+    { "id": 335, "personality": { "de": "leise, kennt fremde Erinnerungen", "en": "quiet, keeps other people’s memories" }, "history": { "de": "Ich vergaß den Namen meiner Mutter. Ein Tautropfen aus dem Hain gab ihn mir zurück.", "en": "I forgot my mother’s name. A drop of dew from the grove gave it back." } },
+    { "id": 336, "personality": { "de": "naschhaft, sucht Ausreden", "en": "sweet-toothed, full of excuses" }, "history": { "de": "Ich wollte nur die Kerne sammeln. Den Rest musste ich irgendwie loswerden.", "en": "I only wanted the stones. I had to get rid of the rest somehow." } },
+    { "id": 337, "personality": { "de": "ausdauernd, vertraut ihrer Nase", "en": "patient, trusts her nose" }, "history": { "de": "Ich bin einmal dem Duft eines Gewürzes bis ans Meer gefolgt.", "en": "I once followed the scent of a spice all the way to the sea." } },
+    { "id": 338, "personality": { "de": "elegant und lichtscheu", "en": "elegant, avoids the light" }, "history": { "de": "Ich habe die ersten Sonnensegel der Klamm zugeschnitten.", "en": "I cut the cloth for the first sunshades in Sunrift." } },
+    { "id": 339, "personality": { "de": "reizbar, liebt die Ruhe", "en": "irritable, loves quiet" }, "history": { "de": "Meine letzte Höhle wanderte im Sturm bis ans andere Ufer.", "en": "My last den drifted all the way to the far bank in a storm." } },
+    { "id": 340, "personality": { "de": "sorgfältig, lobt kluge Züge", "en": "precise, praises clever plays" }, "history": { "de": "Meine älteste Tafel trägt die Handschrift meines Vaters.", "en": "My oldest tablet bears my father’s handwriting." } },
+    { "id": 341, "personality": { "de": "wägt jedes Wort", "en": "weighs every word" }, "history": { "de": "Ich bewachte den letzten Tropfen, bis der Regen zurückkam.", "en": "I watched over the last drop until the rains returned." } },
+    { "id": 342, "personality": { "de": "hitzig und durstig", "en": "hot-headed and thirsty" }, "history": { "de": "Auf meiner Zunge schmecke ich noch das Salz des alten Sees.", "en": "I can still taste the salt of the old lake on my tongue." } },
+    { "id": 343, "personality": { "de": "scharfsichtig, liebt die Höhe", "en": "keen-eyed, loves heights" }, "history": { "de": "Ich habe den Schatten des Mondes über die ganze Klamm fliegen sehen.", "en": "I saw the moon’s shadow race across the entire rift." } },
+    { "id": 344, "personality": { "de": "redlich am Tisch", "en": "scrupulously fair at cards" }, "history": { "de": "Meine erste Lieferung Spiegel überstand die Reise auf dem Rücken eines Esels.", "en": "My first shipment of mirrors survived the journey on a donkey’s back." } },
+    { "id": 345, "personality": { "de": "rätselhaft, liebt Vorhersagen", "en": "enigmatic, loves predictions" }, "history": { "de": "Ich habe in einer einzigen Nacht drei neue Sterne entdeckt.", "en": "I discovered three new stars in a single night." } },
+    { "id": 346, "personality": { "de": "prahlerisch und laut", "en": "loud and boastful" }, "history": { "de": "Ich habe einmal im Schlaf die halbe Klamm umgegraben.", "en": "I once dug up half the rift in my sleep." } },
+    { "id": 347, "personality": { "de": "schlau, zählt jeden Funken", "en": "canny, counts each glint" }, "history": { "de": "Mein erstes Gold habe ich aus den Nähten meiner Stiefel gekratzt.", "en": "I scraped my first gold from the seams of my boots." } },
+    { "id": 348, "personality": { "de": "höflich, misstraut Verträgen", "en": "polite, wary of contracts" }, "history": { "de": "Dreihundert Jahre in derselben Flasche. Ich lese jetzt das Kleingedruckte.", "en": "Three hundred years in the same bottle. Now I read the fine print." } },
+    { "id": 349, "personality": { "de": "herrisch und stolz", "en": "proud and imperious" }, "history": { "de": "Die Spur meiner Hörner hat der Wind bis heute nicht verwischt.", "en": "The wind has yet to erase the mark of my horns." } },
+    { "id": 350, "personality": { "de": "ehrenhaft, hält ihr Wort", "en": "honourable, keeps her word" }, "history": { "de": "Ich trug die Sonnenmaske zum ersten Mal bei der letzten Finsternis.", "en": "I first wore the sun mask during the last eclipse." } },
+    { "id": 351, "personality": { "de": "geduldig, loyal zur Krone", "en": "patient, loyal to the crown" }, "history": { "de": "Seit Nesrins Krönung trage ich ihr Licht durch die Klamm.", "en": "I’ve carried Nesrin’s light through the rift since her coronation." } },
+    { "id": 352, "personality": { "de": "würdevoll, liebt Symmetrie", "en": "dignified, loves symmetry" }, "history": { "de": "Mein erster Spiegel war eine Schale Wasser. Für einen Augenblick gehörte mir der Himmel.", "en": "My first mirror was a bowl of water. For a moment I owned the sky." } }
+  ],
+  "patrols": [
+    { "id": 330, "route": [{ "x": -353, "z": 33 }, { "x": -321, "z": 45 }] },
+    { "id": 332, "route": [{ "x": -103, "z": 23 }, { "x": -72, "z": 29 }] },
+    { "id": 334, "route": [{ "x": 348, "z": 124 }, { "x": 379, "z": 100 }] },
+    { "id": 335, "route": [{ "x": -36, "z": 333 }] },
+    { "id": 336, "route": [{ "x": -377, "z": 169 }, { "x": -359, "z": 110 }] },
+    { "id": 337, "route": [{ "x": -393, "z": -272 }, { "x": -438, "z": -251 }] },
+    { "id": 338, "route": [{ "x": -162, "z": -118 }] },
+    { "id": 339, "route": [{ "x": -239, "z": 233 }, { "x": -277, "z": 248 }] },
+    { "id": 341, "route": [{ "x": -419, "z": -340 }] },
+    { "id": 342, "route": [{ "x": -137, "z": 128 }, { "x": -94, "z": 148 }] },
+    { "id": 343, "route": [{ "x": 119, "z": -197 }, { "x": 101, "z": -244 }] },
+    { "id": 344, "route": [{ "x": 303, "z": -77 }] },
+    { "id": 346, "route": [{ "x": 315, "z": -380 }, { "x": 376, "z": -407 }] },
+    { "id": 347, "route": [{ "x": 110, "z": 133 }, { "x": 169, "z": 120 }] },
+    { "id": 349, "route": [{ "x": -430, "z": 367 }, { "x": -393, "z": 323 }] },
+    { "id": 351, "route": [{ "x": 317, "z": 290 }, { "x": 327, "z": 246 }] }
+  ],
+  "tiers": [
+    { "id": 337, "tier": 1 }, { "id": 338, "tier": 1 }, { "id": 339, "tier": 1 },
+    { "id": 340, "tier": 2 }, { "id": 341, "tier": 1 }, { "id": 342, "tier": 1 },
+    { "id": 343, "tier": 2 }, { "id": 344, "tier": 1 }, { "id": 345, "tier": 2 },
+    { "id": 346, "tier": 2 }, { "id": 347, "tier": 1 }, { "id": 348, "tier": 2 },
+    { "id": 349, "tier": 2 }, { "id": 350, "tier": 2 }, { "id": 351, "tier": 1 },
+    { "id": 352, "tier": 2 }
+  ],
+  "loot": [
+    { "id": 336, "level": 16, "xp": 135, "gold": 17, "gear": "BoarCap", "risk": 2, "enemy_life": 15, "enemy_opening": "Wisdom", "card": false, "respawn_secs": 60 },
+    { "id": 337, "level": 16, "xp": 135, "gold": 17, "gear": "Swiftsteps", "risk": 3, "enemy_life": 13, "enemy_opening": "Fortune", "card": false, "respawn_secs": 65 },
+    { "id": 338, "level": 16, "xp": 135, "gold": 17, "gear": "MossCape", "risk": 3, "enemy_life": 13, "enemy_opening": "Insight", "card": false, "respawn_secs": 65 },
+    { "id": 339, "level": 17, "xp": 140, "gold": 18, "gear": "Irontreads", "risk": 3, "enemy_life": 14, "enemy_opening": "Supplies", "card": false, "respawn_secs": 70 },
+    { "id": 340, "level": 17, "xp": 140, "gold": 18, "gear": "BriarBand", "risk": 3, "enemy_life": 13, "enemy_opening": "Insight", "card": false, "respawn_secs": 75 },
+    { "id": 341, "level": 17, "xp": 140, "gold": 18, "gear": "BoneTorc", "risk": 3, "enemy_life": 14, "enemy_opening": "Treasure", "card": false, "respawn_secs": 70 },
+    { "id": 342, "level": 18, "xp": 145, "gold": 19, "gear": "FrostSignet", "risk": 3, "enemy_life": 14, "enemy_opening": "Wisdom", "card": false, "respawn_secs": 70 },
+    { "id": 343, "level": 18, "xp": 145, "gold": 19, "gear": "StormGuard", "risk": 3, "enemy_life": 14, "enemy_opening": "Fortune", "card": false, "respawn_secs": 75 },
+    { "id": 344, "level": 18, "xp": 145, "gold": 19, "gear": "Tideglass", "risk": 3, "enemy_life": 14, "enemy_opening": "Vanguard", "card": false, "respawn_secs": 75 },
+    { "id": 345, "level": 19, "xp": 150, "gold": 20, "gear": "StarCirclet", "risk": 3, "enemy_life": 14, "enemy_opening": "Insight", "card": false, "respawn_secs": 85 },
+    { "id": 346, "level": 19, "xp": 150, "gold": 20, "gear": "Pauldrons", "risk": 3, "enemy_life": 15, "enemy_opening": "Supplies", "card": false, "respawn_secs": 85 },
+    { "id": 347, "level": 19, "xp": 150, "gold": 20, "gear": "Firewalkers", "risk": 3, "enemy_life": 15, "enemy_opening": "Treasure", "card": false, "respawn_secs": 85 },
+    { "id": 348, "level": 19, "xp": 150, "gold": 20, "gear": "Crown", "risk": 3, "enemy_life": 14, "enemy_opening": "Fortune", "card": false, "respawn_secs": 85 },
+    { "id": 349, "level": 20, "xp": 155, "gold": 21, "gear": "StormGuard", "risk": 3, "enemy_life": 15, "enemy_opening": "Vanguard", "card": false, "respawn_secs": 90 },
+    { "id": 350, "level": 20, "xp": 194, "gold": 26, "gear": "SunMask", "risk": 4, "enemy_life": 16, "enemy_opening": "Insight", "card": true, "respawn_secs": 135 },
+    { "id": 351, "level": 20, "xp": 155, "gold": 21, "gear": "Tideglass", "risk": 3, "enemy_life": 14, "enemy_opening": "Wisdom", "card": false, "respawn_secs": 85 },
+    { "id": 352, "level": 20, "xp": 194, "gold": 26, "gear": "SunSeal", "risk": 4, "enemy_life": 16, "enemy_opening": "Treasure", "card": true, "respawn_secs": 165, "reinforcements": [351, 0, 0] }
+  ]
+}

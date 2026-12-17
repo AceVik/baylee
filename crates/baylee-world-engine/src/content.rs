@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::Read;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use baylee_world_protocol::{Exit, MAX_FRAME, NPC_LIMIT, Npc, NpcRole, Point, Quest, Zone, wire};
 use sha2::{Digest, Sha256};
@@ -79,7 +80,9 @@ pub enum ContentError {
 /// An immutable content package and its precomputed routing graphs. The digest
 /// covers the exact source bytes so a differently edited file cannot be used
 /// on one of the simulation workers by accident.
-pub struct World {
+pub struct World(Arc<WorldData>);
+
+struct WorldData {
     digest: String,
     regions: &'static [Zone],
     areas: [Region; Zone::ALL.len()],
@@ -102,12 +105,24 @@ struct Region {
 }
 
 impl World {
-    /// Load the shipped adventure.
+    /// Share the shipped adventure's validated content and navigation graphs.
+    /// Each worker still owns its mutable simulation independently.
     ///
     /// # Errors
     /// Reports an invalid package exactly as for custom content.
     pub fn builtin() -> Result<Self, ContentError> {
-        Self::from_bytes(STARTER_PACK)
+        // Serialize the initial build, publishing only a completely checked
+        // world. An operator-supplied file always goes through validation.
+        static STARTER: Mutex<Option<World>> = Mutex::new(None);
+        let mut cached = STARTER
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(world) = cached.as_ref() {
+            return Ok(Self(Arc::clone(&world.0)));
+        }
+        let world = Self::from_bytes(STARTER_PACK)?;
+        *cached = Some(Self(Arc::clone(&world.0)));
+        Ok(world)
     }
 
     /// Load a replacement package supplied by the operator.
@@ -144,7 +159,10 @@ impl World {
         let mut areas = std::array::from_fn(|_| Region::default());
         for zone in Zone::ALL {
             match (regions.contains(&zone), source.take_zone(zone)) {
-                (true, Some(area)) => {
+                (true, Some(mut area)) => {
+                    if source.version >= 4 {
+                        area.radius = Some(zone.radius());
+                    }
                     areas[zone as usize] = area.validate(zone, &mut residents)?;
                 }
                 // Older content never leases these empty slots.
@@ -162,13 +180,13 @@ impl World {
                 }
             }
         }
-        let world = Self {
+        let world = Self(Arc::new(WorldData {
             digest: pack_digest(bytes),
             regions,
             areas,
             residents,
             quests: source.quests,
-        };
+        }));
         world.validate_trails()?;
         world.validate_quests()?;
         Ok(world)
@@ -176,27 +194,27 @@ impl World {
 
     /// Lowercase hexadecimal SHA-256 of the entire accepted source.
     pub fn digest(&self) -> String {
-        self.digest.clone()
+        self.0.digest.clone()
     }
 
     /// Active regions that need leases. Older packs use only their own zones.
     pub fn regions(&self) -> &'static [Zone] {
-        self.regions
+        self.0.regions
     }
 
     /// Content for the requested region. Check [`World::regions`] before
     /// assigning a worker. Inactive regions in legacy packs have empty data.
     pub fn zone(&self, zone: Zone) -> &ZoneSpec {
-        &self.areas[zone as usize].area
+        &self.0.areas[zone as usize].area
     }
 
     pub(crate) fn navigation(&self, zone: Zone) -> &Navigation {
-        &self.areas[zone as usize].navigation
+        &self.0.areas[zone as usize].navigation
     }
 
     /// Find a globally unique NPC by stable authored ID.
     pub fn npc(&self, id: u16) -> Option<(Zone, &Npc)> {
-        let resident = self.residents.get(&id)?;
+        let resident = self.0.residents.get(&id)?;
         Some((
             resident.zone,
             &self.zone(resident.zone).npcs[resident.index],
@@ -205,13 +223,16 @@ impl World {
 
     /// Ordered, stable quest chain.
     pub fn quests(&self) -> &[Quest] {
-        &self.quests
+        &self.0.quests
     }
 
     /// Encounter difficulty. The realm resolves a validated enemy after
     /// checking proximity. Omitted entries use the ordinary encounter (0).
     pub fn tier(&self, id: u16) -> u8 {
-        self.residents.get(&id).map_or(0, |resident| resident.tier)
+        self.0
+            .residents
+            .get(&id)
+            .map_or(0, |resident| resident.tier)
     }
 
     fn validate_quests(&self) -> Result<(), ContentError> {

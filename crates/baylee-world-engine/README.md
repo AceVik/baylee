@@ -1,6 +1,6 @@
 # Adventure content and movement
 
-The [starter world](content/) connects eight regions. The realm owns
+The [starter world](content/) connects twelve regions by fifteen roads. The realm owns
 progress. The [worker](../baylee-world-server/)
 simulates a leased region against the same immutable data. The client
 receives the current NPCs, dialogue, appearance, offers and quest through
@@ -9,29 +9,38 @@ the gateway.
 | Area | Source | Routes |
 |---|---|---|
 | Sonnenhain | [town](content/sonnenhain.json) | North to Whisperwood, east to Amberfields |
-| Whisperwood | [forest](content/sonnenhain.json) | South to Sonnenhain, north to Echo Vault, east to Reedfen |
+| Whisperwood | [forest](content/sonnenhain.json), [outskirts](content/forest-outer.json) | South to Sonnenhain, north to Echo Vault, east to Reedfen |
 | Echo Vault | [dungeon](content/sonnenhain.json) | South to Whisperwood |
-| Amberfields, levels 1–3 | [meadow](content/meadow.json) | West to Sonnenhain, north to Reedfen, east to Starhaven |
-| Reedfen, levels 4–6 | [fen](content/fen.json) | South to Amberfields, west to Whisperwood, east to Embercrest |
-| Embercrest, levels 7–10 | [ridge](content/ridge.json) | West to Reedfen, south to Starhaven |
-| Starhaven, High Town | [capital](content/capital.json) | West to Amberfields, north to Embercrest, south to the docks |
+| Amberfields, levels 1–3 | [meadow](content/meadow.json), [outskirts](content/meadow-outer.json) | West to Sonnenhain, north to Reedfen, east to Starhaven |
+| Reedfen, levels 4–6 | [fen](content/fen.json), [outskirts](content/fen-outer.json) | South to Amberfields, west to Whisperwood, east to Embercrest |
+| Embercrest, levels 7–10 | [ridge](content/ridge.json), [outskirts](content/ridge-outer.json) | West to Reedfen, south to Starhaven, north to Frostwood, east to Moonbloom |
+| Starhaven, High Town | [capital](content/capital.json) | West to Amberfields, north to Embercrest, south to the docks, east to Stormcrown |
 | Starhaven, docks | [harbor](content/harbor.json) | North to High Town |
+| Frostwood, levels 11–15 | [frost](content/frost.json) | South to Embercrest, east to Sunrift |
+| Sunrift, levels 16–20 | [gorge](content/gorge.json) | West to Frostwood, south to Moonbloom |
+| Moonbloom, levels 21–25 | [bloom](content/bloom.json) | North to Sunrift, west to Embercrest, south to Stormcrown |
+| Stormcrown, levels 26–30 | [summit](content/summit.json) | North to Moonbloom, west to Starhaven |
 
 The mill road crosses Amberfields at `z = 10`, outside the sight range
 of hostile patrols. A new hero can reach both districts on foot without
 winning a duel. The northern circuit offers opponents for each of the
-first ten levels. The original quest sequence and its recordings stay
+first thirty levels. The original quest sequence and its recordings stay
 in the western regions.
 
 ## File formats
 
-The [Rust build script](build.rs) assembles the embedded version 3
-`sonnenhain.bayworld` from six sources. The original `sonnenhain.json`
-remains a standalone three-region version 2 package. Each eastern file
-contains one region. The build mirrors the western gates of Amberfields
-and Reedfen to extend Sonnenhain and Whisperwood eastward. The compiled
-package and editor exports contain all eight regions and both ends of
-each road. A server needs only the complete package.
+The [Rust build script](build.rs) assembles the embedded version 4
+`sonnenhain.bayworld`. The original `sonnenhain.json` remains a standalone
+three-region version 2 package. The build mirrors the western gates of
+Amberfields and Reedfen into Sonnenhain and Whisperwood. It retains all
+existing arrivals, extends the outdoor walking paths to the new boundaries
+and adds roads from Embercrest and Starhaven to the four new regions.
+
+Each `*-outer.json` contributes the outer part of an existing region.
+It can append `obstacles`, `scenery`, `npcs`, `profiles`, `patrols`, `tiers`
+and `loot` arrays. The combined content shares the same regional limits.
+The compiled package and editor exports contain the complete regions
+and both ends of each road. A server needs only the complete package.
 
 A binary package begins with the eight ASCII bytes
 `BAYWORLD`, a one-byte container version (`01` in hex), then a single
@@ -124,8 +133,14 @@ the crown because `loot` controls rewards independently.
 
 ## Connecting regions
 
-Each region spans −240 to 240 integer decimetres along each axis. East
-increases `x` and south increases `z`. Set `spawn` to an open location and
+Coordinates are integer decimetres. East increases `x` and south increases
+`z`. In version 4 each wilderness region spans −480 to 480 along both
+axes, a 96 m square. Towns, city districts, the vault and all regions in
+versions 1–3 span −240 to 240. The loader derives the limits from the
+region and package version. Coordinates, patrol stops, obstacle corners
+and prop anchors must lie within the local bounds.
+
+Set `spawn` to an open location and
 `exit` to the first gate's `at` position. The `exits` list names at least
 one neighbouring region with exactly one gate per neighbour. Give each
 neighbour a matching gate back. All regions must connect to Sonnenhain
@@ -133,9 +148,9 @@ by at least one route. Whisperwood has the following three routes.
 
 ```json
 [
-  { "at": { "x": 0, "z": 200 }, "to": "Town", "edge": { "x": 0, "z": 235 } },
-  { "at": { "x": 0, "z": -210 }, "to": "Dungeon", "edge": { "x": 0, "z": -235 } },
-  { "at": { "x": 210, "z": 65 }, "to": "Fen", "edge": { "x": 235, "z": 65 } }
+  { "at": { "x": 0, "z": 200 }, "to": "Town", "edge": { "x": 0, "z": 475 } },
+  { "at": { "x": 0, "z": -210 }, "to": "Dungeon", "edge": { "x": 0, "z": -475 } },
+  { "at": { "x": 210, "z": 65 }, "to": "Fen", "edge": { "x": 475, "z": 65 } }
 ]
 ```
 
@@ -150,8 +165,10 @@ Version 1 files still load with just `town`, `forest` and their original
 `exit` fields. Players use Travel and arrive at the destination's spawn.
 To upgrade, add both `exits` lists and a `dungeon` region with its gates,
 then set `version` to 2. Version 3 additionally requires `meadow`, `fen`,
-`ridge`, `capital` and `harbor` with reciprocal gates. Earlier versions
-reject these extra regions. Migrate saved characters before removing a region.
+`ridge`, `capital` and `harbor` with reciprocal gates. Version 4 adds
+`frost`, `gorge`, `bloom` and `summit`. Loading earlier versions preserves
+their original walking paths. Migrate saved characters before removing
+a region or shrinking its boundaries.
 
 ## Authoring rules
 

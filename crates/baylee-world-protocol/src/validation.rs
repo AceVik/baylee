@@ -178,6 +178,32 @@ impl Snapshot {
             })
     }
 
+    fn within_region(&self) -> bool {
+        let radius = self.routes.radius(self.me.zone);
+        let inside = |p: Point| p.within(radius);
+        inside(self.me.at)
+            && self
+                .exits
+                .iter()
+                .all(|gate| gate.to != self.me.zone && inside(gate.at) && inside(gate.edge))
+            && self.actors.iter().all(|actor| inside(actor.at))
+            && self.npcs.iter().all(|npc| inside(npc.at))
+            && self.scenery.iter().all(|prop| inside(prop.at))
+            && self.obstacles.iter().all(|obstacle| match *obstacle {
+                crate::Footprint::Rect { min, max } => inside(min) && inside(max),
+                crate::Footprint::Disc { center, .. } => inside(center),
+            })
+            && self
+                .me
+                .drops
+                .iter()
+                .all(|drop| drop.at.within(self.routes.radius(drop.zone)))
+            && self
+                .me
+                .portal
+                .is_none_or(|portal| portal.at.within(self.routes.radius(portal.origin)))
+    }
+
     /// Check every visible collection before committing the new projection.
     #[must_use]
     pub fn valid(&self) -> bool {
@@ -189,10 +215,6 @@ impl Snapshot {
             && self.routes.agrees(self.me.zone, &self.exits)
             && self.exits.first().is_some_and(|gate| gate.at == self.exit)
             && distinct(self.exits.iter().map(|gate| gate.to))
-            && self
-                .exits
-                .iter()
-                .all(|gate| gate.to != self.me.zone && gate.at.in_bounds() && gate.edge.in_bounds())
             && self.npcs.len() <= NPC_LIMIT
             && self.enemy_rpg.len() <= self.npcs.len()
             && self.enemy_setup.len() <= self.enemy_rpg.len()
@@ -213,7 +235,7 @@ impl Snapshot {
             })
             && self.party.len() <= PARTY_LIMIT
             && self.me.valid()
-            && self.exit.in_bounds()
+            && self.within_region()
             && self.actors.iter().all(Actor::valid)
             && self.actors.iter().any(|a| a.id == self.me.id)
             && distinct(self.actors.iter().map(|a| a.id))
@@ -294,11 +316,11 @@ impl Event {
             }
             Self::Guild(view) => view.valid(),
             Self::Market(view) => view.valid(),
-            Self::Motion { actors, npcs, .. } => {
+            Self::Motion { zone, actors, npcs } => {
                 valid_motion::<ZONE_LIMIT, _, _>(actors, |p| {
-                    (valid_id(p.id) && p.at.in_bounds()).then_some(p.id)
+                    (valid_id(p.id) && p.at.within(zone.radius())).then_some(p.id)
                 }) && valid_motion::<NPC_LIMIT, _, _>(npcs, |p| {
-                    (p.id != 0 && p.at.in_bounds()).then_some(p.id)
+                    (p.id != 0 && p.at.within(zone.radius())).then_some(p.id)
                 })
             }
             Self::Watch { game } => valid_game(game),

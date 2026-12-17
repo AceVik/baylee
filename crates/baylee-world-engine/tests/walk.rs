@@ -7,7 +7,7 @@ use uuid::Uuid;
 fn walk(area: &ZoneSpec, sim: &mut Simulation<'_>, id: Uuid, from: Point, to: Point) -> Vec<Point> {
     let mut trace = vec![from];
     assert!(sim.move_to(id, to));
-    for _ in 0..400 {
+    for _ in 0..800 {
         let last = *trace.last().unwrap();
         if last == to {
             assert!(sim.tick().actors.is_empty());
@@ -108,7 +108,7 @@ fn each_trail_walks_into_a_single_crossing_and_returns_to_its_own_gate() {
 }
 
 #[test]
-fn walk_from_the_fountain_to_the_docks_and_back_over_the_ridge() {
+fn walk_from_the_fountain_to_the_docks_and_over_the_frontier_passes() {
     let world = World::builtin().unwrap();
     let id = Uuid::now_v7();
     let mut zone = Zone::Town;
@@ -118,6 +118,12 @@ fn walk_from_the_fountain_to_the_docks_and_back_over_the_ridge() {
         Zone::Capital,
         Zone::Harbor,
         Zone::Capital,
+        Zone::Summit,
+        Zone::Bloom,
+        Zone::Gorge,
+        Zone::Frost,
+        Zone::Ridge,
+        Zone::Bloom,
         Zone::Ridge,
         Zone::Fen,
         Zone::Forest,

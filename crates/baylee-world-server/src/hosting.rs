@@ -420,6 +420,36 @@ mod tests {
     }
 
     #[test]
+    fn restoring_a_wide_checkpoint_requires_a_wide_region_in_the_loaded_pack() {
+        let current = World::builtin().unwrap();
+        let legacy = World::from_json(include_bytes!(
+            "../../baylee-world-engine/content/sonnenhain.json"
+        ))
+        .unwrap();
+        let at = Point { x: 0, z: -310 };
+        let enter = |world: &World, zone| {
+            let mut host = Hosting::new(world, 1);
+            host.apply(&Assign { zone, epoch: 1 })?;
+            host.apply(&Enter {
+                zone,
+                epoch: 1,
+                id: Uuid::now_v7(),
+                at,
+                speed_percent: 0,
+            })
+        };
+        assert_eq!(enter(&current, Zone::Forest), Ok(None));
+        for (world, zone) in [
+            (&legacy, Zone::Forest),
+            (&legacy, Zone::Summit),
+            (&current, Zone::Town),
+            (&current, Zone::Dungeon),
+        ] {
+            assert_eq!(enter(world, zone), Err(InvalidOrder::Admission));
+        }
+    }
+
+    #[test]
     fn refuse_overcommit_and_invalid_checkpoints() {
         let world = World::builtin().unwrap();
         let mut host = Hosting::new(&world, 1);

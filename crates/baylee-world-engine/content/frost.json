@@ -1,0 +1,327 @@
+{
+  "spawn": { "x": 0, "z": 425 },
+  "exit": { "x": 0, "z": 450 },
+  "exits": [
+    { "at": { "x": 0, "z": 450 }, "to": "Ridge", "edge": { "x": 0, "z": 475 } },
+    { "at": { "x": 450, "z": 0 }, "to": "Gorge", "edge": { "x": 475, "z": 0 } }
+  ],
+  "obstacles": [
+    { "Rect": { "min": { "x": 80, "z": 250 }, "max": { "x": 187, "z": 342 } } },
+    { "Rect": { "min": { "x": -304, "z": 206 }, "max": { "x": -184, "z": 299 } } },
+    { "Rect": { "min": { "x": 271, "z": 68 }, "max": { "x": 388, "z": 162 } } },
+    { "Rect": { "min": { "x": -374, "z": -180 }, "max": { "x": -260, "z": -83 } } },
+    { "Rect": { "min": { "x": -184, "z": -379 }, "max": { "x": -76, "z": -291 } } },
+    { "Rect": { "min": { "x": 175, "z": -310 }, "max": { "x": 264, "z": -194 } } },
+    { "Disc": { "center": { "x": -78, "z": 352 }, "radius": 32 } },
+    { "Disc": { "center": { "x": -354, "z": 344 }, "radius": 23 } },
+    { "Disc": { "center": { "x": -172, "z": 335 }, "radius": 12 } },
+    { "Disc": { "center": { "x": -144, "z": 370 }, "radius": 9 } },
+    { "Disc": { "center": { "x": -62, "z": 182 }, "radius": 15 } },
+    { "Disc": { "center": { "x": -330, "z": 147 }, "radius": 10 } },
+    { "Disc": { "center": { "x": -390, "z": 133 }, "radius": 14 } },
+    { "Disc": { "center": { "x": -129, "z": 54 }, "radius": 23 } },
+    { "Disc": { "center": { "x": 139, "z": 403 }, "radius": 12 } },
+    { "Disc": { "center": { "x": 336, "z": 367 }, "radius": 21 } },
+    { "Disc": { "center": { "x": 275, "z": 208 }, "radius": 14 } },
+    { "Disc": { "center": { "x": 60, "z": 90 }, "radius": 11 } },
+    { "Disc": { "center": { "x": 187, "z": 72 }, "radius": 10 } },
+    { "Disc": { "center": { "x": -164, "z": -59 }, "radius": 9 } },
+    { "Disc": { "center": { "x": -110, "z": -163 }, "radius": 24 } },
+    { "Disc": { "center": { "x": -283, "z": -230 }, "radius": 12 } },
+    { "Disc": { "center": { "x": -337, "z": -408 }, "radius": 20 } },
+    { "Disc": { "center": { "x": -400, "z": -382 }, "radius": 11 } },
+    { "Disc": { "center": { "x": 93, "z": -84 }, "radius": 11 } },
+    { "Disc": { "center": { "x": 166, "z": -127 }, "radius": 9 } },
+    { "Disc": { "center": { "x": 305, "z": -101 }, "radius": 13 } },
+    { "Disc": { "center": { "x": 337, "z": -291 }, "radius": 23 } },
+    { "Disc": { "center": { "x": 308, "z": -391 }, "radius": 11 } },
+    { "Disc": { "center": { "x": 89, "z": -342 }, "radius": 22 } }
+  ],
+  "scenery": [
+    { "model": "Brazier", "at": { "x": -61, "z": 315 }, "yaw": 19, "scale": 105 },
+    { "model": "Crate", "at": { "x": -79, "z": 278 }, "yaw": 10, "scale": 96 },
+    { "model": "Crate", "at": { "x": -72, "z": 270 }, "yaw": 61, "scale": 67 },
+    { "model": "Brazier", "at": { "x": -63, "z": -34 }, "yaw": 12, "scale": 90 },
+    { "model": "Crate", "at": { "x": -72, "z": -50 }, "yaw": 110, "scale": 70 },
+    { "model": "Crate", "at": { "x": -71, "z": -57 }, "yaw": 89, "scale": 64 },
+    { "model": "Boulder", "at": { "x": 182, "z": 251 }, "yaw": 17, "scale": 69 },
+    { "model": "Boulder", "at": { "x": 175, "z": 250 }, "yaw": 93, "scale": 38 },
+    { "model": "Boulder", "at": { "x": -340, "z": 365 }, "yaw": 121, "scale": 74 },
+    { "model": "Boulder", "at": { "x": -359, "z": 363 }, "yaw": 28, "scale": 52 },
+    { "model": "Brazier", "at": { "x": -315, "z": 12 }, "yaw": 33, "scale": 85 },
+    { "model": "Brazier", "at": { "x": -182, "z": -201 }, "yaw": 12, "scale": 75 },
+    { "model": "Brazier", "at": { "x": 355, "z": -35 }, "yaw": 12, "scale": 90 },
+    { "model": "Crate", "at": { "x": 387, "z": -49 }, "yaw": 70, "scale": 77 },
+    { "model": "Pillar", "at": { "x": 117, "z": -342 }, "yaw": 60, "scale": 64 },
+    { "model": "Pillar", "at": { "x": 313, "z": -294 }, "yaw": 11, "scale": 76 },
+    { "model": "Brazier", "at": { "x": 180, "z": -319 }, "yaw": 75, "scale": 114 },
+    { "model": "Brazier", "at": { "x": 256, "z": -319 }, "yaw": 5, "scale": 114 }
+  ],
+  "npcs": [
+    {
+      "id": 300, "role": "Guide", "at": { "x": 31, "z": 392 },
+      "name": { "de": "Wetterkundlerin Ylva", "en": "Ylva the weather reader" },
+      "appearance": { "people": "Elf", "gender": "Feminine", "age": 53, "skin": 4, "hair": 5, "eyes": 1, "cloak": 2, "style": 5, "face": 6, "physique": 1, "height": 7 },
+      "costume": { "coat": "Ranger", "head": "Bare", "shoulders": "Fur", "arms": "Studded", "legs": "Quilted", "feet": "Highboots", "back": "Cape", "dye": "Lagoon", "trim": "Silver" },
+      "dialogue": { "de": "Willkommen im Frosthain. Am Feuer geradeaus biegt der Weg nach Osten zur Sonnenklamm ab.", "en": "Welcome to Frostwood. At the fire straight ahead the road turns east towards Sunrift." },
+      "offers": []
+    },
+    {
+      "id": 301, "role": "Merchant", "at": { "x": -57, "z": 287 },
+      "name": { "de": "Fellhändler Kalle", "en": "Kalle the furrier" },
+      "appearance": { "people": "Dwarf", "gender": "Masculine", "age": 64, "skin": 3, "hair": 5, "eyes": 2, "cloak": 2, "style": 3, "face": 7, "beard": 5, "physique": 2, "fullness": 22 },
+      "costume": { "coat": "Hide", "head": "RangerCap", "shoulders": "Fur", "arms": "Leather", "legs": "Chaps", "feet": "Highboots", "back": "Pelt", "dye": "Oxblood", "trim": "Copper" },
+      "dialogue": { "de": "Steife Finger? Die Salbe steht am Feuer. Die Stiefel taugen auch zum Tanzen auf Eis.", "en": "Stiff fingers? The salve’s by the fire. These boots are good for dancing on ice, too." },
+      "offers": [
+        { "item": "Beeswax", "price": 3 }, { "item": "MoonPetal", "price": 5 },
+        { "item": "Swiftsteps", "price": 16 }, { "item": "MossCape", "price": 17 },
+        { "item": "BoarCap", "price": 19 }, { "item": "Irontreads", "price": 28 },
+        { "item": "GriffinGuard", "price": 67 }
+      ]
+    },
+    {
+      "id": 302, "role": "Warden", "at": { "x": 70, "z": 25 },
+      "name": { "de": "Schlittenwache Odd", "en": "Odd the sled guard" },
+      "appearance": { "people": "Human", "gender": "Masculine", "age": 42, "skin": 1, "hair": 2, "eyes": 0, "cloak": 0, "style": 2, "face": 1, "physique": 2, "height": 9 },
+      "costume": { "species": "Orc", "coat": "Mail", "head": "Sallet", "shoulders": "Fur", "arms": "Gauntlets", "legs": "Greaves", "feet": "Sabatons", "back": "Pennant", "dye": "Azure", "trim": "Silver" },
+      "dialogue": { "de": "Auf der Straße bist du sicher. Neben der Spur hört man manchmal das Knurren unter dem Schnee.", "en": "You’re safe on the road. Off the trail you can sometimes hear growling under the snow." },
+      "offers": []
+    },
+    {
+      "id": 303, "role": "Villager", "at": { "x": 381, "z": -29 },
+      "name": { "de": "Kartenzeichner Petri", "en": "Petri the mapmaker" },
+      "appearance": { "people": "Foxfolk", "gender": "Masculine", "age": 26, "skin": 0, "hair": 4, "eyes": 2, "cloak": 4, "style": 8, "face": 4, "physique": 0, "height": -6 },
+      "costume": { "coat": "Falconer", "head": "Bare", "shoulders": "Scarf", "arms": "Leather", "legs": "Breeches", "feet": "Highboots", "back": "Cape", "dye": "Amber", "trim": "Brass" },
+      "dialogue": { "de": "Ab hier färbt der Wind mein Papier rot. Der feine Sand dringt sogar in die Wachssiegel.", "en": "From here on the wind dyes my paper red. Fine sand even works its way into the wax seals." },
+      "offers": []
+    },
+    {
+      "id": 304, "role": "Villager", "at": { "x": -204, "z": -187 },
+      "name": { "de": "Eisleserin Una", "en": "Una the ice reader" },
+      "appearance": { "people": "Riverfolk", "gender": "Feminine", "age": 74, "skin": 2, "hair": 5, "eyes": 3, "cloak": 5, "style": 6, "face": 7, "physique": 1, "sculpt": [0,2,-4,9,5,4,-3,6,0,12,8,2] },
+      "costume": { "coat": "Oracle", "head": "Circlet", "shoulders": "Scarf", "arms": "Wraps", "legs": "Quilted", "feet": "Turnshoes", "back": "Cape", "dye": "Heather", "trim": "Jade" },
+      "dialogue": { "de": "Jeder dunkle Strich im Eis ist ein Ascheregen vom Glutkamm. Siehst du den Doppelstrich?", "en": "Every dark line in the ice marks an ashfall from Embercrest. See that double line?" },
+      "offers": []
+    },
+    {
+      "id": 305, "role": "Merchant", "at": { "x": -47, "z": -59 },
+      "name": { "de": "Winterapothekerin Siv", "en": "Siv the winter apothecary" },
+      "appearance": { "people": "Catfolk", "gender": "Feminine", "age": 39, "skin": 5, "hair": 1, "eyes": 3, "cloak": 1, "style": 9, "face": 5, "physique": 1, "height": -2 },
+      "costume": { "coat": "Pilgrim", "head": "Bare", "shoulders": "Fur", "arms": "Gilded", "legs": "Quilted", "feet": "Highboots", "back": "Pelt", "dye": "Indigo", "trim": "Brass" },
+      "dialogue": { "de": "Mein stärkstes Elixier hält sich in der Kälte besonders gut. Nur der Korken friert manchmal fest.", "en": "My strongest elixir keeps well in the cold. The cork sometimes freezes in place." },
+      "offers": [
+        { "item": "MoonPetal", "price": 5 }, { "item": "FirePlume", "price": 9 },
+        { "item": "FrostSignet", "price": 14 }, { "item": "Tideglass", "price": 30 },
+        { "item": "EmberHeart", "price": 70 }, { "item": "FaerieConclave", "price": 12 }
+      ]
+    },
+    {
+      "id": 306, "role": "Enemy", "at": { "x": -226, "z": 390 },
+      "name": { "de": "Schneeschuhsprinter", "en": "Snowshoe sprinter" },
+      "appearance": { "people": "Human", "gender": "Masculine", "skin": 0, "hair": 5, "eyes": 4, "cloak": 0, "style": 1, "age": 21, "face": 1, "height": -13 },
+      "costume": { "species": "Hare", "coat": "Ranger", "head": "Bare", "shoulders": "Scarf", "arms": "Wraps", "legs": "Chaps", "feet": "Highboots", "dye": "Pearl", "trim": "Copper" },
+      "dialogue": { "de": "Wetten, dass ich schneller mische, als der Schnee auf meiner Nase schmilzt?", "en": "Bet I can shuffle before the snow melts on my nose." },
+      "offers": []
+    },
+    {
+      "id": 307, "role": "Enemy", "disposition": "Aggressive", "at": { "x": 220, "z": 350 },
+      "name": { "de": "Raureifwolf", "en": "Hoarfrost wolf" },
+      "appearance": { "people": "Catfolk", "gender": "Feminine", "skin": 5, "hair": 4, "eyes": 1, "cloak": 1, "style": 0, "face": 3, "physique": 1, "height": 8 },
+      "costume": { "species": "Wolf", "coat": "Hide", "head": "Bare", "shoulders": "Fur", "arms": "Studded", "legs": "Chaps", "back": "Pelt", "dye": "Azure", "trim": "Silver" },
+      "dialogue": { "de": "Der Schnee verrät jede deiner Spuren.", "en": "The snow gives away your every step." },
+      "offers": []
+    },
+    {
+      "id": 308, "role": "Enemy", "at": { "x": 113, "z": 165 },
+      "name": { "de": "Gletscherhauer", "en": "Glacier cutter" },
+      "appearance": { "people": "Stoneborn", "gender": "Masculine", "age": 47, "skin": 3, "hair": 1, "eyes": 3, "cloak": 2, "style": 1, "face": 6, "physique": 2, "fullness": 16 },
+      "costume": { "coat": "Brigand", "head": "Bare", "shoulders": "Lamellar", "arms": "Leather", "legs": "Quilted", "feet": "Highboots", "dye": "Umber", "trim": "Brass" },
+      "dialogue": { "de": "Ein sauberer Schnitt. So teile ich das Eis und so hebe ich ab.", "en": "One clean cut. That’s how I split ice and how I cut the deck." },
+      "offers": []
+    },
+    {
+      "id": 309, "role": "Enemy", "disposition": "Aggressive", "at": { "x": -409, "z": 255 },
+      "name": { "de": "Rußschwinge", "en": "Sootwing" },
+      "appearance": { "people": "Elf", "gender": "Masculine", "skin": 4, "hair": 0, "eyes": 5, "cloak": 0, "style": 1, "face": 0, "height": 4 },
+      "costume": { "species": "Raven", "coat": "Falconer", "head": "Bare", "shoulders": "Leather", "arms": "Studded", "legs": "Chaps", "feet": "Turnshoes", "dye": "Graphite", "trim": "Copper" },
+      "dialogue": { "de": "Weißer Grund, schwarzer Flügel. Der Rest verschwindet im Sturm.", "en": "White ground, black wing. The storm erases everything else." },
+      "offers": []
+    },
+    {
+      "id": 310, "role": "Enemy", "at": { "x": -193, "z": 117 },
+      "name": { "de": "Listfell", "en": "Slyfur" },
+      "appearance": { "people": "Foxfolk", "gender": "Feminine", "age": 27, "skin": 1, "hair": 5, "eyes": 2, "cloak": 4, "style": 7, "face": 5, "height": -3 },
+      "costume": { "coat": "Oracle", "head": "Cowl", "shoulders": "Scarf", "arms": "Wraps", "legs": "Breeches", "back": "Cape", "dye": "Pearl", "trim": "Jade" },
+      "dialogue": { "de": "Zwei Spuren führen von hier weg. Welche gehört zu mir?", "en": "Two trails lead away from here. Which one is mine?" },
+      "offers": []
+    },
+    {
+      "id": 311, "role": "Enemy", "at": { "x": 367, "z": 278 },
+      "name": { "de": "Firngeweih", "en": "Rime antler" },
+      "appearance": { "people": "Elf", "gender": "Masculine", "age": 43, "skin": 2, "hair": 1, "eyes": 3, "cloak": 1, "style": 3, "face": 2, "physique": 1, "height": 11 },
+      "costume": { "species": "Stag", "coat": "Mail", "head": "Bare", "shoulders": "Fur", "arms": "Gilded", "legs": "Greaves", "back": "Pennant", "dye": "Moss", "trim": "Silver" },
+      "dialogue": { "de": "Heute tragen meine Sprossen mehr Eis als dein Beutel Gold.", "en": "My antlers hold more ice today than your purse holds gold." },
+      "offers": []
+    },
+    {
+      "id": 312, "role": "Enemy", "disposition": "Aggressive", "at": { "x": 227, "z": 127 },
+      "name": { "de": "Eisschollentroll", "en": "Floe troll" },
+      "appearance": { "people": "Human", "gender": "Masculine", "age": 37, "skin": 2, "hair": 5, "eyes": 0, "cloak": 0, "style": 0, "face": 3, "physique": 2, "fullness": 27 },
+      "costume": { "species": "Troll", "coat": "Hide", "head": "Bare", "shoulders": "Fur", "arms": "Gauntlets", "legs": "Quilted", "back": "Pelt", "dye": "Lagoon", "trim": "Obsidian" },
+      "dialogue": { "de": "Wer mein Eis zum Klingen bringt, spielt gegen mich!", "en": "Whoever makes my ice sing plays against me!" },
+      "offers": []
+    },
+    {
+      "id": 313, "role": "Enemy", "at": { "x": -308, "z": 36 },
+      "name": { "de": "Schneehexe Vigga", "en": "Vigga the snow witch" },
+      "appearance": { "people": "Vampire", "gender": "Feminine", "age": 61, "skin": 1, "hair": 5, "eyes": 5, "cloak": 5, "style": 6, "face": 7, "height": 6 },
+      "costume": { "coat": "Astral", "head": "Circlet", "shoulders": "Scarf", "arms": "Gilded", "legs": "Breeches", "back": "Cape", "dye": "Heather", "trim": "Silver" },
+      "dialogue": { "de": "Sieh genau hin. Keine Flocke gleicht der anderen. Karten sind da viel berechenbarer.", "en": "Look closely. No two flakes are alike. Cards are much easier to predict." },
+      "offers": []
+    },
+    {
+      "id": 314, "role": "Enemy", "at": { "x": -416, "z": -89 },
+      "name": { "de": "Dämmersegler", "en": "Dusk glider" },
+      "appearance": { "people": "Human", "gender": "Feminine", "skin": 3, "hair": 5, "eyes": 4, "cloak": 2, "style": 2, "face": 2, "height": -4 },
+      "costume": { "species": "Owl", "coat": "Falconer", "head": "Bare", "shoulders": "Leather", "arms": "Wraps", "legs": "Breeches", "dye": "Indigo", "trim": "Brass" },
+      "dialogue": { "de": "Das Licht reicht noch für ein Spiel.", "en": "There’s light enough for one more game." },
+      "offers": []
+    },
+    {
+      "id": 315, "role": "Enemy", "disposition": "Aggressive", "at": { "x": -77, "z": -252 },
+      "name": { "de": "Firnläufer", "en": "Snowfield runner" },
+      "appearance": { "people": "Human", "gender": "Masculine", "age": 31, "skin": 4, "hair": 0, "eyes": 3, "cloak": 1, "style": 5, "face": 4, "beard": 2, "physique": 1 },
+      "costume": { "coat": "Ranger", "head": "Cowl", "shoulders": "Leather", "arms": "Leather", "feet": "Highboots", "back": "Pelt", "dye": "Azure", "trim": "Copper" },
+      "dialogue": { "de": "Halt! Unter dem Schnee verlaufen die Grenzen meines Lagers.", "en": "Halt! My camp’s boundary lies beneath this snow." },
+      "offers": []
+    },
+    {
+      "id": 316, "role": "Enemy", "at": { "x": -247, "z": -368 },
+      "name": { "de": "Eisfischer Toke", "en": "Toke the ice fisher" },
+      "appearance": { "people": "Riverfolk", "gender": "Masculine", "age": 67, "skin": 5, "hair": 1, "eyes": 0, "cloak": 2, "style": 8, "face": 7, "beard": 4, "physique": 2 },
+      "costume": { "coat": "Pilgrim", "head": "RangerCap", "shoulders": "Fur", "arms": "Leather", "legs": "Quilted", "feet": "Highboots", "dye": "Oxblood", "trim": "Jade" },
+      "dialogue": { "de": "Der Köder hängt. Zeit genug für eine lange Partie.", "en": "The line’s in. Plenty of time for a long game." },
+      "offers": []
+    },
+    {
+      "id": 317, "role": "Enemy", "disposition": "Aggressive", "at": { "x": -364, "z": -279 },
+      "name": { "de": "Schneebrecher", "en": "Drift breaker" },
+      "appearance": { "people": "Dwarf", "gender": "Masculine", "age": 54, "skin": 2, "hair": 0, "eyes": 5, "cloak": 3, "style": 3, "face": 2, "physique": 2, "height": 19, "fullness": 24 },
+      "costume": { "species": "Boar", "coat": "Scale", "head": "Bare", "shoulders": "Lamellar", "arms": "Studded", "feet": "Sabatons", "back": "Pelt", "dye": "Umber", "trim": "Brass" },
+      "dialogue": { "de": "Nicht einmal der härteste Harsch hält mich auf.", "en": "Even the hardest crust of snow gives way beneath me." },
+      "offers": []
+    },
+    {
+      "id": 318, "role": "Enemy", "at": { "x": 221, "z": -64 },
+      "name": { "de": "Hüterin der Spur", "en": "Keeper of the trail" },
+      "appearance": { "people": "Elf", "gender": "Feminine", "age": 38, "skin": 5, "hair": 3, "eyes": 3, "cloak": 1, "style": 4, "face": 1, "physique": 1, "height": 8 },
+      "costume": { "coat": "Sentinel", "head": "Bare", "shoulders": "Spaulders", "arms": "Gauntlets", "legs": "Greaves", "back": "Pennant", "dye": "Lagoon", "trim": "Silver" },
+      "dialogue": { "de": "Selbst ein Zug ohne Gewinn kann den nächsten Weg öffnen.", "en": "Even a move that gains nothing can open the next path." },
+      "offers": []
+    },
+    {
+      "id": 319, "role": "Enemy", "disposition": "Aggressive", "at": { "x": 373, "z": -210 },
+      "name": { "de": "Gletscherdrache", "en": "Glacier drake" },
+      "appearance": { "people": "Stoneborn", "gender": "Masculine", "skin": 0, "hair": 4, "eyes": 4, "cloak": 3, "style": 0, "face": 0, "physique": 1, "height": 14 },
+      "costume": { "species": "Drake", "coat": "Scale", "head": "Bare", "shoulders": "Lamellar", "arms": "Gilded", "legs": "Tassets", "dye": "Pearl", "trim": "Silver" },
+      "dialogue": { "de": "Das Knacken unter deinen Füßen war mein Weckruf.", "en": "The crack beneath your feet woke me." },
+      "offers": []
+    },
+    {
+      "id": 320, "role": "Enemy", "at": { "x": 60, "z": -145 },
+      "name": { "de": "Reifprinz Eirik", "en": "Eirik the rime prince" },
+      "appearance": { "people": "Elf", "gender": "Masculine", "age": 35, "skin": 1, "hair": 5, "eyes": 3, "cloak": 1, "style": 7, "face": 4, "physique": 1, "height": 11, "sculpt": [-4,6,4,10,0,-6,9,3,-7,4,-3,0] },
+      "costume": { "coat": "Cathedral", "head": "Circlet", "shoulders": "Fur", "arms": "Gilded", "legs": "Tassets", "feet": "Sabatons", "back": "Cape", "dye": "Indigo", "trim": "Silver" },
+      "equipped": ["FrostSignet", "GriffinGuard"],
+      "dialogue": { "de": "Dies ist mein Winterhof. Im Frühling fließt er bis nach Sternhafen.", "en": "This is my winter court. In spring it runs all the way to Starhaven." },
+      "offers": []
+    },
+    {
+      "id": 321, "role": "Enemy", "at": { "x": 186, "z": -378 },
+      "name": { "de": "Schwanenwache", "en": "Swan sentinel" },
+      "appearance": { "people": "Human", "gender": "Feminine", "age": 32, "skin": 4, "hair": 5, "eyes": 3, "cloak": 5, "style": 9, "face": 2, "physique": 1, "height": 5 },
+      "costume": { "species": "Angel", "coat": "Mail", "head": "Bare", "shoulders": "Spaulders", "arms": "Gauntlets", "legs": "Greaves", "dye": "Azure", "trim": "Silver" },
+      "dialogue": { "de": "Wenn die erste Saite klingt, nehme ich meinen Platz neben der Harfnerin ein.", "en": "When the first string sounds I take my place at the harper’s side." },
+      "offers": []
+    },
+    {
+      "id": 322, "role": "Enemy", "at": { "x": 246, "z": -393 },
+      "name": { "de": "Svala, Harfnerin des Eises", "en": "Svala the ice harper" },
+      "appearance": { "people": "Elf", "gender": "Feminine", "age": 60, "skin": 2, "hair": 5, "eyes": 1, "cloak": 5, "style": 8, "face": 6, "height": 18 },
+      "costume": { "species": "Dryad", "coat": "Astral", "head": "Circlet", "shoulders": "Sunburst", "arms": "Gilded", "back": "Cape", "dye": "Pearl", "trim": "Jade" },
+      "equipped": ["Tideglass", "StarCirclet"],
+      "dialogue": { "de": "Das Eis unter uns ist der Klangkörper meiner Harfe. Ich spiele selten allein.", "en": "The ice beneath us is the soundboard of my harp. I seldom play alone." },
+      "offers": []
+    }
+  ],
+  "profiles": [
+    { "id": 300, "personality": { "de": "ruhig, liest die Wolken", "en": "calm, reads the clouds" }, "history": { "de": "Hier oben habe ich gelernt, jede Sorte Schnee am Geruch zu erkennen.", "en": "Up here I learnt to tell one kind of snow from another by smell." } },
+    { "id": 301, "personality": { "de": "gesellig, kennt alle Tänze", "en": "gregarious, knows every dance" }, "history": { "de": "Meine erste Kundin brauchte einen Mantel für zwei. Sie hatte gerade Zwillinge bekommen.", "en": "My first customer needed a coat for two. She’d just had twins." } },
+    { "id": 302, "personality": { "de": "vorsichtig, zählt Kufen", "en": "cautious, counts sled runners" }, "history": { "de": "Ich bin einmal mit einer einzigen Kufe bis zum Pass gerutscht.", "en": "Once I slid all the way to the pass on a single runner." } },
+    { "id": 303, "personality": { "de": "pingelig und neugierig", "en": "meticulous and curious" }, "history": { "de": "Meine erste Karte des Frosthains war ein weißes Blatt. Es war ein strenger Winter.", "en": "My first map of Frostwood was a blank sheet. It was a harsh winter." } },
+    { "id": 304, "personality": { "de": "bedächtig, denkt in Jahrhunderten", "en": "thoughtful, thinks in centuries" }, "history": { "de": "Ich fand im ältesten Eis ein grünes Blatt. Der Baum dazu ist längst verschwunden.", "en": "I found a green leaf in the oldest ice. The tree is long gone." } },
+    { "id": 305, "personality": { "de": "herzlich und praktisch", "en": "warm and practical" }, "history": { "de": "Im ersten Winter musste ich alle Fläschchen unter meinem Kopfkissen auftauen.", "en": "My first winter here I had to thaw every bottle under my pillow." } },
+    { "id": 306, "personality": { "de": "rühmt seine Schnelligkeit", "en": "boasts of his speed" }, "history": { "de": "Ich war mal so schnell, dass ich den eigenen Schatten überholte.", "en": "Once I ran so fast I passed my own shadow." } },
+    { "id": 307, "personality": { "de": "lauscht auf Schritte", "en": "listens for footsteps" }, "history": { "de": "Ich kenne die Spur jedes Schlittens seit dem ersten Schnee.", "en": "I know every sled track since the first snow." } },
+    { "id": 308, "personality": { "de": "präzise und schweigsam", "en": "precise and quiet" }, "history": { "de": "Ich schnitt das Eis für die Keller der Oberstadt.", "en": "I cut ice for the cellars of High Town." } },
+    { "id": 309, "personality": { "de": "spöttisch, hasst helle Farben", "en": "mocking, hates bright colours" }, "history": { "de": "Mein Gefieder war weiß, bis ich über den Glutkamm flog.", "en": "My feathers were white before I flew over Embercrest." } },
+    { "id": 310, "personality": { "de": "verspielt und listig", "en": "playful and cunning" }, "history": { "de": "Als Kind trug ich die Stiefel rückwärts, um meine Brüder zu täuschen.", "en": "I wore my boots backwards to fool my brothers when I was little." } },
+    { "id": 311, "personality": { "de": "eitel, prachtliebend", "en": "vain, loves splendour" }, "history": { "de": "In meinem Geweih hat schon einmal ein ganzer Schwarm überwintert.", "en": "A whole flock once spent the winter in my antlers." } },
+    { "id": 312, "personality": { "de": "lärmend, leicht reizbar", "en": "noisy, quick to anger" }, "history": { "de": "Ich trieb im letzten Tauwetter drei Tage auf einer Scholle.", "en": "Last thaw I drifted on a floe for three days." } },
+    { "id": 313, "personality": { "de": "verträumt und berechnend", "en": "dreamy and calculating" }, "history": { "de": "Ich habe einen Schneesturm in einem Fingerhut aufbewahrt.", "en": "I once kept a snowstorm in a thimble." } },
+    { "id": 314, "personality": { "de": "nachtaktiv, wortkarg", "en": "nocturnal, terse" }, "history": { "de": "Seit Jahren sehe ich die Sonne nur beim Untergehen.", "en": "For years I’ve seen the sun only as it sets." } },
+    { "id": 315, "personality": { "de": "misstrauisch und wachsam", "en": "suspicious and watchful" }, "history": { "de": "Ich habe hier die ersten Seile über den Gletscher gespannt.", "en": "I strung the first ropes across this glacier." } },
+    { "id": 316, "personality": { "de": "geduldig, guter Zuhörer", "en": "patient, a good listener" }, "history": { "de": "Einmal zog ich eine Uhr aus dem Eis. Sie ging noch.", "en": "I once pulled a clock out of the ice. It was still ticking." } },
+    { "id": 317, "personality": { "de": "stolz auf seine Hauer", "en": "proud of his tusks" }, "history": { "de": "Ich habe nach dem Sturm den ersten Weg durch den Wald gebahnt.", "en": "I cut the first trail through the woods after the storm." } },
+    { "id": 318, "personality": { "de": "höflich, beobachtet genau", "en": "polite, observant" }, "history": { "de": "Die erste Karawane aus der Klamm habe ich selbst hierher geführt.", "en": "I led the first caravan from Sunrift here myself." } },
+    { "id": 319, "personality": { "de": "verschlafen und launisch", "en": "sleepy and fickle" }, "history": { "de": "Ich schlief hier ein, als die Tannen noch keine Zapfen trugen.", "en": "I fell asleep here before the pines bore their first cones." } },
+    { "id": 320, "personality": { "de": "gelassen, höfisch", "en": "serene, courtly" }, "history": { "de": "Meine Krone ist im ersten Frühling geschmolzen. Seitdem trage ich Silber.", "en": "My crown melted in the first spring. I’ve worn silver ever since." } },
+    { "id": 321, "personality": { "de": "treu, musikalisch", "en": "loyal, musical" }, "history": { "de": "Mein erster Flug endete auf Svalas Harfe. Seitdem spielen wir zusammen.", "en": "My first flight ended on Svala’s harp. We’ve played together ever since." } },
+    { "id": 322, "personality": { "de": "feierlich, denkt in Akkorden", "en": "solemn, thinks in chords" }, "history": { "de": "Für jede gebrochene Saite hat mir die Schwanenwache eine Feder geschenkt.", "en": "The swan sentinel gave me a feather for every broken string." } }
+  ],
+  "patrols": [
+    { "id": 300, "route": [{ "x": 43, "z": 342 }, { "x": 28, "z": 310 }] },
+    { "id": 302, "route": [{ "x": 109, "z": 26 }, { "x": 144, "z": 34 }] },
+    { "id": 303, "route": [{ "x": 340, "z": -22 }] },
+    { "id": 304, "route": [{ "x": -234, "z": -146 }, { "x": -217, "z": -115 }] },
+    { "id": 306, "route": [{ "x": -299, "z": 414 }, { "x": -288, "z": 369 }] },
+    { "id": 307, "route": [{ "x": 273, "z": 387 }, { "x": 264, "z": 323 }] },
+    { "id": 309, "route": [{ "x": -379, "z": 289 }, { "x": -347, "z": 235 }] },
+    { "id": 310, "route": [{ "x": -246, "z": 106 }, { "x": -220, "z": 159 }] },
+    { "id": 311, "route": [{ "x": 336, "z": 226 }] },
+    { "id": 312, "route": [{ "x": 217, "z": 175 }, { "x": 181, "z": 147 }] },
+    { "id": 314, "route": [{ "x": -424, "z": -154 }] },
+    { "id": 315, "route": [{ "x": -151, "z": -268 }, { "x": -130, "z": -219 }] },
+    { "id": 317, "route": [{ "x": -390, "z": -329 }, { "x": -332, "z": -321 }] },
+    { "id": 318, "route": [{ "x": 266, "z": -34 }] },
+    { "id": 319, "route": [{ "x": 420, "z": -263 }, { "x": 432, "z": -195 }] },
+    { "id": 321, "route": [{ "x": 141, "z": -348 }, { "x": 185, "z": -345 }] }
+  ],
+  "tiers": [
+    { "id": 307, "tier": 1 }, { "id": 308, "tier": 1 }, { "id": 309, "tier": 1 },
+    { "id": 310, "tier": 1 }, { "id": 311, "tier": 2 }, { "id": 312, "tier": 1 },
+    { "id": 313, "tier": 2 }, { "id": 314, "tier": 1 }, { "id": 315, "tier": 1 },
+    { "id": 316, "tier": 1 }, { "id": 317, "tier": 1 }, { "id": 318, "tier": 2 },
+    { "id": 319, "tier": 2 }, { "id": 320, "tier": 2 }, { "id": 321, "tier": 1 },
+    { "id": 322, "tier": 2 }
+  ],
+  "loot": [
+    { "id": 306, "level": 11, "xp": 110, "gold": 14, "gear": "Swiftsteps", "risk": 2, "enemy_life": 12, "enemy_opening": "Insight", "card": false, "respawn_secs": 50 },
+    { "id": 307, "level": 11, "xp": 110, "gold": 14, "gear": "MossCape", "risk": 2, "enemy_life": 11, "enemy_opening": "Fortune", "card": false, "respawn_secs": 60 },
+    { "id": 308, "level": 11, "xp": 110, "gold": 14, "gear": "Irontreads", "risk": 2, "enemy_life": 11, "enemy_opening": "Treasure", "card": false, "respawn_secs": 60 },
+    { "id": 309, "level": 12, "xp": 115, "gold": 15, "gear": "BoneTorc", "risk": 2, "enemy_life": 12, "enemy_opening": "Supplies", "card": false, "respawn_secs": 60 },
+    { "id": 310, "level": 12, "xp": 115, "gold": 15, "gear": "BriarBand", "risk": 2, "enemy_life": 12, "enemy_opening": "Insight", "card": false, "respawn_secs": 60 },
+    { "id": 311, "level": 12, "xp": 115, "gold": 15, "gear": "StarCirclet", "risk": 3, "enemy_life": 12, "enemy_opening": "Fortune", "card": false, "respawn_secs": 75 },
+    { "id": 312, "level": 13, "xp": 120, "gold": 16, "gear": "BoarCap", "risk": 2, "enemy_life": 13, "enemy_opening": "Fortune", "card": false, "respawn_secs": 60 },
+    { "id": 313, "level": 13, "xp": 120, "gold": 16, "gear": "Tideglass", "risk": 3, "enemy_life": 12, "enemy_opening": "Insight", "card": false, "respawn_secs": 80 },
+    { "id": 314, "level": 13, "xp": 120, "gold": 16, "gear": "FrostSignet", "risk": 2, "enemy_life": 12, "enemy_opening": "Wisdom", "card": false, "respawn_secs": 65 },
+    { "id": 315, "level": 14, "xp": 125, "gold": 17, "gear": "Swiftsteps", "risk": 3, "enemy_life": 13, "enemy_opening": "Treasure", "card": false, "respawn_secs": 65 },
+    { "id": 316, "level": 14, "xp": 125, "gold": 17, "gear": "FrostSignet", "risk": 2, "enemy_life": 13, "enemy_opening": "Supplies", "card": false, "respawn_secs": 65 },
+    { "id": 317, "level": 14, "xp": 125, "gold": 17, "gear": "Pauldrons", "risk": 3, "enemy_life": 13, "enemy_opening": "Vanguard", "card": false, "respawn_secs": 70 },
+    { "id": 318, "level": 14, "xp": 125, "gold": 17, "gear": "StormGuard", "risk": 3, "enemy_life": 13, "enemy_opening": "Insight", "card": false, "respawn_secs": 85 },
+    { "id": 319, "level": 15, "xp": 130, "gold": 18, "gear": "Crown", "risk": 3, "enemy_life": 14, "enemy_opening": "Fortune", "card": false, "respawn_secs": 85 },
+    { "id": 320, "level": 15, "xp": 163, "gold": 23, "gear": "GriffinGuard", "risk": 3, "enemy_life": 14, "enemy_opening": "Wisdom", "card": true, "respawn_secs": 125 },
+    { "id": 321, "level": 15, "xp": 130, "gold": 18, "gear": "StarCirclet", "risk": 3, "enemy_life": 13, "enemy_opening": "Vanguard", "card": false, "respawn_secs": 75 },
+    { "id": 322, "level": 15, "xp": 163, "gold": 23, "gear": "PhoenixCloak", "risk": 3, "enemy_life": 14, "enemy_opening": "Insight", "card": true, "respawn_secs": 150, "reinforcements": [321, 0, 0] }
+  ]
+}

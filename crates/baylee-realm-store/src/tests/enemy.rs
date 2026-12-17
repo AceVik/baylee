@@ -238,6 +238,50 @@ async fn overlapping_teams_claim_every_enemy_or_none_and_retry_in_original_seat_
 }
 
 #[tokio::test]
+async fn distant_encounters_require_a_shared_outdoor_region() {
+    use baylee_world_protocol::{Point, Zone};
+    isolated(|db| async move {
+        let mut seats = [("a".repeat(64), character()), ("b".repeat(64), character())];
+        let encounter = Uuid::now_v7();
+        let at = Point { x: 0, z: -310 };
+        let loot = Loot {
+            site: Some(at),
+            level: Some(30),
+            ..Loot::standard(400)
+        };
+        for (owner, c) in &seats {
+            db.save(owner, c).await.unwrap();
+        }
+        // A legal outdoor coordinate cannot describe a fight in town.
+        assert_eq!(
+            db.reserve_enemy_at(encounter, &seats, loot).await,
+            Err(Error::Invalid)
+        );
+        for ((owner, c), zone) in seats.iter_mut().zip([Zone::Bloom, Zone::Summit]) {
+            *c = next(c);
+            c.zone = zone;
+            c.at = at;
+            db.save(owner, c).await.unwrap();
+        }
+        assert_eq!(
+            db.reserve_enemy_at(encounter, &seats, loot).await,
+            Err(Error::Invalid)
+        );
+        assert!(db.enemy_claims().await.unwrap().is_empty());
+        seats[0].1 = next(&seats[0].1);
+        seats[0].1.zone = Zone::Summit;
+        db.save(&seats[0].0, &seats[0].1).await.unwrap();
+        db.reserve_enemy_at(encounter, &seats, loot).await.unwrap();
+        let fresh = Store::open(&endpoint(), &db.schema).await.unwrap();
+        assert_eq!(
+            fresh.enemy_claims().await.unwrap(),
+            [EnemyClaim::Fighting { encounter, loot }]
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn malformed_or_incomplete_teams_cannot_launch_recover_or_settle() {
     isolated(|db| async move {
         let seats = [("a".repeat(64), character())];

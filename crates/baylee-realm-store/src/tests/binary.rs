@@ -6,7 +6,7 @@ use crate::{
     record::{self, Record},
 };
 use baylee_world_engine::Loot;
-use baylee_world_protocol::{MarketCommand, Prize, decks};
+use baylee_world_protocol::{GroundDrop, MarketCommand, Point, Prize, ReturnPortal, Zone, decks};
 use sha2::{Digest, Sha256};
 
 fn check<T: Record + Eq + std::fmt::Debug>(value: &T) {
@@ -65,6 +65,54 @@ fn typed_records_round_trip_and_reject_corruption() {
     let expected = b"\x01P\xa1\x64Card\x01";
     let prize = record::decode::<Prize>(old).unwrap();
     assert_eq!(record::encode(&prize).unwrap().as_slice(), expected);
+}
+
+#[tokio::test]
+async fn distant_drops_and_return_routes_survive_a_restart_without_relaxing_town_bounds() {
+    isolated(|db| async move {
+        let owner = "a".repeat(64);
+        let mut hero = character();
+        let town = hero.at;
+        db.save(&owner, &hero).await.unwrap();
+        for zone in Zone::ALL.into_iter().filter(|z| z.is_wilderness()) {
+            let at = Point { x: 0, z: -310 };
+            hero = next(&hero);
+            hero.zone = zone;
+            hero.at = at;
+            hero.portal = None;
+            hero.drops.push(GroundDrop {
+                id: Uuid::now_v7(),
+                zone,
+                at,
+                prize: Prize::Gear(Item::Boots),
+            });
+            db.save(&owner, &hero).await.unwrap();
+            assert_eq!(db.load(&owner).await.unwrap().as_ref(), Some(&hero));
+
+            hero = next(&hero);
+            hero.zone = Zone::Town;
+            hero.at = town;
+            hero.portal = Some(ReturnPortal {
+                origin: zone,
+                at,
+                town,
+            });
+            db.save(&owner, &hero).await.unwrap();
+        }
+        let fresh = Store::open(&endpoint(), &db.schema).await.unwrap();
+        assert_eq!(fresh.load(&owner).await.unwrap().as_ref(), Some(&hero));
+        let mut invalid = next(&hero);
+        invalid.at = hero.portal.unwrap().at;
+        assert_eq!(fresh.save(&owner, &invalid).await, Err(Error::Invalid));
+        invalid = next(&hero);
+        invalid.drops[0].zone = Zone::Capital;
+        assert_eq!(fresh.save(&owner, &invalid).await, Err(Error::Invalid));
+        invalid = next(&hero);
+        invalid.portal.as_mut().unwrap().origin = Zone::Harbor;
+        assert_eq!(fresh.save(&owner, &invalid).await, Err(Error::Invalid));
+        assert_eq!(db.load(&owner).await.unwrap().as_ref(), Some(&hero));
+    })
+    .await;
 }
 
 #[tokio::test]

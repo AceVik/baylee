@@ -3,7 +3,7 @@
 //! Run with `cargo run -p baylee-world-smoke -- --port PORT`.
 //! Add `--players 4 --trade --market --guild --chat` for the town and social checks.
 //! Add `--dungeon` to cross the forest on foot and reach the Bellkeeper.
-//! Add `--frontier` for the mill road, Starhaven, Embercrest and Reedfen loop.
+//! Add `--frontier` for Starhaven, the level 1–30 roads and the mountain rally.
 //! Add `--ambush` to verify optional participation in an automatic encounter.
 //! Add `--duel` to play a practice match. A third guest checks the watch stream.
 //! Creates guest characters in the selected database. Use disposable data.
@@ -80,7 +80,7 @@ struct TableArgs {
     /// Explore the Echo Vault and reach its boss before returning to the forest.
     #[arg(long)]
     dungeon: bool,
-    /// Walk to Starhaven and return via the mountain road with a party rally.
+    /// Explore Starhaven and all outdoor regions with a party rally.
     #[arg(long)]
     frontier: bool,
     /// End the run in the forest before the boss game.
@@ -442,7 +442,7 @@ async fn run(args: &Args) -> Result<()> {
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
-    let seconds = if args.table.frontier { 420 } else { 300 };
+    let seconds = if args.table.frontier { 540 } else { 300 };
     timeout(Duration::from_secs(seconds), Box::pin(run(&args)))
         .await
         .context("Adventure smoke test timed out")??;

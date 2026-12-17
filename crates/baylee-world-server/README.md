@@ -10,7 +10,7 @@ processes together.
 | --- | --- |
 | `BAYLEE_WORLD_GATEWAY` | Gateway origin. The local default is `ws://127.0.0.1:28766`. Use `wss://` for remote hosting. |
 | `BAYLEE_WORLD_TOKEN` | Worker credential matching the gateway. Supply 32–512 printable ASCII bytes without spaces through the process environment. |
-| `BAYLEE_WORLD_CAPACITY` | Maximum simultaneous regions, 1–8. Leave unset for the default of 8 so one worker can cover the entire starter pack during failover. |
+| `BAYLEE_WORLD_CAPACITY` | Maximum simultaneous regions, 1–12. Leave unset to cover the entire starter pack during failover. |
 | `BAYLEE_WORLD_CONTENT` | Optional [content package](../baylee-world-engine/README.md). Defaults to the embedded regions. |
 | `BAYLEE_WORLD_LOG` | `error`, `warn`, `info` (default), `debug` for admissions and invalid destinations, or `trace` for per-frame counts. |
 

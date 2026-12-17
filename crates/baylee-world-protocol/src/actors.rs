@@ -24,11 +24,19 @@ pub enum Zone {
     Capital,
     /// Starhaven's docks.
     Harbor,
+    /// Snow and glacial lakes north of Embercrest.
+    Frost,
+    /// Sunrift's oasis and sandstone spires.
+    Gorge,
+    /// The moonlit grove below Sunrift.
+    Bloom,
+    /// Stormcrown's shattered battlements.
+    Summit,
 }
 
 impl Zone {
     /// Stable region order used for worker assignment and content checks.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 12] = [
         Self::Town,
         Self::Forest,
         Self::Dungeon,
@@ -37,6 +45,10 @@ impl Zone {
         Self::Ridge,
         Self::Capital,
         Self::Harbor,
+        Self::Frost,
+        Self::Gorge,
+        Self::Bloom,
+        Self::Summit,
     ];
 
     /// Town-only services are shared by both city districts and Sonnenhain.
@@ -48,7 +60,28 @@ impl Zone {
     /// Outdoor destinations for a rally from a settlement.
     #[must_use]
     pub const fn is_wilderness(self) -> bool {
-        matches!(self, Self::Forest | Self::Meadow | Self::Fen | Self::Ridge)
+        matches!(
+            self,
+            Self::Forest
+                | Self::Meadow
+                | Self::Fen
+                | Self::Ridge
+                | Self::Frost
+                | Self::Gorge
+                | Self::Bloom
+                | Self::Summit
+        )
+    }
+
+    /// Largest supported distance to a map edge in decimetres. Use the
+    /// snapshot's region map for the extent of the currently loaded pack.
+    #[must_use]
+    pub const fn radius(self) -> i16 {
+        if self.is_wilderness() {
+            Point::LIMIT
+        } else {
+            Point::COMPACT
+        }
     }
 }
 
@@ -63,15 +96,28 @@ pub struct Point {
 }
 
 impl Point {
+    /// Half-width in towns, interiors and pre-v4 areas, in decimetres.
+    pub const COMPACT: i16 = 240;
+    /// Absolute coordinate limit for protocol input, before local validation.
+    pub const LIMIT: i16 = 480;
+
     /// Squared ground distance, widened before subtracting even untrusted coordinates.
     pub fn distance_squared(self, other: Self) -> i64 {
         let x = i64::from(self.x) - i64::from(other.x);
         let z = i64::from(self.z) - i64::from(other.z);
         x * x + z * z
     }
-    /// The bounds of the starting regions.
+    /// Wire envelope. The simulation also checks the local map's radius.
     pub fn in_bounds(self) -> bool {
-        (-240..=240).contains(&self.x) && (-240..=240).contains(&self.z)
+        self.within(Self::LIMIT)
+    }
+
+    /// Check both axes of a local square, rejecting an invalid extent.
+    #[must_use]
+    pub fn within(self, radius: i16) -> bool {
+        (0..=Self::LIMIT).contains(&radius)
+            && (-radius..=radius).contains(&self.x)
+            && (-radius..=radius).contains(&self.z)
     }
 }
 
@@ -447,15 +493,15 @@ impl Character {
             && crate::decks::valid(self)
             && self.appearance.valid_player()
             && self.starter < 3
-            && self.at.in_bounds()
+            && self.at.within(self.zone.radius())
             && self.inventory.len() <= Item::ALL.len()
             && self.valid_bag()
             && crate::valid_drops(&self.drops)
             && self.portal.is_none_or(|p| {
                 self.zone == Zone::Town
                     && p.origin != Zone::Town
-                    && p.at.in_bounds()
-                    && p.town.in_bounds()
+                    && p.at.within(p.origin.radius())
+                    && p.town.within(Zone::Town.radius())
             })
             && valid_equipment(&self.equipped)
             && self.rpg.valid_for(self)

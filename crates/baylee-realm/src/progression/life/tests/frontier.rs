@@ -17,12 +17,32 @@ fn opponents(world: &World, zone: Zone) -> Vec<Loot> {
             loot
         })
         .collect();
-    fights.sort_by_key(|row| (row.level, row.id));
+    fights.sort_by_key(|row| (row.level, row.xp, row.id));
     fights
 }
 
+fn win(world: &World, hero: &mut Character, loot: Loot) {
+    hero.at = loot.site.unwrap();
+    let before = hero.rpg.xp;
+    let (_, level, xp, _) = encounter_rewards(world, hero, loot.id);
+    assert_eq!(Some(level), loot.level);
+    let life = hero.current_life();
+    let notice = settle(
+        world,
+        hero,
+        Outcome::Victory,
+        Some(loot),
+        Uuid::now_v7(),
+        Some(i32::from(life)),
+        false,
+    );
+    assert_eq!(notice, Notice::Victory);
+    assert_eq!(hero.rpg.xp - before, xp);
+    assert!(hero.valid());
+}
+
 #[test]
-fn each_ancestry_can_unlock_the_first_deck_expansion_through_combat_alone() {
+fn each_ancestry_can_reach_level_thirty_and_both_deck_upgrades_through_combat_alone() {
     let world = World::builtin().unwrap();
     for people in People::PLAYABLE {
         let appearance = Appearance {
@@ -31,45 +51,42 @@ fn each_ancestry_can_unlock_the_first_deck_expansion_through_combat_alone() {
         };
         let mut hero = create(appearance, 0, world.zone(Zone::Town).spawn).unwrap();
         crate::player::convert_decks(&mut hero);
-        for (zone, levels) in [
-            (Zone::Meadow, 1..=3),
-            (Zone::Fen, 4..=6),
-            (Zone::Ridge, 7..=10),
+        for (zone, low, high) in [
+            (Zone::Meadow, 1, 3),
+            (Zone::Fen, 4, 6),
+            (Zone::Ridge, 7, 10),
+            (Zone::Frost, 11, 15),
+            (Zone::Gorge, 16, 20),
+            (Zone::Bloom, 21, 25),
+            (Zone::Summit, 26, 30),
         ] {
             hero = crate::progression::portal::trail(&world, &hero, zone).unwrap();
             let fights = opponents(&world, zone);
-            for level in levels {
+            for level in low..=high {
+                // Beyond the starter area, only the lowest-paying two
+                // opponents per level should be needed to keep pace.
+                let limit = if level <= 10 { 3 } else { 2 };
+                let rank = fights.iter().filter(|row| row.level == Some(level));
                 assert!(
-                    fights.iter().any(|row| row.level == Some(level)),
-                    "missing level {level}"
+                    rank.clone().count() >= 2,
+                    "too few level {level} opponents in {zone:?}"
                 );
+                for &loot in rank.take(limit) {
+                    win(&world, &mut hero, loot);
+                }
             }
-            for loot in fights {
-                hero.at = loot.site.unwrap();
-                let before = hero.rpg.xp;
-                let (_, level, xp, _) = encounter_rewards(&world, &hero, loot.id);
-                assert_eq!(Some(level), loot.level);
-                let life = hero.current_life();
-                let notice = settle(
-                    &world,
-                    &mut hero,
-                    Outcome::Victory,
-                    Some(loot),
-                    Uuid::now_v7(),
-                    Some(i32::from(life)),
-                    false,
-                );
-                assert_eq!(notice, Notice::Victory);
-                assert_eq!(hero.rpg.xp - before, xp);
+            assert!(
+                hero.level() >= high,
+                "{people:?} finished {zone:?} at level {} instead of {high}",
+                hero.level()
+            );
+            if matches!(high, 10 | 25) {
+                let size = expedition::max_size(high);
+                hero.decks[0] = expedition::expand(&hero, 0, size).unwrap().to_vec();
                 assert!(hero.valid());
             }
         }
         assert!(hero.completed.is_empty() && hero.active.is_none());
-        assert!(
-            hero.level() >= 10,
-            "{people:?} finished at level {}",
-            hero.level()
-        );
-        assert!(expedition::expand(&hero, 0, 60).is_some());
+        assert_eq!(expedition::size(&hero.decks[0]), Some(80));
     }
 }
