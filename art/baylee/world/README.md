@@ -1,7 +1,7 @@
 # Sonnenhain art register
 
-The [eastern districts](starhaven.md) share five new landscape illustrations
-between the regional map and the editor. Their buildings, landmarks and
+The [regional landscapes](starhaven.md) supply twelve illustrations
+for the regional map and the editor. Their buildings, landmarks and
 plantings are procedural meshes.
 
 The [talent tree](talents.md) has three original paintings, including two

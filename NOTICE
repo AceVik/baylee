@@ -204,8 +204,8 @@ music generation, terrain textures, ancestry portraits, the selection
 vista and equipment artwork. OpenAI ImageGen provided the four additional
 ancestry portraits, the 27 homeland landscapes, the talent tree
 background and the ability icon sheets (16 December 2026).
-Higgsfield generated the two regional map sheets from an original text
-prompt and the first sheet (17 December 2026). See art/baylee/world/starhaven.md.
+Higgsfield generated the three regional map sheets from original text
+prompts and the first sheet (17 December 2026). See art/baylee/world/starhaven.md.
 See art/baylee/world/README.md and docs/legal.md in the source tree for
 asset sources and terms. These assets are for use in the game. Keep them
 out of model training. The code licence grants no separate rights to the
