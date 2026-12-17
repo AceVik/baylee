@@ -393,13 +393,14 @@ class Pusher:
     def push_checkpoint(self):
         info = f"{FIT}/last.json"
         if not os.path.exists(info): return
-        record = json.load(open(info))
-        if self.pushed is not None and {k: v for k, v in self.pushed.items() if k != "sha256"} == record: return
+        bare = lambda r: {k: v for k, v in r.items() if k != "sha256"}
+        record = bare(json.load(open(info)))
+        if self.pushed is not None and bare(self.pushed) == record: return
         snap = f"{FIT}/.push.pt"
         if os.path.exists(snap): os.remove(snap)
         try: os.link(f"{FIT}/last.pt", snap)        # the trainer renames a new last.pt in; this inode stays as it is
         except FileNotFoundError: return
-        if json.load(open(info)) != record: os.remove(snap); return   # replaced meanwhile: the next round takes the new one
+        if bare(json.load(open(info))) != record: os.remove(snap); return   # replaced meanwhile: the next round takes the new one
         taken = record; t0 = time.time(); record = dict(record, sha256=sha_of(snap))
         rc("copyto", snap, f"{REMOTE}/fit/last.pt.partial")
         if remote_has("fit/last.pt"):
