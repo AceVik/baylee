@@ -9267,3 +9267,19 @@ main of 09.12.2026:
   Denial's two delayed triggers as the same card text (only one carries
   "About" the other player), and the number prompt does not say it counts
   cards to draw.
+- **Review (Claude Sonnet 5.5, 17.12.2026) — what the author got wrong.**
+  The engine and the reader held; the gaps were in the tests and the
+  words. The card tests played each sentence's main line but not its
+  edges: that a delayed draw comes once, that a target gone before
+  resolution leaves nobody drawing (CR 608.2b), that a spell cast in an
+  upkeep waits for the next turn's, that a countered copy and a spell under
+  another player's control still name their controller, the exact third
+  cast and a cast that has not resolved, and a creature spell countered
+  under its cast trigger. The docs claimed the copy case before a test held
+  it, cited CR 603.7c (an ability that refers to an object) where 603.7a
+  (creating the delayed ability) applies, and said the two new cards "join
+  in the same revision" as if they were gated. The author ran the card
+  tests but not clippy on their crate, and `to_vec` on a borrowed list
+  stopped the gate. And a filter that reads which units paid made the
+  engine's pool order a rules matter (`observed-faults.md` #86), which
+  nobody had to decide before.
