@@ -4522,3 +4522,6 @@ AutoPassTurnsSwitch
 AutoPassStackSwitch
 AutoPassTurnsHint
 AutoPassStackHint
+ImportSharedFlavorName
+ImportLeftOutShared
+ImportFlavorRead

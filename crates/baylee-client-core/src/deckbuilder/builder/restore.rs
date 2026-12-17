@@ -1,6 +1,22 @@
 //! Restore the rows of stored decks and their format variants.
-use super::{BuildField, DeckBuilder, Entry, Held, PrintChoice, Zone};
+use super::{BuildField, DeckBuilder, Entry, Held, Named, PrintChoice, Zone};
 use crate::prefs::DeckFormatVariant;
+
+/// A row's printing choice without the printing a flavor name was read off.
+///
+/// A row that named its card by a flavor name names that card and nothing
+/// of the print: the set, number and id it gave are the flavor printing's,
+/// a Universes Beyond or Secret Lair print whose picture the builder does
+/// not show, so the row takes the pool's own printing. Its language, finish
+/// and choices stay, as a player's wishes about the copy.
+pub(in crate::deckbuilder) fn without_flavor_printing(print: PrintChoice) -> PrintChoice {
+    PrintChoice {
+        set: None,
+        collector_number: None,
+        scryfall_id: None,
+        ..print
+    }
+}
 
 impl DeckBuilder {
     /// The picker and a late pool reply must never target the previous rows.
@@ -146,11 +162,15 @@ impl DeckBuilder {
                 count,
                 name,
                 zone,
-                print,
+                mut print,
                 note,
             } in held
             {
-                match self.slot_of(&name) {
+                let named = self.named(&name);
+                if let Named::Flavor(_) = named {
+                    print = without_flavor_printing(print);
+                }
+                match named.slot() {
                     Some(slot) => {
                         let entries = match zone {
                             Zone::Main => &mut self.main,

@@ -125,3 +125,6 @@ ImportFetching = 正在加载公开文件…
 ImportFetchFailed = 文件不可用。请使用不超过 256 KiB 的公开 UTF-8 Deck 文件，或粘贴文本。
 ImportFileHint = 粘贴列表、描述或公开 GitHub 文件 Link（如 .txt）。
 ImportPrintSummary = 指定版本 · { $prints }    闪卡 · { $foils }    镀膜 · { $etched }
+ImportSharedFlavorName = 多张牌共用的风味名称
+ImportLeftOutShared = 已省略，为多张牌共用的风味名称：{ $count }
+ImportFlavorRead = 按风味名称读取：{ $flavor } → { $name }

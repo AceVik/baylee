@@ -76,6 +76,8 @@ fn shown_hand_matches(
             name: shown,
             english_name: &card.name,
             alt_names: &[],
+            flavor_names: &[],
+            shared_flavor_names: &[],
             type_line: &line,
             kinds: &[],
             oracle: "",

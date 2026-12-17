@@ -17,6 +17,11 @@
 //! its English name, and the other spellings of those two
 //! ([`PoolCard::alt_names`]), and names in any other language stay out of
 //! [`crate::cardquery::Facts`] altogether ([`PoolCard::foreign_names`]).
+//!
+//! A **flavor name** is in no language, so every client reads it
+//! ([`PoolCard::flavor_names`], [`PoolCard::shared_flavor_names`]): typing
+//! "Volcano of Roku's Island" finds Valakut, the Molten Pinnacle, which the
+//! row still shows by its own name and picture.
 
 use crate::cardquery::{Colors, Facts, Flag, Query, Surface};
 use crate::deckbuilder::{Coverage, PoolCard};
@@ -232,6 +237,8 @@ fn pool_facts<'a>(card: &'a PoolCard, flags: &'a [Flag]) -> Facts<'a> {
         name: &card.name,
         english_name: &card.english_name,
         alt_names: &card.alt_names,
+        flavor_names: &card.flavor_names,
+        shared_flavor_names: &card.shared_flavor_names,
         type_line: &card.type_line,
         kinds: &card.kinds,
         oracle: &card.oracle_text,
@@ -299,6 +306,62 @@ mod tests {
             assert!(
                 !pool_card_matches(&parse(missed), &card, Surface::POOL),
                 "{missed}"
+            );
+        }
+    }
+
+    /// The 0.4.1 smoke test: the name TLE 61 prints finds the card it is,
+    /// in any case, the way its own name does, and from every language. A
+    /// name another card prints too is offered here, where a deck row
+    /// refuses it. The rows are fixtures, as the gateway sends them.
+    #[test]
+    fn a_flavor_name_finds_its_card() {
+        let valakut = PoolCard {
+            name: "Valakut, la Cumbre Fundida".to_string(),
+            english_name: "Valakut, the Molten Pinnacle".to_string(),
+            flavor_names: vec!["Volcano of Roku's Island".to_string()],
+            shared_flavor_names: vec!["Fixture Peak".to_string()],
+            ..PoolCard::default()
+        };
+        for found in [
+            "Volcano of Roku's Island",
+            "volcano of roku's island",
+            "VOLCANO OF ROKU'S",
+            "roku's island",
+            "!\"Volcano of Roku's Island\"",
+            "name:volcano",
+            "fixture peak",
+            // The card's own names still find it.
+            "valakut",
+            "cumbre",
+        ] {
+            assert!(
+                pool_card_matches(&parse(found), &valakut, Surface::POOL),
+                "{found}"
+            );
+        }
+        for missed in ["volcano of zuko", "!volcano"] {
+            assert!(
+                !pool_card_matches(&parse(missed), &valakut, Surface::POOL),
+                "{missed}"
+            );
+        }
+        // The same fold as every other name, whatever that fold is: an
+        // apostrophe or a case variant answers for a flavor name exactly as
+        // it does for a card's own name.
+        let jace = PoolCard {
+            english_name: "Jace's Erasure".to_string(),
+            ..PoolCard::default()
+        };
+        for (alias, own) in [
+            ("Roku\u{2019}s Island", "Jace\u{2019}s Erasure"),
+            ("ROKU'S ISLAND", "JACE'S ERASURE"),
+            ("rokus island", "jaces erasure"),
+        ] {
+            assert_eq!(
+                pool_card_matches(&parse(alias), &valakut, Surface::POOL),
+                pool_card_matches(&parse(own), &jace, Surface::POOL),
+                "{alias} against {own}"
             );
         }
     }

@@ -170,6 +170,8 @@ fn facts<'a>(
         name,
         english_name: "Lightning Bolt",
         alt_names: alt,
+        flavor_names: &[],
+        shared_flavor_names: &[],
         type_line: "Instant",
         kinds,
         oracle: "Lightning Bolt deals 3 damage to any target.",

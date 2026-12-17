@@ -187,6 +187,22 @@ pub struct PoolCard {
     /// the gateway has no catalog.
     #[serde(default)]
     pub foreign_names: Vec<String>,
+    /// Flavor names a printing of it carries instead of its own (Scryfall's
+    /// `flavor_name`: Volcano of Roku's Island is Valakut, the Molten
+    /// Pinnacle), which no other card prints and no card is called.
+    ///
+    /// A way in and never a way the card is shown: a search finds the card
+    /// by one, and a pasted deck line naming one resolves to it
+    /// ([`DeckBuilder::named`]) after every real name has been asked; the row
+    /// is still drawn by [`Self::name`] and [`Self::scryfall_id`]. Empty
+    /// when the gateway has no catalog, and offline.
+    #[serde(default)]
+    pub flavor_names: Vec<String>,
+    /// Flavor names it shares with another card, which may be one the pool
+    /// lacks: a search offers it, a pasted line naming one resolves to no
+    /// card and the import says why.
+    #[serde(default)]
+    pub shared_flavor_names: Vec<String>,
 }
 
 impl PoolCard {
@@ -227,6 +243,8 @@ impl PoolCard {
             oracle_id: card.oracle_id.to_string(),
             alt_names: card.alt_names.clone(),
             foreign_names: card.foreign_names.clone(),
+            flavor_names: card.flavor_names.clone(),
+            shared_flavor_names: card.shared_flavor_names.clone(),
         }
     }
 
@@ -266,6 +284,34 @@ impl PoolCard {
             return None;
         }
         Some((self.cmc as usize).min(CURVE_BUCKETS - 1))
+    }
+}
+
+/// What a name a deck row gives reaches in the pool
+/// ([`DeckBuilder::named`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Named {
+    /// A card called that: in English, in another language, or by
+    /// Scryfall's whole `Front // Back` spelling.
+    Card(usize),
+    /// A card one of whose printings carries that flavor name, which no
+    /// other card prints and no card is called. The row is the card's: its
+    /// own name, and none of the flavor printing's art.
+    Flavor(usize),
+    /// A flavor name more than one card prints, which names neither.
+    Shared,
+    /// Nothing the pool knows.
+    Unknown,
+}
+
+impl Named {
+    /// The pool slot, where the name reaches exactly one card.
+    #[must_use]
+    pub const fn slot(self) -> Option<usize> {
+        match self {
+            Self::Card(slot) | Self::Flavor(slot) => Some(slot),
+            Self::Shared | Self::Unknown => None,
+        }
     }
 }
 
@@ -1218,6 +1264,8 @@ pub fn rarity_label(rarity: Rarity, lang: Lang) -> &'static str {
 
 #[cfg(test)]
 mod edits_tests;
+#[cfg(test)]
+mod flavor_tests;
 #[cfg(test)]
 mod legality_tests;
 #[cfg(test)]
