@@ -394,20 +394,20 @@ class Pusher:
         info = f"{FIT}/last.json"
         if not os.path.exists(info): return
         record = json.load(open(info))
-        if self.pushed == record: return
+        if self.pushed is not None and {k: v for k, v in self.pushed.items() if k != "sha256"} == record: return
         snap = f"{FIT}/.push.pt"
         if os.path.exists(snap): os.remove(snap)
         try: os.link(f"{FIT}/last.pt", snap)        # the trainer renames a new last.pt in; this inode stays as it is
         except FileNotFoundError: return
         if json.load(open(info)) != record: os.remove(snap); return   # replaced meanwhile: the next round takes the new one
-        t0 = time.time(); record = dict(record, sha256=sha_of(snap))
+        taken = record; t0 = time.time(); record = dict(record, sha256=sha_of(snap))
         rc("copyto", snap, f"{REMOTE}/fit/last.pt.partial")
         if remote_has("fit/last.pt"):
             rc("moveto", f"{REMOTE}/fit/last.pt", f"{REMOTE}/fit/last.prev.pt")
             rc("moveto", f"{REMOTE}/fit/last.json", f"{REMOTE}/fit/last.prev.json", check=False)
         rc("moveto", f"{REMOTE}/fit/last.pt.partial", f"{REMOTE}/fit/last.pt")
         write_json(f"{FIT}/.push.json", record); rc("copyto", f"{FIT}/.push.json", f"{REMOTE}/fit/last.json")
-        os.remove(snap); self.pushed = json.load(open(info)) if os.path.exists(info) else record
+        os.remove(snap); self.pushed = taken   # a newer last.json written meanwhile is pushed in the next round
         self.count += 1
         say(f"checkpoint attempts={record['attempts']} pending={record.get('pending')} pushed in {time.time() - t0:.0f} s ({record['bytes'] >> 20} MiB)")
         with HB_LOCK: HB["checkpoint"] = dict(attempts=record["attempts"], utc=record["utc"], pushed_seconds=round(time.time() - t0))
