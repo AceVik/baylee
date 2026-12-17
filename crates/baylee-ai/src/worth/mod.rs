@@ -2165,7 +2165,8 @@ impl HeuristicAgent {
                         | baylee_cards_dsl::TriggerRemember::EventSubject
                         | baylee_cards_dsl::TriggerRemember::EachCreatedToken
                         | baylee_cards_dsl::TriggerRemember::SacrificedObject
-                        | baylee_cards_dsl::TriggerRemember::EachExiledThisWay,
+                        | baylee_cards_dsl::TriggerRemember::EachExiledThisWay
+                        | baylee_cards_dsl::TriggerRemember::TargetController,
                     ..
                 }
                 | Effect::RegisterDelayedTrigger {
@@ -2180,7 +2181,8 @@ impl HeuristicAgent {
                         | baylee_cards_dsl::TriggerRemember::EventSubject
                         | baylee_cards_dsl::TriggerRemember::EachCreatedToken
                         | baylee_cards_dsl::TriggerRemember::SacrificedObject
-                        | baylee_cards_dsl::TriggerRemember::EachExiledThisWay,
+                        | baylee_cards_dsl::TriggerRemember::EachExiledThisWay
+                        | baylee_cards_dsl::TriggerRemember::TargetController,
                     ..
                 }
                 | Effect::RegisterDelayedTrigger {

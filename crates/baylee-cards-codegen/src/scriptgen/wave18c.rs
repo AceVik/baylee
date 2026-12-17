@@ -270,6 +270,23 @@ impl Tx<'_> {
             Some("True") => true,
             Some(_) => return None,
         };
+        // "Counter target spell. Its controller …" (Arcane Denial): the line
+        // remembers the spell it targets, and a later instruction reads it
+        // back as `RememberedController`. Only a spell this line targets
+        // itself, with something after it to read the memory.
+        let remembers_target = match p.take("RememberTargets").as_deref() {
+            None | Some("False") => false,
+            Some("True") => true,
+            Some(_) => return None,
+        };
+        if remembers_target
+            && !(has_sub
+                && targets_here
+                && defined.is_none()
+                && target.is_some_and(|t| t.starts_with("TargetSpec::Spell(")))
+        {
+            return None;
+        }
         if (rem_count || rem_cmc) && !has_sub {
             return None;
         }
@@ -373,6 +390,9 @@ impl Tx<'_> {
         };
         if destroy_source {
             effects.push("Effect::DestroyCounteredAbilitySource".to_string());
+        }
+        if remembers_target {
+            self.counter_remembered_target = true;
         }
         Some(effects)
     }

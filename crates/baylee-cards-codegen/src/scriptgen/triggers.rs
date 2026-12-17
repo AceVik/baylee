@@ -3961,11 +3961,22 @@ impl Tx<'_> {
         target: Option<&str>,
         chain: &Chain,
     ) -> Option<String> {
-        if p.has("NextTurn") {
-            return self.deny(format!(
-                "a delayed trigger at `Phase {phase}` with `NextTurn$`"
-            ));
-        }
+        // "At the beginning of the next turn's upkeep" (CR 603.7a): the next
+        // upkeep step to begin, whoever's turn it is. It is the next turn's
+        // even when this resolves during an upkeep, which has begun already.
+        let next_turn = match p.take("NextTurn").as_deref() {
+            None | Some("False") => false,
+            Some("True")
+                if phase == "Upkeep" && matches!(p.peek("ValidPlayer"), None | Some("Player")) =>
+            {
+                true
+            }
+            Some(_) => {
+                return self.deny(format!(
+                    "a delayed trigger at `Phase {phase}` with `NextTurn$`"
+                ));
+            }
+        };
         let step = match phase {
             "Upkeep" => "DelayedStep::Upkeep",
             "Draw" => "DelayedStep::Draw",
@@ -3977,7 +3988,7 @@ impl Tx<'_> {
             _ => return self.deny(format!("a delayed trigger at `Phase {phase}`")),
         };
         let whose = match p.take("ValidPlayer").as_deref() {
-            None | Some("Player") if phase == "Upkeep" => {
+            None | Some("Player") if phase == "Upkeep" && !next_turn => {
                 return self.deny(
                     "a delayed trigger at `Phase Upkeep` without `NextTurn$ True`".to_string(),
                 );
@@ -4036,7 +4047,13 @@ impl Tx<'_> {
             p.take("ConditionCompare");
         }
         let cond = self.delayed_optional_condition(p)?;
-        let (effects, targets) = self.parse_delayed_body(p, None, optional)?;
+        let saved_player = std::mem::replace(
+            &mut self.delayed_remembers_player,
+            remember == "TriggerRemember::TargetController",
+        );
+        let body = self.parse_delayed_body(p, None, optional);
+        self.delayed_remembers_player = saved_player;
+        let (effects, targets) = body?;
         if let Some(key) = p.first_key() {
             return self.deny(format!("unclaimed parameter `DelayedTrigger.{key}`"));
         }
@@ -4462,6 +4479,15 @@ impl Tx<'_> {
                 }
             }
             Some(def) if self.is_event_object_defined(def) => Some("TriggerRemember::EventObject"),
+            // The controller of the one spell a `Counter | RememberTargets$`
+            // line remembered: "its controller" (Arcane Denial).
+            Some("RememberedController")
+                if self.counter_remembered_target
+                    && !multi_target
+                    && target.is_some_and(|t| t.starts_with("TargetSpec::Spell(")) =>
+            {
+                Some("TriggerRemember::TargetController")
+            }
             Some(_) => None,
         }
     }

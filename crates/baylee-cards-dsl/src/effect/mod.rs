@@ -213,6 +213,15 @@ pub enum TriggerRemember {
     /// trigger (*Rescue from the Underworld*, CR 603.7a). Appended to preserve
     /// replay identities.
     TargetAndSacrificed,
+    /// The controller of the first chosen target as it last existed when this
+    /// resolution began (`CR 608.2h`), bound as the delayed trigger's
+    /// `PlayerRel::EventPlayer`, with no object: Arcane Denial's "Its
+    /// controller may draw up to two cards at the beginning of the next
+    /// turn's upkeep" after the spell it named was countered, a countered
+    /// copy that ceased to exist (`CR 707.10a`) included. Nothing is
+    /// registered when that player has left the game (`CR 800.4a`).
+    /// Appended to preserve replay identities.
+    TargetController,
 }
 
 /// What gates an on-resolution reflexive stack trigger (CR 603.12).

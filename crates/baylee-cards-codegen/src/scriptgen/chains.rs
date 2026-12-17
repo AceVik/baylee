@@ -50,6 +50,7 @@ impl Tx<'_> {
         let saved_removed_counters = self.chain_prev_removed_counters;
         let saved_countered = self.countered_this_way;
         let saved_rem_cmc = self.remembered_cmc;
+        let saved_counter_rem_target = self.counter_remembered_target;
         let saved_wave28_obj_tgt = self.wave28_chain_has_object_target;
         let saved_wave28_rem_player = self.wave28_remembered_target_player;
         if !self.in_chain_resolution {
@@ -62,6 +63,7 @@ impl Tx<'_> {
         self.wave28_remembered_target_player = saved_wave28_rem_player;
         self.wave28_chain_has_object_target = saved_wave28_obj_tgt;
         self.remembered_cmc = saved_rem_cmc;
+        self.counter_remembered_target = saved_counter_rem_target;
         self.countered_this_way = saved_countered;
         self.chain_prev_removed_counters = saved_removed_counters;
         self.chain_prev_lose_life = saved_lose_life;
@@ -10016,6 +10018,16 @@ impl Tx<'_> {
             && target.is_none()
         {
             return Some("PlayerRel::ControllerOfEvent");
+        }
+        // The player a delayed trigger remembered (`TriggerRemember::
+        // TargetController`), bound as its event player.
+        if defined == Some("DelayTriggerRemembered")
+            && self.in_delayed
+            && self.delayed_remembers_player
+            && target.is_none()
+            && !targets_a_player
+        {
+            return Some("PlayerRel::EventPlayer");
         }
         if matches!(defined, Some("ChosenPlayer" | "Player.Chosen"))
             && target.is_none()

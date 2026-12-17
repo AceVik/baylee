@@ -31,6 +31,7 @@ mod prevention_rules;
 mod promo_defects_w1w2;
 mod reader_unlocks;
 mod reading;
+mod remembered_controller;
 mod saga_ward_convoke;
 mod static_supertypes;
 mod target_damage;

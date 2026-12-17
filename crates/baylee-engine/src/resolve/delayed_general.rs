@@ -166,6 +166,25 @@ pub(super) fn resolve_remembered(
             }
             out
         }
+        // "Its controller" of the first target, as it last existed (CR
+        // 608.2h): read off the targets' look-back, so a spell this
+        // resolution countered, or a countered copy that no longer exists
+        // (CR 707.10a), still names the player who controlled it. A player
+        // who has left the game is nobody (CR 800.4a).
+        TriggerRemember::TargetController => super::players_of(
+            baylee_cards_dsl::PlayerRel::ControllerOfTarget,
+            state,
+            res.controller,
+            res,
+        )
+        .into_iter()
+        .filter(|player| !state.has_left(*player))
+        .take(1)
+        .map(|player| RememberedContext {
+            player: Some(player),
+            ..RememberedContext::default()
+        })
+        .collect(),
     }
 }
 
@@ -445,6 +464,7 @@ fn register_at_step(
                     | TriggerRemember::EachExiledThisWay
                     | TriggerRemember::SacrificedObject
                     | TriggerRemember::FirstTarget
+                    | TriggerRemember::TargetController
             )
         {
             return;

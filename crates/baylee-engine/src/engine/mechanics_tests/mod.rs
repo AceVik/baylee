@@ -43,6 +43,7 @@ mod crew_saddle;
 mod cycling;
 mod damaged_object;
 mod delayed_departure;
+mod delayed_target_controller;
 mod departed;
 mod destruction_order;
 mod destruction_receipts;
