@@ -131,6 +131,8 @@ def main() -> None:
     try:
         _main()
     except preempt.Preempted as stop:
+        import signal
+        signal.signal(signal.SIGTERM,signal.SIG_IGN)   # saved: a second request changes nothing
         print(f'[preempted] {stop}: saved; resume with --resume last.pt',flush=True)
         sys.exit(preempt.EXIT_PREEMPTED)
 
