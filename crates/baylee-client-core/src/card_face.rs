@@ -303,6 +303,15 @@ pub struct PrintedTypes {
 }
 
 impl PrintedTypes {
+    /// Whether `object` still has exactly the types it was printed with: if
+    /// not, its face reads the line [`CardFace::from_object`] builds of the
+    /// engine's English type words, which the caller then puts into the
+    /// player's language (`type_names::type_line`, report 01a280a4).
+    #[must_use]
+    pub fn hold_for(self, object: &PublicObject) -> bool {
+        self.still_hold(&Characteristics::projected(object))
+    }
+
     /// Whether the object still has exactly the types it was printed with.
     fn still_hold(self, object: &Characteristics) -> bool {
         self.supertypes == object.supertypes

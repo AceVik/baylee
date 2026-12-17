@@ -283,4 +283,40 @@ mod tests {
         }
         assert!(count > 0);
     }
+
+    /// Report 01a26484 named a spell, but the chooser is the activation's
+    /// too (`abilities/activation.rs` asks the same question with the
+    /// ability's own `AbilityRef`): every activated ability that prints
+    /// "A or B" as part of its cost names both halves on its buttons, so no
+    /// card falls back to "Pay the first cost option?".
+    ///
+    /// No activation prints one yet (17.12.2026: every `CostPart::Either` is
+    /// a spell's additional cost), so this stands guard for the first that
+    /// does.
+    #[test]
+    fn every_current_either_activation_has_two_concrete_costs() {
+        for card in baylee_cards::all() {
+            for (at, ability) in card.abilities.iter().enumerate() {
+                let parts = match ability {
+                    AbilityDef::Activated { cost, .. }
+                    | AbilityDef::ActivatedConditional { cost, .. }
+                    | AbilityDef::ModalActivated { cost, .. } => cost.parts,
+                    _ => continue,
+                };
+                let choices = parts
+                    .iter()
+                    .filter(|part| matches!(part, CostPart::Either(..)));
+                for (i, _) in choices.enumerate() {
+                    let p = pending(
+                        Some(AbilityRef::new(card.index, u32::try_from(at).unwrap())),
+                        u8::try_from(i).unwrap(),
+                    );
+                    let [a, b] = cost_choice_labels(&p, Lang::En).unwrap_or_else(|| {
+                        panic!("missing costs for {} ability {at}", card.oracle_id)
+                    });
+                    assert!(!a.is_empty() && !b.is_empty() && a != b);
+                }
+            }
+        }
+    }
 }

@@ -63,11 +63,21 @@ pub(crate) fn translated_line(line: &str, lang: Lang) -> Cow<'_, str> {
     let (source, subtypes) = line
         .split_once('—')
         .map_or((line.trim(), None), |(a, b)| (a.trim(), Some(b.trim())));
-    let Some(&head) = names.get(source) else {
-        return Cow::Borrowed(line);
+    // A head no printing ever had is composed of the ones some printing did
+    // (report 01a280a4: "Basic Artifact Land — Forest" under a Mycosynth
+    // Lattice stood in English, its subtype with it, beside "Artefakt,
+    // Land"); a head that is not English type words at all is left alone.
+    let known = names.get(source).copied();
+    let composed = match known {
+        Some(_) => None,
+        None => match composed_head(source, names, lang) {
+            Some(made) => Some(made),
+            None => return Cow::Borrowed(line),
+        },
     };
+    let head: &str = composed.as_deref().or(known).unwrap_or_default();
     let Some(subtypes) = subtypes else {
-        return Cow::Borrowed(head);
+        return composed.map_or(Cow::Borrowed(known.unwrap_or_default()), Cow::Owned);
     };
     // “Land” is identical in German and English. Do not insert commas
     // into an already localised compound or an unfamiliar name on replay.
@@ -101,6 +111,91 @@ pub(crate) fn translated_line(line: &str, lang: Lang) -> Cow<'_, str> {
         }
     }
     Cow::Owned(translated)
+}
+
+/// An English type line's head (its supertypes and card types) that no
+/// printing has, put together from heads some printing does have: what an
+/// effect makes of a card no card is printed as (a Forest under a Mycosynth
+/// Lattice is a "Basic Artifact Land", which German prints nowhere, while
+/// "Basic Land" and "Artifact" it does). The supertypes stand with the
+/// longest run of card types they are printed with ("Standardland"), or
+/// alone where the vocabulary has them alone; the runs are joined as the
+/// language joins two names. `None` where a word is no English supertype or
+/// card type (a line already in the player's language) or a piece has no
+/// name in it: then the line stays as it came.
+fn composed_head(source: &str, names: &Names, lang: Lang) -> Option<String> {
+    use baylee_core::types::{SupertypeSet, TypeSet};
+    let supertypes = [
+        SupertypeSet::BASIC,
+        SupertypeSet::LEGENDARY,
+        SupertypeSet::ONGOING,
+        SupertypeSet::SNOW,
+        SupertypeSet::WORLD,
+        SupertypeSet::HOST,
+    ]
+    .into_iter()
+    .fold(SupertypeSet::EMPTY, SupertypeSet::union);
+    let card_types = [
+        TypeSet::ARTIFACT,
+        TypeSet::BATTLE,
+        TypeSet::CREATURE,
+        TypeSet::ENCHANTMENT,
+        TypeSet::INSTANT,
+        TypeSet::KINDRED,
+        TypeSet::LAND,
+        TypeSet::PLANESWALKER,
+        TypeSet::SORCERY,
+    ]
+    .into_iter()
+    .fold(TypeSet::EMPTY, TypeSet::union);
+    let words: Vec<&str> = source.split_whitespace().collect();
+    let first_type = words
+        .iter()
+        .position(|w| !supertypes.words().any(|s| s == *w))?;
+    let (supers, types) = words.split_at(first_type);
+    if !types.iter().all(|w| card_types.words().any(|t| t == *w)) {
+        return None;
+    }
+    // Card types into the fewest runs the vocabulary names, longest first.
+    let runs = |types: &[&str]| -> Option<Vec<&'static str>> {
+        let mut out = Vec::new();
+        let mut at = 0;
+        while at < types.len() {
+            let (end, name) = (at + 1..=types.len()).rev().find_map(|end| {
+                names
+                    .get(types[at..end].join(" ").as_str())
+                    .map(|n| (end, *n))
+            })?;
+            out.push(name);
+            at = end;
+        }
+        Some(out)
+    };
+    let mut pieces: Vec<&'static str> = Vec::new();
+    if supers.is_empty() {
+        pieces = runs(types)?;
+    } else {
+        let lead = supers.join(" ");
+        // The longest run of card types the supertypes are printed with,
+        // the rightmost of equal length (the noun a supertype stands on).
+        let with = (1..=types.len()).rev().find_map(|len| {
+            (0..=types.len() - len).rev().find_map(|from| {
+                let key = format!("{lead} {}", types[from..from + len].join(" "));
+                names
+                    .get(key.as_str())
+                    .map(|name| (from, from + len, *name))
+            })
+        });
+        if let Some((from, to, name)) = with {
+            pieces.extend(runs(&types[..from])?);
+            pieces.push(name);
+            pieces.extend(runs(&types[to..])?);
+        } else {
+            pieces.push(*names.get(lead.as_str())?);
+            pieces.extend(runs(types)?);
+        }
+    }
+    Some(pieces.join(separator(lang)))
 }
 
 /// German translations for common Magic token names that are not themselves
@@ -257,5 +352,66 @@ mod tests {
         assert_eq!(token_name("Marit Lage", Lang::De), "Marit Lage");
         assert_eq!(token_name("Soldier", Lang::En), "Soldier");
         assert_eq!(token_name("Treasure", Lang::En), "Treasure");
+    }
+
+    /// Report 01a280a4: a Forest under a Mycosynth Lattice read "Basic
+    /// Artifact Land — Forest" in a German client, beside "Artefakt, Land",
+    /// because no printing has that head. It is composed of heads printings
+    /// have, and its subtype is translated with it.
+    #[test]
+    fn a_head_no_card_prints_is_composed_of_heads_that_cards_do() {
+        assert_eq!(
+            type_line("Basic Artifact Land — Forest", Lang::De),
+            "Artefakt, Standardland — Wald"
+        );
+        assert_eq!(
+            type_line("Enchantment Artifact", Lang::De),
+            "Verzauberung, Artefakt"
+        );
+        // A head some printing has keeps that printing's words.
+        assert_eq!(
+            type_line("Legendary Enchantment Artifact", Lang::De),
+            "Legendäres Verzauberungsartefakt"
+        );
+        // A line already in the player's language, or with a word that is no
+        // English type, is left as it came.
+        for line in ["Legendäre Kreatur — Elf", "Artifact Gizmo — Forest"] {
+            assert_eq!(type_line(line, Lang::De), line);
+        }
+    }
+
+    /// Every language turns the heads an effect makes (a Lattice over basics,
+    /// lands animated under it, enchantments made artifacts) into its own
+    /// words, subtypes included: none of them comes back in English.
+    #[test]
+    fn every_language_composes_the_heads_effects_make() {
+        let heads = [
+            "Basic Artifact Land — Forest",
+            "Basic Artifact Land Creature — Forest",
+            "Basic Snow Artifact Land — Island",
+            "Artifact Land Creature — Forest Island",
+            "Enchantment Artifact",
+            "Legendary Artifact Land Creature",
+        ];
+        for lang in Lang::SUPPORTED.into_iter().filter(|l| *l != Lang::En) {
+            for line in heads {
+                let said = type_line(line, lang);
+                assert_ne!(said, line, "{lang:?}");
+                let english = [
+                    "Basic",
+                    "Artifact",
+                    "Snow",
+                    "Enchantment",
+                    "Legendary",
+                    "Forest",
+                ];
+                assert!(
+                    !said
+                        .split(|c: char| !c.is_alphabetic())
+                        .any(|word| english.contains(&word)),
+                    "{lang:?}: {said}"
+                );
+            }
+        }
     }
 }

@@ -1716,6 +1716,7 @@ pub mod hint;
 mod ledge;
 pub mod lostbanner;
 pub mod tower;
+pub mod type_notice;
 pub use ledge::ai_log::update_ai_log;
 pub mod hand_drawer;
 pub use baylee_client_kit::motion;

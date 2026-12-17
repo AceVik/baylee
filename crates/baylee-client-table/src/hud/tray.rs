@@ -860,7 +860,16 @@ pub fn sync_tray(
         duel.interaction.as_ref(),
         view,
         band_in(window),
-        super::stack::stack_clearance(&duel, settings.stack_panel_at, window),
+        (
+            super::stack::stack_clearance(&duel, settings.stack_panel_at, window),
+            // In the band's coordinates, which start under the corner buttons.
+            super::stack::placed_panel(&duel, settings.stack_panel_at, window).map(|panel| {
+                Rect::from_corners(
+                    panel.min - Vec2::Y * super::TOP_CLEAR,
+                    panel.max - Vec2::Y * super::TOP_CLEAR,
+                )
+            }),
+        ),
         settings.zone_browser,
     );
     let keys = prefs.as_deref().and_then(|prefs| keys_hint(prefs, lang));
@@ -1405,16 +1414,20 @@ fn head_button(commands: &mut Commands, fonts: &UiFonts, mark: char) -> Entity {
         .id()
 }
 
-/// A question opens its sheet at the centre of the table, even beside
-/// the stack. Leave an equal gap around it where there is room. A sheet
-/// opened by hand can use the entire band left of the stack and recover
-/// a position chosen by the player.
+/// A question opens its sheet at the centre of the window, even beside
+/// the stack. Beside a panel in its column (`stack_clear`) it narrows
+/// evenly, keeping that centre; a panel the player put elsewhere (`panel`,
+/// band coordinates) it steps aside from by the least that clears it, and
+/// only where neither side has the room does it stay centred over it
+/// (reports 01a266f2, 01a2667b; docs/client.md §"Combat and table panels
+/// (September 2026)"). A sheet opened by hand can use the entire band left
+/// of the stack and recover a position chosen by the player.
 fn tray_placement(
     browser: &Browser,
     interaction: Option<&baylee_client_core::Interaction>,
     view: &PlayerView,
     full_band: (f32, f32),
-    stack_clear: f32,
+    (stack_clear, panel): (f32, Option<Rect>),
     stored: Option<Placement>,
 ) -> (Placement, bool) {
     let left_clear = if browser.for_choice() {
@@ -1438,7 +1451,39 @@ fn tray_placement(
     };
     let maximised = place.is_maximised(band);
     place.left += left;
+    if browser.for_choice()
+        && let Some(panel) = panel
+    {
+        place = step_aside(place, full_band.0, panel);
+    }
     (place, maximised)
+}
+
+/// The gap a question's sheet keeps from a stack panel it steps aside from,
+/// and from the window's edges while it does.
+const ASIDE_GAP: f32 = 12.0;
+
+/// `place` moved across by the least that takes it off `panel`, inside a
+/// band `width` wide; `place` itself where it lies clear, or where neither
+/// side has the room (a narrow window, a panel put in the middle).
+fn step_aside(place: Placement, width: f32, panel: Rect) -> Placement {
+    let sheet = Rect::new(
+        place.left,
+        place.top,
+        place.left + place.width,
+        place.top + place.height,
+    );
+    if sheet.intersect(panel).is_empty() {
+        return place;
+    }
+    [
+        panel.min.x - ASIDE_GAP - place.width,
+        panel.max.x + ASIDE_GAP,
+    ]
+    .into_iter()
+    .filter(|left| *left >= ASIDE_GAP && left + place.width <= width - ASIDE_GAP)
+    .min_by(|a, b| (a - place.left).abs().total_cmp(&(b - place.left).abs()))
+    .map_or(place, |left| Placement { left, ..place })
 }
 
 /// Small complete offers keep the board visible and all rows directly reachable.

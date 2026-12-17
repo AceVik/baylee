@@ -132,6 +132,7 @@ pub mod timing;
 pub mod touch;
 pub mod tower;
 pub mod type_names;
+pub mod typechange;
 pub mod typechooser;
 pub mod usage;
 pub mod userdirs;

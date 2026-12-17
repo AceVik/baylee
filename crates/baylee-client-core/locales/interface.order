@@ -4532,3 +4532,9 @@ FreeArrangeHint
 FreeResetBoard
 FreeResetAll
 FreeDone
+LuckOfferAsk
+LuckOfferYes
+LuckOfferNo
+HudSharedTypesAll
+HudSharedTypesSome
+HudTypeMark

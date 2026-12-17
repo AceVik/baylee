@@ -282,3 +282,8 @@ pub const MOVE: char = '\u{f0b2}';
 /// An arrow turning back on itself (`rotate-left`, from the same cmap):
 /// put back where it was.
 pub const UNDO: char = '\u{f2ea}';
+/// Three stacked sheets (`layer-group`, read out of the shipped
+/// `fa-solid-900.ttf` cmap at U+F5FD): a card type the table's permanents
+/// gained together, said once at its middle (report 01a280a4) — the type
+/// layer (CR 613.1d) laid over all of them at once.
+pub const LAYERS: char = '\u{f5fd}';

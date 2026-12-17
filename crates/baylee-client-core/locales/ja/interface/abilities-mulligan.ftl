@@ -113,3 +113,7 @@ AimNext = 次の対象を選ぶ
 DeclareNone = なし
 KeepHand = キープ
 TakeMulligan = マリガン
+
+LuckOfferAsk = 初手：{ $card }を幸運カウンターが1個置かれた状態で戦場に出してゲームを開始する？そうした場合、手札からカードを1枚追放する。
+LuckOfferYes = 戦場に出し、1枚追放する
+LuckOfferNo = 手札に残す

@@ -119,3 +119,7 @@ AimNext = Nächstes Ziel
 DeclareNone = Keine
 KeepHand = Behalten
 TakeMulligan = Mulligan
+
+LuckOfferAsk = Starthand: das Spiel mit { $card } und einer Glücksmarke darauf im Spiel beginnen? Dann schickst du eine Karte aus deiner Hand ins Exil.
+LuckOfferYes = Ins Spiel, eine Karte ins Exil
+LuckOfferNo = Auf der Hand behalten

@@ -767,13 +767,139 @@ fn asking_for_stack_targets_keeps_short_and_long_lists_centred() {
             let band = band_in(Vec2::new(width, 960.0));
             let stack_clear = super::super::stack::STACK_PANEL_W + 24.0;
             for clearance in [0.0, stack_clear] {
-                let (place, _) =
-                    tray_placement(&browser, Some(&question), &view, band, clearance, None);
+                let (place, _) = tray_placement(
+                    &browser,
+                    Some(&question),
+                    &view,
+                    band,
+                    (clearance, None),
+                    None,
+                );
                 assert!((place.left + place.width / 2.0 - width / 2.0).abs() < 0.01);
                 assert!(place.left + place.width <= width - clearance + 0.01);
             }
         }
     }
+}
+
+/// Reports 01a266f2 and 01a2667b, after the stack panel became free (0.4.1):
+/// a question's sheet stands at the window's centre wherever the panel is;
+/// one it would lie over it steps aside from by the least that clears it,
+/// and only where neither side has the room does it stay centred over it.
+#[test]
+fn a_question_s_sheet_steps_aside_from_a_stack_panel_put_anywhere() {
+    use baylee_client_core::Interaction;
+    use baylee_engine::choice::{Pending, TargetPrompt};
+
+    let player = PlayerId::new(0);
+    let view = ViewBuilder::new(2)
+        .with_stack((1..=5).map(|id| printed(id, 0, "Spell", 1)).collect())
+        .build();
+    let question = Interaction::new(
+        Pending::ChooseTargets {
+            player,
+            options: view.stack.iter().map(|spell| spell.id).collect(),
+            player_options: vec![],
+            min: 1,
+            max: 1,
+            reason: TargetPrompt::Targets,
+        },
+        player,
+    );
+    let mut browser = Browser::new();
+    browser.follow(&view, Some(&question));
+    assert!(browser.for_choice());
+    let width = 1728.0;
+    let band = band_in(Vec2::new(width, 960.0));
+    let panel_w = super::super::stack::STACK_PANEL_W;
+    let at = |left: f32| Some(Rect::new(left, 0.0, left + panel_w, 400.0));
+    let place =
+        |panel| tray_placement(&browser, Some(&question), &view, band, (0.0, panel), None).0;
+    let centred = place(None);
+    let centre = |p: Placement| p.left + p.width / 2.0;
+    assert!((centre(centred) - width / 2.0).abs() < 0.01);
+    let clear_of = |p: Placement, panel: Option<Rect>| {
+        let panel = panel.unwrap();
+        p.left + p.width <= panel.min.x || p.left >= panel.max.x
+    };
+
+    // At the window's left edge on a wide window, clear of the sheet:
+    // nothing moves.
+    let wide = 2560.0;
+    let wide_band = band_in(Vec2::new(wide, 960.0));
+    let on_wide = |panel| {
+        tray_placement(
+            &browser,
+            Some(&question),
+            &view,
+            wide_band,
+            (0.0, panel),
+            None,
+        )
+        .0
+    };
+    assert_eq!(on_wide(at(12.0)), on_wide(None));
+    // There on this window its last pixels lie under the sheet, which steps
+    // right just past it.
+    let left_edge = at(12.0);
+    let stepped = place(left_edge);
+    assert!(clear_of(stepped, left_edge));
+    assert!((stepped.left - (12.0 + panel_w + ASIDE_GAP)).abs() < 0.01);
+    // Over the sheet's right half: the sheet steps left, as little as it
+    // must, and keeps its size.
+    let wide_centred = on_wide(None);
+    let right_half = at(wide / 2.0 + 100.0);
+    let stepped = on_wide(right_half);
+    assert!(clear_of(stepped, right_half));
+    assert!(stepped.left < wide_centred.left);
+    assert_eq!(
+        (stepped.width, stepped.top, stepped.height),
+        (wide_centred.width, wide_centred.top, wide_centred.height)
+    );
+    assert!((stepped.left + stepped.width - (wide / 2.0 + 100.0 - ASIDE_GAP)).abs() < 0.01);
+    // Over its left half: it steps right.
+    let left_half = at(wide / 2.0 - 100.0 - panel_w);
+    let stepped = on_wide(left_half);
+    assert!(clear_of(stepped, left_half) && stepped.left > wide_centred.left);
+    // Below the sheet's foot it covers nothing.
+    let low = Some(Rect::new(
+        width / 2.0,
+        centred.top + centred.height + 1.0,
+        width / 2.0 + panel_w,
+        band.1,
+    ));
+    assert_eq!(place(low), centred);
+    // In the window's middle, with no room on either side, it stays centred.
+    let narrow_band = band_in(Vec2::new(1280.0, 960.0));
+    let narrow = tray_placement(
+        &browser,
+        Some(&question),
+        &view,
+        narrow_band,
+        (
+            0.0,
+            Some(Rect::new(
+                640.0 - panel_w / 2.0,
+                0.0,
+                640.0 + panel_w / 2.0,
+                400.0,
+            )),
+        ),
+        None,
+    )
+    .0;
+    assert!((centre(narrow) - 640.0).abs() < 0.01);
+    // A sheet the player opened by hand keeps where they put it.
+    let mut by_hand = Browser::new();
+    by_hand.open_at(BrowseZone::Graveyard(player));
+    let stored = Placement {
+        left: width / 2.0,
+        top: 40.0,
+        width: 600.0,
+        height: 500.0,
+    };
+    let (kept, _) = tray_placement(&by_hand, None, &view, band, (0.0, right_half), Some(stored));
+    assert_eq!(kept.left, stored.left);
 }
 
 /// Report 03: the lit Confirm under a retarget's rows carries the question's
@@ -1272,7 +1398,7 @@ fn trigger_order_dialog_stays_centred_and_closes_after_the_answer() {
         duel.interaction.as_ref(),
         &view_ordering,
         band,
-        stack_clear,
+        (stack_clear, None),
         None,
     );
     assert!((place.left + place.width / 2.0 - band.0 / 2.0).abs() < 0.01);

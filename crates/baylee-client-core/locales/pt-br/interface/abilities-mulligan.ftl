@@ -118,3 +118,7 @@ AimNext = Escolher alvo em seguida
 DeclareNone = Nenhum
 KeepHand = Manter
 TakeMulligan = Mulligan
+
+LuckOfferAsk = Mão inicial: começar o jogo com { $card } no campo de batalha com um marcador de sorte? Se fizer isso, você exila um card da sua mão.
+LuckOfferYes = Ao campo de batalha, exilar um card
+LuckOfferNo = Manter na mão

@@ -1774,8 +1774,28 @@ fn yes_no_words(
             face,
             guessed_in_hand,
         } => reveal_guess_words(table, *guesser, *card, *face, *guessed_in_hand),
-        YesNoPrompt::Generic => ("Yes or no?".into(), "yes".into(), "no".into()),
+        YesNoPrompt::Generic => source
+            .and_then(baylee_client_core::interaction::luck_offer_card)
+            .map_or_else(
+                || ("Yes or no?".into(), "yes".into(), "no".into()),
+                luck_offer_words,
+            ),
     }
+}
+
+/// Gemstone Caverns' opening-hand offer (CR 103.6a, report 01a27940): the
+/// engine asks it as a plain yes-or-no, and "Yes or no?" left the seat to
+/// guess as it left the table's player. The deal is said whole: the land,
+/// its luck counter, and the card from the hand it costs.
+fn luck_offer_words(card: &str) -> (String, String, String) {
+    (
+        format!(
+            "Opening hand: begin the game with {card} on the battlefield with a luck counter on \
+             it? If you do, you then exile a card from your hand."
+        ),
+        format!("put {card} onto the battlefield and exile a card from your hand"),
+        format!("keep {card} in your hand"),
+    )
 }
 
 /// Time Vault's turn trade, both consequences named.

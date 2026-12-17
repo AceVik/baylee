@@ -645,6 +645,36 @@ pub(in crate::hud) fn stack_clearance(
     EDGE + STACK_PANEL_W + 12.0
 }
 
+/// The room an open stack's panel stands in where the player has put it
+/// ([`crate::settings::ClientSettings::stack_panel_at`], clamped as
+/// [`room_for`] clamps it at every read), in window pixels: its width, from
+/// its top down to the most it may grow to. `None` in its column (that is
+/// [`stack_clearance`]'s), on a phone, and while the stack is empty. A
+/// question's sheet steps aside from it (`tray::tray_placement`, reports
+/// 01a266f2 and 01a2667b).
+#[must_use]
+pub(in crate::hud) fn placed_panel(
+    duel: &Duel,
+    placed: Option<crate::settings::StackPanelPlace>,
+    window: Vec2,
+) -> Option<Rect> {
+    use baylee_client_core::tableview::TableFrame;
+    let at = placed?;
+    if duel.board.as_ref().is_none_or(|b| b.stack.is_empty())
+        || TableFrame::of(window.x, window.y) == TableFrame::Phone
+    {
+        return None;
+    }
+    let room = room_for(window, (duel.hand_shown, 0.0), Some(at), 0.0);
+    let left = window.x - room.right - room.width;
+    Some(Rect::new(
+        left,
+        room.top,
+        left + room.width,
+        room.top + room.max_height,
+    ))
+}
+
 /// Whether an open stack's panel stands in its column on the right edge:
 /// what a gate on [`stack_clearance`] compares, since the drag writes the
 /// place without marking the settings changed.

@@ -118,3 +118,7 @@ AimNext = Viser ensuite
 DeclareNone = Aucun
 KeepHand = Garder
 TakeMulligan = Mulligan
+
+LuckOfferAsk = Main de départ : commencer la partie avec { $card } sur le champ de bataille avec un marqueur chance ? Si vous le faites, vous exilez une carte de votre main.
+LuckOfferYes = Sur le champ de bataille, exiler une carte
+LuckOfferNo = La garder en main

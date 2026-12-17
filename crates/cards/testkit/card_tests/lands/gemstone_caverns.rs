@@ -26,7 +26,7 @@ fn gemstone_caverns_begins_on_battlefield_with_luck_counter_for_non_starting_pla
     let Pending::YesNo {
         player,
         prompt: YesNoPrompt::Generic,
-        ..
+        source,
     } = engine.pending().clone()
     else {
         panic!(
@@ -35,6 +35,21 @@ fn gemstone_caverns_begins_on_battlefield_with_luck_counter_for_non_starting_pla
         );
     };
     assert_eq!(player, p1);
+    // The question's source is the card's rule, by its place in the card's
+    // ability list: what the client and the seats read to say what yes does
+    // and what it costs (report 01a27940, `interaction::luck_offer_card`).
+    let source = source.expect("the question names its source");
+    let rule = baylee_cards::by_index(source.card)
+        .expect("in the pool")
+        .abilities_for_face(0)
+        .get(source.index as usize)
+        .expect("an ability of the card");
+    assert!(matches!(
+        rule,
+        baylee_cards_dsl::AbilityDef::Replacement(
+            baylee_cards_dsl::ReplacementRule::OpeningHandBattlefieldWithLuckCounterExilingHandCard
+        )
+    ));
     engine.apply(p1, PlayerAction::YesNo(true)).unwrap();
 
     let Pending::ChooseCards {
