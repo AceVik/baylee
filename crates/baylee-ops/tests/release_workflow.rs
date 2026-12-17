@@ -63,8 +63,9 @@ fn the_server_key_is_read_only_where_a_tag_signs_and_nothing_compiles() {
         "the server key leaves server-sign"
     );
     assert!(!sign.contains("BAYLEE_UPDATE_SIGNING_KEY"));
-    // Its signer is built where no secret is.
-    let signer = job(&workflow, "signer");
+    // Its signer is built where no secret is, in a job apart from the
+    // client's signer, so a failure there never holds the client's `sign`.
+    let signer = job(&workflow, "server-signer");
     assert!(
         signer.contains(
             "cargo build --locked -q -p baylee-ops --bin baylee-server-package --profile tools"
@@ -72,6 +73,12 @@ fn the_server_key_is_read_only_where_a_tag_signs_and_nothing_compiles() {
         "{signer}"
     );
     assert!(!signer.contains("secrets.") && !signer.contains("environment:"));
+    assert!(
+        sign.contains("needs: [version, server-package, server-signer]"),
+        "{sign}"
+    );
+    let client_signer = job(&workflow, "signer");
+    assert!(!client_signer.contains("server"), "{client_signer}");
 }
 
 #[test]
@@ -143,6 +150,14 @@ fn the_package_is_published_under_its_own_release_without_waiting_for_the_client
     let signature = publish.find("$stem.manifest.json.sig\"").unwrap();
     let manifest = publish.find("$stem.manifest.json\")").unwrap();
     assert!(archive < signature && signature < manifest, "{publish}");
+    // A re-run takes the manifest away before it replaces anything.
+    let gone = publish
+        .find("gh release delete-asset \"$release\" \"$stem.manifest.json\"")
+        .unwrap();
+    let replaced = publish
+        .find("gh release upload \"$release\" \"$file\" --clobber")
+        .unwrap();
+    assert!(gone < replaced, "{publish}");
     // The client release neither waits for nor carries the server package.
     let client = job(&workflow, "publish");
     assert!(!client.contains("server"), "{client}");

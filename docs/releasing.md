@@ -1192,7 +1192,7 @@ wiring.
 **Publishing.** `publish-server` runs as soon as `server-sign` has, whatever
 the client rows are doing, and creates `server/<tag>` with the three files
 (`gh release create` uploads to a draft and then publishes it whole); a
-re-run replaces the assets of one that exists, the manifest last, so a
+re-run takes the manifest away first and puts it back last, so a
 deploy that finds the manifest finds the others. The client release does not
 wait for it, and a server package that failed holds no client back: the
 server then waits for it, or builds the tag itself by hand.
@@ -1215,9 +1215,12 @@ The owner does this once, on their own machine, before the first tag with
    overwritten) and prints the public key.
 2. The public key in front of `scripts/server/server-release-keys`, landed
    on `main` before the tag.
-3. The environment `server-release` (Settings → Environments): deployment
-   branches and tags *Selected*, one tag rule `v*`, no branch. Then
-   `gh secret set BAYLEE_SERVER_SIGNING_KEY --env server-release < ~/.config/baylee-release/server-signing.key`.
+3. The environment `server-release`, made by hand first (Settings →
+   Environments → New): deployment branches and tags *Selected*, one tag
+   rule `v*`, no branch (not `main`). Only then
+   `gh secret set BAYLEE_SERVER_SIGNING_KEY --env server-release < ~/.config/baylee-release/server-signing.key`:
+   an environment that does not exist yet when a workflow first names it is
+   made without any rule, and any branch could then use the key.
    A required reviewer there makes every signing wait for an approval; that
    holds the server package, not the clients.
 4. On the server, the same public key in `/etc/baylee/server-release-keys`
@@ -1259,7 +1262,13 @@ build directory for every job, signing only on GitHub's image in a tag-only
 environment, and on the server the pinned key, the commit the manifest must
 name and every digest. With `release-signers` set up, that commit comes from
 a tag the owner signed, so a stolen server key alone cannot make the server
-take anything but a signed tag's commit. Building here again is one line
+take anything but a signed tag's commit. The `server/v*` tags of the
+packages' own releases fall outside the admin-only rule for `refs/tags/v*`:
+anyone with write access could make, move or delete such a release. That
+can hold a deploy back (a package that does not verify is refused, one that
+is missing is waited for), never slip one in; extending the ruleset to
+`refs/tags/server/*` is the owner's call, and the workflow's token then
+needs leave to create them. Building here again is one line
 (`BAYLEE_DEPLOY_FROM=source`) or one flag (`--from-source`); the server keeps
 its build toolchain for it (§"What the server builds with").
 

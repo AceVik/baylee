@@ -374,16 +374,20 @@ the server. Everything else goes on unchanged: the catalog's preparation,
 `after-switch`. The checkout still moves to the tag, for the hooks'
 sudoers rule.
 
-**Not yet.** No manifest on the release (`404`), or a download that failed
-on the way: nothing changes, the log says it waits, and the next run asks
-again. The release `server/<tag>` is published whole (`gh release create`
-uploads to a draft), as soon as the package is signed and while the client
-rows may still build; a re-run replaces its files, the manifest last. So a
-manifest without its signature or archive is a refusal, not a wait.
+**Not yet.** No manifest on the release (`404`), a manifest without its
+signature or archive yet, or a download that failed on the way: nothing
+changes, the log says it waits, and the next run asks again. The release
+`server/<tag>` is published whole (`gh release create` uploads to a
+draft), as soon as the package is signed and while the client rows may
+still build; a re-run takes the manifest away first and puts it back last.
+A signature or archive that does not fit the manifest is fetched against
+the manifest once more: gone or another, the release was being replaced
+while it was read, and that too is a wait, not a refusal.
 
-**Refused.** Anything else that does not verify is logged once with its
-reason (`refusing the server package of <tag>: …`), kept for `status`
-(`refused:`), and not tried again every minute (`last-release` moves on);
+**Refused.** Anything else that does not verify (a set that stays as it
+was included) is logged once with its reason (`refusing the server package
+of <tag>: …`), kept for `status` (`refused:`), and not tried again every
+minute (`last-release` moves on);
 with hooks the transaction stops at `package`, before `prepare`. Nothing is
 built in its place. Once the cause is fixed, `baylee-deploy stage <tag>`
 tries the package again; `baylee-deploy stage <tag> --from-source` builds
@@ -400,7 +404,9 @@ was to take a package but lost its tag refuses.
 **Going back.** `watch` never stages a tag older than the release deployed
 last (`/opt/baylee/state/deployed-tag`), in either setting: a newer release
 taken away, or an older one offered again, waits for an operator's
-`baylee-deploy stage <tag>`.
+`baylee-deploy stage <tag>`. Going back by hand stays where it went:
+`last-release`, the newest tag `watch` has seen, never moves below it, so
+a `stage v0.4.2` while v0.4.3 is out is not undone by the next timer run.
 
 **Adventure.** Where the `baylee-realm` unit is installed
 (`docs/adventure.md` §"On the production server"), its programs come with

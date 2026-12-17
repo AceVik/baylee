@@ -305,12 +305,26 @@ jobs:
           path: target/tools/baylee-update-sign
           retention-days: 1
           if-no-files-found: error
-      # The server package's signer (`server-sign`), on the same terms: built
-      # here, in its own cargo run, where no secret is.
-      - if: needs.version.outputs.server-package == 'on' && github.ref_type == 'tag'
-        run: cargo build --locked -q -p baylee-ops --bin baylee-server-package --profile tools
-      - if: needs.version.outputs.server-package == 'on' && github.ref_type == 'tag'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+
+  # The server package's signer (`server-sign`), built as `signer` builds the
+  # client's, where no secret is, and in a job apart from it: a failure here
+  # never holds the client's `sign` back.
+  server-signer:
+    needs: version
+    if: github.ref_type == 'tag' && needs.version.outputs.server-package == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        with:
+          toolchain: stable
+      - run: cargo build --locked -q -p baylee-ops --bin baylee-server-package --profile tools
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-signer
           path: target/tools/baylee-server-package
@@ -469,7 +483,7 @@ jobs:
   # `scripts/server/server-release-keys`. As in `sign`, nothing is checked out
   # or compiled here: the signer and the package come in as artifacts.
   server-sign:
-    needs: [version, server-package, signer]
+    needs: [version, server-package, server-signer]
     if: github.ref_type == 'tag' && needs.version.outputs.server-package == 'on'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -691,8 +705,10 @@ jobs:
   # plain segment: the client's updater and Central's download page and
   # changelog pass it by (`a_server_package_release_is_never_offered` in
   # baylee-update). `gh release create` uploads to a draft and publishes it
-  # whole; a re-run replaces the assets of one that exists, the manifest
-  # last, so a deploy that finds the manifest finds the others. The write
+  # whole. A re-run takes the manifest away first and puts it back last,
+  # after the archive and the signature, so a deploy that finds a manifest
+  # finds the files of that manifest (and one that sees them change asks
+  # again, `docs/deploy-hooks.md` §"Release packages"). The write
   # token, and nothing that compiles or was compiled here.
   publish-server:
     needs: [version, server-package, server-sign]
@@ -725,6 +741,9 @@ jobs:
           done
           release="server/$GITHUB_REF_NAME"
           if gh release view "$release" >/dev/null 2>&1; then
+            # A deploy that finds no manifest waits for it: it goes first and
+            # comes back last, so no deploy reads it beside files of another.
+            gh release delete-asset "$release" "$stem.manifest.json" --yes 2>/dev/null || true
             for file in "${files[@]}"; do
               gh release upload "$release" "$file" --clobber
             done
