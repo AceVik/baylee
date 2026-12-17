@@ -544,6 +544,50 @@ class DriverResilience(DriverFixture):
         result = json.loads((out / 'result.json').read_text())
         self.assertEqual((result['final_gate'], result['last_gate_accepted'], result['attempts']), ('accepted', True, 10))
 
+    def test_a_checkpoint_resumes_on_a_reconverted_collection_of_the_same_content(self):
+        import json
+        import os
+        import shutil
+        import dataset4 as D
+        from unittest.mock import patch
+        from recurrent_ppo4.checkpoint import contract_matches
+        full = self.reference()
+        converts = []
+        for name in ('convert-a', 'convert-b'):
+            data = self.root / name
+            shutil.copytree(self.data, data, copy_function=shutil.copy)
+            (data / 'collection.json').write_text(json.dumps(dict(dataset_files={'meta.json': 'x', 'shard': 'y'})))
+            for shard in data.iterdir():
+                os.utime(shard, (1e9 + 1000 * len(converts), 1e9 + 1000 * len(converts)))
+            dataset = D.TrajectoryDataset4(data, unroll_len=3)
+            admission = json.loads(self.admission.read_text())
+            admission['dataset_fingerprint'] = dataset.fingerprint
+            dataset.store.close()
+            (self.root / f'{name}.admission.json').write_text(json.dumps(admission))
+            converts.append((data, self.root / f'{name}.admission.json', dataset.fingerprint))
+        self.assertNotEqual(converts[0][2], converts[1][2])
+        real, calls = E.episode_step, []
+
+        def step(*a, **k):
+            calls.append(1)
+            if len(calls) == 6:
+                preempt.request()
+            return real(*a, **k)
+
+        def on(convert):
+            return ('--rollout-data', str(convert[0]), '--admission', str(convert[1]))
+
+        out = self.root / 'reconverted'
+        self.run_main(out, *on(converts[0]), expect_exit=preempt.EXIT_PREEMPTED, patches=[patch.object(E, 'episode_step', step)])
+        self.same(self.run_main(out, *on(converts[1]), resume=True), full)
+        saved = torch.load(out / 'net.pt', weights_only=False)['full_ppo_contract']
+        self.assertEqual(saved['dataset_identity'], dict(files=saved['dataset_identity']['files']))
+        # other content, or an old checkpoint without the field and another fingerprint, still refuses
+        self.assertFalse(contract_matches(dict(saved, dataset_identity=dict(files='other')), saved | dict(dataset_fingerprint='z')))
+        self.assertFalse(contract_matches({k: v for k, v in saved.items() if k != 'dataset_identity'},
+                                          saved | dict(dataset_fingerprint='z')))
+        self.assertTrue(contract_matches({k: v for k, v in saved.items() if k != 'dataset_identity'}, saved))
+
     def test_the_cache_is_written_loaded_verified_and_a_corrupt_or_wrong_one_is_recomputed(self):
         import json
         full = self.reference()

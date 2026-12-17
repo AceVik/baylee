@@ -292,9 +292,8 @@ def restore_prep():
 def save_prep():
     """Before the fit, once per collection: the converted collection (without its derived .trajectory-cache-v2, which the
     trainer rebuilds from the shards), the records' run.json files and the admission to Drive, then markers/prep.json.
-    Not in the background: the fit's checkpoints are bound to this conversion (the dataset fingerprint has the shards'
-    mtimes), so a VM that reconverts cannot resume them. A failure is loud (status prep_saved=false) but does not stop the
-    fit: its checkpoints then resume only on this disk."""
+    Not in the background. A failure is loud (status prep_saved=false) but does not stop the fit: a recreated VM then
+    converts again, which costs time and resumes the fit's checkpoints all the same (contract by content)."""
     if marker("prep"): return True
     for attempt in (1, 2):
         try:
@@ -310,7 +309,7 @@ def save_prep():
             os.remove(tar); say(f"prep saved to Drive ({size >> 20} MiB) in {time.time() - t0:.0f} s"); return True
         except Exception as e:
             say(f"prep save attempt {attempt} failed:", e)
-    say("WARNING: prep not on Drive: a recreated VM reconverts and cannot resume this fit's checkpoints")
+    say("WARNING: prep not on Drive: a recreated VM converts again")
     with HB_LOCK: HB["prep_saved"] = False
     return False
 
@@ -505,18 +504,14 @@ def pull_checkpoint():
     return local is not None
 
 
-def phase_fit(kit, resumable=True):
+def phase_fit(kit):
     if remote_has("fit/net.pt") and remote_has("fit/result.json"):
         os.makedirs(FIT, exist_ok=True)
         for f in ("net.pt", "result.json"):
             if not os.path.exists(f"{FIT}/{f}"): rc("copyto", f"{REMOTE}/fit/{f}", f"{FIT}/{f}")
         return
-    if not resumable and remote_has("fit/last.json"):
-        # converted anew (the prep artifact never reached Drive): the trainer refuses a checkpoint of another conversion;
-        # the passes still load from the cache (its key reads the collection by content)
-        say("WARNING: fit/last.pt is of an earlier conversion: the fit starts over"); resume = False
-    else:
-        resume = pull_checkpoint()
+    # a collection converted anew resumes too: the trainer compares the contract by the collection's content
+    resume = pull_checkpoint()
     if not resume:
         # A fresh fit: train_rl4 refuses an existing --out ("Preserving existing full-PPO output"),
         # so only the parent is made, and an FIT without a checkpoint left by an earlier attempt is removed.
@@ -641,7 +636,7 @@ def job():
     if not restored:
         phase_records(kit); phase_convert(kit); phase_admit()
     save_prep()
-    phase_fit(kit, resumable=restored)
+    phase_fit(kit)
     phase_export()
     result = phase_gate(kit) or json.loads(rc("cat", f"{REMOTE}/gate/result.json").stdout)
     status("done", pairs=result["pairs"], fit=f"{RROOT}/fit/net.pt", gate=f"{RROOT}/gate/result.json")

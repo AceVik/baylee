@@ -545,11 +545,12 @@ def _main() -> None:
             if anchor_dataset.meta.get('behavior_mixture') is not None:
                 raise ValueError('Exploration records are no supervised anchor: outcomes are their only labels')
             anchor_prefixes=episode_prefixes(anchor_dataset)
+        from .passcache import dataset_identity
         contract=dict(version=FULL_PPO_CONTRACT_VERSION,
                       behavior_probability_reference=BEHAVIOR_PROBABILITY_REFERENCES[audit['behavior_denominator']],
                       collection_audit='current_policy_streaming_v1',
                       source_checkpoint_sha256=source_hash,dataset_fingerprint=dataset.fingerprint,
-                      admission=admission,encoder_version=source['encoder_version'],
+                      dataset_identity=dataset_identity(dataset),admission=admission,encoder_version=source['encoder_version'],
                       target=('complete terminal side outcome; gamma=lambda=1' if args.gae_lambda==1 else
                               f'terminal side outcome returns; advantages GAE(gamma=1, lambda={args.gae_lambda}) over the critic'),
                       precision='float32',

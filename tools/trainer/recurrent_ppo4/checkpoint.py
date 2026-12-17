@@ -84,6 +84,29 @@ def training_payload(net, optimizer, source, contract, progress):
             'memory_reconstruction': 'current_policy_complete_episode_prefix_detached_at_unroll_boundary'}
 
 
+def contract_matches(saved, current):
+    """Whether a checkpoint's experiment contract is the current run's. The dataset fingerprint comes from
+    the store's shard sizes and times, so a reconvert of identical records changes it (and the admission,
+    which names it): contracts that name the collection's content (`dataset_identity`) compare without
+    them when the contents agree. One without that field compares as it always did."""
+    if saved == current:
+        return True
+    if not isinstance(saved, dict) or not isinstance(current, dict):
+        return False
+    if 'dataset_identity' not in saved:
+        return saved == {k: v for k, v in current.items() if k != 'dataset_identity'}
+    if saved['dataset_identity'] != current.get('dataset_identity'):
+        return False
+
+    def content(contract):
+        out = {k: v for k, v in contract.items() if k != 'dataset_fingerprint'}
+        if isinstance(out.get('admission'), dict):
+            out['admission'] = {k: v for k, v in out['admission'].items() if k != 'dataset_fingerprint'}
+        return out
+
+    return content(saved) == content(current)
+
+
 def restore_training(saved, net, optimizer, contract, device):
     # Check the entire sealed experiment before touching parameters or optimizer.
     validate_resume_probability(saved)
@@ -95,7 +118,7 @@ def restore_training(saved, net, optimizer, contract, device):
                          global_feat_width=values.get('global_feat_width',80))
         if saved.get('encoder_version') != 9 or net.cfg.global_feat_width != 82:
             raise ValueError('Encoder9 resume input contract differs')
-    if saved.get('full_ppo_contract') != contract:
+    if not contract_matches(saved.get('full_ppo_contract'), contract):
         raise ValueError('Full PPO resume experiment contract differs')
     if saved.get('memory_reconstruction') != 'current_policy_complete_episode_prefix_detached_at_unroll_boundary':
         raise ValueError('Full PPO resume memory reconstruction differs')
