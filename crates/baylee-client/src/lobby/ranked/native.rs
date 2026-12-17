@@ -130,6 +130,8 @@ pub(crate) struct Worker {
     reading: Option<public::Inbox>,
     read_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
     discard_read: bool,
+    /// Set when a public read finishes. The initial selection owns the first read.
+    next_board_refresh: Option<Instant>,
     /// Whom the next ticket this worker mints accepts, as the person chose.
     pub(crate) ai: AiOpponents,
     /// Whom the ticket this worker minted accepts, by its key: a retry sends
@@ -216,6 +218,7 @@ impl Default for Worker {
             reading: None,
             read_cancel: None,
             discard_read: false,
+            next_board_refresh: None,
             ai: AiOpponents::None,
             ticket_ai: None,
             switch: None,
@@ -899,14 +902,14 @@ pub(crate) fn poll(
         .is_none_or(|p| *p.get() == DuelPhase::Closed);
     consent::sync(&mut lobby, scrolled.as_mut(), settings.as_deref(), closed);
     let state = lobby.bypass_change_detection();
-    public::poll(&mut state.ranked_net);
+    let desk_open = closed && state.hub == crate::lobby::Hub::Ranked;
+    public::poll(&mut state.ranked_net, desk_open.then_some(&state.ranked));
     if !state.has_central_account() || state.central_terms_pending() {
         if socket.is_some() && !closed {
             opening.write(DuelCommand::Close);
         }
         return;
     }
-    let desk_open = closed && state.hub == crate::lobby::Hub::Ranked;
     if desk_open {
         preview::follow(state);
     }

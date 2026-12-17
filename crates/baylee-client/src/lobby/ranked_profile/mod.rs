@@ -295,8 +295,18 @@ fn returned(mut book: ResMut<Book>) {
     book.next_poll = 0.0;
 }
 
-fn refresh_on_receipt(mut receipts: MessageReader<RefreshOwn>, book: ResMut<Book>) {
-    if receipts.read().count() > 0 {
+fn refresh_on_receipt(
+    mut receipts: MessageReader<RefreshOwn>,
+    state: Res<LobbyState>,
+    mut was_ranked: Local<bool>,
+    book: ResMut<Book>,
+) {
+    // An old profile can be shown immediately while Central confirms the
+    // current league. Revalidate it once per visit, not on every tab click.
+    let ranked = state.hub == super::Hub::Ranked && state.has_central_account();
+    let entered = ranked && !*was_ranked;
+    *was_ranked = ranked;
+    if receipts.read().count() > 0 || (entered && book.own_loaded()) {
         returned(book);
     }
 }
