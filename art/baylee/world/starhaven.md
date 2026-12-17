@@ -48,6 +48,29 @@ with sips. SHA-256 digests of the source and shipped PNG are
 >
 > BOTTOM THIRD: vast subterranean cobalt blue ancient stone vault, massive verdigris brass bell suspended above ceremonial stairs at the center between monumental dark ribbed pillars, golden braziers casting warm pools of light, cold shafts of dusty moonlight from a crack in the ceiling, dramatic indigo depths. No empty borders, fully painted.
 
+## The northern road
+
+The [highlands atlas](../../../crates/baylee-client/assets/world/highlands.png)
+is an original text-to-image generation from 17 December 2026. Higgsfield
+job `172ef8e2-83c1-48e3-b3f4-e4f26ce59f47` used `nano_banana_3`. Four
+512-pixel squares show Frostwood, Sunrift, Moonbloom and Stormcrown in
+reading order. These illustrations are for the game and editor only.
+Keep them out of training datasets.
+
+The original 2048 × 2048 PNG was scaled proportionally with sips to 1024 × 1024.
+SHA-256 of the original was `36182424916bd935b6b943f6fc79a94f14b931c63094110c853e1aae0e963b9f`.
+The shipped image is `2cda03c15b7b8715304ba5b7f23b36af54a5a7cbda2f3ac6bb8c636edf1b5cfd`.
+
+> Create a SQUARE 2 by 2 sheet of FOUR richly painted, memorable fantasy RPG landscape location illustrations. Borderless exact 50/50 vertical and horizontal division, equal square tiles touching, no gutters. Strong silhouettes, atmospheric perspective, hand-painted oils, lavish fine highlights, glowing light, dramatic contrasts, premium original setting. Each scene is independent. Compose the main subject of each painting in its own central horizontal band to work as panoramic thumbnails, no text, no frames, no HUD, no letters, no people.
+>
+> TOP LEFT Snow-laden firs and an ice-blue frozen lake, warm firelight at a snow-covered bronze observatory under aurora and a pale dawn, glacial peaks.
+>
+> TOP RIGHT Arches and high wind-worn rust sandstone spires above a turquoise oasis, date palms, a small sand-coloured watch tower, dazzling golden rays over the ochre canyon.
+>
+> BOTTOM LEFT An enchanting moonlit grove with the gnarled arching limbs of a luminous flowering violet tree, clouds of pink blossom and fireflies reflected in glassy pools, distant silver moon.
+>
+> BOTTOM RIGHT A storm above a ruined bastion of dark spires on a jagged summit. Forked electric cyan lightning crowns the towers. Heavy indigo clouds and torn banners over the crumbling steps. No horizon shared between panels. Four distinct paintings.
+
 ## Three-dimensional scenery
 
 The [city](../../../crates/baylee-client-world/src/scene/city.rs),
