@@ -11,6 +11,7 @@
 
 use crate::{Path, PathBuf, fs};
 use anyhow::Context;
+use std::fmt::Write as _;
 
 /// Where the copies live, relative to the repository root.
 const LEGACY_DIR: &str = "crates/cards/src/legacy";
@@ -174,6 +175,7 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
 /// names sorted, rows by card constant (lowercased, as the file names sort),
 /// then by revision.
 fn with_row(module: &str, name: &str, index: &str, fixed_in: u16) -> anyhow::Result<String> {
+    const OPEN: &str = "static ROWS: &[Row] = &[\n";
     let mods_start = module
         .find("\nmod r")
         .map(|at| at + 1)
@@ -192,7 +194,6 @@ fn with_row(module: &str, name: &str, index: &str, fixed_in: u16) -> anyhow::Res
     mods.push(line);
     mods.sort();
 
-    const OPEN: &str = "static ROWS: &[Row] = &[\n";
     let rows_start = module.find(OPEN).context("no `static ROWS`")? + OPEN.len();
     let rows_end = rows_start
         + module[rows_start..]
@@ -201,16 +202,15 @@ fn with_row(module: &str, name: &str, index: &str, fixed_in: u16) -> anyhow::Res
         + 1;
     let mut rows = parse_rows(&module[rows_start..rows_end])?;
     rows.push((index.to_string(), fixed_in, format!("{name}::CARD")));
-    rows.sort_by(|a, b| (a.0.to_lowercase(), a.1).cmp(&(b.0.to_lowercase(), b.1)));
-    let rendered: String = rows
-        .iter()
-        .map(|(card, fixed, old)| {
-            format!(
-                "    Row {{\n        card: baylee_core::generated::index::{card},\n        \
-                 fixed_in: {fixed},\n        old: &{old},\n    }},\n"
-            )
-        })
-        .collect();
+    rows.sort_by_key(|(card, fixed, _)| (card.to_lowercase(), *fixed));
+    let mut rendered = String::new();
+    for (card, fixed, old) in &rows {
+        writeln!(
+            rendered,
+            "    Row {{\n        card: baylee_core::generated::index::{card},\n        \
+             fixed_in: {fixed},\n        old: &{old},\n    }},"
+        )?;
+    }
 
     let mut out = String::with_capacity(module.len() + 200);
     out.push_str(&module[..mods_start]);
