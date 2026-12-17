@@ -148,12 +148,14 @@ pub(super) fn install(
         unlit: true,
         fog_enabled: false,
         alpha_mode: AlphaMode::Blend,
-        // The beam mesh carries the warm spectrum of sunlight. Filter it
-        // to the blue of the vault without recolouring the separate fire.
-        base_color: if underground {
-            Color::linear_rgba(0.16, 0.7, 3.8, 0.82)
-        } else {
-            Color::linear_rgba(1.0, 0.96, 0.97, 0.90)
+        // Filter warm dust to match the local sky. Fire and lanterns
+        // keep their own spectrum even under moonlight.
+        base_color: match zone {
+            Zone::Dungeon => Color::linear_rgba(0.16, 0.7, 3.8, 0.82),
+            Zone::Bloom => Color::linear_rgba(0.61, 0.63, 3.45, 0.74),
+            Zone::Frost | Zone::Summit => Color::linear_rgba(0.4, 0.95, 3.1, 0.74),
+            Zone::Fen => Color::linear_rgba(0.65, 1.08, 2.2, 0.75),
+            _ => Color::linear_rgba(1.0, 0.96, 0.97, 0.90),
         },
         ..default()
     });
@@ -331,7 +333,9 @@ fn profile(across: f32, height: f32) -> f32 {
         + 0.79 * falloff((x - 0.15) / 0.17)
         + 0.32 * falloff((x - 0.48) / 0.09)
         + 0.12 * falloff((x - 0.68) / 0.05);
-    veil * (4.0 * height * (1.0 - height)).sqrt()
+    // The ground can intersect the billboards above their lower rim.
+    // Fade their slope to zero at both ends to avoid a bright straight cut.
+    veil * (4.0 * height * (1.0 - height)).powi(2)
 }
 
 /// Two thin layers at different depths let the near side of a beam
@@ -483,6 +487,16 @@ mod tests {
             *peak = peak.max(red * alpha);
         }
         assert!(peaks.into_iter().all(|v| (0.08..0.15).contains(&v)));
+    }
+
+    #[test]
+    fn shafts_are_already_faint_where_the_ground_cuts_the_rays() {
+        for height in [0.08, 0.92] {
+            let peak = (0..=96)
+                .map(|column| profile(column as f32 / 48. - 1., height))
+                .fold(0.0, f32::max);
+            assert!(peak < 0.1);
+        }
     }
 
     #[test]

@@ -1,5 +1,8 @@
-//! Run the actual reconciliation and scene transitions without a GPU, a
-//! gateway, an account, or time-dependent visual comparisons.
+//! Reconciliation and scene transitions without a gateway or an account.
+//! Only the opt-in landscape capture needs a GPU.
+
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+mod landscapes;
 
 use baylee_world_engine::World as Content;
 use baylee_world_protocol::{Actor, Appearance, Character, Event, Snapshot};

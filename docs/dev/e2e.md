@@ -124,6 +124,14 @@ checks the level 30 opponent's name and defeat risk by hovering, then
 crosses High Town and returns through Amberfields. The same fresh hero
 can complete the circuit without a fight or quest.
 
+To check the eight outdoor environments without opening a desktop window,
+run `cargo test --profile gate -p baylee-client-world --lib capture_highland_landscapes -- --ignored --nocapture`.
+This GPU test writes 1280 × 720 PNGs to a fresh directory under
+`target/world-preview`. It uses local snapshots with the shipped meshes,
+weather and camera. It checks readback and rejects blank frames.
+Inspect the printed directory for framing and lighting. The interactive
+driver above covers the HUD, gateway and actual travel.
+
 The driver checks the stack's loopback shortcut, captures the gateway
 picker and enters through that shortcut. It clicks the Adventure tile, names
 the hero, previews four ancestries, turns the model with the mouse and
