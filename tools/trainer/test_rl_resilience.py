@@ -240,3 +240,377 @@ class Quarantine(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@unittest.skipUnless(__import__('os').environ.get('RL_COLLATION_BENCH'), 'RL_COLLATION_BENCH names no converted collection')
+class CollationScaling(unittest.TestCase):
+    """No assertion on speed: records the native service's requests for the first `RL_COLLATION_BATCHES`
+    (default 200) batches of `RL_COLLATION_LANES` (default 32) lanes of the collection `RL_COLLATION_BENCH`,
+    as the passes schedule them, then replays them with `trajectory_cache4 collate --discard` at each
+    thread count of `RL_COLLATION_THREADS` (default 1,2,4,8,14) and prints frames a second, CPU seconds
+    and the cores used (CPU / wall). `RL_COLLATION_BIN` (paths, colon separated) compares binaries."""
+
+    def test_frames_a_second_by_threads(self):
+        import json
+        import os
+        import shutil
+        import subprocess
+        import tempfile
+        import time
+        from pathlib import Path
+        import dataset4 as D
+        from sampler4 import StatefulBatchSampler4
+        from trajectory_store4 import _executable
+        from trajectory_store4.collation import CollationService
+        env = os.environ
+        dataset = D.TrajectoryDataset4(Path(env['RL_COLLATION_BENCH']), split='train', encoder_version=11, unroll_len=32,
+                                       max_shards=0)
+        self.addCleanup(dataset.store.close)
+        lanes, count = int(env.get('RL_COLLATION_LANES', 32)), int(env.get('RL_COLLATION_BATCHES', 200))
+        batches = []
+        for indices in StatefulBatchSampler4(dataset, lanes, shuffle=False):
+            batches.append(list(indices))
+            if len(batches) == count:
+                break
+        with tempfile.TemporaryDirectory() as scratch:
+            record = Path(scratch) / 'requests.jsonl'
+            service = CollationService([(dataset.store, dataset.data_dir)], D.native_collation_config(dataset), 4,
+                                       record=record)
+            try:
+                for number, indices in enumerate(batches):
+                    service.request(number, [None if s == -1 else D.native_lane(dataset, s) for s in indices])
+                    service.receive()
+            finally:
+                service.close()
+            rows = []
+            for number, binary in enumerate((env.get('RL_COLLATION_BIN') or _executable()).split(':')):
+                for threads in map(int, env.get('RL_COLLATION_THREADS', '1,2,4,8,14').split(',')):
+                    # where the trainer's service writes: /dev/shm
+                    out = Path(tempfile.mkdtemp(prefix=f'collate-bench-{number}-{threads}-', dir='/dev/shm'))
+                    self.addCleanup(shutil.rmtree, out, True)
+                    started = time.monotonic()
+                    with open(record, 'rb') as requests:
+                        result = subprocess.run([binary, 'collate', '--out-dir', str(out), '--threads', str(threads),
+                                                 '--discard'], stdin=requests, capture_output=True, check=True)
+                    totals = json.loads(result.stdout.decode().strip().splitlines()[-1])
+                    rows.append(dict(binary=Path(binary).parent.name + '/' + Path(binary).name, threads=threads,
+                                     lanes=lanes, batches=totals['batches'], frames=totals['frames'],
+                                     frames_per_second=round(totals['frames_per_second']),
+                                     seconds_per_batch=round(totals['wall_seconds'] / max(1, totals['batches']), 4),
+                                     cores_used=round(totals['cpu_seconds'] / max(1e-9, totals['wall_seconds']), 2),
+                                     decode_seconds=round(totals['wall_seconds_decode'], 2),
+                                     fill_seconds=round(totals['wall_seconds_fill'], 2),
+                                     process_seconds=round(time.monotonic() - started, 2)))
+                    print('[collation-scaling] ' + json.dumps(rows[-1], sort_keys=True), flush=True)
+
+
+def disk_collection(root, net, lengths=(6, 5, 7, 6, 8, 5)):
+    """A converted collection of `len(lengths)` learner histories (seat 0 of each game) whose recorded
+    probabilities are `net`'s, its source checkpoint and the admission receipt of all of them."""
+    import gzip
+    import json
+    import dataset4 as D
+    from test_recurrent4 import write_dataset
+    from test_structure4 import small_forest
+    from value_calibration4.checkpoint import file_digest
+    from policy_math4 import action_logprob_and_kl
+    from policy_training4.targets import ACTION_PROBABILITY_CONTRACT
+    from recurrent_ppo4.forward import advance
+    data = root / 'data'
+    data.mkdir()
+    write_dataset(data, list(lengths), candidates=3)
+    forest = small_forest()
+    net.attach_structure(forest)
+    with gzip.open(data / 'train/steps.jsonl.gz', 'rt') as stream:
+        rows = [json.loads(line) for line in stream]
+    generator = torch.Generator().manual_seed(3)
+    for row in rows:
+        cursor = row['step_cursor']
+        decision = cursor % 2 == 1
+        row['is_decision'] = decision
+        row['outcome'] = float(row['game_id'] % 2)
+        row['state'].update(entity_feat=torch.randn(2, M.ENTITY_FEAT_WIDTH, generator=generator).tolist(),
+                            entity_card_ids=[M.UNKNOWN_CARD] * 2, entity_rule_refs=[[], []], edges=[[9, 10, 0], [10, 9, 1]],
+                            global_feat=torch.randn(M.GLOBAL_FEAT_WIDTH, generator=generator).tolist())
+        row.update(cand_feat=torch.randn(3, M.CAND_FEAT_WIDTH, generator=generator).tolist(), cand_entity_idx=[0, 1, -1],
+                   cand_rel_seat_idx=[-1] * 3, cand_rule_refs=[[], [], []], target={'single_idx': cursor % 3, 'scalar_norm': 0.},
+                   provenance={'source': 'Net', 'has_logprob': decision, 'behavior_logprob': 0., 'temperature': .7,
+                               'thinking_steps': 2 if decision else 0})
+
+    def write_rows():
+        with gzip.open(data / 'train/steps.jsonl.gz', 'wt') as stream:
+            for row in rows:
+                stream.write(json.dumps(row) + '\n')
+
+    write_rows()
+    meta = json.loads((data / 'meta.json').read_text())
+    meta['policy_provenance_version'] = 2
+    meta['action_probability_contract'] = ACTION_PROBABILITY_CONTRACT
+    (data / 'meta.json').write_text(json.dumps(meta))
+    dataset = D.TrajectoryDataset4(data, unroll_len=3)
+    bykey = {(row['game_id'], row['seat'], row['step_cursor']): row for row in rows}
+    net.eval()
+    with torch.no_grad():
+        net.clear_structure()
+        net.prepare_structure()
+        for trajectory in dataset.trajectories:
+            h = torch.zeros(1, 9, 32)
+            for index in trajectory:
+                host = D.collate_trajectories([dataset[index]])
+                outputs, h = advance(net, host, h, torch.device('cpu'))
+                for t, record in enumerate(dataset.segments[index]):
+                    lp, _ = action_logprob_and_kl(*outputs[t][1:4], *outputs[t][1:4], host, t)
+                    key = dataset.store.index[int(record)]
+                    row = bykey[(int(key['game']), int(key['seat']), int(key['cursor']))]
+                    if row['provenance']['has_logprob']:
+                        row['provenance']['behavior_logprob'] = float(lp[0])
+    net.clear_structure()
+    dataset.store.close()
+    write_rows()
+    dataset = D.TrajectoryDataset4(data, unroll_len=3)
+    fingerprint, histories = dataset.fingerprint, len(dataset.trajectories)
+    decisions = sum(int(row['is_decision']) for row in rows)
+    dataset.store.close()
+    source = root / 'source.pt'
+    torch.save(dict(config=net.cfg.to_dict(), model_version=5, model_family='v5',
+                    architecture=M.architecture_for_config(net.cfg), encoder_version=7,
+                    trajectory_version=M.TRAJECTORY_VERSION, sampling_version=M.SAMPLING_VERSION,
+                    full_ppo_contract={'version': 1}, structure=forest, state_dict=net.state_dict()), source)
+    admission = root / 'admission.json'
+    admission.write_text(json.dumps(dict(
+        version=1, admitted=True, source_checkpoint_sha256=file_digest(source), dataset_fingerprint=fingerprint,
+        collection_contract=dict(mode='raw', actor_role='learner', precision='float32', thinking_steps=2, temperature=.7,
+                                 action_probability_contract=ACTION_PROBABILITY_CONTRACT),
+        admitted_learner_histories=[dict(game_id=game, seat=0) for game in range(len(lengths))],
+        completed_games=len(lengths), learner_histories=histories, decisions=decisions)))
+    return data, source, admission
+
+
+class DriverResilience(unittest.TestCase):
+    """The trainer itself (`recurrent_ppo4.driver.main`) on a collection on disk: a run stopped by a
+    stop request mid-window, mid-pass, or whose cache is corrupt or wrong ends with the net of the
+    uninterrupted run, bit for bit."""
+
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        from pathlib import Path
+        torch.set_num_threads(1)
+        cls.temporary = tempfile.TemporaryDirectory()
+        cls.root = Path(cls.temporary.name)
+        cls.data, cls.source, cls.admission = disk_collection(cls.root, make_net())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temporary.cleanup()
+
+    def setUp(self):
+        preempt.reset()
+        self.addCleanup(preempt.reset)
+
+    def run_main(self, out, *extra, resume=False, cache=None, expect_exit=None, patches=()):
+        import contextlib
+        import signal
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+        from value_calibration4.checkpoint import file_digest
+        from recurrent_ppo4.driver import main
+        args = ['train_rl4', '--init', str(self.source), '--rollout-data', str(self.data), '--admission', str(self.admission),
+                '--out', str(out), '--batch-size', '1', '--unroll', '3', '--device', 'cpu', '--collation', 'python',
+                '--loader-workers', '0', '--episode-batch', '1', '--audit-every', '4', '--audit-batch-size', '2',
+                '--epochs', '2', '--max-steps', '10', '--checkpoint-every', '1', '--lr', '1e-3', '--target-kl', '1',
+                *extra]
+        if resume:
+            args += ['--resume', str(out / 'last.pt')]
+        if cache is not None:
+            args += ['--cache-dir', str(cache), '--cache-flush-seconds', '0', '--cache-verify-histories', '6']
+        printed = io.StringIO()
+        previous = signal.getsignal(signal.SIGTERM)
+        self.addCleanup(signal.signal, signal.SIGTERM, previous)
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch('sys.argv', args))
+            stack.enter_context(redirect_stdout(printed))
+            stack.enter_context(patch('recurrent_ppo4.checkpoint.native_verify_admission'))
+            stack.enter_context(patch('recurrent_ppo4.checkpoint.native_source_digest', side_effect=file_digest))
+            for item in patches:
+                stack.enter_context(item)
+            if expect_exit is None:
+                main()
+            else:
+                with self.assertRaises(SystemExit) as stopped:
+                    main()
+                self.assertEqual(stopped.exception.code, expect_exit)
+        self.log = printed.getvalue()
+        return torch.load(out / 'net.pt', weights_only=False) if expect_exit is None else None
+
+    def same(self, left, right):
+        assert_state_equal(self, left['state_dict'], right['state_dict'])
+        assert_state_equal(self, left['optimizer'], right['optimizer'])
+        drop = lambda progress: {k: v for k, v in progress.items() if k != 'health'}
+        self.assertEqual(drop(left['full_ppo_progress'])['attempts'], drop(right['full_ppo_progress'])['attempts'])
+        self.assertEqual(left['full_ppo_progress']['updates'], right['full_ppo_progress']['updates'])
+
+    def reference(self):
+        if not hasattr(type(self), 'uninterrupted'):
+            type(self).uninterrupted = self.run_main(self.root / 'reference')
+        return type(self).uninterrupted
+
+    def test_a_stop_request_mid_window_resumes_to_the_uninterrupted_net(self):
+        from unittest.mock import patch
+        full = self.reference()
+        self.assertEqual(full['full_ppo_progress']['attempts'], 10)
+        real, calls = E.episode_step, []
+
+        def step(*a, **k):
+            calls.append(1)
+            if len(calls) == 6:
+                preempt.request()
+            return real(*a, **k)
+
+        out = self.root / 'stopped'
+        self.run_main(out, expect_exit=preempt.EXIT_PREEMPTED, patches=[patch.object(E, 'episode_step', step)])
+        import json
+        info = json.loads((out / 'last.json').read_text())
+        self.assertEqual((info['attempts'], info['pending']), (5, 1))
+        self.assertTrue((out / 'last.prev.pt').is_file())
+        self.same(self.run_main(out, resume=True), full)
+        result = json.loads((out / 'result.json').read_text())
+        self.assertEqual((result['final_gate'], result['last_gate_accepted'], result['attempts']), ('accepted', True, 10))
+
+    def test_the_cache_is_written_loaded_verified_and_a_corrupt_or_wrong_one_is_recomputed(self):
+        import json
+        full = self.reference()
+        cache = self.root / 'cache'
+        self.same(self.run_main(self.root / 'cached-1', cache=cache), full)
+        self.assertIn('[cache] targets computed', self.log)
+        keys = [p for p in cache.iterdir() if p.is_dir()]
+        self.assertEqual(len(keys), 1)
+        self.assertTrue((keys[0] / 'targets/done.json').is_file() and (keys[0] / 'source/done.json').is_file())
+        self.same(self.run_main(self.root / 'cached-2', cache=cache), full)
+        self.assertIn('[cache] targets verified', self.log)
+        self.assertIn('[cache] source verified', self.log)
+        # A flipped byte: the chunk's sha256 refuses it, the passes are computed again.
+        final = keys[0] / 'targets/final.npz.zst'
+        blob = bytearray(final.read_bytes())
+        blob[-5] ^= 0xFF
+        final.write_bytes(bytes(blob))
+        self.same(self.run_main(self.root / 'cached-3', cache=cache), full)
+        self.assertIn('"rejected"', self.log)
+        self.assertIn('[cache] targets computed', self.log)
+        # Wrong values under a valid sha256: the replay of the sample refuses them.
+        from recurrent_ppo4 import passcache
+        record = json.loads((keys[0] / 'targets/done.json').read_text())
+        arrays = passcache.read_chunk(keys[0] / 'targets', record['final'])
+        arrays['advantages'] = arrays['advantages'] + .25
+        fixed = passcache.write_chunk(keys[0] / 'targets', 'final', arrays, dict(final=True))
+        passcache.write_json(keys[0] / 'targets/done.json', dict(record, final=fixed))
+        self.same(self.run_main(self.root / 'cached-4', cache=cache), full)
+        self.assertIn('differ from their replay', self.log)
+        self.assertIn('[cache] targets computed', self.log)
+        # The key names its inputs: another audit lane count is another cache.
+        self.run_main(self.root / 'cached-5', '--max-steps', '1', cache=cache)
+        self.assertEqual(len([p for p in cache.iterdir() if p.is_dir() and 'rejected' not in p.name]), 1)
+
+    def test_a_pass_stopped_midway_resumes_at_its_last_chunk(self):
+        from unittest.mock import patch
+        import policy_training4.targets as T
+        import recurrent_ppo4.optimization as O
+        full = self.reference()
+        for where in ('targets', 'source'):
+            with self.subTest(where=where):
+                preempt.reset()
+                cache = self.root / f'cache-{where}'
+                if where == 'targets':
+                    real, calls = T.encode_boards, []
+
+                    def hook(*a, **k):
+                        calls.append(1)
+                        if len(calls) == 3:
+                            preempt.request()
+                        return real(*a, **k)
+                    patches = [patch.object(T, 'encode_boards', hook)]
+                else:
+                    real, calls = O.stream_collection_batches, []
+
+                    def hook(*a, **k):
+                        for number, item in enumerate(real(*a, **k)):
+                            if number == 2:
+                                preempt.request()
+                            yield item
+                    patches = [patch.object(O, 'stream_collection_batches', hook)]
+                out = self.root / f'pass-{where}'
+                self.run_main(out, cache=cache, expect_exit=preempt.EXIT_PREEMPTED, patches=patches)
+                self.same(self.run_main(self.root / f'pass-{where}-again', cache=cache), full)
+                self.assertIn(f'resumed from', self.log)
+
+    def test_a_refused_batch_quarantines_its_histories_and_the_run_goes_on(self):
+        import json
+        from unittest.mock import patch
+        import dataset4 as D
+        real = D.collate_trajectories
+        calls = []
+
+        def collate(rows):
+            calls.append(1)
+            if len(calls) == 2:
+                raise ValueError('Categorical target outside menu')
+            return real(rows)
+
+        out = self.root / 'quarantine'
+        self.run_main(out, '--max-quarantine-fraction', '.4', patches=[patch.object(D, 'collate_trajectories', collate)])
+        self.assertIn('[policy-targets] quarantined', self.log)
+        self.assertIn('"quarantine"', self.log)
+        result = json.loads((out / 'result.json').read_text())
+        self.assertEqual(result['final_gate'], 'accepted')
+        calls.clear()
+        with self.assertRaisesRegex(Exception, 'quarantine limit'):
+            self.run_main(self.root / 'quarantine-2', '--max-quarantine-fraction', '.01',
+                          patches=[patch.object(D, 'collate_trajectories', collate)])
+
+
+class TolerantNativeStream(unittest.TestCase):
+    """`collated_batches(..., tolerant=True)` over the native service: a refused batch is a
+    `BatchFailure`, a service that ended is restarted at the next batch."""
+
+    def test_refused_and_dead_service_batches_fail_alone(self):
+        from unittest.mock import patch
+        import dataset4 as D
+        from trajectory_store4 import collation as C
+        started, plan = [], {1: 'refuse', 3: 'die'}
+
+        class Service:
+            def __init__(self, *a, **k):
+                started.append(self)
+                self.queue = []
+
+            def request(self, number, lanes):
+                self.queue.append(number)
+
+            def receive(self):
+                number = self.queue.pop(0)
+                if plan.get(number) == 'refuse':
+                    raise C.BatchRefused(number, 'frame outside the represented candidate set')
+                if plan.get(number) == 'die':
+                    plan.pop(number)
+                    raise ValueError('trajectory_cache4 collate: killed by SIGKILL')
+                return C.Batch({'number': torch.tensor(number)})
+
+            def alive(self):
+                return True
+
+            def close(self):
+                pass
+
+        dataset = types.SimpleNamespace(store=None, data_dir=None)
+        batches = [[0], [1], [2], [3], [4], [5]]
+        with patch.object(D, 'native_collation_refusal', lambda d: None), \
+             patch.object(D, 'native_collation_config', lambda d: {}), \
+             patch.object(D, 'native_lane', lambda d, s: {'index': s}), \
+             patch.object(C, 'CollationService', Service):
+            out = list(D._native_collated_batches(dataset, batches, 2, tolerant=True))
+            with self.assertRaises(C.BatchRefused):
+                plan[1] = 'refuse'
+                list(D._native_collated_batches(dataset, batches, 2))
+        kinds = ['fail' if isinstance(b, D.BatchFailure) else int(b['number']) for _, b in out]
+        self.assertEqual(kinds, [0, 'fail', 2, 'fail', 4, 5])
+        self.assertEqual(len(started), 3)   # the tolerant stream restarted once; the strict one started its own

@@ -43,6 +43,15 @@ def select_learner_histories(dataset, receipt_path, source_hash):
 
 
 def check_audit(admission, audit):
+    """The audit covers exactly the admitted histories and decisions; histories the pre-pass
+    quarantined (`audit['quarantine']`) are accounted for: with them the histories add up, and the
+    decisions audited and dropped with them are at most the admitted (a failed batch's are unknown)."""
+    quarantine = audit.get('quarantine')
+    if quarantine:
+        if (audit['learner_trajectories'] + quarantine['histories'] != admission.get('learner_histories')
+                or audit['decisions_checked'] + quarantine['decisions_dropped'] > admission.get('decisions')):
+            raise ValueError('Audited and quarantined learner decisions/histories disagree with Rust admission')
+        return
     if (audit['decisions_checked'] != admission.get('decisions')
             or audit['learner_trajectories'] != admission.get('learner_histories')):
         raise ValueError('Audited learner decisions/histories disagree with Rust admission')

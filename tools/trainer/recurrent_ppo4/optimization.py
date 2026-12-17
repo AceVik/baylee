@@ -18,15 +18,66 @@ def behavior_divergence(current, behavior, weight=None):
 
 
 @torch.no_grad()
-def source_readouts(net, dataset, prefixes, device, batch_size):
+def source_readouts(net, dataset, prefixes, device, batch_size, journal=None):
     """The frozen source's readouts of the decisions outside the probability contract, from one
-    pass over the collection before any update (and before a resume restores one)."""
+    pass over the collection before any update (and before a resume restores one).
+
+    `journal` (`passcache.Journal`) keeps the pass on disk as `prepare_policy_targets` does: a
+    complete one is loaded instead, a partial one resumed at its last written batch."""
+    from . import preempt
     source = SourceReadouts()
+    resume, carry = None, {}
+    if journal is not None:
+        from .passcache import read_chunk, readout_rows, write_json
+        done = journal.done
+        records = done['chunks'] if done else journal.chunks()
+        for record in records:
+            rows = read_chunk(journal.directory, record)
+            loaded = readout_rows(rows)
+            source.rows.update(loaded)
+            source.order.extend(loaded)
+            if 'carry_hidden' in rows:
+                resume = (record['end'], torch.from_numpy(rows['carry_hidden']))
+        journal.loaded = bool(records)
+        if done:
+            print(f'[source-readouts] loaded from {journal.directory}: {len(source.rows)} decisions', flush=True)
+            return source
+        if resume is not None:
+            print(f'[source-readouts] resumed from {journal.directory} at batch {resume[0]}', flush=True)
+    state = dict(first=0 if resume is None else resume[0], keys=[], boundary=None)
+
+    def flush():
+        boundary = state['boundary']
+        if journal is None or boundary is None or boundary[0] <= state['first']:
+            return
+        from .passcache import readout_arrays
+        with preempt.critical():
+            end, hidden, keys = boundary
+            arrays = readout_arrays(source.rows, keys)
+            arrays['carry_hidden'] = hidden
+            journal.write(state['first'], end, arrays, dict(decisions=len(keys)))
+            state['first'] = end
+            state['keys'] = state['keys'][len(keys):]
+
     try:
-        for indices, batch, outputs in stream_collection_batches(net, dataset, prefixes, device, batch_size):
+        for indices, batch, outputs in stream_collection_batches(net, dataset, prefixes, device, batch_size,
+                                                                 resume=resume, carry=carry):
+            before = len(source.order)
             for t, output in enumerate(outputs):
                 source.observe(indices, batch, t, output)
+            if journal is not None:
+                state['keys'].extend(source.order[before:])
+                state['boundary'] = (carry['next'], carry['hidden'].detach().cpu().numpy().copy(), list(state['keys']))
+                if journal.due():
+                    flush()
+        if journal is not None:
+            flush()
+            write_json(journal.directory / 'done.json', dict(chunks=journal.chunks(), decisions=len(source.rows),
+                                                             batches=carry.get('batches')))
         return source
+    except preempt.Preempted:
+        flush()
+        raise
     finally:
         net.clear_structure()
 

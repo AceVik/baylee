@@ -965,27 +965,84 @@ def _target_rows(cache, indices) -> dict[str, torch.Tensor]:
     return rows
 
 
-def _native_collated_batches(dataset, batches, threads):
+class BatchFailure:
+    """A batch `collated_batches(..., tolerant=True)` could not build: `reason` says why. The
+    caller quarantines what the batch held and reads on."""
+
+    def __init__(self, reason):
+        self.reason = str(reason)
+
+    def __repr__(self):
+        return f"BatchFailure({self.reason!r})"
+
+
+#: Consecutive restarts of a native service that ended, in a tolerant stream, before it gives up.
+NATIVE_RESTARTS = 3
+
+
+def _native_collated_batches(dataset, batches, threads, tolerant=False):
     """`collated_batches` by the native service (`trajectory_store4.collation`): the same
-    tensors, bit for bit; the target cache's rows are added here."""
-    from trajectory_store4.collation import CollationService, frame_locations
+    tensors, bit for bit; the target cache's rows are added here. `dataset.native_ahead` (default
+    `NATIVE_BATCHES_AHEAD`) batches are requested ahead of the one the caller works on.
+
+    `tolerant`: a batch the service refuses is yielded as a `BatchFailure`, and a service that ended
+    is restarted at the next batch (that batch and those in flight fail), at most `NATIVE_RESTARTS`
+    times in a row."""
+    from trajectory_store4.collation import BatchRefused, CollationService, frame_locations
     refusal = native_collation_refusal(dataset)
     if refusal is not None:
         raise ValueError(f"Native collation cannot read {refusal}; use the Python collation")
+    ahead = max(1, int(getattr(dataset, "native_ahead", 0) or NATIVE_BATCHES_AHEAD))
 
     def lanes(indices):
         if any(segment < -1 for segment in indices):
             raise ValueError("A batch lane names no segment")
         return [None if segment == -1 else native_lane(dataset, segment) for segment in indices]
 
-    service = CollationService([(dataset.store, dataset.data_dir)], native_collation_config(dataset), threads)
-    sent = 0
+    def start():
+        return CollationService([(dataset.store, dataset.data_dir)], native_collation_config(dataset), threads)
+
+    service = start()
+    sent, restarts, failed = 0, 0, {}
     try:
         for number, indices in enumerate(batches):
-            while sent < len(batches) and sent <= number + NATIVE_BATCHES_AHEAD:
-                service.request(sent, lanes(batches[sent]))
+            while sent < len(batches) and sent <= number + ahead:
+                try:
+                    request = lanes(batches[sent])
+                except ValueError as error:
+                    if not tolerant:
+                        raise
+                    failed[sent] = error   # never asked for: the service answers the others in order
+                    sent += 1
+                    continue
+                try:
+                    service.request(sent, request)
+                except ValueError:
+                    if not tolerant:
+                        raise
+                    break   # the service ended: `receive` below finds it and restarts it
                 sent += 1
-            batch = service.receive()
+            if number in failed:
+                yield indices, BatchFailure(failed.pop(number))
+                continue
+            try:
+                batch = service.receive()
+            except BatchRefused as error:
+                if not tolerant:
+                    raise
+                yield indices, BatchFailure(error)
+                continue
+            except ValueError as error:
+                if not tolerant or restarts >= NATIVE_RESTARTS:
+                    raise
+                # The service ended: this batch and those requested after it are lost with it.
+                service.close()
+                restarts += 1
+                service, sent = start(), number + 1
+                failed = {}
+                yield indices, BatchFailure(error)
+                continue
+            restarts = 0
             if hasattr(dataset, "ppo_cache"):
                 batch.update(_target_rows(dataset.ppo_cache, indices))
             yield indices, batch
@@ -993,7 +1050,7 @@ def _native_collated_batches(dataset, batches, threads):
         service.close()
 
 
-def collated_batches(dataset, batches):
+def collated_batches(dataset, batches, tolerant=False):
     """`(indices, collate_trajectories(...))` for each list of segment indices, in order.
 
     With `dataset.native_collation` set (threads), the native service decodes, pads and writes
@@ -1002,16 +1059,25 @@ def collated_batches(dataset, batches):
     attribute is set; else this process does. The batches are the same every way. Workers
     read through the store mapping this process verified, and each holds at most one finished
     batch in shared memory at a time.
+
+    `tolerant` (native and in-process collation): a batch that cannot be built is yielded as a
+    `BatchFailure` instead of ending the stream.
     """
     batches = [list(indices) for indices in batches]
     threads = getattr(dataset, "native_collation", 0)
     if threads and batches:
-        yield from _native_collated_batches(dataset, batches, threads)
+        yield from _native_collated_batches(dataset, batches, threads, tolerant)
         return
     workers = min(getattr(dataset, "collate_workers", 0), len(batches))
-    if workers < 1:
+    if workers < 1 or tolerant:
         for indices in batches:
-            yield indices, collate_trajectories([dataset[index] for index in indices])
+            try:
+                batch = collate_trajectories([dataset[index] for index in indices])
+            except (ValueError, KeyError, IndexError, OSError) as error:
+                if not tolerant:
+                    raise
+                batch = BatchFailure(error)
+            yield indices, batch
         return
     from torch.utils.data import DataLoader
     dataset.store.open_for_forked_workers()

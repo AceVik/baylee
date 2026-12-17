@@ -29,7 +29,8 @@ def _handler(signum, _frame):
 
 
 def install(signals=(signal.SIGTERM,)) -> None:
-    """Route `signals` to `Preempted` (main thread only)."""
+    """Route `signals` to `Preempted` (main thread only); a request of an earlier run is forgotten."""
+    reset()
     for number in signals:
         signal.signal(number, _handler)
     _state['installed'] = True
