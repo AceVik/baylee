@@ -12,6 +12,53 @@ The earlier feedback handoff's "seven Alpha Partials" tracked only seven cards
 whose cast-only tests were backfilled, not the entire set. Its subsequent "one
 remaining" claim was incorrect. This complete inventory supersedes those counts.
 
+## Card-Forge 2e249914d01 — the pool regenerated — 2026-12-17
+
+The owner asked on 17.12.2026 to bring the card-script reference up to
+date and generate again. Card-Forge moved from bf2e330ee54 (25.11.) to
+2e249914d01 (17.12.). In `cardsfolder`, 75 scripts changed and 2 were
+added. The reader of this branch carries the Lion Sash fix, the reveal fix and
+five respelling fixes, and reads 27,625 of 34,484 scripts in full.
+Without them it read 27,621 over the old corpus and 27,620 over the new
+one.
+
+A full codegen run rewrote 103 pool files, the ability-line table and
+the script index:
+
+- **70 cards play differently from rules revision 3**, each with a legacy
+  copy:
+  - 7 counter lines now go on their source (Nurturing Pixie's rule);
+  - 2 stubs are read in full (Mesmeric Fiend, Tayam, Luminous Enigma);
+  - 2 cards become stubs (Not Dead After All, Reality Scramble: upstream
+    respelled them);
+  - 2 cards follow upstream fixes (Deepway Navigator, Kishla Skimmer);
+  - 57 take reader rules written since their files were generated.
+- **9 cards are promoted** to `Implemented` (tests existed, rules
+  unchanged).
+- **20 files change only in source text.**
+- **Kept or held back:** Dodecapod stays a held stub. Lazav, Familiar
+  Stranger, Yuna's Decision and Warren Weirding keep their older
+  reading, because the review found the current reader worse
+  (`docs/generated-held-back.md`).
+
+The reader then read 15 cards in full that the pool lacked, and `xtask
+batch` admitted them as `Generated`:
+
+- Feudkiller's Verdict, Survival Cache, Feast on the Fallen, First
+  Response, Fairgrounds Trumpeter;
+- Paladin of Atonement, Glorious Enforcer, Sigardian Paladin;
+- Ertai's Scorn, Mastermind Plum, Alchemist's Talent;
+- Lord Jyscal Guado, Wakka, Devoted Guardian, Lasting Tarfire, Smaug,
+  Wicked Worm.
+
+Three more precons are offered: M15 Price of Glory, M19 Eternal Thirst
+and WOE Backup Beatdown.
+
+`validate` before: 27,991 cards conform (27,541 finished: 2,790
+hand-owned, 24,751 machine-owned, 13,397 untested; 450 stubs). After:
+28,006 (27,556 finished: 2,790 hand-owned, 24,766 machine-owned, 13,403
+untested; 450 stubs).
+
 ## What the twelve cards' reader rules reach — 2026-12-16
 
 The reader rules written for the owner's twelve cards (`6b3de15af0`: a

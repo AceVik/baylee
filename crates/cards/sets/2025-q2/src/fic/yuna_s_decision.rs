@@ -36,13 +36,22 @@ card!(
                     filter: &Filter::CREATURE
                 }],
                 then: &[
-                    Effect::ForEachRemembered {
-                        filter: &Filter::NONTOKEN_CREATURE,
-                        effects: &[Effect::draw(1)]
+                    Effect::IfCondition {
+                        condition: Condition::AmountCompare {
+                            left: &Amount::RememberedCount,
+                            op: AmountCmp::AtLeast,
+                            right: &Amount::Fixed(1)
+                        },
+                        then: &[Effect::draw(1)],
+                        otherwise: &[]
                     },
-                    Effect::ForEachRemembered {
-                        filter: &Filter::NONTOKEN_CREATURE,
-                        effects: &[
+                    Effect::IfCondition {
+                        condition: Condition::AmountCompare {
+                            left: &Amount::RememberedCount,
+                            op: AmountCmp::AtLeast,
+                            right: &Amount::Fixed(1)
+                        },
+                        then: &[
                             Effect::ChooseCard {
                                 chooser: PlayerRel::You,
                                 zone: ChooseZone::Hand(PlayerRel::You),
@@ -61,7 +70,8 @@ card!(
                                 movement: ChooseMove::Battlefield { tapped: false },
                                 then: &[]
                             }
-                        ]
+                        ],
+                        otherwise: &[]
                     }
                 ]
             }]),

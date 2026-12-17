@@ -209,7 +209,7 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   (report 01a26eb2), where before every card exiled this way took the
 ///   counter in exile and the Sash never grew.
 ///   The full codegen run of 17.12.2026 (Card-Forge 2e249914d01) rewrites
-///   73 pool cards through the current reader. Seven counter lines go on
+///   70 pool cards through the current reader. Seven counter lines go on
 ///   their source (Nurturing Pixie's rule: Memory Worm, Olivia Voldaren and
 ///   five more). Mesmeric Fiend and Tayam, Luminous Enigma are read in
 ///   full. Not Dead After All and Reality Scramble become stubs, because

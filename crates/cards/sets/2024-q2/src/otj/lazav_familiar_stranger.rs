@@ -30,17 +30,14 @@ card!(
                 amount: Amount::Fixed(1)
             },
             Effect::CaptureAffected {
-                first: &[Effect::RepeatEach {
-                    domain: RepeatDomain::EachPlayer,
-                    effects: &[Effect::ChooseCard {
-                        chooser: PlayerRel::EventPlayer,
-                        zone: ChooseZone::Graveyard(PlayerRel::EventPlayer),
-                        filter: &Filter::Any,
-                        min: 0,
-                        max: Amount::Fixed(1),
-                        movement: ChooseMove::Exile,
-                        then: &[]
-                    }]
+                first: &[Effect::ChooseCard {
+                    chooser: PlayerRel::You,
+                    zone: ChooseZone::Graveyard(PlayerRel::EachPlayer),
+                    filter: &Filter::Any,
+                    min: 0,
+                    max: Amount::Fixed(1),
+                    movement: ChooseMove::Exile,
+                    then: &[]
                 }],
                 then: &[Effect::ForEachRemembered {
                     filter: &Filter::CREATURE,

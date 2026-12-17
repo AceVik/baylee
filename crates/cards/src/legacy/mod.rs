@@ -99,7 +99,6 @@ mod r2_hero_of_oxid_ridge;
 mod r2_highway_robbery;
 mod r2_isochron_scepter;
 mod r2_kishla_skimmer;
-mod r2_lazav_familiar_stranger;
 mod r2_lion_sash;
 mod r2_lochmere_serpent;
 mod r2_lux_artillery;
@@ -139,9 +138,7 @@ mod r2_the_bath_song;
 mod r2_the_curse_of_fenric;
 mod r2_vedalken_engineer;
 mod r2_wand_of_vertebrae;
-mod r2_warren_weirding;
 mod r2_wayta_trainer_prodigy;
-mod r2_yuna_s_decision;
 
 /// One card's definition below the revision that changed it.
 struct Row {
@@ -412,11 +409,6 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::LAGOMOS_HAND_OF_HATRED,
         fixed_in: 1,
         old: &r0_lagomos_hand_of_hatred::CARD,
-    },
-    Row {
-        card: baylee_core::generated::index::LAZAV_FAMILIAR_STRANGER,
-        fixed_in: 3,
-        old: &r2_lazav_familiar_stranger::CARD,
     },
     Row {
         card: baylee_core::generated::index::LION_SASH,
@@ -744,11 +736,6 @@ static ROWS: &[Row] = &[
         old: &r0_warping_wurm::CARD,
     },
     Row {
-        card: baylee_core::generated::index::WARREN_WEIRDING,
-        fixed_in: 3,
-        old: &r2_warren_weirding::CARD,
-    },
-    Row {
         card: baylee_core::generated::index::WAYTA_TRAINER_PRODIGY,
         fixed_in: 3,
         old: &r2_wayta_trainer_prodigy::CARD,
@@ -757,11 +744,6 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::YOUR_TEMPLE_IS_UNDER_ATTACK,
         fixed_in: 1,
         old: &r0_your_temple_is_under_attack::CARD,
-    },
-    Row {
-        card: baylee_core::generated::index::YUNA_S_DECISION,
-        fixed_in: 3,
-        old: &r2_yuna_s_decision::CARD,
     },
 ];
 
