@@ -4,7 +4,7 @@
 use baylee_client_kit::px_fixed;
 use baylee_client_world::{WorldCamera, WorldPositions, ground};
 use baylee_world_client_core::WorldClient;
-use baylee_world_protocol::{NpcRole, Point};
+use baylee_world_protocol::{Npc, NpcRole, Point, Zone};
 use bevy::prelude::*;
 
 use super::ink;
@@ -192,16 +192,43 @@ impl Anchor {
     }
 }
 
+/// A patrol can cross the distance bisector every few frames. Keep the
+/// current pointer until the alternative is half a metre closer. Only the
+/// existing target gets the margin, so despawns switch immediately.
+fn nearest_patrol(
+    npcs: &[Npc],
+    here: Vec2,
+    at: impl Fn(&Npc) -> Vec2,
+    previous: Option<u16>,
+) -> Option<u16> {
+    npcs.iter()
+        .filter(|npc| npc.role == NpcRole::Enemy)
+        .map(|npc| {
+            let distance = at(npc).distance_squared(here);
+            let score = if previous == Some(npc.id) {
+                (distance.sqrt() - 0.5).max(0.).powi(2)
+            } else {
+                distance
+            };
+            (score, npc.id)
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+        .map(|(_, id)| id)
+}
+
 pub(super) fn follow(
     client: Option<Res<WorldClient>>,
     positions: WorldPositions,
     cameras: Query<&Transform, With<WorldCamera>>,
     mut anchors: Query<(&Anchor, &mut UiTransform, &mut Visibility)>,
+    mut previous: Local<Option<(Zone, u16)>>,
 ) {
     if anchors.is_empty() {
+        *previous = None;
         return;
     }
     let Some(view) = client.as_ref().and_then(|c| c.view.as_deref()) else {
+        *previous = None;
         return;
     };
     let bearings = cameras
@@ -211,22 +238,15 @@ pub(super) fn follow(
     // have advanced this frame. Keep the snapshot as a fallback for the
     // frame a new region or actor arrives before its model.
     let here = positions.hero().unwrap_or_else(|| ground(view.me.at)).xz();
-    let inhabitant = |npc: &baylee_world_protocol::Npc| {
+    let inhabitant = |npc: &Npc| {
         positions
             .resident(npc.id)
             .unwrap_or_else(|| ground(npc.at))
             .xz()
     };
-    // All eligible patrols on the chart keep their gold marks. If they
-    // are beyond its edge one pointer to the nearest opponent is enough.
-    let quarry = view.quest.as_ref().and_then(|quest| quest.enemy);
-    let closest = view
-        .npcs
-        .iter()
-        .filter(|n| n.role == NpcRole::Enemy && quarry.is_none_or(|id| n.id == id))
-        .map(|npc| (inhabitant(npc).distance_squared(here), npc.id))
-        .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
-        .map(|(_, id)| id);
+    // Only an open hunt needs the extra search. A named foe, a route
+    // or a normal conversation already has a unique objective pin.
+    let mut closest = None;
     for (anchor, mut transform, mut visible) in &mut anchors {
         let mut pin_to_edge = true;
         let at = match anchor.subject {
@@ -258,7 +278,19 @@ pub(super) fn follow(
                 let Some(npc) = view.npcs.get(index) else {
                     continue;
                 };
-                pin_to_edge = npc.role != NpcRole::Enemy || closest == Some(npc.id);
+                if anchor.chart.mini
+                    && anchor.objective
+                    && npc.role == NpcRole::Enemy
+                    && view.quest.as_ref().is_some_and(|q| q.enemy.is_none())
+                {
+                    let chosen = closest.get_or_insert_with(|| {
+                        let last = previous
+                            .filter(|(zone, _)| *zone == view.me.zone)
+                            .map(|(_, id)| id);
+                        nearest_patrol(&view.npcs, here, inhabitant, last).unwrap_or(npc.id)
+                    });
+                    pin_to_edge = *chosen == npc.id;
+                }
                 inhabitant(npc)
             }
             Subject::Slope | Subject::Ground | Subject::North => Vec2::ZERO,
@@ -270,6 +302,7 @@ pub(super) fn follow(
             visible.set_if_neq(Visibility::Hidden);
         }
     }
+    *previous = closest.map(|id| (view.me.zone, id));
 }
 
 #[cfg(test)]

@@ -70,6 +70,15 @@ impl Plugin for WorldScenePlugin {
                 scene::GardenPlugin,
             ))
             .add_systems(First, camera::reap)
+            // Camera::world_to_viewport needs this frame's zoom and viewport.
+            // The camera plugin computes both after Update, before UI layout.
+            .add_systems(
+                PostUpdate,
+                actors::labels
+                    .after(bevy::camera::CameraUpdateSystems)
+                    .before(bevy::ui::UiSystems::Prepare)
+                    .run_if(active),
+            )
             .add_systems(
                 Update,
                 (
@@ -84,7 +93,6 @@ impl Plugin for WorldScenePlugin {
                     input::inspect,
                     camera::follow,
                     (
-                        actors::labels,
                         scene::occlusion,
                         scene::animate,
                         scene::arena::animate,

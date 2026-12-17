@@ -424,10 +424,13 @@ fn scoped_builder_saves_to_the_same_world_socket_and_preserves_a_later_edit() {
     step_until(&mut app, |world| {
         world.resource::<WorldClient>().phase == Phase::Exploring
     });
+    let position = |app: &App| app.world().resource::<crate::quality::WorldPosition>().0;
+    assert!(position(&app).is_some());
     app.world_mut().resource_mut::<WorldClient>().deck_builder = true;
     step_until(&mut app, |world| {
         world.contains_resource::<State<LobbyShown>>()
     });
+    assert!(position(&app).is_none());
     let mut state = app.world_mut().resource_mut::<LobbyState>();
     assert!(super::decks::active(&state));
     let deck = state.lobby.builder_mut();

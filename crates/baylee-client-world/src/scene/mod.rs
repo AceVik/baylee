@@ -71,6 +71,29 @@ pub(super) struct Cover {
     transparent: bool,
 }
 
+impl Cover {
+    fn crossed(
+        &self,
+        wall: Option<&dungeon::Wall>,
+        delta: Vec2,
+        horizontal: Vec2,
+        rise: f32,
+    ) -> bool {
+        // Clear the original sight line immediately. Require another 12 cm
+        // of clearance before restoring a canopy, wall and its fixtures so
+        // short position corrections cannot flash the opaque mesh back on.
+        let margin = if self.transparent { 0.12 } else { 0.0 };
+        if let Some(wall) = wall {
+            return wall.crossed(delta, horizontal, rise, self.height, margin);
+        }
+        let ahead = delta.dot(horizontal);
+        let radius = self.radius + margin;
+        ahead > -margin
+            && delta.perp_dot(horizontal).abs() < radius + 0.32
+            && (ahead - radius).max(0.0) * rise < self.height
+    }
+}
+
 #[derive(Component)]
 pub(super) struct Drift {
     speed: f32,
@@ -355,14 +378,7 @@ pub(super) fn occlusion(
     let rise = direction.y / direction.xz().length().max(0.01);
     for (entity, pose, mut cover, wall) in &mut houses {
         let delta = pose.translation.xz() - hero.translation.xz();
-        let crossed = if let Some(wall) = wall {
-            wall.crossed(delta, horizontal, rise, cover.height)
-        } else {
-            let ahead = delta.dot(horizontal);
-            ahead > 0.0
-                && delta.perp_dot(horizontal).abs() < cover.radius + 0.32
-                && (ahead - cover.radius).max(0.0) * rise < cover.height
-        };
+        let crossed = cover.crossed(wall, delta, horizontal, rise);
         if crossed == cover.transparent {
             continue;
         }

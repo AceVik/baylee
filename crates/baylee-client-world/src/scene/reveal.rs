@@ -72,8 +72,33 @@ mod tests {
     use crate::{
         WorldCamera,
         actors::Hero,
-        scene::{Cover, occlusion},
+        scene::{Cover, dungeon::Wall, occlusion},
     };
+
+    #[test]
+    fn small_position_corrections_do_not_flash_canopies_or_dungeon_walls() {
+        let wall = Wall(Vec2::new(0.5, 0.3));
+        for footprint in [None, Some(&wall)] {
+            let mut cover = Cover {
+                radius: 0.5,
+                height: 2.,
+                transparent: false,
+            };
+            // Both silhouettes end 0.82 m to the side of this sight line.
+            for (x, expected) in [
+                (0.84, false),
+                (0.80, true),
+                (0.84, true),
+                (0.81, true),
+                (0.86, true),
+                (0.96, false),
+                (0.84, false),
+            ] {
+                cover.transparent = cover.crossed(footprint, Vec2::new(x, 1.), Vec2::Y, 1.);
+                assert_eq!(cover.transparent, expected, "lateral offset {x}");
+            }
+        }
+    }
 
     #[test]
     fn masonry_yields_immediately_then_recovers_even_after_movement_stops() {
@@ -120,6 +145,10 @@ mod tests {
                 .translation
                 .x = x
         };
+        app.update();
+        assert!((alpha(&app) - SEE_THROUGH).abs() < 1e-5);
+        move_hero(&mut app, 0.86);
+        app.update();
         app.update();
         assert!((alpha(&app) - SEE_THROUGH).abs() < 1e-5);
         move_hero(&mut app, 4.);
