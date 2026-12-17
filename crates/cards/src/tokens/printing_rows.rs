@@ -390,6 +390,7 @@
     TokenPrinting { token: 1236, name: "Demon Berserker", scryfall_id: "c58def55-f2ca-4c41-b891-c32e5220fc66", set: "tkhm", number: "10" },
     TokenPrinting { token: 1237, name: "Otter", scryfall_id: "e6b2c465-c446-4dee-9101-763105dcf813", set: "tblb", number: "25" },
     TokenPrinting { token: 1238, name: "Wall", scryfall_id: "229a41de-91dd-4696-bfc1-10d702787c3e", set: "tblb", number: "4" },
+    TokenPrinting { token: 1239, name: "Tribble", scryfall_id: "ee3b1218-7ab3-461b-b1b2-818fb61f33ce", set: "ttrc", number: "2" },
     TokenPrinting { token: 1240, name: "Insect", scryfall_id: "f5d782a4-6726-4d64-9977-82ea2ab77e0f", set: "tfrc", number: "2" },
     TokenPrinting { token: 1242, name: "Spirit", scryfall_id: "8c15b18b-1ab1-44e9-b96f-c36d52f11ea0", set: "totj", number: "5" },
     TokenPrinting { token: 1243, name: "Giant", scryfall_id: "0197284c-3c17-438b-a46d-83131d56c768", set: "ttsr", number: "7" },

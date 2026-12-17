@@ -1858,6 +1858,25 @@ result as a gitignored cache (`data/scryfall-cache/`). No image and no rules
 text is committed. With it the table grew from 409 to 511 rows (Lander and the
 Rats with abilities among them).
 
+### Token metadata refreshed · 17 December 2026
+
+With the owner's explicit agreement of 17.12.2026 ("Ja", in the PM's session),
+`token-pictures --scryfall <file> --fetch` paged through the public
+`/cards/search?q=layout:token&unique=prints` route again, at the existing rate
+limit and on the API's own origin only: 3095 token printings, kept as the
+gitignored cache `data/scryfall-cache/`. Sources unchanged (MTGJSON deck archive
+and that cache); no image and no rules text is committed, only identifier, set
+code and collector number. The run added one row (Tribble, 511 to 512 rows).
+
+Two reports (01a27585 Jellyfish, 01a27552 Cursed Role) asked for pictures
+that the route does not hold: it lists no Jellyfish token, and the Wilds of
+Eldraine Roles are not `layout:token` but `flip` cards that carry two Roles each
+("Wicked // Cursed", "Monster // Sorcerer", ...), found by a one-off
+`type:Role is:token include_extras=true` lookup of six records. Such a card
+stands for two tokens, so no Role wears one; the matcher's plain-token layout
+check already refuses it and a test now says so. Both tokens keep their text face.
+This records the change, not a broader legal approval.
+
 ### New 4K vista loops · 18 November 2026
 
 At the owner's request (17.11.2026: the 16.11. loops were poor in image
