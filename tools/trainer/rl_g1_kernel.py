@@ -4,7 +4,7 @@
 # The kernel only sequences; the logic is in the trainer (recurrent_ppo4), convert4, train_ops, eval4 and h2_pair.
 #
 # Resilience (claude/rl-resilience): a recreated VM takes the converted collection and admission from prep/ (markers/prep.json) instead
-# of records+convert+admit; the fit's pass cache (recurrent_ppo4.passcache) is pulled from RLG1_CACHE_REMOTE/<key>/ (default
+# of records+convert+admit (saved before the fit: its checkpoints are bound to the conversion); the fit's pass cache (recurrent_ppo4.passcache) is pulled from RLG1_CACHE_REMOTE/<key>/ (default
 # colab:rl/cache; the kit's optional "prepass_import" names a legacy pre-pass to import) and pushed as it grows; the fit checkpoints
 # every CHECKPOINT_EVERY steps (fit/last.pt + last.json with sha256, fit/last.prev.pt before it); status.json carries fit.log's tail and
 # fit/fit.log.gz the whole log; SIGTERM or the GCP preemption notice stops the fit at its last finished step and pushes what it can.
@@ -290,12 +290,15 @@ def restore_prep():
 
 
 def save_prep():
-    """In the background, once per collection: the converted collection (without its derived .trajectory-cache-v2, which the
-    trainer rebuilds from the shards), the records' run.json files and the admission to Drive, then markers/prep.json."""
-    if marker("prep"): return None
-    def work():
+    """Before the fit, once per collection: the converted collection (without its derived .trajectory-cache-v2, which the
+    trainer rebuilds from the shards), the records' run.json files and the admission to Drive, then markers/prep.json.
+    Not in the background: the fit's checkpoints are bound to this conversion (the dataset fingerprint has the shards'
+    mtimes), so a VM that reconverts cannot resume them. A failure is loud (status prep_saved=false) but does not stop the
+    fit: its checkpoints then resume only on this disk."""
+    if marker("prep"): return True
+    for attempt in (1, 2):
         try:
-            tar = f"{W}/prep-dataset.tar.zst"
+            tar = f"{W}/prep-dataset.tar.zst"; t0 = time.time()
             # the records' run.json files too: the fit reads an eval4 run's deck manifest from them (recurrent_ppo4.formats)
             runs = sorted(os.path.relpath(f, W) for f in glob.glob(f"{W}/records/**/run.json", recursive=True))
             r = subprocess.run(["tar", "--format=posix", "-I", "zstd -T0 -3", "--exclude=.trajectory-cache-v2", "-cf", tar, "-C", W,
@@ -304,9 +307,12 @@ def save_prep():
             sha, size = sha_of(tar), os.path.getsize(tar)
             rc("copyto", tar, f"{REMOTE}/{PREP_TAR}"); rc("copyto", ADMISSION, f"{REMOTE}/prep/admission.json")
             set_marker("prep", tar_sha256=sha, tar_bytes=size, admission_sha256=sha_of(ADMISSION))
-            os.remove(tar); say(f"prep saved to Drive ({size >> 20} MiB)")
-        except BaseException as e: say("prep save failed (the next VM converts again):", e)
-    t = threading.Thread(target=work, daemon=True); t.start(); return t
+            os.remove(tar); say(f"prep saved to Drive ({size >> 20} MiB) in {time.time() - t0:.0f} s"); return True
+        except Exception as e:
+            say(f"prep save attempt {attempt} failed:", e)
+    say("WARNING: prep not on Drive: a recreated VM reconverts and cannot resume this fit's checkpoints")
+    with HB_LOCK: HB["prep_saved"] = False
+    return False
 
 
 # ---- records, convert, admit ------------------------------------------------------------------------------------------------------------
@@ -499,13 +505,18 @@ def pull_checkpoint():
     return local is not None
 
 
-def phase_fit(kit):
+def phase_fit(kit, resumable=True):
     if remote_has("fit/net.pt") and remote_has("fit/result.json"):
         os.makedirs(FIT, exist_ok=True)
         for f in ("net.pt", "result.json"):
             if not os.path.exists(f"{FIT}/{f}"): rc("copyto", f"{REMOTE}/fit/{f}", f"{FIT}/{f}")
         return
-    resume = pull_checkpoint()
+    if not resumable and remote_has("fit/last.json"):
+        # converted anew (the prep artifact never reached Drive): the trainer refuses a checkpoint of another conversion;
+        # the passes still load from the cache (its key reads the collection by content)
+        say("WARNING: fit/last.pt is of an earlier conversion: the fit starts over"); resume = False
+    else:
+        resume = pull_checkpoint()
     if not resume:
         # A fresh fit: train_rl4 refuses an existing --out ("Preserving existing full-PPO output"),
         # so only the parent is made, and an FIT without a checkpoint left by an earlier attempt is removed.
@@ -626,11 +637,11 @@ def job():
     os.makedirs(W, exist_ok=True); os.makedirs(STATE, exist_ok=True)
     rc("copy", f"{REMOTE}/kit", f"{W}/kit"); kit = json.load(open(f"{W}/kit/rl-g1.kit.json")); KIT.update(kit)
     setup_kit(kit)
-    if not restore_prep():
+    restored = restore_prep()
+    if not restored:
         phase_records(kit); phase_convert(kit); phase_admit()
-    prep = save_prep()
-    phase_fit(kit)
-    if prep is not None: prep.join()
+    save_prep()
+    phase_fit(kit, resumable=restored)
     phase_export()
     result = phase_gate(kit) or json.loads(rc("cat", f"{REMOTE}/gate/result.json").stdout)
     status("done", pairs=result["pairs"], fit=f"{RROOT}/fit/net.pt", gate=f"{RROOT}/gate/result.json")

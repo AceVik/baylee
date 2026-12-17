@@ -771,3 +771,86 @@ class KernelCheckpointPush(unittest.TestCase):
             self.assertEqual((self.drive / 'last.pt').read_bytes(), b'one')
             pusher.push_checkpoint()
         self.assertEqual((self.drive / 'last.pt').read_bytes(), b'two')
+
+
+class LegacyManifest(unittest.TestCase):
+    """The refusal reads G1's real MANIFEST.json layout (colab:rl/cache/g1-503c56ac0a/, fit_cmdline and
+    inputs as written there): every input must match, a missing or different one refuses."""
+    G1 = dict(
+        fit_cmdline='/opt/rlg1venv/bin/python -u train_rl4.py --init /mnt/work/base --rollout-data /mnt/work/dataset '
+                    '--admission /mnt/work/admission.json --out /mnt/work/fit --device cuda --thinking-steps 2 '
+                    '--pilot-class terra-low --batch-size 8 --unroll 32 --epochs 1 --max-steps 100000 --lr 1e-5 '
+                    '--target-kl 0.02 --value-trunk-grad off --gae-lambda 1.0 --episode-batch 32 --audit-every 125 '
+                    '--audit-batch-size 32 --collation native --beta-kl-by-format standard=0.10,highlander=0.02,commander=0.02 '
+                    '--seed 31431 --critic-checkpoint /mnt/work/critic/critic.baked.pt ',
+        inputs=[dict(file='dataset/collection.json'), dict(file='dataset/meta.json'), dict(file='admission.json'),
+                dict(file='train-manifest.json'), dict(file='critic/critic.baked.pt'), dict(file='kit/rl-g1.kit.json'),
+                dict(file='base/meta.json'), dict(file='base/net.pt')])
+
+    def test_g1s_manifest_is_accepted_for_its_inputs_and_refused_for_any_other(self):
+        import copy
+        import hashlib
+        import tempfile
+        from recurrent_ppo4.passcache import legacy_refusal
+        root = Path(tempfile.mkdtemp(prefix='legacy-manifest-'))
+        self.addCleanup(__import__('shutil').rmtree, root, True)
+        (root / 'dataset').mkdir()
+        for name, body in (('dataset/collection.json', b'{"c":1}'), ('dataset/meta.json', b'{"m":1}'), ('admission.json', b'{"a":1}')):
+            (root / name).write_bytes(body)
+        digest = {'dataset/collection.json': hashlib.sha256(b'{"c":1}').hexdigest(),
+                  'dataset/meta.json': hashlib.sha256(b'{"m":1}').hexdigest(),
+                  'admission.json': hashlib.sha256(b'{"a":1}').hexdigest(),
+                  'critic/critic.baked.pt': 'c' * 64, 'base/net.pt': 'b' * 64}
+        manifest = copy.deepcopy(self.G1)
+        for entry in manifest['inputs']:
+            entry['sha256'] = digest.get(entry['file'], '0' * 64)
+        inputs = dict(device='cuda', thinking_steps=2, pilot_class='terra-low', unroll=32, gae_lambda=1.0,
+                      audit_lanes=32, behavior_denominator=None)
+        refuse = lambda m=manifest, **kw: legacy_refusal(m, dict(inputs, **kw.pop('inputs', {})), kw.pop('source', 'b' * 64),
+                                                           kw.pop('critic', 'c' * 64), root / 'dataset', root / 'admission.json')
+        self.assertIsNone(refuse())
+        self.assertEqual(refuse(source='x' * 64), 'another base checkpoint')
+        self.assertEqual(refuse(critic='x' * 64), 'another critic')
+        self.assertIn('--gae-lambda', refuse(inputs=dict(gae_lambda=0.95)))
+        self.assertIn('--unroll', refuse(inputs=dict(unroll=16)))
+        self.assertEqual(refuse(inputs=dict(device='cpu')), 'another device')
+        (root / 'dataset' / 'meta.json').write_bytes(b'{"m":1,"elapsed_secs":2}')      # a reconvert
+        self.assertEqual(refuse(), 'another dataset meta.json')
+        (root / 'dataset' / 'meta.json').write_bytes(b'{"m":1}')
+        (root / 'admission.json').write_bytes(b'{"a":2}')
+        self.assertEqual(refuse(), 'another admission')
+        (root / 'admission.json').write_bytes(b'{"a":1}')
+        missing = copy.deepcopy(manifest)
+        missing['inputs'] = [e for e in missing['inputs'] if e['file'] != 'dataset/collection.json']
+        self.assertEqual(refuse(missing), 'another dataset collection.json')
+
+
+class StopSignal(unittest.TestCase):
+    def test_a_second_signal_does_not_cut_the_save_short(self):
+        import signal
+        previous = signal.getsignal(signal.SIGTERM)
+        self.addCleanup(signal.signal, signal.SIGTERM, previous)
+        self.addCleanup(preempt.reset)
+        preempt.install()
+        with self.assertRaises(preempt.Preempted):
+            preempt._handler(signal.SIGTERM, None)
+        preempt._handler(signal.SIGTERM, None)                  # the guest's shutdown, while the trainer saves
+        self.assertTrue(preempt.requested())
+
+
+class KernelFinishedFit(KernelCheckpointPush):
+    def test_a_finished_fit_pushes_its_log_not_its_last_checkpoint_and_a_stopped_one_its_checkpoint(self):
+        K = self.K
+        self.save(1, b'one')
+        (self.W / 'fit.log').write_text('log')
+        (self.W / 'fit' / 'result.json').write_text('{}')
+        with K.Pusher(None) as pusher:
+            pusher.stop.set()
+        self.assertEqual(self.pushes(), 0)
+        self.assertTrue((self.drive / 'fit.log.gz').exists())
+        (self.W / 'fit' / 'result.json').unlink()
+        with self.assertRaises(K.KernelStop):
+            with K.Pusher(None) as pusher:
+                pusher.stop.set()
+                raise K.KernelStop('test')
+        self.assertEqual(self.pushes(), 1)
