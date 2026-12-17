@@ -269,6 +269,14 @@ fn commander(table: &Table) -> ObjectId {
 /// the shipped one.
 #[test]
 fn a_commander_is_assessed_at_every_tax_and_tapped_as_armed() {
+    // Once with the contrary net's pick fired and once with the shipped net's:
+    // both are asked at every tax, and what is tapped is the fired one's pick.
+    for fire_shipped in [false, true] {
+        commander_at_every_tax(fire_shipped);
+    }
+}
+
+fn commander_at_every_tax(fire_shipped: bool) {
     let mut table = commander_table(
         &["Lightning Bolt"],
         &["Plains", "Snow-Covered Plains", "Mountain", "Mountain"],
@@ -297,9 +305,13 @@ fn a_commander_is_assessed_at_every_tax_and_tapped_as_armed() {
         let (.., not_from_hand, differs) = asked(&mut shipped);
         assert_eq!((not_from_hand, differs), (0, 0), "tax {tax}: shipped net");
         assert_eq!(shipped.ledger().counts().compared, tax / 2 + 1);
-        let tapped = fire_and_tapped(&mut table, card, picked.clone());
-        assert_eq!(tapped, sources(&picked), "tax {tax}: tapped what was armed");
-        let _ = shipped_pick;
+        let fired = if fire_shipped { shipped_pick } else { picked };
+        let tapped = fire_and_tapped(&mut table, card, fired.clone());
+        assert_eq!(
+            tapped,
+            sources(&fired),
+            "tax {tax}: tapped what was armed (shipped net fired: {fire_shipped})"
+        );
         table.resolve(&mut nothing);
         if tax == 2 {
             break;

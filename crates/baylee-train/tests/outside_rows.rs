@@ -2,11 +2,12 @@
 //! reads of the spell's demand, the classes and the context at serve time
 //! (`Engine::assess`) equals what the census wrote into its training rows.
 //!
-//! `data/outside_rows.bin` holds the two v3 rows (`shape3::ROW_BYTES` each)
+//! `data/outside_rows.bin` holds the three v3 rows (`shape3::ROW_BYTES` each)
 //! the census binary (`mana_census4`, `situation::analyse`, claude/mana-p7
 //! 51a97846d0) wrote for the moments of `mana4::scenario`: a commander at tax
-//! 2 (`commander_moment(2)`) and a Think Twice flashback (`flashback_moment`).
-//! Regenerate it by running the census on those two moments.
+//! 2 (`commander_moment(2)`), a Think Twice flashback (`flashback_moment`)
+//! and, as the control, a hand cast (`hand_moment`).
+//! Regenerate it by running the census on those three moments.
 //!
 //! Both spells are outside the hand, so the census's demand for them is
 //! `card_spec`'s: a free spell. The runtime must give the net the same bytes
@@ -103,15 +104,15 @@ fn agrees(moment: &Moment, at: usize, source: u8, price_cmc: u32) {
     // The candidates: the same payments, each read with the same pay bits
     // (the static function run with the census's demand, free or not).
     for slot in 0..CANDIDATES {
-        let (bytes, _) = shape3::slot(census, slot);
+        let (bytes, extra) = shape3::slot(census, slot);
         if bytes[at::TAPS] == 0 {
             continue;
         }
         let used = &bytes[at::USED..at::USED + CLASSES];
-        let ours = seen
+        let index = seen
             .candidates
             .iter()
-            .find(|candidate| {
+            .position(|candidate| {
                 candidate
                     .used
                     .iter()
@@ -119,6 +120,16 @@ fn agrees(moment: &Moment, at: usize, source: u8, price_cmc: u32) {
                     .all(|(a, b)| u16::from(*a) == u16::from(*b))
             })
             .unwrap_or_else(|| panic!("the census's payment {used:?} is not a candidate"));
+        let ours = &seen.candidates[index];
+        // What the v3 net reads of the payment beside the v2 bytes: the pay
+        // bits and the mana left once the spell has resolved, as the census
+        // wrote them for serve (`shape3::serve_inputs`); riders and mana later
+        // are 0 at serve.
+        let theirs = shape3::serve_inputs(extra);
+        let v3 = &seen.v3.candidates[index];
+        assert_eq!(v3.pay, theirs.pay, "v3 pay bits of {used:?}");
+        assert_eq!(v3.left, theirs.left, "v3 mana left of {used:?}");
+        assert_eq!((v3.riders, v3.future), (theirs.riders, theirs.future));
         assert_eq!(
             u16::from_le_bytes([bytes[at::PAY], bytes[at::PAY + 1]]),
             ours.pay,
@@ -144,12 +155,6 @@ fn agrees(moment: &Moment, at: usize, source: u8, price_cmc: u32) {
 fn a_commander_at_tax_two_is_read_as_the_census_wrote_it() {
     let moment = commander_moment(2);
     agrees(&moment, 0, from::COMMAND, 5);
-    // The census's demand for it is a free spell: slot 0 holds no price.
-    let demands = &row(0)[OFFSETS[1]..OFFSETS[2]];
-    assert!(
-        demands[..DEMAND_FEATURES].iter().all(|&byte| byte == 0)
-            || demands[..DEMAND_FEATURES] != [0; DEMAND_FEATURES]
-    );
 }
 
 #[test]

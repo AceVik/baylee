@@ -634,6 +634,7 @@ fn the_ledger_adds_up() {
         played_net: u32::MAX,
         fallbacks: u32::MAX,
         samples_dropped: u32::MAX,
+        samples_skipped: u32::MAX,
         ..Counts::default()
     };
     most.outside = [u32::MAX; Outside::ALL.len()];
@@ -645,6 +646,7 @@ fn the_ledger_adds_up() {
         played_net: 1,
         fallbacks: 1,
         samples_dropped: 1,
+        samples_skipped: 1,
         ..Counts::default()
     };
     one.outside = [1; Outside::ALL.len()];
@@ -957,6 +959,7 @@ fn a_v3_net_keeps_no_sample_and_a_v2_net_still_does() {
         let counts = *engine.ledger().counts();
         assert_eq!(counts.disagreements, 1, "{name} {counts:?}");
         assert_eq!(engine.ledger().waiting(), kept, "{name}");
+        assert_eq!(counts.samples_skipped, 1 - kept, "{name} {counts:?}");
     }
 }
 

@@ -117,8 +117,9 @@ pub struct SpellRead {
     pub source: u8,
 }
 
-/// Where the card `card`, which is not in the hand and not a commander, is
-/// cast from: the graveyard, exile, or elsewhere (the top of a library).
+/// Where the card `card`, which is not in the hand and not standing in the
+/// command zone, is cast from: the graveyard, exile, or elsewhere (the top of
+/// a library). A commander in a pile is read here like any other card.
 fn zone_source(view: &PlayerView, card: ObjectId) -> u8 {
     use baylee_mana_net::shape3::from;
     let held = |zones: &Vec<Vec<baylee_view::PublicObject>>| {
@@ -147,12 +148,18 @@ fn in_a_pile(view: &PlayerView, caster: PlayerId, card: ObjectId) -> bool {
             .any(|top| top.id == card && top.owner == caster)
 }
 
-/// The spell `spell` as the labeler reads it (`mana_census4`'s `spell_of`):
-/// a hand card by its price; a commander from the command zone by its printed
-/// price and `{2}` more for each earlier cast; any other card the table
-/// offers a cast of, by the cheapest way it lists. Priced as the client
-/// prices the cast (`mana_run::spell_cost`). `None` where nothing is known
-/// of the card or there is no price to read.
+/// The spell `spell` as the client prices it (`mana_run::spell_cost`): a hand
+/// card by its price; a commander standing in the command zone by its printed
+/// price and `{2}` more for each earlier cast; any other card (a commander in
+/// the graveyard, exile or on a library included, which keeps its id across
+/// zones) the table offers a cast of, by the cheapest way it lists, with the
+/// pile as its source.
+///
+/// This is not what the P7 census wrote for a commander cast from a pile:
+/// its `spell_of` (claude/mana-p7, 51a97846d0) tests the commander list
+/// before the zone, so such a row carries source COMMAND and the taxed
+/// printed price. Rows of the other spells agree. `None` where nothing is
+/// known of the card or there is no price to read.
 #[must_use]
 pub fn spell_read(view: &PlayerView, legal: &LegalActions, spell: ObjectId) -> Option<SpellRead> {
     use baylee_mana_net::shape3::from;

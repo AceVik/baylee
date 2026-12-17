@@ -452,6 +452,7 @@ impl Engine {
             .as_ref()
             .is_ok_and(|model| model.packed3().is_some())
         {
+            self.ledger.counts_mut().samples_skipped += 1;
             return;
         }
         let Ok(model) = self.model.as_ref().map(Model::id) else {

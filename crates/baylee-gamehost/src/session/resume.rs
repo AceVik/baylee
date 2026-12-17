@@ -34,6 +34,25 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         record: &[u8],
         identity: &baylee_protocol::execution::Identity,
     ) -> Result<Self, ReplayError> {
+        Self::resume_for_execution_prepared(record, identity, |_| {})
+    }
+
+    /// [`Self::resume_for_execution`] with `prepare` run on the table as built,
+    /// before the first recorded input is replayed.
+    ///
+    /// A challenge recomputes every recorded house answer, so what decides
+    /// those answers has to be set exactly as it was when they were first
+    /// given: a host that plays the Mana-AI's payment
+    /// ([`Self::set_mana_payment`]) must seat it here, not after the replay,
+    /// or the planner's payment is compared with the net's.
+    ///
+    /// # Errors
+    /// As [`Self::resume_for_execution`].
+    pub fn resume_for_execution_prepared(
+        record: &[u8],
+        identity: &baylee_protocol::execution::Identity,
+        prepare: impl FnOnce(&mut Self),
+    ) -> Result<Self, ReplayError> {
         let head = record::header_of(&mut record::lines_of(record))?;
         if head.execution.as_ref() != Some(identity)
             || !identity.valid()
@@ -41,7 +60,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         {
             return Err(ReplayError::Unbuildable);
         }
-        Self::resume_with_detection(record)
+        Self::resume_prepared(record, prepare)
     }
 
     /// The game `record` holds, rebuilt input by input and checked against
@@ -66,10 +85,24 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
     /// As [`record::replay`]: a line that does not parse, an input the
     /// engine refuses, or state the record's digests do not hold.
     pub fn resume_with_detection(record: &[u8]) -> Result<Self, ReplayError> {
+        Self::resume_prepared(record, |_| {})
+    }
+
+    /// [`Self::resume_with_detection`] with `prepare` run on the table as
+    /// built, before the first recorded input is replayed (see
+    /// [`Self::resume_for_execution_prepared`]).
+    ///
+    /// # Errors
+    /// As [`Self::resume_with_detection`].
+    pub fn resume_prepared(
+        record: &[u8],
+        prepare: impl FnOnce(&mut Self),
+    ) -> Result<Self, ReplayError> {
         let mut lines = record::lines_of(record);
         let head = record::header_of(&mut lines)?;
         let mut checker = record::Checker::for_build(&head.build);
         let mut session = Self::with_detection(&head.preset).ok_or(ReplayError::Unbuildable)?;
+        prepare(&mut session);
         checker.check(&session.engine, None, head.hash, head.seen.as_deref())?;
         let mut next = 0;
         let mut ended = false;

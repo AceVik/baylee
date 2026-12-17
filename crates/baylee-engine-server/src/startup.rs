@@ -30,8 +30,17 @@ fn resumed<D: LoopDetection, R: SessionRegistry>(
     if record.len() as u64 > MAX_RESUMED_BYTES {
         return Err("the stored record is too large to resume");
     }
-    let session = Session::resume_for_execution(&record, identity)
-        .map_err(|_| "the stored record does not resume on this engine")?;
+    // The Mana-AI is seated before the record is replayed: a challenge
+    // recomputes every recorded house answer on the way, and what the house
+    // paid with then was the net's pick (`crate::mana`), not the planner's.
+    let mut session = Session::resume_for_execution_prepared(&record, identity, |session| {
+        if let Some(payment) = crate::mana::payment() {
+            session.set_mana_payment(payment);
+        }
+    })
+    .map_err(|_| "the stored record does not resume on this engine")?;
+    // What the replay asked the net was counted when it was first played.
+    session.forget_mana_counts();
     if matches!(
         session.pending(),
         baylee_engine::choice::Pending::GameOver(_)
@@ -77,7 +86,9 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
         }
         // Whose mana payment the house plays, the Mana-AI's or the planner's
         // (`crate::mana`); the other is computed beside it and compared.
-        if let Some(payment) = crate::mana::payment() {
+        // A resumed table was seated before its record was replayed
+        // (`resumed`).
+        if !resuming && let Some(payment) = crate::mana::payment() {
             session.set_mana_payment(payment);
         }
         // Which chairs an account sits in: the house searches only while one
