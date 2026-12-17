@@ -43,6 +43,18 @@ second mana click, two pump timings, two priority settings and both land choices
 
 ## Multiplayer and visual checks
 
+For an offline check of animated sleeve and playmat artwork, set
+`BAYLEE_E2E_COSMETICS` to an absolute directory outside the checkout with
+`Sleeve.webp` and `Spielmatte.webp` (regular WebP files with an embedded
+`BAV1` sequence). Run `cargo dev e2e local_cosmetics`. Without the variable
+the case returns before opening a window. The passive desktop client uses
+the gallery's example identities, then lends the same textures to a local
+puzzle. The test samples changing texture pixels and saves five screenshots,
+`sleeve.mp4`, `playmat.mp4` and `table.mp4` in its artifacts directory. A local
+`catalog.json`, if present, supplies titles and expected digests. The native recorder
+also keeps its source frames in the system temporary directory. Keep both
+sets of captures private when testing unpublished artwork.
+
 In a passive client with `BAYLEE_E2E_RANKED_FIXTURE=1`, send
 `POST /shell {"ranked_lobby":true,"card_fill":"downloading"}` and wait for
 the 25% indicator. Hover `Header(CardFill)` to see the summary or click

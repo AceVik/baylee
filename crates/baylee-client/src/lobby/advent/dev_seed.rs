@@ -14,9 +14,15 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+mod local;
+
 const DAY: i64 = 86_400;
 const OPEN: i64 = 1_796_083_200;
 const CLOSE: i64 = OPEN + 37 * DAY;
+// The two designs already equipped by Page::dev_gallery.
+const SLEEVE: (u8, &str, &str) = (2, "Sonnenwacht", "Sunwatch");
+const PLAYMAT: (u8, &str, &str) = (3, "Gezeitenpalast", "Tidal Palace");
 
 impl Book {
     /// Eight different designs for the offline picker, made from Baylee's own
@@ -29,7 +35,7 @@ impl Book {
                 include_bytes!("../../../assets/world/homelands-a.png"),
                 Kind::Sleeve,
                 [
-                    (2, "Sonnenwacht", "Sunwatch"),
+                    SLEEVE,
                     (6, "Smaragdhain", "Emerald Grove"),
                     (9, "Glutkamm", "Ember Ridge"),
                     (12, "Goldene Weite", "Golden Expanse"),
@@ -39,7 +45,7 @@ impl Book {
                 include_bytes!("../../../assets/world/homelands-b.png"),
                 Kind::Playmat,
                 [
-                    (3, "Gezeitenpalast", "Tidal Palace"),
+                    PLAYMAT,
                     (8, "Nachtwache", "Night Watch"),
                     (10, "Ahornpfad", "Maple Path"),
                     (14, "Kristallgipfel", "Crystal Peak"),

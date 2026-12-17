@@ -633,11 +633,11 @@ On a 1920×1080 Ring with UI scale 1, a duel seat has about 4.86:1 of
 paintable space with its command strip, or 5.08:1 when that space is reclaimed.
 On a 390×844 canvas these values are about 2.36:1 and 2.62:1.
 
-With no framing metadata, the whole image rests on the resident felt.
+With no framing metadata, a centered, uniform crop fills the entire field.
 An optional focus positions the print within the seat and an optional
 safe rectangle limits the crop. When a wide or narrow seat cannot fill its
-pane without cutting the protected region, the remaining area shows the
-felt. The campaign artist can supply up to eight alternate compositions keyed by total
+pane without cutting the protected region, the edges blend into a dimmed
+full-field crop from the same frame. The campaign artist can supply up to eight alternate compositions keyed by total
 seats, own team size including the owner, and number of sides. In a 3v2
 game, the trio uses (5, 3, 2) and the pair uses (5, 2, 2). Each unteamed
 seat counts as a side. Every unmatched arrangement inherits the duel
@@ -3050,6 +3050,36 @@ What is deliberately **not** here: a hint on the queued rows that there is
 more to read. The hover is the invitation and the full row's ellipsis is the
 honest sign; a glyph saying "more" on six rows at once would be the wall of
 text the ramp exists to prevent.
+
+## Animated event sleeves and playmats
+
+The [collection](client-lobby.md#the-advent-calendar) and table use one
+authorized asset per design. A single RIFF WebP contains a static VP8 or
+VP8L poster and, optionally, one zero-padded `BAV1` chunk containing an AVIF
+sequence. The digest covers the entire file. The same bytes pass through
+inventory, the encrypted cache and table sharing. No external URL, second
+download or bundled catalog is needed. Mobile and browser builds use the poster.
+
+On desktop, [the player](../crates/baylee-client/src/lobby/advent/assets/motion.rs)
+updates the original Bevy image handle. It selects visible designs within a
+sixteen-stream budget and uploads at most 5.2 million pixels per render.
+Reduced motion and suspension restore
+the poster. Each stream has one ready frame at most. When the display lags,
+the decoder advances up to eight samples per demand and transfers only the
+last, keeping the track near wall-clock speed without a backlog.
+The [decoder child](../crates/baylee-client/src/cosmetic_frames.rs) receives
+only the sequence on its pipe. Each frame is requested explicitly, has a
+deadline and must fit the poster's exact RGBA byte count. The container is
+limited to 16 MiB, each side to 2048 pixels, the area to two million pixels
+and each pass to 300 frames and ten seconds. A malformed or unavailable
+animation leaves the still usable.
+
+For private acceptance runs, point `BAYLEE_E2E_COSMETICS` at an absolute
+directory with `Sleeve.webp` and `Spielmatte.webp` outside the checkout.
+`cargo test -p baylee-avif --test cosmetics -- --ignored` checks both
+eight-second, 30 fps loops using the shipping decoder. The dev-control
+`local_cosmetics` test uses offline gallery and table fixtures. Keep its
+captures private alongside the original assets.
 
 ## Images and memory
 
