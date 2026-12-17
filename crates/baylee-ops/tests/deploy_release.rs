@@ -24,23 +24,44 @@ fn new_key() -> Key {
     package::signing_key(&package::new_seed_text().unwrap()).unwrap()
 }
 
-/// What a test leaves out of a release.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Omit {
-    Nothing,
-    Signature,
+/// Publishes `tag`'s server package for `commit`, signed by `signer`, whole.
+fn publish(server: &Server, tag: &str, commit: &str, signer: &Key) {
+    let made = make(server, tag, commit, signer, "");
+    let release = release_dir(server, tag);
+    std::fs::copy(&made.archive, release.join(&made.names.archive)).unwrap();
+    std::fs::write(release.join(&made.names.manifest), &made.manifest).unwrap();
+    std::fs::write(release.join(&made.names.signature), &made.signature).unwrap();
 }
 
-/// Publishes `tag`'s server package for `commit`, signed by `signer`: each
-/// program a script that says which it is and of which release.
-fn publish(server: &Server, tag: &str, commit: &str, signer: &Key, omit: Omit) {
+/// A package made and signed, not published yet.
+struct Made {
+    names: Names,
+    manifest: Vec<u8>,
+    signature: String,
+    archive: std::path::PathBuf,
+}
+
+/// Where `tag`'s package is published: its own release, `server/<tag>`.
+fn release_dir(server: &Server, tag: &str) -> std::path::PathBuf {
+    let release = server.ctl.join("releases").join(package::release_tag(tag));
+    std::fs::create_dir_all(&release).unwrap();
+    release
+}
+
+/// `tag`'s package for `commit`, signed by `signer`; `label` makes another
+/// one of the same tag (a republished build).
+fn make(server: &Server, tag: &str, commit: &str, signer: &Key, label: &str) -> Made {
     let version = tag.strip_prefix('v').unwrap();
-    let build = server.scratch.join(format!("build-{tag}"));
+    let build = server.scratch.join(format!("build-{tag}{label}"));
     let programs = build.join("release");
     std::fs::create_dir_all(&programs).unwrap();
     for name in PROGRAMS {
         let path = programs.join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n# {name} of {tag}\nexit 0\n")).unwrap();
+        std::fs::write(
+            &path,
+            format!("#!/bin/sh\n# {name} of {tag}{label}\nexit 0\n"),
+        )
+        .unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     let profile = build.join("merged.profdata");
@@ -76,18 +97,11 @@ fn publish(server: &Server, tag: &str, commit: &str, signer: &Key, omit: Omit) {
     )
     .unwrap();
     let names = Names::of(version);
-    // Published under the package's own release, `server/<tag>`.
-    let release = server.ctl.join("releases").join(package::release_tag(tag));
-    std::fs::create_dir_all(&release).unwrap();
-    for name in [&names.archive, &names.manifest] {
-        std::fs::copy(out.join(name), release.join(name)).unwrap();
-    }
-    if omit != Omit::Signature {
-        std::fs::write(
-            release.join(&names.signature),
-            package::sign(signer, &manifest),
-        )
-        .unwrap();
+    Made {
+        archive: out.join(&names.archive),
+        signature: package::sign(signer, &manifest),
+        manifest,
+        names,
     }
 }
 
@@ -143,7 +157,7 @@ fn a_release_deploys_from_its_signed_package_and_builds_nothing() {
     let server = release_server(Server::bare(), TAG);
     let key = new_key();
     pin(&server, &[&key], 0o644);
-    publish(&server, TAG, A, &key, Omit::Nothing);
+    publish(&server, TAG, A, &key);
     server.set("running", "1");
 
     let ran = server.run(&["watch"]);
@@ -209,7 +223,7 @@ fn a_package_not_published_yet_is_asked_for_again_and_nothing_is_built() {
         );
         assert_eq!(server.state("last-release"), None, "not remembered");
     }
-    publish(&server, TAG, A, &key, Omit::Nothing);
+    publish(&server, TAG, A, &key);
     let ran = server.run(&["watch"]);
     assert!(ran.ok, "{}", ran.said);
     assert_eq!(server.deployed().as_deref(), Some(A), "{}", ran.said);
@@ -223,7 +237,7 @@ fn a_package_signed_by_another_key_is_refused_once_and_never_built() {
     let server = release_server(Server::bare(), TAG);
     let (pinned, other) = (new_key(), new_key());
     pin(&server, &[&pinned], 0o644);
-    publish(&server, TAG, A, &other, Omit::Nothing);
+    publish(&server, TAG, A, &other);
 
     let ran = server.run(&["watch"]);
     assert_eq!(ran.code, Some(1), "{}", ran.said);
@@ -262,20 +276,80 @@ fn a_package_signed_by_another_key_is_refused_once_and_never_built() {
     assert_eq!(server.deployed().as_deref(), Some(A));
 }
 
+/// A manifest whose signature or archive is not there yet: a release being
+/// republished, or one a re-run fills again. Not ready, not remembered,
+/// asked again; once whole it deploys.
 #[test]
-fn a_manifest_without_its_signature_is_refused() {
+fn a_manifest_without_its_signature_or_archive_is_asked_for_again() {
+    for missing in ["signature", "archive"] {
+        let server = release_server(Server::bare(), TAG);
+        let key = new_key();
+        pin(&server, &[&key], 0o644);
+        let made = make(&server, TAG, A, &key, "");
+        let release = release_dir(&server, TAG);
+        std::fs::write(release.join(&made.names.manifest), &made.manifest).unwrap();
+        if missing == "archive" {
+            std::fs::write(release.join(&made.names.signature), &made.signature).unwrap();
+        } else {
+            std::fs::copy(&made.archive, release.join(&made.names.archive)).unwrap();
+        }
+        let ran = server.run(&["watch"]);
+        assert!(ran.ok, "{missing}: {}", ran.said);
+        assert!(
+            ran.said
+                .contains(&format!("not complete yet (no {missing})")),
+            "{}",
+            ran.said
+        );
+        assert!(!built(&ran) && !server.staged());
+        assert_eq!(server.state("last-release"), None, "not remembered");
+        assert_eq!(server.state("refused"), None);
+        std::fs::copy(&made.archive, release.join(&made.names.archive)).unwrap();
+        std::fs::write(release.join(&made.names.signature), &made.signature).unwrap();
+        let ran = server.run(&["watch"]);
+        assert!(ran.ok, "{}", ran.said);
+        assert_eq!(server.deployed().as_deref(), Some(A), "{}", ran.said);
+    }
+}
+
+/// A release republished while the server fetches it (`gh release upload
+/// --clobber`, one file after the other): the old manifest is read, then
+/// the new signature and archive. They do not fit together, but the
+/// manifest is another when asked again: not ready, not remembered, and the
+/// next run takes the new set. A set that stays as it was and still does
+/// not verify is refused (`a_package_signed_by_another_key_…`).
+#[test]
+fn a_release_republished_while_it_is_fetched_is_asked_for_again() {
     let server = release_server(Server::bare(), TAG);
     let key = new_key();
     pin(&server, &[&key], 0o644);
-    publish(&server, TAG, A, &key, Omit::Signature);
+    let old = make(&server, TAG, A, &key, "-old");
+    let new = make(&server, TAG, A, &key, "-new");
+    assert_ne!(old.manifest, new.manifest);
+    let release = release_dir(&server, TAG);
+    std::fs::write(release.join(&old.names.manifest), &old.manifest).unwrap();
+    // Served once, then replaced by the new manifest: as `--clobber` does.
+    std::fs::write(
+        release.join(format!("{}.next", new.names.manifest)),
+        &new.manifest,
+    )
+    .unwrap();
+    std::fs::write(release.join(&new.names.signature), &new.signature).unwrap();
+    std::fs::copy(&new.archive, release.join(&new.names.archive)).unwrap();
+
     let ran = server.run(&["watch"]);
-    assert_eq!(ran.code, Some(1), "{}", ran.said);
+    assert!(ran.ok, "{}", ran.said);
     assert!(
-        ran.said.contains("the manifest has no signature beside it"),
+        ran.said.contains("changed while it was fetched"),
         "{}",
         ran.said
     );
-    assert!(!built(&ran) && !server.staged(), "{}", ran.calls);
+    assert!(!server.staged() && server.state("refused").is_none());
+    assert_eq!(server.state("last-release"), None, "not remembered");
+
+    let ran = server.run(&["watch"]);
+    assert!(ran.ok, "{}", ran.said);
+    assert_eq!(server.deployed().as_deref(), Some(A), "{}", ran.said);
 }
 
 /// Without the pinned key file, or with one anybody could have written,
@@ -288,7 +362,7 @@ fn without_a_pinned_key_root_alone_nothing_is_taken() {
         if let Some(mode) = mode {
             pin(&server, &[&key], mode);
         }
-        publish(&server, TAG, A, &key, Omit::Nothing);
+        publish(&server, TAG, A, &key);
         let ran = server.run(&["watch"]);
         assert_eq!(ran.code, Some(1), "{mode:?}: {}", ran.said);
         assert!(ran.said.contains("the pinned key file"), "{}", ran.said);
@@ -303,7 +377,7 @@ fn a_package_for_another_commit_is_refused() {
     let server = release_server(Server::bare(), TAG);
     let key = new_key();
     pin(&server, &[&key], 0o644);
-    publish(&server, TAG, hooks_harness::B, &key, Omit::Nothing);
+    publish(&server, TAG, hooks_harness::B, &key);
     let ran = server.run(&["watch"]);
     assert_eq!(ran.code, Some(1), "{}", ran.said);
     assert!(ran.said.contains("the manifest's commit"), "{}", ran.said);
@@ -317,7 +391,7 @@ fn a_tag_older_than_the_deployed_release_is_not_staged_by_the_timer() {
     let server = release_server(Server::bare(), TAG);
     let key = new_key();
     pin(&server, &[&key], 0o644);
-    publish(&server, TAG, A, &key, Omit::Nothing);
+    publish(&server, TAG, A, &key);
     std::fs::write(server.root.join("state/deployed-tag"), "v0.4.10-beta.o1\n").unwrap();
     let ran = server.run(&["watch"]);
     assert!(ran.ok, "{}", ran.said);
@@ -369,7 +443,7 @@ fn with_hooks_a_refused_package_stops_before_prepare() {
     let server = release_server(Server::with_hooks(), TAG);
     let (pinned, other) = (new_key(), new_key());
     pin(&server, &[&pinned], 0o644);
-    publish(&server, TAG, A, &other, Omit::Nothing);
+    publish(&server, TAG, A, &other);
     let ran = server.run(&["watch"]);
     assert_eq!(ran.code, Some(1), "{}", ran.said);
     assert_eq!(ran.phases(), Vec::<String>::new(), "{}", ran.calls);
@@ -390,7 +464,7 @@ fn with_hooks_a_prepare_not_ready_takes_the_package_again() {
     let server = release_server(Server::with_hooks(), TAG);
     let key = new_key();
     pin(&server, &[&key], 0o644);
-    publish(&server, TAG, A, &key, Omit::Nothing);
+    publish(&server, TAG, A, &key);
     server.hook_codes("prepare", "75\n0");
     let ran = server.run(&["watch"]);
     assert!(ran.ok, "{}", ran.said);
@@ -410,7 +484,7 @@ fn with_hooks_a_transaction_stopped_at_prepared_is_staged_again_from_its_package
     let server = release_server(Server::with_hooks(), TAG);
     let key = new_key();
     pin(&server, &[&key], 0o644);
-    publish(&server, TAG, A, &key, Omit::Nothing);
+    publish(&server, TAG, A, &key);
     std::fs::write(
         server.root.join("state/transaction"),
         format!("target={A}\nphase=prepared\nfailed=\ntag={TAG}\nfrom=release\n"),
@@ -445,7 +519,7 @@ fn adventure_is_installed_and_restarted_right_after_the_gateway() {
         }
         let key = new_key();
         pin(&server, &[&key], 0o644);
-        publish(&server, TAG, A, &key, Omit::Nothing);
+        publish(&server, TAG, A, &key);
         let ran = server.run(&["watch"]);
         assert!(ran.ok, "{}", ran.said);
         let staged = server.root.join("state/staged");
@@ -501,7 +575,7 @@ fn the_browser_client_and_the_feedback_ui_come_from_the_package() {
     server.set("feedback", "");
     let key = new_key();
     pin(&server, &[&key], 0o644);
-    publish(&server, TAG, A, &key, Omit::Nothing);
+    publish(&server, TAG, A, &key);
     server.set("running", "1");
     let ran = server.run(&["watch"]);
     assert!(ran.ok, "{}", ran.said);
@@ -548,7 +622,7 @@ fn the_package_release_tag_is_never_a_release_to_stage() {
     let server = release_server(Server::bare(), TAG);
     let key = new_key();
     pin(&server, &[&key], 0o644);
-    publish(&server, TAG, A, &key, Omit::Nothing);
+    publish(&server, TAG, A, &key);
     // `git ls-remote … v*` matches a tail after a `/`: both come back.
     server.set(
         "tags",
@@ -569,6 +643,51 @@ fn the_package_release_tag_is_never_a_release_to_stage() {
     assert!(ran.ok, "{}", ran.said);
     assert!(
         !ran.said.contains("found") && !downloaded(&ran) && !built(&ran),
+        "{}",
+        ran.said
+    );
+}
+
+/// Going back by hand during an incident: with v0.4.3 deployed, an operator
+/// stages v0.4.2. The next `watch` must not find v0.4.3 new again and stage
+/// it over that choice: what `watch` has seen never moves back.
+#[test]
+fn an_older_release_staged_by_hand_is_not_undone_by_the_timer() {
+    const NEWER: &str = "v0.4.3-beta.o1";
+    let server = release_server(Server::bare(), TAG);
+    server.set(
+        "tags",
+        &format!("{A}\trefs/tags/{TAG}\n{A}\trefs/tags/{NEWER}"),
+    );
+    server.set("local-tags", &format!("{TAG}\n{NEWER}"));
+    for (file, value) in [
+        ("deployed", hooks_harness::B),
+        ("deployed-tag", NEWER),
+        ("last-release", NEWER),
+    ] {
+        std::fs::write(server.root.join("state").join(file), format!("{value}\n")).unwrap();
+    }
+    let key = new_key();
+    pin(&server, &[&key], 0o644);
+    publish(&server, TAG, A, &key);
+    publish(&server, NEWER, A, &key);
+    server.set("running", "1");
+
+    let ran = server.run(&["stage", TAG]);
+    assert!(ran.ok, "{}", ran.said);
+    assert_eq!(server.state("staged/tag").as_deref(), Some(TAG));
+    assert_eq!(server.state("last-release").as_deref(), Some(NEWER));
+
+    let ran = server.run(&["watch"]);
+    assert!(ran.ok, "{}", ran.said);
+    assert!(
+        !ran.calls.contains(&format!("server/{NEWER}")),
+        "the newer release was fetched again:\n{}",
+        ran.calls
+    );
+    assert_eq!(
+        server.state("staged/tag").as_deref(),
+        Some(TAG),
         "{}",
         ran.said
     );

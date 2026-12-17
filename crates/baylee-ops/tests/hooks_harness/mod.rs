@@ -294,7 +294,10 @@ case "$url" in
         out=''; prev=''
         for arg in "$@"; do [ "$prev" = -o ] && out=$arg; prev=$arg; done
         asset=$CTL/releases/${{url#https://github.com/AceVik/baylee/releases/download/}}
+        # `<name>.next`, where a test put one, replaces the asset once it
+        # was served: a release republished while it is fetched.
         if [ -f "$asset" ]; then cp "$asset" "$out"; printf 200; else printf 404; fi
+        [ -f "$asset.next" ] && mv "$asset.next" "$asset"
         ;;
 esac
 exit 0"#

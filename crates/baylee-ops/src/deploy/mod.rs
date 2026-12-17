@@ -631,8 +631,7 @@ impl Deploy {
                     self.release_dir = programs;
                     self.from_package = true;
                     let _ = fs::remove_file(self.p.state.join("refused"));
-                    fs::write(self.p.state.join("last-release"), format!("{tag}\n"))
-                        .map_err(|_| Stop(1))?;
+                    self.seen_release(tag)?;
                 }
             }
         }
@@ -1752,6 +1751,19 @@ impl Deploy {
             .collect();
         tags.sort_by(|a, b| version_cmp(a, b));
         tags.pop()
+    }
+
+    /// Remembers that `tag`'s package was taken or refused, so `watch` does
+    /// not ask for it again: never below the newest tag seen already. A tag
+    /// staged by hand to go back to it (`stage v0.4.2` while v0.4.3 is out)
+    /// would otherwise leave `watch` to find v0.4.3 new again and deploy it
+    /// over the operator's choice within a minute.
+    fn seen_release(&self, tag: &str) -> Run {
+        let last = self.last_release();
+        if !last.is_empty() && version_cmp(tag, &last).is_le() {
+            return Ok(());
+        }
+        fs::write(self.p.state.join("last-release"), format!("{tag}\n")).map_err(|_| Stop(1))
     }
 
     fn last_release(&self) -> String {

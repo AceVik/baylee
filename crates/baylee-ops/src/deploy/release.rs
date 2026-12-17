@@ -12,11 +12,16 @@
 //! the programs the stage's, and `prepare`, the drain and the switch go on as
 //! for a build.
 //!
-//! - No manifest yet (`404`), or a download that failed on the way: not
-//!   ready, tried again on the next timer run.
-//! - A manifest without its signature or its archive, or anything that does
-//!   not verify: refused, said once, and not tried again every minute;
-//!   nothing is built in its place. `baylee-deploy stage <tag>` tries the
+//! - No manifest yet (`404`), a manifest without its signature or archive
+//!   yet, or a download that failed on the way: not ready, tried again on
+//!   the next timer run.
+//! - A signature or an archive that does not fit the manifest, while the
+//!   manifest asked for again is gone or another: a release republished
+//!   while it was fetched, so not ready either.
+//! - Anything else that does not verify, and a set that stays as it was:
+//!   refused, said once, and not tried again every minute (the newest tag
+//!   seen is remembered, never an older one); nothing is built in its
+//!   place. `baylee-deploy stage <tag>` tries the
 //!   package again once it is put right; `baylee-deploy stage <tag>
 //!   --from-source` builds the tag here, as before.
 use super::{Deploy, Target, say, short};
@@ -72,6 +77,19 @@ impl Deploy {
             Ok(got) => got,
             Err(fetched) => return fetched,
         };
+        // The manifest goes up last, but a release republished by hand, or a
+        // re-run, may stand without the rest for a moment: wait for it.
+        if got.signature.is_none() || got.archive.is_none() {
+            say(&format!(
+                "{tag}'s server package is not complete yet (no {}); asked again on the next run",
+                if got.signature.is_none() {
+                    "signature"
+                } else {
+                    "archive"
+                }
+            ));
+            return Fetched::NotYet;
+        }
         let Some(glibc) = crate::sh::out_quiet(Command::new("getconf").arg("GNU_LIBC_VERSION"))
             .map(|text| text.trim().to_owned())
             .filter(|text| package::glibc(text).is_some())
@@ -111,8 +129,42 @@ impl Deploy {
                 }
                 Fetched::Ready(programs)
             }
+            // Files that do not fit together may be one republished while it
+            // was fetched: its manifest is then gone or another. Only a set
+            // that stays as it was is refused (and remembered).
+            Err(refused)
+                if matches!(
+                    refused,
+                    Refused::BadSignature | Refused::ArchiveSize { .. } | Refused::ArchiveDigest
+                ) && self.manifest_moved(tag, &got.manifest) =>
+            {
+                say(&format!(
+                    "{tag}'s server package changed while it was fetched ({refused}); asked again on the next run"
+                ));
+                Fetched::NotYet
+            }
             Err(refused) => Fetched::Refused(refused),
         }
+    }
+
+    /// Whether the release's manifest is no longer `first`: gone, another,
+    /// or not to be fetched now (which is no verdict either).
+    fn manifest_moved(&self, tag: &str, first: &[u8]) -> bool {
+        let Some(version) = tag.strip_prefix('v') else {
+            return false;
+        };
+        let name = Names::of(version).manifest;
+        let dir = self.p.package.join("again");
+        let _ = fs::remove_dir_all(&dir);
+        if package::create_private_dir(&dir).is_err() {
+            return true;
+        }
+        let moved = match fetch(tag, &name, &dir, package::MOST_MANIFEST_BYTES) {
+            Download::Got => fs::read(dir.join(&name)).map_or(true, |again| again != first),
+            Download::Missing | Download::TooLarge | Download::Failed(_) => true,
+        };
+        let _ = fs::remove_dir_all(&dir);
+        moved
     }
 
     /// The tag's manifest, and its signature and archive where the release
@@ -220,7 +272,7 @@ impl Deploy {
             "refusing the server package of {tag}: {why}. Nothing was staged or built. 'baylee-deploy stage {tag}' tries the package again once it is put right; 'baylee-deploy stage {tag} --from-source' builds it here"
         ));
         let _ = fs::write(self.p.state.join("refused"), format!("{tag}: {why}\n"));
-        let _ = fs::write(self.p.state.join("last-release"), format!("{tag}\n"));
+        let _ = self.seen_release(tag);
         let _ = fs::remove_dir_all(&self.p.package);
         if self.hooks_configured() {
             let mut txn = self
