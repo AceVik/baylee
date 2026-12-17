@@ -1,6 +1,8 @@
 //! `transcode-report`: how far the readers reach, and what would join the
 //! pool.
 
+use std::fmt::{Debug, Write as _};
+
 use crate::{
     BTreeMap, BTreeSet, Path, collect_scripts, fs, refusal_cause, scriptgen, scripts_root,
     scryfall, stub_names, tokengen,
@@ -16,6 +18,66 @@ use crate::{
 pub(crate) struct Narrow<'a> {
     pub(crate) stubs: bool,
     pub(crate) names: Option<&'a Path>,
+}
+
+/// What `transcode-report` writes besides its counts: the names it read in
+/// full, and the reader's output for each of them in a file to diff.
+pub(crate) struct Listing<'a> {
+    pub(crate) list_read: bool,
+    pub(crate) dump: Option<&'a Path>,
+}
+
+/// What a run keeps of the scripts it reads in full, for [`Listing`].
+struct Kept<'a> {
+    listing: &'a Listing<'a>,
+    names: Vec<String>,
+    dump: String,
+}
+
+impl<'a> Kept<'a> {
+    fn new(listing: &'a Listing<'a>) -> Self {
+        Self {
+            listing,
+            names: Vec::new(),
+            dump: String::new(),
+        }
+    }
+
+    /// One script read in full: its name, where it lies in the corpus, and
+    /// the reader's output (none for a vanilla card).
+    fn read(&mut self, name: &str, at: &Path, body: Option<&impl Debug>) -> std::fmt::Result {
+        if self.listing.list_read && !name.is_empty() {
+            self.names.push(name.to_string());
+        }
+        if self.listing.dump.is_some() {
+            let at = at.display();
+            match body {
+                Some(body) => writeln!(self.dump, "=== {at}\n{body:#?}")?,
+                None => writeln!(self.dump, "=== {at}\nvanilla")?,
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes the dump and prints the names, after the counts.
+    fn finish(mut self, read: usize) -> anyhow::Result<()> {
+        if let Some(path) = self.listing.dump {
+            fs::write(path, &self.dump)
+                .map_err(|e| anyhow::anyhow!("writing {}: {e}", path.display()))?;
+            println!(
+                "dump: {read} scripts read in full, written to {}",
+                path.display()
+            );
+        }
+        if self.listing.list_read && !self.names.is_empty() {
+            self.names.sort();
+            println!("read in full ({}):", self.names.len());
+            for name in &self.names {
+                println!("  {name}");
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Narrow<'_> {
@@ -65,7 +127,7 @@ pub(crate) fn transcode_report(
     narrow: &Narrow<'_>,
     reason: Option<&str>,
     top: usize,
-    list_read: bool,
+    listing: &Listing<'_>,
 ) -> anyhow::Result<()> {
     let dir = scripts_root(root, scripts_dir);
     // The token corpus, found the same way the run that writes the ledger
@@ -81,8 +143,8 @@ pub(crate) fn transcode_report(
     collect_scripts(&dir, &mut files)?;
     files.sort();
     let wanted = narrow.wanted(root)?;
+    let mut kept = Kept::new(listing);
     let (mut read, mut refused) = (0usize, 0usize);
-    let mut read_names: Vec<String> = Vec::new();
     let mut causes: BTreeMap<String, usize> = BTreeMap::new();
     let mut shown = 0usize;
     // Which stubs a script was actually found for. Reported rather than
@@ -105,13 +167,14 @@ pub(crate) fn transcode_report(
             hit.insert(script_name.to_string());
         }
         let script = lookup.parse(&text);
-        if scriptgen::transcode(&script, &cats, tokens.as_ref()).is_some()
-            || scriptgen::is_vanilla(&script)
-        {
+        let body = scriptgen::transcode(&script, &cats, tokens.as_ref());
+        if body.is_some() || scriptgen::is_vanilla(&script) {
             read += 1;
-            if list_read && !script_name.is_empty() {
-                read_names.push(script_name.to_string());
-            }
+            kept.read(
+                script_name,
+                path.strip_prefix(&dir).unwrap_or(path),
+                body.as_ref(),
+            )?;
         } else {
             refused += 1;
             let cause = refusal_cause(&script, &cats, tokens.as_ref());
@@ -176,14 +239,7 @@ pub(crate) fn transcode_report(
             rest.len()
         );
     }
-    if list_read && !read_names.is_empty() {
-        read_names.sort();
-        println!("read in full ({}):", read_names.len());
-        for name in &read_names {
-            println!("  {name}");
-        }
-    }
-    Ok(())
+    kept.finish(read)
 }
 
 /// Names the cards one reader would write in full and this pool has not got.

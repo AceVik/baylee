@@ -204,6 +204,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   Esika's "mana from creatures"); from revision 3 the fact is part of
 ///   the mana's provenance hash, below it left out, so no record's hash
 ///   moves.
+///   Lion Sash's "if it was a permanent card" asks for one of the six
+///   permanent types (CR 110.4a) and its +1/+1 counter goes on the Sash
+///   (report 01a26eb2), where before every card exiled this way took the
+///   counter in exile and the Sash never grew.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

@@ -923,3 +923,45 @@ fn w20_divided_counters_and_modal_refusals() {
         assert!(refused_w24(bad), "must refuse:\n{bad}");
     }
 }
+
+/// "Exile target card from a graveyard. If it was a permanent card, put a
+/// +1/+1 counter on this permanent" (Lion Sash). In a graveyard `Permanent`
+/// is a permanent card (CR 110.4a): one of the six permanent types, so an
+/// exiled instant or sorcery grows nothing. Read as no filter at all, it
+/// did (report 01a26eb2). `Card` still asks nothing, and the counter is the
+/// source's (Nurturing Pixie's rule).
+#[test]
+fn a_remembered_permanent_card_from_a_graveyard_is_one_of_the_permanent_types() {
+    let script = |present: &str| {
+        format!(
+            "Name:Sash Proxy\nManaCost:1 W\nTypes:Creature Goblin\nPT:1/1\n\
+             A:AB$ ChangeZone | Cost$ W | Origin$ Graveyard | Destination$ Exile | ValidTgts$ Card | RememberChanged$ True | SubAbility$ DBPutCounter\n\
+             SVar:DBPutCounter:DB$ PutCounter | CounterType$ P1P1 | CounterNum$ 1 | ConditionDefined$ Remembered | ConditionPresent$ {present} | SubAbility$ DBCleanup\n\
+             SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True"
+        )
+    };
+    let permanent = read(&script("Permanent"));
+    let line = &permanent.abilities[0];
+    assert!(
+        line.contains("ThisWay::ExiledFromGraveyard(&EXILED_GY1)")
+            && line.contains("Effect::AddCounterSource {")
+            && !line.contains("Effect::AddCounter {"),
+        "{line}"
+    );
+    assert!(
+        permanent.statics.contains(
+            "static EXILED_GY1: Filter = Filter::HasType(TypeSet::ARTIFACT.union(TypeSet::BATTLE)\
+             .union(TypeSet::CREATURE).union(TypeSet::ENCHANTMENT).union(TypeSet::LAND)\
+             .union(TypeSet::PLANESWALKER));"
+        ),
+        "{}",
+        permanent.statics
+    );
+
+    let card = read(&script("Card"));
+    assert!(
+        card.abilities[0].contains("ThisWay::ExiledFromGraveyard(&Filter::Any)"),
+        "{}",
+        card.abilities[0]
+    );
+}

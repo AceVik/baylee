@@ -334,6 +334,7 @@ mod iron_myr;
 mod jhoira_s_toolbox;
 mod jousting_dummy;
 mod leaden_myr;
+mod lion_sash;
 mod malcator_s_watcher;
 mod manakin;
 mod mandible_justiciar;
