@@ -231,7 +231,9 @@ fn delta(object: &PublicObject) -> Option<(TypeSet, TypeSet)> {
 
 /// The filters of `object`'s static abilities that add `kind` to permanents
 /// other than itself and what it is attached to: what a notice's source
-/// reaches. Empty for a permanent that lost its abilities.
+/// reaches. Empty for a permanent that lost its abilities. A static with a
+/// condition (a station striation) is left out: the view does not say whether
+/// it holds, and a source that may be inactive names nothing.
 fn filters_adding(object: &PublicObject, kind: TypeSet) -> Vec<&'static Filter> {
     if object.status.has_no_abilities() {
         return Vec::new();
@@ -250,7 +252,9 @@ fn filters_adding(object: &PublicObject, kind: TypeSet) -> Vec<&'static Filter> 
         .iter()
         .filter_map(|ability| match ability {
             AbilityDef::Static(s)
-                if added_types(&s.modifier).contains(kind) && !own_or_host(&s.filter) =>
+                if s.condition.is_none()
+                    && added_types(&s.modifier).contains(kind)
+                    && !own_or_host(&s.filter) =>
             {
                 Some(&s.filter)
             }
