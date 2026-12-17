@@ -293,6 +293,8 @@ pub mod smaug_s_fury;
 pub mod smaug_the_great_calamity;
 #[path = "hob/smaug_the_magnificent.rs"]
 pub mod smaug_the_magnificent;
+#[path = "hob/smaug_wicked_worm.rs"]
+pub mod smaug_wicked_worm;
 #[path = "hob/snowslope_hunter.rs"]
 pub mod snowslope_hunter;
 #[path = "hob/sound_the_trumpets.rs"]

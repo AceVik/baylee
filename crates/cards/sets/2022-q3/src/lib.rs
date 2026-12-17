@@ -121,6 +121,8 @@ pub mod elvish_hydromancer;
 pub mod emperor_mihail_ii;
 #[path = "dmu/ertai_resurrected.rs"]
 pub mod ertai_resurrected;
+#[path = "dmu/ertai_s_scorn.rs"]
+pub mod ertai_s_scorn;
 #[path = "dmu/evolved_sleeper.rs"]
 pub mod evolved_sleeper;
 #[path = "dmu/extinguish_the_light.rs"]

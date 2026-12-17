@@ -28540,7 +28540,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "This creature enters with a +1/+1 counter on it.\n{1}{B}, Remove a +1/+1 counter from this creature: All other creatures get -1/-1 until end of turn.",
     ],
-    &[],
+    // Feudkiller's Verdict
+    &[
+        "You gain 10 life. Then if you have more life than an opponent, create a 5/5 white Giant Warrior creature token.",
+    ],
     // Final-Sting Faerie
     &[
         "Flying\nWhen this creature enters, destroy target creature that was dealt damage this turn.",
@@ -33962,7 +33965,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Return an instant card at random from your graveyard to your hand.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)",
     ],
-    &[],
+    // Survival Cache
+    &[
+        "You gain 2 life. Then if you have more life than an opponent, draw a card.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)",
+    ],
     // Tajuru Preserver
     &["Spells and abilities your opponents control can't cause you to sacrifice permanents."],
     // Thought Gorger
@@ -43108,14 +43114,20 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Enchant creature\nEnchanted creature has lifelink and \"Whenever a creature an opponent controls dies, put a +1/+1 counter on this creature.\" (Damage dealt by a creature with lifelink also causes its controller to gain that much life.)",
     ],
-    &[],
+    // Feast on the Fallen
+    &[
+        "At the beginning of each upkeep, if an opponent lost life last turn, put a +1/+1 counter on target creature you control.",
+    ],
     // Feral Incarnation
     &[
         "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nCreate three 3/3 green Beast creature tokens.",
     ],
     // Festergloom
     &["Nonblack creatures get -1/-1 until end of turn."],
-    &[],
+    // First Response
+    &[
+        "At the beginning of each upkeep, if you lost life last turn, create a 1/1 white Soldier creature token.",
+    ],
     // Flesh to Dust
     &["Destroy target creature. It can't be regenerated."],
     // Frost Lynx
@@ -49627,7 +49639,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     // Failed Inspection
     &["Counter target spell. Draw a card, then discard a card."],
-    &[],
+    // Fairgrounds Trumpeter
+    &[
+        "At the beginning of each end step, if a +1/+1 counter was put on a permanent under your control this turn, put a +1/+1 counter on this creature.",
+    ],
     // Fairgrounds Warden
     &[
         "When this creature enters, exile target creature an opponent controls until this creature leaves the battlefield.",
@@ -53663,7 +53678,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Enrage — Whenever this creature is dealt damage, create a 1/1 green Saproling creature token.",
     ],
-    &[],
+    // Paladin of Atonement
+    &[
+        "At the beginning of each upkeep, if you lost life last turn, put a +1/+1 counter on this creature.\nWhen this creature dies, you gain life equal to its toughness.",
+    ],
     // Path of Discovery
     &[
         "Whenever a creature you control enters, it explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on the creature, then put the card back or put it into your graveyard.)",
@@ -66589,7 +66607,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Converge — This creature enters with two +1/+1 counters on it for each color of mana spent to cast it.\nThis creature can't be blocked by creatures with power 2 or less.",
     ],
-    &[],
+    // Glorious Enforcer
+    &[
+        "Flying, lifelink\nAt the beginning of each combat, if you have more life than an opponent, this creature gains double strike until end of turn.",
+    ],
     // Goblin Anarchomancer
     &["Each spell you cast that's red or green costs {1} less to cast."],
     &[],
@@ -69693,7 +69714,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Creatures you control with +1/+1 counters on them have base power and toughness 4/4, have flying, and are Angels in addition to their other types.",
     ],
-    &[],
+    // Sigardian Paladin
+    &[
+        "As long as you've put one or more +1/+1 counters on a creature this turn, this creature has trample and lifelink.\n{1}{G}{W}: Target creature you control with a +1/+1 counter on it gains trample and lifelink until end of turn.",
+    ],
     &[],
     // Skulking Killer
     &[
@@ -73653,7 +73677,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Flash\nWhen Ertai Resurrected enters, choose up to one —\n• Counter target spell, activated ability, or triggered ability. Its controller draws a card.\n• Destroy another target creature or planeswalker. Its controller draws a card.",
     ],
-    &[],
+    // Ertai's Scorn
+    &[
+        "This spell costs {U} less to cast if an opponent cast two or more spells this turn.\nCounter target spell.",
+    ],
     // Evolved Sleeper
     &[
         "{B}: This creature becomes a Human Cleric with base power and toughness 2/2.\n{1}{B}: If this creature is a Cleric, put a deathtouch counter on it and it becomes a Phyrexian Human Cleric with base power and toughness 3/3.\n{1}{B}{B}: If this creature is a Phyrexian, put a +1/+1 counter on it, then you draw a card and you lose 1 life.",
@@ -83471,7 +83498,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "This land enters tapped.\n{T}: Add {B} or {G}.\n{4}, {T}: Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
     ],
-    &[],
+    // Mastermind Plum
+    &[
+        "Whenever Mastermind Plum attacks, exile up to one target card from a graveyard. If an artifact card was exiled this way, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nWhenever you cast a spell, if mana from a Treasure was spent to cast it, you draw a card and you lose 1 life.",
+    ],
     &[],
     &[],
     &[],
@@ -86470,7 +86500,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     &[],
     &[],
-    &[],
+    // Alchemist's Talent
+    &[
+        "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, create two tapped Treasure tokens.\n{1}{R}: Level 2\nTreasures you control have \"{T}, Sacrifice this artifact: Add two mana of any one color.\"\n{4}{R}: Level 3\nWhenever you cast a spell, if mana from a Treasure was spent to cast it, this Class deals damage equal to that spell's mana value to each opponent.",
+    ],
     &[],
     &[],
     &[],
@@ -91801,7 +91834,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     // Loporrit Scout
     &["Whenever another creature you control enters, this creature gets +1/+1 until end of turn."],
-    &[],
+    // Lord Jyscal Guado
+    &[
+        "Flying\nAt the beginning of each end step, if you put a counter on a creature this turn, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+    ],
     &[],
     // Lulu, Stern Guardian
     &[
@@ -92388,7 +92424,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "{0}: Add X mana in any combination of {U} and/or {R}, where X is Vivi Ornitier's power. Activate only during your turn and only once each turn.\nWhenever you cast a noncreature spell, put a +1/+1 counter on Vivi Ornitier and it deals 1 damage to each opponent.",
     ],
-    &[],
+    // Wakka, Devoted Guardian
+    &[
+        "Reach, trample\nWhenever Wakka deals combat damage to a player, destroy up to one target artifact that player controls and put a +1/+1 counter on Wakka.\nBlitzball Captain — At the beginning of your end step, if a counter was put on Wakka this turn, put a +1/+1 counter on each other creature you control.",
+    ],
     // Warrior's Sword
     &[
         "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +3/+2 and is a Warrior in addition to its other types.\nEquip {5} ({5}: Attach to target creature you control. Equip only as a sorcery.)",
@@ -96062,7 +96101,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "When this creature enters, destroy target creature an opponent controls. You gain 3 life.\nEncore {6}{B}{B} ({6}{B}{B}, Exile this card from your graveyard: For each opponent, create a token copy that attacks that opponent this turn if able. They gain haste. Sacrifice them at the beginning of the next end step. Activate only as a sorcery.)",
     ],
-    &[],
+    // Lasting Tarfire
+    &[
+        "At the beginning of each end step, if you put a counter on a creature this turn, this enchantment deals 2 damage to each opponent.",
+    ],
     // Lavaleaper
     &[
         "All creatures have haste.\nWhenever a player taps a basic land for mana, that player adds one mana of any type that land produced.",
@@ -101037,7 +101079,10 @@ pub static ORACLE: &[&[&str]] = &[
     ],
     // Smaug's Fury
     &["Target creature gets +3/+0 and gains reach and first strike until end of turn."],
-    &[],
+    // Smaug, Wicked Worm
+    &[
+        "Flying\nWhen Smaug enters, create X tapped Treasure tokens, where X is the number of artifacts your opponents control.\nWhenever you cast a spell, if mana from a Treasure was spent to cast it, you draw a card and lose 1 life.",
+    ],
     // Smaug, the Great Calamity
     &[
         "Flying",

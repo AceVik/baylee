@@ -429,6 +429,8 @@ pub mod fertilid;
 pub mod festercreep;
 #[path = "eve/fetid_heath.rs"]
 pub mod fetid_heath;
+#[path = "mor/feudkiller_s_verdict.rs"]
+pub mod feudkiller_s_verdict;
 #[path = "eve/figure_of_destiny.rs"]
 pub mod figure_of_destiny;
 #[path = "ala/filigree_sages.rs"]
