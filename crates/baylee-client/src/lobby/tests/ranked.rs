@@ -488,6 +488,72 @@ fn ranked_smart_init_resolves_self_or_highest_populated_and_respects_manual_pick
 }
 
 #[test]
+fn ranked_follows_a_corrected_cached_standing_until_the_player_picks_a_league() {
+    use crate::lobby::central;
+    use crate::lobby::ranked_profile::{Book, Profile};
+
+    let mut app = headless();
+    sized(&mut app, 1440.0);
+    super::stocked(&mut app);
+    let (mut handle, _jobs) = central::Handle::queued_for_test();
+    let account = [42; 16];
+    handle.public_id = Some(account);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        central::enable(&mut state);
+        let central = state.central.as_mut().unwrap();
+        central.handle = Some(handle);
+        central.profile_handle = Some("Hero#0042".into());
+    }
+    settle(&mut app);
+
+    let api::Response::Board {
+        season, entries, ..
+    } = standings()
+    else {
+        unreachable!();
+    };
+    let update = |app: &mut App, league, division| {
+        let mut standing = entries[0].standing.clone();
+        standing.rank = api::Rank {
+            division: Some(division),
+            ..rank(league)
+        };
+        let profile = Profile {
+            account,
+            season: season.clone(),
+            formats: vec![standing],
+            awards: Vec::new(),
+            ai: None,
+        };
+        app.world_mut()
+            .resource_mut::<Book>()
+            .seed_own_for_test("Hero#0042", profile);
+    };
+    let selection = |app: &App| {
+        let ui = &app.world().resource::<LobbyState>().ranked;
+        (ui.league, ui.division)
+    };
+
+    // The previous profile remains available while Central settles a game.
+    update(&mut app, api::League::Gold, 2);
+    press(&mut app, Press::Ranked(Action::Open));
+    app.update();
+    assert_eq!(selection(&app), (api::League::Gold, Some(2)));
+    update(&mut app, api::League::Silver, 1);
+    app.update();
+    assert_eq!(selection(&app), (api::League::Silver, Some(1)));
+    update(&mut app, api::League::Silver, 2);
+    app.update();
+    assert_eq!(selection(&app), (api::League::Silver, Some(2)));
+
+    press(&mut app, Press::Ranked(Action::League(api::League::Bronze)));
+    update(&mut app, api::League::Gold, 3);
+    app.update();
+    assert_eq!(selection(&app), (api::League::Bronze, None));
+}
+
+#[test]
 fn ranked_header_and_single_row_league_division_bar_omit_text_reload_and_league_label() {
     use super::{stocked, tap_control};
     use crate::hud::glyph;

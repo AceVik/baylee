@@ -114,6 +114,36 @@ pub(crate) enum Action {
     Players(api::ai::BoardPlayers),
 }
 
+/// The part of the player's profile that determines where to look for its row.
+/// A change to a portrait, a badge or an unrelated format must not move the list.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct OwnTarget {
+    account: api::Id,
+    season: api::Id,
+    // Elo changes can move the player's row across a page boundary.
+    elo: Option<i32>,
+    league: League,
+    division: Option<u8>,
+    deck: Option<[u8; 32]>,
+}
+
+impl OwnTarget {
+    fn read(book: &super::ranked_profile::Book, ui: &Ui) -> Option<Self> {
+        let profile = book.own_profile_ref()?;
+        let standing = book.own_standing(ui.format, ui.track);
+        Some(Self {
+            account: profile.account,
+            season: profile.season.id,
+            elo: standing.map(|s| s.elo),
+            league: standing.map_or(League::Unranked, |s| s.rank.league),
+            division: standing.and_then(|s| s.rank.division),
+            deck: standing
+                .filter(|s| s.track == Track::Deck)
+                .and_then(|s| s.deck),
+        })
+    }
+}
+
 #[allow(clippy::struct_excessive_bools)]
 pub(crate) struct Ui {
     format: Format,
@@ -127,6 +157,7 @@ pub(crate) struct Ui {
     user_picked_league: bool,
     user_picked_format: bool,
     defaults_applied: bool,
+    following: Option<OwnTarget>,
     smart_init_pending: bool,
     smart_unranked_started: bool,
     scroll_to_self: bool,
@@ -174,6 +205,7 @@ impl Default for Ui {
             user_picked_league: false,
             user_picked_format: false,
             defaults_applied: false,
+            following: None,
             smart_init_pending: false,
             smart_unranked_started: false,
             scroll_to_self: false,
@@ -210,6 +242,7 @@ impl Ui {
 
     fn lock_manual_board(&mut self) {
         self.user_picked_league = true;
+        self.following = None;
         self.defaults_applied = true;
         self.smart_init_pending = false;
         self.scroll_to_self = false;
@@ -221,10 +254,16 @@ impl Ui {
                 before: self.season_pages.last().copied(),
             };
         }
+        // Only a cursor needs pinning. Reloading the first page of the
+        // current season must also detect a season change.
+        let season = if self.pages.is_empty() {
+            self.selected_season
+        } else {
+            self.selected_season
+                .or_else(|| self.season.as_ref().map(|s| s.id))
+        };
         api::Request::Board {
-            season: self
-                .selected_season
-                .or_else(|| self.season.as_ref().map(|s| s.id)),
+            season,
             format: self.format,
             track: self.track,
             league: self.league,
@@ -256,7 +295,11 @@ impl Ui {
         else {
             return;
         };
-        if self.season.is_none() {
+        if self.season.as_ref() != Some(season) {
+            if self.season.as_ref().is_some_and(|s| s.id != season.id) {
+                self.known_cursors.clear();
+                self.known_total_pages = None;
+            }
             self.season = Some(season.clone());
         }
         let cur_len = self.pages.len();
@@ -268,10 +311,13 @@ impl Ui {
                 return;
             }
             let next_offset = self.pages.last().map_or(0, |(_, n)| *n) + entries.len();
-            if self.known_cursors.len() == cur_len {
-                self.known_cursors.push((*cursor, next_offset));
-            } else {
-                self.known_cursors[cur_len] = (*cursor, next_offset);
+            let boundary = (*cursor, next_offset);
+            // An Elo change may move the last row of this page. The old
+            // downstream cursors (and therefore the page count) no longer apply.
+            if self.known_cursors.get(cur_len) != Some(&boundary) {
+                self.known_cursors.truncate(cur_len);
+                self.known_cursors.push(boundary);
+                self.known_total_pages = None;
             }
             if self.known_total_pages.is_some_and(|t| t <= cur_len + 1) {
                 self.known_total_pages = None;
@@ -466,7 +512,11 @@ fn sync_resolved_board(mut state: ResMut<LobbyState>) {
     if state.ranked.browsing_seasons || (!res.explicit_jump && state.ranked.user_picked_league) {
         return;
     }
-    if res.season != state.ranked.selected_season
+    // JumpToLast follows a cursor tied to the first response's season.
+    let pinned_jump = res.explicit_jump
+        && state.ranked.selected_season.is_none()
+        && res.season == state.ranked.season.as_ref().map(|s| s.id);
+    if (res.season != state.ranked.selected_season && !pinned_jump)
         || res.format != state.ranked.format
         || res.track != state.ranked.track
         || res.players != state.ranked.players
@@ -485,9 +535,10 @@ fn sync_resolved_board(mut state: ResMut<LobbyState>) {
     if let Some(season) = res.response_season {
         state.ranked.season = Some(season);
     }
-    let board = state.ranked_net.board.clone();
     state.ranked.awaiting_page_reply = false;
-    state.ranked.sync_board_cursors(board.as_ref());
+    state
+        .ranked
+        .sync_board_cursors(state.ranked_net.board.as_ref());
     state.ranked.last_synced_board_rev = state.ranked_net.revision;
     state.ranked.scroll_to_self = res.found_self;
     state.ranked.revision = state.ranked.revision.wrapping_add(1);
@@ -501,15 +552,15 @@ fn sync_known_cursors(mut state: ResMut<LobbyState>) {
     let net_rev = state.ranked_net.revision;
     if state.ranked_net.board_busy
         || state.ranked_net.board.is_none()
-        || (state.ranked.awaiting_page_reply && state.ranked.last_synced_board_rev == net_rev)
+        || state.ranked.last_synced_board_rev == net_rev
     {
         return;
     }
-    let board = state.ranked_net.board.clone();
-    let ui = &mut state.bypass_change_detection().ranked;
+    let state = state.bypass_change_detection();
+    let ui = &mut state.ranked;
     ui.awaiting_page_reply = false;
     let before = (ui.known_cursors.len(), ui.known_total_pages);
-    ui.sync_board_cursors(board.as_ref());
+    ui.sync_board_cursors(state.ranked_net.board.as_ref());
     ui.last_synced_board_rev = net_rev;
     if before != (ui.known_cursors.len(), ui.known_total_pages) {
         ui.revision = ui.revision.wrapping_add(1);
@@ -530,41 +581,35 @@ fn process_jump_to_self(
     let Some(book) = book.as_deref() else {
         return;
     };
-    let own_standing = book.own_standing(state.ranked.format, state.ranked.track);
-    let own_account = book
-        .own_account_id()
-        .or_else(|| state.central_handle().and_then(|h| h.public_id));
-    let (Some(own), Some(account)) = (own_standing, own_account) else {
+    let Some(own) = OwnTarget::read(book, &state.ranked) else {
         return;
     };
-    if own.rank.league == League::Unranked {
+    if own.league == League::Unranked {
         return;
     }
     let own_is_ai = book.own_profile_ref().is_some_and(|p| p.ai.is_some());
     if state.ranked.players == api::ai::BoardPlayers::Ai && !own_is_ai {
         state.ranked.players = api::ai::BoardPlayers::Everyone;
     }
-    let deck = (state.ranked.track == Track::Deck)
-        .then_some(own.deck)
-        .flatten();
-    let already_loaded_here = state.ranked.league == own.rank.league
-        && state.ranked.division == own.rank.division
+    let already_loaded_here = state.ranked.league == own.league
+        && state.ranked.division == own.division
         && matches!(
             &state.ranked_net.board,
             Some(api::Response::Board { entries, .. })
                 if entries
                     .iter()
-                    .any(|row| row.account == account && (deck.is_none() || row.standing.deck == deck))
+                    .any(|row| row.account == own.account && (own.deck.is_none() || row.standing.deck == own.deck))
         );
+    state.ranked.user_picked_league = false;
+    state.ranked.following = Some(own);
     if already_loaded_here {
         state.ranked.scroll_to_self = true;
         state.ranked.revision = state.ranked.revision.wrapping_add(1);
         return;
     }
-    state.ranked.league = own.rank.league;
-    state.ranked.division = own.rank.division;
+    state.ranked.league = own.league;
+    state.ranked.division = own.division;
     state.ranked.reset_pages();
-    state.ranked.user_picked_league = false;
     state.ranked.defaults_applied = true;
     state.ranked.smart_init_pending = false;
     state.ranked.smart_unranked_started = false;
@@ -573,11 +618,11 @@ fn process_jump_to_self(
         state.ranked.selected_season,
         state.ranked.format,
         state.ranked.track,
-        own.rank.league,
-        own.rank.division,
+        own.league,
+        own.division,
         state.ranked.players,
-        account,
-        deck,
+        own.account,
+        own.deck,
     );
     state.ranked.revision = state.ranked.revision.wrapping_add(1);
 }
@@ -590,8 +635,26 @@ fn apply_player_defaults(
     book: Option<Res<super::ranked_profile::Book>>,
     settings: Option<Res<crate::settings::ClientSettings>>,
 ) {
-    if state.hub != Hub::Ranked || state.ranked.defaults_applied {
+    if state.hub != Hub::Ranked || state.ranked.browsing_seasons {
         return;
+    }
+    if state.ranked.defaults_applied {
+        // A cached profile can precede Central's response by many frames.
+        // Correct an automatic selection as soon as the fresh target arrives.
+        let Some(previous) = state.ranked.following else {
+            return;
+        };
+        if state.ranked.selected_season.is_some()
+            || !state.has_central_account()
+            || !book.as_ref().is_some_and(Res::is_changed)
+            || book
+                .as_deref()
+                .and_then(|b| OwnTarget::read(b, &state.ranked))
+                .is_none_or(|target| target == previous)
+        {
+            return;
+        }
+        state.bypass_change_detection().ranked.requeue_smart_init();
     }
     // Preserve tests or callers that populate `ranked_net.board` directly without `Action::Open`.
     if !state.ranked.smart_init_pending
@@ -652,32 +715,26 @@ fn apply_player_defaults(
         inline::follow_format(state, most_played);
         state.ranked.smart_unranked_started = false;
     }
-    let own_standing = book.own_standing(state.ranked.format, state.ranked.track);
-    let own_account = book
-        .own_account_id()
-        .or_else(|| state.central_handle().and_then(|h| h.public_id));
-    if let (Some(own), Some(account)) = (own_standing, own_account)
-        && own.rank.league != League::Unranked
+    state.ranked.following = OwnTarget::read(book, &state.ranked);
+    if let Some(own) = state.ranked.following
+        && own.league != League::Unranked
     {
-        state.ranked.league = own.rank.league;
-        state.ranked.division = own.rank.division;
+        state.ranked.league = own.league;
+        state.ranked.division = own.division;
         state.ranked.reset_pages();
         state.ranked.defaults_applied = true;
         state.ranked.smart_init_pending = false;
         state.ranked.smart_unranked_started = false;
-        let deck = (state.ranked.track == Track::Deck)
-            .then_some(own.deck)
-            .flatten();
         native::board_find_self(
             state,
             state.ranked.selected_season,
             state.ranked.format,
             state.ranked.track,
-            own.rank.league,
-            own.rank.division,
+            own.league,
+            own.division,
             state.ranked.players,
-            account,
-            deck,
+            own.account,
+            own.deck,
         );
         state.ranked.revision = state.ranked.revision.wrapping_add(1);
         return;
@@ -727,6 +784,7 @@ fn open(cx: Cx<'_, '_, '_, '_, '_>) {
     cx.state.ranked.user_picked_league = false;
     cx.state.ranked.user_picked_format = false;
     cx.state.ranked.defaults_applied = false;
+    cx.state.ranked.following = None;
     cx.state.ranked.smart_init_pending = true;
     cx.state.ranked.smart_unranked_started = false;
     cx.state.ranked.scroll_to_self = false;
@@ -833,6 +891,11 @@ pub(super) fn press(action: Action, cx: Cx<'_, '_, '_, '_, '_>) {
                 ui.league = league;
                 ui.division = None;
                 reset_pages = true;
+            } else if state.ranked_net.board_busy || state.ranked_net.board_resolved.is_some() {
+                // A smart lookup may still return a different league. Replace
+                // its rows as well as its selection, even on a same-tab click.
+                let request = ui.board_request();
+                native::board(state, request);
             }
         }
         Action::Division(division) if ui.division != division => {

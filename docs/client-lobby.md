@@ -38,6 +38,13 @@ whose standings appear (Central's `players`, protocol 3).
 The current list and its scroll position stay visible while a new selection
 loads. The replacement starts at the top, and a refresh of the same selection
 keeps its scroll position. An empty AI group has its own message.
+Opening Ranked revalidates the signed-in player's cached profile. Until
+the player chooses a league, division or page, a corrected standing can
+move the list to the player's current row. The visible current-season
+page refreshes 15 seconds after the last result. An unchanged page keeps
+its rows. A failed background read keeps the last result and retries
+after 30 seconds. Changing a filter takes priority over an outstanding
+read. A changed page boundary invalidates later cursors and the page count.
 Each row opens its player's public profile. Hovering over a row previews the
 rank, Elo, placement progress and public record beside the pointer.
 An unnamed account stays anonymous in the profile.
