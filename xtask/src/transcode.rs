@@ -1,6 +1,8 @@
 //! `transcode-report`: how far the readers reach, and what would join the
 //! pool.
 
+use std::fmt::Write as _;
+
 use crate::{
     BTreeMap, BTreeSet, Path, collect_scripts, fs, refusal_cause, scriptgen, scripts_root,
     scryfall, stub_names, tokengen,
@@ -16,6 +18,13 @@ use crate::{
 pub(crate) struct Narrow<'a> {
     pub(crate) stubs: bool,
     pub(crate) names: Option<&'a Path>,
+}
+
+/// What `transcode-report` writes besides its counts: the names it read in
+/// full, and the reader's output for each of them in a file to diff.
+pub(crate) struct Listing<'a> {
+    pub(crate) list_read: bool,
+    pub(crate) dump: Option<&'a Path>,
 }
 
 impl Narrow<'_> {
@@ -65,8 +74,10 @@ pub(crate) fn transcode_report(
     narrow: &Narrow<'_>,
     reason: Option<&str>,
     top: usize,
-    list_read: bool,
+    listing: &Listing<'_>,
 ) -> anyhow::Result<()> {
+    let list_read = listing.list_read;
+    let mut dump = listing.dump.map(|_| String::new());
     let dir = scripts_root(root, scripts_dir);
     // The token corpus, found the same way the run that writes the ledger
     // finds it. A report run without it would rank "there is no token
@@ -105,10 +116,16 @@ pub(crate) fn transcode_report(
             hit.insert(script_name.to_string());
         }
         let script = lookup.parse(&text);
-        if scriptgen::transcode(&script, &cats, tokens.as_ref()).is_some()
-            || scriptgen::is_vanilla(&script)
-        {
+        let body = scriptgen::transcode(&script, &cats, tokens.as_ref());
+        if body.is_some() || scriptgen::is_vanilla(&script) {
             read += 1;
+            if let Some(out) = dump.as_mut() {
+                let at = path.strip_prefix(&dir).unwrap_or(path).display();
+                match &body {
+                    Some(body) => writeln!(out, "=== {at}\n{body:#?}")?,
+                    None => writeln!(out, "=== {at}\nvanilla")?,
+                }
+            }
             if list_read && !script_name.is_empty() {
                 read_names.push(script_name.to_string());
             }
@@ -122,6 +139,13 @@ pub(crate) fn transcode_report(
                 println!("--- refused ({cause}): {}\n{text}", path.display());
             }
         }
+    }
+    if let (Some(path), Some(out)) = (listing.dump, dump) {
+        fs::write(path, out).map_err(|e| anyhow::anyhow!("writing {}: {e}", path.display()))?;
+        println!(
+            "dump: {read} scripts read in full, written to {}",
+            path.display()
+        );
     }
     let total = read + refused;
     println!(

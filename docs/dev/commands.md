@@ -82,7 +82,7 @@ explain --name "<card>"
 batch --count 25 [--dry-run]
 batch --card "<card>" [--card "<card>"] [--dry-run | --check]
 card-batch --cards "A,B"
-transcode-report [--stubs]
+transcode-report [--stubs] [--list-read] [--dump <path>]   # --dump: every read script's output, to diff two readers
 cross-read
 cr-check
 pool-dump --out <path>            # refactor diffs
