@@ -12,6 +12,7 @@ use std::time::Duration;
 
 struct PublicLadder {
     origin: String,
+    result: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     task: Option<std::thread::JoinHandle<()>>,
 }
@@ -22,16 +23,19 @@ impl PublicLadder {
         let addr = listener.local_addr().unwrap();
         let stop = Arc::new(AtomicBool::new(false));
         let stopping = stop.clone();
+        let result = Arc::new(AtomicBool::new(false));
+        let published = result.clone();
         let task = std::thread::spawn(move || {
             while let Ok((stream, _)) = listener.accept() {
                 if stopping.load(Ordering::Acquire) {
                     break;
                 }
-                let _ = respond(stream);
+                let _ = respond(stream, published.load(Ordering::Acquire));
             }
         });
         Self {
             origin: format!("http://{addr}"),
+            result,
             stop,
             task: Some(task),
         }
@@ -47,7 +51,7 @@ impl Drop for PublicLadder {
     }
 }
 
-fn respond(mut stream: TcpStream) -> std::io::Result<()> {
+fn respond(mut stream: TcpStream, result: bool) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     let mut body = Vec::new();
     {
@@ -116,7 +120,15 @@ fn respond(mut stream: TcpStream) -> std::io::Result<()> {
         // Whom the board lists (protocol 3): an absent `players` is everyone.
         let players = query["players"].as_str().unwrap_or("everyone");
         let entries: Vec<_> = range
-            .map(|n| standing(query, n))
+            .map(|n| {
+                let mut row = standing(query, n);
+                if result && n == 1 {
+                    row["name"] = json!("Saffron-01");
+                    row["standing"]["elo"] = json!(3046);
+                    row["account"] = json!(vec![73u8; 16]);
+                }
+                row
+            })
             .filter(|row| match players {
                 "ai" => row.get("ai").is_some(),
                 "people" => row.get("ai").is_none(),
@@ -422,6 +434,58 @@ fn ranked_public_board_filters_and_scrolls_without_an_account() {
         client.wait_until("returned to the original sign-in screen", |s| {
             s.control("Front(WithoutAccount)").is_some()
         })?;
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "opens a passive client window: cargo dev e2e"]
+fn ranked_updates_the_first_open_board_without_a_tab_switch() {
+    let fixture = PublicLadder::new();
+    let launch = Launch::new()
+        .viewport(Viewport::LAPTOP)
+        .lang("de")
+        .env("BAYLEE_CENTRAL_DEV_ENDPOINT", &fixture.origin)
+        .env("BAYLEE_E2E_RANKED_FIXTURE", "1");
+    e2e::run_with(launch, |client| {
+        let reply = client
+            .devctl()
+            .post("shell", &json!({"ranked_lobby": true}))?;
+        anyhow::ensure!(reply["ranked_lobby"] == true);
+        client.wait_until("the ranked tile", |s| {
+            s.control("Ranked(Open)").is_some()
+                && s.at_rest()
+                && !s.flag("/account/entrance_active")
+                && !s.flag("/account/journey_active")
+        })?;
+        client.click(press("Ranked(Open)"))?;
+        client.wait_until("first deck and standings on entry", |s| {
+            s.shows("Morgenrot") && s.shows("Mistral-01")
+        })?;
+        let first = client.steady_control("Ranked(Refresh)")?;
+        let header = first.locate(&press("Ranked(Refresh)"))?;
+        client.screenshot("on-entry")?;
+        fixture.result.store(true, Ordering::Release);
+        let blank = std::cell::Cell::new(false);
+        let updated = client.wait_for(
+            "a new leader without any input",
+            Duration::from_secs(30),
+            |s| {
+                let new = s.shows("Saffron-01");
+                if !new && !s.shows("Mistral-01") {
+                    blank.set(true);
+                }
+                new
+            },
+        )?;
+        anyhow::ensure!(
+            !blank.get(),
+            "the current ladder vanished during the background read"
+        );
+        updated.expect_not_shown("Mistral-01")?;
+        updated.expect_shows("Morgenrot")?;
+        anyhow::ensure!(updated.locate(&press("Ranked(Refresh)"))? == header);
+        client.screenshot("after-result")?;
         Ok(())
     });
 }
