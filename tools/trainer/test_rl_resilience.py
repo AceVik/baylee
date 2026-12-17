@@ -6,6 +6,7 @@ import types
 import unittest
 import unittest.mock
 
+import numpy as np
 import torch
 
 import model5 as M
@@ -386,7 +387,7 @@ def disk_collection(root, net, lengths=(6, 5, 7, 6, 8, 5)):
     return data, source, admission
 
 
-class DriverResilience(unittest.TestCase):
+class DriverFixture(unittest.TestCase):
     """The trainer itself (`recurrent_ppo4.driver.main`) on a collection on disk: a run stopped by a
     stop request mid-window, mid-pass, or whose cache is corrupt or wrong ends with the net of the
     uninterrupted run, bit for bit."""
@@ -455,6 +456,9 @@ class DriverResilience(unittest.TestCase):
             type(self).uninterrupted = self.run_main(self.root / 'reference')
         return type(self).uninterrupted
 
+
+
+class DriverResilience(DriverFixture):
     def test_a_stop_request_mid_window_resumes_to_the_uninterrupted_net(self):
         from unittest.mock import patch
         full = self.reference()
@@ -614,3 +618,50 @@ class TolerantNativeStream(unittest.TestCase):
         kinds = ['fail' if isinstance(b, D.BatchFailure) else int(b['number']) for _, b in out]
         self.assertEqual(kinds, [0, 'fail', 2, 'fail', 4, 5])
         self.assertEqual(len(started), 3)   # the tolerant stream restarted once; the strict one started its own
+
+
+class LegacyImport(DriverFixture):
+    """The pre-pass memmaps of the trainer before the cache (G1's, `colab:rl/cache/g1-503c56ac0a/`)
+    are imported when their manifest names this run's inputs, verified, and train the same net."""
+
+    def legacy(self, flags='--device cpu --thinking-steps 2 --pilot-class x --unroll 3 --gae-lambda 1.0 --audit-batch-size 2'):
+        import hashlib
+        import json
+        import dataset4 as D
+        from policy_training4.admission import select_learner_histories
+        from policy_training4.targets import prepare_policy_targets
+        from recurrent_ppo4.checkpoint import load_policy
+        from value_calibration4.checkpoint import file_digest
+        legacy = self.root / 'legacy'
+        legacy.mkdir()
+        (self.data / 'collection.json').write_text('{}')
+        saved = torch.load(self.source, weights_only=False)
+        net = load_policy(saved, torch.device('cpu'))
+        dataset = D.TrajectoryDataset4(self.data, unroll_len=3)
+        self.addCleanup(dataset.store.close)
+        select_learner_histories(dataset, self.admission, file_digest(self.source))
+        prepare_policy_targets(net, dataset, 'cpu', batch_size=2, board_chunk=0, thinking_steps=2)
+        self.addCleanup(dataset._policy_targets_directory.cleanup)
+        files = []
+        for name in ('advantages', 'returns', 'behavior_lp', 'actor_mask'):
+            raw = np.asarray(dataset.ppo_cache[name]).tobytes()
+            (legacy / name).write_bytes(raw)
+            files.append(dict(name=name, raw_sha256=hashlib.sha256(raw).hexdigest()))
+        digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+        (legacy / 'MANIFEST.json').write_text(json.dumps(dict(
+            run='fixture', fit_cmdline='python -u train_rl4.py ' + flags, files=files,
+            inputs=[dict(file='base/net.pt', sha256=file_digest(self.source)),
+                    dict(file='dataset/collection.json', sha256=digest(self.data / 'collection.json')),
+                    dict(file='dataset/meta.json', sha256=digest(self.data / 'meta.json'))])))
+        return legacy
+
+    def test_a_legacy_pre_pass_trains_the_same_net_and_another_runs_is_refused(self):
+        full = self.reference()
+        legacy = self.legacy()
+        cache = self.root / 'cache-legacy'
+        with self.assertRaisesRegex(ValueError, 'pilot-class'):
+            self.run_main(self.root / 'legacy-refused', '--cache-import', str(legacy), cache=cache)
+        (legacy / 'MANIFEST.json').write_text((legacy / 'MANIFEST.json').read_text().replace('--pilot-class x ', ''))
+        self.same(self.run_main(self.root / 'legacy-1', '--cache-import', str(legacy), cache=cache), full)
+        self.assertIn('[cache] imported', self.log)
+        self.assertIn('fitted_normalization', self.log)

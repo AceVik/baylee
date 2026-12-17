@@ -318,6 +318,8 @@ def verify_source(net, sub, rows, device, lanes):
 LEGACY_ARRAYS = ('advantages', 'returns', 'behavior_lp', 'actor_mask')
 LEGACY_FLAGS = {'--audit-batch-size': 'audit_lanes', '--unroll': 'unroll', '--gae-lambda': 'gae_lambda',
                 '--pilot-class': 'pilot_class', '--thinking-steps': 'thinking_steps'}
+#: What the legacy driver read where its command named no flag.
+LEGACY_DEFAULTS = {'--pilot-class': ''}
 
 
 def legacy_refusal(manifest, inputs, source_hash, critic_hash, dataset_dir):
@@ -334,7 +336,7 @@ def legacy_refusal(manifest, inputs, source_hash, critic_hash, dataset_dir):
     words = manifest.get('fit_cmdline', '').split()
     flags = {words[i]: words[i + 1] for i in range(len(words) - 1) if words[i].startswith('--')}
     for flag, name in LEGACY_FLAGS.items():
-        value = flags.get(flag)
+        value = flags.get(flag, LEGACY_DEFAULTS.get(flag))
         if value is None:
             return f'the legacy fit command names no {flag}'
         if str(type(inputs[name])(value) if inputs[name] is not None else value) != str(inputs[name]):
