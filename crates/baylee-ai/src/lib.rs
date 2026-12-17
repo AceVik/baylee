@@ -1486,6 +1486,33 @@ pub fn mana_converters(
     policy::converters(view, legal)
 }
 
+/// The life activating mana ability `index` of `id` costs the seat, damage
+/// included (a painland's 1), as the seat's readers weigh it: a source the
+/// seat's life could not survive is no source.
+#[must_use]
+pub fn mana_ability_harm(view: &PlayerView, id: ObjectId, index: u32) -> i32 {
+    policy::mana_ability_harm(view, id, Some(index))
+}
+
+/// Whether `object` on the battlefield may match `filter`, a filter written on
+/// `source` (an ability's cost: Ashnod's Altar's "Sacrifice a creature").
+/// A filter the view cannot read counts as matching.
+#[must_use]
+pub fn battlefield_may_match(
+    view: &PlayerView,
+    filter: &baylee_cards_dsl::Filter,
+    object: &baylee_view::PublicObject,
+    source: ObjectId,
+) -> bool {
+    HeuristicAgent::new(AIProfile::default()).filter_matches(
+        filter,
+        view,
+        object,
+        baylee_cards_dsl::ZoneRef::Battlefield,
+        Some(source),
+    ) != Some(false)
+}
+
 /// Whether tapping `object` sets off a non-mana triggered ability on the
 /// battlefield (City of Brass, Psychic Venom, Blight, Manabarbs, Lifetap).
 #[must_use]
@@ -1538,9 +1565,108 @@ pub fn plan_for_spell_among(
     way: baylee_engine::choice::CastModeKind,
     admit: &dyn Fn(ObjectId) -> bool,
 ) -> Option<baylee_client_core::manaplan::Plan> {
+    plan_for_spell_core(cost, pool, view, legal, spell, way, admit, false)
+}
+
+/// [`plan_for_spell_among`] for a seat that counts what convoke (CR 702.51a)
+/// and improvise (CR 702.126a) pay beside its mana, as the engine does when
+/// it asks which creatures and artifacts to tap: a creature of the spell's
+/// colour pays one coloured symbol, any other creature or artifact one
+/// generic. Those helpers are never in the plan, which is the taps of the
+/// mana alone; the engine asks for them when the spell is cast. A spell
+/// without either keyword is planned exactly as [`plan_for_spell_among`]
+/// plans it: `None` here, for a caller that has asked it already.
+///
+/// Delve is not counted here: `cost` is already the price less what the
+/// graveyard pays ([`less_delve`]).
+#[must_use]
+pub fn plan_for_spell_assisted(
+    cost: &baylee_core::mana::ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    spell: ObjectId,
+    way: baylee_engine::choice::CastModeKind,
+    admit: &dyn Fn(ObjectId) -> bool,
+) -> Option<baylee_client_core::manaplan::Plan> {
+    plan_for_spell_core(cost, pool, view, legal, spell, way, admit, true)
+}
+
+#[allow(clippy::too_many_arguments)] // the public planners' arguments and the one switch
+fn plan_for_spell_core(
+    cost: &baylee_core::mana::ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    spell: ObjectId,
+    way: baylee_engine::choice::CastModeKind,
+    admit: &dyn Fn(ObjectId) -> bool,
+    assisted: bool,
+) -> Option<baylee_client_core::manaplan::Plan> {
+    let (plan, shared) = plan_for_spell_help(cost, pool, view, legal, spell, way, admit, assisted)?;
+    if !shared {
+        return Some(plan);
+    }
+    // A permanent taps or is sacrificed once. The plan spends one for mana
+    // (a sacrifice, a tap of another permanent) while the help counted the
+    // same board for convoke or improvise, which the engine does not pay
+    // twice: plan again with no help counted at all, the stricter reading.
+    plan_for_spell_help(cost, pool, view, legal, spell, way, admit, false).map(|(plan, _)| plan)
+}
+
+/// [`plan_for_spell_core`] once: the plan, and whether it spends a permanent
+/// for mana beside help that was counted off the same board.
+#[allow(clippy::too_many_arguments)]
+fn plan_for_spell_help(
+    cost: &baylee_core::mana::ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    spell: ObjectId,
+    way: baylee_engine::choice::CastModeKind,
+    admit: &dyn Fn(ObjectId) -> bool,
+    assisted: bool,
+) -> Option<(baylee_client_core::manaplan::Plan, bool)> {
+    // A spell with neither keyword has nothing for the helpers to pay, and
+    // [`plan_for_spell_among`] is its planner.
+    if assisted && !spell_face(view, spell, way).is_some_and(|face| face.convoke || face.improvise)
+    {
+        return None;
+    }
     let mut plain = seat_mana_sources(view, legal);
     plain.retain(|source| admit(source.id));
     spend::repeat_counter_sources(view, &mut plain);
+    // What convoke and improvise pay, as sources of the one mana each, and
+    // the cost left for the mana to pay.
+    let mut cost = *cost;
+    let mut helpers: Vec<ObjectId> = Vec::new();
+    let mut helped = false;
+    if assisted
+        && let Some(face) = spell_face(view, spell, way)
+        && (face.convoke || face.improvise)
+    {
+        let caster = baylee_client_core::decision::resource_player(view);
+        let assist = baylee_client_core::manaplan::Assist::read(view, caster, face, &plain);
+        // `Assist::read` counts the graveyard for delve too, which the
+        // caller's price has already taken off.
+        let delved = if face.delve {
+            view.graveyards
+                .get(usize::from(caster.get()))
+                .map_or(0, Vec::len)
+        } else {
+            0
+        };
+        let generic = assist
+            .generic
+            .saturating_sub(u32::try_from(delved).unwrap_or(u32::MAX));
+        cost = cost.with_less_generic(generic.min(cost.generic_total()));
+        helped = generic > 0 || !assist.convoke.is_empty();
+        helpers.extend(assist.convoke.iter().map(|source| source.id));
+        plain.extend(assist.convoke);
+        // The colourless helpers and artifacts were counted as generic only;
+        // they need not be named, the engine asks which to tap.
+    }
+    let cost = &cost;
     if let Some(x_colors) = spell_x_colors(view, spell, way) {
         plain.sort_by_key(|s| {
             let makes_x = s.colors.iter().chain(&s.bonus).any(|&c| {
@@ -1572,18 +1698,81 @@ pub fn plan_for_spell_among(
             None,
         )
     };
-    if let Some(guard) = spend::CostGuard::for_spell(view, spell, way) {
-        guard.plan_with(view, &plain, &restricted, run)
-    } else {
-        run(&plain, &restricted)
+    let plan_over = |plain: &[baylee_client_core::manaplan::Source]| {
+        if let Some(guard) = spend::CostGuard::for_spell(view, spell, way) {
+            guard.plan_with(view, plain, &restricted, run)
+        } else {
+            run(plain, &restricted)
+        }
+    };
+    let mut plan = plan_over(&plain)?;
+    // A convoking creature or an improvising artifact pays the spell as it
+    // is cast and never a converter's cost: the converter is activated
+    // before the cast, and the helper's step is not sent. A plan that has
+    // both is planned again with no converter at all, the stricter reading
+    // (a Signet fed by a creature whose `{1}` was then never paid).
+    if converts(&plain, &plan) && plan.steps.iter().any(|step| helpers.contains(&step.source)) {
+        plan = plan_over(&unconverted(&plain))?;
     }
+    plan.steps.retain(|step| !helpers.contains(&step.source));
+    let spends_a_permanent = plan.steps.iter().any(|step| {
+        // A tap that asks for a permanent: one to sacrifice or to tap.
+        matches!(
+            step.tap,
+            baylee_client_core::manaplan::Tap::Ability(index)
+                if matches!(
+                    activate::printed(view, step.source, index),
+                    Some(
+                        baylee_cards_dsl::AbilityDef::Activated { cost, .. }
+                            | baylee_cards_dsl::AbilityDef::ActivatedConditional { cost, .. }
+                    ) if cost
+                        .parts
+                        .iter()
+                        .any(baylee_engine::choice::cost_part_needs_choice)
+                )
+        )
+    });
+    Some((plan, helped && spends_a_permanent))
 }
 
-fn spell_x_colors(
+/// Whether a step of `plan` activates a converter of `sources` (a Signet's
+/// `{1}, {T}`), whose cost some other step's mana pays.
+fn converts(
+    sources: &[baylee_client_core::manaplan::Source],
+    plan: &baylee_client_core::manaplan::Plan,
+) -> bool {
+    plan.steps.iter().any(|step| {
+        sources.iter().any(|source| {
+            source.id == step.source
+                && source
+                    .converter
+                    .as_ref()
+                    .is_some_and(|converter| converter.tap == step.tap)
+        })
+    })
+}
+
+/// `sources` with no converter: a permanent that makes mana only through one
+/// is left out.
+fn unconverted(
+    sources: &[baylee_client_core::manaplan::Source],
+) -> Vec<baylee_client_core::manaplan::Source> {
+    sources
+        .iter()
+        .filter(|source| source.converter.is_none() || source.amount > 0)
+        .cloned()
+        .map(|mut source| {
+            source.converter = None;
+            source
+        })
+        .collect()
+}
+
+fn spell_face(
     view: &PlayerView,
     spell: ObjectId,
     way: baylee_engine::choice::CastModeKind,
-) -> Option<baylee_core::color::ColorSet> {
+) -> Option<&'static baylee_cards_dsl::FaceDef> {
     let card = baylee_client_core::decision::known_cards(view)
         .find(|c| c.id == spell)
         .map(|c| c.card)
@@ -1594,7 +1783,15 @@ fn spell_x_colors(
         | baylee_engine::choice::CastModeKind::LibraryTopLife { face, .. } => face,
         _ => usize::from(card.face),
     };
-    let face = baylee_cards::by_index(card.index)?.faces.get(face_idx)?;
+    baylee_cards::by_index(card.index)?.faces.get(face_idx)
+}
+
+fn spell_x_colors(
+    view: &PlayerView,
+    spell: ObjectId,
+    way: baylee_engine::choice::CastModeKind,
+) -> Option<baylee_core::color::ColorSet> {
+    let face = spell_face(view, spell, way)?;
     face.x_mana_colors
         .or_else(|| face.x_mana_color.map(baylee_core::color::ColorSet::of))
 }

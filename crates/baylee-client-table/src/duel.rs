@@ -605,7 +605,9 @@ impl Duel {
                 &cost.with_x(view.announced_x.unwrap_or(0)),
                 &each,
                 &pool,
-                &manasources::sources(view, legal),
+                // As the window's plan reads them: without the taps that ask
+                // (`manasources::spend_inputs`), which it cannot pay with.
+                &manasources::sources_in(view, legal, false),
             );
         }
         // The cast's own mana, as its payment will be planned: restricted

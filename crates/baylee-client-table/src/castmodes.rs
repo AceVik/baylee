@@ -594,7 +594,13 @@ pub fn foretell_mode(
         Plan::default()
     } else if legal.unpaid_foretell.contains(&card) {
         let pool = view.seat(resource_player(view))?.mana_pool;
-        baylee_client_core::manaplan::plan(&cost, &pool, &crate::manasources::sources(view, legal))?
+        crate::manasources::plan_for_special(
+            &cost,
+            &pool,
+            view,
+            legal,
+            crate::manasources::Paying::Foretell(card),
+        )?
     } else {
         return None;
     };

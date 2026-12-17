@@ -108,6 +108,27 @@ fn duel_holding(def: &'static baylee_cards_dsl::CardDef) -> Duel {
     }
 }
 
+/// The engine's offer once the moment has changed under the table: it lists
+/// a card in `payable` only when every rule but the mana lets it be cast
+/// now (timing included), so a table whose stack or turn a test has moved
+/// is a table where the engine no longer names the sorcery.
+fn the_engine_withdraws_its_offer(duel: &mut Duel) {
+    let mut legal = duel
+        .interaction
+        .as_ref()
+        .and_then(Interaction::legal_actions)
+        .expect("a priority")
+        .clone();
+    legal.payable.clear();
+    duel.interaction = Some(Interaction::new(
+        Pending::Priority {
+            player: PlayerId::new(0),
+            legal: Box::new(legal),
+        },
+        PlayerId::new(0),
+    ));
+}
+
 /// The offer this client makes on its own — "I will tap those lands for
 /// you" — is only worth making when the spell could actually be cast.
 #[test]
@@ -131,6 +152,7 @@ fn a_sorcery_is_not_reached_for_over_an_unresolved_stack() {
         .expect("the view")
         .stack
         .push(token(90, 1, "Something Resolving", 0, 0));
+    the_engine_withdraws_its_offer(&mut duel);
     assert!(
         reachable(&duel).is_empty(),
         "CR 307.1: not while the stack has anything on it"
@@ -142,6 +164,7 @@ fn a_sorcery_is_not_reached_for_over_an_unresolved_stack() {
 fn nor_on_somebody_elses_turn() {
     let mut duel = duel_holding_a_sorcery();
     duel.view.as_mut().expect("the view").active = PlayerId::new(1);
+    the_engine_withdraws_its_offer(&mut duel);
     assert!(reachable(&duel).is_empty());
 }
 
@@ -721,6 +744,7 @@ fn a_flash_grant_by_kind_of_spell_lets_the_engine_s_payable_through() {
     let bonesplitter = baylee_cards::by_index(index::BONESPLITTER).expect("Bonesplitter");
     let mut without = duel_holding(bonesplitter);
     without.view.as_mut().expect("the view").active = PlayerId::new(1);
+    the_engine_withdraws_its_offer(&mut without);
     assert!(
         reachable(&without).is_empty(),
         "an Equipment is cast as a sorcery"
@@ -742,33 +766,5 @@ fn a_flash_grant_by_kind_of_spell_lets_the_engine_s_payable_through() {
         reachable(&with).len(),
         1,
         "with Sigarda's Aid out the Equipment is reached for at instant speed"
-    );
-}
-
-/// Hungering Yeti grants itself flash from the hand ("As long as you
-/// control a green or blue permanent, you may cast this spell as though it
-/// had flash", a `GrantFlash` working outside the battlefield). With nothing
-/// on the battlefield granting anything, the engine's `payable` decides,
-/// because the grant is printed on the card being cast.
-#[test]
-fn a_card_s_own_flash_grant_is_read_from_the_hand() {
-    use baylee_core::generated::index;
-    let yeti = baylee_cards::by_index(index::HUNGERING_YETI).expect("Hungering Yeti");
-    let duel = duel_holding(yeti);
-    assert!(
-        reach::grants_flash_by_filter(
-            duel.view.as_ref().expect("the view"),
-            duel.view.as_ref().expect("the view").hand[0].card
-        ),
-        "the Yeti's own static is read from the hand"
-    );
-    let bonesplitter = baylee_cards::by_index(index::BONESPLITTER).expect("Bonesplitter");
-    let held = duel_holding(bonesplitter);
-    assert!(
-        !reach::grants_flash_by_filter(
-            held.view.as_ref().expect("the view"),
-            held.view.as_ref().expect("the view").hand[0].card
-        ),
-        "nothing grants a plain Equipment flash"
     );
 }

@@ -189,19 +189,15 @@ pub(super) fn reachable(duel: &Duel) -> std::collections::HashSet<ObjectId> {
         // target, and past the AI's check, which a payable mode skipped
         // (NEW-04).
         .filter(|card| legal.castable_once_paid(card.id))
-        // Types off the view, because those are the *projected* ones; flash
-        // off the printed card, because a `HandObject` carries no keywords.
-        .filter(|card| {
-            baylee_client_core::timing::allows(view, card.types, has_flash(card.card))
-                || printed_face(card.card).is_some_and(|face| {
-                    face.optional_cost_grants_flash
-                        && baylee_client_core::timing::allows(view, card.types, true)
-                })
-                // Flash granted by a filter (Sigarda's Aid: "Aura and
-                // Equipment spells"; Hungering Yeti on itself) rides on no
-                // field of the view; the engine asked the timing with it.
-                || (legal.payable.contains(&card.id) && grants_flash_by_filter(view, card.card))
-        })
+        // No timing rule of this client's own is asked here. The engine's
+        // `payable` has asked it with every rule but the mana, so a sorcery
+        // on an opponent's turn is never in it, and a card it names is one
+        // that may be cast now whoever gave it flash: its own keyword, an
+        // optional cost, a filter (Sigarda's Aid: "Aura and Equipment
+        // spells"), a static on another permanent (Teferi, Mage of Zhalfir:
+        // creature cards in hand), Vedalken Orrery. The client's reading of
+        // the view and of the printed card knew only the first of those, and
+        // refused the rest (`reach_scenes_tests`).
         // And it has to print a cost at all (CR 202.1b). A blank cost is
         // payable by an empty pool, so a suspend-only card was "reachable"
         // with a plan of no taps at all: the click armed a run, the run
@@ -231,8 +227,18 @@ pub(super) fn reachable(duel: &Duel) -> std::collections::HashSet<ObjectId> {
             {
                 return !castmodes::reachable_modes(view, legal, card.id).is_empty();
             }
-            manasources::hand_cost(card)
-                .is_some_and(|cost| affordable(card.id, Some(card.card), cost))
+            // The engine names the ways a card with a price of its own may be
+            // cast now. If it names some and the ordinary one is not among
+            // them, the front is not castable now (an adventure's instant
+            // half on an opponent's turn): its cost is no way in.
+            let ways = crate::mana_run::named_ways(legal, card.id);
+            let front_now = ways.is_empty()
+                || ways
+                    .iter()
+                    .any(|(kind, _)| matches!(kind, baylee_engine::choice::CastModeKind::Normal));
+            (front_now
+                && manasources::hand_cost(card)
+                    .is_some_and(|cost| affordable(card.id, Some(card.card), cost)))
                 || !castmodes::reachable_modes(view, legal, card.id).is_empty()
         })
         // And there has to be something to point it at (CR 601.2c). Last in
@@ -276,19 +282,20 @@ pub(super) fn reachable(duel: &Duel) -> std::collections::HashSet<ObjectId> {
                         .get(caster.get() as usize)
                         .is_some_and(|zone| zone.iter().any(|o| o.id == c.object))
                 })
-                // And it is cast at the timing it would have from a hand
-                // (CR 903.8) — which for the legend most commander decks are
-                // built around is sorcery speed, so the same gate.
+                // Its timing is the engine's too: `payable` is asked with every
+                // rule but the mana (CR 903.8), so a sorcery-speed commander
+                // is never in it on an opponent's turn. But `payable` names a
+                // card for any way it may be cast, and the front is priced
+                // here: where the engine names ways and the ordinary one is
+                // not among them (an adventurer commander on an opponent's
+                // turn, castable only as its instant), the front is no way in,
+                // as for a hand card. The other ways stay unlit from here.
                 .filter(|c| {
-                    c.card.is_some_and(|card| {
-                        baylee_client_core::timing::allows(
-                            view,
-                            printed_face(card)
-                                .map_or(baylee_core::types::TypeSet::EMPTY, |f| f.types),
-                            has_flash(card),
-                        ) || (legal.payable.contains(&c.object)
-                            && grants_flash_from(view, card, COMMAND_ZONE_STATICS))
-                    })
+                    let ways = crate::mana_run::named_ways(legal, c.object);
+                    ways.is_empty()
+                        || ways.iter().any(|(kind, _)| {
+                            matches!(kind, baylee_engine::choice::CastModeKind::Normal)
+                        })
                 })
                 .filter(|c| {
                     commander_cost(c).is_some_and(|cost| {
@@ -543,32 +550,13 @@ pub(super) fn printed_face(
 
 /// Whether a printed static lets spells matching a filter be cast as though
 /// they had flash (`Modifier::GrantFlash`, CR 601.3b) where it can reach
-/// `card` in hand: on a permanent on the battlefield (Sigarda's Aid's "Aura
-/// and Equipment spells", Quick Sliver's "Sliver spells"), or on the hand
-/// card itself, working outside the battlefield (Hungering Yeti, Dragon
-/// Grip). The view carries the card types an effect gives flash to
-/// (`PlayerView::flash_types`) but not such a filter, so where one is in
-/// reach the engine's `payable`, which asked the timing with it, decides.
-/// A grant the engine adds to an object rather than printing on it is not
-/// seen here, and the card stays refused as before.
-pub(super) fn grants_flash_by_filter(
-    view: &baylee_view::PlayerView,
-    card: baylee_view::CardIdentity,
-) -> bool {
-    grants_flash_from(
-        view,
-        card,
-        &[
-            baylee_cards_dsl::ZoneRef::Hand,
-            baylee_cards_dsl::ZoneRef::NotBattlefield,
-        ],
-    )
-}
-
-/// [`grants_flash_by_filter`] for a card cast from somewhere other than the
-/// hand: its own statics are read where they work from `own` (the command
-/// zone for a commander, CR 903.8; a graveyard or exile for a card cast from
-/// there), a permanent's on the battlefield as before.
+/// `card` cast from somewhere other than the hand: its own statics are read
+/// where they work from `own` (a graveyard or exile for a card cast from
+/// there), a permanent's on the battlefield as well (Sigarda's Aid's "Aura and
+/// Equipment spells", Quick Sliver's "Sliver spells"). The view carries the
+/// card types an effect gives flash to (`PlayerView::flash_types`) but not such
+/// a filter, so where one is in reach the engine's `payable`, which asked the
+/// timing with it, decides.
 pub(super) fn grants_flash_from(
     view: &baylee_view::PlayerView,
     card: baylee_view::CardIdentity,
@@ -600,14 +588,6 @@ pub(super) fn grants_flash_from(
                 )
             })
 }
-
-/// Where a commander's own statics work from while it stands in the
-/// command zone (CR 903.8).
-const COMMAND_ZONE_STATICS: &[baylee_cards_dsl::ZoneRef] = &[
-    baylee_cards_dsl::ZoneRef::Command,
-    baylee_cards_dsl::ZoneRef::NotBattlefield,
-    baylee_cards_dsl::ZoneRef::BattlefieldOrCommand,
-];
 
 /// Whether flash granted by a filter (`grants_flash_from`) lets a card in
 /// a graveyard or, with `exiled`, in exile through where the client's own
