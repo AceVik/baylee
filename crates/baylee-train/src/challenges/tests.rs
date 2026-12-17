@@ -215,3 +215,70 @@ fn automatic_stock_recovers_an_ambiguous_publish_then_rolls_over_once() {
     assert_eq!(tasks.borrow().len(), 3);
     assert_eq!(prepared.borrow().len(), 3);
 }
+
+#[test]
+fn the_solver_reads_the_payment_setting_as_the_engine_server_does() {
+    use baylee_ai::mana::Payment;
+    assert_eq!(mana::read(None), Some(Payment::Net));
+    assert_eq!(mana::read(Some("  ")), Some(Payment::Net));
+    assert_eq!(mana::read(Some("net")), Some(Payment::Net));
+    assert_eq!(mana::read(Some("heuristic")), Some(Payment::Heuristic));
+    assert_eq!(mana::read(Some("off")), None);
+    assert_eq!(mana::read(Some("nonsense")), Some(Payment::Heuristic));
+}
+
+#[test]
+fn a_certificate_names_the_model_it_was_certified_against() {
+    use baylee_ai::mana::{Payment, model};
+    let result = generate(Kind::Daily, 41, Limits::default()).unwrap();
+    assert_eq!(result.mana, mana::Identity::of(mana::payment()));
+    result.mana.ensure_running().unwrap();
+    // The default seats the embedded net: its sum is the shipped sidecar's.
+    let net = mana::Identity::of(Some(Payment::Net));
+    let shipped = model::parse_sum(model::EMBEDDED_SUM).unwrap();
+    assert_eq!(net.model, Some((3, shipped)));
+    assert_eq!(net.sum_text().unwrap(), model::EMBEDDED_SUM.trim());
+    assert_eq!(
+        net.report()["model_sum"].as_str(),
+        Some(model::EMBEDDED_SUM.trim())
+    );
+    // A challenge certified under another sum, or another payment, is found out.
+    if mana::payment().is_some() {
+        let moved = mana::Identity {
+            model: Some((3, shipped ^ 1)),
+            ..result.mana
+        };
+        assert!(moved.ensure_running().is_err());
+    }
+    let off = mana::Identity::of(None);
+    assert_eq!(off.model, None);
+    assert_ne!(off, mana::Identity::of(Some(Payment::Heuristic)));
+}
+
+#[test]
+fn a_run_with_the_net_seated_replays_and_resumes_identically() {
+    use baylee_ai::mana::Payment;
+    let preset = generate(Kind::Daily, 41, Limits::default())
+        .unwrap()
+        .package
+        .preset;
+    for payment in [Some(Payment::Net), Some(Payment::Heuristic), None] {
+        let mut verified = 0;
+        for route in 0..3 {
+            let mut stats = solve::Statistics::default();
+            let Some(run) = solve::run(
+                &preset,
+                solve::Solver::Tactic(route),
+                Limits::default(),
+                &mut stats,
+                payment,
+            )
+            .unwrap() else {
+                continue;
+            };
+            solve::verify_fresh(&preset, &run).unwrap();
+            verified += 1;
+        }
+        assert!(verified > 0, "no route won with payment {payment:?}");
+    }
+}

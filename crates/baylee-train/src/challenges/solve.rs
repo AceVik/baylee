@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, ensure};
-use baylee_ai::{HeuristicAgent, intelligence::DeckIntel};
+use baylee_ai::{HeuristicAgent, intelligence::DeckIntel, mana::Payment};
 use baylee_core::{
     ids::PlayerId,
     preset::{AIProfile, GamePreset},
@@ -61,6 +61,8 @@ pub(super) struct Run {
     pub session: Session,
     pub record: Vec<u8>,
     pub trace: super::semantic::Trace,
+    /// Whose payment the house played, seated again at the replay.
+    payment: Option<Payment>,
     actions: Vec<PlayerAction>,
 }
 
@@ -85,9 +87,10 @@ impl Statistics {
     }
 }
 
-fn session(preset: &GamePreset) -> Result<Session> {
+fn session(preset: &GamePreset, payment: Option<Payment>) -> Result<Session> {
     let mut session =
         Session::new_recorded(preset, baylee_build::short()).context("challenge session")?;
+    super::mana::seat(&mut session, payment);
     session.describe(uuid::Uuid::now_v7().to_string(), Vec::new());
     session.discard_frames();
     Ok(session)
@@ -98,8 +101,9 @@ pub(super) fn run(
     solver: Solver,
     limits: Limits,
     stats: &mut Statistics,
+    payment: Option<Payment>,
 ) -> Result<Option<Run>> {
-    let mut session = session(preset)?;
+    let mut session = session(preset, payment)?;
     let (profile, seed) = match solver {
         Solver::Tactic(_) => (AIProfile::EXPERT, 71),
         Solver::House { profile, seed, .. }
@@ -120,8 +124,7 @@ pub(super) fn run(
             ..
         }
     );
-    let mut actions = Vec::new();
-    let mut record = Vec::new();
+    let (mut actions, mut record) = (Vec::new(), Vec::new());
     let mut trace = super::semantic::Trace::default();
     // Engine pumping and opponent answers do not spend the human-answer budget.
     // Observe each slice for the certificate, while bounding pathological autonomous work.
@@ -138,6 +141,7 @@ pub(super) fn run(
                     session,
                     record,
                     trace,
+                    payment,
                     actions,
                 }),
             );
@@ -205,15 +209,16 @@ pub(super) fn run(
 
 /// Replays the run on a fresh table and resumes its record.
 ///
-/// No Mana-AI is seated, neither for the fresh play (`session`) nor for the
-/// resume, on purpose: the solver plays the planner's payment alone, so a
-/// run is a function of the preset and the actions, and the record it resumes
-/// is its own planner-paid one. A net seated only at the resume would refuse
-/// that record wherever the net pays differently. (A hosted challenge pays
-/// with the net by default; whether the solver should too is an owner
-/// decision, not made here.)
+/// The Mana-AI the live host seats (`mana::payment`: the embedded net by
+/// default, `BAYLEE_MANA_PAYMENT`) is seated for the fresh play (`session`)
+/// and, before the first recorded input is replayed, at the resume
+/// (`Session::resume_prepared`, as the engine-server's startup does). A run
+/// is thus a function of the preset, the actions and that Mana-AI, and the
+/// record it resumes is the one the host replays: the same taps, the same
+/// board. The certificate is valid only for that payment mode and model sum
+/// (`mana::Identity`).
 pub(super) fn verify_fresh(preset: &GamePreset, run: &Run) -> Result<()> {
-    let mut fresh = session(preset)?;
+    let mut fresh = session(preset, run.payment)?;
     let mut record = Vec::new();
     for action in &run.actions {
         fresh.pump_at_most(128);
@@ -233,7 +238,7 @@ pub(super) fn verify_fresh(preset: &GamePreset, run: &Run) -> Result<()> {
         fresh.snapshot_hash() == run.session.snapshot_hash() && record == run.record,
         "fresh opponent execution diverged"
     );
-    let resumed = Session::resume_recorded(&record)
+    let resumed = Session::resume_prepared(&record, |table| super::mana::seat(table, run.payment))
         .map_err(|error| anyhow::anyhow!("policy reconstruction failed: {error:?}"))?;
     ensure!(
         resumed.snapshot_hash() == fresh.snapshot_hash(),

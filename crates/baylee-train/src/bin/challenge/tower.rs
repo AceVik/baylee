@@ -93,6 +93,7 @@ pub(super) fn run(args: &Args) -> Result<()> {
         "nodes": tower.nodes.len(), "period": period,
         "winning_turns": tower.nodes.iter().map(|node| node.proofs.iter().map(|proof| proof.turn).collect::<Vec<_>>()).collect::<Vec<_>>(),
         "fresh_execution": true, "exact_replay": true, "policy_resumption": true,
+        "mana_ai": tower.nodes.first().map(|node| node.mana.report()),
     });
     super::stock::private_write(
         &args.out.join("report.json"),

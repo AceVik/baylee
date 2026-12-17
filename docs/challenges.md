@@ -41,6 +41,22 @@ initialized opponent, through exact record replay, and through policy-checked
 record resumption. Answer/turn limits and unsupported-choice fallbacks cannot
 produce a certificate. Raw witnesses and future packages remain private.
 
+## Certified against a specific Mana-AI
+
+The hosted house pays its mana with the Mana-AI net by default
+(`BAYLEE_MANA_PAYMENT`: `net`, `heuristic` or `off`; `baylee-engine-server`).
+The solver seats the same one, the embedded shipped net with the same
+setting, both when it plays a candidate and, before the first recorded input
+is replayed, when it resumes the record. A solution therefore replays live
+with the same taps and the same board. A challenge is thus certified against
+one Mana-AI: its payment mode plus the model's `MODEL_SUM` (the checksum of the
+embedded `.bmn`, with its format). `baylee_train::challenges::Certified::mana`
+carries both and the `report.json` written by `challenge generate` and
+`challenge tower` holds them as `mana_ai`. `Identity::ensure_running` refuses a
+challenge certified under another sum or mode. The Central package and the
+tower bundle have no field for it: compare `report.json`. **Any change of the
+shipped model or of the payment setting requires certifying the stock again.**
+
 ## Producing and retaining stock
 
 Run the Rust worker with the same tested build as the official executor:
