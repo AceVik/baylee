@@ -992,8 +992,10 @@ fn spawn_arrange_bar(
             tf(fonts, 12.0),
             TextColor(palette::DIALOG_SOFT),
             TextLayout::justify(bevy::text::Justify::Center),
+            // One line in German at its 12 points, two for a longer language,
+            // and narrower than the smallest desktop window (1024).
             Node {
-                max_width: px(MENU_W * 1.25),
+                max_width: px(640.0),
                 ..default()
             },
             Pickable::IGNORE,

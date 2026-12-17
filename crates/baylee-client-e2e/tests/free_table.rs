@@ -277,8 +277,11 @@ fn switch_to_free(client: &mut Client) -> Result<Screen> {
     client.wait_until("the menu", |s| !s.at("/arrangement/menu").is_null())?;
     client.screenshot("menu")?;
     client.press("Digit9")?;
+    // Not `/arrangement/moving`: a flyer's drift never ends, and at eight
+    // seats two Serra Angels keep it up; the settled screen below is the
+    // table at rest.
     client.wait_for("the free table", Duration::from_secs(20), |s| {
-        s.at("/arrangement/current") == "free" && !s.flag("/arrangement/moving")
+        s.at("/arrangement/current") == "free"
     })?;
     std::thread::sleep(Duration::from_millis(1200));
     let free = client.settled()?;
