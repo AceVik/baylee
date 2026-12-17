@@ -291,13 +291,15 @@ def restore_prep():
 
 def save_prep():
     """In the background, once per collection: the converted collection (without its derived .trajectory-cache-v2, which the
-    trainer rebuilds from the shards) and the admission to Drive, then markers/prep.json."""
+    trainer rebuilds from the shards), the records' run.json files and the admission to Drive, then markers/prep.json."""
     if marker("prep"): return None
     def work():
         try:
             tar = f"{W}/prep-dataset.tar.zst"
+            # the records' run.json files too: the fit reads an eval4 run's deck manifest from them (recurrent_ppo4.formats)
+            runs = sorted(os.path.relpath(f, W) for f in glob.glob(f"{W}/records/**/run.json", recursive=True))
             r = subprocess.run(["tar", "--format=posix", "-I", "zstd -T0 -3", "--exclude=.trajectory-cache-v2", "-cf", tar, "-C", W,
-                                os.path.basename(DATASET)], capture_output=True, text=True)
+                                os.path.basename(DATASET), *runs], capture_output=True, text=True)
             if r.returncode: raise RuntimeError(r.stderr[-300:])
             sha, size = sha_of(tar), os.path.getsize(tar)
             rc("copyto", tar, f"{REMOTE}/{PREP_TAR}"); rc("copyto", ADMISSION, f"{REMOTE}/prep/admission.json")
