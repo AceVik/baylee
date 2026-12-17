@@ -1057,6 +1057,7 @@ impl Tx<'_> {
                 "Filter::ControlledByActivePlayer".to_string()
             }
             "ControlledBy DelayTriggerRemembered" if self.reflexive_remembers_active_player => {
+                self.reflexive_active_player_read.set(true);
                 state.has_controller = true;
                 "Filter::ControlledByActivePlayer".to_string()
             }
@@ -1081,7 +1082,7 @@ impl Tx<'_> {
                 "Filter::ControlledByActivePlayer".to_string()
             }
             // The player who declared attackers is the active player (CR
-            // 508.1): Mirkwood Trapper's "if they aren't attacking you".
+            // 508.1a): Mirkwood Trapper's "if they aren't attacking you".
             "ControlledBy TriggeredAttackingPlayer"
                 if self.trigger_mode.as_deref() == Some("AttackersDeclared") =>
             {

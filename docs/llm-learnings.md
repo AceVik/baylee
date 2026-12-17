@@ -9352,8 +9352,10 @@ main of 09.12.2026:
   were too many to type. `xtask legacy-copy --from <commit>` copies each
   file from git below a module comment and keeps the rows in order.
 - **Review (Claude Sonnet 5.5, four reviewers, 17.12.2026).** The
-  reviewers read the 17 newly full cards, all 70 changed cards and two
-  tools. Nothing new was wrong. Three regenerated cards were worse than
+  reviewers read the 17 newly full cards, all 70 changed cards, the reader
+  fixes and the legacy-copy tool. Nothing new was wrong in the cards; the
+  reader review narrowed the reflexive-trigger respelling to bodies that
+  read it, and the tool now refuses a `ROWS` row it cannot read back. Three regenerated cards were worse than
   their files:
   - Lazav: every player exiles from their own graveyard.
   - Yuna's Decision and Warren Weirding: a sacrificed token no longer

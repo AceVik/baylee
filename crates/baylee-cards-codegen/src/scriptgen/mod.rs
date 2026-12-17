@@ -786,6 +786,9 @@ struct Tx<'a> {
     /// active player (Kitt Kanto, Mayhem Diva; upstream's spelling since
     /// November 2026 of `ActivePlayerCtrl`).
     reflexive_remembers_active_player: bool,
+    /// Set when such a body read `ControlledBy DelayTriggerRemembered` as the
+    /// active player, so the remembered player may be dropped.
+    reflexive_active_player_read: std::cell::Cell<bool>,
     /// Active vote option index while lowering a `StoreVoteNum$ True` option chain.
     vote_option_idx: Option<u8>,
     /// True while lowering `Effect | ImprintCards$ Targeted` delayed body or its trailing `Cleanup`.
@@ -990,6 +993,7 @@ impl<'a> Tx<'a> {
             counter_remembered_target: false,
             delayed_remembers_player: false,
             reflexive_remembers_active_player: false,
+            reflexive_active_player_read: std::cell::Cell::new(false),
             vote_option_idx: None,
             wave30a_allow_clear_imprinted: false,
             is_dies_self_trigger: false,

@@ -116,8 +116,8 @@ impl Copy {
             .filter(|c| !c.is_empty())
             .with_context(|| format!("{}: no `index = index::…`", rel.display()))?
             .to_string();
-        // Everything below the header comments, unchanged: the definition a
-        // record played.
+        // Everything below the header comments, line for line: the
+        // definition a record played.
         let body_at = old
             .lines()
             .position(|l| !l.starts_with("//") && !l.trim().is_empty())
@@ -229,8 +229,10 @@ fn parse_rows(block: &str) -> anyhow::Result<Vec<(String, u16, String)>> {
     let mut fixed = None;
     for line in block.lines().map(str::trim) {
         if let Some(c) = line.strip_prefix("card: baylee_core::generated::index::") {
+            anyhow::ensure!(card.is_none(), "a row of `ROWS` names two cards");
             card = Some(c.trim_end_matches(',').to_string());
         } else if let Some(f) = line.strip_prefix("fixed_in: ") {
+            anyhow::ensure!(fixed.is_none(), "a row of `ROWS` names two revisions");
             fixed = Some(f.trim_end_matches(',').parse::<u16>()?);
         } else if let Some(o) = line.strip_prefix("old: &") {
             let (Some(c), Some(f)) = (card.take(), fixed.take()) else {
@@ -241,6 +243,10 @@ fn parse_rows(block: &str) -> anyhow::Result<Vec<(String, u16, String)>> {
             anyhow::bail!("`ROWS` holds a line this tool does not write: {line}");
         }
     }
+    anyhow::ensure!(
+        card.is_none() && fixed.is_none(),
+        "the last row of `ROWS` has no `old:`"
+    );
     Ok(rows)
 }
 
@@ -282,6 +288,18 @@ mod tests {
             "",
         );
         assert_eq!(without, MODULE);
+    }
+
+    #[test]
+    fn a_row_this_tool_cannot_read_back_stops_it() {
+        let missing_old = MODULE.replace("        old: &r0_balduvian_dead::CARD,\n", "");
+        assert!(with_row(&missing_old, "r2_x", "X", 3).is_err());
+        let two_cards = MODULE.replacen(
+            "        fixed_in: 1,\n",
+            "        card: baylee_core::generated::index::Y,\n        fixed_in: 1,\n",
+            1,
+        );
+        assert!(with_row(&two_cards, "r2_x", "X", 3).is_err());
     }
 
     #[test]

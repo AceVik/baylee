@@ -129,9 +129,53 @@ fn the_attacking_player_of_an_attack_trigger_is_the_active_player() {
          SVar:TrigDraw:DB$ Draw | Defined$ You | NumCards$ 1",
     );
     assert!(
-        body.statics.contains("Filter::AttackingYou")
-            && body.statics.contains("Filter::ControlledByActivePlayer"),
+        body.statics
+            .contains("Filter::AttackingYou, Filter::ControlledByActivePlayer])"),
         "{}",
         body.statics
+    );
+}
+
+/// The respellings stay where they were read: an `EndOfTurn` line that
+/// grants a keyword is no bare pump, a reflexive trigger of another trigger
+/// mode does not know whose turn "that player" names, and a phase
+/// trigger's remembered player read as a player, not as a controller, is
+/// refused as before.
+#[test]
+fn the_respellings_read_nothing_beyond_their_old_spelling() {
+    assert!(refused(
+        "Name:Delay Proxy\nManaCost:2 U\nTypes:Creature Goblin\nPT:4/4\n\
+         T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ TrigDelay\n\
+         SVar:TrigDelay:DB$ EndOfTurn | Defined$ Self | AtEOT$ Sacrifice | KW$ Haste"
+    ));
+    assert!(refused(
+        "Name:Diva Proxy\nManaCost:1 R G W\nTypes:Creature Goblin\nPT:3/3\n\
+         T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ TrigImmediateTrig\n\
+         SVar:TrigImmediateTrig:AB$ ImmediateTrigger | Cost$ tapXType<2/Creature> | RememberObjects$ TriggeredPlayer | Execute$ TrigPump\n\
+         SVar:TrigPump:DB$ Pump | ValidTgts$ Creature.ControlledBy DelayTriggerRemembered | NumAtt$ +2 | NumDef$ +2"
+    ));
+    assert!(refused(
+        "Name:Diva Proxy\nManaCost:1 R G W\nTypes:Creature Goblin\nPT:3/3\n\
+         T:Mode$ Phase | Phase$ BeginCombat | Execute$ TrigImmediateTrig | TriggerZones$ Battlefield\n\
+         SVar:TrigImmediateTrig:AB$ ImmediateTrigger | Cost$ tapXType<2/Creature> | RememberObjects$ TriggeredPlayer | Execute$ TrigLose\n\
+         SVar:TrigLose:DB$ LoseLife | Defined$ DelayTriggerRemembered | LifeAmount$ 2"
+    ));
+}
+
+/// `ControlledBy ThisTargetedPlayer` reads as `TargetedPlayerCtrl` did.
+#[test]
+fn this_targeted_player_as_controller_reads_as_before() {
+    let line = |owner: &str| {
+        format!(
+            "Name:Return Proxy\nManaCost:1 B\nTypes:Sorcery\n\
+             A:SP$ ChangeZone | ValidTgts$ Player | Hidden$ True | Mandatory$ True | ChangeType$ Creature.{owner} | \
+             ChangeTypeDesc$ creature | Chooser$ ThisTargetedPlayer | ChangeNum$ 1 | Origin$ Graveyard | Destination$ Hand\n\
+             Oracle:Target player returns a creature card from their graveyard to their hand."
+        )
+    };
+    reads_alike(
+        "controller",
+        &line("TargetedPlayerCtrl"),
+        &line("ControlledBy ThisTargetedPlayer"),
     );
 }
