@@ -63,6 +63,7 @@ mod land_transformations;
 mod library_top;
 mod life_gain;
 mod mana;
+mod mana_from_creatures;
 mod modal_activated;
 mod names;
 mod powerstone;

@@ -349,7 +349,11 @@ Revision 3 completes Arcane Denial, a stub until then: its stub stays in
 encoding below revision 3 see the card as before. Mindbreak Trap joins the
 pool in the same revision; a card added to the pool shifts the training
 vocabulary of every revision (`convert4 --rules-revision`), though every
-record replays as before.
+record replays as before. Mana remembers whether a creature made it
+(`ManaProvenance::from_creature`, read by Inga and Esika's "if three or
+more mana from creatures was spent") at every revision; the provenance
+digest takes the fact in only from revision 3, so every hash of a game below
+it is the hash it had.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

@@ -211,6 +211,17 @@ impl Tx<'_> {
             }
             return self.deny(format!("cast history `{valid}` compared `{count}`"));
         }
+        // "If three or more mana from creatures was spent to cast it" (Inga
+        // and Esika): what paid for the spell, read as the spell becomes
+        // cast, which is when the intervening "if" is first asked and the
+        // payment can no longer change (CR 603.4, 601.2h).
+        let spent = match p.peek("ValidSA").map(Self::mana_from_spent) {
+            Some(Some(filter)) => {
+                p.take("ValidSA");
+                Some(filter)
+            }
+            _ => None,
+        };
         let valid = if whose.is_empty() {
             valid
         } else {
@@ -224,8 +235,31 @@ impl Tx<'_> {
         // must keep its permanent-card type union (`card_zone = true`) rather
         // than collapsing away as on the battlefield.
         let expr = self.filter_expr_in_zone(&valid, true)?;
+        let expr = match spent {
+            Some(spent) if expr == "Filter::Any" => spent,
+            Some(spent) => format!("Filter::And(&[{expr}, {spent}])"),
+            None => expr,
+        };
         let filter = self.body.filter_static("TRIGGER", &expr);
         Some(format!("Trigger::SpellCast(&{filter})"))
+    }
+
+    /// `ValidSA$ Spell.ManaFrom<kind>[_<n>]`: a spell at least `n` (one when
+    /// unwritten) mana of which a source of that kind produced
+    /// (`Filter::ManaFromSpentAtLeast`). Only a creature or a Treasure; any
+    /// other kind, or another qualifier beside it, is no reading.
+    fn mana_from_spent(sa: &str) -> Option<String> {
+        let rest = sa.trim().strip_prefix("Spell.ManaFrom")?;
+        let (kind, count) = match rest.split_once('_') {
+            Some((kind, count)) => (kind, count.parse::<u8>().ok().filter(|&n| n >= 1)?),
+            None => (rest, 1),
+        };
+        let kind = match kind {
+            "Creature" => "SpentManaSource::Creature",
+            "Treasure" => "SpentManaSource::Treasure",
+            _ => return None,
+        };
+        Some(format!("Filter::ManaFromSpentAtLeast({kind}, {count})"))
     }
 
     /// `T:Mode$ SpellCastOrCopy` — magecraft ("whenever a player casts or

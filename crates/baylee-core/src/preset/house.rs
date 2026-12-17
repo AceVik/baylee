@@ -198,6 +198,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   encoding of earlier revisions). Mindbreak Trap joins the pool with it:
 ///   a card added to the pool shifts the training vocabulary of every
 ///   revision, so converted shards change although every record replays.
+///   Mana remembers whether a creature made it at every revision (Inga and
+///   Esika's "mana from creatures"); from revision 3 the fact is part of
+///   the mana's provenance hash, below it left out, so no record's hash
+///   moves.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

@@ -25,6 +25,7 @@ mod greatest_toughness;
 mod hand_and_draw;
 mod imprison;
 mod kicker;
+mod mana_from_spent;
 mod names;
 mod numeric_conditions;
 mod player_count;

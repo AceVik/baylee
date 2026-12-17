@@ -542,6 +542,7 @@ impl HeuristicAgent {
             | Filter::CastFromZone(_)
             | Filter::CastForFlashback
             | Filter::CastForDash
+            | Filter::ManaFromSpentAtLeast(..)
             | Filter::HasManaAbility
             | Filter::HasNonManaActivatedAbility
             | Filter::AttachedToBySource

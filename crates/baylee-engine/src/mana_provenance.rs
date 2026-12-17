@@ -22,6 +22,10 @@ pub struct ManaProvenance {
     pub(crate) last_linked_exile: Option<baylee_core::ids::DamageSourceRef>,
     /// Whether this mana was produced by a Treasure (`Condition::TreasureManaWasSpent`).
     pub(crate) from_treasure: bool,
+    /// Whether a creature produced this mana, as that source was when it
+    /// made it (`Filter::ManaFromSpentAtLeast`, CR 106.3). Kept at every
+    /// revision, hashed from rules revision 3 ([`crate::state::provenance_digest`]).
+    pub(crate) from_creature: bool,
     /// What the snapshot hash takes the entry as. Made as [`deposit`] keeps
     /// it: an entry is never written again and a game keeps every one, so
     /// the hash after every answer reads this instead of digesting them all.
@@ -40,6 +44,11 @@ impl ManaProvenance {
             o.characteristics()
                 .subtypes
                 .contains(baylee_core::generated::subtypes::artifact::TREASURE)
+        });
+        let from_creature = object.is_some_and(|o| {
+            o.characteristics()
+                .types
+                .contains(baylee_core::types::TypeSet::CREATURE)
         });
         let last_linked_exile = if restriction
             .is_some_and(|restriction| restriction.uses == ManaUse::LastLinkedExile)
@@ -63,6 +72,7 @@ impl ManaProvenance {
             source_watermark: object.and_then(GameObject::watermark),
             last_linked_exile,
             from_treasure,
+            from_creature,
             restriction: restriction.unwrap_or(ManaRestriction {
                 uses: ManaUse::SpellsOrAbilities,
                 filter: &Filter::Any,
@@ -180,6 +190,33 @@ pub(crate) fn paid_treasure_mana_count(state: &GameState, paid: &crate::object::
         .fold(0_u32, u32::saturating_add)
 }
 
+/// Units of mana recorded in `paid` that a source of `kind` produced, as it
+/// was when it made the mana (`Filter::ManaFromSpentAtLeast`, CR 106.3).
+#[must_use]
+pub(crate) fn paid_mana_from_count(
+    state: &GameState,
+    paid: &crate::object::PaidRecord,
+    kind: baylee_cards_dsl::SpentManaSource,
+) -> u32 {
+    let from = |prov: &ManaProvenance| match kind {
+        baylee_cards_dsl::SpentManaSource::Creature => prov.from_creature,
+        baylee_cards_dsl::SpentManaSource::Treasure => prov.from_treasure,
+    };
+    paid.mana_paid
+        .ridden()
+        .iter()
+        .chain(paid.mana_paid.restricted().iter())
+        .filter(|entry| {
+            entry.amount > 0
+                && state
+                    .restriction_info
+                    .get(&entry.restriction.0)
+                    .is_some_and(from)
+        })
+        .map(|entry| u32::from(entry.amount))
+        .fold(0_u32, u32::saturating_add)
+}
+
 /// Whether any unit of mana recorded in `paid` was produced by a Treasure
 /// (`Condition::TreasureManaWasSpent`, CR 106.12).
 #[must_use]
@@ -194,7 +231,7 @@ impl GameState {
     /// Keeps `provenance` under `id`: the one door into `restriction_info`,
     /// so no entry is kept without the digest the hash reads.
     pub(crate) fn keep_provenance(&mut self, id: u32, mut provenance: ManaProvenance) {
-        provenance.digest = crate::state::provenance_digest(id, &provenance);
+        provenance.digest = crate::state::provenance_digest(id, &provenance, self.rules_revision);
         self.restriction_info.insert(id, provenance);
     }
 }
@@ -294,6 +331,7 @@ impl
             source_watermark: None,
             last_linked_exile: None,
             from_treasure: false,
+            from_creature: false,
             digest: 0,
         }
     }
