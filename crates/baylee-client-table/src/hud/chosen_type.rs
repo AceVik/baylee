@@ -294,6 +294,7 @@ type Notices<'w, 's> = (
 /// Follow the actual card pose without taking its pointer events. Only cards
 /// carrying a choice, a level, charge/age counters or no abilities get a label.
 #[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_arguments)] // a Bevy system: the labels, the notices and their geometry
 pub fn sync(
     mut commands: Commands,
     duel: Res<Duel>,
@@ -324,7 +325,7 @@ pub fn sync(
             .ok()
             .map(|window| table::Lens::new(rig, crate::hud::scale::space(window, ui.as_deref())))
     });
-    let mut changes = duel.view.as_ref().map(TypeChanges::of).unwrap_or_default();
+    let mut changes = duel.view.as_ref().map_or_default(TypeChanges::of);
     let said = type_notice::wanted(duel.view.as_ref(), &changes, lang);
     for (entity, notice, _, _, _, _) in &notices {
         if notice.index >= said.len() {
@@ -731,7 +732,7 @@ mod tests {
     use super::*;
 
     fn changes_of(duel: &Duel) -> TypeChanges {
-        duel.view.as_ref().map(TypeChanges::of).unwrap_or_default()
+        duel.view.as_ref().map_or_default(TypeChanges::of)
     }
 
     #[test]
