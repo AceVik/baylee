@@ -24,7 +24,7 @@ fn mindbreak_trap() -> CardIndex {
 }
 
 fn on_stack(engine: &Engine<RegistryLookup>) -> Vec<ObjectId> {
-    engine.state().zones.list(ZoneLocation::Stack).to_vec()
+    engine.state().zones.list(ZoneLocation::Stack).clone()
 }
 
 /// In P0's exile: every spell exiled here is P0's.
@@ -188,16 +188,18 @@ fn mindbreak_trap_is_free_once_an_opponent_cast_three_spells() {
                 )
             },
         );
-        for n in 0..3 {
+        for n in 1..=3 {
             let card = in_hand(&engine, P0, index::ORNITHOPTER).expect("an Ornithopter");
             engine.apply(P0, PlayerAction::CastSpell { card }).unwrap();
-            if n < 2 {
-                assert!(
-                    !lk::castable(&engine, P1, mindbreak_trap()),
-                    "after {} casts the Trap needs its mana",
-                    n + 1
-                );
-            }
+            // P1 is asked with the Ornithopter still on the stack: a cast
+            // counts as it is made, resolved or not.
+            lk::pass_once(&mut engine);
+            assert_eq!(
+                lk::castable(&engine, P1, mindbreak_trap()),
+                n == 3,
+                "after {n} casts, with no mana, the Trap is castable: {}",
+                n == 3
+            );
             lk::settle(&mut engine);
         }
         lk::float(&mut engine, P0, &[(ManaColor::Green, 2)]);

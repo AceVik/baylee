@@ -19,6 +19,17 @@ const BIG: u32 = 7722;
 const TREASURE: u32 = 7723;
 const BAUBLE_WATCHER: u32 = 7724;
 const TRINKET: u32 = 7725;
+const ARBOR: u32 = 7726;
+const PET: u32 = 7727;
+
+/// "Sacrifice this creature: Add {G}." (a Blood Pet's shape)
+static PET_ABILITIES: &[AbilityDef] = &[baylee_cards_dsl::mana_ability!(
+    Cost {
+        mana: ManaCost::ZERO,
+        parts: &[CostPart::SacrificeSelf],
+    },
+    &[Effect::mana(baylee_core::mana::ManaColor::Green, 1)]
+)];
 
 static DORK_ABILITIES: &[AbilityDef] = &[baylee_cards_dsl::mana_ability!(
     baylee_cards_dsl::cost!(TapSelf),
@@ -55,6 +66,11 @@ static BAUBLE_WATCHER_ABILITIES: &[AbilityDef] = &[baylee_cards_dsl::triggered!(
 fn defs() -> Vec<&'static CardDef> {
     let mut treasure = face("Treasure", "{0}", TypeSet::ARTIFACT);
     treasure.subtypes = Box::leak(Box::new([subtypes::artifact::TREASURE]));
+    // A land that is a creature (Dryad Arbor's shape), tapping for {G}.
+    let mut arbor = land_face("Arbor");
+    arbor.types = TypeSet::LAND.union(TypeSet::CREATURE);
+    arbor.power = Some(1);
+    arbor.toughness = Some(1);
     vec![
         card(
             DORK,
@@ -86,6 +102,13 @@ fn defs() -> Vec<&'static CardDef> {
             face("Trinket", "{1}", TypeSet::ARTIFACT),
             KeywordSet::EMPTY,
             &[],
+        ),
+        card(ARBOR, arbor, KeywordSet::EMPTY, DORK_ABILITIES),
+        card(
+            PET,
+            creature_face("Pet", "{0}", 1, 1),
+            KeywordSet::EMPTY,
+            PET_ABILITIES,
         ),
     ]
 }
@@ -220,4 +243,28 @@ fn the_creature_fact_is_hashed_only_from_revision_3() {
             "revision {revision}: the creature fact is hashed: {hashed}"
         );
     }
+}
+
+/// A land that is a creature makes mana from a creature; so does a creature
+/// sacrificed to make it, though it is gone by the time the mana is spent
+/// (the fact is taken as the mana is made).
+#[test]
+fn a_creature_land_and_a_sacrificed_creature_make_mana_from_creatures() {
+    let mut engine = board(
+        baylee_core::preset::RULES_REVISION,
+        &[WATCHER, ARBOR, PET, DORK],
+        &[BIG],
+    );
+    let arbor = the(&engine, ZoneLocation::Battlefield, ARBOR);
+    let pet = the(&engine, ZoneLocation::Battlefield, PET);
+    let dork = the(&engine, ZoneLocation::Battlefield, DORK);
+    tap(&mut engine, &[arbor, pet, dork]);
+    assert!(
+        objects(&engine, ZoneLocation::Battlefield, PET).is_empty(),
+        "the Pet was sacrificed for its mana"
+    );
+    let before = life(&engine, me());
+    cast(&mut engine, BIG);
+    assert_eq!(objects(&engine, ZoneLocation::Battlefield, BIG).len(), 1);
+    assert_eq!(life(&engine, me()), before + 1, "three mana from creatures");
 }

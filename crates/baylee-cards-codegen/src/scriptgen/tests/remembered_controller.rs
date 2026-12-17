@@ -60,3 +60,19 @@ fn the_controller_needs_a_remembered_counter_target() {
          SVar:DBDraw:DB$ Draw | Defined$ DelayTriggerRemembered"
     ));
 }
+
+/// "The next turn's upkeep" is the one `NextTurn$` names; with another step,
+/// or with one player's turn, it is no sentence this reader knows.
+#[test]
+fn next_turn_is_read_only_for_any_players_upkeep() {
+    assert!(refused(
+        &DENIAL.replace("Phase$ Upkeep", "Phase$ End of Turn")
+    ));
+    assert!(refused(
+        &DENIAL.replace("ValidPlayer$ Player", "ValidPlayer$ You")
+    ));
+    assert!(
+        read(&DENIAL.replace("ValidPlayer$ Player | ", "")).abilities[0]
+            .contains("remember: TriggerRemember::TargetController")
+    );
+}

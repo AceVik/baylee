@@ -58,3 +58,38 @@ fn other_mana_sources_are_not_this_reading() {
     assert!(refused(&script("Spell.ManaFromCreature_0")));
     assert!(refused(&script("Spell.ManaFromCreature_x")));
 }
+
+/// With no other qualifier the filter is the mana alone; and the mana of one
+/// named card ("using mana produced by this") is not this reading.
+#[test]
+fn the_mana_alone_and_a_named_sources_mana() {
+    let body = read(
+        "Name:Probe Vault\nManaCost:2\nTypes:Artifact\n\
+         T:Mode$ SpellCast | ValidCard$ Card | TriggerZones$ Battlefield | ValidSA$ Spell.ManaFromCreature | Execute$ TrigGain | TriggerDescription$ Whenever a player casts a spell, if mana from a creature was spent to cast it, you gain 1 life.\n\
+         SVar:TrigGain:DB$ GainLife | LifeAmount$ 1",
+    );
+    assert!(
+        body.statics.contains(
+            "static TRIGGER1: Filter = Filter::ManaFromSpentAtLeast(SpentManaSource::Creature, 1);"
+        ),
+        "{:?}",
+        body.statics
+    );
+    let named = transcode(
+        &parse(
+            "Name:Probe Forge\nManaCost:2\nTypes:Artifact\n\
+             T:Mode$ SpellCast | ValidCard$ Permanent | ValidSA$ Spell.ManaFromCard.StrictlySelf | ValidActivatingPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigGain | TriggerDescription$ Whenever you cast a permanent spell using mana produced by CARDNAME, you gain 1 life.\n\
+             SVar:TrigGain:DB$ GainLife | LifeAmount$ 1",
+        ),
+        &cats(),
+        None,
+    );
+    assert!(
+        named.is_none_or(|body| body
+            .abilities
+            .iter()
+            .chain(std::iter::once(&body.statics))
+            .all(|line| !line.contains("ManaFromSpentAtLeast"))),
+        "a named source's mana is another sentence"
+    );
+}

@@ -229,3 +229,53 @@ fn inga_and_esika_ignores_an_opponents_creature_spell() {
     assert_eq!(hand(&engine, P0), p0_before, "P0 draws nothing");
     assert_eq!(hand(&engine, P1), p1_before - 1, "nor does P1");
 }
+
+/// The "if" is about how the spell was cast, which no later event changes:
+/// the opponent counters the Giant while the trigger waits above it, and P0
+/// still draws (CR 603.4).
+#[test]
+fn inga_and_esika_draws_though_the_creature_spell_is_countered() {
+    let mut engine = lk::game_now(
+        SEED,
+        &[
+            inga_and_esika(),
+            index::GRIZZLY_BEARS,
+            index::GRIZZLY_BEARS,
+            index::GRIZZLY_BEARS,
+        ],
+        &[],
+        &[index::HILL_GIANT],
+        &[index::COUNTERSPELL],
+    );
+    for bear in all_on_battlefield(&engine, P0, index::GRIZZLY_BEARS) {
+        tap_for(&mut engine, P0, bear, ManaColor::Red);
+    }
+    lk::float(&mut engine, P0, &[(ManaColor::Colorless, 1)]);
+    let before = hand(&engine, P0);
+    cast_with_floating(&mut engine, P0, index::HILL_GIANT);
+    let giant = *engine
+        .state()
+        .zones
+        .list(ZoneLocation::Stack)
+        .first()
+        .unwrap();
+    assert_eq!(
+        engine.state().zones.list(ZoneLocation::Stack).len(),
+        2,
+        "the Giant and Inga and Esika's trigger"
+    );
+    lk::pass_once(&mut engine);
+    lk::float(&mut engine, P1, &[(ManaColor::Blue, 2)]);
+    cast_with_floating(&mut engine, P1, index::COUNTERSPELL);
+    lk::aim(&mut engine, &[giant], &[]);
+    lk::settle(&mut engine);
+    assert!(
+        in_graveyard(&engine, P0, index::HILL_GIANT).is_some(),
+        "countered"
+    );
+    assert_eq!(
+        hand(&engine, P0),
+        before,
+        "the Giant left the hand, and the trigger drew a card all the same"
+    );
+}

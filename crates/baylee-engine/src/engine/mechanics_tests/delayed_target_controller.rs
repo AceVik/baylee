@@ -101,3 +101,53 @@ fn a_delayed_trigger_remembers_the_countered_spells_controller() {
     assert_eq!(life(&engine, them()), theirs + 3, "its controller gained 3");
     assert_eq!(life(&engine, me()), mine, "the probe's controller did not");
 }
+
+/// "Its controller", not its owner: the other seat's bear spell, under this
+/// seat's control while it is on the stack, is countered by the probe; the
+/// life goes to the controller, who here is also the probe's.
+#[test]
+fn the_remembered_player_is_the_spells_controller_not_its_owner() {
+    let mut engine = denier_bench();
+    to_main(&mut engine, them());
+    let bear = the(&engine, ZoneLocation::Hand(them()), BEAR);
+    engine
+        .apply(them(), PlayerAction::CastSpell { card: bear })
+        .expect("a {0} creature is cast");
+    let spell = the(&engine, ZoneLocation::Stack, BEAR);
+    // A control change of a spell on the stack (Commandeer's shape), made by
+    // the harness.
+    engine
+        .dev_state_mut(them())
+        .expect("the harness may set up")
+        .object_mut(spell)
+        .expect("the spell")
+        .set_controller(me());
+    engine.refresh_offer();
+    engine.apply(them(), PlayerAction::PassPriority).unwrap();
+
+    let denier = the(&engine, ZoneLocation::Battlefield, DENIER);
+    activate(&mut engine, me(), denier, 0);
+    engine
+        .apply(
+            me(),
+            PlayerAction::ChooseTargets {
+                objects: vec![spell],
+                players: vec![],
+            },
+        )
+        .expect("the bear spell is a legal target");
+    settle(&mut engine, them());
+    assert_eq!(
+        objects(&engine, ZoneLocation::Graveyard(them()), BEAR).len(),
+        1
+    );
+
+    let (mine, theirs) = (life(&engine, me()), life(&engine, them()));
+    to_main(&mut engine, me());
+    assert_eq!(
+        life(&engine, me()),
+        mine + 3,
+        "the spell's controller gained 3"
+    );
+    assert_eq!(life(&engine, them()), theirs, "its owner did not");
+}
