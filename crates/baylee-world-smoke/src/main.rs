@@ -3,7 +3,7 @@
 //! Run with `cargo run -p baylee-world-smoke -- --port PORT`.
 //! Add `--players 4 --trade --market --guild --chat` for the town and social checks.
 //! Add `--dungeon` to cross the forest on foot and reach the Bellkeeper.
-//! Add `--frontier` for Starhaven, the level 1–30 roads and the mountain rally.
+//! Add `--frontier` for Starhaven, the level 1–30 roads, waypoints and the mountain rally.
 //! Add `--ambush` to verify optional participation in an automatic encounter.
 //! Add `--duel` to play a practice match. A third guest checks the watch stream.
 //! Creates guest characters in the selected database. Use disposable data.
@@ -80,7 +80,7 @@ struct TableArgs {
     /// Explore the Echo Vault and reach its boss before returning to the forest.
     #[arg(long)]
     dungeon: bool,
-    /// Explore Starhaven and all outdoor regions with a party rally.
+    /// Explore Starhaven and all outdoor regions, testing waypoints and the party rally.
     #[arg(long)]
     frontier: bool,
     /// End the run in the forest before the boss game.
@@ -148,6 +148,12 @@ async fn explore(local: &Local, players: &mut [Player], args: &Args) -> Result<(
         "saw an avatar from another zone"
     );
     println!("Party earned the first quest reward. Both regions now occupied.");
+    if args.table.frontier {
+        // The leader's discovery must not unlock an ally's map.
+        others[0]
+            .reject(Command::Waypoint(Zone::Forest), Notice::Unavailable)
+            .await?;
+    }
     if args.town.market {
         leader
             .reject(
@@ -338,6 +344,9 @@ async fn encounter(local: &Local, players: &mut [Player], concede: bool) -> Resu
     )
     .await?;
     players[1].reject(Command::Travel, Notice::Busy).await?;
+    players[1]
+        .reject(Command::Waypoint(Zone::Town), Notice::Busy)
+        .await?;
     println!("Party received {size} distinct private grants for a shared table.");
     let entries: Vec<_> = players.iter().map(|p| p.view.me.current_life()).collect();
     let results = try_join_all(
@@ -427,10 +436,16 @@ async fn run(args: &Args) -> Result<()> {
         encounter(&local, &mut players, args.table.concede)
             .await
             .context("forest encounter")?;
+    }
+    // Disconnecting the leader disbands the party, so verify persistence
+    // after the last group activity, even on an exploration-only run.
+    if args.table.frontier || !args.table.exploration_only {
         town::reload(&mut players, &guests[0])
             .await
-            .context("reloading rewards")?;
-        println!("Settled character matched the durable record on reconnect.");
+            .context("reloading character progress and waypoints")?;
+        println!("Character progress and discoveries matched the durable record on reconnect.");
+    }
+    if !args.table.exploration_only {
         recover(&mut players[0])
             .await
             .context("recovering in town")?;

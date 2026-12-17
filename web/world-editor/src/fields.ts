@@ -180,21 +180,33 @@ export function inspector(
       number("X · dm", p.x, (x) => fn({ x, z: p.z }), -limit, limit),
       number("Z · dm", p.z, (z) => fn({ x: p.x, z }), -limit, limit),
     );
+  const portal = () => {
+    const at = el("output");
+    at.id = "portalPosition";
+    return [
+      at,
+      hint("Die Welt berechnet ein Portal pro Region in der Nähe des Startpunkts. " +
+        "Von hier aus können Helden in bereits besuchte Regionen reisen."),
+    ];
+  };
   if (!selection) {
-    heading(zones[scene.zone], "Region · 48 × 48 m");
+    const side = limit / 5;
+    heading(zones[scene.zone], "Region · " + side + " × " + side + " m");
     root.append(
       hint(
         "Wähle ein Objekt in der Karte oder in der Liste aus. Ziehen verschiebt es. Die rechte Maustaste bewegt die Karte.",
       ),
       title("Startpunkt"),
       coords(region.spawn),
-      title("Übergänge"),
+      title("Regionsportal"),
+      ...portal(),
+      title("Fußwege"),
     );
     region.exits.forEach((g, index) =>
       root.append(
         hint("Nach " + zones[destination(g)]),
         coords(g.at, (p) => move(region, { kind: "exit", index }, p, limit)),
-        ...(world.version === 1 ? [] : [hint("Übergang am Rand"), coords(g.edge)]),
+        ...(world.version === 1 ? [] : [hint("Grenzpunkt"), coords(g.edge)]),
       ),
     );
     return;
@@ -542,19 +554,25 @@ export function inspector(
   }
   if (kind === "exit") {
     const gate = region.exits[index];
-    heading("Nach " + zones[destination(gate)], "Übergang");
-    const reverse = button("Gegentor öffnen →", followGate, "wide");
+    heading("Nach " + zones[destination(gate)], "Fußweg");
+    const reverse = button("Rückweg öffnen →", followGate, "wide");
     reverse.id = "oppositeGate";
     root.append(
       reverse,
-      title("Tor"),
+      title("Wegpunkt"),
       coords(gate.at, (p) => move(region, selection, p, limit)),
       ...(world.version === 1 ? [] : [title("Grenzpunkt"), coords(gate.edge)]),
     );
   }
   if (kind === "spawn") {
     heading("Startpunkt", zones[scene.zone]);
-    root.append(coords(region.spawn));
+    root.append(coords(region.spawn), title("Regionsportal"), ...portal());
   }
-  if (kind !== "spawn" && kind !== "exit") root.append(button("Entfernen", trash, "danger wide"));
+  if (kind === "portal") {
+    heading("Regionsportal", zones[scene.zone]);
+    root.append(...portal(), hint("Die Position wird nach jeder Prüfung aktualisiert. " +
+      "Zum Anpassen den Startpunkt oder die umliegenden Sperrflächen bearbeiten."));
+  }
+  if (kind !== "spawn" && kind !== "exit" && kind !== "portal")
+    root.append(button("Entfernen", trash, "danger wide"));
 }

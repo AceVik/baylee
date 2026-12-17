@@ -28,6 +28,7 @@ enum Symbol {
     Enemy,
     Aggressive,
     Gate,
+    Waypoint,
     Portal,
     Objective(Goal, Disposition),
 }
@@ -51,7 +52,8 @@ impl Symbol {
             Self::Merchant => Phrase::WorldMapMerchant,
             Self::Enemy => Phrase::WorldNeutralEnemy,
             Self::Aggressive => Phrase::WorldAggressiveEnemy,
-            Self::Gate => Phrase::WorldMapGate,
+            Self::Gate => Phrase::WorldWaypointWalk,
+            Self::Waypoint => Phrase::WorldWaypoint,
             Self::Portal => Phrase::WorldReturnPortal,
             Self::Objective(..) => Phrase::WorldMapTarget,
         }
@@ -70,9 +72,10 @@ impl Symbol {
             Self::Aggressive | Self::Objective(Goal::Win(_), Disposition::Aggressive) => {
                 (glyph::SKULL, Color::srgb_u8(255, 99, 86))
             }
-            Self::Gate => (glyph::COMPASS, Color::srgb(0.82, 0.71, 1.)),
+            Self::Gate => (glyph::AWAY, Color::srgb(0.82, 0.79, 0.69)),
+            Self::Waypoint => (glyph::ENERGY, super::PATINA),
             Self::Portal => (glyph::COMPASS, Color::srgb(1., 0.58, 0.22)),
-            Self::Objective(Goal::Travel(_), _) => (glyph::COMPASS, GOLD),
+            Self::Objective(Goal::Travel(_), _) => (glyph::AWAY, GOLD),
             Self::Objective(Goal::Accept(_), _) => ('!', GOLD),
             Self::Objective(Goal::Complete(_), _) => (glyph::CHECK, GOLD),
         }
@@ -105,7 +108,7 @@ impl Canvas<'_, '_, '_> {
                 .any(|a| a.id != view.me.id && a.zone == zone)
                 .then_some(Symbol::Party),
         ];
-        let size = self.kit.m.scaled(16.);
+        let size = self.kit.m.scaled(14.);
         for mark in marks.into_iter().flatten() {
             let slot = self.node(row, centred(size));
             self.symbol(slot, mark, size);
@@ -123,6 +126,7 @@ impl Canvas<'_, '_, '_> {
             Symbol::Enemy,
             Symbol::Aggressive,
             Symbol::Gate,
+            Symbol::Waypoint,
             Symbol::Portal,
         ];
         for symbol in goal.into_iter().chain(symbols) {
@@ -207,9 +211,20 @@ impl Canvas<'_, '_, '_> {
             } else {
                 Symbol::Gate
             };
-            let label = (self.tr(district(exit.to)), exit.at.x > 0);
+            let label = (self.tr(district(exit.to)), exit.trail_end().x > 0);
             self.pin(plot, chart, Subject::Exit(i), symbol, Some(label));
         }
+        let label = (
+            self.tr(Phrase::WorldWaypoint),
+            label_on_left(view.waypoint().x, view.routes.radius(view.me.zone)),
+        );
+        self.pin(
+            plot,
+            chart,
+            Subject::Waypoint,
+            Symbol::Waypoint,
+            Some(label),
+        );
         if let Some(place) = view.me.portal {
             let label = (
                 self.tr(Phrase::WorldReturnPortal),
@@ -230,7 +245,7 @@ impl Canvas<'_, '_, '_> {
     ) {
         let m = self.kit.m;
         let diameter = match symbol {
-            Symbol::Hero | Symbol::Objective(..) => 22.,
+            Symbol::Hero | Symbol::Objective(..) | Symbol::Waypoint => 22.,
             Symbol::Player => 14.,
             _ => 20.,
         };
@@ -245,14 +260,14 @@ impl Canvas<'_, '_, '_> {
         let order = match symbol {
             Symbol::Hero => 3,
             Symbol::Objective(..) => 2,
-            Symbol::Party => 1,
+            Symbol::Party | Symbol::Waypoint | Symbol::Portal => 1,
             _ => 0,
         };
         self.cmd
             .entity(anchor)
             .insert((chart.anchor(subject, symbol.objective()), ZIndex(order)));
-        if symbol.objective() || symbol == Symbol::Hero {
-            let ink = if symbol == Symbol::Hero {
+        if symbol.objective() || matches!(symbol, Symbol::Hero | Symbol::Waypoint) {
+            let ink = if matches!(symbol, Symbol::Hero | Symbol::Waypoint) {
                 super::PATINA
             } else {
                 GOLD
@@ -317,13 +332,14 @@ impl Canvas<'_, '_, '_> {
             super::labels::Caption {
                 priority: match symbol {
                     Symbol::Objective(..) => 0,
-                    Symbol::Gate | Symbol::Portal => 1,
+                    Symbol::Gate | Symbol::Portal | Symbol::Waypoint => 1,
                     Symbol::Merchant => 2,
                     Symbol::Enemy | Symbol::Aggressive => 3,
                     _ => 4,
                 },
                 index: match subject {
-                    Subject::Inhabitant(i) | Subject::Exit(i) => i,
+                    Subject::Waypoint => 0,
+                    Subject::Inhabitant(i) | Subject::Exit(i) => i + 1,
                     _ => usize::MAX,
                 },
             },

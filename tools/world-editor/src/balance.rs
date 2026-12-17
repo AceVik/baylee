@@ -23,8 +23,6 @@ struct GrowthStep {
     xp: u32,
     free_points: u8,
     talent_points: u8,
-    focus: u8,
-    rune_capacity: u8,
     profiles: [Profile; People::PLAYABLE.len()],
 }
 
@@ -32,7 +30,6 @@ struct GrowthStep {
 struct Node {
     talent: Talent,
     max_rank: u8,
-    level: u8,
     prerequisite: Option<Talent>,
     second_parent: Option<Talent>,
     discounts: Option<Talent>,
@@ -69,6 +66,8 @@ struct Balance {
     levels: Vec<GrowthStep>,
     trees: [Branch; Tree::ALL.len()],
     mastery_limit: u8,
+    focus_limit: u8,
+    rune_limit: u8,
     tradition_level: u8,
     traditions: [(People, TalentEffects); People::PLAYABLE.len()],
     tiers: [EncounterDefaults; 3],
@@ -84,8 +83,6 @@ fn reference() -> Balance {
                 xp: rpg::xp_for(level),
                 free_points: rpg::free_budget(level),
                 talent_points: rpg::talent_budget(level),
-                focus: rpg::focus_capacity(level),
-                rune_capacity: rpg::rune_capacity(level),
                 profiles: People::PLAYABLE.map(|people| {
                     let attributes = rpg::attributes(people, level, [0; Attribute::ALL.len()]);
                     let vitality = attributes[Attribute::Vitality.index()];
@@ -108,7 +105,6 @@ fn reference() -> Balance {
                 .map(|&talent| Node {
                     talent,
                     max_rank: talent.max_rank(),
-                    level: talent.level(),
                     prerequisite: talent.prerequisite(),
                     second_parent: talent.second_parent(),
                     discounts: talent.discounts(),
@@ -126,6 +122,8 @@ fn reference() -> Balance {
             }),
         }),
         mastery_limit: rpg::MASTERY_LIMIT,
+        focus_limit: rpg::FOCUS_LIMIT,
+        rune_limit: rpg::RUNE_LIMIT,
         tradition_level: rpg::TRADITION_LEVEL,
         traditions: People::PLAYABLE.map(|people| (people, people.tradition_effects())),
         tiers: [0, 1, 2].map(|tier| EncounterDefaults {
@@ -148,7 +146,7 @@ fn all_levels_and_playable_ancestries_travel_together_in_one_packet() {
     assert_eq!(balance.levels.len(), usize::from(rpg::MAX_LEVEL));
     for (number, level) in (1..=rpg::MAX_LEVEL).zip(&balance.levels) {
         assert_eq!(level.level, number);
-        assert_eq!(level.rune_capacity, rpg::rune_capacity(number));
+        assert_eq!(level.talent_points, rpg::talent_budget(number));
         assert_eq!(
             level.profiles.each_ref().map(|row| row.people),
             People::PLAYABLE
@@ -162,9 +160,15 @@ fn all_levels_and_playable_ancestries_travel_together_in_one_packet() {
 fn talent_reference_identifies_cross_school_links_and_socket_bonuses() {
     let balance = reference();
     assert_eq!(balance.mastery_limit, rpg::MASTERY_LIMIT);
+    assert_eq!(balance.focus_limit, rpg::FOCUS_LIMIT);
+    assert_eq!(balance.rune_limit, rpg::RUNE_LIMIT);
     for branch in &balance.trees {
         assert!(branch.nodes.iter().any(|node| node.talent == branch.socket));
         assert!(branch.socket.is_socket());
+        for node in &branch.nodes {
+            assert_eq!(node.prerequisite, node.talent.prerequisite());
+            assert_eq!(node.second_parent, node.talent.second_parent());
+        }
         assert!(branch.nodes.iter().any(|node| {
             node.second_parent.is_some_and(|p| p.tree() != branch.tree)
                 && node.prerequisite.is_some()

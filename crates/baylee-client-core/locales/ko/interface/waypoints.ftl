@@ -1,0 +1,9 @@
+WorldWaypoint = 순간이동 지점
+WorldWaypointSeen = 발견함
+WorldWaypointUnknown = 미발견
+WorldWaypointWalk = 도보
+WorldWaypointRide = 차원문 이동
+WorldWaypointNear = 먼저 순간이동 지점까지 걸어갑니다.
+WorldWaypointTown = 마을 어디에서든 이동할 수 있습니다.
+WorldWaypointHere = 이 지점에서 바로 이동할 수 있습니다.
+WorldWaypointUnlock = 새 지역에 걸어서 들어가면 순간이동 지점이 열립니다.

@@ -645,6 +645,14 @@ input[type="checkbox"] {
 #atlas.pan {
   cursor: grab;
 }
+#atlas.inspect {
+  cursor: pointer;
+}
+#portalPosition {
+  display: block;
+  color: #9deaff;
+  font-variant-numeric: tabular-nums;
+}
 #coords,
 .zoom,
 #help {

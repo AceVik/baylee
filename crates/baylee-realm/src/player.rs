@@ -123,7 +123,7 @@ impl Realm<'_> {
             },
         );
         if !busy {
-            self.presence(session, true);
+            self.enter_zone(session);
         }
         self.refresh_zone(zone);
         Ok(())
@@ -135,8 +135,9 @@ impl Realm<'_> {
         self.editors.remove(&session);
         if let Some(p) = self.players.get(&session) {
             if !p.busy {
+                let zone = p.c.zone;
                 self.checkpoint(session, now).await?;
-                self.presence(session, false);
+                self.leave_zone(session, zone);
             }
             self.groups.leave(session);
             if let Some(player) = self.players.remove(&session) {
@@ -226,23 +227,28 @@ impl Realm<'_> {
         self.transfer(session, next, now).await
     }
 
-    // Both trails and private portals must acquire the same live lease and
-    // capacity. Commit the destination and the one-use return together.
+    // Roads, rallies and both kinds of portal share the same admission.
+    // Save position, discovery and the one-use return in a single revision
+    // before notifying either worker or cancelling session interactions.
     async fn transfer(&mut self, session: Uuid, next: Character, now: Instant) -> ResultOf<()> {
+        let player = &self.players[&session];
+        if player.busy || self.groups.proposed(session).is_some() {
+            return Err(Notice::Busy.into());
+        }
+        let from = player.c.zone;
         let dest = next.zone;
-        if !self
-            .assignments
-            .get(dest)
-            .is_some_and(|lease| self.assignments.owns(dest, lease, now))
+        if from == dest
+            || !self.assignments.can_transfer(from, dest, now)
             || self.full(dest)
+            || !self.world.zone(dest).walkable(next.at)
         {
             return Err(Notice::Unavailable.into());
         }
-        self.presence(session, false);
+        self.commit(session, next, now).await?;
+        self.leave_zone(session, from);
         self.behaviour.forget(session);
         self.stories.interrupt_dialogue(session);
-        self.commit(session, next, now).await?;
-        self.presence(session, true);
+        self.enter_zone(session);
         self.groups.cancel(session);
         self.refresh_all();
         Ok(())
@@ -397,6 +403,7 @@ impl Realm<'_> {
                     Command::Move(_)
                         | Command::Steer(_)
                         | Command::Travel
+                        | Command::Waypoint(_)
                         | Command::TownPortal
                         | Command::LeaveParty
                 ))
@@ -427,6 +434,10 @@ impl Realm<'_> {
             Command::Travel => {
                 let dest = area.gate(p.c.at).ok_or(Notice::TooFar)?;
                 self.travel(session, dest, now).await?;
+            }
+            Command::Waypoint(dest) => {
+                let next = progression::portal::waypoint(self.world, &p.c, dest)?;
+                self.transfer(session, next, now).await?;
             }
             Command::TownPortal => {
                 let next = progression::portal::use_portal(self.world, &p.c)?;

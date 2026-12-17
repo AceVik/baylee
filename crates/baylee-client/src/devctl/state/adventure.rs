@@ -72,6 +72,7 @@ impl Probe<'_, '_> {
             "origin": project(Point::default(), 0.0),
             "east": project(Point { x: 10, z: 0 }, 0.0),
             "south": project(Point { x: 0, z: 10 }, 0.0),
+            "waypoint": project(view.waypoint(), 1.0),
         });
         state["npcs"] = Value::Array(
             view.npcs

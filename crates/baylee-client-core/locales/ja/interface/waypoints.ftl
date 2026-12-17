@@ -1,0 +1,9 @@
+WorldWaypoint = 転移地点
+WorldWaypointSeen = 発見済み
+WorldWaypointUnknown = 未発見
+WorldWaypointWalk = 徒歩
+WorldWaypointRide = ポータル移動
+WorldWaypointNear = まず転移地点まで歩きます。
+WorldWaypointTown = 街の中ではどこからでも転移できます。
+WorldWaypointHere = この地点からすぐに転移できます。
+WorldWaypointUnlock = 徒歩で地域に入ると、転移地点が解放されます。

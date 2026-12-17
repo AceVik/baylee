@@ -1,6 +1,7 @@
 //! Character progression. Only the page and its confirmation live
 //! in the UI. A local preview uses the same eligibility checks as the realm.
 mod attributes;
+mod build;
 mod canopy;
 pub(crate) use canopy::{Lens, navigate};
 pub(super) mod expedition;
@@ -12,6 +13,7 @@ mod overview;
 mod school;
 #[cfg(test)]
 mod tests;
+pub(crate) mod tooltip;
 
 use baylee_client_core::Phrase;
 use baylee_client_kit::{
@@ -20,7 +22,7 @@ use baylee_client_kit::{
 };
 use baylee_world_protocol::{
     Character, Command as Intent, Snapshot, decks,
-    rpg::{Progress, Talent, TalentEdit, focus_capacity},
+    rpg::{FOCUS_LIMIT, Progress, Talent, TalentEdit},
 };
 use bevy::prelude::*;
 
@@ -64,6 +66,7 @@ enum Confirmation {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Side {
     Details,
+    Build(build::Filter),
     Stats,
     Traditions,
 }
@@ -154,6 +157,21 @@ fn eligible(me: &Character, change: Progress) -> bool {
     }
 }
 
+/// Checking the rank in the shared rules catches upgrades that would push
+/// another deck over its focus limit. The copied loadout never leaves the UI.
+fn available(me: &Character, node: Talent) -> bool {
+    let mut talents = me.rpg.talents;
+    talents.rank(node) < node.max_rank()
+        && talents.prerequisites_met(node)
+        && (node != Talent::Echo || expedition::size(me, me.starter).is_some())
+        && talents.edit(
+            TalentEdit::Learn(node),
+            me.level(),
+            me.appearance.people,
+            me.starter,
+        )
+}
+
 fn progress(plan: Option<Plan>, me: &Character, change: Progress) -> Action {
     if plan.is_some() {
         return Action::Preview(Preview::Edit(change));
@@ -226,9 +244,17 @@ impl Canvas<'_, '_, '_> {
         self.cmd
             .entity(tabs)
             .entry::<Node>()
-            .and_modify(|mut n| n.flex_wrap = FlexWrap::Wrap);
+            .and_modify(move |mut n| {
+                n.flex_wrap = FlexWrap::Wrap;
+                n.row_gap = m.px(4.);
+            });
         for (key, id, label) in [
             (Side::Details, "growth-details", Phrase::GrowthDetails),
+            (
+                Side::Build(build::Filter::Summary),
+                "growth-build",
+                Phrase::GrowthBuild,
+            ),
             (Side::Stats, "growth-stats", Phrase::WorldRpgAttributes),
             (
                 Side::Traditions,
@@ -240,12 +266,15 @@ impl Canvas<'_, '_, '_> {
                 self.cmd,
                 self.kit,
                 self.tr(label),
-                key == page.side,
+                key == page.side || matches!((key, page.side), (Side::Build(_), Side::Build(_))),
                 None,
                 false,
                 button(id, Page { side: key, ..page }.open()),
             );
             self.cmd.entity(tabs).add_child(item);
+        }
+        if let Side::Build(filter) = page.side {
+            self.growth_filters(side, page, filter);
         }
         let detail = self.scroller(side);
         match page.side {
@@ -260,12 +289,13 @@ impl Canvas<'_, '_, '_> {
                     self.copy_rules(detail, me);
                 }
             }
+            Side::Build(filter) => self.growth_build(detail, me, filter),
             Side::Stats => self.growth_attributes(detail, me, page),
             Side::Traditions => self.traditions(detail, me),
         }
     }
 
-    fn focus_slots(&mut self, parent: Entity, me: &Character, page: Page) {
+    fn growth_decks(&mut self, parent: Entity, me: &Character) {
         let row = self.row(parent, 5.);
         for slot in (0u8..).take(decks::STARTERS.len()) {
             let active = slot == me.starter;
@@ -300,25 +330,49 @@ impl Canvas<'_, '_, '_> {
         let deck = starter(me.starter);
         let deck_name = expedition::summary(me, me.starter, self.lang());
         self.spacer(row);
-        let capacity = focus_capacity(me.level());
         let spent = me.rpg.talents.focused(me.starter);
         self.icon(row, glyph::ENERGY, self.kit.m.text, tokens::GOLD);
-        let label = format!("{}  {spent}/{capacity}", self.tr(Phrase::GrowthFocus));
+        let label = format!("{}  {spent}/{FOCUS_LIMIT}", self.tr(Phrase::GrowthFocus));
         self.badge(row, &label, tokens::GOLD);
         self.bold(
             parent,
             deck_name.as_deref().unwrap_or_else(|| self.tr(deck.title)),
             deck.color,
         );
+    }
+
+    fn focus_slots(&mut self, parent: Entity, me: &Character, page: Page) {
+        self.growth_decks(parent, me);
         if self.plan.is_none() {
             self.deck_limits(parent, me, page);
         }
         self.note(parent, self.tr(Phrase::GrowthFocusHelp), tokens::SILVER);
-        if spent > 0 {
+        self.active_focus(parent, me);
+    }
+
+    fn active_focus(&mut self, parent: Entity, me: &Character) {
+        if me.rpg.talents.focused(me.starter) > 0 {
+            let opening = me.rpg.talents.opening(me.starter);
             let equipped = Talent::ALL
                 .into_iter()
                 .filter(|&node| node.focus_cost() != 0 && me.rpg.talents.active(node, me.starter))
-                .map(|node| self.tr(labels::name(node)))
+                .map(|node| {
+                    let name = self.tr(labels::name(node));
+                    let card = match node {
+                        Talent::Signature => opening.signature,
+                        Talent::Bond => opening.permanent,
+                        _ => None,
+                    };
+                    if let Some(title) =
+                        card.and_then(|i| decks::expedition::CARDS.get(usize::from(i)))
+                    {
+                        format!("{name} ({title})")
+                    } else if node.max_rank() > 1 {
+                        format!("{name} {}", me.rpg.talents.rank(node))
+                    } else {
+                        name.to_owned()
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join(" · ");
             let label = format!("{} · {equipped}", self.tr(Phrase::GrowthActive));

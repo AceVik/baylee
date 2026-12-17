@@ -36,6 +36,40 @@ fn check<T: Record + Eq + std::fmt::Debug>(value: &T) {
 }
 
 #[test]
+fn waypoint_free_rpg_records_keep_both_original_receipt_encodings() {
+    use baylee_world_protocol::{rpg, wire};
+    // Both encodings are hashed for old encounter receipts. A field with
+    // value zero would already break byte-for-byte retry compatibility.
+    #[derive(serde::Serialize)]
+    struct PreviousRpg {
+        xp: u32,
+        life: Option<u8>,
+        recovery: u8,
+        allocated: rpg::Attributes,
+        talents: rpg::Talents,
+    }
+
+    let mut hero = character();
+    hero.rpg.xp = 125;
+    hero.set_life(2, 8);
+    let previous = PreviousRpg {
+        xp: hero.rpg.xp,
+        life: hero.rpg.life,
+        recovery: hero.rpg.recovery,
+        allocated: hero.rpg.allocated,
+        talents: hero.rpg.talents,
+    };
+    let binary = wire::encode(&previous).unwrap();
+    let json = serde_json::to_vec(&previous).unwrap();
+    assert_eq!(wire::encode(&hero.rpg).unwrap(), binary);
+    assert_eq!(serde_json::to_vec(&hero.rpg).unwrap(), json);
+    assert_eq!(wire::decode::<rpg::Rpg>(&binary).unwrap(), hero.rpg);
+    assert_eq!(serde_json::from_slice::<rpg::Rpg>(&json).unwrap(), hero.rpg);
+    assert!(hero.discover_waypoint(Zone::Summit));
+    check(&hero);
+}
+
+#[test]
 fn typed_records_round_trip_and_reject_corruption() {
     let mut hero = character();
     check(&hero);

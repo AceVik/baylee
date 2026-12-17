@@ -192,7 +192,7 @@ export type Region = {
 export type World = { version: number; quests: Quest[] } & Record<Zone, Region>;
 
 export type Target = {
-  kind: "npc" | "scenery" | "obstacle" | "spawn" | "exit" | "quest";
+  kind: "npc" | "scenery" | "obstacle" | "spawn" | "exit" | "quest" | "portal";
   index: number;
 };
 export type Handle = Target & { part?: "min" | "max" | "radius" | "edge" | number };
@@ -216,6 +216,26 @@ export const equal = (a: Target | null, b: Target) => a?.kind === b.kind && a.in
 export const available = (w: World) => keys.filter((k) => w[k]);
 export const allNpcs = (w: World) => available(w).flatMap((k) => w[k].npcs);
 export const destination = (gate: Region["exits"][number]) => gate.to.toLowerCase() as Zone;
+
+// Validation metadata stays out of the editable world, undo history and exports.
+export function previewWaypoints(value: unknown, world: World) {
+  const found = new Map<Zone, Point>();
+  const invalid = () => Error("Ungültige Portalvorschau.");
+  if (typeof value === "string") return found; // Digest-only validator.
+  if (!value || typeof value !== "object" || !("waypoints" in value) ||
+      !Array.isArray(value.waypoints) || value.waypoints.length !== available(world).length)
+    throw invalid();
+  for (const pair of value.waypoints) {
+    if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string") throw invalid();
+    const zone = pair[0].toLowerCase() as Zone;
+    const at = pair[1];
+    if (!Object.hasOwn(zones, zone) || !world[zone] || found.has(zone) || !at ||
+        !Number.isInteger(at.x) || !Number.isInteger(at.z) || !within(at, zoneRadius(world, zone)))
+      throw invalid();
+    found.set(zone, point(at.x, at.z));
+  }
+  return found;
+}
 
 /** Match by name. Exits can be listed in different orders on the two banks. */
 export function oppositeGate(world: World, from: Zone, index: number) {
@@ -320,6 +340,7 @@ export function position(region: Region, { kind, index, part }: Handle, limit: n
     case "spawn":
       return region.spawn;
     case "quest":
+    case "portal":
       return undefined;
     case "scenery":
       return region.scenery?.[index].at;

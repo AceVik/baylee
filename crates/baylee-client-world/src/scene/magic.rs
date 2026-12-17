@@ -58,8 +58,11 @@ impl Material for Light {
     }
 }
 
-#[derive(Component)]
-struct TownPortal(Point);
+#[derive(Component, PartialEq, Eq)]
+struct Waypoint {
+    at: Point,
+    gold: bool,
+}
 
 #[derive(Component)]
 struct Glow {
@@ -93,64 +96,42 @@ fn illuminate(
     }
 }
 
-/// A player's own return path may appear or expire while a town is already
-/// mounted. Its pedestal owns both the light and the visible opening.
+/// A private return path turns the region's one opening gold. Keep the
+/// opening, its light and its cover together even if it expires in town.
 fn arrival(
     mut commands: Commands,
     stage: Res<Stage>,
     client: Option<Res<WorldClient>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    previous: Query<(Entity, &TownPortal, &ChildOf)>,
+    previous: Query<(Entity, &Waypoint, &ChildOf)>,
 ) {
     let target = client
-        .and_then(|c| c.view.as_ref()?.me.portal.as_ref().map(|p| p.town))
-        .filter(|_| matches!(stage.view, View::Explore(Zone::Town, _)));
+        .as_deref()
+        .and_then(|c| c.view.as_deref())
+        .filter(|v| stage.view == View::Explore(v.me.zone, v.exit))
+        .map(|v| Waypoint {
+            at: v.waypoint(),
+            gold: v.me.zone == Zone::Town && v.me.portal.is_some(),
+        });
     let mut found = false;
     for (id, portal, owner) in &previous {
-        if target == Some(portal.0) && Some(owner.parent()) == stage.root && !found {
+        if target.as_ref() == Some(portal) && Some(owner.parent()) == stage.root && !found {
             found = true;
         } else {
             commands.entity(id).try_despawn();
         }
     }
-    let (Some(at), Some(parent), false) = (target, stage.root, found) else {
+    let (Some(portal), Some(parent), false) = (target, stage.root, found) else {
         return;
     };
+    let Waypoint { at, gold } = portal;
     let base = commands
         .spawn((
-            Name::new("Adventure · return portal"),
-            TownPortal(at),
+            Name::new("Adventure · waypoint"),
+            portal,
             ChildOf(parent),
             Transform::from_translation(crate::ground(at))
                 .with_rotation(Quat::from_rotation_y(0.35)),
-            Visibility::default(),
-            Cover {
-                radius: 0.78,
-                height: 1.93,
-                transparent: false,
-            },
-        ))
-        .id();
-    commands.spawn((
-        ChildOf(base),
-        PointLight {
-            color: Color::srgb(1., 0.64, 0.23),
-            intensity: 37_000.,
-            range: 3.9,
-            radius: 0.52,
-            ..default()
-        },
-        Transform::from_xyz(0., 1.12, 0.12),
-    ));
-    spawn(&mut commands, base, &mut meshes, opening(true), true);
-}
-
-pub(super) fn gate(draw: &mut Painter, at: Vec3) {
-    let base = draw
-        .commands
-        .spawn((
-            ChildOf(draw.parent),
-            Transform::from_translation(at).with_rotation(Quat::from_rotation_y(0.35)),
             Visibility::default(),
             Cover {
                 radius: 0.88,
@@ -159,7 +140,8 @@ pub(super) fn gate(draw: &mut Painter, at: Vec3) {
             },
         ))
         .id();
-    spawn(draw.commands, base, draw.meshes, opening(false), false);
+    crate::camera::portal_glow(&mut commands, base, gold);
+    spawn(&mut commands, base, &mut meshes, opening(gold), gold);
 }
 
 fn spawn(

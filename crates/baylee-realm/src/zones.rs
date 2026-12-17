@@ -134,7 +134,7 @@ impl Realm<'_> {
                     .filter_map(|(&session, p)| (p.c.zone == zone && !p.busy).then_some(session))
                     .collect();
                 for session in sessions {
-                    self.presence(session, true);
+                    self.enter_zone(session);
                 }
             } else {
                 warn!(?zone, "zone paused until an eligible worker connects");
@@ -143,35 +143,44 @@ impl Realm<'_> {
         }
     }
 
-    pub fn presence(&mut self, session: Uuid, entering: bool) {
-        if !entering {
-            self.end_follows(session);
-        } else if let Some(order) = self.follows.get_mut(&session) {
+    pub(super) fn enter_zone(&mut self, session: Uuid) {
+        if let Some(order) = self.follows.get_mut(&session) {
             order.destination = None;
         }
         let c = &self.players[&session].c;
         let zone = c.zone;
         self.walk_speeds.remove(&session);
         if let Some(Lease { worker, epoch }) = self.assignments.get(zone) {
-            let message = if entering {
-                let speed_percent = c.effects().speed_percent;
-                self.walk_speeds
-                    .insert(session, WalkSpeed::new(speed_percent));
-                WorkerDown::Enter {
+            let speed_percent = c.effects().speed_percent;
+            self.walk_speeds
+                .insert(session, WalkSpeed::new(speed_percent));
+            self.out.push(RealmOut::Worker {
+                worker,
+                message: WorkerDown::Enter {
                     zone,
                     epoch,
                     id: c.id,
                     at: c.at,
                     speed_percent,
-                }
-            } else {
-                WorkerDown::Leave {
+                },
+            });
+        }
+    }
+
+    /// During a transfer the committed character already belongs to the
+    /// destination. Always revoke movement on the source worker first.
+    pub(super) fn leave_zone(&mut self, session: Uuid, zone: Zone) {
+        self.end_follows(session);
+        self.walk_speeds.remove(&session);
+        if let Some(Lease { worker, epoch }) = self.assignments.get(zone) {
+            self.out.push(RealmOut::Worker {
+                worker,
+                message: WorkerDown::Leave {
                     zone,
                     epoch,
-                    id: c.id,
-                }
-            };
-            self.out.push(RealmOut::Worker { worker, message });
+                    id: self.players[&session].c.id,
+                },
+            });
         }
     }
 

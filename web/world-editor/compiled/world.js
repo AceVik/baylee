@@ -120,6 +120,27 @@ export const equal = (a, b) => a?.kind === b.kind && a.index === b.index;
 export const available = (w) => keys.filter((k) => w[k]);
 export const allNpcs = (w) => available(w).flatMap((k) => w[k].npcs);
 export const destination = (gate) => gate.to.toLowerCase();
+// Validation metadata stays out of the editable world, undo history and exports.
+export function previewWaypoints(value, world) {
+    const found = new Map();
+    const invalid = () => Error("Ungültige Portalvorschau.");
+    if (typeof value === "string")
+        return found; // Digest-only validator.
+    if (!value || typeof value !== "object" || !("waypoints" in value) ||
+        !Array.isArray(value.waypoints) || value.waypoints.length !== available(world).length)
+        throw invalid();
+    for (const pair of value.waypoints) {
+        if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string")
+            throw invalid();
+        const zone = pair[0].toLowerCase();
+        const at = pair[1];
+        if (!Object.hasOwn(zones, zone) || !world[zone] || found.has(zone) || !at ||
+            !Number.isInteger(at.x) || !Number.isInteger(at.z) || !within(at, zoneRadius(world, zone)))
+            throw invalid();
+        found.set(zone, point(at.x, at.z));
+    }
+    return found;
+}
 /** Match by name. Exits can be listed in different orders on the two banks. */
 export function oppositeGate(world, from, index) {
     const zone = destination(world[from].exits[index]);
@@ -230,6 +251,7 @@ export function position(region, { kind, index, part }, limit) {
         case "spawn":
             return region.spawn;
         case "quest":
+        case "portal":
             return undefined;
         case "scenery":
             return region.scenery?.[index].at;

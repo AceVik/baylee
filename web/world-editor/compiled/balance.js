@@ -54,7 +54,7 @@ const effects = {
     fight_gold_percent: "Gold bei Sieg", discount_percent: "Kaufrabatt",
     sale_percent: "Verkaufspreis", xp_percent: "EP", luck_percent: "Beutequalität",
     card_percent: "Zusätzliche Kartenchance", aggro_percent: "Sichtweite von Gegnern",
-    speed_percent: "Lauftempo", portal_percent: "Portalreichweite",
+    speed_percent: "Lauftempo", portal_percent: "Reichweite des Rückkehrportals",
 };
 const format = (n) => n.toLocaleString("de-DE");
 function describe(values, keys) {
@@ -128,16 +128,16 @@ function talentTrees(data) {
         const branch = el("details");
         const name = trees[tree] ?? tree;
         branch.append(el("summary", "", name));
-        branch.append(table(name, ["Talent", "Ab Stufe", "Ränge", "Fokus je Rang", "Voraussetzungen", "Effekt je Rang"], nodes.map(({ talent, max_rank, level, prerequisite, second_parent, discounts, focus_cost, effects }) => {
+        branch.append(table(name, ["Talent", "Ränge", "Fokus je Rang", "Voraussetzungen", "Effekt je Rang"], nodes.map(({ talent, max_rank, prerequisite, second_parent, discounts, focus_cost, effects }) => {
             const requires = el("span");
             requires.append(prerequisite ? link(tree, prerequisite) : "—");
             if (second_parent)
                 requires.append(" + ", link(tree, second_parent));
-            const effect = el("span", "", talent === socket ? "Eine Rune je Deck" :
+            const effect = el("span", "", talent === socket ? "Eine Rune in diesem Sockel je Deck" :
                 opening[talent] ?? describe(effects, data.attributes));
             if (discounts)
                 effect.append(" · −1 Fokus für ", link(tree, discounts));
-            return [targets.get(talent).title, level, max_rank, focus_cost, requires, effect];
+            return [targets.get(talent).title, max_rank, focus_cost, requires, effect];
         })));
         branch.append(el("h3", "", "Runen im Sockel dieser Schule"));
         branch.append(table("Runen · " + name, ["Rune", "Affinität", "Effekt in dieser Schule"], bonuses.map(({ rune, affinity, effects }) => [
@@ -169,8 +169,6 @@ function render(body, data) {
             format(row.xp) + " EP gesamt",
             row.free_points + " Attributpunkte",
             row.talent_points + " Talentpunkte",
-            row.focus + " Fokus",
-            row.rune_capacity + (row.rune_capacity === 1 ? " Runenplatz" : " Runenplätze") + " pro Deck",
         ].join(" · ");
         const profiles = row.profiles;
         comparison.replaceChildren(table("Völkervergleich", ["", ...profiles.map((p) => people[p.people])], [
@@ -193,8 +191,10 @@ function render(body, data) {
     encounter.append(el("summary", "", "Gegner und Aufträge"));
     encounter.append(table("Basiswerte nach Schwierigkeit", ["Schwierigkeit", "Gegnerstufe", "Basis-EP bei Sieg", "Lebensverlust bei Niederlage"], data.tiers.map(({ tier, level, xp, risk }) => [["Standard", "Elite", "Boss"][tier] ?? tier, level, xp, risk])));
     encounter.append(el("p", "", format(data.quest_xp) + " Basis-EP pro abgeschlossenem Auftrag."));
-    body.replaceChildren(label, summary, el("p", "hint", "Grundwerte ohne verteilte Punkte, Talente oder Traditionen."), comparison, el("h3", "", "Talentschulen"), el("p", "hint", "Pro Held sind bis zu " + data.mastery_limit + " Meisterschaften möglich. " +
-        "Jede Rune passt einmal pro Deck. Bei passender Affinität ist der Resonanzbonus bereits eingerechnet."), talentTrees(data), tradition, encounter);
+    body.replaceChildren(label, summary, el("p", "hint", "Grundwerte ohne verteilte Punkte, Talente oder Traditionen."), comparison, el("h3", "", "Talentschulen"), el("p", "balance-summary deck-limits", data.focus_limit + " Fokus · bis zu " + data.rune_limit + " Runen pro Deck"), el("p", "hint", "Talente haben keine Mindeststufe. Jeder Rang kostet einen Talentpunkt. " +
+        "Für jedes verknüpfte Vorgängertalent genügt Rang 1. Pro Held sind bis zu " +
+        data.mastery_limit + " Meisterschaften möglich."), el("p", "hint", "Fokus und Runenlimit bleiben auf jeder Stufe gleich. Jede Rune passt einmal pro Deck " +
+        "in einen erlernten Sockel. Bei passender Affinität ist der Resonanzbonus bereits eingerechnet."), talentTrees(data), tradition, encounter);
 }
 export function balance() {
     const dialog = document.querySelector("#balance");

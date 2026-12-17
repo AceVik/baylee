@@ -2736,6 +2736,29 @@ messages, invalid envelopes and excess input close the offending socket.
   only the opposing character's name. Both players see it in place of
   the other seat's account label in the Adventure HUD.
 
+**World version 17.** Upgrade the gateway, coordinator, workers and client
+together. Each region publishes one landing point in
+`Snapshot.routes.waypoints`. A missing region has no landing. A present
+point must fit its region's bounds. The owner's `rpg.waypoints` is a
+16-bit mask in zone order with four reserved high bits. A zero mask is
+omitted to preserve old checkpoints and encounter receipts. The home
+town and current region are implicit. On recovery a valid private return
+also establishes a visit. Only the realm records a discovery.
+
+`Command::Waypoint(Zone)` names a different, discovered region. Outside
+towns the realm checks proximity and a clear segment to the local
+waypoint. Both workers must be available. The destination point comes
+from the loaded world. The same checkpoint records arrival, consumes
+the private return and saves discoveries. Roads and party rallies still
+have their own checks. A road to a new region needs no prior discovery.
+When the crossing lies beyond the compact region and outside interaction
+range of the entrance, `Travel` at the signpost fails. The worker must
+observe the hero entering the 15 dm crossing radius on foot.
+
+Rank purchases now require the path and available points. Each deck has
+six focus and three rune slots at every level. The existing rank, rune,
+deck, mastery and focus encodings are unchanged.
+
 **World version 16.** Upgrade all four roles together. The zone order appends
 `Frost, Gorge, Bloom, Summit`. Each of the twelve rows in `Snapshot.routes.links`
 is a 16-bit mask with four reserved high bits that must be zero. There are
@@ -2934,7 +2957,7 @@ versions and content schema versions are independent of table rules.
   9801–10201, or zero to stop. Steering and click destinations supersede
   one another. A heading expires after three ticks without a refresh.
   Both use the same swept collision geometry. Movement to an exit's edge
-  may change zones. `Travel` is still available at a nearby gate.
+  may change zones. `Travel` is available at compact entrances only.
 * The snapshot carries exits, public collision footprints, a bounded list
   of local model instances, and the region of the current objective.
   Out-of-region actors, unavailable enemies and unrevealed personal story

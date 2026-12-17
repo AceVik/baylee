@@ -6,10 +6,7 @@ use baylee_client_core::Phrase;
 use baylee_client_kit::{glyph, tokens};
 use baylee_world_protocol::{
     Character, Opening, People, decks,
-    rpg::{
-        MASTERY_LIMIT, Progress, TRADITION_LEVEL, Talent, TalentEdit, Talents, focus_capacity,
-        talent_budget,
-    },
+    rpg::{FOCUS_LIMIT, Progress, TRADITION_LEVEL, Talent, TalentEdit, Talents},
 };
 use bevy::prelude::*;
 
@@ -22,7 +19,7 @@ fn may_focus(me: &Character, node: Talent) -> bool {
         || talents
             .focused(me.starter)
             .saturating_add(talents.cost(node))
-            <= focus_capacity(me.level())
+            <= FOCUS_LIMIT
 }
 
 impl Canvas<'_, '_, '_> {
@@ -35,34 +32,14 @@ impl Canvas<'_, '_, '_> {
         let row = self.row(pane, 10.);
         self.talent_image(row, me, node, 54.);
         let title = self.column(row, 2.);
-        let school = self.tr(labels::school(node.tree()).0);
-        let kind = if node.discounts().is_some() {
-            Phrase::GrowthMastery
-        } else if node.second_parent().is_some() {
-            Phrase::GrowthBridge
-        } else if node.is_socket() {
-            Phrase::GrowthRunes
-        } else {
-            Phrase::GrowthPrimary
-        };
-        let category = format!("{school}  ·  {}", self.tr(kind));
+        let category = labels::category(node, self.lang());
         self.note(title, &category, tokens::GOLD);
         self.title(title, self.tr(labels::name(node)));
         let active = talents.active(node, me.starter);
         let accent = if active { tokens::GAIN } else { tokens::SILVER };
         self.badge(row, &format!("{rank}/{}", node.max_rank()), accent);
 
-        if !node.is_socket() || rank == 0 {
-            self.body(pane, &labels::benefit(node, self.lang()));
-        }
-        let status = self.talent_status(me, node, learn);
-        if !status.is_empty() {
-            self.note(
-                pane,
-                &status,
-                if active { tokens::GAIN } else { tokens::GOLD },
-            );
-        }
+        self.talent_description(pane, me, node);
         if learn && (node != Talent::Echo || expedition::size(me, me.starter).is_some()) {
             let label = if rank == 0 {
                 Phrase::GrowthLearn
@@ -120,74 +97,6 @@ impl Canvas<'_, '_, '_> {
         if rank > 0 && me.zone.is_town() {
             self.reset_link(pane, me, page, Reset::Rank(node));
         }
-    }
-
-    fn talent_status(&self, me: &Character, node: Talent, learn: bool) -> String {
-        let talents = &me.rpg.talents;
-        let mut state = Vec::new();
-        if node.focus_cost() > 0 {
-            let cost = talents.cost(node);
-            let next = talents.next_cost(node);
-            let focus = self.tr(Phrase::GrowthFocus);
-            state.push(if cost == next {
-                format!("{focus} {cost}")
-            } else {
-                format!("{focus} {cost} → {next}")
-            });
-        } else if !node.is_socket() {
-            state.push(self.tr(Phrase::GrowthPassive).to_owned());
-        }
-        if talents.active(node, me.starter) {
-            state.push(self.tr(Phrase::GrowthActive).to_owned());
-        }
-        if !learn && talents.rank(node) < node.max_rank() {
-            state.push(self.requirements(me, node));
-        }
-        state.join("  ·  ")
-    }
-
-    fn requirements(&self, me: &Character, node: Talent) -> String {
-        let talents = &me.rpg.talents;
-        if node.discounts().is_some() && talents.mastery_count() >= MASTERY_LIMIT {
-            return self.tr(Phrase::GrowthMasteryLimit).to_owned();
-        }
-        let mut missing = Vec::new();
-        let required_level = talents.next_level(node);
-        if me.level() < required_level {
-            missing.push(Phrase::WorldRpgLevel.fill(self.lang(), &[&required_level.to_string()]));
-        }
-        for parent in node.prerequisite().into_iter().chain(node.second_parent()) {
-            if talents.rank(parent) == 0 {
-                missing.push(self.tr(labels::name(parent)).to_owned());
-            }
-        }
-        if !missing.is_empty() {
-            return format!(
-                "{} {}",
-                self.tr(Phrase::GrowthRequires),
-                missing.join(" + ")
-            );
-        }
-        if talent_budget(me.level()) == talents.spent() {
-            return self.tr(Phrase::GrowthNoPoints).to_owned();
-        }
-        // Improving a focused rank can exceed the budget on a different
-        // deck. Surface exactly which slot would need more space.
-        let increase = talents.next_cost(node).saturating_sub(talents.cost(node));
-        let busy = (0u8..)
-            .take(decks::STARTERS.len())
-            .filter(|&slot| {
-                talents.active(node, slot)
-                    && talents.focused(slot).saturating_add(increase) > focus_capacity(me.level())
-            })
-            .map(|i| (i + 1).to_string())
-            .collect::<Vec<_>>()
-            .join(", ");
-        format!(
-            "{} · {} {busy}",
-            self.tr(Phrase::GrowthNoFocus),
-            self.tr(Phrase::ShellDecks)
-        )
     }
 
     fn focus_control(&mut self, parent: Entity, me: &Character, node: Talent) {
@@ -268,7 +177,7 @@ impl Canvas<'_, '_, '_> {
             let details = self.column(row, 1.);
             self.bold(details, self.tr(ancestry(people)), tokens::INK);
             let benefit = labels::effects(people.tradition_effects(), self.lang());
-            self.note(details, &benefit, tokens::SILVER);
+            self.talent_effect(details, &benefit, self.kit.m.small);
             let change = Progress::Talent(TalentEdit::Tradition(people));
             if active == people {
                 self.icon(row, glyph::CHECK, self.kit.m.text, tokens::GAIN);

@@ -78,7 +78,8 @@ fn each_trail_walks_into_a_single_crossing_and_returns_to_its_own_gate() {
     for zone in Zone::ALL {
         let area = world.zone(zone);
         for gate in &area.exits {
-            assert_eq!(area.gate(gate.at), Some(gate.to));
+            let explicit = (gate.trail_end() == gate.at).then_some(gate.to);
+            assert_eq!(area.gate(gate.at), explicit);
             let id = Uuid::now_v7();
             let mut sim = Simulation::new(&world, zone);
             assert!(sim.enter(id, area.spawn));
@@ -100,11 +101,25 @@ fn each_trail_walks_into_a_single_crossing_and_returns_to_its_own_gate() {
                     .all(|p| area.crossing(p[1], p[0]).is_none())
             );
             let arrival = world.landing(zone, gate.to).unwrap();
-            assert_eq!(world.zone(gate.to).gate(arrival), Some(zone));
+            assert!(
+                world
+                    .zone(gate.to)
+                    .exits
+                    .iter()
+                    .any(|other| other.to == zone && other.at == arrival)
+            );
             assert_eq!(world.landing(gate.to, zone), Some(gate.at));
         }
     }
     assert!(world.landing(Zone::Town, Zone::Dungeon).is_none());
+    let forest = world.zone(Zone::Forest);
+    let vault = forest
+        .exits
+        .iter()
+        .find(|exit| exit.to == Zone::Dungeon)
+        .unwrap();
+    assert_ne!(vault.at, vault.trail_end());
+    assert_eq!(forest.gate(vault.at), None);
 }
 
 #[test]

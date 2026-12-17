@@ -26,7 +26,7 @@ pub(super) fn snapshot(zone: Zone) -> Snapshot {
     let source = Content::builtin().expect("shipped realm");
     let area = source.zone(zone);
     Snapshot {
-        routes: baylee_world_protocol::RegionMap::starter(),
+        routes: source.atlas(),
         exits: area.exits.clone(),
         obstacles: area.obstacles.clone(),
         scenery: area.scenery.clone(),

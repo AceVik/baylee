@@ -78,6 +78,52 @@ pub enum AtlasTrip {
     Exit(baylee_world_protocol::Zone, baylee_world_protocol::Zone),
     /// Approach this hero's temporary gate before returning.
     Return(baylee_world_protocol::ReturnPortal),
+    /// Travel between discovered waypoints, anchored to the region that opened the map.
+    Waypoint(baylee_world_protocol::Zone, baylee_world_protocol::Zone),
+}
+
+impl AtlasTrip {
+    /// Recheck a displayed choice against the latest owner projection.
+    #[must_use]
+    pub fn matches_view(self, view: &Snapshot) -> bool {
+        self.departure(view).is_some()
+    }
+
+    /// Site to approach and the one command to issue there. The realm
+    /// chooses the landing point and authorises each transfer.
+    #[must_use]
+    pub fn departure(self, view: &Snapshot) -> Option<(baylee_world_protocol::Point, Command)> {
+        if view.battling || view.paused || view.committed() {
+            return None;
+        }
+        let here = view.me.zone;
+        match self {
+            Self::Exit(from, to) if from == here => {
+                let gate = view.exits.iter().find(|gate| gate.to == to)?;
+                let edge = gate.trail_end();
+                let action = if edge == gate.at {
+                    Command::Travel
+                } else {
+                    Command::Move(edge)
+                };
+                Some((gate.at, action))
+            }
+            Self::Return(place)
+                if here == baylee_world_protocol::Zone::Town && view.me.portal == Some(place) =>
+            {
+                Some((place.town, Command::TownPortal))
+            }
+            Self::Waypoint(from, to)
+                if from == here
+                    && to != here
+                    && view.routes.contains(to)
+                    && view.me.has_waypoint(to) =>
+            {
+                Some((view.waypoint(), Command::Waypoint(to)))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// Shared desktop presentation state. No authentication data lives here.

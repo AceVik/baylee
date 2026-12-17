@@ -5,6 +5,8 @@ use std::path::Path;
 
 use axum::http::StatusCode;
 use baylee_world_engine::{MAX_PACK_BYTES, PackFormat, STARTER_PACK, pack_digest};
+use baylee_world_protocol::{Point, Zone};
+use serde::Serialize;
 use tempfile::NamedTempFile;
 
 use super::Failure;
@@ -43,8 +45,26 @@ pub(super) fn export(bytes: &[u8]) -> Result<Vec<u8>, Failure> {
     convert(bytes, PackFormat::Binary)
 }
 
-pub(super) fn validate(file: &Path, bytes: &[u8]) -> Result<String, Failure> {
-    Ok(pack_digest(&convert(bytes, format(file))?))
+/// Computed data travels only in the validation response. Authored content
+/// never supplies a portal location or a player's travel history.
+#[derive(Serialize)]
+pub(super) struct Validation {
+    pub(super) digest: String,
+    waypoints: Vec<(Zone, Point)>,
+}
+
+pub(super) fn validate(file: &Path, bytes: &[u8]) -> Result<Validation, Failure> {
+    let (_, world) = format(file)
+        .convert_with_world(bytes)
+        .map_err(|e| (StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    Ok(Validation {
+        digest: world.digest(),
+        waypoints: world
+            .regions()
+            .iter()
+            .map(|&zone| (zone, world.waypoint(zone)))
+            .collect(),
+    })
 }
 
 pub(super) fn read(file: &Path) -> Result<(String, String), Failure> {
@@ -92,7 +112,25 @@ pub(super) fn save(file: &Path, bytes: &[u8], expected: &str) -> Result<String, 
 mod tests {
     use super::*;
     use baylee_world_engine::World;
-    use baylee_world_protocol::Zone;
+
+    #[test]
+    fn preview_uses_the_export_digest_and_one_runtime_waypoint_per_present_region() {
+        let legacy = include_bytes!("../../../crates/baylee-world-engine/content/sonnenhain.json");
+        for bytes in [legacy.as_slice(), STARTER_PACK] {
+            let worker = World::from_bytes(bytes).unwrap();
+            for name in ["draft.json", "draft.bayworld"] {
+                let path = Path::new(name);
+                let verified = validate(path, bytes).unwrap();
+                let output = convert(bytes, format(path)).unwrap();
+                assert_eq!(verified.digest, pack_digest(&output));
+                assert_eq!(verified.waypoints.len(), worker.regions().len());
+                for (&zone, entry) in worker.regions().iter().zip(&verified.waypoints) {
+                    assert_eq!(*entry, (zone, worker.waypoint(zone)));
+                }
+                assert!(baylee_world_protocol::wire::encode(&verified).is_ok());
+            }
+        }
+    }
 
     #[test]
     fn every_starter_region_is_editable_and_the_worker_reads_the_changes() {
@@ -135,7 +173,7 @@ mod tests {
         let (source, revision) = read(&file).unwrap();
         assert_eq!(revision, "new");
         assert!(!file.exists());
-        let checked = validate(&file, source.as_bytes()).unwrap();
+        let checked = validate(&file, source.as_bytes()).unwrap().digest;
         assert_eq!(save(&file, source.as_bytes(), &revision).unwrap(), checked);
         assert_eq!(checked, World::builtin().unwrap().digest());
         assert_eq!(checked, World::load(&file).unwrap().digest());

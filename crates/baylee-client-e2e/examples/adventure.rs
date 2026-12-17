@@ -7,6 +7,8 @@ mod expedition;
 mod frontier;
 #[path = "adventure/party.rs"]
 mod party;
+#[path = "adventure/talents.rs"]
+mod talents;
 #[path = "adventure/ui.rs"]
 mod ui;
 
@@ -31,6 +33,7 @@ enum Scenario {
     Expedition,
     Frontier,
     Highlands,
+    Talents,
 }
 
 fn main() -> Result<()> {
@@ -61,9 +64,10 @@ fn main() -> Result<()> {
         (Some("--expedition"), None) => Scenario::Expedition,
         (Some("--frontier"), None) => Scenario::Frontier,
         (Some("--highlands"), None) => Scenario::Highlands,
+        (Some("--talents"), None) => Scenario::Talents,
         _ => {
             bail!(
-                "expected a loopback port, optional --laptop or --small and optional --duel, --party, --seal, --portraits, --roster, --expedition, --frontier or --highlands"
+                "expected a loopback port, optional --laptop or --small and optional --duel, --party, --seal, --portraits, --roster, --expedition, --frontier, --highlands or --talents"
             )
         }
     };
@@ -118,6 +122,7 @@ fn main() -> Result<()> {
         Scenario::Party => party::run(&binary, &launch, &dir, false),
         Scenario::Seal => party::run(&binary, &launch, &dir, true),
         Scenario::Portraits => visit(&binary, &launch, &dir, portraits),
+        Scenario::Talents => visit(&binary, &launch, &dir, talents::run),
         Scenario::Frontier | Scenario::Highlands => visit(&binary, &launch, &dir, |client| {
             frontier::run(client, matches!(scenario, Scenario::Highlands))
         }),
@@ -686,7 +691,7 @@ fn to_forest(client: &mut Client) -> Result<()> {
     client.wait_until("forest quest accepted", |s| {
         s.at("/adventure/player/active") == 2 && s.at("/adventure/dialogue").is_null()
     })?;
-    // Keep the gate closer than Juna without clicking the vortex itself.
+    // Keep the north road closer than Juna for the interaction key.
     walk(client, 12, -194)?;
     client.wait_until("at the forest gate", |s| {
         s.flag("/adventure/player/near_exit")

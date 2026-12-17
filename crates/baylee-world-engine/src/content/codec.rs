@@ -62,6 +62,16 @@ impl PackFormat {
     /// # Errors
     /// Invalid content, or either representation exceeds the package limit.
     pub fn convert(self, bytes: &[u8]) -> Result<Vec<u8>, ContentError> {
+        self.convert_with_world(bytes).map(|(output, _)| output)
+    }
+
+    /// Validate and return both the exact export bytes and the simulation
+    /// assembled from them. Editors can preview computed positions without
+    /// building a second navigation graph. The digest covers the export.
+    ///
+    /// # Errors
+    /// Invalid content, or either representation exceeds the package limit.
+    pub fn convert_with_world(self, bytes: &[u8]) -> Result<(Vec<u8>, World), ContentError> {
         let package = Package::parse(bytes)?;
         // Encode authored data before assembly adds synthetic version 1 gates.
         let converted = match (self, bytes.starts_with(MAGIC)) {
@@ -70,7 +80,7 @@ impl PackFormat {
             _ => bytes.to_vec(),
         };
         checked(&converted)?;
-        World::assemble(package, bytes)?;
-        Ok(converted)
+        let world = World::assemble(package, &converted)?;
+        Ok((converted, world))
     }
 }

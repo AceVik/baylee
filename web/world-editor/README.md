@@ -38,8 +38,12 @@ lasting projects outside `target`, which a clean build may remove.
   package may be at most 512 KiB. Editing can change JSON formatting.
   Validate the exact output that will run on all hosts.
 
-Open **RPG-Balance** to compare all playable peoples at any level, review
-the XP and focus budgets, and inspect talent requirements and traditions.
+Open **RPG-Balance** to compare all playable peoples at any level and
+review XP, attribute points and talent points. A talent costs one point
+per rank. One rank in each linked prerequisite is enough, with no minimum
+character level. Each hero can learn two masteries. Each deck can spend
+six focus and equip up to three distinct runes in learned sockets,
+regardless of level. Changing tradition still requires level 15.
 The editor reads the reference tables from the local Rust service. To tune
 an enemy, select the figure. In **Begegnung**, set its level from 1 to 50
 for XP scaling, override its starting life or choose an opening advantage.
@@ -72,22 +76,29 @@ game. Preserve existing quest and speaker IDs for saved characters.
 
 The canvas is a schematic top-down view. The muted landscape, original
 buildings, market and water help orient the author. The **Objekte** list
-identifies the package's editable placements, blocked areas, spawn and
-gates, even where they overlap. Verify the final appearance in the game.
+identifies editable placements, blocked areas, spawn and footpaths, even
+where they overlap. Verify the final appearance in the game.
+
+Each region has one **Regionsportal**. The blue ring marks the location
+computed by the world server near the spawn. Select the ring or its entry
+under **Objekte** to inspect the coordinates. Editing the start point,
+blocked areas or nearby residents can change the location on validation.
+Heroes can use the portal to travel to previously visited regions. The
+portal and a hero's travel history are separate from authored map data.
 
 1. Select a region in the header. The starter routes lead from **Goldauen**
    (levels 1–3) through **Schilfbruch** (4–6) and **Glutkamm** (7–10) to
    **Frosthain** (11–15), **Sonnenklamm** (16–20), **Mondblütenhain**
    (21–25) and **Sturmkrone** (26–30). From there the western road returns
    to Sternhafen's **Oberstadt**, north of **Hafenviertel**. Open **Objekte** and
-   select an exit. **Gegentor öffnen** takes you to the matching gate
-   in the neighbouring region. Use the same button to return. The mint
-   line shows the crossing from a gate to the region boundary.
+   select a footpath. **Rückweg öffnen** selects the corresponding path in
+   the neighbouring region. Use the same button to return. Mint arrows
+   and lines show where heroes walk to the region boundary.
    The coordinates in the inspector are integer decimetres, increasing
    east and south. In version 4, Flüsterwald and the seven outdoor
    regions above span 96 m per side (−480 to 480 dm). Sonnenhain, both
    Sternhafen districts and the dungeon retain 48 m sides (−240 to 240 dm).
-   Existing gates stay in place, while the walkable paths continue out
+   Existing arrival points stay in place, while the walkable paths continue out
    to the new boundaries. Select the crossing point to adjust it separately.
 
    Older projects keep their regions and version, including after saving.
@@ -122,7 +133,7 @@ gates, even where they overlap. Verify the final appearance in the game.
    and recipients. A win can target a specific opponent or any forest
    opponent. The editor assigns IDs below 65000. The
    [content reference](../../crates/baylee-world-engine/README.md) lists
-   all budgets, gate clearances and movement rules.
+   all budgets, path clearances and movement rules.
 
 Drag objects and gold handles. Right-drag pans, the wheel zooms and
 `0` fits the map. `H` pans and `V` or Escape returns to selection.
@@ -379,7 +390,7 @@ model fixture without accessing a server or writing a world. It checks
 that a dialog can reopen immediately, focus returns to its owner and
 multiple map changes within a frame produce just one paint.
 The map tests cover all twelve regions, editing beyond the old boundary,
-return gates, header layout at ten display widths and restoring the
+return paths, portal previews, header layout at ten display widths and restoring the
 expanded world after importing versions 3 and 2.
 
 Opt-in browser checks use a separately started binary.

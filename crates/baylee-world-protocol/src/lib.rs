@@ -34,7 +34,7 @@ pub use routes::*;
 pub use scenery::*;
 
 /// The three gateway links negotiate this version independently of table rules.
-pub const VERSION: u16 = 16;
+pub const VERSION: u16 = 17;
 /// Private, one-way bookmarks per character.
 pub const FRIEND_LIMIT: usize = 100;
 /// Same minimal public identity as in a guild directory.

@@ -78,6 +78,7 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "interact",
         "town-portal",
         "atlas-trip",
+        "atlas-waypoint",
         "journal",
         "quest-tracker",
         "quick-heal",
@@ -100,6 +101,9 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "growth-zoom",
         "growth-stats",
         "growth-details",
+        "growth-build",
+        "growth-filter",
+        "growth-jump",
         "growth-node",
         "growth-parent",
         "growth-rune",
@@ -445,7 +449,12 @@ impl Draft {
     fn perform(&mut self, client: &mut WorldClient, action: Action) {
         match action {
             Action::AtlasTrip(trip)
-                if self.panel == Panel::Map && client.phase == Phase::Exploring =>
+                if self.panel == Panel::Map
+                    && client.phase == Phase::Exploring
+                    && client
+                        .view
+                        .as_deref()
+                        .is_some_and(|view| trip.matches_view(view)) =>
             {
                 client.atlas_trip = Some(trip);
                 self.panel = Panel::None;
@@ -682,13 +691,15 @@ impl Shortcuts {
                 .and_then(crate::projection::Prompt::nearby)
         {
             use crate::projection::Prompt;
-            client.send(match prompt {
-                Prompt::Talk(id) => Intent::Talk(id),
-                Prompt::Challenge(id) => Intent::Challenge(id),
-                Prompt::Watch(id) => Intent::Watch(id),
-                Prompt::Portal(_) => Intent::TownPortal,
-                Prompt::Travel(_) => Intent::Travel,
-            });
+            match prompt {
+                Prompt::Waypoint => client.open_atlas = true,
+                Prompt::Talk(id) => client.send(Intent::Talk(id)),
+                Prompt::Challenge(id) => client.send(Intent::Challenge(id)),
+                Prompt::Watch(id) => client.send(Intent::Watch(id)),
+                Prompt::Portal(_) => client.send(Intent::TownPortal),
+                Prompt::Travel(_) => client.send(Intent::Travel),
+                Prompt::Trail(trip) => client.atlas_trip = Some(trip),
+            }
             client.blocked = true;
             client.keyboard_blocked = true;
             return true;

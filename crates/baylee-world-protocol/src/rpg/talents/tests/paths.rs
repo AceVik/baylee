@@ -2,6 +2,51 @@ use super::*;
 use TalentEdit::Refund;
 
 #[test]
+fn each_rank_unlocks_with_just_its_path_and_one_unspent_point() {
+    for node in Talent::ALL {
+        let mut set = Talents::default();
+        if let Some(parent) = node.prerequisite() {
+            assert!(!set.prerequisites_met(node));
+            let mut forged = set;
+            forged.set_rank(node, 1);
+            assert!(!forged.valid(MAX_LEVEL, People::Human));
+            learn_path(&mut set, parent);
+        }
+        if let Some(parent) = node.second_parent() {
+            learn_path(&mut set, parent);
+        }
+        assert!(set.prerequisites_met(node));
+        for rank in 1..=node.max_rank() {
+            let level = set.spent() + 2;
+            let before = set;
+            assert!(!set.edit(Learn(node), level - 1, People::Human, 0));
+            assert_eq!(set, before);
+            assert!(set.edit(Learn(node), level, People::Human, 0), "{node:?}");
+            assert_eq!(set.rank(node), rank);
+            assert_eq!(set.spent_in(node.tree()), before.spent_in(node.tree()) + 1);
+            assert_eq!(
+                Tree::ALL
+                    .into_iter()
+                    .map(|tree| set.spent_in(tree))
+                    .sum::<u8>(),
+                set.spent()
+            );
+            assert_eq!(set.spent(), talent_budget(level));
+            if node.focus_cost() != 0 {
+                let activate = match node {
+                    Signature => TalentEdit::Signature(2),
+                    Bond => Permanent(2),
+                    other => Toggle(other),
+                };
+                let mut deck = set;
+                assert!(deck.edit(activate, level, People::Human, 0), "{node:?}");
+                assert_eq!(deck.focused(0), set.cost(node));
+            }
+        }
+    }
+}
+
+#[test]
 fn packed_nodes_spend_the_same_points_as_legacy_ranks() {
     let mut set = Talents::default();
     unlock(
@@ -37,12 +82,15 @@ fn bridges_and_masteries_require_both_paths_and_protect_them_from_refunds() {
         for (one, other) in [(left, right), (right, left)] {
             learn_path(&mut set, one);
             assert_eq!(set.rank(other), 0);
+            assert!(!set.prerequisites_met(node));
             let one_path = set;
             assert!(!set.edit(Learn(node), MAX_LEVEL, People::Human, 0));
             assert_eq!(set, one_path);
             learn_path(&mut set, other);
-            assert!(!set.edit(Learn(node), node.level() - 1, People::Human, 0));
-            assert!(set.edit(Learn(node), node.level(), People::Human, 0));
+            assert!(set.prerequisites_met(node));
+            let level = set.spent() + 2;
+            assert!(!set.edit(Learn(node), level - 1, People::Human, 0));
+            assert!(set.edit(Learn(node), level, People::Human, 0));
             let both = set;
             assert!(!set.edit(Refund(one), MAX_LEVEL, People::Human, 0));
             assert_eq!(set, both);
@@ -66,7 +114,6 @@ fn mastery_limit_applies_to_the_hero_and_discounts_to_each_deck() {
         assert_eq!(set.mastery_count(), 1);
         assert_eq!(set.cost(target), base - 1);
         assert_eq!(set.next_cost(target), base - 1);
-        assert!(set.next_level(target) >= target.level());
         for slot in 0..3 {
             let activate = match target {
                 Signature => TalentEdit::Signature(2),
@@ -96,12 +143,10 @@ fn mastery_limit_applies_to_the_hero_and_discounts_to_each_deck() {
 fn losing_a_mastery_cannot_break_an_inactive_deck() {
     let mut set = Talents::default();
     learn_path(&mut set, Beastlord);
-    assert_eq!(set.next_level(Bond), 50);
-    assert!(!set.edit(Learn(Bond), 49, People::Human, 2));
-    unlock(&mut set, &[Bond]);
+    assert!(set.edit(Learn(Bond), set.spent() + 2, People::Human, 2));
     assert!(set.edit(Permanent(2), MAX_LEVEL, People::Human, 2));
     assert!(set.edit(Toggle(Provisions), MAX_LEVEL, People::Human, 2));
-    assert_eq!(set.focused(2), focus_capacity(MAX_LEVEL));
+    assert_eq!(set.focused(2), FOCUS_LIMIT);
     let before = set;
     for node in [Beastlord, Bond, Provisions] {
         assert!(!set.edit(Refund(node), MAX_LEVEL, People::Human, 0));
@@ -109,7 +154,7 @@ fn losing_a_mastery_cannot_break_an_inactive_deck() {
     }
     assert!(set.edit(Toggle(Provisions), MAX_LEVEL, People::Human, 2));
     assert!(set.edit(Refund(Beastlord), MAX_LEVEL, People::Human, 0));
-    assert_eq!(set.focused(2), focus_capacity(MAX_LEVEL));
+    assert_eq!(set.focused(2), FOCUS_LIMIT);
 }
 
 #[test]

@@ -52,6 +52,30 @@ fn region_graph_and_difficulty_come_from_the_loaded_pack() {
 }
 
 #[test]
+fn each_region_has_one_walkable_landing_independent_of_its_roads() {
+    for world in [World::from_bytes(V2).unwrap(), World::builtin().unwrap()] {
+        let map = world.atlas();
+        for zone in Zone::ALL {
+            if !world.regions().contains(&zone) {
+                assert_eq!(map.waypoint(zone), None);
+                continue;
+            }
+            let at = world.waypoint(zone);
+            assert_eq!(map.waypoint(zone), Some(at));
+            let area = world.zone(zone);
+            assert!(area.traversable(area.spawn, at), "{zone:?}");
+            assert!(at.distance_squared(area.spawn) <= 19 * 19);
+            assert_eq!(area.crossing(area.spawn, at), None, "{zone:?}");
+            assert!(
+                area.exits
+                    .iter()
+                    .all(|gate| gate.at != at && gate.edge != at)
+            );
+        }
+    }
+}
+
+#[test]
 fn v2_keeps_its_three_leases_and_all_existing_people_and_quests() {
     let legacy = PackFormat::Binary.convert(V2).unwrap();
     let previous = World::from_bytes(&legacy).unwrap();

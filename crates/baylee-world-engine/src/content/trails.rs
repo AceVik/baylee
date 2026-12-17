@@ -4,7 +4,7 @@
 use super::{ContentError, Exit, Package, Point, World, Zone, ZoneSpec};
 use baylee_world_protocol::{REACH, RegionMap, near, rpg};
 
-const CROSSING: i64 = 15;
+const CROSSING: i64 = Exit::CROSSING;
 
 impl Package {
     pub(super) fn take_zone(&mut self, zone: Zone) -> Option<ZoneSpec> {
@@ -80,7 +80,7 @@ impl World {
                 .iter()
                 .map(move |gate| (from, gate.to))
         });
-        let levels = regions.flat_map(|zone| {
+        let levels = regions.clone().flat_map(|zone| {
             self.zone(zone).npcs.iter().filter_map(move |npc| {
                 let loot = self.loot(npc.id)?;
                 let level = loot
@@ -89,7 +89,45 @@ impl World {
                 Some((zone, level))
             })
         });
-        RegionMap::new(roads).with_levels(levels)
+        RegionMap::new(roads)
+            .with_levels(levels)
+            .with_waypoints(regions.map(|zone| (zone, self.waypoint(zone))))
+    }
+
+    /// One shared landmark a short walk from the safe spawn. Keep it
+    /// reachable in a single step and clear of residents and crossings.
+    /// A narrow legacy district can always use its checked spawn itself.
+    #[must_use]
+    pub fn waypoint(&self, zone: Zone) -> Point {
+        let area = self.zone(zone);
+        let spawn = area.spawn;
+        [
+            (18, 0),
+            (-18, 0),
+            (0, 18),
+            (0, -18),
+            (13, 13),
+            (-13, -13),
+            (13, -13),
+            (-13, 13),
+        ]
+        .into_iter()
+        .map(|(x, z)| Point {
+            x: spawn.x + x,
+            z: spawn.z + z,
+        })
+        .find(|&at| {
+            area.traversable(spawn, at)
+                && area
+                    .exits
+                    .iter()
+                    .all(|exit| !exit.at_crossing(at) && at.distance_squared(exit.at) >= 100)
+                && area
+                    .npcs
+                    .iter()
+                    .all(|npc| at.distance_squared(npc.at) >= 100)
+        })
+        .unwrap_or(spawn)
     }
 
     /// Arrival at the opposite end of an authored trail. Version 1 used
@@ -170,11 +208,14 @@ impl World {
 }
 
 impl ZoneSpec {
-    /// Explicit Travel uses a gate within reach, with no intervening wall.
+    /// Only a compact entrance accepts explicit Travel. Long roads
+    /// require the worker to observe an actual crossing at the far end.
     pub fn gate(&self, at: Point) -> Option<Zone> {
         self.exits
             .iter()
-            .find(|gate| near(at, gate.at) && self.traversable(at, gate.at))
+            .find(|gate| {
+                gate.trail_end() == gate.at && near(at, gate.at) && self.traversable(at, gate.at)
+            })
             .map(|gate| gate.to)
     }
 
@@ -188,8 +229,8 @@ impl ZoneSpec {
             .iter()
             .find(|gate| {
                 gate.at != gate.edge
-                    && from.distance_squared(gate.edge) > CROSSING.pow(2)
-                    && at.distance_squared(gate.edge) <= CROSSING.pow(2)
+                    && !gate.at_crossing(from)
+                    && gate.at_crossing(at)
                     && self.traversable(at, gate.edge)
             })
             .map(|gate| gate.to)

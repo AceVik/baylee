@@ -41,6 +41,7 @@ impl Paint {
                     market: self.market,
                     quest_detail: self.quest_detail,
                     player_reach: self.player_reach,
+                    waypoint_ready: self.waypoint_ready,
                     portrait: self.portrait,
                     speaker: self.speaker,
                     ..base

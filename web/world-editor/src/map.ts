@@ -410,6 +410,7 @@ type Drag = {
 export class Atlas {
   canvas: HTMLCanvasElement;
   controls: Controls;
+  waypoints = new Map<Zone, Point>();
   private backgrounds = new Map<string, HTMLCanvasElement>();
   portraits = new Map<string, HTMLImageElement | HTMLCanvasElement>();
   zoom = 1;
@@ -496,7 +497,7 @@ export class Atlas {
     } else {
       const handle = this.hit(at);
       this.controls.select(handle);
-      if (handle) {
+      if (handle && handle.kind !== "portal") {
         const before = structuredClone(scene);
         this.drag = {
           ...base,
@@ -527,14 +528,9 @@ export class Atlas {
     } else {
       this.controls.status(this.cursor, this.zoom);
       const tool = this.controls.tool();
-      const cursor =
-        tool === "pan"
-          ? "pan"
-          : tool !== "select"
-            ? "place"
-            : this.hit(this.world(p))
-              ? "move"
-              : "";
+      const handle = tool === "select" ? this.hit(this.world(p)) : null;
+      const cursor = tool === "pan" ? "pan" : tool !== "select" ? "place"
+        : handle?.kind === "portal" ? "inspect" : handle ? "move" : "";
       if (this.canvas.className !== cursor) this.canvas.className = cursor;
     }
   }
@@ -585,6 +581,8 @@ export class Atlas {
     for (let index = region.npcs.length - 1; index >= 0; index--)
       consider(region.npcs[index].at, actorRadius, { kind: "npc", index });
     consider(region.spawn, 10, { kind: "spawn", index: 0 });
+    const waypoint = this.waypoints.get(scene.zone);
+    if (waypoint) consider(waypoint, 12, { kind: "portal", index: 0 });
     region.exits.forEach((gate, index) => consider(gate.at, 12, { kind: "exit", index }));
     if (best) return best;
     const model =
@@ -772,12 +770,14 @@ export class Atlas {
         circle(c, edge.x, edge.z, 3, mint);
         labels.reserve(edge.x, edge.z, 3);
       }
-      marker(e.at, active, mint, "◇");
-      const towards = Math.sign(e.edge.z - e.at.z);
+      const dx = e.edge.x - e.at.x, dz = e.edge.z - e.at.z;
+      const arrow = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? "→" : "←") : dz ? (dz > 0 ? "↓" : "↑") : "↔";
+      marker(e.at, active, mint, arrow);
+      const towards = Math.sign(dz);
       const dy = towards ? -21 * towards : e.at.z > 0 ? 21 : -21;
       labels.add(e.at.x * unit, e.at.z * unit, captions[destination(e)], mint, dy, active ? 2 : 1);
     });
-    marker(region.spawn, selected?.kind === "spawn", mint, "✦");
+    marker(region.spawn, selected?.kind === "spawn", "#e7d3a6", "✦");
     c.restore();
     if (layers.paths)
       for (const p of region.patrols ?? []) {
@@ -838,6 +838,22 @@ export class Atlas {
       }
       if (highlighted || this.zoom > 1.45 || region.npcs.length < 10)
         labels.add(x, y, n.name.de, highlighted ? gold : "#e3eee6", radius + 16, highlighted ? 2 : 0);
+    }
+    const portal = this.drag?.handle ? undefined : this.waypoints.get(zone);
+    if (portal) {
+      const active = selected?.kind === "portal";
+      const x = portal.x * unit, y = portal.z * unit, r = this.compact ? 7 : 10;
+      const ring = active ? gold : "#9deaff";
+      c.save();
+      c.shadowColor = "#1fafff";
+      c.shadowBlur = 7;
+      c.lineWidth = active ? 2 : 1.4;
+      circle(c, x, y, r, "#0b2643", ring);
+      circle(c, x, y, r - 3, "#2a74a7", "#8acdfe");
+      c.restore();
+      labels.reserve(x, y, r);
+      if (active || selected?.kind === "spawn" || this.zoom > 1.45)
+        labels.add(x, y, "Regionsportal", ring, r + 14, active ? 2 : 1);
     }
     for (const handle of this.handles(region)) {
       const p = position(region, handle, limit)!;

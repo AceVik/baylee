@@ -148,7 +148,7 @@ export function preview(r, p, limit) {
         ...(r.patrols ?? []).flatMap((t) => t.route),
     ];
     if (obstacles.some((o) => points.some((a) => contains(o, a))))
-        advice = "Möglicher Konflikt mit einer Figur, einem Wegpunkt oder einem Übergang.";
+        advice = "Möglicher Konflikt mit einer Figur, einem Wegpunkt oder einem Fußweg.";
     else if (props.some((prop) => r.obstacles.some((o) => contains(o, prop.at))))
         advice = "Ein neuer Anker liegt auf einer vorhandenen Sperrfläche.";
     else if (p.count > 1 && p.spacing < spec.step)
@@ -201,7 +201,7 @@ function context(scene, p, idea) {
     const example = { kit: p.kit, x: p.x, z: p.z, count: p.count, spacing: p.spacing, yaw: p.yaw };
     return [
         "Plane eine einzige Baureihe. Antworte nur als JSON wie " + JSON.stringify(example),
-        `Ganzzahlige Dezimeter. Anker x und z jeweils −${limit} bis ${limit}. Freie Wege, Tore und Figuren schützen.`,
+        `Ganzzahlige Dezimeter. Anker x und z jeweils −${limit} bis ${limit}. Startpunkt, Fußwege und Figuren freihalten.`,
         "count 1 bis 24, spacing 1 bis 160, yaw 0 bis 359 Grad. Null zeigt nach Osten, 90 nach Norden.",
         "Vorlagen mit empfohlenem Abstand " +
             JSON.stringify(Object.keys(names).map((k) => [k, names[k], recipe(k).step])),

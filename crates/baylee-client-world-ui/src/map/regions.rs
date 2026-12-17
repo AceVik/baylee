@@ -101,8 +101,7 @@ impl Canvas<'_, '_, '_> {
         );
         if expanded {
             let header = self.region_note(grid, 3, 1, if count == 4 { 1 } else { 3 });
-            self.section(header, self.tr(Phrase::WorldMapRegions), "");
-            self.note(header, self.tr(Phrase::WorldMapDirections), tokens::MUTED);
+            self.road_key(header);
             let local = self.region_note(grid, 1, 7, 3);
             self.bold(local, self.tr(zone_name(view.me.zone)), PATINA);
             let line = self.row(local, 7.);
@@ -127,7 +126,7 @@ impl Canvas<'_, '_, '_> {
                     grid_column: GridPlacement::start(col),
                     grid_row: GridPlacement::start(row),
                     min_width: px_fixed(0.),
-                    min_height: m.px(if expanded { 74. } else { 58. }),
+                    min_height: m.px(if expanded { 68. } else { 58. }),
                     border_radius: BorderRadius::all(m.px(13.)),
                     border: UiRect::all(px_fixed(1.)),
                     padding: UiRect::axes(m.px(if count == 4 { 4. } else { 7. }), m.px(5.)),
@@ -158,7 +157,7 @@ impl Canvas<'_, '_, '_> {
                         } else {
                             Val::Percent(100.)
                         },
-                        height: if y == row { px_fixed(2.) } else { m.px(12.) },
+                        height: if y == row { px_fixed(2.) } else { m.px(10.) },
                         ..default()
                     },
                 );
@@ -169,7 +168,6 @@ impl Canvas<'_, '_, '_> {
                 }));
             }
         }
-        self.return_route(body, view);
     }
 
     fn region_note(&mut self, parent: Entity, col: i16, row: i16, span: u16) -> Entity {
@@ -234,38 +232,18 @@ impl Canvas<'_, '_, '_> {
                 ColorStop::percent(dark.with_alpha(0.82), 74.),
                 ColorStop::percent(dark.with_alpha(0.96), 100.),
             ])));
-        let row = self.row(card, 2.);
+        let row = self.row(card, 1.);
         self.danger_badge(row, view, zone, dark);
+        if zone != view.me.zone {
+            self.discovery_badge(row, view.me.has_waypoint(zone), dark);
+        }
         self.spacer(row);
         self.regional_marks(row, view, zone);
-        if let Some(i) = exit {
-            let hint = travel(zone, self.lang());
-            let trip = AtlasTrip::Exit(view.me.zone, zone);
-            self.cmd.entity(card).insert((
-                choice(
-                    "atlas-trip",
-                    i as u8 + u8::from(view.me.portal.is_some()),
-                    false,
-                    Action::AtlasTrip(trip),
-                ),
-                Pickable::default(),
-                AccessibleLabel::new(hint.clone()),
-                controls::FocusTooltip,
-            ));
-            controls::attach_tooltip(self.cmd, card, self.kit, &hint);
+        if zone != view.me.zone {
+            self.route_hint(card, view, zone, exit);
+        }
+        if exit.is_some() {
             self.travel_arrow(row, dark, traced);
-        } else if zone != view.me.zone {
-            // A distant destination is useful for planning but never
-            // pretends to be a direct walk or a fast-travel shortcut.
-            let route = path(view, zone)
-                .into_iter()
-                .map(|step| self.tr(district(step)))
-                .collect::<Vec<_>>()
-                .join(" › ");
-            controls::attach_tooltip(self.cmd, card, self.kit, &route);
-            self.cmd
-                .entity(card)
-                .insert((Pickable::default(), AccessibleLabel::new(route)));
         }
         let label = self.tr(district(zone));
         let size = match columns(view) {
@@ -281,6 +259,64 @@ impl Canvas<'_, '_, '_> {
             Pickable::IGNORE,
             ChildOf(card),
         ));
+    }
+
+    fn route_hint(&mut self, card: Entity, view: &Snapshot, zone: Zone, exit: Option<usize>) {
+        let status = self.tr(if view.me.has_waypoint(zone) {
+            Phrase::WorldWaypointSeen
+        } else {
+            Phrase::WorldWaypointUnknown
+        });
+        let walking = self.tr(Phrase::WorldWaypointWalk);
+        let hint = if let Some(index) = exit {
+            let trip = AtlasTrip::Exit(view.me.zone, zone);
+            self.cmd.entity(card).insert((
+                choice(
+                    "atlas-trip",
+                    index as u8 + u8::from(view.me.portal.is_some()),
+                    false,
+                    Action::AtlasTrip(trip),
+                ),
+                controls::FocusTooltip,
+            ));
+            format!("{walking} · {} · {status}", travel(zone, self.lang()))
+        } else {
+            // Only neighbours can be reached by walking directly.
+            let route = path(view, zone)
+                .into_iter()
+                .map(|step| self.tr(district(step)))
+                .collect::<Vec<_>>()
+                .join(" › ");
+            format!("{status} · {walking} · {route}")
+        };
+        controls::attach_tooltip(self.cmd, card, self.kit, &hint);
+        self.cmd
+            .entity(card)
+            .insert((Pickable::default(), AccessibleLabel::new(hint)));
+    }
+
+    fn discovery_badge(&mut self, row: Entity, seen: bool, dark: Color) {
+        let m = self.kit.m;
+        let mark = self.node(
+            row,
+            Node {
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                width: m.px(18.),
+                height: m.px(18.),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+        );
+        self.cmd
+            .entity(mark)
+            .insert(BackgroundColor(dark.with_alpha(0.86)));
+        let (icon, tint) = if seen {
+            (glyph::ENERGY, PATINA)
+        } else {
+            (glyph::LOCK, tokens::MUTED)
+        };
+        self.icon(mark, icon, m.scaled(10.), tint);
     }
 
     fn danger_badge(&mut self, row: Entity, view: &Snapshot, zone: Zone, dark: Color) {
@@ -333,6 +369,6 @@ impl Canvas<'_, '_, '_> {
             BorderColor::all(accent),
             Feel::tinting_to(base, Color::srgb(0.1, 0.32, 0.3)),
         ));
-        self.icon(arrow, glyph::ARROW_RIGHT, m.scaled(13.), accent);
+        self.icon(arrow, glyph::AWAY, m.scaled(13.), accent);
     }
 }

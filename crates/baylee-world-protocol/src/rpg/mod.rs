@@ -29,6 +29,9 @@ pub struct Rpg {
     pub allocated: Attributes,
     /// Learned abilities and the three private focus loadouts.
     pub talents: Talents,
+    /// Regions visited by this specific hero, independent of active builds.
+    #[serde(default, skip_serializing_if = "crate::Waypoints::empty")]
+    pub waypoints: crate::Waypoints,
 }
 
 impl Rpg {
@@ -36,6 +39,7 @@ impl Rpg {
     pub(crate) fn valid_for(&self, c: &Character) -> bool {
         let level = c.level();
         self.xp <= MAX_XP
+            && self.waypoints.valid()
             && self.allocated.iter().copied().map(u16::from).sum::<u16>()
                 <= u16::from(free_budget(level))
             && self.talents.valid(level, c.appearance.people)
@@ -109,7 +113,7 @@ impl Progress {
 }
 
 impl Character {
-    /// Only the personal return gate gains extra reach. The caller must
+    /// Both waypoint and personal return use portal reach. The caller must
     /// still check the path for obstacles.
     #[must_use]
     pub fn near_portal(&self, town: Point) -> bool {

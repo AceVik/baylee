@@ -4,7 +4,7 @@ use baylee_client_core::Phrase;
 use baylee_client_kit::{Role, feel::Feel, glyph, tokens};
 use baylee_world_protocol::{
     Character,
-    rpg::{Progress, Rune, TalentEdit, Tree, rune_capacity},
+    rpg::{Progress, RUNE_LIMIT, Rune, TalentEdit, Tree},
 };
 use bevy::prelude::*;
 
@@ -17,19 +17,9 @@ use crate::{
 impl Canvas<'_, '_, '_> {
     pub(super) fn rune_picker(&mut self, pane: Entity, me: &Character, tree: Tree) {
         let talents = &me.rpg.talents;
-        let capacity = rune_capacity(me.level());
-        let count = talents.rune_count(me.starter);
         let current = talents.rune(tree, me.starter);
-        let deck = format!("{} {}", self.tr(Phrase::ChairDeck), me.starter + 1);
-        self.section(
-            pane,
-            self.tr(Phrase::GrowthRunes),
-            &format!("{deck}  ·  {count} / {capacity}"),
-        );
-        let full = current.is_none() && count >= capacity;
-        if capacity == 0 {
-            self.note(pane, self.tr(Phrase::GrowthRunesUnlock), tokens::GOLD);
-        } else if full {
+        let full = current.is_none() && talents.rune_count(me.starter) >= RUNE_LIMIT;
+        if full {
             self.note(pane, self.tr(Phrase::GrowthRuneLimit), tokens::GOLD);
         } else {
             self.note(pane, self.tr(Phrase::GrowthRuneHelp), tokens::SILVER);
@@ -111,7 +101,7 @@ impl Canvas<'_, '_, '_> {
             name.to_owned()
         };
         self.bold(text, &title, accent);
-        self.note(text, &benefit, tokens::SILVER);
+        self.talent_effect(text, &benefit, m.small);
         if let Some(owner) = equipped.filter(|&owner| owner != tree) {
             let at = self.tr(labels::school(owner).0);
             let used = format!("{} · {at}", self.tr(Phrase::GrowthRuneUsed));

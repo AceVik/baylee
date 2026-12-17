@@ -1,5 +1,5 @@
-//! Visit the built-in outdoor regions through public commands. The party travels
-//! on foot, with one cross-zone rally from the city to the mountain road.
+//! Visit the built-in outdoor regions through public commands. Walk the roads
+//! first, then test the unlocked waypoints and a rally to the mountain road.
 use super::{Player, check_party, market};
 use anyhow::{Context, Result, ensure};
 use baylee_world_protocol::{Command, MarketCommand, Notice, NpcRole, Point, Zone, rpg::Progress};
@@ -24,6 +24,8 @@ async fn cross(player: &mut Player, dest: Zone) -> Result<()> {
         .with_context(|| format!("crossing from {from:?} to {dest:?}"))?;
     ensure!(
         player.view.routes.links(dest, from)
+            && player.view.me.has_waypoint(from)
+            && player.view.routes.waypoint(dest).is_some()
             && player.view.me.portal.is_none()
             && player
                 .view
@@ -73,7 +75,20 @@ async fn recall(player: &mut Player) -> Result<()> {
 }
 
 async fn outbound(player: &mut Player) -> Result<()> {
+    ensure!(
+        player.view.me.has_waypoint(Zone::Forest) && !player.view.me.has_waypoint(Zone::Meadow),
+        "first forest visit unlocked the wrong waypoints"
+    );
     recall(player).await?;
+    // Even an adjacent, visible road is not a fast-travel destination yet.
+    let before = player.view.me.clone();
+    player
+        .reject(Command::Waypoint(Zone::Meadow), Notice::Unavailable)
+        .await?;
+    ensure!(
+        player.view.me == before,
+        "a denied trip changed the hero or consumed the private return"
+    );
     // Globally legal outdoor coordinates must be refused in a compact town.
     player
         .reject(Command::Move(Point { x: 450, z: 0 }), Notice::Unavailable)
@@ -85,9 +100,63 @@ async fn outbound(player: &mut Player) -> Result<()> {
     cross(player, Zone::Capital).await?;
     services(player).await?;
     cross(player, Zone::Harbor).await?;
+    waypoint_circuit(player).await?;
     player.walk(Point { x: 0, z: -51 }).await?;
     services(player).await?;
     round_trip(player).await
+}
+
+// Unlike a border crossing, fast travel always lands at the destination's
+// own portal. A previous private return must not survive the transfer.
+async fn waypoint(player: &mut Player, dest: Zone) -> Result<()> {
+    let mut expected = player.view.me.clone();
+    ensure!(
+        expected.has_waypoint(dest) && expected.zone != dest,
+        "missing discovery before journey to {dest:?}"
+    );
+    let advertised = player
+        .view
+        .routes
+        .waypoint(dest)
+        .with_context(|| format!("no published waypoint for {dest:?}"))?;
+    player.command(Command::Waypoint(dest)).await?;
+    player
+        .until("waypoint transfer", |s| s.me.zone == dest && !s.paused)
+        .await
+        .with_context(|| format!("waypoint from {:?} to {dest:?}", expected.zone))?;
+    expected.zone = dest;
+    expected.at = advertised;
+    expected.portal = None;
+    expected.revision = player.view.me.revision;
+    ensure!(
+        player.view.me == expected && player.view.waypoint() == advertised,
+        "wrong waypoint landing or unexpected character change in {dest:?}"
+    );
+    Ok(())
+}
+
+async fn waypoint_circuit(player: &mut Player) -> Result<()> {
+    // The north road into the docks is far from the city portal. Amberfields
+    // is already known, but has no direct road from this district.
+    ensure!(
+        !player.view.me.near_portal(player.view.waypoint())
+            && !player.view.routes.links(Zone::Harbor, Zone::Meadow),
+        "expected a remote, non-neighbouring destination from the docks"
+    );
+    waypoint(player, Zone::Meadow).await?;
+    player.walk(Point { x: -94, z: 10 }).await?;
+    ensure!(
+        !player.view.me.near_portal(player.view.waypoint()),
+        "the windmill must be outside portal range"
+    );
+    player
+        .reject(Command::Waypoint(Zone::Harbor), Notice::TooFar)
+        .await?;
+    // Return to the *regional* portal instead of the windmill. Only there
+    // should the very same request for the docks now succeed.
+    recall(player).await?;
+    waypoint(player, Zone::Meadow).await?;
+    waypoint(player, Zone::Harbor).await
 }
 
 async fn round_trip(player: &mut Player) -> Result<()> {
@@ -149,7 +218,7 @@ async fn inbound(player: &mut Player) -> Result<()> {
 pub(super) async fn visit(players: &mut [Player]) -> Result<()> {
     try_join_all(players.iter_mut().map(outbound)).await?;
     check_party(players).await?;
-    println!("Party reached Starhaven. Both districts offered rest and market access.");
+    println!("Party reached Starhaven and verified discovery, waypoint range and return travel.");
     let (leader, others) = players.split_first_mut().context("missing leader")?;
     try_join_all(others.iter_mut().map(to_pass)).await?;
     let ally = &others.first().context("missing ally")?.view.me;
@@ -171,6 +240,15 @@ pub(super) async fn visit(players: &mut [Player]) -> Result<()> {
     }
     try_join_all(players.iter_mut().map(inbound)).await?;
     check_party(players).await?;
+    for player in players {
+        for zone in Zone::ALL {
+            let visited = player.view.routes.contains(zone) && zone != Zone::Dungeon;
+            ensure!(
+                player.view.me.has_waypoint(zone) == visited,
+                "incorrect waypoint discovery for {zone:?} after the circuit"
+            );
+        }
+    }
     println!("Party rallied at Embercrest and returned through Reedfen to Whisperwood.");
     Ok(())
 }

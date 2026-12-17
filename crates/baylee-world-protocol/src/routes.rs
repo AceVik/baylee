@@ -1,6 +1,6 @@
 //! Public road graph. A row is one bit per neighbouring region. In contrast
-//! to the local exits this projection carries no coordinates or actors.
-use crate::{Exit, Zone};
+//! to local exits the only coordinates here are public waypoints.
+use crate::{Character, Exit, Point, Snapshot, Zone};
 use serde::{Deserialize, Serialize};
 
 const N: usize = Zone::ALL.len();
@@ -14,6 +14,7 @@ pub struct RegionMap {
     links: [Neighbours; N],
     /// Inclusive ranges of authored opponents, including those respawning.
     levels: [(u8, u8); N],
+    waypoints: [Option<Point>; N],
 }
 
 impl RegionMap {
@@ -26,7 +27,23 @@ impl RegionMap {
         Self {
             links: rows,
             levels: [(0, 0); N],
+            waypoints: [None; N],
         }
+    }
+
+    /// Attach the fixed landmarks of this package, never a user's discoveries.
+    #[must_use]
+    pub fn with_waypoints(mut self, sites: impl IntoIterator<Item = (Zone, Point)>) -> Self {
+        for (zone, point) in sites {
+            self.waypoints[zone as usize] = Some(point);
+        }
+        self
+    }
+
+    /// Public landing point, if the map includes a landmark for this region.
+    #[must_use]
+    pub fn waypoint(&self, zone: Zone) -> Option<Point> {
+        self.waypoints[zone as usize]
     }
 
     /// Summarise the pack, independently of live actor visibility.
@@ -133,6 +150,9 @@ impl RegionMap {
             && self.contains(Zone::Town)
             && Zone::ALL.into_iter().all(|a| {
                 !self.links(a, a)
+                    && self
+                        .waypoint(a)
+                        .is_none_or(|point| self.contains(a) && point.within(self.radius(a)))
                     && self.levels(a).is_none_or(|(lo, hi)| {
                         self.contains(a) && lo > 0 && lo <= hi && hi <= crate::rpg::MAX_LEVEL
                     })
@@ -148,11 +168,73 @@ fn bit(zone: Zone) -> Neighbours {
     1 << (zone as usize)
 }
 
+impl Snapshot {
+    /// The active realm always publishes a site. Link-only maps used by
+    /// local previews fall back to their primary entrance.
+    #[must_use]
+    pub fn waypoint(&self) -> Point {
+        self.routes.waypoint(self.me.zone).unwrap_or(self.exit)
+    }
+}
+
+/// Owner-only discoveries. Bits are assigned in append-only Zone order.
+/// A former destination can remain saved while its region is offline.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Waypoints(Neighbours);
+
+impl Waypoints {
+    // Keep the old binary encoding of unchanged pending battle receipts.
+    pub(crate) fn empty(&self) -> bool {
+        self.0 == 0
+    }
+
+    pub(crate) fn valid(self) -> bool {
+        self.0 & !KNOWN == 0
+    }
+}
+
+impl Character {
+    /// Every hero starts in town. Legacy saves also retain the region
+    /// where the hero is standing even before their next checkpoint.
+    #[must_use]
+    pub fn has_waypoint(&self, zone: Zone) -> bool {
+        zone == Zone::Town || zone == self.zone || self.rpg.waypoints.0 & bit(zone) != 0
+    }
+
+    /// Mark a verified arrival on the candidate hero before the realm
+    /// commits the handoff. No command accepts a set of discoveries.
+    pub fn discover_waypoint(&mut self, zone: Zone) -> bool {
+        let before = self.rpg.waypoints.0;
+        self.rpg.waypoints.0 |= bit(zone);
+        self.rpg.waypoints.0 != before
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::Point;
     use Zone::*;
+
+    #[test]
+    fn discoveries_and_landing_sites_are_bounded_by_their_own_domains() {
+        assert!(Waypoints::default().empty());
+        assert!(Waypoints(KNOWN).valid());
+        assert!(!Waypoints(1 << 15).valid());
+        // A saved discovery can outlive a removed zone. The live atlas
+        // must never offer a landing there, even at a valid coordinate.
+        let map = RegionMap::new([(Town, Forest), (Forest, Town)]);
+        let exits = [Exit {
+            to: Forest,
+            at: Point::default(),
+            edge: Point::default(),
+        }];
+        for (zone, x, valid) in [(Town, 240, true), (Forest, -241, false), (Summit, 0, false)] {
+            let sites = map.with_waypoints([(zone, Point { x, z: 0 })]);
+            assert_eq!(sites.agrees(Town, &exits), valid);
+        }
+    }
 
     #[test]
     fn every_destination_has_a_finite_shortest_walk() {

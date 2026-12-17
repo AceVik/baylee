@@ -252,8 +252,10 @@ fn progression_tabs_and_controls_fit_at_desktop_floor() {
     game.update();
     for (stop, index) in [
         ("growth-tree", 5),
+        ("growth-build", 0),
         ("growth-stats", 0),
         ("growth-zoom", 2),
+        ("growth-zoom", 3),
         ("close", 0),
         ("growth-deck", 2),
         ("growth-traditions", 0),
@@ -270,6 +272,88 @@ fn progression_tabs_and_controls_fit_at_desktop_floor() {
     assert!(control(&mut game, "growth-attribute", 7).is_some());
     one_line(&mut game, "Konstitution");
     one_line(&mut game, "Traditionen");
+    press(&mut game, "growth-build", 0);
+    game.update();
+    for label in ["Bilanz", "Lernbar", "Investierte Punkte", "Aktives Deck"] {
+        one_line(&mut game, label);
+    }
+    for i in 0..5 {
+        let filter = control(&mut game, "growth-filter", i).unwrap();
+        let rect = bounds(game.world(), filter);
+        assert!(
+            rect.min.cmpge(Vec2::ZERO).all() && rect.max.cmple(size.as_vec2()).all(),
+            "filter {i} {rect:?}"
+        );
+    }
+}
+
+#[test]
+fn build_index_matches_the_hero_and_changes_only_the_selection() {
+    let mut game = app();
+    let mut view = snapshot();
+    view.me.rpg.xp = xp_for(3);
+    let learn = |node| Progress::Talent(TalentEdit::Learn(node));
+    assert!(learn(Talent::Hardy).apply(&mut view.me));
+    show(&mut game, UpdateEvent::View(view.clone()));
+    shortcut(&mut game);
+    press(&mut game, "growth-build", 0);
+    assert!(control(&mut game, "growth-learn", Talent::Hardy as u8).is_none());
+    press(&mut game, "growth-filter", 1);
+    for (node, show) in [
+        (Talent::Hardy, true),
+        (Talent::Recovery, true),
+        (Talent::SurvivalSocket, true),
+        (Talent::InnerStrength, false),
+        (Talent::Sanctuary, false),
+    ] {
+        assert_eq!(
+            control(&mut game, "growth-jump", node as u8).is_some(),
+            show,
+            "{node:?}"
+        );
+    }
+    press(&mut game, "growth-filter", 2);
+    assert!(control(&mut game, "growth-jump", Talent::Hardy as u8).is_some());
+    assert!(control(&mut game, "growth-jump", Talent::Recovery as u8).is_none());
+    press(&mut game, "growth-filter", 3);
+    assert!(control(&mut game, "growth-jump", Talent::Foresight as u8).is_some());
+    assert!(control(&mut game, "growth-jump", Talent::Hardy as u8).is_none());
+    press(&mut game, "growth-filter", 4);
+    for tree in Tree::ALL {
+        assert!(control(&mut game, "growth-jump", tree.socket() as u8).is_some());
+    }
+    let socket = Talent::SurvivalSocket as u8;
+    press(&mut game, "growth-jump", socket);
+    assert!(control(&mut game, "growth-learn", socket).is_some());
+    press(&mut game, "growth-zoom", 3);
+    assert_eq!(take(&mut game), None);
+    let client = game.world().resource::<WorldClient>();
+    assert_eq!(client.view.as_ref().unwrap().me.rpg, view.me.rpg);
+}
+
+#[test]
+fn learning_index_includes_only_affordable_ranks_even_in_the_planner() {
+    let mut me = snapshot().me;
+    let filter = build::Filter::Available;
+    me.rpg.xp = xp_for(1);
+    assert!(
+        Talent::ALL
+            .into_iter()
+            .all(|node| !filter.includes(&me, node))
+    );
+    let mut plan = None;
+    Preview::Start.apply(&mut plan, &me, Page::default());
+    let preview = plan.unwrap().project(&me);
+    for node in Talent::ALL {
+        let visible = node != Talent::Echo || expedition::size(&preview, preview.starter).is_some();
+        let edit = Progress::Talent(TalentEdit::Learn(node));
+        assert_eq!(
+            filter.includes(&preview, node),
+            visible && eligible(&preview, edit),
+            "{node:?}"
+        );
+    }
+    assert_eq!(me.rpg.talents.spent(), 0);
 }
 
 #[test]

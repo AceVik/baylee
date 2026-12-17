@@ -52,6 +52,14 @@ impl Plugin for WorldUiPlugin {
             .add_observer(hud::social::secondary)
             .add_message::<ToggleMusic>()
             .add_systems(
+                PostUpdate,
+                hud::growth::tooltip::populate
+                    .before(bevy::ui::UiSystems::Prepare)
+                    .before(bevy::ui::UiSystems::Content)
+                    .before(bevy::ui::UiSystems::Layout)
+                    .before(bevy::ui::UiSystems::Stack),
+            )
+            .add_systems(
                 Update,
                 (
                     creator::adjust,

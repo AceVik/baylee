@@ -21,6 +21,7 @@ mod reveal;
 mod shore;
 mod terrain;
 mod town;
+pub(super) mod trails;
 pub(super) mod wilds;
 mod wood;
 pub use terrain::map_roads;
@@ -197,8 +198,6 @@ impl<'a, 'w, 's> Painter<'a, 'w, 's> {
     }
 
     fn threshold(&mut self, at: Vec3) {
-        magic::gate(self, at);
-        crate::camera::portal_glow(self.commands, self.parent, at);
         let scale = 0.48;
         let mut inlay = Patch::default();
         for (r, outer, hue) in [
@@ -270,7 +269,7 @@ pub(super) fn paint(
 ) {
     let mut draw = Painter::new(commands, parent, meshes, materials);
     match view {
-        View::Explore(zone, exit) => {
+        View::Explore(zone, _) => {
             let Some(snapshot) = snapshot else { return };
             terrain::paint(&mut draw, zone, snapshot, terrain);
             magic::weather(&mut draw, zone, snapshot.routes.radius(zone));
@@ -298,10 +297,8 @@ pub(super) fn paint(
                 }
             }
             kit::paint(&mut draw, &snapshot.scenery);
-            draw.threshold(crate::ground(exit));
-            for passage in snapshot.exits.iter().skip(1) {
-                draw.threshold(crate::ground(passage.at));
-            }
+            draw.threshold(crate::ground(snapshot.waypoint()));
+            trails::paint(&mut draw, &snapshot.exits, snapshot.waypoint());
         }
         View::Create => {
             garden::portrait(&mut draw);

@@ -13,7 +13,7 @@ fn delayed_talent_actions_cannot_edit_the_new_active_deck() {
     use crate::progression::progress;
     use rpg::{Progress, Talent, TalentEdit};
     let mut hero = traveller();
-    advance(&mut hero, rpg::xp_for(5));
+    advance(&mut hero, rpg::xp_for(2));
     let learn = Progress::Talent(TalentEdit::Learn(Talent::Foresight));
     let focus = Progress::Talent(TalentEdit::Toggle(Talent::Foresight));
     progress(&mut hero, 0, learn).unwrap();
@@ -26,6 +26,37 @@ fn delayed_talent_actions_cannot_edit_the_new_active_deck() {
     progress(&mut hero, 1, focus).unwrap();
     assert_eq!(hero.rpg.talents.opening(0).scry, 0);
     assert_eq!(hero.rpg.talents.opening(1).scry, 1);
+    assert!(hero.valid());
+}
+
+#[test]
+fn talent_path_uses_earned_points_and_checks_the_actual_deck() {
+    use crate::progression::progress;
+    use rpg::{Progress, Talent, TalentEdit};
+    let mut hero = traveller();
+    advance(&mut hero, rpg::xp_for(4));
+    let learn = |node| Progress::Talent(TalentEdit::Learn(node));
+    assert_eq!(
+        progress(&mut hero, 0, learn(Talent::Bond)),
+        Err(Notice::Unavailable)
+    );
+    for node in [Talent::Provisions, Talent::Companion, Talent::Bond] {
+        progress(&mut hero, 0, learn(node)).unwrap();
+    }
+    let permanent = |card| Progress::Talent(TalentEdit::Permanent(card));
+    progress(&mut hero, 0, permanent(2)).unwrap();
+    assert_eq!(hero.rpg.talents.focused(0), rpg::FOCUS_LIMIT);
+    assert_eq!(hero.rpg.talents.opening(0).permanent, Some(2));
+    let saved = hero.clone();
+    for edit in [
+        learn(Talent::Hardy),
+        permanent(14),
+        Progress::Talent(TalentEdit::Toggle(Talent::Provisions)),
+        Progress::Talent(TalentEdit::Refund(Talent::Companion)),
+    ] {
+        assert_eq!(progress(&mut hero, 0, edit), Err(Notice::Unavailable));
+        assert_eq!(hero, saved);
+    }
     assert!(hero.valid());
 }
 

@@ -2,7 +2,7 @@
 //! The wire format reserved 48 bits for additional single-rank nodes in
 //! each hero and 18 bits for socket selections in each deck.
 
-use super::{Loadout, RUNE_SHIFT, Rune, SLOTS, Talent, Talents, Tree, rune_capacity};
+use super::{Loadout, RUNE_LIMIT, RUNE_SHIFT, Rune, SLOTS, Talent, Talents, Tree};
 
 const INDIVIDUAL: usize = 26;
 const RUNE_BITS: u32 = 3;
@@ -73,7 +73,7 @@ impl Loadout {
         self.equipped = (self.equipped & !(RUNE_MASK << shift)) | (code << shift);
     }
 
-    pub(super) fn valid_runes(self, talents: &Talents, level: u8) -> bool {
+    pub(super) fn valid_runes(self, talents: &Talents) -> bool {
         let mut seen = 0u8;
         for tree in Tree::ALL {
             if let Some(rune) = self.rune(tree) {
@@ -84,6 +84,6 @@ impl Loadout {
                 seen |= key;
             }
         }
-        seen.count_ones() <= u32::from(rune_capacity(level))
+        seen.count_ones() <= u32::from(RUNE_LIMIT)
     }
 }

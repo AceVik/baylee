@@ -32,6 +32,27 @@ fn zoom_preserves_cursor_anchor_and_overview_fits_the_whole_graph() {
 }
 
 #[test]
+fn return_to_selection_finds_every_node_without_losing_a_closer_zoom() {
+    for size in [EXTENT, Vec2::new(700., 375.), Vec2::new(440., 640.)] {
+        for node in Talent::ALL {
+            let mut nav = CameraState { size, ..default() };
+            nav.magnify(2.5, Vec2::ZERO);
+            nav.advance(0., true);
+            nav.drag(Vec2::ZERO, true);
+            nav.drag(Vec2::splat(9000.), false);
+            nav.focus(node);
+            nav.advance(0., true);
+            assert!(nav.drag.is_none());
+            assert!((2.5..=3.5).contains(&nav.shown.zoom));
+            let scale = nav.shown.scale(size);
+            let at = point(node) * scale + nav.shown.offset;
+            let edge = at.abs() + Vec2::splat(diameter(node) * scale * 0.5);
+            assert!(edge.cmple(size * 0.5).all(), "{node:?} {edge} {size}");
+        }
+    }
+}
+
+#[test]
 fn zoom_and_reveal_follow_time_and_can_be_grabbed_mid_frame() {
     let mut slow = camera();
     slow.magnify(2., Vec2::ZERO);

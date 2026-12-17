@@ -128,6 +128,8 @@ test("inspect linked gates, navigate twelve regions and undo legacy imports", as
   await page.locator("#oppositeGate").click();
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(page.locator("#ridge")).toHaveAttribute("aria-current", "location");
+  await expect(page.locator("#details")).toContainText("Fußweg");
+  await expect(page.locator("#oppositeGate")).toHaveText("Rückweg öffnen →");
   const x = page.getByLabel("X · dm", { exact: true }).first();
   const z = page.getByLabel("Z · dm", { exact: true });
   await expect(x).toHaveAttribute("max", "480");
@@ -185,6 +187,64 @@ test("inspect linked gates, navigate twelve regions and undo legacy imports", as
   await expect(tabs).toHaveCount(12);
   await expect(page.getByLabel("Name · DE")).toHaveValue("Gast am Anleger");
   expect(errors).toEqual([]);
+});
+
+test("one read-only travel portal follows the validated spawn without changing the saved schema", async ({ page }, info) => {
+  const live = info.project.name === "local";
+  const base = live ? "http://127.0.0.1:28797/" : "http://127.0.0.1:28796/";
+  if (!live) {
+    const source = await readFile(resolve("../../crates/baylee-world-engine/content/sonnenhain.json"), "utf8");
+    await page.route("**/*", (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname.slice(1);
+      if (path === "api/pack") return route.fulfill({
+        json: { source, revision: "start", name: "travel.json" },
+      });
+      if (path === "api/check") {
+        expect(request.headers()["x-baylee-preview"]).toBe("waypoints");
+        expect(request.headers().accept).toBe(cbor);
+        const draft = request.postDataJSON();
+        expect(draft).not.toHaveProperty("waypoints");
+        expect(draft.town).not.toHaveProperty("portal");
+        const waypoints = [
+          ["Town", { x: draft.town.spawn.x + 18, z: draft.town.spawn.z }],
+          ["Forest", draft.forest.spawn], ["Dungeon", draft.dungeon.spawn],
+        ];
+        return route.fulfill({ contentType: cbor, body: Buffer.from(encodePacket({ digest: "x", waypoints })) });
+      }
+      return offlineAsset(route, path);
+    });
+  }
+  const initial = page.waitForResponse(base + "api/check");
+  await page.goto(base);
+  const data = decodePacket(await (await initial).body()) as { waypoints: [string, { x: number; z: number }][] };
+  expect(data.waypoints).toHaveLength(live ? 12 : 3);
+  const town = data.waypoints.find(([key]) => key === "Town")![1];
+  const position = "X " + town.x + " · Z " + town.z + " dm";
+  await page.locator("#objects").click();
+  const entry = page.locator("#catalog .entry").filter({ hasText: "Regionsportal" });
+  await expect(entry).toHaveCount(1);
+  await entry.click();
+  await expect(page.locator("#details")).toContainText("bereits besuchte Regionen");
+  await expect(page.locator("#portalPosition")).toHaveText(position);
+  await expect(page.locator("#details input, #details button")).toHaveCount(0);
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#undo")).toBeDisabled();
+  await page.locator("#catalog .entry").filter({ hasText: "Startpunkt" }).click();
+  const canvas = page.locator("#atlas");
+  const box = (await canvas.boundingBox())!;
+  const scale = (Math.min(box.width, box.height) - 48) / 480;
+  await canvas.click({ position: { x: box.width / 2 + town.x * scale, y: box.height / 2 + town.z * scale } });
+  await expect(page.locator("#details h2")).toHaveText("Regionsportal");
+  await page.screenshot({path: info.outputPath("portal.png"), animations: "disabled"});
+  if (!live) {
+    await page.locator("#catalog .entry").filter({ hasText: "Startpunkt" }).click();
+    await page.getByLabel("X · dm", { exact: true }).fill("30");
+    await expect(page.locator("#portalPosition")).toContainText("X 48 ·");
+    await page.locator("#undo").click();
+    await expect(page.locator("#portalPosition")).toHaveText(position);
+  }
 });
 
 test("map updates coalesce and native dialogs survive fast navigation and reduced motion", async ({ page }, info) => {
@@ -289,26 +349,27 @@ test("balance compares playable peoples and optional loot overrides round-trip t
   );
   const peoples = ["Human", "Catfolk", "Elf", "Dwarf", "Foxfolk", "Riverfolk", "Vampire"];
   const levels = Array.from({ length: 50 }, (_, index) => ({
-    level: index + 1, xp: index * 100, free_points: index, talent_points: index, focus: index,
-    rune_capacity: index === 0 ? 0 : 3,
+    level: index + 1, xp: index * 100, free_points: index, talent_points: index,
     profiles: peoples.map((people) => ({
       people, attributes: [2, 3, 4, 5, 6, 7, 8, 9], life: 4, life_with_max_gear: 5, regen_tenths: 13,
     })),
   }));
-  const base = { level: 2, max_rank: 1, focus_cost: 0, prerequisite: null, second_parent: null, discounts: null, effects: {} };
+  const base = { max_rank: 1, focus_cost: 0, prerequisite: null, second_parent: null, discounts: null, effects: {} };
   const balance = {
     attributes: ["Vitality", "Constitution", "Intelligence", "Willpower", "Perception", "Luck", "Charisma", "Dexterity"],
     levels,
     mastery_limit: 2,
+    focus_limit: 6,
+    rune_limit: 3,
     trees: [
       { tree: "Survival", socket: "SurvivalSocket", nodes: [
         { ...base, talent: "Hardy", max_rank: 2, effects: { max_life: 1 } },
-        { ...base, talent: "SurvivalSocket", level: 8, prerequisite: "Hardy" },
+        { ...base, talent: "SurvivalSocket", prerequisite: "Hardy" },
         { ...base, talent: "Endurance" },
-        { ...base, talent: "Kinship", level: 20, prerequisite: "Endurance", second_parent: "Pack" },
+        { ...base, talent: "Kinship", prerequisite: "Endurance", second_parent: "Pack" },
         { ...base, talent: "Lifebloom" },
         { ...base, talent: "Bulwark" },
-        { ...base, talent: "Immortal", level: 25, prerequisite: "Lifebloom", second_parent: "Bulwark",
+        { ...base, talent: "Immortal", prerequisite: "Lifebloom", second_parent: "Bulwark",
           discounts: "SecondChance", effects: { regen_tenths: 3 } },
       ], runes: [
         { rune: "Heart", affinity: "Survival", effects: { regen_tenths: 5 } },
@@ -339,15 +400,19 @@ test("balance compares playable peoples and optional loot overrides round-trip t
   const compare = page.getByRole("table", { name: "Völkervergleich" });
   await expect(compare.getByRole("columnheader")).toHaveCount(8);
   await expect(compare.getByRole("rowheader", { name: "Geschicklichkeit" })).toBeVisible();
-  await expect(page.locator(".balance-summary")).toContainText("0 Runenplätze pro Deck");
+  const limits = page.locator(".deck-limits");
+  await expect(limits).toHaveText("6 Fokus · bis zu 3 Runen pro Deck");
+  await expect(page.locator(".balance-summary:not(.deck-limits)")).toContainText("0 Talentpunkte");
   await page.getByRole("slider", { name: "Stufe" }).press("End");
-  await expect(page.locator(".balance-summary")).toContainText("49 Fokus");
-  await expect(page.locator(".balance-summary")).toContainText("3 Runenplätze pro Deck");
+  await expect(page.locator(".balance-summary:not(.deck-limits)")).toContainText("49 Talentpunkte");
+  await expect(limits).toHaveText("6 Fokus · bis zu 3 Runen pro Deck");
+  await expect(page.locator("#balanceBody")).toContainText("genügt Rang 1");
   await expect(page.locator("#balanceBody")).toContainText("bis zu 2 Meisterschaften");
   await page.locator("summary").filter({ hasText: /^Überleben$/ }).click();
   const school = page.getByRole("table", { name: "Überleben", exact: true });
   await expect(school).toContainText("+1 Maximales Leben");
-  await expect(school.getByRole("row", { name: /Runensockel/ })).toContainText("Eine Rune je Deck");
+  await expect(school.getByRole("columnheader", { name: "Ab Stufe" })).toHaveCount(0);
+  await expect(school.getByRole("row", { name: /Runensockel/ })).toContainText("Eine Rune in diesem Sockel je Deck");
   const runes = page.getByRole("table", { name: "Runen · Überleben" });
   await expect(runes.getByRole("row", { name: /Herz/ })).toContainText("Resonanz · +0,5 Regeneration");
   await expect(runes.getByRole("row", { name: /Glut/ })).toContainText("Neutral");

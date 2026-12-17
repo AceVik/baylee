@@ -3,7 +3,7 @@ use crate::tests::layout::{bounds, layout, one_line_where};
 use baylee_world_client_core::AtlasTrip;
 use baylee_world_protocol::{RegionMap, Snapshot};
 
-fn capital() -> Box<Snapshot> {
+pub(super) fn capital() -> Box<Snapshot> {
     let mut city = snapshot();
     city.me.zone = Zone::Capital;
     city.actors[0].id = city.me.id;

@@ -31,6 +31,7 @@ fn overrides_follow(command: &Intent) -> bool {
         Intent::Steer(direction) => *direction != Point::default(),
         Intent::Move(_)
         | Intent::Travel
+        | Intent::Waypoint(_)
         | Intent::TownPortal
         | Intent::Talk(_)
         | Intent::Challenge(_)

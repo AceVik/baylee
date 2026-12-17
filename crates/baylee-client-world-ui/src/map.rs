@@ -11,6 +11,7 @@ mod regions;
 mod tests;
 mod track;
 mod tracker;
+mod waypoints;
 pub(crate) use tracker::Tracker;
 
 use baylee_client_core::Phrase;
@@ -21,7 +22,7 @@ use bevy::{prelude::*, ui::UiSystems};
 
 use crate::{
     input::{Action, Panel, button},
-    projection::{Goal, district, words, zone_name},
+    projection::{Goal, district, words},
     shell::{Canvas, frame},
 };
 pub(crate) use atlas::MapArt;
@@ -175,31 +176,10 @@ impl Canvas<'_, '_, '_> {
         self.rule(legend);
         let body = self.scroller(legend);
         self.regions(body, view);
+        self.waypoints(body, view);
         self.objective(body, view);
         self.rule(body);
         self.key(body, view);
-    }
-
-    fn return_route(&mut self, body: Entity, view: &Snapshot) {
-        use baylee_world_client_core::AtlasTrip;
-        if let Some(place) = view.me.portal {
-            let label = format!(
-                "{} · {}",
-                self.tr(Phrase::WorldReturnPortal),
-                self.tr(zone_name(place.origin))
-            );
-            self.compact(
-                body,
-                glyph::COMPASS,
-                &label,
-                crate::input::choice(
-                    "atlas-trip",
-                    0,
-                    false,
-                    Action::AtlasTrip(AtlasTrip::Return(place)),
-                ),
-            );
-        }
     }
 
     fn objective(&mut self, body: Entity, view: &Snapshot) {

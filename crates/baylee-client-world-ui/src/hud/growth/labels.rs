@@ -108,10 +108,70 @@ pub(super) fn rune(rune: Rune) -> Phrase {
     }
 }
 
+pub(super) fn category(node: Talent, lang: Lang) -> String {
+    let kind = if node.discounts().is_some() {
+        Phrase::GrowthMastery
+    } else if node.second_parent().is_some() {
+        Phrase::GrowthBridge
+    } else if node.is_socket() {
+        Phrase::GrowthRunes
+    } else {
+        Phrase::GrowthPrimary
+    };
+    format!(
+        "{}  ·  {}",
+        school(node.tree()).0.text(lang),
+        kind.text(lang)
+    )
+}
+
+pub(super) fn explanation(node: Talent) -> Phrase {
+    match node {
+        Talent::Foresight => Phrase::TalentTipScry,
+        Talent::SecondChance => Phrase::TalentTipMulligan,
+        Talent::Preparation => Phrase::TalentTipHand,
+        Talent::ExpandedMind => Phrase::TalentTipOpener,
+        Talent::Signature | Talent::Bond => Phrase::TalentTipChoice,
+        Talent::Provisions | Talent::Companion | Talent::Treasure => Phrase::TalentTipFocus,
+        Talent::Echo => Phrase::ExpeditionRules,
+        _ if node.is_socket() => Phrase::TalentTipSocket,
+        _ if node.discounts().is_some() => Phrase::TalentTipMastery,
+        _ if node.second_parent().is_some() => Phrase::TalentTipBridge,
+        _ => {
+            let bonus = node.effects();
+            if bonus.regen_tenths > 0 || bonus.heal_percent > 0 {
+                Phrase::TalentTipRecovery
+            } else if bonus.sale_percent > 0 || bonus.discount_percent > 0 {
+                Phrase::TalentTipTrade
+            } else if bonus.card_percent > 0
+                || bonus.fight_gold_percent > 0
+                || bonus.luck_percent > 0
+            {
+                Phrase::TalentTipVictory
+            } else if bonus.speed_percent > 0 || bonus.portal_percent > 0 || bonus.aggro_percent > 0
+            {
+                Phrase::TalentTipExplore
+            } else {
+                Phrase::TalentTipPassive
+            }
+        }
+    }
+}
+
 pub(super) fn benefit(node: Talent, lang: Lang) -> String {
+    let text = at_rank(node, lang, 1);
+    if node.max_rank() > 1 {
+        format!("{} · {text}", Phrase::GrowthPerRank.text(lang))
+    } else {
+        text
+    }
+}
+
+/// Total contribution of this node alone, before equipment or character caps.
+pub(super) fn at_rank(node: Talent, lang: Lang, ranks: u8) -> String {
     let text = match node {
-        Talent::Foresight => format!("{} +1", Phrase::GrowthScry.text(lang)),
-        Talent::SecondChance => Phrase::GrowthMulligan.text(lang).into(),
+        Talent::Foresight => format!("{} +{ranks}", Phrase::GrowthScry.text(lang)),
+        Talent::SecondChance => format!("{} +1", Phrase::GrowthMulligan.text(lang)),
         Talent::Preparation => format!("{} +1", Phrase::GrowthHandSize.text(lang)),
         Talent::Echo => Phrase::ExpeditionEchoHelp.text(lang).into(),
         Talent::ExpandedMind => format!("{} +1", Phrase::GrowthStartingHand.text(lang)),
@@ -121,7 +181,7 @@ pub(super) fn benefit(node: Talent, lang: Lang) -> String {
         Talent::Treasure => Phrase::GrowthTreasureHelp.text(lang).into(),
         Talent::Bond => Phrase::GrowthBondHelp.text(lang).into(),
         _ if node.is_socket() => Phrase::GrowthSocketHelp.text(lang).into(),
-        _ => effects(node.effects(), lang),
+        _ => stacked(node.effects(), lang, ranks),
     };
     if let Some(target) = node.discounts() {
         format!(
@@ -129,20 +189,24 @@ pub(super) fn benefit(node: Talent, lang: Lang) -> String {
             name(target).text(lang),
             Phrase::GrowthFocus.text(lang)
         )
-    } else if node.max_rank() > 1 {
-        format!("{} · {text}", Phrase::GrowthPerRank.text(lang))
     } else {
         text
     }
 }
 
 pub(crate) fn effects(delta: TalentEffects, lang: Lang) -> String {
+    stacked(delta, lang, 1)
+}
+
+fn stacked(delta: TalentEffects, lang: Lang, ranks: u8) -> String {
     let mut list = Vec::new();
+    let total = |base: u8| base.saturating_mul(ranks);
     for (attribute, amount) in Attribute::ALL.into_iter().zip(delta.attributes) {
         if amount > 0 {
             list.push(format!(
-                "{} +{amount}",
-                attribute_name(attribute).text(lang)
+                "{} +{}",
+                attribute_name(attribute).text(lang),
+                total(amount)
             ));
         }
     }
@@ -150,18 +214,18 @@ pub(crate) fn effects(delta: TalentEffects, lang: Lang) -> String {
         list.push(format!(
             "{} +{}",
             Phrase::GrowthMaximum.text(lang),
-            delta.max_life
+            total(delta.max_life)
         ));
     }
     if delta.regen_tenths > 0 {
-        let rate = life_tenths(lang, delta.regen_tenths);
+        let rate = life_tenths(lang, total(delta.regen_tenths));
         list.push(Phrase::WorldRpgRecovery.fill(lang, &[&rate]));
     }
     if delta.defeat_guard > 0 {
         list.push(format!(
             "{} −{}",
             Phrase::GrowthLoss.text(lang),
-            delta.defeat_guard
+            total(delta.defeat_guard)
         ));
     }
     for (name, value, sign) in [
@@ -177,7 +241,7 @@ pub(crate) fn effects(delta: TalentEffects, lang: Lang) -> String {
         (Phrase::GrowthReach, delta.portal_percent, '+'),
     ] {
         if value > 0 {
-            list.push(format!("{} {sign}{value} %", name.text(lang)));
+            list.push(format!("{} {sign}{} %", name.text(lang), total(value)));
         }
     }
     list.join(" · ")

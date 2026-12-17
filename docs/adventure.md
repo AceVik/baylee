@@ -96,7 +96,7 @@ Sonnenhain ----- Amberfields ---- High Town ------ Stormcrown
 
 For the longer route, turn north at the mill road, then east at the
 reed beds and south on the crest. Return via the city or take the western
-spur through Whisperwood. Walk across each boundary or click a gate.
+spur through Whisperwood. Follow the signposts across each boundary.
 The map uses the roads in the active package. It shows the full range of
 opponent levels, even while the strongest challenger is waiting to respawn.
 
@@ -125,10 +125,11 @@ The level ranges on the atlas describe opponents, not entry requirements.
 Version 4 doubles each side of the four original outdoor regions and
 adds four more. Each wilderness square spans 96 × 96 metres. The three
 settlements and Echo Vault retain their 48 × 48 metre footprints.
-Gates in the original regions remain at the old coordinates. On foot,
-follow the road beyond the gate to the new region edge. Selecting the
-neighbour in the atlas walks to the gate and crosses from there.
-The new areas add no quests, recordings or music.
+The original entrances are now signposts. Follow the road beyond them
+to the new region edge. Selecting the road in the atlas walks the same
+route. The twelve regions have individual instrumental themes in the
+recorded soundtrack. Change **Music** independently from **Atmosphere**
+in the sound settings. The new areas add no quests or spoken lines.
 
 ### Finding your way
 
@@ -139,8 +140,8 @@ the next quest opens automatically. Drag a window by its title bar to
 reposition it. Use the **×** in the header or **Esc** to dismiss it.
 The minimap follows the player. Open the region map with **M** to check
 the current quest destination. A gold marker identifies the objective.
-Select an illustrated region with an arrow to approach its gate. Regions
-without an arrow have no direct route from here.
+Select an illustrated region with an arrow to follow the road there.
+The waypoint list also reaches previously visited, distant regions.
 Use **J** for the journal, **I** for your character and
 equipment, and **P** for your party. Collapse the objective below the
 minimap by clicking its heading. Scroll within it for longer objectives.
@@ -170,12 +171,28 @@ respectively, up to your maximum. Outside encounters, right-click a supply
 in your bag, or select its slot and choose **Use**. Each use spends one
 supply. At full life the supply stays in your bag.
 
-Outside Sonnenhain, press **T** to return to its fountain. A golden
-portal remembers your exact departure point. Click any vortex to open the
-map, then choose the golden return route or a connected region. Your hero
-approaches the selected opening and travels once in reach. You can also
-press **T** again beside your golden portal. Only your hero can use
-this portal. Using it or leaving town by a regular exit closes it.
+#### Exploring and returning
+
+Follow the roads into a new region on foot. Each visit unlocks one
+waypoint for that hero, including when you arrive by party rally.
+Your companions keep their own discoveries. The map separates roads
+from fast travel. Use the roads to explore beyond your known stops.
+
+Click the region's blue portal or press **E** beside it to open the map.
+Choose any unlocked destination in the current world. In Sonnenhain
+and both Starhaven districts you can do this from anywhere with **M**.
+Elsewhere your hero first walks to the portal. Steering cancels that walk.
+Arrival places you at the other region's waypoint.
+
+Outside Sonnenhain, press **T** to recall to its fountain. The same
+portal turns gold and remembers your exact departure point. Take the
+golden route on the map or press **T** beside the portal in Sonnenhain.
+Only your hero can use that return. Leaving town consumes the return
+but keeps the region unlocked.
+
+Older saves start with Sonnenhain, the hero's current region and a
+valid private return destination. Earlier visits that the save never
+recorded need a new visit.
 
 Head, shoulders, neck, ring and feet each accept one item. Gear can
 increase maximum life, improve attributes and grant extra gold on victory.
@@ -321,8 +338,16 @@ one point per rank. Select any of the 74 nodes to trace its path through
 the tree, then choose **Learn** or **Upgrade** to commit a point. Use the
 wheel to zoom about the pointer, drag to pan and press the compass to
 return to the full tree. Each school shortcut selects its root. The
-inspector links directly to the prerequisites. **Attributes** and
-**Traditions** have separate tabs.
+inspector links directly to the prerequisites. The eye zooms to the
+selection. **Attributes** and **Traditions** have separate tabs.
+
+Learn a first rank in every connected prerequisite to open the next
+node. Character level determines the point budget. Every node,
+including masteries and sockets, opens by path alone. Hover to check
+the current rank, the next effect and the cost of missing prerequisites.
+Use **Learnable**, **Learned**, **Focus** or **Runes** to narrow the
+selection. **Build** shows spending per school, combined effects after
+caps and the current deck's opening choices.
 
 Use **Plan a build** to try a level 50 character with the same gear, deck
 lists and learned ranks. In this preview, the path button learns all
@@ -334,14 +359,14 @@ realm requests. Closing it discards the plan.
 
 * Each of the six bridges needs one rank in each of two neighbouring
   paths. A bridge does not replace either prerequisite.
-* The outer mastery of a school requires both of its arms and level 25.
+* The outer mastery of a school requires both of its arms.
   Choose at most two masteries per hero. Each one adds a passive benefit
   and reduces the cost of one opening effect by one focus, in every deck.
-  Level requirements and eligible card lists remain in force.
-* Each school offers a rune socket after its root, from level 8. Learning
+  Eligible card lists still apply.
+* Each school offers a rune socket after its root. Learning
   the socket costs one point. The seven reusable runes are available to
   every hero. They are deck choices with no inventory or gold cost.
-  Each deck can use one rune at level 8, two at 20 and three at 35.
+  Each deck can use up to three runes in learned sockets.
   A rune can appear only once on that deck. Select an occupied socket
   to replace or remove its rune. A match with its school grants resonance.
 
@@ -358,17 +383,17 @@ Ember adds 3% loot quality and 3% surplus healing in any socket. These
 contributions precede caps. For example, a hero already at the movement
 cap gains no additional speed from Feather.
 
-For a reliable opener, combine Archmage and Immortality at level 40.
+For a reliable opener, combine Archmage and Immortality.
 Signature spell and Second chance then fit together in five focus.
 For a different deck on the same hero, assign Heart in Survival
 and Star in Fate to recover wounds while earning more experience.
-Alternatively, Beast lord lets a level 50 hero combine Soul bond and
+Alternatively, Beast lord lets a hero combine Soul bond and
 Provisions within six focus.
 
 Learn passive bonuses once for the whole hero. Opening advantages such as
 a free mulligan, a guaranteed card or a permanent already in play require
-focus on the selected deck. Focus capacity increases at levels 5, 10, 20,
-30, 40 and 50. Use the numbered deck buttons to edit each loadout.
+focus on the selected deck. Each deck has six focus.
+Use the numbered deck buttons to edit each loadout.
 Selected cards must be eligible copies in that deck. Removing a required
 copy in the deck builder clears the affected selection.
 
