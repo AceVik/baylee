@@ -9144,6 +9144,13 @@ main of 09.12.2026:
   `alt_names`, so a pasted line should resolve where the gateway's catalog
   holds the TLE printing; the offline and dev-board paths know pool names
   only and refuse it (a dev board refuses a name the pool does not hold).
+  **Wrong, as the 0.4.1 smoke test showed (17.12.2026):** the catalog SQL
+  that files flavor names is the search projection (`/catalog/search`);
+  the builder's search and paste read `/pool`, whose `alt_names` come from
+  `Catalog::names`, which never read `flavor_name`. The name found nothing.
+  0.4.2 sends flavor names in `/pool` (`flavor_names`, resolved last). A
+  claim read off the code names the path it read; two paths that look
+  alike are two claims.
 - Played in the client (dev-control, a dealt board), every card's main
   sentence answered. One defect was the client's, not the card's: Sigarda's
   Aid's flash for Equipment was refused with "This card cannot be played in

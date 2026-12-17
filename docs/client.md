@@ -5701,6 +5701,27 @@ a row has to resolve to one card and `Demonic Tutor` must stay Demonic Tutor,
 while a search offers candidates and showing every card that prints a name is
 what a search is for.
 
+**A flavor name is a way in, never a way the card is shown** (0.4.2). The
+in-world name a Universes Beyond or Secret Lair print carries instead of the
+card's own ("Volcano of Roku's Island" is Valakut, the Molten Pinnacle on
+TLE 61) arrives in `flavor_names`, and one that another card prints too in
+`shared_flavor_names` (`docs/protocol.md` §"From an account to a seat", on
+`/pool`). It is in no language, so every client's search reads both
+(`Facts::flavor_names`), and the row it finds is still drawn by its Oracle
+name and the registry's own printing,
+never the flavor name or the flavor print's picture. A pasted deck line
+resolves through `flavor_names` last (`DeckBuilder::named`, `Named::Flavor`),
+after every real name in every spelling a real name answers to, so an alias
+never shadows a card's own name; the row then takes the card's English name
+and drops the set, number and id the line gave, which are the flavor
+print's, and the report says "Read as a flavor name: … → …". A shared one, or
+one two rows carry, names neither (`Named::Shared`): the review row says "A
+flavor name of more than one card", gets no "Did you mean", and the report
+lists it apart from the names the pool does not know. Case and a curly
+apostrophe are read as for any name: another case resolves, a curly
+apostrophe is offered as a near spelling. Offline, and on a gateway with no
+catalog, there are none.
+
 Which piece of cardboard is the other question, and it gets its own dialog.
 A row's print (or its `⋯` › Choose printing…) opens the **printing picker**: `DeckBuilder::open_picker`
 fires `GET /printings?card=<index>`, the dialog opens immediately on the
