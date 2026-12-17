@@ -133,7 +133,7 @@ def main() -> None:
     except preempt.Preempted as stop:
         import signal
         signal.signal(signal.SIGTERM,signal.SIG_IGN)   # saved: a second request changes nothing
-        print(f'[preempted] {stop}: saved; resume with --resume last.pt',flush=True)
+        print(f'[preempted] {stop}: what was done is saved (checkpoint or pass cache); rerun with --resume last.pt if it exists',flush=True)
         sys.exit(preempt.EXIT_PREEMPTED)
 
 

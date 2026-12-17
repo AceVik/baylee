@@ -378,6 +378,8 @@ class Pusher:
     def __init__(self, key):
         self.key, self.stop = key, threading.Event(); self.t = threading.Thread(target=self.loop, daemon=True)
         self.pushed, self.lock, self.log_at, self.count = None, threading.Lock(), 0., 0
+        pulled = checkpoint_record(f"{FIT}/last.json")
+        if pulled and "sha256" in pulled: self.pushed = pulled   # taken from Drive (only Drive's records carry a sha256): not pushed back
     def loop(self):
         while not self.stop.wait(int(TEST.get("push_seconds", 30))):
             try: self.push()
