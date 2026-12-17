@@ -98,6 +98,25 @@ fn a_second_supervisor_cannot_replace_data_or_take_ownership() {
     result.unwrap();
 }
 
+/// The gate claims `target/gate-pg-*` relative to the worktree; with
+/// `CARGO_TARGET_DIR` pointing elsewhere that `target/` does not exist yet.
+#[test]
+fn a_data_dir_whose_parent_is_missing_is_still_claimed() {
+    let root =
+        std::env::temp_dir().join(format!("baylee-stack-{}", crate::secret::hex(12).unwrap()));
+    let data = root.join("target").join("gate-pg-test");
+    let result = super::postgres::claim_data_dir(&data);
+    let claimed = data.is_dir();
+    let second = super::postgres::claim_data_dir(&data);
+    std::fs::remove_dir_all(&root).ok();
+    result.unwrap();
+    assert!(claimed);
+    assert!(
+        second.is_err(),
+        "a claimed directory is never claimed twice"
+    );
+}
+
 /// A `stack.json` written before `--central` existed still reads: `status`,
 /// `down` and `client` take it from whichever supervisor is running.
 #[test]
