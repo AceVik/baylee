@@ -5,6 +5,7 @@ import io
 import types
 import unittest
 import unittest.mock
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -665,3 +666,108 @@ class LegacyImport(DriverFixture):
         self.same(self.run_main(self.root / 'legacy-1', '--cache-import', str(legacy), cache=cache), full)
         self.assertIn('[cache] imported', self.log)
         self.assertIn('fitted_normalization', self.log)
+
+
+class KernelCheckpointPush(unittest.TestCase):
+    """rl_g1_kernel's pusher and resume against a fake Drive: each new checkpoint goes up once (with the one
+    before kept), a recreated VM takes the newest verified one, and does not push it back."""
+
+    def setUp(self):
+        import json
+        import shutil
+        import subprocess
+        import tempfile
+        import rl_g1_kernel as K
+        self.K, self.json = K, json
+        self.root = Path(tempfile.mkdtemp(prefix='kernel-push-'))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        drive = self.root / 'drive'
+        self.calls = []
+
+        def local(path):
+            return drive / path.split(':', 1)[1] if path.startswith('colab:') else Path(path)
+
+        def rc(command, *args, check=True, timeout=None):
+            self.calls.append((command, *args))
+            out, code = '', 0
+            if command in ('copyto', 'moveto'):
+                src, dst = local(args[0]), local(args[1])
+                if src.exists():
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    (shutil.copyfile if command == 'copyto' else os.replace)(src, dst)
+                else:
+                    code = 3
+            elif command == 'cat':
+                code = 0 if local(args[0]).exists() else 3
+                out = local(args[0]).read_text() if not code else ''
+            elif command == 'lsf':
+                out = local(args[0]).name if local(args[0]).exists() else ''
+            if check and code:
+                raise RuntimeError(f'rclone {command} failed')
+            return subprocess.CompletedProcess([command], code, out, '')
+
+        import os
+        self.os = os
+        self.W = self.root / 'work'
+        for name, value in dict(rc=rc, W=str(self.W), FIT=str(self.W / 'fit'), REMOTE='colab:run',
+                                say=lambda *a: None, TEST={}).items():
+            patcher = unittest.mock.patch.object(K, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.drive = drive / 'run' / 'fit'
+
+    def save(self, attempts, body):
+        """What the trainer's publish_checkpoint leaves: last.pt and last.json (the one before as last.prev.*)."""
+        fit = self.W / 'fit'
+        fit.mkdir(parents=True, exist_ok=True)
+        if (fit / 'last.pt').exists():
+            self.os.replace(fit / 'last.pt', fit / 'last.prev.pt')
+        (fit / 'last.pt').write_bytes(body)
+        record = dict(attempts=attempts, pending=1, bytes=len(body), utc=f't{attempts}')
+        (fit / 'last.json').write_text(self.json.dumps(record))
+
+    def pushes(self):
+        return sum(1 for call in self.calls if call[0] == 'copyto' and call[1].endswith('.push.pt'))
+
+    def test_checkpoints_go_up_once_and_a_new_vm_resumes_from_the_newest_verified(self):
+        K = self.K
+        pusher = K.Pusher(None)
+        self.save(1, b'one')
+        pusher.push_checkpoint()
+        pusher.push_checkpoint()
+        self.assertEqual(self.pushes(), 1)
+        self.save(2, b'two')
+        pusher.push_checkpoint()
+        self.assertEqual(((self.drive / 'last.pt').read_bytes(), (self.drive / 'last.prev.pt').read_bytes()), (b'two', b'one'))
+        self.assertEqual(self.json.loads((self.drive / 'last.json').read_text())['attempts'], 2)
+        self.assertFalse((self.drive / 'last.pt.partial').exists())
+
+        import shutil
+        shutil.rmtree(self.W)                                   # a recreated VM
+        self.assertTrue(K.pull_checkpoint())
+        self.assertEqual((self.W / 'fit' / 'last.pt').read_bytes(), b'two')
+        before = self.pushes()
+        K.Pusher(None).push_checkpoint()
+        self.assertEqual(self.pushes(), before, 'a checkpoint taken from Drive went back up')
+
+        shutil.rmtree(self.W)
+        (self.drive / 'last.pt').write_bytes(b'tw0')            # cut off or corrupt: its sha256 differs
+        self.assertTrue(K.pull_checkpoint())
+        self.assertEqual((self.W / 'fit' / 'last.pt').read_bytes(), b'one')
+
+    def test_a_checkpoint_written_during_a_push_is_pushed_next(self):
+        K = self.K
+        pusher = K.Pusher(None)
+        self.save(1, b'one')
+        real = K.rc
+
+        def rc(command, *args, **kw):
+            result = real(command, *args, **kw)
+            if command == 'copyto' and args[0].endswith('.push.pt') and not (self.W / 'fit' / 'last.prev.pt').exists():
+                self.save(2, b'two')                            # the trainer saved while the upload ran
+            return result
+        with unittest.mock.patch.object(K, 'rc', rc):
+            pusher.push_checkpoint()
+            self.assertEqual((self.drive / 'last.pt').read_bytes(), b'one')
+            pusher.push_checkpoint()
+        self.assertEqual((self.drive / 'last.pt').read_bytes(), b'two')
