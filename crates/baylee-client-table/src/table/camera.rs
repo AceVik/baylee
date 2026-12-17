@@ -143,8 +143,11 @@ impl CameraRig {
                 0.0,
                 baylee_client_core::layout::IN_VIEW,
             ),
-            // An arrangement not built yet seats the ring, and is shot as one.
+            // An arrangement not built yet seats the ring, and is shot as one;
+            // so is the free table, whose frame is the ring its boards are
+            // laid over (`Duel::framed_layout`).
             Arrangement::Ring
+            | Arrangement::Free
             | Arrangement::Turntable
             | Arrangement::Spotlight
             | Arrangement::TurntableRows
@@ -332,6 +335,11 @@ impl CameraRig {
             | Arrangement::Spotlight
             | Arrangement::TurntableRows
             | Arrangement::FocusRing => Self::ring_visit(layout, canvas, seat, shot),
+            // The free table's visit is the pods' zoom onto the board as the
+            // player laid it, read upright (or across, by the visit camera):
+            // its boards lie anywhere and turned any way, and the zoom needs
+            // nothing of the table but the one board.
+            Arrangement::Free => Self::zoom_visit(layout, canvas.below_the_pill(), seat, shot),
         }
     }
 
@@ -1146,7 +1154,7 @@ pub fn frame_table(
 ) {
     // Fit the final layout once. The camera stands still while Spotlight
     // exchanges the far seat underneath it.
-    let Some(layout) = duel.settled_layout() else {
+    let Some(layout) = duel.framed_layout() else {
         return;
     };
     let dial_scale = baylee_client_core::dial::scale_for(layout);
@@ -1176,9 +1184,12 @@ pub fn frame_table(
         teammates,
         ..settings.map_or_else(Shot::default, |s| Shot::from(s.table))
     };
+    // A visit frames the seat where it is drawn: at a free table, the
+    // board as the player laid it, not the ring under it.
+    let laid = duel.settled_layout().unwrap_or(layout);
     let visit = duel
         .camera_visit()
-        .and_then(|seat| CameraRig::visit(layout, canvas, seat, shot));
+        .and_then(|seat| CameraRig::visit(laid, canvas, seat, shot));
     let (mut next, frame, binds) = if let Some((rig, frame, binds)) = visit {
         (rig, Some(frame), binds)
     } else {
@@ -1196,6 +1207,9 @@ pub fn frame_table(
         .visiting
         .is_some_and(|seat| layout.slot(seat).is_none())
         || (visit.is_none() && duel.camera_visit().is_some())
+        // A seat chosen while the boards are arranged is not visited
+        // afterwards: the hands held the table home.
+        || (duel.free.arranging && duel.visiting.is_some())
     {
         duel.visiting = None;
     }

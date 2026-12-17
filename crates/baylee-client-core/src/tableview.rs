@@ -160,7 +160,7 @@ pub struct TableView {
     /// one for the table's seat count (DESIGN-v8 §2.6).
     #[serde(deserialize_with = "crate::graphics::lenient")]
     pub arrangement: Arrangement,
-    /// The arrangement remembered for a seat count, three to eight: the
+    /// The arrangement remembered for a seat count, two to eight: the
     /// menu's *remember for this seat count*. Sparse; a count with none takes
     /// [`Self::arrangement`].
     pub arrangement_by_seats: BySeats,
@@ -184,6 +184,12 @@ pub struct TableView {
     /// Where a visit stands.
     #[serde(deserialize_with = "crate::graphics::lenient")]
     pub visit: VisitCamera,
+    /// Where the player put each board of the free table, by the number of
+    /// seats and each seat's place counted from mine (`layout::free`). Read
+    /// leniently, entry by entry: a file from before it, or one holding
+    /// something this build cannot use, reads every board untouched and
+    /// keeps the rest of the table's settings.
+    pub free: crate::layout::free::FreeBoards,
 }
 
 impl Default for TableView {
@@ -195,6 +201,7 @@ impl Default for TableView {
             follow_control: true,
             lean: RingLean::default(),
             visit: VisitCamera::default(),
+            free: crate::layout::free::FreeBoards::default(),
         }
     }
 }
@@ -217,19 +224,19 @@ impl TableView {
     }
 }
 
-/// The arrangement remembered per seat count, three to eight (DESIGN-v8
+/// The arrangement remembered per seat count, two to eight (DESIGN-v8
 /// §2.6, D24): a fixed array so the table settings stay `Copy`, written as a
 /// sparse map (`{"4":"turntable"}`) so a file reads as the design says.
 ///
-/// A count outside three to eight, or a value that is not an arrangement
+/// A count outside two to eight, or a value that is not an arrangement
 /// name at all, is dropped on reading rather than refusing the file; an
 /// arrangement name this build does not know reads as the ring.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct BySeats([Option<Arrangement>; 6]);
+pub struct BySeats([Option<Arrangement>; 7]);
 
 impl BySeats {
     /// The fewest seats a count is remembered for.
-    pub const FIRST: usize = 3;
+    pub const FIRST: usize = 2;
     /// The most.
     pub const LAST: usize = 8;
 
@@ -242,7 +249,7 @@ impl BySeats {
     }
 
     /// Remembers `arrangement` for `seats` (`None` forgets it). A count
-    /// outside three to eight is not remembered.
+    /// outside two to eight is not remembered.
     pub fn set(&mut self, seats: usize, arrangement: Option<Arrangement>) {
         if let Some(cell) = seats
             .checked_sub(Self::FIRST)
@@ -729,6 +736,54 @@ mod tests {
         );
         let back: TableView = serde_json::from_str(&json).expect("reads");
         assert_eq!(back, view);
+    }
+
+    /// A table file from before the free table — the one 0.4.1 writes —
+    /// still loads whole, every board untouched; one whose placements a
+    /// later build wrote in a form this one cannot read keeps the rest of
+    /// the table; and the placements a player made come back as made, two
+    /// seats included.
+    #[test]
+    fn a_file_from_before_the_free_table_still_loads() {
+        use crate::layout::free::{FreeBoards, MAX_SEATS, Placed};
+        let old = r#"{"arrangement":"turntable","arrangement_by_seats":{"4":"pods"},"follow":false,"follow_control":true,"lean":"gentle","visit":"across"}"#;
+        let read: TableView = serde_json::from_str(old).expect("reads");
+        assert_eq!(read.arrangement, Arrangement::Turntable);
+        assert_eq!(read.arrangement_by_seats.get(4), Some(Arrangement::Pods));
+        assert!(!read.follow);
+        assert_eq!(read.lean, RingLean::Gentle);
+        assert_eq!(read.visit, VisitCamera::Across);
+        assert_eq!(read.free, FreeBoards::default());
+        for seats in 2..=8 {
+            assert_eq!(read.free.at(seats), [None; MAX_SEATS]);
+        }
+
+        for garbage in [
+            r#""free":"everywhere""#,
+            r#""free":{"4":7}"#,
+            r#""free":[[1]]"#,
+        ] {
+            let json = format!(r#"{{"arrangement":"free","lean":"gentle",{garbage}}}"#);
+            let read: TableView = serde_json::from_str(&json).expect("reads");
+            assert_eq!(read.arrangement, Arrangement::Free, "{json}");
+            assert_eq!(
+                read.lean,
+                RingLean::Gentle,
+                "the rest of the file kept: {json}"
+            );
+            assert_eq!(read.free, FreeBoards::default());
+        }
+
+        let mut view = TableView::default();
+        view.arrangement_by_seats.set(2, Some(Arrangement::Free));
+        let mut boards = [None; MAX_SEATS];
+        boards[1] = Some(Placed::new(glam::Vec2::new(0.1, -0.02), 0.5, 1.4, 1));
+        view.free.set(2, &boards);
+        let json = serde_json::to_string(&view).expect("writes");
+        let back: TableView = serde_json::from_str(&json).expect("reads");
+        assert_eq!(back, view);
+        assert_eq!(back.chosen(2), Arrangement::Free, "a duel remembers it too");
+        assert_eq!(back.free.at(2), boards);
     }
 
     /// *Automatic* is the default; v7's default name reads as it, every

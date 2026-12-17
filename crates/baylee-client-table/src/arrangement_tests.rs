@@ -108,6 +108,7 @@ fn p_opens_the_menu_and_esc_shuts_it() {
     );
     assert_eq!(duel.arrangement_menu, None, "P again shuts it");
 
+    // A duel off a phone has the ring and the free table: the menu opens.
     let mut duel = Duel::default();
     let mut measured = table(2);
     press(
@@ -117,7 +118,26 @@ fn p_opens_the_menu_and_esc_shuts_it() {
         &mut settings,
         &mut measured,
     );
-    assert_eq!(duel.arrangement_menu, None, "a duel has one arrangement");
+    assert_eq!(
+        duel.arrangement_menu,
+        Some(0),
+        "a duel has the free table too"
+    );
+    assert!(measured.switchable());
+    press(
+        &[Action::ArrangementMenu],
+        &[],
+        &mut duel,
+        &mut settings,
+        &mut measured,
+    );
+    // On a phone a duel has the ring alone: nothing to switch.
+    let mut measured = ArrangementFrame {
+        frame: Some(TableFrame::Phone),
+        ..table(2)
+    };
+    assert!(!measured.switchable(), "a phone's duel has one arrangement");
+    let mut duel = Duel::default();
     assert!(
         !press(
             &[Action::FocusHome],
@@ -128,6 +148,41 @@ fn p_opens_the_menu_and_esc_shuts_it() {
         ),
         "with the menu shut, other keys are the table's"
     );
+}
+
+/// At a free table the menu's last row is *arrange boards*: the arrows walk
+/// to it, and choosing it shuts the menu and starts the arranging, or ends
+/// it. At any other table the menu ends at *remember*.
+#[test]
+fn the_free_table_s_last_menu_row_arranges_its_boards() {
+    let mut duel = Duel::default();
+    let mut settings = crate::settings::ClientSettings::default();
+    let mut measured = table(4);
+    duel.arrangement = Arrangement::Free;
+    duel.arrangement_menu = Some(0);
+    let walk = |up, duel: &mut Duel, settings: &mut _, measured: &mut _| {
+        press(&[up], &[], duel, settings, measured);
+    };
+    walk(Action::NumberUp, &mut duel, &mut settings, &mut measured);
+    assert_eq!(duel.arrangement_menu, Some(ARRANGE_ROW));
+    walk(Action::NumberDown, &mut duel, &mut settings, &mut measured);
+    assert_eq!(duel.arrangement_menu, Some(0), "round past it");
+    duel.arrangement_menu = Some(ARRANGE_ROW);
+    press(
+        &[Action::Confirm],
+        &[],
+        &mut duel,
+        &mut settings,
+        &mut measured,
+    );
+    assert_eq!(duel.arrangement_menu, None, "the menu shuts");
+    assert!(duel.free.arranging, "the boards are in the pointer's hands");
+    press_row(&mut duel, &mut settings, &measured, ARRANGE_ROW);
+    assert!(!duel.free.arranging, "and back to play");
+    duel.arrangement = Arrangement::Ring;
+    duel.arrangement_menu = Some(0);
+    walk(Action::NumberUp, &mut duel, &mut settings, &mut measured);
+    assert_eq!(duel.arrangement_menu, Some(REMEMBER_ROW), "not at a ring");
 }
 
 /// `↑↓` walk the rows and come round, the remember row included.
@@ -278,22 +333,25 @@ fn the_arrangement_in_effect_reads_game_then_count_then_default() {
 }
 
 /// The settings' per-count stepper walks *Default* and the built
-/// arrangements, round both ways.
+/// arrangements, round both ways; a duel's row only those a duel takes.
 #[test]
 fn the_per_count_stepper_walks_default_and_the_built_ones() {
     let built: Vec<Option<Arrangement>> = std::iter::once(None)
         .chain(Arrangement::ALL.into_iter().filter(|a| a.built()).map(Some))
         .collect();
-    let mut at = None;
-    for want in built.iter().cycle().skip(1).take(built.len()) {
-        at = step_remembered(at, 1);
-        assert_eq!(at, *want);
+    let duel = [None, Some(Arrangement::Ring), Some(Arrangement::Free)];
+    for (seats, cycle) in [(4, built.as_slice()), (2, duel.as_slice())] {
+        let mut at = None;
+        for want in cycle.iter().cycle().skip(1).take(cycle.len()) {
+            at = step_remembered(seats, at, 1);
+            assert_eq!(at, *want, "{seats} seats");
+        }
+        assert_eq!(at, None, "round to the default");
+        assert_eq!(
+            step_remembered(seats, None, -1),
+            *cycle.last().expect("one at least")
+        );
     }
-    assert_eq!(at, None, "round to the default");
-    assert_eq!(
-        step_remembered(None, -1),
-        *built.last().expect("one at least")
-    );
 }
 
 /// A four-seat duel model at home, under `arrangement`, its board seated.

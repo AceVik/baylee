@@ -55,7 +55,10 @@ impl Inspection {
             && self.followed == duel.visiting
             && matches!(
                 duel.arrangement,
-                Arrangement::Ring | Arrangement::UprightRing | Arrangement::Pods
+                Arrangement::Ring
+                    | Arrangement::UprightRing
+                    | Arrangement::Pods
+                    | Arrangement::Free
             )
     }
 
@@ -253,7 +256,7 @@ fn adjust(
     mut after: Grip,
     mouse: bool,
 ) -> Option<Close> {
-    let (lo, hi) = duel.settled_layout()?.extent()?;
+    let (lo, hi) = duel.framed_layout()?.extent()?;
     let bounds = Rect::new(lo.x, -hi.y, hi.x, -lo.y);
     let fit = duel.inspection.close.map_or(from.distance, |c| c.fit);
     if mouse {

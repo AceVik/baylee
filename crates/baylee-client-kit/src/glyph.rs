@@ -275,3 +275,10 @@ pub const BAN: char = '\u{f05e}';
 /// builder's search and atop the Create-table form. Not a seat's mark: a
 /// language model at the table wears [`AI_MODEL`].
 pub const ASSIST: char = '\u{e2ca}';
+/// Four arrows from a middle (`up-down-left-right`, read out of the shipped
+/// `fa-solid-900.ttf` cmap): the free table's boards taken into the
+/// pointer's hands, to be moved, turned and sized.
+pub const MOVE: char = '\u{f0b2}';
+/// An arrow turning back on itself (`rotate-left`, from the same cmap):
+/// put back where it was.
+pub const UNDO: char = '\u{f2ea}';

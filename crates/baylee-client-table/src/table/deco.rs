@@ -79,7 +79,7 @@ pub fn sync_table_deco(
     mut glow_tex: Local<Option<Handle<Image>>>,
 ) {
     let active = theme.as_deref().map_or(TableTheme::Standard, |t| t.0);
-    let extent = duel.settled_layout().and_then(TableLayout::extent);
+    let extent = duel.framed_layout().and_then(TableLayout::extent);
     let tearing = duel.tear.is_some();
 
     let (Some((min, max)), false) = (extent, tearing || active == TableTheme::Standard) else {

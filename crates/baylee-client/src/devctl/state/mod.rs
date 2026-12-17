@@ -136,6 +136,9 @@ pub(super) struct Believed<'w, 's> {
     /// The table's UI scale (`hud::scale`): a node's box is reported in
     /// logical window pixels, where `/click` presses, not in the UI's units.
     ui: Option<Res<'w, UiScale>>,
+    /// The free table's frames as last drawn (`free::FramesShown`), in the
+    /// HUD's units: where a harness takes a board by its knob or a corner.
+    free_frames: Option<Res<'w, crate::free::FramesShown>>,
     /// Bounds of touch-only panels for finger tests. Export only the fixed
     /// control names below, never the contents of an inspected card.
     touch_panels: Query<
@@ -1657,8 +1660,59 @@ fn arrangement_json(believed: &Believed, duel: &Duel) -> String {
         }).collect::<Vec<_>>(),
         "tear": duel.tear.as_ref().map(|t| t.t),
         "follow_settling": duel.follow_settling,
+        "free": free_json(believed, duel),
     })
     .to_string()
+}
+
+/// The free table (`/state.arrangement.free`): whether the boards are being
+/// arranged, the board last taken and the one held, every placement as kept
+/// (whole units: hundred-thousandths of the table, hundredths of a degree,
+/// thousandths of size), each seat's raise, and while arranging each
+/// board's frame in logical window pixels — its four corners (near-left,
+/// near-right, far-right, far-left), its knob and its middle.
+fn free_json(believed: &Believed, duel: &Duel) -> serde_json::Value {
+    let ui = believed.ui();
+    let at = |p: Vec2| [p.x * ui, p.y * ui];
+    let boards: Vec<serde_json::Value> = duel
+        .free
+        .boards
+        .iter()
+        .enumerate()
+        .filter_map(|(board, placed)| {
+            placed.map(|p| {
+                serde_json::json!({
+                    "board": board, "x": p.x, "y": p.y,
+                    "turn": p.turn, "scale": p.scale, "rank": p.rank,
+                })
+            })
+        })
+        .collect();
+    let frames: Vec<serde_json::Value> = believed
+        .free_frames
+        .as_deref()
+        .map_or(&[][..], |f| f.0.as_slice())
+        .iter()
+        .map(|f| {
+            let middle = f.corners.iter().copied().sum::<Vec2>() / 4.0;
+            serde_json::json!({
+                "board": f.board,
+                "corners": f.corners.map(at),
+                "knob": at(f.knob),
+                "middle": at(middle),
+                "raise": f.raise,
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "arranging": duel.free.arranging,
+        "chosen": duel.free.chosen,
+        "holding": duel.free.hold.map(|h| h.board),
+        "seats": duel.free.seats,
+        "boards": boards,
+        "raises": duel.free.raises.iter().map(|(p, r)| serde_json::json!([p.get(), r])).collect::<Vec<_>>(),
+        "frames": frames,
+    })
 }
 
 /// The camera (DESIGN-v7 §2.7): the rig it is going to, the rig it is at,

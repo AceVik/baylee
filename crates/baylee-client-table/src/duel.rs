@@ -1752,6 +1752,22 @@ impl Duel {
         self.tear.as_ref().map(Tear::to).or(self.layout.as_ref())
     }
 
+    /// The table the camera, the slab and a theme's dressing are framed to:
+    /// [`Self::settled_layout`], except at a free table, where it is the
+    /// ring the player's boards are laid over (`free::FreeTable::base`). A
+    /// board the player moves moves on a table that holds still — the
+    /// camera never refits under the pointer that carries it — and every
+    /// board's middle is kept on that ring's felt, so the frame holds every
+    /// board. What draws a seat where it **is** reads the laid boards.
+    #[must_use]
+    pub fn framed_layout(&self) -> Option<&TableLayout> {
+        self.tear
+            .as_ref()
+            .map(Tear::to)
+            .or(self.free.base.as_ref())
+            .or(self.layout.as_ref())
+    }
+
     /// A seat's slot if its board is drawn: on the felt, or swinging out of
     /// a tear (DESIGN-v8 §0, the owner's tear).
     #[must_use]
@@ -1767,11 +1783,16 @@ impl Duel {
 
     /// The seat the **camera** visits: [`Self::visiting`] under a camera
     /// arrangement, nothing under a layout one, whose seat of interest is
-    /// answered by moving cards while the camera stays home (DESIGN-v8 §0).
+    /// answered by moving cards while the camera stays home (DESIGN-v8 §0),
+    /// and nothing while the free table's boards are being arranged: the
+    /// hands that hold them hold the table still.
     #[must_use]
     pub fn camera_visit(&self) -> Option<PlayerId> {
-        self.visiting
-            .filter(|_| !self.arrangement.moves_cards() && !self.inspection.overview(self))
+        self.visiting.filter(|_| {
+            !self.arrangement.moves_cards()
+                && !self.inspection.overview(self)
+                && !self.free.arranging
+        })
     }
 
     /// Which tap the ability sheet is asking the colour of, if it is asking.

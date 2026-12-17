@@ -56,7 +56,11 @@ pub struct SeatPresses<'w, 's> {
 /// pending choice: it selects a target, declares an attacker, or plays a card.
 /// Resolving that here rather than in the renderer keeps one place where a
 /// click becomes an action.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one branch per clickable widget kind
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    clippy::type_complexity
+)] // one branch per clickable widget kind; the readers grouped to fit bevy's count
 pub fn pointer(
     mut clicks: MessageReader<PointerClick>,
     cards: Query<&CardVisual>,
@@ -77,9 +81,11 @@ pub fn pointer(
     mut duel: ResMut<Duel>,
     mut prefs: ResMut<crate::prefs::Prefs>,
     mut touched: ResMut<crate::touch::Touched>,
-    (keys, outer): (
+    (keys, outer, arranging, covering): (
         Option<Res<ButtonInput<KeyCode>>>,
         Option<Res<crate::outside::OuterKeys>>,
+        crate::free::OverTheHud,
+        crate::free::Covering,
     ),
 ) {
     let whole = shift_held(keys.as_deref());
@@ -87,7 +93,21 @@ pub fn pointer(
         if duel.inspection.consumed(click.pointer.id) || touched.reading.blocked(click.pointer.id) {
             continue;
         }
+        // While the free table's boards are being arranged, the table's own
+        // presses — a card, a pile, the felt, a seat's plate or step — move
+        // boards (`free::hold_the_boards`) and answer nothing here; the HUD
+        // around the table plays on.
+        if duel.free.arranging && arranging.on_the_table(click.entity) {
+            continue;
+        }
         let e = click.entity;
+        // A card a board drawn over its own covers where it was pressed is
+        // not the press's: the press is on the board on top (`free::covered`).
+        if find_in_lineage(e, &cards, &parents)
+            .is_some_and(|card| covering.covered(&duel, click.pointer.position, card.object))
+        {
+            continue;
+        }
         if let Some(card) = find_in_lineage(e, &cards, &parents) {
             if duel.tear.is_some() || choices.dragged(click) {
                 continue;
@@ -504,12 +524,13 @@ pub fn pointer_hover(
     piles: Query<&crate::table::PileVisual>,
     parents: Query<&ChildOf>,
     places: Query<&GlobalTransform>,
-    (table_camera, hovers, ui_nodes, ui, group_toggles): (
+    (table_camera, hovers, ui_nodes, ui, group_toggles, covering): (
         TableCamera,
         Option<Res<bevy::picking::hover::HoverMap>>,
         Query<(&ComputedNode, &UiGlobalTransform)>,
         Option<Res<UiScale>>,
         Query<&crate::hud::stack::StackGroupToggle>,
+        crate::free::Covering,
     ),
     mut duel: ResMut<Duel>,
 ) {
@@ -523,6 +544,21 @@ pub fn pointer_hover(
     if duel.hovered != *last {
         *source = HoverSource::Elsewhere;
         *zone = None;
+    }
+    // While the free table's boards are being arranged the pointer moves
+    // boards: no card on the table opens its preview, no pile its fan.
+    let arranging = duel.free.arranging;
+    if arranging {
+        if duel.hovered.is_some() && matches!(*source, HoverSource::Table | HoverSource::HeldTable)
+        {
+            duel.hovered = None;
+            duel.hovered_at = None;
+            *source = HoverSource::Elsewhere;
+            *zone = None;
+        }
+        if duel.hovered_pile.is_some() {
+            duel.hovered_pile = None;
+        }
     }
 
     // A hovered card can leave without ever firing an `Out`, and playing the
@@ -594,8 +630,21 @@ pub fn pointer_hover(
         }
     }
 
-    if moves.read().next().is_some() {
+    let moved_to = moves.read().last().map(|m| m.position);
+    if moved_to.is_some() {
         *grace = 3;
+    }
+    // A table card hovered where it lies bare, the pointer then carried
+    // onto the part a board drawn over it covers: the pointer is on that
+    // board now, and the card lets go (`free::covered`).
+    if let (Some(at), Some(object)) = (moved_to, duel.hovered)
+        && *source == HoverSource::Table
+        && covering.covered(&duel, at, object)
+    {
+        duel.hovered = None;
+        duel.hovered_at = None;
+        *source = HoverSource::Elsewhere;
+        *zone = None;
     }
     // Not an early return, because the last line has to run on every path:
     // a `*last` left behind would make this system read its own write as
@@ -622,7 +671,10 @@ pub fn pointer_hover(
             // later than the card reports its `Over`.
             duel.hovered_pile = None;
             if let Some((card, v)) = lineage_bearer(over.entity, &cards, &parents) {
-                if matches!(over.pointer.id, PointerId::Touch(_)) {
+                if arranging
+                    || matches!(over.pointer.id, PointerId::Touch(_))
+                    || covering.covered(&duel, at, v.object)
+                {
                     continue;
                 }
                 duel.hovered = Some(v.object);
@@ -700,7 +752,8 @@ pub fn pointer_hover(
                 duel.hovered = Some(t.object);
                 duel.hovered_at = Some(choice_spot(row, at, &ui_nodes, ui.as_deref()));
                 *source = HoverSource::Choice;
-            } else if let Some(pile) = find_in_lineage(over.entity, &piles, &parents) {
+            } else if !arranging && let Some(pile) = find_in_lineage(over.entity, &piles, &parents)
+            {
                 // A *place* rather than a card, which in practice means a
                 // library. It writes neither `hovered` nor `hovered_at`:
                 // there is no card here to look at, and a pile that opened

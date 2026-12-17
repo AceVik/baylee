@@ -288,7 +288,7 @@ impl SettingsPress {
             SettingsPress::ArrangementForSeats(seats, step) => device(settings, |s| {
                 let seats = usize::from(seats);
                 let now = s.table.arrangement_by_seats.get(seats);
-                let next = crate::arrangement::step_remembered(now, step);
+                let next = crate::arrangement::step_remembered(seats, now, step);
                 s.table.arrangement_by_seats.set(seats, next);
                 next != now
             }),
