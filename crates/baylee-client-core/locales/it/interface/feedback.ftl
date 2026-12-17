@@ -87,6 +87,7 @@ ReportConfirmPlayerNames =
        *[other] { $count } nomi di giocatori
     }
 ReportGoesGateway = Va a { $gateway } con la tua sessione
+ReportAccountBug = Baylee associa questa segnalazione di errore al tuo account. Dal 1° gennaio 2027 alle 00:00 (ora di Berlino), ogni nuova segnalazione conta una volta sola.
 ReportOpen = Segnala un problema
 ReportTopic = Categoria
 ReportDescription = Descrizione

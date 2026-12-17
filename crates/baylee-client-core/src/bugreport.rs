@@ -526,6 +526,7 @@ impl Gathered {
         let local_record = self.record(consent, send_record).cloned();
         Submission {
             kind,
+            bughunter_request_id: None,
             text: text.to_string(),
             // A report is about a game of the gateway's or a local one: a
             // record the client wrote never rides under a game id.
@@ -541,6 +542,10 @@ impl Gathered {
 pub struct Submission {
     /// What kind of report.
     pub kind: Kind,
+    /// Only the reviewed, authenticated Bug flow can attach a retry ID.
+    /// It stays outside the diagnostic dump and carries no account identity.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bughunter_request_id: Option<uuid::Uuid>,
     /// What the player wrote.
     pub text: String,
     /// The game it was written during, when it was a networked one. The

@@ -19,6 +19,15 @@ pub const FORMER: &[&str] = &[];
 /// What the live gateway calls itself (its `BAYLEE_GATEWAY_NAME`).
 pub const PINNED_NAME: &str = "Baylee Sanctuary";
 
+const LIVE_ALIAS: &str = "https://gateway.baylee.app";
+
+/// Exact public origins of Baylee Sanctuary, including its second TLS name.
+/// A gateway's display name or a configured direct reporting URL cannot qualify.
+#[must_use]
+pub fn is_official(url: &str) -> bool {
+    matches!(url.trim_end_matches('/'), KEYED | LIVE_ALIAS)
+}
+
 /// Whether an address is the pinned one.
 #[must_use]
 pub fn is_pinned(url: &str) -> bool {
@@ -57,9 +66,8 @@ pub fn keyed(url: &str) -> &str {
 /// This affects neither gateway tickets nor standalone password vaults.
 #[must_use]
 pub fn chat_origins(url: &str) -> (&str, Option<&'static str>) {
-    const ALIAS: &str = "https://gateway.baylee.app";
     match url.trim_end_matches('/') {
-        KEYED | ALIAS => (KEYED, Some(ALIAS)),
+        KEYED | LIVE_ALIAS => (KEYED, Some(LIVE_ALIAS)),
         other => (keyed(other), None),
     }
 }
@@ -68,6 +76,8 @@ pub fn chat_origins(url: &str) -> (&str, Option<&'static str>) {
 #[test]
 fn central_chat_is_shared_only_by_the_two_exact_live_origins() {
     let alias = "https://gateway.baylee.app";
+    assert!(is_official(KEYED));
+    assert!(is_official(&format!("{alias}/")));
     assert_eq!(chat_origins(KEYED), (KEYED, Some(alias)));
     assert_eq!(chat_origins(&format!("{alias}/")), chat_origins(KEYED));
     for url in [
@@ -75,7 +85,9 @@ fn central_chat_is_shared_only_by_the_two_exact_live_origins() {
         "https://gateway.baylee.app/other",
         "https://gateway.baylee.app.example",
         "https://baylee.acevik.de:123",
+        "https://gateway.baylee.app@elsewhere.invalid",
     ] {
+        assert!(!is_official(url));
         assert_eq!(chat_origins(url), (url, None));
     }
 }

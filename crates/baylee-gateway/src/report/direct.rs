@@ -268,7 +268,8 @@ pub async fn post_direct(
             }),
         }),
     };
-    let report_id = super::file_with_central(feedback, bridge, &said, record, Some(slot)).await?;
+    let report_id =
+        super::file_with_central(feedback, bridge, &said, record, Some(slot), None).await?;
     Ok((StatusCode::CREATED, Json(Created { report_id })))
 }
 

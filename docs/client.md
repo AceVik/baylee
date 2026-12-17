@@ -11830,12 +11830,29 @@ official gateway in a release) name, else the feedback service the settings
 `https`, or `http` to this machine), else none: the form then says it needs a gateway and has no
 Send. A direct report goes under `report_device`, a random id made with
 the first (`kept_device_id`, `getrandom`), fitted to the service's 1 MiB
-(`Submission::sealed_direct`). A direct report and any report carrying a
-record first show a confirmation (`form::confirmation`, from
+(`Submission::sealed_direct`). Direct reports, account-linked bugs and
+reports carrying a record first show a confirmation (`form::confirmation`, from
 `ReportForm::parts`: where it goes, the words, each ticked part, the
 record in the danger colour, the device id); keys do not edit the words
 under it, `Esc` goes back, and only "Send now" sends
 (`docs/feedback.md` §"Straight from a client").
+
+A manual Bug filed through the official gateway while signed in with
+an active Central account has a separate account notice. The form shows
+the notice below the destination and repeats it at the top of the required
+review. Only the reviewed submission sends `bughunter_request_id`, a UUIDv7
+outside the diagnostic `client` object. The preview shows the same field.
+The client sends no account identifier in the report. The gateway determines
+the account from the authenticated session. A change of login invalidates
+the review. A failed or ambiguous response keeps the draft's ID for retry
+in that session. A valid receipt retires the ID. Guests, direct reports,
+other gateways, other topics and automatic crash reports keep the previous
+envelope.
+
+Central decides the cutoff for the account counter. New eligible reports
+count once from 1 January 2027 at 00:00 in Berlin (31 December 2026 at
+23:00 UTC). An earlier submission cannot gain credit by a later retry.
+See [reports and crash reports](privacy.md#reports-and-crash-reports-309-310-314).
 
 Crashes: `report::install_panic_hook`, called by `standalone::run` right
 after the store opens, writes `crash-report.json` and chains the previous
@@ -11876,9 +11893,8 @@ has — open until a player closes it, and then closed on this device's
 next report too (`ClientSettings.report_attachments_closed`). The count
 is redrawn in place with a tick, like the ticks themselves, so a tick
 never rebuilds the form. Signed in, a line says where it goes ("Goes to
-<gateway> with your session"); "Show what is sent" is the preview of the
-exact body. None of this touches the payload: the builder and its tests
-in client-core are unchanged.
+<gateway> with your session"). "Show what is sent" previews the body,
+with image and recording data represented by their sizes.
 
 Category and description have their own headings on larger displays.
 The attachment count stays visible while packing runs. A spinner marks
@@ -12679,12 +12695,22 @@ update is staged or fetched in the lobby, a four-step indicator
   cancelled, and the release notes; **Updated to X** after an update, with
   its release notes.
 
-In the lobby, collapsible **What's new** (simplified plain-text release
-notes from the release body) and **Details** (old → new version, target,
-archive size, publication date, Ed25519 + SHA-256 verified badge once past
-verification, elapsed transfer time, average/peak speed, streams, retries)
-folds stand under the card's text and scroll inside the card body while the
-actions stay pinned.
+In the lobby **What's new** shows up to 40 lines of simplified release
+notes. **Details** lists the installed and offered versions, build target,
+archive size and publication date. Its transfer summary follows elapsed
+time, average and peak speeds, parallel streams, resumed bytes and retries
+while open. The final sample stays visible at restart. The signature badge
+appears only once verification succeeds.
+
+Each section can open independently. Toggling it keeps its header, the
+other section, the meter and the buttons in place in the UI tree. Opening
+an overflowing section reveals its start once. The slim scrollbar uses the
+existing padding, so it leaves line widths unchanged. A stage or scale
+change preserves the reading position for the same release. Closing a
+section or enlarging the window clamps that position to the new range.
+The restart and install-on-quit actions share a row where they fit, with
+the reminder below in the lobby. Narrow windows stack the buttons, and
+short windows let the pinned footer scroll separately from the text.
 
 Every card but the ready one has a close mark, which hides it for the
 session; **Install on quit** and **Remind me later** do that for the ready
@@ -12698,11 +12724,17 @@ update X · 45%"), and the settings' status line says the whole download line
 or how long ago the last check finished. The pages open only over `https`,
 or a loopback stub.
 
-A reading writes only the bar's width (in tenths of a percent), the two
-numbers, the statistics/retry line and the sparkline bar heights, compared
-before writing; `UpdateNotice::progress`, `speeds` and `retry` stand beside
-`shown`, so the card, the table menu and its revision rebuild only when the
-stage or folds change, and a download relays nothing else out. The settings
+A reading updates the bar's width in tenths of a percent, its caption,
+the statistics, the sparkline and any open transfer summary. Each part
+compares before writing. Between readings a transform eases the fill
+from its last visible position unless reduced motion is enabled. The card
+reserves space for the first percentage and graph captions. An unknown
+archive size shows a connecting state. During a retry the stale rate and
+ETA disappear and the countdown advances even without a new reading.
+`UpdateNotice::progress`, `speeds` and `retry` live separately from
+`shown` so samples leave the card and table-menu controls intact.
+
+The settings
 screen has "Check for updates automatically" (off: no request at all, until
 "Check for updates" is pressed), "Update automatically", "Parallel
 downloads" (on by default; off forces a single stream), and "Check for
@@ -12712,7 +12744,8 @@ updates" with the last-checked timestamp, kept per device in `update.json`.
 `POST /shell {"update":{"stage":…}}` feeds the card the reports the thread
 would send, by the same path (`update/native/dev.rs`): `offered` (`size`,
 `notes`), `found`, `downloading` (`received`, `total`, `rate`, `left`,
-`streams`, `reused`, `retries`, `sparkline`), `retrying` (`attempt`, `of`,
+`average`, `peak`, `elapsed_ms`, `streams`, `reused`, `retries`, `sparkline`),
+`retrying` (`attempt`, `of`,
 `wait_secs`, `why`), `paused` (`received`, `total`), `cancelled`,
 `verifying`, `unpacking`, `staged`, `failed` (`reason`), `nospace` (`need`,
 `free`), `available` (`why`: `dev`, `off`, `unsigned`, `folder`, `cancelled`,

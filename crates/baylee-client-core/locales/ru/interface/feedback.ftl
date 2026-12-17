@@ -93,6 +93,7 @@ ReportConfirmPlayerNames =
        *[other] { $count } имени игрока
     }
 ReportGoesGateway = Отправляется на { $gateway } с вашим сеансом
+ReportAccountBug = Baylee привязывает это сообщение об ошибке к вашей учётной записи. С 1 января 2027 года, 00:00 по берлинскому времени, каждое новое сообщение учитывается один раз.
 ReportOpen = Сообщить о проблеме
 ReportTopic = Категория
 ReportDescription = Описание
