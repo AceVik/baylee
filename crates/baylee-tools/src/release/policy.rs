@@ -39,6 +39,79 @@ pub(super) const REQUIRED_JOBS: [&str; 19] = [
     "msrv",
 ];
 
+/// The targets whose client a release builds from a profile of its own
+/// commit: the rows of `client-packages.yml` with a `profile:`, the rows of
+/// `ci.yml`'s `pgo` matrix (tests hold the three together). Every one of
+/// them needs a machine that runs its client (`docs/releasing.md` §"The
+/// client's profile").
+pub(crate) const PROFILED_TARGETS: [&str; 3] = [
+    "aarch64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+];
+
+/// Where a release row may be built besides GitHub's own runners: the label
+/// of the owner's runner its `away` names (`client-packages.yml`; a test
+/// holds the two together). A row not listed builds on GitHub's alone.
+pub(super) const OWN_RUNNERS: [(&str, &str); 4] = [
+    ("x86_64-unknown-linux-gnu", "baylee-acenb-jammy"),
+    ("x86_64-pc-windows-msvc", "baylee-bigace"),
+    ("aarch64-apple-darwin", "baylee-vm"),
+    ("x86_64-apple-darwin", "baylee-vm"),
+];
+
+/// Where a target's client profile may be trained in CI: the label each
+/// `pgo` row's `trainer` names (`ci.yml`). Not set up yet on acenb and
+/// bigace (16.12.2026): until their switches are on, every profile is
+/// trained by hand and awaited from the draft `client-profiles`.
+pub(super) const TRAINERS: [(&str, &str); 3] = [
+    ("aarch64-apple-darwin", "baylee-vm"),
+    ("x86_64-unknown-linux-gnu", "baylee-acenb-gpu"),
+    ("x86_64-pc-windows-msvc", "baylee-bigace-gpu"),
+];
+
+/// The parts of the server package (`ci.yml`'s `server-build` matrix, as
+/// `baylee-server-package part` names them) and the one owner's runner they
+/// may build on besides GitHub's `ubuntu-22.04`.
+pub(super) const SERVER_PARTS: [&str; 5] = [
+    "programs",
+    "engine-standard",
+    "engine-standard-loops",
+    "engine-tower",
+    "trees",
+];
+pub(super) const SERVER_RUNNER: &str = "baylee-acenb-jammy";
+
+/// What a promotion has to find in its source run beyond what every one
+/// does (a successful main push at this commit, `REQUIRED_JOBS`, the six
+/// packages).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Evidence {
+    /// A dry run's (`promote-ci`): the packages of any full main push.
+    Promotion,
+    /// A tag's: the version commit's release packages, built in `dist` with
+    /// their engine components, every leg green on a runner its row may use;
+    /// with `profiled`, also the client profiles and what each profiled row
+    /// built from.
+    Release { profiled: bool },
+    /// A tag's server package: its five parts and the package made of them,
+    /// built in that run where the server's rules say.
+    Server,
+}
+
+impl Evidence {
+    /// The words after `verify-run` or `resolve` that name it.
+    pub(super) fn parse(words: &[&str]) -> Result<Self> {
+        Ok(match words {
+            [] => Self::Promotion,
+            ["--release"] => Self::Release { profiled: false },
+            ["--release", "--profiled"] => Self::Release { profiled: true },
+            ["--server"] => Self::Server,
+            _ => bail!("evidence is --release [--profiled] or --server"),
+        })
+    }
+}
+
 pub(super) struct Identity {
     pub repository: String,
     pub commit: String,
@@ -119,10 +192,21 @@ pub(super) fn unproven_jobs(jobs: &[Value]) -> Vec<&'static str> {
         .collect()
 }
 
+#[cfg(test)]
 pub(super) fn verify_run(
     run: &str,
     identity: &Identity,
     api: &mut impl FnMut(&str) -> Result<Value>,
+) -> Result<()> {
+    verify_run_for(run, identity, api, Evidence::Promotion)
+}
+
+/// `verify_run`, and what `evidence` asks of the run on top.
+pub(super) fn verify_run_for(
+    run: &str,
+    identity: &Identity,
+    api: &mut impl FnMut(&str) -> Result<Value>,
+    evidence: Evidence,
 ) -> Result<()> {
     ensure!(
         !run.is_empty() && run.bytes().all(|b| b.is_ascii_digit()),
@@ -142,22 +226,134 @@ pub(super) fn verify_run(
     );
     let artifacts = pages(api, &format!("{base}/artifacts"), "artifacts")?;
     for (target, _) in TARGETS {
-        let name = format!("client-{target}");
-        let matches: Vec<_> = artifacts
-            .iter()
-            .filter(|a| a["name"].as_str() == Some(&name))
-            .collect();
         ensure!(
-            matches.len() == 1 && matches[0]["expired"].as_bool() == Some(false),
+            one_artifact(&artifacts, &format!("client-{target}")),
             "missing/expired/ambiguous {target} package; rerun CI on main at this commit"
+        );
+    }
+    match evidence {
+        Evidence::Promotion => Ok(()),
+        Evidence::Release { profiled } => release_evidence(&jobs, &artifacts, profiled),
+        Evidence::Server => server_evidence(&jobs, &artifacts),
+    }
+}
+
+/// Exactly one artifact of this name, and not expired.
+fn one_artifact(artifacts: &[Value], name: &str) -> bool {
+    let matches: Vec<_> = artifacts
+        .iter()
+        .filter(|a| a["name"].as_str() == Some(name))
+        .collect();
+    matches.len() == 1 && matches[0]["expired"].as_bool() == Some(false)
+}
+
+/// The one job of this name ran, passed, and ran on GitHub's runners or on
+/// the owner's runner labelled `own`: "built where the rules say". GitHub
+/// files its own runners under the group `GitHub Actions`; the owner's carry
+/// `self-hosted` and their label among the labels the job asked for.
+fn job_ran_where_allowed(jobs: &[Value], name: &str, own: Option<&str>) -> Result<()> {
+    let matches: Vec<_> = jobs
+        .iter()
+        .filter(|job| job["name"].as_str() == Some(name))
+        .collect();
+    ensure!(
+        matches.len() == 1,
+        "the version commit's run has no job {name}, or more than one: was it a release run (`chore(release)`)?"
+    );
+    let job = matches[0];
+    ensure!(
+        job["conclusion"].as_str() == Some("success"),
+        "{name} did not pass in the version commit's run"
+    );
+    let labels: Vec<&str> = job["labels"].as_array().map_or_else(Vec::new, |labels| {
+        labels.iter().filter_map(Value::as_str).collect()
+    });
+    let hosted = job["runner_group_name"].as_str() == Some("GitHub Actions")
+        && !labels.contains(&"self-hosted");
+    let owned = labels.contains(&"self-hosted") && own.is_some_and(|own| labels.contains(&own));
+    ensure!(
+        hosted || owned,
+        "{name} ran on {:?} ({labels:?}), which its row may not build on",
+        job["runner_name"].as_str().unwrap_or("an unknown runner")
+    );
+    Ok(())
+}
+
+fn label(table: &[(&str, &'static str)], target: &str) -> Option<&'static str> {
+    table
+        .iter()
+        .find(|(row, _)| *row == target)
+        .map(|(_, label)| *label)
+}
+
+/// What only the version commit's release path leaves: every leg of every
+/// package row green where its row may build, the engine components a
+/// release publishes, and with `profiled` the profiles and the record of
+/// what each profiled row built from. A main push that missed the release
+/// path has none of it, so its `package-check` builds are never a tag's.
+fn release_evidence(jobs: &[Value], artifacts: &[Value], profiled: bool) -> Result<()> {
+    for (target, _) in TARGETS {
+        let own = label(&OWN_RUNNERS, target);
+        for leg in [
+            format!("packages / build ({target}, engine)"),
+            format!("packages / build ({target}, renderer)"),
+            format!("packages / package ({target})"),
+        ] {
+            job_ran_where_allowed(jobs, &leg, own)?;
+        }
+        let component = format!("client-engine-component-{target}");
+        ensure!(
+            one_artifact(artifacts, &component),
+            "missing/expired/ambiguous {component}: the version commit's run built no release packages"
+        );
+    }
+    if profiled {
+        job_ran_where_allowed(jobs, "client-profile", None)?;
+        ensure!(
+            one_artifact(artifacts, "client-profile"),
+            "missing/expired/ambiguous client-profile in the version commit's run"
+        );
+        for target in PROFILED_TARGETS {
+            job_ran_where_allowed(jobs, &format!("pgo ({target})"), label(&TRAINERS, target))?;
+            let record = format!("profile-build-{target}");
+            ensure!(
+                one_artifact(artifacts, &record),
+                "missing/expired/ambiguous {record}: the {target} row was not built from its profile"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The server package's parts and the package, built in the version
+/// commit's run on GitHub's `ubuntu-22.04` or acenb's 22.04 container.
+fn server_evidence(jobs: &[Value], artifacts: &[Value]) -> Result<()> {
+    for part in SERVER_PARTS {
+        job_ran_where_allowed(jobs, &format!("server-build ({part})"), Some(SERVER_RUNNER))?;
+    }
+    job_ran_where_allowed(jobs, "server-package", None)?;
+    for name in ["server-package", "server-packer"] {
+        ensure!(
+            one_artifact(artifacts, name),
+            "missing/expired/ambiguous {name} in the version commit's run"
         );
     }
     Ok(())
 }
 
+#[cfg(test)]
 pub(super) fn resolve(
     identity: &Identity,
     api: &mut impl FnMut(&str) -> Result<Value>,
+) -> Result<String> {
+    resolve_for(identity, api, Evidence::Promotion)
+}
+
+/// `resolve`, holding the run to `evidence`.
+pub(super) fn resolve_for(
+    identity: &Identity,
+    api: &mut impl FnMut(&str) -> Result<Value>,
+    evidence: Evidence,
 ) -> Result<String> {
     let response = api(&format!(
         "repos/{}/actions/workflows/ci.yml/runs?head_sha={}&event=push&branch=main&status=success&per_page=100",
@@ -174,7 +370,7 @@ pub(super) fn resolve(
                 .to_string();
             // Deliberately fail on a newest matching run with incomplete gates;
             // do not silently fall back to another run's packages.
-            verify_run(&id, identity, api)?;
+            verify_run_for(&id, identity, api, evidence)?;
             return Ok(id);
         }
     }

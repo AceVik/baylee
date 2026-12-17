@@ -9,17 +9,28 @@ use std::{
     path::Path,
 };
 
+/// Rewraps the verified x86 packages under `packages` into `out`: all three,
+/// or with `only` that one row's, which is how each x86 row makes its own
+/// in the job that packs or promotes it (`client-packages.yml`), beside the
+/// other rows rather than after all of them.
 pub(super) fn write(
     packages: &Path,
     out: &Path,
     version: &str,
     run: &str,
     identity: &policy::Identity,
+    only: Option<&str>,
 ) -> Result<()> {
     ensure!(!out.exists(), "compatibility output already exists");
+    if let Some(target) = only {
+        ensure!(
+            target.starts_with("x86_64-") && policy::TARGETS.iter().any(|(t, _)| *t == target),
+            "{target} has no compatibility archive: only the x86-64 rows do"
+        );
+    }
     let staging = tempfile::tempdir_in(out.parent().context("missing output parent")?)?;
     for (target, extension) in policy::TARGETS {
-        if !target.starts_with("x86_64-") {
+        if !target.starts_with("x86_64-") || only.is_some_and(|only| only != target) {
             continue;
         }
         let directory = package_dir(packages, target);
@@ -194,6 +205,71 @@ mod tests {
         let nested = dir.path().join(format!("client-{target}"));
         fs::create_dir(&nested)?;
         assert_eq!(package_dir(dir.path(), target), nested);
+        Ok(())
+    }
+
+    /// Each x86 row rewraps its own package in the job that packs or
+    /// promotes it, with nothing of the other rows in reach; a row without a
+    /// compatibility name is refused.
+    #[test]
+    fn one_x86_row_makes_its_own_compatibility_archive() -> Result<()> {
+        let version = "0.4.2-beta.o1";
+        let target = "x86_64-pc-windows-msvc";
+        let identity = policy::Identity {
+            repository: "AceVik/baylee".into(),
+            commit: "a".repeat(40),
+        };
+        let dir = tempfile::tempdir()?;
+        let packages = dir.path().join("out");
+        fs::create_dir(&packages)?;
+        let names = artifacts::names(version, target)?;
+        let source = format!("baylee-client-{version}-{target}");
+        let mut writer = zip::ZipWriter::new(File::create(packages.join(&names.archive))?);
+        writer.start_file(
+            format!("{source}/baylee-runtime.exe"),
+            zip::write::SimpleFileOptions::default(),
+        )?;
+        writer.write_all(b"canonical binary")?;
+        writer.finish()?;
+        for installer in &names.installers {
+            fs::write(packages.join(installer), b"installer")?;
+        }
+        artifacts::write(&packages, version, target, "7", &identity, "dist")?;
+
+        let out = dir.path().join("legacy");
+        write(&packages, &out, version, "7", &identity, Some(target))?;
+        let legacy = format!("{source}-v2.zip");
+        let mut made: Vec<_> = fs::read_dir(&out)?
+            .map(|entry| entry.map(|e| e.file_name().to_string_lossy().into_owned()))
+            .collect::<std::io::Result<_>>()?;
+        made.sort();
+        assert_eq!(made, [legacy.clone(), format!("{legacy}.sha256")]);
+        let mut archive = zip::ZipArchive::new(File::open(out.join(&legacy))?)?;
+        assert!(
+            archive
+                .by_name(&format!("{source}-v2/baylee-runtime.exe"))
+                .is_ok()
+        );
+
+        // Another run's package is not this row's, and an arm row has no
+        // compatibility name.
+        let elsewhere = dir.path().join("elsewhere");
+        assert!(write(&packages, &elsewhere, version, "8", &identity, Some(target)).is_err());
+        let arm = dir.path().join("arm");
+        assert!(
+            write(
+                &packages,
+                &arm,
+                version,
+                "7",
+                &identity,
+                Some("aarch64-apple-darwin")
+            )
+            .is_err()
+        );
+        // All three at once still needs all three.
+        let all = dir.path().join("all");
+        assert!(write(&packages, &all, version, "7", &identity, None).is_err());
         Ok(())
     }
 

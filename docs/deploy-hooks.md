@@ -378,8 +378,9 @@ sudoers rule.
 signature or archive yet, or a download that failed on the way: nothing
 changes, the log says it waits, and the next run asks again. The release
 `server/<tag>` is published whole (`gh release create` uploads to a
-draft), as soon as the package is signed and while the client rows may
-still build; a re-run takes the manifest away first and puts it back last.
+draft), as soon as the package is signed: built at the version commit since
+0.4.2, it is signed minutes after the tag, whatever the client release is
+doing. A re-run takes the manifest away first and puts it back last.
 A signature or archive that does not fit the manifest is fetched against
 the manifest once more: gone or another, the release was being replaced
 while it was read, and that too is a wait, not a refusal.

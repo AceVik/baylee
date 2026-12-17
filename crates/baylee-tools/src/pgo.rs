@@ -19,6 +19,12 @@ mod training;
 /// The draft release that holds the client's profiles.
 const PROFILES: &str = "client-profiles";
 
+/// A client profile's name in the draft and in a run's artifacts: its target
+/// and the commit it was trained at.
+pub(crate) fn profile_name(triple: &str, commit: &str) -> String {
+    format!("client-{triple}-{commit}.profdata")
+}
+
 use std::{
     ffi::OsString,
     fs,
@@ -63,7 +69,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             )
         }
         _ => bail!(
-            "usage: cargo tools pgo engine-server [all|standard|standard-loops|tower] | baylee-train --model <export> [--catalog-superset | --catalog-drift] | client [--target <triple>] [--publish | ship <profile>] | train <client> [scene] | compare <plain> <profiled> [rounds]"
+            "usage: cargo tools pgo engine-server [all|standard|standard-loops|tower] | baylee-train --model <export> [--catalog-superset | --catalog-drift] | client [--target <triple>] [--publish | --save <dir> | ship <profile>] | train <client> [scene] | compare <plain> <profiled> [rounds]"
         ),
     }
 }
@@ -74,6 +80,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
 struct ClientArgs<'a> {
     triple: Option<&'a str>,
     publish: bool,
+    save: Option<&'a str>,
     ship: Option<&'a str>,
 }
 
@@ -81,6 +88,7 @@ fn client_args<'a>(args: &[&'a str]) -> Result<ClientArgs<'a>> {
     let mut parsed = ClientArgs {
         triple: None,
         publish: false,
+        save: None,
         ship: None,
     };
     let mut args = args.iter().copied();
@@ -90,6 +98,9 @@ fn client_args<'a>(args: &[&'a str]) -> Result<ClientArgs<'a>> {
             "--target" if parsed.triple.is_none() => {
                 parsed.triple = Some(args.next().context("--target names a triple")?);
             }
+            "--save" if parsed.save.is_none() => {
+                parsed.save = Some(args.next().context("--save names a directory")?);
+            }
             "ship" if parsed.ship.is_none() => {
                 parsed.ship = Some(args.next().context("ship names a profile")?);
             }
@@ -97,8 +108,12 @@ fn client_args<'a>(args: &[&'a str]) -> Result<ClientArgs<'a>> {
         }
     }
     ensure!(
-        !(parsed.publish && parsed.ship.is_some()),
-        "ship builds from a profile, --publish uploads one it made"
+        [parsed.publish, parsed.save.is_some(), parsed.ship.is_some()]
+            .into_iter()
+            .filter(|asked| *asked)
+            .count()
+            <= 1,
+        "ship builds from a profile, --publish uploads one it made and --save keeps it"
     );
     Ok(parsed)
 }
@@ -115,7 +130,12 @@ fn client_command(root: &Path, target: &Path, args: &[&str]) -> Result<()> {
         ship(root, target, Path::new(profile), &triple)
     } else {
         can_run(&host()?, &triple)?;
-        client(root, target, &triple, args.publish)
+        let hand = match (args.publish, args.save) {
+            (true, _) => Hand::Publish,
+            (false, Some(dir)) => Hand::Save(Path::new(dir)),
+            (false, None) => Hand::Build,
+        };
+        client(root, target, &triple, hand)
     }
 }
 
@@ -231,13 +251,28 @@ fn client_plan(root: &Path, target: &Path, triple: &str) -> Result<ClientPlan> {
     })
 }
 
-fn client(root: &Path, target: &Path, triple: &str, publish: bool) -> Result<()> {
+/// What becomes of a trained client profile.
+#[derive(Clone, Copy)]
+enum Hand<'a> {
+    /// Nothing: the whole local build from it.
+    Build,
+    /// The draft `client-profiles`, for the version commit's run to take.
+    Publish,
+    /// A directory, under the name the draft would give it: how a CI job
+    /// that trains (`ci.yml`, `pgo (<target>)`) hands it on as an artifact,
+    /// with no write token on the machine that trained.
+    Save(&'a Path),
+}
+
+fn client(root: &Path, target: &Path, triple: &str, hand: Hand<'_>) -> Result<()> {
     let plan = client_plan(root, target, triple)?;
     let train = |client: &Path, raw: &Path| {
         train::scenes(root, client, raw, &plan.work.join("scenes"), None)
             .map_err(|why| Failure(format!("the training: {why:#}")))
     };
-    if publish {
+    if matches!(hand, Hand::Build) {
+        report(&plan.build(train)?);
+    } else {
         let commit = clean_commit(root)?;
         let profile = plan.train(train)?;
         let (functions, crates) = plan.profile_counts(&profile)?;
@@ -253,9 +288,15 @@ fn client(root: &Path, target: &Path, triple: &str, publish: bool) -> Result<()>
             clean_commit(root)? == commit,
             "the checkout changed during training"
         );
-        upload(&plan, &profile, &commit)?;
-    } else {
-        report(&plan.build(train)?);
+        if let Hand::Save(dir) = hand {
+            let dir = root.join(dir);
+            fs::create_dir_all(&dir)?;
+            let named = dir.join(profile_name(&plan.triple, &commit));
+            fs::copy(&profile, &named)?;
+            println!("saved {}", named.display());
+        } else {
+            upload(&plan, &profile, &commit)?;
+        }
     }
     Ok(())
 }
@@ -355,9 +396,7 @@ fn clean_commit(root: &Path) -> Result<String> {
 /// named by target and commit. A draft, because the site and the updater read
 /// the published list; only the job that fetches it may see a draft.
 fn upload(plan: &ClientPlan, profile: &Path, commit: &str) -> Result<()> {
-    let named = plan
-        .work
-        .join(format!("client-{}-{commit}.profdata", plan.triple));
+    let named = plan.work.join(profile_name(&plan.triple, commit));
     fs::copy(profile, &named)?;
     let gh = |args: &[&str]| {
         Command::new("gh")
@@ -433,6 +472,7 @@ mod tests {
             Ok(ClientArgs {
                 triple: None,
                 publish: false,
+                save: None,
                 ship: None
             })
         );
@@ -441,6 +481,7 @@ mod tests {
             Ok(ClientArgs {
                 triple: Some("x86_64-apple-darwin"),
                 publish: true,
+                save: None,
                 ship: None
             })
         );
@@ -450,14 +491,28 @@ mod tests {
             Ok(ClientArgs {
                 triple: Some("x86_64-apple-darwin"),
                 publish: false,
+                save: None,
                 ship: Some("p.profdata")
             })
         );
         assert_eq!(parsed(&["ship", "p.profdata"]).unwrap().triple, None);
+        // A CI job that trains keeps the profile for its artifact.
+        assert_eq!(
+            parsed(&["--target", "x86_64-pc-windows-msvc", "--save", "out"]),
+            Ok(ClientArgs {
+                triple: Some("x86_64-pc-windows-msvc"),
+                publish: false,
+                save: Some("out"),
+                ship: None
+            })
+        );
         for wrong in [
             &["ship"][..],
             &["--target"],
             &["--publish", "ship", "p.profdata"],
+            &["--publish", "--save", "out"],
+            &["--save", "out", "ship", "p.profdata"],
+            &["--save"],
             &["--target", "a", "--target", "b"],
             &["--publsh"],
         ] {

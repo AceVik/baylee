@@ -6,9 +6,18 @@
 # run: the same builds, uploaded as workflow artifacts, the notes and the list of
 # files a tag would publish in the run's summary, and no release.
 #
-# A tag requires successful main CI and rebuilds with the commit's profiles.
-# Only a dry run can promote CI archives. The reusable build workflow
-# also handles dry runs, with isolated caches written only by trusted main pushes.
+# A tag builds nothing (owner, 16.12.2026: tag to live in under 30
+# minutes). Its version commit's main push run (`ci.yml`) built what it
+# ships: the six packages in `dist`, the profiled rows from that commit's
+# client profiles, the engine components and, while `SERVER_PACKAGES` is
+# `on`, the server package. The tag proves that run (`release verify-run
+# --release`: a successful main push of this repository at this commit,
+# every release job green, every package leg on a runner its row may use,
+# the packages' manifests saying `dist`), copies its artifacts, makes each
+# x86-64 row's compatibility archive beside the other rows, signs and
+# publishes. A dry run promotes CI archives the same way (`promote-ci`), or
+# builds the `package-check` recipe; caches are written only by trusted
+# main pushes.
 #
 # Every archive is signed (Ed25519, `<archive>.sig`) before it is published,
 # because the client installs updates by itself, and only ever an archive
@@ -77,24 +86,29 @@ env:
   # set up yet, and Android follows together with it. Quoted: YAML 1.1 reads
   # a bare on or off as a boolean.
   MOBILE_RELEASE: 'off'
-  # `on`: a tag builds the profiled rows from this commit's client profiles
-  # (`PROFILED_TARGETS` below) and stops without them. `off`: every row builds
-  # its client in `dist` without a profile, as an unprofiled row always does.
-  # 0.4.1-beta.o1 ships without client profiles (owner, 16.12.2026: the live
-  # fixes had to go out that evening; Windows' training alone took 2.5 h).
-  CLIENT_PROFILES: 'off'
-  # `on`: a tag builds, signs and publishes the server package, and a dry run
-  # builds and self-tests it (`server-build`, `server-package`); `off`:
-  # neither, and the production server builds the tag itself as before
+  # `on`: a tag ships the profiled rows built from this commit's client
+  # profiles, and the profiles, and refuses a version commit's run without
+  # them. `off`: it ships the rows as they were built, profiles or not.
+  # `ci.yml`'s switch of the same name decides what the version commit's run
+  # builds (a test holds the two together). 0.4.1-beta.o1 shipped without
+  # client profiles (owner, 16.12.2026: Windows' training alone took 2.5 h
+  # after the tag); since 0.4.2 they are trained at the version commit,
+  # beside its tests.
+  CLIENT_PROFILES: 'on'
+  # `on`: a tag takes the server package its version commit's run built and
+  # checked (`ci.yml`'s `server-build`, `server-package`, while that
+  # workflow's switch of the same name is `on`; a test holds the two
+  # together), checks it against the tag, signs and publishes it; `off`:
+  # none of it, and the production server builds the tag itself as before
   # (`docs/deploy-hooks.md` §"Release packages"). For 0.4.2 (owner,
   # 16.12.2026), but `off` until the owner has made the server key and set
   # BAYLEE_SERVER_SIGNING_KEY in `server-release` (`docs/releasing.md`
-  # §"The server key, once"): `on` before that, every tag would build the
-  # package and fail to sign it.
+  # §"The server key, once"): `on` before that, every tag would fail to sign
+  # the package.
   SERVER_PACKAGES: 'off'
 
 jobs:
-  # `version`, `legacy-archives` and `notes` hold no write token and no
+  # `version` and `notes` hold no write token and no
   # secret, so while the repository variable `LINUX_RELEASE_RUNNER` is
   # `self-hosted` a `v*` tag runs them on the owner's machine acenb (label
   # `baylee-acenb`), and no longer waits for a free GitHub runner (02.12.2026:
@@ -159,60 +173,78 @@ jobs:
               echo "::warning::the card status is stale; a tag here would be refused until \`cargo tools site card-status\` is committed"
             fi
             # Only a successful push to this repository's main, at this SHA.
-            # A green PR run is not a source of release executables.
-            run=$(cargo tools release resolve)
-            # A tag ships a client built from this commit's profile, which no CI
-            # run has, so its packages are built here and not promoted
-            # (docs/releasing.md §"The client's profile"). A dry run promotes.
+            # A green PR run is not a source of release executables. A tag's
+            # must be the version commit's release run: what it ships was
+            # built there, in `dist`, from this commit's client profiles
+            # (docs/releasing.md §"What a release is"). A dry run promotes
+            # whatever packages the run has.
             if [ "$GITHUB_REF_TYPE" = tag ]; then
               if [ "$CLIENT_PROFILES" = on ]; then
+                run=$(cargo tools release resolve --release --profiled)
                 echo "client-profile=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+              else
+                run=$(cargo tools release resolve --release)
               fi
             else
-              echo "ci-run=$run" >> "$GITHUB_OUTPUT"
+              run=$(cargo tools release resolve)
             fi
+            echo "ci-run=$run" >> "$GITHUB_OUTPUT"
           else
             version="$version-dev.${GITHUB_SHA::10}"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          # A promotion re-signs CI's client archives; no CI run has a
-          # server package to promote.
-          if [ "$SERVER_PACKAGES" = on ] && [ "$PROMOTE_CI" != true ]; then
+          # Only a tag takes the server package, from its version commit's
+          # run; a dry run has none to check.
+          if [ "$SERVER_PACKAGES" = on ] && [ "$GITHUB_REF_TYPE" = tag ]; then
             echo "server-package=on" >> "$GITHUB_OUTPUT"
           fi
           echo "releasing $version"
 
-  # The profiles lie in a draft, which only write access can read, and the
-  # packages run every dependency's build script: so this job fetches and they
-  # do not. It always runs, because a skipped job would skip everything after
-  # it, and a missing profile fails it, which stops the release.
+  # The client's profiles and the record of what each profiled row built
+  # from, taken from the version commit's run (`ci.yml`, `client-profile`
+  # and the rows' `profile-build-<target>`), which `version` proved: the
+  # notes check each profile against its row's record and publish both. A
+  # job of its own, beside the rows' promotion, with no checkout and no
+  # build. While `MOBILE_RELEASE` is `on` it also fetches the mobile inputs
+  # from the draft `client-profiles`, which only write access can read, so
+  # it holds that token; nothing here compiles. It always runs, because a
+  # skipped job would skip everything after it.
   client-profile:
     needs: version
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
     steps:
-      # One profile for each target a row in client-packages.yml builds from
-      # (its `profile:`), and nothing else: a profile no row built from would
-      # stop `notes`. A missing one stops the release here.
       - if: needs.version.outputs.client-profile != ''
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          COMMIT: ${{ needs.version.outputs.client-profile }}
-          PROFILED_TARGETS: aarch64-apple-darwin x86_64-unknown-linux-gnu x86_64-pc-windows-msvc
-        run: |
-          for target in $PROFILED_TARGETS; do
-            gh release download client-profiles --pattern "client-$target-$COMMIT.profdata" --dir client-profile
-            test -s "client-profile/client-$target-$COMMIT.profdata"
-          done
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.version.outputs.ci-run }}
+          name: client-profile
+          path: client-profile
+      - if: needs.version.outputs.client-profile != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.version.outputs.ci-run }}
+          pattern: profile-build-*
+          path: profile-build-source
+      # `client-profile` matches `client-*`: the profiles reach `out/` in
+      # `notes`, which writes their checksums, and are published from there.
       - if: needs.version.outputs.client-profile != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: client-profile
           path: client-profile/
+          if-no-files-found: error
+          retention-days: 3
+      - if: needs.version.outputs.client-profile != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: profile-build-source
+          path: profile-build-source/
           if-no-files-found: error
           retention-days: 3
       # Each exact download fails independently. Never request an IPA, profile
@@ -234,49 +266,22 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # The six rows, promoted from `ci-run`: for a tag the version commit's
+  # release packages with their engine components, each verified, and each
+  # x86-64 row's compatibility archive made from its verified package
+  # (`legacy`), beside the others rather than in a job after all of them; for
+  # a dry run without `promote-ci`, the `package-check` recipe built here.
   build:
     needs: [version, client-profile]
     uses: ./.github/workflows/client-packages.yml
     with:
       version: ${{ needs.version.outputs.version }}
       source-run: ${{ needs.version.outputs.ci-run }}
-      client-profile: ${{ needs.version.outputs.client-profile }}
       release: ${{ github.ref_type == 'tag' }}
+      legacy: true
     permissions:
       contents: read
       actions: read
-
-  # Old -v2 clients check the archive name AND the folder inside it.
-  # Rewrap the single x86 build on GitHub, after the Mac VM's upload.
-  legacy-archives:
-    needs: [version, build]
-    runs-on: ${{ vars.LINUX_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && fromJSON('["self-hosted","Linux","X64","baylee-acenb"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 40
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
-        with:
-          toolchain: stable
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: client-x86_64-*
-          path: packages
-      - env:
-          PACKAGE_VERSION: ${{ needs.version.outputs.version }}
-          SOURCE_RUN: ${{ needs.version.outputs.ci-run || github.run_id }}
-        run: cargo tools release legacy-archives packages legacy "$PACKAGE_VERSION" "$SOURCE_RUN"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: client-legacy-archives
-          path: legacy/*
-          compression-level: 0
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 14
 
   # The signer, the client's own verifier (`baylee-update`) built from this
   # commit, in a job of its own: every build script and proc macro of its
@@ -333,139 +338,55 @@ jobs:
 
   # The server package (docs/releasing.md §"The server package"): what the
   # production server runs, built from this commit exactly as `baylee-deploy
-  # stage` builds it there (`baylee-server-package` runs the same code), in
-  # five parts on five machines at once, beside the client rows and needing
-  # none of them: the server's programs with the Tower's and Adventure's;
-  # each engine variant trained, built and proven from its own profile (each
-  # always was cargo runs and target directories of its own); and the static
-  # trees, the browser client (trunk) and the feedback service's web UI
-  # (npm), so a server that takes the package builds nothing.
-  #
-  # The programs must start on the server's glibc, and the machine that links
-  # them sets the newest they need: so Ubuntu 22.04 (2.35, which the
-  # production server's 26.04 with 2.43 runs). By default GitHub's
-  # ubuntu-22.04: a fresh VM for every part, 4 cores and 16 GB each. While
-  # the repository variable `SERVER_RELEASE_RUNNER` is `self-hosted`, a tag or
-  # a dispatch builds in acenb's 22.04 container (label `baylee-acenb-jammy`)
-  # instead, whose one runner then takes the five parts and the Linux client
-  # row one after the other. No secret and no write token reach these jobs.
-  server-build:
-    name: server-build (${{ matrix.part }})
+  # stage` builds it there, in five parts and packed and self-tested at the
+  # version commit (`ci.yml`'s `server-build` and `server-package`; owner,
+  # 17.12.2026), so a tag waits for none of it. This job proves that run
+  # where the server's rules say (`release verify-run --server`: a successful
+  # main push at this commit, every release job green, the five parts built
+  # on GitHub's `ubuntu-22.04` or acenb's 22.04 container), takes its package
+  # and its packer, and puts the package through a deploy's whole check
+  # again with a throwaway key, now against this tag: the manifest must name
+  # this tag, version and commit, every program and tree as packed. No
+  # secret and no write token here; `server-sign` then signs what it hands on.
+  server-package:
     needs: version
-    if: needs.version.outputs.server-package == 'on'
-    runs-on: ${{ vars.SERVER_RELEASE_RUNNER == 'self-hosted' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && fromJSON('["self-hosted","Linux","X64","baylee-acenb-jammy"]') || 'ubuntu-22.04' }}
-    timeout-minutes: 360
+    if: github.ref_type == 'tag' && needs.version.outputs.server-package == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
-    strategy:
-      # One part that failed leaves no package to make.
-      fail-fast: true
-      matrix:
-        part: [programs, engine-standard, engine-standard-loops, engine-tower, trees]
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # libsecret's headers, which the engine server, the seat bridge and the
-      # seat agent link (docs/releasing.md §"What the server builds with");
-      # the container has them in its image.
-      - uses: ./.github/actions/linux-deps
-      # GitHub's image keeps about 14 GB free; a variant's three cold builds
-      # need more. Its preinstalled SDKs that nothing here uses go first.
-      - if: runner.environment == 'github-hosted'
-        shell: bash
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
         with:
           toolchain: stable
-          components: llvm-tools
-          targets: wasm32-unknown-unknown
-      # The feedback UI's node, as `ci.yml`'s feedback job pins it.
-      - if: matrix.part == 'trees'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-      # The browser client's bundler, the version the server built with
-      # (docs/releasing.md §"What the server builds with").
-      - if: matrix.part == 'trees'
-        name: Install trunk
-        shell: bash
-        run: |
-          if [ "$(trunk --version 2>/dev/null)" != "trunk 0.21.14" ]; then
-            cargo install --locked trunk --version 0.21.14
-          fi
-      # No RUSTFLAGS and no target: the server builds for the host, as
-      # `baylee-deploy stage` does. The packer runs from outside target/, so
-      # the build it starts never replaces the program running it; it is also
-      # the rustc wrapper of the engine's profile-guided build.
-      - name: Build the part
+      - name: Prove the version commit's run built the server package
         shell: bash
         env:
-          PART: ${{ matrix.part }}
-        run: |
-          cargo build --release --locked -q -p baylee-ops --bin baylee-server-package
-          install -D -m755 target/release/baylee-server-package "$RUNNER_TEMP/packer/baylee-server-package"
-          "$RUNNER_TEMP/packer/baylee-server-package" part "$PART" "server-part-$PART" --commit "$GITHUB_SHA"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: server-part-${{ matrix.part }}
-          path: server-part-${{ matrix.part }}/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 3
-      # The packer, for `server-package`, which then compiles none of it.
-      - if: matrix.part == 'programs'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: server-packer
-          path: ${{ runner.temp }}/packer/baylee-server-package
-          if-no-files-found: error
-          retention-days: 3
-
-  # Packs the parts: every program, profile and tree once, all of this
-  # commit and built by one compiler, checks the glibc every program needs,
-  # and puts the package through a deploy's whole check with a throwaway key.
-  # A dry run stops here, with the package as an artifact.
-  server-package:
-    needs: [version, server-build]
-    if: needs.version.outputs.server-package == 'on'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
-        with:
-          toolchain: stable
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ needs.version.outputs.ci-run }}
+        run: cargo tools release verify-run --server "$SOURCE_RUN"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.version.outputs.ci-run }}
           name: server-packer
           path: ${{ runner.temp }}/packer
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: server-part-*
-          path: parts
-      - name: Check the glibc the server programs need
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.version.outputs.ci-run }}
+          name: server-package
+          path: server/package
+      - name: Check the package against this tag as a deploy does
         shell: bash
-        run: |
-          shopt -s nullglob
-          programs=(parts/*/programs/*)
-          [ "${#programs[@]}" -gt 0 ] || { echo "::error::no programs in the parts"; exit 1; }
-          cargo tools release glibc-floor 2.35 "${programs[@]}"
-      - name: Pack and check the package as a deploy does
-        shell: bash
-        env:
-          PACKAGE_VERSION: ${{ needs.version.outputs.version }}
         run: |
           packer="$RUNNER_TEMP/packer/baylee-server-package"
           chmod +x "$packer"
-          "$packer" pack parts server/package --version "$PACKAGE_VERSION" --commit "$GITHUB_SHA"
-          "$packer" selftest server/package --tag "v$PACKAGE_VERSION" --commit "$GITHUB_SHA"
+          "$packer" selftest server/package --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: server-package
@@ -525,7 +446,7 @@ jobs:
   # the same name. Nothing is checked out or compiled here: the signer and
   # the archives come in as artifacts.
   sign:
-    needs: [version, build, signer, legacy-archives]
+    needs: [version, build, signer]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     environment: release

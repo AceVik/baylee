@@ -1,16 +1,22 @@
-//! How `.github/workflows/release.yml` builds, signs and publishes the
-//! server package (`docs/releasing.md` §"The server package"), held to what
-//! the deploy relies on: the server's own key only in a job that compiles
-//! nothing and only a tag may run, the glibc floor the manifest promises,
-//! the manifest uploaded last, and a switch quoted so YAML cannot read it as
-//! a boolean.
+//! How the release pipeline builds, signs and publishes the server package
+//! (`docs/releasing.md` §"The server package"), held to what the deploy
+//! relies on: built at the version commit (`.github/workflows/ci.yml`) on
+//! the glibc floor the manifest promises, taken by the tag
+//! (`.github/workflows/release.yml`) only from that run and checked against
+//! the tag, the server's own key only in a job that compiles nothing and
+//! only a tag may run, the manifest uploaded last, and a switch quoted so
+//! YAML cannot read it as a boolean.
 
 use baylee_ops::package;
 use std::path::Path;
 
 fn workflow() -> String {
+    read(".github/workflows/release.yml")
+}
+
+fn read(path: &str) -> String {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    std::fs::read_to_string(root.join(".github/workflows/release.yml")).unwrap()
+    std::fs::read_to_string(root.join(path)).unwrap()
 }
 
 /// A job: its `  name:` line and every line up to the next one indented
@@ -83,8 +89,17 @@ fn the_server_key_is_read_only_where_a_tag_signs_and_nothing_compiles() {
 
 #[test]
 fn the_package_is_built_in_parts_on_the_glibc_floor_its_manifest_promises_and_self_tested() {
-    let workflow = workflow();
+    // At the version commit: a tag builds none of it.
+    let workflow = read(".github/workflows/ci.yml");
+    assert!(
+        !self::workflow().contains("\n  server-build:\n"),
+        "the tag builds no part"
+    );
     let build = job(&workflow, "server-build");
+    assert!(
+        build.contains("if: needs.changes.outputs.server-package == 'on'"),
+        "{build}"
+    );
     assert!(!build.contains("secrets.") && !build.contains("contents: write"));
     assert!(build.contains("baylee-acenb-jammy") && build.contains("ubuntu-22.04"));
     assert!(
@@ -106,7 +121,7 @@ fn the_package_is_built_in_parts_on_the_glibc_floor_its_manifest_promises_and_se
     assert!(build.contains("actions/setup-node@"));
 
     let pack = job(&workflow, "server-package");
-    assert!(pack.contains("needs: [version, server-build]"), "{pack}");
+    assert!(pack.contains("needs: [changes, server-build]"), "{pack}");
     assert!(!pack.contains("secrets.") && !pack.contains("contents: write"));
     let at = |needle: &str| {
         pack.find(needle)
@@ -122,6 +137,48 @@ fn the_package_is_built_in_parts_on_the_glibc_floor_its_manifest_promises_and_se
     assert!(at("glibc-floor") < at("\"$packer\" pack parts server/package"));
     assert!(at("\"$packer\" pack parts") < at("\"$packer\" selftest server/package"));
     assert!(at("selftest") < at("name: server-package"));
+    // The manifest names the version the tag must, and the commit.
+    assert!(pack.contains(
+        "\"$packer\" pack parts server/package --version \"$version\" --commit \"$GITHUB_SHA\""
+    ));
+}
+
+/// The tag takes the package only from its version commit's run, proven
+/// first (`release verify-run --server`: a main push at this commit, every
+/// release job green, the parts built on GitHub's `ubuntu-22.04` or acenb's
+/// 22.04 container), and checks it against the tag before `server-sign`
+/// sees it: the manifest must name this tag, version and commit.
+#[test]
+fn the_tag_takes_the_package_from_its_version_commits_run_and_checks_it_against_the_tag() {
+    let workflow = workflow();
+    let take = job(&workflow, "server-package");
+    assert!(take.contains("needs: version"), "{take}");
+    assert!(
+        take.contains(
+            "if: github.ref_type == 'tag' && needs.version.outputs.server-package == 'on'"
+        ),
+        "{take}"
+    );
+    assert!(!take.contains("secrets.") && !take.contains("contents: write"));
+    let at = |needle: &str| {
+        take.find(needle)
+            .unwrap_or_else(|| panic!("no {needle} in {take}"))
+    };
+    let proven = at("cargo tools release verify-run --server \"$SOURCE_RUN\"");
+    assert_eq!(
+        take.matches("run-id: ${{ needs.version.outputs.ci-run }}")
+            .count(),
+        2,
+        "the packer and the package come from the proven run: {take}"
+    );
+    assert!(proven < at("name: server-packer") && proven < at("path: server/package"));
+    let checked = at(
+        "\"$packer\" selftest server/package --tag \"$GITHUB_REF_NAME\" --commit \"$GITHUB_SHA\"",
+    );
+    assert!(checked < take.rfind("name: server-package").unwrap());
+    // What it hands on is what `server-sign` and `publish-server` take.
+    assert!(job(&workflow, "server-sign").contains("name: server-package"));
+    assert!(job(&workflow, "publish-server").contains("name: server-package"));
 }
 
 #[test]

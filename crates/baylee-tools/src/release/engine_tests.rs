@@ -172,3 +172,50 @@ fn a_look_github_did_not_answer_is_tried_again() {
     let ended = scripted(vec![Ok(Look::Ended("the half failed".into()))]).unwrap_err();
     assert!(ended.to_string().contains("the half failed"));
 }
+
+/// What a tag promotes from the version commit's run is one component of
+/// its row, named by the key inside it.
+#[test]
+fn a_promoted_component_is_one_of_its_row_named_by_its_key() {
+    let target = "x86_64-pc-windows-msvc";
+    let key = "a".repeat(64);
+    let component = Component {
+        target,
+        inputs: &key,
+    };
+    let made = |component: &Component<'_>, name: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        pack(
+            component,
+            fs::File::create(dir.path().join(name)).unwrap(),
+            &mut b"engine".as_slice(),
+        )
+        .unwrap();
+        dir
+    };
+    let good = made(&component, &component.name());
+    verify_component(good.path(), target).unwrap();
+    // Another row's, or a name that is not its key.
+    assert!(verify_component(good.path(), "aarch64-pc-windows-msvc").is_err());
+    let other = "b".repeat(64);
+    let renamed = made(
+        &component,
+        &Component {
+            target,
+            inputs: &other,
+        }
+        .name(),
+    );
+    assert!(verify_component(renamed.path(), target).is_err());
+    // A second file beside it.
+    fs::write(good.path().join("extra.zip"), b"x").unwrap();
+    assert!(verify_component(good.path(), target).is_err());
+    let short = made(
+        &Component {
+            target,
+            inputs: "short",
+        },
+        &format!("{PACKAGE}-{target}-short.zip"),
+    );
+    assert!(verify_component(short.path(), target).is_err());
+}

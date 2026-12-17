@@ -1,5 +1,7 @@
-# The sole desktop packaging recipe. CI builds; a tag copies verified CI
-# artifacts without rebuilding the client or restoring executable caches.
+# The sole desktop packaging recipe. CI builds: every main push checks the
+# recipe in `package-check`, and a version commit (`release`) builds what a
+# release ships. A tag copies that run's verified artifacts without
+# rebuilding the client or restoring executable caches (`source-run`).
 # The native verifier is built from the checked-out release source.
 name: client-packages
 on:
@@ -8,6 +10,8 @@ on:
       version:
         type: string
         default: ''
+      # The CI run whose packages a promotion verifies and copies: a tag's
+      # version commit (`release`), or a dry run's main push.
       source-run:
         type: string
         default: ''
@@ -16,9 +20,17 @@ on:
       client-profile:
         type: string
         default: ''
-      # A release builds what it ships in `dist`, with or without a profile
-      # (release.yml, `BAYLEE_CLIENT_PROFILE`).
+      # A release's packages: built in `dist` with their engine components
+      # (a version commit's run, `ci.yml`), or promoted from such a run with
+      # them (a tag, `release.yml`), which must then say `dist`.
       release:
+        type: boolean
+        default: false
+      # Each x86-64 row also makes its compatibility archive (`-v2`) from the
+      # package it packed or promoted (docs/releasing.md §"The fallback
+      # build"): what `release.yml` publishes, beside the other rows rather
+      # than after all of them.
+      legacy:
         type: boolean
         default: false
 permissions:
@@ -58,23 +70,27 @@ jobs:
   # owner's machines hands on instead, and `package` packs that row.
   #
   # Where the renderer is built (the row's `away`, its runner's labels, or
-  # empty for GitHub's image): a promotion builds nothing. The macOS rows
-  # build on the owner's Mac, each in a throwaway Tart VM, in two cases. While
-  # the repository variable `MACOS_RUNNER` is `self-hosted`: a push to main or
-  # a dispatch (which only someone with write access can start). While
-  # `MACOS_RELEASE_RUNNER` is `self-hosted`: a `v*` tag, which only an admin
-  # can push (the ruleset on `refs/tags/v*`), and whose cold `dist` build took
-  # GitHub's image four to five hours a row (0.2.2-beta.o1, 27.11.2026). A
-  # pull request, `ci:full` included, never reaches that machine. Any other
-  # value runs them on GitHub's image (docs/releasing.md §"The macOS
-  # runner"). The Windows x64 renderer of a `v*` tag builds on the owner's PC
-  # bigace (label `baylee-bigace`) while `WINDOWS_RELEASE_RUNNER` is
-  # `self-hosted`: on GitHub's image that row took 92 minutes in
-  # 0.3.0-beta.o1 (02.12.2026), and a tag waits for a free slot first
-  # (docs/releasing.md §"The Linux and Windows runners"). The Linux x64
-  # renderer of a `v*` tag or a dispatch builds in acenb's Ubuntu 22.04
-  # container (label `baylee-acenb-jammy`) while `LINUX_CLIENT_RUNNER` is
-  # `self-hosted`: 22.04's glibc is the floor the package promises, and
+  # empty for GitHub's image): a promotion builds nothing. A release build is
+  # a version commit's run on main (`inputs.release` on a main push, or a
+  # dispatch from main that asks for it, `ci.yml`), or a `v*` tag, which only
+  # an admin can push (the ruleset on `refs/tags/v*`) and which since
+  # 17.12.2026 promotes the version commit's packages instead of building.
+  # The macOS rows build on the owner's Mac, each in a throwaway Tart VM (two
+  # at once, `Settings::max_vms`), in two cases. While the repository
+  # variable `MACOS_RUNNER` is `self-hosted`: a push to main or a dispatch
+  # (which only someone with write access can start). While
+  # `MACOS_RELEASE_RUNNER` is `self-hosted`: a release build, whose cold
+  # `dist` build took GitHub's image four to five hours a row (0.2.2-beta.o1,
+  # 27.11.2026). A pull request, `ci:full` included, never reaches that
+  # machine. Any other value runs them on GitHub's image (docs/releasing.md
+  # §"The macOS runner"). The Windows x64 renderer of a release build builds
+  # on the owner's PC bigace (label `baylee-bigace`) while
+  # `WINDOWS_RELEASE_RUNNER` is `self-hosted`: on GitHub's image that row took
+  # 92 minutes in 0.3.0-beta.o1 (02.12.2026), and its profiled build needs up
+  # to 15.5 GB (docs/releasing.md §"The Linux and Windows runners"). The Linux
+  # x64 renderer of a release build or a dispatch builds in acenb's Ubuntu
+  # 22.04 container (label `baylee-acenb-jammy`) while `LINUX_CLIENT_RUNNER`
+  # is `self-hosted`: 22.04's glibc is the floor the package promises, and
   # `package` checks it (`release glibc-floor`).
   build:
     name: build (${{ matrix.target }}, ${{ matrix.part }})
@@ -110,7 +126,7 @@ jobs:
             target: x86_64-unknown-linux-gnu
             profile: x86_64-unknown-linux-gnu
             timeout: 50
-            away: ${{ vars.LINUX_CLIENT_RUNNER == 'self-hosted' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && '["self-hosted","Linux","X64","baylee-acenb-jammy"]' || '' }}
+            away: ${{ vars.LINUX_CLIENT_RUNNER == 'self-hosted' && (github.event_name == 'workflow_dispatch' || inputs.release && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) && '["self-hosted","Linux","X64","baylee-acenb-jammy"]' || '' }}
           - os: ubuntu-22.04-arm
             target: aarch64-unknown-linux-gnu
             timeout: 40
@@ -121,7 +137,7 @@ jobs:
             target: x86_64-pc-windows-msvc
             profile: x86_64-pc-windows-msvc
             timeout: 80
-            away: ${{ vars.WINDOWS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && '["self-hosted","Windows","X64","baylee-bigace"]' || '' }}
+            away: ${{ vars.WINDOWS_RELEASE_RUNNER == 'self-hosted' && inputs.release && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && '["self-hosted","Windows","X64","baylee-bigace"]' || '' }}
           - os: windows-11-arm
             target: aarch64-pc-windows-msvc
             timeout: 60
@@ -130,16 +146,17 @@ jobs:
           # minutes and the x86_64 cross build ran past them.
           # `profile`: the target whose client profile a release row builds
           # from, always the row's own.
-          # `release.yml` fetches exactly these (`PROFILED_TARGETS`; a test in
-          # baylee-tools holds the two lists together). Mark a row only once
-          # its target has been trained and shipped by hand: a marked row
-          # without its profile stops the release.
+          # A version commit trains exactly these (`ci.yml`'s `pgo` rows,
+          # `PROFILED_TARGETS` in baylee-tools; a test holds the three lists
+          # together). Mark a row only once its target has been trained and
+          # shipped by hand: a marked row without its profile stops the
+          # release.
           - os: macos-latest
             target: aarch64-apple-darwin
             mac: true
             profile: aarch64-apple-darwin
             timeout: 150
-            away: ${{ (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && '["self-hosted","macOS","ARM64","baylee-vm"]' || '' }}
+            away: ${{ (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && inputs.release && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) && '["self-hosted","macOS","ARM64","baylee-vm"]' || '' }}
           # Intel Macs: cross-compiled on the arm runner (the macOS SDK
           # carries both slices; `rustup target add` is all it takes), and
           # the dmg's smoke start runs under Rosetta 2. GitHub's x86_64 macOS
@@ -150,19 +167,19 @@ jobs:
             target: x86_64-apple-darwin
             mac: true
             timeout: 150
-            away: ${{ (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && '["self-hosted","macOS","ARM64","baylee-vm"]' || '' }}
+            away: ${{ (vars.MACOS_RUNNER == 'self-hosted' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') || vars.MACOS_RELEASE_RUNNER == 'self-hosted' && inputs.release && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) && '["self-hosted","macOS","ARM64","baylee-vm"]' || '' }}
     env: &row-env
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
       CARGO_TARGET_X86_64_APPLE_DARWIN_RUSTFLAGS: -Ctarget-cpu=x86-64-v2
       PACKAGE_NAME: ${{ matrix.target }}
-      # The profile the client is built in. A release (a tag: it comes with the
-      # client's profile) ships `dist`, thin LTO at one codegen unit, and the
-      # Mac arm client profile-guided on top. A main push's packages are never
-      # shipped, since a tag builds its own (docs/releasing.md §"Build reuse and
-      # caches"), so they check the recipe in `package-check`, which links in
-      # a fraction of the time (owner, 10.11.2026). A release whose client
-      # profile is switched off (`BAYLEE_CLIENT_PROFILE`) still ships `dist`.
+      # The profile the client is built in. A release (a version commit's run,
+      # and the tag that promotes it) ships `dist`, thin LTO at one codegen
+      # unit, and the profiled rows profile-guided on top. Every other main
+      # push's packages are never shipped, so they check the recipe in
+      # `package-check`, which links in a fraction of the time (owner,
+      # 10.11.2026). A release whose client profiles are switched off
+      # (`CLIENT_PROFILES`) still ships `dist`.
       PACKAGE_PROFILE: ${{ (inputs.release || inputs.client-profile != '') && 'dist' || 'package-check' }}
     steps:
       # What this leg builds: `engine`, `renderer`, `all` or `none`. A Mac row
@@ -192,13 +209,18 @@ jobs:
           targets: ${{ matrix.target }}
       # One cache a row, written by the half that holds most of it; the
       # engine half reads it. The VM is not GitHub's image (another macOS,
-      # another SDK), so it keeps a cache of its own.
+      # another SDK), so it keeps a cache of its own. A release build
+      # (`dist`) keeps one of its own too: a key is written once, and a
+      # version commit's `dist` dependencies under the `package-check` key
+      # would leave every main push after it cold. A profiled row builds in a
+      # directory of its own, emptied first (`pgo client ship`), so a cache of
+      # it would hold nothing it reads, and none is saved.
       - if: env.HALF != 'none'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ runner.environment == 'self-hosted' && '-vm' || '' }}
+          shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ runner.environment == 'self-hosted' && '-vm' || '' }}${{ inputs.release && '-release' || '' }}
           cache-on-failure: true
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HALF != 'engine' }}
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HALF != 'engine' && !(inputs.release && matrix.profile) }}
       # A release row builds its renderer with the key of the engine it pairs
       # with (`BAYLEE_RELEASE_ENGINE_KEY`, compiled into both: the local
       # pipe's handshake). The key names the machine the engine is built on
@@ -240,8 +262,8 @@ jobs:
       # (2.5 min of each Mac row, 5 on Windows). A release ships a client built
       # from its commit's profile (docs/releasing.md §"The client's profile"),
       # and stops here without one: nothing builds a plain client in its
-      # place, unless the release switched the profile off
-      # (`BAYLEE_CLIENT_PROFILE`), when no row receives one.
+      # place, unless the release switched the profiles off
+      # (`CLIENT_PROFILES`), when no row receives one.
       - if: inputs.release && (env.HALF == 'engine' || env.HALF == 'all')
         name: Prepare the independently built local engine
         shell: bash
@@ -283,7 +305,7 @@ jobs:
           name: profile-build-${{ env.PACKAGE_NAME }}
           path: target/${{ matrix.target }}/dist/profile-build.json
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 14
       - if: (env.HALF == 'renderer' || env.HALF == 'all') && !(inputs.client-profile != '' && matrix.profile)
         name: Build the desktop programs
         shell: bash
@@ -389,8 +411,11 @@ jobs:
           target: ${{ matrix.target }}
           version: ${{ steps.version.outputs.value }}
           cargo-profile: ${{ env.PACKAGE_PROFILE }}
+      # A release's engine component: packed by `handoff stage` from the row's
+      # key, or for a promotion taken from the version commit's run and
+      # checked (`release verify-component`).
       - &component
-        if: env.PACK == 'true' && inputs.release
+        if: (env.PACK == 'true' || inputs.source-run != '') && inputs.release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: client-engine-component-${{ env.PACKAGE_NAME }}
@@ -409,7 +434,28 @@ jobs:
           overwrite: true
           compression-level: 0
           retention-days: 14
-
+      # An x86-64 row's compatibility archive (`-v2`, docs/releasing.md §"The
+      # fallback build"), made here from the package this job packed or
+      # promoted and verified, beside the other rows. `release.yml` asks for
+      # it (`legacy`); every row's `client-*` artifact is signed with the rest.
+      - &legacy
+        if: inputs.legacy && startsWith(matrix.target, 'x86_64-') && (env.PACK == 'true' || inputs.source-run != '')
+        name: Rewrap the package for pre-0.2.6 updaters
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.value }}
+          SOURCE_RUN: ${{ inputs.source-run || github.run_id }}
+        run: cargo tools release legacy-archives out legacy "$PACKAGE_VERSION" "$SOURCE_RUN" "$PACKAGE_NAME"
+      - &compatibility
+        if: inputs.legacy && startsWith(matrix.target, 'x86_64-') && (env.PACK == 'true' || inputs.source-run != '')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-legacy-${{ env.PACKAGE_NAME }}
+          path: legacy/*
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+          retention-days: 14
 
   # Packs a row whose renderer was built on the owner's machines (`away`) on
   # GitHub's image of its platform, from the parts its halves handed on and
@@ -456,7 +502,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.source-run }}
-        run: cargo tools release verify-run "$SOURCE_RUN"
+          RELEASE: ${{ inputs.release }}
+        # A tag's source run must be a version commit's release run, each leg
+        # green where its row may build (`release.yml`'s `version` also holds
+        # it to the client profiles).
+        run: |
+          if [ "$RELEASE" = true ]; then
+            cargo tools release verify-run --release "$SOURCE_RUN"
+          else
+            cargo tools release verify-run "$SOURCE_RUN"
+          fi
       - if: inputs.source-run != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -469,7 +524,24 @@ jobs:
         env:
           PACKAGE_VERSION: ${{ steps.version.outputs.value }}
           SOURCE_RUN: ${{ inputs.source-run }}
-        run: cargo tools release verify out "$PACKAGE_VERSION" "$PACKAGE_NAME" "$SOURCE_RUN"
+          RELEASE: ${{ inputs.release }}
+        # A tag ships only what the release path built: `dist`.
+        run: |
+          if [ "$RELEASE" = true ]; then
+            cargo tools release verify out "$PACKAGE_VERSION" "$PACKAGE_NAME" "$SOURCE_RUN" "$PACKAGE_PROFILE"
+          else
+            cargo tools release verify out "$PACKAGE_VERSION" "$PACKAGE_NAME" "$SOURCE_RUN"
+          fi
+      - if: inputs.source-run != '' && inputs.release
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.source-run }}
+          name: client-engine-component-${{ env.PACKAGE_NAME }}
+          path: target/engine-component
+      - if: inputs.source-run != '' && inputs.release
+        shell: bash
+        run: cargo tools release verify-component target/engine-component "$PACKAGE_NAME"
       # The packaged renderer starts here (`release check-engine`), so it
       # needs the libraries it links.
       - if: env.PACK == 'true'
@@ -482,7 +554,7 @@ jobs:
       - if: env.PACK == 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}
+          shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ inputs.release && '-release' || '' }}
           save-if: false
       - if: env.PACK == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -496,3 +568,5 @@ jobs:
       - *package
       - *component
       - *client
+      - *legacy
+      - *compatibility

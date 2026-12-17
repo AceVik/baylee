@@ -308,6 +308,54 @@ pub(super) fn component_from_prepared(
     pack(&component, archive, &mut engine)
 }
 
+/// `verify-component DIR TARGET`: what a tag promotes from the version
+/// commit's run (`client-engine-component-<target>`) is one component of
+/// this target, named by the key its descriptor names, holding the
+/// descriptor and one engine and nothing else. It is signed afterwards with
+/// the packages, and a later release reuses it only on an exact key match
+/// (`reuse`).
+pub(super) fn verify_component(dir: &Path, target: &str) -> Result<()> {
+    let files: Vec<_> = fs::read_dir(dir)?.collect::<io::Result<_>>()?;
+    ensure!(
+        files.len() == 1 && files[0].file_type()?.is_file(),
+        "{} must hold one engine component and nothing else",
+        dir.display()
+    );
+    let name = files[0].file_name().to_string_lossy().into_owned();
+    let inputs = name
+        .strip_prefix(&format!("{PACKAGE}-{target}-"))
+        .and_then(|rest| rest.strip_suffix(".zip"))
+        .with_context(|| format!("{name} is no {target} engine component"))?;
+    let component = Component { target, inputs };
+    ensure!(
+        inputs.len() == 64
+            && inputs
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+        "{name} names no engine key"
+    );
+    let archive = fs::File::open(files[0].path())?;
+    ensure!(
+        archive.metadata()?.len() <= MAX_ENGINE,
+        "oversized engine component"
+    );
+    let mut archive = zip::ZipArchive::new(archive)?;
+    ensure!(archive.len() == 2, "unexpected engine component contents");
+    let mut descriptor = Vec::new();
+    archive
+        .by_name(MANIFEST)?
+        .take(1024)
+        .read_to_end(&mut descriptor)?;
+    let kept: Component<'_> = serde_json::from_slice(&descriptor)?;
+    ensure!(kept == component, "{name} names other inputs inside");
+    let engine = archive.by_name(component.program())?;
+    ensure!(
+        engine.is_file() && (1..=MAX_ENGINE).contains(&engine.size()),
+        "invalid local engine binary in {name}"
+    );
+    Ok(())
+}
+
 fn pack(component: &Component<'_>, file: fs::File, engine: &mut impl Read) -> Result<()> {
     let mut archive = zip::ZipWriter::new(file);
     let options = zip::write::SimpleFileOptions::default()

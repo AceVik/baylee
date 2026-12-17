@@ -13,6 +13,7 @@ use std::{env, path::Path};
 
 mod artifacts;
 mod check;
+mod draft;
 mod engine;
 mod glibc;
 mod handoff;
@@ -28,12 +29,24 @@ mod timing;
 const HELP: &str = "Usage: baylee-tools release <COMMAND>
 
 Commands:
-  resolve                         Find a trusted CI run for this commit
-  verify-run ID                   Check CI identity, jobs and six artifacts
-  write DIR VERSION TARGET        Write package manifest and SHA-256 sidecars
-  verify DIR VERSION TARGET RUN   Verify exact package contents and provenance
-  legacy-archives DIR OUT VERSION RUN
-                                  Rewrap verified x86 packages for pre-0.2.6 updaters
+  resolve [EVIDENCE]              Find a trusted CI run for this commit
+  verify-run [EVIDENCE] ID        Check CI identity, jobs and six artifacts; EVIDENCE
+                                  --release [--profiled] also requires the version
+                                  commit's release packages (and client profiles), each
+                                  leg green where its row may build, --server the
+                                  server package's parts and package
+  write DIR VERSION TARGET PROFILE
+                                  Write package manifest (naming the cargo PROFILE)
+                                  and SHA-256 sidecars
+  verify DIR VERSION TARGET RUN [PROFILE]
+                                  Verify exact package contents and provenance, and
+                                  that it was built in PROFILE
+  legacy-archives DIR OUT VERSION RUN [TARGET]
+                                  Rewrap verified x86 packages (or TARGET's alone)
+                                  for pre-0.2.6 updaters
+  verify-component DIR TARGET     Check DIR holds one engine component of TARGET, named by its key
+  profiles-await DIR COMMIT       Keep the client profiles of COMMIT the run trained in DIR
+                                  and wait for the others in the draft client-profiles
   installer-sums DIR VERSION      Print all eight verified installer checksums
   engine-prepare TARGET           Prepare the dist engine and print its key for the release build
   engine-component TARGET DIR     Pack the prepared engine for reuse by later releases
@@ -88,38 +101,24 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
         ["engine-component", target, directory] => {
             engine::component(root, target, &root.join(directory))?;
         }
-        ["resolve"] => println!(
-            "{}",
-            policy::resolve(&policy::Identity::environment()?, &mut policy::gh)?
-        ),
-        ["verify-run", run] => {
-            policy::verify_run(run, &policy::Identity::environment()?, &mut policy::gh)?;
-        }
-        ["write", directory, version, target] => artifacts::write(
-            &root.join(directory),
-            version,
-            target,
-            &env::var("GITHUB_RUN_ID")?,
-            &policy::Identity::environment()?,
-        )?,
-        ["verify", directory, version, target, run] => artifacts::verify(
-            &root.join(directory),
-            version,
-            target,
-            run,
-            &policy::Identity::environment()?,
-        )?,
+        [
+            "resolve" | "verify-run" | "write" | "verify" | "verify-component" | "profiles-await",
+            ..,
+        ] => provenance(root, &words)?,
         ["installer-sums", directory, version] => println!(
             "{}",
             artifacts::installer_sums(&root.join(directory), version)?
         ),
-        ["legacy-archives", directory, out, version, run] => legacy::write(
-            &root.join(directory),
-            &root.join(out),
-            version,
-            run,
-            &policy::Identity::environment()?,
-        )?,
+        ["legacy-archives", directory, out, version, run, only @ ..] if only.len() <= 1 => {
+            legacy::write(
+                &root.join(directory),
+                &root.join(out),
+                version,
+                run,
+                &policy::Identity::environment()?,
+                only.first().copied(),
+            )?;
+        }
         ["profile-notes", directory, builds, commit, tag] => print!(
             "{}",
             profile::notes(&root.join(directory), &root.join(builds), commit, tag)?
@@ -150,7 +149,57 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
             }
         }
         _ => bail!(
-            "usage: release resolve|verify-run ID|write DIR VERSION TARGET|verify DIR VERSION TARGET RUN|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|mobile-assets INPUT OUT COMMIT VERSION|assets DIR|pe-icon FILE...|glibc-floor MAX FILE..."
+            "usage: release resolve [EVIDENCE]|verify-run [EVIDENCE] ID|write DIR VERSION TARGET PROFILE|verify DIR VERSION TARGET RUN [PROFILE]|verify-component DIR TARGET|profiles-await DIR COMMIT|installer-sums DIR VERSION|profile-notes DIR BUILDS COMMIT TAG|mobile-assets INPUT OUT COMMIT VERSION|assets DIR|pe-icon FILE...|glibc-floor MAX FILE..."
+        ),
+    }
+    Ok(())
+}
+
+/// The commands that prove where a release's packages come from: the CI run
+/// they were built in, their manifests, their engine components and the
+/// client profiles they were built from.
+fn provenance(root: &Path, words: &[&str]) -> Result<()> {
+    match words {
+        ["resolve", evidence @ ..] => println!(
+            "{}",
+            policy::resolve_for(
+                &policy::Identity::environment()?,
+                &mut policy::gh,
+                policy::Evidence::parse(evidence)?
+            )?
+        ),
+        ["verify-run", evidence @ .., run] => policy::verify_run_for(
+            run,
+            &policy::Identity::environment()?,
+            &mut policy::gh,
+            policy::Evidence::parse(evidence)?,
+        )?,
+        ["write", directory, version, target, profile] => artifacts::write(
+            &root.join(directory),
+            version,
+            target,
+            &env::var("GITHUB_RUN_ID")?,
+            &policy::Identity::environment()?,
+            profile,
+        )?,
+        ["verify", directory, version, target, run, profile @ ..] if profile.len() <= 1 => {
+            artifacts::verify_built_in(
+                &root.join(directory),
+                version,
+                target,
+                run,
+                &policy::Identity::environment()?,
+                profile.first().copied(),
+            )?;
+        }
+        ["verify-component", directory, target] => {
+            engine::verify_component(&root.join(directory), target)?;
+        }
+        ["profiles-await", directory, commit] => {
+            draft::await_profiles(&root.join(directory), commit)?;
+        }
+        _ => bail!(
+            "usage: release resolve [EVIDENCE]|verify-run [EVIDENCE] ID|write DIR VERSION TARGET PROFILE|verify DIR VERSION TARGET RUN [PROFILE]|verify-component DIR TARGET|profiles-await DIR COMMIT"
         ),
     }
     Ok(())

@@ -17,6 +17,16 @@ name: ci
 # - **nightly**: the full set again plus the five-platform `build` matrix
 #   (every binary on Linux x86_64, the client elsewhere), for what rots
 #   without a push (a new stable toolchain, a new advisory).
+# - **version commit** (a main push whose head commit says `chore(release)`,
+#   `docs/releasing.md` §"Cutting one"): everything a main push runs, and
+#   the packages a release ships, built here once so the tag only verifies,
+#   promotes, signs and publishes them (owner, 16.12.2026: tag to live in
+#   under 30 minutes). Its client profiles are trained at this commit beside
+#   the tests (`pgo`, or by hand into the draft `client-profiles`, which
+#   `client-profile` waits for), then the rows build `dist` from them, on the
+#   runners a release builds on; while `SERVER_PACKAGES` is `on`, the server
+#   package's parts and the package as well. A dispatch from main with
+#   `release` runs the same, and is never promotable.
 #
 # Measured before this layout (30 main pushes and 31 PRs, 06.–08.10.2026):
 # PR p50 27 min (p95 40), main push p50 56 (p95 69), and three jobs stuck for 4–6 h in
@@ -39,13 +49,28 @@ on:
         description: Also run the nightly build matrix (every binary on Linux x86_64, the client on the other four platforms)
         type: boolean
         default: false
+      release:
+        description: From main, also run a version commit's release path (profiled dist packages, the server package); occupies the Mac VMs, bigace and acenb, and is never promotable
+        type: boolean
+        default: false
 
-# Read-only unless a job says otherwise (`packages`, `audit`).
+# Read-only unless a job says otherwise (`packages`, `audit`,
+# `client-profile`).
 permissions:
   contents: read
 
 env:
   CARGO_TERM_COLOR: always
+  # What a version commit's run builds, `release.yml`'s two switches of the
+  # same names (a test holds them together, and to `cargo tools release
+  # preflight`). `CLIENT_PROFILES` `on`: the profiled rows build from this
+  # commit's client profiles and wait for them; `off`: every row builds its
+  # client in `dist` without one. `SERVER_PACKAGES` `on`: the server
+  # package's five parts and the package are built here too; `off` until the
+  # owner has made the server key (`docs/releasing.md` §"The server key,
+  # once"). Quoted: YAML 1.1 reads a bare on or off as a boolean.
+  CLIENT_PROFILES: 'on'
+  SERVER_PACKAGES: 'off'
 
 # One run per event and ref at a time, and a newer run takes the place of the
 # one in progress (owner, 04.12.2026: a new commit cancels the run of the
@@ -55,10 +80,14 @@ env:
 # - A tag is never superseded (`refs/tags/`; no run starts there today, the
 #   test is the rule written down).
 # - The version-bump commit a release is tagged on (`chore(release): …`) needs
-#   its own push run to finish green (`release.yml` promotes only that run), so
-#   a push of it is a group of its own, keyed by the SHA: a merge that follows
-#   neither cancels it nor waits for it. Until the tag is pushed nothing else
-#   should land on main anyway, but a slip no longer costs the verdict.
+#   its own push run to finish green (`release.yml` promotes only that run,
+#   and it builds what the release ships), so a push of it is a group of its
+#   own: a merge that follows neither cancels it nor waits for it. Until the
+#   tag is pushed nothing else should land on main anyway, but a slip no
+#   longer costs the verdict. A later version commit does cancel it: the
+#   tag goes on the newer one, and two release paths would hold the Mac VMs,
+#   bigace and acenb for hours each (0.4.1 had two version commits in a row).
+#   The `changes` job reads a version commit by the same test (`release`).
 #
 # The event is in the key so a nightly never cancels a main push, nor the
 # other way round. History: on 24.09.2026 eleven heads in a row were cancelled
@@ -67,7 +96,7 @@ env:
 # and a release resting on one pinned commit, the verdict of every head is not
 # worth the runners (`docs/releasing.md` §"CI").
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(release)') && format('-{0}', github.sha) || '' }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(release)') && '-release' || '' }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
@@ -84,6 +113,12 @@ jobs:
       web: ${{ steps.scope.outputs.web }}
       packages: ${{ steps.scope.outputs.packages }}
       platforms: ${{ steps.scope.outputs.platforms }}
+      # A version commit's release path: `true`, and with it the commit
+      # whose client profiles the rows build from (empty: none) and whether
+      # the server package is built (`on`).
+      release: ${{ steps.scope.outputs.release }}
+      client-profile: ${{ steps.scope.outputs.client-profile }}
+      server-package: ${{ steps.scope.outputs.server-package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,6 +132,11 @@ jobs:
           FULL_INPUT: ${{ inputs.full }}
           PLATFORMS_INPUT: ${{ inputs.platforms }}
           LABELLED_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+          # A version commit, by the test the concurrency group applies, and
+          # a dispatch from main that asks for its path. Evaluated by GitHub
+          # to `true` or `false`; the message itself never reaches the shell.
+          RELEASE_COMMIT: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'chore(release)') }}
+          RELEASE_INPUT: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release }}
         run: |
           # A push diffs every commit it brought (`before`), a PR its merge
           # commit against the base it merges into. No diff (a new branch, a
@@ -134,14 +174,24 @@ jobs:
           if [ "$EVENT" = schedule ] || { [ "$EVENT" = workflow_dispatch ] && [ "$PLATFORMS_INPUT" = true ]; }; then
             platforms=true
           fi
+          # The release path rides on the packages: a version commit that
+          # changed only documents builds none, and a tag would refuse it.
+          release=false client_profile='' server_package=off
+          if [ "$packages" = true ] && { [ "$RELEASE_COMMIT" = true ] || [ "$RELEASE_INPUT" = true ]; }; then
+            release=true
+            if [ "$CLIENT_PROFILES" = on ]; then client_profile=$GITHUB_SHA; fi
+            if [ "$SERVER_PACKAGES" = on ]; then server_package=on; fi
+          fi
           {
             echo "full=$full"; echo "rust=$rust"; echo "tests=$tests"; echo "web=$webjob"
             echo "packages=$packages"; echo "platforms=$platforms"
+            echo "release=$release"; echo "client-profile=$client_profile"; echo "server-package=$server_package"
           } | tee -a "$GITHUB_OUTPUT"
           {
             echo "### Scope"
             echo "changed: code=$code docs=$docs web=$web ci=$ci"
             echo "runs: full=$full rust=$rust tests=$tests web=$webjob packages=$packages platforms=$platforms"
+            echo "release: $release (client profile: ${client_profile:-none}, server package: $server_package)"
           } >> "$GITHUB_STEP_SUMMARY"
 
   fmt:
@@ -451,16 +501,299 @@ jobs:
           nextest run --locked --cargo-profile ci-release
           --lib --bins --tests --examples --no-fail-fast
 
-  # Main builds the actual dist packages once. Tags promote those exact
-  # artifacts. A dispatched or `ci:full` run builds them too, but only a main
-  # push's packages can ever be promoted (`ci_artifacts.trusted_run`).
-  packages:
+  # The client's profiles of a version commit (`docs/releasing.md` §"The
+  # client's profile"), one row a profiled target (`PROFILED_TARGETS` in
+  # `baylee-tools`; a test holds the rows to it and to `client-packages.yml`'s
+  # `profile:` values). Training runs the instrumented client, so it needs a
+  # machine with a screen and a GPU: a row trains here only while its
+  # repository variable is `self-hosted`, on the runner its `trainer` names
+  # (none set up yet, 17.12.2026: acenb's and bigace's need the owner's
+  # yes, the Mac VM a trial). Otherwise the row does nothing, and
+  # `client-profile` waits for that target's profile trained by hand at this
+  # commit (`cargo tools pgo client --publish`). Switching a target to CI is
+  # its variable and a runner with its label; `release verify-run` refuses a
+  # profile trained anywhere else. Beside the tests, not after them. No
+  # write token and no secret here: the profile leaves as an artifact.
+  pgo:
+    name: pgo (${{ matrix.target }})
     needs: changes
-    if: needs.changes.outputs.packages == 'true'
+    if: needs.changes.outputs.client-profile != ''
+    runs-on: ${{ matrix.trainer && fromJSON(matrix.trainer) || 'ubuntu-24.04' }}
+    # Training on acenb took 1 h 29 min whole (02.12.2026), on bigace 102
+    # minutes (03.12.2026), the instrumented build most of it.
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            trainer: ${{ vars.MACOS_TRAINING_RUNNER == 'self-hosted' && '["self-hosted","macOS","ARM64","baylee-vm"]' || '' }}
+          - target: x86_64-unknown-linux-gnu
+            trainer: ${{ vars.LINUX_TRAINING_RUNNER == 'self-hosted' && '["self-hosted","Linux","X64","baylee-acenb-gpu"]' || '' }}
+          - target: x86_64-pc-windows-msvc
+            trainer: ${{ vars.WINDOWS_TRAINING_RUNNER == 'self-hosted' && '["self-hosted","Windows","X64","baylee-bigace-gpu"]' || '' }}
+    steps:
+      - if: matrix.trainer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: matrix.trainer
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        with:
+          toolchain: stable
+          components: llvm-tools
+          targets: ${{ matrix.target }}
+      # The machine's screen and GPU are its own setting (the runner's
+      # environment: `WAYLAND_DISPLAY` on acenb, `BAYLEE_E2E_MONITOR` on
+      # bigace), as for training by hand.
+      - if: matrix.trainer
+        name: Train the client at this commit
+        shell: bash
+        env:
+          PACKAGE_TARGET: ${{ matrix.target }}
+        run: cargo tools pgo client --target "$PACKAGE_TARGET" --save "$RUNNER_TEMP/client-profile"
+      - if: matrix.trainer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-profile-${{ matrix.target }}
+          path: ${{ runner.temp }}/client-profile/
+          if-no-files-found: error
+          retention-days: 3
+
+  # `baylee-tools` built where no write token is, for `client-profile`,
+  # which holds one and so compiles nothing (as `release.yml`'s `sign` runs
+  # a signer built in `signer`).
+  release-tools:
+    needs: changes
+    if: needs.changes.outputs.client-profile != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+      - run: cargo build --locked -q -p baylee-tools --profile tools
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-tools
+          path: target/tools/baylee-tools
+          if-no-files-found: error
+          retention-days: 1
+
+  # Every profiled target's profile of this commit in one artifact,
+  # `client-profile`, which the profiled rows build from and a tag publishes:
+  # what `pgo` trained in this run, and for the rest what was trained by
+  # hand and uploaded to the draft `client-profiles`, waited for here
+  # (`release profiles-await`, at most 5 h 40 min; a re-run of the failed
+  # jobs waits again). The draft is visible only with write access, so this
+  # job holds `contents: write`, checks nothing out and compiles nothing.
+  client-profile:
+    needs: [changes, pgo, release-tools]
+    if: ${{ !cancelled() && needs.changes.outputs.client-profile != '' && needs.pgo.result == 'success' && needs.release-tools.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tools
+          path: ${{ runner.temp }}/tools
+      # What `pgo` trained in this run; nothing while no row trains here.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: client-profile-*
+          path: client-profile
+          merge-multiple: true
+      - name: Take the profiles, waiting for those trained by hand
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          chmod +x "$RUNNER_TEMP/tools/baylee-tools"
+          "$RUNNER_TEMP/tools/baylee-tools" --root "$GITHUB_WORKSPACE" release profiles-await client-profile "$GITHUB_SHA"
+      # Fourteen days, as the packages: the tag publishes it.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-profile
+          path: client-profile/
+          if-no-files-found: error
+          retention-days: 14
+
+  # Every main push builds the six desktop packages and checks the recipe
+  # in `package-check`; a version commit builds what a release ships: `dist`,
+  # its engine components, the profiled rows from `client-profile`, on the
+  # runners a release builds on. The tag promotes those exact artifacts
+  # (`release verify-run --release`). A dispatched or `ci:full` run builds
+  # them too, but only a main push's packages can ever be promoted
+  # (`trusted_run`).
+  packages:
+    needs: [changes, client-profile]
+    if: ${{ !cancelled() && needs.changes.outputs.packages == 'true' && (needs.changes.outputs.client-profile == '' || needs.client-profile.result == 'success') }}
     uses: ./.github/workflows/client-packages.yml
+    with:
+      release: ${{ needs.changes.outputs.release == 'true' }}
+      client-profile: ${{ needs.changes.outputs.client-profile }}
     permissions:
       contents: read
       actions: read
+
+  # The server package's parts (docs/releasing.md §"The server package"),
+  # built at the version commit while `SERVER_PACKAGES` is `on`, so a tag
+  # only checks, signs and publishes the package (owner, 17.12.2026): what
+  # the production server runs, built from this commit exactly as
+  # `baylee-deploy stage` builds it there (`baylee-server-package` runs the
+  # same code), in five parts on five machines at once, beside the client
+  # rows and needing none of them: the server's programs with the Tower's
+  # and Adventure's; each engine variant trained, built and proven from its
+  # own profile (each always was cargo runs and target directories of its
+  # own); and the static trees, the browser client (trunk) and the feedback
+  # service's web UI (npm), so a server that takes the package builds
+  # nothing.
+  #
+  # The programs must start on the server's glibc, and the machine that links
+  # them sets the newest they need: so Ubuntu 22.04 (2.35, which the
+  # production server's 26.04 with 2.43 runs). By default GitHub's
+  # ubuntu-22.04: a fresh VM for every part, 4 cores and 16 GB each. While
+  # the repository variable `SERVER_RELEASE_RUNNER` is `self-hosted`, a
+  # version commit's run on main builds in acenb's 22.04 container (label
+  # `baylee-acenb-jammy`) instead, whose one runner then takes the five
+  # parts and the Linux client row one after the other. No secret and no
+  # write token reach these jobs.
+  server-build:
+    name: server-build (${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.server-package == 'on'
+    runs-on: ${{ vars.SERVER_RELEASE_RUNNER == 'self-hosted' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && fromJSON('["self-hosted","Linux","X64","baylee-acenb-jammy"]') || 'ubuntu-22.04' }}
+    timeout-minutes: 360
+    permissions:
+      contents: read
+    strategy:
+      # One part that failed leaves no package to make.
+      fail-fast: true
+      matrix:
+        part: [programs, engine-standard, engine-standard-loops, engine-tower, trees]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # libsecret's headers, which the engine server, the seat bridge and the
+      # seat agent link (docs/releasing.md §"What the server builds with");
+      # the container has them in its image.
+      - uses: ./.github/actions/linux-deps
+      # GitHub's image keeps about 14 GB free; a variant's three cold builds
+      # need more. Its preinstalled SDKs that nothing here uses go first.
+      - if: runner.environment == 'github-hosted'
+        shell: bash
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        with:
+          toolchain: stable
+          components: llvm-tools
+          targets: wasm32-unknown-unknown
+      # The feedback UI's node, as `web-feedback` pins it.
+      - if: matrix.part == 'trees'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      # The browser client's bundler, the version the server built with
+      # (docs/releasing.md §"What the server builds with").
+      - if: matrix.part == 'trees'
+        name: Install trunk
+        shell: bash
+        run: |
+          if [ "$(trunk --version 2>/dev/null)" != "trunk 0.21.14" ]; then
+            cargo install --locked trunk --version 0.21.14
+          fi
+      # No RUSTFLAGS and no target: the server builds for the host, as
+      # `baylee-deploy stage` does. The packer runs from outside target/, so
+      # the build it starts never replaces the program running it; it is also
+      # the rustc wrapper of the engine's profile-guided build.
+      - name: Build the part
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          cargo build --release --locked -q -p baylee-ops --bin baylee-server-package
+          install -D -m755 target/release/baylee-server-package "$RUNNER_TEMP/packer/baylee-server-package"
+          "$RUNNER_TEMP/packer/baylee-server-package" part "$PART" "server-part-$PART" --commit "$GITHUB_SHA"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-part-${{ matrix.part }}
+          path: server-part-${{ matrix.part }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      # The packer, for `server-package` here and the tag's, which then
+      # compile none of it; fourteen days, as the package it checks.
+      - if: matrix.part == 'programs'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-packer
+          path: ${{ runner.temp }}/packer/baylee-server-package
+          if-no-files-found: error
+          retention-days: 14
+
+  # Packs the parts: every program, profile and tree once, all of this
+  # commit and built by one compiler, checks the glibc every program needs,
+  # and puts the package through a deploy's whole check with a throwaway key.
+  # The tag takes this package (`release verify-run --server`), checks it
+  # against the tag, signs and publishes it.
+  server-package:
+    needs: [changes, server-build]
+    if: needs.changes.outputs.server-package == 'on'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch: the toolchain defaults to stable
+        with:
+          toolchain: stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server-packer
+          path: ${{ runner.temp }}/packer
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: server-part-*
+          path: parts
+      - name: Check the glibc the server programs need
+        shell: bash
+        run: |
+          shopt -s nullglob
+          programs=(parts/*/programs/*)
+          [ "${#programs[@]}" -gt 0 ] || { echo "::error::no programs in the parts"; exit 1; }
+          cargo tools release glibc-floor 2.35 "${programs[@]}"
+      # The version the tag will name: the workspace's, which the tag must
+      # match (`release.yml`'s `version`).
+      - name: Pack and check the package as a deploy does
+        shell: bash
+        run: |
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/{s/^version = "\(.*\)"$/\1/p;}' Cargo.toml)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+[-+a-zA-Z0-9.]*$ ]] || { echo "::error::no workspace version"; exit 1; }
+          packer="$RUNNER_TEMP/packer/baylee-server-package"
+          chmod +x "$packer"
+          "$packer" pack parts server/package --version "$version" --commit "$GITHUB_SHA"
+          "$packer" selftest server/package --tag "v$version" --commit "$GITHUB_SHA"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-package
+          path: server/package/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
   # The client on every platform it ships for, on its own architecture: the
   # nightly and a dispatch with `platforms`. Only the client is built for every
