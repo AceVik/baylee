@@ -641,14 +641,18 @@ fn the_key_file_takes_keys_comments_and_blank_lines_and_nothing_else() {
     ));
 }
 
-/// The repository's list is the signer's reference: it parses, or names no
-/// key yet, and never holds a line a server would refuse.
+/// The repository's list is the signer's reference: it parses, never holds a
+/// line a server would refuse, and names at least the owner's key (made
+/// 17.12.2026), so a list emptied by mistake fails here before a tag fails
+/// to sign.
 #[test]
 fn the_repositorys_key_list_parses() {
-    match parse_keys(REPOSITORY_KEYS) {
-        Ok(_) | Err(Refused::NoKeys) => {}
-        Err(other) => panic!("scripts/server/server-release-keys: {other}"),
-    }
+    let keys = parse_keys(REPOSITORY_KEYS)
+        .unwrap_or_else(|e| panic!("scripts/server/server-release-keys: {e}"));
+    assert!(
+        !keys.is_empty(),
+        "scripts/server/server-release-keys names no key"
+    );
 }
 
 #[test]

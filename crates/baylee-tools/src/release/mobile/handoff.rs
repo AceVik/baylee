@@ -22,7 +22,7 @@ const MOBILE_RELEASE: bool = false;
 /// and `SERVER_PACKAGES` (and `ci.yml`'s, which build them at the version
 /// commit), held to these values by a test.
 const CLIENT_PROFILES: bool = true;
-const SERVER_PACKAGES: bool = false;
+const SERVER_PACKAGES: bool = true;
 
 fn head() -> Result<String> {
     let output = Command::new("git").args(["rev-parse", "HEAD"]).output()?;

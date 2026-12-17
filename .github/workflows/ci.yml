@@ -66,11 +66,11 @@ env:
   # preflight`). `CLIENT_PROFILES` `on`: the profiled rows build from this
   # commit's client profiles and wait for them; `off`: every row builds its
   # client in `dist` without one. `SERVER_PACKAGES` `on`: the server
-  # package's five parts and the package are built here too; `off` until the
-  # owner has made the server key (`docs/releasing.md` §"The server key,
-  # once"). Quoted: YAML 1.1 reads a bare on or off as a boolean.
+  # package's five parts and the package are built here too; `on` since the
+  # owner made the server key (17.12.2026, `docs/releasing.md` §"The server
+  # key, once"). Quoted: YAML 1.1 reads a bare on or off as a boolean.
   CLIENT_PROFILES: 'on'
-  SERVER_PACKAGES: 'off'
+  SERVER_PACKAGES: 'on'
 
 # One run per event and ref at a time, and a newer run takes the place of the
 # one in progress (owner, 04.12.2026: a new commit cancels the run of the
