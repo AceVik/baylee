@@ -502,7 +502,7 @@ fn a_new_paste_starts_a_new_review_and_closing_takes_the_caret_back() {
 fn the_review_and_the_deck_check_name_the_same_cards_short_of_implemented() {
     let mut partial_pool = pool();
     partial_pool[2].coverage = Coverage::Partial; // Lightning Helix
-    partial_pool[7].coverage = Coverage::Generated; // Chain Lightning
+    partial_pool[7].coverage = Coverage::Partial; // Chain Lightning
     let mut b = DeckBuilder::new();
     b.set_pool(partial_pool, true);
     b.open_import();
@@ -528,4 +528,24 @@ fn the_review_and_the_deck_check_name_the_same_cards_short_of_implemented() {
                 && m.contains("Lightning Helix, Chain Lightning")),
         "{said:?}"
     );
+}
+
+/// Report 01a2638f: a legal Standard list of `Generated` cards was told
+/// "24 cards are not fully implemented". `Generated` is rules-complete and
+/// admitted to Ranked, so it is not counted; only incomplete cards are.
+#[test]
+fn generated_cards_are_not_called_unimplemented() {
+    let mut generated_pool = pool();
+    generated_pool[2].coverage = Coverage::Generated; // Lightning Helix
+    generated_pool[7].coverage = Coverage::Partial; // Chain Lightning
+    let mut b = DeckBuilder::new();
+    b.set_pool(generated_pool, true);
+    b.open_import();
+    b.import_paste("4 Lightning Helix\n4 Chain Lightning\n4 Lightning Bolt\n24 Forest\n");
+    let (names, copies) = review(&b).shaky(&b);
+    assert_eq!(names, ["Chain Lightning"]);
+    assert_eq!(copies, 4);
+    assert!(b.import_take(Lang::En));
+    assert_eq!(b.shaky_names(), ["Chain Lightning"]);
+    assert_eq!(b.counts().shaky, 4);
 }

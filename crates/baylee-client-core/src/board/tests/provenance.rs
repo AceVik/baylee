@@ -533,3 +533,24 @@ fn a_copy_is_not_its_own_source() {
         Some(ImageKey::card(CardIndex::new(9), 0, ArtSize::Small)),
     );
 }
+
+/// Report 01a2752c: a real Llanowar Elves was drawn as a token because the
+/// registry also prints a token of that name and body. A card whose own
+/// index answers to its name is the card, whatever tokens share the name.
+#[test]
+fn a_real_card_is_not_a_token_where_a_token_shares_its_name_and_body() {
+    let elves = CardIndex::new(9);
+    let view = ViewBuilder::new(2)
+        .with_battlefield(0, vec![printed(4, 0, "Llanowar Elves", 9)])
+        .build();
+    let named = |name: &str| (name == "Llanowar Elves").then_some(Wears::Card(elves, 0));
+    let mut reg = Registry::of(&named);
+    reg.token_face = &|obj| (obj.name == "Llanowar Elves").then_some(3);
+    let m = BoardModel::from_view(&view, Openings::none(), &[], reg);
+    let lane = m
+        .pod(PlayerId::new(0))
+        .and_then(|p| p.lane(LaneKind::Creatures))
+        .expect("lane");
+    assert_eq!(lane.groups[0].provenance, Provenance::Printed);
+    assert_ne!(lane.groups[0].art, Some(ImageKey::token(3, ArtSize::Small)));
+}

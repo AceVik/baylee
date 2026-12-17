@@ -1658,6 +1658,15 @@ pub fn worn(obj: &PublicObject, reg: Registry<'_>) -> Option<Wears> {
         Some(card_face) => card_face(obj),
         None => (reg.named)(&obj.name),
     };
+    // A real card is never a token: where the registry also prints a token
+    // of the card's own name and body (a token "Llanowar Elves"), the body
+    // match would draw the card as that token (report 01a2752c).
+    if obj.token.is_none()
+        && let Some(own) = obj.card
+        && matches!(card(), Some(Wears::Card(index, _)) if index == own.index)
+    {
+        return None;
+    }
     let projected = (reg.token_face)(obj)
         .map(Wears::Token)
         .or_else(|| card().filter(|face| matches!(face, Wears::Card(..))));

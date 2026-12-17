@@ -43,7 +43,8 @@ and saved variants call `formats::validate` with the `highlander` key.
 It can already flag a wrong size or duplicate before the catalog arrives.
 The host still makes the admission decision. Commander
 retains the game's ordinary commander rules for a two-player table. Every
-ranked duel uses zero free opening mulligans, a randomly selected starting
+ranked duel gives each seat one free opening mulligan (`free_mulligans: 1`,
+owner 06.12.2026; `docs/protocol.md`), a randomly selected starting
 player and automatic draws for mandatory loops. The Standard legality check
 happens on the gateway. Its engine preset uses the existing Freeform mode
 with the ranked starting life and mulligan settings.
