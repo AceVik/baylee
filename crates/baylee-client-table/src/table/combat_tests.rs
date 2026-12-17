@@ -193,7 +193,7 @@ fn several_blockers_straddle_the_same_attacker_in_stable_order() {
     let first = position(&cards, 101).x;
     let last = position(&cards, 103).x;
     assert!(last - first > CARD_WIDTH);
-    assert!(((first + last) * 0.5 - position(&cards, 1).x).abs() < 1e-4);
+    assert!((first.midpoint(last) - position(&cards, 1).x).abs() < 1e-4);
     for id in 101..=103 {
         assert_eq!(position(&cards, id), position(&reversed, id));
     }
@@ -202,7 +202,7 @@ fn several_blockers_straddle_the_same_attacker_in_stable_order() {
 #[test]
 fn one_blocker_covering_two_attackers_meets_them_halfway() {
     let cards = placements(&blocking_table(3, 1, &[(101, 1), (101, 2)]));
-    let middle = (position(&cards, 1).x + position(&cards, 2).x) * 0.5;
+    let middle = position(&cards, 1).x.midpoint(position(&cards, 2).x);
     assert!((position(&cards, 101).x - middle).abs() < 1e-4);
 }
 

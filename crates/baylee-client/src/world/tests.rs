@@ -693,7 +693,7 @@ fn begin_watching(
         world.resource::<WorldClient>().phase == Phase::Exploring
     });
     send_event(peer, &Event::Watch { game: game.into() });
-    step_until(app, |world| world.contains_resource::<InstalledHost>());
+    step_until(app, World::contains_resource::<InstalledHost>);
     let world = app.world_mut();
     assert!(world.resource::<InstalledHost>().0.watching());
     assert_eq!(world.resource::<WorldClient>().phase, Phase::Duel);
