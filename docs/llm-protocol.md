@@ -134,6 +134,14 @@ separate `concede` tool with its `reason` argument. Regression tests cover
 both JSON modes: the API path previously treated mere field presence as
 concession and lost a real concession's reason (24.10.2026).
 
+On its own decision a model may concede once it sees no realistic way
+for its side to win or draw. It checks possible responses, blocks and
+draws it can reach in time. When in doubt it plays on. The prompt asks
+for a short reason based on public information. The model makes the
+choice, with no automatic life or board threshold. A draw offer still
+takes its own yes/no answer, and a decision for a controlled player
+never permits a concession on that player's behalf.
+
 For tool conversations, a provider's `reasoning_content` is kept verbatim
 on its assistant messages, including an empty string. Current DeepSeek
 thinking models require this field on subsequent requests carrying tools;
