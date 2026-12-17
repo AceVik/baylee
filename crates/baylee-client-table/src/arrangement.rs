@@ -371,6 +371,19 @@ pub fn toggle_menu(duel: &mut Duel, settings: &crate::settings::ClientSettings, 
 /// count*.
 pub const REMEMBER_ROW: usize = Arrangement::ALL.len();
 
+/// The menu's last row at a free table: *arrange boards*, the boards into
+/// the pointer's hands or back to play, as `M` does. The arranging lives in
+/// the menu and the key, not in a button beside the pill: a control there
+/// would push the table's home down (the owner, 16.12.2026: the boards are
+/// not made smaller) or stand on a seat.
+pub const ARRANGE_ROW: usize = REMEMBER_ROW + 1;
+
+/// How many rows the menu walks: the arrangements, *remember*, and at a
+/// free table *arrange boards*.
+fn menu_rows(duel: &Duel) -> usize {
+    REMEMBER_ROW + 1 + usize::from(duel.arrangement == Arrangement::Free)
+}
+
 /// The keys while the menu stands, and the two that open and cycle it
 /// (§2.3): `↑↓` (and `W`/`S`) move, `Enter`/`Space` choose, a digit `1`–`9`
 /// chooses its row, `Esc` shuts. The menu holds the keyboard: everything
@@ -406,7 +419,7 @@ pub fn keys(
         }
         return false;
     };
-    let rows = REMEMBER_ROW + 1;
+    let rows = menu_rows(duel);
     if fired.has(Action::Cancel) || fired.has(Action::ArrangementMenu) {
         duel.arrangement_menu = None;
     } else if fired.has(Action::NumberUp) || fired.has(Action::CursorUp) {
@@ -434,6 +447,11 @@ pub fn press_row(
     measured: &ArrangementFrame,
     row: usize,
 ) {
+    if row == ARRANGE_ROW {
+        duel.arrangement_menu = None;
+        crate::free::toggle(duel);
+        return;
+    }
     if row == REMEMBER_ROW {
         duel.arrangement_remember = !duel.arrangement_remember;
         // Ticking it writes what stands now, unticking forgets it: the box
@@ -542,11 +560,12 @@ const PILL_PAD: f32 = 6.0;
 /// when the first seat asks how much of the corner to leave clear.
 const fn label_ems(arrangement: Arrangement) -> f32 {
     match arrangement {
-        Arrangement::Ring | Arrangement::Pods => 3.75,
+        // The free table as narrow as the ring, so its pill stands in the
+        // ring's corner and its home is the ring's.
+        Arrangement::Ring | Arrangement::Pods | Arrangement::Free => 3.75,
         Arrangement::Spotlight | Arrangement::Turntable => 7.5,
         Arrangement::UprightRing => 9.25,
         Arrangement::TurntableRows | Arrangement::FocusRing | Arrangement::ArcRail => 8.5,
-        Arrangement::Free => 5.5,
     }
 }
 
@@ -580,36 +599,26 @@ pub fn widest_pill() -> f32 {
     *WIDEST.get_or_init(|| {
         Arrangement::ALL
             .into_iter()
-            .map(|a| switcher_width(a, false))
+            .map(|a| pill_width(a, false))
             .fold(0.0, f32::max)
     })
 }
 
-/// The gap between the pill and the free table's arranging button.
-pub const ARRANGE_GAP: f32 = 6.0;
-
-/// How wide the switcher stands when it names `arrangement`: the pill, and
-/// at the free table the arranging button beside it.
-#[must_use]
-pub fn switcher_width(arrangement: Arrangement, compact: bool) -> f32 {
-    pill_width(arrangement, compact)
-        + if arrangement == Arrangement::Free {
-            ARRANGE_GAP + CORNER_BUTTON
-        } else {
-            0.0
-        }
-}
+/// The gap between the arranging bar's buttons.
+const ARRANGE_GAP: f32 = 6.0;
 
 /// Where the pill stands when it names `arrangement` in a window `window`
-/// big, with the free table's arranging button beside it: what the camera
-/// tests hold that arrangement's seats clear of (§2.2).
+/// big: what the camera tests hold that arrangement's seats clear of (§2.2).
+/// The free table adds nothing to it: its arranging is a row of the menu
+/// and a key, never a button beside the pill (the owner, 16.12.2026: the
+/// boards are not made smaller for a control).
 #[must_use]
 pub fn pill_corner(window: Vec2, arrangement: Arrangement) -> Rect {
     let compact = pictogram_alone(window);
     Rect::new(
         EDGE,
         EDGE,
-        EDGE + switcher_width(arrangement, compact),
+        EDGE + pill_width(arrangement, compact),
         EDGE + CORNER_BUTTON,
     )
 }
@@ -684,7 +693,6 @@ type SwitcherParts = Or<(
     With<ArrangementPill>,
     With<ArrangementPanel>,
     With<ArrangementVeil>,
-    With<ArrangeButton>,
     With<ArrangeBar>,
 )>;
 
@@ -750,15 +758,12 @@ pub fn sync_switcher(
             lang,
             named,
             next.compact,
-            next.menu.is_some(),
+            (next.menu.is_some(), next.arranging),
         );
-        // The free table's arranging button beside it, and while the
-        // player arranges, the bar beside that.
-        if duel.arrangement == Arrangement::Free {
-            spawn_arrange_button(&mut commands, &fonts, lang, next.compact, next.arranging);
-            if next.arranging {
-                spawn_arrange_bar(&mut commands, &fonts, lang, next.compact, next.resets);
-            }
+        // While the player arranges the free table's boards, the bar over
+        // the hand.
+        if duel.arrangement == Arrangement::Free && next.arranging {
+            spawn_arrange_bar(&mut commands, &fonts, lang, next.resets);
         }
     }
     if let Some(focus) = next.menu {
@@ -776,22 +781,33 @@ pub fn sync_switcher(
                 frame: measured.class(),
                 phone,
                 short: measured.height > 0.0 && measured.height < SHORT_WINDOW,
+                arrange: (duel.arrangement == Arrangement::Free).then_some(next.arranging),
             },
         );
     }
 }
 
 /// The pill: the arrangement's picture, its name (not on a compact window),
-/// and a caret.
+/// and a caret. While the free table's boards are arranged it stands in
+/// the candle's light, the state the menu's row and `M` turn off.
 fn spawn_pill(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
     arrangement: Arrangement,
     compact: bool,
-    open: bool,
+    (open, arranging): (bool, bool),
 ) {
-    let ground = pill_ground();
+    let ground = if arranging {
+        palette::DIALOG_LIT
+    } else {
+        pill_ground()
+    };
+    let (edge, name_ink) = if arranging {
+        (palette::CANDLE, palette::CANDLE)
+    } else {
+        (palette::DIALOG_LINE, palette::DIALOG_SOFT)
+    };
     let pill = commands
         .spawn((
             ArrangementPill,
@@ -810,7 +826,7 @@ fn spawn_pill(
                 ..default()
             },
             BackgroundColor(ground),
-            BorderColor::all(palette::DIALOG_LINE),
+            BorderColor::all(edge),
             hanging_shadow(0.35),
             UiButton,
             Feel::new(ground),
@@ -833,7 +849,7 @@ fn spawn_pill(
                 PillName,
                 Text::new(arrangement.name().text(lang)),
                 tf_bold(fonts, PILL_PT),
-                TextColor(palette::DIALOG_SOFT),
+                TextColor(name_ink),
                 Pickable::IGNORE,
             ))
             .id();
@@ -857,23 +873,17 @@ fn spawn_pill(
     commands.entity(pill).add_child(caret);
 }
 
-/// The free table's arranging button, beside the pill (the owner,
-/// 16.12.2026): the boards into the pointer's hands, or back to play. The
-/// same as the arranging key (`M`).
-#[derive(Component)]
-pub struct ArrangeButton;
-
-/// The bar beside the arranging button while the player arranges: *Reset
-/// board*, *Reset all*, *Done*, and under it the line that says what each
-/// part of a board does.
+/// The bar while the player arranges the free table's boards: *Reset
+/// board*, *Reset all*, *Done*, and the line that says what each part of a
+/// board does. It stands over the hand, in the zone along the bottom the
+/// camera never frames the table into, so it covers no seat; the pill and
+/// the ledge's question stay where they are.
 #[derive(Component)]
 pub struct ArrangeBar;
 
 /// What one of the arranging controls does.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArrangeAct {
-    /// Arranging on, or off: the button beside the pill.
-    Toggle,
     /// The board last taken back where the ring lays it.
     ResetBoard,
     /// Every board back where the ring lays it.
@@ -885,94 +895,61 @@ pub enum ArrangeAct {
 /// One arranging control pressed.
 pub fn arrange(act: ArrangeAct, duel: &mut Duel, settings: &mut crate::settings::ClientSettings) {
     match act {
-        ArrangeAct::Toggle => {
-            crate::free::toggle(duel);
-        }
         ArrangeAct::ResetBoard => crate::free::reset_board(duel, settings),
         ArrangeAct::ResetAll => crate::free::reset_all(duel, settings),
         ArrangeAct::Done => duel.free.stop(),
     }
 }
 
-/// The arranging button: the four arrows on the HUD's glass, in the
-/// candle's light while the boards are in the pointer's hands. Its hint
-/// names it in words.
-fn spawn_arrange_button(
-    commands: &mut Commands,
-    fonts: &UiFonts,
-    lang: Lang,
-    compact: bool,
-    arranging: bool,
-) {
-    let ground = if arranging {
-        palette::DIALOG_LIT
-    } else {
-        palette::LOG_GLASS_TOP
-    };
-    let (edge, ink) = if arranging {
-        (palette::CANDLE, palette::CANDLE)
-    } else {
-        (palette::LOG_GLASS_EDGE, palette::DIALOG_INK)
-    };
-    commands
-        .spawn((
-            ArrangeButton,
-            ArrangeAct::Toggle,
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(EDGE + pill_width(Arrangement::Free, compact) + ARRANGE_GAP),
-                top: px(EDGE),
-                width: px(CORNER_BUTTON),
-                height: px(CORNER_BUTTON),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px(if arranging { 2 } else { 1 })),
-                border_radius: btn_radius(),
-                ..default()
-            },
-            BackgroundColor(ground),
-            BorderColor::all(edge),
-            hanging_shadow(0.35),
-            UiButton,
-            Feel::new(ground),
-            crate::hud::Hint(Phrase::ActArrangeBoards.text(lang).to_string()),
-            GlobalZIndex(G_SWITCHER),
-            children![(
-                Text::new(crate::hud::glyph::MOVE.to_string()),
-                crate::hud::icon_tf(fonts, PILL_PT * 0.95),
-                TextColor(ink),
-                Pickable::IGNORE,
-            )],
-        ))
-        .observe(arrange_pressed);
-}
+/// How far above the window's bottom the arranging bar stands: in the
+/// middle of the hand's room under the ledge, for a bar of its buttons and
+/// two lines of words.
+const ARRANGE_BAR_BOTTOM: f32 = (crate::hud::HAND_ZONE_H - crate::hud::LEDGE_H - 92.0) / 2.0;
 
-/// The arranging bar: its three buttons on the HUD's glass, and the line
-/// under them. A reset with nothing to put back is drawn quiet and answers
-/// nothing.
+/// The arranging bar: a panel on the menu's ground, centred over the hand,
+/// its three buttons in a row and the line under them. A reset with
+/// nothing to put back is drawn quiet and answers nothing.
 fn spawn_arrange_bar(
     commands: &mut Commands,
     fonts: &UiFonts,
     lang: Lang,
-    compact: bool,
     (board, all): (bool, bool),
 ) {
-    let left = EDGE + switcher_width(Arrangement::Free, compact) + ARRANGE_GAP;
     let bar = commands
         .spawn((
             ArrangeBar,
             Node {
                 position_type: PositionType::Absolute,
-                left: px(left),
-                top: px(EDGE),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(4.0),
+                left: px(0),
+                width: percent(100),
+                bottom: px(ARRANGE_BAR_BOTTOM.max(EDGE)),
+                justify_content: JustifyContent::Center,
                 ..default()
             },
             Pickable::IGNORE,
             GlobalZIndex(G_SWITCHER),
         ))
         .id();
+    let panel = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(6.0),
+                padding: UiRect::all(px(8.0)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(8.0)),
+                ..default()
+            },
+            BackgroundColor(palette::DIALOG),
+            BorderColor::all(palette::DIALOG_LINE),
+            hanging_shadow(1.0),
+            // The panel takes a press: nothing under it, hand card or not.
+            Pickable::default(),
+        ))
+        .observe(|mut click: On<PointerClick>| click.propagate(false))
+        .id();
+    commands.entity(bar).add_child(panel);
     let row = commands
         .spawn((
             Node {
@@ -1008,29 +985,21 @@ fn spawn_arrange_bar(
         let button = arrange_control(commands, fonts, act, words.text(lang), icon, live);
         commands.entity(row).add_child(button);
     }
-    commands.entity(bar).add_child(row);
-    // What each part of a board does, under the buttons: a line on the
-    // HUD's glass, which a press passes through to the board under it.
+    commands.entity(panel).add_child(row);
     let hint = commands
         .spawn((
+            Text::new(Phrase::FreeArrangeHint.text(lang)),
+            tf(fonts, 12.0),
+            TextColor(palette::DIALOG_SOFT),
+            TextLayout::justify(bevy::text::Justify::Center),
             Node {
-                max_width: px(MENU_W),
-                padding: UiRect::axes(px(8.0), px(4.0)),
-                border_radius: btn_radius(),
-                align_self: AlignSelf::FlexStart,
+                max_width: px(MENU_W * 1.25),
                 ..default()
             },
-            BackgroundColor(palette::LOG_GLASS_TOP.with_alpha(0.82)),
             Pickable::IGNORE,
-            children![(
-                Text::new(Phrase::FreeArrangeHint.text(lang)),
-                tf(fonts, 12.0),
-                TextColor(palette::DIALOG_INK),
-                Pickable::IGNORE,
-            )],
         ))
         .id();
-    commands.entity(bar).add_child(hint);
+    commands.entity(panel).add_child(hint);
 }
 
 /// One of the bar's buttons, the stack panel's look: a mark in the
@@ -1264,6 +1233,9 @@ struct MenuLook {
     frame: TableFrame,
     phone: bool,
     short: bool,
+    /// At a free table, whether its boards are being arranged: the
+    /// *arrange boards* row stands.
+    arrange: Option<bool>,
 }
 
 /// The menu: one row per arrangement — picture, name, what it does, the reason
@@ -1348,6 +1320,10 @@ fn spawn_menu(commands: &mut Commands, fonts: &UiFonts, lang: Lang, look: MenuLo
     commands.entity(panel).add_child(rule);
     let remember = remember_row(commands, fonts, lang, look);
     commands.entity(panel).add_child(remember);
+    if let Some(on) = look.arrange {
+        let arrange = arrange_row(commands, fonts, lang, look.focus == ARRANGE_ROW, on);
+        commands.entity(panel).add_child(arrange);
+    }
     if !look.phone {
         let hint = commands
             .spawn((
@@ -1556,6 +1532,60 @@ fn remember_row(commands: &mut Commands, fonts: &UiFonts, lang: Lang, look: Menu
     row
 }
 
+/// The free table's last row: *arrange boards*, the four arrows in the
+/// candle's ink; while the boards are arranged its edge is lit, as the
+/// current arrangement's is.
+fn arrange_row(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    lang: Lang,
+    focused: bool,
+    on: bool,
+) -> Entity {
+    let ground = if focused {
+        palette::DIALOG_LIT
+    } else {
+        palette::DIALOG
+    };
+    commands
+        .spawn((
+            ArrangementRow(ARRANGE_ROW),
+            Node {
+                min_height: px(ROW_H),
+                padding: UiRect::axes(px(8.0), px(4.0)),
+                column_gap: px(10.0),
+                align_items: AlignItems::Center,
+                border: UiRect::left(px(2.0)),
+                border_radius: BorderRadius::all(px(4.0)),
+                ..default()
+            },
+            BackgroundColor(ground),
+            BorderColor::all(if on { palette::CANDLE } else { Color::NONE }),
+            UiButton,
+            Feel::new(ground),
+            children![
+                (
+                    Text::new(crate::hud::glyph::MOVE.to_string()),
+                    crate::hud::icon_tf(fonts, 13.0),
+                    TextColor(palette::CANDLE),
+                    Node {
+                        width: px(16.0),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ),
+                (
+                    Text::new(Phrase::ActArrangeBoards.text(lang)),
+                    tf(fonts, 13.0),
+                    TextColor(palette::DIALOG_INK),
+                    Pickable::IGNORE,
+                ),
+            ],
+        ))
+        .observe(row_pressed)
+        .id()
+}
+
 /// The pill pressed: the menu opens, or shuts.
 fn pill_pressed(
     mut click: On<PointerClick>,
@@ -1710,7 +1740,6 @@ fn teardown(
             With<ArrangementPill>,
             With<ArrangementPanel>,
             With<ArrangementVeil>,
-            With<ArrangeButton>,
             With<ArrangeBar>,
             // Not the free table's frames: their root is part of the
             // stage (`DuelStage`), which `table::despawn_stage` takes down,

@@ -586,12 +586,12 @@ fn a_plate_stays_where_the_player_laid_one_board_over_another() {
 }
 
 /// The first switch moves nothing on the screen either: the camera's home
-/// for a free table with nothing placed is the ring's. Except where the
-/// arranging button beside the pill would lie on a seat's place, which no
-/// HUD corner may (DESIGN-v8 §2.2): there the free table's home keeps below
-/// the pill and its button, about 60 px lower: eight seats from 1280 to
-/// 1708 wide (not at 1920), and a duel at 1024 × 640. Measured 16.12.2026; a
-/// table that starts or stops differing fails here.
+/// for a free table with nothing placed is the ring's, at every seat count
+/// in every window measured. A button beside the pill once made it differ
+/// (eight seats from 1280 to 1708 wide and a duel at 1024 × 640 kept about
+/// 60 px lower); the arranging lives in the menu and the key now, and the
+/// free table's pill is as narrow as the ring's (the owner, 16.12.2026: the
+/// boards are not made smaller).
 #[test]
 fn the_free_table_s_home_is_the_ring_s() {
     use crate::table::Shot;
@@ -628,15 +628,10 @@ fn the_free_table_s_home_is_the_ring_s() {
                 .into_iter()
                 .filter_map(|p| Some(ring.project(p)?.distance(free.project(p)?)))
                 .fold(0.0_f32, f32::max);
-            assert!(most < 70.0, "{window}, {seats} seats: {most:.1} px");
-            moved.push((window.x as u32, seats));
+            moved.push(format!("{window}, {seats} seats: {most:.1} px"));
         }
     }
-    assert_eq!(
-        moved,
-        [(1440, 8), (1280, 8), (1708, 8), (1024, 2)],
-        "where the free table's home is not the ring's"
-    );
+    assert!(moved.is_empty(), "the free table's home moved: {moved:#?}");
 }
 
 /// While the boards are arranged the camera stays home: a seat chosen then

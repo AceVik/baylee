@@ -270,10 +270,7 @@ impl CameraRig {
         // zone's shelf over the table (it "grows upwards out of the shelf",
         // `hud::ledge::players`), and a table whose depth binds stands my own
         // board's land row under it. A ring that would is framed above it.
-        // A duel keeps its frame, but for the free table's, whose arranging
-        // button stands beside the pill and would lie on the far board's
-        // corner on a small window (1024 × 640): there it keeps below them.
-        if !ring && shot.arrangement != Arrangement::Free {
+        if !ring {
             return (rig, framed.binds);
         }
         let top = canvas.top < crate::hud::TOP_CLEAR

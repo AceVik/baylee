@@ -1549,12 +1549,11 @@ every window but a phone's.
   so every board is at least half on the table and on screen
   (`a_board_never_leaves_the_felt`). A board moved to the rim, or sized
   past it, may hang over the sky: the player's choice. The home shot is
-  the ring's, so it stays where it is while boards move; where a seat's
-  place would lie under the arranging button beside the pill (§2.2: no HUD
-  corner covers a seat), the free table's home keeps below the pill and
-  the button, about 60 px lower than the ring's: eight seats from 1280 to
-  1708 wide, and a duel at 1024 × 640 (`the_free_table_s_home_is_the_ring_s`
-  pins where). Everywhere else the first switch moves nothing on screen.
+  the ring's, so it stays where it is while boards move, and the first
+  switch moves nothing on screen: the free table's pill is as narrow as the
+  ring's and nothing stands beside it, so it keeps the ring's corner and the
+  ring's home at every seat count (`the_free_table_s_home_is_the_ring_s`;
+  the owner, 16.12.2026: the boards are not made smaller for a control).
   A visit a player asks for (a chip, `F`) is the pods' zoom
   (`zoom_visit`) onto the board as laid — upright, or across by the visit
   camera — read from `Duel::settled_layout`, the laid table, so
@@ -1562,10 +1561,13 @@ every window but a phone's.
   visit here (`Inspection::overview`), so the table never turns by
   itself. The close-up (`inspect_table`) stays.
 - **Arranging** is an explicit state (`Duel::free.arranging`), so editing
-  never touches play. The square button beside the pill (four arrows on
-  the HUD's glass, in the candle's light while it is on; its hint
-  *Bretter anordnen*), or `M` (`Action::ArrangeBoards`, last in the enum,
-  out of `Keymap::legacy()`), turns it on and off; `Esc` (its first rung)
+  never touches play. The menu's last row at a free table, *Bretter
+  anordnen* (the four arrows, `ARRANGE_ROW`, after *remember*), or `M`
+  (`Action::ArrangeBoards`, last in the enum, out of `Keymap::legacy()`),
+  turns it on and off, and the pill stands in the candle's light while it
+  is on. Nothing stands beside the pill: a button there pushed the table's
+  home 60 px down wherever a seat reached it, or would have stood on a
+  seat; `Esc` (its first rung)
   and *Done* turn it off, and it ends by itself when the arrangement is no
   longer the free table or the game ends. While it is on:
   - every board on the felt wears a **frame** (`free::sync_the_frames`,
@@ -1583,9 +1585,11 @@ every window but a phone's.
     bearing round it, and with `Shift` held the board's own facing lands
     on a 15° step (the four square turns are on it). A double click on a
     body puts that board back;
-  - the bar beside the button: *Brett zurücksetzen* (the board last
-    taken), *Alle zurücksetzen*, *Fertig*, a reset with nothing to put back
-    drawn quiet, and under it the line that says what each part does;
+  - the bar over the hand, centred in the zone along the bottom the camera
+    never frames the table into, so it covers no seat: *Brett zurücksetzen*
+    (the board last taken), *Alle zurücksetzen*, *Fertig*, a reset with
+    nothing to put back drawn quiet, and under them the line that says what
+    each part does. The ledge's question above it stays;
   - the table's own presses — a card, a pile, the felt, a seat's plate or
     step — answer nothing (`input::pointer` asks `free::OverTheHud::on_the_table`),
     no card on the table opens its preview and no pile its fan

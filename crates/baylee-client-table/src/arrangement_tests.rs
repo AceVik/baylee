@@ -150,6 +150,41 @@ fn p_opens_the_menu_and_esc_shuts_it() {
     );
 }
 
+/// At a free table the menu's last row is *arrange boards*: the arrows walk
+/// to it, and choosing it shuts the menu and starts the arranging, or ends
+/// it. At any other table the menu ends at *remember*.
+#[test]
+fn the_free_table_s_last_menu_row_arranges_its_boards() {
+    let mut duel = Duel::default();
+    let mut settings = crate::settings::ClientSettings::default();
+    let mut measured = table(4);
+    duel.arrangement = Arrangement::Free;
+    duel.arrangement_menu = Some(0);
+    let walk = |up, duel: &mut Duel, settings: &mut _, measured: &mut _| {
+        press(&[up], &[], duel, settings, measured);
+    };
+    walk(Action::NumberUp, &mut duel, &mut settings, &mut measured);
+    assert_eq!(duel.arrangement_menu, Some(ARRANGE_ROW));
+    walk(Action::NumberDown, &mut duel, &mut settings, &mut measured);
+    assert_eq!(duel.arrangement_menu, Some(0), "round past it");
+    duel.arrangement_menu = Some(ARRANGE_ROW);
+    press(
+        &[Action::Confirm],
+        &[],
+        &mut duel,
+        &mut settings,
+        &mut measured,
+    );
+    assert_eq!(duel.arrangement_menu, None, "the menu shuts");
+    assert!(duel.free.arranging, "the boards are in the pointer's hands");
+    press_row(&mut duel, &mut settings, &measured, ARRANGE_ROW);
+    assert!(!duel.free.arranging, "and back to play");
+    duel.arrangement = Arrangement::Ring;
+    duel.arrangement_menu = Some(0);
+    walk(Action::NumberUp, &mut duel, &mut settings, &mut measured);
+    assert_eq!(duel.arrangement_menu, Some(REMEMBER_ROW), "not at a ring");
+}
+
 /// `↑↓` walk the rows and come round, the remember row included.
 #[test]
 fn the_arrows_walk_the_rows_round() {

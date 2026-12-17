@@ -2,10 +2,13 @@
 //! sized by the player), in the real client at two, four and five seats:
 //! the first switch changes nothing on the table, the pointer moves, turns
 //! and sizes boards only while arranging, a land played lands on a moved
-//! board and an attack is aimed at a moved opponent.
+//! board and an attack is aimed at a moved opponent. And at eight seats at
+//! 1280 and 1708 wide and a duel at 1024 × 640, where a button beside the
+//! pill once pushed the table down: the first switch, and the arranging
+//! started from the menu's last row.
 //!
 //! `cargo dev e2e free_table`; the shots are under `target/e2e/<run>/`, and
-//! copied to `BAYLEE_FREE_SHOTS/<n>-seats/` when that is set.
+//! copied to `BAYLEE_FREE_SHOTS/<n>-seats[-<width>]/` when that is set.
 use baylee_client_e2e::prelude::*;
 use serde_json::Value;
 use std::time::Duration;
@@ -135,11 +138,11 @@ fn lerp(a: (f32, f32), b: (f32, f32), t: f32) -> (f32, f32) {
     (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
 }
 
-fn copy_shots(client: &Client, seats: usize) {
+fn copy_shots(client: &Client, name: &str) {
     let Some(to) = std::env::var_os("BAYLEE_FREE_SHOTS") else {
         return;
     };
-    let to = std::path::PathBuf::from(to).join(format!("{seats}-seats"));
+    let to = std::path::PathBuf::from(to).join(name);
     let _ = std::fs::create_dir_all(&to);
     if let Ok(entries) = std::fs::read_dir(client.dir()) {
         for entry in entries.flatten() {
@@ -153,7 +156,9 @@ fn copy_shots(client: &Client, seats: usize) {
     }
 }
 
-fn free_table(seats: usize) {
+/// A table of `seats` in a `viewport` window: my Forests, Bears and Elves,
+/// a Mountain and a creature at every other seat, and a hand to play from.
+fn launch(seats: usize, viewport: Viewport) -> Launch {
     let theirs = ["Hill Giant", "Gray Ogre", "Serra Angel", "Savannah Lions"];
     let mut board: Vec<String> = [
         "Forest",
@@ -169,20 +174,56 @@ fn free_table(seats: usize) {
         board.push(format!("{seat}:Mountain"));
         board.push(format!("{seat}:{}", theirs[(seat - 1) % theirs.len()]));
     }
-    let launch = Launch::new()
+    Launch::new()
         .lang("de")
-        .viewport(Viewport::LAPTOP)
+        .viewport(viewport)
         .env("BAYLEE_DEV_SEED", "4242")
         .env("BAYLEE_DEV_SEAT_BOARD", &board.join(";"))
         .env(
             "BAYLEE_DEV_SEAT_HAND",
             "0:Forest;0:Plains;0:Craw Wurm;0:Savannah Lions;0:Mountain;0:Island;0:Swamp",
-        );
-    e2e::run_with(launch, |client| {
+        )
+}
+
+fn free_table(seats: usize) {
+    e2e::run_with(launch(seats, Viewport::LAPTOP), |client| {
         let result = arrange(client, seats);
-        copy_shots(client, seats);
+        copy_shots(client, &format!("{seats}-seats"));
         result
     });
+}
+
+/// The first switch in a window where a button beside the pill once pushed
+/// the free table's home down: nothing on the table moves, the menu's last
+/// row starts the arranging, the bar stands over the hand and `M` ends it.
+fn first_switch(seats: usize, viewport: Viewport) {
+    e2e::run_with(launch(seats, viewport), |client| {
+        let result = switch_and_arrange_from_the_menu(client, seats);
+        copy_shots(client, &format!("{seats}-seats-{}", viewport.width));
+        result
+    });
+}
+
+fn switch_and_arrange_from_the_menu(client: &mut Client, seats: usize) -> Result<()> {
+    sit_down(client, seats)?;
+    switch_to_free(client)?;
+    // The menu opens on the free table's row; past *remember* is
+    // *arrange boards*.
+    client.press("P")?;
+    client.wait_until("the menu", |s| !s.at("/arrangement/menu").is_null())?;
+    client.press("ArrowDown")?;
+    client.press("ArrowDown")?;
+    client.screenshot("menu-arrange-row")?;
+    client.press("Enter")?;
+    client.wait_until("the frames", |s| {
+        s.flag("/arrangement/free/arranging")
+            && s.at("/arrangement/menu").is_null()
+            && frames(s).len() == seats
+    })?;
+    client.screenshot("arranging")?;
+    client.press("M")?;
+    client.wait_until("arranging done", |s| !s.flag("/arrangement/free/arranging"))?;
+    Ok(())
 }
 
 fn arrange(client: &mut Client, seats: usize) -> Result<()> {
@@ -246,9 +287,9 @@ fn switch_to_free(client: &mut Client) -> Result<Screen> {
         before.len() == after.len(),
         "the same cards: {before:?} / {after:?}"
     );
-    // Nothing on screen moves: at two, four and five seats the camera's home
-    // is the ring's (`free::tests::the_free_table_s_home_is_the_ring_s`),
-    // once it has settled.
+    // Nothing on screen moves: the camera's home is the ring's at every seat
+    // count (`free::tests::the_free_table_s_home_is_the_ring_s`), once it
+    // has settled.
     let mut most = 0.0f32;
     for ((a, pa), (b, pb)) in before.iter().zip(&after) {
         ensure!(a == b, "the same cards: {before:?} / {after:?}");
@@ -503,4 +544,22 @@ fn free_table_4_seats() {
 #[ignore = "opens a client window: cargo dev e2e free_table"]
 fn free_table_5_seats() {
     free_table(5);
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e free_table"]
+fn free_table_8_seats_at_1280() {
+    first_switch(8, Viewport::new("1280x800", 1280, 800));
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e free_table"]
+fn free_table_8_seats_at_1708() {
+    first_switch(8, Viewport::new("1708x1028", 1708, 1028));
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e free_table"]
+fn free_table_duel_at_1024() {
+    first_switch(2, Viewport::new("1024x640", 1024, 640));
 }
