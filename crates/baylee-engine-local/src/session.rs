@@ -134,6 +134,13 @@ impl<D: LoopDetection> LocalGame<D> {
     /// a restart into an update comes back to (`docs/client.md`
     /// §"Restarting into an update"). The record goes on in the same file.
     ///
+    /// No Mana-AI is seated before the replay, on purpose: this host never
+    /// seats one when it plays (only the engine server does), so its own
+    /// records are paid by the planner, and a net seated here would refuse
+    /// them wherever the two differ. A record a hosted game wrote with the
+    /// net paying is not resumed here; it goes through the server's
+    /// `resume_for_execution_prepared`.
+    ///
     /// # Errors
     /// Why the record did not rebuild the game, in words for the log.
     pub fn resume_with_detection(
