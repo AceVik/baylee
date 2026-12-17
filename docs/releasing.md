@@ -4,12 +4,18 @@ The PM owns releases and the workspace version (`docs/dictionary.md`, Revier).
 
 ## What a release is
 
-A push to `main` builds the desktop packages, alongside the CI checks. A tag
-`v<version>` on that green commit makes `.github/workflows/release.yml` build them
-again, the macOS arm and Linux x86-64 clients from the commit's profiles (§"The
-client's profile"), sign
-them and publish a GitHub Release. A dry run promotes the CI archives instead
-(built in `package-check`, so never what a release ships). The
+A push to `main` builds the desktop packages, alongside the CI checks: in
+`package-check`, a check of the recipe that nothing ships. The version
+commit's push (`chore(release): …`, §"Cutting one") builds what the release
+ships instead: every row in `dist`, the profiled rows (macOS arm, Linux and
+Windows x86-64) from client profiles trained at that commit (§"The client's
+profile"), with their engine components and, while `SERVER_PACKAGES` is
+`on`, the server package. A tag `v<version>` on that green commit builds
+nothing (owner, 16.12.2026: tag to live in under 30 minutes):
+`.github/workflows/release.yml` proves the version commit's run
+(`release verify-run --release`, §"Release trust"), copies its packages,
+signs them and publishes a GitHub Release. A dry run promotes a main push's
+CI archives the same way. The
 release has one
 archive per desktop target (Linux, Windows x86_64/aarch64 and macOS aarch64),
 each with a `.sha256` and a signature (`.sig`, §"Signing") beside it. Every
@@ -44,9 +50,12 @@ the same suffix on the signed archive's inner folder. Renaming just the file
 would fail that check.
 
 From 0.2.6 the six builds stamp the plain target triple. Before signing,
-`cargo tools release legacy-archives` on hosted Linux verifies the three x86
-package manifests and copies each archive under its historical `-v2` name,
-changing its top folder too. The executables and Mac bundle seal are identical.
+`cargo tools release legacy-archives` verifies an x86 package's manifest and
+copies its archive under its historical `-v2` name, changing its top folder
+too. Since 0.4.2 each x86 row does its own in the job that promotes (or, in
+a dry run, packs) it, beside the other rows (artifact `client-legacy-<target>`),
+where one job after all six rows did all three before (5 min 44 s in the dry
+run 49386744352). The executables and Mac bundle seal are identical.
 The release signs both archive names. Retain both in each release supporting
 direct updates from 0.2.5, including skipped releases. After that upgrade,
 the runtime asks for the plain target on both old lines.
@@ -117,26 +126,49 @@ the client release.
    ancestor of the tag, and no card, ledger, core index or
    `data/unplayable.tsv` may have changed since). A dry run only warns about
    a stale status, since between releases it always is.
-2. Wait for `ci` to go green on that commit, including `packages`. The workflow
-   refuses a tag without a successful **push to this repository's main** CI run
-   at that exact SHA in which every job of `REQUIRED_JOBS`
-   (`baylee-tools release`) ran and passed, and a tag that differs
-   from the workspace version. A green PR run is insufficient, and so is the
-   run of a docs-only push, which skips the release jobs (§"CI"); the version
-   bump touches `Cargo.toml`, so its own run is always a full one.
-3. Train and upload the three desktop profiles for the exact commit. While
-   `MOBILE_RELEASE` in `release.yml` is `on`, complete
+2. The push's CI run is the release's build (`ci.yml`, a version commit:
+   its head commit says `chore(release)`). Beside its tests it trains the
+   three client profiles: a target whose training runner is switched on
+   trains in the run (`pgo (<target>)`, §"The client's profile"); every
+   other target is trained by hand **at that commit** and uploaded
+   (`cargo tools pgo client --publish`, or for acenb's and bigace's by hand
+   as below), and the job `client-profile` waits for it in the draft
+   `client-profiles` (at most 5 h 40 min; upload and re-run the failed
+   jobs after that). Then the six rows build `dist`, the profiled ones from
+   those profiles, on the runners a release builds on, and with
+   `SERVER_PACKAGES` on, the server package is built and checked too. A later
+   version commit cancels this run; an ordinary merge does not.
+3. Wait for that run to go green. The workflow refuses a tag without a
+   successful **push to this repository's main** CI run at that exact SHA in
+   which every job of `REQUIRED_JOBS` (`baylee-tools release`) ran and
+   passed, every leg of every package row passed on a runner its row may
+   use, and the engine components, the profiles and each profiled row's
+   record are there (`release verify-run --release --profiled`), and a tag
+   that differs from the workspace version. A green PR run is insufficient,
+   and so is the run of any other main push, which builds no release
+   packages. While `MOBILE_RELEASE` in `release.yml` is `on`, complete
    [both signed mobile builds](mobile.md#signed-arm64-test-builds) and verify
    that the private IPA is accessible for the registered devices. Run
-   `cargo tools release preflight` from that commit. It checks main CI, the
-   three draft profile entries and, with the mobile switch on, the APK and
-   mobile build records. A tag
-   also triggers the live deploy watcher, so resolve any failures first.
-4. `git tag -a v0.2.0 -m "Baylee 0.2.0" && git push origin v0.2.0`.
+   `cargo tools release preflight` from that commit: it makes the tag's
+   check of the run (and, with the server switch on, of the server
+   package's) and, with the mobile switch on, checks the APK and mobile
+   build records. A tag also triggers the live deploy watcher, so resolve
+   any failures first.
+4. `git tag -a v0.2.0 -m "Baylee 0.2.0" && git push origin v0.2.0`. The tag
+   builds nothing: it proves the run, promotes its packages (each x86-64 row
+   making its `-v2` archive as it goes), signs and publishes, about 18
+   minutes (§"Build reuse and caches").
 
-To dry-run, start `release` by hand (`gh workflow run release.yml`). It does
-the same builds and uploads them as workflow artifacts, versioned
-`<version>-dev.<commit>`, and publishes nothing.
+The packages a tag promotes are kept for 14 days: a tag more than 14 days
+after its version commit needs that run re-run first.
+
+To dry-run, start `release` by hand (`gh workflow run release.yml`). It builds
+the `package-check` recipe and uploads it as workflow artifacts, versioned
+`<version>-dev.<commit>`, and publishes nothing. To dry-run a version
+commit's path (profiles awaited, `dist` rows on the release runners, the
+server package), dispatch `ci` from main with `release` (`gh workflow run
+ci.yml --ref main -f release=true`): it occupies the Mac VMs, bigace and
+acenb for hours, and a dispatched run is never promotable.
 
 The client builds read two addresses from repository variables, at build
 time: `BAYLEE_FEEDBACK_PUBLIC_URL` (the feedback service: the offline count,
@@ -157,6 +189,77 @@ workflow attempts. It reports runner queue time separately from execution and
 names the longest step for each job. With no attempt specified it reads the
 latest attempt. Record the main CI and tag release runs independently for
 each version, then measure gateway staging and the switch on the deploy host.
+
+### From tag to live (0.4.2)
+
+Measured on 0.4.1-beta.o1 (tag 16.12.2026 17:46, run 49850332365), the last
+tag that built its rows: Linux x64 in acenb's container 58 min, Windows x64 on
+bigace 59, Windows arm on GitHub 70, the two Mac rows one after the other in
+the one VM (Intel 95, arm 75) and their packaging on GitHub 16 more; then
+the legacy archives, signing, notes and publishing, 14 more. The release
+went out 3 h 29 min after the tag, with the client's profiles switched off;
+with them, their training at the tagged commit had taken 1 to 2.5 hours
+before the tag.
+
+Since 0.4.2 a tag builds nothing. Its jobs, measured on the promotion dry
+run 49386744352 (14.12.2026, all on GitHub's `ubuntu-24.04`): `version` 3 min
+(2 min 21 s of it compiling `cargo tools`), the six promotions side by side
+3.5 to 5 min (3 min 14 s compiling `cargo tools`, 55 s downloading), `sign`
+1.5 min, `notes` 4 min (2 min 41 s compiling); `publish` took 4 min in 0.4.1.
+The legacy job (5 min 44 s there) is gone, its work now inside each x86
+promotion (estimated under a minute: one archive rewrapped). So a client
+release is out about 17 to 19 minutes after its tag, plus the wait for
+GitHub's runners (check for CodeQL runs first, §"The Linux and Windows
+runners"). Four of those jobs compile `cargo tools`; one binary built once
+and handed on would save about half of that, not done yet. The gateway is
+live when netcup has staged and drained: with `SERVER_PACKAGES` on and the
+server set to `BAYLEE_DEPLOY_FROM=release`, the package is signed and
+published minutes after the tag (§"The server package"); until the owner
+has made the server key, the server builds the tag itself (2 h 43 min to
+the drain in 0.4.1), whatever the client release does.
+
+The version commit's run, estimated until its first dry run measures it:
+tests 35 to 66 min (#617's main push, run 49935651852); the three client
+profiles trained beside them, 1 to 2.5 hours a target by hand, after which
+the rows build: Linux x64 and Windows x64 about an hour each (0.4.1), the two
+Mac rows side by side in the two VMs (`Settings::max_vms` 2 since
+16.12.2026), estimated at 95 to 105 minutes for both from 30.10.2026's
+measurement (43 to 44 minutes for two `package-check` rows side by side, 70
+one after the other), and their packaging on GitHub 16 min. About 3.5 to 4.5
+hours from the version commit's push to a run a tag can promote, most of it
+training. On GitHub's free macOS image (3 cores, 7 GB) one cold `dist` Mac
+row took 3 h 50 min (0.2.2-beta.o1); a larger hosted Mac costs money, and the
+second VM is the faster way.
+
+Warm targets and a compiler cache (`sccache`) on the owner's runners were
+weighed for the version commit's builds (owner, 16.12.2026: only where
+measured worthwhile) and not adopted:
+
+- A profiled build starts from empty target directories (§"Profile-guided
+  builds"), and its profile's path names the commit, so a cache would only
+  ever miss; the profiled rows are the run's longest.
+- A version commit raises the workspace version, which is in every
+  workspace crate's `-C metadata`, so every crate of ours builds again; a
+  warm target or cache can spare only the third-party ones. On the M1 Max a
+  `dist` build took 19 minutes cold and 16 with only our crates rebuilt
+  (22.10.2026).
+- A target or cache kept on acenb or bigace from job to job gives up the
+  fresh build directory every job has there (§"The Linux and Windows
+  runners").
+
+What is done instead: an unprofiled release row (Linux and Windows arm, the
+Intel Mac) keeps GitHub caches of its own (`desktop-dist-…-release`), written
+by its renderer leg and read by its engine half, so the version commit's
+`dist` dependencies neither take the key every main push's `package-check`
+restores (a key is written once) nor go to waste: the next version commit's
+rows restore them, if GitHub has not evicted them after 7 unused days. A
+profiled row saves none, and its halves, like every `package` job, read
+main's `package-check` cache, which holds the `cargo tools` and
+`check-client` builds they run (a test holds every key read to a writer).
+Training's instrumented build could keep a warm
+target on its own machine, but its flags reach rustc past cargo, so only
+identical flags, pin list and compiler make that sound, and a train + ship
+coverage run must show it; to measure once a target trains in CI.
 
 The successful 0.2.5 release attempt (run 46342492538, attempt 2) took
 7 h 08 min. Its Apple Silicon row waited 4 h 36 min and ran for 2 h 22 min.
@@ -211,7 +314,7 @@ pair in both playing modes from the packaged directory.
 
 Since December 2026 a row builds in **halves**, each on a runner of its own:
 `build (<target>, engine)` (`cargo build-engine`, or `engine-prepare` for a
-tag) and `build (<target>, renderer)` (`cargo build-client-front`, or the
+release build) and `build (<target>, renderer)` (`cargo build-client-front`, or the
 profile-guided `pgo client ship`). In `dist` (thin LTO) cargo builds the
 crates the halves share once for each half's binaries: in the 0.4.0 release a
 row's engine step and renderer step each compiled the same 163 crates (card
@@ -222,7 +325,7 @@ split saves only the engine's own crates and `check-client`; in a release
 the engine's 8 to 16 minutes now run beside the renderer. The engine half
 runs on GitHub's image of the row's platform and checks the client crates
 for the target (`cargo check-client`). The key names the machine an engine
-is built on (its compiler and image), so for a tag the engine half says it
+is built on (its compiler and image), so for a release build the engine half says it
 before it builds (`release engine-key`, artifact `engine-key-<target>`) and the
 renderer half, wherever it builds, waits for that artifact and compiles with
 it (`release engine-key --await`). A Mac row on the owner's Mac builds both
@@ -235,7 +338,7 @@ it, and a test holds every condition to that one field. Every half packs
 its programs, the renderer's symbols and who built it into one archive
 (`release handoff pack`). A renderer on GitHub's image then packs its row
 itself: it waits for its own engine half's part (`release handoff await`,
-artifact `handoff-engine-<target>`, kept for a day; a half that ended
+artifact `handoff-engine-<target>`, kept three days; a half that ended
 without one ends the wait), so a row no longer waits for every half of
 every row. Run 49906552709, behind one `package` job, had its rows done after
 53 minutes, 11 more than before the halves. A renderer built on the
@@ -245,7 +348,7 @@ anchors, held alike by a test). Either way `release handoff stage` takes
 only parts of this run and commit, for this target and profile, the two
 halves or one whole build, built with one engine key, puts the programs
 where `cargo build` would have (beside what a restored cache brought, minus
-any older program or symbols), and for a tag packs the engine component
+any older program or symbols), and for a release build packs the engine component
 from that key (this runner's own key would differ). The row then checks the
 glibc floor, checks the client crates if no half did, creates and checks the
 archive and the installers, and uploads them. The owner's Mac, bigace and
@@ -263,11 +366,12 @@ features unify as a whole-workspace build of those binaries would, checks
 every target of the client crates that carry a platform `cfg` (`cargo
 check-client`), and uploads the client/launcher archives. A main push builds
 them in `package-check`: the `dist` recipe without LTO and at 16 codegen
-units, because they are never shipped. A tag
-builds its own in `dist`, with the Mac arm client profile-guided on top,
-and only a release pays for that link (owner, 10.11.2026). Its dependencies
-then start without a cache, since main's caches hold `package-check`
-builds. Only the client is built for every platform
+units, because they are never shipped. The version commit's push builds
+them in `dist`, the profiled rows profile-guided on top, and only a release
+pays for that link (owner, 10.11.2026); the tag promotes them. Its
+dependencies restore the previous version commit's `dist` caches
+(`…-release`, §"From tag to live (0.4.2)"), not the `package-check` ones of
+every other main push. Only the client is built for every platform
 (owner, 29.10.2026). The servers and tools run on Linux x86_64, where the
 tests build all of them. The nightly `build` matrix links the client natively
 on the other four platforms, and the gateway, agent and engine server on Linux
@@ -275,15 +379,19 @@ arm64 too (`cargo build-servers`). PR and dispatched runs cannot supply release
 archives.
 
 Each package artifact includes its archive, its installers, a SHA-256 checksum
-file for each and a manifest (schema 2) naming repository, commit, source CI
-run, version, architecture and every file's digest. Promotion
+file for each and a manifest (schema 3 since 0.4.2) naming repository,
+commit, source CI run, version, architecture, the cargo profile the programs
+were built in and every file's digest. Promotion
 checks the source run through GitHub's API, requires all six unexpired artifacts,
-and verifies every file and manifest before signing. It rejects unexpected
+and verifies every file and manifest before signing; a tag also requires
+`dist` in every manifest, so a main push's `package-check` packages, or ones
+from before schema 3, are never a tag's. It rejects unexpected
 files and wrong hashes; artifacts from another commit are never a fallback.
 The build number displayed by the client belongs to the **source CI run**, not
 the later signing run. Promotion preserves the archive bytes unchanged.
 
-Package artifacts are kept for **14 days**. If they expire, rerun the original
+Package artifacts (and a version commit's engine components, profiles and
+server package) are kept for **14 days**. If they expire, rerun the original
 main CI run at that commit, wait for success, then rerun the release workflow.
 Commits from before this packaging workflow do not have promotable artifacts.
 A manual release dry run still builds `<version>-dev.<commit>` packages and
@@ -418,11 +526,12 @@ push run of the tagged commit green (§"Cutting one").
 | Trigger | Runs |
 | --- | --- |
 | main push (code or CI changed) | everything: fmt, clippy, test ×5, test-release ×5 (one per package group), shipped-features, validate, web-feedback, deny, audit, bench, msrv, packages (6 rows in 12 build halves, each renderer on GitHub's image packing its row; 6 `package` jobs pack the rows built on the owner's machines) |
+| main push of a version commit (`chore(release)`) | everything above, with the packages in `dist` from the commit's client profiles (`pgo ×3`, `release-tools`, `client-profile`) and, while `SERVER_PACKAGES` is on, the server package (`server-build ×5`, `server-package`); the one run a tag promotes |
 | main push (docs only) | fmt, test ×5 (tests read docs); not taggable |
 | pull request | fmt, and as their inputs changed: clippy, test ×5, shipped-features, validate, deny, web-feedback |
 | pull request labelled `ci:full`, or changing CI | as a main push (its packages are never promotable) |
 | nightly | as a main push without packages, plus the five-platform `build` matrix (every binary but the training crates' on Linux x86_64, the client elsewhere, the three servers also on Linux arm64) |
-| `workflow_dispatch` | `full` (default on) as a main push; `platforms` adds the matrix |
+| `workflow_dispatch` | `full` (default on) as a main push; `platforms` adds the matrix; `release`, from main, as a version commit (never promotable) |
 | any, touching only the training area (`crates/baylee-train/`, `crates/baylee-train-ops/`, `tools/trainer/`) | nothing: it is checked locally, never by CI (owner, 30.10.2026) |
 
 CI runs in pull requests, not on branches (owner, 02.12.2026: „wir sollten
@@ -434,9 +543,13 @@ either. A newer push supersedes the run in progress, on a pull request and on
 main alike (owner, 04.12.2026): `ci` and `central-native-integration` cancel on
 every ref but a tag, `codeql` always, and the release workflow never does.
 The one run that must not be lost is the version-bump commit's
-(`chore(release): …`, §"Cutting one" step 2): a push of that commit is a
-concurrency group of its own, keyed by its SHA, so a later merge cannot cancel
-its verdict. Nothing on main requires a check: its one ruleset (`main: no force-push, no deletion`) blocks
+(`chore(release): …`, §"Cutting one" step 2), which builds what the release
+ships: a push of such a commit is a concurrency group of its own, so a later
+merge cannot cancel it. A later version commit does (since 0.4.2; the group
+was keyed by the SHA before): the tag goes on the newer one, and two
+release paths would hold the Mac VMs, bigace and acenb for hours each. The
+`changes` job reads a version commit by the same test (`release`), and a
+test holds the two together. Nothing on main requires a check: its one ruleset (`main: no force-push, no deletion`) blocks
 force pushes and deletion only.
 
 Code scanning is `.github/workflows/codeql.yml`, an advanced setup since
@@ -630,14 +743,17 @@ The three macOS package rows can build on the owner's MacBook (M1 Max, ten
 cores, 64 GB) instead of GitHub's three-core macOS image. While the
 repository variable `MACOS_RUNNER` is `self-hosted`, a **push to main** (or a
 dispatch, which only someone with write access can start) sends them to the
-label `baylee-vm`; while `MACOS_RELEASE_RUNNER` is `self-hosted`, a **`v*`
-tag** does, which only an admin can push (the ruleset on `refs/tags/v*`).
+label `baylee-vm`; while `MACOS_RELEASE_RUNNER` is `self-hosted`, a **release
+build** does: a version commit's push to main, or a dispatch from main that
+asks for its path (`release`). A `v*` tag, which only an admin can push (the
+ruleset on `refs/tags/v*`), builds nothing since 0.4.2: it promotes.
 Every other run, a `ci:full` pull request included, and the other macOS job
 (the nightly `build` row) stays on GitHub; with any other value, nothing
 differs from before.
 
-Releases build there since 27.11.2026: a tag builds every row fresh in `dist`
-(§"The client's profile"), and on GitHub's image (three cores, 7 GB) that
+Releases build there since 27.11.2026, at the version commit since 0.4.2:
+a release builds every row fresh in `dist` (§"The client's profile"), and on
+GitHub's image (three cores, 7 GB) that
 step took 3 h 50 min (x86_64), 4 h 02 (x86_64-v2) and 4 h 52 (aarch64, which
 then ran out of its 300 minutes while packing) for `0.2.2-beta.o1`, against
 33–78 minutes for the Linux and Windows rows. Main pushes build the quicker
@@ -713,19 +829,54 @@ Each job runs in a throwaway Tart VM (`crates/baylee-runner`):
   both packages done after 43–44 minutes, against 70 one after the other
   (run 40884505445). A first two-VM run took 68 (40950996798), while the
   disk was filling up; the owner chose one VM on that number, before the
-  others were in, and two again for the tags from 0.4.2 on, with the disk
-  cleared (each VM may grow to its 120 GB, `vm_disk_gb`). The change
-  reaches the Mac with `cargo run -p baylee-runner -- install`. With two,
+  others were in, and two again for the releases from 0.4.2 on (their
+  version commits build both Mac rows side by side; installed 17.12.2026),
+  with the disk cleared (each VM may grow to its 120 GB, `vm_disk_gb`). The
+  change reaches the Mac with `cargo run -p baylee-runner -- install`. With two,
   each VM waits for the one before it to reach the network or give up: two
   started together both stayed offline for twelve minutes, while the second
   one, started once the first reached github.com, had the network in two
   seconds (measured 29.10.2026).
 - **Release trust.** The macOS archives a dry run promotes were built where
   that main push built them; `release verify-run` checks that they come from
-  a main push run, not where the run built them. A tag's macOS archives are
-  built on that Mac while `MACOS_RELEASE_RUNNER` is `self-hosted`, in the same
-  throwaway VM from the image pinned by digest, and are signed afterwards on
-  GitHub's Ubuntu runner like every other row.
+  a main push run, not where the run built them. A tag's come from its
+  version commit's run, and `release verify-run --release` checks where as
+  well: every leg of every row passed, each on GitHub's runners (the group
+  `GitHub Actions`, without `self-hosted`) or on the owner's runner that
+  row's `away` names (`baylee-vm` for the Mac rows, `baylee-acenb-jammy` for
+  Linux x64, `baylee-bigace` for Windows x64; `OWN_RUNNERS` in
+  `baylee-tools`, held to the workflow by a test), as the jobs API reports
+  them; each profile was trained by hand or on its row's training runner;
+  every manifest says `dist`; every engine component is the engine its
+  row's package ships (`release verify-component`: the same bytes, or on
+  macOS, where packing re-signs it, the same compiled-in key). The Mac rows
+  are built on that Mac while `MACOS_RELEASE_RUNNER` is `self-hosted`, in
+  the same throwaway VM from the image pinned by digest, and are signed
+  afterwards on GitHub's Ubuntu runner like every other row. What that does
+  and does not prove (review of #621, 17.12.2026):
+  - **The boundary is every runner of the run.** An artifact is bound to its
+    run, not to the job that uploaded it: any job of the version commit's
+    run could upload or overwrite a name another leg's promotion takes. So
+    the trust a tag rests on is every runner any job of that run touched
+    (GitHub's, the Mac VMs, bigace, acenb's container, and a training runner
+    once switched on), and the YAML at the tagged commit that routes them;
+    "each leg on its row's runner" bounds where the legs ran, not which job
+    wrote which artifact.
+  - **A write token for hours.** The run's `client-profile` waits for the
+    hand-trained profiles in the draft `client-profiles`, which only write
+    access can read, so it holds `contents: write` for up to 5 h 40 min and
+    runs `baylee-tools` built from this commit (in `release-tools`, where no
+    token is). Until the job ends that token could create, change or delete
+    releases and their assets, and push commits to any branch, `main`
+    included (its ruleset forbids only force pushes and deletion), though a
+    push by it starts no workflow; it cannot push a `v*` tag, which only an
+    admin may. The job checks nothing out and compiles nothing, and reads
+    only the draft and this run's artifacts.
+  - **What starts a release run.** A push to `main` whose head commit
+    starts with `chore(release)`. A later one cancels the earlier run, and
+    with it the profiles awaited or trained there, so a fix after the
+    version commit must not use that prefix unless it is meant to be
+    tagged instead.
 
 When the Mac is away, `gh variable delete MACOS_RUNNER` (and
 `MACOS_RELEASE_RUNNER` before a tag). A job already queued for `baylee-vm`
@@ -783,8 +934,8 @@ machines below are for releases that should not wait at all.
   `.github/actions/linux-deps` may go there either: it runs `sudo apt-get`,
   which the runner's user cannot.
 - **acenb's 22.04 container** (label `baylee-acenb-jammy`; owner, 03.12.2026;
-  being set up) builds the `x86_64-unknown-linux-gnu` client row of a tag or a
-  dispatch while `LINUX_CLIENT_RUNNER` is `self-hosted`. Not on acenb itself:
+  being set up) builds the `x86_64-unknown-linux-gnu` client row of a version
+  commit's run or a dispatch while `LINUX_CLIENT_RUNNER` is `self-hosted`. Not on acenb itself:
   built on Ubuntu 26.04 a program needs glibc 2.43 (acenb's `baylee-seat`
   needs 2.39) and would not start on 22.04's 2.35, so the runner lives in a
   rootless Podman container of Ubuntu 22.04 with the four libraries of
@@ -798,18 +949,33 @@ machines below are for releases that should not wait at all.
   the profiled Linux client needed 7.9 GB resident and 7.2 GB in swap under
   acenb's 10 GB cap (02.12.2026), about as much as Windows' 15.45 GB.
   While `SERVER_RELEASE_RUNNER` is `self-hosted` the same container builds
-  the five parts of a tag's or a dispatch's server package (§"The server
+  the five parts of a version commit's server package, on a push or a
+  dispatch from main (§"The server
   package") for the same glibc reason. One runner is registered there
   (`acenb-jammy`, 16.12.2026), so the parts and the Linux client row take
   turns; by default the parts build on GitHub's `ubuntu-22.04`.
 - **bigace** (the owner's PC, its Windows boot, label `baylee-bigace`) builds
-  a tag's `x86_64-pc-windows-msvc` row while `WINDOWS_RELEASE_RUNNER` is
-  `self-hosted`. On GitHub's image that row took 92 minutes in
+  a version commit's `x86_64-pc-windows-msvc` row while
+  `WINDOWS_RELEASE_RUNNER` is `self-hosted` (a tag's until 0.4.1: 59
+  minutes in 0.4.1). On GitHub's image that row took 92 minutes in
   `0.3.0-beta.o1`. The machine has to be booted into Windows for it; a job
   queued while it is not waits up to 24 hours, so delete the variable before
-  a tag when bigace stays in Ubuntu or is off. No job has run there yet
-  (02.12.2026): the first tag routed to it is also the first test of the
-  row on that machine, its per-user installer check included.
+  a version commit when bigace stays in Ubuntu or is off.
+- **Training runners** (not set up; the owner's yes is needed for each,
+  17.12.2026). A version commit's `pgo (<target>)` trains that target's
+  client profile in the run while its variable is `self-hosted`, on the label
+  its row names (`TRAINERS` in `baylee-tools`; `release verify-run` refuses
+  a profile trained anywhere else): `MACOS_TRAINING_RUNNER` (`baylee-vm`, a
+  Tart VM: whether its paravirtual GPU plays every scene is untried),
+  `LINUX_TRAINING_RUNNER` (`baylee-acenb-gpu`: a runner that reaches the
+  headless Sway session and the render node below) and
+  `WINDOWS_TRAINING_RUNNER` (`baylee-bigace-gpu`: a runner in the console
+  session, since the service's session 0 draws no window). The job runs
+  `cargo tools pgo client --target <triple> --save <dir>` and hands the
+  profile on as an artifact; it holds no write token. The machine's screen
+  is its runner's own setting (`WAYLAND_DISPLAY`, `BAYLEE_E2E_MONITOR`).
+  Until a target's variable is set, its profile is trained by hand at the
+  version commit and awaited from the draft (§"Cutting one").
 
 Both are ordinary runners, not just-in-time ones like the Mac's, set up by
 hand (acenb and bigace on 02.12.2026):
@@ -1106,8 +1272,9 @@ the lists those read (the updater's ten, Central's twelve):
 The deploy never takes `server/…` for a release tag (`git ls-remote` matches
 `v*` against the tail after any `/`).
 
-**How it is built** (`server-build`, beside the client rows and needing none
-of them). `baylee-server-package` (crate baylee-ops) runs the code
+**How it is built** (`ci.yml`'s `server-build`, at the version commit since
+0.4.2, beside the client rows and needing none of them; owner, 17.12.2026: a
+tag only checks, signs and publishes the package). `baylee-server-package` (crate baylee-ops) runs the code
 `baylee-deploy stage` runs on the server (`deploy/build.rs`), so the two
 cannot drift, split in five parts on five machines at once:
 
@@ -1129,8 +1296,24 @@ stamp names it. `server-package` then checks the glibc floor of every
 program (`cargo tools release glibc-floor 2.35`), packs the parts (each
 program, profile and tree once, all of this commit, all built by one
 compiler) and puts the package through a deploy's whole check with a key
-made for the moment (`selftest`). A dry run does all of this and stops
-there. `baylee-server-package build` does the five parts one after the
+made for the moment (`selftest`), against the tag the version names
+(`v<version>`). A dispatch of `ci` with `release` does all of this and stops
+there. On the tag, `release.yml`'s `server-package` proves the version
+commit's run first (`release verify-run --server`: a successful main push
+of this repository at the tagged commit, every release job green, each
+`server-build (<part>)` and `server-package` passed on GitHub's runners or,
+for the parts, acenb's 22.04 container), takes its package and packer and
+puts the package through the same check against the tag itself before
+`server-sign` sees it: the manifest must name this tag, version and
+commit, and `run` names the CI run that built it. In the version commit's
+run no client job needs the server's, and one failed part cancels the
+others (`fail-fast`) rather than leaving them hours on acenb's one jammy
+runner ahead of the Linux client row. Its failure fails the run, and
+`release verify-run` passes over exactly that for the client release:
+a run that failed, in which every job that neither passed nor was skipped
+is a server package's, still serves the tag's clients, whose jobs are each
+required by name. The tag's `--server` check wants every server job passed.
+`baylee-server-package build` does the five parts one after the
 other on one machine.
 
 **Where, and the glibc.** The newest glibc a program needs is set by the
@@ -1200,9 +1383,14 @@ server then waits for it, or builds the tag itself by hand.
 **When the server goes live.** In 0.4.1 the server began to drain at 20:29,
 2 h 43 min after the tag, and the client release was published at 21:11,
 3 h 25 min after it (its Apple Silicon row compiled until 20:45). With the package published after
-the client release, the server would have waited for that. Published apart,
-the server stages once the slowest part, the pack and the signature are
-done: estimated 2 h after the tag, and it builds nothing beside the games.
+the client release, the server would have waited for that. Built at the
+version commit and published apart, the package is out once `version`,
+the tag's check and the signature are done, estimated 8 to 10 minutes
+after the tag (the check compiles `cargo tools` as a row's promotion does),
+and the server then stages without building anything beside the games and
+drains them. That needs the owner's setup first (§"The server key,
+once"), and `SERVER_PACKAGES` on in both workflows; until then the server
+builds the tag itself, 2 h 43 min to the drain in 0.4.1.
 `baylee-deploy stage <tag> --from-source` stays the way to go without it.
 
 ### The server key, once
@@ -1227,11 +1415,12 @@ The owner does this once, on their own machine, before the first tag with
    (`docs/deploy-hooks.md` §"Release packages").
 5. The seed backed up offline. A lost seed is replaced, never recovered:
    rotate as below.
-6. `SERVER_PACKAGES: 'on'` in `release.yml`, landed with (or before) the
-   release commit. It is `off` until then, so nothing of this runs: with it
-   `on` and no secret or no listed key, a tag would still publish its
-   clients, but build the server package for nothing and fail in
-   `server-sign`. A dry run with it `on` builds, packs and self-tests the
+6. `SERVER_PACKAGES: 'on'` in `release.yml` and in `ci.yml` (a test holds
+   the two together, and `cargo tools release preflight`'s), landed before
+   the version commit, whose run then builds the package. It is `off` until
+   then, so nothing of this runs: with it `on` and no secret or no listed
+   key, a tag would still publish its clients, but fail in `server-sign`. A
+   dispatch of `ci` from main with `release` builds, packs and self-tests the
    package without any key.
 
 ### Rotating the server key
@@ -1700,32 +1889,44 @@ symbols in `target/<triple>/dist`, where `cargo tools package client` reads them
 
 A release with a profile, from the top:
 
-1. On a real Mac, at the commit the tag will name, with no changes in the checkout:
-   `cargo tools pgo client --publish`. It trains the client, checks that the merged
-   profile meets the minimum function count and contains the client's own functions,
-   and uploads the profile to the draft release `client-profiles` as
-   `client-aarch64-apple-darwin-<commit>.profdata` (about 100 MB; `gh` must be signed
-   in with write access). The release runner builds the shipping binaries and
-   checks their coverage in step 4.
-2. Tag that commit. `release.yml` still requires the green CI run, but a tag no
-   longer promotes it: no CI run has the profile, so `source-run` stays empty and
-   **every row builds fresh** in `dist`: Linux and Windows in 33–78 minutes,
-   GitHub's macOS image in four to five hours a row (0.2.2-beta.o1), which is
-   why a release row has 360 minutes.
-   The checks a row runs on its packages run there as on a CI run.
-3. The job `client-profile` fetches the profiles, the one job with write access and
-   no dependency's build script in it, and passes them on as an artifact: one for
-   each target in its `PROFILED_TARGETS`, which is the set of `profile:` values in
-   `client-packages.yml` (a test in `baylee-tools` holds the two together). A
-   missing profile for this commit fails that job, and the release stops.
+1. Push the version commit (§"Cutting one"). Its CI run trains each profiled
+   target at that commit (`PROFILED_TARGETS` in `baylee-tools`, the set of
+   `profile:` values in `client-packages.yml` and `ci.yml`'s `pgo` rows; a test
+   holds the three together): in the run, on the target's training runner
+   while its switch is on (`cargo tools pgo client --target <triple> --save
+   <dir>`, §"The Linux and Windows runners"), or by hand, on a real machine
+   of that target, at that commit, with no changes in the checkout:
+   `cargo tools pgo client --publish`. It trains the client, checks that the
+   merged profile meets the minimum function count and contains the client's
+   own functions, and uploads the profile to the draft release
+   `client-profiles` as `client-<triple>-<commit>.profdata` (about 100 MB;
+   `gh` must be signed in with write access). Training beside the tests, not
+   after the tag, is what takes the 1 to 2.5 hours off the tag (owner,
+   16.12.2026).
+2. The run's `client-profile` takes what its `pgo` rows trained and waits for
+   the rest in the draft (`release profiles-await`, at most 5 h 40 min), the
+   one job with write access, running a `baylee-tools` built in
+   `release-tools` (kept three days), so no dependency's build script runs
+   beside the token. A listing or download that fails or comes short is
+   tried again at the next look, ten in a row end the wait; a whole file
+   whose digest is not the draft's is refused. It hands all three on as the
+   artifact `client-profile`, kept 14 days with the packages. The rows build
+   only once it passed.
+3. A missing profile fails that job; upload it and re-run the run's failed
+   jobs. The tag later takes the profiles and records from this run
+   (`release.yml`'s `client-profile`, which proves the run again and holds
+   no write token; only `mobile-input` reads the draft with one, while
+   `MOBILE_RELEASE` is on), and `release verify-run --release --profiled`
+   refuses a run without them.
 4. The rows with a `profile` (today `aarch64-apple-darwin` and, since 0.3.2,
    `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`) run
    `cargo tools pgo client ship <profile> --target <row's target>`, which stops the
    row when the counts did not reach the build, and writes `profile-build.json`
    beside the binaries: the profile's name and SHA-256, the row's variant and its
    own `rustc -vV`. The row hands that on as the artifact `profile-build-<row>`, not
-   in its packages. The others run `cargo build-client`. Packing and signing are
-   unchanged. Compatibility archives carry the same already-built binaries.
+   in its packages, kept 14 days. The others run `cargo build-client`. Packing is
+   unchanged; the tag promotes and signs the packages. Compatibility archives
+   carry the same already-built binaries.
 5. `notes` runs `cargo tools release profile-notes`: each profile in the release
    must be the one its rows' records name (same file name, same SHA-256), every
    profile needs a row, each row one record, and a profiled release needs a record.
@@ -1738,7 +1939,10 @@ A release with a profile, from the top:
    the command writes the same section and the same `.sha256` from that profile,
    and its list is that release's 45 assets.
 
-Tags require the listed profiles while `CLIENT_PROFILES` in `release.yml` is `on`; with it `off` every row builds its client in `dist` without one (0.4.1-beta.o1, owner, 16.12.2026). The former repository variable
+Version commits build the listed rows from their profiles and tags require
+them while `CLIENT_PROFILES` in `ci.yml` and `release.yml` is `on` (again
+since 0.4.2); with it `off` every row builds its client in `dist` without one
+(0.4.1-beta.o1, owner, 16.12.2026). The former repository variable
 `BAYLEE_CLIENT_PROFILE` no longer overrides this. It was set for
 `0.2.0-beta.o1` and `0.2.2-beta.o1` (27.11.2026), when the training stopped at its
 first scene: the header has three tabs since the client's polish and the lobby
@@ -1746,17 +1950,18 @@ scene still pressed a fourth, and an offline client has no social session for th
 friends and chat lines the long lists and the whole game seed. The scenes play
 again since the same day's fix (every scene on the M1 Max).
 
-A dry run builds no profile, with `promote-ci` or without, and CI itself never
-builds one. Its `notes` run all the same and write the notes and the list of
+A dry run builds no profile, with `promote-ci` or without, and CI builds one
+only for a version commit (or a dispatch with `release`). Its `notes` run all the same and write the notes and the list of
 assets into the run's summary, what a tag at that commit would publish; without
 a profile there is no section on rebuilding (tests in
 `crates/baylee-tools/src/release/tests.rs` hold its text to the 0.2.3 one).
 To profile another row: train its target at the release commit
 (`cargo tools pgo client --target <triple> --publish` on a machine that runs it),
 then `profile: <triple>` on the row in `client-packages.yml`,
-and the triple in `PROFILED_TARGETS` in `release.yml`. Only after a run of
+the triple in `PROFILED_TARGETS` in `baylee-tools` and a row of `ci.yml`'s
+`pgo` with its training runner's label in `TRAINERS`. Only after a run of
 `train` and `ship` for that target has passed by hand: a marked row without its
-profile stops every release, and a profile has to come from the tag's commit and
+profile stops every release, and a profile has to come from the version commit and
 the row's exact compiler.
 
 The flags reach every crate built for the target, through `RUSTC_WRAPPER`, because a
@@ -1805,7 +2010,7 @@ run the instrumented build):
   ones), are the first things to read when it is.
 - `x86_64-unknown-linux-gnu` ships from a profile since 0.3.2 (02.12.2026), trained
   on acenb in its headless Sway session (§"The Linux and Windows runners"). At the
-  tag's commit: check it out in `/var/lib/baylee-pgo/baylee`, start
+  version commit: check it out in `/var/lib/baylee-pgo/baylee`, start
   `baylee-pgo-client.service` (about 1 h 30 min), then copy the merged profile to
   the Mac and upload it there as
   `client-x86_64-unknown-linux-gnu-<commit>.profdata` to the draft
@@ -1844,8 +2049,8 @@ run the instrumented build):
   03.12.2026 (main `ee8408563`, in the owner's console session, 102 minutes, every
   scene): 5 603 of 315 705 functions without counts (1.8 %), 198 of 61 539 in
   `baylee_client`. The row has its `profile` since then (owner, 03.12.2026), and a
-  tag builds it on bigace (`WINDOWS_RELEASE_RUNNER`, §"The Linux and Windows
-  runners"), so bigace has to be in Windows for every release: at the tag's commit,
-  train there and upload the profile as for Linux.
+  version commit builds it on bigace (`WINDOWS_RELEASE_RUNNER`, §"The Linux and
+  Windows runners"), so bigace has to be in Windows for every release: at the
+  version commit, train there and upload the profile as for Linux.
 - Every row until then stays a plain build; a row without a profile is not a
   failed row. Only a row that was asked for a profile stops without one.

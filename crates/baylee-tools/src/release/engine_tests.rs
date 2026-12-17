@@ -172,3 +172,150 @@ fn a_look_github_did_not_answer_is_tried_again() {
     let ended = scripted(vec![Ok(Look::Ended("the half failed".into()))]).unwrap_err();
     assert!(ended.to_string().contains("the half failed"));
 }
+
+/// A package archive of `target` at `version` in `dir` holding `engine` as
+/// its local engine (zip, or tar.gz for Linux), beside another program.
+fn package_with(dir: &Path, target: &str, version: &str, engine: &[u8]) {
+    use std::io::Write as _;
+    let names = super::super::artifacts::names(version, target).unwrap();
+    let root = format!("baylee-client-{version}-{target}");
+    let exe = if target.contains("-windows-") {
+        ".exe"
+    } else {
+        ""
+    };
+    let inside = if target.ends_with("-apple-darwin") {
+        format!("{root}/Baylee.app/Contents/MacOS")
+    } else {
+        root
+    };
+    let file = fs::File::create(dir.join(&names.archive)).unwrap();
+    let entries = [
+        (format!("{inside}/{PACKAGE}{exe}"), engine.to_vec()),
+        (
+            format!("{inside}/baylee-runtime{exe}"),
+            b"renderer".to_vec(),
+        ),
+    ];
+    if Path::new(&names.archive)
+        .extension()
+        .is_some_and(|e| e == "zip")
+    {
+        let mut zip = zip::ZipWriter::new(file);
+        for (name, bytes) in entries {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(&bytes).unwrap();
+        }
+        zip.finish().unwrap();
+    } else {
+        let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
+            file,
+            flate2::Compression::fast(),
+        ));
+        for (name, bytes) in entries {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(bytes.len() as u64);
+            header.set_mode(0o755);
+            tar.append_data(&mut header, name, bytes.as_slice())
+                .unwrap();
+        }
+        tar.into_inner().unwrap().finish().unwrap();
+    }
+}
+
+/// What a tag promotes from the version commit's run is one component of its
+/// row, named by the key inside it, and its engine is the one the row's
+/// package ships: the same bytes, or on macOS, where packing re-signs the
+/// engine, both carrying the key.
+#[test]
+fn a_promoted_component_is_the_engine_its_row_ships() {
+    let version = "0.4.2-beta.o1";
+    let key = "a".repeat(64);
+    let engine = [b"engine ".as_slice(), key.as_bytes(), b" end"].concat();
+    let made = |target: &str, inputs: &str, name: &str, engine: &[u8]| {
+        let dir = tempfile::tempdir().unwrap();
+        let component = Component { target, inputs };
+        pack(
+            &component,
+            fs::File::create(dir.path().join(name)).unwrap(),
+            &mut &engine[..],
+        )
+        .unwrap();
+        dir
+    };
+    for target in [
+        "x86_64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu",
+        "aarch64-apple-darwin",
+    ] {
+        let component = Component {
+            target,
+            inputs: &key,
+        };
+        let good = made(target, &key, &component.name(), &engine);
+        let packages = tempfile::tempdir().unwrap();
+        package_with(packages.path(), target, version, &engine);
+        verify_component(good.path(), target, packages.path(), version).unwrap();
+
+        // Another row's, a name that is not its key, or a second file.
+        assert!(
+            verify_component(
+                good.path(),
+                "aarch64-pc-windows-msvc",
+                packages.path(),
+                version
+            )
+            .is_err()
+        );
+        let other = "b".repeat(64);
+        let renamed = made(
+            target,
+            &key,
+            &Component {
+                target,
+                inputs: &other,
+            }
+            .name(),
+            &engine,
+        );
+        assert!(verify_component(renamed.path(), target, packages.path(), version).is_err());
+        let short = made(
+            target,
+            "short",
+            &format!("{PACKAGE}-{target}-short.zip"),
+            &engine,
+        );
+        assert!(verify_component(short.path(), target, packages.path(), version).is_err());
+
+        // A package whose engine is another build: other bytes, no key.
+        let elsewhere = tempfile::tempdir().unwrap();
+        package_with(elsewhere.path(), target, version, b"another engine");
+        assert!(
+            verify_component(good.path(), target, elsewhere.path(), version).is_err(),
+            "{target}"
+        );
+        fs::write(good.path().join("extra.zip"), b"x").unwrap();
+        assert!(verify_component(good.path(), target, packages.path(), version).is_err());
+    }
+    // Re-signed on macOS: other bytes, the same key, is the same engine; on
+    // Windows other bytes are another engine.
+    let resigned = [engine.as_slice(), b" signature"].concat();
+    for (target, ok) in [
+        ("aarch64-apple-darwin", true),
+        ("x86_64-pc-windows-msvc", false),
+    ] {
+        let component = Component {
+            target,
+            inputs: &key,
+        };
+        let dir = made(target, &key, &component.name(), &engine);
+        let packages = tempfile::tempdir().unwrap();
+        package_with(packages.path(), target, version, &resigned);
+        assert_eq!(
+            verify_component(dir.path(), target, packages.path(), version).is_ok(),
+            ok,
+            "{target}"
+        );
+    }
+}

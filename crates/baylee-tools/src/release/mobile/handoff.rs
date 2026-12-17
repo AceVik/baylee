@@ -17,11 +17,12 @@ const REPOSITORY: &str = "AceVik/baylee";
 /// 0.4.0-beta.o1, which ships desktop only (owner, 15.12.2026): iOS signing
 /// is not set up yet, and Android follows together with it.
 const MOBILE_RELEASE: bool = false;
-const DESKTOP: [&str; 3] = [
-    "aarch64-apple-darwin",
-    "x86_64-unknown-linux-gnu",
-    "x86_64-pc-windows-msvc",
-];
+/// Whether a tag ships clients built from their commit's profiles, and
+/// whether it ships the server package: `release.yml`'s `CLIENT_PROFILES`
+/// and `SERVER_PACKAGES` (and `ci.yml`'s, which build them at the version
+/// commit), held to these values by a test.
+const CLIENT_PROFILES: bool = true;
+const SERVER_PACKAGES: bool = false;
 
 fn head() -> Result<String> {
     let output = Command::new("git").args(["rev-parse", "HEAD"]).output()?;
@@ -123,17 +124,14 @@ pub(in crate::release) fn upload(directory: &Path) -> Result<()> {
     Ok(())
 }
 
-fn require_assets(draft: &Value, sha: &str, mobile: bool) -> Result<()> {
+/// The mobile packages of `sha` in the draft. The desktop profiles are no
+/// longer asked for here: the version commit's run took them (from its own
+/// training or this draft) and built the packages from them, and
+/// `preflight` checks that run.
+fn require_assets(draft: &Value, sha: &str) -> Result<()> {
     let assets = draft["assets"].as_array().context("missing draft assets")?;
-    let targets = DESKTOP.map(|target| format!("client-{target}-{sha}.profdata"));
-    let mobile = if mobile {
-        files(sha).to_vec()
-    } else {
-        Vec::new()
-    };
-    let missing: Vec<_> = targets
+    let missing: Vec<_> = files(sha)
         .into_iter()
-        .chain(mobile)
         .filter(|name| {
             !assets.iter().any(|a| {
                 a["name"] == name.as_str()
@@ -156,15 +154,26 @@ pub(in crate::release) fn preflight() -> Result<()> {
         repository: REPOSITORY.into(),
         commit: sha.clone(),
     };
-    let run = policy::resolve(&identity, &mut policy::gh)?;
-    require_assets(&draft()?, &sha, MOBILE_RELEASE)?;
+    // What the tag's `version` job asks: the version commit's release
+    // packages, built from its profiles, every leg where its row may build.
+    let run = policy::resolve_for(
+        &identity,
+        &mut policy::gh,
+        policy::Evidence::Release {
+            profiled: CLIENT_PROFILES,
+        },
+    )?;
+    if SERVER_PACKAGES {
+        policy::verify_run_for(&run, &identity, &mut policy::gh, policy::Evidence::Server)?;
+    }
     if !MOBILE_RELEASE {
         println!(
-            "Verified main CI {run} and desktop profile inventory for {sha} ({VERSION}); \
+            "Verified the version commit's release run {run} for {sha} ({VERSION}); \
              mobile packages are off (MOBILE_RELEASE)"
         );
         return Ok(());
     }
+    require_assets(&draft()?, &sha)?;
     let work = tempfile::tempdir()?;
     let input = work.path().join("input");
     let mut download = release("download");
@@ -190,24 +199,42 @@ mod tests {
     #[test]
     fn preflight_rejects_empty_stale_and_partial_sets() {
         let sha = "a".repeat(40);
-        let mut assets: Vec<_> = DESKTOP
-            .map(|t| format!("client-{t}-{sha}.profdata"))
+        let mut assets: Vec<_> = files(&sha)
             .into_iter()
-            .chain(files(&sha))
             .map(|name| json!({"name":name,"size":9,"state":"uploaded"}))
             .collect();
-        assert!(require_assets(&json!({"assets":assets}), &sha, true).is_ok());
-        assert!(require_assets(&json!({"assets":assets}), &"b".repeat(40), true).is_err());
+        assert!(require_assets(&json!({"assets":assets}), &sha).is_ok());
+        assert!(require_assets(&json!({"assets":assets}), &"b".repeat(40)).is_err());
         assets[0]["size"] = json!(0);
-        assert!(require_assets(&json!({"assets":assets}), &sha, true).is_err());
+        assert!(require_assets(&json!({"assets":assets}), &sha).is_err());
         assets[0]["size"] = json!(1);
         assets.pop();
-        assert!(require_assets(&json!({"assets":assets}), &sha, true).is_err());
-        // Without the mobile packages, the three desktop profiles are the set.
-        assets.truncate(DESKTOP.len());
-        assert!(require_assets(&json!({"assets":assets}), &sha, false).is_ok());
-        assets.pop();
-        assert!(require_assets(&json!({"assets":assets}), &sha, false).is_err());
+        assert!(require_assets(&json!({"assets":assets}), &sha).is_err());
+    }
+
+    /// The switches preflight reads are the release workflow's, and the
+    /// version commit's run builds by the same ones (`ci.yml`).
+    #[test]
+    fn preflight_and_both_workflows_share_the_profile_and_server_switches() {
+        let workflows =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows");
+        for workflow in ["release.yml", "ci.yml"] {
+            let text = fs::read_to_string(workflows.join(workflow)).unwrap();
+            for (switch, on) in [
+                ("CLIENT_PROFILES", CLIENT_PROFILES),
+                ("SERVER_PACKAGES", SERVER_PACKAGES),
+            ] {
+                let value = text
+                    .lines()
+                    .find_map(|line| line.strip_prefix(&format!("  {switch}: ")))
+                    .unwrap_or_else(|| panic!("{workflow} sets {switch}"));
+                assert_eq!(
+                    value.trim(),
+                    if on { "'on'" } else { "'off'" },
+                    "{workflow}'s {switch}: quoted, and preflight's"
+                );
+            }
+        }
     }
 
     #[test]
@@ -227,8 +254,17 @@ mod tests {
         );
         assert_eq!(
             release.matches("&& env.MOBILE_RELEASE == 'on'").count(),
-            4,
-            "every mobile step asks the switch"
+            2,
+            "every mobile step of `notes` asks the switch"
         );
+        // The draft, which only write access reads, is read in `mobile-input`
+        // alone, which runs only while the switch is on.
+        assert_eq!(
+            release
+                .matches("if: needs.version.outputs.mobile == 'on'")
+                .count(),
+            1
+        );
+        assert!(release.contains("if [ \"$MOBILE_RELEASE\" = on ]; then echo \"mobile=on\""));
     }
 }
