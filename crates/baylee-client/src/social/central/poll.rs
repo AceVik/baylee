@@ -3,6 +3,7 @@ use super::{
     Down, Error, Flight, HttpTag, Job, OsEntropy, Reply, SocialHost, apply, http_answer, keys,
     refused, wire, worker,
 };
+use baylee_client_core::social::{RetainedMessage, SocialLink};
 use std::{
     collections::BTreeSet,
     sync::{Mutex, mpsc},
@@ -183,6 +184,31 @@ fn unreadable_metadata(host: &mut SocialHost, now: u64) {
     );
 }
 
+/// Apply the senders' keys before handing the inbox page to the chat machine.
+fn apply_messages(
+    host: &mut SocialHost,
+    fetched: Vec<wire::AccountKeys>,
+    messages: Vec<RetainedMessage>,
+    now: u64,
+) {
+    let tags = messages
+        .iter()
+        .map(|message| message.from.tag.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    if !tags.is_empty() {
+        keys(host, true, tags, fetched);
+    }
+    for message in messages {
+        let Some(machine) = host.machine.as_mut().filter(|machine| !machine.stopped()) else {
+            break;
+        };
+        let effects = machine.on_retained(message, now, &mut OsEntropy);
+        host.carry_out(effects);
+    }
+}
+
 fn complete(host: &mut SocialHost, job: Job, result: Result<Reply, Error>, now: u64) {
     let Some(bridge) = host.central.as_mut() else {
         return;
@@ -249,24 +275,7 @@ fn complete(host: &mut SocialHost, job: Job, result: Result<Reply, Error>, now: 
                         Metadata::Unreadable => unreadable_metadata(host, now),
                         Metadata::Skipped => {}
                     }
-                    let tags = messages
-                        .iter()
-                        .map(|message| message.from.tag.clone())
-                        .collect::<BTreeSet<_>>()
-                        .into_iter()
-                        .collect::<Vec<_>>();
-                    if !tags.is_empty() {
-                        keys(host, true, tags, fetched);
-                    }
-                    for message in messages {
-                        let Some(machine) =
-                            host.machine.as_mut().filter(|machine| !machine.stopped())
-                        else {
-                            break;
-                        };
-                        let effects = machine.on_retained(message, now, &mut OsEntropy);
-                        host.carry_out(effects);
-                    }
+                    apply_messages(host, fetched, messages, now);
                     if let Some(bridge) = host.central.as_mut()
                         && bridge.generation == generation
                         && bridge.wanted
@@ -339,8 +348,6 @@ fn failed(host: &mut SocialHost, job: Job, error: Error, now: u64) {
         Job::Poll { .. } => {}
     }
 }
-
-use baylee_client_core::social::SocialLink;
 
 fn reject_session(host: &mut SocialHost) {
     let session = host.session.clone();

@@ -605,6 +605,29 @@ pub(super) fn bearer(mut request: ehttp::Request, token: Option<&str>) -> ehttp:
     request
 }
 
+/// Interprets an unsuccessful response in the context of the original request.
+fn refused_reply(response: &ehttp::Response, expect: &Expect, signed: bool, lang: Lang) -> Reply {
+    // Only a signed 401 ends a session. The sign-in form may simply have
+    // submitted the wrong password.
+    if signed && response.status == 401 {
+        return Reply::Expired;
+    }
+    if let Some(event) = client_core::lobby::account_refusal(response.status, &response.bytes) {
+        return Reply::Event(event);
+    }
+    match response.status {
+        502 | 504 => Reply::Event(LobbyEvent::GatewayLost),
+        // A gateway older than hosted seats (beta.7) offers no profiles.
+        404 if matches!(expect, Expect::HostedProfiles) => {
+            Reply::Event(LobbyEvent::HostedProfiles(Vec::new()))
+        }
+        _ => Reply::Event(deck_refusal(response).map_or_else(
+            || LobbyEvent::Failed(gateway_error(lang, response)),
+            LobbyEvent::DeckRefused,
+        )),
+    }
+}
+
 /// Sends a request and posts its outcome to the mailbox.
 fn fetch(
     request: ehttp::Request,
@@ -647,34 +670,9 @@ fn fetch(
             }
             _ => None,
         };
-        let refused = match &result {
-            Ok(response) if !response.ok => {
-                client_core::lobby::account_refusal(response.status, &response.bytes)
-            }
-            _ => None,
-        };
         let reply = match result {
             Ok(response) if response.ok => Reply::Event(decode(lang, expect, &response)),
-            // Only a *signed* 401 means the token is spent; on the sign-in
-            // form it means the password was wrong.
-            Ok(response) if signed && response.status == 401 => Reply::Expired,
-            // A ban, or a password an admin reset (beta.8): the account's
-            // own answer, said in the player's words.
-            Ok(_) if refused.is_some() => Reply::Event(refused.unwrap_or(LobbyEvent::GatewayLost)),
-            // A proxy answering for a gateway that is not behind it.
-            Ok(response) if matches!(response.status, 502 | 504) => {
-                Reply::Event(LobbyEvent::GatewayLost)
-            }
-            // A gateway older than hosted seats (beta.7) has no such list,
-            // so it offers none: no refusal to say in a room that asked by
-            // itself as it opened (D5).
-            Ok(response) if response.status == 404 && matches!(expect, Expect::HostedProfiles) => {
-                Reply::Event(LobbyEvent::HostedProfiles(Vec::new()))
-            }
-            Ok(response) => Reply::Event(deck_refusal(&response).map_or_else(
-                || LobbyEvent::Failed(gateway_error(lang, &response)),
-                LobbyEvent::DeckRefused,
-            )),
+            Ok(response) => refused_reply(&response, &expect, signed, lang),
             Err(err) if addressed => {
                 debug!(err, "the gateway did not answer");
                 Reply::Event(LobbyEvent::GatewayLost)
