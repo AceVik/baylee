@@ -151,24 +151,30 @@ def write_json_atomic(path, value):
 
 def publish_checkpoint(payload, out, keep=2):
     """`payload` as `out/last.pt`, atomically: written as last.next.pt, the earlier last.pt (and its
-    last.json) kept as last.prev.pt with `keep` 2, then renamed in. `last.json` beside it says what it
-    holds (no torch needed to read it); the kernel uploads the pair."""
+    last.json) kept as last.prev.pt with `keep` 2, then renamed in. A `last.pt` exists at every moment: the
+    earlier one is hard-linked to last.prev.pt, never moved. `last.json` beside it says what it holds (no
+    torch needed to read it), the inode of the `last.pt` it describes included (the kernel's uploader
+    takes a hard link of last.pt only if it is that file); the kernel uploads the pair."""
     out = Path(out)
     started = time.monotonic()
     staged = out / 'last.next.pt'
     atomic_save(payload, staged)
     last, info = out / 'last.pt', out / 'last.json'
+    inode = staged.stat().st_ino
     if keep > 1 and last.exists():
-        os.replace(last, out / 'last.prev.pt')
-        if info.exists():
-            os.replace(info, out / 'last.prev.json')
+        for name, kept in ((last, out / 'last.prev.pt'), (info, out / 'last.prev.json')):
+            if name.exists():
+                link = kept.with_name(kept.name + '.link')
+                link.unlink(missing_ok=True)
+                os.link(name, link)
+                os.replace(link, kept)
     os.replace(staged, last)
     progress = payload['full_ppo_progress']
     window = payload.get('episode_window')
     record = dict(attempts=progress.get('attempts'), epoch=progress.get('epoch'), next_batch=progress.get('next_batch'),
                   accepted=progress.get('accepted'), terminal=progress.get('terminal'),
                   pending=0 if window is None else len(window['pending']),
-                  gate_due=bool(window and window.get('gate_due')), bytes=last.stat().st_size,
+                  gate_due=bool(window and window.get('gate_due')), bytes=last.stat().st_size, inode=inode,
                   write_seconds=round(time.monotonic() - started, 3),
                   utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
     write_json_atomic(info, record)

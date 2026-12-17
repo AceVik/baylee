@@ -407,7 +407,9 @@ class Pusher:
         if os.path.exists(snap): os.remove(snap)
         try: os.link(f"{FIT}/last.pt", snap)        # the trainer renames a new last.pt in; this inode stays as it is
         except FileNotFoundError: return
-        if bare(json.load(open(info))) != record: os.remove(snap); return   # replaced meanwhile: the next round takes the new one
+        # last.json is written after last.pt: the snapshot is the record's file only when it is the inode the trainer recorded
+        if bare(json.load(open(info))) != record or os.stat(snap).st_ino != record.get("inode", os.stat(snap).st_ino):
+            os.remove(snap); return   # replaced meanwhile: the next round takes the new one
         taken = record; t0 = time.time(); record = dict(record, sha256=sha_of(snap))
         rc("copyto", snap, f"{REMOTE}/fit/last.pt.partial")
         if remote_has("fit/last.pt"):

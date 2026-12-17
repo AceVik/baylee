@@ -846,7 +846,8 @@ class KernelCheckpointPush(unittest.TestCase):
         if (fit / 'last.pt').exists():
             self.os.replace(fit / 'last.pt', fit / 'last.prev.pt')
         (fit / 'last.pt').write_bytes(body)
-        record = dict(attempts=attempts, pending=1, bytes=len(body), utc=f't{attempts}')
+        record = dict(attempts=attempts, pending=1, bytes=len(body), utc=f't{attempts}',
+                      inode=(fit / 'last.pt').stat().st_ino)
         (fit / 'last.json').write_text(self.json.dumps(record))
 
     def pushes(self):
@@ -878,6 +879,21 @@ class KernelCheckpointPush(unittest.TestCase):
         self.assertTrue(K.pull_checkpoint())
         self.assertEqual((self.W / 'fit' / 'last.pt').read_bytes(), b'one')
 
+    def test_a_last_pt_replaced_before_its_last_json_is_not_pushed_under_the_old_record(self):
+        K = self.K
+        pusher = K.Pusher(None)
+        self.save(1, b'one')
+        fit = self.W / 'fit'
+        (fit / 'last.next.pt').write_bytes(b'two')
+        self.os.replace(fit / 'last.next.pt', fit / 'last.pt')    # the trainer renamed last.pt in, last.json is still the old
+        pusher.push_checkpoint()
+        self.assertEqual(self.pushes(), 0)
+        self.assertFalse((fit / '.push.pt').exists())
+        self.assertFalse((self.drive / 'last.pt').exists())
+        self.save(2, b'two')                                       # last.json caught up
+        pusher.push_checkpoint()
+        self.assertEqual((self.drive / 'last.pt').read_bytes(), b'two')
+
     def test_a_checkpoint_written_during_a_push_is_pushed_next(self):
         K = self.K
         pusher = K.Pusher(None)
@@ -894,6 +910,35 @@ class KernelCheckpointPush(unittest.TestCase):
             self.assertEqual((self.drive / 'last.pt').read_bytes(), b'one')
             pusher.push_checkpoint()
         self.assertEqual((self.drive / 'last.pt').read_bytes(), b'two')
+
+
+class PublishCheckpoint(unittest.TestCase):
+    def test_last_pt_is_there_at_every_moment_and_the_one_before_is_kept(self):
+        import json
+        import tempfile
+        from recurrent_ppo4 import checkpoint as C
+        out = Path(tempfile.mkdtemp(prefix='publish-'))
+        self.addCleanup(__import__('shutil').rmtree, out, True)
+        progress = lambda n: dict(full_ppo_progress=dict(attempts=n, epoch=0, next_batch=n, accepted=n, terminal=False),
+                                  marker=torch.zeros(4) + n)
+        C.publish_checkpoint(progress(1), out)
+        seen = []
+        real_replace = C.os.replace
+
+        def replace(src, dst):
+            seen.append((Path(src).name, Path(dst).name, (out / 'last.pt').exists()))
+            return real_replace(src, dst)
+
+        with unittest.mock.patch.object(C.os, 'replace', replace):
+            record = C.publish_checkpoint(progress(2), out)
+        self.assertTrue(all(present for *_, present in seen), seen)
+        self.assertIn(('last.next.pt', 'last.pt', True), seen)
+        self.assertEqual(torch.load(out / 'last.prev.pt', weights_only=False)['full_ppo_progress']['attempts'], 1)
+        self.assertEqual(json.loads((out / 'last.prev.json').read_text())['attempts'], 1)
+        self.assertEqual(torch.load(out / 'last.pt', weights_only=False)['full_ppo_progress']['attempts'], 2)
+        self.assertEqual(record['inode'], (out / 'last.pt').stat().st_ino)
+        self.assertEqual(json.loads((out / 'last.json').read_text())['inode'], record['inode'])
+        self.assertNotEqual(record['inode'], (out / 'last.prev.pt').stat().st_ino)
 
 
 class LegacyManifest(unittest.TestCase):
