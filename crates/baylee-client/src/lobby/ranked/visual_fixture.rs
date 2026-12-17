@@ -418,9 +418,24 @@ pub(crate) fn populate(state: &mut LobbyState) -> bool {
             ..default()
         })
         .collect();
-    state
-        .lobby
-        .apply(LobbyEvent::Games(GameListing::of(tables)));
+    let mut listing = GameListing::of(tables);
+    listing.stats = Some(baylee_client_core::lobby::strips::LobbyStats {
+        players_online: 127,
+        tables_waiting: 2,
+        games_running: 36,
+    });
+    state.lobby.apply(LobbyEvent::Games(listing));
+    use baylee_client_core::lobby::gateway_info::{GatewayInfo, Probe};
+    state.probes.insert(
+        state.gateway.clone(),
+        Probe::Known(GatewayInfo {
+            name: Some("Baylee · Testrealm".into()),
+            version: env!("CARGO_PKG_VERSION").into(),
+            protocol_version: baylee_protocol::PROTOCOL_VERSION,
+            view_version: baylee_view::VIEW_VERSION,
+            ..default()
+        }),
+    );
     true
 }
 

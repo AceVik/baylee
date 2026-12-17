@@ -1,5 +1,6 @@
 AdventureEntry = 모험
-AdventureIntro = 혼자 또는 최대 4명의 파티로 세계를 탐험하세요.
+AdventurePreAlpha = 프리 알파
+AdventureIntro = 1~4인용 극초기 시제품입니다. 아직 많은 기능이 빠져 있습니다.
 AdventureReturn = 모험 세계로 돌아가기
 AdventureChecking = 로컬 세계가 준비되었는지 확인 중…
 AdventureUnavailable = 로컬 게이트웨이에서 모험을 이용할 수 없습니다. 월드 서버를 확인하고 다시 시도하세요.

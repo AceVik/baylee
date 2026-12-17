@@ -300,6 +300,15 @@ fn check_layout(size: UVec2) {
     show(&mut game, UpdateEvent::View(view));
     check_bounds(&mut game);
     one_line(&mut game, "Eine dunkle Brücke");
+    let report = control(&mut game, "report", 0).unwrap();
+    let map = control(&mut game, "map", 0).unwrap();
+    let report = bounds(game.world(), report);
+    let map = bounds(game.world(), map);
+    assert!(
+        report.max.x < map.min.x,
+        "report {report:?} over map {map:?}"
+    );
+    assert!((report.min.y - map.min.y).abs() <= 1.);
     show(&mut game, UpdateEvent::Dialogue(18));
     check_bounds(&mut game);
     press(&mut game, "quest-detail", 0);

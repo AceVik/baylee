@@ -7,6 +7,7 @@
 //!   over;
 //! - the hover preview and the card window: `normal`, front and back
 //!   (`lobby::preview`, `buildui::cardwindow`);
+//! - tokens and emblems with a printing, at both sizes;
 //! - every library and every face-down card: the printed back at `normal`
 //!   (`textures::BACK_SIZE`).
 //!
@@ -83,6 +84,26 @@ pub struct Picture {
 /// the id is not a Scryfall id, and asking would be a certain 404.
 #[must_use]
 pub fn plan(base: &str, sources: &[Source<'_>], reach: Reach) -> Vec<Picture> {
+    plan_with_extras(base, sources, reach, &[])
+}
+
+/// As [`plan`], including the front pictures of known token and emblem
+/// printings. A printing shared by several tokens, or with a card, is
+/// fetched once per size. Extra pictures do not inflate the card count.
+#[must_use]
+pub fn plan_with_extras(
+    base: &str,
+    sources: &[Source<'_>],
+    reach: Reach,
+    extras: &[&str],
+) -> Vec<Picture> {
+    let mut seen: std::collections::HashSet<&str> =
+        sources.iter().map(|source| source.scryfall_id).collect();
+    let extras: Vec<&str> = extras
+        .iter()
+        .copied()
+        .filter(|id| seen.insert(id))
+        .collect();
     let mut order: Vec<((bool, bool), String, &Source<'_>)> = sources
         .iter()
         .map(|source| {
@@ -111,6 +132,15 @@ pub fn plan(base: &str, sources: &[Source<'_>], reach: Reach) -> Vec<Picture> {
             pictures.extend(picture(Face::Front, true));
             if source.back {
                 pictures.extend(picture(Face::Back, false));
+            }
+        }
+        for id in &extras {
+            if let Some(url) = art_url_at(base, id, Face::Front, size) {
+                pictures.push(Picture {
+                    url,
+                    round,
+                    card: false,
+                });
             }
         }
     };

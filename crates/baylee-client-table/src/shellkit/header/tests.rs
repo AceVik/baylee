@@ -145,11 +145,11 @@ fn draw(
             active: Some(3),
             reach: Reach::Up,
             gateway,
-            counts: if lang == Lang::De {
-                "0 Tische · 2 online"
-            } else {
-                "0 tables · 2 online"
-            },
+            counts: Some(LobbyStats {
+                players_online: 2,
+                tables_waiting: 0,
+                games_running: 4,
+            }),
             unread: 0,
             handle: Some(HANDLE),
             return_pill: None,
@@ -279,7 +279,7 @@ fn desktop_gateway_stacks_status_and_bounds_the_address() {
         .expect("the complete gateway address");
     let (counts, _) = labels
         .iter(app.world())
-        .find(|(_, text, _)| text.0 == "0 tables · 2 online")
+        .find(|(_, text, _)| text.0 == "2 online")
         .map(|(entity, _, parent)| (entity, parent.parent()))
         .filter(|(_, p)| *p == parent)
         .expect("status shares the address row");
@@ -289,6 +289,16 @@ fn desktop_gateway_stacks_status_and_bounds_the_address() {
     let name_rect = bounds(app.world(), name);
     let counts_rect = bounds(app.world(), counts);
     assert!(name_rect.max.x <= counts_rect.min.x + 0.5);
+    for (metric, expected) in [(GatewayMetric::Waiting, "0"), (GatewayMetric::Running, "4")] {
+        let (entity, value, _) = labels
+            .iter(app.world())
+            .find(|(e, _, _)| app.world().get::<GatewayMetric>(*e) == Some(&metric))
+            .expect("table and game counters");
+        assert_eq!(value.0, expected);
+        let rect = bounds(app.world(), entity);
+        assert!(counts_rect.max.x <= rect.min.x + 0.5);
+        assert!(rect.max.x <= bounds(app.world(), parent).max.x + 0.5);
+    }
     let laid = app
         .world()
         .get::<bevy::text::TextLayoutInfo>(counts)
@@ -423,7 +433,7 @@ fn assert_before_account_order(width: f32, step: TextSize, lang: Lang) {
             active: Some(0),
             reach: Reach::Up,
             gateway: "alpha.baylee.invalid",
-            counts: "0 Tische",
+            counts: Some(LobbyStats::default()),
             unread: 2,
             handle: Some(HANDLE),
             return_pill: None,

@@ -165,13 +165,18 @@ impl Canvas<'_, '_, '_> {
 pub(crate) fn adjust(
     client: Option<ResMut<WorldClient>>,
     holds: Res<KitHolds>,
+    outside: Res<baylee_client_table::outside::OuterKeys>,
     focus: Res<InputFocus>,
     keys: Option<Res<ButtonInput<Key>>>,
     mut keyboard: MessageReader<KeyboardInput>,
     mut sliders: Query<(Entity, &Measure, &mut Slider)>,
 ) {
     let Some(mut client) = client.filter(|c| {
-        c.phase == Phase::Editor && c.selected.is_none() && !c.deck_builder && !holds.0
+        c.phase == Phase::Editor
+            && c.selected.is_none()
+            && !c.deck_builder
+            && !holds.0
+            && !outside.report
     }) else {
         keyboard.clear();
         return;

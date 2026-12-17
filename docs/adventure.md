@@ -140,6 +140,9 @@ the next quest opens automatically. Drag a window by its title bar to
 reposition it. Use the **×** in the header or **Esc** to dismiss it.
 The minimap follows the player. Open the region map with **M** to check
 the current quest destination. A gold marker identifies the objective.
+Use the bug icon to the left of the minimap or the **Report a problem**
+shortcut (default **F8**) to open the [feedback form](feedback.md).
+The world stays online while you write. Your chat draft stays in the chat.
 Select an illustrated region with an arrow to follow the road there.
 The waypoint list also reaches previously visited, distant regions.
 Use **J** for the journal, **I** for your character and

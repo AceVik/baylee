@@ -85,3 +85,12 @@ ReportConfirmPlayerNames =
     }
 ReportGoesGateway = 隨你的工作階段傳送至 { $gateway }
 ReportOpen = 回報問題
+ReportTopic = 類別
+ReportDescription = 說明
+ReportReview = 確認內容
+ReportRetry = 重試
+ReportDelivered = 報告已傳送
+ReportCopyId = 複製報告 ID
+ReportCopyFailed = 無法複製到剪貼簿。
+ReportDeliveryFailed = 報告未傳送
+ReportSavedDraft = 草稿會保留到本次工作階段結束。

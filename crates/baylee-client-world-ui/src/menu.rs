@@ -99,11 +99,16 @@ impl Level {
 
 pub(crate) fn adjust(
     mut settings: ResMut<ClientSettings>,
+    outside: Res<baylee_client_table::outside::OuterKeys>,
     focus: Res<InputFocus>,
     keys: Option<Res<ButtonInput<Key>>>,
     mut events: MessageReader<KeyboardInput>,
     mut sliders: Query<(Entity, &Level, &mut Slider)>,
 ) {
+    if outside.report {
+        events.clear();
+        return;
+    }
     let step = if keys.is_some_and(|k| k.pressed(Key::Shift)) {
         10
     } else {

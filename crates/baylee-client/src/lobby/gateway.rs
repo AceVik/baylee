@@ -356,7 +356,7 @@ pub(super) struct RowWords {
     /// Protocol and view version line shown inside the version tag (`P3 · V40`).
     pub(super) protocol_tag: Option<String>,
     /// Live `(players_online, rooms_waiting, games_running)` counts shown behind the URL.
-    pub(super) stats: Option<(u32, u32, u32)>,
+    pub(super) stats: Option<(Option<u32>, u32, u32)>,
     /// The version as a row has room for, `v0.1.1-beta.3b`, or what stands in for
     /// one.
     pub(super) version: String,
@@ -393,9 +393,7 @@ pub(super) fn row_words(url: &str, probe: Option<&Probe>, lang: Lang) -> RowWord
         Some(Probe::Known(info)) => {
             let proto = format!("P{} · V{}", info.protocol_version, info.view_version);
             let live_stats = match (info.games_running, info.rooms_waiting) {
-                (Some(running), Some(waiting)) => {
-                    Some((info.players_online.unwrap_or(0), waiting, running))
-                }
+                (Some(running), Some(waiting)) => Some((info.players_online, waiting, running)),
                 _ => None,
             };
             (
@@ -1641,8 +1639,10 @@ fn row_texts(
         commands.entity(sub_line).add_child(address);
     }
     if let Some((online, waiting, running)) = words.stats {
+        let online = online.map_or_else(|| "—".to_owned(), |count| lang.grouped(count.into()));
         let stats_text = format!(
-            "· Online: {online} · {}: {waiting} · {}: {running}",
+            "· {} · {}: {waiting} · {}: {running}",
+            Phrase::GatewayOnlineCount.fill(lang, &[&online]),
             Phrase::GatewayWaitingTables.text(lang),
             Phrase::GatewayRunningGames.text(lang)
         );
@@ -1796,6 +1796,21 @@ const BIN_GLYPH: char = '\u{f2ed}';
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gateway_with_game_totals_may_not_report_presence() {
+        for players_online in [None, Some(0), Some(42)] {
+            let probe = Probe::Known(baylee_client_core::lobby::gateway_info::GatewayInfo {
+                games_running: Some(3),
+                rooms_waiting: Some(2),
+                players_online,
+                ..default()
+            });
+            let row = row_words("https://gateway.invalid", Some(&probe), Lang::En);
+            assert_eq!(row.stats, Some((players_online, 2, 3)));
+        }
+    }
+
     #[test]
     fn gateways_are_normalized_and_never_contain_credentials() {
         assert_eq!(

@@ -3,6 +3,7 @@
 
 use super::super::{Fetch, Progress, Speeds, Step, UpdateButton, UpdateFold};
 use super::look::{self, Action, CLOSE, Card, Fold, Look};
+use super::transfer::DetailTransfer;
 use super::{
     CardSize, ProgressFill, ProgressLine, ProgressPercent, ProgressStats, ROW_GAP, SparkBar,
     TOAST_BORDER, TOAST_GAP, ToastActions, ToastPlacement, ToastScroll, UpdateToast, bar_height,
@@ -18,7 +19,7 @@ use bevy::prelude::*;
 use bevy::ui::{percent, px};
 
 /// The accent edge on the card's left, as the lobby's toasts wear it.
-const ACCENT_EDGE: f32 = 3.0;
+const ACCENT_EDGE: f32 = 2.0;
 /// The card's width at the default text step: wide enough for the full
 /// German update title (`Update 0.1.0-beta.9b verfügbar`) to fit on one
 /// line beside the close mark.
@@ -84,13 +85,29 @@ fn title_row(commands: &mut Commands, kit: Kit, look: &Look, pad: f32) -> Entity
             Pickable::IGNORE,
         ))
         .id();
-    let mark = commands
+    let glyph = commands
         .spawn((
             Text::new(look.mark.to_string()),
-            icon_tf(kit.fonts, kit.m.text * 0.95),
+            icon_tf(kit.fonts, kit.m.text * 0.86),
             TextColor(look.accent),
             Pickable::IGNORE,
         ))
+        .id();
+    let mark = commands
+        .spawn((
+            Node {
+                width: kit.m.px(28.0),
+                height: kit.m.px(28.0),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(look.accent.with_alpha(0.13)),
+            Pickable::IGNORE,
+        ))
+        .add_child(glyph)
         .id();
     let title = commands
         .spawn((
@@ -169,8 +186,12 @@ fn meter_part(
         .spawn((
             ProgressPercent,
             Text::new(share),
-            counting(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
+            counting(kit.fonts, kit.m.text),
+            TextColor(if stage == Fetch::Paused {
+                tokens::GOLD
+            } else {
+                tokens::ACCENT
+            }),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
@@ -180,7 +201,7 @@ fn meter_part(
         .spawn((
             Node {
                 width: percent(100),
-                height: kit.m.px(4.0),
+                height: kit.m.px(6.0),
                 flex_shrink: 0.0,
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
                 ..default()
@@ -238,14 +259,14 @@ fn meter_part(
 }
 
 /// How tall the speed graph stands.
-const GRAPH_HEIGHT: f32 = 18.0;
-/// One bar of the graph, and the air after it.
-const BAR_WIDTH: f32 = 3.0;
+const GRAPH_HEIGHT: f32 = 22.0;
+/// The air between the samples, which share the remaining width.
 const BAR_GAP: f32 = 1.0;
 
 /// The speed's graph, its bars growing from the floor, and the statistics
 /// beside it: what is redrawn in place as readings arrive
 /// (`show_progress`).
+#[allow(clippy::too_many_lines)] // two columns with a rolling graph and a live readout
 fn graph_row(
     commands: &mut Commands,
     kit: Kit,
@@ -261,15 +282,42 @@ fn graph_row(
                 flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 column_gap: kit.m.px(10.0),
+                // Reserve the graph and three caption lines from the first
+                // reading. The bottom-anchored title must not bounce as
+                // rates, streams, retries and resumed bytes appear.
+                min_height: px(kit.m.small * 3.9 + kit.m.scaled(12.0)),
+                padding: UiRect::axes(kit.m.px(10.), kit.m.px(6.)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(tokens::ACCENT.with_alpha(0.075)),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let chart = commands
+        .spawn((
+            Node {
+                width: percent(34),
+                min_width: px_fixed(0.0),
+                flex_shrink: 0.0,
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(4.0),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
+    let caption = line(
+        commands,
+        kit,
+        Phrase::UpdateTransferSpeed.text(kit.language).to_owned(),
+        tokens::INK,
+    );
     let graph = commands
         .spawn((
             Node {
                 height: kit.m.px(GRAPH_HEIGHT),
+                width: percent(100),
                 flex_shrink: 0.0,
                 align_items: AlignItems::FlexEnd,
                 column_gap: kit.m.px(BAR_GAP),
@@ -277,7 +325,7 @@ fn graph_row(
                 border_radius: BorderRadius::all(px_fixed(3.0)),
                 ..default()
             },
-            BackgroundColor(tokens::SKELETON),
+            BackgroundColor(Color::BLACK.with_alpha(0.32)),
             Pickable::IGNORE,
         ))
         .id();
@@ -290,18 +338,24 @@ fn graph_row(
                 .spawn((
                     SparkBar(at),
                     Node {
-                        width: kit.m.px(BAR_WIDTH),
+                        flex_basis: px_fixed(0.0),
+                        flex_grow: 1.0,
                         height: bar_height(share),
                         border_radius: BorderRadius::top(px_fixed(1.0)),
                         ..default()
                     },
-                    BackgroundColor(tokens::ACCENT.with_alpha(0.85)),
+                    BackgroundColor(tokens::ACCENT.with_alpha(if at + 1 == Speeds::LEN {
+                        1.0
+                    } else {
+                        0.72
+                    })),
                     Pickable::IGNORE,
                 ))
                 .id()
         })
         .collect();
     commands.entity(graph).add_children(&bars);
+    commands.entity(chart).add_children(&[caption, graph]);
     let words = commands
         .spawn((
             ProgressStats,
@@ -318,17 +372,17 @@ fn graph_row(
             TextColor(if retrying {
                 tokens::GOLD
             } else {
-                tokens::MUTED
+                tokens::INK.with_alpha(0.86)
             }),
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(row).add_children(&[graph, words]);
+    commands.entity(row).add_children(&[chart, words]);
     row
 }
 
-/// The steps an update goes through, the one it is at named and lit, the
-/// ones behind it checked.
+/// Four equal stations. Keeping all four names on screen keeps the
+/// positions stable as verification and unpacking begin.
 fn step_row(commands: &mut Commands, kit: Kit, lang: Lang, at: Step, accent: Color) -> Entity {
     let row = commands
         .spawn((
@@ -337,60 +391,41 @@ fn step_row(commands: &mut Commands, kit: Kit, lang: Lang, at: Step, accent: Col
                 min_width: px_fixed(0.0),
                 flex_shrink: 0.0,
                 align_items: AlignItems::Center,
-                column_gap: kit.m.px(6.0),
+                column_gap: kit.m.px(4.0),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
-    let mut parts = Vec::new();
-    for (n, step) in Step::ALL.into_iter().enumerate() {
-        if n > 0 {
-            let done = step <= at;
-            parts.push(
-                commands
-                    .spawn((
-                        Node {
-                            height: px_fixed(2.0),
-                            min_width: kit.m.px(8.0),
-                            flex_grow: 1.0,
-                            border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                            ..default()
-                        },
-                        BackgroundColor(if done {
-                            accent.with_alpha(0.7)
-                        } else {
-                            tokens::TRACK_OFF
-                        }),
-                        Pickable::IGNORE,
-                    ))
-                    .id(),
-            );
-        }
+    for step in Step::ALL {
         let current = step == at && at != Step::Ready;
         let done = look::step_mark(step, at).is_some();
-        let size = kit.m.small * 1.25;
-        let dot = commands
+        let tint = if done || current {
+            accent
+        } else {
+            tokens::MUTED
+        };
+        let station = commands
             .spawn((
                 Node {
-                    width: px_fixed(size),
-                    height: px_fixed(size),
-                    flex_shrink: 0.0,
+                    min_width: px_fixed(0.0),
+                    flex_basis: px_fixed(0.0),
+                    flex_grow: 1.0,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
-                    border: UiRect::all(px_fixed(1.0)),
-                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                    column_gap: kit.m.px(3.0),
+                    padding: UiRect::vertical(kit.m.px(5.0)),
+                    border: UiRect::bottom(px_fixed(2.0)),
+                    border_radius: BorderRadius::top(px_fixed(5.0)),
                     ..default()
                 },
-                BackgroundColor(if done {
-                    accent
-                } else if current {
-                    accent.with_alpha(0.22)
+                BackgroundColor(if current {
+                    accent.with_alpha(0.11)
                 } else {
                     Color::NONE
                 }),
                 BorderColor::all(if done || current {
-                    accent
+                    accent.with_alpha(if current { 1.0 } else { 0.55 })
                 } else {
                     tokens::TRACK_OFF
                 }),
@@ -402,28 +437,34 @@ fn step_row(commands: &mut Commands, kit: Kit, lang: Lang, at: Step, accent: Col
                 .spawn((
                     Text::new(mark.to_string()),
                     icon_tf(kit.fonts, kit.m.small * 0.7),
-                    TextColor(tokens::OPAQUE),
+                    TextColor(tint),
                     Pickable::IGNORE,
                 ))
                 .id();
-            commands.entity(dot).add_child(glyph);
+            commands.entity(station).add_child(glyph);
         }
-        parts.push(dot);
-        if current || (step == Step::Ready && at == Step::Ready) {
-            parts.push(
-                commands
-                    .spawn((
-                        Text::new(look::step_label(step, lang)),
-                        tf_bold(kit.fonts, kit.m.small * 0.92),
-                        TextColor(accent),
-                        TextLayout::no_wrap(),
-                        Pickable::IGNORE,
-                    ))
-                    .id(),
-            );
-        }
+        let label = commands
+            .spawn((
+                Node {
+                    min_width: px_fixed(0.),
+                    // A wrapping text's intrinsic width in a row is a
+                    // single character. Give it the station's full width
+                    // after the optional check mark.
+                    flex_basis: px_fixed(0.),
+                    flex_grow: 1.0,
+                    flex_shrink: 1.0,
+                    ..default()
+                },
+                Text::new(look::step_label(step, lang)),
+                tf_bold(kit.fonts, kit.m.small * 0.92),
+                TextColor(tint),
+                TextLayout::new(Justify::Center, LineBreak::WordOrCharacter),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.entity(station).add_child(label);
+        commands.entity(row).add_child(station);
     }
-    commands.entity(row).add_children(&parts);
     row
 }
 
@@ -466,7 +507,29 @@ fn fold_header(commands: &mut Commands, kit: Kit, fold: &Fold) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(face).add_children(&[words, chevron]);
+    let glyph = commands
+        .spawn((
+            Text::new(
+                match fold.which {
+                    UpdateFold::Details => look::INFO,
+                    UpdateFold::Notes => crate::hud::glyph::LOG,
+                }
+                .to_string(),
+            ),
+            icon_tf(kit.fonts, kit.m.small * 0.88),
+            TextColor(if fold.open {
+                tokens::ACCENT
+            } else {
+                tokens::MUTED
+            }),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(words).insert(Node {
+        flex_grow: 1.,
+        ..default()
+    });
+    commands.entity(face).add_children(&[glyph, words, chevron]);
     let hit = commands
         .spawn((
             Role::Hit,
@@ -517,6 +580,11 @@ fn fold_body(commands: &mut Commands, kit: Kit, fold: &Fold) -> Entity {
         })
         .collect();
     commands.entity(panel).add_children(&lines);
+    if fold.which == UpdateFold::Details {
+        let facts = line(commands, kit, String::new(), tokens::MUTED);
+        commands.entity(facts).insert(DetailTransfer);
+        commands.entity(panel).add_child(facts);
+    }
     panel
 }
 
@@ -708,7 +776,7 @@ pub(super) fn spawn_card(commands: &mut Commands, kit: Kit, lang: Lang, card: &C
                     px_fixed(TOAST_BORDER),
                     px_fixed(TOAST_BORDER),
                 ),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
                 ..default()
             },
             BackgroundColor(base),

@@ -53,7 +53,7 @@ fn the_cache_is_read_once_even_while_the_fill_is_off() {
     assert_eq!(fill.next(now), Next::Idle, "once");
     assert_eq!(
         words::cache(Lang::En, &fill.progress(now)),
-        "Cache: 1.5 GB of 2.0 GB"
+        "Cache: 1.5 GB of 5.0 GB"
     );
 }
 
@@ -248,6 +248,31 @@ fn retry_after_holds_the_fill_for_as_long_as_it_says() {
     assert_eq!(again.url, first.url, "what failed goes first");
 }
 
+#[test]
+fn replanning_cannot_shorten_a_server_cooldown_even_for_a_late_answer() {
+    for late in [false, true] {
+        let (mut fill, mut now) = filling(5, |_| false);
+        let first = job(&mut fill, &mut now);
+        let busy = Answer::Busy(Some(90 * SECOND));
+        if !late {
+            fill.finished(&first, busy, now);
+        }
+        let mut smaller = steering();
+        smaller.choices.reach = Reach::Thumbnails;
+        fill.steer(smaller, now);
+        if late {
+            fill.finished(&first, busy, now);
+        }
+        now += 5 * SECOND;
+        let Next::Check { epoch, reach } = fill.next(now) else {
+            panic!("a disk listing need not wait for the CDN");
+        };
+        fill.planned(epoch, pictures(5, reach), &[], 0, None, now);
+        assert_eq!(fill.status(now), Status::Cooling(85 * SECOND));
+        assert_eq!(fill.next(now), Next::Wait(85 * SECOND));
+    }
+}
+
 /// A server that names a time is taken at its word: the minute a 429 costs is
 /// for one that names none.
 #[test]
@@ -408,6 +433,36 @@ fn a_plan_is_built_from_what_a_draw_asks_for() {
     );
 }
 
+#[test]
+fn shared_tokens_and_emblems_add_just_their_front_in_each_round() {
+    let card = id(4);
+    let token = id(5);
+    let emblem = id(6);
+    let sources = [Source {
+        name: "Card",
+        scryfall_id: &card,
+        back: false,
+        basic: false,
+        playable: true,
+    }];
+    let extras = ["", &token, &card, &token, &emblem];
+    for reach in Reach::ALL {
+        let planned = plan_with_extras(SCRYFALL_CDN, &sources, reach, &extras);
+        assert_eq!(planned.len(), 1 + 3 * usize::from(reach.rounds()));
+        for (i, round) in planned[1..].chunks_exact(3).enumerate() {
+            let size = [ArtSize::Small, ArtSize::Normal][i];
+            for (picture, id) in round.iter().zip([&card, &token, &emblem]) {
+                assert_eq!(
+                    picture.url,
+                    art_url_at(SCRYFALL_CDN, id, Face::Front, size).unwrap(),
+                );
+                assert_eq!(picture.round.index(), i);
+                assert_eq!(picture.card, id == &card);
+            }
+        }
+    }
+}
+
 /// Basic lands, then the cards this build plays as the builder lists them,
 /// then the rest of the pool, and every thumbnail before any large picture.
 #[test]
@@ -516,15 +571,64 @@ fn the_plan_finishes_when_the_last_request_is_back() {
 #[test]
 fn the_budget_stops_the_fill_and_a_larger_one_lets_it_go_on() {
     let (mut fill, mut now) = filling(10, |_| false);
+    let mut limited = steering();
+    limited.choices.budget = Budget::Two;
+    fill.steer(limited, now);
     let first = job(&mut fill, &mut now);
     fill.finished(&first, Answer::Stored(Budget::Two.bytes()), now);
     assert_eq!(fill.next(now), Next::Idle);
     assert_eq!(fill.status(now), Status::Stopped(Stop::Budget));
+    assert_eq!(fill.progress(now).round, Some(Round::Thumbnails));
 
     let mut larger = steering();
     larger.choices.budget = Budget::Five;
     fill.steer(larger, now);
     assert_eq!(fill.status(now), Status::Checking, "it plans again");
+}
+
+/// A previous installation has a 2 GB cap and other images in the cache.
+/// The larger setting checks the disk and requests only the missing files.
+#[test]
+fn raising_the_old_limit_resumes_at_74_percent_and_finishes() {
+    let (mut fill, mut now) = filling(50, |slot| slot < 75);
+    let old: FillChoices = serde_json::from_str(r#"{"budget":"two"}"#).unwrap();
+    assert_eq!(old.budget, Budget::Two);
+    fill.steer(
+        Steering {
+            choices: old,
+            ..steering()
+        },
+        now,
+    );
+    let free = Some(50_000_000_000);
+    fill.measured(old.budget.bytes(), free);
+    assert_eq!(fill.next(now), Next::Idle);
+    let progress = fill.progress(now);
+    assert_eq!(words::percent(&progress), 74);
+    assert_eq!(progress.status, Status::Stopped(Stop::Budget));
+    assert_eq!(progress.round, Some(Round::Large));
+
+    fill.steer(steering(), now);
+    now += SECOND * 6;
+    let Next::Check { epoch, reach } = fill.next(now) else {
+        panic!("raising the limit should recheck the disk");
+    };
+    let plan = pictures(50, reach);
+    let present: Vec<bool> = (0..plan.len()).map(|slot| slot < 75).collect();
+    fill.planned(epoch, plan.clone(), &present, old.budget.bytes(), free, now);
+    for picture in &plan[75..] {
+        let next = job(&mut fill, &mut now);
+        assert_eq!(next.url, picture.url);
+        assert_eq!(fill.progress(now).in_flight, 1);
+        fill.finished(&next, Answer::Stored(100_000), now);
+    }
+    assert_eq!(fill.next(now), Next::Idle);
+    let progress = fill.progress(now);
+    assert_eq!(progress.status, Status::Finished);
+    assert_eq!(words::percent(&progress), 100);
+    assert_eq!(progress.downloaded, 26);
+    assert_eq!(progress.free, Some(49_997_400_000));
+    assert_eq!(progress.in_flight, 0);
 }
 
 /// Budget counts the whole cache, wanted pictures included, as last measured.
@@ -535,7 +639,7 @@ fn the_budget_counts_what_wanted_pictures_put_there() {
     let Next::Measure = fill.next(now) else {
         panic!("it measures every minute");
     };
-    fill.measured(Budget::Two.bytes() + 1, Some(50_000_000_000));
+    fill.measured(Budget::default().bytes() + 1, Some(50_000_000_000));
     assert_eq!(fill.next(now), Next::Idle);
     assert_eq!(fill.status(now), Status::Stopped(Stop::Budget));
 }
@@ -710,7 +814,7 @@ fn the_progress_numbers_are_what_happened() {
     assert_eq!(progress.bytes, 800_000);
     assert_eq!(progress.cached, Some(800_000));
     assert_eq!(progress.elapsed, now.saturating_sub(started));
-    assert_eq!(progress.budget, Budget::Two.bytes());
+    assert_eq!(progress.budget, Budget::Five.bytes());
     // Four pictures a second, 50 kB each: 200 kB/s, within what the first
     // picture's own moment costs.
     let speed = progress.speed.expect("a speed");
@@ -719,6 +823,12 @@ fn the_progress_numbers_are_what_happened() {
     let left = progress.left.expect("a time left").as_secs();
     assert!((15..=17).contains(&left), "{left}");
     assert_eq!(words::percent(&progress), 20);
+    fill.gate().wanted_started();
+    assert!(fill.progress(now).yielding);
+    assert_eq!(fill.progress(now).left, None);
+    fill.gate().wanted_finished(now);
+    assert!(fill.progress(now + MS).yielding);
+    assert!(!fill.progress(now + QUIET).yielding);
 }
 
 /// The estimate is not said on too little, and a rest takes it and the speed
@@ -771,6 +881,7 @@ fn the_speed_is_the_current_one() {
     );
     now += Duration::from_secs(30);
     assert_eq!(fill.progress(now).speed, Some(0));
+    assert_eq!(fill.progress(now).left, None, "no ETA on a stale transfer");
 }
 
 /// A second round shows its own count, and a card with a back counts once.
@@ -832,6 +943,7 @@ fn the_block_reads_in_both_languages() {
         elapsed: Duration::from_mins(72),
         speed: Some(1_240_000),
         left: Some(Duration::from_secs(2_410)),
+        ..Progress::default()
     };
     assert_eq!(
         words::cards(Lang::En, &progress),
@@ -921,6 +1033,38 @@ fn the_share_says_100_only_when_whole() {
     assert_eq!(words::percent(&Progress::default()), 0);
 }
 
+#[test]
+fn missing_images_are_retryable_and_never_reported_as_cached() {
+    let (mut fill, mut now) = filling(1, |slot| slot < 2);
+    let last = job(&mut fill, &mut now);
+    fill.finished(&last, Answer::Missing, now);
+    assert_eq!(fill.next(now), Next::Idle);
+    let progress = fill.progress(now);
+    assert_eq!(progress.status, Status::Finished);
+    assert_eq!(progress.cards_done, 0);
+    assert_eq!(progress.missing, 1);
+    assert_eq!(progress.downloaded, 0);
+    assert_eq!(words::percent(&progress), 66);
+    fill.retry(now);
+    let Next::Check { epoch, reach } = fill.next(now) else {
+        panic!("a new check should revisit the missing file");
+    };
+    fill.planned(
+        epoch,
+        pictures(1, reach),
+        &[true, true, false],
+        300,
+        None,
+        now,
+    );
+    let retry = job(&mut fill, &mut now);
+    assert_eq!(retry.url, last.url);
+    fill.finished(&retry, Answer::Already, now);
+    assert_eq!(fill.next(now), Next::Idle);
+    assert_eq!(fill.progress(now).downloaded, 0);
+    assert_eq!(words::percent(&fill.progress(now)), 100);
+}
+
 /// Spans say what a reader needs.
 #[test]
 fn a_span_is_said_in_steps() {
@@ -938,6 +1082,8 @@ fn choices_read_from_a_settings_file() {
     let choices: FillChoices = serde_json::from_str("{}").expect("reads");
     assert_eq!(choices, FillChoices::default());
     assert!(choices.on);
+    assert_eq!(choices.budget, Budget::Five);
+    assert_eq!(Budget::Ten.bytes(), 10_000_000_000);
     let choices: FillChoices =
         serde_json::from_str(r#"{"on":false,"pace":"brisk","reach":"thumbnails","budget":"five"}"#)
             .expect("reads");

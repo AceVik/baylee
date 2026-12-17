@@ -10,6 +10,9 @@ UpdateStatStreams =
     }
 UpdateStatResumed = { $size }부터 재개
 UpdateRetrying = 연결 문제 ({ $why }) – { $secs }초 후 재시도, { $attempt } / { $of }회
+UpdateConnecting = 연결 중…
+UpdateRetryNow = 다시 연결 중(총 { $of }회 중 { $attempt }번째)…
+UpdateTransferSpeed = 전송 속도
 UpdateTookSeconds = { $secs }초
 UpdateTookMinutes = { $mins }분 { $secs }초
 UpdateAgoNow = 방금

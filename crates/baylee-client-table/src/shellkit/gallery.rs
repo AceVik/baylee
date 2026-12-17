@@ -330,7 +330,6 @@ fn line(commands: &mut Commands, kit: Kit, children: &[Entity]) -> Entity {
 /// The kit's header, as every signed-in screen wears it (§2.1), with the
 /// gallery's stops on its controls.
 fn header(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
-    let counts = Phrase::ShellTablesOnline.fill(lang, &["3", "12"]);
     let look = super::header::HeaderLook {
         brand: Phrase::AppName.text(lang),
         build: "0.1.0-beta.5",
@@ -342,7 +341,11 @@ fn header(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
         active: Some(0),
         reach: super::header::Reach::Up,
         gateway: "Baylee Sanctuary",
-        counts: &counts,
+        counts: Some(baylee_client_core::lobby::strips::LobbyStats {
+            players_online: 12,
+            tables_waiting: 3,
+            games_running: 4,
+        }),
         unread: 1,
         handle: Some("AceVik#0007"),
         return_pill: None,

@@ -15,7 +15,7 @@ const LONGEST: Duration = Duration::from_secs(300);
 
 /// The least a 429 or a 503 with no `Retry-After` costs: a server that says it
 /// is too busy has said to go away, and two seconds is not going away.
-const SLOW_DOWN: Duration = Duration::from_secs(60);
+pub(super) const SLOW_DOWN: Duration = Duration::from_secs(60);
 
 /// 1970-01-01 in the day count [`http_date`] keeps.
 const UNIX_EPOCH_DAYS: u64 = 719_468;

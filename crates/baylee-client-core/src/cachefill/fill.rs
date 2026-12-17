@@ -2,7 +2,7 @@
 //! each request came back with, it says what to do next.
 
 use super::meter::Meter;
-use super::retry::Backoff;
+use super::retry::{Backoff, SLOW_DOWN};
 use super::{FREE_FLOOR, FillChoices, Gate, Picture, Reach, Round, Turn};
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -158,16 +158,24 @@ pub struct Progress {
     pub cards_done: u32,
     /// Cards in this round.
     pub cards_total: u32,
-    /// Pictures on disk, of every round.
+    /// Pictures processed, across all rounds, including unavailable ones.
     pub pictures_done: u32,
     /// Pictures planned, of every round.
     pub pictures_total: u32,
     /// Pictures the server does not have, among the done.
     pub missing: u32,
+    /// Pictures actually downloaded in this plan, excluding cache hits.
+    pub downloaded: u32,
+    /// Requests dispatched and not yet answered in this plan.
+    pub in_flight: u32,
+    /// Waiting for an image the player needs now, or the quiet time after.
+    pub yielding: bool,
     /// Bytes downloaded since the plan was made.
     pub bytes: u64,
     /// How large the cache is, once it has been read.
     pub cached: Option<u64>,
+    /// Bytes available to this user on the cache volume, when known.
+    pub free: Option<u64>,
     /// How large the fill may let it grow.
     pub budget: u64,
     /// How long the fill has been at work since the plan was made, its rests
@@ -211,6 +219,7 @@ pub struct Fill {
     cards: [(u32, u32); 2],
     pictures_done: u32,
     missing: u32,
+    downloaded: u32,
     /// 404s since the last picture.
     missing_run: u32,
     bytes: u64,
@@ -223,8 +232,9 @@ pub struct Fill {
     ticked: Duration,
     meter: Meter,
     backoff: Backoff,
-    /// Nothing is started before this: the settling at the start, and the
-    /// back-off.
+    /// The next local listing can start once the UI has settled.
+    plan_after: Duration,
+    /// The server's cooldown survives a new disk listing or a settings change.
     not_before: Duration,
     measure_at: Duration,
     /// The player asked for the cache to be emptied.
@@ -261,6 +271,7 @@ impl Fill {
             cards: [(0, 0); 2],
             pictures_done: 0,
             missing: 0,
+            downloaded: 0,
             missing_run: 0,
             bytes: 0,
             cached: None,
@@ -269,6 +280,7 @@ impl Fill {
             ticked: Duration::ZERO,
             meter: Meter::default(),
             backoff: Backoff::new(spread),
+            plan_after: Duration::ZERO,
             not_before: Duration::ZERO,
             measure_at: Duration::ZERO,
             wipe: false,
@@ -321,9 +333,9 @@ impl Fill {
         }
     }
 
-    /// Starts over: a new plan, no sooner than `not_before`. Not where there
+    /// Starts over: a new plan, no sooner than `plan_after`. Not where there
     /// is no cache: no worker was started, and none will answer.
-    fn restart(&mut self, not_before: Duration) {
+    fn restart(&mut self, plan_after: Duration) {
         if self.phase == Phase::Stopped(Stop::NoCache) {
             return;
         }
@@ -335,17 +347,21 @@ impl Fill {
         self.cards = [(0, 0); 2];
         self.pictures_done = 0;
         self.missing = 0;
+        self.downloaded = 0;
         self.missing_run = 0;
         self.bytes = 0;
         self.elapsed = Duration::ZERO;
         self.meter.clear();
         self.backoff.success();
-        self.not_before = not_before;
+        self.plan_after = plan_after;
     }
 
-    /// The player said to try again after a stop.
+    /// Try again after a stop, or check pictures previously unavailable.
+    /// A new listing leaves all successfully cached files alone.
     pub fn retry(&mut self, now: Duration) {
-        if matches!(self.phase, Phase::Stopped(_)) {
+        if matches!(self.phase, Phase::Stopped(_))
+            || (self.phase == Phase::Finished && self.missing > 0)
+        {
             self.restart(now);
         }
     }
@@ -367,8 +383,9 @@ impl Fill {
     }
 
     fn stop(&mut self, why: Stop) {
+        // Keep the head of the queue for the current round's statistics.
+        // Only a new plan may fetch again, and it replaces this queue.
         self.phase = Phase::Stopped(why);
-        self.todo.clear();
     }
 
     /// What stops the fill before the next picture.
@@ -402,8 +419,8 @@ impl Fill {
         match self.phase {
             Phase::Finished | Phase::Stopped(_) | Phase::Checking => return Next::Idle,
             Phase::Unplanned => {
-                if now < self.not_before {
-                    return Next::Wait(self.not_before.saturating_sub(now));
+                if now < self.plan_after {
+                    return Next::Wait(self.plan_after.saturating_sub(now));
                 }
                 let check = Next::Check {
                     epoch: self.epoch,
@@ -473,7 +490,7 @@ impl Fill {
                 self.cards[round].1 += 1;
             }
             if there {
-                self.count_done(picture);
+                self.count_done(picture.round, picture.card);
             } else {
                 self.todo.push_back(slot);
             }
@@ -490,10 +507,10 @@ impl Fill {
         };
     }
 
-    fn count_done(&mut self, picture: &Picture) {
+    fn count_done(&mut self, round: Round, card: bool) {
         self.pictures_done += 1;
-        if picture.card {
-            self.cards[picture.round.index()].0 += 1;
+        if card {
+            self.cards[round.index()].0 += 1;
         }
     }
 
@@ -509,11 +526,15 @@ impl Fill {
         self.gate.fill_finished();
         self.tick(now);
         if job.epoch != self.epoch {
+            // A late 429 applies to the host, even if the player just
+            // changed reach and this job no longer counts in the plan.
+            self.honour_wait(answer, now);
             return;
         }
         self.in_flight = self.in_flight.saturating_sub(1);
         match answer {
             Answer::Stored(bytes) => {
+                self.downloaded += 1;
                 self.bytes += bytes;
                 self.cached = Some(self.cached.unwrap_or(0) + bytes);
                 self.free = self.free.map(|free| free.saturating_sub(bytes));
@@ -524,8 +545,9 @@ impl Fill {
             Answer::Missing => {
                 self.missing += 1;
                 self.missing_run += 1;
-                let picture = self.pictures[job.slot].clone();
-                self.count_done(&picture);
+                // A missing picture has been processed but its card is
+                // still missing from the shelf.
+                self.pictures_done += 1;
                 if self.missing_run >= MISSING_RUN {
                     self.stop(Stop::Refused(404));
                 }
@@ -543,8 +565,17 @@ impl Fill {
     fn done(&mut self, slot: usize) {
         self.backoff.success();
         self.missing_run = 0;
-        let picture = self.pictures[slot].clone();
-        self.count_done(&picture);
+        let picture = &self.pictures[slot];
+        self.count_done(picture.round, picture.card);
+    }
+
+    fn honour_wait(&mut self, answer: Answer, now: Duration) {
+        let wait = match answer {
+            Answer::Busy(asked) => asked.unwrap_or(SLOW_DOWN),
+            Answer::Server(_, Some(asked)) => asked,
+            _ => return,
+        };
+        self.not_before = self.not_before.max(now + wait);
     }
 
     /// A server failed or asked for a break.
@@ -558,9 +589,7 @@ impl Fill {
         // first one earned, and they are one failure and not three. What a
         // server said is still obeyed.
         if now < self.not_before {
-            if let Some(asked) = asked {
-                self.not_before = self.not_before.max(now + asked);
-            }
+            self.honour_wait(answer, now);
             return;
         }
         let wait = self.backoff.failure(slow_down && asked.is_none());
@@ -608,7 +637,8 @@ impl Fill {
             .map(|slot| self.pictures[*slot].round)
             .or_else(|| self.pictures.last().map(|picture| picture.round));
         let (cards_done, cards_total) = round.map_or((0, 0), |round| self.cards[round.index()]);
-        let working = matches!(status, Status::Running | Status::Cooling(_));
+        let yielding = status == Status::Running && self.gate.foreground_wait(now).is_some();
+        let working = status == Status::Running && !yielding;
         let left = self.todo.len() + self.in_flight;
         Progress {
             status,
@@ -619,14 +649,16 @@ impl Fill {
             pictures_done: self.pictures_done,
             pictures_total: u32::try_from(self.pictures.len()).unwrap_or(u32::MAX),
             missing: self.missing,
+            downloaded: self.downloaded,
+            in_flight: u32::try_from(self.in_flight).unwrap_or(u32::MAX),
+            yielding,
             bytes: self.bytes,
             cached: self.cached,
+            free: self.free,
             budget: self.steering.choices.budget.bytes(),
             elapsed: self.elapsed,
             speed: working.then(|| self.meter.speed(now)).flatten(),
-            left: (status == Status::Running)
-                .then(|| self.meter.time_for(left, now))
-                .flatten(),
+            left: working.then(|| self.meter.time_for(left, now)).flatten(),
         }
     }
 }

@@ -8,13 +8,17 @@
 
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+use crate::hud::glyph;
 use crate::settingsui::rows::Out;
 use crate::shellkit::controls::{self, Kit, Weight};
 use crate::shellkit::{ShellMetrics, px_fixed, tokens};
 use baylee_client_core::cachefill::{
-    Budget, FillChoices, Pace, Progress, Reach, Status, Steering, Why, words,
+    Budget, FillChoices, Pace, Progress, Reach, Status, Steering, Stop, Why, words,
 };
 use baylee_client_core::settings_map::Row;
+
+#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+pub(crate) mod fixture;
 
 /// How often the fill's numbers are read.
 const READ_EVERY: f64 = 0.5;
@@ -111,12 +115,46 @@ pub(crate) enum FillButtons {
     Paused,
     /// Try again.
     Stopped,
+    /// Budget reached. Offer the next limit that leaves room for more.
+    Raise(Budget),
 }
 
 impl FillButtons {
+    fn for_progress(progress: &Progress) -> Self {
+        match progress.status {
+            Status::Finished if progress.missing != 0 => Self::Stopped,
+            Status::Stopped(Stop::Budget) => {
+                let used = progress.cached.unwrap_or(0).max(progress.budget);
+                Budget::ALL
+                    .into_iter()
+                    .find(|budget| budget.bytes() > used)
+                    .map_or(Self::Stopped, Self::Raise)
+            }
+            status => Self::of(status),
+        }
+    }
+
+    fn action(self, lang: Lang) -> Option<(String, FillPress)> {
+        Some(match self {
+            Self::Going => (Phrase::CardFillPause.text(lang).into(), FillPress::Pause),
+            Self::Paused => (Phrase::CardFillResume.text(lang).into(), FillPress::Pause),
+            Self::Stopped => (
+                Phrase::CardFillTryAgain.text(lang).into(),
+                FillPress::TryAgain,
+            ),
+            Self::Raise(budget) => (
+                Phrase::CardFillExpand.fill(lang, &[&(budget.bytes() / 1_000_000_000).to_string()]),
+                FillPress::Budget(budget),
+            ),
+            Self::Resting => return None,
+        })
+    }
+
     const fn of(status: Status) -> Self {
         match status {
-            Status::Off | Status::Finished => Self::Resting,
+            // With no cache directory the worker never started, so a
+            // retry in this process could not make progress.
+            Status::Off | Status::Finished | Status::Stopped(Stop::NoCache) => Self::Resting,
             Status::Paused(Why::Player) => Self::Paused,
             Status::Stopped(_) => Self::Stopped,
             Status::Paused(Why::Match)
@@ -143,7 +181,7 @@ pub(crate) struct FillView {
 pub(crate) struct FillBoard {
     pub(super) progress: Progress,
     speeds: [u64; panel::SAMPLES],
-    next_sample: f64,
+    sample_second: Option<u64>,
     /// When to read it next, on the real clock.
     pub(super) read_at: f64,
 }
@@ -185,35 +223,60 @@ pub(super) fn steer(
     crate::cachefill::steer(request);
 }
 
+/// A point for each real second, even when frames stop for a while. A gap
+/// must not leave an old peak in the chart for another 24 new readings.
+fn history(
+    mut samples: [u64; panel::SAMPLES],
+    last: Option<u64>,
+    now: u64,
+    speed: u64,
+) -> [u64; panel::SAMPLES] {
+    let gap = last
+        .and_then(|then| now.checked_sub(then))
+        .and_then(|elapsed| usize::try_from(elapsed).ok())
+        .unwrap_or(panel::SAMPLES)
+        .min(panel::SAMPLES);
+    samples.rotate_left(gap);
+    samples[panel::SAMPLES - gap..].fill(0);
+    samples[panel::SAMPLES - 1] = speed;
+    samples
+}
+
 /// Reads the fill's numbers, and moves the buttons when they change. Not read
 /// during a game, which shows none of this.
 pub(super) fn read(
     time: Res<Time<bevy::time::Real>>,
     mut board: ResMut<FillBoard>,
     mut state: ResMut<LobbyState>,
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] preview: Option<
+        Res<fixture::Preview>,
+    >,
 ) {
     let now = time.elapsed_secs_f64();
     if now < board.read_at {
         return;
     }
     board.bypass_change_detection().read_at = now + READ_EVERY;
+    let second = time.elapsed().as_secs();
+    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    let progress = preview
+        .filter(|_| super::ranked::visual_fixture::fixture_session(&state))
+        .map_or_else(crate::cachefill::read, |sample| {
+            sample.read(board.bypass_change_detection(), second)
+        });
+    #[cfg(not(all(feature = "dev-control", not(target_arch = "wasm32"))))]
     let progress = crate::cachefill::read();
-    if progress.bytes < board.progress.bytes || progress.status == Status::Off {
-        if board.speeds != [0; panel::SAMPLES] {
-            board.speeds = [0; panel::SAMPLES];
-        }
-    } else if now >= board.next_sample {
-        board.bypass_change_detection().next_sample = now + 1.0;
-        let speed = progress.speed.unwrap_or(0);
-        if board.speeds.iter().any(|&value| value != speed) {
-            board.speeds.rotate_left(1);
-            board.speeds[panel::SAMPLES - 1] = speed;
-        }
+    let reset = progress.bytes < board.progress.bytes || progress.status == Status::Off;
+    let last = if reset { None } else { board.sample_second };
+    let samples = history(board.speeds, last, second, progress.speed.unwrap_or(0));
+    board.bypass_change_detection().sample_second = Some(second);
+    if samples != board.speeds {
+        board.speeds = samples;
     }
     if board.progress != progress {
         board.progress = progress;
     }
-    let buttons = FillButtons::of(progress.status);
+    let buttons = FillButtons::for_progress(&progress);
     if state.settings_view.fill.buttons != buttons {
         if state.settings_open() {
             state.settings_view.fill.buttons = buttons;
@@ -236,13 +299,19 @@ pub(crate) enum Readout {
     Figures,
     /// How full the cache is.
     Cache,
-    /// Cached or unavailable / planned pictures across all rounds.
+    /// Available on disk / planned pictures across all rounds.
     CountPair,
+    /// Pictures still waiting to start.
+    Queued,
+    /// Active transfers.
+    InFlight,
+    /// Disk space outside the cache, if the platform can measure it.
+    DiskFree,
     /// Current download speed (`1,2 MB/s`).
     Speed,
     /// Highest recorded download speed in the chart window.
     PeakSpeed,
-    /// Downloaded size so far (`1,1 GB`).
+    /// Downloads and bytes in this run.
     DownloadedSize,
     /// Time spent actively downloading.
     ActiveTime,
@@ -259,7 +328,7 @@ impl Readout {
         use baylee_client_core::sizewords::{rate, size};
         let progress = &board.progress;
         match self {
-            Self::Status => words::status(lang, progress.status),
+            Self::Status => words::progress_status(lang, progress),
             Self::Percent if progress.pictures_total > 0 => words::percent_text(lang, progress),
             Self::Percent => String::new(),
             Self::Cards => words::cards(lang, progress),
@@ -269,16 +338,25 @@ impl Readout {
                 if progress.pictures_total > 0 {
                     format!(
                         "{} / {}",
-                        words::grouped(
-                            lang,
-                            progress.pictures_done.saturating_sub(progress.missing)
-                        ),
+                        words::grouped(lang, words::on_disk(progress)),
                         words::grouped(lang, progress.pictures_total)
                     )
                 } else {
                     "—".to_owned()
                 }
             }
+            Self::Queued if progress.pictures_total == 0 => "—".into(),
+            Self::Queued => words::grouped(
+                lang,
+                progress
+                    .pictures_total
+                    .saturating_sub(progress.pictures_done)
+                    .saturating_sub(progress.in_flight),
+            ),
+            Self::InFlight => words::grouped(lang, progress.in_flight),
+            Self::DiskFree => progress
+                .free
+                .map_or_else(|| "—".into(), |free| size(lang, free)),
             Self::Speed => progress
                 .speed
                 .map_or_else(|| "—".to_owned(), |s| rate(lang, s)),
@@ -291,7 +369,11 @@ impl Readout {
                 .map_or_else(String::new, |peak| {
                     Phrase::CardFillChartPeak.fill(lang, &[&rate(lang, peak)])
                 }),
-            Self::DownloadedSize => size(lang, progress.bytes),
+            Self::DownloadedSize => format!(
+                "{} · {}",
+                words::grouped(lang, progress.downloaded),
+                size(lang, progress.bytes)
+            ),
             Self::ActiveTime => words::span(lang, progress.elapsed),
             Self::Missing => words::grouped(lang, progress.missing),
             Self::RemainingTime => progress.left.map_or_else(
@@ -323,7 +405,24 @@ pub(crate) struct FillBar;
 
 /// A bar as wide as the share that is on disk.
 fn bar_width(progress: &Progress) -> Val {
-    Val::Percent((words::share(progress) * 1000.0).round() / 10.0)
+    let limit = if words::percent(progress) == 100 {
+        100.0
+    } else {
+        99.9
+    };
+    Val::Percent(((words::share(progress) * 1000.0).round() / 10.0).min(limit))
+}
+
+fn status_ink(progress: &Progress) -> Color {
+    match progress.status {
+        Status::Finished if progress.missing == 0 => crate::hud::palette::HEAL,
+        Status::Finished
+        | Status::Cooling(_)
+        | Status::Paused(_)
+        | Status::Stopped(Stop::Budget) => tokens::GOLD,
+        Status::Stopped(_) => tokens::DANGER,
+        _ => tokens::ACCENT,
+    }
 }
 
 /// Writes the numbers into the drawn block, each only when it differs.
@@ -331,7 +430,7 @@ pub(super) fn show(
     board: Res<FillBoard>,
     state: Res<LobbyState>,
     fresh: Query<(), Added<Readout>>,
-    mut texts: Query<(&Readout, &mut Text)>,
+    mut texts: Query<(&Readout, &mut Text, &mut TextColor)>,
     mut bars: Query<&mut Node, With<FillBar>>,
     mut drawn: Local<Option<Lang>>,
 ) {
@@ -340,10 +439,23 @@ pub(super) fn show(
         return;
     }
     *drawn = Some(lang);
-    for (readout, mut text) in &mut texts {
+    for (readout, mut text, mut ink) in &mut texts {
         let said = readout.said(lang, &board);
         if text.0 != said {
             text.0 = said;
+        }
+        match readout {
+            Readout::Status => {
+                ink.set_if_neq(TextColor(status_ink(&board.progress)));
+            }
+            Readout::Missing => {
+                ink.set_if_neq(TextColor(if board.progress.missing == 0 {
+                    tokens::INK
+                } else {
+                    tokens::GOLD
+                }));
+            }
+            _ => {}
         }
     }
     let width = bar_width(&board.progress);
@@ -464,19 +576,8 @@ fn buttons(out: &mut Out, holder: Entity, view: FillView) {
     let lang = out.lang;
     let press = |press| Press::Settings(SettingsPress::Fill(press));
     let mut buttons = Vec::new();
-    let going = match view.buttons {
-        FillButtons::Going => Some((Phrase::CardFillPause, FillPress::Pause)),
-        FillButtons::Paused => Some((Phrase::CardFillResume, FillPress::Pause)),
-        FillButtons::Stopped => Some((Phrase::CardFillTryAgain, FillPress::TryAgain)),
-        FillButtons::Resting => None,
-    };
-    if let Some((words, action)) = going {
-        buttons.push(out.button(
-            "card-fill-go",
-            words.text(lang),
-            Weight::Secondary,
-            press(action),
-        ));
+    if let Some((words, action)) = view.buttons.action(lang) {
+        buttons.push(out.button("card-fill-go", &words, Weight::Secondary, press(action)));
     }
     let (empty, weight) = if view.armed {
         (Phrase::CardFillEmptySure, Weight::Danger)
@@ -582,9 +683,12 @@ pub(crate) fn rows(out: &mut Out, view: &crate::settingsui::View) {
 #[derive(Component)]
 pub(crate) struct FillMark;
 
-/// The share beside the mark's glyph.
+/// Reserve the same two slots for every reading so adjacent tools stay put.
 #[derive(Component)]
-pub(crate) struct FillMarkShare;
+pub(super) enum MarkPart {
+    Icon,
+    Share,
+}
 
 /// The mark, hidden until [`show_mark`] says otherwise. A hit area like the
 /// header's other tools, opening the card-fill details popover.
@@ -611,7 +715,13 @@ pub(crate) fn mark(commands: &mut Commands, kit: Kit) -> Entity {
         .id();
     let glyph = commands
         .spawn((
-            Text::new(crate::hud::glyph::DOWNLOAD.to_string()),
+            MarkPart::Icon,
+            Text::new(""),
+            Node {
+                width: m.px(14.0),
+                ..default()
+            },
+            TextLayout::new(Justify::Center, LineBreak::NoWrap),
             crate::hud::icon_tf(kit.fonts, m.small * 0.92),
             TextColor(tokens::ACCENT),
             Pickable::IGNORE,
@@ -619,8 +729,13 @@ pub(crate) fn mark(commands: &mut Commands, kit: Kit) -> Entity {
         .id();
     let share = commands
         .spawn((
-            FillMarkShare,
+            MarkPart::Share,
             Text::new(""),
+            Node {
+                min_width: m.px(34.0),
+                ..default()
+            },
+            TextLayout::new(Justify::Center, LineBreak::NoWrap),
             crate::hud::tf_bold(kit.fonts, m.small * 0.92),
             TextColor(tokens::INK),
             Pickable::IGNORE,
@@ -652,7 +767,7 @@ pub(super) fn show_mark(
     state: Res<LobbyState>,
     fresh: Query<(), Added<FillMark>>,
     mut marks: Query<&mut Node, With<FillMark>>,
-    mut shares: Query<&mut Text, With<FillMarkShare>>,
+    mut parts: Query<(&MarkPart, &mut Text, &mut TextColor)>,
     mut drawn: Local<Option<(Lang, bool)>>,
 ) {
     let lang = state.lobby.lang();
@@ -668,6 +783,7 @@ pub(super) fn show_mark(
             progress.status,
             Status::Checking | Status::Paused(Why::Player) | Status::Stopped(_)
         )
+        || (progress.status == Status::Finished && progress.missing != 0)
         || open
     {
         Display::Flex
@@ -679,10 +795,31 @@ pub(super) fn show_mark(
             node.display = display;
         }
     }
-    let share = words::percent_text(lang, progress);
-    for mut text in &mut shares {
-        if text.0 != share {
-            text.0.clone_from(&share);
+    if display == Display::None {
+        return;
+    }
+    let share = if progress.pictures_total == 0 {
+        "…".into()
+    } else {
+        words::percent_text(lang, progress)
+    };
+    let icon = match progress.status {
+        Status::Finished if progress.missing == 0 => glyph::CHECK,
+        Status::Stopped(_) | Status::Finished => glyph::INFO,
+        Status::Paused(_) | Status::Checking | Status::Cooling(_) => glyph::CLOCK,
+        Status::Off | Status::Running => glyph::DOWNLOAD,
+    }
+    .to_string();
+    for (part, mut text, mut ink) in &mut parts {
+        let value = match part {
+            MarkPart::Share => &share,
+            MarkPart::Icon => {
+                ink.set_if_neq(TextColor(status_ink(progress)));
+                &icon
+            }
+        };
+        if text.0 != *value {
+            text.0.clone_from(value);
         }
     }
 }
@@ -690,6 +827,16 @@ pub(super) fn show_mark(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_chart_expires_stale_samples_and_keeps_only_the_latest_of_each_second() {
+        let initial = history([0; panel::SAMPLES], None, 2, 20);
+        let same = history(initial, Some(2), 2, 30);
+        let gap = history(same, Some(2), 5, 40);
+        assert_eq!(&gap[panel::SAMPLES - 4..], &[30, 0, 0, 40]);
+        let stale = history(gap, Some(5), 300, 0);
+        assert_eq!(stale, [0; panel::SAMPLES]);
+    }
 
     /// A choice writes the file only when it changes, and what is no choice
     /// writes nothing.
@@ -702,7 +849,7 @@ mod tests {
         assert!(FillPress::Toggle.apply(&mut choices));
         assert!(!choices.on);
         assert!(FillPress::Reach(Reach::Thumbnails).apply(&mut choices));
-        assert!(FillPress::Budget(Budget::Five).apply(&mut choices));
+        assert!(FillPress::Budget(Budget::One).apply(&mut choices));
         for press in [
             FillPress::Pause,
             FillPress::TryAgain,
@@ -723,6 +870,10 @@ mod tests {
         use std::time::Duration;
         assert_eq!(FillButtons::of(Status::Off), FillButtons::Resting);
         assert_eq!(FillButtons::of(Status::Finished), FillButtons::Resting);
+        assert_eq!(
+            FillButtons::of(Status::Stopped(Stop::NoCache)),
+            FillButtons::Resting
+        );
         assert_eq!(
             FillButtons::of(Status::Paused(Why::Player)),
             FillButtons::Paused

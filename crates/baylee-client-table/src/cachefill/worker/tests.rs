@@ -5,7 +5,7 @@ use super::*;
 use crate::artreader::{ArtReader, allowed, fill_one, key};
 use baylee_client_core::cachefill::{
     Answer, Budget, FREE_FLOOR, FillChoices, MAX_FAILURES, Pace, Reach, Status, Steering, Stop,
-    Trouble,
+    Trouble, plan,
 };
 use bevy::asset::io::{AssetReader, AssetReaderError, Reader};
 use std::io::{Read as _, Write as _};
@@ -179,6 +179,7 @@ fn worker(server: &Server, dir: &Path, pool: fn() -> Vec<Source<'static>>) -> Wo
         cache: dir.to_path_buf(),
         base: server.base.as_str().into(),
         pool,
+        extras: Vec::new,
         room: |_| Some(50_000_000_000),
     }
 }
@@ -381,7 +382,7 @@ fn the_shelf_every_gateway_shared_is_cleared_and_nothing_else() {
 /// hosts, inside the allowlist, and none on a gateway or on the API.
 #[test]
 fn the_fill_goes_straight_to_scryfall() {
-    let planned = plan(images::SCRYFALL_CDN, &pool(), Reach::Everything);
+    let planned = plan_with_extras(images::SCRYFALL_CDN, &pool(), Reach::Everything, &extras());
     for picture in &planned {
         assert!(
             picture.url.starts_with("https://cards.scryfall.io/")
@@ -954,6 +955,17 @@ fn the_room_on_the_disk_can_be_read() {
     std::fs::remove_dir_all(&dir).expect("cleaned up");
 }
 
+#[cfg(windows)]
+#[test]
+fn canonical_drive_paths_match_the_disk_list() {
+    let ordinary = PathBuf::from(r"C:\Users\Example\AppData\Local\baylee");
+    let canonical = PathBuf::from(r"\\?\C:\Users\Example\AppData\Local\baylee");
+    assert_eq!(volume_path(canonical), ordinary);
+    assert_eq!(volume_path(ordinary.clone()), ordinary);
+    let network = PathBuf::from(r"\\?\UNC\server\share\cache");
+    assert_eq!(volume_path(network.clone()), network);
+}
+
 /// The pool is what the owner asked for (02.12.2026): every card of the
 /// registry, not only the implemented ones, and those marked so a round fills
 /// them first. The counts are what `docs/client.md` quotes.
@@ -969,7 +981,7 @@ fn the_pool_is_every_card_with_the_implemented_ones_marked() {
         "{cards} / {implemented}"
     );
     let backs = sources.iter().filter(|s| s.back).count();
-    let planned = plan(images::SCRYFALL_CDN, &sources, Reach::Everything);
+    let planned = plan_with_extras(images::SCRYFALL_CDN, &sources, Reach::Everything, &extras());
     let drawn = sources
         .iter()
         .filter(|s| {
@@ -994,4 +1006,50 @@ fn the_pool_is_every_card_with_the_implemented_ones_marked() {
         "every card with a printing has its two pictures"
     );
     assert!(drawn * 2 > implemented * 2, "{drawn}");
+}
+
+/// A cap calibrated for only the playable subset leaves the fill stuck
+/// during the large round. Exercise the real compiled catalog, using the
+/// representative sizes measured in docs/client.md and no HTTP requests.
+#[test]
+fn the_default_covers_the_current_pool_backs_tokens_and_emblems() {
+    use images::{ArtSize, Face, SCRYFALL_CDN, art_url_at};
+    let reach = FillChoices::default().reach;
+    let planned = plan_with_extras(SCRYFALL_CDN, &pool(), reach, &extras());
+    let urls: HashSet<&str> = planned.iter().map(|p| p.url.as_str()).collect();
+    let check = |id: &str, face| {
+        for size in [ArtSize::Small, ArtSize::Normal] {
+            if let Some(url) = art_url_at(SCRYFALL_CDN, id, face, size) {
+                assert!(urls.contains(url.as_str()), "missing {url}");
+            }
+        }
+    };
+    for card in baylee_cards::all() {
+        check(card.scryfall_id, Face::Front);
+        if baylee_cards::sides::has_back_image(card.index) {
+            check(card.scryfall_id, Face::Back);
+        }
+    }
+    for id in (0..=u16::MAX).filter_map(crate::tokenart::of) {
+        check(id, Face::Front);
+    }
+    for entry in baylee_cards::emblems::PRINTINGS {
+        check(entry.scryfall_id, Face::Front);
+    }
+    let estimate: u64 = planned
+        .iter()
+        .map(|p| {
+            if p.url.contains("/small/") {
+                13_600_u64
+            } else {
+                97_000_u64
+            }
+        })
+        .sum();
+    println!(
+        "{} jobs for {} files, estimated {estimate} bytes",
+        planned.len(),
+        urls.len()
+    );
+    assert!(estimate < Budget::default().bytes());
 }

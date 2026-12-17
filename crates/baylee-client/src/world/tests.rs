@@ -18,6 +18,22 @@ use tungstenite::Message;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 
+#[test]
+fn adventure_asks_the_existing_report_desk_once() {
+    use crate::report::ReportDesk;
+    use baylee_client_world_ui::RequestReport;
+    let mut app = App::new();
+    app.init_resource::<ReportDesk>()
+        .add_message::<RequestReport>()
+        .add_systems(Update, super::request_report);
+    app.world_mut().write_message(RequestReport);
+    app.update();
+    assert!(app.world().resource::<ReportDesk>().asked);
+    app.world_mut().resource_mut::<ReportDesk>().asked = false;
+    app.update();
+    assert!(!app.world().resource::<ReportDesk>().asked);
+}
+
 fn accept(listener: &TcpListener) -> TcpStream {
     let start = Instant::now();
     loop {

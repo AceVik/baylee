@@ -1,0 +1,333 @@
+//! Authoritative gateway totals and opportunities on the current table page.
+
+use super::{
+    HeaderPress, Kit, Lang, Live, LobbyState, Phrase, Press, Probe, Reach, SharedPress, ShellFrame,
+    Weight, controls, kit_header, px_fixed, strips, surfaces, tokens,
+};
+use crate::hud::{glyph, icon_tf, tf, tf_bold};
+use crate::shellkit::{Role, glass};
+use baylee_client_kit::scroll::WheelScrolls;
+use bevy::prelude::*;
+
+pub(super) fn reach(state: &LobbyState) -> Reach {
+    if state.lobby.offline() || state.central_without_gateway() {
+        Reach::Offline
+    } else if state.feed_down || state.lobby.unreachable() {
+        Reach::Down
+    } else {
+        Reach::Up
+    }
+}
+
+pub(super) fn name(state: &LobbyState) -> String {
+    let lang = state.lobby.lang();
+    if reach(state) == Reach::Offline {
+        return Phrase::ChallengeConnection.text(lang).to_owned();
+    }
+    state
+        .gateway_name()
+        .unwrap_or_else(|| Phrase::RowGateway.text(lang).to_owned())
+}
+
+/// Neither a background lobby page nor the stats fallback needs to rebuild
+/// the header. Both can arrive without a change tick on `LobbyState`.
+pub(super) fn refresh(
+    state: Res<LobbyState>,
+    mut last: Local<Option<(Option<strips::LobbyStats>, Lang)>>,
+    mut readouts: Query<(&kit_header::GatewayMetric, &mut Text)>,
+) {
+    let next = (state.lobby.stats().copied(), state.lobby.lang());
+    if *last == Some(next) {
+        return;
+    }
+    *last = Some(next);
+    for (metric, mut label) in &mut readouts {
+        label.set_if_neq(Text::new(metric.words(next.0, next.1)));
+    }
+}
+
+/// The real totals come from one snapshot. Do not mix a stale /info
+/// probe or a partial list of chairs into the online count.
+pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
+    let lang = kit.lang();
+    let phone = kit.m.frame == ShellFrame::Phone;
+    let card = commands
+        .spawn((
+            Role::Opaque,
+            Node {
+                width: kit.m.px(400.),
+                max_width: percent(100),
+                flex_direction: FlexDirection::Column,
+                padding: UiRect::all(kit.m.px(if phone { 10. } else { 14. })),
+                row_gap: kit.m.px(6.),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            glass::ground(glass::Density::Solid),
+            glass::rim(),
+            surfaces::popover_shadow(),
+            GlobalZIndex(tokens::z::POPOVER),
+            Press::Shared(SharedPress::PickerNothing),
+        ))
+        .id();
+    // Keep the outside pointer above the panel, and the switch action
+    // reachable even with large text or a very long server address.
+    let content = commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                max_height: Val::Vh(if phone { 51. } else { 63. }),
+                row_gap: kit.m.px(if phone { 5. } else { 8. }),
+                overflow: Overflow::scroll_y(),
+                ..default()
+            },
+            WheelScrolls,
+            ScrollPosition::default(),
+        ))
+        .id();
+    commands.entity(card).add_child(content);
+    let title = text(
+        commands,
+        tf_bold(kit.fonts, kit.m.text),
+        name(state),
+        tokens::INK,
+    );
+    commands.entity(content).add_child(title);
+    if reach(state) == Reach::Down {
+        let reconnecting = text(
+            commands,
+            tf(kit.fonts, kit.m.small),
+            Phrase::GatewayUnreachable.text(lang),
+            tokens::DANGER,
+        );
+        commands.entity(content).add_child(reconnecting);
+        let retry = controls::button_compact(
+            commands,
+            kit,
+            Some(glyph::UNDO),
+            Phrase::ShellRetryNow.text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            Press::Header(HeaderPress::RetryNow),
+        );
+        commands.entity(card).add_child(retry);
+    } else {
+        totals(commands, content, kit, state.lobby.stats().copied());
+        if state.lobby.stats().is_some() || !state.lobby.games().is_empty() {
+            opportunities(
+                commands,
+                content,
+                kit,
+                strips::listed_activity(state.lobby.games()),
+            );
+        }
+    }
+    diagnostics(commands, content, kit, state);
+    if state.central_ready() {
+        let switch = controls::button_compact(
+            commands,
+            kit,
+            Some('\u{f0ec}'),
+            Phrase::ShellSwitchGateway.text(lang),
+            Weight::Secondary,
+            Live::Yes,
+            Press::Header(HeaderPress::SwitchGateway),
+        );
+        commands.entity(card).add_child(switch);
+    }
+    card
+}
+
+fn opportunities(
+    commands: &mut Commands,
+    parent: Entity,
+    kit: Kit,
+    listed: strips::ListedActivity,
+) {
+    let caption = text(
+        commands,
+        tf_bold(kit.fonts, kit.m.small),
+        Phrase::GatewayListedTables.text(kit.lang()),
+        tokens::INK,
+    );
+    let opportunities = band(
+        commands,
+        kit,
+        [
+            (
+                glyph::VIEW_ROWS,
+                Phrase::GatewayJoinableLabel,
+                Some(listed.joinable as u64),
+            ),
+            (
+                glyph::CHAIR,
+                Phrase::GatewayOpenPublic,
+                Some(listed.open_seats as u64),
+            ),
+            (
+                glyph::EYE,
+                Phrase::GatewayWatchable,
+                Some(listed.watchable as u64),
+            ),
+        ],
+        false,
+    );
+    commands
+        .entity(parent)
+        .add_children(&[caption, opportunities]);
+}
+
+fn diagnostics(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyState) {
+    let lang = kit.lang();
+    let small = tf(kit.fonts, kit.m.small);
+    if !state.gateway.is_empty() {
+        let address = text(commands, small.clone(), &state.gateway, tokens::MUTED);
+        commands.entity(parent).add_child(address);
+    }
+    let version = match state.probes.get(&state.gateway) {
+        Some(Probe::Known(info)) if !info.version.is_empty() => info.version.as_str(),
+        _ => "—",
+    };
+    let builds = format!(
+        "{} {version}  ·  {} {}",
+        Phrase::GatewayServerVersion.text(lang),
+        Phrase::ShellThisClient.text(lang),
+        baylee_build::short()
+    );
+    let versions = text(commands, small, builds, tokens::MUTED);
+    commands.entity(parent).add_child(versions);
+}
+
+fn totals(commands: &mut Commands, parent: Entity, kit: Kit, stats: Option<strips::LobbyStats>) {
+    let numbers = band(
+        commands,
+        kit,
+        [
+            (
+                glyph::FRIENDS,
+                Phrase::GatewayOnlinePlayers,
+                stats.map(|s| u64::from(s.players_online)),
+            ),
+            (
+                glyph::CHAIR,
+                Phrase::GatewayWaitingLabel,
+                stats.map(|s| u64::from(s.tables_waiting)),
+            ),
+            (
+                glyph::PLAY,
+                Phrase::GatewayRunningLabel,
+                stats.map(|s| u64::from(s.games_running)),
+            ),
+        ],
+        true,
+    );
+    let hint = if stats.is_some() {
+        Phrase::GatewayPresenceHint
+    } else {
+        Phrase::GatewayStatsPending
+    };
+    let caption = text(
+        commands,
+        tf(kit.fonts, kit.m.small),
+        hint.text(kit.lang()),
+        tokens::MUTED,
+    );
+    commands.entity(parent).add_children(&[numbers, caption]);
+}
+
+fn text(commands: &mut Commands, font: TextFont, words: impl Into<String>, ink: Color) -> Entity {
+    commands
+        .spawn((
+            Node {
+                flex_shrink: 0.,
+                max_width: percent(100),
+                ..default()
+            },
+            Text::new(words),
+            TextLayout::new(Justify::Left, bevy::text::LineBreak::WordOrCharacter),
+            font,
+            TextColor(ink),
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
+fn band(
+    commands: &mut Commands,
+    kit: Kit,
+    entries: [(char, Phrase, Option<u64>); 3],
+    primary: bool,
+) -> Entity {
+    let band = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                flex_shrink: 0.,
+                padding: UiRect::axes(kit.m.px(2.), kit.m.px(8.)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                ..default()
+            },
+            BackgroundColor(if primary {
+                tokens::ACCENT.with_alpha(0.10)
+            } else {
+                tokens::CONTROL.with_alpha(0.65)
+            }),
+            Pickable::IGNORE,
+        ))
+        .id();
+    for (i, (mark, label, value)) in entries.into_iter().enumerate() {
+        let ink = match (primary, i) {
+            (true, 0) => tokens::ACCENT,
+            (true, 2) => tokens::GOLD,
+            _ => tokens::INK,
+        };
+        let cell = commands
+            .spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    flex_grow: 1.,
+                    flex_basis: px_fixed(0.),
+                    min_width: px_fixed(0.),
+                    row_gap: kit.m.px(2.),
+                    padding: UiRect::horizontal(kit.m.px(8.)),
+                    border: UiRect::left(px_fixed(if i == 0 { 0. } else { 1. })),
+                    ..default()
+                },
+                BorderColor::all(tokens::BORDER),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let head = commands
+            .spawn((
+                Node {
+                    align_items: AlignItems::Center,
+                    column_gap: kit.m.px(6.),
+                    flex_wrap: FlexWrap::Wrap,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .id();
+        let icon = text(
+            commands,
+            icon_tf(kit.fonts, kit.m.small),
+            mark.to_string(),
+            ink,
+        );
+        let size = if primary { kit.m.head } else { kit.m.text };
+        let count = value.map_or_else(|| "—".to_string(), |v| kit.lang().grouped(v));
+        let number = text(commands, tf_bold(kit.fonts, size), count, ink);
+        let caption = text(
+            commands,
+            tf(kit.fonts, kit.m.small),
+            label.text(kit.lang()),
+            tokens::MUTED,
+        );
+        commands.entity(head).add_children(&[icon, number]);
+        commands.entity(cell).add_children(&[head, caption]);
+        commands.entity(band).add_child(cell);
+    }
+    band
+}

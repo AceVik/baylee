@@ -36,6 +36,10 @@ pub(super) fn adventure(commands: &mut Commands, parent: Entity, state: &LobbySt
     } else {
         return;
     };
+    // Keep the stage on the mode button, including the gateway shortcut.
+    // A connection check or retry has its own status.
+    let stage = (!matches!(action, Press::Hub(HubPress::RetryAdventure)))
+        .then(|| adventure_stage(commands, kit));
     let panel = pair(commands, parent, kit);
     tile(
         commands,
@@ -43,7 +47,7 @@ pub(super) fn adventure(commands: &mut Commands, parent: Entity, state: &LobbySt
         kit,
         Tile {
             stop: "adventure",
-            trailing: &[],
+            trailing: stage.as_slice(),
             title,
             description,
             scene: Scene::Adventure,
@@ -53,6 +57,32 @@ pub(super) fn adventure(commands: &mut Commands, parent: Entity, state: &LobbySt
             accent: tokens::GOLD,
         },
     );
+}
+
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+fn adventure_stage(commands: &mut Commands, kit: Kit) -> Entity {
+    let label = commands
+        .spawn((
+            Text::new(Phrase::AdventurePreAlpha.text(kit.lang())),
+            crate::hud::tf_bold(kit.fonts, kit.m.small * 0.85),
+            TextColor(tokens::GOLD),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands
+        .spawn((
+            Node {
+                padding: UiRect::axes(kit.m.px(7.), kit.m.px(2.)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                flex_shrink: 0.,
+                ..default()
+            },
+            BackgroundColor(tokens::OPAQUE),
+            Pickable::IGNORE,
+        ))
+        .add_child(label)
+        .id()
 }
 
 #[cfg(not(target_arch = "wasm32"))]

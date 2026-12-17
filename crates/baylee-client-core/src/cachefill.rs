@@ -47,7 +47,7 @@ pub mod words;
 pub use choices::{Budget, FillChoices, Pace, Reach};
 pub use fill::{Answer, Fill, Job, Next, Progress, Status, Steering, Stop, Trouble, Why};
 pub use gate::{FILL_SLOTS, Gate, QUIET, Turn};
-pub use plan::{Picture, Round, Source, plan};
+pub use plan::{Picture, Round, Source, plan, plan_with_extras};
 pub use retry::{Backoff, MAX_FAILURES, retry_after};
 
 /// How much room the fill leaves on the cache's disk: it stops at this, and a

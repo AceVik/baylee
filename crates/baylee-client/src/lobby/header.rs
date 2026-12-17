@@ -432,15 +432,15 @@ pub(crate) struct RetainedHeader(pub String);
 /// tab switches do not.
 pub(super) fn identity(state: &LobbyState, kit: Kit) -> String {
     let lobby = &state.lobby;
-    let gateway = Phrase::ChallengeConnection.text(lobby.lang());
-    let counts = "";
+    // The counters patch in place, even when a background listing bypasses
+    // the lobby's change detection. Only the name and reach alter the bar.
+    let gateway = activity::name(state);
     format!(
-        "{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}",
+        "{}|{}|{:?}|{}|{:?}|{}|{}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}|{}",
         lobby.offline(),
         state.central_without_gateway(),
-        state.feed_down,
+        activity::reach(state),
         gateway,
-        counts,
         handle(state),
         seated(state).is_some(),
         state.bell.unread(),
@@ -473,15 +473,8 @@ fn discard_detached(
 fn bar(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit, seated: bool) {
     let lang = state.lobby.lang();
     {
-        let reach = if state.lobby.offline() || state.central_without_gateway() {
-            Reach::Offline
-        } else if state.feed_down {
-            Reach::Down
-        } else {
-            Reach::Up
-        };
-        let gateway = Phrase::ChallengeConnection.text(lang);
-        let counts = "";
+        let reach = activity::reach(state);
+        let gateway = activity::name(state);
         let handle = handle(state);
         let mut bar_tools = Vec::new();
         if matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast) {
@@ -509,8 +502,8 @@ fn bar(commands: &mut Commands, root: Entity, state: &LobbyState, kit: Kit, seat
             nav: &nav_labels,
             active: active(state),
             reach,
-            gateway,
-            counts,
+            gateway: &gateway,
+            counts: state.lobby.stats().copied(),
             unread: state.bell.unread() + state.social_unread,
             handle: handle.as_deref(),
             return_pill: seated.then(|| Phrase::ShellReturn.text(lang)),
@@ -890,157 +883,7 @@ fn strips(
     }
 }
 
-/// Builds the rich Gateway statistics & server info popover card.
-#[allow(clippy::too_many_lines)] // one popover: status badge, 5-cell breakdown grid, address & version rows
-fn gateway_popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
-    let lang = state.lobby.lang();
-    let name = state
-        .gateway_name()
-        .unwrap_or_else(|| Phrase::ChallengeConnection.text(lang).to_string());
-    let bd = strips::gateway_breakdown(state.lobby.stats(), &state.lobby);
-    let card = commands
-        .spawn((
-            crate::shellkit::role::Role::Opaque,
-            Node {
-                width: kit.m.px(300.0),
-                flex_direction: FlexDirection::Column,
-                padding: UiRect::all(px_fixed(kit.m.pad)),
-                row_gap: kit.m.px(10.0),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-            crate::shellkit::glass::ground(crate::shellkit::glass::Density::Solid),
-            crate::shellkit::glass::rim(),
-            surfaces::popover_shadow(),
-            GlobalZIndex(tokens::z::POPOVER),
-            Press::Shared(SharedPress::PickerNothing),
-        ))
-        .id();
-    let title = commands
-        .spawn((
-            Text::new(name),
-            crate::hud::tf_bold(kit.fonts, kit.m.text),
-            TextColor(tokens::INK),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let addr = commands
-        .spawn((
-            Text::new(state.gateway.clone()),
-            crate::hud::tf(kit.fonts, kit.m.small),
-            TextColor(tokens::MUTED),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let grid = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: kit.m.px(8.0),
-                row_gap: kit.m.px(8.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let items = [
-        (
-            Phrase::GatewayOnlinePlayers.text(lang),
-            bd.online.to_string(),
-            tokens::ACCENT,
-        ),
-        (
-            Phrase::GatewayInLobby.text(lang),
-            bd.in_lobby.to_string(),
-            tokens::INK,
-        ),
-        (
-            Phrase::GatewayInGames.text(lang),
-            bd.playing.to_string(),
-            tokens::GOLD,
-        ),
-        (
-            Phrase::GatewayWaitingTables.text(lang),
-            bd.tables_waiting.to_string(),
-            tokens::INK,
-        ),
-        (
-            Phrase::GatewayRunningGames.text(lang),
-            bd.games_running.to_string(),
-            tokens::INK,
-        ),
-    ];
-    for (label_text, val_text, val_color) in items {
-        let cell = commands
-            .spawn((
-                Node {
-                    min_width: kit.m.px(82.0),
-                    flex_grow: 1.0,
-                    flex_direction: FlexDirection::Column,
-                    padding: UiRect::axes(kit.m.px(8.0), kit.m.px(6.0)),
-                    row_gap: kit.m.px(2.0),
-                    border: UiRect::all(px_fixed(1.0)),
-                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                    ..default()
-                },
-                BackgroundColor(tokens::CONTROL.with_alpha(0.75)),
-                BorderColor::all(tokens::BORDER),
-                surfaces::elevation_subcard(),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let val = commands
-            .spawn((
-                Text::new(val_text),
-                crate::hud::tf_bold(kit.fonts, kit.m.text),
-                TextColor(val_color),
-                Pickable::IGNORE,
-            ))
-            .id();
-        let cap = commands
-            .spawn((
-                Text::new(label_text),
-                crate::hud::tf(kit.fonts, kit.m.small * 0.9),
-                TextColor(tokens::MUTED),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(cell).add_children(&[val, cap]);
-        commands.entity(grid).add_child(cell);
-    }
-    let client_line = format!(
-        "{} {}",
-        Phrase::ShellThisClient.text(lang),
-        baylee_build::short()
-    );
-    let client = commands
-        .spawn((
-            Text::new(client_line),
-            crate::hud::tf(kit.fonts, kit.m.small),
-            TextColor(tokens::MUTED),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands
-        .entity(card)
-        .add_children(&[title, addr, grid, client]);
-    if state.central_ready() {
-        let switch = controls::button_compact(
-            commands,
-            kit,
-            Some('\u{f0ec}'),
-            Phrase::ShellSwitchGateway.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            Press::Header(HeaderPress::SwitchGateway),
-        );
-        commands.entity(card).add_child(switch);
-    }
-    card
-}
+mod activity;
 
 /// An open header popover, centered under its trigger button with a
 /// speech-bubble pointer (`Sprechblasen-Nippel`) and full-screen click-catcher.
@@ -1087,7 +930,7 @@ pub(super) fn popover(
                 action: Press::Header(HeaderPress::Nav(0)),
             }],
         ),
-        HeaderMenu::Gateway => gateway_popover(commands, state, kit),
+        HeaderMenu::Gateway => activity::popover(commands, state, kit),
         HeaderMenu::Language => super::languages::header(commands, state, kit),
         HeaderMenu::CardFill => {
             let body = super::card_fill::popover(commands, lang, kit, interactive);
@@ -1095,14 +938,10 @@ pub(super) fn popover(
                 .spawn((
                     crate::shellkit::role::Role::Opaque,
                     Node {
-                        width: px_fixed(if kit.m.frame == ShellFrame::Phone {
-                            282.0
-                        } else {
-                            522.0
-                        }),
+                        width: kit.m.px(if interactive { 468.0 } else { 404.0 }),
                         max_width: percent(100),
                         flex_direction: FlexDirection::Column,
-                        padding: UiRect::all(px_fixed(kit.m.pad)),
+                        padding: UiRect::all(kit.m.px(14.0)),
                         border: UiRect::all(px_fixed(1.0)),
                         border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
                         ..default()
@@ -2167,6 +2006,7 @@ pub(super) fn install(app: &mut App) {
             (
                 (
                     follow_the_account,
+                    activity::refresh.after(super::shell::ui),
                     ring_the_bell,
                     toast_lane.after(ring_the_bell).after(super::shell::ui),
                     stand_over_the_update_card.after(toast_lane),

@@ -128,6 +128,8 @@ pub struct ReportDesk {
     /// Reveal the outcome once, even when the last action was at the
     /// bottom of the attachment list. Later edits keep the chosen offset.
     reveal_outcome: bool,
+    /// A reply arrived after closing. Show its receipt the next time, too.
+    background_answer: bool,
     /// Whether the form's scrollbar stood in the layout when it was last
     /// rebuilt, so the next tree starts with it there too
     /// (`scrollbars::BarWasUp`).
@@ -166,7 +168,7 @@ impl ReportDesk {
     /// this frame. Every other key handler asks this first.
     #[must_use]
     pub fn holds_keyboard(&self) -> bool {
-        self.open || self.asking || self.swallow
+        self.asked || self.open || self.asking || self.swallow
     }
 }
 
@@ -301,13 +303,16 @@ pub(crate) fn install(app: &mut App) {
         // table's handlers ask `holds_keyboard` whichever side of this they
         // run on: open, the form has the keys either way, and the frame it
         // closes on is swallowed by `swallow`.
-        .add_systems(Update, keys.run_if(resource_exists::<ClientSettings>))
+        .add_systems(
+            Update,
+            keys.before(crate::outside::TellTheTable).run_if(settled),
+        )
         .add_systems(Update, beat_while_offline)
         .add_systems(
             Update,
             (
                 corner::keep_the_corner,
-                open_when_asked,
+                open_when_asked.after(keys),
                 finish_preparing,
                 remember_the_gateway,
                 answers,
@@ -318,7 +323,7 @@ pub(crate) fn install(app: &mut App) {
                 form::draw,
                 form::lock_while_sending,
                 form::sync_footer,
-                form::sync_touch_reason,
+                form::background_notice,
                 form::retick,
                 transition::animate,
                 keys::scroll,
@@ -439,18 +444,26 @@ fn open_when_asked(
     }
     desk.asked = false;
     desk.open = true;
+    desk.copied = None;
+    desk.refocus = true;
+    desk.panel_scroll = 0.0;
+    desk.panel_bar = false;
+    desk.hover = None;
+    desk.form.preview = false;
+    // Closing a sheet never cancels its request. Reopen the very same
+    // locked draft so a late answer cannot erase a second report.
+    if desk.form.status == Status::Sending {
+        desk.reveal_outcome = true;
+        return;
+    }
+    if !std::mem::take(&mut desk.background_answer) {
+        desk.form.status = Status::Editing;
+    }
     desk.opening = desk.opening.wrapping_add(1);
     desk.shot_encoding = None;
     desk.record_packing = None;
-    desk.form.status = Status::Editing;
-    desk.form.preview = false;
     desk.form.opened();
-    desk.panel_scroll = 0.0;
     desk.reveal_outcome = false;
-    desk.panel_bar = false;
-    desk.hover = None;
-    desk.copied = None;
-    desk.refocus = true;
     let at_table = phase.is_some_and(|phase| *phase.get() != crate::DuelPhase::Closed);
     let duel = duel.as_deref().filter(|_| at_table);
     desk.gathered = gather(
@@ -890,7 +903,7 @@ fn ask_to_send(
     answers: &Answers,
 ) {
     let route = route(holders.lobby.as_deref(), settings);
-    if desk.preparing(&settings.reports) || !route.sends() {
+    if !desk.open || desk.form.confirming || desk.preparing(&settings.reports) || !route.sends() {
         return;
     }
     let device = settings.report_device.clone().unwrap_or_default();
@@ -919,7 +932,9 @@ fn send_by_key(
     let desk = desk.as_mut();
     match press {
         form::DeskPress::Send => ask_to_send(desk, &holders, &mut settings, &answers),
-        form::DeskPress::ConfirmSend => send(desk, &holders, &mut settings, &answers),
+        form::DeskPress::ConfirmSend if desk.form.confirming => {
+            send(desk, &holders, &mut settings, &answers)
+        }
         _ => {}
     }
 }
@@ -931,11 +946,13 @@ fn send(
     settings: &mut ClientSettings,
     answers: &Answers,
 ) {
-    if desk.preparing(&settings.reports) {
+    if !desk.open || desk.preparing(&settings.reports) {
         return;
     }
     let keyring = holders.keyring(settings);
     let gathered = desk.gathered.clone();
+    desk.paste = None;
+    desk.copied = None;
     desk.reveal_outcome = true;
     match route(holders.lobby.as_deref(), settings) {
         Route::Gateway(_) => {
@@ -1017,6 +1034,7 @@ fn answers(answers: Res<Answers>, mut desk: ResMut<ReportDesk>) {
         match answer {
             Answer::Form(status, body) => {
                 desk.form.answered(status, &body);
+                desk.background_answer = !desk.open;
                 desk.reveal_outcome = true;
             }
             Answer::Crash(status) => {

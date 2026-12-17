@@ -3,6 +3,7 @@
 
 use baylee_client_kit::controls::{self, Disabled};
 use baylee_client_table::{
+    outside::OuterKeys,
     shellkit::{
         KitHolds,
         focus::{Activated, Current, Stop, TabOrder},
@@ -25,7 +26,7 @@ use crate::creator::{self, NameFocus, Pick};
 use crate::hud::inventory::{BagGesture, Sale, Selection, has_consumable};
 use crate::hud::market::{MarketAction, MarketDraft};
 use crate::hud::{growth, social, trade};
-use crate::{ToggleMusic, chat::WorldChatFocus, projection::npc, shell::Surface};
+use crate::{RequestReport, ToggleMusic, chat::WorldChatFocus, projection::npc, shell::Surface};
 
 pub(crate) const DECK_SHORTCUT: &str = "B";
 pub(crate) const PORTAL_SHORTCUT: &str = "T";
@@ -156,6 +157,7 @@ pub(crate) const ORDER: TabOrder = TabOrder {
         "market-cancel",
         "market-confirm",
         "map",
+        "report",
         "deck-pick",
         "decks",
         "chat-zone",
@@ -340,6 +342,7 @@ pub(crate) enum Action {
     Trade(trade::Edit),
     Close,
     Music,
+    Report,
     ToggleTracker,
     Exit,
     Send(Intent),
@@ -638,7 +641,9 @@ pub(crate) struct Controls<'w, 's> {
     chat: Res<'w, WorldChatFocus>,
     name: Res<'w, NameFocus>,
     holds: Res<'w, KitHolds>,
+    outside: Res<'w, OuterKeys>,
     toggle: MessageWriter<'w, ToggleMusic>,
+    report: MessageWriter<'w, RequestReport>,
     settings: ResMut<'w, baylee_client_table::settings::ClientSettings>,
 }
 
@@ -884,7 +889,19 @@ pub(crate) fn handle(
         client.bag_open = false;
         return;
     }
+    // The realm still advances underneath the report, including changes
+    // that can invalidate a trade or close a conversation.
     draft.sync(&mut client, time.elapsed_secs_f64());
+    // A click can also blur the chat composer. Honour it on that first
+    // click, before the chat's one-frame shortcut guard, and consume it.
+    if controls.outside.report || (!controls.holds.0 && clicks.contains(&Action::Report)) {
+        if !controls.outside.report {
+            controls.report.write(RequestReport);
+        }
+        client.blocked = true;
+        client.keyboard_blocked = true;
+        return;
+    }
     if let Some(plan) = draft.plan
         && (!matches!(draft.panel, Panel::Growth(_))
             || client

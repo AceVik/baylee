@@ -6,7 +6,7 @@
 
 use super::courier::Courier;
 use crate::artreader;
-use baylee_client_core::cachefill::{FILL_SLOTS, Fill, Job, Next, Reach, Source, plan};
+use baylee_client_core::cachefill::{FILL_SLOTS, Fill, Job, Next, Reach, Source, plan_with_extras};
 use baylee_client_core::images;
 use baylee_core::types::{SupertypeSet, TypeSet};
 use std::collections::HashSet;
@@ -31,6 +31,8 @@ pub struct Worker {
     pub base: Arc<str>,
     /// The cards to fill.
     pub pool: fn() -> Vec<Source<'static>>,
+    /// Printed tokens and emblems the table can show.
+    pub extras: fn() -> Vec<&'static str>,
     /// How much room the disk under a directory has.
     pub room: fn(&Path) -> Option<u64>,
 }
@@ -47,6 +49,7 @@ pub fn start(courier: Arc<Courier>, cache: Option<PathBuf>) {
         cache,
         base: images::SCRYFALL_CDN.into(),
         pool,
+        extras,
         room,
     };
     for at in 0..FILL_SLOTS {
@@ -87,7 +90,7 @@ impl Worker {
 
     /// Works out what is on disk: the whole of "resuming".
     fn check(&self, epoch: u64, reach: Reach) {
-        let pictures = plan(&self.base, &(self.pool)(), reach);
+        let pictures = plan_with_extras(&self.base, &(self.pool)(), reach, &(self.extras)());
         let listing = list(&self.cache);
         let present: Vec<bool> = pictures
             .iter()
@@ -128,6 +131,22 @@ pub fn pool() -> Vec<Source<'static>> {
             }),
             playable: card.is_implemented(),
         })
+        .collect()
+}
+
+/// Follow the same lookups as the board, including the reserved token IDs
+/// outside the generated table. A token without printed art is drawn locally.
+fn extras() -> Vec<&'static str> {
+    use baylee_cards::{emblems, tokens};
+    (0..tokens::ALL.len())
+        .filter_map(|index| u16::try_from(index).ok())
+        .chain([
+            tokens::SPIRIT_X_X_WHITE_ID,
+            tokens::INCUBATOR_TOKEN_ID,
+            tokens::PHYREXIAN_TOKEN_ID,
+        ])
+        .filter_map(crate::tokenart::of)
+        .chain(emblems::PRINTINGS.iter().map(|print| print.scryfall_id))
         .collect()
 }
 
@@ -255,12 +274,31 @@ fn is_old_key(name: &str) -> bool {
 fn room(dir: &Path) -> Option<u64> {
     let there = dir.ancestors().find(|path| path.exists())?;
     let there = there.canonicalize().ok()?;
+    #[cfg(windows)]
+    let there = volume_path(there);
     let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
     disks
         .iter()
         .filter(|disk| there.starts_with(disk.mount_point()))
         .max_by_key(|disk| disk.mount_point().as_os_str().len())
         .map(sysinfo::Disk::available_space)
+}
+
+/// Windows canonicalisation returns a verbatim path, while the disk list
+/// uses ordinary drive letters. Compare like prefixes after following
+/// junctions. Only the volume lookup uses this path, never a file operation.
+#[cfg(windows)]
+fn volume_path(path: PathBuf) -> PathBuf {
+    use std::path::{Component, Prefix};
+    let mut components = path.components();
+    if let Some(Component::Prefix(prefix)) = components.next()
+        && let Prefix::VerbatimDisk(letter) = prefix.kind()
+    {
+        let mut drive = PathBuf::from(format!("{}:", char::from(letter)));
+        drive.push(components.as_path());
+        return drive;
+    }
+    path
 }
 
 #[cfg(test)]

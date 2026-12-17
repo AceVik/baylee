@@ -59,6 +59,11 @@ pub fn status_with_before_account<G: Bundle, B: Bundle, A: Bundle, R: Bundle>(
         let pill = gateway_pill(commands, kit, look, actions.gateway);
         commands.entity(pill).insert(HeaderTrigger::Gateway);
         commands.entity(bar).add_child(pill);
+    } else if !compact && look.reach == Reach::Up {
+        let online = activity::compact(commands, kit, look);
+        let pill = hit(commands, kit, online, actions.gateway);
+        commands.entity(pill).insert(HeaderTrigger::Gateway);
+        commands.entity(bar).add_child(pill);
     } else if !(compact && look.gateway.is_empty()) {
         let dot = commands
             .spawn((

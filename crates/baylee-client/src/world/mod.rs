@@ -32,6 +32,20 @@ pub(super) fn install(app: &mut App) {
         baylee_client_world_ui::WorldUiPlugin,
     ));
     audio::install(app);
+    app.add_systems(Update, request_report.after(WorldUiSet));
+}
+
+/// Adventure uses the same report form and consent flow as the lobby and table.
+fn request_report(
+    mut requests: MessageReader<baylee_client_world_ui::RequestReport>,
+    desk: Option<ResMut<crate::report::ReportDesk>>,
+) {
+    if !requests.is_empty() {
+        requests.clear();
+        if let Some(mut desk) = desk {
+            desk.asked = true;
+        }
+    }
 }
 
 fn install_bridge(app: &mut App) {

@@ -29,6 +29,7 @@
 
 mod draw;
 mod look;
+pub(super) mod transfer;
 
 use super::{
     Asked, Fetch, Folds, Offered, Progress, Retrying, Shown, UpdateButton, UpdateNotice,
@@ -203,27 +204,56 @@ pub(super) fn show_toast(
         settings.as_deref(),
         input.as_deref(),
     );
-    let wanted = (in_corner || at_table).then(|| Drawn {
-        shown: notice.shown.clone(),
-        place: place.clone(),
-        retrying: notice
-            .asked
-            .filter(|_| matches!(notice.shown, Some(Shown::Failed { .. }))),
-        offered: notice.offered.clone(),
-        folds: notice.folds,
-        copied: notice.copied,
-        lang,
-        at_table,
-        size: (m.step, m.input, (m.scale * 8.0).round() as i32),
+    let retrying = notice
+        .asked
+        .filter(|_| matches!(notice.shown, Some(Shown::Failed { .. })));
+    let size = (m.step, m.input, (m.scale * 8.0).round() as i32);
+    // Offered precedes Found. Do not mix the next release's notes or
+    // archive size into the previous version while its card is still up.
+    let offered = notice.offered.as_ref().filter(|details| {
+        notice
+            .shown
+            .as_ref()
+            .is_some_and(|shown| shown.version() == details.version)
     });
-    if *drawn == wanted && (wanted.is_none() || !toasts.is_empty()) {
+    // The full release notes can be several pages. Borrow them for a
+    // comparison on a quiet frame; snapshot them only when drawing.
+    let visible = in_corner || at_table;
+    if visible
+        && !toasts.is_empty()
+        && drawn.as_ref().is_some_and(|last| {
+            last.lang == lang
+                && last.size == size
+                && last.at_table == at_table
+                && last.retrying == retrying
+                && last.copied == notice.copied
+                && last.folds == notice.folds
+                && last.shown == notice.shown
+                && last.place == *place
+                && last.offered.as_ref() == offered
+        })
+    {
+        return;
+    }
+    if !visible && toasts.is_empty() {
+        *drawn = None;
         return;
     }
     for toast in &toasts {
         commands.entity(toast).despawn();
     }
-    (*drawn).clone_from(&wanted);
-    let (Some(want), Some(fonts)) = (wanted, fonts) else {
+    *drawn = visible.then(|| Drawn {
+        shown: notice.shown.clone(),
+        place: place.clone(),
+        retrying,
+        offered: offered.cloned(),
+        folds: notice.folds,
+        copied: notice.copied,
+        lang,
+        at_table,
+        size,
+    });
+    let (Some(want), Some(fonts)) = (drawn.as_ref(), fonts) else {
         return;
     };
     let kit = Kit {
@@ -231,12 +261,12 @@ pub(super) fn show_toast(
         m,
         language: want.lang,
     };
+    let reading = notice.displayed_progress();
     let card = Card {
         shown: want.shown.as_ref(),
         place: &want.place,
         retrying: want.retrying,
-        progress: notice.progress.as_ref(),
-        reading: notice.reading(),
+        progress: reading.as_ref(),
         speeds: &notice.speeds,
         retry: notice.retry.as_ref(),
         offered: want.offered.as_ref(),
@@ -263,6 +293,11 @@ pub(super) fn meter(
     lang: Lang,
 ) -> (f32, String, String) {
     match stage {
+        Fetch::Downloading if progress.is_none_or(|p| p.total == 0) => (
+            0.0,
+            String::new(),
+            Phrase::UpdateConnecting.text(lang).to_owned(),
+        ),
         Fetch::Downloading => progress.map_or((0.0, String::new(), String::new()), |p| {
             (
                 words::fill(p),
@@ -334,6 +369,8 @@ fn fill_width(fill: f32) -> Val {
 pub(super) fn show_progress(
     notice: Res<UpdateNotice>,
     settings: Option<Res<ClientSettings>>,
+    time: Option<Res<Time<Real>>>,
+    mut countdown: Local<transfer::Countdown>,
     fresh: Query<(), Added<ProgressFill>>,
     mut fills: Query<&mut Node, (With<ProgressFill>, Without<SparkBar>)>,
     mut bars: Query<(&SparkBar, &mut Node), Without<ProgressFill>>,
@@ -362,14 +399,19 @@ pub(super) fn show_progress(
         ),
     >,
 ) {
-    if fills.is_empty() || (!notice.is_changed() && fresh.is_empty()) {
+    let tick = countdown.tick(
+        notice.retry.as_ref(),
+        time.as_deref().map_or_default(Time::elapsed),
+    );
+    if fills.is_empty() || (!tick && !notice.is_changed() && fresh.is_empty()) {
         return;
     }
     let Some(Shown::Fetching { stage, .. }) = &notice.shown else {
         return;
     };
     let lang = settings.map_or(Lang::En, |s| Lang::of(&s.lang));
-    let (fill, share, line) = meter(*stage, notice.progress.as_ref(), lang);
+    let reading = notice.displayed_progress();
+    let (fill, share, line) = meter(*stage, reading.as_ref(), lang);
     let width = fill_width(fill);
     for mut node in &mut fills {
         if node.width != width {
@@ -386,11 +428,11 @@ pub(super) fn show_progress(
             text.0.clone_from(&line);
         }
     }
-    let said = stats_text(notice.progress.as_ref(), notice.retry.as_ref(), lang);
+    let said = countdown.text(notice.progress.as_ref(), lang);
     let tint = if notice.retry.is_some() {
         tokens::GOLD
     } else {
-        tokens::MUTED
+        tokens::INK.with_alpha(0.86)
     };
     for (mut text, mut color) in &mut stats {
         if text.0 != said {
@@ -451,7 +493,10 @@ pub(super) fn fit_toasts(
             right: if placement.0 {
                 Val::Auto
             } else {
-                px_fixed(TOAST_GAP + drawer_room)
+                // In a narrow window the tray may not have room for the
+                // whole card. Never move a card's actions off the left edge.
+                let spare = (window.x - size.width - 2.0 * TOAST_GAP).max(0.0);
+                px_fixed(TOAST_GAP + drawer_room.min(spare))
             },
             top: if placement.0 { px(top) } else { Val::Auto },
             bottom: if placement.0 { Val::Auto } else { px(bottom) },
@@ -477,53 +522,6 @@ pub(super) fn fit_toasts(
         let max_height = px((height - 2.0 * (padding + TOAST_BORDER) - ROW_GAP - 24.0).max(0.0));
         if node.max_height != max_height {
             node.max_height = max_height;
-        }
-    }
-}
-
-/// A scrolling flex child has no intrinsic minimum height. Measure its
-/// complete text instead: short notices show their whole explanation, while
-/// long failures use the space left above the persistent actions.
-#[allow(clippy::type_complexity)] // disjoint body and root Node access
-pub(super) fn fit_toast_bodies(
-    roots: Query<&Node, (With<UpdateToast>, Without<ToastScroll>)>,
-    actions: Query<(&ChildOf, &ComputedNode), With<ToastActions>>,
-    measured: Query<&ComputedNode>,
-    mut bodies: Query<
-        (&ChildOf, &Children, &mut Node),
-        (
-            With<ToastScroll>,
-            Without<ToastActions>,
-            Without<UpdateToast>,
-        ),
-    >,
-) {
-    for (parent, children, mut body) in &mut bodies {
-        let Ok(root) = roots.get(parent.parent()) else {
-            continue;
-        };
-        let (Val::Px(limit), Val::Px(padding)) = (root.max_height, root.padding.top) else {
-            continue;
-        };
-        let action_height = actions
-            .iter()
-            .find(|(owner, _)| owner.parent() == parent.parent())
-            .map_or(0.0, |(_, node)| {
-                node.size().y * node.inverse_scale_factor() + ROW_GAP
-            });
-        let mut natural = 0.0;
-        for (at, child) in children.iter().enumerate() {
-            if let Ok(node) = measured.get(child) {
-                natural += node.size().y * node.inverse_scale_factor();
-                if at > 0 {
-                    natural += ROW_GAP;
-                }
-            }
-        }
-        let available = (limit - 2.0 * (padding + TOAST_BORDER) - action_height).max(0.0);
-        let height = px(natural.min(available));
-        if body.height != height {
-            body.height = height;
         }
     }
 }
@@ -604,7 +602,7 @@ fn asked(duel: &crate::Duel) -> Option<u64> {
 /// The notice in one line of the table's menu: the headline and, while it
 /// downloads, how far.
 pub(super) fn menu_text(notice: &UpdateNotice, lang: Lang) -> String {
-    match (&notice.shown, &notice.progress) {
+    match (&notice.shown, &notice.displayed_progress()) {
         (
             Some(
                 shown @ Shown::Fetching {
@@ -626,7 +624,7 @@ pub(super) fn menu_text(notice: &UpdateNotice, lang: Lang) -> String {
 /// The settings' status line while there is something under way or gone
 /// wrong: the download's whole line, or the stage, or the failure.
 pub(super) fn status_text(notice: &UpdateNotice, lang: Lang) -> Option<String> {
-    match (&notice.shown, &notice.progress) {
+    match (&notice.shown, &notice.displayed_progress()) {
         (
             Some(
                 shown @ Shown::Fetching {
@@ -718,6 +716,9 @@ pub(super) fn keep_the_menu_line(
     settings: Option<Res<ClientSettings>>,
     slots: Query<(Entity, Option<&FilledFrom>), With<crate::hud::UpdateSlot>>,
 ) {
+    if slots.is_empty() {
+        return;
+    }
     let shown = notice.as_ref().and_then(|n| n.shown.clone());
     let lang = settings.map_or(Lang::En, |s| Lang::of(&s.lang));
     for (slot, filled) in &slots {

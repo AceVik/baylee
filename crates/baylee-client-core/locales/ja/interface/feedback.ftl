@@ -85,3 +85,12 @@ ReportConfirmPlayerNames =
     }
 ReportGoesGateway = セッションとともに{ $gateway }へ送信
 ReportOpen = 問題を報告
+ReportTopic = カテゴリ
+ReportDescription = 説明
+ReportReview = 内容を確認
+ReportRetry = 再送信
+ReportDelivered = レポートを送信しました
+ReportCopyId = レポートIDをコピー
+ReportCopyFailed = クリップボードにコピーできませんでした。
+ReportDeliveryFailed = レポートを送信できませんでした
+ReportSavedDraft = このセッション中は下書きが保持されます。

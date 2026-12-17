@@ -63,13 +63,22 @@ impl Meter {
     /// How long `left` more pictures take at the pace of the last
     /// [`PACE_WINDOW`].
     pub(super) fn time_for(&self, left: usize, now: Duration) -> Option<Duration> {
-        if self.arrived.len() < FEWEST {
+        // A stalled connection, or a pause for a wanted picture, can leave
+        // old measurements here until the next arrival. Avoid a fictitious ETA.
+        if self.arrived.back()?.0 + SPEED_WINDOW < now {
             return None;
         }
-        let first = self.arrived.front()?.0;
+        let start = self
+            .arrived
+            .partition_point(|(at, _)| *at + PACE_WINDOW < now);
+        let samples = self.arrived.len() - start;
+        if samples < FEWEST {
+            return None;
+        }
+        let first = self.arrived.get(start)?.0;
         let span = now.saturating_sub(first).max(Duration::from_secs(1));
         #[allow(clippy::cast_precision_loss)] // a count of pictures
-        let each = span.as_secs_f64() / self.arrived.len() as f64;
+        let each = span.as_secs_f64() / samples as f64;
         #[allow(clippy::cast_precision_loss)] // a count of pictures
         Some(Duration::from_secs_f64(each * left as f64))
     }

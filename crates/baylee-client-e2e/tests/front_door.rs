@@ -103,8 +103,8 @@ fn a_central_that_never_approves() -> Result<String> {
     Ok(origin)
 }
 
-fn answer_a_pairing(mut stream: std::net::TcpStream) -> std::io::Result<()> {
-    use std::io::{Read as _, Write as _};
+fn read_post(stream: &mut std::net::TcpStream, limit: usize) -> std::io::Result<Vec<u8>> {
+    use std::io::Read as _;
     stream.set_read_timeout(Some(std::time::Duration::from_secs(5)))?;
     let mut head = Vec::new();
     let mut byte = [0];
@@ -118,9 +118,14 @@ fn answer_a_pairing(mut stream: std::net::TcpStream) -> std::io::Result<()> {
         .find_map(|line| line.strip_prefix("content-length:"))
         .and_then(|n| n.trim().parse::<usize>().ok())
         .unwrap_or(0)
-        .min(65_536);
+        .min(limit);
     let mut body = vec![0; length];
     stream.read_exact(&mut body)?;
+    Ok(body)
+}
+
+fn answer_a_pairing(mut stream: std::net::TcpStream) -> std::io::Result<()> {
+    let body = read_post(&mut stream, 65_536)?;
     let body = String::from_utf8_lossy(&body);
     let (status, reply) = if body.contains(r#""operation":"pair_claim""#) {
         (
@@ -132,11 +137,63 @@ fn answer_a_pairing(mut stream: std::net::TcpStream) -> std::io::Result<()> {
     } else {
         ("503 Service Unavailable", "")
     };
+    respond(&mut stream, status, reply)
+}
+
+fn respond(stream: &mut std::net::TcpStream, status: &str, reply: &str) -> std::io::Result<()> {
+    use std::io::Write as _;
     write!(
         stream,
         "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
         reply.len()
     )
+}
+
+/// A private, one-use feedback service. The test only acknowledges a
+/// submission after the client has shown its waiting state.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
+fn report_review_wait_and_receipt() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let launch = Launch::new().lang("de").setting("report_url", url.into());
+    e2e::run_with(launch, |client| {
+        let draft = "Beim Öffnen der Karte verschiebt sich die Ansicht.";
+        client.press("F8")?;
+        client.wait_until("report sheet", |s| s.control("Attachments").is_some())?;
+        client.type_text(draft)?;
+        client.wait_until("report draft", |s| s.state()["report"]["text"] == draft)?;
+        client.steady_control("Send")?;
+        client.screenshot("bericht")?;
+        client.click(press("Send"))?;
+        client.steady_control("ConfirmSend")?;
+        client.screenshot("pruefen")?;
+        client.press("Escape")?;
+        client.wait_until("draft retained", |s| {
+            s.control("Send").is_some() && s.state()["report"]["text"] == draft
+        })?;
+        client.click(press("Send"))?;
+        client.steady_control("ConfirmSend")?;
+        client.click(press("ConfirmSend"))?;
+        client.wait_until("delivery in progress", |s| s.shows("Wird gesendet"))?;
+        client.screenshot("versand")?;
+        listener.set_nonblocking(true)?;
+        let (mut stream, _) = listener.accept()?;
+        stream.set_nonblocking(false)?;
+        let body = read_post(&mut stream, 2 * 1024 * 1024)?;
+        let sent: serde_json::Value = serde_json::from_slice(&body)?;
+        ensure!(sent["text"] == draft, "review and submission differ");
+        respond(&mut stream, "201 Created", r#"{"report_id":"test-4831"}"#)?;
+        let receipt = client.steady_control("CopyId")?;
+        ensure!(
+            receipt.state()["report"]["text"] == "",
+            "receipt did not clear the text"
+        );
+        client.screenshot("bestaetigung")?;
+        client.press("Escape")?;
+        client.wait_until("closed sheet", |s| s.control("CopyId").is_none())?;
+        Ok(())
+    });
 }
 
 /// Whether `words` is a comparison code: `XXX-XXX` in Crockford's base32.

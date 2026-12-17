@@ -89,12 +89,20 @@ pub fn outcome_via(status: u16, body: &str, direct: bool) -> Outcome {
 pub fn outcome(status: u16, body: &str) -> Outcome {
     let said = |phrase| Outcome::Refused(Refusal::Said(phrase));
     match status {
-        200 | 201 => Outcome::Sent(
-            serde_json::from_str::<serde_json::Value>(body)
-                .ok()
-                .and_then(|v| v.get("report_id").map(ToString::to_string))
-                .map_or_default(|id| id.trim_matches('"').to_string()),
-        ),
+        // A proxy can return an HTML login page with status 200. Only a
+        // receipt is permission to clear the draft and offer an ID to copy.
+        200 | 201 => serde_json::from_str::<serde_json::Value>(body)
+            .ok()
+            .and_then(|v| {
+                let id = v.get("report_id")?.as_str()?;
+                (!id.is_empty()
+                    && id.len() <= 128
+                    && id
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')))
+                .then(|| id.to_owned())
+            })
+            .map_or_else(|| said(Phrase::ReportFailed), Outcome::Sent),
         400 => {
             let error = serde_json::from_str::<serde_json::Value>(body)
                 .ok()
@@ -513,6 +521,22 @@ mod tests {
         ReportForm {
             text: TextBuffer::new(text),
             ..ReportForm::default()
+        }
+    }
+
+    #[test]
+    fn a_success_status_without_a_valid_receipt_keeps_the_draft() {
+        for body in [
+            "<html>",
+            "{}",
+            r#"{"report_id":null}"#,
+            r#"{"report_id":""}"#,
+            r#"{"report_id":"a\nb"}"#,
+        ] {
+            let mut draft = form("keep me");
+            draft.answered(200, body);
+            assert!(matches!(draft.status, Status::Failed(_)));
+            assert_eq!(draft.text.text(), "keep me");
         }
     }
 

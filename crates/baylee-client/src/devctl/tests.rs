@@ -63,6 +63,23 @@ fn shell_requests_with_no_available_knobs_still_answer_valid_json() {
 }
 
 #[test]
+fn shell_cannot_seed_card_fill_outside_the_isolated_play_fixture() {
+    let (mut app, tx) = harness();
+    app.insert_resource(crate::lobby::LobbyState::from_settings(
+        ClientSettings::default(),
+    ))
+    .add_systems(Update, shell_knobs.after(pump));
+    let answers = ask(&tx, "/shell", r#"{"card_fill":"downloading"}"#);
+    app.update();
+    let reply: serde_json::Value = serde_json::from_str(&answers.try_recv().unwrap()).unwrap();
+    assert!(reply.get("card_fill").is_none());
+    assert!(
+        !app.world()
+            .contains_resource::<crate::lobby::card_fill::fixture::Preview>()
+    );
+}
+
+#[test]
 fn shell_can_select_every_shipped_language_on_the_same_client() {
     let (mut app, tx) = harness();
     app.init_resource::<ClientSettings>()

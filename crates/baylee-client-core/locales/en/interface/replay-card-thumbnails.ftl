@@ -50,6 +50,34 @@ GatewayWaitingTables = Tables
 # Gateway popover: running games.
 GatewayRunningGames = Games
 
+# Tables still waiting to start.
+GatewayWaitingLabel = Waiting tables
+
+# Games that have already started.
+GatewayRunningLabel = Games in progress
+
+# Unoccupied seats available to the public.
+GatewayOpenPublic = Open public seats
+
+# Tables the player can join.
+GatewayJoinableLabel = Joinable tables
+
+# How the player count is calculated.
+GatewayPresenceHint = Online players on this gateway, counted once each.
+
+# Shown before the gateway returns the player count.
+GatewayStatsPending = Waiting for player count…
+
+# Counts below this heading reflect the current table filters.
+GatewayListedTables = Current table list
+
+# Listed tables accepting spectators.
+GatewayWatchable = Open to spectators
+
+# Compact count of players online at the gateway.
+# Arguments: count
+GatewayOnlineCount = { $count } online
+
 # Gateway popover: server version.
 GatewayServerVersion = Server version
 
@@ -223,7 +251,7 @@ CardFillPaceBrisk = Brisk
 RowCardFillReach = Pictures to keep
 
 # Under it: what each choice costs and gives.
-HelpCardFillReach = Thumbnails are about 370 MB for the whole pool and make the lists quick. Large pictures add about 2.6 GB and make the previews quick; a 2 GB limit holds them for the playable cards.
+HelpCardFillReach = Thumbnails speed up lists and the game table. Large pictures make previews load faster but take more space. If the cache fills up, you can raise its limit to resume downloading.
 
 # Only the small pictures.
 CardFillReachThumbnails = Thumbnails
@@ -280,6 +308,28 @@ CardFillStatusCooling = The server wants a break, going on in { $time }
 
 # Everything is on disk.
 CardFillStatusFinished = All pictures are here
+
+# Images waiting for a background download.
+CardFillQueued = Queued
+
+# Active background downloads.
+CardFillInFlight = In flight
+
+# Space available on the disk that holds the cache.
+CardFillDiskFree = Free disk space
+
+# The background queue steps aside for pictures on screen.
+CardFillStatusYielding = Visible cards take priority
+
+# The download pass ended with some images unavailable.
+CardFillIncomplete = Some images are still missing
+
+# Heading above the counters for the current download run.
+CardFillRun = Current run
+
+# Offer to increase the cache size limit.
+# Arguments: size
+CardFillExpand = Raise limit to { $size } GB
 
 # No cache directory.
 CardFillStopNoCache = Stopped: this device has no cache folder

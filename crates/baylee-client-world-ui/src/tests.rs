@@ -22,7 +22,7 @@ use bevy::{
     input::keyboard::KeyboardInput,
     picking::{
         backend::HitData,
-        events::{Pointer, PointerClick},
+        events::{Pointer, PointerClick, PointerPress},
         pointer::{Location, PointerButton, PointerId},
     },
     prelude::*,
@@ -50,6 +50,57 @@ pub(crate) fn app() -> App {
         .add_plugins((UiButtonPlugin, WorldUiPlugin));
     app.world_mut().spawn((Window::default(), PrimaryWindow));
     app
+}
+
+#[test]
+fn minimap_report_uses_one_host_request_for_mouse_or_keyboard_without_opening_the_map() {
+    use crate::RequestReport;
+    use baylee_client_kit::controls::{FocusTooltip, Tooltip};
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(snapshot()));
+    let entity = control(&mut game, "report", 0).unwrap();
+    assert!(game.world().get::<AccessibleLabel>(entity).is_some());
+    assert!(game.world().get::<Tooltip>(entity).is_some());
+    assert!(game.world().get::<FocusTooltip>(entity).is_some());
+    let pointer = || {
+        Pointer::new(
+            PointerId::Mouse,
+            Location {
+                target: NormalizedRenderTarget::TextureView(ManualTextureViewHandle(1)),
+                position: Vec2::new(4., 4.),
+            },
+        )
+    };
+    let hit = || HitData::new(Entity::PLACEHOLDER, 0., None, None);
+    game.world_mut().trigger(PointerPress {
+        entity,
+        pointer: pointer(),
+        button: PointerButton::Primary,
+        hit: hit(),
+        count: 1,
+    });
+    game.world_mut().trigger(PointerClick {
+        entity,
+        pointer: pointer(),
+        button: PointerButton::Primary,
+        hit: hit(),
+        duration: default(),
+        count: 1,
+    });
+    let check = |game: &mut App| {
+        let mut requests = game.world_mut().resource_mut::<Messages<RequestReport>>();
+        assert_eq!(requests.drain().count(), 1);
+        assert!(client(game).blocked && client(game).keyboard_blocked);
+        assert!(client(game).outbox.is_empty());
+        assert_eq!(game.world().resource::<Draft>().panel, Panel::None);
+    };
+    game.update();
+    check(&mut game);
+    press(&mut game, "report", 0);
+    check(&mut game);
+    press(&mut game, "map", 0);
+    assert_eq!(game.world().resource::<Draft>().panel, Panel::Map);
+    assert!(control(&mut game, "report", 0).is_none());
 }
 
 pub(crate) fn show(app: &mut App, event: UpdateEvent) {
@@ -617,11 +668,10 @@ fn sheets_retain_the_hud_but_never_register_background_shortcuts() {
             );
         }
         let mut stops = world.query::<&Stop>();
-        assert!(
-            !stops
-                .iter(world)
-                .any(|s| matches!(s.id, "deck-pick" | "quest-tracker" | "chat-write" | "map"))
-        );
+        assert!(!stops.iter(world).any(|s| matches!(
+            s.id,
+            "deck-pick" | "quest-tracker" | "chat-write" | "map" | "report"
+        )));
         assert!(control(game, "close", 0).is_some());
     };
     for id in ["inventory", "journal", "party", "map", "menu"] {

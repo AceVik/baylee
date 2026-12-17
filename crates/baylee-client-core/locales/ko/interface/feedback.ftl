@@ -85,3 +85,12 @@ ReportConfirmPlayerNames =
     }
 ReportGoesGateway = 세션과 함께 { $gateway }에 전송
 ReportOpen = 문제 보고
+ReportTopic = 카테고리
+ReportDescription = 설명
+ReportReview = 내용 확인
+ReportRetry = 다시 보내기
+ReportDelivered = 보고서를 보냈습니다
+ReportCopyId = 보고서 ID 복사
+ReportCopyFailed = 클립보드에 복사하지 못했습니다.
+ReportDeliveryFailed = 보고서를 보내지 못했습니다
+ReportSavedDraft = 이번 세션이 끝날 때까지 초안이 유지됩니다.
