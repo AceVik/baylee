@@ -959,7 +959,11 @@ fn a_v3_net_keeps_no_sample_and_a_v2_net_still_does() {
         let counts = *engine.ledger().counts();
         assert_eq!(counts.disagreements, 1, "{name} {counts:?}");
         assert_eq!(engine.ledger().waiting(), kept, "{name}");
-        assert_eq!(counts.samples_skipped, 1 - kept, "{name} {counts:?}");
+        assert_eq!(
+            counts.samples_skipped,
+            u32::from(kept == 0),
+            "{name} {counts:?}"
+        );
     }
 }
 
