@@ -3,6 +3,92 @@
 use super::*;
 use bevy::picking::pointer::PointerButton;
 
+fn header(app: &mut App, wanted: UpdateFold) -> Entity {
+    let world = app.world_mut();
+    world
+        .query::<(Entity, &UpdateFold)>()
+        .iter(world)
+        .find_map(|(id, fold)| (*fold == wanted).then_some(id))
+        .expect("visible update section")
+}
+
+#[test]
+fn disclosing_notes_retains_the_other_section_and_footer_and_clamps_scroll() {
+    let mut fixture = NoticeLayout::new(UVec2::new(720, 440), Some(56.), Lang::De, 1.);
+    fixture
+        .app
+        .world_mut()
+        .entity_mut(fixture.window)
+        .insert(bevy::window::PrimaryWindow);
+    {
+        let mut notice = fixture.app.world_mut().resource_mut::<UpdateNotice>();
+        notice.offered = Some(Offered {
+            version: ready().version().to_owned(),
+            notes: Some("## Ein neuer Abschnitt\n- Eine längere Änderung mit Text\n".repeat(18)),
+            target: "x86_64-pc-windows-msvc".into(),
+            ..default()
+        });
+    }
+    let toast = fixture.show(Some(ready()), UpdatePlace::default());
+    let restart = button(&mut fixture.app, &UpdateButton::RestartNow);
+    let pinned = fixture.rect(restart);
+    let notes = header(&mut fixture.app, UpdateFold::Notes);
+    let details = header(&mut fixture.app, UpdateFold::Details);
+    let world = fixture.app.world_mut();
+    let body = world
+        .query_filtered::<Entity, (With<ToastScroll>, Without<ToastActions>)>()
+        .single(world)
+        .unwrap();
+    let node = world.get::<ComputedNode>(body).unwrap();
+    assert!(
+        node.content_size().y <= node.size().y + 1.,
+        "collapsed card must not scroll through empty space"
+    );
+    click(&mut fixture.app, notes);
+    fixture.settle();
+    assert_eq!(marked::<UpdateToast>(&mut fixture.app), toast);
+    assert_eq!(header(&mut fixture.app, UpdateFold::Notes), notes);
+    assert_eq!(header(&mut fixture.app, UpdateFold::Details), details);
+    assert_eq!(fixture.rect(restart), pinned);
+    assert!(fixture.rect(notes).min.y >= fixture.rect(body).min.y - 1.);
+    fixture.wheel(body, -100.);
+    let end = fixture.app.world().get::<ScrollPosition>(body).unwrap().y;
+    assert!(end > 200.);
+    click(&mut fixture.app, details);
+    fixture.settle();
+    assert!(fixture.app.world().get::<ScrollPosition>(body).unwrap().y >= end);
+    let facts = marked::<card::transfer::DetailTransfer>(&mut fixture.app);
+    click(&mut fixture.app, notes);
+    fixture.settle();
+    assert_eq!(
+        marked::<card::transfer::DetailTransfer>(&mut fixture.app),
+        facts
+    );
+    assert_eq!(fixture.rect(restart), pinned);
+    click(&mut fixture.app, details);
+    fixture.settle();
+    assert!(fixture.app.world().get::<ScrollPosition>(body).unwrap().y < 1.);
+    assert_eq!(fixture.rect(restart), pinned);
+    fixture.assert_buttons_clear(toast, 16., 424.);
+}
+
+#[test]
+fn paired_actions_wrap_as_whole_controls_on_narrow_windows() {
+    for lang in [Lang::De, Lang::En] {
+        let mut fixture = NoticeLayout::new(UVec2::new(320, 620), Some(56.), lang, 1.);
+        let toast = fixture.show(Some(ready()), UpdatePlace::default());
+        let restart = button(&mut fixture.app, &UpdateButton::RestartNow);
+        let quit = button(&mut fixture.app, &UpdateButton::Later);
+        let remind = button(&mut fixture.app, &UpdateButton::Defer);
+        let first = fixture.rect(restart);
+        let second = fixture.rect(quit);
+        let last = fixture.rect(remind);
+        assert!(first.max.y <= second.min.y && second.max.y <= last.min.y);
+        assert!(first.width() > 225. && (first.width() - last.width()).abs() < 1.);
+        fixture.assert_buttons_clear(toast, 16., 604.);
+    }
+}
+
 #[test]
 fn a_paused_cancel_needs_no_more_replies_and_only_primary_clicks_act() {
     let mut app = headless();

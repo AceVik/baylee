@@ -189,6 +189,120 @@ fn gateway_activity_cache_limit_and_hover() {
 
 #[test]
 #[ignore = "opens a passive client window: cargo dev e2e"]
+fn updater_expanded_details_and_restart() {
+    e2e::run_with(Launch::new().lang("de"), |client| {
+        let update =
+            |client: &Client, value| client.devctl().post("shell", &json!({"update": value}));
+        let version = "0.4.2-beta.1";
+        update(
+            client,
+            json!({
+                "stage": "found", "version": version, "size": 150_000_000,
+                "notes": "Decks und Sammlung\n• Hüllen und Spielmatten mit Vorschau\n• Schnellere Bildanzeige\n\nLobby\n• Aktuelle Spielerzahlen"
+            }),
+        )?;
+        let sample = |received: u64, rate: u64, left: u64, elapsed: u64| {
+            json!({
+                "stage": "downloading", "received": received, "total": 150_000_000,
+                "rate": rate, "left": left, "elapsed_ms": elapsed,
+                "streams": 4, "sparkline": true
+            })
+        };
+        update(client, sample(45_000_000, 3_200_000, 33, 14_000))?;
+        client.wait_until("details toggle", |s| {
+            s.shows("Details") && s.control("Pause").is_some()
+        })?;
+        let pause = client.steady_control("Pause")?.locate(&press("Pause"))?;
+        client.click(text("Details"))?;
+        client.wait_until("download details", |s| s.shows("Übertragung: 14 s"))?;
+        let first = client.settled()?;
+        for caption in [
+            "Ziel:",
+            "Größe: 150 MB",
+            "Veröffentlicht: 2026-11-29",
+            "4 Verbindungen",
+        ] {
+            first.expect_shows(caption)?;
+        }
+        first.expect_not_shown("Signatur bestätigt")?;
+        let header = first.locate(&text("Details"))?;
+        ensure!(
+            pause == first.locate(&press("Pause"))?,
+            "expanding moved Pause"
+        );
+        client.screenshot("download-details")?;
+        update(client, sample(110_000_000, 6_500_000, 7, 24_000))?;
+        client.wait_until("refresh expanded transfer", |s| {
+            s.shows("110 von 150 MB") && s.shows("Übertragung: 24 s")
+        })?;
+        let refreshed = client.settled()?;
+        refreshed.expect_not_shown("Übertragung: 14 s")?;
+        refreshed.expect_shows("Ø 6,5 MB/s")?;
+        ensure!(
+            header == refreshed.locate(&text("Details"))?,
+            "details jumped"
+        );
+        ensure!(pause == refreshed.locate(&press("Pause"))?, "Pause moved");
+        client.screenshot("download-details-aktuell")?;
+        update(client, json!({"stage": "staged", "version": version}))?;
+        client.wait_until("ready with details still open", |s| {
+            s.control("RestartNow").is_some() && s.shows("Signatur bestätigt")
+        })?;
+        let ready = client.steady_control("RestartNow")?;
+        ready.expect_shows("Übertragung: 24 s")?;
+        let restart = ready.locate(&press("RestartNow"))?;
+        let later = ready.locate(&press("Later"))?;
+        ensure!((restart.y - later.y).abs() <= 1. && restart.right() <= later.x);
+        client.click(text("Details"))?;
+        client.wait_until("details folded", |s| !s.shows("Signatur bestätigt"))?;
+        let folded = client.settled()?;
+        ensure!(restart == folded.locate(&press("RestartNow"))?);
+        client.scroll(text("Details"), 3.)?;
+        ensure!(
+            folded.locate(&text("Details"))? == client.settled()?.locate(&text("Details"))?,
+            "a wheel tick moved a fully visible update into empty space"
+        );
+        client.screenshot("neustart")?;
+        client.click(text("Details"))?;
+        client.wait_until("verified archive", |s| s.shows("Ed25519 + SHA-256"))?;
+        client.settled()?.expect_shows("Übertragung: 24 s")?;
+        client.screenshot("neustart-details")?;
+        client.click(text("Neuigkeiten"))?;
+        client.wait_until("release notes", |s| s.shows("Schnellere Bildanzeige"))?;
+        let expanded = client.settled()?;
+        expanded.expect_shows("Ed25519 + SHA-256")?;
+        ensure!(
+            restart == expanded.locate(&press("RestartNow"))?,
+            "footer moved"
+        );
+        client.screenshot("neustart-alles")?;
+        client.resize(Viewport::NARROW)?;
+        let small = client.steady_control("RestartNow")?;
+        for action in ["RestartNow", "Later", "Defer"] {
+            ensure!(small.window().contains(&small.locate(&press(action))?, 1.));
+        }
+        client.screenshot("neustart-klein")?;
+        scroll_update_notes(client)
+    });
+}
+
+/// A short viewport really does need scrolling. The signature must be
+/// reachable above the pinned footer, with the same controls throughout.
+fn scroll_update_notes(client: &mut Client) -> Result<()> {
+    client.resize(Viewport::PHONE)?;
+    let before = client.steady_control("RestartNow")?;
+    let restart = before.locate(&press("RestartNow"))?;
+    client.scroll(text("Neuigkeiten"), 18.)?;
+    let after = client.settled()?;
+    ensure!(restart == after.locate(&press("RestartNow"))?);
+    let signature = after.locate(&text("Signatur bestätigt (Ed25519 + SHA-256)"))?;
+    ensure!(after.window().contains(&signature, 1.) && signature.bottom() <= restart.y);
+    client.screenshot("neustart-scroll")?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "opens a passive client window: cargo dev e2e"]
 fn updater_progress_retry_and_pause() {
     e2e::run_with(Launch::new().lang("de"), |client| {
         client.devctl().post(

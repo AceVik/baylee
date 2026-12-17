@@ -94,13 +94,11 @@ impl Action {
     }
 }
 
-/// A part that folds out under the card's text: its header, whether it is
-/// out, and its lines.
+/// A fold's header. Only an open panel asks for its contents.
 pub(super) struct Fold {
     pub(super) which: UpdateFold,
     pub(super) label: String,
     pub(super) open: bool,
-    pub(super) lines: Vec<String>,
 }
 
 /// What a card says, before it is drawn.
@@ -152,22 +150,12 @@ impl Look {
                 which: UpdateFold::Notes,
                 label: Phrase::UpdateWhatsNew.text(lang).to_owned(),
                 open: card.folds.notes,
-                lines: if card.folds.notes {
-                    words::notes_lines(text)
-                } else {
-                    Vec::new()
-                },
             });
         }
         self.folds.push(Fold {
             which: UpdateFold::Details,
             label: Phrase::UpdateDetails.text(lang).to_owned(),
             open: card.folds.details,
-            lines: if card.folds.details {
-                details(card, lang)
-            } else {
-                Vec::new()
-            },
         });
     }
 
@@ -376,23 +364,36 @@ impl Look {
 
 /// The technical details: the versions, the build, the archive, whether it
 /// was verified, how the download went.
-pub(super) fn details(card: &Card, lang: Lang) -> Vec<String> {
+pub(super) fn details(card: &Card, lang: Lang) -> Vec<(char, String)> {
+    use crate::hud::glyph;
     let mut lines = Vec::new();
     let to = card
         .shown
         .map(Shown::version)
         .or(card.offered.map(|o| o.version.as_str()))
         .unwrap_or_default();
-    lines.push(Phrase::UpdateDetailVersion.fill(lang, &[card.current, to]));
+    lines.push((
+        glyph::TAG,
+        Phrase::UpdateDetailVersion.fill(lang, &[card.current, to]),
+    ));
     if let Some(offered) = card.offered {
         if !offered.target.is_empty() {
-            lines.push(Phrase::UpdateDetailTarget.fill(lang, &[&offered.target]));
+            lines.push((
+                '\u{f390}',
+                Phrase::UpdateDetailTarget.fill(lang, &[&offered.target]),
+            ));
         }
         if let Some(size) = offered.size {
-            lines.push(Phrase::UpdateDetailSize.fill(lang, &[&words::size(lang, size)]));
+            lines.push((
+                BOX,
+                Phrase::UpdateDetailSize.fill(lang, &[&words::size(lang, size)]),
+            ));
         }
         if let Some(date) = offered.published.as_deref().and_then(|at| at.get(..10)) {
-            lines.push(Phrase::UpdateDetailPublished.fill(lang, &[date]));
+            lines.push((
+                glyph::CALENDAR,
+                Phrase::UpdateDetailPublished.fill(lang, &[date]),
+            ));
         }
     }
     let verified = matches!(
@@ -406,7 +407,7 @@ pub(super) fn details(card: &Card, lang: Lang) -> Vec<String> {
         )
     );
     if verified {
-        lines.push(Phrase::UpdateDetailVerified.text(lang).to_owned());
+        lines.push((SHIELD, Phrase::UpdateDetailVerified.text(lang).to_owned()));
     }
     lines
 }

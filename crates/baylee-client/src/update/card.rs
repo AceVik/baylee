@@ -72,6 +72,11 @@ pub(super) struct CardSize {
 #[derive(Component)]
 pub(super) struct ToastScroll;
 
+/// Scroll a just-opened section into view once. Progress and subsequent
+/// resizes must not chase the reader up and down the release notes.
+#[derive(Component)]
+pub(super) struct RevealSection;
+
 /// The card's row of actions, which stays in view while the text scrolls.
 #[derive(Component)]
 pub(super) struct ToastActions;
@@ -121,6 +126,7 @@ pub(super) struct Drawn {
     /// What was offered (notes, target, archive size): rebuilding once
     /// notes arrive shows "What's new".
     offered: Option<Offered>,
+    current: String,
     folds: Folds,
     copied: bool,
     lang: Lang,
@@ -159,7 +165,7 @@ fn metrics(
 /// networked table it waits for the game's end unless the restart would bring
 /// the seat back (`resume::restart_keeps_a_networked_seat`). The menu's line
 /// says the rest there.
-#[allow(clippy::too_many_arguments)] // one card, drawn from everything it depends on
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one card, drawn from everything it depends on
 pub(super) fn show_toast(
     mut commands: Commands,
     notice: Res<UpdateNotice>,
@@ -176,7 +182,7 @@ pub(super) fn show_toast(
     input: Option<Res<InputClass>>,
     ui: Option<Res<UiScale>>,
     windows: Query<&Window>,
-    toasts: Query<Entity, With<UpdateToast>>,
+    mut parts: draw::Parts,
     mut drawn: Local<Option<Drawn>>,
     mut offer: Local<RestartOffer>,
 ) {
@@ -219,41 +225,60 @@ pub(super) fn show_toast(
     // The full release notes can be several pages. Borrow them for a
     // comparison on a quiet frame; snapshot them only when drawing.
     let visible = in_corner || at_table;
-    if visible
-        && !toasts.is_empty()
+    if !visible && parts.toasts.is_empty() {
+        *drawn = None;
+        return;
+    }
+    let retained = visible
+        && !parts.toasts.is_empty()
         && drawn.as_ref().is_some_and(|last| {
             last.lang == lang
                 && last.size == size
                 && last.at_table == at_table
                 && last.retrying == retrying
-                && last.copied == notice.copied
-                && last.folds == notice.folds
+                && last.current == notice.running()
                 && last.shown == notice.shown
                 && last.place == *place
                 && last.offered.as_ref() == offered
-        })
+        });
+    if retained
+        && drawn
+            .as_ref()
+            .is_some_and(|last| last.folds == notice.folds && last.copied == notice.copied)
     {
         return;
     }
-    if !visible && toasts.is_empty() {
-        *drawn = None;
-        return;
+    let mut offset = ScrollPosition::default();
+    if !retained {
+        // A stage change or a new scale can redraw a page of release
+        // notes mid-read. Keep its scroll offset for this release only.
+        if visible
+            && drawn.as_ref().is_some_and(|last| {
+                last.at_table == at_table
+                    && last.shown.as_ref().map(Shown::version)
+                        == notice.shown.as_ref().map(Shown::version)
+            })
+            && let Ok(position) = parts.body.single()
+        {
+            offset.clone_from(position);
+        }
+        for toast in &parts.toasts {
+            commands.entity(toast).despawn();
+        }
+        *drawn = visible.then(|| Drawn {
+            shown: notice.shown.clone(),
+            place: place.clone(),
+            retrying,
+            offered: offered.cloned(),
+            current: notice.running().to_owned(),
+            folds: notice.folds,
+            copied: notice.copied,
+            lang,
+            at_table,
+            size,
+        });
     }
-    for toast in &toasts {
-        commands.entity(toast).despawn();
-    }
-    *drawn = visible.then(|| Drawn {
-        shown: notice.shown.clone(),
-        place: place.clone(),
-        retrying,
-        offered: offered.cloned(),
-        folds: notice.folds,
-        copied: notice.copied,
-        lang,
-        at_table,
-        size,
-    });
-    let (Some(want), Some(fonts)) = (drawn.as_ref(), fonts) else {
+    let (Some(want), Some(fonts)) = (drawn.as_mut(), fonts) else {
         return;
     };
     let kit = Kit {
@@ -270,12 +295,18 @@ pub(super) fn show_toast(
         speeds: &notice.speeds,
         retry: notice.retry.as_ref(),
         offered: want.offered.as_ref(),
-        folds: want.folds,
-        copied: want.copied,
+        folds: notice.folds,
+        copied: notice.copied,
         current: notice.running(),
         at_table: want.at_table,
     };
-    let toast = spawn_card(&mut commands, kit, want.lang, &card);
+    if retained {
+        parts.refresh(&mut commands, kit, &card, want.folds, want.copied);
+        want.folds = notice.folds;
+        want.copied = notice.copied;
+        return;
+    }
+    let toast = spawn_card(&mut commands, kit, want.lang, &card, offset);
     if want.at_table {
         commands.entity(toast).insert((
             ToastPlacement(true),
@@ -522,6 +553,46 @@ pub(super) fn fit_toasts(
         let max_height = px((height - 2.0 * (padding + TOAST_BORDER) - ROW_GAP - 24.0).max(0.0));
         if node.max_height != max_height {
             node.max_height = max_height;
+        }
+    }
+}
+
+/// The layout engine clamps the *drawn* scroll amount. Keep its input in
+/// range too, so that closing a long section or making the window bigger
+/// never leaves the first wheel ticks scrolling through invisible space.
+pub(super) fn keep_reading_position(
+    mut commands: Commands,
+    sections: Query<(Entity, &ChildOf, &ComputedNode, &UiGlobalTransform), With<RevealSection>>,
+    mut panels: Query<
+        (
+            Entity,
+            &mut ScrollPosition,
+            &ComputedNode,
+            &UiGlobalTransform,
+        ),
+        With<ToastScroll>,
+    >,
+) {
+    for (entity, mut position, node, at) in &mut panels {
+        let view = node.size().y;
+        if view <= 0. {
+            continue;
+        }
+        let scale = node.inverse_scale_factor();
+        let mut by = 0.0;
+        for (group, parent, section, location) in &sections {
+            if parent.parent() != entity {
+                continue;
+            }
+            // Bring the whole group into view if it fits. For a page of
+            // notes align its header instead of jumping to its final line.
+            let top = location.translation.y - at.translation.y + (view - section.size().y) * 0.5;
+            by = (top + section.size().y - view).max(0.).min(top) * scale;
+            commands.entity(group).remove::<RevealSection>();
+        }
+        let next = crate::hud::scrolled(position.y, by, view, node.content_size().y, scale);
+        if (next - position.y).abs() > f32::EPSILON {
+            position.y = next;
         }
     }
 }

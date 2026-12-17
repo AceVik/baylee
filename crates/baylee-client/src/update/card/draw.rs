@@ -10,11 +10,12 @@ use super::{
     fill_width, meter, stats_text,
 };
 use crate::hud::{UiFonts, icon_tf, palette, tf, tf_bold};
-use crate::shellkit::controls::{self, Kit, Live};
+use crate::shellkit::controls::{self, Kit, Weight};
 use crate::shellkit::role::Role;
 use crate::shellkit::{px_fixed, tokens};
 use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::color::Mix as _;
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::ui::{percent, px};
 
@@ -476,9 +477,84 @@ fn step_row(commands: &mut Commands, kit: Kit, lang: Lang, at: Step, accent: Col
     row
 }
 
-/// A fold's header, a full-width row with its chevron, as tall as any of
-/// the kit's controls so it is easy to hit.
-fn fold_header(commands: &mut Commands, kit: Kit, fold: &Fold) -> Entity {
+/// A fold keeps its hit area (including keyboard focus) while toggling.
+#[derive(Component)]
+struct FoldView {
+    glyph: Entity,
+    chevron: Entity,
+    panel: Option<Entity>,
+}
+
+#[derive(Component)]
+struct CopyLabel;
+
+#[derive(SystemParam)]
+pub(in crate::update) struct Parts<'w, 's> {
+    pub(super) toasts: Query<'w, 's, Entity, With<UpdateToast>>,
+    pub(super) body:
+        Query<'w, 's, &'static ScrollPosition, (With<ToastScroll>, Without<ToastActions>)>,
+    headers: Query<'w, 's, (&'static ChildOf, &'static UpdateFold, &'static mut FoldView)>,
+    copy: Query<'w, 's, Entity, With<CopyLabel>>,
+}
+
+impl Parts<'_, '_> {
+    /// Keep the scroll view, footer, speed graph and unrelated panel alive.
+    /// Collapsed release notes have no text nodes, even for long releases.
+    pub(super) fn refresh(
+        &mut self,
+        commands: &mut Commands,
+        kit: Kit,
+        card: &Card,
+        previous: super::Folds,
+        copied: bool,
+    ) {
+        if card.copied != copied
+            && let Ok(label) = self.copy.single()
+        {
+            let caption = if card.copied {
+                Phrase::UpdateCopied
+            } else {
+                Phrase::UpdateCopyDetails
+            };
+            commands
+                .entity(label)
+                .insert(Text::new(caption.text(kit.language)));
+        }
+        if card.folds == previous {
+            return;
+        }
+        for (parent, which, mut view) in &mut self.headers {
+            let open = match which {
+                UpdateFold::Details => card.folds.details,
+                UpdateFold::Notes => card.folds.notes,
+            };
+            if view.panel.is_some() == open {
+                continue;
+            }
+            commands
+                .entity(view.chevron)
+                .insert(Text::new(look::chevron(open).to_string()));
+            commands.entity(view.glyph).insert(TextColor(if open {
+                tokens::ACCENT
+            } else {
+                tokens::MUTED
+            }));
+            if let Some(panel) = view.panel.take() {
+                commands.entity(panel).despawn();
+            } else {
+                let panel = fold_body(commands, kit, *which, card);
+                commands
+                    .entity(parent.parent())
+                    .insert(super::RevealSection)
+                    .add_child(panel);
+                view.panel = Some(panel);
+            }
+        }
+    }
+}
+
+/// A fold's header and optional panel form a single scrollable block.
+fn fold_header(commands: &mut Commands, kit: Kit, fold: &Fold, card: &Card) -> Entity {
     let face = commands
         .spawn((
             Node {
@@ -488,13 +564,11 @@ fn fold_header(commands: &mut Commands, kit: Kit, fold: &Fold) -> Entity {
                 column_gap: kit.m.px(8.0),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
-                border: UiRect::bottom(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(Color::NONE),
-            BorderColor::all(tokens::TRACK_OFF),
-            crate::ambience::Feel::rising_to(Color::NONE, tokens::HOVER),
+            BackgroundColor(tokens::ACCENT.with_alpha(0.06)),
+            crate::ambience::Feel::tinting_to(tokens::ACCENT.with_alpha(0.06), tokens::HOVER),
             Pickable::IGNORE,
         ))
         .id();
@@ -503,7 +577,7 @@ fn fold_header(commands: &mut Commands, kit: Kit, fold: &Fold) -> Entity {
             Text::new(fold.label.clone()),
             tf_bold(kit.fonts, kit.m.small),
             TextColor(tokens::INK),
-            TextLayout::no_wrap(),
+            TextLayout::new(Justify::Left, LineBreak::WordOrCharacter),
             Pickable::IGNORE,
         ))
         .id();
@@ -535,6 +609,8 @@ fn fold_header(commands: &mut Commands, kit: Kit, fold: &Fold) -> Entity {
         .id();
     commands.entity(words).insert(Node {
         flex_grow: 1.,
+        min_width: px_fixed(0.),
+        flex_basis: px_fixed(0.),
         ..default()
     });
     commands.entity(face).add_children(&[glyph, words, chevron]);
@@ -553,12 +629,36 @@ fn fold_header(commands: &mut Commands, kit: Kit, fold: &Fold) -> Entity {
         ))
         .id();
     commands.entity(hit).add_child(face);
-    hit
+    let group = commands
+        .spawn((
+            Node {
+                width: percent(100),
+                min_width: px_fixed(0.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(3.0),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(group).add_child(hit);
+    let panel = fold.open.then(|| {
+        let panel = fold_body(commands, kit, fold.which, card);
+        commands.entity(group).add_child(panel);
+        panel
+    });
+    commands.entity(hit).insert(FoldView {
+        glyph,
+        chevron,
+        panel,
+    });
+    group
 }
 
 /// A folded-out part's lines, in a panel of their own so the release notes
 /// read as a block.
-fn fold_body(commands: &mut Commands, kit: Kit, fold: &Fold) -> Entity {
+fn fold_body(commands: &mut Commands, kit: Kit, which: UpdateFold, card: &Card) -> Entity {
     let panel = commands
         .spawn((
             Node {
@@ -566,34 +666,127 @@ fn fold_body(commands: &mut Commands, kit: Kit, fold: &Fold) -> Entity {
                 min_width: px_fixed(0.0),
                 flex_shrink: 0.0,
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(3.0),
+                row_gap: kit.m.px(5.0),
                 padding: UiRect::axes(kit.m.px(10.0), kit.m.px(8.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(tokens::SKELETON),
+            BackgroundColor(Color::BLACK.with_alpha(0.20)),
             Pickable::IGNORE,
         ))
         .id();
-    let lines: Vec<Entity> = fold
-        .lines
-        .iter()
-        .map(|text| {
-            let ink = if fold.which == UpdateFold::Notes && !text.starts_with(['•', ' ']) {
-                tokens::INK
-            } else {
-                tokens::MUTED
-            };
-            line(commands, kit, text.clone(), ink)
-        })
-        .collect();
-    commands.entity(panel).add_children(&lines);
-    if fold.which == UpdateFold::Details {
+    if which == UpdateFold::Notes {
+        let notes = card
+            .offered
+            .and_then(|o| o.notes.as_deref())
+            .unwrap_or_default();
+        let mut separated = false;
+        for text in super::words::notes_lines(notes) {
+            if text.is_empty() {
+                separated = true;
+                continue;
+            }
+            let heading = !text.starts_with(['•', ' ']) && text.chars().count() < 48;
+            let item = line(commands, kit, text, tokens::INK);
+            if separated {
+                commands
+                    .entity(item)
+                    .entry::<Node>()
+                    .and_modify(move |mut node| {
+                        node.margin.top = kit.m.px(5.);
+                    });
+                separated = false;
+            }
+            if heading {
+                commands
+                    .entity(item)
+                    .insert((tf_bold(kit.fonts, kit.m.small), TextColor(tokens::ACCENT)));
+            }
+            commands.entity(panel).add_child(item);
+        }
+    } else {
+        for (glyph, text) in look::details(card, kit.language) {
+            let detail = detail_row(commands, kit, glyph, text);
+            commands.entity(panel).add_child(detail);
+        }
         let facts = line(commands, kit, String::new(), tokens::MUTED);
-        commands.entity(facts).insert(DetailTransfer);
+        commands
+            .entity(facts)
+            .insert((DetailTransfer, counting(kit.fonts, kit.m.small)));
+        commands
+            .entity(facts)
+            .entry::<Node>()
+            .and_modify(move |mut node| {
+                node.border = UiRect::top(px_fixed(1.));
+                node.padding = UiRect::top(kit.m.px(5.));
+                // Timing, speed, streams and retries share up to three lines
+                // at desktop width. A new sample must not move the header.
+                node.min_height = px((kit.m.small * 4.8).ceil() + kit.m.scaled(5.));
+            });
+        commands
+            .entity(facts)
+            .insert(BorderColor::all(tokens::TRACK_OFF));
         commands.entity(panel).add_child(facts);
     }
     panel
+}
+
+/// Keep the translated sentence intact. No splitting on punctuation or
+/// guessing where the value goes in another language.
+fn detail_row(commands: &mut Commands, kit: Kit, glyph: char, text: String) -> Entity {
+    let verified = glyph == look::SHIELD;
+    let mark = commands
+        .spawn((
+            Node {
+                width: kit.m.px(18.),
+                flex_shrink: 0.,
+                ..default()
+            },
+            Text::new(glyph.to_string()),
+            icon_tf(kit.fonts, kit.m.small * 0.84),
+            TextLayout::new(Justify::Center, LineBreak::NoWrap),
+            TextColor(if verified {
+                tokens::ACCENT
+            } else {
+                tokens::MUTED
+            }),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let words = line(
+        commands,
+        kit,
+        text,
+        if verified {
+            tokens::ACCENT
+        } else {
+            tokens::INK
+        },
+    );
+    commands
+        .entity(words)
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.flex_basis = px_fixed(0.);
+            node.flex_grow = 1.;
+            node.flex_shrink = 1.;
+        });
+    let mut row = commands.spawn((
+        Node {
+            width: percent(100),
+            flex_shrink: 0.,
+            align_items: AlignItems::Center,
+            column_gap: kit.m.px(7.),
+            padding: UiRect::vertical(kit.m.px(if verified { 4. } else { 0. })),
+            border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+            ..default()
+        },
+        Pickable::IGNORE,
+    ));
+    if verified {
+        row.insert(BackgroundColor(tokens::ACCENT.with_alpha(0.09)));
+    }
+    row.add_children(&[mark, words]).id()
 }
 
 /// The close mark at the card's top right: a hit area as large as the
@@ -645,66 +838,97 @@ fn close_mark(commands: &mut Commands, kit: Kit) -> Entity {
     hit
 }
 
-/// Full-width, slimmer "Release notes" (`Versionshinweise`) button with icon,
-/// subtle glass border, hover sheen, and compact text size.
-fn release_notes_button(
-    commands: &mut Commands,
-    kit: Kit,
-    label: &str,
-    does: UpdateButton,
-) -> Entity {
-    let bg = Color::srgba(0.08, 0.17, 0.22, 0.88);
-    let hot = Color::srgba(0.12, 0.25, 0.32, 0.96);
-    let rim = tokens::ACCENT.with_alpha(0.48);
+/// One full-width control or half a pair. Unlike a toolbar button the
+/// caption may wrap on a phone or with a larger text step. The kit owns
+/// its focus target, motion, sheen and pressed treatment.
+fn action_button(commands: &mut Commands, kit: Kit, action: Action) -> Entity {
+    use crate::hud::glyph;
+    let glyph = match action.does {
+        UpdateButton::RestartNow | UpdateButton::TryAgain => glyph::REFRESH,
+        UpdateButton::Later => glyph::CLOCK,
+        UpdateButton::Defer => glyph::BELL,
+        UpdateButton::Pause => look::PAUSE,
+        UpdateButton::Resume => glyph::PLAY,
+        UpdateButton::Cancel => look::CLOSE,
+        UpdateButton::CopyDetails => glyph::COPY,
+        UpdateButton::Open(_) => '\u{f0ac}',
+        UpdateButton::Move(_) | UpdateButton::KeepOld => look::FOLDER,
+        UpdateButton::TrashOld => '\u{f2ed}',
+        _ => look::INFO,
+    };
+    let wide = matches!(
+        action.does,
+        UpdateButton::Defer | UpdateButton::Open(_) | UpdateButton::Move(_)
+    );
+    let (ground, rim, tint) = match action.weight {
+        Weight::Primary => (tokens::PRIMARY, tokens::PRIMARY_EDGE, tokens::INK),
+        Weight::Ghost => (Color::NONE, tokens::TRACK_OFF, tokens::MUTED),
+        _ => (tokens::CONTROL, tokens::BORDER, tokens::ACCENT),
+    };
     let face = commands
         .spawn((
             Role::Button,
             Node {
-                width: percent(100),
-                min_height: px_fixed(kit.m.control * 0.78),
-                padding: UiRect::axes(kit.m.px(12.0), px_fixed(0.0)),
-                column_gap: kit.m.px(7.0),
+                flex_grow: 1.0,
+                min_width: px_fixed(0.0),
+                min_height: px_fixed(kit.m.control),
+                padding: UiRect::axes(kit.m.px(9.0), kit.m.px(4.0)),
+                column_gap: kit.m.px(6.0),
                 align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(bg),
+            BackgroundColor(ground),
             BorderColor::all(rim),
-            crate::ambience::Feel::tinting_to(bg, hot),
-            crate::ambience::FeelBorder {
-                rest: rim,
-                hot: tokens::ACCENT,
-                press: tokens::PRIMARY_EDGE,
-            },
-            crate::shellkit::sheen::Sheen,
         ))
         .id();
+    if action.weight != Weight::Ghost {
+        commands
+            .entity(face)
+            .insert(crate::shellkit::surfaces::elevation_control());
+    }
+    controls::attach_live_feel(commands, face, ground, action.weight);
     let icon = commands
         .spawn((
-            Text::new("\u{f0ac}"),
-            icon_tf(kit.fonts, kit.m.small * 0.84),
-            TextColor(tokens::ACCENT),
+            Text::new(glyph.to_string()),
+            icon_tf(kit.fonts, kit.m.small * 0.88),
+            TextColor(tint),
+            TextLayout::no_wrap(),
             Pickable::IGNORE,
         ))
         .id();
     let words = commands
         .spawn((
-            Text::new(label),
-            tf_bold(kit.fonts, kit.m.small * 0.92),
+            Node {
+                min_width: px_fixed(0.),
+                flex_grow: 1.,
+                flex_basis: px_fixed(0.),
+                ..default()
+            },
+            Text::new(action.label),
+            tf_bold(kit.fonts, kit.m.small),
             TextColor(tokens::INK),
-            TextLayout::no_wrap(),
+            TextLayout::new(Justify::Center, LineBreak::WordOrCharacter),
             Pickable::IGNORE,
         ))
         .id();
+    if matches!(action.does, UpdateButton::CopyDetails) {
+        commands.entity(words).insert(CopyLabel);
+    }
     commands.entity(face).add_children(&[icon, words]);
-    let hit = controls::hit(commands, kit, face, does);
-    commands.entity(hit).entry::<Node>().and_modify(|mut node| {
-        node.width = percent(100);
-        node.min_width = px_fixed(0.0);
-        node.max_width = percent(100);
-    });
+    let hit = controls::hit(commands, kit, face, action.does);
+    commands
+        .entity(hit)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            // The flex line wraps both choices to whole rows before either
+            // caption gets cramped. Keep the primary on the left otherwise.
+            node.flex_basis = if wide { percent(100) } else { kit.m.px(154.0) };
+            node.flex_grow = 1.;
+            node.min_width = px_fixed(0.0);
+            node.max_width = percent(100);
+        });
     hit
 }
 
@@ -727,31 +951,66 @@ fn action_row(commands: &mut Commands, kit: Kit, actions: Vec<Action>) -> Entity
         ))
         .id();
     for action in actions {
-        let button = if matches!(action.does, UpdateButton::Open(_)) {
-            release_notes_button(commands, kit, &action.label, action.does)
-        } else {
-            let btn = controls::button(
-                commands,
-                kit,
-                &action.label,
-                action.weight,
-                Live::Yes,
-                None,
-                action.does,
-            );
-            commands.entity(btn).entry::<Node>().and_modify(|mut node| {
-                node.min_width = px_fixed(0.0);
-                node.max_width = percent(100);
-            });
-            btn
-        };
+        let button = action_button(commands, kit, action);
         commands.entity(row).add_child(button);
     }
     row
 }
 
+/// An overflowing text column gets a draggable thumb in the existing
+/// padding. Showing it takes no width away from the words, so a wrap at the
+/// height threshold cannot make the bar appear and disappear in a loop.
+fn reading_band(commands: &mut Commands, kit: Kit, body: Entity, close: bool) -> Entity {
+    use baylee_client_kit::scrollbars::{OnlyWhenNeeded, StableGutter, slim_track, slim_width};
+    let thumb = slim_track(commands, body, false);
+    let width = slim_width(false);
+    commands.entity(thumb).insert((
+        OnlyWhenNeeded,
+        StableGutter,
+        Visibility::Hidden,
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(if close { kit.m.hit } else { 0. }),
+            bottom: px_fixed(0.),
+            right: px_fixed(-width - 2.),
+            width: px_fixed(width),
+            border_radius: BorderRadius::all(px_fixed(width * 0.5)),
+            ..default()
+        },
+    ));
+    commands
+        .spawn((
+            Node {
+                width: percent(100),
+                min_height: px_fixed(0.),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .add_children(&[body, thumb])
+        .id()
+}
+
+/// Each row has its full natural height (`flex_shrink: 0`). Wrapped text
+/// in a horizontal flex group can report its one-character-wide intrinsic
+/// height as overflow even after the label fits on one line. Only the
+/// actual row bounds should contribute to the scroll range.
+fn scroll_row(commands: &mut Commands, parent: Entity, row: Entity) {
+    commands.entity(row).entry::<Node>().and_modify(|mut node| {
+        node.overflow = Overflow::clip_y();
+    });
+    commands.entity(parent).add_child(row);
+}
+
 #[allow(clippy::too_many_lines)] // one card assembled top to bottom
-pub(super) fn spawn_card(commands: &mut Commands, kit: Kit, lang: Lang, card: &Card) -> Entity {
+pub(super) fn spawn_card(
+    commands: &mut Commands,
+    kit: Kit,
+    lang: Lang,
+    card: &Card,
+    offset: ScrollPosition,
+) -> Entity {
     let look = Look::of(card, lang);
     let width = kit.m.scaled(CARD_WIDTH);
     let pad = kit.m.pad.min(kit.m.scaled(14.0));
@@ -802,7 +1061,7 @@ pub(super) fn spawn_card(commands: &mut Commands, kit: Kit, lang: Lang, card: &C
     let body = commands
         .spawn((
             ToastScroll,
-            ScrollPosition::default(),
+            offset,
             Node {
                 width: percent(100),
                 min_width: px_fixed(0.0),
@@ -814,33 +1073,30 @@ pub(super) fn spawn_card(commands: &mut Commands, kit: Kit, lang: Lang, card: &C
             },
         ))
         .id();
-    commands.entity(toast).add_child(body);
+    let band = reading_band(commands, kit, body, look.close);
+    commands.entity(toast).add_child(band);
     let title = title_row(commands, kit, &look, pad);
-    commands.entity(body).add_child(title);
+    scroll_row(commands, body, title);
     if let Some(at) = look.step {
         let steps = step_row(commands, kit, lang, at, look.accent);
-        commands.entity(body).add_child(steps);
+        scroll_row(commands, body, steps);
     }
     if let Some(stage) = look.fetch {
         let part = meter_part(commands, kit, lang, stage, card.progress);
-        commands.entity(body).add_child(part);
+        scroll_row(commands, body, part);
     }
     if look.graph {
         let stats = stats_text(card.progress, card.retry, lang);
         let graph = graph_row(commands, kit, card.speeds, &stats, card.retry.is_some());
-        commands.entity(body).add_child(graph);
+        scroll_row(commands, body, graph);
     }
     for text in &look.lines {
         let said = line(commands, kit, text.clone(), palette::MUTED);
-        commands.entity(body).add_child(said);
+        scroll_row(commands, body, said);
     }
     for fold in &look.folds {
-        let header = fold_header(commands, kit, fold);
-        commands.entity(body).add_child(header);
-        if fold.open && !fold.lines.is_empty() {
-            let part = fold_body(commands, kit, fold);
-            commands.entity(body).add_child(part);
-        }
+        let header = fold_header(commands, kit, fold, card);
+        scroll_row(commands, body, header);
     }
     let close = look.close;
     if !look.actions.is_empty() {
@@ -861,7 +1117,7 @@ pub(super) fn spawn_card(commands: &mut Commands, kit: Kit, lang: Lang, card: &C
             ))
             .id();
         let row = action_row(commands, kit, look.actions);
-        commands.entity(actions).add_child(row);
+        scroll_row(commands, actions, row);
         commands.entity(toast).add_child(actions);
     }
     if close {
