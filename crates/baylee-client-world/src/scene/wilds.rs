@@ -1,14 +1,18 @@
-//! The road from Sonnenhain to Sternhafen. The editor's rectangles are
-//! crops, open water and lava beds. Discs support fruit trees, willows
-//! and crags. Keep both scenery and its depth occluder on the same anchor.
+//! Field, marsh, ridge, glacier and canyon. Rectangles are banks, fields
+//! or ice shelves. Discs support trees, crags and local landmarks.
+//! Keep scenery and its depth occluder on the same anchor.
 
+mod beacons;
 mod fen;
+mod frost;
+mod gorge;
+mod groundcover;
 mod meadow;
 mod ridge;
 #[cfg(test)]
 mod tests;
 
-use baylee_world_protocol::{Footprint, Zone};
+use baylee_world_protocol::{Footprint, Point, Prop, Zone};
 use bevy::{light::NotShadowCaster, prelude::*};
 
 use super::{
@@ -21,7 +25,7 @@ const TIMBER: u32 = 0x55_32_25;
 const OAK: u32 = 0x9a_5b_32u32;
 const IRON: u32 = 0x32_2c_35;
 
-fn tint(hex: u32) -> Vec3 {
+pub(super) fn tint(hex: u32) -> Vec3 {
     Vec4::from_array(rgb(hex)).truncate()
 }
 
@@ -57,7 +61,9 @@ pub(crate) fn blades(
     }
 }
 
-struct Mill {
+/// The axle faces the main road. The tower owns its independently turning
+/// wheel and its fading material, including for the two celestial beacons.
+struct Mechanism {
     tower: Patch,
     rotor: Patch,
     hub: Vec3,
@@ -66,7 +72,7 @@ struct Mill {
     radius: f32,
 }
 
-impl Mill {
+impl Mechanism {
     /// Share a private material between the rotor and its support. Both
     /// fade together when they obscure the hero.
     fn mount(self, draw: &mut Painter, at: Vec3, radius: f32) {
@@ -93,10 +99,28 @@ impl Mill {
     }
 }
 
+pub(super) fn outcrop(
+    draw: &mut Painter,
+    art: Patch,
+    pose: Transform,
+    radius: f32,
+    height: f32,
+) -> Entity {
+    let mesh = draw.meshes.add(art.dressed(pose));
+    let material = weathered(draw);
+    let entity = draw.prop(mesh, material, pose);
+    draw.commands.entity(entity).insert(Cover {
+        radius,
+        height,
+        transparent: false,
+    });
+    entity
+}
+
 /// One local batch for scene highlights. Colour above one feeds the existing
 /// bloom pass. Airborne motes move in the same time domain as the rest of the
 /// scene and stop with reduced motion.
-fn radiance(draw: &mut Painter, patch: Patch, origin: Vec3, gain: Vec3) -> Entity {
+pub(super) fn radiance(draw: &mut Painter, patch: Patch, origin: Vec3, gain: Vec3) -> Entity {
     let material = draw.materials.add(StandardMaterial {
         base_color: Color::linear_rgb(gain.x, gain.y, gain.z),
         unlit: true,
@@ -127,7 +151,7 @@ fn motes(draw: &mut Painter, pond: Rect, gain: Vec3, rng: &mut Scatter) {
     });
 }
 
-fn blocked(at: Vec3, obstacles: &[Footprint]) -> bool {
+pub(super) fn blocked(at: Vec3, obstacles: &[Footprint]) -> bool {
     obstacles.iter().any(|&item| match item {
         Footprint::Rect { min, max } => {
             let lo = ground(min);
@@ -140,70 +164,34 @@ fn blocked(at: Vec3, obstacles: &[Footprint]) -> bool {
     })
 }
 
-/// Split the ground cover into sectors. A close view only draws the nearby
-/// verge, and the distant view reuses the garden's compact wind proxies.
-fn verge(draw: &mut Painter, zone: Zone, obstacles: &[Footprint]) {
-    let mut seed = Scatter(0x54f1_7be1);
-    for x in -2..2 {
-        for z in -2..2 {
-            let mut herbs = garden::Planting::default();
-            let mut pebbles = Patch::default();
-            let mut grass = false;
-            let mut stones = false;
-            let mut cluster = || {
-                Vec3::new(
-                    (x as f32 + seed.unit()) * 14.,
-                    -0.007,
-                    (z as f32 + seed.unit()) * 14.,
-                )
-            };
-            let mut rng = Scatter(((x + 2) * 4 + z + 2) as u32);
-            for _ in 0..84 {
-                let p = cluster();
-                let margin = terrain::trail_distance(zone, p.xz());
-                if margin < 1.75 || blocked(p, obstacles) {
-                    continue;
-                }
-                let clump = rng.range(0.48, 1.06);
-                if zone == Zone::Ridge || rng.unit() < 0.21 {
-                    let extent = rng.range(0.04, 0.19);
-                    wood::slate(
-                        &mut pebbles,
-                        p,
-                        Vec3::new(1.0, 0.54, 0.71) * extent,
-                        &mut rng,
-                    );
-                    stones = true;
-                    if zone == Zone::Ridge && rng.unit() < 0.67 {
-                        continue;
-                    }
-                }
-                for _ in 0..3 {
-                    let delta = Vec3::new(rng.range(-0.4, 0.4), 0., rng.range(-0.4, 0.4));
-                    garden::tuft(&mut herbs, p + delta, clump, &mut rng);
-                }
-                let roadside = zone == Zone::Meadow && margin < 4.;
-                let chance = if roadside { 0.18 } else { 0.073 };
-                if zone != Zone::Ridge && rng.unit() < chance {
-                    let size = if zone == Zone::Meadow { 1.15 } else { 0.61 };
-                    garden::flowering_bush(&mut herbs, p, size * clump, &mut rng);
-                }
-                grass = true;
-            }
-            if grass {
-                garden::bed(draw, herbs, Vec3::ZERO);
-            }
-            if stones {
-                draw.detail(pebbles, Vec3::ZERO);
-            }
-        }
-    }
+/// Reuse the same culled sectors across the highlands.
+pub(super) fn understory(draw: &mut Painter, zone: Zone, obstacles: &[Footprint]) {
+    groundcover::paint(draw, zone, obstacles, true);
 }
 
-pub(super) fn paint(draw: &mut Painter, zone: Zone, obstacles: &[Footprint]) {
+/// In the outer camps the collision circles under stalls, columns and crates
+/// are painted by the scenery kit. Older compact maps have no such markers.
+fn supplied_by_kit(zone: Zone, center: Point, radius: i16, scenery: &[Prop]) -> bool {
+    matches!(zone, Zone::Meadow | Zone::Fen | Zone::Ridge)
+        && !center.within(Point::COMPACT)
+        && matches!(radius, 1..=6 | 16..=18)
+        && scenery
+            .iter()
+            .any(|prop| prop.at.distance_squared(center) <= i64::from(radius).pow(2))
+}
+
+pub(super) fn paint(
+    draw: &mut Painter,
+    zone: Zone,
+    obstacles: &[Footprint],
+    extent: i16,
+    scenery: &[Prop],
+) {
     let mut rng = Scatter(0xb39c_7d2f);
     let mut beds = 0;
-    let mut landmark = false;
+    let mut landmarks = 0;
+    let expanded = extent > Point::COMPACT;
+    let (max_beds, max_mills) = if expanded { (7, 2) } else { (4, 1) };
     for &base in obstacles {
         if !base.valid() {
             continue;
@@ -216,36 +204,51 @@ pub(super) fn paint(draw: &mut Painter, zone: Zone, obstacles: &[Footprint]) {
                 };
                 // Keep editor changes bounded. Dense planting, sockets for
                 // moving lights and shore furniture are limited per region.
-                let rich = beds < 4 && rect.size().min_element() >= 3.;
+                let rich = beds < max_beds && rect.size().min_element() >= 3.;
                 beds += 1;
                 match zone {
                     Zone::Meadow => meadow::grain(draw, rect, rich, &mut rng),
                     Zone::Fen => fen::shore(draw, rect, rich, &mut rng),
                     Zone::Ridge => ridge::fissure(draw, rect, rich, &mut rng),
+                    Zone::Frost => frost::ice(draw, rect, rich, &mut rng),
+                    Zone::Gorge => gorge::oasis(draw, rect, rich, &mut rng),
                     _ => {}
                 }
             }
             Footprint::Disc { center, radius } => {
                 let at = ground(center);
                 let r = f32::from(radius) / 10.;
+                if supplied_by_kit(zone, center, radius, scenery) {
+                    continue;
+                }
                 match zone {
-                    Zone::Meadow | Zone::Ridge if !landmark && (20..=30).contains(&radius) => {
+                    Zone::Meadow | Zone::Ridge
+                        if landmarks < max_mills && (20..=30).contains(&radius) =>
+                    {
                         let mill = if zone == Zone::Meadow {
                             meadow::windmill(&mut rng)
                         } else {
                             ridge::winding_house(&mut rng)
                         };
                         mill.mount(draw, at, r);
-                        landmark = true;
+                        landmarks += 1;
+                    }
+                    Zone::Frost | Zone::Gorge if landmarks == 0 && (30..=34).contains(&radius) => {
+                        beacons::mount(draw, zone, at, r);
+                        landmarks += 1;
                     }
                     Zone::Meadow if radius >= 10 => meadow::hay(draw, at, r),
                     Zone::Meadow => meadow::orchard(draw, at, r, &mut rng),
                     Zone::Fen => fen::willow(draw, at, r, &mut rng),
                     Zone::Ridge => ridge::crag(draw, at, r, &mut rng),
+                    Zone::Frost if radius >= 20 => frost::spire(draw, at, r, &mut rng),
+                    Zone::Frost => frost::fir(draw, at, r, &mut rng),
+                    Zone::Gorge if radius >= 20 => gorge::mesa(draw, at, r, &mut rng),
+                    Zone::Gorge => gorge::palm(draw, at, r, &mut rng),
                     _ => {}
                 }
             }
         }
     }
-    verge(draw, zone, obstacles);
+    groundcover::paint(draw, zone, obstacles, expanded);
 }

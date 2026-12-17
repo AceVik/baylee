@@ -421,6 +421,14 @@ impl WorldClient {
                 let Some(view) = self.view.as_mut().filter(|v| v.me.zone == zone) else {
                     return;
                 };
+                // A pre-v4 realm still uses compact outdoor maps. Discard
+                // the entire delta if even one position exceeds its edge.
+                let radius = view.routes.radius(zone);
+                if actors.iter().any(|p| !p.at.within(radius))
+                    || npcs.iter().any(|p| !p.at.within(radius))
+                {
+                    return;
+                }
                 update_positions(view, &actors, &npcs);
                 if self.dialogue.is_some_and(|id| !in_reach(view, id)) {
                     self.end_dialogue();

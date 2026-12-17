@@ -26,6 +26,7 @@ pub use input::EnemyHover;
 pub use input::follow::can_follow;
 pub use item_art::item_png;
 pub use scene::fire::sconces;
+pub use scene::map_roads;
 
 /// Injected presses target a passive harness window even without OS focus.
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
@@ -91,6 +92,7 @@ impl Plugin for WorldScenePlugin {
                         scene::frame_portrait,
                         scene::fire::animate,
                         scene::wilds::blades,
+                        scene::highlands::animate,
                     ),
                 )
                     .chain()

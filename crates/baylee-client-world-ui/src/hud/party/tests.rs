@@ -77,6 +77,10 @@ fn both_districts_allow_rally_to_idle_members_in_the_new_wilds() {
         (Zone::Capital, Zone::Meadow),
         (Zone::Harbor, Zone::Fen),
         (Zone::Town, Zone::Ridge),
+        (Zone::Town, Zone::Frost),
+        (Zone::Harbor, Zone::Gorge),
+        (Zone::Town, Zone::Bloom),
+        (Zone::Capital, Zone::Summit),
     ] {
         let mut game = app();
         let mut view = group();

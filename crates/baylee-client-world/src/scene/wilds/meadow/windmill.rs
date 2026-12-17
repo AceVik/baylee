@@ -1,10 +1,10 @@
 //! A stone foot, limewashed tapered tower, cedar shakes and four flax sails.
 //! Build the rotor about its axle, independently of the mill's world yaw.
 
-use super::super::{GOLD, IRON, Mill, OAK, Patch, Scatter, TIMBER, radial};
+use super::super::{GOLD, IRON, Mechanism, OAK, Patch, Scatter, TIMBER, radial};
 use bevy::prelude::*;
 
-pub(in crate::scene::wilds) fn windmill(rng: &mut Scatter) -> Mill {
+pub(in crate::scene::wilds) fn windmill(rng: &mut Scatter) -> Mechanism {
     let mut tower = Patch::default();
     let up = Vec3::Y;
     tower.stem(-0.02 * up, 3.99 * up, 1.67, 1.05, 24, 0xf3_ce_98);
@@ -68,7 +68,7 @@ pub(in crate::scene::wilds) fn windmill(rng: &mut Scatter) -> Mill {
     roof(&mut tower, rng);
     let hub = Vec3::new(0., 3.46, 2.06);
     tower.stem(hub - Vec3::Z, hub, 0.18, 0.15, 12, IRON);
-    Mill {
+    Mechanism {
         tower,
         rotor: sails(),
         hub,

@@ -2,12 +2,15 @@
 //! pass as the buildings. The river clock is Bevy's own render clock.
 mod distance;
 mod ground;
-pub(in crate::scene) use ground::trail_distance;
+mod roads;
+pub(in crate::scene) use ground::compact_distance;
+pub use roads::map_roads;
+pub(in crate::scene) use roads::trail_distance;
 #[cfg(test)]
 mod tests;
 mod textures;
 
-use baylee_world_protocol::{Footprint, Zone};
+use baylee_world_protocol::{Footprint, Point, Snapshot, Zone};
 use bevy::{
     asset::embedded_asset,
     ecs::system::SystemParam,
@@ -84,7 +87,8 @@ pub(crate) struct Terrain {
     stone: Handle<Image>,
     #[texture(103)]
     soil: Handle<Image>,
-    // Surface (-1 vault, 0 land, 1 canal, 2 marsh, 3 sea), clock and outfall spacing.
+    // Surface (-1 vault, 0 land, 1 canal, 2 pools, 3 sea), clock, biome.
+    // Only the canal reuses zw for its outfall spacing.
     #[uniform(104)]
     water: Vec4,
     #[uniform(104)]
@@ -140,7 +144,7 @@ fn surface(
 pub(super) fn paint(
     draw: &mut Painter,
     zone: Zone,
-    obstacles: &[Footprint],
+    snapshot: &Snapshot,
     assets: &mut TerrainAssets,
 ) {
     let [grass, stone, soil] = assets.tiles();
@@ -156,10 +160,13 @@ pub(super) fn paint(
         detail: grass,
         stone,
         soil,
-        water: if zone == Zone::Dungeon {
-            -Vec4::X
-        } else {
-            Vec4::ZERO
+        water: match zone {
+            Zone::Dungeon => -Vec4::X,
+            Zone::Frost => Vec4::Z,
+            Zone::Gorge => 2. * Vec4::Z,
+            Zone::Bloom => 3. * Vec4::Z,
+            Zone::Summit => 4. * Vec4::Z,
+            _ => Vec4::ZERO,
         },
         boat: Vec4::ZERO,
         wake: Vec4::ZERO,
@@ -169,17 +176,22 @@ pub(super) fn paint(
             Zone::Meadow => Vec4::new(1.38, 1.08, 0.70, 0.53),
             Zone::Fen => Vec4::new(0.66, 1.04, 1.21, 1.58),
             Zone::Ridge => Vec4::new(0.64, 0.51, 0.54, 0.25),
+            Zone::Frost => Vec4::new(1., 1., 1., 0.71),
+            Zone::Gorge => Vec4::new(1., 1., 1., 0.13),
+            Zone::Bloom => Vec4::new(1., 1., 1., 1.17),
+            Zone::Summit => Vec4::new(1., 1., 1., 1.35),
             Zone::Capital => Vec4::new(1.37, 1.20, 0.98, 0.62),
             Zone::Harbor => Vec4::new(1.04, 1.08, 1.17, 1.24),
             _ => Vec4::ONE,
         },
     };
-    let [fine, coarse] = ground::meshes(zone).map(|mesh| draw.meshes.add(mesh));
+    let expanded = snapshot.routes.radius(zone) > Point::COMPACT;
+    let [fine, coarse] = ground::meshes(zone, expanded).map(|mesh| draw.meshes.add(mesh));
     let land = surface(draw, assets, fine.clone(), terrain.clone());
     draw.commands
         .entity(land)
         .insert(super::lod::Detail::new(fine, coarse, None));
-    distance::paint(draw, zone);
+    distance::paint(draw, zone, expanded);
     let mut channel = Patch::default();
     match zone {
         Zone::Town => {
@@ -206,9 +218,9 @@ pub(super) fn paint(
             );
             terrain.water.x = 3.;
         }
-        Zone::Fen => {
+        Zone::Fen | Zone::Gorge | Zone::Bloom => {
             let mut wet = false;
-            for &obstacle in obstacles {
+            for &obstacle in &snapshot.obstacles {
                 if let Footprint::Rect { min, max } = obstacle {
                     let a = crate::ground(min);
                     let b = crate::ground(max);

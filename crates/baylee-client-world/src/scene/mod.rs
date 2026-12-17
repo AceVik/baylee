@@ -10,17 +10,20 @@ mod dungeon;
 pub(super) mod fire;
 mod garden;
 mod geometry;
+pub(super) mod highlands;
 mod homeland;
 mod kit;
 pub(super) mod lod;
 mod magic;
 mod market;
+mod outskirts;
 mod reveal;
 mod shore;
 mod terrain;
 mod town;
 pub(super) mod wilds;
 mod wood;
+pub use terrain::map_roads;
 
 use baylee_world_protocol::Zone;
 use bevy::light::NotShadowCaster;
@@ -269,14 +272,23 @@ pub(super) fn paint(
     match view {
         View::Explore(zone, exit) => {
             let Some(snapshot) = snapshot else { return };
-            terrain::paint(&mut draw, zone, &snapshot.obstacles, terrain);
-            magic::weather(&mut draw, zone);
+            terrain::paint(&mut draw, zone, snapshot, terrain);
+            magic::weather(&mut draw, zone, snapshot.routes.radius(zone));
             match zone {
                 Zone::Town => town::paint(&mut draw),
-                Zone::Forest => wood::paint(&mut draw),
+                Zone::Forest => wood::paint(&mut draw, snapshot),
                 Zone::Dungeon => dungeon::paint(&mut draw, &snapshot.obstacles),
-                Zone::Meadow | Zone::Fen | Zone::Ridge => {
-                    wilds::paint(&mut draw, zone, &snapshot.obstacles);
+                Zone::Meadow | Zone::Fen | Zone::Ridge | Zone::Frost | Zone::Gorge => {
+                    wilds::paint(
+                        &mut draw,
+                        zone,
+                        &snapshot.obstacles,
+                        snapshot.routes.radius(zone),
+                        &snapshot.scenery,
+                    );
+                }
+                Zone::Bloom | Zone::Summit => {
+                    highlands::paint(&mut draw, zone, &snapshot.obstacles);
                 }
                 Zone::Capital | Zone::Harbor => {
                     city::paint(&mut draw, zone, &snapshot.obstacles);

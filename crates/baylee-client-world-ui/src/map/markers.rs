@@ -105,7 +105,7 @@ impl Canvas<'_, '_, '_> {
                 .any(|a| a.id != view.me.id && a.zone == zone)
                 .then_some(Symbol::Party),
         ];
-        let size = self.kit.m.scaled(18.);
+        let size = self.kit.m.scaled(16.);
         for mark in marks.into_iter().flatten() {
             let slot = self.node(row, centred(size));
             self.symbol(slot, mark, size);
@@ -194,7 +194,10 @@ impl Canvas<'_, '_, '_> {
             } else {
                 name
             };
-            let label = (caption, label_on_left(npc.at.x));
+            let label = (
+                caption,
+                label_on_left(npc.at.x, view.routes.radius(view.me.zone)),
+            );
             self.pin(plot, chart, Subject::Inhabitant(i), symbol, Some(label));
         }
         for (i, exit) in view.exits.iter().enumerate() {
@@ -210,7 +213,7 @@ impl Canvas<'_, '_, '_> {
         if let Some(place) = view.me.portal {
             let label = (
                 self.tr(Phrase::WorldReturnPortal),
-                label_on_left(place.town.x),
+                label_on_left(place.town.x, view.routes.radius(view.me.zone)),
             );
             self.pin(plot, chart, Subject::Portal, Symbol::Portal, Some(label));
         }
@@ -433,8 +436,8 @@ impl Canvas<'_, '_, '_> {
 
 // Face away from the central path and the hero's arrival point, but
 // turn inscriptions back into the chart in the outer chambers.
-fn label_on_left(x: i16) -> bool {
-    if x.unsigned_abs() >= 110 {
+fn label_on_left(x: i16, radius: i16) -> bool {
+    if x.unsigned_abs() >= radius.unsigned_abs() * 11 / 24 {
         x > 0
     } else {
         x < 0

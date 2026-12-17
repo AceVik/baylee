@@ -4,7 +4,7 @@
 mod windmill;
 pub(super) use windmill::windmill;
 
-use super::{Cover, IRON, OAK, Painter, Patch, Scatter, TIMBER, garden, radial, tint, weathered};
+use super::{IRON, OAK, Painter, Patch, Scatter, TIMBER, garden, outcrop, radial, tint};
 use bevy::prelude::*;
 
 pub(super) fn orchard(draw: &mut Painter, at: Vec3, radius: f32, rng: &mut Scatter) {
@@ -97,14 +97,7 @@ pub(super) fn hay(draw: &mut Painter, at: Vec3, radius: f32) {
     let pose = Transform::from_translation(at)
         .with_rotation(Quat::from_rotation_y(-0.09))
         .with_scale(Vec3::splat(radius));
-    let mesh = draw.meshes.add(art.dressed(pose));
-    let material = weathered(draw);
-    let entity = draw.prop(mesh, material, pose);
-    draw.commands.entity(entity).insert(Cover {
-        radius,
-        height: radius * 1.78,
-        transparent: false,
-    });
+    outcrop(draw, art, pose, radius, radius * 1.78);
 }
 
 fn barley(plants: &mut garden::Planting, p: Vec3, size: f32, rng: &mut Scatter) {

@@ -16,6 +16,14 @@ fn capital() -> Box<Snapshot> {
         (Zone::Fen, 6),
         (Zone::Ridge, 7),
         (Zone::Ridge, 10),
+        (Zone::Frost, 11),
+        (Zone::Frost, 15),
+        (Zone::Gorge, 16),
+        (Zone::Gorge, 20),
+        (Zone::Bloom, 21),
+        (Zone::Bloom, 25),
+        (Zone::Summit, 26),
+        (Zone::Summit, 30),
         (Zone::Dungeon, 8),
         (Zone::Dungeon, 50),
     ]);
@@ -27,6 +35,11 @@ fn capital() -> Box<Snapshot> {
             at: Point { x: -210, z: 10 },
             edge: Point { x: -235, z: 10 },
             to: Zone::Meadow,
+        },
+        Exit {
+            at: Point { x: 210, z: 0 },
+            edge: Point { x: 235, z: 0 },
+            to: Zone::Summit,
         },
     ];
     city.exit = city.exits[0].at;
@@ -52,10 +65,18 @@ fn all_districts_fit_and_only_local_exits_request_a_walk() {
             "Hafenviertel",
             "Sternhafen · Oberstadt",
             "Sicheres Gebiet",
+            "Frosthain",
+            "Sonnenklamm",
+            "Mondblütenhain",
+            "Sturmkrone",
             "1–3",
             "4–6",
             "7–10",
             "8–50",
+            "11–15",
+            "16–20",
+            "21–25",
+            "26–30",
         ] {
             // A gate's pin, its hidden tooltip, and the destination card
             // all use the same name. Measure the actual grid label.
@@ -72,7 +93,7 @@ fn all_districts_fit_and_only_local_exits_request_a_walk() {
                 false
             });
         }
-        let [coast, mountains, fields] = [0, 1, 2].map(|i| {
+        let [coast, mountains, fields, summit] = [0, 1, 2, 3].map(|i| {
             let id = control(&mut game, "atlas-trip", i).unwrap();
             let rect = bounds(game.world(), id);
             assert!(rect.width() >= 114. && rect.height() >= 54., "{rect:?}");
@@ -81,7 +102,8 @@ fn all_districts_fit_and_only_local_exits_request_a_walk() {
         });
         assert!(mountains.max.y < fields.min.y && fields.max.y < coast.min.y);
         assert!(fields.max.x < mountains.min.x && fields.max.x < coast.min.x);
-        assert!(control(&mut game, "atlas-trip", 3).is_none());
+        assert!(mountains.max.x < summit.min.x && (summit.min.y - fields.min.y).abs() < 1.);
+        assert!(control(&mut game, "atlas-trip", 4).is_none());
         assert_eq!(targets(&mut game), [Subject::Exit(2); 2]);
         press(&mut game, "atlas-trip", 2);
         let client = game.world().resource::<WorldClient>();
@@ -91,6 +113,37 @@ fn all_districts_fit_and_only_local_exits_request_a_walk() {
         );
         assert!(client.outbox.is_empty());
     }
+}
+
+#[test]
+fn v3_keeps_the_small_scale_without_a_phantom_fourth_column() {
+    let mut city = capital();
+    city.routes = RegionMap::new(
+        [
+            (Zone::Town, Zone::Forest),
+            (Zone::Forest, Zone::Dungeon),
+            (Zone::Town, Zone::Meadow),
+            (Zone::Forest, Zone::Fen),
+            (Zone::Meadow, Zone::Fen),
+            (Zone::Fen, Zone::Ridge),
+            (Zone::Meadow, Zone::Capital),
+            (Zone::Ridge, Zone::Capital),
+            (Zone::Capital, Zone::Harbor),
+        ]
+        .into_iter()
+        .flat_map(|(a, b)| [(a, b), (b, a)]),
+    );
+    city.exits.retain(|e| e.to != Zone::Summit);
+    assert!(city.valid());
+    assert_eq!(super::super::regions::columns(&city), 3);
+    assert_eq!(city.routes.radius(Zone::Fen), Point::COMPACT);
+    let mut game = layout(UVec2::new(1280, 720));
+    show(&mut game, Event::View(city));
+    press(&mut game, "map", 0);
+    game.update();
+    let id = control(&mut game, "atlas-trip", 0).unwrap();
+    assert!(bounds(game.world(), id).width() > 137.);
+    assert!(control(&mut game, "atlas-trip", 3).is_none());
 }
 
 #[test]
@@ -167,12 +220,18 @@ fn harbour_piers_and_the_three_wilderness_surfaces_match_their_footprints() {
         min: Point { x: left, z: 40 },
         max: Point { x: right, z: 160 },
     };
-    let docks = ink::landscape(Zone::Harbor, &[water(-100, -20), water(20, 100)], &[], &[]);
-    let fen = ink::landscape(Zone::Fen, &[water(20, 100)], &[], &[]);
-    let ridge = ink::landscape(Zone::Ridge, &[water(20, 100)], &[], &[]);
-    let fields = ink::landscape(Zone::Meadow, &[water(20, 100)], &[], &[]);
+    let docks = ink::landscape(
+        Zone::Harbor,
+        240,
+        &[water(-100, -20), water(20, 100)],
+        &[],
+        &[],
+    );
+    let fen = ink::landscape(Zone::Fen, 240, &[water(20, 100)], &[], &[]);
+    let ridge = ink::landscape(Zone::Ridge, 240, &[water(20, 100)], &[], &[]);
+    let fields = ink::landscape(Zone::Meadow, 240, &[water(20, 100)], &[], &[]);
     let warm = |pixels: &[u8], x: usize, z: usize| {
-        let stride = ink::SIZE / ink::METRES as usize;
+        let stride = ink::SIZE / ink::span(240) as usize;
         let start = 4 * (ink::SIZE * (ink::SIZE / 2 + z * stride) + ink::SIZE / 2 + x * stride);
         pixels[start] > pixels[start + 2]
     };

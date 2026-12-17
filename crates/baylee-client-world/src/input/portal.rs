@@ -43,11 +43,19 @@ impl Route {
             *self = Self {
                 portal: Some(trip),
                 last: Some(at),
+                previous: Some(world.me.at),
                 until: now + TIMEOUT * 2.,
                 turn_until: now + HOLD_DELAY,
                 ..Self::default()
             };
             return Some(vec![Intent::Move(at)]);
+        }
+        // A winding path across a full wilderness can exceed thirty
+        // seconds. Only an authoritative movement renews the deadline.
+        // The expiry check above prevents a late packet reviving a trip.
+        if self.previous != Some(world.me.at) {
+            self.previous = Some(world.me.at);
+            self.until = now + TIMEOUT * 2.;
         }
         Some(vec![])
     }
@@ -140,6 +148,37 @@ mod tests {
         assert!(route.through_portal(&world, 5.1, false, None).is_none());
         world.me.zone = gate.to;
         assert!(resolve(&world, trip).is_none());
+    }
+
+    #[test]
+    fn a_long_detour_can_finish_but_a_stalled_walk_cannot_restart() {
+        let mut world = crate::tests::snapshot(Zone::Bloom);
+        let gate = world
+            .exits
+            .iter()
+            .find(|e| e.to == Zone::Summit)
+            .unwrap()
+            .at;
+        let trip = AtlasTrip::Exit(Zone::Bloom, Zone::Summit);
+        for moving in [true, false] {
+            let mut route = Route::default();
+            world.me.at = Point { x: 0, z: -450 };
+            assert_eq!(
+                route.through_portal(&world, 0., true, Some(trip)),
+                Some(vec![Intent::Move(gate)])
+            );
+            if moving {
+                world.me.at.z = 100;
+            }
+            assert_eq!(route.through_portal(&world, 20., false, None), Some(vec![]));
+            world.me.at = gate;
+            let expected = if moving { vec![Intent::Travel] } else { vec![] };
+            assert_eq!(
+                route.through_portal(&world, 32., false, None),
+                Some(expected)
+            );
+            assert!(route.portal.is_none());
+        }
     }
 
     #[test]

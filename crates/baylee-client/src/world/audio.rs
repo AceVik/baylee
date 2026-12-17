@@ -195,7 +195,15 @@ fn listen(
         Zone::Town => Some(Place::Adventure),
         Zone::Forest => Some(Place::Whisperwood),
         Zone::Dungeon => Some(Place::EchoVault),
-        Zone::Meadow | Zone::Fen | Zone::Ridge | Zone::Capital | Zone::Harbor => None,
+        Zone::Meadow
+        | Zone::Fen
+        | Zone::Ridge
+        | Zone::Capital
+        | Zone::Harbor
+        | Zone::Frost
+        | Zone::Gorge
+        | Zone::Bloom
+        | Zone::Summit => None,
     };
     if view.battling || view.paused {
         return request;

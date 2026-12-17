@@ -36,13 +36,7 @@ fn take(game: &mut App) -> Option<Intent> {
 
 #[test]
 fn resting_is_available_in_both_districts_but_not_in_the_wilds() {
-    for zone in [
-        Zone::Capital,
-        Zone::Harbor,
-        Zone::Meadow,
-        Zone::Fen,
-        Zone::Ridge,
-    ] {
+    for zone in Zone::ALL {
         let mut game = app();
         let mut view = snapshot();
         view.me.rpg.life = Some(2);

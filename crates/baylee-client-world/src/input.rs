@@ -94,15 +94,17 @@ pub(super) struct Pointer<'w, 's> {
     wheel: MessageReader<'w, 's, MouseWheel>,
 }
 
-fn coordinate(metres: f32) -> i16 {
+fn coordinate(metres: f32, radius: i16) -> i16 {
     // At zone edges a held pointer can run off the map. Stop at the boundary.
-    (metres * 10.0).round().clamp(-240.0, 240.0) as i16
+    (metres * 10.0)
+        .round()
+        .clamp(-f32::from(radius), f32::from(radius)) as i16
 }
 
-fn tile(p: Vec3) -> Point {
+fn tile(p: Vec3, radius: i16) -> Point {
     Point {
-        x: coordinate(p.x),
-        z: coordinate(p.z),
+        x: coordinate(p.x, radius),
+        z: coordinate(p.z, radius),
     }
 }
 
@@ -208,7 +210,7 @@ impl Pointer<'_, '_> {
         {
             return Some((world.me.at, None));
         }
-        Some((tile(contact), None))
+        Some((tile(contact, world.routes.radius(world.me.zone)), None))
     }
 }
 
@@ -598,11 +600,19 @@ mod tests {
 
     #[test]
     fn protocol_positions_and_clicks_match_even_at_map_edges() {
-        for x in -240..=240 {
-            let p = Point { x, z: -x };
-            assert_eq!(tile(ground(p)), p);
+        for radius in [Point::COMPACT, Point::LIMIT] {
+            for x in -radius..=radius {
+                let p = Point { x, z: -x };
+                assert_eq!(tile(ground(p), radius), p);
+            }
+            assert_eq!(
+                tile(Vec3::new(54.0, 0.0, -49.0), radius),
+                Point {
+                    x: radius,
+                    z: -radius
+                }
+            );
         }
-        assert_eq!(tile(Vec3::new(31.0, 0.0, -29.0)), Point { x: 240, z: -240 });
     }
 
     #[test]
@@ -617,7 +627,7 @@ mod tests {
             }
             assert_eq!(portal(above(Point::default()), &view), None);
         }
-        assert_eq!(gates, 18);
+        assert_eq!(gates, 30);
     }
 
     #[test]

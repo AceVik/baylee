@@ -58,7 +58,17 @@ fn vertex(input: Vertex) -> Glimmer {
             intensity = 2.5;
         } else {
             let wind = 1.1*t + 0.27*centre.x + 0.18*centre.z;
-            if kind > 0.1 {
+            if kind > 0.1 && kind < 0.16 {
+                // Slow, broad drifts near the ground, faster flakes above.
+                let life = fract(seed + (0.117 + 0.106 * speed) * t);
+                let height = 5.2 * (1. - life);
+                let gust = sin(0.65 * t + centre.z * 0.085);
+                centre += vec3(life * 2.4 + 0.64 * gust + 0.21 * sin(wind),
+                               height - centre.y, 0.53 * cos(phase + t * 0.7));
+                size = vec2(0.022 + 0.036 * speed);
+                opacity *= 0.82 * smoothstep(0., 0.12, min(life, 1. - life));
+                intensity = 1.44;
+            } else if kind > 0.1 {
                 let life = fract(seed+t*(0.082+speed*0.074));
                 centre += vec3(life*2.7 + 0.51*sin(wind), 3.82*(1.-life)-centre.y, 0.58*cos(phase+t));
                 size = vec2(0.034+0.024*abs(cos(phase+2.7*t)),0.078);
@@ -156,7 +166,10 @@ fn fragment(in: Glimmer) -> @location(0) vec4<f32> {
         let sheet = portal(in.uv, in.kind < 0.9, pixel, globals.time*clock.x);
         return vec4(sheet.rgb,sheet.a*in.ink.a);
     }
-    if in.kind > 0.1 && in.kind < 0.3 {
+    if in.kind > 0.1 && in.kind < 0.16 {
+        return vec4(in.ink.rgb, in.ink.a * (1. - smoothstep(0.08, 1., dot(in.uv, in.uv))));
+    }
+    if in.kind > 0.16 && in.kind < 0.3 {
         let leaf = abs(in.uv.x) + in.uv.y * in.uv.y;
         let fold = select(0.67,1., in.uv.x>0.);
         return vec4(in.ink.rgb*fold,in.ink.a*(1.-smoothstep(0.72,1.,leaf)));

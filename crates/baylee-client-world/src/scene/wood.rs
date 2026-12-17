@@ -1,6 +1,7 @@
 //! The woodland uses one canopy per grove. The darker evergreen silhouettes
 //! make the copper path and the half-buried jade gates easy to read.
 
+use baylee_world_protocol::{Point, Snapshot, Zone};
 use bevy::prelude::*;
 
 use super::{Landmark, Painter, Patch, Scatter, garden, geometry::rgb, radial};
@@ -152,11 +153,15 @@ fn sanctuary(draw: &mut Painter, rng: &mut Scatter) {
     }
 }
 
-pub(super) fn paint(draw: &mut Painter) {
+pub(super) fn paint(draw: &mut Painter, snapshot: &Snapshot) {
+    let expanded = snapshot.routes.radius(Zone::Forest) > Point::COMPACT;
     let mut rng = Scatter(0x5cf1_9537);
     for sign in [-1.0, 1.0] {
         for row in ROWS {
             grove(draw, Vec3::new(COPSE_X * sign, 0.0, row), &mut rng);
+        }
+        if expanded {
+            continue;
         }
         // The rim used to wrap two sides of the zone in one very large
         // batch. Cull and simplify each stretch of five or six pines.
@@ -182,4 +187,7 @@ pub(super) fn paint(draw: &mut Painter) {
     }
     clearing(draw, &mut rng);
     sanctuary(draw, &mut rng);
+    if expanded {
+        super::outskirts::paint(draw, snapshot);
+    }
 }

@@ -9,7 +9,7 @@ use bevy::{
     prelude::*,
 };
 
-use super::super::wood;
+use super::{super::wood, roads};
 
 fn fade(x: f32) -> f32 {
     let v = x.clamp(0.0, 1.0);
@@ -60,23 +60,31 @@ fn town(p: Vec2, grain: f32) -> (f32, f32, f32) {
     (stone, verge, 0.42 + 0.58 * fade(clearance / 1.21))
 }
 
-fn woods(p: Vec2, grain: f32) -> (f32, f32, f32) {
+fn woods(p: Vec2, grain: f32, route: Option<f32>) -> (f32, f32, f32) {
     let gate = p.distance(Vec2::new(0.0, 20.0));
     let altar = p.distance(Vec2::new(0.0, -14.0));
     let east = Vec2::new(p.x.min(0.), p.y - 6.5).length();
-    let distance = wood::trail_margin(p)
+    // Keep the old narrow crossings and painted clearings in the centre.
+    // Fade their procedural curves before the new roads take over.
+    let outer = if route.is_some() {
+        fade((p.abs().max_element() - 18.) / 6.)
+    } else {
+        0.
+    };
+    let distance = (wood::trail_margin(p) + 3. * outer)
         .min(gate - 1.1)
         .min(altar - 5.6)
-        .min(east);
+        .min(east)
+        .min(route.unwrap_or(f32::INFINITY));
     let margin = distance + (grain - 0.5) * 1.14;
     let stone = fade(6.39 - altar + (grain - 0.5) * 0.92).max(fade(3.1 - gate));
     let dirt = fade((2.62 - margin) * 0.69);
     let canopy = fade((p.x.abs() - 4.4) * 0.25);
-    (stone, dirt, 1.0 - canopy * 0.51)
+    (stone, dirt, 1.0 - canopy * 0.51 * (1. - outer))
 }
 
-/// Shared by the splat map and the verge plantings. All units are metres.
-pub(in crate::scene) fn trail_distance(zone: Zone, p: Vec2) -> f32 {
+/// The compact packs stop before the northern and eastern passes opened.
+pub(in crate::scene) fn compact_distance(zone: Zone, p: Vec2) -> f32 {
     let segment = |a: Vec2, b: Vec2| {
         let line = b - a;
         let along = (p - a).dot(line) / line.length_squared();
@@ -100,8 +108,8 @@ pub(in crate::scene) fn trail_distance(zone: Zone, p: Vec2) -> f32 {
     }
 }
 
-fn frontier(p: Vec2, zone: Zone, grain: f32) -> (f32, f32, f32) {
-    let lane = trail_distance(zone, p) + (grain - 0.5) * 1.25;
+fn frontier(zone: Zone, distance: f32, grain: f32) -> (f32, f32, f32) {
+    let lane = distance + (grain - 0.5) * 1.25;
     let centre = fade(1.64 - lane);
     let verge = fade((2.55 - lane) * 0.84);
     // A pair of broken wheel ruts in the fields, worn causeways in the
@@ -119,6 +127,14 @@ fn frontier(p: Vec2, zone: Zone, grain: f32) -> (f32, f32, f32) {
         Zone::Ridge => (
             (0.62 + 0.64 * grain - 0.88 * verge).clamp(0., 1.),
             1.,
+            0.78 + 0.22 * verge,
+        ),
+        Zone::Frost => (centre * (0.32 + grain * 0.62), verge, 0.97 - 0.13 * verge),
+        Zone::Gorge => (centre * grain * 0.43, verge, 0.83 + grain * 0.17),
+        Zone::Bloom => (centre * (0.53 + 0.4 * grain), verge, 0.81 + 0.19 * verge),
+        Zone::Summit => (
+            centre.max(fade(grain * 2. - 0.8)),
+            verge,
             0.78 + 0.22 * verge,
         ),
         _ => unreachable!(),
@@ -140,10 +156,13 @@ struct Sample {
     weights: [f32; 4],
 }
 
-pub(super) fn relief(p: Vec2, zone: Zone) -> f32 {
-    let edge = p.abs().max_element();
+pub(super) fn relief(p: Vec2, zone: Zone, expanded: bool) -> f32 {
+    let edge = p.abs().max_element() - if expanded { 24. } else { 0. };
     if zone == Zone::Dungeon {
         return -fade((edge - 24.) / 6.) * 10.;
+    }
+    if edge <= 31. {
+        return 0.;
     }
     let hills = fade((edge - 31.) / 13.) * (1.3 + noise(p * 0.098) * 6.7);
     let ridge = fade((edge - 44.) / 25.) * (4. + noise(p * 0.038) * 14.);
@@ -155,19 +174,29 @@ pub(super) fn relief(p: Vec2, zone: Zone) -> f32 {
     (hills + ridge) * valley
 }
 
-fn sample(p: Vec2, zone: Zone) -> Sample {
+fn sample(p: Vec2, zone: Zone, route: Option<f32>) -> Sample {
     let grain = noise(p * 1.22) * 0.64 + noise(p * 3.17) * 0.36;
     let broad = noise(p * 0.29);
     let (stone, soil, occlusion) = match zone {
         Zone::Town => town(p, grain),
-        Zone::Forest => woods(p, grain),
+        Zone::Forest => woods(p, grain, route),
         Zone::Dungeon => (1., 0., 0.42 + 0.20 * grain),
-        Zone::Meadow | Zone::Fen | Zone::Ridge => frontier(p, zone, grain),
+        Zone::Meadow
+        | Zone::Fen
+        | Zone::Ridge
+        | Zone::Frost
+        | Zone::Gorge
+        | Zone::Bloom
+        | Zone::Summit => frontier(
+            zone,
+            route.unwrap_or_else(|| compact_distance(zone, p)),
+            grain,
+        ),
         Zone::Capital | Zone::Harbor => paving(p, zone, grain),
     };
     let moisture = fade((noise(p * 0.54) * 0.5 + broad * 0.36 + grain * 0.14 - 0.43) * 3.2);
     let tint = occlusion * (0.66 + broad * 0.28 + grain * 0.06);
-    let rise = relief(p, zone);
+    let rise = relief(p, zone, route.is_some());
     let tint = if zone == Zone::Dungeon {
         tint * (1. - 0.98 * fade((p.abs().max_element() - 24.) / 5.))
     } else {
@@ -184,32 +213,37 @@ fn channel(p: Vec2) -> bool {
     p.x.abs() > 2.5 && p.y > -13.0 && p.y < -9.0
 }
 
-const LIMIT: i32 = 142;
 pub(super) const QUAY: f32 = 4.;
 pub(super) const EXTENT: f32 = 149.;
 
-pub(super) fn meshes(zone: Zone) -> [Mesh; 2] {
+pub(super) fn meshes(zone: Zone, expanded: bool) -> [Mesh; 2] {
     // Stations include both exact banks and the two edges of the bridge.
     // The hills beyond the map can use a much coarser grid.
-    let axis: Vec<_> = (-LIMIT..=LIMIT)
+    // The wider grid retains a 37.5 cm pitch at each gate and grows only
+    // 43% in vertices despite covering four times the playable area.
+    let (inner, pitch): (i32, f32) = if expanded { (144, 0.375) } else { (116, 0.25) };
+    let limit = inner + 26;
+    let axis: Vec<_> = (-limit..=limit)
         .map(|i| {
-            let extra = (i.abs() - 116).max(0) * i.signum();
-            let horizon = (i.abs() - 132).max(0) * i.signum();
-            i as f32 * 0.25 + extra as f32 * 2.25 + horizon as f32 * 5.5
+            let extra = (i.abs() - inner).max(0) * i.signum();
+            let horizon = (i.abs() - inner - 16).max(0) * i.signum();
+            i as f32 * pitch + extra as f32 * (2.5 - pitch) + horizon as f32 * 5.5
         })
         .collect();
     // Sample the noise fields just once. The wider view skips alternating
     // interior stations and uses the exact same heights and surface blends.
+    let routes = expanded.then(|| roads::raster(zone, &axis));
     let mut samples = Vec::with_capacity(axis.len() * axis.len());
     for &z in &axis {
         for &x in &axis {
-            samples.push(sample(Vec2::new(x, z), zone));
+            let route = routes.as_ref().map(|r| r[samples.len()]);
+            samples.push(sample(Vec2::new(x, z), zone, route));
         }
     }
     [false, true].map(|coarse| {
-        let stations: Vec<_> = (-LIMIT..=LIMIT)
-            .filter(|&i| !coarse || i.abs() > 116 || i % 2 == 0)
-            .map(|i| (i + LIMIT) as usize)
+        let stations: Vec<_> = (-limit..=limit)
+            .filter(|&i| !coarse || i.abs() > inner || i % 2 == 0)
+            .map(|i| (i + limit) as usize)
             .collect();
         mesh(zone, &axis, &stations, &samples)
     })
@@ -265,13 +299,16 @@ mod tests {
         let radius = (half * 32. / 9.).hypot(half / 0.66);
         assert!(24. + radius + 3. < EXTENT);
         for zone in baylee_world_protocol::Zone::ALL {
-            assert!(relief(Vec2::splat(24.), zone).abs() < f32::EPSILON);
+            assert!(relief(Vec2::splat(24.), zone, false).abs() < f32::EPSILON);
+            if zone.is_wilderness() {
+                assert!(relief(Vec2::splat(48.), zone, true).abs() < f32::EPSILON);
+            }
         }
     }
 
     #[test]
     fn distant_grid_retains_the_exact_banks_bridge_and_outer_extent() {
-        let [fine, far] = meshes(Zone::Town);
+        let [fine, far] = meshes(Zone::Town, false);
         assert!(far.count_vertices() * 2 < fine.count_vertices());
         for surface in [fine, far] {
             let Some(bevy::mesh::VertexAttributeValues::Float32x3(vertices)) =
@@ -298,11 +335,30 @@ mod tests {
     #[test]
     fn painted_trunk_roads_reach_both_ends_of_each_wilderness_gate() {
         let world = baylee_world_engine::World::builtin().unwrap();
-        for zone in [Zone::Meadow, Zone::Fen, Zone::Ridge] {
+        for zone in Zone::ALL.into_iter().filter(|z| z.is_wilderness()) {
             for gate in &world.zone(zone).exits {
                 for point in [gate.at, gate.edge] {
                     let p = crate::ground(point).xz();
-                    assert!(trail_distance(zone, p) < 0.001, "{zone:?} at {p}");
+                    assert!(roads::trail_distance(zone, p) < 0.001, "{zone:?} at {p}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn both_expanded_grids_reach_the_wide_view_within_a_bounded_vertex_budget() {
+        use bevy::mesh::VertexAttributeValues::Float32x3;
+        let [near, far] = meshes(Zone::Frost, true);
+        assert!(near.count_vertices() < 120_000);
+        assert!(far.count_vertices() * 2 < near.count_vertices());
+        for mesh in [near, far] {
+            let Some(Float32x3(vertices)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+                panic!("no expanded terrain")
+            };
+            assert!(vertices.iter().any(|p| p[0] >= EXTENT + 24.));
+            for &[x, y, z] in vertices {
+                if x.abs().max(z.abs()) <= 48. {
+                    assert!((-0.016..=0.).contains(&y));
                 }
             }
         }
@@ -311,7 +367,7 @@ mod tests {
     #[test]
     fn both_harbor_meshes_stop_exactly_at_the_sea_wall() {
         use bevy::mesh::VertexAttributeValues::Float32x3;
-        for mesh in meshes(Zone::Harbor) {
+        for mesh in meshes(Zone::Harbor, false) {
             let Some(Float32x3(p)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
                 panic!("no harbor positions")
             };
@@ -328,11 +384,14 @@ mod tests {
         assert!(!channel(Vec2::new(2.5, -11.0)));
         assert!(channel(Vec2::new(-2.51, -11.0)));
         assert!(!channel(Vec2::new(9.0, -8.99)));
-        assert!(sample(Vec2::new(0.0, -11.0), Zone::Town).weights[0] > 0.99);
-        for x in -24..=24 {
-            for z in -24..=24 {
-                for zone in Zone::ALL {
-                    let s = sample(Vec2::new(x as f32, z as f32), zone);
+        assert!(sample(Vec2::new(0.0, -11.0), Zone::Town, None).weights[0] > 0.99);
+        for zone in Zone::ALL {
+            let edge = zone.radius() / 10;
+            for x in -edge..=edge {
+                for z in -edge..=edge {
+                    let p = Vec2::new(f32::from(x), f32::from(z));
+                    let route = zone.is_wilderness().then(|| roads::trail_distance(zone, p));
+                    let s = sample(p, zone, route);
                     assert!((-0.016..=0.0).contains(&s.height));
                     assert!(s.weights.iter().all(|w| (0.0..=1.0).contains(w)));
                 }

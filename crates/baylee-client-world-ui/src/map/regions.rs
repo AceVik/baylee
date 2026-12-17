@@ -21,14 +21,34 @@ use crate::{
 /// package uses only the first column and no empty district slots.
 const TILES: [(Zone, i16, i16); Zone::ALL.len()] = [
     (Zone::Dungeon, 1, 1),
+    (Zone::Frost, 5, 1),
+    (Zone::Gorge, 7, 1),
     (Zone::Forest, 1, 3),
     (Zone::Fen, 3, 3),
     (Zone::Ridge, 5, 3),
+    (Zone::Bloom, 7, 3),
     (Zone::Town, 1, 5),
     (Zone::Meadow, 3, 5),
     (Zone::Capital, 5, 5),
+    (Zone::Summit, 7, 5),
     (Zone::Harbor, 5, 7),
 ];
+
+pub(super) fn columns(view: &Snapshot) -> usize {
+    if [Zone::Frost, Zone::Gorge, Zone::Bloom, Zone::Summit]
+        .iter()
+        .any(|&zone| view.routes.contains(zone))
+    {
+        4
+    } else if TILES
+        .iter()
+        .any(|&(zone, x, _)| x > 1 && view.routes.contains(zone))
+    {
+        3
+    } else {
+        1
+    }
+}
 
 pub(super) fn range(low: u8, high: u8) -> String {
     if low == high {
@@ -38,19 +58,17 @@ pub(super) fn range(low: u8, high: u8) -> String {
     }
 }
 
-/// Ordered steps to the active quest, ignoring the order of the gates in
+/// Ordered steps to a destination, ignoring the order of the gates in
 /// each local snapshot. Only the first crossing is actionable from here.
-fn path(view: &Snapshot) -> Vec<Zone> {
+fn path(view: &Snapshot, target: Zone) -> Vec<Zone> {
     let mut at = view.me.zone;
     let mut path = vec![at];
-    if let Some(target) = view.quest_zone {
-        while let Some(next) = view.routes.next(at, target) {
-            if path.contains(&next) {
-                break;
-            }
-            path.push(next);
-            at = next;
+    while let Some(next) = view.routes.next(at, target) {
+        if path.contains(&next) {
+            break;
         }
+        path.push(next);
+        at = next;
     }
     path
 }
@@ -58,23 +76,20 @@ fn path(view: &Snapshot) -> Vec<Zone> {
 impl Canvas<'_, '_, '_> {
     pub(super) fn regions(&mut self, body: Entity, view: &Snapshot) {
         let m = self.kit.m;
-        let expanded = TILES
-            .iter()
-            .any(|&(z, x, _)| x > 1 && view.routes.contains(z));
+        let count = columns(view);
+        let expanded = count > 1;
         if !expanded {
             self.section(body, self.tr(zone_name(view.me.zone)), "");
         }
-        let columns = if expanded {
-            vec![
-                GridTrack::flex(1.),
-                GridTrack::px(m.scaled(12.)),
-                GridTrack::flex(1.),
-                GridTrack::px(m.scaled(12.)),
-                GridTrack::flex(1.),
-            ]
-        } else {
-            vec![GridTrack::flex(1.)]
-        };
+        let columns = (0..count * 2 - 1)
+            .map(|i| {
+                if i % 2 == 0 {
+                    GridTrack::flex(1.)
+                } else {
+                    GridTrack::px(m.scaled(10.))
+                }
+            })
+            .collect();
         let grid = self.node(
             body,
             Node {
@@ -85,10 +100,10 @@ impl Canvas<'_, '_, '_> {
             },
         );
         if expanded {
-            let header = self.region_note(grid, 3, 1);
+            let header = self.region_note(grid, 3, 1, if count == 4 { 1 } else { 3 });
             self.section(header, self.tr(Phrase::WorldMapRegions), "");
             self.note(header, self.tr(Phrase::WorldMapDirections), tokens::MUTED);
-            let local = self.region_note(grid, 1, 7);
+            let local = self.region_note(grid, 1, 7, 3);
             self.bold(local, self.tr(zone_name(view.me.zone)), PATINA);
             let line = self.row(local, 7.);
             if let Some((low, high)) = view.routes.levels(view.me.zone) {
@@ -101,7 +116,7 @@ impl Canvas<'_, '_, '_> {
                 self.badge(line, self.tr(Phrase::WorldMapSafe), tokens::INK);
             }
         }
-        let path = path(view);
+        let path = path(view, view.quest_zone.unwrap_or(view.me.zone));
         for (z, col, row) in TILES {
             if !view.routes.contains(z) {
                 continue;
@@ -115,7 +130,7 @@ impl Canvas<'_, '_, '_> {
                     min_height: m.px(if expanded { 74. } else { 58. }),
                     border_radius: BorderRadius::all(m.px(13.)),
                     border: UiRect::all(px_fixed(1.)),
-                    padding: UiRect::axes(m.px(7.), m.px(5.)),
+                    padding: UiRect::axes(m.px(if count == 4 { 4. } else { 7. }), m.px(5.)),
                     flex_direction: FlexDirection::Column,
                     justify_content: JustifyContent::SpaceBetween,
                     ..default()
@@ -157,11 +172,11 @@ impl Canvas<'_, '_, '_> {
         self.return_route(body, view);
     }
 
-    fn region_note(&mut self, parent: Entity, col: i16, row: i16) -> Entity {
+    fn region_note(&mut self, parent: Entity, col: i16, row: i16, span: u16) -> Entity {
         self.node(
             parent,
             Node {
-                grid_column: GridPlacement::start_span(col, 3),
+                grid_column: GridPlacement::start_span(col, span),
                 grid_row: GridPlacement::start(row),
                 flex_direction: FlexDirection::Column,
                 row_gap: self.kit.m.px(4.),
@@ -219,7 +234,7 @@ impl Canvas<'_, '_, '_> {
                 ColorStop::percent(dark.with_alpha(0.82), 74.),
                 ColorStop::percent(dark.with_alpha(0.96), 100.),
             ])));
-        let row = self.row(card, 4.);
+        let row = self.row(card, 2.);
         self.danger_badge(row, view, zone, dark);
         self.spacer(row);
         self.regional_marks(row, view, zone);
@@ -239,10 +254,28 @@ impl Canvas<'_, '_, '_> {
             ));
             controls::attach_tooltip(self.cmd, card, self.kit, &hint);
             self.travel_arrow(row, dark, traced);
+        } else if zone != view.me.zone {
+            // A distant destination is useful for planning but never
+            // pretends to be a direct walk or a fast-travel shortcut.
+            let route = path(view, zone)
+                .into_iter()
+                .map(|step| self.tr(district(step)))
+                .collect::<Vec<_>>()
+                .join(" › ");
+            controls::attach_tooltip(self.cmd, card, self.kit, &route);
+            self.cmd
+                .entity(card)
+                .insert((Pickable::default(), AccessibleLabel::new(route)));
         }
+        let label = self.tr(district(zone));
+        let size = match columns(view) {
+            4 if label.chars().count() > 12 => 13.,
+            4 => 15.,
+            _ => 17.,
+        };
         self.cmd.spawn((
-            Text::new(self.tr(district(zone))),
-            tf_bold(self.kit.fonts, m.scaled(17.)),
+            Text::new(label),
+            tf_bold(self.kit.fonts, m.scaled(size)),
             TextColor(ink),
             TextLayout::new(Justify::Center, bevy::text::LineBreak::WordOrCharacter),
             Pickable::IGNORE,

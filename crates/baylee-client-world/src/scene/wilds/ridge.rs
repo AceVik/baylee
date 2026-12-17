@@ -4,7 +4,7 @@
 mod mine;
 pub(super) use mine::winding_house;
 
-use super::{Cover, Painter, Patch, Scatter, motes, radial, radiance, rgb, weathered};
+use super::{Painter, Patch, Scatter, motes, outcrop, radial, radiance, rgb};
 use bevy::prelude::*;
 
 fn basalt(art: &mut Patch, at: Vec3, span: Vec3, rng: &mut Scatter) {
@@ -53,14 +53,7 @@ pub(super) fn crag(draw: &mut Painter, at: Vec3, radius: f32, rng: &mut Scatter)
     }
     let scale = Vec3::new(radius, radius.min(2.), radius);
     let pose = Transform::from_translation(at).with_scale(scale);
-    let mesh = draw.meshes.add(art.dressed(pose));
-    let material = weathered(draw);
-    let entity = draw.prop(mesh, material, pose);
-    draw.commands.entity(entity).insert(Cover {
-        radius,
-        height: height * scale.y,
-        transparent: false,
-    });
+    outcrop(draw, art, pose, radius, height * scale.y);
 }
 
 /// Cut a convex plate at the perpendicular bisector of two neighbouring

@@ -315,13 +315,13 @@ fn opening_and_closing_consume_input_and_motion_moves_the_same_pins() {
 
 #[test]
 fn crossing_the_canal_on_the_chart_matches_the_only_bridge() {
-    let art = ink::landscape(Zone::Town, &[], &[], &[]);
+    let art = ink::landscape(Zone::Town, 240, &[], &[], &[]);
     assert_eq!(art.len(), ink::SIZE * ink::SIZE * 4);
     let mini = ink::miniature(&art);
     assert_eq!(mini.len(), art.len() / 4);
     assert_eq!(mini[3], 0);
     assert_eq!(mini[mini.len() / 2 + ink::SIZE + 3], 255);
-    let stride = ink::SIZE / ink::METRES as usize;
+    let stride = ink::SIZE / ink::span(240) as usize;
     let bank = ink::SIZE / 2 - 11 * stride;
     let sample = |x| {
         let pixel = 4 * (bank * ink::SIZE + x);
@@ -352,6 +352,7 @@ fn dungeon_walls_stop_at_the_passage_and_modular_torches_keep_their_position() {
     };
     let art = ink::landscape(
         Zone::Dungeon,
+        240,
         &[wall(-220, -148), wall(-92, 220)],
         &[torch],
         &[gate(Zone::Forest, 200)],

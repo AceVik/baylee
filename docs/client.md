@@ -4,7 +4,7 @@ Bevy 2.5D duel client. Three crates, split by what can be tested without a GPU.
 
 On desktop the lobby also opens [Adventure](adventure.md). The native
 client owns the authenticated world socket. `baylee-world-client-core`
-holds shared state, `baylee-client-world` renders the eight regions and
+holds shared state, `baylee-client-world` renders the twelve regions and
 avatars, and `baylee-client-world-ui` produces player intents. A private
 encounter uses the ordinary duel client. Keep rules, prices, quest gates,
 movement authority and encounter settlement on the server.
@@ -23,11 +23,19 @@ when its speaker cue and visible objective match the local recording.
 Personalised reunions stay in text. The [audio register](../art/baylee/world/audio/README.md)
 lists the cast, takes and source terms.
 
-The five eastern regions have no new recordings or scores. The regional
+The nine regions added since the original three have no new recordings
+or scores. The regional
 map reads roads and opponent ranges from the server. It draws only the
 regions in the loaded pack. A route to a distant objective highlights the
 first exit in the current area. Crossing it requires the usual movement
 and reach checks. The town portal always returns to Sonnenhain.
+
+On the v4 map a wilderness square measures 96 metres across. The scene
+and atlas share road geometry. Ground picks use the active map's extent.
+The map darkens unexplored ground and clears it around confirmed hero
+positions. Discovery is local to this session and grants no travel rights.
+Snow, sunlit dust, falling petals and storm light distinguish the four
+highland regions. Reduced motion also governs these effects.
 
 The Amberfields mill and the winding house share the same rotating
 mechanism. The marsh ponds occupy the server's rectangular obstacles.

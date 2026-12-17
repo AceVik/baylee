@@ -16,8 +16,9 @@ impl Brush {
             return;
         }
         let reach = length * 0.1;
-        for step in 0..(reach / 0.87) as u16 {
-            let along = reach - f32::from(step) * 0.87;
+        let spacing = (reach / 6.).max(0.87);
+        for step in 0..(reach / spacing) as u16 {
+            let along = reach - f32::from(step) * spacing;
             let x = f32::from(gate.at.x) * 0.1 + along * dx / length;
             let z = f32::from(gate.at.z) * 0.1 + along * dz / length;
             for (size, colour) in [(0.23, INK), (0.12, LIGHT)] {

@@ -33,6 +33,14 @@ pub(in crate::scene) struct Planting {
 }
 
 impl Planting {
+    /// Omit small companion plants at distance, keeping the main tuft,
+    /// bush or trunk and its shadow as the silhouette of the clump.
+    pub(in crate::scene) fn nearby(&mut self, add: impl FnOnce(&mut Self)) {
+        let count = self.distant.len();
+        add(self);
+        self.distant.truncate(count);
+    }
+
     /// Common envelope along the bole, independent of terrain elevation.
     pub(super) fn flex(&self, height: f32) -> f32 {
         (height - self.root_height - 0.5).clamp(0.0, 9.0) * 0.014
@@ -54,7 +62,10 @@ impl Planting {
     /// the original endpoints so the same wind shader bends both meshes.
     /// Compact only the referenced vertices before uploading the proxy.
     pub(super) fn proxy(&self, origin: Vec3) -> Option<(Mesh, Rect)> {
-        if self.indices.len() < 1_500 || self.distant.is_empty() {
+        if self.indices.len() < 1_500
+            || self.distant.is_empty()
+            || self.distant.len() == self.indices.len()
+        {
             return None;
         }
         let mut min = Vec2::splat(f32::MAX);

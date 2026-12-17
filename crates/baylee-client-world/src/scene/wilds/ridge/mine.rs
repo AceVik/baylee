@@ -1,10 +1,10 @@
 //! A timber headframe above the seam. The winding drum, roofed platforms
 //! and the ore wagon share the fade of the supports.
 
-use super::super::{GOLD, IRON, Mill, OAK, Patch, Scatter, TIMBER, radial};
+use super::super::{GOLD, IRON, Mechanism, OAK, Patch, Scatter, TIMBER, radial};
 use bevy::prelude::*;
 
-pub(in crate::scene::wilds) fn winding_house(rng: &mut Scatter) -> Mill {
+pub(in crate::scene::wilds) fn winding_house(rng: &mut Scatter) -> Mechanism {
     let mut tower = Patch::default();
     for x in [-1., 1.] {
         let v = Vec3::X * x;
@@ -67,7 +67,7 @@ pub(in crate::scene::wilds) fn winding_house(rng: &mut Scatter) -> Mill {
         tower.column(Vec3::new(x, 0., 0.69), 4.71, 0.032, 5, IRON);
     }
     wagon(&mut tower, rng);
-    Mill {
+    Mechanism {
         tower,
         rotor: drum(),
         hub,
