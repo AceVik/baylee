@@ -171,9 +171,13 @@ pub(super) fn await_with(dir: &Path, commit: &str, draft: &mut impl Draft) -> Re
     }
     let mut unanswered = 0;
     while !missing.is_empty() {
-        match draft.assets() {
+        // A listing GitHub did not answer, and a download that failed or
+        // came short (a 502 on 100 MB, a `--clobber` re-upload racing the
+        // listing), are tried again at the next look: only `UNANSWERED` of
+        // them in a row end a wait that may have lasted hours.
+        let trouble = match draft.assets() {
             Ok(assets) => {
-                unanswered = 0;
+                let mut trouble = None;
                 for asset in assets {
                     let Some(at) = missing.iter().position(|name| **name == asset.name) else {
                         continue;
@@ -181,30 +185,21 @@ pub(super) fn await_with(dir: &Path, commit: &str, draft: &mut impl Draft) -> Re
                     if asset.size == 0 {
                         continue;
                     }
-                    draft.download(&asset.name, dir)?;
-                    let path = dir.join(&asset.name);
-                    let size = fs::metadata(&path)
-                        .with_context(|| format!("{} was not downloaded", asset.name))?
-                        .len();
-                    ensure!(
-                        size == asset.size,
-                        "{} is {size} bytes, the draft says {}",
-                        asset.name,
-                        asset.size
-                    );
-                    if let Some(expected) = &asset.digest {
-                        let got = format!("sha256:{}", digest(&path)?);
-                        ensure!(
-                            *expected == got,
-                            "{} does not match the draft's digest",
-                            asset.name
-                        );
+                    match take(draft, &asset, dir)? {
+                        Ok(()) => {
+                            println!("{}: trained by hand, from the draft", asset.name);
+                            missing.remove(at);
+                        }
+                        Err(why) => trouble = Some(why),
                     }
-                    println!("{}: trained by hand, from the draft", asset.name);
-                    missing.remove(at);
                 }
+                trouble
             }
-            Err(why) => {
+            Err(why) => Some(why),
+        };
+        match trouble {
+            None => unanswered = 0,
+            Some(why) => {
                 unanswered += 1;
                 eprintln!("the draft did not answer ({unanswered}/{UNANSWERED}): {why:#}");
                 if unanswered >= UNANSWERED {
@@ -228,6 +223,38 @@ pub(super) fn await_with(dir: &Path, commit: &str, draft: &mut impl Draft) -> Re
         draft.sleep();
     }
     Ok(())
+}
+
+/// Downloads one asset of the draft into `dir`. The outer error refuses the
+/// profile: a whole file whose digest is not the draft's. The inner one is a
+/// try to repeat: a download that failed or came short, whose leftover is
+/// removed so the next try starts clean.
+fn take(draft: &mut impl Draft, asset: &Asset, dir: &Path) -> Result<Result<()>> {
+    let path = dir.join(&asset.name);
+    let fetched = draft.download(&asset.name, dir).and_then(|()| {
+        let size = fs::metadata(&path)
+            .with_context(|| format!("{} was not downloaded", asset.name))?
+            .len();
+        ensure!(
+            size == asset.size,
+            "{} came {size} bytes of the draft's {}",
+            asset.name,
+            asset.size
+        );
+        Ok(())
+    });
+    if let Err(why) = fetched {
+        let _ = fs::remove_file(&path);
+        return Ok(Err(why));
+    }
+    if let Some(expected) = &asset.digest {
+        let got = format!("sha256:{}", digest(&path)?);
+        if *expected != got {
+            let _ = fs::remove_file(&path);
+            bail!("{} does not match the draft's digest", asset.name);
+        }
+    }
+    Ok(Ok(()))
 }
 
 #[cfg(test)]
@@ -424,6 +451,75 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("digest"), "{error}");
+    }
+
+    /// A draft whose downloads fail or come short as `faults` says, one a
+    /// download, and then work.
+    struct Flaky {
+        inner: Fake,
+        faults: VecDeque<&'static str>,
+    }
+
+    impl Draft for Flaky {
+        fn assets(&mut self) -> Result<Vec<Asset>> {
+            self.inner.assets()
+        }
+        fn download(&mut self, name: &str, dir: &Path) -> Result<()> {
+            match self.faults.pop_front() {
+                Some("fail") => anyhow::bail!("HTTP 502"),
+                Some("short") => Ok(fs::write(dir.join(name), b"cou")?),
+                _ => self.inner.download(name, dir),
+            }
+        }
+        fn sleep(&mut self) {
+            self.inner.sleep();
+        }
+        fn expired(&self) -> bool {
+            self.inner.expired()
+        }
+    }
+
+    /// A download that fails or comes short is a look to repeat, not the end
+    /// of a wait of hours; only `UNANSWERED` troubled looks in a row end it.
+    #[test]
+    fn a_failed_or_short_download_is_tried_again() {
+        let all =
+            || -> Vec<(String, Vec<u8>)> { PROFILED_TARGETS.iter().map(|t| asset(t)).collect() };
+        let dir = tempfile::tempdir().unwrap();
+        let mut draft = Flaky {
+            inner: Fake::new(vec![Ok(all())], 100),
+            faults: VecDeque::from(["fail", "short", "short"]),
+        };
+        await_with(dir.path(), &commit(), &mut draft).unwrap();
+        for target in PROFILED_TARGETS {
+            assert_eq!(
+                fs::read(dir.path().join(profile_name(target, &commit()))).unwrap(),
+                b"counts"
+            );
+        }
+        assert!(
+            draft.inner.sleeps >= 1,
+            "the troubled looks waited before trying again"
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut draft = Flaky {
+            inner: Fake::new(vec![Ok(all())], 100),
+            faults: std::iter::repeat_n("fail", 3 * UNANSWERED as usize).collect(),
+        };
+        let error = format!(
+            "{:#}",
+            await_with(dir.path(), &commit(), &mut draft).unwrap_err()
+        );
+        assert!(
+            error.contains("stopped answering") && error.contains("502"),
+            "{error}"
+        );
+        assert_eq!(
+            fs::read_dir(dir.path()).unwrap().count(),
+            0,
+            "no partial file stays behind"
+        );
     }
 
     #[test]
