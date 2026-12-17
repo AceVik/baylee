@@ -1,19 +1,26 @@
 //! A level-one traveller walks the long road to Starhaven and the short road
 //! home. No quest, fight or developer shortcut should be necessary.
+#[path = "highlands.rs"]
+mod highlands;
+
 use super::{enter, guest, return_to_hub, ui};
 use anyhow::Context as _;
 use baylee_client_e2e::prelude::*;
 use std::time::Duration;
 use ui::{click, photograph, visible, walk};
 
-pub(super) fn run(client: &mut Client) -> Result<()> {
+pub(super) fn run(client: &mut Client, via_highlands: bool) -> Result<()> {
     guest(client, "Tarin")?;
     ui::name_hero(client, "Tarin")?;
     let start = enter(client)?;
-    country(client).context("Amberfields, Reedfen and Embercrest")?;
-    starhaven(client).context("High Town and the docks")?;
+    to_crest(client).context("Amberfields, Reedfen and Embercrest")?;
+    if via_highlands {
+        highlands::cross(client).context("the high road to Starhaven")?;
+    } else {
+        starhaven(client).context("High Town and the docks")?;
+        travel(client, "Oberstadt", "Capital", (0, 210), None)?;
+    }
 
-    travel(client, "Oberstadt", "Capital", (0, 210), None)?;
     travel(client, "Goldauen", "Meadow", (210, 10), None)?;
     walk(client, 94, 10)?;
     photograph(client, "obsthaine")?;
@@ -38,7 +45,7 @@ pub(super) fn run(client: &mut Client) -> Result<()> {
     return_to_hub(client)
 }
 
-fn country(client: &mut Client) -> Result<()> {
+fn to_crest(client: &mut Client) -> Result<()> {
     travel(client, "Goldauen", "Meadow", (-210, 10), Some("weltkarte"))?;
     walk(client, -94, 10)?;
     photograph(client, "windmuehle")?;
@@ -56,7 +63,10 @@ fn country(client: &mut Client) -> Result<()> {
     // Keep north of the patrolling Spark keeper's clickable nameplate.
     walk(client, -126, -8)?;
     photograph(client, "glutkamm")?;
-    walk(client, 0, 0)?;
+    walk(client, 0, 0)
+}
+
+fn starhaven(client: &mut Client) -> Result<()> {
     walk(client, 45, 0)?;
     photograph(client, "bergwerk")?;
     ui::hover_enemy(client, 171, "Schachtwache Runa")?;
@@ -68,10 +78,7 @@ fn country(client: &mut Client) -> Result<()> {
     ui::capture(client, "schachtwache")?;
     client.hover(at(4., 4.))?;
     walk(client, 0, 0)?;
-    travel(client, "Oberstadt", "Capital", (0, -210), None)
-}
-
-fn starhaven(client: &mut Client) -> Result<()> {
+    travel(client, "Oberstadt", "Capital", (0, -210), None)?;
     // Keep the final approach to the armillary clear of the chat corner
     // even at 720p. Tillo's nameplate can cover the centre of the square.
     for (x, z) in [(0, -135), (0, -68), (40, -34), (26, 27), (0, 38)] {

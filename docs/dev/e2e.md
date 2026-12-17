@@ -117,6 +117,13 @@ stock and opens the auction house at the docks. The hero
 returns through the orchards to Sonnenhain with the same level, XP,
 life, gold, inventory, decks and quest progress.
 
+Use `--highlands` for the longer circuit from Embercrest to Starhaven's
+eastern gate. It follows the roads through Frostwood, Sunrift, Moonbloom
+and Stormcrown. It photographs the landmarks and maps,
+checks the level 30 opponent's name and defeat risk by hovering, then
+crosses High Town and returns through Amberfields. The same fresh hero
+can complete the circuit without a fight or quest.
+
 The driver checks the stack's loopback shortcut, captures the gateway
 picker and enters through that shortcut. It clicks the Adventure tile, names
 the hero, previews four ancestries, turns the model with the mouse and
@@ -162,7 +169,8 @@ incomplete list cannot be saved and the final list has 39 cards plus
 its original commander.
 It checks the ordinary library is intact, switches decks with the bar
 and keyboard, buys Fen's mantle and equips it in the inventory.
-With `--expedition` it travels through the forest into the vault and
+With `--expedition` it walks beyond the forest gate to the northern
+boundary, crosses on foot with **W** into the vault and
 photographs the forge, gallery, cantor and Bellkeeper. It inspects
 the Bellkeeper's enemy card without starting a duel.
 

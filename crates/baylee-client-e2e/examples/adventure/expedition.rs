@@ -411,8 +411,14 @@ fn dungeon(client: &mut Client) -> Result<()> {
         walk(client, x, z)?;
     }
     photograph(client, "waldtor")?;
+    // Continue north beyond the interactive gate to the outer treeline.
+    // These clicks stay in sight even at the default Full HD zoom.
+    for (x, z) in [(0, -256), (0, -322), (0, -374), (21, -432)] {
+        walk(client, x, z)?;
+    }
+    photograph(client, "waldgrenze")?;
     // W follows the camera. From the last waypoint it covers about
-    // 19 dm west over the 43 dm north to the crossing at (0, -235).
+    // 19 dm west over the 43 dm north to the crossing at (0, -475).
     hold(client, "KeyW", |s| {
         s.at("/adventure/player/zone") == "Dungeon"
     })?;
