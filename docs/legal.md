@@ -40,7 +40,9 @@ map drawings and [text-prompted portraits and equipment](../art/baylee/world/ico
 The [paper boat dialogue](../art/baylee/world/audio/README.md) uses stock
 voices and original writing. Keep the provider restrictions, including
 the [ElevenLabs use policy](https://elevenlabs.io/use-policy), with these
-recordings. The software licence does not grant separate media rights.
+recordings. The [nine additional region scores](../art/baylee/world/audio/highlands.md)
+use the same Higgsfield and ElevenLabs workflow as the town recording.
+The software licence does not grant separate media rights.
 
 The [asset register](../art/baylee/world/README.md) records the inputs and
 providers. The review covers [Higgsfield](https://higgsfield.ai/terms-of-use-agreement)

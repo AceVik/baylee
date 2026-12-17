@@ -96,6 +96,15 @@ impl Movement {
             | Scene::Adventure
             | Scene::Whisperwood
             | Scene::EchoVault
+            | Scene::Meadow
+            | Scene::Fen
+            | Scene::Ridge
+            | Scene::Capital
+            | Scene::Harbor
+            | Scene::Frost
+            | Scene::Gorge
+            | Scene::Bloom
+            | Scene::Summit
             | Scene::Opening => Self::Lobby,
             Scene::Victory => Self::Victory,
             Scene::Defeat => Self::Defeat,

@@ -53,7 +53,8 @@
 //! POST /music    {"theme":"star","movement":"combat"} (or {"auto":true}; the recording:
 //!                {"theme":"ember","movement":"combat","recorded":true,"stinger":"epic"},
 //!                {"theme":"ember","movement":"lobby","recorded":true,"tower":true},
-//!                {"theme":"ember","movement":"lobby","recorded":true,"adventure":true})
+//!                {"theme":"ember","movement":"lobby","recorded":true,"adventure":true},
+//!                {"theme":"ember","movement":"lobby","recorded":true,"adventure":"Frost"})
 //! POST /perf     {"reset":true}   (frame time, entities, systems, allocations; `perf`)
 //! POST /hide     {"what":"felt","hidden":true}   (one material's entities away)
 //! POST /msaa     {"samples":1}   (every camera's multisampling)

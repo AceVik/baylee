@@ -9,6 +9,8 @@ There is no service call or voice model on the player's machine.
 The [campaign recordings](campaign.md) add two regional scores, five
 environmental loops and 15 bilingual quest offers. That register also
 documents Tavi's revised introduction.
+The [regional music register](highlands.md) covers the nine additional
+instrumental scores created on 17 December for the expanded world.
 
 ## Town music
 

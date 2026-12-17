@@ -51,6 +51,37 @@ fn layers(app: &mut App) -> Vec<Layer> {
 }
 
 #[test]
+fn crossing_a_border_changes_the_score_even_with_ambience_off() {
+    let mut app = setup();
+    app.world_mut()
+        .resource_mut::<ClientSettings>()
+        .audio
+        .set_channel(Channel::Atmosphere, 0.);
+    for (zone, place) in [
+        (Zone::Town, Place::Adventure),
+        (Zone::Meadow, Place::Meadow),
+        (Zone::Capital, Place::Capital),
+        (Zone::Harbor, Place::Harbor),
+        (Zone::Fen, Place::Fen),
+        (Zone::Ridge, Place::Ridge),
+        (Zone::Frost, Place::Frost),
+        (Zone::Gorge, Place::Gorge),
+        (Zone::Bloom, Place::Bloom),
+        (Zone::Summit, Place::Summit),
+    ] {
+        app.world_mut()
+            .resource_mut::<WorldClient>()
+            .view
+            .as_mut()
+            .unwrap()
+            .me
+            .zone = zone;
+        app.update();
+        assert_eq!(app.world().resource::<AdventureMix>().place, Some(place));
+    }
+}
+
+#[test]
 fn ambience_follows_the_listener_and_respects_the_atmosphere_channel() {
     let mut app = setup();
     app.init_resource::<Assets<AudioSource>>()
