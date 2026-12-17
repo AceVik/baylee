@@ -87,7 +87,7 @@ mod tests {
             for other in &Talent::ALL[..node as usize] {
                 let apart = (at - point(*other)).abs().max_element();
                 assert!(
-                    apart >= (diameter(node) + diameter(*other)) * 0.5,
+                    apart >= f32::midpoint(diameter(node), diameter(*other)),
                     "{node:?} {other:?} {apart}"
                 );
             }

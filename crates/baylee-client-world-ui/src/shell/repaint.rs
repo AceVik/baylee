@@ -13,7 +13,7 @@ pub(super) enum Layer {
 }
 
 impl Paint {
-    fn has_sheet(self) -> bool {
+    fn has_sheet(&self) -> bool {
         self.panel != Panel::None || self.dialogue.is_some()
     }
 
@@ -41,7 +41,7 @@ impl Paint {
                     market: self.market,
                     quest_detail: self.quest_detail,
                     player_reach: self.player_reach,
-                    waypoint_ready: self.waypoint_ready,
+                    waypoint_hint: self.waypoint_hint,
                     portrait: self.portrait,
                     speaker: self.speaker,
                     ..base
@@ -73,7 +73,7 @@ impl Canvas<'_, '_, '_> {
             .id();
     }
 
-    pub(super) fn layers(&mut self, client: &WorldClient, paint: Paint, repaint: Option<Layer>) {
+    pub(super) fn layers(&mut self, client: &WorldClient, paint: &Paint, repaint: Option<Layer>) {
         let root = self.root;
         let view = client.view.as_deref().filter(|v| {
             paint.phase == Phase::Exploring && !v.paused && !v.battling && !v.committed()

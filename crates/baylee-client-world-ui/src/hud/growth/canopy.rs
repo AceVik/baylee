@@ -52,6 +52,12 @@ fn place(center: Vec2, size: Vec2) -> Node {
 
 impl Canvas<'_, '_, '_> {
     pub(super) fn canopy(&mut self, parent: Entity, me: &Character, page: Page) {
+        self.school_shortcuts(parent, me, page);
+        self.talent_graph(parent, me, page);
+        self.tree_controls(parent, me);
+    }
+
+    fn school_shortcuts(&mut self, parent: Entity, me: &Character, page: Page) {
         let m = self.kit.m;
         let schools = self.row(parent, 5.);
         self.cmd
@@ -80,7 +86,10 @@ impl Canvas<'_, '_, '_> {
             self.slot_hint(item, &hint);
             self.cmd.entity(schools).add_child(item);
         }
+    }
 
+    fn talent_graph(&mut self, parent: Entity, me: &Character, page: Page) {
+        let m = self.kit.m;
         let frame = self.node(
             parent,
             Node {
@@ -158,7 +167,10 @@ impl Canvas<'_, '_, '_> {
         for node in nodes {
             self.bud(layer, me, node, page.node, paths[node as usize]);
         }
+    }
 
+    fn tree_controls(&mut self, parent: Entity, me: &Character) {
+        let m = self.kit.m;
         let footer = self.row(parent, 7.);
         self.icon(footer, glyph::DIAMOND, m.text, tokens::GOLD);
         let free = talent_budget(me.level()).saturating_sub(me.rpg.talents.spent());

@@ -13,6 +13,7 @@ mod track;
 mod tracker;
 mod waypoints;
 pub(crate) use tracker::Tracker;
+pub(crate) use waypoints::waypoint_hint;
 
 use baylee_client_core::Phrase;
 use baylee_client_kit::{controls, glyph, px_fixed, surfaces::ModalScrim, tokens};
