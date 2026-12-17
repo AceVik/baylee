@@ -68,6 +68,7 @@ mod r0_urza_s_saga;
 mod r0_warping_wurm;
 mod r0_your_temple_is_under_attack;
 mod r2_arcane_denial;
+mod r2_lion_sash;
 
 /// One card's definition below the revision that changed it.
 struct Row {
@@ -183,6 +184,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::LAGOMOS_HAND_OF_HATRED,
         fixed_in: 1,
         old: &r0_lagomos_hand_of_hatred::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::LION_SASH,
+        fixed_in: 3,
+        old: &r2_lion_sash::CARD,
     },
     Row {
         card: baylee_core::generated::index::LOVE_SONG_OF_NIGHT_AND_DAY,

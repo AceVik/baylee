@@ -8,12 +8,21 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
+static EXILED_GY1: Filter = Filter::HasType(
+    TypeSet::ARTIFACT
+        .union(TypeSet::BATTLE)
+        .union(TypeSet::CREATURE)
+        .union(TypeSet::ENCHANTMENT)
+        .union(TypeSet::LAND)
+        .union(TypeSet::PLANESWALKER),
+);
+
 card!(
     index = index::LION_SASH,
     oracle_id = "50330e48-db74-4c5f-a0bc-f9a8607e8f31",
     scryfall_id = "3e1766e9-2fa7-4446-a255-7beea1467ece",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Lion Sash",
         mana_cost = mana!("{1}{W}"),
@@ -49,10 +58,10 @@ card!(
                 )),
                 Effect::IfCondition {
                     condition: Condition::AmountAtLeast(
-                        Amount::ThisWay(ThisWay::ExiledFromGraveyard(&Filter::Any)),
+                        Amount::ThisWay(ThisWay::ExiledFromGraveyard(&EXILED_GY1)),
                         1
                     ),
-                    then: &[Effect::AddCounter {
+                    then: &[Effect::AddCounterSource {
                         kind: CounterKind::P1P1,
                         amount: Amount::Fixed(1)
                     }],
