@@ -151,6 +151,11 @@ the separate network path through Central and the assigned game host.
 ## Tables and teams
 
 Table discovery keeps its filters and exposes full rooms separately.
+Scrolling a long list retains the viewport, scrollbar and any rows still
+in view. Only the rows entering and leaving the 24-row window and its
+spacers change. A different page, sort order or set of table IDs refreshes
+the list before any join action can use the previous indices.
+
 In the waiting room the host drags a portrait to a team, another member's
 tile, the new team button or the solo button. A floating label names the
 seat and destination. The source tile flashes in its new colour only once

@@ -26,6 +26,146 @@ fn signed_in() -> App {
     app
 }
 
+#[test]
+fn gateway_entry_refreshes_visible_tables_but_ignores_duplicate_pages() {
+    let mut app = signed_in();
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.hub = Hub::Gateways;
+        state.lobby.apply(LobbyEvent::Games(GameListing::default()));
+        assert!(state.showing_play());
+    }
+    app.update();
+    let feed = |app: &mut App, listing| {
+        app.world()
+            .resource::<Mailbox>()
+            .0
+            .lock()
+            .unwrap()
+            .push(Reply::Event(LobbyEvent::Games(listing)));
+        app.update();
+    };
+    let page = || {
+        GameListing::of(vec![GameSummary {
+            id: "new-room".into(),
+            name: "Visible through Central".into(),
+            state: "waiting".into(),
+            seats: vec![GameSeat::default()],
+            ..default()
+        }])
+    };
+    feed(&mut app, page());
+    assert!(labels(&mut app).contains(&"Visible through Central".to_owned()));
+    // Let the first room's change to the discovery controls settle before
+    // measuring an otherwise identical refresh.
+    settle(&mut app);
+    app.update();
+    assert_eq!(
+        app.world().resource::<LobbyState>().lobby.games(),
+        page().games
+    );
+    let count = rebuilt(&app);
+    feed(&mut app, page());
+    assert_eq!(rebuilt(&app), count);
+    feed(&mut app, GameListing::default());
+    assert!(!labels(&mut app).contains(&"Visible through Central".to_owned()));
+}
+
+#[test]
+fn scrolling_busy_rooms_retains_the_viewport_and_overlapping_table_rows() {
+    use super::super::play::discovery::TableCard;
+    let mut app = signed_in();
+    let games = (0..60)
+        .map(|index| GameSummary {
+            id: index.to_string(),
+            name: format!("Room {index:02}"),
+            state: "waiting".into(),
+            seats: vec![GameSeat::default()],
+            ..default()
+        })
+        .collect();
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .apply(LobbyEvent::Games(GameListing::of(games)));
+    app.update();
+    let before = rebuilt(&app);
+    let world = app.world_mut();
+    let list = world
+        .query::<(Entity, &Scrollable)>()
+        .iter(world)
+        .find(|(_, kind)| kind.0 == List::Games)
+        .unwrap()
+        .0;
+    let rows = |world: &World| {
+        world
+            .get::<Children>(list)
+            .expect("same viewport")
+            .iter()
+            .filter(|&e| world.get::<TableCard>(e).is_some())
+            .collect::<Vec<_>>()
+    };
+    let top = rows(world);
+    assert_eq!(top.len(), 24);
+    let Val::Px(height) = world.get::<Node>(top[0]).unwrap().height else {
+        panic!("fixed height")
+    };
+    let Val::Px(gap) = world.get::<Node>(list).unwrap().row_gap else {
+        panic!("fixed gap")
+    };
+    let pitch = height + gap;
+    let scroll = |app: &mut App, y: f32| {
+        app.world_mut().get_mut::<ScrollPosition>(list).unwrap().y = y;
+        app.world_mut()
+            .resource_mut::<Scrolled>()
+            .set(List::Games, y);
+        app.update();
+        assert_eq!(rebuilt(app), before);
+        let current = rows(app.world());
+        assert_eq!(current.len(), 24);
+        current
+    };
+    // Four rows of overscan. Moving eight pitches should replace only four.
+    let down = scroll(&mut app, pitch * 8.);
+    assert_eq!(down[..20], top[4..]);
+    let up = scroll(&mut app, pitch * 6.);
+    assert_eq!(up[2..], down[..22]);
+    let end = scroll(&mut app, pitch * 54.);
+    assert!(end.iter().all(|row| !up.contains(row)));
+    assert!(
+        labels(&mut app)
+            .iter()
+            .any(|label| label.contains("Room 59"))
+    );
+    assert_eq!(scroll(&mut app, pitch * 55.), end);
+    scroll(&mut app, 0.);
+    assert!(
+        labels(&mut app)
+            .iter()
+            .any(|label| label.contains("Room 00"))
+    );
+
+    // A feed marked as background must not leave the old row indices
+    // attached to a changed page, even if it still has the same length.
+    for (count, y, expected) in [(60, pitch, "Room 59"), (1, pitch * 8., "Room 00")] {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let mut games = state.lobby.games().to_vec();
+        games.reverse();
+        games.truncate(count);
+        state
+            .bypass_change_detection()
+            .lobby
+            .apply(LobbyEvent::Games(GameListing::of(games)));
+        app.world_mut()
+            .resource_mut::<Scrolled>()
+            .set(List::Games, y);
+        let old = rebuilt(&app);
+        app.update();
+        assert_eq!(rebuilt(&app), old + 1);
+        assert!(labels(&mut app).contains(&expected.to_owned()));
+    }
+}
+
 /// Taps an entity of the test's own carrying `press`, so a press can be
 /// tried whether or not this screen happens to draw it.
 fn tap_press(app: &mut App, press: Press) {
