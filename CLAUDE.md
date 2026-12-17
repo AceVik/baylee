@@ -4,6 +4,9 @@
 
 ## For Claude Code
 
+- For sleeves, playmats and login or lobby artwork, follow the shared
+  [media runbook](docs/dev/media.md) before changing files or cutting a release.
+
 - The map above is the whole contract: read the document an area names
   before changing it. Every rule this file used to hold now lives in one of
   them (`docs/dev/`, `docs/architecture.md`, `docs/cards.md`,

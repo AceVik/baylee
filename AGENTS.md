@@ -88,6 +88,12 @@ unofficial, non-commercial fan project.
   `docs/cards.md`).
 - **Secrets** never go into a file, an argument, a URL or a log; API keys
   come from the owner (`docs/dev/environment.md`, `docs/llm-seat.md`).
+- **Media updates** follow [the media runbook](docs/dev/media.md). Once the
+  client trusts the media key, compatible sleeves, playmats and online
+  login/lobby loops ship through a signed catalog revision without an app
+  release. Private artwork stays in Central. Commit only its reviewed
+  full-file digests. A server upload alone cannot authorize artwork. Keep
+  the private media key off Central and separate from release keys.
 - **A client you start for a test, you close**, also on failure, and you
   check that it exited (`docs/dev/conventions.md`).
 - **Owner's Mac display (16.12.2026).** Open every visible client, including
@@ -146,5 +152,6 @@ unofficial, non-commercial fan project.
 | The interface's words, translations (Fluent files) | `crates/baylee-client-core/locales/`, `docs/client.md` §"The interface's own words" |
 | The client's lobby, keys, mobile | `docs/client-lobby.md`, `docs/keyboard-map.md`, `docs/mobile.md` |
 | Releases, CI, deploys | `docs/releasing.md`, `docs/deploy-hooks.md` |
+| Signed media, Central cosmetics, login and lobby movies, offline stills | [docs/dev/media.md](docs/dev/media.md) |
 | Designs not built yet | `docs/proposals/` |
 | Dated reports, handovers, measurements | `docs/history/` |

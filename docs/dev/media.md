@@ -1,5 +1,74 @@
 # Publishing signed media
 
+## Does this change need a new client?
+
+First ship a client that understands the catalog and contains the dedicated
+[public key](../../crates/baylee-media/media-public.hex). Older clients and
+builds with a blank key cannot learn this trust root from the network. After
+that first rollout, use the following decision table.
+
+| Change | Client release | Publication path |
+| --- | --- | --- |
+| New or replacement sleeve or playmat in an existing format | No | Approve the final rendition digests in a new catalog, then make the exact files available to eligible accounts through Central. |
+| New login or gateway selection animation | No | Replace the public `world` movies and publish a new catalog. |
+| New lobby animation | No | Replace the public `tavern` movies and publish a new catalog. |
+| Different first frame for a fresh offline installation | Yes | Update the matching embedded PNG and ship the client. |
+| New decoder, unsupported layout, catalog format or verification key | Yes | Coordinate the client change and the migration before switching content. |
+| Scryfall images or player avatars | Outside this catalog | Validate the external format, size and decoding limits separately. Never add their digests as Baylee artwork. |
+
+Routine media changes require no app tag, version bump, PGO run or manual
+signing. A push to `main` can still run ordinary CI. The media workflow builds
+its own tools and signs a catalog containing the revision and hashes. The
+client verifies the catalog and the complete selected file before decoding.
+Copying a file onto a server or attaching an individual signature alone
+cannot make it eligible.
+
+### Private sleeves and playmats
+
+1. Review the final encoded output from a trusted source. Keep images,
+   videos, previews and private import packages out of Git and public CI
+   artifacts. For animated artwork hash each complete served WebP, including
+   its poster and either the AVIF (`BAV1`) or HEVC (`BHVC`) chunk. Hashing
+   the original video, a combined import package or the poster alone is
+   insufficient. For a static item hash the complete served still.
+2. Add every rendition digest to [the approval list](../../media/approved.sha256),
+   preserving other valid entries. Increment [the revision](../../media/revision)
+   once for the whole change. Follow the preparation and publication steps
+   below. Verify the signed catalog **before** exposing the item in Central.
+3. Use Central's import and entitlement workflow to serve exactly those bytes
+   under the intended ownership and time restrictions. A digest authorizes
+   content only. The client must still check access on cache hits. Verify a
+   permitted and a denied account, collection previews and the game table.
+   Keep earlier digests while Central can still serve the corresponding art.
+   An unapproved rendition stays hidden even for its owner.
+
+### Public login and lobby movies
+
+1. In [loops](../../crates/baylee-client-table/src/vista/loops) replace the
+   four matching files for the changed scene. Keep desktop `world.avif`
+   and `world.mp4` (HEVC) at 3840 × 2160, 60 fps, and `world-mobile.avif`
+   and `world-mobile.mp4` at 1280 × 720, 30 fps. Use `tavern` in place of
+   `world` for the lobby. Review matching framing, first frame and loop seam.
+   Each movie is limited to 32 MiB. The build hashes all eight fixed slots.
+2. Increment the same media revision. Publish and verify the catalog and
+   movies through the workflow below. Check both scenes on a cold and a warm
+   cache. Public movies use GitHub. Central serves the private artwork.
+3. The native client checks for a newer catalog once per launch. It selects
+   hardware AV1 first, then hardware HEVC, otherwise software AV1. It fetches
+   one rendition per scene, login before lobby on a cold cache. An already
+   playing verified movie stays on screen. Its replacement downloads in the
+   background and becomes visible on the next launch. An offline client can
+   play a verified cached movie. An empty offline cache falls back to
+   [baylees-world.png](../../crates/baylee-client/assets/scenes/baylees-world.png)
+   or [tavern-lobby.png](../../crates/baylee-client/assets/scenes/tavern-lobby.png).
+   Changing the online movie leaves these built-in images unchanged.
+
+See [client playback](../client.md#animated-event-sleeves-and-playmats)
+for platform limits. Mobile and browser clients currently display the
+poster for private animated artwork. Browser scenery uses stills.
+
+## Initial inventory
+
 Revision 1 lists [85 approved private renditions](../../media/approved.sha256).
 On 17 December 2026 the owner confirmed the originals in Central. A read-only
 check matched the size and SHA-256 of all 81 files in the Advent and Ranked
@@ -19,7 +88,8 @@ before signing.
    Protect `main`. Allow Actions to create and fast-forward `media-v1`. Block
    deletion and force pushes.
 2. Keep the Ed25519 media key separate from client and server signing keys.
-   In a local macOS terminal, use a reviewed checkout and an authenticated
+   Never reuse `server-signing.key` or copy the media seed to Central.
+   On the owner's Mac use iTerm2, a reviewed checkout and an authenticated
    GitHub CLI with environment secret permissions. Pause screen sharing and
    clipboard managers. Other local apps can read the clipboard.
 
