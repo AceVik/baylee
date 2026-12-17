@@ -172,21 +172,32 @@ async fn an_arrival_the_opening_page_counted_is_not_pushed_to_it_again() {
     let (mut first, _) = tokio_tungstenite::connect_async(&common::lobby_url(port, &early, ""))
         .await
         .expect("open the early lobby socket");
-    next_text(&mut first).await;
+    let alone = next_text(&mut first).await;
+    assert!(alone.contains("\"players_online\":1"), "{alone}");
     let (mut socket, _) = tokio_tungstenite::connect_async(&common::lobby_url(port, &watcher, ""))
         .await
         .expect("open the late lobby socket");
     let opening = next_text(&mut socket).await;
     assert!(opening.contains("\"players_online\":2"), "{opening}");
 
-    // Past the second and the round of the task that tells what it held.
-    tokio::time::sleep(std::time::Duration::from_millis(1600)).await;
+    // The existing reader must see the fresh count without a table
+    // change. Wait for that signal rather than guessing when it ran.
+    let arrived = next_text(&mut first).await;
+    assert!(arrived.contains("\"players_online\":2"), "{arrived}");
+    assert!(arrived.contains("\"total\":0"), "{arrived}");
     let create = format!("{{\"deck_id\":\"{deck}\",\"seats\":2,\"name\":\"Pushed\"}}");
     let (status, body) = http(port, "POST", "/lobby/games", Some(&opener), &create);
     assert_eq!(status, 200, "{body}");
 
     let next = next_text(&mut socket).await;
     assert!(next.contains("Pushed"), "the opening page again: {next}");
+    let created = next_text(&mut first).await;
+    assert!(created.contains("Pushed"), "{created}");
+
+    socket.close(None).await.expect("close the late socket");
+    let left = next_text(&mut first).await;
+    assert!(left.contains("\"players_online\":1"), "{left}");
+    assert!(left.contains("Pushed"), "{left}");
 }
 
 /// The socket takes its token and its query out of **one** query string, which

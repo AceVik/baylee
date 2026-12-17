@@ -668,6 +668,8 @@ impl Lobby {
     /// What both of the above do, differing only in how it should read.
     fn leave_the_seat(&mut self, why: String, tone: Tone) {
         if matches!(self.screen, Screen::Seated(_)) {
+            // A duel can outlive the listing that handed over the seat.
+            self.invalidate_stats();
             self.screen = Screen::Table;
         }
         self.busy = false;

@@ -78,28 +78,50 @@ impl GatewayHttp {
         meta: &AssetMeta,
         active: impl Fn() -> bool,
     ) -> Result<Vec<u8>, Error> {
+        self.advent_table_asset_if_changed(game, seat_token, (seat, kind), meta, None, active)?
+            .ok_or(Error::Rejected)
+    }
+
+    /// Ask the home table to authorize this exact slot again. Only a confirmed
+    /// digest at offset zero returns `None`. A full reply still works on a hit.
+    ///
+    /// # Errors
+    /// Refuses revoked seats, unsolicited cache hits, changed metadata and invalid images.
+    pub fn advent_table_asset_if_changed(
+        &self,
+        game: Uuid,
+        seat_token: &str,
+        (seat, kind): (u8, Kind),
+        meta: &AssetMeta,
+        cached: Option<advent::Digest>,
+        active: impl Fn() -> bool,
+    ) -> Result<Option<Vec<u8>>, Error> {
         #[derive(Serialize)]
         struct Page {
             seat: u8,
             kind: Kind,
             offset: u32,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            cached: Option<advent::Digest>,
         }
         eligible(game, seat_token)?;
         meta.validate()?;
-        if seat >= 8 {
+        if seat >= 8 || cached.is_some_and(|digest| digest != meta.digest) {
             return Err(Error::Rejected);
         }
         let mut bytes = Vec::new();
-        bytes
-            .try_reserve_exact(meta.size as usize)
-            .map_err(|_| Error::Busy)?;
         let url = format!("{}/games/{game}/event-art", self.origin);
         while bytes.len() < meta.size as usize {
             if !active() {
                 return Err(Error::Conflict);
             }
             let offset = u32::try_from(bytes.len()).map_err(|_| Error::Rejected)?;
-            let body = central_api::encode(&Page { seat, kind, offset })?;
+            let body = central_api::encode(&Page {
+                seat,
+                kind,
+                offset,
+                cached: cached.filter(|_| offset == 0),
+            })?;
             let reply = self
                 .agent
                 .post(&url)
@@ -108,8 +130,20 @@ impl GatewayHttp {
                 .header("Content-Type", "application/json")
                 .send(body.as_slice())
                 .map_err(|_| Error::Unavailable)?;
-            let advent::Response::Asset { page } = crate::http::decode_response(reply)? else {
-                return Err(Error::Rejected);
+            let response = crate::http::decode_response(reply)?;
+            if !active() {
+                return Err(Error::Conflict);
+            }
+            let page = match response {
+                advent::Response::Cached { asset } if offset == 0 && cached.is_some() => {
+                    return if asset == *meta {
+                        Ok(None)
+                    } else {
+                        Err(Error::Conflict)
+                    };
+                }
+                advent::Response::Asset { page } => page,
+                _ => return Err(Error::Rejected),
             };
             if page.asset != *meta {
                 return Err(Error::Conflict);
@@ -119,9 +153,14 @@ impl GatewayHttp {
             {
                 return Err(Error::Rejected);
             }
+            if offset == 0 {
+                bytes
+                    .try_reserve_exact(meta.size as usize)
+                    .map_err(|_| Error::Busy)?;
+            }
             bytes.extend_from_slice(&page.bytes);
         }
         crate::check_advent_image(meta, &bytes)?;
-        Ok(bytes)
+        Ok(Some(bytes))
     }
 }

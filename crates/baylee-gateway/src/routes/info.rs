@@ -395,7 +395,7 @@ pub(crate) async fn health(State(state): State<Shared>) -> (StatusCode, Json<Hea
     // disagree in the one case worth seeing: a game the gateway has ordered
     // but whose engine has not dialled back yet is on an agent's list and has
     // no `EngineLink`. That gap is what `seats_awaiting_engine` is.
-    let (games_running, games_local, games_waiting, seats_awaiting_engine, mut online) = {
+    let (games_running, games_local, games_waiting, seats_awaiting_engine, bridging) = {
         let lobby = state.lobby.lock();
         let playing = lobby.running();
         (
@@ -412,8 +412,7 @@ pub(crate) async fn health(State(state): State<Shared>) -> (StatusCode, Json<Hea
             lobby.bridging_accounts(),
         )
     };
-    online.extend(state.presence.accounts());
-    let players_online = online.len();
+    let players_online = state.presence.count_with(&bridging);
     // What a deploy that keeps games asks (`docs/deploy-hooks.md`).
     let crate::keep::Restart {
         kept: games_kept,

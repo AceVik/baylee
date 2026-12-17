@@ -1214,8 +1214,12 @@ impl LobbyState {
     }
 }
 
-/// How often the gateway pill's counts are asked again.
-const STATS_EVERY: f32 = 20.0;
+/// Give the websocket and the initial HTTP listing first chance at the
+/// totals. A lost socket gets the same short grace while it reconnects.
+const STATS_GRACE: f32 = 2.0;
+/// Stand-alone reads only when neither transport is delivering totals.
+/// Space retries by the HTTP deadline so a stalled read cannot pile up.
+const STATS_EVERY: f32 = http::PROBE_TIMEOUT.as_secs_f32();
 /// How often a signed-in client asks its gateway's `/info` again, to notice
 /// an upgrade under it.
 const INFO_EVERY: f32 = 300.0;
@@ -1223,9 +1227,50 @@ const INFO_EVERY: f32 = 300.0;
 /// What [`follow_the_account`] has asked, and when it asks next.
 #[derive(Default)]
 pub(super) struct Asked {
-    me_for: Option<u64>,
+    me_for: Option<(u64, u64)>,
     stats_in: f32,
+    last_stats: Option<u64>,
     info_in: f32,
+}
+
+impl Asked {
+    fn stats_due(&mut self, elapsed: f32, live: bool, generation: Option<u64>) -> bool {
+        let fresh = generation.is_some() && self.last_stats != generation;
+        self.last_stats = generation;
+        if live && generation.is_some() {
+            self.stats_in = STATS_GRACE;
+            return false;
+        }
+        if fresh {
+            self.stats_in = STATS_EVERY;
+            return false;
+        }
+        self.stats_in -= elapsed;
+        if self.stats_in > 0. {
+            return false;
+        }
+        self.stats_in = STATS_EVERY;
+        true
+    }
+}
+
+#[test]
+fn gateway_stats_fallback_defers_to_both_live_and_requested_listings() {
+    let mut asked = Asked {
+        stats_in: STATS_GRACE,
+        ..Default::default()
+    };
+    assert!(!asked.stats_due(1., false, None));
+    assert!(asked.stats_due(1., false, None));
+    assert!(!asked.stats_due(STATS_EVERY - 1., false, None));
+    // A page from the waiting-room HTTP poll also carries fresh totals.
+    assert!(!asked.stats_due(2., false, Some(1)));
+    assert!(!asked.stats_due(STATS_EVERY - 1., false, Some(1)));
+    assert!(asked.stats_due(1., false, Some(1)));
+    // A healthy socket supersedes all standalone polling.
+    assert!(!asked.stats_due(3600., true, Some(2)));
+    assert!(!asked.stats_due(3600., true, Some(2)));
+    assert!(asked.stats_due(STATS_GRACE, false, None));
 }
 
 /// Asks `GET /me` once a session, and only falls back to polling
@@ -1233,20 +1278,20 @@ pub(super) struct Asked {
 /// connected (while connected, `/lobby/ws` pushes `stats` and `agents_available`
 /// on every change).
 pub(super) fn follow_the_account(
-    time: Res<Time>,
+    time: Res<Time<Real>>,
     state: Res<LobbyState>,
     mailbox: Res<Mailbox>,
     feed: Option<Res<super::feed::Feed>>,
     mut asked: Local<Asked>,
 ) {
     let token = match state.lobby.token() {
-        Some(token) if !state.lobby.offline() && !state.gateway.is_empty() => token.to_string(),
+        Some(token) if !state.lobby.offline() && !state.gateway.is_empty() => token,
         _ => {
             *asked = Asked::default();
             return;
         }
     };
-    let session = state.lobby.session_serial();
+    let session = (state.gateway_epoch, state.lobby.session_serial());
     if asked.me_for != Some(session) {
         // A new session: who it is, at once; `/lobby/ws` pushes the counts on
         // connect, so the fallback timers wait unless the feed is down.
@@ -1254,7 +1299,7 @@ pub(super) fn follow_the_account(
             http::ask_aside(
                 &state.gateway,
                 "/me",
-                &token,
+                token,
                 state.gateway_epoch,
                 &mailbox,
                 Reply::Me,
@@ -1262,29 +1307,32 @@ pub(super) fn follow_the_account(
         }
         *asked = Asked {
             me_for: Some(session),
-            stats_in: STATS_EVERY,
+            stats_in: STATS_GRACE,
+            last_stats: None,
             info_in: INFO_EVERY,
         };
     }
-    if !matches!(state.lobby.screen(), Screen::Table) {
+    if !matches!(state.lobby.screen(), Screen::Table | Screen::Build) || state.terms.up() {
         return;
     }
-    if feed.as_ref().is_some_and(|f| f.live()) {
-        asked.stats_in = STATS_EVERY;
-        asked.info_in = INFO_EVERY;
-        return;
-    }
-    asked.stats_in -= time.delta_secs();
-    if asked.stats_in <= 0.0 {
-        asked.stats_in = STATS_EVERY;
+    let live = feed
+        .as_ref()
+        .is_some_and(|f| f.epoch == state.gateway_epoch && f.live());
+    let generation = state.lobby.stats_generation();
+    let observed = state.lobby.stats().map(|_| generation);
+    if asked.stats_due(time.delta_secs(), live, observed) {
         http::ask_aside(
             &state.gateway,
             "/lobby/stats",
-            &token,
+            token,
             state.gateway_epoch,
             &mailbox,
-            Reply::Stats,
+            move |stats| Reply::Stats(generation, stats),
         );
+    }
+    if live {
+        asked.info_in = INFO_EVERY;
+        return;
     }
     asked.info_in -= time.delta_secs();
     if asked.info_in <= 0.0 {
@@ -2005,7 +2053,7 @@ pub(super) fn install(app: &mut App) {
             Update,
             (
                 (
-                    follow_the_account,
+                    follow_the_account.after(super::systems::poll),
                     activity::refresh.after(super::shell::ui),
                     ring_the_bell,
                     toast_lane.after(ring_the_bell).after(super::shell::ui),

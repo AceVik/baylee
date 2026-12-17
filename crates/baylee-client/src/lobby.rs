@@ -1115,8 +1115,8 @@ enum Reply {
     },
     /// `GET /me` (WP0b-3).
     Me(client_core::lobby::strips::Me),
-    /// `GET /lobby/stats` (WP0b-3).
-    Stats(client_core::lobby::strips::LobbyStats),
+    /// HTTP totals and the snapshot generation at the start of the read.
+    Stats(u64, client_core::lobby::strips::LobbyStats),
     /// The terms of use (WG-1): what a sign-in said, and the sheet's
     /// requests' answers (`front::terms`).
     Terms(front::terms::TermsReply),

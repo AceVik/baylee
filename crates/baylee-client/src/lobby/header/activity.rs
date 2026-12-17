@@ -29,20 +29,83 @@ pub(super) fn name(state: &LobbyState) -> String {
         .unwrap_or_else(|| Phrase::RowGateway.text(lang).to_owned())
 }
 
+/// The panel keeps its scroll position, focus and animation while these
+/// values change. Unlike the compact control, it always shows exact counts.
+#[derive(Component, Clone, Copy)]
+pub(super) enum Detail {
+    Online,
+    Waiting,
+    Running,
+    Presence,
+    Joinable,
+    Seats,
+    Watchable,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Snapshot {
+    stats: Option<strips::LobbyStats>,
+    listed: Option<strips::ListedActivity>,
+    lang: Lang,
+}
+
+impl Snapshot {
+    fn new(state: &LobbyState, expanded: bool) -> Self {
+        let stats = state.lobby.stats().copied();
+        let games = state.lobby.games();
+        Self {
+            stats,
+            listed: (expanded && (stats.is_some() || !games.is_empty()))
+                .then(|| strips::listed_activity(games)),
+            lang: state.lobby.lang(),
+        }
+    }
+
+    fn words(self, metric: Detail) -> String {
+        let value = match metric {
+            Detail::Online => self.stats.map(|s| u64::from(s.players_online)),
+            Detail::Waiting => self.stats.map(|s| u64::from(s.tables_waiting)),
+            Detail::Running => self.stats.map(|s| u64::from(s.games_running)),
+            Detail::Joinable => self.listed.map(|s| s.joinable as u64),
+            Detail::Seats => self.listed.map(|s| s.open_seats as u64),
+            Detail::Watchable => self.listed.map(|s| s.watchable as u64),
+            Detail::Presence => {
+                let hint = if self.stats.is_some() {
+                    Phrase::GatewayPresenceHint
+                } else {
+                    Phrase::GatewayStatsPending
+                };
+                return hint.text(self.lang).to_owned();
+            }
+        };
+        value.map_or_else(|| "—".to_owned(), |v| self.lang.grouped(v))
+    }
+}
+
 /// Neither a background lobby page nor the stats fallback needs to rebuild
 /// the header. Both can arrive without a change tick on `LobbyState`.
 pub(super) fn refresh(
     state: Res<LobbyState>,
-    mut last: Local<Option<(Option<strips::LobbyStats>, Lang)>>,
+    mut last: Local<Option<(u64, Snapshot)>>,
     mut readouts: Query<(&kit_header::GatewayMetric, &mut Text)>,
+    mut details: Query<(&Detail, &mut Text), Without<kit_header::GatewayMetric>>,
 ) {
-    let next = (state.lobby.stats().copied(), state.lobby.lang());
-    if *last == Some(next) {
+    let generation = state.lobby.stats_generation();
+    if !state.is_changed() && last.is_some_and(|(previous, _)| previous == generation) {
         return;
     }
-    *last = Some(next);
-    for (metric, mut label) in &mut readouts {
-        label.set_if_neq(Text::new(metric.words(next.0, next.1)));
+    let next = Snapshot::new(&state, !details.is_empty());
+    let previous = last.replace((generation, next));
+    if previous.is_some_and(|(_, prev)| prev == next) {
+        return;
+    }
+    if previous.is_none_or(|(_, prev)| prev.stats != next.stats || prev.lang != next.lang) {
+        for (metric, mut label) in &mut readouts {
+            label.set_if_neq(Text::new(metric.words(next.stats, next.lang)));
+        }
+    }
+    for (metric, mut label) in &mut details {
+        label.set_if_neq(Text::new(next.words(*metric)));
     }
 }
 
@@ -114,15 +177,9 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
         );
         commands.entity(card).add_child(retry);
     } else {
-        totals(commands, content, kit, state.lobby.stats().copied());
-        if state.lobby.stats().is_some() || !state.lobby.games().is_empty() {
-            opportunities(
-                commands,
-                content,
-                kit,
-                strips::listed_activity(state.lobby.games()),
-            );
-        }
+        let snapshot = Snapshot::new(state, true);
+        totals(commands, content, kit, snapshot);
+        opportunities(commands, content, kit, snapshot);
     }
     diagnostics(commands, content, kit, state);
     if state.central_ready() {
@@ -140,12 +197,7 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
     card
 }
 
-fn opportunities(
-    commands: &mut Commands,
-    parent: Entity,
-    kit: Kit,
-    listed: strips::ListedActivity,
-) {
+fn opportunities(commands: &mut Commands, parent: Entity, kit: Kit, snapshot: Snapshot) {
     let caption = text(
         commands,
         tf_bold(kit.fonts, kit.m.small),
@@ -155,22 +207,15 @@ fn opportunities(
     let opportunities = band(
         commands,
         kit,
+        snapshot,
         [
             (
                 glyph::VIEW_ROWS,
                 Phrase::GatewayJoinableLabel,
-                Some(listed.joinable as u64),
+                Detail::Joinable,
             ),
-            (
-                glyph::CHAIR,
-                Phrase::GatewayOpenPublic,
-                Some(listed.open_seats as u64),
-            ),
-            (
-                glyph::EYE,
-                Phrase::GatewayWatchable,
-                Some(listed.watchable as u64),
-            ),
+            (glyph::CHAIR, Phrase::GatewayOpenPublic, Detail::Seats),
+            (glyph::EYE, Phrase::GatewayWatchable, Detail::Watchable),
         ],
         false,
     );
@@ -200,40 +245,25 @@ fn diagnostics(commands: &mut Commands, parent: Entity, kit: Kit, state: &LobbyS
     commands.entity(parent).add_child(versions);
 }
 
-fn totals(commands: &mut Commands, parent: Entity, kit: Kit, stats: Option<strips::LobbyStats>) {
+fn totals(commands: &mut Commands, parent: Entity, kit: Kit, snapshot: Snapshot) {
     let numbers = band(
         commands,
         kit,
+        snapshot,
         [
-            (
-                glyph::FRIENDS,
-                Phrase::GatewayOnlinePlayers,
-                stats.map(|s| u64::from(s.players_online)),
-            ),
-            (
-                glyph::CHAIR,
-                Phrase::GatewayWaitingLabel,
-                stats.map(|s| u64::from(s.tables_waiting)),
-            ),
-            (
-                glyph::PLAY,
-                Phrase::GatewayRunningLabel,
-                stats.map(|s| u64::from(s.games_running)),
-            ),
+            (glyph::FRIENDS, Phrase::GatewayOnlinePlayers, Detail::Online),
+            (glyph::CHAIR, Phrase::GatewayWaitingLabel, Detail::Waiting),
+            (glyph::PLAY, Phrase::GatewayRunningLabel, Detail::Running),
         ],
         true,
     );
-    let hint = if stats.is_some() {
-        Phrase::GatewayPresenceHint
-    } else {
-        Phrase::GatewayStatsPending
-    };
     let caption = text(
         commands,
         tf(kit.fonts, kit.m.small),
-        hint.text(kit.lang()),
+        snapshot.words(Detail::Presence),
         tokens::MUTED,
     );
+    commands.entity(caption).insert(Detail::Presence);
     commands.entity(parent).add_children(&[numbers, caption]);
 }
 
@@ -257,7 +287,8 @@ fn text(commands: &mut Commands, font: TextFont, words: impl Into<String>, ink: 
 fn band(
     commands: &mut Commands,
     kit: Kit,
-    entries: [(char, Phrase, Option<u64>); 3],
+    snapshot: Snapshot,
+    entries: [(char, Phrase, Detail); 3],
     primary: bool,
 ) -> Entity {
     let band = commands
@@ -317,8 +348,9 @@ fn band(
             ink,
         );
         let size = if primary { kit.m.head } else { kit.m.text };
-        let count = value.map_or_else(|| "—".to_string(), |v| kit.lang().grouped(v));
+        let count = snapshot.words(value);
         let number = text(commands, tf_bold(kit.fonts, size), count, ink);
+        commands.entity(number).insert(value);
         let caption = text(
             commands,
             tf(kit.fonts, kit.m.small),

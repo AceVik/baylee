@@ -5,6 +5,7 @@ use crate::{
     TICKET_REFUSED, WebSocket, WebSocketUpgrade, auth, err, legacy_token, listing_page, lobby,
     spend_ticket, store, wsticket,
 };
+use tokio::time::{Instant, sleep_until, timeout_at};
 
 /// The lobby's push channel.
 ///
@@ -155,6 +156,12 @@ pub(crate) async fn run_lobby_socket(
     crate::departure::socket_closed(&state, &account_id);
 }
 
+/// A client that stops reading must not keep its presence alive by
+/// blocking the socket task in a write, including a final close frame.
+async fn send_before(socket: &mut WebSocket, message: Message, deadline: Instant) -> bool {
+    matches!(timeout_at(deadline, socket.send(message)).await, Ok(Ok(())))
+}
+
 /// The listing, sent and re-sent until the socket or the account goes.
 async fn serve_listing(
     state: &Shared,
@@ -171,18 +178,18 @@ async fn serve_listing(
     // own (tungstenite, browsers), so silence past `QUIET` is a dead line.
     let mut ping = tokio::time::interval(PING_EVERY);
     ping.tick().await;
-    let mut heard = tokio::time::Instant::now();
+    let mut deadline = Instant::now() + QUIET;
     let mut sent = axum::extract::ws::Utf8Bytes::default();
     loop {
-        let page: axum::extract::ws::Utf8Bytes = listing_page(state, account_id, query)
-            .await
-            .to_string()
-            .into();
+        let Ok(page) = timeout_at(deadline, listing_page(state, account_id, query)).await else {
+            return;
+        };
+        let page: axum::extract::ws::Utf8Bytes = page.to_string().into();
         // A wake for what this reader cannot see (a table on another page, an
         // arrival its opening page already counted) renders the page it has,
         // and that is not sent again.
         if page.as_str() != sent.as_str() {
-            if socket.send(Message::Text(page.clone())).await.is_err() {
+            if !send_before(socket, Message::Text(page.clone()), deadline).await {
                 return;
             }
             sent = page;
@@ -191,7 +198,7 @@ async fn serve_listing(
             tokio::select! {
                 // Its session ended: signed out, banned or revoked.
                 _ = live.ended() => {
-                    let _ = socket.send(Message::Close(live.close_frame())).await;
+                    send_before(socket, Message::Close(live.close_frame()), deadline).await;
                     return;
                 }
                 // A reader that fell behind is sent the state of the world,
@@ -199,7 +206,14 @@ async fn serve_listing(
                 // listing every time, so one late send says everything the
                 // skipped ones would have.
                 news = changed.recv() => match news {
-                    Ok(()) | Err(RecvError::Lagged(_)) => break,
+                    Ok(()) | Err(RecvError::Lagged(_)) => {
+                        // Skip already queued invalidations before reading
+                        // the current state. Later changes remain subscribed.
+                        if !changed.is_empty() {
+                            *changed = changed.resubscribe();
+                        }
+                        break;
+                    }
                     Err(RecvError::Closed) => return,
                 },
                 gone = departed.recv() => match gone {
@@ -208,7 +222,7 @@ async fn serve_listing(
                     // this reader lost count and cannot tell. A reader that
                     // is still signed in dials again and is let back in.
                     _ => {
-                        let _ = socket.send(Message::Close(None)).await;
+                        send_before(socket, Message::Close(None), deadline).await;
                         return;
                     }
                 },
@@ -219,12 +233,11 @@ async fn serve_listing(
                 // (`GET /lobby/stats`).
                 said = socket.recv() => match said {
                     None | Some(Err(_) | Ok(Message::Close(_))) => return,
-                    Some(Ok(_)) => heard = tokio::time::Instant::now(),
+                    Some(Ok(_)) => deadline = Instant::now() + QUIET,
                 },
+                _ = sleep_until(deadline) => return,
                 _ = ping.tick() => {
-                    if heard.elapsed() > QUIET
-                        || socket.send(Message::Ping(Vec::new().into())).await.is_err()
-                    {
+                    if !send_before(socket, Message::Ping(Vec::new().into()), deadline).await {
                         return;
                     }
                 }

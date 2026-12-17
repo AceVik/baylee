@@ -3,16 +3,17 @@
 //! A session row says nothing about presence: a guest's lasts thirty days
 //! and an account's twelve hours after its last request, so counting them
 //! would call a player who closed the lid last week "online". What does say
-//! it is an open lobby socket, so that is what is counted here: each
-//! `/lobby/ws` holds a [`Present`] for as long as it is open, and the stats
-//! route reads how many distinct accounts hold one. In memory only, never
-//! stored, never logged, and never answered as anything but a count.
+//! it is a live connection. Lobby, social and player seat sockets each hold
+//! a [`Present`], and the stats route counts distinct accounts holding one
+//! or playing through a seat bridge. In memory only, never stored,
+//! never logged, and never answered as anything but a count.
 
 use crate::{AppState, ErrorBody, Json, Shared, StatusCode, auth, err};
 use parking_lot::Mutex;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use tokio::sync::Notify;
+use tokio::time::{Duration, Instant};
 
 /// How often an account's first socket opening or last closing may wake
 /// `/lobby/ws`.
@@ -44,12 +45,29 @@ pub(crate) fn socket_place(
         .ok_or_else(|| err(StatusCode::TOO_MANY_REQUESTS, "too many sockets"))
 }
 
-/// The accounts with a lobby socket open, and how many each has.
+/// A ranked session has a per-match pseudonym (`central::routes::ranked_session`).
+/// It remains visible to Central's activity calculation, but it does not
+/// represent an additional player on top of the account's own sockets.
+fn counts_as_player(id: &str) -> bool {
+    !id.starts_with("ranked/")
+}
+
+/// Keep the public count under the same lock as the session owners so a
+/// lobby fan-out need not scan every connected account once per reader.
+#[derive(Default)]
+struct Open {
+    /// Socket count per account or ranked pseudonym.
+    sockets: BTreeMap<String, usize>,
+    /// Distinct accounts, excluding per-match pseudonyms.
+    players: usize,
+}
+
+/// Accounts with an open socket and their visit history.
 #[derive(Default)]
 pub(crate) struct Presence {
     /// Open sockets per account. An account with two windows open is one
-    /// player, so the count is kept per account and read as keys.
-    open: Arc<Mutex<BTreeMap<String, usize>>>,
+    /// player.
+    open: Arc<Mutex<Open>>,
     /// How many sockets each account has ever opened here. A departure
     /// armed when the last one closed reads it again when it falls due: a
     /// different number is a player who came back in between, even if they
@@ -61,10 +79,10 @@ pub(crate) struct Presence {
     wake: Option<Arc<Wake>>,
 }
 
-/// One open lobby socket; dropping it is the socket closing.
+/// One open socket. Dropping the guard marks it closed.
 pub(crate) struct Present {
     /// The map it counts in.
-    open: Arc<Mutex<BTreeMap<String, usize>>>,
+    open: Arc<Mutex<Open>>,
     /// Whose socket it is.
     account_id: String,
     /// Wakes `/lobby/ws` when the account's last socket closes.
@@ -81,25 +99,40 @@ struct Wake {
     /// When the lobby was last woken for a coming or going, and whether
     /// somebody came or went since and waits for the round's end.
     last: Mutex<(Option<Instant>, bool)>,
+    /// One sleeper for the gateway, armed by the first deferred change.
+    pending: Notify,
 }
 
 impl Wake {
     /// Somebody came or went at `now`: the lobby hears it at once unless it
     /// already heard of one this round, and then at the round's end.
     fn came_or_went(&self, now: Instant) {
-        let at_once = {
+        {
             let mut last = self.last.lock();
-            let at_once = !self.in_round(last.0, now);
-            if at_once {
-                last.0 = Some(now);
+            if self.in_round(last.0, now) {
+                if !last.1 {
+                    last.1 = true;
+                    self.pending.notify_one();
+                }
+                return;
             }
             // A wake now says what was held as well, for each socket renders
             // the lobby as it is when it wakes.
-            last.1 = !at_once;
-            at_once
-        };
-        if at_once {
-            let _ = self.changed.send(());
+            *last = (Some(now), false);
+        }
+        let _ = self.changed.send(());
+    }
+
+    /// Deliver the trailing update at its deadline. Extra arrivals do not
+    /// postpone it. Notify retains one permit even before the task starts.
+    async fn run(&self) {
+        loop {
+            self.pending.notified().await;
+            let (last, waiting) = *self.last.lock();
+            if let (Some(last), true) = (last, waiting) {
+                tokio::time::sleep_until(last + self.round).await;
+                self.flush(Instant::now());
+            }
         }
     }
 
@@ -124,14 +157,11 @@ impl Wake {
     }
 }
 
-/// Tells `/lobby/ws` the comings and goings a round held back, a few times
-/// a round.
+/// Tells `/lobby/ws` what a round held back, without polling an idle gateway.
 pub(crate) fn spawn(state: Shared) {
     tokio::spawn(async move {
-        let mut tick = tokio::time::interval(WAKE_AT_MOST / 4);
-        loop {
-            tick.tick().await;
-            state.presence.flush(Instant::now());
+        if let Some(wake) = &state.presence.wake {
+            wake.run().await;
         }
     });
 }
@@ -150,18 +180,21 @@ impl Presence {
                 changed,
                 round,
                 last: Mutex::new((None, false)),
+                pending: Notify::new(),
             })),
             ..Self::default()
         }
     }
 
-    /// An account opened a lobby socket; it counts until the guard drops.
+    /// Track an open socket until its guard drops.
     pub(crate) fn enter(&self, account_id: &str) -> Present {
         let first = {
             let mut open = self.open.lock();
-            let count = open.entry(account_id.to_owned()).or_default();
+            let count = open.sockets.entry(account_id.to_owned()).or_default();
             *count += 1;
-            *count == 1
+            let first = *count == 1 && counts_as_player(account_id);
+            open.players += usize::from(first);
+            first
         };
         *self.visits.lock().entry(account_id.to_owned()).or_default() += 1;
         if first && let Some(wake) = &self.wake {
@@ -174,23 +207,20 @@ impl Presence {
         }
     }
 
-    /// Tells the lobby what the last round held back, if it is over at `now`.
-    pub(crate) fn flush(&self, now: Instant) {
-        if let Some(wake) = &self.wake {
-            wake.flush(now);
-        }
-    }
-
     /// How many distinct accounts hold a socket open or are among `also`,
     /// without copying either.
     pub(crate) fn count_with(&self, also: &BTreeSet<String>) -> usize {
         let open = self.open.lock();
-        open.len() + also.iter().filter(|id| !open.contains_key(*id)).count()
+        open.players
+            + also
+                .iter()
+                .filter(|id| counts_as_player(id) && !open.sockets.contains_key(*id))
+                .count()
     }
 
     /// Whether `account_id` holds a socket open now.
     pub(crate) fn here(&self, account_id: &str) -> bool {
-        self.open.lock().contains_key(account_id)
+        self.open.lock().sockets.contains_key(account_id)
     }
 
     /// How many sockets `account_id` has opened since this process started.
@@ -200,7 +230,7 @@ impl Presence {
 
     /// The accounts with at least one socket open.
     pub(crate) fn accounts(&self) -> BTreeSet<String> {
-        self.open.lock().keys().cloned().collect()
+        self.open.lock().sockets.keys().cloned().collect()
     }
 }
 
@@ -208,11 +238,13 @@ impl Drop for Present {
     fn drop(&mut self) {
         let last = {
             let mut open = self.open.lock();
-            if let Some(count) = open.get_mut(&self.account_id) {
+            if let Some(count) = open.sockets.get_mut(&self.account_id) {
                 *count = count.saturating_sub(1);
                 if *count == 0 {
-                    open.remove(&self.account_id);
-                    true
+                    open.sockets.remove(&self.account_id);
+                    let last = counts_as_player(&self.account_id);
+                    open.players -= usize::from(last);
+                    last
                 } else {
                     false
                 }
@@ -277,12 +309,13 @@ mod tests {
             rx.try_recv().is_err(),
             "comings and goings inside the round wait for its end"
         );
-        presence.flush(Instant::now());
+        let wake = presence.wake.as_deref().expect("a waking book");
+        wake.flush(Instant::now());
         assert!(rx.try_recv().is_err(), "nor before it");
-        presence.flush(Instant::now() + round);
+        wake.flush(Instant::now() + round);
         assert!(rx.try_recv().is_ok(), "they are told at the round's end");
         assert!(rx.try_recv().is_err(), "once");
-        presence.flush(Instant::now() + 3 * round);
+        wake.flush(Instant::now() + 3 * round);
         assert!(rx.try_recv().is_err(), "and then nothing is left to tell");
     }
 
@@ -304,6 +337,61 @@ mod tests {
             rx.try_recv().is_err(),
             "what was held went with the wake after it, not twice"
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_burst_wakes_once_at_the_deadline_even_when_the_worker_starts_late() {
+        let (tx, mut rx) = tokio::sync::broadcast::channel(16);
+        let presence = Presence::with_notifier(tx);
+        let start = Instant::now();
+        let _first = presence.enter("a");
+        assert!(rx.try_recv().is_ok());
+        let second = presence.enter("b");
+        tokio::time::advance(Duration::from_millis(125)).await;
+        let wake = presence.wake.clone().unwrap();
+        let worker = tokio::spawn(async move { wake.run().await });
+        tokio::time::advance(Duration::from_millis(800)).await;
+        let _third = presence.enter("c");
+        assert!(rx.try_recv().is_err());
+        tokio::time::timeout(WAKE_AT_MOST, rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        // Tokio's timer has millisecond resolution. Neither the late start
+        // nor the third account can shift the original deadline.
+        assert!(start.elapsed() >= WAKE_AT_MOST);
+        assert!(start.elapsed() < WAKE_AT_MOST + Duration::from_millis(5));
+        drop(second);
+        assert!(rx.try_recv().is_err());
+        tokio::time::timeout(2 * WAKE_AT_MOST, rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(presence.accounts().len(), 2);
+        tokio::time::advance(3 * WAKE_AT_MOST).await;
+        assert!(rx.try_recv().is_err());
+        worker.abort();
+    }
+
+    #[test]
+    fn ranked_sockets_stay_visible_to_central_without_inflating_the_lobby_count() {
+        let (tx, mut rx) = tokio::sync::broadcast::channel(16);
+        let presence = Presence::with_notifier(tx);
+        let chair = presence.enter("ranked/first");
+        let _other = presence.enter("ranked/second");
+        assert!(presence.here("ranked/first"));
+        assert_eq!(presence.accounts().len(), 2);
+        assert_eq!(presence.count_with(&BTreeSet::new()), 0);
+        drop(chair);
+        assert!(rx.try_recv().is_err(), "pseudonyms never wake the lobby");
+        let first = presence.enter("player");
+        let other_device = presence.enter("player");
+        assert!(rx.try_recv().is_ok());
+        assert_eq!(presence.count_with(&BTreeSet::new()), 1);
+        drop(first);
+        assert_eq!(presence.count_with(&BTreeSet::new()), 1);
+        drop(other_device);
+        assert_eq!(presence.count_with(&BTreeSet::new()), 0);
     }
 
     #[test]

@@ -1363,6 +1363,9 @@ pub struct Lobby {
     me: Option<strips::Me>,
     /// `GET /lobby/stats`: the gateway pill's counts (WP0b-3).
     stats: Option<strips::LobbyStats>,
+    /// Advances even for an identical snapshot. A slower HTTP read issued
+    /// before the snapshot may no longer replace the displayed totals.
+    stats_generation: u64,
     /// The password the admin gave, held while the new-password face asks
     /// for the player's own (beta.8); `None` otherwise.
     password_change: Option<String>,
@@ -2036,6 +2039,7 @@ impl Lobby {
     /// Takes up a guest's session: the tables next, the passwords typed so
     /// far dropped, and the player told what a guest is.
     fn enter_as_guest(&mut self, kept: KeptGuest) {
+        self.invalidate_stats();
         self.performer = Performer::Guest(kept.token.clone());
         // Central's record came along to this gateway, and this is not that
         // account. Without it the shell asks `GET /me` who the guest is.
