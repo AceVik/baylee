@@ -113,20 +113,12 @@ impl Feed {
     }
 }
 
-/// Keeps the socket pointed at the page the player is reading, and posts what
-/// arrives on it into the mailbox.
-pub(super) fn feed(
-    time: Res<Time<Real>>,
-    state: Res<LobbyState>,
-    mailbox: Res<Mailbox>,
-    mut feed: ResMut<Feed>,
-) {
-    let feed = &mut *feed;
+/// Which session and page need a live subscription right now.
+fn subscription(state: &LobbyState) -> Option<(u64, GameQuery)> {
     // Without an endpoint there is no subscription to wait for. In particular,
     // a failed relative ticket URL must not start the list's loading animation.
     if state.gateway.is_empty() {
-        feed.hang_up();
-        return;
+        return None;
     }
     // Held on the table screen and in the deck builder: the socket is also
     // how the gateway knows this player is still here (`presence.rs`), and a
@@ -134,7 +126,7 @@ pub(super) fn feed(
     // sign-in screen has no token; a seated client has its seat's socket. A
     // session waiting on the terms buys no ticket: the gateway answers `403`
     // until they are accepted, which is no outage to warn the player of.
-    let wanted = match (state.lobby.token(), state.lobby.screen()) {
+    match (state.lobby.token(), state.lobby.screen()) {
         (Some(_), Screen::Table | Screen::Build) if !state.terms.up() => {
             let query = if state.room_away {
                 state.lobby.search_query()
@@ -144,8 +136,19 @@ pub(super) fn feed(
             Some((state.lobby.session_serial(), query))
         }
         _ => None,
-    };
-    let Some(wanted) = wanted else {
+    }
+}
+
+/// Keeps the socket pointed at the page the player is reading, and posts what
+/// arrives on it into the mailbox.
+pub(super) fn feed(
+    time: Res<Time<Real>>,
+    state: Res<LobbyState>,
+    mailbox: Res<Mailbox>,
+    mut feed: ResMut<Feed>,
+) {
+    let feed = &mut *feed;
+    let Some(wanted) = subscription(&state) else {
         feed.hang_up();
         return;
     };

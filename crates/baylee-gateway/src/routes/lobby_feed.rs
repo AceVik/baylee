@@ -235,7 +235,7 @@ async fn serve_listing(
                     None | Some(Err(_) | Ok(Message::Close(_))) => return,
                     Some(Ok(_)) => deadline = Instant::now() + QUIET,
                 },
-                _ = sleep_until(deadline) => return,
+                () = sleep_until(deadline) => return,
                 _ = ping.tick() => {
                     if !send_before(socket, Message::Ping(Vec::new().into()), deadline).await {
                         return;
