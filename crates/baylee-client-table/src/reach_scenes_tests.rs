@@ -1431,6 +1431,26 @@ fn review_scenes() -> Vec<Scene> {
         )
         .led_by("Atraxa, Praetors' Voice")
         .gap("which trigger hears a tap is not read: any printed trigger keeps the taps that ask out"),
+        // A creature card in the graveyard whose only trigger works on the
+        // battlefield (Eternal Witness's ETB) hears nothing from there.
+        s(
+            "altar sacrifices the bears, eternal witness below",
+            "trigger",
+            &["Ashnod's Altar", BEARS, "Forest"],
+            BEARS,
+            false,
+        )
+        .buried(&["Eternal Witness"]),
+        // 3′: the Bears are the Altar's fodder, and the only other creature
+        // is protected from red: no target is left for Fiery Impulse.
+        s(
+            "phyrexian altar, the other creature protected from red",
+            "fodder",
+            &["Phyrexian Altar", BEARS],
+            "Fiery Impulse",
+            false,
+        )
+        .against(&["Kor Firewalker"]),
     ]
 }
 
