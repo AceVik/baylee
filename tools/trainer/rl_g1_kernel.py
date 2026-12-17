@@ -382,8 +382,10 @@ class Pusher:
             except Exception as e: say("push:", e)
     def push(self, final=False):
         with self.lock:
+            if final:   # a stop's grace is short: the small things first; a checkpoint cut off leaves only last.pt.partial behind
+                self.push_log(); self.push_cache(); self.push_checkpoint(); return
             self.push_checkpoint(); self.push_cache()
-            if final or time.time() - self.log_at > 300: self.push_log()
+            if time.time() - self.log_at > 300: self.push_log()
     def push_checkpoint(self):
         info = f"{FIT}/last.json"
         if not os.path.exists(info): return
@@ -405,7 +407,7 @@ class Pusher:
         self.count += 1
         say(f"checkpoint attempts={record['attempts']} pending={record.get('pending')} pushed in {time.time() - t0:.0f} s ({record['bytes'] >> 20} MiB)")
         with HB_LOCK: HB["checkpoint"] = dict(attempts=record["attempts"], utc=record["utc"], pushed_seconds=round(time.time() - t0))
-        if TEST.get("preempt_after_checkpoints") and self.count >= TEST["preempt_after_checkpoints"] and record.get("pending"):
+        if TEST.get("preempt_after_checkpoints") and self.count == TEST["preempt_after_checkpoints"] and record.get("pending"):
             say("TEST: preemption after a pushed mid-window checkpoint"); os.kill(os.getpid(), signal.SIGTERM)
     def push_cache(self):
         if not self.key or not os.path.isdir(f"{CACHE}/{self.key}"): return
