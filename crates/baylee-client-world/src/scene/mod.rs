@@ -389,37 +389,52 @@ mod tests {
     use super::*;
 
     #[test]
-    fn both_forest_gates_cast_light_and_leave_with_the_region() {
-        let mut world = World::new();
-        let parent = world.spawn_empty().id();
+    fn one_forest_waypoint_lights_the_region_and_retires_with_its_signposts() {
+        let mut app = App::new();
+        let parent = app.world_mut().spawn_empty().id();
+        let forest = crate::tests::snapshot(Zone::Forest);
+        let at = forest.waypoint();
+        let posts = forest
+            .exits
+            .iter()
+            .flat_map(|gate| trails::posts(gate, at))
+            .count();
         let mut meshes = Assets::<Mesh>::default();
         let mut materials = Assets::<StandardMaterial>::default();
-        let ends = [Vec3::Z * 20.0, Vec3::Z * -21.0];
         {
-            let mut commands = world.commands();
+            let mut commands = app.world_mut().commands();
             let mut draw = Painter::new(&mut commands, parent, &mut meshes, &mut materials);
-            for centre in ends {
-                draw.threshold(centre);
-            }
+            draw.threshold(crate::ground(at));
+            trails::paint(&mut draw, &forest.exits, at);
         }
-        world.flush();
-        let mut lights = world.query::<(&PointLight, &Transform)>();
-        for centre in ends {
-            let (mut teal, mut amber) = (0, 0);
-            for (light, pose) in lights.iter(&world) {
-                if centre.distance(pose.translation) < light.range {
-                    let color = light.color.to_linear();
-                    if color.blue > color.red {
-                        teal += 1;
-                    } else {
-                        amber += 1;
-                    }
-                }
-            }
-            assert_eq!((teal, amber), (1, 0));
-        }
+        app.world_mut().flush();
+        app.insert_resource(meshes)
+            .init_resource::<Time>()
+            .init_resource::<MotionSettings>()
+            .insert_resource(crate::Stage {
+                root: Some(parent),
+                view: View::Explore(Zone::Forest, forest.exit),
+                ..default()
+            })
+            .insert_resource(baylee_world_client_core::WorldClient {
+                view: Some(Box::new(forest)),
+                ..default()
+            });
+        magic::install(&mut app);
+        app.update();
+        let world = app.world_mut();
+        let mut lights = world.query::<(&PointLight, &ChildOf)>();
+        let (light, owner) = lights.single(world).unwrap();
+        let color = light.color.to_linear();
+        assert!(color.blue > color.red);
+        assert_eq!(
+            world.get::<Transform>(owner.parent()).unwrap().translation,
+            crate::ground(at)
+        );
+        assert_eq!(world.query::<&Cover>().iter(world).count(), posts + 1);
         world.despawn(parent);
-        assert!(lights.iter(&world).next().is_none());
+        assert!(lights.iter(world).next().is_none());
+        assert!(world.query::<&Cover>().iter(world).next().is_none());
     }
 
     #[test]

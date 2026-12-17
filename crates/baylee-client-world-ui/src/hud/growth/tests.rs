@@ -162,11 +162,25 @@ fn learning_and_activating_use_the_confirmed_slot_and_focus_budget() {
     );
     assert!(equip.apply(&mut view.me));
     show(&mut game, UpdateEvent::View(view.clone()));
+    // At level five a single focused rank now leaves room for an upgrade.
+    assert!(control(&mut game, "growth-learn", id).is_some());
+    for node in [Talent::Preparation, Talent::ExpandedMind] {
+        assert!(Progress::Talent(TalentEdit::Learn(node)).apply(&mut view.me));
+        assert!(Progress::Talent(TalentEdit::Toggle(node)).apply(&mut view.me));
+    }
+    // One point remains, but upgrading Foresight would overfill slot two.
+    assert_eq!(view.me.rpg.talents.spent(), 3);
+    assert_eq!(view.me.rpg.talents.focused(2), FOCUS_LIMIT);
+    assert!(!available(&view.me, Talent::Foresight));
+    show(&mut game, UpdateEvent::View(view.clone()));
     assert!(control(&mut game, "growth-learn", id).is_none());
     press(&mut game, "growth-deck", 1);
     assert_eq!(take(&mut game), Some(Intent::UseDeck(1)));
     view.me.starter = 1;
     show(&mut game, UpdateEvent::View(view.clone()));
+    // Switching decks cannot invalidate the previous loadout.
+    assert_eq!(view.me.rpg.talents.focused(1), 0);
+    assert!(control(&mut game, "growth-learn", id).is_none());
     press(&mut game, "growth-focus", id);
     assert_eq!(
         take(&mut game),

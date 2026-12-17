@@ -191,21 +191,21 @@ fn apples(mesh: &mut Planting, p: Vec3, spread: f32, rng: &mut Scatter) {
 
 fn streamers(
     mesh: &mut Planting,
-    p: Vec3,
-    v: Vec3,
+    origin: Vec3,
+    direction: Vec3,
     spread: f32,
     colors: [Vec3; 3],
     rng: &mut Scatter,
 ) {
     let [base, mid, light] = colors;
-    let side = v.cross(Vec3::Y);
-    let sweep = v * rng.range(0.48, 0.79) + Vec3::X * 0.17;
-    let length = (p.y * rng.range(0.57, 0.92)).min(3.21);
+    let side = direction.cross(Vec3::Y);
+    let sweep = direction * rng.range(0.48, 0.79) + Vec3::X * 0.17;
+    let length = (origin.y * rng.range(0.57, 0.92)).min(3.21);
     for _ in 0..5 {
         let travel = (sweep + side * rng.range(-0.59, 0.59)) * spread;
         let drop = length * rng.range(0.55, 1.0);
-        let path = |t: f32| p + travel * (1. - (1. - t).powi(5)) - Vec3::Y * drop * t * t;
-        let spring = |t: f32| (p.y * 0.014).min(0.072) + 0.147 * t;
+        let path = |t: f32| origin + travel * (1. - (1. - t).powi(5)) - Vec3::Y * drop * t * t;
+        let spring = |t: f32| (origin.y * 0.014).min(0.072) + 0.147 * t;
         let hue = mid.lerp(light, rng.range(0.12, 0.75));
         for j in 0..4 {
             let t = j as f32 * 0.25;

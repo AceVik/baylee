@@ -149,7 +149,9 @@ pub(super) fn woven(m: &mut Sculpt, p: &Palette) {
                 let r = 27. + lift;
                 vec3(4.7 * wave, r * s, r * c - 2.)
             };
-            (point, if wreath { 3.14 } else { 4. })
+            #[expect(clippy::approx_constant, reason = "artist-specified braid thickness")]
+            let thickness = if wreath { 3.14 } else { 4. };
+            (point, thickness)
         });
         m.lock(p.hair.tone(0.8 + f32::from(i) * 0.17), 1., &path);
     }

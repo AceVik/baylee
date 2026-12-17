@@ -184,11 +184,6 @@ impl Snapshot {
 pub struct Waypoints(Neighbours);
 
 impl Waypoints {
-    // Keep the old binary encoding of unchanged pending battle receipts.
-    pub(crate) fn empty(&self) -> bool {
-        self.0 == 0
-    }
-
     pub(crate) fn valid(self) -> bool {
         self.0 & !KNOWN == 0
     }
@@ -219,7 +214,7 @@ mod tests {
 
     #[test]
     fn discoveries_and_landing_sites_are_bounded_by_their_own_domains() {
-        assert!(Waypoints::default().empty());
+        assert_eq!(Waypoints::default(), Waypoints(0));
         assert!(Waypoints(KNOWN).valid());
         assert!(!Waypoints(1 << 15).valid());
         // A saved discovery can outlive a removed zone. The live atlas
