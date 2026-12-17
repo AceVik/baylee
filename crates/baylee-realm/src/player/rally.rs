@@ -1,6 +1,6 @@
 //! A party member is a destination, never a source of client coordinates.
 //! Timers follow a hero across both player and gateway reconnects.
-use super::{Character, Notice, Player, Realm, Refusal, ResultOf, Zone};
+use super::{Notice, Player, Realm, Refusal, ResultOf, Zone};
 use crate::{behaviour::SIGHT, encounters::Spawns, groups::Groups};
 use baylee_world_engine::ZoneSpec;
 use baylee_world_protocol::{Disposition, Point, RALLY_COOLDOWN_SECS, near};
@@ -118,10 +118,6 @@ impl Realm<'_> {
         if self.trade(session).is_some()
             || self.trade(target).is_some()
             || self.behaviour.pursued(target)
-            || !self
-                .assignments
-                .get(me.zone)
-                .is_some_and(|lease| self.assignments.owns(me.zone, lease, now))
         {
             return Err(Notice::RallyUnavailable.into());
         }
@@ -135,12 +131,7 @@ impl Realm<'_> {
             &self.spawns,
         )
         .ok_or(Notice::RallyUnavailable)?;
-        let next = Character {
-            at,
-            zone: ally.zone,
-            portal: None,
-            ..me.clone()
-        };
+        let next = crate::progression::portal::arrival(me, ally.zone, at);
         // The ordinary transfer commits the new position and consumes the
         // return portal together, only if capacity and lease checks succeed.
         self.transfer(session, next, now)

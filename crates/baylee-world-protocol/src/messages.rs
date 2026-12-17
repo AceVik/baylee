@@ -207,6 +207,9 @@ pub enum Command {
     Watch(Uuid),
     /// Request a safe landing near this party member from town.
     Rally(Uuid),
+    /// Travel to a visited region. Both the origin and landing point
+    /// are resolved by the realm using the active world package.
+    Waypoint(Zone),
 }
 
 /// Private, short-lived offer of an unscored table.
@@ -313,6 +316,29 @@ pub struct Exit {
     /// Walk beyond the gate to this point to cross on foot. Coincides with
     /// `at` for older packages where the gate requires explicit travel.
     pub edge: Point,
+}
+
+impl Exit {
+    /// Radius of the automatic handoff, in decimetres.
+    pub const CROSSING: i64 = 15;
+
+    /// The actual walking target. On expanded roads the old arrival
+    /// point is now a signpost, well short of the region boundary.
+    #[must_use]
+    pub fn trail_end(&self) -> Point {
+        if !self.edge.within(Point::COMPACT) && !crate::near(self.at, self.edge) {
+            self.edge
+        } else {
+            self.at
+        }
+    }
+
+    /// True inside the boundary disc. An automatic handoff needs
+    /// a step into this disc from outside and a distinct entrance.
+    #[must_use]
+    pub fn at_crossing(&self, at: Point) -> bool {
+        at.distance_squared(self.edge) <= Self::CROSSING.pow(2)
+    }
 }
 
 /// Full owner projection on entry or a change to the roster, area or progress.

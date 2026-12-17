@@ -1,0 +1,9 @@
+WorldWaypoint = Crocevia
+WorldWaypointSeen = Scoperto
+WorldWaypointUnknown = Da scoprire
+WorldWaypointWalk = A piedi
+WorldWaypointRide = Viaggio via portale
+WorldWaypointNear = Prima raggiungerai il crocevia a piedi.
+WorldWaypointTown = Puoi partire da ogni punto della città.
+WorldWaypointHere = Puoi partire da questo crocevia.
+WorldWaypointUnlock = Entra a piedi in una regione per sbloccare il suo crocevia.

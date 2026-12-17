@@ -1,8 +1,8 @@
 //! Pointer picks are player intent only. The server owns the path, arrival
 //! and interaction. A route lives on the zone's marker and dies with it.
 
-use baylee_world_client_core::WorldClient;
-use baylee_world_protocol::{Command as Intent, NpcRole, Point, REACH, Snapshot};
+use baylee_world_client_core::{AtlasTrip, WorldClient};
+use baylee_world_protocol::{Command as Intent, NpcRole, Point, REACH, Snapshot, Zone};
 use bevy::{
     ecs::system::SystemParam,
     input::mouse::{MouseScrollUnit, MouseWheel},
@@ -17,7 +17,7 @@ use super::{
     actors::{Label, Person, ground},
     avatar::Avatar,
     camera,
-    scene::arena::Battlefields,
+    scene::{arena::Battlefields, trails},
 };
 
 mod collect;
@@ -37,7 +37,7 @@ const TIMEOUT: f64 = 15.0;
 pub(super) struct Route {
     follow: Option<Person>,
     pickup: Option<Uuid>,
-    portal: Option<baylee_world_client_core::AtlasTrip>,
+    portal: Option<AtlasTrip>,
     last: Option<Point>,
     pending: Option<Point>,
     pressed: Option<(Vec2, f64)>,
@@ -110,18 +110,43 @@ fn tile(p: Vec3, radius: i16) -> Point {
 
 // Only a tap on a vortex opens the atlas. Dragging still aims at the ground.
 fn portal(ray: Ray3d, world: &Snapshot) -> Option<Point> {
+    let at = world.waypoint();
+    let centre = ground(at) + Vec3::Y - ray.origin;
+    let distance = ray.direction.cross(centre).length_squared();
+    (distance < 0.96 * 0.96 && ray.direction.dot(centre) > 0.0).then_some(at)
+}
+
+fn signpost(ray: Ray3d, world: &Snapshot) -> Option<Zone> {
     world
         .exits
         .iter()
-        .map(|gate| gate.at)
-        .chain(world.me.portal.map(|place| place.town))
-        .filter_map(|at| {
-            let centre = ground(at) + Vec3::Y * 1.0 - ray.origin;
+        .flat_map(|gate| trails::posts(gate, world.waypoint()).map(move |post| (gate, post)))
+        .filter_map(|(gate, post)| {
+            let centre = post.translation + Vec3::Y * 1.36 - ray.origin;
             let distance = ray.direction.cross(centre).length_squared();
-            (distance < 0.96 * 0.96 && ray.direction.dot(centre) > 0.0).then_some((distance, at))
+            (distance < 0.67 * 0.67 && ray.direction.dot(centre) > 0.0)
+                .then_some((distance, gate.to))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, at)| at)
+        .map(|(_, zone)| zone)
+}
+
+// A ground tap can round to the exact tile of a sign or waypoint.
+// Only an actual hit on its geometry may start a trip or open the map.
+#[derive(Clone, Copy)]
+enum Pick {
+    Walk(Point, Option<Person>),
+    Waypoint,
+    Trail(Zone),
+}
+
+impl Pick {
+    fn walk(self) -> Option<(Point, Option<Person>)> {
+        match self {
+            Self::Walk(at, person) => Some((at, person)),
+            _ => None,
+        }
+    }
 }
 
 impl Pointer<'_, '_> {
@@ -152,13 +177,7 @@ impl Pointer<'_, '_> {
         fields.beneath(camera.viewport_to_world(pose, cursor).ok()?)
     }
 
-    fn pick(
-        &self,
-        cursor: Vec2,
-        scale: f32,
-        world: &Snapshot,
-        click: bool,
-    ) -> Option<(Point, Option<Person>)> {
+    fn pick(&self, cursor: Vec2, scale: f32, world: &Snapshot, click: bool) -> Option<Pick> {
         let (camera, pose) = self.camera.single().ok()?;
         let ray = camera.viewport_to_world(pose, cursor).ok()?;
         let contact =
@@ -195,10 +214,13 @@ impl Pointer<'_, '_> {
             if let Some(person) = actor
                 && let Some(at) = person.at(world)
             {
-                return Some((at, Some(person)));
+                return Some(Pick::Walk(at, Some(person)));
             }
-            if let Some(at) = portal(ray, world) {
-                return Some((at, None));
+            if portal(ray, world).is_some() {
+                return Some(Pick::Waypoint);
+            }
+            if let Some(to) = signpost(ray, world) {
+                return Some(Pick::Trail(to));
             }
         }
         // Steering back onto the rendered hero brakes at the confirmed
@@ -208,9 +230,12 @@ impl Pointer<'_, '_> {
                 *who == Person::Me && pose.translation.distance_squared(contact) < 0.36 * 0.36
             })
         {
-            return Some((world.me.at, None));
+            return Some(Pick::Walk(world.me.at, None));
         }
-        Some((tile(contact, world.routes.radius(world.me.zone)), None))
+        Some(Pick::Walk(
+            tile(contact, world.routes.radius(world.me.zone)),
+            None,
+        ))
     }
 }
 
@@ -260,10 +285,10 @@ impl Route {
         client: &mut WorldClient,
         visible: &mut Visibility,
         cursor: Vec2,
-        pick: Option<(Point, Option<Person>)>,
+        pick: Option<Pick>,
         focused: bool,
     ) -> bool {
-        let person = pick.and_then(|(_, person)| person);
+        let person = pick.and_then(Pick::walk).and_then(|(_, person)| person);
         if let Some(id) = pointer.watch(cursor, person) {
             self.suspend(true);
             *visible = Visibility::Hidden;
@@ -273,17 +298,19 @@ impl Route {
         {
             let at = world.me.at;
             self.select_guest(client, visible, id, at);
-        } else if focused
-            && let Some((at, None)) = pick
-            && let Some(world) = client.view.as_deref()
-            && (world.exits.iter().any(|gate| gate.at == at)
-                || world.me.portal.is_some_and(|place| place.town == at))
-        {
+        } else if focused && let Some(world) = client.view.as_deref() {
+            if matches!(pick, Some(Pick::Waypoint)) {
+                client.open_atlas = true;
+                client.send(Intent::Steer(Point::default()));
+            } else if let Some(Pick::Trail(to)) = pick {
+                // Clicking a trail sign takes the same walk as the atlas.
+                client.atlas_trip = Some(AtlasTrip::Exit(world.me.zone, to));
+            } else {
+                return false;
+            }
             self.suspend(true);
             *visible = Visibility::Hidden;
-            client.open_atlas = true;
             client.following = None;
-            client.send(Intent::Steer(Point::default()));
         } else {
             return false;
         }
@@ -411,7 +438,7 @@ pub(super) fn inspect(
         if pointer.drop_at(cursor, world).is_some() {
             return None;
         }
-        let (_, Some(Person::Inhabitant(id))) =
+        let Pick::Walk(_, Some(Person::Inhabitant(id))) =
             pointer.pick(cursor, window.scale_factor(), world, true)?
         else {
             return None;
@@ -514,6 +541,7 @@ pub(super) fn navigate(
     let Some(world) = client.view.as_deref() else {
         return;
     };
+    let pick = pick.and_then(Pick::walk);
     let intents = route.step(world, now, click, pick);
     if !down {
         route.pressed = None;
@@ -596,7 +624,7 @@ fn accept_ground_input(
 mod tests {
     use super::*;
     use crate::tests::snapshot;
-    use baylee_world_protocol::{Footprint, Zone, near};
+    use baylee_world_protocol::{Footprint, near};
 
     #[test]
     fn protocol_positions_and_clicks_match_even_at_map_edges() {
@@ -616,18 +644,25 @@ mod tests {
     }
 
     #[test]
-    fn every_starter_vortex_is_pickable_and_ground_clicks_pass_through() {
-        let above = |at| Ray3d::new(ground(at) + Vec3::Y * 10.0, Dir3::NEG_Y);
-        let mut gates = 0;
+    fn only_the_waypoint_opens_the_atlas_and_signposts_keep_the_lane_clear() {
+        let above = |at| Ray3d::new(at + Vec3::Y * 10.0, Dir3::NEG_Y);
         for zone in Zone::ALL {
             let view = snapshot(zone);
+            let at = view.waypoint();
+            assert_eq!(portal(above(ground(at)), &view), Some(at), "{zone:?}");
             for gate in &view.exits {
-                assert_eq!(portal(above(gate.at), &view), Some(gate.at), "{zone:?}");
-                gates += 1;
+                let lane = above(ground(gate.at));
+                assert_eq!(portal(lane, &view), None, "{zone:?}");
+                assert_eq!(signpost(lane, &view), None, "{zone:?}");
+                for sign in trails::posts(gate, at) {
+                    let direction = ground(gate.edge) - ground(gate.at);
+                    assert!(sign.right().dot(direction) > 0.);
+                    let hit = above(sign.translation);
+                    assert_eq!(portal(hit, &view), None, "{zone:?}");
+                    assert_eq!(signpost(hit, &view), Some(gate.to), "{zone:?}");
+                }
             }
-            assert_eq!(portal(above(Point::default()), &view), None);
         }
-        assert_eq!(gates, 30);
     }
 
     #[test]

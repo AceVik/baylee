@@ -20,6 +20,7 @@ pub(crate) enum Lens {
     Out,
     Overview,
     In,
+    Selection,
 }
 
 #[derive(Component)]
@@ -122,6 +123,19 @@ impl CameraState {
                 ..self.target
             });
         }
+    }
+
+    /// Recover the current selection even after panning away. Prefer a
+    /// readable icon size and keep any closer zoom chosen by the player.
+    fn focus(&mut self, selected: Talent) {
+        let fit = View::default().scale(self.size);
+        let zoom = (62. / (diameter(selected) * fit)).clamp(1.75, 3.5);
+        let zoom = zoom.max(self.target.zoom);
+        self.aim(View {
+            zoom,
+            offset: -point(selected) * fit * zoom,
+        });
+        self.drag = None;
     }
 
     fn select(&mut self, node: Talent) {
@@ -257,6 +271,7 @@ pub(crate) fn navigate(
             }
             Some(Lens::Out) => state.magnify(1. / 1.35, Vec2::ZERO),
             Some(Lens::Overview) => state.magnify(0., Vec2::ZERO),
+            Some(Lens::Selection) => state.focus(page.node),
             None => {}
         }
     }

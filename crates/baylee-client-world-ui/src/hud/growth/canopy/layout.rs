@@ -40,7 +40,7 @@ pub(super) fn diameter(node: Talent) -> f32 {
     }
 }
 
-pub(super) fn path(selected: Talent) -> [bool; Talent::ALL.len()] {
+pub(in crate::hud::growth) fn path(selected: Talent) -> [bool; Talent::ALL.len()] {
     fn trace(node: Talent, route: &mut [bool]) {
         if std::mem::replace(&mut route[node as usize], true) {
             return;

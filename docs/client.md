@@ -9,8 +9,9 @@ avatars, and `baylee-client-world-ui` produces player intents. A private
 encounter uses the ordinary duel client. Keep rules, prices, quest gates,
 movement authority and encounter settlement on the server.
 
-The recorded Adventure score crossfades between Sonnenhain, Whisperwood and
-the Echo Vault. The regular Music control also applies here. Atmosphere
+The recorded Adventure score has one instrumental loop per region.
+Region changes blend tracks over 1.2 seconds. Each loop overlaps its own
+tail by 3.5 seconds. The regular Music control also applies here. Atmosphere
 controls the market, woods, vault, running water and nearby fires. Dialogue
 has its own level. Both follow master volume, background mute and account
 sound independently of the effects fader. Escape opens the Adventure menu
@@ -23,17 +24,20 @@ when its speaker cue and visible objective match the local recording.
 Personalised reunions stay in text. The [audio register](../art/baylee/world/audio/README.md)
 lists the cast, takes and source terms.
 
-The nine regions added since the original three have no new recordings
-or scores. The regional
-map reads roads and opponent ranges from the server. It draws only the
+The regional map reads roads, waypoint positions, discoveries and
+opponent ranges from the server. It draws only the
 regions in the loaded pack. A route to a distant objective highlights the
 first exit in the current area. Crossing it requires the usual movement
-and reach checks. The town portal always returns to Sonnenhain.
+and reach checks. Signposts identify roads. A single portal opens the
+waypoint list. In a town, the map offers immediate travel to any other
+discovered region. Elsewhere the client approaches the local portal
+before requesting the jump. A private return turns the Sonnenhain
+portal gold until departure. Town recall always leads to Sonnenhain.
 
 On the v4 map a wilderness square measures 96 metres across. The scene
 and atlas share road geometry. Ground picks use the active map's extent.
 The map darkens unexplored ground and clears it around confirmed hero
-positions. Discovery is local to this session and grants no travel rights.
+positions. Fog is local to this session. Waypoints persist per hero.
 Snow, sunlit dust, falling petals and storm light distinguish the four
 highland regions. Reduced motion also governs these effects.
 

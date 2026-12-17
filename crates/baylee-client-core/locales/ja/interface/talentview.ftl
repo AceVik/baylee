@@ -1,0 +1,9 @@
+GrowthBuild = 構成
+GrowthInvested = 使用ポイント
+GrowthBenefits = 効果の合計
+GrowthAvailable = 習得可能
+GrowthLearned = 習得済み
+GrowthFindNone = 該当する才能はありません。
+GrowthViewSelection = 選択した才能を拡大
+GrowthPointsFree = 未使用の才能ポイント
+GrowthFocusSlots = 使用中のデッキ

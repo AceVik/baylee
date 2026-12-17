@@ -14,6 +14,7 @@ import {
   place,
   point,
   position,
+  previewWaypoints,
   remove,
   zoneRadius,
 } from "../compiled/world.js";
@@ -48,6 +49,23 @@ test("the return gate is matched by its zone even after reordering", () => {
   assert.deepEqual(oppositeGate(world, "dungeon", 0), { zone: "forest", index: 0 });
   world.forest.exits.pop();
   assert.equal(oppositeGate(world, "town", 0), undefined);
+});
+
+test("the read-only portal preview covers each present region once and never enters a save", () => {
+  const { world } = scene();
+  const before = encode(world);
+  const waypoints = [
+    ["Town", point(18, 30)], ["Forest", point(-18, 20)], ["Dungeon", point(0, -180)],
+  ];
+  assert.deepEqual(previewWaypoints({ waypoints }, world).get("town"), point(18, 30));
+  assert.equal(encode(world), before);
+  assert.equal(previewWaypoints("legacy-digest", world).size, 0);
+  for (const invalid of [
+    waypoints.slice(1), [waypoints[1], waypoints[1], waypoints[2]],
+    [["Summit", point(0, 0)], ...waypoints.slice(1)],
+    [["Town", point(241, 0)], ...waypoints.slice(1)],
+    [["Town", point(5, 0.25)], ...waypoints.slice(1)],
+  ]) assert.throws(() => previewWaypoints({ waypoints: invalid }, world));
 });
 
 test("the complete cast participates in ID allocation and editing a district leaves other areas alone", () => {

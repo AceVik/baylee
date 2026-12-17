@@ -83,6 +83,7 @@ pub(super) enum Subject {
     North,
     Me,
     Portal,
+    Waypoint,
     Player(usize),
     Inhabitant(usize),
     Exit(usize),
@@ -156,7 +157,11 @@ impl Anchor {
         }
         let delta = orientation.screen(offset);
         let route = matches!(self.subject, Subject::Exit(_)) && chart.radius > Point::COMPACT;
-        if chart.mini && (self.objective || self.subject == Subject::Portal || route) {
+        if chart.mini
+            && (self.objective
+                || matches!(self.subject, Subject::Portal | Subject::Waypoint)
+                || route)
+        {
             // Intersect the ray with the inset frame. Clamping x and y
             // independently would send distant objectives into the corners.
             let inset = if chart.radius > Point::COMPACT {
@@ -226,6 +231,7 @@ pub(super) fn follow(
         let mut pin_to_edge = true;
         let at = match anchor.subject {
             Subject::Me => here,
+            Subject::Waypoint => ground(view.waypoint()).xz(),
             Subject::Portal => {
                 let Some(place) = view.me.portal else {
                     visible.set_if_neq(Visibility::Hidden);
@@ -237,7 +243,7 @@ pub(super) fn follow(
                 let Some(exit) = view.exits.get(index) else {
                     continue;
                 };
-                ground(exit.at).xz()
+                ground(exit.trail_end()).xz()
             }
             Subject::Player(index) => {
                 let Some(actor) = view.actors.get(index) else {

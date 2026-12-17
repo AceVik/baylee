@@ -23,32 +23,15 @@ pub const TRADITION_LEVEL: u8 = 15;
 /// Masteries are shared by all three decks.
 pub const MASTERY_LIMIT: u8 = 2;
 
-/// Number of distinct runes that may be active on one deck.
-pub const fn rune_capacity(level: u8) -> u8 {
-    match level {
-        0..=7 => 0,
-        8..=19 => 1,
-        20..=34 => 2,
-        _ => 3,
-    }
-}
+/// Each deck may activate this many distinct runes in learned sockets.
+pub const RUNE_LIMIT: u8 = 3;
+
+/// Each deck may spend this much focus on learned opening effects.
+pub const FOCUS_LIMIT: u8 = 6;
 
 /// One point for each level gained after creation.
 pub fn talent_budget(level: u8) -> u8 {
     level.min(MAX_LEVEL).saturating_sub(1)
-}
-
-/// Each deck independently has this much space for opening effects.
-pub const fn focus_capacity(level: u8) -> u8 {
-    match level {
-        0..=4 => 0,
-        5..=9 => 1,
-        10..=19 => 2,
-        20..=29 => 3,
-        30..=39 => 4,
-        40..=49 => 5,
-        _ => 6,
-    }
 }
 
 /// Intent only. Ranks, costs, level and the current deck are server-owned.
@@ -120,6 +103,24 @@ impl Loadout {
 }
 
 impl Talents {
+    /// Points spent in this school. A bridge counts once in its own school.
+    pub fn spent_in(&self, tree: Tree) -> u8 {
+        tree.talents()
+            .iter()
+            .map(|&node| self.rank(node))
+            .fold(0, u8::saturating_add)
+    }
+
+    /// Is the path to this node open? Each predecessor needs a single rank.
+    /// The point budget, rank limit and loadouts are checked separately.
+    pub fn prerequisites_met(&self, node: Talent) -> bool {
+        node.prerequisite()
+            .is_none_or(|parent| self.rank(parent) != 0)
+            && node
+                .second_parent()
+                .is_none_or(|parent| self.rank(parent) != 0)
+    }
+
     /// Points spent by the entire hero.
     pub fn spent(&self) -> u8 {
         Talent::ALL
@@ -191,15 +192,6 @@ impl Talents {
         self.focus_at(node, self.rank(node).saturating_add(1).min(node.max_rank()))
     }
 
-    /// Earliest level for the next rank, assuming an otherwise empty deck.
-    /// An upgrade also has to fit all slots currently using the ability.
-    pub fn next_level(&self, node: Talent) -> u8 {
-        let cost = self.next_cost(node);
-        (node.level()..=MAX_LEVEL)
-            .find(|&level| cost <= focus_capacity(level))
-            .unwrap_or(MAX_LEVEL)
-    }
-
     /// Total focus spent by one loadout.
     pub fn focused(&self, starter: u8) -> u8 {
         let Some(&deck) = self.decks.get(usize::from(starter)) else {
@@ -238,7 +230,6 @@ impl Talents {
     /// Check all ranks, including inactive nodes, and every loadout. Card
     /// membership in the saved lists is checked by [`Self::valid_decks`].
     pub fn valid(&self, level: u8, people: People) -> bool {
-        let capacity = focus_capacity(level);
         if !(1..=MAX_LEVEL).contains(&level)
             || !People::PLAYABLE.contains(&people)
             || self.mastery_count() > MASTERY_LIMIT
@@ -255,17 +246,7 @@ impl Talents {
             if rank == 0 {
                 continue;
             }
-            if rank > node.max_rank()
-                || rank > remaining
-                || node.level() > level
-                || self.cost(node) > capacity
-                || node
-                    .prerequisite()
-                    .is_some_and(|parent| self.rank(parent) == 0)
-                || node
-                    .second_parent()
-                    .is_some_and(|parent| self.rank(parent) == 0)
-            {
+            if rank > node.max_rank() || rank > remaining || !self.prerequisites_met(node) {
                 return false;
             }
             remaining -= rank;
@@ -275,10 +256,10 @@ impl Talents {
         }
         self.decks.iter().enumerate().all(|(slot, deck)| {
             deck.opening_bits() & !equippable == 0
-                && deck.valid_runes(self, level)
+                && deck.valid_runes(self)
                 && (deck.signature.is_none() || self.rank(Talent::Signature) > 0)
                 && (deck.permanent.is_none() || self.rank(Talent::Bond) > 0)
-                && self.focused(slot as u8) <= capacity
+                && self.focused(slot as u8) <= FOCUS_LIMIT
                 && self.opening(slot as u8).valid()
         })
     }

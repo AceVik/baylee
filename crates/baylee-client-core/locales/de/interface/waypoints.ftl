@@ -1,0 +1,9 @@
+WorldWaypoint = Wegpunkt
+WorldWaypointSeen = Entdeckt
+WorldWaypointUnknown = Unentdeckt
+WorldWaypointWalk = Zu Fuß
+WorldWaypointRide = Portalreise
+WorldWaypointNear = Du gehst zuerst zum Wegpunkt.
+WorldWaypointTown = In der Stadt kannst du von überall reisen.
+WorldWaypointHere = Am Wegpunkt kannst du direkt reisen.
+WorldWaypointUnlock = Betritt eine Region zu Fuß, um ihren Wegpunkt freizuschalten.

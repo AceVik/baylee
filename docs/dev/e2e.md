@@ -99,6 +99,22 @@ display. For a smaller window, place `--laptop` (1440 × 900) or
 `--small` (1280 × 720) directly after the port and before any scenario.
 `BAYLEE_E2E_CLIENT` can supply another matching dev-control build.
 
+For a quick solo check of the atlas and talent tree, run both sizes
+against the same guest stack before shutting it down.
+
+```bash
+BAYLEE_BUILD_STAMP=none cargo run --profile gate -p baylee-client-e2e --example adventure -- 28776 --small --talents
+BAYLEE_BUILD_STAMP=none cargo run --profile gate -p baylee-client-e2e --example adventure -- 28776 --talents
+```
+
+The hero stays in Sonnenhain. In the local build preview, the driver
+plans the Archmage and Immortal paths and activates Second Chance for
+the starter deck.
+It captures the town map, all six talent branches, the Foresight tooltip
+and the learned talents filter with the active talent. It discards the
+preview and verifies the starting hero is unchanged. The two runs write
+separate directories under `target/world-preview`.
+
 Append `--portraits` after the port to inspect both haircut catalogues,
 the seven playable ancestries with their homelands, apparent age, face
 sculpting and beard changes. The test enters the realm and compares the

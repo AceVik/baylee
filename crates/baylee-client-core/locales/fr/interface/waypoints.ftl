@@ -1,0 +1,9 @@
+WorldWaypoint = Relais
+WorldWaypointSeen = Découvert
+WorldWaypointUnknown = Inexploré
+WorldWaypointWalk = À pied
+WorldWaypointRide = Voyage par portail
+WorldWaypointNear = Vous irez d’abord au relais à pied.
+WorldWaypointTown = Partez de n’importe où en ville.
+WorldWaypointHere = Partez directement de ce relais.
+WorldWaypointUnlock = Entrez à pied dans une région pour débloquer son relais.

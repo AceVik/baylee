@@ -245,7 +245,7 @@ impl Realm<'_> {
             self.stories.interrupt_dialogue(session);
             self.behaviour.forget(session);
             self.groups.cancel(session);
-            self.presence(session, false);
+            self.leave_zone(session, self.players[&session].c.zone);
             if let Some(p) = self.players.get_mut(&session) {
                 p.busy = true;
             }
@@ -321,7 +321,7 @@ impl Realm<'_> {
                 p.dirty |= self.stories.restore(self.world, &mut c);
                 p.c = c;
                 self.behaviour.recover(id, now);
-                self.presence(id, true);
+                self.enter_zone(id);
                 self.notify(id, notice);
             }
         }

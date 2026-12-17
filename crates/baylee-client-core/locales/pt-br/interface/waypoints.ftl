@@ -1,0 +1,9 @@
+WorldWaypoint = Marco de viagem
+WorldWaypointSeen = Descoberto
+WorldWaypointUnknown = Inexplorado
+WorldWaypointWalk = A pé
+WorldWaypointRide = Viagem por portal
+WorldWaypointNear = Primeiro você irá a pé até o marco.
+WorldWaypointTown = Viaje de qualquer lugar da cidade.
+WorldWaypointHere = Viaje diretamente deste marco.
+WorldWaypointUnlock = Entre em uma região a pé para desbloquear seu marco de viagem.

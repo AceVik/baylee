@@ -88,10 +88,10 @@ fn gateway_and_weather_vertex_and_fragment_passes_validate() {
 }
 
 #[test]
-fn opening_follows_the_private_return_point_and_honours_reduced_motion() {
+fn private_return_replaces_one_opening_in_place_and_honours_reduced_motion() {
     let mut app = App::new();
     let mut snapshot = crate::tests::snapshot(Zone::Town);
-    let destination = Point { x: 25, z: 42 };
+    let destination = snapshot.waypoint();
     snapshot.me.portal = Some(ReturnPortal {
         origin: Zone::Forest,
         at: Point { x: 0, z: 190 },
@@ -104,7 +104,7 @@ fn opening_follows_the_private_return_point_and_honours_reduced_motion() {
         .init_resource::<Assets<Light>>()
         .insert_resource(Stage {
             root: Some(root),
-            view: View::Explore(Zone::Town, Point::default()),
+            view: View::Explore(Zone::Town, snapshot.exit),
             ..default()
         })
         .insert_resource(WorldClient {
@@ -116,7 +116,7 @@ fn opening_follows_the_private_return_point_and_honours_reduced_motion() {
     app.update();
     let world = app.world_mut();
     let (base, at) = world
-        .query_filtered::<(Entity, &Transform), With<TownPortal>>()
+        .query_filtered::<(Entity, &Transform), With<Waypoint>>()
         .single(world)
         .unwrap();
     assert_eq!(at.translation, crate::ground(destination));
@@ -138,7 +138,18 @@ fn opening_follows_the_private_return_point_and_honours_reduced_motion() {
         .portal = None;
     app.update();
     let world = app.world_mut();
-    assert!(world.query::<&TownPortal>().iter(world).next().is_none());
+    let (portal, at) = world
+        .query::<(&Waypoint, &Transform)>()
+        .single(world)
+        .unwrap();
+    assert!(!portal.gold);
+    assert_eq!(at.translation, crate::ground(destination));
+    assert!(world.query::<&PointLight>().single(world).is_ok());
+    assert!(!world.query::<&Glow>().single(world).unwrap().gold);
+    world.resource_mut::<WorldClient>().view = None;
+    app.update();
+    let world = app.world_mut();
+    assert!(world.query::<&Waypoint>().iter(world).next().is_none());
     assert!(world.query::<&PointLight>().iter(world).next().is_none());
     assert!(world.query::<&Glow>().iter(world).next().is_none());
 }

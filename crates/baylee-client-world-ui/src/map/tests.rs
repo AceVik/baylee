@@ -1,4 +1,5 @@
 mod frontier;
+mod waypoints;
 
 use baylee_world_client_core::WorldClient;
 use baylee_world_protocol::{

@@ -173,16 +173,14 @@ fn glow(
     ));
 }
 
-/// A separate pool for every arch, including both ends of a transit zone.
-pub(crate) fn portal_glow(commands: &mut Commands, parent: Entity, at: Vec3) {
-    glow(
-        commands,
-        parent,
-        at + Vec3::Y * 1.01,
-        Color::srgb(0.32, 1.0, 0.94),
-        34_000.0,
-        3.6,
-    );
+/// The opening owns one pool of light, including during a private return.
+pub(crate) fn portal_glow(commands: &mut Commands, parent: Entity, gold: bool) {
+    let color = if gold {
+        Color::srgb(1., 0.64, 0.23)
+    } else {
+        Color::srgb(0.32, 1.0, 0.94)
+    };
+    glow(commands, parent, Vec3::Y * 1.01, color, 34_000.0, 3.6);
 }
 
 /// The flame inside the mesh cannot light the front of the glass itself.

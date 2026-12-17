@@ -1,0 +1,9 @@
+WorldWaypoint = 传送点
+WorldWaypointSeen = 已发现
+WorldWaypointUnknown = 未发现
+WorldWaypointWalk = 步行
+WorldWaypointRide = 传送
+WorldWaypointNear = 你会先步行前往传送点。
+WorldWaypointTown = 在城内任何地方都可以传送。
+WorldWaypointHere = 可以从此处直接传送。
+WorldWaypointUnlock = 步行进入新区域即可解锁当地的传送点。

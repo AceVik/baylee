@@ -43,8 +43,8 @@ pub(super) fn run(binary: &Path, launch: &Launch, dir: &Path, seal: bool) -> Res
                 town.at("/adventure/player/appearance/people") == "Dwarf",
                 "expected a dwarf friend"
             );
-            walk(friend, 13, 26)?;
-            walk(friend, 16, 43)?;
+            // Stand south of the host, clear of the plaza waypoint.
+            walk(friend, 0, 59)?;
             host.resize(launch.opens_at())?;
             friend.resize(launch.opens_at())?;
             converse(host, friend, "chat-zone", "Treffen wir uns am Brunnen?")?;
@@ -231,14 +231,12 @@ fn leave(host: &Client, friend: &Client) -> Result<()> {
 
 fn duel_seal(host: &mut Client, friend: &mut Client) -> Result<()> {
     use std::time::Duration;
-    // The fountain blocks a direct northbound path from the meeting spot.
+    // View the town waypoint from west of the fountain. The first forest
+    // visit follows the north road selected from the portal's atlas.
     walk(host, -32, 18)?;
-    for z in [-55, -108, -160] {
-        walk(host, 0, z)?;
-    }
-    ui::north_portal(host)?;
-    host.wait_until("forest arrival", |s| {
-        s.at("/adventure/player/zone") == "Forest"
+    ui::town_waypoint(host)?;
+    host.wait_for("forest arrival", Duration::from_secs(60), |s| {
+        s.at("/adventure/player/zone") == "Forest" && !s.flag("/adventure/player/paused")
     })?;
     walk(host, 0, 145)?;
     let profile = |client: &Client| -> Result<()> {

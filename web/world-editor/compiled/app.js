@@ -8,7 +8,7 @@ import { portrait as thumbnail } from "./emblem.js";
 import { planner, planFor } from "./construction.js";
 import { inspector, button, el, revealPanel } from "./fields.js";
 import { localPrompt, promptFor, propose } from "./draft.js";
-import { allNpcs, bytes, captions, decode, destination, encode, equal, History, keys, models, move, nextId, oppositeGate, place, point, position, remove, roles, within, zoneRadius, zones, } from "./world.js";
+import { allNpcs, bytes, captions, decode, destination, encode, equal, History, keys, models, move, nextId, oppositeGate, place, point, position, previewWaypoints, remove, roles, within, zoneRadius, zones, } from "./world.js";
 const get = (id) => document.getElementById(id);
 const input = (id) => get(id);
 const click = (id, fn) => (get(id).onclick = fn);
@@ -68,11 +68,11 @@ function failure(message) {
         "repeated or unreachable patrol stop": "Patrouille enthält doppelte oder unerreichbare Wegpunkte.",
         "invalid, duplicate or unassigned personality profile": "Persönlichkeit und Vorgeschichte je einmal in beiden Sprachen eintragen.",
         "invalid prop or scene budget exceeded (192 props, 40 complex kits, 8 fires)": "Maximal 192 Bauteile, darunter 40 Häuser, Stände oder Bäume und 8 Feuerschalen.",
-        "spawn, gate or trail edge obstructed or disconnected": "Weg vom Start zum Tor und von dort zur Grenze freihalten.",
-        "a trail edge overlaps an arrival point": "Zwischen Tor oder Start und Grenzpunkt mehr als 1,5 m Abstand halten.",
-        "duplicate destination or overlapping gates": "Übergänge liegen zu dicht oder führen in dieselbe Region.",
-        "missing return gate in neighbouring region": "In der Nachbarregion fehlt das passende Gegentor.",
-        "expected a primary gate and at most one gate per neighbour": "Ein Haupttor und höchstens ein Tor pro Nachbarregion eintragen.",
+        "spawn, gate or trail edge obstructed or disconnected": "Fußweg vom Start über den Wegpunkt bis zur Grenze freihalten.",
+        "a trail edge overlaps an arrival point": "Zwischen Wegpunkt oder Start und Grenzpunkt mehr als 1,5 m Abstand halten.",
+        "duplicate destination or overlapping gates": "Fußwege liegen zu dicht oder führen in dieselbe Region.",
+        "missing return gate in neighbouring region": "In der Nachbarregion fehlt der Rückweg.",
+        "expected a primary gate and at most one gate per neighbour": "Einen Hauptweg und höchstens einen Fußweg pro Nachbarregion eintragen.",
         "region unreachable from starting town": "Von Sonnenhain aus fehlt eine durchgehende Verbindung zu dieser Region.",
         "missing region required by package version": "Diese Region fehlt im Weltpaket.",
         "unexpected region for package version": "Diese Region gehört nicht zu dieser Paketversion.",
@@ -94,12 +94,24 @@ function failure(message) {
     const label = region === "quest" ? "Quest" : zones[region];
     return (label + (match[2] === "0" ? "" : " #" + match[2]) + " · " + (reasons[match[3]] ?? match[3]));
 }
-async function check() {
+function showWaypoint() {
+    const at = map.waypoints.get(scene.zone);
+    const output = document.getElementById("portalPosition");
+    if (output)
+        output.textContent = at ? "X " + at.x + " · Z " + at.z + " dm" : "Position nach erfolgreicher Prüfung";
+}
+async function check(silent = false) {
     const serial = ++validation;
     const source = encode(scene.world);
     try {
-        await post("check", source);
-        if (validation === serial)
+        const response = await submit("check", source, { Accept: cbor, "X-Baylee-Preview": "waypoints" });
+        const value = isPacket(response) ? await packet(response) : await response.text();
+        if (validation !== serial)
+            return;
+        map.waypoints = previewWaypoints(value, scene.world);
+        showWaypoint();
+        map.draw();
+        if (!silent)
             status("✓  Paket gültig  ·  " + Math.ceil(bytes(source) / 1024) + " KiB");
     }
     catch (e) {
@@ -109,9 +121,12 @@ async function check() {
 }
 function schedule() {
     validation++;
+    map.waypoints.clear();
+    showWaypoint();
+    map.draw();
     window.clearTimeout(timer);
     status("Änderungen werden geprüft …");
-    timer = window.setTimeout(check, 450);
+    timer = window.setTimeout(() => void check(), 450);
 }
 function download(data, file, type = "application/json") {
     const link = el("a");
@@ -145,6 +160,10 @@ async function write(exporting = false) {
             saved = source;
             status("Gespeichert · " + revision.slice(0, 12));
         }
+        // Saving cancels scheduled validation. Recover its read-only preview
+        // without replacing the save confirmation or checking a newer draft.
+        if (!map.waypoints.size && source === encode(scene.world))
+            void check(true);
     }
     catch (e) {
         status(msg(e), true);
@@ -202,7 +221,7 @@ function travel(redo = false) {
     schedule();
 }
 function trash() {
-    if (!scene.selected || ["exit", "spawn"].includes(scene.selected.kind))
+    if (!scene.selected || ["exit", "spawn", "portal"].includes(scene.selected.kind))
         return;
     edit(() => {
         remove(scene);
@@ -251,7 +270,7 @@ function followGate() {
         return;
     const reverse = oppositeGate(scene.world, scene.zone, scene.selected.index);
     if (!reverse)
-        return status("Das Gegentor fehlt.", true);
+        return status("Der Rückweg fehlt.", true);
     region(reverse.zone, reverse.index);
     get("oppositeGate")?.focus({ preventScroll: true });
 }
@@ -338,9 +357,11 @@ function catalog() {
         scene.world.quests.forEach((q, index) => entry({ kind: "quest", index }, q.title[lang], String(index + 1).padStart(2, "0")));
     }
     else {
-        heading("Übergänge");
+        heading("Start und Schnellreise");
         entry({ kind: "spawn", index: 0 }, "Startpunkt", "✦");
-        region.exits.forEach((g, index) => entry({ kind: "exit", index }, "Nach " + zones[destination(g)], "◇"));
+        entry({ kind: "portal", index: 0 }, "Regionsportal", "◎");
+        heading("Fußwege");
+        region.exits.forEach((g, index) => entry({ kind: "exit", index }, "Nach " + zones[destination(g)], "→"));
         heading("Bauteile");
         region.scenery?.forEach((m, index) => entry({ kind: "scenery", index }, models[m.model], "#" + (index + 1)));
         heading("Sperrflächen");
@@ -415,6 +436,7 @@ function render() {
         inspector(details, scene, lang, edit, choose, trash, () => (input("solids").checked = true), fitActor, followGate);
     }
     details.scrollTop = scroll;
+    showWaypoint();
     map.draw();
 }
 function setupFiles() {

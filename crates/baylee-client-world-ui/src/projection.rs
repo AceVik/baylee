@@ -2,6 +2,7 @@
 //! Coordinates themselves are never a reason to rebuild the view.
 
 use baylee_client_core::{Lang, i18n::Phrase};
+use baylee_world_client_core::AtlasTrip;
 use baylee_world_protocol::{
     Item, Notice, Npc, NpcRole, People, Quest, Rarity, Slot, Snapshot, Words, Zone,
 };
@@ -275,7 +276,9 @@ pub(crate) enum Prompt {
     Challenge(u16),
     Watch(uuid::Uuid),
     Travel(Zone),
+    Trail(AtlasTrip),
     Portal(Zone),
+    Waypoint,
 }
 
 impl Prompt {
@@ -284,11 +287,27 @@ impl Prompt {
             return None;
         }
         let here = view.me.at;
-        let gates = view
-            .exits
-            .iter()
-            .filter(|exit| view.can_reach(exit.at))
-            .map(|exit| (here.distance_squared(exit.at), 0, Self::Travel(exit.to)));
+        let waypoint = view.waypoint();
+        let public = view
+            .can_reach_portal(waypoint)
+            .then(|| (here.distance_squared(waypoint), 0, Self::Waypoint));
+        let gates = view.exits.iter().filter_map(|exit| {
+            let end = exit.trail_end();
+            // A signpost in the middle of an extended trail only starts
+            // the walk. The realm moves the hero across at the far border.
+            if end == exit.at {
+                return view
+                    .can_reach(end)
+                    .then(|| (here.distance_squared(end), 0, Self::Travel(exit.to)));
+            }
+            let walk = Self::Trail(AtlasTrip::Exit(view.me.zone, exit.to));
+            [exit.at, end]
+                .into_iter()
+                .filter(|&at| view.can_reach(at))
+                .map(|at| here.distance_squared(at))
+                .min()
+                .map(|distance| (distance, 0, walk))
+        });
         let locals = view
             .npcs
             .iter()
@@ -316,6 +335,7 @@ impl Prompt {
         // right up to either one must offer the corresponding action.
         gates
             .chain(portal)
+            .chain(public)
             .chain(locals)
             .min_by_key(|&(distance, id, _)| (distance, id))
             .map(|(_, _, prompt)| prompt)

@@ -1,0 +1,9 @@
+WorldWaypoint = Waypoint
+WorldWaypointSeen = Discovered
+WorldWaypointUnknown = Unexplored
+WorldWaypointWalk = On foot
+WorldWaypointRide = Portal travel
+WorldWaypointNear = You’ll walk to the waypoint first.
+WorldWaypointTown = Travel from anywhere in town.
+WorldWaypointHere = Travel directly from this waypoint.
+WorldWaypointUnlock = Enter a region on foot to unlock its waypoint.

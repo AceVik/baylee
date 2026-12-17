@@ -1,0 +1,9 @@
+GrowthBuild = 구성
+GrowthInvested = 투자한 포인트
+GrowthBenefits = 전체 효과
+GrowthAvailable = 습득 가능
+GrowthLearned = 습득 완료
+GrowthFindNone = 조건에 맞는 특성이 없습니다.
+GrowthViewSelection = 선택한 특성 확대
+GrowthPointsFree = 남은 특성 포인트
+GrowthFocusSlots = 활성 덱

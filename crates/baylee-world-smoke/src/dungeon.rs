@@ -22,6 +22,7 @@ async fn descend(player: &mut Player) -> Result<()> {
     ensure!(
         player.view.valid()
             && player.view.me.at == player.view.exit
+            && player.view.routes.waypoint(Zone::Dungeon).is_some()
             && player.view.quest_zone == Some(Zone::Forest),
         "incorrect landing or quest state"
     );
@@ -55,6 +56,9 @@ pub(super) async fn visit(players: &mut [Player]) -> Result<()> {
     try_join_all(players.iter_mut().map(descend)).await?;
     check_party(players).await?;
     players[0].reject(Command::Travel, Notice::TooFar).await?;
+    players[0]
+        .reject(Command::Waypoint(Zone::Forest), Notice::TooFar)
+        .await?;
     for player in &*players {
         let boss = player
             .view

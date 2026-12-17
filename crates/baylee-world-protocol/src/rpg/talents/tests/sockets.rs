@@ -125,24 +125,19 @@ fn matching_runes_strengthen_the_active_deck_and_can_be_swapped_in_the_wild() {
 }
 
 #[test]
-fn capacity_unlocks_and_duplicate_checks_cover_inactive_decks() {
+fn all_three_runes_can_be_used_as_soon_as_their_sockets_are_learned() {
     let mut set = Talents::default();
     let [a, b, c, d, ..] = Tree::ALL;
     let [one, two, three, four, ..] = Rune::ALL;
     assert!(!set.edit(Socket(a, Some(one)), MAX_LEVEL, People::Human, 0));
-    for tree in [a, b, c] {
+    for (tree, rune) in [(a, one), (b, two), (c, three)] {
         learn_path(&mut set, tree.socket());
-    }
-    for (level, tree, rune) in [(8, a, one), (20, b, two), (35, c, three)] {
-        let start = set;
-        assert_eq!(rune_capacity(level - 1), set.rune_count(2));
-        assert!(!set.edit(Socket(tree, Some(rune)), level - 1, People::Human, 2));
-        assert_eq!(set, start);
+        let level = set.spent() + 1;
         assert!(set.edit(Socket(tree, Some(rune)), level, People::Human, 2));
-        assert_eq!(rune_capacity(level), set.rune_count(2));
-        assert!(!set.valid(level - 1, People::Human));
         assert!(set.valid(level, People::Human));
     }
+    assert_eq!(set.rune_count(2), RUNE_LIMIT);
+    assert!(set.valid(7, People::Human));
     learn_path(&mut set, d.socket());
     let saved = set;
     assert!(!set.edit(Socket(d, Some(four)), MAX_LEVEL, People::Human, 2));

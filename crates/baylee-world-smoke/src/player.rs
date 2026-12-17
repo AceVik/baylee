@@ -80,6 +80,9 @@ impl Player {
             view.me.valid()
                 && view.me.name == name
                 && view.me.zone == Zone::Town
+                && Zone::ALL
+                    .into_iter()
+                    .all(|zone| view.me.has_waypoint(zone) == (zone == Zone::Town))
                 && view.me.appearance == appearance
                 && view.me.starter == starter
                 && !view.battling,
@@ -418,20 +421,31 @@ impl Player {
     }
 
     pub async fn travel(&mut self, zone: Zone) -> Result<()> {
-        ensure!(self.view.me.zone != zone, "already at destination");
-        let at = self
+        let origin = self.view.me.zone;
+        ensure!(origin != zone, "already at destination");
+        let gate = self
             .view
             .exits
             .iter()
             .find(|gate| gate.to == zone)
-            .context("no gate to region")?
-            .at;
-        if !near(self.view.me.at, at) {
-            self.walk(at).await?;
+            .copied()
+            .context("no gate to region")?;
+        if !near(self.view.me.at, gate.at) {
+            self.walk(gate.at).await?;
         }
-        self.command(Command::Travel).await?;
+        let action = if gate.trail_end() == gate.at {
+            Command::Travel
+        } else {
+            Command::Move(gate.edge)
+        };
+        self.command(action).await?;
         self.until("zone change", |s| s.me.zone == zone && !s.paused)
-            .await
+            .await?;
+        ensure!(
+            self.view.me.has_waypoint(origin),
+            "lost discovery of {origin:?} after leaving for {zone:?}"
+        );
+        Ok(())
     }
 
     pub async fn seat(&mut self) -> Result<Seat> {

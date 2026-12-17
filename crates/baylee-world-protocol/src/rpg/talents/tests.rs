@@ -41,11 +41,12 @@ fn each_branch_is_reachable_and_each_rank_has_an_effect() {
         for &node in tree.talents() {
             assert_eq!(node.tree(), tree);
             assert!(!seen.contains(&node));
-            assert!(node.prerequisite().is_none_or(|parent| {
-                parent.tree() == tree && seen.contains(&parent) && parent.level() <= node.level()
-            }));
+            assert!(
+                node.prerequisite()
+                    .is_none_or(|parent| { parent.tree() == tree && seen.contains(&parent) })
+            );
             if let Some(second) = node.second_parent() {
-                assert!(second.level() <= node.level());
+                assert_ne!(Some(second), node.prerequisite());
                 learn_path(&mut set, second);
             }
             seen.push(node);
@@ -118,9 +119,9 @@ fn echo_keeps_the_legacy_slots_and_costs_one_talent_point() {
     assert_eq!(Echo as u8, 25);
     let mut set = Talents::default();
     assert!(!set.edit(Learn(Echo), 10, People::Human, 0));
-    assert!(set.edit(Learn(Foresight), 5, People::Human, 0));
-    assert!(!set.edit(Learn(Echo), 9, People::Human, 0));
-    assert!(set.edit(Learn(Echo), 10, People::Human, 0));
+    assert!(set.edit(Learn(Foresight), 2, People::Human, 0));
+    assert!(!set.edit(Learn(Echo), 2, People::Human, 0));
+    assert!(set.edit(Learn(Echo), 3, People::Human, 0));
     assert!(!set.edit(Learn(Echo), 10, People::Human, 0));
     assert_eq!(set.spent(), 2);
     for slot in 0..3 {
@@ -147,7 +148,7 @@ fn malformed_ranks_unknown_bits_and_invalid_origins_are_rejected() {
     }
     set = Talents::default();
     assert!(!set.edit(Learn(Recovery), 20, People::Human, 0));
-    assert!(!set.edit(Learn(Foresight), 4, People::Human, 0));
+    assert!(!set.edit(Learn(Foresight), 1, People::Human, 0));
     assert!(!set.edit(Learn(Hardy), 2, People::Human, 3));
     assert!(set.edit(Learn(Hardy), 2, People::Human, 0));
     assert!(!set.edit(Learn(Hardy), 2, People::Human, 0));
@@ -156,36 +157,22 @@ fn malformed_ranks_unknown_bits_and_invalid_origins_are_rejected() {
 }
 
 #[test]
-fn focus_is_local_to_a_deck_but_learning_checks_all_three() {
-    for (level, cap) in [
-        (1, 0u8),
-        (5, 1),
-        (10, 2),
-        (20, 3),
-        (30, 4),
-        (40, 5),
-        (50, 6),
-    ] {
-        assert_eq!(focus_capacity(level), cap);
-        assert_eq!(focus_capacity(level - 1), cap.saturating_sub(1));
-    }
+fn focus_is_local_to_a_deck_and_available_from_the_first_rank() {
     let mut set = Talents::default();
-    assert!(set.edit(Learn(Foresight), 5, People::Elf, 0));
-    assert_eq!(set.next_level(Foresight), 10);
-    assert!(!set.edit(Learn(Foresight), 9, People::Elf, 0));
-    assert!(set.edit(Toggle(Foresight), 5, People::Elf, 2));
-    assert!(!set.edit(Learn(Foresight), 5, People::Elf, 0));
-    assert!(set.edit(Learn(Foresight), 10, People::Elf, 0));
+    assert!(set.edit(Learn(Foresight), 2, People::Elf, 0));
+    assert!(set.edit(Toggle(Foresight), 2, People::Elf, 2));
+    assert_eq!(set.opening(2).scry, 1);
+    assert!(!set.edit(Learn(Foresight), 2, People::Elf, 0));
+    assert!(set.edit(Learn(Foresight), 3, People::Elf, 0));
     assert_eq!(set.opening(2).scry, 2);
-    assert_eq!(set.next_level(Foresight), 20);
-    assert!(set.edit(Learn(SecondChance), 10, People::Elf, 0));
-    assert!(set.edit(Toggle(SecondChance), 10, People::Elf, 0));
+    assert!(set.edit(Learn(SecondChance), 4, People::Elf, 0));
+    assert!(set.edit(Toggle(SecondChance), 4, People::Elf, 0));
     assert!(set.opening(0).free_mulligan);
-    assert!(!set.edit(Toggle(SecondChance), 10, People::Elf, 2));
+    assert!(set.edit(Toggle(SecondChance), 4, People::Elf, 2));
     assert_eq!(set.opening(1), Opening::default());
     assert_eq!(set.focused(0), 2);
-    assert_eq!(set.focused(2), 2);
-    assert!(set.valid(10, People::Elf));
+    assert_eq!(set.focused(2), 4);
+    assert!(set.valid(4, People::Elf));
     let bytes = wire::encode(&set).unwrap();
     assert_eq!(wire::decode::<Talents>(&bytes).unwrap(), set);
 }
@@ -193,16 +180,17 @@ fn focus_is_local_to_a_deck_but_learning_checks_all_three() {
 #[test]
 fn raising_the_rank_cannot_silently_disarm_another_slot() {
     let mut set = Talents::default();
-    unlock(&mut set, &[Foresight, SecondChance]);
-    assert!(set.edit(Toggle(Foresight), 20, People::Human, 1));
-    assert!(set.edit(Toggle(SecondChance), 20, People::Human, 1));
+    unlock(&mut set, &[Foresight, SecondChance, Signature]);
+    assert!(set.edit(Toggle(Foresight), 4, People::Human, 1));
+    assert!(set.edit(TalentEdit::Signature(2), 4, People::Human, 1));
     let before = set;
-    assert_eq!(set.focused(1), focus_capacity(20));
-    assert!(!set.edit(Learn(Foresight), 20, People::Human, 0));
+    assert_eq!(set.focused(1), FOCUS_LIMIT);
+    assert!(!set.edit(Learn(Foresight), MAX_LEVEL, People::Human, 0));
     assert_eq!(set, before);
-    assert!(set.edit(Learn(Foresight), 30, People::Human, 0));
+    assert!(set.edit(Toggle(Signature), 5, People::Human, 1));
+    assert!(set.edit(Learn(Foresight), 5, People::Human, 0));
     assert_eq!(set.opening(1).scry, 2);
-    assert!(set.opening(1).free_mulligan);
+    assert_eq!(set.opening(1).signature, None);
 }
 
 #[test]
@@ -230,7 +218,7 @@ fn opening_loadouts_are_independent_under_every_activation_combination() {
         assert_eq!(set.opening(0), Opening::default());
         assert_eq!(set.opening(1), Opening::default());
         assert_eq!(set.focused(2), total);
-        let legal = total <= focus_capacity(MAX_LEVEL) && opening.valid();
+        let legal = total <= FOCUS_LIMIT && opening.valid();
         assert_eq!(set.valid(MAX_LEVEL, People::Human), legal);
     }
 }

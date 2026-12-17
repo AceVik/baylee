@@ -86,6 +86,15 @@ impl Assignments {
                 .is_some_and(|w| w.deadline > now)
     }
 
+    /// A recently disconnected worker can still have an assignment until
+    /// the next rebalance. Check both leases at the same decision time.
+    pub fn can_transfer(&self, from: Zone, to: Zone, now: Instant) -> bool {
+        [from, to].into_iter().all(|zone| {
+            self.get(zone)
+                .is_some_and(|lease| self.owns(zone, lease, now))
+        })
+    }
+
     pub fn lost(&mut self, worker: Uuid) {
         self.live.remove(&worker);
     }
@@ -161,9 +170,14 @@ mod tests {
         assert!(a.rebalance(now).is_empty());
         assert_eq!(a.get(Zone::Forest).unwrap().worker, second);
         let split = a.owners.clone();
+        assert!(a.can_transfer(Zone::Town, Zone::Forest, now));
         a.lost(second);
+        assert!(!a.can_transfer(Zone::Town, Zone::Forest, now));
+        assert!(!a.can_transfer(Zone::Forest, Zone::Town, now));
         assert_eq!(a.rebalance(now).len(), all / 2);
         assert!(a.ready());
+        assert!(a.can_transfer(Zone::Forest, Zone::Town, now));
+        assert!(!a.can_transfer(Zone::Forest, Zone::Town, now + LEASE));
         for zone in Zone::ALL {
             let restored = a.get(zone).unwrap();
             assert_eq!(restored.worker, first);

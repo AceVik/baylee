@@ -202,7 +202,15 @@ async fn validate(
 ) -> Result<Response, Failure> {
     work(move || {
         let body = transport::project(&headers, body)?;
-        transport::text(&headers, pack::validate(&editor.file, &body)?)
+        let checked = pack::validate(&editor.file, &body)?;
+        if transport::accepts(&headers)
+            && headers
+                .get("x-baylee-preview")
+                .is_some_and(|value| value == "waypoints")
+        {
+            return transport::packet(&checked);
+        }
+        transport::text(&headers, checked.digest)
     })
     .await
 }
