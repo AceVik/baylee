@@ -68,6 +68,7 @@ mod mana;
 mod meld;
 mod names;
 mod numeric_conditions;
+mod player_count;
 mod prevention;
 mod protection52;
 mod regeneration;
