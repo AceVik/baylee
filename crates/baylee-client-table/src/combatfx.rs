@@ -14,15 +14,38 @@ pub use hits::Hits;
 #[derive(Component)]
 pub struct Recoil {
     started: f32,
+    origin: Transform,
+    release: f32,
     direction: Vec3,
     duration: f32,
     earlier: Option<f32>,
 }
 impl Recoil {
+    /// Damage and the end of combat can arrive together. Hold the visible
+    /// pose until the tip and ring meet, then let the usual glide take the
+    /// card to its latest lane or graveyard. The scene keeps its real goal.
+    pub(crate) fn goal(&self, destination: Transform, now: f32) -> Transform {
+        let mut pose = if now < self.release {
+            self.origin
+        } else {
+            destination
+        };
+        pose.translation += self.offset(now);
+        pose
+    }
+
     /// How far the card is pushed from its place at `now`, as a pulse along the recoil direction with a small lift.
     pub fn offset(&self, now: f32) -> Vec3 {
+        // A victim with no return stroke only holds its place. Applying
+        // the source's lift here would make a stationary blocker bob.
+        if self.direction == Vec3::ZERO {
+            return Vec3::ZERO;
+        }
         let pulse_at = |start: f32, duration: f32| {
-            let t = ((now - start) / duration).clamp(0.0, 1.0);
+            if now <= start || now >= start + duration {
+                return 0.;
+            }
+            let t = (now - start) / duration;
             (std::f32::consts::PI * t).sin().powi(2)
         };
         let pulse = pulse_at(self.started, self.duration)
@@ -42,7 +65,7 @@ pub struct Impact {
     shape: contact::Shape,
 }
 
-/// Advance and retire effects; sound is emitted when the gesture begins.
+/// Advance and retire effects; the sound follows the ring at contact.
 pub fn age(
     mut commands: Commands,
     time: Res<Time>,
@@ -96,7 +119,7 @@ pub fn age(
     }
 }
 
-/// At most 24 simultaneous combatants; excess strikes still contribute to
+/// At most 24 strikes per batch; excess strikes still contribute to
 /// the game's numbers. Shared meshes and transient materials keep costs bounded.
 #[allow(clippy::too_many_arguments)]
 pub fn animate(
@@ -135,17 +158,18 @@ pub fn animate(
         room: 64usize.saturating_sub(impacts.iter().count()),
         speed,
     };
+    let card = |id| {
+        let shown = duel
+            .board
+            .as_ref()
+            .map_or(id, |board| board.drawn_object(id));
+        cards
+            .iter()
+            .find(|(_, c, _)| c.object == id || c.object == shown)
+            .map(|(entity, _, t)| (entity, *t))
+    };
     let locate = |target| match target {
-        LineEnd::Object(id) => {
-            let shown = duel
-                .board
-                .as_ref()
-                .map_or(id, |board| board.drawn_object(id));
-            cards
-                .iter()
-                .find(|(_, c, _)| c.object == id || c.object == shown)
-                .map(|(_, _, t)| t.translation)
-        }
+        LineEnd::Object(id) => card(id).map(|(_, pose)| pose.translation),
         LineEnd::Seat(id) => duel
             .layout
             .as_ref()
@@ -153,18 +177,16 @@ pub fn animate(
             .map(|s| crate::combatlines::player_end(&duel, s, lens.as_ref(), step)),
     };
     let mut voiced = [false; 2];
-    let first_sources: Vec<_> = strikes
-        .iter()
-        .filter(|s| s.first)
-        .map(|s| s.source)
-        .collect();
-    let has_first = !first_sources.is_empty();
-    let capacity = paint.room / 2;
-    for strike in strikes.into_iter().take(capacity.min(24)) {
-        let Some((entity, _, source)) = cards.iter().find(|(_, c, _)| c.object == strike.source)
-        else {
+    // Keep even the double strike lookup bounded by the visible batch.
+    // A stationary ring takes one slot, a moving strike also has the trail.
+    let capacity = if still { paint.room } else { paint.room / 2 };
+    let batch = &strikes[..strikes.len().min(capacity).min(24)];
+    let has_first = batch.iter().any(|s| s.first);
+    for strike in batch {
+        let Some((entity, origin)) = card(strike.source) else {
             continue;
         };
+        let source = origin.translation;
         let Some(target) = locate(strike.target) else {
             continue;
         };
@@ -175,22 +197,46 @@ pub fn animate(
                 0.0
             };
         let duration = if strike.first { 0.40 } else { 0.62 } / speed;
-        let direction = Vec3::new(
-            target.x - source.translation.x,
-            0.0,
-            target.z - source.translation.z,
-        )
-        .normalize_or_zero();
         if !still {
+            let release = start + (contact::APPROACH + 0.07) / speed;
+            let direction = ((target - source) * Vec3::new(1., 0., 1.)).normalize_or_zero();
+            let double = !strike.first
+                && has_first
+                && batch.iter().any(|s| s.first && s.source == strike.source);
             paint.commands.entity(entity).insert(Recoil {
                 started: start,
+                origin,
+                release,
                 direction,
                 duration,
-                earlier: (!strike.first && first_sources.contains(&strike.source)).then_some(now),
+                earlier: double.then_some(now),
             });
+            // A zero-power blocker or a victim of first strike may have
+            // no return stroke of its own. Still keep it under the hit.
+            if let LineEnd::Object(id) = strike.target
+                && !batch.iter().any(|other| other.source == id)
+                && let Some((victim, pose)) = card(id)
+                && victim != entity
+            {
+                paint.commands.entity(victim).insert(Recoil {
+                    started: start,
+                    origin: pose,
+                    release,
+                    direction: Vec3::ZERO,
+                    duration,
+                    earlier: None,
+                });
+            }
         }
         let index = usize::from(strike.first);
-        paint.strike(target, start, duration, strike.first, !voiced[index]);
+        paint.strike(
+            (!still).then_some(source),
+            target,
+            start,
+            duration,
+            strike.first,
+            !voiced[index],
+        );
         voiced[index] = true;
     }
     if !still {
@@ -209,10 +255,91 @@ fn impact_color(first: bool) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use baylee_client_core::strike::Strike;
+    use baylee_core::ids::ObjectId;
+
+    #[test]
+    fn a_mass_attack_reuses_meshes_and_sounds_once_at_contact() {
+        for still in [false, true] {
+            let mut app = App::new();
+            app.init_resource::<Time>()
+                .init_resource::<crate::prefs::Prefs>()
+                .init_resource::<Duel>()
+                .init_resource::<ShownRig>()
+                .init_resource::<Assets<Mesh>>()
+                .init_resource::<Assets<StandardMaterial>>()
+                .add_systems(Update, (animate, age).chain());
+            app.world_mut()
+                .resource_mut::<crate::prefs::Prefs>()
+                .edit()
+                .reduce_motion = still;
+            let source = ObjectId::new(1, 0);
+            let target = ObjectId::new(2, 0);
+            for (object, x) in [(source, -2.), (target, 2.)] {
+                app.world_mut().spawn((
+                    CardVisual { object, count: 1 },
+                    Transform::from_xyz(x, 0., 0.),
+                ));
+            }
+            app.world_mut().resource_mut::<Duel>().strikes = vec![
+                Strike {
+                    source,
+                    target: LineEnd::Object(target),
+                    first: false,
+                };
+                40
+            ];
+            app.update();
+            let mut impacts = app.world_mut().query::<&Impact>();
+            let mut poses = app.world_mut().query::<(&CardVisual, &Recoil)>();
+            if !still {
+                // The stationary victim has no strike of its own.
+                let victim = poses
+                    .iter(app.world())
+                    .find(|(c, _)| c.object == target)
+                    .unwrap()
+                    .1;
+                let impact = victim.goal(Transform::IDENTITY, contact::APPROACH);
+                assert_eq!(impact.translation, Vec3::new(2., 0., 0.));
+            }
+            assert_eq!(
+                impacts.iter(app.world()).count(),
+                if still { 24 } else { 48 }
+            );
+            assert_eq!(app.world().resource::<Assets<Mesh>>().len(), 4);
+            assert_eq!(
+                app.world().resource::<Duel>().cues.pending().len(),
+                usize::from(still)
+            );
+            if still {
+                assert!(
+                    impacts
+                        .iter(app.world())
+                        .all(|hit| matches!(hit.shape, contact::Shape::Ring))
+                );
+            }
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_millis(200));
+            app.update();
+            let beats = app.world_mut().resource_mut::<Duel>().cues.take();
+            assert_eq!(beats.len(), 1);
+            assert_eq!(beats[0].cue, Cue::CombatStrike);
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_secs(2));
+            app.update();
+            assert!(app.world().resource::<Duel>().cues.pending().is_empty());
+            assert_eq!(impacts.iter(app.world()).count(), 0);
+        }
+    }
+
     #[test]
     fn a_strike_returns_to_the_original_pose_without_drift() {
         let recoil = Recoil {
             started: 2.0,
+            origin: Transform::IDENTITY,
+            release: 2.23,
             direction: Vec3::X,
             duration: 0.6,
             earlier: None,
@@ -220,6 +347,11 @@ mod tests {
         assert!(recoil.offset(1.0).length() < 1e-5);
         assert!(recoil.offset(2.3).x > 0.29);
         assert!(recoil.offset(3.0).length() < 1e-5);
+        let graveyard = Transform::from_xyz(8., 0., -3.).with_scale(Vec3::splat(0.5));
+        let impact = recoil.goal(graveyard, 2.0 + contact::APPROACH);
+        assert!(impact.translation.length() < 0.4);
+        assert_eq!(impact.scale, Vec3::ONE);
+        assert_eq!(recoil.goal(graveyard, 3.0), graveyard);
     }
     /// No strike, no write: the duel stays unchanged from frame to frame.
     /// Red while the strikes were taken through the `ResMut` every frame.
@@ -266,6 +398,8 @@ mod tests {
                 crate::table::Motion { target },
                 Recoil {
                     started: 0.0,
+                    origin: Transform::IDENTITY,
+                    release: 0.23,
                     direction: Vec3::X,
                     duration: 0.6,
                     earlier: None,

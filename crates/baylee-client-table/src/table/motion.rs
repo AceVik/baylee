@@ -230,7 +230,7 @@ impl GlideCards<'_, '_> {
             };
             let mut target = motion.target;
             if !still && let Some(recoil) = recoil {
-                target.translation += recoil.offset(now);
+                target = recoil.goal(target, now);
             }
             let moved = advance_card(&mut transform, target, seen, still, t);
             moving.count(moved, floating);
@@ -246,7 +246,7 @@ impl GlideCards<'_, '_> {
         for (entity, motion, mut transform, recoil, seen, floating) in &mut self.poses.p1() {
             let mut target = motion.target;
             if !still && let Some(recoil) = recoil {
-                target.translation += recoil.offset(now);
+                target = recoil.goal(target, now);
             }
             let moved = advance_card(&mut transform, target, seen, still, t);
             moving.count(moved, floating);

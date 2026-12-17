@@ -3,6 +3,12 @@
 #[allow(clippy::wildcard_imports)] // the table's shared vocabulary
 use super::*;
 
+mod formation;
+
+fn across(slot: &SeatSlot) -> Vec2 {
+    Vec2::new(slot.facing.cos(), -slot.facing.sin())
+}
+
 /// Puts the printed back on a material that was built without one.
 ///
 /// Both halves or neither: `has_art` is what the shader reads to decide
@@ -319,9 +325,8 @@ fn tuck(
 
 /// Computes placements for the whole table.
 ///
-/// Pure geometry over the board model, so the ordering is the model's ordering
-/// and therefore stable frame to frame — which is what makes the diff below
-/// cheap and stops cards from swapping places when nothing happened.
+/// Pure geometry over the board and its declarations. A confirmed block can
+/// change the visual order, but the animated pose never feeds back into it.
 #[cfg(test)]
 pub(super) fn placements(duel: &Duel) -> Vec<Placement> {
     let mut out = Vec::new();
@@ -348,6 +353,7 @@ pub(super) fn placements_into(duel: &Duel, out: &mut Vec<Placement>) {
         .view
         .as_ref()
         .map(|view| Combat::read(view, duel.interaction.as_ref()));
+    let formation = formation::Formation::read(duel, board, layout);
     for pod in &board.pods {
         let Some(slot) = layout.slot(pod.player) else {
             continue;
@@ -358,7 +364,10 @@ pub(super) fn placements_into(duel: &Duel, out: &mut Vec<Placement>) {
             // A merged card holds its cell whole, so its badge lies on no
             // neighbour; a row that cannot hold them and still fan legibly
             // shows a run of whole cards and scrolls (the owner, 25.09).
-            let packing = lane.pack(slot);
+            let mut packing = lane.pack(slot);
+            let order = formation.arrange(slot, lane, &mut packing);
+            let groups = (0..lane.groups.len())
+                .map(|i| &lane.groups[order.as_ref().map_or(i, |order| order[i])]);
             let window = packing.window(duel.rows.first((pod.player, lane.kind)));
             // The row's rise, shared out over however many cards are on it.
             let steps = lane.groups.len().saturating_sub(1).max(1) as f32;
@@ -371,18 +380,17 @@ pub(super) fn placements_into(duel: &Duel, out: &mut Vec<Placement>) {
             // ever stops being true, a fighting card stepping forward is the
             // better failure. Asked of the whole row first, because where
             // a plate may stand depends on its neighbours'.
-            let staged: Vec<bool> = lane
-                .groups
-                .iter()
+            let staged: Vec<bool> = groups
+                .clone()
                 .map(|group| {
                     combat
                         .as_ref()
                         .is_some_and(|c| group.members.iter().any(|m| c.staged(*m)))
                 })
                 .collect();
-            let tapped: Vec<bool> = lane.groups.iter().map(|g| g.status.is_tapped()).collect();
-            for (i, (group, offset)) in lane.groups.iter().zip(packing.offsets.iter()).enumerate() {
-                let along = Vec2::new(slot.facing.cos(), -slot.facing.sin());
+            let tapped: Vec<bool> = groups.clone().map(|g| g.status.is_tapped()).collect();
+            let along = across(slot);
+            for (i, (group, offset)) in groups.zip(packing.offsets.iter()).enumerate() {
                 let stage = if staged[i] { STAGE_STEP } else { 0.0 };
                 // The row packs in the pod's own units (`Lane::pack`) and
                 // is drawn at its scale.
