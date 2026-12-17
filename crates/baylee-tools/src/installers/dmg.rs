@@ -1,6 +1,63 @@
 //! Native macOS hdiutil packaging. No Finder UI is opened.
-use anyhow::Result;
-use std::path::Path;
+use anyhow::{Context, Result};
+use std::{path::Path, time::Duration};
+
+/// One way the writable image comes off its mount point.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Detach {
+    /// `sync`: what was written reaches the image first.
+    Sync,
+    /// `hdiutil detach`, which refuses a mount something still holds.
+    Plain,
+    /// `hdiutil detach -force`, the last resort.
+    Force,
+}
+
+/// The pauses between plain detaches: five tries over 20 seconds. A freshly
+/// written mount can still be held for a moment by diskimages-helper or
+/// Spotlight, and `hdiutil detach` then exits 16 ("resource busy"): PR
+/// #606's run 49958196504 lost its `aarch64-apple-darwin` row so, right after
+/// `.background.tiff` was written, on GitHub's macOS image.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+const DETACH_PAUSES: [Duration; 4] = [
+    Duration::from_secs(1),
+    Duration::from_secs(3),
+    Duration::from_secs(6),
+    Duration::from_secs(10),
+];
+
+/// Detaches the writable image by `run`: `sync`, then plain detaches with
+/// [`DETACH_PAUSES`] between them, and only after all of them `-force`, which
+/// takes the mount from whatever still reads it (what was written is synced
+/// by then, and `hdiutil verify` checks the converted image after).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn detach_with(
+    run: &mut dyn FnMut(Detach) -> Result<()>,
+    pause: &mut dyn FnMut(Duration),
+) -> Result<()> {
+    run(Detach::Sync)?;
+    let mut last = None;
+    for attempt in 0..=DETACH_PAUSES.len() {
+        match run(Detach::Plain) {
+            Ok(()) => return Ok(()),
+            Err(why) => {
+                eprintln!("detaching the writable image, try {}: {why:#}", attempt + 1);
+                last = Some(why);
+            }
+        }
+        if let Some(wait) = DETACH_PAUSES.get(attempt) {
+            pause(*wait);
+        }
+    }
+    run(Detach::Force).with_context(|| {
+        format!(
+            "{} plain detaches failed, the last with {:#}, and so did -force",
+            DETACH_PAUSES.len() + 1,
+            last.map_or_else(String::new, |why| format!("{why:#}"))
+        )
+    })
+}
 
 #[cfg(target_os = "macos")]
 mod native {
@@ -39,10 +96,22 @@ mod native {
     }
     impl Mount {
         fn detach(&mut self) -> Result<()> {
-            command(
-                Command::new("/usr/bin/hdiutil")
-                    .args(["detach", "-quiet"])
-                    .arg(&self.path),
+            let path = self.path.clone();
+            super::detach_with(
+                &mut |step| match step {
+                    super::Detach::Sync => command(&mut Command::new("/bin/sync")),
+                    super::Detach::Plain => command(
+                        Command::new("/usr/bin/hdiutil")
+                            .args(["detach", "-quiet"])
+                            .arg(&path),
+                    ),
+                    super::Detach::Force => command(
+                        Command::new("/usr/bin/hdiutil")
+                            .args(["detach", "-force", "-quiet"])
+                            .arg(&path),
+                    ),
+                },
+                &mut std::thread::sleep,
             )?;
             self.attached = false;
             Ok(())
@@ -254,3 +323,78 @@ pub(super) fn check_layout(mount: &Path) -> Result<()> {
 
 #[cfg(all(test, target_os = "macos"))]
 mod tests;
+
+#[cfg(test)]
+mod detach_tests {
+    use super::{DETACH_PAUSES, Detach, detach_with};
+    use anyhow::{Result, bail};
+    use std::time::Duration;
+
+    /// Runs the policy against a mount that stays busy for `busy` plain
+    /// detaches (and refuses `-force` too when `force_fails`); answers what
+    /// was run, the pauses and the result.
+    fn detach(busy: usize, force_fails: bool) -> (Vec<Detach>, Vec<Duration>, Result<()>) {
+        let mut steps = Vec::new();
+        let mut pauses = Vec::new();
+        let mut plain = 0;
+        let result = detach_with(
+            &mut |step| {
+                steps.push(step);
+                match step {
+                    Detach::Plain => {
+                        plain += 1;
+                        if plain <= busy {
+                            bail!("hdiutil detach exited exit status: 16")
+                        }
+                        Ok(())
+                    }
+                    Detach::Force if force_fails => bail!("still busy"),
+                    Detach::Sync | Detach::Force => Ok(()),
+                }
+            },
+            &mut |wait| pauses.push(wait),
+        );
+        (steps, pauses, result)
+    }
+
+    #[test]
+    fn a_free_mount_is_synced_and_detached_once() {
+        let (steps, pauses, result) = detach(0, false);
+        result.unwrap();
+        assert_eq!(steps, [Detach::Sync, Detach::Plain]);
+        assert!(pauses.is_empty());
+    }
+
+    #[test]
+    fn a_busy_mount_is_tried_again_with_growing_pauses_before_force() {
+        let (steps, pauses, result) = detach(2, false);
+        result.unwrap();
+        assert_eq!(
+            steps,
+            [Detach::Sync, Detach::Plain, Detach::Plain, Detach::Plain]
+        );
+        assert_eq!(pauses, DETACH_PAUSES[..2]);
+
+        // Busy through all five plain tries: `-force` only then, after about
+        // 20 seconds of waiting.
+        let (steps, pauses, result) = detach(usize::MAX, false);
+        result.unwrap();
+        let plain = steps.iter().filter(|s| **s == Detach::Plain).count();
+        assert_eq!(plain, DETACH_PAUSES.len() + 1);
+        assert_eq!(steps.first(), Some(&Detach::Sync));
+        assert_eq!(steps.last(), Some(&Detach::Force));
+        assert_eq!(steps.iter().filter(|s| **s == Detach::Force).count(), 1);
+        assert_eq!(pauses, DETACH_PAUSES);
+        assert_eq!(pauses.iter().sum::<Duration>(), Duration::from_secs(20));
+    }
+
+    #[test]
+    fn a_mount_that_not_even_force_frees_fails_and_says_why() {
+        let (_, _, result) = detach(usize::MAX, true);
+        let error = format!("{:#}", result.unwrap_err());
+        assert!(
+            error.contains("exit status: 16") && error.contains("still busy"),
+            "{error}"
+        );
+    }
+}
