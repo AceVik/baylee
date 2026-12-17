@@ -7,6 +7,7 @@ mod fen;
 mod frost;
 mod gorge;
 mod groundcover;
+mod grove;
 mod meadow;
 mod ridge;
 #[cfg(test)]

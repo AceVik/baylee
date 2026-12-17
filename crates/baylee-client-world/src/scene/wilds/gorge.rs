@@ -5,11 +5,12 @@ use super::{Painter, Patch, Scatter, garden, motes, outcrop, radial, rgb, tint};
 use bevy::prelude::*;
 
 pub(super) fn yucca(plants: &mut garden::Planting, at: Vec3, size: f32, rng: &mut Scatter) {
-    let count = rng.0 % 3 + 5;
+    let count = rng.0 % 4 + 5;
+    let phase = rng.0 % 29;
     let colour = tint(rng.pick(&[0x5d_88_72, 0x82_9a_67, 0xb7_88_3c, 0x83_88_46]));
     for i in 0..count {
-        let v = radial(i, count);
-        let reach = v * rng.range(0.13, 0.42) + Vec3::Y * rng.range(0.12, 0.52);
+        let v = radial(phase + i * 11, 29);
+        let reach = v * rng.range(0.17, 0.49) + Vec3::Y * rng.range(0.15, 0.49);
         plants.leaf(
             garden::Print::Petal,
             at,
@@ -45,9 +46,16 @@ pub(super) fn grit(patch: &mut Patch, at: Vec3, size: f32, rng: &mut Scatter) {
 pub(super) fn palm(draw: &mut Painter, at: Vec3, radius: f32, rng: &mut Scatter) {
     let mut tree = garden::Planting::default();
     let mut stones = Patch::default();
-    let size = (radius * 0.93).min(1.31);
-    let sweep = radial(rng.0 % 31, 31) * rng.range(0.29, 0.85);
-    let trunk = |t: f32| (Vec3::Y * (t * 3.8) + sweep * (1.67 * t - 0.65 * t * t)) * size;
+    let size = (radius * rng.range(0.91, 1.14)).min(1.4);
+    let phase = rng.0 % 79;
+    let sweep = radial(phase, 79) * rng.range(0.51, 1.17);
+    let height = rng.range(3.35, 4.52);
+    let trunk = |t: f32| (Vec3::Y * (t * height) + sweep * (1.97 * t - 0.93 * t * t)) * size;
+    let path: [_; 10] = std::array::from_fn(|i| {
+        let t = i as f32 / 9.;
+        (trunk(t), size * (0.232 - 0.113 * t))
+    });
+    garden::limb::<9>(&mut tree, &path);
     for i in 0..21 {
         let t = i as f32 / 21.;
         let end = (i + 1) as f32 / 21.;
@@ -59,7 +67,7 @@ pub(super) fn palm(draw: &mut Painter, at: Vec3, radius: f32, rng: &mut Scatter)
             tint(stem),
             [0.04 * t, 0.04 * end],
         );
-        let dir = radial(i * 3, 8);
+        let dir = radial(i * 3 + phase, 8);
         let p = trunk(t) + dir * size * 0.13;
         tree.leaf(
             garden::Print::Petal,
@@ -76,23 +84,33 @@ pub(super) fn palm(draw: &mut Painter, at: Vec3, radius: f32, rng: &mut Scatter)
                 size * 1.35,
                 rng,
             );
-            yucca(&mut tree, dir * radius * 0.67, size * 1.14, rng);
+            tree.nearby(|tree| yucca(tree, dir * radius * 0.67, size * 1.14, rng));
         }
     }
-    let top = trunk(1.);
-    for i in 0..17 {
-        let v = radial(i * 7, 17);
+    fronds(&mut tree, trunk(1.), size, phase, rng);
+    draw.detail(stones, at);
+    garden::canopy(draw, tree, at, 2.92 * size, (height + 1.47) * size);
+}
+
+fn fronds(tree: &mut garden::Planting, top: Vec3, size: f32, phase: u32, rng: &mut Scatter) {
+    let fronds = rng.pick(&[16, 19, 21]);
+    for i in 0..fronds {
+        let v = radial((i * 30 + phase) % 79, 79);
         let side = v.cross(Vec3::Y);
-        let tier = i as f32 / 17.;
-        let width = rng.range(1.6, 2.4) - tier * 0.66;
-        let droop = tier * 1.94 - 1.24;
-        let tip =
-            |t: f32| top + size * (v * t * width + Vec3::Y * (t * droop + t * (1. - t) * 2.65));
+        let tier = i as f32 / fronds as f32;
+        let width = rng.range(1.84, 2.68) - tier * 0.79;
+        let droop = tier * 2.46 - rng.range(1.16, 1.75);
+        let arc = rng.range(2.12, 3.54);
+        let curve = Vec3::X * rng.range(0.13, 0.44) + side * rng.range(-0.25, 0.25);
+        let tip = |t: f32| {
+            top + size
+                * (v * t * width + Vec3::Y * (t * droop + t * (1. - t) * arc) + curve * t * t)
+        };
         let bend = |t: f32| 0.04 + 0.13 * t;
         let shade = tint(rng.pick(&[0x29_6a_3a, 0x42_7f_34, 0x6a_8c_32u32]));
-        for j in 0..9 {
-            let t = j as f32 / 9.;
-            let next = (j + 1) as f32 / 9.;
+        for j in 0..12 {
+            let t = j as f32 / 12.;
+            let next = (j + 1) as f32 / 12.;
             tree.stem(
                 tip(t),
                 tip(next),
@@ -101,14 +119,18 @@ pub(super) fn palm(draw: &mut Painter, at: Vec3, radius: f32, rng: &mut Scatter)
                 [bend(t), bend(next)],
             );
             for sign in [-1., 1.] {
-                let reach =
-                    side * (sign * (0.56 - 0.38 * t)) + v * 0.36 - Vec3::Y * rng.range(0.16, 0.44);
+                let reach = side * (sign * (0.65 - 0.41 * t)) + v * rng.range(0.34, 0.48)
+                    - Vec3::Y * rng.range(0.14, 0.44);
                 tree.leaf(
-                    garden::Print::Copper,
+                    garden::Print::Petal,
                     tip(t),
                     reach * size,
-                    0.128 * size,
-                    [shade * 0.48, shade * 1.35, tint(0xce_c8_68)],
+                    rng.range(0.043, 0.084) * size,
+                    [
+                        shade * 0.51,
+                        shade * rng.range(1.12, 1.43),
+                        shade.lerp(tint(0xce_c8_68), tier * 0.68),
+                    ],
                     [bend(t), bend(t) + 0.04],
                 );
             }
@@ -125,8 +147,6 @@ pub(super) fn palm(draw: &mut Painter, at: Vec3, radius: f32, rng: &mut Scatter)
             );
         }
     }
-    draw.detail(stones, at);
-    garden::canopy(draw, tree, at, 2.27 * size, 5.25 * size);
 }
 
 /// Each ledge shares a cross-section with the one below it. A series of

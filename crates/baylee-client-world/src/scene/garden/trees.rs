@@ -11,10 +11,10 @@ use super::{Planting, Scatter, atlas::Print};
 
 /// Carry the same cross section through each bend, so ridges never jump
 /// between sides. The ends are buried in the earth, other limbs or foliage.
-fn limb<const N: usize>(patch: &mut Planting, path: &[(Vec3, f32)]) {
-    let bark = pigment(0x71_48_37);
-    let cleft = pigment(0x33_22_27);
-    let moss = pigment(0x63_64_36);
+pub(in crate::scene) fn limb<const N: usize>(patch: &mut Planting, path: &[(Vec3, f32)]) {
+    let bark = pigment(0x9a_6d_4d);
+    let cleft = pigment(0x49_36_35);
+    let moss = pigment(0x85_89_57);
     let spokes: [_; N] = std::array::from_fn(|i| (TAU * i as f32 / N as f32).sin_cos());
     let mut right = (path[1].0 - path[0].0).normalize().any_orthonormal_vector();
     let mut last: Option<[u32; N]> = None;
@@ -29,7 +29,9 @@ fn limb<const N: usize>(patch: &mut Planting, path: &[(Vec3, f32)]) {
         let ring = std::array::from_fn(|j| {
             let (s, c) = spokes[j];
             let normal = right * c + across * s;
-            let ridge = (j * 7 % 13) as f32 / 13.0;
+            let u = (2. * j as f32 / N as f32 - 1.).abs();
+            let v = i as f32 / (path.len() - 1) as f32;
+            let ridge = ((j * 7 % 13) as f32 + 1.6 * (v * 5. + s).sin()) / 14.;
             let lichen = (normal.y * 0.6 - normal.z * 0.4).max(0.0);
             let tint = cleft.lerp(bark, ridge).lerp(moss, lichen);
             patch.vertex(
@@ -37,7 +39,7 @@ fn limb<const N: usize>(patch: &mut Planting, path: &[(Vec3, f32)]) {
                 normal,
                 if i == 0 { tint * 0.5 } else { tint },
                 patch.flex(centre.y),
-                Print::Solid.uv(0.5, 0.5),
+                Print::Bark.uv(u, v),
             )
         });
         if let Some(lower) = last {
@@ -52,44 +54,60 @@ fn limb<const N: usize>(patch: &mut Planting, path: &[(Vec3, f32)]) {
 
 fn roots(patch: &mut Planting, base: Vec3, size: f32, rng: &mut Scatter) {
     patch.root_height = base.y;
-    for i in 0..5 {
-        let dir = heading(i as f32 * TAU / 5.0 + rng.range(-0.4, 0.4));
-        let end = dir * rng.range(0.51, 0.88) - Vec3::Y * 0.09;
-        let kink = Vec3::Y.cross(dir) * rng.range(-0.09, 0.09);
+    let phase = rng.range(0., TAU);
+    for i in 0..6 {
+        let v = heading(phase + i as f32 * GOLDEN_ANGLE + rng.range(-0.2, 0.2));
+        let side = Vec3::Y.cross(v) * rng.range(-0.31, 0.31);
+        let reach = v * rng.range(0.48, 0.97);
+        let start = base + Vec3::Y * size * rng.range(0.24, 0.52);
+        let elbow = base + (v * 0.29 + Vec3::Y * 0.107) * size;
+        let fork = base + (reach * 0.67 + side * 0.52 + Vec3::Y * 0.024) * size;
+        let toe = base + (reach + side - Vec3::Y * 0.086) * size;
         limb::<5>(
             patch,
             &[
-                (base + Vec3::Y * size * 0.39, 0.154 * size),
-                (
-                    base + (dir * 0.36 + kink + Vec3::Y * 0.064) * size,
-                    0.099 * size,
-                ),
-                (base + end * size, 0.034 * size),
+                (start, 0.129 * size),
+                (elbow, 0.097 * size),
+                (fork, 0.053 * size),
+                (toe, 0.012 * size),
             ],
         );
+        if i % 2 == 0 {
+            let end = toe - side * size * 1.41;
+            patch.nearby(|detail| limb::<3>(detail, &[(fork, 0.037 * size), (end, 0.011 * size)]));
+        }
     }
 }
 
-fn crown(patch: &mut Planting, at: Vec3, radius: f32, colors: [Vec3; 3], rng: &mut Scatter) {
-    let [shadow, body, light] = colors;
-    let phase = rng.range(0.0, TAU);
-    for j in 0..14 {
+/// Sprays spread from the last fork, curling outwards. A light gap
+/// between two different forks survives even in the distant mesh.
+fn crown(
+    patch: &mut Planting,
+    at: Vec3,
+    outward: Vec3,
+    radius: f32,
+    [shadow, body, light]: [Vec3; 3],
+    rng: &mut Scatter,
+) {
+    let phase = rng.range(0., TAU);
+    let print = if body.x > body.y {
+        Print::Copper
+    } else {
+        rng.pick(&[Print::Oak, Print::Birch])
+    };
+    for j in 0..8 {
         let v = heading(phase + j as f32 * GOLDEN_ANGLE);
-        let rise = j as f32 * 0.096 - 0.58;
-        let length = rng.range(0.84, 1.18) * (1.0 - rise * rise * 0.77);
-        let span = (v * length + Vec3::Y * rise) * radius;
-        let top = (0.44 + rise * 0.71 - v.x * 0.12).clamp(0.0, 1.0);
-        let rim = body.lerp(light, top * rng.range(0.39, 1.0));
+        let rise = j as f32 * 0.143 + rng.range(-0.51, -0.37);
+        let length = rng.range(0.69, 1.05) * (1. - rise * rise * 0.76);
+        let span = (v * length + outward * 0.39 + Vec3::Y * rise) * radius;
+        let top = (0.54 + rise * 0.73 - v.x * 0.16).clamp(0.06, 1.);
+        let rim = body.lerp(light, top * rng.range(0.57, 1.));
         spray(
             patch,
-            if body.x > body.y {
-                Print::Copper
-            } else {
-                Print::Oak
-            },
+            print,
             at,
             span,
-            radius * rng.range(0.34, 0.5),
+            radius * rng.range(0.37, 0.54),
             [shadow, shadow.lerp(body, top), rim],
             rng,
         );
@@ -103,67 +121,89 @@ pub(in crate::scene) fn tree(
     color: [u32; 3],
     rng: &mut Scatter,
 ) {
-    let phase = rng.range(0.0, TAU);
+    let phase = rng.range(0., TAU);
     let lean = heading(phase);
     let side = Vec3::Y.cross(lean);
+    let curl = rng.range(-0.23, 0.26);
+    let reach = rng.range(0.83, 1.17);
+    let shift = rng.range(0.11, 0.34);
     let point = |height, offset| at + size * (Vec3::Y * height + offset);
     let trunk = [
-        (point(-0.06, Vec3::ZERO), 0.33),
-        (point(0.46, 0.023 * lean), 0.21),
-        (point(1.16, -0.07 * lean), 0.17),
-        (point(1.79, 0.045 * side), 0.145),
-        (point(2.42, 0.19 * lean), 0.103),
-        (point(3.05, 0.08 * lean - 0.16 * side), 0.065),
-        (point(3.57, -0.12 * lean), 0.023),
+        (point(-0.06, Vec3::ZERO), 0.313),
+        (point(0.39, lean * 0.022), 0.205),
+        (point(1.04, lean * -0.081 + side * curl * 0.28), 0.159),
+        (point(1.55, side * curl - lean * 0.019), 0.129),
+        (point(2.07, lean * shift + side * curl), 0.108),
+        (point(2.46, lean * shift * 0.69), 0.083),
+        (point(3.06, lean * 0.10 - side * curl), 0.054),
+        (point(rng.range(3.34, 3.61), lean * -shift), 0.018),
     ]
     .map(|(p, r)| (p, r * size));
     roots(patch, at, size, rng);
     limb::<12>(patch, &trunk);
     let [shade, body, tip] = color.map(pigment);
     for i in 0..6 {
-        let dir = heading(phase + i as f32 * GOLDEN_ANGLE);
-        let lateral = Vec3::Y.cross(dir) * rng.pick(&[-1.0, 1.0]);
-        let offset = i as f32 * 0.2;
+        let dir = heading(phase + i as f32 * GOLDEN_ANGLE + rng.range(-0.21, 0.21));
+        let side = Vec3::Y.cross(dir) * rng.pick(&[-1., 1.]);
+        let level = i as f32 * 0.2;
         let start = trunk[2 + i / 2].0;
-        let spread = rng.range(0.83, 1.0) - 0.21 * offset;
-        let end = point(2.38 + offset, dir * spread);
-        let elbow = start.lerp(end, 0.43) + size * (dir * 0.21 - lateral * 0.11);
-        let fork = elbow.lerp(end, 0.52) + size * lateral * 0.146;
-        let twig = fork + size * (0.57 * lateral + 0.17 * Vec3::Y);
+        let spread = reach * rng.range(0.85, 1.23) - level * 0.39;
+        let end = point(2.19 + level * 1.14 + rng.range(-0.19, 0.14), dir * spread);
+        let elbow = start.lerp(end, 0.38) + size * (dir * 0.236 - side * 0.18);
+        let fork = elbow.lerp(end, 0.56) + size * side * 0.177;
+        let crook = (dir * 0.09 + side * 0.029 - Vec3::Y * 0.072) * size;
         limb::<6>(
             patch,
             &[
-                (start, 0.119 * size),
-                (elbow, 0.091 * size),
-                (fork, 0.055 * size),
-                (end, 0.027 * size),
+                (start, 0.103 * size),
+                (elbow, 0.075 * size),
+                (fork, 0.044 * size),
+                (fork.lerp(end, 0.61) + crook, 0.026 * size),
+                (end, 0.013 * size),
             ],
         );
-        limb::<4>(
-            patch,
-            &[
-                (fork, 0.053 * size),
-                (fork.lerp(twig, 0.62) - Vec3::Y * size * 0.085, 0.035 * size),
-                (twig, 0.015 * size),
-            ],
-        );
-        let high = body.lerp(tip, 0.41 + 0.5 * offset);
-        crown(patch, twig, 0.51 * size, [shade, body * 0.86, high], rng);
+        let high = body.lerp(tip, 0.56 + 0.43 * level);
+        let tint = [shade, body, high];
+        for (root, angle) in [(fork, side), (elbow, -side)] {
+            let rise = rng.range(0.12, 0.46);
+            let twig = root + size * (angle * rng.range(0.36, 0.61) + Vec3::Y * rise + dir * 0.18);
+            let bend = root.lerp(twig, 0.47) - Vec3::Y * size * 0.083 + dir * size * 0.108;
+            limb::<4>(
+                patch,
+                &[
+                    (root, 0.049 * size),
+                    (bend, 0.031 * size),
+                    (twig, 0.011 * size),
+                ],
+            );
+            crown(patch, twig, angle, rng.range(0.42, 0.62) * size, tint, rng);
+        }
+        crown(patch, end, dir, size * rng.range(0.57, 0.76), tint, rng);
+    }
+    for (index, direction) in [(4, side), (5, -lean), (6, -side)] {
         crown(
             patch,
-            end,
-            size * rng.range(0.65, 0.8),
-            [shade, body, high],
+            trunk[index].0,
+            direction,
+            0.72 * size,
+            [shade, body, body.lerp(tip, 0.59)],
             rng,
         );
     }
-    crown(patch, trunk[6].0, 0.81 * size, [shade, body, tip], rng);
+    crown(
+        patch,
+        trunk[7].0,
+        -lean,
+        0.75 * size,
+        [shade, body, tip],
+        rng,
+    );
 }
 
-/// Uneven whorls on a slender leader. Lower boughs sag under their own
-/// weight, while new growth near the tip reaches up to the light.
+/// Uneven whorls with a small bare section near the foot. Lower boughs
+/// sag under their own weight while young needles reach towards the light.
 pub(in crate::scene) fn pine(patch: &mut Planting, at: Vec3, size: f32, rng: &mut Scatter) {
-    let phase = rng.range(0.0, TAU);
+    let phase = rng.range(0., TAU);
     let lean = heading(phase) * rng.range(0.04, 0.29);
     let centre = |h: f32| at + (Vec3::Y * h + lean * (h * 0.17).powi(2)) * size;
     roots(patch, at, size, rng);
@@ -177,33 +217,48 @@ pub(in crate::scene) fn pine(patch: &mut Planting, at: Vec3, size: f32, rng: &mu
             (centre(5.83), size * 0.023),
         ],
     );
-
-    let shadow = pigment(0x0b_20_25);
-    let body = pigment(rng.pick(&[0x1c_48_42, 0x1b_3d_39, 0x24_4a_3e]));
-    let light = pigment(rng.pick(&[0x57_82_64u32, 0x60_82_51, 0x47_7c_6c]));
-    for i in 0..13 {
-        let level = i as f32 / 12.0;
-        let reach = 1.46 - level * level * 1.19;
+    let shadow = pigment(0x10_27_29);
+    let body = pigment(rng.pick(&[0x25_57_49, 0x22_48_42, 0x30_55_41]));
+    let light = pigment(rng.pick(&[0x71_95_74, 0x75_98_5f, 0x5a_93_87]));
+    let crown_width = rng.range(0.86, 1.11);
+    let start = rng.range(1.28, 1.96);
+    for i in 0..11 {
+        let level = i as f32 * 0.1;
+        let reach = (1.44 - level * (0.78 + 0.45 * level)) * crown_width;
         let angle = phase + i as f32 * GOLDEN_ANGLE;
-        let base = centre(1.46 + level * 4.31);
+        let tint = body.lerp(light, 0.23 + level * 0.31);
         for j in 0..6 {
-            let v = heading(angle + j as f32 * TAU / 6.0 + rng.range(-0.27, 0.27));
-            let dy = level.mul_add(0.61, rng.range(-0.51, -0.25));
-            let span = (v * reach * rng.range(0.74, 1.08) + Vec3::Y * dy) * size;
-            if i < 3 && j % 2 == 0 {
-                limb::<4>(
-                    patch,
-                    &[(base, size * 0.065), (base + span * 0.53, size * 0.023)],
-                );
+            let turn = angle + j as f32 * TAU / 6. + rng.range(-0.31, 0.31);
+            let v = heading(turn);
+            let h = start + level * (5.71 - start) + rng.range(-0.125, 0.028);
+            let base = centre(h);
+            let dy = level.mul_add(0.58, rng.range(-0.59, -0.24));
+            let span = (v * reach * rng.range(0.69, 1.04) + Vec3::Y * dy) * size;
+            if i < 8 && j % 2 == 0 {
+                patch.nearby(|detail| {
+                    limb::<3>(
+                        detail,
+                        &[
+                            (base, size * 0.043),
+                            (base + span * 0.39 + Vec3::Y * size * 0.041, size * 0.029),
+                            (base + span * 0.76, size * 0.009),
+                        ],
+                    )
+                });
             }
-            let tint = body.lerp(light, rng.range(0.16, 0.63) + 0.32 * level);
+            let print = if i % 3 == 0 {
+                Print::Pine
+            } else {
+                Print::Needles
+            };
+            let rim = tint.lerp(light, rng.range(0.09, 0.79));
             spray(
                 patch,
-                Print::Pine,
+                print,
                 base,
                 span,
-                (0.55 - 0.41 * level) * size,
-                [shadow, body, tint],
+                (0.57 - 0.43 * level) * size,
+                [shadow, body, rim],
                 rng,
             );
         }

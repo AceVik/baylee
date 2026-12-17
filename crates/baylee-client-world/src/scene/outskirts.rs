@@ -23,7 +23,8 @@ fn copses(draw: &mut Painter, snapshot: &Snapshot, rng: &mut Scatter) {
         let mut crown = garden::Planting::default();
         let mut herbs = garden::Planting::default();
         let mut slate = Patch::default();
-        // Copper beech on the high side, blue-green firs in the shade.
+        // The coppice opens onto the nearest path. Place taller trees
+        // behind the beech so its low forks remain visible on approach.
         let colour = if at.z < 0. {
             [0x39_1c_26, 0x8c_36_26, 0xe7_91_47]
         } else {
@@ -32,20 +33,41 @@ fn copses(draw: &mut Painter, snapshot: &Snapshot, rng: &mut Scatter) {
         garden::tree(
             &mut crown,
             Vec3::ZERO,
-            rng.range(1.05, 1.41) * width.min(1.),
+            rng.range(1.19, 1.57) * width.min(1.),
             colour,
             rng,
         );
-        for i in 0..4 {
-            let p = radial(i, 4) * width * 0.63;
-            if width > 1.5 && i != 2 {
-                garden::pine(&mut crown, p, rng.range(0.7, 1.24), rng);
+        let open = (0..12)
+            .min_by(|a, b| {
+                let distance =
+                    |i| terrain::trail_distance(Zone::Forest, (at + radial(i, 12) * width).xz());
+                distance(*a).total_cmp(&distance(*b))
+            })
+            .unwrap_or(0);
+        for i in 0..5 {
+            let v = radial(open * 5 + i * 12, 60);
+            let p = v * width * rng.range(0.53, 0.79);
+            if width > 1.5 && (i == 2 || i == 3) {
+                let scale = if i == 2 {
+                    rng.range(0.95, 1.22)
+                } else {
+                    rng.range(0.62, 0.86)
+                };
+                garden::pine(&mut crown, p, scale, rng);
             }
-            wood::slate(&mut slate, p, Vec3::new(0.42, 0.29, 0.38) * width, rng);
+            let rock = Vec3::new(0.32, rng.range(0.09, 0.28), 0.31) * width;
+            wood::slate(&mut slate, p, rock, rng);
         }
-        for i in 0..15 {
-            let p = radial(i, 15) * width * rng.range(0.76, 1.07);
-            garden::shrub(&mut herbs, p, rng.range(0.63, 1.19), rng);
+        garden::leaf_litter(&mut herbs, Vec3::ZERO, rng);
+        for i in 0..13 {
+            let turn = open * 13 + i * 12;
+            let p = radial(turn, 156) * width * rng.range(0.71, 1.03);
+            let scale = rng.range(0.42, 1.08);
+            if i < 2 || i > 11 {
+                garden::flowering_bush(&mut herbs, p, scale * 0.67, rng);
+            } else {
+                garden::shrub(&mut herbs, p, scale, rng);
+            }
         }
         draw.detail(slate, at);
         garden::bed(draw, herbs, at);
@@ -85,11 +107,15 @@ fn clearing(draw: &mut Painter, snapshot: &Snapshot, at: Vec3, rng: &mut Scatter
             continue;
         }
         planted = true;
-        let size = rng.range(0.69, 1.36);
+        let meadow = (0.74 * spot.x + 0.18 * spot.z).sin() + (0.67 * spot.z).cos();
+        let size = rng.range(0.76, 1.21) + 0.21 * meadow;
         garden::tuft(&mut herbs, p, size, rng);
         herbs.nearby(|plants| {
-            for i in 0..3 {
-                let offset = radial(i, 3) * rng.range(0.14, 0.51);
+            let radius = rng.range(0.37, 0.86);
+            let count = if meadow > 0.52 { 5 } else { 2 };
+            let phase = rng.0 % 37;
+            for i in 0..count {
+                let offset = radial(phase + i * 14, 37) * rng.range(0.12, radius);
                 garden::tuft(plants, p + offset, size * rng.range(0.61, 0.97), rng);
             }
         });

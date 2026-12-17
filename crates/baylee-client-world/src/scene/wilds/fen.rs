@@ -2,46 +2,18 @@
 //! Foliage and dark pebbles soften the shoreline. Short broken fishing
 //! stands end inside the banks, away from the dry routes through the fen.
 
-use super::{GOLD, OAK, Painter, Patch, Scatter, TIMBER, garden, motes, radial, tint, wood};
+use super::{GOLD, OAK, Painter, Patch, Scatter, TIMBER, garden, grove, motes, radial, tint, wood};
 use bevy::prelude::*;
 
 pub(super) fn willow(draw: &mut Painter, at: Vec3, radius: f32, rng: &mut Scatter) {
-    let size = (radius * 1.36).min(1.43);
-    let mut canopy = garden::Planting::default();
-    let palette = [0x14_31_2a, 0x31_70_58, 0xad_c9_73];
-    garden::tree(&mut canopy, Vec3::ZERO, size, palette, rng);
-    let [base, mid, light] = palette.map(tint);
-    let windward = radial(rng.0 % 19, 19);
-    for i in 0..79 {
-        let v = radial(i, 79);
-        let side = v.cross(Vec3::Y);
-        let gap = (v.dot(windward).abs() - 0.63).max(0.) * 3.2;
-        let top = size * (v * rng.range(0.74, 1.03) + Vec3::Y * rng.range(2.45, 3.15));
-        let elbow = top + size * (v * rng.range(0.43, 0.96) - Vec3::Y * rng.range(0.0, 0.42));
-        let end = size
-            * (v * rng.range(1.39, 1.99) + Vec3::Y * (rng.range(0.39, 1.42) + gap)
-                - windward * 0.36);
-        let half = elbow.lerp(end, 0.48) + v * (0.12 * size);
-        let summer = mid.lerp(light, rng.range(0.15, 0.61));
-        for (root, tip, sway) in [
-            (top, elbow, [0.026, 0.054]),
-            (elbow, half, [0.054, 0.111]),
-            (half, end, [0.111, 0.174]),
-        ] {
-            canopy.stem(root, tip, 0.009 * size, mid, sway);
-            for sign in [-1., 1.] {
-                canopy.leaf(
-                    garden::Print::Copper,
-                    root,
-                    tip - root + sign * 0.09 * side * size,
-                    size * rng.range(0.08, 0.15),
-                    [base, summer, summer * 1.41],
-                    sway,
-                );
-            }
-        }
+    let size = (radius * rng.range(1.26, 1.67)).min(1.46);
+    let mut tree = grove::Tree::grow(grove::Kind::Willow, size, rng);
+    let wind = radial(rng.0 % 19, 19);
+    for i in 0..17 {
+        let foot = (wind * 0.57 + radial(i, 17) * rng.range(0.38, 0.93)) * size;
+        reeds(&mut tree.mesh, foot, rng);
     }
-    garden::canopy(draw, canopy, at, size * 1.92, size * 4.38);
+    garden::canopy(draw, tree.mesh, at, tree.radius, tree.height);
 }
 
 fn reeds(plants: &mut garden::Planting, p: Vec3, rng: &mut Scatter) {

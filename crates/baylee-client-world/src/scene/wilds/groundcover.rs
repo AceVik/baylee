@@ -1,5 +1,5 @@
 //! A ring of independently culled outer sectors extends the original
-//! landscape without moving a single planting in its centre.
+//! landscape. A continuous density field carries plant groups over seams.
 
 use super::{
     Footprint, Painter, Patch, Scatter, Zone, blocked, frost, garden, gorge, terrain, wood,
@@ -60,7 +60,15 @@ struct Sector {
 
 impl Sector {
     fn plant(&mut self, zone: Zone, p: Vec3, margin: f32, inner: bool, rng: &mut Scatter) {
-        let clump = rng.range(0.48, 1.06);
+        // A broad band follows the slope. A second, smaller band breaks
+        // the edge of each colony. Leave strips of unplanted ground.
+        let band = (p.x * 0.49 + p.z * 0.32 + (p.z * 0.78).sin()).cos();
+        let edge = (p.z * 1.14 - p.x * 0.66).sin();
+        let moisture = 0.5 + band * 0.34 + edge * 0.16;
+        if moisture < 0.21 && rng.unit() < 0.83 {
+            return;
+        }
+        let clump = (0.32 + moisture * 1.22) * rng.range(0.73, 1.08);
         match zone {
             Zone::Bloom | Zone::Summit => {
                 super::super::highlands::understory(
@@ -76,7 +84,7 @@ impl Sector {
                 return;
             }
             Zone::Frost => {
-                if rng.unit() < 0.26 {
+                if rng.unit() < 0.17 {
                     frost::drift(&mut self.pebbles, p, clump, rng);
                     self.stones = true;
                 } else {
@@ -86,7 +94,7 @@ impl Sector {
                 return;
             }
             Zone::Gorge => {
-                if rng.unit() < 0.37 {
+                if rng.unit() < 0.29 {
                     gorge::grit(&mut self.pebbles, p, clump, rng);
                     self.stones = true;
                 } else {
@@ -116,9 +124,21 @@ impl Sector {
                 return;
             }
         }
-        for _ in 0..if inner { 3 } else { 2 } {
-            let delta = Vec3::new(rng.range(-0.4, 0.4), 0., rng.range(-0.4, 0.4));
-            garden::tuft(&mut self.herbs, p + delta, clump, rng);
+        let sprouts = if moisture > 0.63 {
+            4
+        } else if inner {
+            2
+        } else {
+            1
+        };
+        for _ in 0..sprouts {
+            let delta = Vec3::new(rng.range(-0.49, 0.49), 0., rng.range(-0.39, 0.39));
+            garden::tuft(
+                &mut self.herbs,
+                p + delta,
+                clump * rng.range(0.63, 1.11),
+                rng,
+            );
         }
         let roadside = zone == Zone::Meadow && margin < 4.;
         let chance = if roadside {
@@ -129,7 +149,7 @@ impl Sector {
             0.038
         };
         if zone != Zone::Ridge && rng.unit() < chance {
-            let size = if zone == Zone::Meadow { 1.15 } else { 0.61 };
+            let size = if zone == Zone::Meadow { 1.1 } else { 0.83 };
             garden::flowering_bush(&mut self.herbs, p, size * clump, rng);
         }
         self.grass = true;

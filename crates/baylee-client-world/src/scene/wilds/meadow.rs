@@ -4,48 +4,27 @@
 mod windmill;
 pub(super) use windmill::windmill;
 
-use super::{IRON, OAK, Painter, Patch, Scatter, TIMBER, garden, outcrop, radial, tint};
+use super::{IRON, OAK, Painter, Patch, Scatter, TIMBER, garden, grove, outcrop, radial, tint};
 use bevy::prelude::*;
 
 pub(super) fn orchard(draw: &mut Painter, at: Vec3, radius: f32, rng: &mut Scatter) {
-    let size = (radius * 1.28).min(1.34);
-    let mut tree = garden::Planting::default();
+    let size = (radius * rng.range(1.34, 1.71)).min(1.43);
+    let tree = grove::Tree::grow(grove::Kind::Apple, size, rng);
     let mut fruit = Patch::default();
     let mut bushes = garden::Planting::default();
-    let color = rng.pick(&[
-        [0x2d_3a_1c, 0x7d_8d_1d, 0xdb_d7_56],
-        [0x27_3e_21, 0x4c_80_2e, 0xce_d3_4d],
-        [0x53_3d_1b, 0xb5_66_1c, 0xff_cc_55],
-    ]);
-    garden::tree(&mut tree, Vec3::ZERO, size, color, rng);
     for i in 0..29 {
         let v = radial(i, 29);
-        let apple = v * rng.range(0.74, 1.13) + Vec3::Y * rng.range(2.12, 2.73);
         let hue = rng.pick(&[0xbf_2d_16u32, 0xfc_5f_21, 0xe9_2c_0c]);
-        // Fruit in the crown sways on the same trunk as its branch.
-        let diameter = rng.range(0.12, 0.19) * size;
-        let p = apple * size;
-        let tint = tint(hue);
-        for axis in [Vec3::X, Vec3::Z] {
-            tree.leaf(
-                garden::Print::Petal,
-                p,
-                (-Vec3::Y + axis * 0.14) * diameter,
-                diameter * 0.54,
-                [tint * 1.4, tint, tint * 0.51],
-                [0.03, 0.04],
-            );
-        }
-        let p = v * rng.range(0.19, 0.96);
+        let p = v * size * rng.range(0.24, 1.26);
         if i % 4 == 0 {
             fruit.bud(p + Vec3::Y * 0.052, Vec3::splat(0.083), hue);
         } else {
-            garden::tuft(&mut bushes, p, 0.68, rng);
+            garden::tuft(&mut bushes, p, rng.range(0.45, 1.08), rng);
         }
     }
     garden::bed(draw, bushes, at);
     draw.detail(fruit, at);
-    garden::canopy(draw, tree, at, size * 1.82, size * 4.3);
+    garden::canopy(draw, tree.mesh, at, tree.radius, tree.height);
 }
 
 pub(super) fn hay(draw: &mut Painter, at: Vec3, radius: f32) {

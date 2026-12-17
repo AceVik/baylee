@@ -11,9 +11,11 @@ fn basalt(art: &mut Patch, at: Vec3, span: Vec3, rng: &mut Scatter) {
     let rim = rng.pick(&[0x5d_42_47, 0x54_42_4b, 0x3e_36_3f, 0x40_3c_4e, 0x65_57_59]);
     let hot = rgb(0xb7_3a_17);
     let dark = rgb(0x24_1d_26);
-    let top = at + Vec3::Y * span.y;
+    let top = at + Vec3::Y * span.y + radial(rng.0 % 29, 29) * rng.range(0.01, 0.26) * span.x;
     let offset = rng.0 % 17;
-    let point = |i: u32| radial(i * 3 + offset, 18) * span.x;
+    let rim_points: [_; 6] =
+        std::array::from_fn(|i| radial(i as u32 * 3 + offset, 18) * span.x * rng.range(0.83, 1.16));
+    let point = |i: usize| rim_points[i % 6];
     for i in 0..6 {
         let left = point(i);
         let right = point(i + 1);
@@ -22,8 +24,8 @@ fn basalt(art: &mut Patch, at: Vec3, span: Vec3, rng: &mut Scatter) {
         let bevel = Vec3::Y * (span.x * 0.16);
         let shoulder = top + left * 0.91 - bevel;
         let edge = top + right * 0.91 - bevel;
-        let cap = top + left * 0.82;
-        let lid = top + right * 0.82;
+        let cap = top + left * 0.82 + Vec3::Y * left.z * 0.13;
+        let lid = top + right * 0.82 + Vec3::Y * right.z * 0.13;
         let body = rgb(rng.pick(&[0x41_34_39, 0x46_34_38, 0x59_37_32u32]));
         art.tri_coloured(foot, next, shoulder, [hot, dark, body]);
         art.tri_coloured(shoulder, next, edge, [body, dark, body]);
@@ -34,22 +36,28 @@ fn basalt(art: &mut Patch, at: Vec3, span: Vec3, rng: &mut Scatter) {
 
 pub(super) fn crag(draw: &mut Painter, at: Vec3, radius: f32, rng: &mut Scatter) {
     let mut art = Patch::default();
-    let height = rng.range(1.81, 2.67);
-    basalt(&mut art, Vec3::ZERO, Vec3::new(0.52, height, 0.52), rng);
-    for j in 0..9 {
-        let p = radial(j, 9) * 0.61;
-        let h = height * rng.range(0.25, 0.87);
-        basalt(&mut art, p, Vec3::new(0.37, h, 0.37), rng);
-        let v = p.normalize();
-        let crystal = p + v * 0.23 + Vec3::Y * (h * 0.86);
-        art.stem(
-            crystal,
-            crystal + v * 0.2 + Vec3::Y * 0.44,
-            0.13,
-            0.007,
-            5,
-            rng.pick(&[0xe0_6f_2a, 0x68_b6_ab, 0xca_40_1b]),
-        );
+    let height = rng.range(1.35, 2.44);
+    let phase = rng.0 % 37;
+    let uphill = radial(phase, 37);
+    basalt(&mut art, uphill * 0.22, Vec3::new(0.54, height, 0.54), rng);
+    let ore = rng.pick(&[0xe0_6f_2a, 0x68_b6_ab, 0xd3_52_20]);
+    for j in 0..13 {
+        let v = radial(j * 14 + phase, 37);
+        let p = v * rng.range(0.41, 0.79);
+        let slope = (0.51 + 0.38 * v.dot(uphill)) * rng.range(0.52, 1.06);
+        let h = height * slope;
+        let width = rng.range(0.25, 0.43);
+        basalt(&mut art, p, Vec3::new(width, h, width), rng);
+        if j % 3 == 0 {
+            for _ in 0..4 {
+                let delta = v.cross(Vec3::Y) * rng.range(-0.14, 0.14);
+                let start = p + v * width * 0.68 + delta + Vec3::Y * (0.77 * h);
+                let end = start + delta + v * 0.17 + Vec3::Y * rng.range(0.17, 0.53);
+                art.stem(start, end, rng.range(0.071, 0.133), 0.008, 5, ore);
+            }
+        }
+        let debris = Vec3::new(0.17, 0.097, 0.13) * rng.range(0.61, 1.32);
+        art.bud(v * rng.range(0.93, 1.29), debris, 0x67_50_4a);
     }
     let scale = Vec3::new(radius, radius.min(2.), radius);
     let pose = Transform::from_translation(at).with_scale(scale);

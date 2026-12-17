@@ -17,27 +17,27 @@ const GAIN: Vec3 = Vec3::new(1.9, 1.65, 2.45);
 /// Each successive whorl inherits more of the wind field at its junction.
 fn garland(plants: &mut Planting, v: Vec3, size: f32, rng: &mut Scatter) {
     let stem = tint(0x66_4b_63);
-    let span = v * rng.range(1.06, 1.72);
-    let start = (span * 0.43 + Vec3::Y * rng.range(2.5, 2.97)) * size;
-    let top = (span + Vec3::Y * rng.range(2.24, 2.87)) * size;
-    let tip = top - (Vec3::Y * rng.range(0.39, 1.44) + v * 0.18) * size;
+    let span = v * rng.range(1.02, 1.59);
+    let start = (span * 0.37 + Vec3::Y * rng.range(2.45, 2.93)) * size;
+    let top = (span + Vec3::Y * rng.range(2.18, 2.84)) * size;
+    let tip = top - (Vec3::Y * rng.range(0.43, 1.33) + v * rng.range(-0.15, 0.21)) * size;
     plants.stem(start, top, size * 0.013, stem, [0.03, 0.06]);
     plants.stem(top, tip, size * 0.007, stem, [0.06, 0.205]);
     let shade = tint(rng.pick(&[VIOLET, 0x44_40_83, 0x82_38_78]));
     let light = tint(rng.pick(&[PEARL, 0xfc_af_e7, 0xd7_c5_ff]));
-    for j in 0..7 {
-        let t = j as f32 * 0.137;
-        let reach = size * (0.24 - 0.126 * t);
-        let side = radial(j * 3, 7);
+    for j in 0..5 {
+        let t = j as f32 * 0.191;
+        let reach = size * (0.271 - 0.123 * t);
+        let side = radial(j * 2, 5);
         let base = top.lerp(tip, t);
-        let flower = shade.lerp(light, t * 0.71);
+        let flower = shade.lerp(light, 0.14 + t * 0.82);
         let sway = 0.06 + t * 0.145;
         plants.leaf(
-            Print::Petal,
+            Print::Raceme,
             base,
-            reach * (side - Vec3::Y * 0.79),
-            reach * 0.49,
-            [shade, flower, flower.lerp(light, 0.59)],
+            reach * (side * 0.64 - Vec3::Y * 1.36),
+            reach * 0.47,
+            [shade, flower, flower.lerp(light, 0.72) * 1.43],
             [sway, sway + 0.03],
         );
     }
@@ -138,10 +138,11 @@ pub(super) fn tree(draw: &mut Painter, at: Vec3, r: f32, prime: bool, rng: &mut 
     garden::tree(&mut plants, Vec3::ZERO, size, palette, rng);
     let count = if prime { 93 } else { 37 };
     for i in 0..count {
-        if prime && radial(i, count).z > 0.85 {
+        let v = radial(i, count);
+        if prime && v.z > 0.85 {
             continue;
         }
-        garland(&mut plants, radial(i, count), size, rng);
+        garland(&mut plants, v, size, rng);
     }
     for i in 0..24 {
         let v = radial(i, 24);
@@ -202,6 +203,52 @@ fn lotus(patch: &mut Patch, lit: &mut Patch, p: Vec3, size: f32) {
     );
 }
 
+/// Moss and water irises break up the four corners that would otherwise
+/// give away the rectangular collision footprint. Keep roots in the shallows.
+fn shoals(bank: &mut Patch, sedge: &mut Planting, lit: &mut Patch, half: Vec3, at: Vec3) {
+    let mut rng = Scatter(at.x.to_bits().rotate_left(11) ^ at.z.to_bits());
+    for i in [1, 3, 5, 7] {
+        let corner = radial(i, 8).signum();
+        let span = rng.range(0.8, 1.64).min(half.x.min(half.z) * 0.62);
+        for j in 0..12 {
+            let tangent = radial(j, 48);
+            let d = tangent * span * rng.range(0.43, 1.08) + Vec3::new(0.14, 0., 0.14);
+            let base = corner * (half - d);
+            if j % 3 == 0 {
+                wood::slate(bank, base, Vec3::new(0.41, 0.25, 0.38), &mut rng);
+            }
+            let green = [0x1b_3d_45, 0x3c_76_6a, 0xb9_cf_8a].map(tint);
+            for k in 0..4 {
+                let v = radial(k + j, 4);
+                sedge.leaf(
+                    Print::Fern,
+                    base,
+                    (v + Vec3::Y * rng.range(0.56, 1.06)) * 0.43,
+                    0.176,
+                    green,
+                    [0., 0.077],
+                );
+            }
+            if j % 2 == 0 {
+                let tip = base + Vec3::Y * rng.range(0.34, 0.73);
+                sedge.stem(base, tip, 0.014, green[1], [0., 0.046]);
+                for k in 0..5 {
+                    let v = radial(k, 5);
+                    sedge.leaf(
+                        Print::Petal,
+                        tip,
+                        v * 0.126 + Vec3::Y * 0.087,
+                        0.066,
+                        [tint(ORCHID), tint(PEARL), tint(PEARL) * 1.8],
+                        [0.046, 0.061],
+                    );
+                }
+                lit.bud(tip + Vec3::Y * 0.052, Vec3::splat(0.042), 0xff_cc_82);
+            }
+        }
+    }
+}
+
 pub(super) fn pool(draw: &mut Painter, rect: Rect, rng: &mut Scatter) {
     let mid = rect.center();
     let at = Vec3::new(mid.x, 0.04, mid.y);
@@ -250,6 +297,7 @@ pub(super) fn pool(draw: &mut Painter, rect: Rect, rng: &mut Scatter) {
             }
         }
     }
+    shoals(&mut bank, &mut sedge, &mut lit, half, at);
     lotus(&mut bank, &mut lit, Vec3::Y * 0.028, 0.76);
     garden::bed(draw, sedge, at);
     draw.detail(bank, at);
