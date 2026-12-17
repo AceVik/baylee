@@ -346,7 +346,12 @@ fn stop_existing_dir(pg_ctl: &Path, data_dir: &Path) {
 
 /// Atomically claim a fresh directory. Existing data, including symlinks, belongs
 /// to someone else until proven otherwise; starting a fixture never deletes it.
+/// Missing parents are created first: a worktree built with `CARGO_TARGET_DIR`
+/// elsewhere has no `target/` of its own for the gate's `target/gate-pg-*`.
 pub(super) fn claim_data_dir(path: &Path) -> Result<()> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+    }
     fs::create_dir(path).with_context(|| {
         format!(
             "refusing to replace PostgreSQL data at {}; use a fresh state directory",
