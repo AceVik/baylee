@@ -2516,10 +2516,22 @@ to respect the sound preference.
 The stack, zone browser and ability menu share the table's dark surface and
 gold accents. The stack's plus/minus button animates a clipped, scrollable body;
 its title and count remain visible. Its fold progress survives HUD rebuilds.
-The zone browser opens at 900 × 738 logical pixels, fitted to its available
+The zone browser opens at 1020 × 738 logical pixels, fitted to its available
 band, and its entrance does not restart when filtering or receiving artwork.
 A question opens the zone browser at the centre of the table. The stack panel
 leaves its centre fixed, with equal space on both sides when the window allows.
+Since the panel moves freely (0.4.1) the rule is the window's centre unless
+the sheet would cover the panel (reports 01a266f2, 01a2667b: a trigger order
+and a stack target browser stood left of the centre beside the panel). In its
+column on the right edge the panel narrows the sheet evenly from both sides,
+so the centre holds (`stack::stack_clearance`). Wherever else the player put
+it (`stack::placed_panel`, the room it is clamped to at every read, top down
+to the most it may grow), a sheet it would lie under steps sideways by the
+least that clears it, 12 pixels off the panel and the window's edges, and
+keeps its size (`tray::step_aside`); where neither side has that room it stays
+centred over the panel. A sheet opened by hand keeps the place the player gave
+it. Asked when the sheet is built, not every frame: the panel dragged over an
+open sheet moves nothing until the sheet is next built.
 The ability panel has a 440-pixel maximum width and high-contrast keycaps.
 Where the printed text has not arrived, a row draws its **cost** and its key
 and no words at all — it never composes a category of its own. It used to, and
