@@ -173,6 +173,10 @@ fn taps_text(names: &[String], used: &[u8]) -> String {
 }
 
 /// Reads the scenario at `format` (`FormatId as u8`).
+#[allow(
+    clippy::too_many_lines,
+    reason = "One scenario read through every head, in the order the report prints them"
+)]
 fn read(scene: &Scene, format: u8) -> Read {
     let mut session = table(
         (&scene.hand, &scene.board),
@@ -304,94 +308,93 @@ fn read(scene: &Scene, format: u8) -> Read {
         format: Some(format),
     };
     if let Some(plan) = &plan {
-        match engine.assess(&question, plan) {
-            Err(why) => lines.push(format!("(c) client path: outside the net ({})", why.name())),
-            Ok(()) => {
-                let read = engine.assessment();
-                let runtime: Vec<String> = read
-                    .candidates
-                    .iter()
-                    .zip(&read.scores)
-                    .enumerate()
-                    .map(|(slot, (candidate, score))| {
-                        format!(
-                            "[{slot}] {} M {} F {} static pay {:#b} creat {} power {}{}{}",
-                            taps_text(&names, &candidate.used),
-                            score.m,
-                            score.f,
-                            candidate.pay,
-                            candidate.creatures,
-                            candidate.power,
-                            if slot == read.planner { " PLANNER" } else { "" },
-                            if slot == read.pick {
-                                " <- NET PICK"
-                            } else {
-                                ""
-                            },
-                        )
-                    })
-                    .collect();
-                lines.push(format!(
-                    "(c) client path: {} candidates, disagrees {}",
-                    runtime.len(),
-                    read.disagrees()
-                ));
-                for text in runtime {
-                    lines.push(format!("      {text}"));
-                }
-                let mut replan = |admit: &dyn Fn(ObjectId) -> bool| {
-                    baylee_ai::plan_for_spell_among(
-                        &price,
-                        &pool,
-                        &view,
-                        &legal,
-                        card,
-                        CastModeKind::Normal,
-                        admit,
+        if let Err(why) = engine.assess(&question, plan) {
+            lines.push(format!("(c) client path: outside the net ({})", why.name()));
+        } else {
+            let read = engine.assessment();
+            let runtime: Vec<String> = read
+                .candidates
+                .iter()
+                .zip(&read.scores)
+                .enumerate()
+                .map(|(slot, (candidate, score))| {
+                    format!(
+                        "[{slot}] {} M {} F {} static pay {:#b} creat {} power {}{}{}",
+                        taps_text(&names, &candidate.used),
+                        score.m,
+                        score.f,
+                        candidate.pay,
+                        candidate.creatures,
+                        candidate.power,
+                        if slot == read.planner { " PLANNER" } else { "" },
+                        if slot == read.pick {
+                            " <- NET PICK"
+                        } else {
+                            ""
+                        },
                     )
-                };
-                for mode in [Payment::Net, Payment::Heuristic] {
-                    let played = engine.decide(mode, &question, Some(plan.clone()), &mut replan);
-                    let taps: Vec<String> = played.as_ref().map_or_else(Vec::new, |p| {
-                        p.steps
-                            .iter()
-                            .map(|s| {
-                                view.object(s.source)
-                                    .map_or_else(|| "?".to_owned(), |o| o.name.to_string())
-                            })
-                            .collect()
-                    });
-                    lines.push(format!("(d) decide({}) plays {taps:?}", mode.name()));
-                }
-                // The displayed proposal (hover): `plan_for(.., commit = false)`
-                // is `Engine::preview`, which shows the net's payment only
-                // where it assessed, disagrees and the planner can realise it.
-                let shown = engine.preview(Payment::Net, &question, plan.clone(), &mut replan);
-                let shown_taps: Vec<String> = shown
-                    .steps
-                    .iter()
-                    .map(|s| {
-                        view.object(s.source)
-                            .map_or_else(|| "?".to_owned(), |o| o.name.to_string())
-                    })
-                    .collect();
-                let why = if !engine.assessment().disagrees() {
-                    "net agrees with heuristic"
-                } else if shown
-                    .steps
-                    .iter()
-                    .map(|s| s.source)
-                    .collect::<BTreeSet<_>>()
-                    == plan.steps.iter().map(|s| s.source).collect::<BTreeSet<_>>()
-                {
-                    "net disagrees but its pick is unrealisable: heuristic shown"
-                } else {
-                    "net's pick shown"
-                };
-                lines.push(format!("(d') preview(net) shows {shown_taps:?} ({why})"));
-                let counts = engine.ledger().counts();
-                lines.push(format!("    ledger {counts:?}"));
+                })
+                .collect();
+            lines.push(format!(
+                "(c) client path: {} candidates, disagrees {}",
+                runtime.len(),
+                read.disagrees()
+            ));
+            for text in runtime {
+                lines.push(format!("      {text}"));
             }
+            let mut replan = |admit: &dyn Fn(ObjectId) -> bool| {
+                baylee_ai::plan_for_spell_among(
+                    &price,
+                    &pool,
+                    &view,
+                    &legal,
+                    card,
+                    CastModeKind::Normal,
+                    admit,
+                )
+            };
+            for mode in [Payment::Net, Payment::Heuristic] {
+                let played = engine.decide(mode, &question, Some(plan.clone()), &mut replan);
+                let taps: Vec<String> = played.as_ref().map_or_else(Vec::new, |p| {
+                    p.steps
+                        .iter()
+                        .map(|s| {
+                            view.object(s.source)
+                                .map_or_else(|| "?".to_owned(), |o| o.name.to_string())
+                        })
+                        .collect()
+                });
+                lines.push(format!("(d) decide({}) plays {taps:?}", mode.name()));
+            }
+            // The displayed proposal (hover): `plan_for(.., commit = false)`
+            // is `Engine::preview`, which shows the net's payment only
+            // where it assessed, disagrees and the planner can realise it.
+            let shown = engine.preview(Payment::Net, &question, plan.clone(), &mut replan);
+            let shown_taps: Vec<String> = shown
+                .steps
+                .iter()
+                .map(|s| {
+                    view.object(s.source)
+                        .map_or_else(|| "?".to_owned(), |o| o.name.to_string())
+                })
+                .collect();
+            let why = if !engine.assessment().disagrees() {
+                "net agrees with heuristic"
+            } else if shown
+                .steps
+                .iter()
+                .map(|s| s.source)
+                .collect::<BTreeSet<_>>()
+                == plan.steps.iter().map(|s| s.source).collect::<BTreeSet<_>>()
+            {
+                "net disagrees but its pick is unrealisable: heuristic shown"
+            } else {
+                "net's pick shown"
+            };
+            lines.push(format!("(d') preview(net) shows {shown_taps:?} ({why})"));
+            let counts = engine.ledger().counts();
+            lines.push(format!("    ledger {counts:?}"));
         }
     }
     Read {
@@ -403,6 +406,10 @@ fn read(scene: &Scene, format: u8) -> Read {
 
 const ALLIES: [&str; 3] = ["Hada Freeblade", "Kazandu Blademaster", "Makindi Aeronaut"];
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "One scenario after another, each a table of its own"
+)]
 fn scenes() -> Vec<Scene> {
     let mut out = Vec::new();
     for (when, tag) in [(When::Main1, "main1"), (When::Main2, "main2")] {
@@ -629,7 +636,7 @@ fn catalogue_count() {
                     }
                     let text = format!("{amount:?}");
                     let head: String = text
-                        .split(|c: char| c == '(' || c == '{' || c == ' ')
+                        .split(['(', '{', ' '])
                         .next()
                         .unwrap_or_default()
                         .to_owned();
@@ -694,11 +701,13 @@ fn catalogue_allies() {
 /// net's top score ties include a dominated payment, per open row.
 #[test]
 #[ignore = "a report: HARABAZ_SHARDS=dir:dir cargo test ... slice_g1 -- --ignored --nocapture"]
+#[allow(
+    clippy::too_many_lines,
+    reason = "One report over the shards, slice by slice"
+)]
 fn slice_g1() {
     use baylee_mana_net::shape2::{CLASS_FEATURES, FLAG_PRESENT, OFFSETS, ROW_BYTES};
     use rayon::prelude::*;
-    let dirs = std::env::var("HARABAZ_SHARDS").expect("HARABAZ_SHARDS");
-    let net = Net::from_bytes(baylee_mana_net::model::FALLBACK_V2).expect("model");
     // [rows, open, errors, errors that are ties] per slice.
     const SLICES: [&str; 6] = [
         "all",
@@ -708,6 +717,8 @@ fn slice_g1() {
         "creature class with amount>=1 and a land class (any)",
         "no class with amount>1",
     ];
+    let dirs = std::env::var("HARABAZ_SHARDS").expect("HARABAZ_SHARDS");
+    let net = Net::from_bytes(baylee_mana_net::model::FALLBACK_V2).expect("model");
     let mut totals = vec![[0_u64; 5]; SLICES.len()];
     for dir in dirs.split(':') {
         let mut shards = Vec::new();
@@ -814,6 +825,7 @@ fn slice_g1() {
         }
     }
     for (name, c) in SLICES.iter().zip(&totals) {
+        #[allow(clippy::cast_precision_loss, reason = "row counts, far below 2^52")]
         let rate = c[2] as f64 / c[1].max(1) as f64 * 100.0;
         println!(
             "SLICE {name}: rows {} open {} errors {} (ties {}) error rate {rate:.3} % | rows with >=2 distinct undominated vectors {}",
@@ -832,16 +844,13 @@ fn slice_g1() {
 /// (default: the embedded model).
 #[test]
 #[ignore = "a report: HARABAZ_SHARDS=dir:dir [HARABAZ_NET=x.bmn] cargo test ... planner_front -- --ignored --nocapture"]
+#[allow(
+    clippy::too_many_lines,
+    reason = "One report over the shards, count by count"
+)]
 fn planner_front() {
     use baylee_mana_net::shape2::{CLASS_FEATURES, OFFSETS, ROW_BYTES};
     use rayon::prelude::*;
-    let dirs = std::env::var("HARABAZ_SHARDS").expect("HARABAZ_SHARDS");
-    let bytes = std::env::var("HARABAZ_NET").map_or_else(
-        |_| baylee_mana_net::model::FALLBACK_V2.to_vec(),
-        |path| std::fs::read(path).expect("net"),
-    );
-    let net = Net::from_bytes(&bytes).expect("model");
-    println!("net reads_planner {}", net.reads_planner());
     const SLICES: [&str; 2] = ["all", "amount>1 creature class"];
     const COUNTS: [&str; 9] = [
         "rows",
@@ -854,6 +863,13 @@ fn planner_front() {
         "    M tied (F decided)",
         "planner dominated",
     ];
+    let dirs = std::env::var("HARABAZ_SHARDS").expect("HARABAZ_SHARDS");
+    let bytes = std::env::var("HARABAZ_NET").map_or_else(
+        |_| baylee_mana_net::model::FALLBACK_V2.to_vec(),
+        |path| std::fs::read(path).expect("net"),
+    );
+    let net = Net::from_bytes(&bytes).expect("model");
+    println!("net reads_planner {}", net.reads_planner());
     let mut totals = vec![[0_u64; COUNTS.len()]; SLICES.len()];
     for dir in dirs.split(':') {
         let mut shards = Vec::new();

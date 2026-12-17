@@ -89,6 +89,10 @@ struct Args {
     out: PathBuf,
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "The census's steps in the order they run"
+)]
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
     rayon::ThreadPoolBuilder::new()

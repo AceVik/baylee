@@ -1,4 +1,10 @@
 [advisories]
+# Unmaintained crates anywhere in the graph, as cargo-audit reports them, not
+# only the workspace's direct dependencies (cargo-deny 0.22's default): the
+# three below are transitive, and with the narrower scope cargo-deny stopped
+# seeing them and warned that their ignores matched nothing, while the audit
+# job, on the same advisory database, still reported them.
+unmaintained = "all"
 ignore = [
     # `ttf-parser`, whose author has said it will not be maintained further.
     # It is not ours and it is not bevy's text stack: the chain is
@@ -45,7 +51,6 @@ ignore = [
 [licenses]
 allow = [
     "AGPL-3.0-only",
-    "AGPL-3.0-or-later",
     "MIT",
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
@@ -53,9 +58,7 @@ allow = [
     "BSD-3-Clause",
     "ISC",
     "Unicode-3.0",
-    "Unicode-DFS-2016",
     "Zlib",
-    "MPL-2.0",
     "CC0-1.0",
     # `encase`, `encase_derive`, `encase_derive_impl` — wgpu's uniform-buffer
     # layout crates, reached through bevy's renderer. MIT No Attribution is
@@ -74,7 +77,6 @@ allow = [
     # its attribution requirement for a distributed binary — so it asks less
     # of a shipped game than `MIT` does.
     "BSL-1.0",
-    "OFL-1.1",
     # Native development-only Finder metadata encoders (ds_parser,
     # alias_record). Permissive copyright/patent grant; retain the notice.
     # https://blueoakcouncil.org/license/1.0.0
@@ -96,6 +98,38 @@ exceptions = [
 [bans]
 deny = [
     { crate = "chrono", wrappers = ["sea-orm", "sea-query", "sqlx-core", "sqlx-postgres"] },
+]
+# Duplicates stay a warning, so a new one shows; these are the old versions
+# upstream crates still pin, each named with who pins it (17.12.2026). Ours are
+# aligned where one version line of ours was the only cause.
+skip-tree = [
+    { crate = "winit@0.30.13", depth = 6, reason = "bevy_winit's winit 0.30: objc2 0.5, core-foundation 0.9, rustix 0.38 (calloop, sctk), windows-sys 0.52/0.59, redox_syscall 0.4, bitflags 1" },
+    { crate = "accesskit_macos@0.26.3", depth = 3, reason = "bevy's accesskit_winit: objc2 0.5 on macOS" },
+    { crate = "accesskit_ios@0.1.2", depth = 3, reason = "bevy's accesskit_winit: objc2 0.5 on iOS" },
+    { crate = "central-crypto@0.1.0", depth = 6, reason = "Central's OPAQUE (opaque-ke 4, voprf 0.5): digest 0.10, sha2 0.10, hmac/hkdf 0.12, curve25519-dalek 4, rand 0.8" },
+    { crate = "ring@0.17.14", depth = 4, reason = "ring 0.17 (rustls): getrandom 0.2, windows-sys 0.52" },
+    { crate = "sha1@0.10.7", depth = 3, reason = "axum 0.8 and tungstenite 0.24/0.29: digest 0.10 and cpufeatures 0.2 below it" },
+    { crate = "tokio-tungstenite@0.29.0", depth = 6, reason = "axum 0.8's ws: tungstenite 0.29, rand 0.9, getrandom 0.3" },
+    { crate = "tungstenite@0.24.0", depth = 4, reason = "ewebsock 0.8: rand 0.8, thiserror 1" },
+    { crate = "jni@0.21.1", depth = 4, reason = "cpal 0.17: jni-sys 0.3, windows-sys 0.45 and its targets 0.42" },
+    { crate = "file-id@0.2.3", depth = 4, reason = "notify's file-id: windows-sys 0.60 and its targets 0.53" },
+    { crate = "hashbrown@0.15.5", depth = 2, reason = "petgraph 0.8: hashbrown 0.15, foldhash 0.1" },
+    { crate = "zerocopy@0.7.35", depth = 2, reason = "re_rav1d (the AVIF decoder): zerocopy 0.7" },
+    { crate = "strum@0.26.3", depth = 2, reason = "re_rav1d (the AVIF decoder): strum 0.26" },
+    { crate = "strum@0.27.2", depth = 2, reason = "alias_record (the Finder alias encoder): strum 0.27" },
+    { crate = "thiserror@1.0.69", depth = 2, reason = "calloop, sctk, ndk, jni 0.21, nvml-wrapper: thiserror 1" },
+]
+skip = [
+    { crate = "base64@0.22.1", reason = "axum 0.8 and sqlx 0.9" },
+    { crate = "rustc-hash@1.1.0", reason = "naga and wgpu-core 30" },
+    { crate = "hashbrown@0.16.1", reason = "bevy_platform, accesskit, gpu-allocator, sqlx; indexmap and wgpu are on 0.17" },
+    { crate = "itertools@0.14.0", reason = "bevy_render, bevy_curve, sea-orm" },
+    { crate = "ordered-float@4.6.0", reason = "sea-query 1.0" },
+    { crate = "downcast-rs@1.2.1", reason = "wayland-backend" },
+    { crate = "quick-xml@0.41.0", reason = "wayland-scanner" },
+    { crate = "miniz_oxide@0.8.9", reason = "png 0.18" },
+    { crate = "heck@0.4.1", reason = "sea-orm's derive macros" },
+    { crate = "system-deps@7.0.8", reason = "libsecret-sys 0.9 (Linux keyring)" },
 ]
 
 # Crates come from crates.io, and the only git source is Baylee Central,

@@ -52,12 +52,15 @@ impl Repairs {
         let staged = target.with_extension(format!("repair-{}", uuid::Uuid::now_v7()));
         let destination = if replacing { staged.as_path() } else { target };
         if replacing {
-            let mut builder = fs::DirBuilder::new();
             #[cfg(unix)]
-            {
+            let builder = {
                 use std::os::unix::fs::DirBuilderExt as _;
+                let mut builder = fs::DirBuilder::new();
                 builder.mode(0o700);
-            }
+                builder
+            };
+            #[cfg(not(unix))]
+            let builder = fs::DirBuilder::new();
             builder.create(&staged).map_err(|_| Error::Io)?;
         }
         let result = persist(destination, &disk).and_then(|()| upload(disk));

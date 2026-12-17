@@ -691,6 +691,7 @@ fn free_threads(most: usize, spare: usize) -> usize {
     .unwrap_or(0.0);
     #[allow(
         clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
         clippy::cast_sign_loss,
         reason = "a core count"
     )]
@@ -783,9 +784,9 @@ fn check_decks(
 
 fn decks_tally(reports: &Path, prefix: &str) -> anyhow::Result<()> {
     use std::collections::{BTreeMap, BTreeSet};
+    type Tally = (BTreeSet<Vec<u32>>, BTreeSet<Vec<u32>>, usize, f64, usize);
     // Per format (the set name's middle part): distinct decks by card list.
-    let mut formats: BTreeMap<String, (BTreeSet<Vec<u32>>, BTreeSet<Vec<u32>>, usize, f64, usize)> =
-        BTreeMap::new();
+    let mut formats: BTreeMap<String, Tally> = BTreeMap::new();
     for entry in std::fs::read_dir(reports)? {
         let path = entry?.path();
         let file = path
@@ -837,7 +838,11 @@ fn decks_tally(reports: &Path, prefix: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments, reason = "the subcommand's own options")]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    reason = "the subcommand's own options, its steps in the order they run"
+)]
 fn harvest(
     root: &Path,
     batches: &[String],
@@ -1062,6 +1067,10 @@ fn remote_sets(remote: &str, prefixes: &[String]) -> anyhow::Result<Vec<String>>
 
 /// Sets that are complete locally and equal on the remote get their files
 /// appended to the remote `data.sha256`.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one pass over the sets, each step in order"
+)]
 fn finish(root: &Path, remote: &str, prefixes: &[String], pull: &[String]) -> anyhow::Result<()> {
     let text = |path: &Path| path.display().to_string();
     let data = format!("{remote}/data");
@@ -1093,13 +1102,12 @@ fn finish(root: &Path, remote: &str, prefixes: &[String], pull: &[String]) -> an
     for part in ["reports"] {
         for entry in std::fs::read_dir(root.join(part))? {
             let file = entry?.file_name().to_string_lossy().into_owned();
-            if let Some(set) = file.strip_suffix(".decks.json") {
-                if prefixes.iter().any(|p| set.starts_with(p.as_str()))
-                    && root.join("reports").join(format!("{set}.json")).is_file()
-                    && root.join("shards").join(set).is_dir()
-                {
-                    sets.push(set.to_owned());
-                }
+            if let Some(set) = file.strip_suffix(".decks.json")
+                && prefixes.iter().any(|p| set.starts_with(p.as_str()))
+                && root.join("reports").join(format!("{set}.json")).is_file()
+                && root.join("shards").join(set).is_dir()
+            {
+                sets.push(set.to_owned());
             }
         }
     }
@@ -1305,6 +1313,7 @@ fn leak(val: &[PathBuf], train: &[PathBuf]) -> anyhow::Result<()> {
     Ok(())
 }
 
+#[allow(clippy::too_many_lines, reason = "one arm per subcommand")]
 fn main() -> anyhow::Result<()> {
     match Args::parse().command {
         Do::Layout { v2 } => println!(
@@ -1376,10 +1385,10 @@ fn main() -> anyhow::Result<()> {
                 if let Err(error) = relay(from.as_deref(), &root, &remote, refresh.as_deref()) {
                     eprintln!("[relay] pass {pass}: {error:#}");
                 }
-                if let (false, Some(sums)) = (finish_prefixes.is_empty(), &sums_remote) {
-                    if let Err(error) = finish(&root[0], sums, &finish_prefixes, &finish_prefixes) {
-                        eprintln!("[relay] pass {pass} finish: {error:#}");
-                    }
+                if let (false, Some(sums)) = (finish_prefixes.is_empty(), &sums_remote)
+                    && let Err(error) = finish(&root[0], sums, &finish_prefixes, &finish_prefixes)
+                {
+                    eprintln!("[relay] pass {pass} finish: {error:#}");
                 }
             }
         }

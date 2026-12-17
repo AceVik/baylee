@@ -23,6 +23,10 @@ fn held_out(key: &str, flagged: Option<bool>) -> bool {
     flagged.unwrap_or_else(|| generated_index(key).is_some_and(|n| n % 10 == 9))
 }
 
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "four independent findings about one deck"
+)]
 struct Deck {
     cards: Cards,
     leaks: bool,
@@ -169,6 +173,10 @@ fn ratio(n: u64, d: u64) -> f64 {
 ///
 /// # Errors
 /// An unreadable run directory.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one report, its sections in the order they are written"
+)]
 pub fn leakage(
     gate: &[PathBuf],
     val: &[PathBuf],
@@ -239,9 +247,7 @@ pub fn leakage(
                     game_ids.push(*i);
                 }
             }
-            let cat = shards
-                .map(|s| catalogue(&s.join(&name).join("catalogue.jsonl")))
-                .unwrap_or_default();
+            let cat = shards.map_or_default(|s| catalogue(&s.join(&name).join("catalogue.jsonl")));
             let by_game: BTreeMap<u64, &Vec<String>> =
                 set.games.iter().map(|(i, k)| (*i, k)).collect();
             let cat_leaking = cat
@@ -250,7 +256,7 @@ pub fn leakage(
                     by_game
                         .get(input)
                         .and_then(|keys| keys.get(*seat))
-                        .is_some_and(|key| leaks(key))
+                        .is_some_and(&leaks)
                 })
                 .count();
             let object = entry.as_object_mut().context("object")?;

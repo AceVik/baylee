@@ -31,6 +31,7 @@ use crate::net3;
 /// The path of the shipped model, relative to this file, with `$ext` appended
 /// (`""` for the weights, `".sum"` for the sidecar). **The one place to change
 /// when the shipped net changes.**
+#[cfg(feature = "embedded-model")]
 macro_rules! shipped {
     ($ext:literal) => {
         concat!("../models/mana-v3-p7.bmn", $ext)

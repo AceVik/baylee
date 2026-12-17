@@ -192,18 +192,15 @@ pub fn explore(
                     actions.extend(tail.iter().cloned());
                     forks += 1;
                     let Some(fork) = replayed(session, player, seed, &actions) else {
-                        *ignored.entry(format!("refused {:?}", tap)).or_default() += 1;
+                        *ignored.entry(format!("refused {tap:?}")).or_default() += 1;
                         continue;
                     };
                     match fork.view_for_with_context(player) {
                         Some((Pending::ChooseColor { options, .. }, _)) if colors.len() < 4 => {
-                            for color in options {
-                                let mut tail = tail.clone();
-                                tail.push(PlayerAction::ChooseColor(color));
-                                let mut colors = colors.clone();
-                                colors.push(color as u8);
-                                open.push((tail, colors));
-                            }
+                            open.extend(options.into_iter().map(|color| {
+                                let tail = with(&tail, PlayerAction::ChooseColor(color));
+                                (tail, with(&colors, color as u8))
+                            }));
                         }
                         Some((Pending::Priority { .. }, _)) => {
                             let edge = Edge {
@@ -217,8 +214,7 @@ pub fn explore(
                             }) {
                                 continue;
                             }
-                            let mut edges = nodes[at].edges.clone();
-                            edges.push(edge);
+                            let edges = with(&nodes[at].edges, edge);
                             if let Some((node, legal)) =
                                 read(&fork, player, &classes, edges, actions)
                             {
@@ -230,85 +226,18 @@ pub fn explore(
                                 queue.push_back((nodes.len() - 1, legal));
                             }
                         }
-                        Some((
-                            Pending::ChooseCards {
-                                options, min, max, ..
-                            },
-                            _,
-                        )) if tail.len() < 4 && !options.is_empty() => {
-                            // A cost that takes other permanents (tap a
-                            // creature, sacrifice, discard): the first ones
-                            // the engine offers.
-                            let count = usize::from(min.max(1))
-                                .min(usize::from(max))
-                                .min(options.len());
-                            let mut tail = tail.clone();
-                            tail.push(PlayerAction::ChooseObjects {
-                                objects: options.iter().take(count).copied().collect(),
-                            });
-                            open.push((tail, colors));
-                        }
-                        Some((
-                            Pending::ChooseTargets {
-                                options,
-                                player_options,
-                                ..
-                            },
-                            _,
-                        )) if tail.len() < 4
-                            && (!options.is_empty() || !player_options.is_empty()) =>
-                        {
-                            let mut tail = tail.clone();
-                            tail.push(PlayerAction::ChooseTargets {
-                                objects: options.iter().take(1).copied().collect(),
-                                players: if options.is_empty() {
-                                    player_options.iter().take(1).copied().collect()
-                                } else {
-                                    Vec::new()
-                                },
-                            });
-                            open.push((tail, colors));
-                        }
-                        Some((Pending::ChooseNumber { min, max, .. }, _)) if tail.len() < 4 => {
-                            let mut tail = tail.clone();
-                            tail.push(PlayerAction::ChooseNumber(1.clamp(min, max)));
-                            open.push((tail, colors));
-                        }
                         Some((pending, _)) => {
-                            let name = format!("{pending:?}");
-                            let name = name.split([' ', '{', '(']).next().unwrap_or_default();
-                            *ignored
-                                .entry(format!(
-                                    "pending {name} after {}",
-                                    classes[class_index].name
-                                ))
-                                .or_default() += 1;
+                            if let Some(answer) = cost_answer(&pending, tail.len()) {
+                                open.push((with(&tail, answer), colors));
+                            } else {
+                                let reason = pending_reason(&pending, &class.name);
+                                *ignored.entry(reason).or_default() += 1;
+                            }
                         }
                         None => {
-                            let other = fork
-                                .view_for_with_payment_context(player)
-                                .map(|(p, _)| format!("{p:?}"))
-                                .or_else(|| {
-                                    fork.view_for_with_announcement_context(player)
-                                        .map(|(p, _)| format!("{p:?}"))
-                                });
-                            let other = other.or_else(|| Some(format!("RAW {:?}", fork.pending())));
-                            let other = other.map(|s| s.chars().take(300).collect::<String>());
-                            *ignored
-                                .entry(format!(
-                                    "no_view after {} {:?} other {:?} actions {:?} colors {:?}",
-                                    classes[class_index].name,
-                                    tap,
-                                    other,
-                                    tail.iter()
-                                        .map(|a| format!("{a:?}")
-                                            .chars()
-                                            .take(70)
-                                            .collect::<String>())
-                                        .collect::<Vec<_>>(),
-                                    colors
-                                ))
-                                .or_default() += 1;
+                            let reason =
+                                no_view_reason(&fork, player, &class.name, tap, &tail, &colors);
+                            *ignored.entry(reason).or_default() += 1;
                         }
                     }
                 }
@@ -322,6 +251,86 @@ pub fn explore(
         forks,
         ignored,
     })
+}
+
+/// `items` and one more.
+fn with<T: Clone>(items: &[T], item: T) -> Vec<T> {
+    let mut more = items.to_vec();
+    more.push(item);
+    more
+}
+
+/// How [`explore`] answers a decision a tap's cost asks for, at most four
+/// answers deep: a cost that takes other permanents (tap a creature,
+/// sacrifice, discard) gets the first ones the engine offers, a target the
+/// first one, a number 1 within its bounds. `None` for anything else.
+fn cost_answer(pending: &Pending, tail: usize) -> Option<PlayerAction> {
+    if tail >= 4 {
+        return None;
+    }
+    match pending {
+        Pending::ChooseCards {
+            options, min, max, ..
+        } if !options.is_empty() => {
+            let count = usize::from((*min).max(1))
+                .min(usize::from(*max))
+                .min(options.len());
+            Some(PlayerAction::ChooseObjects {
+                objects: options.iter().take(count).copied().collect(),
+            })
+        }
+        Pending::ChooseTargets {
+            options,
+            player_options,
+            ..
+        } if !options.is_empty() || !player_options.is_empty() => {
+            Some(PlayerAction::ChooseTargets {
+                objects: options.iter().take(1).copied().collect(),
+                players: if options.is_empty() {
+                    player_options.iter().take(1).copied().collect()
+                } else {
+                    Vec::new()
+                },
+            })
+        }
+        Pending::ChooseNumber { min, max, .. } => {
+            Some(PlayerAction::ChooseNumber(1.clamp(*min, *max)))
+        }
+        _ => None,
+    }
+}
+
+/// [`Exploration::ignored`]'s key for a decision [`explore`] does not answer.
+fn pending_reason(pending: &Pending, class: &str) -> String {
+    let name = format!("{pending:?}");
+    let name = name.split([' ', '{', '(']).next().unwrap_or_default();
+    format!("pending {name} after {class}")
+}
+
+/// [`Exploration::ignored`]'s key for a fork with no priority view: what it
+/// is waiting on instead, cut short for a reader.
+fn no_view_reason(
+    fork: &baylee_gamehost::SimulationSession,
+    player: PlayerId,
+    class: &str,
+    tap: TapKind,
+    tail: &[PlayerAction],
+    colors: &[u8],
+) -> String {
+    let other = fork
+        .view_for_with_payment_context(player)
+        .map(|(p, _)| format!("{p:?}"))
+        .or_else(|| {
+            fork.view_for_with_announcement_context(player)
+                .map(|(p, _)| format!("{p:?}"))
+        });
+    let other = other.or_else(|| Some(format!("RAW {:?}", fork.pending())));
+    let other = other.map(|s| s.chars().take(300).collect::<String>());
+    let actions = tail
+        .iter()
+        .map(|a| format!("{a:?}").chars().take(70).collect::<String>())
+        .collect::<Vec<_>>();
+    format!("no_view after {class} {tap:?} other {other:?} actions {actions:?} colors {colors:?}")
 }
 
 impl Exploration {
