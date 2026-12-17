@@ -9283,3 +9283,42 @@ main of 09.12.2026:
   stopped the gate. And a filter that reads which units paid made the
   engine's pool order a rules matter (`observed-faults.md` #86), which
   nobody had to decide before.
+
+## 2026-12-17 — Lion Sash: a permanent card, and a fix left in the reader
+
+- **A reader fix that leaves a card's file stale is half a fix.** Lion
+  Sash's counter went on the card it had just exiled. The reader had
+  stopped writing that on 06.12. (Nurturing Pixie's source-counter rule),
+  and its commit named the eight pool cards it moved; all eight were
+  `Generated` without a test, which no targeted codegen mode rewrites, so
+  the files kept the old reading and a player found it eleven days later
+  (reports 01a26eb2, 01a26444). A card test is what lets
+  `codegen --promote-generated` rewrite such a card through the current
+  reader; the other seven wait for the next full run, each with a legacy
+  copy.
+- **`Permanent` means two things in a script.** On the battlefield every
+  object is a permanent, so it asks nothing; in a card zone it is a
+  permanent card (CR 110.4a), one of six types. `filter_expr_in_zone` knew
+  that, but the "this way" counts answered `Card | Permanent` with
+  `Filter::Any` before they asked it, so "if it was a permanent card" grew
+  the Sash for an instant too. One helper (`valid_is_unrestricted`,
+  `this_way_filter_ref`) now decides for every such count that knows
+  whether its cards are cards or permanents. The `Card | Permanent`
+  shortcuts left elsewhere read battlefield objects (cast triggers,
+  sacrifices, enter replacements).
+- **Measure a rule by the output it moves.** `transcode-report --dump`
+  writes the reader's output for every script read in full; two dumps
+  diffed named Lion Sash as the one script of 27,621 whose output the rule
+  moves, where `--list-read` would have shown no change at all.
+- **The legacy copy comes from the file, not from the reader before the
+  fix.** The promoted diff is everything the current reader changes in the
+  card (here the counter's recipient as well as the filter), and the record
+  played the file.
+- **Review (Claude Sonnet 5.5, 17.12.2026) — what the author got wrong.**
+  No defect in the card, the legacy copy or the reader. The tests played
+  two of the six permanent types (a land and a creature), so a union that
+  lost a member would have passed; and they left out a kindred instant (a
+  card with a type besides instant that is still no permanent card), a
+  target gone before resolution, Reconfigure's sorcery speed, unattaching,
+  and a second counter on the equipped creature. When a sentence names a
+  class of cards, play every member and the nearest non-member.
