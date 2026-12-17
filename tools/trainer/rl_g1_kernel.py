@@ -3,6 +3,13 @@
 #   rl_g1_kernel.py keygen | run < sealed | fit      (as k2_kernel.py: the sealed `colab` remote reaches only rclone children)
 # The kernel only sequences; the logic is in the trainer (recurrent_ppo4), convert4, train_ops, eval4 and h2_pair.
 #
+# Resilience (claude/rl-resilience): a recreated VM takes the converted collection and admission from prep/ (markers/prep.json) instead
+# of records+convert+admit; the fit's pass cache (recurrent_ppo4.passcache) is pulled from RLG1_CACHE_REMOTE/<key>/ (default
+# colab:rl/cache; the kit's optional "prepass_import" names a legacy pre-pass to import) and pushed as it grows; the fit checkpoints
+# every CHECKPOINT_EVERY steps (fit/last.pt + last.json with sha256, fit/last.prev.pt before it); status.json carries fit.log's tail and
+# fit/fit.log.gz the whole log; SIGTERM or the GCP preemption notice stops the fit at its last finished step and pushes what it can.
+# CPU smoke of all of it (mandatory before a paid run), RLG1_TEST keys: "preempt_after_checkpoints": n stops the first run like a
+# preemption after n pushed checkpoints; rerun with an empty RLG1_WORK: it must resume from Drive, hit the pass cache and finish.
 # Phases (each idempotent; a recreated VM repeats the cheap ones and resumes the fit from colab:<root>/fit/last.pt):
 #   setup    kit (trainer, binaries, venv, base net, decks, critic) verified against rl-g1.kit.json
 #   records  the filed blocks of the collection, each verified against the manifest the kit names
@@ -14,7 +21,7 @@
 #   gate     mirror pairs, 2,048 deals (1,024 tables) per format vs house Expert: G1 and terra12b-deep, plus terra11-main in Highlander and
 #            Commander; fresh seeds (k2_collect::plan::G1_GATE_SEEDS), the live rule (eval4 default, 1 free mulligan); read once
 # Outputs on Drive (colab:<root>): status.json, collection-report.json, fit/ (last.pt, net.pt, meta.json), export/ (g1.tar, g1-fp32.tar), gate/ (chunks, result.json).
-import os, sys, json, time, hashlib, subprocess, threading, shutil, traceback, re, tarfile, glob
+import os, sys, json, time, hashlib, subprocess, threading, shutil, traceback, re, tarfile, glob, signal, gzip
 
 E = os.environ
 RROOT = E.get("RLG1_REMOTE_ROOT", "rl/g1")
@@ -43,6 +50,37 @@ CHUNK = int(TEST.get("chunk", 256))
 HB = {}
 HB_LOCK = threading.Lock()
 KIT = {}
+CACHE = f"{W}/cache"                    # the trainer's pass cache (recurrent_ppo4.passcache), <key>/ on Drive under CACHE_REMOTE
+CACHE_REMOTE = E.get("RLG1_CACHE_REMOTE", "colab:rl/cache")
+CHECKPOINT_EVERY = int(TEST.get("checkpoint_every", 10))   # steps between the fit's checkpoints (~20 min on G1)
+CHILD = {}                              # the running fit process, for a stop request
+EXIT_PREEMPTED = 75                     # the trainer's exit after it saved for a stop request (recurrent_ppo4.preempt)
+
+
+class KernelStop(BaseException):
+    """SIGTERM (a GCP preemption notice, a shutdown): save what can be saved and leave without powering off."""
+
+
+def on_sigterm(signum, frame):
+    if not HB.get("stopping"):
+        HB["stopping"] = True
+        raise KernelStop(f"signal {signum}")
+
+
+def watch_preemption():
+    """On a GCP VM: the metadata server's preempted flag turns into SIGTERM at once, before the guest shutdown's
+    (both give the ~30 s of grace; this one starts the save earlier). Untested outside GCP."""
+    import urllib.request
+    url = "http://metadata.google.internal/computeMetadata/v1/instance/preempted?wait_for_change=true"
+    def loop():
+        while True:
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"Metadata-Flavor": "Google"}), timeout=3600) as r:
+                    if r.read().decode().strip().upper() == "TRUE":
+                        say("GCP preemption notice"); os.kill(os.getpid(), signal.SIGTERM); return
+            except Exception:
+                time.sleep(30)
+    threading.Thread(target=loop, daemon=True).start()
 
 
 def say(*a): print(time.strftime("%H:%M:%S", time.gmtime()), *a, flush=True)
@@ -90,8 +128,19 @@ def unseal(sealed):
 
 
 # ---- status ---------------------------------------------------------------------------------------------------------------------------------
+def fit_tail(lines=6):
+    """The last lines of fit.log, each cut short: progress without ssh."""
+    try:
+        with open(f"{W}/fit.log", "rb") as f:
+            f.seek(max(0, os.path.getsize(f"{W}/fit.log") - 16384)); tail = f.read().decode(errors="replace").splitlines()[-lines:]
+        return [line[:300] for line in tail]
+    except OSError:
+        return None
+
+
 def push_status():
     with HB_LOCK: entry = dict(HB, utc=utc())
+    if entry.get("state") == "fit": entry["fit_tail"] = fit_tail()
     write_json(f"{W}/status.json", entry)
     rc("copyto", f"{W}/status.json", f"{REMOTE}/status.json", check=False)
 
@@ -181,9 +230,81 @@ def tool_env():
 
 
 def run_logged(cmd, log, cwd=None, check=True):
-    with open(log, "a") as lf: r = subprocess.run(cmd, cwd=cwd or TRAINER, env=tool_env(), stdout=lf, stderr=subprocess.STDOUT)
-    if check and r.returncode: raise RuntimeError(f"{' '.join(map(str, cmd))[:200]} exit {r.returncode}: " + open(log, errors="replace").read()[-800:])
-    return r.returncode
+    with open(log, "a") as lf:
+        child = subprocess.Popen(cmd, cwd=cwd or TRAINER, env=tool_env(), stdout=lf, stderr=subprocess.STDOUT)
+        CHILD["process"] = child
+        try: code = child.wait()
+        except KernelStop:
+            say("stop request: the running tool saves and exits, exit", stop_child(child)); raise
+        finally: CHILD.pop("process", None)
+    if check and code: raise RuntimeError(f"{' '.join(map(str, cmd))[:200]} exit {code}: " + open(log, errors="replace").read()[-800:])
+    return code
+
+
+def stop_child(child=None, grace=25):
+    """Pass a stop request on to the running tool (the fit saves its last finished step and exits 75) and wait for it."""
+    child = child or CHILD.get("process")
+    if child is None or child.poll() is not None: return None
+    try: child.send_signal(signal.SIGTERM)
+    except ProcessLookupError: return None
+    try: return child.wait(timeout=grace)
+    except subprocess.TimeoutExpired: return None
+
+
+# ---- markers ------------------------------------------------------------------------------------------------------------------------------
+def marker(name):
+    """The completion record of a phase on Drive (markers/<name>.json), or None."""
+    r = rc("cat", f"{REMOTE}/markers/{name}.json", check=False)
+    try: return json.loads(r.stdout) if not r.returncode and r.stdout.strip() else None
+    except ValueError: return None
+
+
+def set_marker(name, **record):
+    write_json(f"{W}/markers/{name}.json", dict(record, phase=name, utc=utc()))
+    rc("copyto", f"{W}/markers/{name}.json", f"{REMOTE}/markers/{name}.json")
+
+
+PREP_TAR = "prep/dataset.tar.zst"
+
+
+def restore_prep():
+    """A recreated VM takes the converted collection and its admission from Drive instead of the records, convert4 and admit
+    (markers/prep.json names their sha256). The tar keeps nanosecond mtimes (pax): the dataset fingerprint the admission is bound
+    to survives. True when restored (or already here)."""
+    if all(os.path.exists(f"{STATE}/{p}.ok") for p in ("convert", "admit")): return True
+    m = marker("prep")
+    if not m: return False
+    status("prep-restore", tar_bytes=m.get("tar_bytes"))
+    os.makedirs(W, exist_ok=True); tar = f"{W}/prep-dataset.tar.zst"
+    rc("copyto", f"{REMOTE}/{PREP_TAR}", tar)
+    if sha_of(tar) != m["tar_sha256"]: raise RuntimeError("prep/dataset.tar.zst differs from markers/prep.json")
+    rc("copyto", f"{REMOTE}/prep/admission.json", ADMISSION)
+    if sha_of(ADMISSION) != m["admission_sha256"]: raise RuntimeError("prep/admission.json differs from markers/prep.json")
+    rc("copyto", f"{REMOTE}/collection-report.json", f"{W}/collection-report.json", check=False)
+    shutil.rmtree(DATASET, ignore_errors=True)
+    r = subprocess.run(["tar", "-I", "zstd", "-xf", tar, "-C", W], capture_output=True, text=True)
+    if r.returncode: raise RuntimeError("unpack prep dataset: " + r.stderr[-300:])
+    os.remove(tar)
+    for p in ("convert", "admit"): open(f"{STATE}/{p}.ok", "w").write("ok")
+    say(f"prep restored from Drive ({m.get('tar_bytes', 0) >> 20} MiB)"); return True
+
+
+def save_prep():
+    """In the background, once per collection: the converted collection (without its derived .trajectory-cache-v2, which the
+    trainer rebuilds from the shards) and the admission to Drive, then markers/prep.json."""
+    if marker("prep"): return None
+    def work():
+        try:
+            tar = f"{W}/prep-dataset.tar.zst"
+            r = subprocess.run(["tar", "--format=posix", "-I", "zstd -T0 -3", "--exclude=.trajectory-cache-v2", "-cf", tar, "-C", W,
+                                os.path.basename(DATASET)], capture_output=True, text=True)
+            if r.returncode: raise RuntimeError(r.stderr[-300:])
+            sha, size = sha_of(tar), os.path.getsize(tar)
+            rc("copyto", tar, f"{REMOTE}/{PREP_TAR}"); rc("copyto", ADMISSION, f"{REMOTE}/prep/admission.json")
+            set_marker("prep", tar_sha256=sha, tar_bytes=size, admission_sha256=sha_of(ADMISSION))
+            os.remove(tar); say(f"prep saved to Drive ({size >> 20} MiB)")
+        except BaseException as e: say("prep save failed (the next VM converts again):", e)
+    t = threading.Thread(target=work, daemon=True); t.start(); return t
 
 
 # ---- records, convert, admit ------------------------------------------------------------------------------------------------------------
@@ -250,56 +371,151 @@ def phase_admit():
 
 # ---- fit ----------------------------------------------------------------------------------------------------------------------------------
 class Pusher:
-    """Copies last.pt to Drive while the fit runs, so a recreated VM resumes."""
-    def __init__(self): self.stop = threading.Event(); self.t = threading.Thread(target=self.loop, daemon=True)
+    """While the fit runs, uploads without blocking it: each new checkpoint (last.pt with its last.json and sha256; the one
+    before stays as last.prev.pt), the pass cache's new chunks (done.json last), and fit.log compressed every 5 minutes."""
+    def __init__(self, key):
+        self.key, self.stop = key, threading.Event(); self.t = threading.Thread(target=self.loop, daemon=True)
+        self.pushed, self.lock, self.log_at, self.count = None, threading.Lock(), 0., 0
     def loop(self):
-        while not self.stop.wait(600): self.push()
-    def push(self):
-        for f in ("last.pt",):
-            p = f"{FIT}/{f}"
-            if os.path.exists(p): rc("copyto", p, f"{REMOTE}/fit/{f}", check=False)
+        while not self.stop.wait(int(TEST.get("push_seconds", 30))):
+            try: self.push()
+            except Exception as e: say("push:", e)
+    def push(self, final=False):
+        with self.lock:
+            self.push_checkpoint(); self.push_cache()
+            if final or time.time() - self.log_at > 300: self.push_log()
+    def push_checkpoint(self):
+        info = f"{FIT}/last.json"
+        if not os.path.exists(info): return
+        record = json.load(open(info))
+        if self.pushed == record: return
+        snap = f"{FIT}/.push.pt"
+        if os.path.exists(snap): os.remove(snap)
+        try: os.link(f"{FIT}/last.pt", snap)        # the trainer renames a new last.pt in; this inode stays as it is
+        except FileNotFoundError: return
+        if json.load(open(info)) != record: os.remove(snap); return   # replaced meanwhile: the next round takes the new one
+        t0 = time.time(); record = dict(record, sha256=sha_of(snap))
+        rc("copyto", snap, f"{REMOTE}/fit/last.pt.partial")
+        if remote_has("fit/last.pt"):
+            rc("moveto", f"{REMOTE}/fit/last.pt", f"{REMOTE}/fit/last.prev.pt")
+            rc("moveto", f"{REMOTE}/fit/last.json", f"{REMOTE}/fit/last.prev.json", check=False)
+        rc("moveto", f"{REMOTE}/fit/last.pt.partial", f"{REMOTE}/fit/last.pt")
+        write_json(f"{FIT}/.push.json", record); rc("copyto", f"{FIT}/.push.json", f"{REMOTE}/fit/last.json")
+        os.remove(snap); self.pushed = json.load(open(info)) if os.path.exists(info) else record
+        self.count += 1
+        say(f"checkpoint attempts={record['attempts']} pending={record.get('pending')} pushed in {time.time() - t0:.0f} s ({record['bytes'] >> 20} MiB)")
+        with HB_LOCK: HB["checkpoint"] = dict(attempts=record["attempts"], utc=record["utc"], pushed_seconds=round(time.time() - t0))
+        if TEST.get("preempt_after_checkpoints") and self.count >= TEST["preempt_after_checkpoints"] and record.get("pending"):
+            say("TEST: preemption after a pushed mid-window checkpoint"); os.kill(os.getpid(), signal.SIGTERM)
+    def push_cache(self):
+        if not self.key or not os.path.isdir(f"{CACHE}/{self.key}"): return
+        src, dst = f"{CACHE}/{self.key}", f"{CACHE_REMOTE}/{self.key}"
+        # chunks first, done.json last: a reader never sees a complete pass without its chunks
+        rc("copy", src, dst, "--exclude", ".*", "--exclude", "done.json", check=False)
+        rc("copy", src, dst, "--include", "done.json", check=False)
+    def push_log(self):
+        if not os.path.exists(f"{W}/fit.log"): return
+        with open(f"{W}/fit.log", "rb") as f, gzip.open(f"{W}/fit.log.gz", "wb") as g: shutil.copyfileobj(f, g)
+        rc("copyto", f"{W}/fit.log.gz", f"{REMOTE}/fit/fit.log.gz", check=False); self.log_at = time.time()
     def __enter__(self): self.t.start(); return self
-    def __exit__(self, *a): self.stop.set(); self.push()
+    def __exit__(self, *a):
+        self.stop.set()
+        try: self.push(final=True)
+        except Exception as e: say("final push:", e)
 
 
-def fit_cmd(kit, resume):
+def fit_cmd(kit, resume, extra=()):
+    cores = len(os.sched_getaffinity(0))
     c = [PY, "-u", "train_rl4.py", "--init", BASE, "--rollout-data", DATASET, "--admission", ADMISSION, "--out", FIT,
          "--device", "cpu" if TEST.get("cpu") else "cuda", "--thinking-steps", "2", "--pilot-class", kit["pilot_class"],
          "--batch-size", str(TEST.get("lanes", 8)), "--unroll", "32", "--epochs", "1", "--max-steps", str(TEST.get("max_steps", 100000)),
          "--lr", "1e-5", "--target-kl", "0.02", "--value-trunk-grad", "off", "--gae-lambda", str(kit["lambda"]),
          "--episode-batch", str(TEST.get("group", 32)), "--audit-every", str(TEST.get("audit_every", 125)),
          "--audit-batch-size", str(TEST.get("audit_lanes", 32)), "--collation", "native",
-         "--beta-kl-by-format", kit["beta_kl_by_format"], "--seed", "31431"]
+         "--beta-kl-by-format", kit["beta_kl_by_format"], "--seed", "31431",
+         "--checkpoint-every", str(CHECKPOINT_EVERY), "--cache-dir", CACHE]
     if kit.get("critic"): c += ["--critic-checkpoint", f"{W}/critic/critic.baked.pt"]
-    if TEST.get("cpu"): c += ["--collation-threads", "2"]
-    return c + (["--resume", f"{FIT}/last.pt"] if resume else []) + TEST.get("extra", [])
+    # the collation's threads follow the machine (the trainer's default is the cores less two); the CPU smoke leaves half to torch
+    if TEST.get("cpu"): c += ["--collation-threads", str(TEST.get("collation_threads", max(2, cores // 2)))]
+    return c + (["--resume", f"{FIT}/last.pt"] if resume else []) + list(extra) + TEST.get("extra", [])
+
+
+def cache_key(kit):
+    """The key of this fit's pass cache, as the trainer computes it (`--print-cache-key`)."""
+    out = f"{W}/cache-key.json"
+    with open(out, "w") as f:
+        r = subprocess.run(fit_cmd(kit, False, ["--print-cache-key"]), cwd=TRAINER, env=tool_env(), stdout=f, stderr=subprocess.PIPE, text=True)
+    if r.returncode: raise RuntimeError("--print-cache-key: " + r.stderr[-600:])
+    return json.loads(open(out).read().strip().splitlines()[-1])["key"]
+
+
+def pull_cache(kit, key):
+    """This fit's pass cache from Drive, whole or as far as it got; else the kit's legacy pre-pass to import (its small memmaps)."""
+    os.makedirs(CACHE, exist_ok=True)
+    if key and rc("lsf", f"{CACHE_REMOTE}/{key}/", check=False).stdout.strip():
+        t0 = time.time(); rc("copy", f"{CACHE_REMOTE}/{key}", f"{CACHE}/{key}", "--transfers", "8")
+        say(f"pass cache {key} pulled in {time.time() - t0:.0f} s"); return []
+    legacy = kit.get("prepass_import")
+    if not key or not legacy: return []
+    d = f"{W}/prepass-import"
+    for name in ("MANIFEST.json", "advantages.zst", "returns.zst", "behavior_lp.zst", "actor_mask.zst"):
+        if not os.path.exists(f"{d}/{name}"): rc("copyto", f"{legacy}/{name}", f"{d}/{name}")
+    return ["--cache-import", d]
+
+
+def checkpoint_record(path):
+    try: return json.load(open(path))
+    except (OSError, ValueError): return None
+
+
+def pull_checkpoint():
+    """The newest checkpoint: the local one (a stopped VM that came back), or Drive's, verified by its sha256 (else the one before)."""
+    local = checkpoint_record(f"{FIT}/last.json") if os.path.exists(f"{FIT}/last.pt") else None
+    for name in ("last", "last.prev"):
+        remote = rc("cat", f"{REMOTE}/fit/{name}.json", check=False)
+        try: record = json.loads(remote.stdout) if not remote.returncode and remote.stdout.strip() else None
+        except ValueError: record = None
+        if record is None and name == "last" and remote_has("fit/last.pt") and local is None:
+            # a fit of the kernel before last.json: its gated last.pt
+            os.makedirs(FIT, exist_ok=True); rc("copyto", f"{REMOTE}/fit/last.pt", f"{FIT}/last.pt"); return True
+        if record is None: continue
+        if local is not None and local.get("attempts", -1) >= record.get("attempts", -1): return True
+        os.makedirs(FIT, exist_ok=True); tmp = f"{FIT}/.pull.pt"
+        rc("copyto", f"{REMOTE}/fit/{name}.pt", tmp)
+        if sha_of(tmp) != record.get("sha256"): say(f"fit/{name}.pt differs from its sha256: not resumed from it"); os.remove(tmp); continue
+        os.replace(tmp, f"{FIT}/last.pt"); write_json(f"{FIT}/last.json", record)
+        say(f"resuming from Drive's fit/{name}.pt (attempts {record.get('attempts')})"); return True
+    return local is not None
 
 
 def phase_fit(kit):
-    if remote_has("fit/net.pt") and remote_has("fit/meta.json"):
+    if remote_has("fit/net.pt") and remote_has("fit/result.json"):
         os.makedirs(FIT, exist_ok=True)
-        for f in ("net.pt", "meta.json"):
+        for f in ("net.pt", "result.json"):
             if not os.path.exists(f"{FIT}/{f}"): rc("copyto", f"{REMOTE}/fit/{f}", f"{FIT}/{f}")
         return
-    resume = remote_has("fit/last.pt")
-    if resume:
-        os.makedirs(FIT, exist_ok=True)
-        if not os.path.exists(f"{FIT}/last.pt"): rc("copyto", f"{REMOTE}/fit/last.pt", f"{FIT}/last.pt")
-    else:
+    resume = pull_checkpoint()
+    if not resume:
         # A fresh fit: train_rl4 refuses an existing --out ("Preserving existing full-PPO output"),
-        # so only the parent is made, and an empty FIT left by an earlier attempt is removed.
+        # so only the parent is made, and an FIT without a checkpoint left by an earlier attempt is removed.
         os.makedirs(os.path.dirname(FIT), exist_ok=True)
-        if os.path.isdir(FIT) and not os.listdir(FIT): os.rmdir(FIT)
-    status("fit", resume=resume, critic=bool(kit.get("critic")))
-    with Pusher(): run_logged(fit_cmd(kit, resume and os.path.exists(f"{FIT}/last.pt")), f"{W}/fit.log")
-    if not os.path.exists(f"{FIT}/net.pt"): raise RuntimeError("the fit ended without net.pt")
-    log = open(f"{W}/fit.log", errors="replace").read()
-    accepted = [json.loads(l.split("[episode-ppo-gate] ", 1)[1]) for l in log.splitlines() if "[episode-ppo-gate] " in l]
-    if not accepted or not accepted[-1].get("accepted"):
-        stop(4, "the last behavior gate rolled the update back: the generation is rejected", gates=accepted[-3:])
-    for f in ("net.pt", "meta.json"):
-        if os.path.exists(f"{FIT}/{f}"): rc("copyto", f"{FIT}/{f}", f"{REMOTE}/fit/{f}")
+        if os.path.isdir(FIT) and not os.path.exists(f"{FIT}/last.pt"): shutil.rmtree(FIT)
+    key = cache_key(kit); extra = pull_cache(kit, key)
+    status("fit", resume=resume, critic=bool(kit.get("critic")), cache=key)
+    with Pusher(key):
+        try: code = run_logged(fit_cmd(kit, resume, extra), f"{W}/fit.log", check=False)
+        except KernelStop:
+            status("preempted", phase="fit"); raise
+    if code == EXIT_PREEMPTED and HB.get("stopping"): raise KernelStop("fit stopped")
+    if code: raise RuntimeError(f"fit exit {code}: " + open(f"{W}/fit.log", errors="replace").read()[-800:])
+    if not os.path.exists(f"{FIT}/net.pt") or not os.path.exists(f"{FIT}/result.json"): raise RuntimeError("the fit ended without net.pt and result.json")
+    result = json.load(open(f"{FIT}/result.json"))
+    for f in ("net.pt", "result.json"):
+        rc("copyto", f"{FIT}/{f}", f"{REMOTE}/fit/{f}")
     rc("copyto", f"{W}/fit.log", f"{REMOTE}/fit/fit.log", check=False)
+    set_marker("fit", attempts=result["attempts"], final_gate=result["final_gate"], last_gate_accepted=result["last_gate_accepted"])
+    if not result["last_gate_accepted"]:
+        stop(4, "the last behavior gate rolled the update back: the generation is rejected", last_gate=result.get("last_gate"))
 
 
 # ---- export, gate ------------------------------------------------------------------------------------------------------------------------
@@ -323,6 +539,8 @@ def phase_export():
     for n in ("g1.tar", "g1-fp32.tar"): rc("copyto", f"{W}/{n}", f"{REMOTE}/export/{n}")
     write_json(f"{W}/export-meta.json", meta); rc("copyto", f"{W}/export-meta.json", f"{REMOTE}/export/g1.meta.json")
     os.makedirs(f"{W}/refs", exist_ok=True); subprocess.run(["tar", "-xf", f"{W}/g1.tar", "-C", f"{W}/refs"], check=True)
+    # the staging copies are in the tars now (about 10 GB on the disk)
+    for d in (out, f"{W}/export-pack", f"{W}/export-pack32"): shutil.rmtree(d, ignore_errors=True)
 
 
 def unpack_ref(name, src):
@@ -397,7 +615,12 @@ def job():
     os.makedirs(W, exist_ok=True); os.makedirs(STATE, exist_ok=True)
     rc("copy", f"{REMOTE}/kit", f"{W}/kit"); kit = json.load(open(f"{W}/kit/rl-g1.kit.json")); KIT.update(kit)
     setup_kit(kit)
-    phase_records(kit); phase_convert(kit); phase_admit(); phase_fit(kit); phase_export()
+    if not restore_prep():
+        phase_records(kit); phase_convert(kit); phase_admit()
+    prep = save_prep()
+    phase_fit(kit)
+    if prep is not None: prep.join()
+    phase_export()
     result = phase_gate(kit) or json.loads(rc("cat", f"{REMOTE}/gate/result.json").stdout)
     status("done", pairs=result["pairs"], fit=f"{RROOT}/fit/net.pt", gate=f"{RROOT}/gate/result.json")
 
@@ -417,8 +640,16 @@ def main():
     if cmd == "keygen": keygen(); return 0
     if cmd == "run" and not daemon_start(): return 0
     code = 0
+    signal.signal(signal.SIGTERM, on_sigterm)
+    if not LOCAL: watch_preemption()
     try:
         heartbeat(); job()
+    except KernelStop as why:
+        # preempted: what could be saved is on Drive; the next VM resumes (no poweroff: the machine is going down anyway)
+        say("stopped:", why)
+        try: status("preempted", note=str(why))
+        except BaseException: pass
+        return 0
     except BaseException:
         tb = traceback.format_exc(); code = 1; print(tb, flush=True)
         if "StopPoint" not in tb.splitlines()[-1]:
