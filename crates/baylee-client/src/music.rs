@@ -887,6 +887,55 @@ mod tests {
     }
 
     #[test]
+    fn regional_music_obeys_the_same_master_slider_mute_and_theme() {
+        use baylee_client_core::music::{Movement, MusicTheme, Scene};
+        let mut app = music_app();
+        app.insert_resource(AdventureMix {
+            place: Some(Place::Gorge),
+            speech: 0.0,
+        });
+        {
+            let mut settings = app.world_mut().resource_mut::<ClientSettings>();
+            settings.audio.set_master(0.5);
+            settings.music.set_volume(0.5);
+            settings.music.set_theme(MusicTheme::Saga);
+        }
+        let settle = |app: &mut App| {
+            for _ in 0..24 {
+                app.update();
+            }
+            app.world_mut()
+                .query::<&Playing>()
+                .single(app.world())
+                .unwrap()
+                .gain
+        };
+        assert!((settle(&mut app) - 0.0625).abs() < SILENT_GAIN);
+        let control = app.world().resource::<Conductor>().control.clone();
+        assert_eq!(control.get().scene, Scene::Gorge);
+        assert_eq!(control.get().recorded, music::RECORDED);
+        app.world_mut()
+            .resource_mut::<ClientSettings>()
+            .music
+            .toggle();
+        app.world_mut().resource_mut::<AdventureMix>().place = Some(Place::Bloom);
+        assert!(settle(&mut app) < SILENT_GAIN);
+        assert_eq!(control.get().scene, Scene::Bloom);
+        {
+            let mut settings = app.world_mut().resource_mut::<ClientSettings>();
+            settings.music.toggle();
+            settings.music.set_theme(MusicTheme::Glass);
+        }
+        assert!((settle(&mut app) - 0.0625).abs() < SILENT_GAIN);
+        assert!(!control.get().recorded);
+        assert_eq!(control.get().theme, music::Theme::Glass);
+        assert_eq!(
+            Tune::with_control(control).position().movement,
+            Movement::Lobby
+        );
+    }
+
+    #[test]
     fn adventure_hands_the_same_player_to_a_duel_and_back_to_the_lobby() {
         use baylee_client_core::music::Scene;
         let mut app = music_app();
@@ -903,6 +952,7 @@ mod tests {
         for (place, scene) in [
             (Place::Whisperwood, Scene::Whisperwood),
             (Place::EchoVault, Scene::EchoVault),
+            (Place::Summit, Scene::Summit),
         ] {
             app.world_mut().resource_mut::<AdventureMix>().place = Some(place);
             app.update();
@@ -911,7 +961,7 @@ mod tests {
         for (phase, scene) in [
             (DuelPhase::Opening, Scene::Opening),
             (DuelPhase::Playing, Scene::Table),
-            (DuelPhase::Closed, Scene::EchoVault),
+            (DuelPhase::Closed, Scene::Summit),
         ] {
             app.world_mut()
                 .resource_mut::<NextState<DuelPhase>>()

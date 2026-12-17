@@ -169,6 +169,26 @@ struct Request {
     dip: f32,
 }
 
+impl AdventureMix {
+    /// Gameplay and the developer audition hear the same bed for a zone.
+    pub(crate) const fn place_for(zone: Zone) -> Place {
+        match zone {
+            Zone::Town => Place::Adventure,
+            Zone::Forest => Place::Whisperwood,
+            Zone::Dungeon => Place::EchoVault,
+            Zone::Meadow => Place::Meadow,
+            Zone::Fen => Place::Fen,
+            Zone::Ridge => Place::Ridge,
+            Zone::Capital => Place::Capital,
+            Zone::Harbor => Place::Harbor,
+            Zone::Frost => Place::Frost,
+            Zone::Gorge => Place::Gorge,
+            Zone::Bloom => Place::Bloom,
+            Zone::Summit => Place::Summit,
+        }
+    }
+}
+
 fn listen(
     world: Option<Res<WorldClient>>,
     settings: Option<Res<ClientSettings>>,
@@ -191,20 +211,7 @@ fn listen(
     if world.phase != Phase::Exploring {
         return request;
     }
-    request.place = match view.me.zone {
-        Zone::Town => Some(Place::Adventure),
-        Zone::Forest => Some(Place::Whisperwood),
-        Zone::Dungeon => Some(Place::EchoVault),
-        Zone::Meadow
-        | Zone::Fen
-        | Zone::Ridge
-        | Zone::Capital
-        | Zone::Harbor
-        | Zone::Frost
-        | Zone::Gorge
-        | Zone::Bloom
-        | Zone::Summit => None,
-    };
+    request.place = Some(AdventureMix::place_for(view.me.zone));
     if view.battling || view.paused {
         return request;
     }

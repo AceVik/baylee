@@ -13,7 +13,7 @@
 //! that moves on the rising edge of a genuinely epic moment ([`Stinger`]),
 //! never in a game's first [`STINGER_GRACE`] seconds and at most once in
 //! [`STINGER_COOLDOWN`] seconds, with nothing but `dt` for a clock. The word
-//! is full: scene 0–3, tension 4–13, flags 14–20, counters 21–39, theme
+//! is full: scene 0–3, tension or region 4–13, flags 14–20, counters 21–39, theme
 //! 40–43, bank 44, stack 45–47, blockers 48, intensity 49–58, recorded 59,
 //! stingers 60–62, the stinger's kind 63.
 #![allow(clippy::cast_precision_loss)] // small board counts and life totals
@@ -40,6 +40,24 @@ pub enum Place {
     Whisperwood,
     /// Below the ruins, in the Echo Vault.
     EchoVault,
+    /// The Amberfields' mill road.
+    Meadow,
+    /// The marshes of Reedfen.
+    Fen,
+    /// Embercrest's old mines.
+    Ridge,
+    /// Starhaven's High Town.
+    Capital,
+    /// Starhaven's docks.
+    Harbor,
+    /// Frostwood's frozen lakes.
+    Frost,
+    /// The oasis in Sunrift.
+    Gorge,
+    /// The moonlit grove.
+    Bloom,
+    /// Stormcrown's shattered battlements.
+    Summit,
     /// A table being prepared beneath its loading cover (hushed bridge; table music waits).
     Opening,
     /// A game on screen after the loading screen has cleared.
@@ -102,9 +120,32 @@ pub enum Scene {
     Whisperwood = 10,
     /// Echo Vault, with the lobby movement for synthesised themes.
     EchoVault = 11,
+    /// Amberfields.
+    Meadow = 12,
+    /// Reedfen.
+    Fen = 13,
+    /// Embercrest.
+    Ridge = 14,
+    /// Starhaven's High Town.
+    Capital = 15,
+    /// Starhaven's docks.
+    Harbor = 16,
+    /// Frostwood.
+    Frost = 17,
+    /// Sunrift.
+    Gorge = 18,
+    /// The moonlit grove.
+    Bloom = 19,
+    /// Stormcrown.
+    Summit = 20,
 }
 
 impl Scene {
+    // The four scene bits alone cannot hold every region. Exploration never
+    // reports table tension, so tag 12 carries a region in that field instead.
+    // All earlier scenes keep their exact layout, including the three old beds.
+    const REGION: u64 = Self::Meadow as u64;
+
     const fn of(value: u64) -> Self {
         match value {
             1 => Self::Lobby,
@@ -118,6 +159,15 @@ impl Scene {
             9 => Self::Adventure,
             10 => Self::Whisperwood,
             11 => Self::EchoVault,
+            12 => Self::Meadow,
+            13 => Self::Fen,
+            14 => Self::Ridge,
+            15 => Self::Capital,
+            16 => Self::Harbor,
+            17 => Self::Frost,
+            18 => Self::Gorge,
+            19 => Self::Bloom,
+            20 => Self::Summit,
             _ => Self::FrontDoor,
         }
     }
@@ -145,7 +195,7 @@ fn quantize_unit(value: f32) -> f32 {
 pub struct ScoreRequest {
     /// The scene.
     pub scene: Scene,
-    /// How tense the game is, 0 to 1 (kept to thousandths).
+    /// How tense the game is, 0 to 1 (kept to thousandths). Zero in exploration.
     pub tension: f32,
     /// Creatures are attacking.
     pub combat: bool,
@@ -233,9 +283,13 @@ impl ScoreRequest {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // 0..=1000
         let intensity = (intensity * 1000.0).round() as u64;
         let flag = |on: bool, bit: u32| u64::from(on) << bit;
-        u64::from(self.scene as u8)
-            | tension << 4
-            | flag(self.combat, 14)
+        let scene = u64::from(self.scene as u8);
+        let cue = if scene >= Scene::REGION {
+            Scene::REGION | scene << 4
+        } else {
+            scene | tension << 4
+        };
+        cue | flag(self.combat, 14)
             | flag(self.big_spell, 15)
             | flag(self.low_life, 16)
             | flag(self.lethal, 17)
@@ -263,9 +317,16 @@ impl ScoreRequest {
         let bit = |b: u32| word >> b & 1 == 1;
         #[allow(clippy::cast_possible_truncation)] // masked to 4 and 3 bits
         let nibble = |b: u32| (word >> b & 15) as u8;
+        let tag = word & 15;
+        let value = word >> 4 & 1023;
+        let (scene, tension) = if tag == Scene::REGION {
+            (Scene::of(value), 0.0)
+        } else {
+            (Scene::of(tag), value.min(1000) as f32 / 1000.0)
+        };
         Self {
-            scene: Scene::of(word & 15),
-            tension: (word >> 4 & 1023).min(1000) as f32 / 1000.0,
+            scene,
+            tension,
             combat: bit(14),
             big_spell: bit(15),
             low_life: bit(16),
@@ -535,17 +596,28 @@ fn listen_for_stingers(request: &ScoreRequest, theme: MusicTheme, memory: &mut M
     }
 }
 
-fn scene_for(place: Place) -> Scene {
-    match place {
-        Place::FrontDoor => Scene::FrontDoor,
-        Place::Lobby => Scene::Lobby,
-        Place::Build => Scene::Build,
-        Place::Tower => Scene::Tower,
-        Place::Adventure => Scene::Adventure,
-        Place::Whisperwood => Scene::Whisperwood,
-        Place::EchoVault => Scene::EchoVault,
-        Place::Opening => Scene::Opening,
-        Place::Table | Place::Finished => Scene::Table,
+impl From<Place> for Scene {
+    fn from(place: Place) -> Self {
+        match place {
+            Place::FrontDoor => Self::FrontDoor,
+            Place::Lobby => Self::Lobby,
+            Place::Build => Self::Build,
+            Place::Tower => Self::Tower,
+            Place::Adventure => Self::Adventure,
+            Place::Whisperwood => Self::Whisperwood,
+            Place::EchoVault => Self::EchoVault,
+            Place::Meadow => Self::Meadow,
+            Place::Fen => Self::Fen,
+            Place::Ridge => Self::Ridge,
+            Place::Capital => Self::Capital,
+            Place::Harbor => Self::Harbor,
+            Place::Frost => Self::Frost,
+            Place::Gorge => Self::Gorge,
+            Place::Bloom => Self::Bloom,
+            Place::Summit => Self::Summit,
+            Place::Opening => Self::Opening,
+            Place::Table | Place::Finished => Self::Table,
+        }
     }
 }
 
@@ -574,7 +646,7 @@ pub fn direct(
         memory.played = Peaks::default();
     }
     memory.opening = place == Place::Opening;
-    request.scene = scene_for(place);
+    request.scene = place.into();
     if !matches!(place, Place::Table | Place::Finished | Place::Opening) {
         // A game left behind: the next one starts from nothing.
         let (arrivals, rotation) = (memory.arrivals, memory.rotation);

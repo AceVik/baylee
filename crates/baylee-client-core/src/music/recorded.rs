@@ -79,6 +79,15 @@ pub(crate) enum Track {
     Adventure,
     Whisperwood,
     EchoVault,
+    Meadow,
+    Fen,
+    Ridge,
+    Capital,
+    Harbor,
+    Frost,
+    Gorge,
+    Bloom,
+    Summit,
     Victory,
     Defeat,
     Draw,
@@ -87,7 +96,7 @@ pub(crate) enum Track {
 }
 
 impl Track {
-    pub(crate) const ALL: [Self; 12] = [
+    pub(crate) const ALL: [Self; 21] = [
         Self::Title,
         Self::Lobby,
         Self::Combat,
@@ -95,6 +104,15 @@ impl Track {
         Self::Adventure,
         Self::Whisperwood,
         Self::EchoVault,
+        Self::Meadow,
+        Self::Fen,
+        Self::Ridge,
+        Self::Capital,
+        Self::Harbor,
+        Self::Frost,
+        Self::Gorge,
+        Self::Bloom,
+        Self::Summit,
         Self::Victory,
         Self::Defeat,
         Self::Draw,
@@ -113,6 +131,15 @@ impl Track {
                 include_bytes!("../../../../art/baylee/world/audio/whisperwood.opus")
             }
             Self::EchoVault => include_bytes!("../../../../art/baylee/world/audio/vault.opus"),
+            Self::Meadow => include_bytes!("../../../../art/baylee/world/audio/meadow.opus"),
+            Self::Fen => include_bytes!("../../../../art/baylee/world/audio/fen.opus"),
+            Self::Ridge => include_bytes!("../../../../art/baylee/world/audio/ridge.opus"),
+            Self::Capital => include_bytes!("../../../../art/baylee/world/audio/capital.opus"),
+            Self::Harbor => include_bytes!("../../../../art/baylee/world/audio/harbor.opus"),
+            Self::Frost => include_bytes!("../../../../art/baylee/world/audio/frost.opus"),
+            Self::Gorge => include_bytes!("../../../../art/baylee/world/audio/gorge.opus"),
+            Self::Bloom => include_bytes!("../../../../art/baylee/world/audio/bloom.opus"),
+            Self::Summit => include_bytes!("../../../../art/baylee/world/audio/summit.opus"),
             Self::Victory => include_bytes!("../../../../art/baylee/score/out/victory.opus"),
             Self::Defeat => include_bytes!("../../../../art/baylee/score/out/defeat.opus"),
             Self::Draw => include_bytes!("../../../../art/baylee/score/out/draw.opus"),
@@ -132,7 +159,18 @@ impl Track {
             Self::Title => Some(6.0),
             Self::Lobby | Self::Combat => Some(4.0),
             Self::Tower => Some(5.0),
-            Self::Adventure | Self::Whisperwood | Self::EchoVault => Some(3.5),
+            Self::Adventure
+            | Self::Whisperwood
+            | Self::EchoVault
+            | Self::Meadow
+            | Self::Fen
+            | Self::Ridge
+            | Self::Capital
+            | Self::Harbor
+            | Self::Frost
+            | Self::Gorge
+            | Self::Bloom
+            | Self::Summit => Some(3.5),
             _ => None,
         }
     }
@@ -146,6 +184,15 @@ impl Track {
             Scene::Adventure => Some(Self::Adventure),
             Scene::Whisperwood => Some(Self::Whisperwood),
             Scene::EchoVault => Some(Self::EchoVault),
+            Scene::Meadow => Some(Self::Meadow),
+            Scene::Fen => Some(Self::Fen),
+            Scene::Ridge => Some(Self::Ridge),
+            Scene::Capital => Some(Self::Capital),
+            Scene::Harbor => Some(Self::Harbor),
+            Scene::Frost => Some(Self::Frost),
+            Scene::Gorge => Some(Self::Gorge),
+            Scene::Bloom => Some(Self::Bloom),
+            Scene::Summit => Some(Self::Summit),
             Scene::Table => Some(Self::Combat),
             Scene::Victory => Some(Self::Victory),
             Scene::Defeat => Some(Self::Defeat),
@@ -154,24 +201,16 @@ impl Track {
         }
     }
 
-    const fn index(self) -> usize {
-        self as usize
-    }
-
-    /// Its parsed index, built once for the whole process.
+    /// Index just the requested bed on the decoder worker. Starting the title
+    /// should not read and checksum every Adventure recording first.
     pub(crate) fn stream(self) -> &'static ogg::Stream<'static> {
-        static LIBRARY: OnceLock<Vec<ogg::Stream<'static>>> = OnceLock::new();
-        let library = LIBRARY.get_or_init(|| {
-            Self::ALL
-                .iter()
-                .map(|track| {
-                    // The files are ours and checked by the tests: a failure
-                    // here is a broken build, and plays a silent track.
-                    ogg::Stream::parse(track.bytes()).unwrap_or_else(|_| ogg::Stream::silent())
-                })
-                .collect()
-        });
-        &library[self.index()]
+        static LIBRARY: [OnceLock<ogg::Stream<'static>>; Track::ALL.len()] =
+            [const { OnceLock::new() }; Track::ALL.len()];
+        LIBRARY[self as usize].get_or_init(|| {
+            // The files are ours and checked by the tests: a failure
+            // here is a broken build, and plays a silent track.
+            ogg::Stream::parse(self.bytes()).unwrap_or_else(|_| ogg::Stream::silent())
+        })
     }
 }
 
@@ -315,10 +354,6 @@ impl Default for Mixer {
 impl Mixer {
     /// Silent, with every voice and buffer allocated.
     pub(crate) fn new() -> Self {
-        // Index every file now rather than at the first request.
-        for track in Track::ALL {
-            let _ = track.stream();
-        }
         Self {
             beds: [Voice::new(), Voice::new()],
             stinger: Voice::new(),

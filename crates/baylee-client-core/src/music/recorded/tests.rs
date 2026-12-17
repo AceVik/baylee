@@ -12,6 +12,15 @@ const LENGTHS: [(Track, f64, usize); Track::ALL.len()] = [
     (Track::Adventure, 60.01, 2_880_000),
     (Track::Whisperwood, 60.01, 2_880_000),
     (Track::EchoVault, 60.01, 2_880_000),
+    (Track::Meadow, 60.01, 2_880_000),
+    (Track::Fen, 60.01, 2_880_000),
+    (Track::Ridge, 60.01, 2_880_000),
+    (Track::Capital, 60.01, 2_880_000),
+    (Track::Harbor, 60.01, 2_880_000),
+    (Track::Frost, 60.01, 2_880_000),
+    (Track::Gorge, 60.01, 2_880_000),
+    (Track::Bloom, 60.01, 2_880_000),
+    (Track::Summit, 60.01, 2_880_000),
     (Track::Victory, 43.97, 2_110_443),
     (Track::Defeat, 61.24, 2_939_089),
     (Track::Draw, 19.92, 956_043),
@@ -48,6 +57,7 @@ fn rms(frames: &[[f32; 2]]) -> f32 {
 #[test]
 fn every_embedded_file_parses() {
     for (track, seconds, frames) in LENGTHS {
+        assert_eq!(Track::ALL[track as usize], track);
         let stream = ogg::Stream::parse(track.bytes()).expect("parses");
         assert!(stream.packets() > 0, "{track:?}");
         assert_eq!(stream.length, frames, "{track:?}");
@@ -233,9 +243,55 @@ fn a_malformed_buffer_is_an_error() {
 #[test]
 fn a_looping_bed_wraps_without_a_gap_or_a_step() {
     assert_loop(Scene::FrontDoor, Track::Title);
-    assert_loop(Scene::Adventure, Track::Adventure);
-    assert_loop(Scene::Whisperwood, Track::Whisperwood);
-    assert_loop(Scene::EchoVault, Track::EchoVault);
+    for (scene, track) in REGIONS {
+        assert_loop(scene, track);
+    }
+}
+
+const REGIONS: [(Scene, Track); 12] = [
+    (Scene::Adventure, Track::Adventure),
+    (Scene::Whisperwood, Track::Whisperwood),
+    (Scene::EchoVault, Track::EchoVault),
+    (Scene::Meadow, Track::Meadow),
+    (Scene::Capital, Track::Capital),
+    (Scene::Harbor, Track::Harbor),
+    (Scene::Fen, Track::Fen),
+    (Scene::Ridge, Track::Ridge),
+    (Scene::Frost, Track::Frost),
+    (Scene::Gorge, Track::Gorge),
+    (Scene::Bloom, Track::Bloom),
+    (Scene::Summit, Track::Summit),
+];
+
+#[test]
+fn each_border_crossfades_into_the_next_regional_bed() {
+    let mut heard = Vec::new();
+    let mut mixer = Mixer::new();
+    let mut previous = Track::Lobby;
+    render(&mut mixer, request(Scene::Lobby), SCENE_FADE + 0.1);
+    for (scene, track) in REGIONS {
+        assert!(
+            !heard.contains(&track.bytes()),
+            "{scene:?} reuses a recording"
+        );
+        heard.push(track.bytes());
+        let next = ScoreRequest::unpack(request(scene).pack());
+        assert_eq!(next, request(scene));
+        assert_eq!(Track::bed(next.scene), Some(track));
+        let playing = |mixer: &Mixer, track| mixer.beds.iter().any(|bed| bed.track == Some(track));
+        render(&mut mixer, next, SCENE_FADE * 0.5);
+        assert!(
+            playing(&mixer, previous) && playing(&mixer, track),
+            "{scene:?}"
+        );
+        let settled = render(&mut mixer, next, SCENE_FADE * 0.75);
+        assert!(
+            !playing(&mixer, previous) && playing(&mixer, track),
+            "{scene:?}"
+        );
+        assert!(rms(&settled) > 1e-4, "{scene:?} starts silent");
+        previous = track;
+    }
 }
 
 fn assert_loop(scene: Scene, track: Track) {
