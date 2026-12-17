@@ -8883,7 +8883,10 @@ impl Tx<'_> {
                     | "YouDontOwn"
                     | "OwnedBy Player.Opponent"
                     | "OwnedBy Opponent" => Some("PlayerRel::EachOpponent"),
-                    "TargetedPlayerOwn" | "TargetedPlayerCtrl" => Some("PlayerRel::Chosen"),
+                    "TargetedPlayerOwn"
+                    | "TargetedPlayerCtrl"
+                    | "OwnedBy ThisTargetedPlayer"
+                    | "ControlledBy ThisTargetedPlayer" => Some("PlayerRel::Chosen"),
                     _ if atom.contains("Ctrl") || atom.contains("Own") => return None,
                     _ => None,
                 };

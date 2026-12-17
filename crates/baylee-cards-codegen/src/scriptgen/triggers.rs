@@ -4348,8 +4348,22 @@ impl Tx<'_> {
                 format!("Some(&Condition::All(&[{c}, {inner}]))")
             }
         };
-        let raw_rem = p.take("RememberObjects");
-        let (effects, targets) = self.parse_delayed_body(p, None, optional)?;
+        let mut raw_rem = p.take("RememberObjects");
+        // "That player" of a phase trigger, remembered for the reflexive
+        // trigger: the player whose step began, which is the active player
+        // while the reflexive trigger waits within the same step.
+        let remembers_active = raw_rem.as_deref() == Some("TriggeredPlayer")
+            && self.trigger_mode.as_deref() == Some("Phase");
+        if remembers_active {
+            raw_rem = None;
+        }
+        let saved_active = std::mem::replace(
+            &mut self.reflexive_remembers_active_player,
+            remembers_active,
+        );
+        let body = self.parse_delayed_body(p, None, optional);
+        self.reflexive_remembers_active_player = saved_active;
+        let (effects, targets) = body?;
         let reads_event = effects.contains("TargetSpec::EventObject")
             || effects.contains("Effect::EventObject")
             || effects.contains("Effect::SacrificeEvent")

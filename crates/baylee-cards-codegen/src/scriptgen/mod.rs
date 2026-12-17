@@ -338,6 +338,10 @@ const PROSE_KEYS: &[&str] = &[
     "AIExpectAmount",
     "AIRespondsToOwnAbility",
     "AITgtsStrict",
+    // Which permanent the reference's own AI sacrifices first (Braids,
+    // Arisen Nightmare, beside `AILogic`; one script, 17.12.2026). The
+    // player chooses; it changes no rule.
+    "AIPermanentSacPreference",
 ];
 
 /// An ordered `Key$ Value` list that records what has been read.
@@ -776,6 +780,12 @@ struct Tx<'a> {
     /// player (`TriggerRemember::TargetController`): its
     /// `Defined$ DelayTriggerRemembered` is that player, `PlayerRel::EventPlayer`.
     delayed_remembers_player: bool,
+    /// True while reading the `Execute$` of a reflexive trigger, inside a
+    /// phase trigger, that remembers `TriggeredPlayer`: the player whose
+    /// step began, so its `ControlledBy DelayTriggerRemembered` is the
+    /// active player (Kitt Kanto, Mayhem Diva; upstream's spelling since
+    /// November 2026 of `ActivePlayerCtrl`).
+    reflexive_remembers_active_player: bool,
     /// Active vote option index while lowering a `StoreVoteNum$ True` option chain.
     vote_option_idx: Option<u8>,
     /// True while lowering `Effect | ImprintCards$ Targeted` delayed body or its trailing `Cleanup`.
@@ -979,6 +989,7 @@ impl<'a> Tx<'a> {
             remembered_cmc: false,
             counter_remembered_target: false,
             delayed_remembers_player: false,
+            reflexive_remembers_active_player: false,
             vote_option_idx: None,
             wave30a_allow_clear_imprinted: false,
             is_dies_self_trigger: false,
