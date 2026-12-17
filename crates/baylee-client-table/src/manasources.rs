@@ -641,8 +641,9 @@ fn restrained(view: &PlayerView, paying: Paying, plain: &[Source]) -> Restrained
 ///   Vondam), grants one by a static, or has a keyword that triggers on a
 ///   death (persist, undying, modular, afterlife, champion);
 /// - any emblem (an object of the command zone that is no card);
-/// - any card in a command zone or a graveyard that prints a triggered
-///   ability (Bridge from Below, a commander's).
+/// - any card in a command zone that prints a triggered ability (a
+///   commander's), and any card in a graveyard printing one that works
+///   from the graveyard (Bridge from Below; not Eternal Witness's ETB).
 ///
 /// What prints no trigger and grants none is read as silent: the activated
 /// abilities, a spell's text, a static, a replacement. A trigger an effect
@@ -655,29 +656,31 @@ fn something_may_trigger(view: &PlayerView) -> bool {
         .union(KeywordSet::AFTERLIFE)
         .union(KeywordSet::CHAMPION)
         .bits();
-    let prints_one = |object: &baylee_view::PublicObject| {
+    // A card in a graveyard is heard only through a trigger printed to work
+    // from there (`TriggerZone::Graveyard`: Bridge from Below); its other
+    // triggers, an ETB or a death on the battlefield, are silent where it
+    // lies (CR 113.6), as are the kinds that only a permanent has.
+    let buried = |object: &baylee_view::PublicObject| {
+        use baylee_cards_dsl::TriggerZone;
         printed_abilities(object)
             .iter()
             .any(|ability| match ability {
-                AbilityDef::Spell { .. }
-                | AbilityDef::ModalSpell { .. }
-                | AbilityDef::Modal { .. }
-                | AbilityDef::Activated { .. }
-                | AbilityDef::ActivatedConditional { .. }
-                | AbilityDef::ModalActivated { .. }
-                | AbilityDef::Loyalty { .. }
-                | AbilityDef::Replacement { .. }
-                | AbilityDef::Splice { .. }
-                | AbilityDef::Unearth { .. }
-                | AbilityDef::Encore { .. }
-                | AbilityDef::PerExtraTargetCost { .. }
-                | AbilityDef::Suspend { .. } => false,
-                AbilityDef::Static(granted) => grants_a_trigger(&granted.modifier),
-                // Triggered and every other kind: a trigger, or a kind this
-                // reading does not open (the side that withholds).
-                _ => true,
+                AbilityDef::Triggered { zone, .. } | AbilityDef::ModalTriggered { zone, .. } => {
+                    *zone == TriggerZone::Graveyard
+                }
+                AbilityDef::Ward { .. }
+                | AbilityDef::WardWaterbend { .. }
+                | AbilityDef::Toxic { .. }
+                | AbilityDef::SagaChapter { .. }
+                | AbilityDef::Echo { .. }
+                | AbilityDef::Champion { .. }
+                | AbilityDef::CopyOnEnter { .. }
+                | AbilityDef::CopyOnEnterUntilEot { .. } => false,
+                other => prints(other),
             })
     };
+    let prints_one =
+        |object: &baylee_view::PublicObject| printed_abilities(object).iter().any(prints);
     view.battlefield
         .iter()
         .any(|object| object.keywords & deaths != 0 || prints_one(object))
@@ -686,7 +689,32 @@ fn something_may_trigger(view: &PlayerView) -> bool {
             .iter()
             .flatten()
             .any(|object| object.card.is_none() || prints_one(object))
-        || view.graveyards.iter().flatten().any(prints_one)
+        || view.graveyards.iter().flatten().any(buried)
+}
+
+/// Whether a printed ability of a permanent or a command-zone card may be a
+/// trigger: a triggered ability, a static granting one, or a kind
+/// [`something_may_trigger`] does not open (the side that withholds).
+fn prints(ability: &AbilityDef) -> bool {
+    match ability {
+        AbilityDef::Spell { .. }
+        | AbilityDef::ModalSpell { .. }
+        | AbilityDef::Modal { .. }
+        | AbilityDef::Activated { .. }
+        | AbilityDef::ActivatedConditional { .. }
+        | AbilityDef::ModalActivated { .. }
+        | AbilityDef::Loyalty { .. }
+        | AbilityDef::Replacement { .. }
+        | AbilityDef::Splice { .. }
+        | AbilityDef::Unearth { .. }
+        | AbilityDef::Encore { .. }
+        | AbilityDef::PerExtraTargetCost { .. }
+        | AbilityDef::Suspend { .. } => false,
+        AbilityDef::Static(granted) => grants_a_trigger(&granted.modifier),
+        // Triggered and every other kind: a trigger, or a kind this
+        // reading does not open (the side that withholds).
+        _ => true,
+    }
 }
 
 /// Whether a static ability's modifier grants a triggered ability.
@@ -833,6 +861,10 @@ fn keeps_a_target(
     req: &TargetReq,
     fodder: &[baylee_core::ids::ObjectId],
 ) -> bool {
+    // Every keyword that keeps a permanent from being targeted. Protection
+    // from black is the only protection with a keyword bit; every other
+    // (Kor Firewalker's from red) is a printed `Modifier::ProtectionFrom`,
+    // which [`shields_targets`] answers for the whole board.
     let shield = baylee_cards_dsl::KeywordSet::HEXPROOF
         .union(baylee_cards_dsl::KeywordSet::SHROUD)
         .union(baylee_cards_dsl::KeywordSet::PROTECTION_BLACK)
