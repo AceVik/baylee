@@ -106,6 +106,16 @@ impl Store {
         if !(1..=PARTY_LIMIT).contains(&snapshots.len()) {
             return Err(Error::Invalid);
         }
+        // A frozen contact site has no separate region. The characters'
+        // common zone determines its bounds, even after a content update.
+        if let Some(reward) = loot {
+            let zone = snapshots[0].1.zone;
+            if snapshots.iter().any(|(_, hero)| hero.zone != zone)
+                || reward.site.is_some_and(|at| !at.within(zone.radius()))
+            {
+                return Err(Error::Invalid);
+            }
+        }
         let members: Vec<_> = snapshots.iter().map(|(owner, _)| owner.clone()).collect();
         let ids = snapshots.iter().map(|(_, c)| c.id).collect();
         let tx = self.claim(encounter, &members, ids, loot, duel).await?;

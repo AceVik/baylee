@@ -14,7 +14,7 @@ fn legacy_reservations_cannot_generate_an_additional_reward() {
     assert!(!loot.valid());
     assert_eq!(loot.roll(0), None);
     loot.tier = Some(2);
-    loot.site = Some(Point { x: 241, z: 0 });
+    loot.site = Some(Point { x: 481, z: 0 });
     assert!(!loot.valid());
     loot.site = Some(Point::default());
     for item in [Item::Amber, Item::FaerieConclave] {

@@ -1,0 +1,324 @@
+{
+  "spawn": { "x": 0, "z": -414 },
+  "exit": { "x": 0, "z": -450 },
+  "exits": [
+    { "at": { "x": 0, "z": -450 }, "to": "Bloom", "edge": { "x": 0, "z": -475 } },
+    { "at": { "x": -450, "z": 0 }, "to": "Capital", "edge": { "x": -475, "z": 0 } }
+  ],
+  "obstacles": [
+    { "Disc": { "center": { "x": 136, "z": 98 }, "radius": 31 } },
+    { "Rect": { "min": { "x": -415, "z": -312 }, "max": { "x": -262, "z": -285 } } },
+    { "Rect": { "min": { "x": -262, "z": -312 }, "max": { "x": -235, "z": -169 } } },
+    { "Rect": { "min": { "x": -172, "z": -118 }, "max": { "x": -62, "z": -92 } } },
+    { "Rect": { "min": { "x": 96, "z": -359 }, "max": { "x": 121, "z": -208 } } },
+    { "Rect": { "min": { "x": 218, "z": -160 }, "max": { "x": 408, "z": -138 } } },
+    { "Rect": { "min": { "x": -305, "z": 98 }, "max": { "x": -196, "z": 120 } } },
+    { "Rect": { "min": { "x": -154, "z": 203 }, "max": { "x": -125, "z": 357 } } },
+    { "Rect": { "min": { "x": 278, "z": 70 }, "max": { "x": 306, "z": 195 } } },
+    { "Rect": { "min": { "x": 154, "z": 283 }, "max": { "x": 186, "z": 413 } } },
+    { "Rect": { "min": { "x": 285, "z": 283 }, "max": { "x": 405, "z": 309 } } },
+    { "Disc": { "center": { "x": -72, "z": -344 }, "radius": 24 } },
+    { "Disc": { "center": { "x": -167, "z": -248 }, "radius": 15 } },
+    { "Disc": { "center": { "x": -389, "z": -130 }, "radius": 22 } },
+    { "Disc": { "center": { "x": -279, "z": -62 }, "radius": 14 } },
+    { "Disc": { "center": { "x": 231, "z": -408 }, "radius": 18 } },
+    { "Disc": { "center": { "x": 374, "z": -285 }, "radius": 22 } },
+    { "Disc": { "center": { "x": 68, "z": -134 }, "radius": 15 } },
+    { "Disc": { "center": { "x": -391, "z": 113 }, "radius": 16 } },
+    { "Disc": { "center": { "x": -287, "z": 231 }, "radius": 22 } },
+    { "Disc": { "center": { "x": -337, "z": 374 }, "radius": 17 } },
+    { "Disc": { "center": { "x": -89, "z": 132 }, "radius": 17 } },
+    { "Disc": { "center": { "x": 386, "z": 156 }, "radius": 15 } },
+    { "Disc": { "center": { "x": 76, "z": 250 }, "radius": 17 } },
+    { "Disc": { "center": { "x": 208, "z": 231 }, "radius": 22 } },
+    { "Disc": { "center": { "x": 418, "z": 407 }, "radius": 25 } }
+  ],
+  "scenery": [
+    { "model": "Brazier", "at": { "x": -55, "z": -352 }, "yaw": 0, "scale": 84 },
+    { "model": "Crate", "at": { "x": -55, "z": -334 }, "yaw": 28, "scale": 90 },
+    { "model": "Crate", "at": { "x": -64, "z": -327 }, "yaw": 42, "scale": 107 },
+    { "model": "Brazier", "at": { "x": 98, "z": -213 }, "yaw": 0, "scale": 72 },
+    { "model": "Boulder", "at": { "x": -169, "z": -235 }, "yaw": 115, "scale": 118 },
+    { "model": "Pillar", "at": { "x": -410, "z": -288 }, "yaw": 17, "scale": 112 },
+    { "model": "Boulder", "at": { "x": -284, "z": -75 }, "yaw": 85, "scale": 87 },
+    { "model": "Brazier", "at": { "x": -274, "z": -52 }, "yaw": 0, "scale": 83 },
+    { "model": "Crate", "at": { "x": -169, "z": -93 }, "yaw": 14, "scale": 65 },
+    { "model": "Crate", "at": { "x": -159, "z": -93 }, "yaw": 354, "scale": 94 },
+    { "model": "Boulder", "at": { "x": 57, "z": -126 }, "yaw": 116, "scale": 89 },
+    { "model": "Brazier", "at": { "x": 124, "z": 74 }, "yaw": 0, "scale": 71 },
+    { "model": "Brazier", "at": { "x": 110, "z": 92 }, "yaw": 0, "scale": 71 },
+    { "model": "Boulder", "at": { "x": -378, "z": 101 }, "yaw": 27, "scale": 103 },
+    { "model": "Boulder", "at": { "x": -97, "z": 121 }, "yaw": 257, "scale": 100 },
+    { "model": "Crate", "at": { "x": -303, "z": 99 }, "yaw": 10, "scale": 81 },
+    { "model": "Brazier", "at": { "x": -128, "z": 352 }, "yaw": 0, "scale": 85 },
+    { "model": "Pillar", "at": { "x": 289, "z": 308 }, "yaw": 71, "scale": 90 },
+    { "model": "Brazier", "at": { "x": 195, "z": 241 }, "yaw": 0, "scale": 93 },
+    { "model": "Brazier", "at": { "x": 406, "z": 389 }, "yaw": 0, "scale": 93 }
+  ],
+  "npcs": [
+    {
+      "id":390, "role":"Guide", "at":{"x":35,"z":-398},
+      "name":{"de":"Windlotse Nevin","en":"Nevin the wind pilot"},
+      "appearance":{"people":"Foxfolk","gender":"Masculine","age":32,"skin":1,"hair":2,"eyes":4,"cloak":3,"style":6,"face":4,"physique":1,"height":3},
+      "costume":{"coat":"Falconer","head":"RangerCap","shoulders":"Scarf","arms":"Leather","legs":"Quilted","feet":"Highboots","dye":"Oxblood","trim":"Brass"},
+      "dialogue":{"de":"Die Weststraße führt hinunter nach Sternhafen. Wenn du zur Zitadelle willst, folge den Blitzen südöstlich der Kreuzung. Lass den Schirm hier.","en":"The west road runs down to Starhaven. For the citadel, follow the lightning southeast of the crossroads. Leave your umbrella here."},
+      "offers":[]
+    },
+    {
+      "id":391, "role":"Merchant", "at":{"x":-34,"z":-344},
+      "name":{"de":"Lagermeisterin Dol","en":"Quartermaster Dol"},
+      "appearance":{"people":"Dwarf","gender":"Feminine","age":59,"skin":4,"hair":5,"eyes":2,"cloak":2,"style":5,"face":7,"fullness":19},
+      "costume":{"coat":"Brigand","head":"Turban","shoulders":"Fur","arms":"Studded","legs":"Chaps","feet":"Turnshoes","dye":"Moss","trim":"Copper"},
+      "dialogue":{"de":"Hier oben zahlst du für trockene Ware. Die nasse gibt's umsonst. Schau einfach in die Regentonne.","en":"Up here you pay for dry goods. The wet ones are free. Help yourself to the rain barrel."},
+      "offers":[{"item":"Beeswax","price":3},{"item":"MoonPetal","price":6},{"item":"FirePlume","price":10},{"item":"Pauldrons","price":33},{"item":"Firewalkers","price":62},{"item":"Hexdrinker","price":40}]
+    },
+    {
+      "id":392, "role":"Villager", "at":{"x":53,"z":-178},
+      "name":{"de":"Donnerzähler Ekk","en":"Ekk the thunder counter"},
+      "appearance":{"people":"Stoneborn","gender":"Masculine","age":74,"skin":4,"hair":1,"eyes":3,"cloak":4,"style":1,"face":2,"beard":4,"height":9},
+      "costume":{"coat":"Oracle","head":"Bare","arms":"Gilded","back":"Cape","dye":"Graphite","trim":"Jade"},
+      "dialogue":{"de":"Neun Schläge vor dem Regen. So stand es auf dem Glas. Beim zehnten verstummten die Glocken der Zitadelle.","en":"Nine peals before the rain. That's what the glass said. At the tenth the bells of the citadel fell silent."},
+      "offers":[]
+    },
+    {
+      "id":393, "role":"Merchant", "at":{"x":-148,"z":-65},
+      "name":{"de":"Glockengießer Urek","en":"Urek the bellfounder"},
+      "appearance":{"people":"Human","gender":"Masculine","age":46,"skin":5,"hair":3,"eyes":2,"cloak":1,"style":3,"physique":2,"height":7,"fullness":23},
+      "costume":{"species":"Orc","coat":"Hide","shoulders":"Leather","arms":"Gauntlets","legs":"Greaves","feet":"Sabatons","dye":"Umber","trim":"Brass"},
+      "dialogue":{"de":"Die kleinste Glocke hat den Sturz überlebt. Das Metall der anderen trage ich jetzt am Arm.","en":"The smallest bell survived the fall. I wear the metal of the others on my arm now."},
+      "offers":[{"item":"Beeswax","price":4},{"item":"Irontreads","price":31},{"item":"StormGuard","price":35},{"item":"GriffinGuard","price":60},{"item":"SunMask","price":65},{"item":"TreetopVillage","price":25}]
+    },
+    {
+      "id":394, "role":"Warden", "at":{"x":-318,"z":29},
+      "name":{"de":"Westwache Sanu","en":"Sanu of the West Watch"},
+      "appearance":{"people":"Riverfolk","gender":"Feminine","age":35,"skin":3,"hair":0,"eyes":1,"cloak":2,"style":8,"face":3,"physique":2,"height":13},
+      "costume":{"coat":"Sentinel","head":"Sallet","shoulders":"Spaulders","arms":"Gauntlets","legs":"Tassets","feet":"Sabatons","back":"Pennant","dye":"Azure","trim":"Silver"},
+      "dialogue":{"de":"Unten blinken die Lampen von Sternhafen. Wenn der Wind dreht, riecht man sogar die Backstube am Kai.","en":"See Starhaven's lamps flickering down there? When the wind turns you can even smell the bakery by the quay."},
+      "offers":[]
+    },
+    {
+      "id":395, "role":"Villager", "at":{"x":44,"z":385},
+      "name":{"de":"Schreiberin Ila","en":"Ila the scribe"},
+      "appearance":{"people":"Elf","gender":"Feminine","age":66,"skin":2,"hair":5,"eyes":4,"cloak":0,"style":4,"face":1,"height":-6,"sculpt":[8,-5,9,-11,6,2,0,-8,2,4,0,9]},
+      "costume":{"coat":"Pilgrim","head":"Cowl","shoulders":"Scarf","arms":"Wraps","feet":"Turnshoes","dye":"Pearl","trim":"Copper"},
+      "dialogue":{"de":"Vael sandte einen leeren Brief an den Mondbaum. Damals konnte man Erinnerungen noch zwischen zwei Bögen Papier versiegeln.","en":"Vael sent a blank letter to the moon tree. In those days you could still seal a memory between two sheets of paper."},
+      "offers":[]
+    },
+    {
+      "id":396, "role":"Enemy", "at":{"x":-136,"z":-392},
+      "name":{"de":"Böenreiterin","en":"Gust rider"},
+      "appearance":{"people":"Catfolk","gender":"Feminine","age":23,"skin":5,"hair":4,"eyes":5,"cloak":2,"style":3,"face":2,"height":-5},
+      "costume":{"coat":"Ranger","head":"Bare","shoulders":"Scarf","arms":"Wraps","legs":"Chaps","feet":"Highboots","back":"Pennant","dye":"Rose","trim":"Silver"},
+      "dialogue":{"de":"Wer zuerst blinzelt, geht zu Fuß.","en":"First to blink walks home."},
+      "offers":[]
+    },
+    {
+      "id":397, "role":"Enemy", "disposition":"Aggressive", "at":{"x":-282,"z":-389},
+      "name":{"de":"Hagelfalke","en":"Hail hawk"},
+      "appearance":{"people":"Elf","gender":"Masculine","age":24,"skin":2,"hair":5,"eyes":3,"cloak":4,"style":2,"face":2,"height":-12},
+      "costume":{"species":"Hawk","coat":"Falconer","arms":"Studded","dye":"Indigo","trim":"Silver"},
+      "dialogue":{"de":"Der Wind verrät jeden deiner Schritte.","en":"The wind gives away your every step."},
+      "offers":[]
+    },
+    {
+      "id":398, "role":"Enemy", "at":{"x":-401,"z":-377},
+      "name":{"de":"Kupferdieb Zenn","en":"Zenn the copper thief"},
+      "appearance":{"people":"Dwarf","gender":"Masculine","age":37,"skin":4,"hair":0,"eyes":4,"cloak":1,"style":1,"face":3,"height":-6},
+      "costume":{"species":"Goblin","coat":"Brigand","head":"Cowl","shoulders":"Leather","arms":"Studded","feet":"Turnshoes","dye":"Moss","trim":"Copper"},
+      "dialogue":{"de":"Keine Sorge. Ich fasse dein Gold nicht an.","en":"Relax. I won't touch your gold."},
+      "offers":[]
+    },
+    {
+      "id":399, "role":"Enemy", "disposition":"Aggressive", "at":{"x":-360,"z":-233},
+      "name":{"de":"Blitzwidder","en":"Bolt ram"},
+      "appearance":{"people":"Human","gender":"Masculine","age":39,"skin":3,"hair":1,"eyes":2,"cloak":4,"style":0,"face":4,"height":14,"physique":2,"fullness":19},
+      "costume":{"species":"Minotaur","coat":"Mail","shoulders":"Lamellar","arms":"Gauntlets","legs":"Tassets","dye":"Graphite","trim":"Copper"},
+      "dialogue":{"de":"Meine Hörner haben schon dickere Mauern durchbrochen.","en":"These horns have broken through thicker walls."},
+      "offers":[]
+    },
+    {
+      "id":400, "role":"Enemy", "at":{"x":-119,"z":-205},
+      "name":{"de":"Wallmeisterin Dera","en":"Dera the Rampart Smith"},
+      "appearance":{"people":"Dwarf","gender":"Feminine","age":38,"skin":2,"hair":1,"eyes":4,"cloak":5,"style":9,"face":6,"physique":2,"fullness":13},
+      "costume":{"coat":"Scale","head":"Sallet","shoulders":"Spaulders","arms":"Gilded","legs":"Greaves","feet":"Sabatons","dye":"Amber","trim":"Obsidian"},
+      "dialogue":{"de":"Die Risse in diesen Mauern glühen noch immer.","en":"The cracks in these walls still glow."},
+      "offers":[]
+    },
+    {
+      "id":401, "role":"Enemy", "at":{"x":173,"z":-355},
+      "name":{"de":"Wetterhahn","en":"Weathercock"},
+      "appearance":{"people":"Vampire","gender":"Masculine","age":42,"skin":1,"hair":2,"eyes":3,"cloak":0,"style":1,"face":6,"height":3},
+      "costume":{"species":"Raven","coat":"Astral","head":"Circlet","shoulders":"Sunburst","dye":"Oxblood","trim":"Brass"},
+      "dialogue":{"de":"Links herum, rechts herum, ich bin immer vorn.","en":"Left or right, I'm always in front."},
+      "offers":[]
+    },
+    {
+      "id":402, "role":"Enemy", "disposition":"Aggressive", "at":{"x":318,"z":-373},
+      "name":{"de":"Geröllfresserin","en":"Scree gulper"},
+      "appearance":{"people":"Stoneborn","gender":"Feminine","age":56,"skin":4,"hair":3,"eyes":2,"cloak":3,"style":0,"face":2,"height":19,"fullness":35},
+      "costume":{"species":"Troll","coat":"Hide","shoulders":"Fur","arms":"Wraps","dye":"Umber","trim":"Jade"},
+      "dialogue":{"de":"So viele kleine, knusprige Steine!","en":"So many little crunchy stones!"},
+      "offers":[]
+    },
+    {
+      "id":403, "role":"Enemy", "at":{"x":252,"z":-238},
+      "name":{"de":"Wolkenvermesser Rin","en":"Rin the cloud surveyor"},
+      "appearance":{"people":"Riverfolk","gender":"Masculine","age":51,"skin":1,"hair":4,"eyes":0,"cloak":2,"style":6,"face":1,"beard":3,"height":17},
+      "costume":{"coat":"Oracle","head":"Turban","shoulders":"Scarf","arms":"Gilded","back":"Cape","dye":"Azure","trim":"Jade"},
+      "dialogue":{"de":"Heute hängt der Himmel drei Fingerbreit tiefer.","en":"The sky hangs three fingers lower today."},
+      "offers":[]
+    },
+    {
+      "id":404, "role":"Enemy", "disposition":"Aggressive", "at":{"x":151,"z":-124},
+      "name":{"de":"Funkenjäger","en":"Spark hunter"},
+      "appearance":{"people":"Foxfolk","gender":"Masculine","age":28,"skin":3,"hair":1,"eyes":5,"cloak":5,"style":0,"face":4,"height":9},
+      "costume":{"species":"Wolf","coat":"Ranger","shoulders":"Leather","legs":"Chaps","dye":"Oxblood","trim":"Copper"},
+      "dialogue":{"de":"Dein Stahl schlägt Funken.","en":"Your steel strikes sparks."},
+      "offers":[]
+    },
+    {
+      "id":405, "role":"Enemy", "at":{"x":367,"z":-91},
+      "name":{"de":"Die neunte Glocke","en":"The Ninth Bell"},
+      "appearance":{"people":"Stoneborn","gender":"Feminine","age":65,"skin":1,"hair":4,"eyes":0,"cloak":3,"style":3,"face":5,"height":22,"physique":2},
+      "costume":{"species":"Angel","coat":"Cathedral","head":"GreatHelm","shoulders":"Sunburst","arms":"Gilded","legs":"Tassets","feet":"Sabatons","back":"Pennant","dye":"Amber","trim":"Obsidian"},
+      "dialogue":{"de":"Neunmal habe ich gewarnt. Nun schlägt deine Stunde.","en":"Nine times I gave warning. Now your hour has come."},
+      "offers":[]
+    },
+    {
+      "id":406, "role":"Enemy", "at":{"x":-389,"z":191},
+      "name":{"de":"Aschebote","en":"Ash herald"},
+      "appearance":{"people":"Vampire","gender":"Masculine","age":43,"skin":1,"hair":4,"eyes":2,"cloak":0,"style":5,"face":3,"height":6},
+      "costume":{"coat":"Pilgrim","head":"Cowl","shoulders":"Scarf","arms":"Leather","feet":"Highboots","back":"Cape","dye":"Graphite","trim":"Silver"},
+      "dialogue":{"de":"Meine Depesche ist zu Asche verbrannt. Ich kenne jedes Wort.","en":"My dispatch burned to ashes. I know every word."},
+      "offers":[]
+    },
+    {
+      "id":407, "role":"Enemy", "disposition":"Aggressive", "at":{"x":-227,"z":193},
+      "name":{"de":"Torschreck","en":"Gate terror"},
+      "appearance":{"people":"Human","gender":"Masculine","age":45,"skin":5,"hair":1,"eyes":2,"cloak":4,"style":2,"face":4,"height":21,"fullness":30},
+      "costume":{"species":"Ogre","coat":"Brigand","shoulders":"Lamellar","arms":"Studded","legs":"Greaves","dye":"Indigo","trim":"Brass"},
+      "dialogue":{"de":"Der Zoll steigt mit jeder Karte.","en":"The toll goes up with every card."},
+      "offers":[]
+    },
+    {
+      "id":408, "role":"Enemy", "at":{"x":-282,"z":378},
+      "name":{"de":"Ritterin ohne Banner","en":"Bannerless knight"},
+      "appearance":{"people":"Human","gender":"Feminine","age":41,"skin":3,"hair":2,"eyes":5,"cloak":2,"style":7,"face":6,"height":12,"physique":2},
+      "costume":{"coat":"Sentinel","head":"Bare","shoulders":"Spaulders","arms":"Gauntlets","legs":"Tassets","feet":"Sabatons","dye":"Pearl","trim":"Silver"},
+      "dialogue":{"de":"Ich habe meinem Eid die Treue gehalten. Das Banner hat der Wind.","en":"I've kept my oath. The wind has my banner."},
+      "offers":[]
+    },
+    {
+      "id":409, "role":"Enemy", "at":{"x":-85,"z":285},
+      "name":{"de":"Magister der Zugluft","en":"Master of draughts"},
+      "appearance":{"people":"Elf","gender":"Masculine","age":64,"skin":4,"hair":5,"eyes":1,"cloak":3,"style":4,"face":7,"beard":2,"height":-4},
+      "costume":{"coat":"Astral","head":"Circlet","shoulders":"Fur","arms":"Gilded","back":"Pelt","dye":"Heather","trim":"Brass"},
+      "dialogue":{"de":"Es zieht. Meine beste Disziplin.","en":"A little draught. My speciality."},
+      "offers":[]
+    },
+    {
+      "id":410, "role":"Enemy", "disposition":"Aggressive", "at":{"x":287,"z":388},
+      "name":{"de":"Glasdrache","en":"Glass drake"},
+      "appearance":{"people":"Riverfolk","gender":"Feminine","age":27,"skin":3,"hair":0,"eyes":5,"cloak":2,"style":3,"face":1,"height":18},
+      "costume":{"species":"Drake","coat":"Scale","shoulders":"Lamellar","arms":"Gilded","dye":"Lagoon","trim":"Jade"},
+      "dialogue":{"de":"Jede einzelne Schuppe birgt einen Blitz.","en":"Each scale holds a bolt of lightning."},
+      "offers":[]
+    },
+    {
+      "id":411, "role":"Enemy", "at":{"x":394,"z":215},
+      "name":{"de":"Der zehnte Schlag","en":"The Tenth Peal"},
+      "appearance":{"people":"Vampire","gender":"Masculine","age":39,"skin":4,"hair":2,"eyes":1,"cloak":3,"style":3,"face":5,"height":17,"physique":2},
+      "costume":{"species":"Demon","coat":"Scale","head":"Bare","shoulders":"Sunburst","arms":"Gauntlets","legs":"Greaves","feet":"Sabatons","dye":"Oxblood","trim":"Obsidian"},
+      "dialogue":{"de":"Mich hat keiner kommen hören.","en":"Nobody heard me coming."},
+      "offers":[]
+    },
+    {
+      "id":412, "role":"Enemy", "at":{"x":152,"z":169},
+      "name":{"de":"Standartenträger Orel","en":"Orel the Standard-bearer"},
+      "appearance":{"people":"Human","gender":"Masculine","age":58,"skin":5,"hair":3,"eyes":1,"cloak":2,"style":8,"face":3,"beard":5,"height":13,"physique":2},
+      "costume":{"coat":"Mail","head":"Sallet","shoulders":"Spaulders","arms":"Gauntlets","legs":"Tassets","feet":"Sabatons","back":"Pennant","dye":"Azure","trim":"Brass"},
+      "dialogue":{"de":"Solange die Standarte weht, steht die Krone.","en":"As long as the standard flies, the Crown stands."},
+      "offers":[]
+    },
+    {
+      "id":413, "role":"Enemy", "at":{"x":88,"z":81},
+      "name":{"de":"Sturmherrin Vael","en":"Vael, Lady of Storms"},
+      "appearance":{"people":"Elf","gender":"Feminine","age":54,"skin":4,"hair":5,"eyes":3,"cloak":3,"style":8,"face":6,"height":18,"physique":2,"sculpt":[-6,9,-5,13,9,3,-4,-12,6,7,10,-8]},
+      "costume":{"species":"Angel","coat":"Cathedral","head":"Circlet","shoulders":"Sunburst","arms":"Gilded","legs":"Tassets","feet":"Sabatons","back":"Cape","dye":"Lagoon","trim":"Silver"},
+      "dialogue":{"de":"In diesem Turm steht der Augenblick vor dem Fall noch still. Lass uns sehen, ob wir ihn ändern können.","en":"This tower still holds the moment before the fall. Let's see if we can change it."},
+      "offers":[]
+    }
+  ],
+  "patrols": [
+    {"id":390,"route":[{"x":50,"z":-342},{"x":31,"z":-292}]},
+    {"id":392,"route":[{"x":111,"z":-173},{"x":115,"z":-119}]},
+    {"id":394,"route":[{"x":-245,"z":36},{"x":-190,"z":26}]},
+    {"id":395,"route":[{"x":69,"z":330},{"x":121,"z":338}]},
+    {"id":396,"route":[{"x":-190,"z":-352},{"x":-222,"z":-408}]},
+    {"id":397,"route":[{"x":-330,"z":-345},{"x":-361,"z":-406}]},
+    {"id":399,"route":[{"x":-314,"z":-211},{"x":-333,"z":-148}]},
+    {"id":400,"route":[{"x":-158,"z":-174},{"x":-85,"z":-154}]},
+    {"id":401,"route":[{"x":163,"z":-268},{"x":195,"z":-287}]},
+    {"id":402,"route":[{"x":378,"z":-404},{"x":420,"z":-347}]},
+    {"id":403,"route":[{"x":302,"z":-213},{"x":342,"z":-246}]},
+    {"id":404,"route":[{"x":180,"z":-83},{"x":230,"z":-104}]},
+    {"id":406,"route":[{"x":-410,"z":266},{"x":-360,"z":284}]},
+    {"id":407,"route":[{"x":-236,"z":265},{"x":-198,"z":318}]},
+    {"id":408,"route":[{"x":-234,"z":411},{"x":-161,"z":393}]},
+    {"id":409,"route":[{"x":-56,"z":217},{"x":-94,"z":188}]},
+    {"id":410,"route":[{"x":237,"z":341},{"x":217,"z":404}]}
+  ],
+  "profiles": [
+    {"id":390,"personality":{"de":"aufgeweckt, kennt jeden Seitenwind","en":"alert, knows every crosswind"},"history":{"de":"Nevin führte die letzte Karawane aus der Zitadelle. Ein Dutzend Schirme weht seitdem am Turm.","en":"Nevin led the last caravan out of the citadel. A dozen umbrellas have flown from the tower ever since."}},
+    {"id":391,"personality":{"de":"trocken, achtet auf gerechte Preise","en":"dry-witted, insists on fair prices"},"history":{"de":"Dol lagerte früher Zwieback in der Pulverkammer. Beim ersten Sturm rettete sie den Zwieback.","en":"Dol used to keep biscuits in the powder magazine. When the first storm came, she saved the biscuits."}},
+    {"id":392,"personality":{"de":"nachdenklich, zählt unbewusst mit","en":"pensive, counts without realising it"},"history":{"de":"Ekk las die Warnung im Donnerglas eine Nacht vor dem Fall und hielt sie für einen Wetterbericht.","en":"Ekk read the warning in the thunder glass the night before the fall and took it for a weather forecast."}},
+    {"id":393,"personality":{"de":"stolz, klopft zum Prüfen auf Metall","en":"proud, tests metal by tapping it"},"history":{"de":"Urek goss neun Glocken aus derselben Schmelze. Ihre Namen hat er auf die Innenseiten seiner Armschienen geritzt.","en":"Urek cast nine bells from a single melt. He engraved their names inside his bracers."}},
+    {"id":394,"personality":{"de":"bodenständig, vermisst den Duft von Brot","en":"down to earth, misses the smell of bread"},"history":{"de":"Sanu wuchs über der Backstube von Sternhafen auf. Heute wacht sie an der letzten Straße nach Hause.","en":"Sanu grew up above Starhaven's bakery. Today she watches over the last road home."}},
+    {"id":395,"personality":{"de":"verschwiegen, schreibt mit beiden Händen","en":"discreet, writes with either hand"},"history":{"de":"Ila siegelte Vaels Brief mit blauem Wachs. Den Abdruck erkennt sie heute in jedem Gewitter wieder.","en":"Ila sealed Vael's letter with blue wax. Now she recognises its imprint in every storm."}},
+    {"id":396,"personality":{"de":"ehrgeizig, lacht im Gegenwind","en":"ambitious, laughs into a headwind"},"history":{"de":"Sie war die Erste, die mit einem Mantel als Segel über den Nordwall flog.","en":"She was the first to sail a cloak over the northern rampart."}},
+    {"id":397,"personality":{"de":"wachsam, schlägt ohne Vorwarnung zu","en":"vigilant, strikes without warning"},"history":{"de":"Seit dem Sturm jagt er im Schatten der Wolken, die ihn einst trugen.","en":"Since the storm he hunts in the shadow of the clouds that once carried him."}},
+    {"id":398,"personality":{"de":"schlagfertig, hat ein Faible für Kupfer","en":"quick-witted, has a weakness for copper"},"history":{"de":"Zenn stahl am Abend vor dem Gewitter drei Blitzableiter vom Dach der Kaserne.","en":"Zenn stole three lightning rods from the barracks roof the evening before the storm."}},
+    {"id":399,"personality":{"de":"unerschütterlich, nimmt gern Anlauf","en":"implacable, loves a running start"},"history":{"de":"Beim Fall der Krone brach er den Flüchtenden einen Weg durch den Nordwall.","en":"As the Crown fell, he broke a path through the northern rampart for the refugees."}},
+    {"id":400,"personality":{"de":"zupackend, findet jeden Schwachpunkt","en":"resourceful, spots every weak point"},"history":{"de":"Sie schmiedet seit Jahren Klammern für die Bresche. Jeden Morgen ist sie wieder eine Handbreit größer.","en":"For years she has forged clamps to mend the breach. Each morning the gap is a handspan wider."}},
+    {"id":401,"personality":{"de":"eitel, dreht sich nach dem Wind","en":"vain, turns with the wind"},"history":{"de":"Beim zehnten Donnerschlag stieg der bronzene Vogel vom Dach und verlangte ein Frühstück.","en":"At the tenth peal the bronze bird stepped off the roof and demanded breakfast."}},
+    {"id":402,"personality":{"de":"genügsam, kaut beim Reden","en":"easily pleased, talks while chewing"},"history":{"de":"Sie schaffte das Geröll vom Nordostweg in nur zwei Mahlzeiten fort.","en":"She cleared the northeast road of rubble in just two meals."}},
+    {"id":403,"personality":{"de":"gründlich, gibt alles in Fingerbreiten an","en":"thorough, measures everything in fingerbreadths"},"history":{"de":"Rin verglich die Höhe der Wolken mit dem Stand der fünf Teiche. Nur der fünfte passte nie ins Bild.","en":"Rin compared cloud heights with water levels in the five pools. Only the fifth never fit the pattern."}},
+    {"id":404,"personality":{"de":"unruhig, springt jedem Blitz nach","en":"restless, leaps after every flash"},"history":{"de":"Ein glühender Splitter Donnerglas unter seiner Pfote hält ihn seit dem Sturm wach.","en":"A glowing shard of thunder glass in his paw has kept him awake since the storm."}},
+    {"id":405,"personality":{"de":"mahnend, wartet auf eine Antwort","en":"admonishing, waits for an answer"},"history":{"de":"In der kleinsten Glocke blieb die Stimme des ganzen Geläuts zurück. Urek kennt sie noch beim Namen.","en":"The smallest bell kept the voice of the entire chime. Urek still knows her by name."}},
+    {"id":406,"personality":{"de":"pflichtbewusst, flüstert alte Befehle","en":"dutiful, whispers old orders"},"history":{"de":"Er lief mit der Nachricht von der Räumung bis zum Westtor. Dort holte ihn das Feuer ein.","en":"He carried the evacuation order as far as the west gate. There the fire caught up with him."}},
+    {"id":407,"personality":{"de":"gierig, rechnet grundsätzlich auf","en":"greedy, always rounds up"},"history":{"de":"Er kaufte das Recht, am Südtor Zoll zu nehmen. Das Tor ist längst verschwunden.","en":"He bought the right to collect tolls at the south gate. The gate is long gone."}},
+    {"id":408,"personality":{"de":"ritterlich, begrüßt jeden Gegner mit einer Verbeugung","en":"chivalrous, greets every rival with a bow"},"history":{"de":"Sie schnitt ihr Banner los, um den Fall eines Kameraden zu bremsen. Orel kam mit einer Schramme davon.","en":"She cut her banner loose to break a comrade's fall. Orel escaped with a scratch."}},
+    {"id":409,"personality":{"de":"hochtrabend, fröstelt leicht","en":"pompous, catches a chill easily"},"history":{"de":"Er hatte gerade die erste winddichte Robe erfunden, als der Sturm sein Labor in alle Winde zerstreute.","en":"He had just invented the first windproof robe when the storm scattered his laboratory to the four winds."}},
+    {"id":410,"personality":{"de":"misstrauisch, zählt die eigenen Schuppen","en":"wary, counts her own scales"},"history":{"de":"Sie schlüpfte aus einer Scherbe der zerbrochenen Kuppel, als der erste Regen fiel.","en":"She hatched from a shard of the shattered dome with the first rain."}},
+    {"id":411,"personality":{"de":"spöttisch, spricht erst nach einem langen Schweigen","en":"mocking, speaks only after a long silence"},"history":{"de":"Sein erster Atemzug sprengte die Kuppel aus Donnerglas. Von dort flogen die Scherben bis zum Mondbaum.","en":"His first breath shattered the dome of thunder glass. Its shards flew all the way to the moon tree."}},
+    {"id":412,"personality":{"de":"loyal, lässt die Standarte nie sinken","en":"loyal, never lowers the standard"},"history":{"de":"Orel nähte nach dem Fall ein Stück vom Banner seiner Retterin in die Standarte der Krone.","en":"After the fall Orel stitched a piece of his rescuer's banner into the Crown's standard."}},
+    {"id":413,"personality":{"de":"beherrscht, ringt mit einer alten Entscheidung","en":"composed, wrestling with an old decision"},"history":{"de":"Vael sandte ihre Erinnerung an den Fall zu Mireth. Seitdem bewacht sie den letzten Augenblick, in dem alle noch lebten.","en":"Vael sent Mireth her memory of the fall. Ever since, she has guarded the last moment when everyone was still alive."}}
+  ],
+  "tiers": [
+    {"id":396,"tier":1}, {"id":397,"tier":2}, {"id":398,"tier":0},
+    {"id":399,"tier":2}, {"id":400,"tier":1}, {"id":401,"tier":1}, {"id":402,"tier":2},
+    {"id":403,"tier":1}, {"id":404,"tier":2}, {"id":405,"tier":2}, {"id":406,"tier":1},
+    {"id":407,"tier":1}, {"id":408,"tier":2}, {"id":409,"tier":2}, {"id":410,"tier":2},
+    {"id":411,"tier":2}, {"id":412,"tier":1}, {"id":413,"tier":2}
+  ],
+  "loot": [
+    {"id":396,"level":26,"xp":185,"gold":23,"gear":"Irontreads","card":false,"respawn_secs":80,"risk":4,"enemy_life":17,"enemy_opening":"Fortune"},
+    {"id":397,"level":26,"xp":185,"gold":23,"gear":"StormGuard","card":false,"respawn_secs":80,"risk":4,"enemy_life":17,"enemy_opening":"Insight"},
+    {"id":398,"level":26,"xp":185,"gold":24,"gear":"SunSeal","card":false,"respawn_secs":85,"risk":4,"enemy_life":17,"enemy_opening":"Treasure"},
+    {"id":399,"level":27,"xp":190,"gold":24,"gear":"Pauldrons","card":false,"respawn_secs":85,"risk":4,"enemy_life":18,"enemy_opening":"Vanguard"},
+    {"id":400,"level":27,"xp":190,"gold":25,"gear":"Firewalkers","card":false,"respawn_secs":90,"risk":4,"enemy_life":18,"enemy_opening":"Treasure"},
+    {"id":401,"level":27,"xp":190,"gold":24,"gear":"Crown","card":false,"respawn_secs":85,"risk":4,"enemy_life":17,"enemy_opening":"Fortune"},
+    {"id":402,"level":27,"xp":190,"gold":25,"gear":"Irontreads","card":false,"respawn_secs":85,"risk":4,"enemy_life":18,"enemy_opening":"Supplies"},
+    {"id":403,"level":28,"xp":195,"gold":25,"gear":"Tideglass","card":false,"respawn_secs":90,"risk":4,"enemy_life":18,"enemy_opening":"Wisdom"},
+    {"id":404,"level":28,"xp":195,"gold":26,"gear":"EmberHeart","card":false,"respawn_secs":95,"risk":4,"enemy_life":18,"enemy_opening":"Insight"},
+    {"id":405,"level":28,"xp":244,"gold":32,"gear":"Eclipse","card":true,"respawn_secs":125,"risk":5,"enemy_life":20,"enemy_opening":"Vanguard"},
+    {"id":406,"level":28,"xp":195,"gold":26,"gear":"PhoenixCloak","card":false,"respawn_secs":95,"risk":4,"enemy_life":18,"enemy_opening":"Fortune"},
+    {"id":407,"level":29,"xp":200,"gold":27,"gear":"StormGuard","card":false,"respawn_secs":95,"risk":4,"enemy_life":19,"enemy_opening":"Treasure"},
+    {"id":408,"level":29,"xp":200,"gold":26,"gear":"GriffinGuard","card":false,"respawn_secs":100,"risk":4,"enemy_life":19,"enemy_opening":"Vanguard"},
+    {"id":409,"level":29,"xp":200,"gold":26,"gear":"SunMask","card":false,"respawn_secs":100,"risk":4,"enemy_life":19,"enemy_opening":"Insight"},
+    {"id":410,"level":29,"xp":200,"gold":27,"gear":"SunSeal","card":false,"respawn_secs":100,"risk":4,"enemy_life":19,"enemy_opening":"Supplies"},
+    {"id":411,"level":30,"xp":205,"gold":28,"gear":"EmberHeart","card":false,"respawn_secs":110,"risk":5,"enemy_life":20,"enemy_opening":"Wisdom"},
+    {"id":412,"level":30,"xp":205,"gold":27,"gear":"GriffinGuard","card":false,"respawn_secs":105,"risk":5,"enemy_life":19,"enemy_opening":"Vanguard"},
+    {"id":413,"level":30,"xp":256,"gold":35,"gear":"OracleEye","card":true,"respawn_secs":150,"risk":5,"enemy_life":21,"enemy_opening":"Treasure","reinforcements":[412,0,0]}
+  ]
+}

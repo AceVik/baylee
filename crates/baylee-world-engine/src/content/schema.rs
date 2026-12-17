@@ -27,6 +27,14 @@ pub(super) struct Package {
     pub(super) capital: Option<ZoneSpec>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) harbor: Option<ZoneSpec>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) frost: Option<ZoneSpec>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) gorge: Option<ZoneSpec>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) bloom: Option<ZoneSpec>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) summit: Option<ZoneSpec>,
     pub(super) quests: Vec<Quest>,
 }
 
@@ -49,6 +57,10 @@ impl Package {
 #[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ZoneSpec {
+    // Derived only from the package version and the region's identity. Never
+    // let the input claim a wider boundary than the map and server agree on.
+    #[serde(skip)]
+    pub(crate) radius: Option<i16>,
     /// First arrival or fallback if a saved checkpoint is obsolete.
     pub spawn: Point,
     /// Primary interaction point.
@@ -72,6 +84,15 @@ pub struct ZoneSpec {
     pub(super) tiers: Vec<EnemyTier>,
     #[serde(default)]
     pub(super) loot: Vec<Loot>,
+}
+
+impl ZoneSpec {
+    /// Coordinate limit on both axes in decimetres, including the boundary.
+    /// Legacy worlds and unassigned regions use the original 48 m square.
+    #[must_use]
+    pub fn radius(&self) -> i16 {
+        self.radius.unwrap_or(Point::COMPACT)
+    }
 }
 
 #[derive(Deserialize, Serialize)]

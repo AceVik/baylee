@@ -52,7 +52,10 @@ fn only_a_free_party_member_in_the_open_world_is_a_destination() {
         for to in Zone::ALL {
             players.get_mut(&b).unwrap().c.zone = to;
             let allowed = matches!(from, Zone::Town | Zone::Capital | Zone::Harbor)
-                && matches!(to, Zone::Forest | Zone::Meadow | Zone::Fen | Zone::Ridge);
+                && !matches!(
+                    to,
+                    Zone::Town | Zone::Capital | Zone::Harbor | Zone::Dungeon
+                );
             assert_eq!(
                 target(&players, &groups),
                 allowed.then_some(b),

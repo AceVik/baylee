@@ -310,15 +310,41 @@ impl Realm<'_> {
 }
 
 fn valid_step(area: &baylee_world_engine::ZoneSpec, from: Point, to: Point, bound: u16) -> bool {
-    from.distance_squared(to) <= i64::from(bound).pow(2)
-        && to.in_bounds()
-        && area.traversable(from, to)
+    // Both endpoints must fit the loaded pack. A legacy outdoor map can
+    // have smaller bounds than the same region on a newer realm.
+    from.distance_squared(to) <= i64::from(bound).pow(2) && area.traversable(from, to)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use baylee_world_engine::World;
+
+    #[test]
+    fn old_outdoor_boundaries_only_open_with_the_new_pack() {
+        let current = World::builtin().unwrap();
+        let legacy = World::from_json(include_bytes!(
+            "../../baylee-world-engine/content/sonnenhain.json"
+        ))
+        .unwrap();
+        let from = Point {
+            x: 0,
+            z: -Point::COMPACT,
+        };
+        let to = Point {
+            x: 0,
+            z: from.z - 1,
+        };
+        assert!(valid_step(current.zone(Zone::Forest), from, to, WALK_STEP));
+        assert!(!valid_step(legacy.zone(Zone::Forest), from, to, WALK_STEP));
+        assert!(!valid_step(current.zone(Zone::Town), from, to, WALK_STEP));
+        assert!(!valid_step(
+            current.zone(Zone::Dungeon),
+            from,
+            to,
+            WALK_STEP
+        ));
+    }
 
     #[test]
     fn the_realm_preserves_the_previous_step_limit_until_the_worker_applies_a_change() {

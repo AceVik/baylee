@@ -17,6 +17,10 @@ impl Package {
             Zone::Ridge => self.ridge.take(),
             Zone::Capital => self.capital.take(),
             Zone::Harbor => self.harbor.take(),
+            Zone::Frost => self.frost.take(),
+            Zone::Gorge => self.gorge.take(),
+            Zone::Bloom => self.bloom.take(),
+            Zone::Summit => self.summit.take(),
         }
     }
 
@@ -47,7 +51,17 @@ impl Package {
                 Ok(&[Zone::Town, Zone::Forest])
             }
             2 => Ok(&[Zone::Town, Zone::Forest, Zone::Dungeon]),
-            3 => Ok(&Zone::ALL),
+            3 => Ok(&[
+                Zone::Town,
+                Zone::Forest,
+                Zone::Dungeon,
+                Zone::Meadow,
+                Zone::Fen,
+                Zone::Ridge,
+                Zone::Capital,
+                Zone::Harbor,
+            ]),
+            4 => Ok(&Zone::ALL),
             other => Err(ContentError::Version(other)),
         }
     }
@@ -83,7 +97,7 @@ impl World {
     pub fn landing(&self, from: Zone, to: Zone) -> Option<Point> {
         let area = self.zone(to);
         area.exits.iter().find(|exit| exit.to == from).map(|exit| {
-            if self.regions.len() == 2 {
+            if self.regions().len() == 2 {
                 area.spawn
             } else {
                 exit.at
@@ -92,14 +106,14 @@ impl World {
     }
 
     pub(super) fn validate_trails(&self) -> Result<(), ContentError> {
-        for &zone in self.regions {
+        for &zone in self.regions() {
             let invalid = |reason| ContentError::Invalid {
                 zone,
                 id: 0,
                 reason,
             };
             let area = self.zone(zone);
-            if area.exits.len() >= self.regions.len()
+            if area.exits.len() >= self.regions().len()
                 || area.exits.first().is_none_or(|gate| gate.at != area.exit)
             {
                 return Err(invalid(
@@ -120,7 +134,7 @@ impl World {
                         "spawn, gate or trail edge obstructed or disconnected",
                     ));
                 }
-                if self.regions.len() > 2
+                if self.regions().len() > 2
                     && (gate.at.distance_squared(gate.edge) <= CROSSING.pow(2)
                         || area.spawn.distance_squared(gate.edge) <= CROSSING.pow(2))
                 {
@@ -141,7 +155,7 @@ impl World {
         // Every leased zone must be reachable on foot from a new hero's town.
         let atlas = self.atlas();
         if let Some(&zone) = self
-            .regions
+            .regions()
             .iter()
             .find(|&&zone| zone != Zone::Town && atlas.next(Zone::Town, zone).is_none())
         {
@@ -167,6 +181,9 @@ impl ZoneSpec {
     /// The first accepted step into a crossing requests a handoff. Being
     /// stationary there, or walking out after a refusal, cannot retrigger it.
     pub fn crossing(&self, from: Point, at: Point) -> Option<Zone> {
+        if !from.within(self.radius()) || !at.within(self.radius()) {
+            return None;
+        }
         self.exits
             .iter()
             .find(|gate| {

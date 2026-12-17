@@ -15,6 +15,35 @@ fn change(change: impl FnOnce(&mut Value)) -> Result<World, ContentError> {
 }
 
 #[test]
+fn only_the_embedded_world_shares_validated_data() {
+    let first = World::builtin().unwrap();
+    let second = World::builtin().unwrap();
+    let area = first.zone(Zone::Town);
+    assert!(std::ptr::eq(area, second.zone(Zone::Town)));
+    let id = uuid::Uuid::now_v7();
+    let mut one = Simulation::new(&first, Zone::Town);
+    let mut two = Simulation::new(&second, Zone::Town);
+    assert!(one.enter(id, area.spawn));
+    assert!(!two.move_to(id, area.spawn));
+    assert!(two.enter(id, area.spawn));
+    assert!(two.move_to(id, area.spawn));
+
+    // Replacing a file at the same path must invalidate its old contents.
+    let path = std::env::temp_dir().join(format!("baylee-world-{id}.json"));
+    std::fs::write(&path, SOURCE).unwrap();
+    let custom = World::load(&path).unwrap();
+    assert_ne!(custom.digest(), first.digest());
+    std::fs::write(&path, b"{}").unwrap();
+    let rejected = World::load(&path);
+    std::fs::remove_file(path).unwrap();
+    assert!(rejected.is_err());
+    assert!(std::ptr::eq(
+        area,
+        World::builtin().unwrap().zone(Zone::Town)
+    ));
+}
+
+#[test]
 fn only_enemies_can_be_authored_as_aggressive() {
     assert!(change(|file| file["town"]["npcs"][0]["disposition"] = json!("Aggressive")).is_err());
     assert!(change(|file| file["forest"]["npcs"][0]["disposition"] = json!("Unknown")).is_err());
@@ -252,7 +281,7 @@ fn patrols_leave_space_to_pick_individual_speakers() {
         let mut sim = Simulation::new(&world, zone);
         let mut people = world.zone(zone).npcs.clone();
         // Every shipped route makes at least one full circuit in 500 ticks.
-        for _ in 0..500 {
+        for tick in 1..=500 {
             for step in sim.tick().npcs {
                 people.iter_mut().find(|n| n.id == step.id).unwrap().at = step.at;
             }
@@ -260,9 +289,11 @@ fn patrols_leave_space_to_pick_individual_speakers() {
                 for b in &people[i + 1..] {
                     assert!(
                         a.at.distance_squared(b.at) >= 20 * 20,
-                        "{} and {} are less than two metres apart",
+                        "{zone:?} tick {tick}: {} at {:?} and {} at {:?} are less than two metres apart",
                         a.name.en,
-                        b.name.en
+                        a.at,
+                        b.name.en,
+                        b.at
                     );
                 }
             }
@@ -277,8 +308,8 @@ fn reject_ambiguous_malformed_or_oversized_data() {
         Err(ContentError::TooLarge)
     ));
     assert!(matches!(
-        change(|data| data["version"] = json!(4)),
-        Err(ContentError::Version(4))
+        change(|data| data["version"] = json!(5)),
+        Err(ContentError::Version(5))
     ));
     assert!(matches!(
         change(|data| data["unknown"] = json!("field")),

@@ -91,8 +91,9 @@ mod tests {
 
     fn outside(world: &World, zone: Zone) -> Character {
         let mut hero =
-            super::super::create(Appearance::default(), 0, world.zone(zone).spawn).unwrap();
+            super::super::create(Appearance::default(), 0, world.zone(Zone::Town).spawn).unwrap();
         hero.zone = zone;
+        hero.at = world.zone(zone).spawn;
         hero
     }
 
@@ -118,6 +119,22 @@ mod tests {
     }
 
     #[test]
+    fn a_legacy_pack_cannot_reopen_a_portal_beyond_its_edge() {
+        let current = World::builtin().unwrap();
+        let legacy = World::from_json(include_bytes!(
+            "../../../baylee-world-engine/content/sonnenhain.json"
+        ))
+        .unwrap();
+        let mut away = outside(&current, Zone::Forest);
+        away.at = Point { x: 0, z: -310 };
+        let mut home = use_portal(&current, &away).unwrap();
+        assert_eq!(use_portal(&current, &home).unwrap(), away);
+        assert_eq!(use_portal(&legacy, &home), Err(Notice::Unavailable));
+        assert!(restore(&legacy, &mut home));
+        assert!(home.portal.is_none() && home.valid());
+    }
+
+    #[test]
     fn town_needs_a_nearby_private_opening_and_pack_edits_cannot_trap_a_hero() {
         let world = World::builtin().unwrap();
         let mut hero = use_portal(&world, &outside(&world, Zone::Dungeon)).unwrap();
@@ -128,7 +145,8 @@ mod tests {
         hero.portal.as_mut().unwrap().town = hero.at;
         assert!(restore(&world, &mut hero));
         assert_eq!(hero.portal, Some(saved));
-        let blocked = (-240..=240)
+        let radius = world.zone(Zone::Dungeon).radius();
+        let blocked = (-radius..=radius)
             .map(|x| Point { x, z: 100 })
             .find(|&at| !world.zone(Zone::Dungeon).walkable(at))
             .unwrap();

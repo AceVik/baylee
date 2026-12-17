@@ -133,7 +133,7 @@
       "offers": []
     },
     {
-      "id": 169, "role": "Enemy", "disposition": "Aggressive", "at": { "x": -48, "z": -77 },
+      "id": 169, "role": "Enemy", "disposition": "Aggressive", "at": { "x": -56, "z": -77 },
       "name": { "de": "Rissläuferin", "en": "Fissure runner" },
       "appearance": { "people": "Vampire", "gender": "Feminine", "age": 32, "skin": 0, "hair": 2, "eyes": 5, "cloak": 4, "style": 9, "face": 5, "physique": 0, "height": 7 },
       "costume": { "species": "Demon", "coat": "Ranger", "head": "Bare", "shoulders": "Lamellar", "arms": "Studded", "legs": "Greaves", "feet": "Highboots", "back": "Bare", "dye": "Heather", "trim": "Obsidian" },
@@ -241,7 +241,7 @@
     { "id": 166, "route": [{ "x": -206, "z": 126 }, { "x": -206, "z": 187 }] },
     { "id": 167, "route": [{ "x": -104, "z": -169 }, { "x": -156, "z": -180 }] },
     { "id": 168, "route": [{ "x": 193, "z": 127 }, { "x": 182, "z": 161 }] },
-    { "id": 169, "route": [{ "x": -12, "z": -71 }, { "x": 18, "z": -97 }] },
+    { "id": 169, "route": [{ "x": -62, "z": -112 }, { "x": -57, "z": -161 }] },
     { "id": 170, "route": [{ "x": 213, "z": -140 }, { "x": 173, "z": -126 }] }
   ],
   "tiers": [

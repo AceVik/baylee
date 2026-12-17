@@ -2658,7 +2658,7 @@ a region. Give access only to trusted operators. Account deletion currently
 requires [a separate realm erasure](privacy.md).
 
 `GET /world/status` expects the regular session bearer, including a guest's
-where enabled. It answers `{"version":15,"online":false}` with `no-store`
+where enabled. It answers `{"version":16,"online":false}` with `no-store`
 when the relay is disabled, absent or recovering. `Ready(true)` opens player
 admission and `Ready(false)` pauses it. New sessions and connections remain
 subject to bans, terms and the ordinary account authorization checks.
@@ -2672,9 +2672,9 @@ messages, invalid envelopes and excess input close the offending socket.
 
 | Upgrade (GET) | Credential | To gateway → from gateway | Input rate/s and burst |
 |---|---|---|---|
-| `/world/realm?version=15` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
-| `/world/worker?version=15` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
-| `/world/ws?version=15` | player session | `Command` → `Event` | 30, 60 |
+| `/world/realm?version=16` | `BAYLEE_REALM_TOKEN` | `RealmOut` → `GatewayIn` | 4096, 8192 |
+| `/world/worker?version=16` | `BAYLEE_WORLD_TOKEN` | `WorkerUp` → `WorkerDown` | 128, 256 |
+| `/world/ws?version=16` | player session | `Command` → `Event` | 30, 60 |
 
 - Operator credentials are disjoint, with no default or fallback to an agent
   token. A missing or wrong credential returns 401. A second coordinator gets
@@ -2736,7 +2736,20 @@ messages, invalid envelopes and excess input close the offending socket.
   only the opposing character's name. Both players see it in place of
   the other seat's account label in the Adventure HUD.
 
-**World version 15.** Upgrade all four roles together. The stable zone order is
+**World version 16.** Upgrade all four roles together. The zone order appends
+`Frost, Gorge, Bloom, Summit`. Each of the twelve rows in `Snapshot.routes.links`
+is a 16-bit mask with four reserved high bits that must be zero. There are
+twelve level ranges. The graph and level range rules below still apply.
+
+The presence of the four highlands distinguishes version 4 packages. In
+those packages all eight wilderness squares extend from −480 to +480 dm
+on each axis. Towns, the vault and all pre-v4 regions retain ±240 dm.
+Movement, loot and return destinations must fit their own region. A motion
+frame must also fit the currently loaded map before any client actor moves.
+Existing saved coordinates are unchanged. Each worker can lease up to
+twelve zones. The existing hit distances and walk speeds still apply.
+
+**World version 15.** The stable zone order was
 `Town, Forest, Dungeon, Meadow, Fen, Ridge, Capital, Harbor`. Version 3 world
 content uses all eight slots. Versions 1 and 2 use the first two or three.
 Existing saved zone identifiers keep their meanings.

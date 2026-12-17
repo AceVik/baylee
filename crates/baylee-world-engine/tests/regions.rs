@@ -1,16 +1,20 @@
-//! Integration contracts for the five eastern regions and older packages.
+//! Integration contracts for the eastern regions and older packages.
 use baylee_world_engine::{ContentError, PackFormat, STARTER_PACK, Simulation, World};
 use baylee_world_protocol::{Disposition, NpcRole, Point, RegionMap, Zone, rpg};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 const V2: &[u8] = include_bytes!("../content/sonnenhain.json");
-const EAST: [Zone; 5] = [
+const EAST: [Zone; 9] = [
     Zone::Meadow,
     Zone::Fen,
     Zone::Ridge,
     Zone::Capital,
     Zone::Harbor,
+    Zone::Frost,
+    Zone::Gorge,
+    Zone::Bloom,
+    Zone::Summit,
 ];
 
 fn starter() -> Value {
@@ -34,6 +38,10 @@ fn region_graph_and_difficulty_come_from_the_loaded_pack() {
     assert_eq!(atlas.levels(Zone::Meadow), Some((1, 3)));
     assert_eq!(atlas.levels(Zone::Fen), Some((4, 6)));
     assert_eq!(atlas.levels(Zone::Ridge), Some((7, 10)));
+    assert_eq!(atlas.levels(Zone::Frost), Some((11, 15)));
+    assert_eq!(atlas.levels(Zone::Gorge), Some((16, 20)));
+    assert_eq!(atlas.levels(Zone::Bloom), Some((21, 25)));
+    assert_eq!(atlas.levels(Zone::Summit), Some((26, 30)));
     assert_eq!(atlas.levels(Zone::Capital), None);
     assert_eq!(atlas.levels(Zone::Harbor), None);
     let old = World::from_json(V2).unwrap().atlas();
@@ -56,9 +64,16 @@ fn v2_keeps_its_three_leases_and_all_existing_people_and_quests() {
     for &zone in previous.regions() {
         let old = previous.zone(zone);
         let current = world.zone(zone);
-        assert_eq!(current.npcs, old.npcs);
+        assert!(current.npcs.starts_with(&old.npcs));
+        assert!(
+            current.npcs[old.npcs.len()..]
+                .iter()
+                .all(|n| n.voice.is_none())
+        );
         assert_eq!(current.spawn, old.spawn);
-        assert!(current.exits.starts_with(&old.exits));
+        for gate in &old.exits {
+            assert_eq!(world.landing(gate.to, zone), Some(gate.at));
+        }
         for npc in &old.npcs {
             assert_eq!(world.npc(npc.id), Some((zone, npc)));
             assert_eq!(world.loot(npc.id), previous.loot(npc.id));
@@ -79,8 +94,11 @@ fn v2_keeps_its_three_leases_and_all_existing_people_and_quests() {
 #[test]
 fn missing_extra_or_duplicate_region_contents_fail_before_assignment() {
     let source = starter();
-    assert_eq!(source["version"], 3);
-    for name in ["dungeon", "meadow", "fen", "ridge", "capital", "harbor"] {
+    assert_eq!(source["version"], 4);
+    for name in [
+        "dungeon", "meadow", "fen", "ridge", "capital", "harbor", "frost", "gorge", "bloom",
+        "summit",
+    ] {
         let mut incomplete = source.clone();
         incomplete.as_object_mut().unwrap().remove(name);
         assert!(matches!(
@@ -166,6 +184,10 @@ fn the_eastern_frontier_offers_level_matched_encounters_without_a_quest() {
         (Zone::Meadow, 1..=3),
         (Zone::Fen, 4..=6),
         (Zone::Ridge, 7..=10),
+        (Zone::Frost, 11..=15),
+        (Zone::Gorge, 16..=20),
+        (Zone::Bloom, 21..=25),
+        (Zone::Summit, 26..=30),
     ] {
         let mut available = std::collections::BTreeSet::new();
         for npc in &world.zone(zone).npcs {
@@ -195,10 +217,23 @@ fn both_districts_have_services_and_the_mill_road_avoids_ambushes() {
     let area = world.zone(Zone::Meadow);
     assert_eq!(west.z, east.z);
     assert!(area.traversable(west, east));
+    patrols_clear_roads(&world, Zone::Meadow, |at| at.z.abs_diff(west.z) > 40);
+}
+
+#[test]
+fn ridge_patrols_keep_the_two_trunk_roads_clear() {
+    let world = World::builtin().unwrap();
+    patrols_clear_roads(&world, Zone::Ridge, |at| {
+        at.x.unsigned_abs() > 40 && at.z.unsigned_abs() > 40
+    });
+}
+
+fn patrols_clear_roads(world: &World, zone: Zone, safe: impl Fn(Point) -> bool) {
     // A brand new hero has no aggro reduction. The safe lane stays out of
     // the four-metre sight radius through every patrol's first circuit.
-    let mut sim = Simulation::new(&world, Zone::Meadow);
-    let mut enemies = area
+    let mut sim = Simulation::new(world, zone);
+    let mut enemies = world
+        .zone(zone)
         .npcs
         .iter()
         .filter(|n| n.disposition == Disposition::Aggressive)
@@ -206,7 +241,7 @@ fn both_districts_have_services_and_the_mill_road_avoids_ambushes() {
         .collect::<std::collections::BTreeMap<_, _>>();
     for _ in 0..500 {
         for (&id, at) in &enemies {
-            assert!(at.z.abs_diff(west.z) > 40, "ambush by {id} at {at:?}");
+            assert!(safe(*at), "ambush by {id} at {at:?} in {zone:?}");
         }
         for step in sim.tick().npcs {
             if let Some(at) = enemies.get_mut(&step.id) {

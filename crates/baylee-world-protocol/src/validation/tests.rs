@@ -427,6 +427,49 @@ fn npc_costumes_preserve_legacy_records_and_require_distinct_slots() {
 }
 
 #[test]
+fn local_extents_guard_snapshots_motion_and_return_points() {
+    let mut view = snapshot();
+    let outside = Point { x: -340, z: 445 };
+    let motion = |zone| Event::Motion {
+        zone,
+        actors: vec![],
+        npcs: vec![NpcPosition { id: 1, at: outside }],
+    };
+    assert!(!motion(Zone::Capital).valid());
+    assert!(motion(Zone::Summit).valid());
+    view.me.zone = Zone::Forest;
+    view.exits[0].to = Zone::Town;
+    assert!(view.valid());
+    view.npcs[0].at = outside;
+    assert!(!view.valid(), "older forest maps use the compact extent");
+    view.routes = crate::RegionMap::new([
+        (Zone::Forest, Zone::Town),
+        (Zone::Town, Zone::Forest),
+        (Zone::Town, Zone::Frost),
+        (Zone::Frost, Zone::Town),
+    ]);
+    assert!(view.valid());
+    view.exits[0].edge.x = -481;
+    assert!(!view.valid());
+    let mut inn = snapshot();
+    inn.me.portal = Some(crate::ReturnPortal {
+        origin: Zone::Forest,
+        at: outside,
+        town: Point::default(),
+    });
+    assert!(!inn.valid());
+    inn.routes = crate::RegionMap::new([
+        (Zone::Forest, Zone::Town),
+        (Zone::Town, Zone::Forest),
+        (Zone::Forest, Zone::Frost),
+        (Zone::Frost, Zone::Forest),
+    ]);
+    assert!(inn.valid());
+    inn.me.portal.as_mut().unwrap().town = outside;
+    assert!(!inn.valid());
+}
+
+#[test]
 fn owner_ids_locations_and_every_portrait_are_checked_before_drawing() {
     let mut view = snapshot();
     assert!(view.valid());

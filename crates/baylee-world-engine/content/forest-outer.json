@@ -1,0 +1,194 @@
+{
+  "obstacles": [
+    { "Rect": { "min": {"x":-379,"z":303}, "max": {"x":-318,"z":325} } },
+    { "Disc": { "center": {"x":-426,"z":301}, "radius":9 } },
+    { "Disc": { "center": {"x":-349,"z":-112}, "radius":10 } },
+    { "Disc": { "center": {"x":-378,"z":-156}, "radius":8 } },
+    { "Rect": { "min": {"x":-381,"z":-429}, "max": {"x":-319,"z":-419} } },
+    { "Disc": { "center": {"x":-387,"z":-365}, "radius":10 } },
+    { "Disc": { "center": {"x":-313,"z":-365}, "radius":10 } },
+    { "Disc": { "center": {"x":160,"z":-402}, "radius":12 } },
+    { "Rect": { "min": {"x":329,"z":-393}, "max": {"x":407,"z":-345} } },
+    { "Disc": { "center": {"x":347,"z":296}, "radius":13 } },
+    { "Disc": { "center": {"x":313,"z":374}, "radius":10 } },
+    { "Disc": { "center": {"x":389,"z":375}, "radius":11 } },
+    { "Disc": { "center": {"x":-429,"z":132}, "radius":26 } },
+    { "Disc": { "center": {"x":-296,"z":144}, "radius":21 } },
+    { "Disc": { "center": {"x":-166,"z":-408}, "radius":28 } },
+    { "Disc": { "center": {"x":105,"z":409}, "radius":19 } },
+    { "Disc": { "center": {"x":428,"z":145}, "radius":27 } },
+    { "Disc": { "center": {"x":435,"z":-151}, "radius":23 } }
+  ],
+  "scenery": [
+    { "model":"Stall","at":{"x":-348,"z":314},"yaw":0,"scale":90 },
+    { "model":"Crate","at":{"x":-372,"z":310},"yaw":14,"scale":95 },
+    { "model":"Crate","at":{"x":-373,"z":321},"yaw":338,"scale":89 },
+    { "model":"Brazier","at":{"x":-323,"z":319},"yaw":0,"scale":93 },
+    { "model":"Pine","at":{"x":-426,"z":301},"yaw":75,"scale":118 },
+    { "model":"Pine","at":{"x":-349,"z":-112},"yaw":247,"scale":149 },
+    { "model":"Crate","at":{"x":-340,"z":-105},"yaw":30,"scale":72 },
+    { "model":"Tree","at":{"x":-378,"z":-156},"yaw":104,"scale":95 },
+    { "model":"Wall","at":{"x":-365,"z":-424},"yaw":0,"scale":100 },
+    { "model":"Wall","at":{"x":-335,"z":-424},"yaw":0,"scale":100 },
+    { "model":"Arch","at":{"x":-350,"z":-424},"yaw":0,"scale":142 },
+    { "model":"Pillar","at":{"x":-387,"z":-368},"yaw":23,"scale":131 },
+    { "model":"Pillar","at":{"x":-313,"z":-368},"yaw":318,"scale":99 },
+    { "model":"Brazier","at":{"x":-387,"z":-357},"yaw":0,"scale":94 },
+    { "model":"Brazier","at":{"x":-313,"z":-357},"yaw":0,"scale":94 },
+    { "model":"Tree","at":{"x":160,"z":-402},"yaw":32,"scale":165 },
+    { "model":"House","at":{"x":358,"z":-369},"yaw":0,"scale":94 },
+    { "model":"Fence","at":{"x":405,"z":-372},"yaw":90,"scale":135 },
+    { "model":"Crate","at":{"x":396,"z":-369},"yaw":84,"scale":82 },
+    { "model":"Brazier","at":{"x":398,"z":-352},"yaw":0,"scale":110 },
+    { "model":"Tree","at":{"x":347,"z":296},"yaw":19,"scale":179 },
+    { "model":"Boulder","at":{"x":313,"z":374},"yaw":133,"scale":81 },
+    { "model":"Boulder","at":{"x":389,"z":375},"yaw":77,"scale":90 },
+    { "model":"Pillar","at":{"x":313,"z":374},"yaw":18,"scale":78 },
+    { "model":"Pillar","at":{"x":389,"z":375},"yaw":5,"scale":97 }
+  ],
+  "npcs": [
+    {
+      "id":430,"role":"Merchant","at":{"x":-346,"z":338},
+      "name":{"de":"Harzhändlerin Orla","en":"Orla the Resin Trader"},
+      "appearance":{"people":"Elf","gender":"Feminine","skin":3,"hair":4,"eyes":2,"cloak":2,"style":7,"face":4,"age":51},
+      "costume":{"coat":"Pilgrim","head":"Bare","shoulders":"Scarf","arms":"Wraps","dye":"Moss","trim":"Brass"},
+      "dialogue":{"de":"Ein Tropfen Harz macht die Nähte dicht. Für wunde Füße bleibe ich bei Bienenwachs.","en":"A drop of resin seals a seam. For sore feet I still swear by beeswax."},
+      "offers":[{"item":"Beeswax","price":3},{"item":"Boots","price":8},{"item":"MossCape","price":17},{"item":"Swiftsteps","price":16}]
+    },
+    {
+      "id":431,"role":"Guide","at":{"x":-390,"z":371},
+      "name":{"de":"Fährtenleser Mart","en":"Mart the Tracker"},
+      "appearance":{"people":"Catfolk","gender":"Masculine","skin":2,"hair":1,"eyes":3,"cloak":4,"style":5,"face":2,"age":38},
+      "costume":{"coat":"Falconer","head":"RangerCap","shoulders":"Fur","legs":"Chaps","feet":"Highboots","dye":"Umber","trim":"Copper"},
+      "dialogue":{"de":"Junge Tiere üben hier am Lager. Die alten ziehen weit nach Norden, bis zu den beiden Feuerschalen an der Ruine.","en":"The young ones practise here by camp. Their elders roam far north, all the way to the twin braziers at the ruin."},
+      "offers":[]
+    },
+    {
+      "id":432,"role":"Enemy","at":{"x":-258,"z":311},
+      "name":{"de":"Haselpfote","en":"Hazelpaw"},
+      "appearance":{"people":"Human","gender":"Feminine","skin":3,"hair":0,"eyes":1,"cloak":4,"style":2,"height":-11},
+      "costume":{"species":"Hare","coat":"Linen","head":"Bare","shoulders":"Scarf","dye":"Amber","trim":"Jade"},
+      "dialogue":{"de":"Wette um eine Nuss, dass ich schneller mische?","en":"Bet you a hazelnut I can shuffle faster."},
+      "offers":[]
+    },
+    {
+      "id":433,"role":"Enemy","at":{"x":-311,"z":-91},
+      "name":{"de":"Pechsieder Torm","en":"Torm the Pitch Burner"},
+      "appearance":{"people":"Dwarf","gender":"Masculine","skin":4,"hair":1,"eyes":0,"cloak":1,"style":4,"beard":6,"face":7,"age":63},
+      "costume":{"coat":"Hide","head":"Bare","arms":"Leather","feet":"Highboots","dye":"Graphite","trim":"Copper"},
+      "dialogue":{"de":"Ein Spiel, bis das Pech wieder Blasen wirft?","en":"A game while the pitch comes to a boil?"},
+      "offers":[]
+    },
+    {
+      "id":434,"role":"Enemy","at":{"x":-382,"z":-215},"disposition":"Aggressive",
+      "name":{"de":"Kiefernmarder","en":"Pine Prowler"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":4,"hair":0,"eyes":5,"cloak":0,"style":3,"height":-12},
+      "costume":{"species":"Fox","coat":"Ranger","head":"Bare","shoulders":"Fur","dye":"Umber","trim":"Obsidian"},
+      "dialogue":{"de":"Meine Lichtung. Mein Abendessen.","en":"My clearing. My supper."},
+      "offers":[]
+    },
+    {
+      "id":435,"role":"Enemy","at":{"x":180,"z":-350},
+      "name":{"de":"Rindenhüterin Bemra","en":"Bemra the Bark Keeper"},
+      "appearance":{"people":"Elf","gender":"Feminine","skin":2,"hair":5,"eyes":3,"cloak":4,"style":8,"face":7,"age":72},
+      "costume":{"species":"Dryad","coat":"Oracle","head":"Bare","arms":"Gilded","dye":"Moss","trim":"Jade"},
+      "dialogue":{"de":"Die Eiche hier ist älter als die Wege, die an ihr vorbeiführen.","en":"This oak is older than the paths that pass it."},
+      "offers":[]
+    },
+    {
+      "id":436,"role":"Enemy","at":{"x":-288,"z":-292},"disposition":"Aggressive",
+      "name":{"de":"Glockenflügel","en":"Belltower Wing"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":1,"hair":4,"eyes":4,"cloak":5,"style":2,"height":8},
+      "costume":{"species":"Raven","coat":"Scale","head":"Bare","shoulders":"Lamellar","dye":"Indigo","trim":"Brass"},
+      "dialogue":{"de":"Dein Schritt weckt die Steine!","en":"Your footfall wakes the stones!"},
+      "offers":[]
+    },
+    {
+      "id":437,"role":"Enemy","at":{"x":-350,"z":-386},
+      "name":{"de":"Orven, letzte Stimme","en":"Orven, Last Voice"},
+      "appearance":{"people":"Vampire","gender":"Masculine","skin":1,"hair":5,"eyes":5,"cloak":3,"style":7,"face":6,"age":68,"height":9},
+      "costume":{"coat":"Cathedral","head":"Circlet","shoulders":"Sunburst","arms":"Gilded","back":"Cape","dye":"Pearl","trim":"Obsidian"},
+      "dialogue":{"de":"Das letzte Läuten ging mir durch Mark und Bein. Noch heute kann ich den Ton halten.","en":"The last toll shook my bones. Even now I can hold that note."},
+      "offers":[]
+    },
+    {
+      "id":438,"role":"Warden","at":{"x":358,"z":-320},
+      "name":{"de":"Forstwartin Disa","en":"Forester Disa"},
+      "appearance":{"people":"Human","gender":"Feminine","skin":4,"hair":3,"eyes":0,"cloak":1,"style":9,"face":4,"age":39},
+      "costume":{"coat":"Ranger","head":"Bare","arms":"Leather","legs":"Chaps","feet":"Highboots","back":"Pennant","dye":"Moss","trim":"Silver"},
+      "dialogue":{"de":"Am Jagdhaus zählt man den Winter in Scheiten. Dieses Jahr haben wir noch drei Stapel übrig.","en":"At the lodge we measure winter in logs. We have three stacks left this year."},
+      "offers":[]
+    },
+    {
+      "id":439,"role":"Enemy","at":{"x":270,"z":-296},
+      "name":{"de":"Bogenmeister Klas","en":"Klas the Bowyer"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":2,"hair":3,"eyes":3,"cloak":4,"style":3,"age":46},
+      "costume":{"species":"Orc","coat":"Ranger","head":"Bare","arms":"Studded","legs":"Quilted","dye":"Oxblood","trim":"Copper"},
+      "dialogue":{"de":"Bei Gegenwind übe ich lieber mit Karten.","en":"I stick to cards when the wind blows in my face."},
+      "offers":[]
+    },
+    {
+      "id":440,"role":"Enemy","at":{"x":350,"z":350},
+      "name":{"de":"Hüter des Geweihs","en":"Keeper of the Antlers"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":1,"hair":3,"eyes":2,"cloak":1,"style":0,"physique":2,"height":7},
+      "costume":{"species":"Stag","coat":"Sentinel","head":"Bare","shoulders":"Sunburst","dye":"Pearl","trim":"Jade"},
+      "dialogue":{"de":"Zwischen diesen Steinen endet jede Jagd.","en":"Every hunt ends between these stones."},
+      "offers":[]
+    },
+    {
+      "id":441,"role":"Enemy","at":{"x":166,"z":325},
+      "name":{"de":"Lichtungstänzerin","en":"Glade Dancer"},
+      "appearance":{"people":"Elf","gender":"Feminine","skin":4,"hair":0,"eyes":1,"cloak":5,"style":4,"face":2,"age":28},
+      "costume":{"species":"Satyr","coat":"Linen","head":"Bare","arms":"Wraps","feet":"Sandals","dye":"Rose","trim":"Brass"},
+      "dialogue":{"de":"Ein Takt zum Ziehen, zwei zum Spielen.","en":"One beat to draw, two to play."},
+      "offers":[]
+    },
+    {
+      "id":442,"role":"Enemy","at":{"x":360,"z":-164},"disposition":"Aggressive",
+      "name":{"de":"Rotholzbrecher","en":"Redwood Crasher"},
+      "appearance":{"people":"Human","gender":"Masculine","skin":3,"hair":2,"eyes":4,"cloak":0,"style":1,"physique":2},
+      "costume":{"species":"Boar","coat":"Mail","head":"Bare","shoulders":"Spaulders","dye":"Oxblood","trim":"Obsidian"},
+      "dialogue":{"de":"Kein Zaun hält mich auf.","en":"No fence will hold me."},
+      "offers":[]
+    }
+  ],
+  "patrols": [
+    {"id":431,"route":[{"x":-420,"z":414},{"x":-345,"z":409}]},
+    {"id":432,"route":[{"x":-186,"z":311},{"x":-239,"z":364}]},
+    {"id":434,"route":[{"x":-310,"z":-206},{"x":-366,"z":-249}]},
+    {"id":435,"route":[{"x":97,"z":-320},{"x":148,"z":-368}]},
+    {"id":436,"route":[{"x":-258,"z":-380},{"x":-286,"z":-395}]},
+    {"id":438,"route":[{"x":393,"z":-279},{"x":353,"z":-266}]},
+    {"id":439,"route":[{"x":290,"z":-406}]},
+    {"id":441,"route":[{"x":212,"z":346},{"x":174,"z":390}]},
+    {"id":442,"route":[{"x":283,"z":-145},{"x":325,"z":-98}]}
+  ],
+  "tiers": [{"id":434,"tier":1},{"id":435,"tier":1},{"id":436,"tier":1},{"id":437,"tier":2},{"id":439,"tier":1},{"id":440,"tier":1},{"id":442,"tier":1}],
+  "loot": [
+    {"id":432,"level":1,"xp":45,"gold":5,"gear":"Boots","card":false,"respawn_secs":25,"enemy_life":5},
+    {"id":441,"level":2,"xp":55,"gold":6,"gear":"Band","card":false,"respawn_secs":30,"enemy_life":6},
+    {"id":433,"level":3,"xp":65,"gold":7,"gear":"Mantle","card":false,"respawn_secs":35,"enemy_life":6},
+    {"id":434,"level":4,"xp":72,"gold":7,"gear":"BoarCap","card":false,"respawn_secs":38,"enemy_life":7},
+    {"id":440,"level":5,"xp":82,"gold":9,"gear":"BoneTorc","card":false,"respawn_secs":50,"enemy_life":8,"enemy_opening":"Supplies"},
+    {"id":435,"level":6,"xp":90,"gold":10,"gear":"MossCape","card":false,"respawn_secs":55,"enemy_life":9,"enemy_opening":"Insight"},
+    {"id":439,"level":7,"xp":100,"gold":10,"gear":"StormGuard","card":false,"respawn_secs":58,"enemy_life":9,"enemy_opening":"Fortune"},
+    {"id":442,"level":8,"xp":112,"gold":11,"gear":"Irontreads","card":false,"respawn_secs":60,"enemy_life":10},
+    {"id":436,"level":9,"xp":128,"gold":12,"gear":"StarCirclet","card":false,"respawn_secs":70,"enemy_life":11,"enemy_opening":"Wisdom"},
+    {"id":437,"level":10,"xp":175,"gold":19,"gear":"PhoenixCloak","card":true,"respawn_secs":120,"enemy_life":13,"enemy_opening":"Insight","reinforcements":[436,0,0]}
+  ],
+  "profiles": [
+    {"id":430,"personality":{"de":"sparsam und gastlich","en":"thrifty and welcoming"},"history":{"de":"Von Torm lernte ich, Pech zu sieden.","en":"Torm taught me to boil pitch."}},
+    {"id":431,"personality":{"de":"geduldiger Lehrer","en":"patient teacher"},"history":{"de":"Meine ersten Spuren im Wald gehörten einem Hasen.","en":"The first tracks I followed belonged to a hare."}},
+    {"id":432,"personality":{"de":"flink und vergnügt","en":"nimble and merry"},"history":{"de":"Mart baute mir einen Tisch aus Rinde.","en":"Mart built me a table out of bark."}},
+    {"id":433,"personality":{"de":"nimmt sich Zeit","en":"takes his time"},"history":{"de":"Meine erste Kelle klebt noch am Kessel.","en":"My first ladle is still stuck to the pot."}},
+    {"id":434,"personality":{"de":"schützt das Revier","en":"territorial"},"history":{"de":"Die große Kiefer war mein erster Schlafplatz.","en":"My first den was in the tall pine."}},
+    {"id":435,"personality":{"de":"hört lange zu","en":"a patient listener"},"history":{"de":"Die Eiche wuchs aus einer Eichel meiner Mutter.","en":"My mother planted the acorn that grew into this oak."}},
+    {"id":436,"personality":{"de":"duldet keinen Lärm","en":"detests noise"},"history":{"de":"Mein Nest lag im alten Glockenstuhl.","en":"I nested in the old bell frame."}},
+    {"id":437,"personality":{"de":"spricht in tiefen Tönen","en":"speaks in low notes"},"history":{"de":"Als der Turm fiel, sang ich die volle Stunde zu Ende.","en":"When the tower fell I sang out the rest of the hour."}},
+    {"id":438,"personality":{"de":"plant weit voraus","en":"plans ahead"},"history":{"de":"Ich habe schon zwei Winter im Jagdhaus verbracht.","en":"I have spent two winters at the lodge."}},
+    {"id":439,"personality":{"de":"ehrgeizig und genau","en":"ambitious and precise"},"history":{"de":"Meine Bogenlehre begann im Jagdhaus.","en":"My bowyer’s apprenticeship began at the lodge."}},
+    {"id":440,"personality":{"de":"würdevoll und wachsam","en":"dignified and vigilant"},"history":{"de":"Mein Vater stellte die beiden Steine auf.","en":"My father raised the two stones."}},
+    {"id":441,"personality":{"de":"zählt ihre Schritte","en":"counts her steps"},"history":{"de":"Ich lernte Tanzen bei den Flötenspielern von Sternhafen.","en":"The pipers of Starhaven taught me to dance."}},
+    {"id":442,"personality":{"de":"stur und ungestüm","en":"stubborn and rash"},"history":{"de":"Seit dem Sturm breche ich die morschen Stämme entzwei.","en":"Since the storm I have split rotten trunks in two."}}
+  ]
+}
