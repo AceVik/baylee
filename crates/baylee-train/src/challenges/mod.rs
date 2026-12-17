@@ -1,6 +1,7 @@
 //! Bounded offline challenge generation with fresh execution and semantic certificates.
 //! No candidate leaves this module without three independently replayed winning routes.
 
+pub mod mana;
 mod presets;
 mod publication;
 mod semantic;
@@ -41,6 +42,9 @@ pub struct Certified {
     pub deck: String,
     /// Three distinct proofs spanning two terminal damage families.
     pub proofs: Vec<Proof>,
+    /// The Mana-AI the proofs were played and resumed against (payment mode and
+    /// model sum). A challenge is valid only for the host that seats the same.
+    pub mana: mana::Identity,
 }
 
 /// Input/turn caps are deterministic. Wall time only cancels a candidate; never alters a move.
@@ -127,9 +131,10 @@ fn certify(
     let mut families = BTreeSet::new();
     let mut wins = 0;
     let mut unclassified = 0;
+    let payment = mana::payment();
     let mut stats = solve::Statistics::default();
     for solver in solve::strategies(kind) {
-        let Some(run) = solve::run(&preset, solver, limits, &mut stats)? else {
+        let Some(run) = solve::run(&preset, solver, limits, &mut stats, payment)? else {
             continue;
         };
         wins += 1;
@@ -197,6 +202,7 @@ fn certify(
         package,
         deck,
         proofs,
+        mana: mana::Identity::of(payment),
     })
 }
 

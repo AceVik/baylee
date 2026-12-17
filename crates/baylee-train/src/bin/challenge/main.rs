@@ -115,6 +115,7 @@ fn generate(args: &Args) -> Result<()> {
         "fresh_execution": true,
         "exact_replay": true,
         "policy_resumption": true,
+        "mana_ai": candidate.mana.report(),
     });
     stock::private_write(
         &args.out.join("report.json"),
