@@ -30,7 +30,7 @@ card!(
     oracle_id = "5a2dfff5-9dba-42f5-bcca-918c16f23807",
     scryfall_id = "2fb8dace-c604-40fc-bbd4-5add5deb041a",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Alchemist's Talent",
         mana_cost = mana!("{3}{R}"),

@@ -82,6 +82,11 @@ fn no_granted_mana_ability_charges_more_than_the_tap() {
     // `check_goldspan_dragon_priced_grant` also pairs Goldspan Dragon with
     // Mimic (a Treasure artifact), checks both mana fields stay `None`,
     // sacrifices the Treasure, and verifies `{R}{R}` enters the pool.
+    // `enchantments::classes::mv_4::alchemist_s_talent` plays Alchemist's
+    // Talent on a real board: before level 2 a Treasure offers only its own
+    // ability; from level 2 the granted one sacrifices it for exactly two red
+    // mana without the stack, the Class staying. Its `{T}` plus `SacrificeSelf`
+    // is Goldspan Dragon's shape, whose projection the board above checks.
     // None of these grants can be planned by the AI today;
     // docs/ai-coverage-todo.md records the price-aware planning debt.
     // Sort names so this is membership, independent of generated index order.
@@ -90,6 +95,7 @@ fn no_granted_mana_ability_charges_more_than_the_tap() {
     assert_eq!(
         priced,
         [
+            "Alchemist's Talent",
             "Basal Sliver",
             "Forgotten Monument",
             "Goldspan Dragon",

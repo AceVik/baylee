@@ -55,11 +55,13 @@ batch` admitted them as `Generated`:
   Wicked Worm.
 
 Three more precons are offered: M15 Price of Glory, M19 Eternal Thirst
-and WOE Backup Beatdown.
+and WOE Backup Beatdown. Alchemist's Talent is `Implemented`: its card test
+plays both its levels at a table of three, because its Treasure grant is a
+priced mana grant the AI guard names (`docs/ai-coverage-todo.md`).
 
 `validate` before: 27,991 cards conform (27,541 finished: 2,790
 hand-owned, 24,751 machine-owned, 13,397 untested; 450 stubs). After:
-28,006 (27,556 finished: 2,790 hand-owned, 24,766 machine-owned, 13,403
+28,006 (27,556 finished: 2,790 hand-owned, 24,766 machine-owned, 13,402
 untested; 450 stubs).
 
 ## What the twelve cards' reader rules reach — 2026-12-16
