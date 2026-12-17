@@ -183,7 +183,17 @@ fn popover_readout_text(
         .spawn((
             readout,
             Text::new(""),
-            TextLayout::new(Justify::Left, LineBreak::WordOrCharacter),
+            // These values start empty. A character break gives the flex
+            // pass a one-glyph minimum and can turn the status into a
+            // vertical stack on the next reading. Only prose may wrap.
+            if matches!(
+                readout,
+                Readout::Status | Readout::RoundShort | Readout::Cache
+            ) {
+                TextLayout::new(Justify::Left, LineBreak::WordBoundary)
+            } else {
+                TextLayout::no_wrap()
+            },
             Node {
                 min_width: px_fixed(0.0),
                 ..default()
@@ -201,6 +211,7 @@ fn column(commands: &mut Commands, kit: Kit, gap: f32) -> Entity {
     commands
         .spawn((
             Node {
+                width: percent(100),
                 flex_direction: FlexDirection::Column,
                 row_gap: kit.m.px(gap),
                 flex_shrink: 0.0,
@@ -232,7 +243,7 @@ fn caption(commands: &mut Commands, kit: Kit, label: Phrase) -> Entity {
     commands
         .spawn((
             Text::new(label.text(kit.language)),
-            TextLayout::new(Justify::Left, LineBreak::WordOrCharacter),
+            TextLayout::new(Justify::Left, LineBreak::WordBoundary),
             crate::hud::tf(kit.fonts, kit.m.small),
             TextColor(tokens::MUTED),
             Node {
@@ -244,9 +255,24 @@ fn caption(commands: &mut Commands, kit: Kit, label: Phrase) -> Entity {
         .id()
 }
 
+/// Text to the left of a fixed-width number takes the remainder of a row.
+/// A column caption instead keeps its intrinsic height.
+fn row_caption(commands: &mut Commands, kit: Kit, label: Phrase) -> Entity {
+    let name = caption(commands, kit, label);
+    commands
+        .entity(name)
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.flex_basis = px(0);
+            node.flex_grow = 1.;
+            node.flex_shrink = 1.;
+        });
+    name
+}
+
 fn metric(commands: &mut Commands, kit: Kit, label: Phrase, value: Readout) -> Entity {
     let line = row(commands, kit);
-    let name = caption(commands, kit, label);
+    let name = row_caption(commands, kit, label);
     let value = popover_readout_text(commands, kit, value, tokens::INK, kit.m.small, true);
     commands
         .entity(value)
@@ -266,7 +292,11 @@ fn headline(commands: &mut Commands, kit: Kit) -> Entity {
     commands
         .entity(heading)
         .entry::<Node>()
-        .and_modify(|mut n| n.flex_shrink = 1.);
+        .and_modify(|mut n| {
+            n.width = percent(74);
+            n.flex_grow = 1.;
+            n.flex_shrink = 1.;
+        });
     let title = commands
         .spawn((
             Text::new(Phrase::CardFillPanelTitle.text(kit.language)),
@@ -355,7 +385,7 @@ fn rates(commands: &mut Commands, kit: Kit) -> Entity {
     ] {
         let block = column(commands, kit, 2.);
         commands.entity(block).entry::<Node>().and_modify(|mut n| {
-            n.flex_basis = px(0);
+            n.width = percent(30);
             n.flex_grow = 1.;
         });
         let name = caption(commands, kit, name);
@@ -522,7 +552,7 @@ fn actions(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
 fn speed_chart(commands: &mut Commands, kit: Kit) -> Entity {
     let area = column(commands, kit, 4.);
     let legend = row(commands, kit);
-    let title = caption(commands, kit, Phrase::CardFillSpeedChart);
+    let title = row_caption(commands, kit, Phrase::CardFillSpeedChart);
     let peak = popover_readout_text(
         commands,
         kit,
@@ -631,21 +661,22 @@ mod tests {
             app.update();
             app.update();
             let outer = bounds(app.world(), panel);
-            assert!(
-                outer.height() > 0. && outer.height() + kit.m.header + 12. < 720.,
-                "{outer:?}"
-            );
             let mut values = app.world_mut().query::<(Entity, &Text)>();
             for (entity, value) in values.iter(app.world()) {
                 let inner = bounds(app.world(), entity);
                 assert!(
                     outer.contains(inner.center())
                         && inner.min.x >= outer.min.x
-                        && inner.max.x <= outer.max.x,
+                        && inner.max.x <= outer.max.x
+                        && inner.height() <= kit.m.small * 6.,
                     "{lang:?} {}: {inner:?} outside {outer:?}",
                     value.0
                 );
             }
+            assert!(
+                outer.height() > 0. && outer.height() + kit.m.header + 12. < 720.,
+                "{outer:?}"
+            );
         }
     }
 }

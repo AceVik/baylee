@@ -1493,19 +1493,20 @@ fn an_unnamed_gateway_shows_its_address_once_in_the_connection_popover() {
     assert_eq!(said(&mut app, address), 1);
 }
 
-/// With a name, the popover keeps its title and address off the resting screen.
+/// The wide bar names the chosen gateway. Its address belongs to the
+/// popover, which identifies the same gateway above the statistics.
 #[test]
 fn a_named_gateway_keeps_its_name_and_address_in_the_connection_popover() {
     let address = "https://named.test";
     let mut app = at_the_tables_of(address, Some("The Back Room"));
-    assert_eq!(said(&mut app, "The Back Room"), 0);
+    assert_eq!(said(&mut app, "The Back Room"), 1);
     assert_eq!(said(&mut app, address), 0);
     press(
         &mut app,
         Press::Header(super::super::header::HeaderPress::Gateway),
     );
     app.update();
-    assert_eq!(said(&mut app, "The Back Room"), 1);
+    assert_eq!(said(&mut app, "The Back Room"), 2);
     assert_eq!(said(&mut app, address), 1);
 }
 

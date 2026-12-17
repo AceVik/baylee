@@ -796,14 +796,22 @@ fn gateway_metrics_update_while_the_header_and_page_stay_mounted() {
     use crate::shellkit::header::GatewayMetric;
 
     let mut app = headless();
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_millis(16),
+    ));
     stocked(&mut app);
-    app.world_mut()
-        .resource_mut::<LobbyState>()
-        .lobby
-        .apply(LobbyEvent::Games(GameListing::default()));
+    // Let poll bind the signed-in preferences and draw the first page
+    // before measuring the cost of a stats-only reply.
+    let epoch = app.world().resource::<LobbyState>().gateway_epoch;
+    let mailbox = app.world().resource::<Mailbox>().clone();
+    mailbox.0.lock().unwrap().push(Reply::Remote(
+        epoch,
+        Box::new(Reply::Event(LobbyEvent::Games(GameListing::default()))),
+    ));
     window(&mut app, 1920., 1080.);
-    app.update();
-    app.update();
+    for _ in 0..4 {
+        app.update();
+    }
     let mut metrics = app.world_mut().query::<(Entity, &GatewayMetric, &Text)>();
     let mut read = |app: &App| {
         metrics
@@ -816,7 +824,6 @@ fn gateway_metrics_update_while_the_header_and_page_stay_mounted() {
     assert_eq!(initial, "— online");
     let rebuilds = app.world().resource::<UiRebuilds>().total;
     for (count, label) in [(0, "0 online"), (1, "1 online"), (2500, "2,500 online")] {
-        let epoch = app.world().resource::<LobbyState>().gateway_epoch;
         let stats = LobbyStats {
             players_online: count,
             ..Default::default()
@@ -829,8 +836,7 @@ fn gateway_metrics_update_while_the_header_and_page_stay_mounted() {
         } else {
             Reply::Stats(stats)
         };
-        app.world()
-            .resource::<Mailbox>()
+        mailbox
             .0
             .lock()
             .unwrap()
@@ -838,7 +844,12 @@ fn gateway_metrics_update_while_the_header_and_page_stay_mounted() {
         app.update();
         app.update();
         assert_eq!(read(&app), (before, label.to_owned()));
-        assert_eq!(app.world().resource::<UiRebuilds>().total, rebuilds);
+        let draws = app.world().resource::<UiRebuilds>();
+        assert_eq!(
+            draws.total, rebuilds,
+            "{label}: state {} prefs {} cast {} frame {}",
+            draws.state, draws.prefs, draws.cast, draws.frame,
+        );
     }
 }
 

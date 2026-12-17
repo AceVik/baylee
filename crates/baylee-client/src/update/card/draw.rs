@@ -158,7 +158,10 @@ fn meter_part(
             Node {
                 width: percent(100),
                 justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Baseline,
+                // Reserve the larger percentage line before the first
+                // reading. The stage text alone is six pixels shorter.
+                min_height: px((kit.m.text * 1.7).ceil()),
+                align_items: AlignItems::Center,
                 column_gap: kit.m.px(8.0),
                 ..default()
             },
@@ -185,6 +188,11 @@ fn meter_part(
     let share = commands
         .spawn((
             ProgressPercent,
+            Node {
+                min_width: px(kit.m.text * 3.6),
+                flex_shrink: 0.0,
+                ..default()
+            },
             Text::new(share),
             counting(kit.fonts, kit.m.text),
             TextColor(if stage == Fetch::Paused {
@@ -192,7 +200,7 @@ fn meter_part(
             } else {
                 tokens::ACCENT
             }),
-            TextLayout::no_wrap(),
+            TextLayout::new(Justify::Right, LineBreak::NoWrap),
             Pickable::IGNORE,
         ))
         .id();
@@ -285,7 +293,7 @@ fn graph_row(
                 // Reserve the graph and three caption lines from the first
                 // reading. The bottom-anchored title must not bounce as
                 // rates, streams, retries and resumed bytes appear.
-                min_height: px(kit.m.small * 3.9 + kit.m.scaled(12.0)),
+                min_height: px((kit.m.small * 4.65).ceil() + kit.m.scaled(12.0)),
                 padding: UiRect::axes(kit.m.px(10.), kit.m.px(6.)),
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
