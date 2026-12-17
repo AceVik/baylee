@@ -521,4 +521,5 @@
     TokenPrinting { token: 1427, name: "Replicated Ring", scryfall_id: "092bc98e-cca1-4d8e-bcde-074621280fed", set: "tmoc", number: "41" },
     TokenPrinting { token: 1428, name: "Kraken", scryfall_id: "ca17c7b2-180a-4bd1-9ab2-152f8f656dba", set: "tiko", number: "6" },
     TokenPrinting { token: 1429, name: "Elemental", scryfall_id: "17057115-9163-4f91-b2b9-8387ea547c9d", set: "tc20", number: "3" },
+    TokenPrinting { token: 1431, name: "Giant Warrior", scryfall_id: "c1a41d0d-aaf5-4cb4-a9db-07992c57e436", set: "tmma", number: "1" },
 ]
