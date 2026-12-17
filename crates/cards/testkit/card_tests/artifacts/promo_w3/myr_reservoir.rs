@@ -17,8 +17,7 @@ fn contagion_clasp() -> CardIndex {
     card_index("43f2d81e-aa01-4fa9-9046-6a27a05dbd2d")
 }
 
-#[test]
-fn myr_reservoir_mana_pays_only_myr_and_ability_returns_graveyard_myr() {
+fn myr_reservoir_mana_pays_only_myr_and_ability_returns_graveyard_myr_at(revision: u16) {
     let p0 = PlayerId::new(0);
     let mut engine = Duel::new(SEED, forest())
         .battlefield(
@@ -33,6 +32,10 @@ fn myr_reservoir_mana_pays_only_myr_and_ability_returns_graveyard_myr() {
             ],
         )
         .hand(0, &[gold_myr(), contagion_clasp(), ornithopter()])
+        .house_rules(baylee_core::preset::HouseRules {
+            rules_revision: revision,
+            ..baylee_core::preset::HouseRules::default()
+        })
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
@@ -90,4 +93,17 @@ fn myr_reservoir_mana_pays_only_myr_and_ability_returns_graveyard_myr() {
     pass_until(&mut engine, stack_is_empty);
 
     assert_eq!(in_hand(&engine, p0, gold_myr()), Some(gy_myr));
+}
+
+/// Played at rules revision 3, which changed the card in the regeneration
+/// of 17.12.2026, and at 2, which plays its legacy copy
+/// (`COMPAT(rules_revision 3)`).
+#[test]
+fn myr_reservoir_mana_pays_only_myr_and_ability_returns_graveyard_myr() {
+    myr_reservoir_mana_pays_only_myr_and_ability_returns_graveyard_myr_at(
+        baylee_core::preset::RULES_REVISION - 1,
+    );
+    myr_reservoir_mana_pays_only_myr_and_ability_returns_graveyard_myr_at(
+        baylee_core::preset::RULES_REVISION,
+    );
 }

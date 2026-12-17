@@ -74,6 +74,26 @@ pub fn game_now(
     )
 }
 
+/// [`game`] at rules revision `revision`: a card a revision changed is
+/// played at both sides of it (`docs/cards.md` §"A fix that changes how a
+/// card plays").
+#[track_caller]
+pub fn game_at(
+    revision: u16,
+    seed: u64,
+    p0_board: &[CardIndex],
+    p1_board: &[CardIndex],
+    p0_hand: &[CardIndex],
+    p1_hand: &[CardIndex],
+) -> Engine<RegistryLookup> {
+    game_at_with(revision, seed, p0_board, p1_board, p0_hand, p1_hand, |e| {
+        panic!(
+            "nothing was expected before the main phase, got {:?}",
+            e.pending()
+        )
+    })
+}
+
 /// [`game_with`] at rules revision `revision`.
 #[track_caller]
 pub fn game_at_with(

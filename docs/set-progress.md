@@ -22,24 +22,26 @@ five respelling fixes, and reads 27,625 of 34,484 scripts in full.
 Without them it read 27,621 over the old corpus and 27,620 over the new
 one.
 
-A full codegen run rewrote 103 pool files, the ability-line table and
-the script index:
+A full codegen run rewrote 96 pool files (after the review kept seven
+at their old reading), the ability-line table and the script index:
 
-- **70 cards play differently from rules revision 3**, each with a legacy
+- **65 cards play differently from rules revision 3**, each with a legacy
   copy:
   - 7 counter lines now go on their source (Nurturing Pixie's rule);
   - 2 stubs are read in full (Mesmeric Fiend, Tayam, Luminous Enigma);
   - 2 cards become stubs (Not Dead After All, Reality Scramble: upstream
     respelled them);
   - 2 cards follow upstream fixes (Deepway Navigator, Kishla Skimmer);
-  - 57 take reader rules written since their files were generated.
+  - 52 take reader rules written since their files were generated.
 - **9 cards are promoted** to `Implemented` (tests existed, rules
-  unchanged).
+  unchanged); Lux Artillery changes only its pinned printing.
 - **20 files change only in source text.**
-- **Kept or held back:** Dodecapod stays a held stub. Lazav, Familiar
-  Stranger, Yuna's Decision and Warren Weirding keep their older
-  reading, because the review found the current reader worse
-  (`docs/generated-held-back.md`).
+- **Kept or held back:** Dodecapod stays a held stub. Seven cards keep
+  their older reading, because the review found the current reader
+  worse (`docs/generated-held-back.md`): Lazav, Familiar Stranger,
+  Yuna's Decision and Warren Weirding, and four imprint cards that would
+  ask "may" twice (Isochron Scepter, Soul Foundry, Spellbinder, Prototype
+  Portal).
 
 The reader then read 15 cards in full that the pool lacked, and `xtask
 batch` admitted them as `Generated`:

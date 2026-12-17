@@ -11,8 +11,9 @@ fn renewing_touch() -> CardIndex {
 /// Renewing Touch ({G}) targets any number of creature cards in your own
 /// graveyard (excluding noncreature cards and opponents' graveyards) and
 /// shuffles the chosen cards into your library.
-#[test]
-fn renewing_touch_shuffles_chosen_creature_cards_from_your_graveyard_into_library() {
+fn renewing_touch_shuffles_chosen_creature_cards_from_your_graveyard_into_library_at(
+    revision: u16,
+) {
     let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
     let mut engine = Duel::new(4029, forest())
         .battlefield(0, &[forest()])
@@ -27,6 +28,10 @@ fn renewing_touch_shuffles_chosen_creature_cards_from_your_graveyard_into_librar
             ],
         )
         .hand(1, &[fangren_hunter()])
+        .house_rules(baylee_core::preset::HouseRules {
+            rules_revision: revision,
+            ..baylee_core::preset::HouseRules::default()
+        })
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
@@ -88,4 +93,17 @@ fn renewing_touch_shuffles_chosen_creature_cards_from_your_graveyard_into_librar
     assert!(in_graveyard(&engine, p0, plains()).is_some());
     assert!(in_graveyard(&engine, p1, fangren_hunter()).is_some());
     assert!(in_graveyard(&engine, p0, renewing_touch()).is_some());
+}
+
+/// Played at rules revision 3, which changed the card in the regeneration
+/// of 17.12.2026, and at 2, which plays its legacy copy
+/// (`COMPAT(rules_revision 3)`).
+#[test]
+fn renewing_touch_shuffles_chosen_creature_cards_from_your_graveyard_into_library() {
+    renewing_touch_shuffles_chosen_creature_cards_from_your_graveyard_into_library_at(
+        baylee_core::preset::RULES_REVISION - 1,
+    );
+    renewing_touch_shuffles_chosen_creature_cards_from_your_graveyard_into_library_at(
+        baylee_core::preset::RULES_REVISION,
+    );
 }

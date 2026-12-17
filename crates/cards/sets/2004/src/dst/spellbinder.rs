@@ -28,9 +28,7 @@ card!(
         triggered!(
             Trigger::ETB,
             &[Effect::MayDo {
-                effects: &[Effect::MayDo {
-                    effects: &[Effect::ExileChosenFromHandWithSource(&IMPRINT1)]
-                }]
+                effects: &[Effect::ExileChosenFromHandWithSource(&IMPRINT1)]
             }]
         ),
         triggered!(

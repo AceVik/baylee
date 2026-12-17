@@ -97,11 +97,9 @@ mod r2_hargilde_kindly_runechanter;
 mod r2_heirloom_mirror;
 mod r2_hero_of_oxid_ridge;
 mod r2_highway_robbery;
-mod r2_isochron_scepter;
 mod r2_kishla_skimmer;
 mod r2_lion_sash;
 mod r2_lochmere_serpent;
-mod r2_lux_artillery;
 mod r2_magmatic_chasm;
 mod r2_memory_worm;
 mod r2_mesmeric_fiend;
@@ -113,7 +111,6 @@ mod r2_olivia_voldaren;
 mod r2_oracle_of_tragedy;
 mod r2_orb_of_dragonkind;
 mod r2_perpetual_timepiece;
-mod r2_prototype_portal;
 mod r2_pyrophobia;
 mod r2_razia_boros_archangel;
 mod r2_reality_scramble;
@@ -124,8 +121,6 @@ mod r2_seismic_elemental;
 mod r2_seismic_stomp;
 mod r2_slobad_iron_goblin;
 mod r2_smokebraider;
-mod r2_soul_foundry;
-mod r2_spellbinder;
 mod r2_stoneshock_giant;
 mod r2_student_of_elements;
 mod r2_sworn_defender;
@@ -386,11 +381,6 @@ static ROWS: &[Row] = &[
         old: &r0_hungry_for_more::CARD,
     },
     Row {
-        card: baylee_core::generated::index::ISOCHRON_SCEPTER,
-        fixed_in: 3,
-        old: &r2_isochron_scepter::CARD,
-    },
-    Row {
         card: baylee_core::generated::index::KAVARON_HARRIER,
         fixed_in: 1,
         old: &r0_kavaron_harrier::CARD,
@@ -424,11 +414,6 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::LOVE_SONG_OF_NIGHT_AND_DAY,
         fixed_in: 1,
         old: &r0_love_song_of_night_and_day::CARD,
-    },
-    Row {
-        card: baylee_core::generated::index::LUX_ARTILLERY,
-        fixed_in: 3,
-        old: &r2_lux_artillery::CARD,
     },
     Row {
         card: baylee_core::generated::index::MAGMATIC_CHASM,
@@ -514,11 +499,6 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::PRINCESS_IRULAN_CORRINO,
         fixed_in: 1,
         old: &r0_princess_irulan_corrino::CARD,
-    },
-    Row {
-        card: baylee_core::generated::index::PROTOTYPE_PORTAL,
-        fixed_in: 3,
-        old: &r2_prototype_portal::CARD,
     },
     Row {
         card: baylee_core::generated::index::PURPHOROS_S_INTERVENTION,
@@ -609,16 +589,6 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SOLDEVI_HERETIC,
         fixed_in: 1,
         old: &r0_soldevi_heretic::CARD,
-    },
-    Row {
-        card: baylee_core::generated::index::SOUL_FOUNDRY,
-        fixed_in: 3,
-        old: &r2_soul_foundry::CARD,
-    },
-    Row {
-        card: baylee_core::generated::index::SPELLBINDER,
-        fixed_in: 3,
-        old: &r2_spellbinder::CARD,
     },
     Row {
         card: baylee_core::generated::index::STATURE_SIZE_SHIFTER,
