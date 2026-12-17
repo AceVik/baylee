@@ -48,8 +48,10 @@ pub fn sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
 /// [`sources`], with or without the taps that ask the player something
 /// ([`add_taps_that_ask`]). A payment window is answered in one action and
 /// has no answer for the question such a tap raises, so it is planned
-/// without them.
-fn sources_in(view: &PlayerView, legal: &LegalActions, asking: bool) -> Vec<Source> {
+/// without them, and so is what stages a tap in it (a pip, a row of the
+/// sheet): such a tap is sent on its own, as any other activation is.
+#[must_use]
+pub fn sources_in(view: &PlayerView, legal: &LegalActions, asking: bool) -> Vec<Source> {
     let mut sources = Vec::new();
 
     // The CR 305.6 shortcut. The colours follow from the *projected* subtypes
@@ -165,8 +167,12 @@ fn sources_in(view: &PlayerView, legal: &LegalActions, asking: bool) -> Vec<Sour
 /// reads colours and nothing the player decides. The seat's reading counts
 /// them, with the permanents their cost may spend ([`Source::fodder`]) and
 /// never more sacrifices than there are permanents to sacrifice
-/// ([`baylee_ai::seat_mana_sources`]), and this adds exactly those, one per
-/// permanent this reading has no source for.
+/// ([`baylee_ai::seat_mana_sources`]). Where any such tap is on offer, this
+/// adds every source of the seat's reading whose permanent this reading has
+/// no source for: the asking taps, and with them any other permanent the
+/// seat reads and this does not. Discards are not capped here: how many
+/// cards a discard may take depends on the spell paid for, and
+/// `restrained` counts them per payment.
 fn add_taps_that_ask(sources: &mut Vec<Source>, view: &PlayerView, legal: &LegalActions) {
     let asks = legal.abilities.iter().any(|&(id, index)| {
         matches!(
@@ -447,25 +453,332 @@ fn plan_spend(
     except: Option<baylee_core::ids::ObjectId>,
     admit: Option<&dyn Fn(baylee_core::ids::ObjectId) -> bool>,
 ) -> Option<baylee_client_core::manaplan::Plan> {
-    plan_spend_own(spend, cost, pool, view, legal, plain, life, except, admit).or_else(|| {
+    let Restrained {
+        kept: plain,
+        dropped,
+        touched,
+    } = restrained(view, spend, plain);
+    // This client's planner reads `plain` as kept, and a permanent dropped
+    // whole stays out of its restricted taps too.
+    let admit_whole = |id: baylee_core::ids::ObjectId| {
+        !dropped.contains(&id) && admit.is_none_or(|admit| admit(id))
+    };
+    let admit_own: Option<&dyn Fn(baylee_core::ids::ObjectId) -> bool> =
+        if admit.is_some() || !dropped.is_empty() {
+            Some(&admit_whole)
+        } else {
+            None
+        };
+    // The seat's planner reads the board itself: every permanent a mode of
+    // which was left out stays out of it whole.
+    let admit_kept = |id: baylee_core::ids::ObjectId| {
+        !touched.contains(&id) && admit.is_none_or(|admit| admit(id))
+    };
+    plan_spend_own(
+        spend, cost, pool, view, legal, &plain, life, except, admit_own,
+    )
+    .or_else(|| {
         // A Phyrexian symbol is settled with life only where the caller
         // offered the life: the seat's planner always has it to give.
         if life.is_none() && cost.phyrexian_count() > 0 {
             return None;
         }
         match spend {
-            Spend::Cast(spell, way) => baylee_ai::plan_for_spell_assisted(
-                cost,
-                pool,
-                view,
-                legal,
-                spell,
-                way,
-                admit.unwrap_or(&|_| true),
-            ),
+            Spend::Cast(spell, way) => {
+                baylee_ai::plan_for_spell_assisted(cost, pool, view, legal, spell, way, &admit_kept)
+            }
             _ => None,
         }
     })
+    .and_then(|plan| sacrifices_last(view, plan))
+}
+
+/// The cost parts of the ability `tap` activates on `id`; none for the
+/// CR 305.6 shortcut.
+fn tap_parts(view: &PlayerView, id: baylee_core::ids::ObjectId, tap: Tap) -> &'static [CostPart] {
+    match tap {
+        Tap::Ability(index) => match ability_at(view, id, index) {
+            Some(
+                AbilityDef::Activated { cost, .. } | AbilityDef::ActivatedConditional { cost, .. },
+            ) => cost.parts,
+            _ => &[],
+        },
+        Tap::Intrinsic => &[],
+    }
+}
+
+/// Whether a cost part takes a card out of the hand: a discard, or a card
+/// exiled from it.
+const fn spends_a_hand_card(part: &CostPart) -> bool {
+    matches!(
+        part,
+        CostPart::Discard(_)
+            | CostPart::DiscardX(_)
+            | CostPart::DiscardRandom
+            | CostPart::DiscardHand
+            | CostPart::DiscardLastDrawnThisTurn
+            | CostPart::ExileFromHand(_)
+    )
+}
+
+/// Whether a cost part puts a permanent into a graveyard: a sacrifice, of
+/// another permanent or of the source itself.
+const fn sacrifices(part: &CostPart) -> bool {
+    matches!(
+        part,
+        CostPart::Sacrifice(_) | CostPart::SacrificeX(_) | CostPart::SacrificeSelf
+    )
+}
+
+/// What [`restrained`] leaves a payment.
+struct Restrained {
+    /// The sources, less what the payment may not spend.
+    kept: Vec<Source>,
+    /// The permanents left out whole.
+    dropped: Vec<baylee_core::ids::ObjectId>,
+    /// The permanents any mode of which was left out, for a planner that
+    /// reads the board itself ([`baylee_ai::plan_for_spell_assisted`]).
+    touched: Vec<baylee_core::ids::ObjectId>,
+}
+
+/// `plain` less what this payment may not spend:
+///
+/// - **a discard that would take the spell**: the cards a discard (or an exile
+///   from hand) may take are the hand's other cards, never the spell being
+///   cast (CR 601.2b: it is on the stack before the costs are paid, and a
+///   mana ability activated before the cast cannot discard it either without
+///   losing it). Skirge Familiar with Doom Blade the only card in hand lit
+///   Doom Blade, and the discard could only be Doom Blade. Discards are
+///   counted against the other cards, one each, as sacrifices are against
+///   the permanents (`baylee_ai::policy::cap_shared_sacrifices`); a random
+///   discard, a whole hand or "the last card drawn" may take the spell and is
+///   never planned for it; a discard by a filter this reading does not check
+///   ("discard a land card") is planned only for a payment that is not a
+///   spell in hand, within the hand's size;
+/// - **a sacrifice ahead of a cast that waits for an empty stack**: a creature
+///   sacrificed for mana that sets off a trigger (its own "when this dies",
+///   Blood Artist anywhere on the battlefield) puts that trigger on the stack
+///   before the spell is cast (CR 603.3), and a sorcery-speed spell is then
+///   refused (CR 307.1), with the creature gone and the mana floating. Where
+///   the board may hear a death ([`death_may_trigger`]) no sacrifice pays such
+///   a spell.
+fn restrained(view: &PlayerView, spend: Spend, plain: &[Source]) -> Restrained {
+    let hand = baylee_client_core::decision::hand(view);
+    let spell = match spend {
+        Spend::Cast(spell, _) => Some(spell),
+        _ => None,
+    };
+    let spell_in_hand = spell.is_some_and(|spell| hand.iter().any(|card| card.id == spell));
+    let mut spare = hand.len() - usize::from(spell_in_hand);
+    let no_sacrifice = match spend {
+        Spend::Cast(spell, way) => {
+            waits_for_an_empty_stack(view, spell, way) && death_may_trigger(view)
+        }
+        _ => false,
+    };
+    // Whether the ability `tap` of `id` may be planned, taking the cards its
+    // discard spends out of `spare`.
+    let allowed = |id: baylee_core::ids::ObjectId, tap: Tap, spare: &mut usize| {
+        let parts = tap_parts(view, id, tap);
+        if no_sacrifice && parts.iter().any(sacrifices) {
+            return false;
+        }
+        let mut wanted = 0;
+        for part in parts.iter().filter(|part| spends_a_hand_card(part)) {
+            match part {
+                CostPart::Discard(baylee_cards_dsl::Filter::Any)
+                | CostPart::ExileFromHand(baylee_cards_dsl::Filter::Any) => wanted += 1,
+                CostPart::Discard(_) | CostPart::ExileFromHand(_) | CostPart::DiscardX(_)
+                    if !spell_in_hand =>
+                {
+                    wanted += 1;
+                }
+                CostPart::DiscardHand if !spell_in_hand => {}
+                _ => return false,
+            }
+        }
+        if wanted > *spare {
+            return false;
+        }
+        *spare -= wanted;
+        true
+    };
+    let mut out = Restrained {
+        kept: Vec::with_capacity(plain.len()),
+        dropped: Vec::new(),
+        touched: Vec::new(),
+    };
+    for source in plain {
+        let mut source = source.clone();
+        let whole = allowed(source.id, source.tap, &mut spare);
+        if source
+            .dear
+            .as_ref()
+            .is_some_and(|dear| dear.tap != source.tap && !allowed(source.id, dear.tap, &mut spare))
+        {
+            source.dear = None;
+            out.touched.push(source.id);
+        }
+        if source.converter.as_ref().is_some_and(|converter| {
+            converter.tap != source.tap && !allowed(source.id, converter.tap, &mut spare)
+        }) {
+            source.converter = None;
+            out.touched.push(source.id);
+        }
+        if whole {
+            out.kept.push(source);
+        } else {
+            out.dropped.push(source.id);
+            out.touched.push(source.id);
+        }
+    }
+    out
+}
+
+/// Whether `spell`, cast the way `way` says, may be cast only with the
+/// stack empty: neither an instant nor a card with flash printed on the face
+/// cast. A flash an effect grants is not read, so such a spell is taken to
+/// wait (the side that withholds).
+fn waits_for_an_empty_stack(
+    view: &PlayerView,
+    spell: baylee_core::ids::ObjectId,
+    way: CastModeKind,
+) -> bool {
+    let Some(card) = baylee_client_core::decision::known_cards(view)
+        .find(|c| c.id == spell)
+        .map(|c| c.card)
+        .or_else(|| view.object(spell).and_then(|o| o.card))
+    else {
+        return true;
+    };
+    let face = match way {
+        CastModeKind::Face(face)
+        | CastModeKind::EscapeGranted { face, .. }
+        | CastModeKind::LibraryTopLife { face, .. } => face,
+        _ => usize::from(card.face),
+    };
+    let Some(def) = baylee_cards::by_index(card.index) else {
+        return true;
+    };
+    let Some(printed) = def.faces.get(face) else {
+        return true;
+    };
+    !(printed.types.contains(baylee_core::types::TypeSet::INSTANT)
+        || def
+            .keywords_for_face(face)
+            .contains(baylee_cards_dsl::KeywordSet::FLASH))
+}
+
+/// Whether a permanent put into a graveyard from the battlefield may set off
+/// a triggered ability, as far as the view can tell: a permanent on any
+/// side of the battlefield printing a trigger on a death, on leaving the
+/// battlefield, on a sacrifice or on a zone change (Blood Artist, Solemn
+/// Simulacrum), a state trigger, a static granting a triggered ability, or
+/// a keyword that triggers on a death (persist, undying, modular, afterlife,
+/// champion). A trigger an effect granted until end of turn and an emblem's
+/// are not in the view and are not read.
+fn death_may_trigger(view: &PlayerView) -> bool {
+    use baylee_cards_dsl::{KeywordSet, Trigger};
+    let keywords = KeywordSet::PERSIST
+        .union(KeywordSet::UNDYING)
+        .union(KeywordSet::MODULAR)
+        .union(KeywordSet::AFTERLIFE)
+        .union(KeywordSet::CHAMPION)
+        .bits();
+    let hears = |trigger: &Trigger| {
+        matches!(
+            trigger,
+            Trigger::Dies(_)
+                | Trigger::DiesNotSacrificed(_)
+                | Trigger::DiesAfterDamageByThis(_)
+                | Trigger::LeavesBattlefield(_)
+                | Trigger::PhasesOutOrLeavesBattlefield(_)
+                | Trigger::ChangesZoneAll { .. }
+                | Trigger::Sacrificed { .. }
+                | Trigger::LinkedCreatureLeaves
+                | Trigger::Exploited { .. }
+                | Trigger::State(_)
+        )
+    };
+    view.battlefield.iter().any(|object| {
+        object.keywords & keywords != 0
+            || printed_abilities(object)
+                .iter()
+                .any(|ability| match ability {
+                    AbilityDef::Triggered { trigger, .. } => hears(trigger),
+                    AbilityDef::Static(granted) => grants_a_trigger(&granted.modifier),
+                    _ => false,
+                })
+    })
+}
+
+/// Whether a static ability's modifier grants a triggered ability.
+fn grants_a_trigger(modifier: &baylee_cards_dsl::static_ability::Modifier) -> bool {
+    use baylee_cards_dsl::static_ability::Modifier;
+    match modifier {
+        Modifier::GrantTriggered { .. }
+        | Modifier::GrantTriggeredUpToOne { .. }
+        | Modifier::GrantTriggeredDefinition(_) => true,
+        Modifier::GrantStatic { modifier, .. } => grants_a_trigger(modifier),
+        _ => false,
+    }
+}
+
+/// `plan` with each step that sacrifices another permanent after every step
+/// that permanent could be: a creature tapped for its own mana and then
+/// sacrificed is two steps that work in that order and in no other
+/// (Ashnod's Altar beside Llanowar Elves). The sacrifice is the player's
+/// answer, so the run must not leave a later step a permanent the answer
+/// may take. A plan whose converter chain fixes the order (the Altar's
+/// mana pays a Signet's `{1}`, and the Elves tap after it) keeps its order,
+/// and where a sacrifice still stands before a step whose permanent it may
+/// take, there is no plan: the highlight withholds.
+fn sacrifices_last(
+    view: &PlayerView,
+    mut plan: baylee_client_core::manaplan::Plan,
+) -> Option<baylee_client_core::manaplan::Plan> {
+    let takes = |step: &baylee_client_core::manaplan::Step| {
+        tap_parts(view, step.source, step.tap)
+            .iter()
+            .find_map(|part| match part {
+                CostPart::Sacrifice(filter) | CostPart::SacrificeX(filter) => Some(*filter),
+                _ => None,
+            })
+    };
+    if plan.steps.iter().all(|step| takes(step).is_none()) {
+        return Some(plan);
+    }
+    let chained = plan.steps.iter().any(|step| {
+        matches!(
+            step.tap,
+            Tap::Ability(index) if matches!(
+                ability_at(view, step.source, index),
+                Some(
+                    AbilityDef::Activated { cost, .. }
+                        | AbilityDef::ActivatedConditional { cost, .. }
+                ) if cost.mana != ManaCost::ZERO
+            )
+        )
+    });
+    if !chained {
+        // A stable sort: the other steps keep their order, and so do these.
+        plan.steps.sort_by_key(|step| takes(step).is_some());
+    }
+    for (at, step) in plan.steps.iter().enumerate() {
+        let Some(filter) = takes(step) else {
+            continue;
+        };
+        let in_the_way = plan.steps[at + 1..].iter().any(|later| {
+            later.source != step.source
+                && view.object(later.source).is_some_and(|object| {
+                    baylee_ai::battlefield_may_match(view, filter, object, step.source)
+                })
+        });
+        if in_the_way {
+            return None;
+        }
+    }
+    Some(plan)
 }
 
 /// The taps that cast `spell` the way `way` says at `cost`: the ordinary
@@ -1359,6 +1672,9 @@ fn counted_converters(
     baylee_core::ids::ObjectId,
     baylee_client_core::manaplan::Converter,
 )> {
+    let life = view
+        .seat(baylee_client_core::decision::resource_player(view))
+        .map_or(i32::MAX, |seat| seat.life);
     legal
         .abilities
         .iter()
@@ -1375,21 +1691,31 @@ fn counted_converters(
                 cost,
                 effects,
                 mana_ability: true,
+                timing,
                 ..
             }
             | AbilityDef::ActivatedConditional {
                 cost,
                 effects,
                 mana_ability: true,
+                timing,
                 ..
             }) = ability_at(view, id, index)?
             else {
                 return None;
             };
+            // As the seat's converters are read (`baylee_ai::mana_converters`):
+            // "activate only as an instant" is no payment's, and a tap the
+            // seat's life could not survive is no source.
             if cost.mana == ManaCost::ZERO
                 || cost.mana.has_variable()
                 || !matches!(cost.parts, [baylee_cards_dsl::CostPart::TapSelf])
+                || matches!(timing, baylee_cards_dsl::ActivationTiming::PriorityOnly)
             {
+                return None;
+            }
+            let harm = baylee_ai::mana_ability_harm(view, id, index);
+            if harm > 0 && harm >= life {
                 return None;
             }
             let [

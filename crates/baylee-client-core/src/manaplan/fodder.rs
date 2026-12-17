@@ -33,7 +33,7 @@
 //! the challenge solver; the house's reading leaves it empty and plans as
 //! it was frozen; the client reads no mana ability whose cost asks a
 //! question itself (`manasources::read_mana_ability`) and adds the seat's
-//! reading of exactly those permanents (`manasources::add_taps_that_ask`), so
+//! reading of the permanents it has no source for (`manasources::add_taps_that_ask`), so
 //! Urza is one of its sources and plans as the seat's do.
 
 use std::collections::VecDeque;
