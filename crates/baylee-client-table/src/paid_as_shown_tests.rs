@@ -224,6 +224,50 @@ fn the_window_waits_with_its_plan_lit(
     assert_eq!(tapped(duel), sources(&plan), "the Pay tapped what was lit");
 }
 
+/// A price the client read differently from the engine, mended where it is
+/// read: Eaten Alive with no creature of its caster's to sacrifice owes its
+/// other branch, `{3}{B}` more (CR 118.8). The client priced the bare `{B}`,
+/// lit the card over four Swamps and armed one; the window then owed
+/// `{3}{B}{B}`. Now four Swamps do not light it, five do, the click lights
+/// all five, and the window pays exactly them.
+#[test]
+fn eaten_alive_without_a_creature_to_sacrifice_is_priced_with_its_mana_branch() {
+    let short = table_holding(&["Swamp"; 4], &["Grizzly Bears"], &["Eaten Alive"]);
+    let mut duel = Duel::default();
+    sync(&mut duel, &short);
+    let eaten = in_hand(&duel, "Eaten Alive");
+    assert!(
+        !duel.reachable.contains(&eaten),
+        "four Swamps do not pay {{3}}{{B}}{{B}}"
+    );
+
+    let mut engine = table_holding(&["Swamp"; 5], &["Grizzly Bears"], &["Eaten Alive"]);
+    let mut duel = Duel::default();
+    sync(&mut duel, &engine);
+    let eaten = in_hand(&duel, "Eaten Alive");
+    assert!(duel.reachable.contains(&eaten), "five Swamps pay it");
+    input::activate_card(&mut duel, eaten);
+    let lit = armed_plan(&duel);
+    assert_eq!(lit.taps(), 5, "{lit:?}");
+    input::fire_armed(&mut duel);
+    pay(&mut duel, &mut engine, &|pending| match pending {
+        Pending::ChooseTargets { options, .. } => Some(PlayerAction::ChooseTargets {
+            objects: options.first().copied().into_iter().collect(),
+            players: Vec::new(),
+        }),
+        _ => None,
+    });
+    assert_eq!(duel.last_error, None);
+    assert!(
+        duel.view
+            .as_ref()
+            .is_some_and(|view| view.stack.iter().any(|o| o.name == "Eaten Alive")),
+        "Eaten Alive is cast: {:?}",
+        engine.pending()
+    );
+    assert_eq!(tapped(&duel), sources(&lit), "the five lit Swamps paid");
+}
+
 /// A window owing less than the plan the cast was armed with takes that
 /// plan's first taps that cover it, and pays them without waiting: every
 /// tap was lit. The scene is Blaze's window at X 2 (`{2}{R}`), with the

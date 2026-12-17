@@ -645,11 +645,16 @@ pub(super) fn spell_cost(
     {
         return Some(cost);
     }
-    let (cost, identity) = if let Some(hand_card) = baylee_client_core::decision::hand(view)
-        .iter()
-        .find(|c| c.id == card)
+    let (cost, identity, before_the_cast) = if let Some(hand_card) =
+        baylee_client_core::decision::hand(view)
+            .iter()
+            .find(|c| c.id == card)
     {
-        (manasources::hand_cost(hand_card)?, Some(hand_card.card))
+        (
+            manasources::hand_cost(hand_card)?,
+            Some(hand_card.card),
+            true,
+        )
     } else if let Some(buried) = view
         .graveyards
         .get(caster.get() as usize)
@@ -667,9 +672,13 @@ pub(super) fn spell_cost(
                 })
                 .flatten()
         })?;
-        (cost, buried.card)
+        (cost, buried.card, false)
     } else if let Some(exiled) = view.exile.iter().flatten().find(|o| o.id == card) {
-        (reach::printed_face(exiled.card?)?.mana_cost, exiled.card)
+        (
+            reach::printed_face(exiled.card?)?.mana_cost,
+            exiled.card,
+            false,
+        )
     } else if let Some(commander) = view
         .seat(caster)?
         .commanders
@@ -679,6 +688,7 @@ pub(super) fn spell_cost(
         (
             commander_cost(commander)?.with_more_generic(2 * commander.casts),
             commander.card,
+            true,
         )
     } else {
         // A spell being cast stands on the stack from its announcement on
@@ -687,7 +697,23 @@ pub(super) fn spell_cost(
         // gave up, and Heliod's Intervention asked for a number from 0 to
         // 4294967295 (QA 06.12.2026, #5).
         let cast = view.stack.iter().find(|o| o.id == card)?;
-        (reach::printed_face(cast.card?)?.mana_cost, cast.card)
+        (reach::printed_face(cast.card?)?.mana_cost, cast.card, false)
+    };
+    // A mandatory additional cost with no other branch this seat can pay
+    // is owed in mana (CR 118.8, 601.2f): Eaten Alive with no creature to
+    // sacrifice costs `{3}{B}` more. The house and the seat priced it so;
+    // the client planned the bare `{B}`, lit the card, and its window then
+    // owed a price nobody had seen.
+    let cost = match identity.filter(|_| before_the_cast) {
+        Some(identity) => {
+            let floor = baylee_ai::spell_mandatory_mana_floor(view, card, identity);
+            if floor == baylee_core::mana::ManaCost::ZERO {
+                cost
+            } else {
+                cost.combine(&floor)
+            }
+        }
+        None => cost,
     };
     Some(baylee_ai::spell_price(
         view,

@@ -141,6 +141,17 @@ pub(super) fn reachable(duel: &Duel) -> std::collections::HashSet<ObjectId> {
             // (#17); the X question is then capped by what the mana pays.
             // Priced as the engine charges it, increases and reductions both
             // (CR 601.2f): under Goblin Warchief a Goblin costs {1} less.
+            // A mandatory additional cost with no other branch this seat can
+            // pay is mana too (CR 118.8): Eaten Alive with no creature to
+            // sacrifice, as `mana_run::spell_cost` prices it.
+            let cost = card.map_or(cost, |card| {
+                let floor = baylee_ai::spell_mandatory_mana_floor(view, id, card);
+                if floor == baylee_core::mana::ManaCost::ZERO {
+                    cost
+                } else {
+                    cost.combine(&floor)
+                }
+            });
             let cost = baylee_ai::spell_price(
                 view,
                 id,

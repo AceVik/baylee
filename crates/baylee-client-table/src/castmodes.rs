@@ -148,7 +148,17 @@ pub fn reachable_modes(
         return Vec::new();
     };
     let mut out = Vec::new();
+    // A mandatory additional cost with no other branch this seat can pay is
+    // owed in mana by every way the spell is cast (CR 118.8): Eaten Alive
+    // with no creature to sacrifice, as `mana_run::spell_cost` prices it. A
+    // land played has no such cost.
+    let floor = baylee_ai::spell_mandatory_mana_floor(view, card, hand.card);
     let mut offer = |kind, cost: ManaCost| {
+        let cost = if floor == ManaCost::ZERO || matches!(kind, CastModeKind::PlayLandFace(_)) {
+            cost
+        } else {
+            cost.combine(&floor)
+        };
         let cost = baylee_ai::spell_price(view, card, Some(hand.card), legal, kind, cost);
         if let Some(plan) = crate::manasources::plan_with_life_for_spell(
             &cost, &pool, view, legal, card, kind, life,

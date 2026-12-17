@@ -6881,6 +6881,21 @@ armed deed before a window; another payment starts with an empty draft.
   Only where nothing else pays does a twin come back. An untouched armed
   draft is exactly the plan it was armed with (`compute_owed_plan`), so a
   player who never clicks pays as before.
+- **What Pay lit is what Pay taps** (owner, 17.12.2026). A card the lands
+  reach is cast first and paid in the window its cast opens, and that
+  window planned again and paid at once: the Mana-AI's plan was lit, the
+  heuristic's was tapped (0.4.1, before #614 carried the armed plan in),
+  and on main still wherever the window owed another price than the plan's.
+  The window now pays the corrected draft, or the armed plan (all of it at
+  the same price, its first taps at a lower one), and nothing else unseen
+  (`Duel::pays_what_was_shown`). Where it owes more (an X announced after
+  the click, a kicker said yes to) its plan is the lit taps and the
+  planner's for the rest (`carried_and_the_rest`), lit, and the window
+  waits for the player's Pay (`paid_as_shown_tests`). A price the client
+  read differently from the engine is mended where it is read: a mandatory
+  additional cost with no other branch this seat can pay (Eaten Alive with
+  no creature to sacrifice) is priced in mana by `mana_run::spell_cost`,
+  `reach` and `castmodes`, as the house and the seat already price it.
 - **A mana ability the draft cannot stand for opens the sheet** (report
   01a27b92c254, 15.12.2026). Baldur's Gate's `{2}, {T}: Add X mana of any
   one color` costs mana and makes a number no plan here counts, so the
