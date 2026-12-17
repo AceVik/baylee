@@ -384,10 +384,12 @@ class Pusher:
         while not self.stop.wait(int(TEST.get("push_seconds", 30))):
             try: self.push()
             except Exception as e: say("push:", e)
-    def push(self, final=False):
+    def push(self, final=False, checkpoint=True):
         with self.lock:
             if final:   # a stop's grace is short: the small things first; a checkpoint cut off leaves only last.pt.partial behind
-                self.push_log(); self.push_cache(); self.push_checkpoint(); return
+                self.push_log(); self.push_cache()
+                if checkpoint: self.push_checkpoint()
+                return
             self.push_checkpoint(); self.push_cache()
             if time.time() - self.log_at > 300: self.push_log()
     def push_checkpoint(self):
@@ -425,9 +427,11 @@ class Pusher:
         with open(f"{W}/fit.log", "rb") as f, gzip.open(f"{W}/fit.log.gz", "wb") as g: shutil.copyfileobj(f, g)
         rc("copyto", f"{W}/fit.log.gz", f"{REMOTE}/fit/fit.log.gz", check=False); self.log_at = time.time()
     def __enter__(self): self.t.start(); return self
-    def __exit__(self, *a):
+    def __exit__(self, kind, *a):
         self.stop.set()
-        try: self.push(final=True)
+        # a fit that ended by itself has net.pt and result.json to push instead of its last checkpoint
+        done = kind is None and os.path.exists(f"{FIT}/result.json")
+        try: self.push(final=True, checkpoint=not done)
         except Exception as e: say("final push:", e)
 
 
