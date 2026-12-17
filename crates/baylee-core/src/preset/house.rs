@@ -196,7 +196,8 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 /// - 3 (17.12.2026): Arcane Denial, a stub below it, plays its printed
 ///   rules (its stub stays in `crates/cards/src/legacy` for the training
 ///   encoding of earlier revisions). Mindbreak Trap and Inga and Esika join
-///   the pool with it: a card added to the pool shifts the training
+///   the pool in the same release, ungated (a new card plays the same at
+///   every revision): a card added to the pool shifts the training
 ///   vocabulary of every revision, so converted shards change although
 ///   every record replays.
 ///   Mana remembers whether a creature made it at every revision (Inga and
