@@ -23,8 +23,10 @@ _state = dict(requested=False, depth=0, installed=False)
 
 
 def _handler(signum, _frame):
+    # once: a second signal (the guest's shutdown after a forwarded preemption notice) must not cut the save short
+    first = not _state['requested']
     _state['requested'] = True
-    if _state['depth'] == 0:
+    if first and _state['depth'] == 0:
         raise Preempted(f'signal {signum}')
 
 

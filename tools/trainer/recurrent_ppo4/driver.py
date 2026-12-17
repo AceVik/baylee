@@ -451,7 +451,8 @@ def _main() -> None:
                         return [list(map(int,h)) for h in chosen],{str(k):v for k,v in kinds.items()}
                     cache.targets.discard()
                     started=time.monotonic()
-                    passcache.import_legacy(args.cache_import,cache.targets,dataset,cache.inputs,source_hash,critic_hash,scan)
+                    passcache.import_legacy(args.cache_import,cache.targets,dataset,cache.inputs,source_hash,critic_hash,scan,
+                                            Path(args.admission).expanduser())
                     print(f'[cache] imported {args.cache_import} in {time.monotonic()-started:.1f} s',flush=True)
         targets_kwargs=dict(denominator=args.behavior_denominator,gae_lambda=args.gae_lambda)
         admitted=list(dataset.trajectories)

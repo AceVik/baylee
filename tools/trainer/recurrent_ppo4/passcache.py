@@ -333,9 +333,13 @@ LEGACY_FLAGS = {'--audit-batch-size': 'audit_lanes', '--unroll': 'unroll', '--ga
 LEGACY_DEFAULTS = {'--pilot-class': ''}
 
 
-def legacy_refusal(manifest, inputs, source_hash, critic_hash, dataset_dir):
-    """None when a legacy manifest's inputs are this run's, else why not."""
+def legacy_refusal(manifest, inputs, source_hash, critic_hash, dataset_dir, admission=None):
+    """None when a legacy manifest's inputs are this run's, else why not. The dataset's collection.json
+    and meta.json must be the very files (a reconvert writes another meta.json), and the admission too
+    where the manifest names one."""
     files = {entry['file']: entry['sha256'] for entry in manifest.get('inputs', ())}
+    if admission is not None and 'admission.json' in files and sha256_file(admission) != files['admission.json']:
+        return 'another admission'
     if files.get('base/net.pt') != source_hash:
         return 'another base checkpoint'
     if critic_hash and files.get('critic/critic.baked.pt') != critic_hash:
@@ -359,14 +363,14 @@ def legacy_refusal(manifest, inputs, source_hash, critic_hash, dataset_dir):
     return None
 
 
-def import_legacy(legacy_dir, journal: Journal, dataset, inputs, source_hash, critic_hash, kinds_fn):
+def import_legacy(legacy_dir, journal: Journal, dataset, inputs, source_hash, critic_hash, kinds_fn, admission=None):
     """Write the legacy pre-pass of `legacy_dir` (MANIFEST.json and the raw memmaps `<name>`, or their
     `<name>.zst`) as `journal`'s complete pass: one chunk of every segment's rows, the selection and a
     report marked `normalized_only` (its advantages are normalized; the mean and spread were never
     kept). `behavior_h` is not read. Returns the report or raises ValueError (not these inputs)."""
     legacy_dir = Path(legacy_dir).expanduser()
     manifest = json.loads((legacy_dir / 'MANIFEST.json').read_text())
-    refusal = legacy_refusal(manifest, inputs, source_hash, critic_hash, dataset.data_dir)
+    refusal = legacy_refusal(manifest, inputs, source_hash, critic_hash, dataset.data_dir, admission)
     if refusal:
         raise ValueError(f'legacy pre-pass {legacy_dir} is not this run\'s: {refusal}')
     declared = {entry['name']: entry for entry in manifest['files']}
