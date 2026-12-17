@@ -1486,6 +1486,33 @@ pub fn mana_converters(
     policy::converters(view, legal)
 }
 
+/// The life activating mana ability `index` of `id` costs the seat, damage
+/// included (a painland's 1), as the seat's readers weigh it: a source the
+/// seat's life could not survive is no source.
+#[must_use]
+pub fn mana_ability_harm(view: &PlayerView, id: ObjectId, index: u32) -> i32 {
+    policy::mana_ability_harm(view, id, Some(index))
+}
+
+/// Whether `object` on the battlefield may match `filter`, a filter written on
+/// `source` (an ability's cost: Ashnod's Altar's "Sacrifice a creature").
+/// A filter the view cannot read counts as matching.
+#[must_use]
+pub fn battlefield_may_match(
+    view: &PlayerView,
+    filter: &baylee_cards_dsl::Filter,
+    object: &baylee_view::PublicObject,
+    source: ObjectId,
+) -> bool {
+    HeuristicAgent::new(AIProfile::default()).filter_matches(
+        filter,
+        view,
+        object,
+        baylee_cards_dsl::ZoneRef::Battlefield,
+        Some(source),
+    ) != Some(false)
+}
+
 /// Whether tapping `object` sets off a non-mana triggered ability on the
 /// battlefield (City of Brass, Psychic Venom, Blight, Manabarbs, Lifetap).
 #[must_use]
@@ -1671,11 +1698,22 @@ fn plan_for_spell_help(
             None,
         )
     };
-    let mut plan = if let Some(guard) = spend::CostGuard::for_spell(view, spell, way) {
-        guard.plan_with(view, &plain, &restricted, run)
-    } else {
-        run(&plain, &restricted)
-    }?;
+    let plan_over = |plain: &[baylee_client_core::manaplan::Source]| {
+        if let Some(guard) = spend::CostGuard::for_spell(view, spell, way) {
+            guard.plan_with(view, plain, &restricted, run)
+        } else {
+            run(plain, &restricted)
+        }
+    };
+    let mut plan = plan_over(&plain)?;
+    // A convoking creature or an improvising artifact pays the spell as it
+    // is cast and never a converter's cost: the converter is activated
+    // before the cast, and the helper's step is not sent. A plan that has
+    // both is planned again with no converter at all, the stricter reading
+    // (a Signet fed by a creature whose `{1}` was then never paid).
+    if converts(&plain, &plan) && plan.steps.iter().any(|step| helpers.contains(&step.source)) {
+        plan = plan_over(&unconverted(&plain))?;
+    }
     plan.steps.retain(|step| !helpers.contains(&step.source));
     let spends_a_permanent = plan.steps.iter().any(|step| {
         // A tap that asks for a permanent: one to sacrifice or to tap.
@@ -1695,6 +1733,39 @@ fn plan_for_spell_help(
         )
     });
     Some((plan, helped && spends_a_permanent))
+}
+
+/// Whether a step of `plan` activates a converter of `sources` (a Signet's
+/// `{1}, {T}`), whose cost some other step's mana pays.
+fn converts(
+    sources: &[baylee_client_core::manaplan::Source],
+    plan: &baylee_client_core::manaplan::Plan,
+) -> bool {
+    plan.steps.iter().any(|step| {
+        sources.iter().any(|source| {
+            source.id == step.source
+                && source
+                    .converter
+                    .as_ref()
+                    .is_some_and(|converter| converter.tap == step.tap)
+        })
+    })
+}
+
+/// `sources` with no converter: a permanent that makes mana only through one
+/// is left out.
+fn unconverted(
+    sources: &[baylee_client_core::manaplan::Source],
+) -> Vec<baylee_client_core::manaplan::Source> {
+    sources
+        .iter()
+        .filter(|source| source.converter.is_none() || source.amount > 0)
+        .cloned()
+        .map(|mut source| {
+            source.converter = None;
+            source
+        })
+        .collect()
 }
 
 fn spell_face(
