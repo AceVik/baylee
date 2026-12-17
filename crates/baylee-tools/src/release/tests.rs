@@ -1779,6 +1779,9 @@ fn a_tag_promotes_its_version_commits_run_and_builds_nothing() {
         !build.contains("client-profile: "),
         "a promotion builds from no profile"
     );
+    // The profiles (about 300 MB) are copied beside the rows, for the notes.
+    assert!(build.contains("needs: version\n"), "{build}");
+    assert!(code(jobs, "notes").contains("needs: [version, build, sign, client-profile]"));
     assert!(!jobs.contains("\n  legacy-archives:\n") && !jobs.contains("\n  server-build:\n"));
     let sign = code(jobs, "sign");
     assert!(sign.contains("needs: [version, build, signer]\n"), "{sign}");
@@ -1818,4 +1821,151 @@ fn a_tag_promotes_its_version_commits_run_and_builds_nothing() {
         "cargo tools release legacy-archives out legacy \"$PACKAGE_VERSION\" \"$SOURCE_RUN\" \"$PACKAGE_NAME\""
     ));
     assert!(packages.contains("SOURCE_RUN: ${{ inputs.source-run || github.run_id }}"));
+}
+
+/// One usage line of `release --help`: its command words and how many
+/// arguments follow them, at least and at most.
+fn usages() -> Vec<(Vec<&'static str>, usize, usize)> {
+    super::HELP
+        .lines()
+        .filter(|line| {
+            line.starts_with("  ") && line.chars().nth(2).is_some_and(|c| c.is_ascii_lowercase())
+        })
+        .map(|line| {
+            let usage = line.trim_start().split("  ").next().unwrap();
+            let words: Vec<&str> = usage.split_whitespace().collect();
+            let command: Vec<&str> = words
+                .iter()
+                .copied()
+                .take_while(|w| {
+                    w.chars().all(|c| c.is_ascii_lowercase() || c == '-') && !w.starts_with("--")
+                })
+                .collect();
+            let (mut least, mut most) = (0, 0);
+            for word in &words[command.len()..] {
+                if word.starts_with("--") || word.starts_with("[--") {
+                } else if word.starts_with('[') {
+                    most += 1;
+                } else if word.ends_with("...") {
+                    least += 1;
+                    most = usize::MAX;
+                } else {
+                    least += 1;
+                    most += 1;
+                }
+            }
+            (command, least, most)
+        })
+        .collect()
+}
+
+/// Every `cargo tools release …` a workflow or action runs, as its words:
+/// a quoted argument one word, flags dropped, up to a redirection or the end
+/// of a command substitution.
+fn release_calls() -> Vec<(String, Vec<String>)> {
+    let github = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github");
+    let mut files: Vec<_> = fs::read_dir(github.join("workflows"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    for action in fs::read_dir(github.join("actions")).unwrap() {
+        files.push(action.unwrap().path().join("action.yml"));
+    }
+    let mut calls = Vec::new();
+    for file in files.into_iter().filter(|f| f.is_file()) {
+        for line in fs::read_to_string(&file).unwrap().lines() {
+            let Some((_, rest)) = line.split_once("cargo tools release ") else {
+                continue;
+            };
+            let (mut words, mut word, mut quoted) = (Vec::new(), String::new(), false);
+            for c in rest.chars() {
+                match c {
+                    '"' => quoted = !quoted,
+                    ' ' | ')' | '>' | '|' | ';' if !quoted => {
+                        if !word.is_empty() {
+                            words.push(std::mem::take(&mut word));
+                        }
+                        if c != ' ' {
+                            break;
+                        }
+                    }
+                    c => word.push(c),
+                }
+            }
+            if !word.is_empty() {
+                words.push(word);
+            }
+            words.retain(|w| !w.starts_with("--"));
+            calls.push((format!("{}: {line}", file.display()), words));
+        }
+    }
+    calls
+}
+
+/// Every call of `cargo tools release` in the workflows and actions names a
+/// command `release --help` documents, with as many arguments as it takes:
+/// `write` gaining its profile once left the package action calling it with
+/// three, which would have failed every row at its manifest.
+#[test]
+fn every_workflow_calls_release_commands_as_they_are_written() {
+    let usages = usages();
+    let calls = release_calls();
+    assert!(calls.len() > 20, "{calls:?}");
+    for (place, words) in calls {
+        let (command, least, most) = usages
+            .iter()
+            .filter(|(command, _, _)| {
+                command.len() <= words.len() && command.iter().zip(&words).all(|(a, b)| a == b)
+            })
+            .max_by_key(|(command, _, _)| command.len())
+            .unwrap_or_else(|| panic!("no such release command: {place}"));
+        let given = words.len() - command.len();
+        assert!(
+            (*least..=*most).contains(&given),
+            "{place}: {given} arguments, `{}` takes {least} to {most}",
+            command.join(" ")
+        );
+    }
+}
+
+/// A re-run of the failed jobs leaves the earlier attempt's artifact beside
+/// the new one under its name (0.4.0's run 49514617940 had two
+/// `profile-build-x86_64-unknown-linux-gnu`), and the recovery the docs give
+/// is that re-run: the newest is the one a download takes and the one that
+/// counts; two that cannot be told apart stay refused.
+#[test]
+fn after_a_rerun_the_newest_artifact_of_a_name_counts() {
+    let with_ids = |extra: Vec<Value>| -> Vec<Value> {
+        let mut artifacts: Vec<Value> = release_artifacts()
+            .into_iter()
+            .enumerate()
+            .map(|(id, mut a)| {
+                a["id"] = json!(id + 100);
+                a
+            })
+            .collect();
+        artifacts.extend(extra);
+        artifacts
+    };
+    let profiled = Evidence::Release { profiled: true };
+    let name = "profile-build-x86_64-unknown-linux-gnu";
+    // The earlier attempt's, expired or not, beside a newer one.
+    for older_expired in [false, true] {
+        let artifacts = with_ids(vec![
+            json!({"name": name, "id": 1, "expired": older_expired}),
+        ]);
+        verify_as(profiled, &release_jobs(), &artifacts).unwrap();
+    }
+    // A newer one that expired is no fallback to the older.
+    let artifacts = with_ids(vec![json!({"name": name, "id": 9_999, "expired": true})]);
+    assert!(verify_as(profiled, &release_jobs(), &artifacts).is_err());
+    // Two of one id cannot be told apart.
+    let mut artifacts = with_ids(Vec::new());
+    let twin = artifacts
+        .iter()
+        .find(|a| a["name"] == name)
+        .unwrap()
+        .clone();
+    artifacts.push(twin);
+    assert!(verify_as(profiled, &release_jobs(), &artifacts).is_err());
 }

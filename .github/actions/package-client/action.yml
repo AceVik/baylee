@@ -50,7 +50,9 @@ runs:
       env:
         PACKAGE_TARGET: ${{ inputs.target }}
         PACKAGE_VERSION: ${{ inputs.version }}
-      run: cargo tools release write out "$PACKAGE_VERSION" "$PACKAGE_TARGET"
+        PACKAGE_PROFILE: ${{ inputs.cargo-profile }}
+      # The manifest names the cargo profile (schema 3): a tag ships only `dist`.
+      run: cargo tools release write out "$PACKAGE_VERSION" "$PACKAGE_TARGET" "$PACKAGE_PROFILE"
     - shell: bash
       env:
         PACKAGE_TARGET: ${{ inputs.target }}

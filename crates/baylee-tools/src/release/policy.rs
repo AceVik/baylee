@@ -238,13 +238,26 @@ pub(super) fn verify_run_for(
     }
 }
 
-/// Exactly one artifact of this name, and not expired.
+/// The artifact of this name that a download by name takes, the newest
+/// (highest id; `actions/download-artifact` picks it so), is there and not
+/// expired. A re-run of the failed jobs leaves the earlier attempt's beside
+/// it under the same name (run 49514617940, 0.4.0: two
+/// `profile-build-x86_64-unknown-linux-gnu`); two that cannot be told apart
+/// are refused.
 fn one_artifact(artifacts: &[Value], name: &str) -> bool {
-    let matches: Vec<_> = artifacts
+    let mut matches: Vec<_> = artifacts
         .iter()
         .filter(|a| a["name"].as_str() == Some(name))
         .collect();
-    matches.len() == 1 && matches[0]["expired"].as_bool() == Some(false)
+    matches.sort_by_key(|a| std::cmp::Reverse(a["id"].as_u64()));
+    match matches.as_slice() {
+        [] => false,
+        [newest, rest @ ..] => {
+            rest.first()
+                .is_none_or(|next| newest["id"].as_u64() > next["id"].as_u64())
+                && newest["expired"].as_bool() == Some(false)
+        }
+    }
 }
 
 /// The one job of this name ran, passed, and ran on GitHub's runners or on
