@@ -423,6 +423,7 @@ and cleanup rules are unchanged (`../tower.md`).
 ## Client (`baylee-client`)
 
 - `BAYLEE_E2E_RANKED_FIXTURE=1` enables the renderer-only private ranked examples in a passive `dev-control` harness. The fixture paints a synthetic queue and promotion without installing credentials or a game host.
+- `BAYLEE_E2E_COSMETICS` names an absolute directory outside the checkout containing `Sleeve.webp` and `Spielmatte.webp` for the [optional motion test](e2e.md#multiplayer-and-visual-checks). Only the passive, offline desktop `dev-control` fixture reads these files. The harness protocol cannot supply a path.
 - `BAYLEE_E2E_CHALLENGES_LATENCY_MS` (default `150`) is how long that fixture session takes to answer a Daily or Weekly page's request (`docs/client-lobby.md` §"Global Daily and Weekly challenges"): raise it to see what a page shows while an answer is out.
 
 - `BAYLEE_GATEWAY` + `BAYLEE_GAME`, `BAYLEE_SEAT_TOKEN`, optional `BAYLEE_SEAT`; in a browser `?game=…&token=…`.

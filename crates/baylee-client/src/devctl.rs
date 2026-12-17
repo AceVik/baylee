@@ -136,7 +136,9 @@ pub(crate) fn window_size() -> Option<(f32, f32)> {
 /// during `dev-control` verification. `"victory"` takes an optional `"submission"`
 /// (`"official_only"` by default, `"unavailable"`, `"closed"`, `"rejected"`, `"pending"`) so each
 /// answer of the gateway can be drawn without a server. "appearance" opens
-/// an offline, read-only deck with eight example designs.
+/// an offline, read-only deck with eight example designs. A passive desktop
+/// with `BAYLEE_E2E_COSMETICS` can use "local_appearance" instead, then
+/// "local_table" after launching its local puzzle.
 #[cfg(not(target_arch = "wasm32"))]
 #[allow(clippy::too_many_arguments)] // The fixture uses optional resources from separate plugins.
 fn stage_advent(
@@ -148,6 +150,10 @@ fn stage_advent(
     mut images: Option<ResMut<Assets<Image>>>,
     mut next: Option<ResMut<NextState<crate::DuelPhase>>>,
     mut lobby: Option<ResMut<crate::lobby::LobbyState>>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))] duel: Option<Res<Duel>>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))] mut looks: Option<
+        ResMut<crate::event_cosmetics::MatchLooks>,
+    >,
 ) {
     #[derive(serde::Deserialize)]
     struct Ask {
@@ -179,29 +185,35 @@ fn stage_advent(
         };
         let answer = match serde_json::from_str::<Ask>(&job.body) {
             Ok(ask) => match ask.action.as_str() {
-                "appearance" => stage_gallery(
+                "appearance" | "local_appearance" => stage_gallery(
                     book.as_deref_mut(),
                     images.as_deref_mut(),
                     appearance.as_deref_mut(),
                     lobby.as_deref_mut(),
+                    ask.action == "local_appearance",
                 ),
-                "calendar" => {
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                "local_table" | "local_frames" => inspect_local_gallery(
+                    ask.action.as_str(),
+                    book.as_mut(),
+                    images.as_deref(),
+                    lobby.as_deref(),
+                    advent.as_deref(),
+                    duel.as_deref(),
+                    looks.as_mut(),
+                ),
+                "calendar" | "lobby" => {
                     if let (Some(book), Some(images)) = (book.as_deref_mut(), images.as_deref_mut())
                     {
-                        book.seed_dev_calendar(images);
-                        r#"{"ok":true,"screen":"calendar"}"#.to_string()
-                    } else {
-                        r#"{"error":"advent book unavailable"}"#.to_string()
-                    }
-                }
-                "lobby" => {
-                    if let (Some(book), Some(images)) = (book.as_deref_mut(), images.as_deref_mut())
-                    {
-                        book.seed_dev_lobby(images);
-                        if let Some(lobby) = lobby.as_deref_mut() {
-                            lobby.seeded_activities = true;
+                        if ask.action == "calendar" {
+                            book.seed_dev_calendar(images);
+                        } else {
+                            book.seed_dev_lobby(images);
+                            if let Some(lobby) = lobby.as_deref_mut() {
+                                lobby.seeded_activities = true;
+                            }
                         }
-                        r#"{"ok":true,"screen":"lobby"}"#.to_string()
+                        serde_json::json!({"ok":true, "screen":ask.action}).to_string()
                     } else {
                         r#"{"error":"advent book unavailable"}"#.to_string()
                     }
@@ -253,16 +265,67 @@ fn stage_gallery(
     images: Option<&mut Assets<Image>>,
     page: Option<&mut crate::lobby::deck_appearance::Page>,
     lobby: Option<&mut crate::lobby::LobbyState>,
+    local: bool,
 ) -> String {
     if let (Some(book), Some(images), Some(page), Some(lobby)) = (book, images, page, lobby)
         && lobby.central_handle().is_none()
     {
-        book.seed_gallery(images);
+        if local {
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            return r#"{"error":"desktop only"}"#.to_string();
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            {
+                if !passive() {
+                    return r#"{"error":"passive client required"}"#.to_string();
+                }
+                if let Err(message) = book.seed_local_gallery(images) {
+                    return serde_json::json!({"error":message}).to_string();
+                }
+            }
+        } else {
+            book.seed_gallery(images);
+        }
         lobby.seeded_activities = true;
         page.dev_gallery();
         r#"{"ok":true,"screen":"appearance"}"#.to_string()
     } else {
         r#"{"error":"offline lobby required"}"#.to_string()
+    }
+}
+
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+fn inspect_local_gallery(
+    action: &str,
+    book: Option<&mut ResMut<crate::lobby::advent::Book>>,
+    images: Option<&Assets<Image>>,
+    lobby: Option<&crate::lobby::LobbyState>,
+    advent: Option<&crate::advent_duel::AdventDuel>,
+    duel: Option<&Duel>,
+    looks: Option<&mut ResMut<crate::event_cosmetics::MatchLooks>>,
+) -> String {
+    if !passive() || lobby.is_none_or(|lobby| lobby.central_handle().is_some()) {
+        return r#"{"error":"passive offline client required"}"#.to_string();
+    }
+    if action == "local_frames" {
+        return if let Some(frames) = book.and_then(|book| book.local_frames(images?)) {
+            serde_json::json!({"ok":true, "frames":frames}).to_string()
+        } else {
+            r#"{"error":"local gallery required"}"#.to_string()
+        };
+    }
+    if advent.is_some_and(crate::advent_duel::AdventDuel::is_active)
+        && let Some(view) = duel
+            .filter(|d| !d.watching && d.replay.is_none())
+            .and_then(|d| d.view.as_ref())
+        && let Some(other) = view.seats.iter().find(|s| s.player != view.seat)
+        && let Some(looks) = looks.filter(|looks| looks.table().is_none())
+        && let Some(local) =
+            book.and_then(|book| book.local_puzzle_looks(view.seat.get(), other.player.get()))
+    {
+        **looks = local;
+        r#"{"ok":true}"#.to_string()
+    } else {
+        r#"{"error":"offline puzzle and local gallery required"}"#.to_string()
     }
 }
 

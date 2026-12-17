@@ -125,11 +125,12 @@ fn duel_team_and_free_for_all_use_each_actual_field_after_shelf_and_command_spac
 }
 
 #[test]
-fn centered_fallback_keeps_every_pixel_and_focal_cover_clamps_at_a_source_edge() {
+fn centered_cover_fills_portrait_and_focal_cover_clamps_at_a_source_edge() {
     let pixels = Vec2::new(1536., 864.);
     let quad = Vec2::new(300., 1000. + MAT_SHELF_DEPTH);
     let fallback = Framing::default().viewport(quad, pixels, MAT_CORNER);
-    assert!(fallback.x <= 0. && fallback.x + fallback.z >= 1.);
+    assert!(fallback.x > 0. && fallback.x + fallback.z < 1.);
+    assert!((fallback.x + fallback.z * 0.5 - 0.5).abs() < 1e-5);
     assert!((fallback.y + fallback.w * 0.5 - 0.5).abs() < 1e-5);
     let guide = MatFraming {
         duel: Guide {
@@ -143,6 +144,23 @@ fn centered_fallback_keeps_every_pixel_and_focal_cover_clamps_at_a_source_edge()
         .viewport(quad, pixels, MAT_CORNER);
     assert!((authored.x + authored.z - 1.).abs() < 1e-5);
     assert!(authored.y.abs() < 1e-5 && (authored.w - 1.).abs() < 1e-5);
+}
+
+#[test]
+fn default_print_always_covers_the_field_with_uniform_scale() {
+    let pixels = Vec2::new(1800., 720.);
+    for aspect in [0.4, 1., 1.8, 2.36, 2.5, 2.62, 4.86, 5.08, 7.5] {
+        let field = Vec2::new(10. * aspect, 10.);
+        let quad = field + Vec2::Y * MAT_SHELF_DEPTH;
+        let uv = Framing::default().viewport(quad, pixels, MAT_CORNER);
+        assert!(uv.x >= -1e-6 && uv.y >= -1e-6);
+        assert!(uv.x + uv.z <= 1.000_001 && uv.y + uv.w <= 1.000_001);
+        assert!((uv.z.max(uv.w) - 1.).abs() < 1e-6);
+        assert!((uv.x + 0.5 * uv.z - 0.5).abs() < 1e-6);
+        assert!((uv.y + 0.5 * uv.w - 0.5).abs() < 1e-6);
+        let density = Vec2::new(uv.z, uv.w) * pixels / field;
+        assert!((density.x - density.y).abs() < 1e-4);
+    }
 }
 
 #[test]
