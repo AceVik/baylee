@@ -20579,9 +20579,17 @@ impl Tx<'_> {
             let v = v.trim();
             redundant_zone.map_or_else(|| v.to_string(), |z| Self::strip_redundant_in_zone(v, z))
         });
+        // Where the counted cards are cards rather than permanents, a
+        // `Permanent` among them is a permanent card (CR 110.4a).
+        let in_card_zone = !matches!(
+            kind,
+            RememberedThisWay::Destroyed
+                | RememberedThisWay::ExiledFromBattlefield
+                | RememberedThisWay::ReturnedToHand
+        );
         let is_unrestricted = cleaned
             .as_deref()
-            .is_none_or(|v| matches!(v, "Card" | "Permanent"));
+            .is_none_or(|v| Self::valid_is_unrestricted(v, in_card_zone));
         match kind {
             RememberedThisWay::Discarded => {
                 if is_unrestricted {

@@ -1782,6 +1782,36 @@ impl Tx<'_> {
         AtomParse::Matched
     }
 
+    /// Whether a valid-string asks nothing of what it describes: `Card`
+    /// anywhere, and `Permanent` on the battlefield, where every object is
+    /// one. In a card zone `Permanent` is a permanent card (CR 110.4a) and
+    /// asks for one of the six permanent types: Lion Sash's "if it was a
+    /// permanent card", read as no filter at all, grew the Sash for an
+    /// exiled instant too (report 01a26eb2).
+    pub(super) fn valid_is_unrestricted(valid: &str, card_zone: bool) -> bool {
+        match valid.trim() {
+            "Card" => true,
+            "Permanent" => !card_zone,
+            _ => false,
+        }
+    }
+
+    /// A valid-string as the filter a "this way" count asks of what moved,
+    /// written as a reference: `&Filter::Any` where it asks nothing
+    /// ([`Self::valid_is_unrestricted`]), else a named static with `prefix`.
+    pub(super) fn this_way_filter_ref(
+        &mut self,
+        valid: &str,
+        card_zone: bool,
+        prefix: &str,
+    ) -> Option<String> {
+        if Self::valid_is_unrestricted(valid, card_zone) {
+            return Some("&Filter::Any".to_string());
+        }
+        let expr = self.filter_expr_in_zone(valid.trim(), card_zone)?;
+        Some(format!("&{}", self.body.filter_static(prefix, &expr)))
+    }
+
     /// A valid-string as a `Filter`, distinguishing battlefield objects
     /// (`card_zone == false`, where every object is already a permanent) from
     /// card zones such as graveyards and libraries (`card_zone == true`, where
