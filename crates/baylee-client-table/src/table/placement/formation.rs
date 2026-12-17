@@ -134,7 +134,7 @@ fn match_cells(run: &mut [usize], offsets: &[f32], aims: &[Option<f32>]) {
     let mut remaining = blockers.len();
     for (index, target) in blockers {
         let last = run.len() - remaining;
-        while first < last && target > (offsets[start + first] + offsets[start + first + 1]) * 0.5 {
+        while first < last && target > offsets[start + first].midpoint(offsets[start + first + 1]) {
             run[first] = idle.next().expect("a cell free of blockers");
             first += 1;
         }

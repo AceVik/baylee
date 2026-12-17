@@ -347,6 +347,7 @@ fn seat_an_ai(mut state: ResMut<LobbyState>) {
 const HOUSE_NAME: &str = "KI-Haus-Expert#6699";
 
 pub(crate) fn populate(state: &mut LobbyState) -> bool {
+    use baylee_client_core::lobby::gateway_info::{GatewayInfo, Probe};
     if !enabled() || state.central_ready() || state.lobby.token().is_some() {
         return false;
     }
@@ -425,7 +426,6 @@ pub(crate) fn populate(state: &mut LobbyState) -> bool {
         games_running: 36,
     });
     state.lobby.apply(LobbyEvent::Games(listing));
-    use baylee_client_core::lobby::gateway_info::{GatewayInfo, Probe};
     state.probes.insert(
         state.gateway.clone(),
         Probe::Known(GatewayInfo {

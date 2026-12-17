@@ -95,7 +95,12 @@ pub(super) fn counts(commands: &mut Commands, env: &Env, slot: usize) -> Entity 
         let summary = format!("{} · {used}/{owned}", label.text(lang));
         parts.push(words(commands, kit, &summary, m.small, tokens::GOLD));
     }
-    let row = wrap(commands, kit, &parts);
+    count_row(commands, kit, &parts)
+}
+
+fn count_row(commands: &mut Commands, kit: Kit, parts: &[Entity]) -> Entity {
+    let m = kit.m;
+    let row = wrap(commands, kit, parts);
     commands.entity(row).insert((
         Node {
             width: Val::Percent(100.0),
