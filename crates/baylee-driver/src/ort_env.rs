@@ -44,7 +44,8 @@ fn dispatch_policy(ep: ExecutionProviderDispatch, strict: bool) -> ExecutionProv
     unused_variables,
     unused_mut,
     clippy::too_many_lines,
-    reason = "Hardware dispatch arms depend on which accelerator features are compiled"
+    clippy::unnecessary_wraps,
+    reason = "Hardware dispatch arms depend on which accelerator features are compiled; with every one compiled nothing can fail"
 )]
 fn build_execution_providers(
     hw: &HardwareConfig,
