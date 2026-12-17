@@ -319,12 +319,55 @@ pub fn prioritize(
     wanted: &[ManaCost],
     beyond_mana: &dyn Fn(baylee_view::RulesFace) -> baylee_cards_dsl::UseBeyondMana,
 ) {
-    let (supply, demand) = supply_and_demand(sources, wanted);
+    rank(sources, view, wanted, beyond_mana, |source, color| {
+        source.colors.contains(&color)
+    });
+}
+
+/// [`prioritize`] as the client ranks: a permanent's colours are every
+/// colour one of its taps makes, its [`Dear`] mode's beside its own, both in
+/// what it is worth and in how many sources make a colour.
+///
+/// One tap per permanent keeps a second mode as `dear` even where it costs
+/// nothing: Bleachbone Verge's "`{T}`: Add `{W}`. Activate only if you control
+/// a Plains or a Swamp" beside its `{B}`. Ranked by `colors` alone it was a
+/// mono-black land, worth no more than a Plains when the hand wanted as much
+/// white as black, and a tie between them fell to the object order: the
+/// Verge paid the generic `{1}` of Ajani's Pridemate beside two Plains, and
+/// the Eaten Alive in hand was left without black (report 01a26509). Kept, it
+/// pays either. The house ranks each tap as a source of its own
+/// (`policy::offers_claimed`, no `dear` at ranking), so it keeps
+/// [`prioritize`].
+pub fn prioritize_every_tap(
+    sources: &mut [Source],
+    view: &baylee_view::PlayerView,
+    wanted: &[ManaCost],
+    beyond_mana: &dyn Fn(baylee_view::RulesFace) -> baylee_cards_dsl::UseBeyondMana,
+) {
+    rank(sources, view, wanted, beyond_mana, |source, color| {
+        source.colors.contains(&color)
+            || source
+                .dear
+                .as_ref()
+                .is_some_and(|dear| dear.colors.contains(&color))
+    });
+}
+
+/// [`prioritize`] with `makes` saying which colours a source counts as
+/// making.
+fn rank(
+    sources: &mut [Source],
+    view: &baylee_view::PlayerView,
+    wanted: &[ManaCost],
+    beyond_mana: &dyn Fn(baylee_view::RulesFace) -> baylee_cards_dsl::UseBeyondMana,
+    makes: impl Fn(&Source, ManaColor) -> bool,
+) {
+    let (supply, demand) = supply_and_demand_by(sources, wanted, &makes);
     for source in sources {
         let colour_value: u32 = ManaColor::ALL
             .into_iter()
             .enumerate()
-            .filter(|(_, color)| source.colors.contains(color))
+            .filter(|&(_, color)| makes(source, color))
             .map(|(index, _)| 100_u32.saturating_mul(demand[index]) / supply[index].max(1))
             .fold(0, u32::saturating_add);
         let object = view.object(source.id);
@@ -345,11 +388,22 @@ pub fn prioritize(
 /// How many sources make each colour, and how many symbols of `wanted` ask
 /// for it, by `ManaColor::index`: the scarcity [`prioritize`] ranks by.
 fn supply_and_demand(sources: &[Source], wanted: &[ManaCost]) -> ([u32; 6], [u32; 6]) {
+    supply_and_demand_by(sources, wanted, &|source, color| {
+        source.colors.contains(&color)
+    })
+}
+
+/// [`supply_and_demand`], with `makes` saying which colours a source makes.
+fn supply_and_demand_by(
+    sources: &[Source],
+    wanted: &[ManaCost],
+    makes: &dyn Fn(&Source, ManaColor) -> bool,
+) -> ([u32; 6], [u32; 6]) {
     let mut supply = [0_u32; 6];
     let mut demand = [0_u32; 6];
     for (index, color) in ManaColor::ALL.into_iter().enumerate() {
-        supply[index] = u32::try_from(sources.iter().filter(|s| s.colors.contains(&color)).count())
-            .unwrap_or(u32::MAX);
+        supply[index] =
+            u32::try_from(sources.iter().filter(|s| makes(s, color)).count()).unwrap_or(u32::MAX);
         demand[index] = u32::try_from(
             wanted
                 .iter()
@@ -2406,6 +2460,61 @@ mod tests {
             vec![1, 2, 3],
             "the rock stays up when no colour is wanted"
         );
+    }
+
+    /// Report 01a26509: a land whose second colour is its other tap
+    /// (Bleachbone Verge: `{B}`, and `{W}` beside a Plains) is ranked by both
+    /// colours in the client's reading, so beside two Plains it is kept for
+    /// a `{1}{W}` however much white the hand wants, and whichever comes
+    /// first. By its `{B}` alone it tied with a Plains, and the tie went to
+    /// the object order. The house's reading ([`prioritize`]) is unchanged.
+    #[test]
+    fn a_land_whose_other_tap_makes_a_second_colour_is_kept_for_it() {
+        use crate::test_support::{ViewBuilder, token};
+        let lands = [(1, "Bleachbone Verge"), (2, "Plains"), (3, "Plains")].map(|(id, name)| {
+            let mut land = token(id, 0, name, 0, 0);
+            land.types = baylee_core::types::TypeSet::LAND;
+            land
+        });
+        let view = ViewBuilder::new(2)
+            .with_battlefield(0, lands.into_iter().collect::<Vec<_>>())
+            .build();
+        let verge = || {
+            let mut verge = land(1, ManaColor::Black);
+            verge.tap = Tap::Ability(0);
+            verge.dear = Some(Dear {
+                tap: Tap::Ability(1),
+                colors: vec![ManaColor::White],
+                amount: 1,
+            });
+            verge
+        };
+        let nothing = |_| baylee_cards_dsl::UseBeyondMana::Nothing;
+        for hand in [
+            [cost("{B}"), cost("{W}"), cost("{0}")],
+            [cost("{B}"), cost("{W}"), cost("{W}")],
+        ] {
+            for reverse in [false, true] {
+                let mut sources = vec![
+                    verge(),
+                    land(2, ManaColor::White),
+                    land(3, ManaColor::White),
+                ];
+                if reverse {
+                    sources.reverse();
+                }
+                let mut house = sources.clone();
+                prioritize_every_tap(&mut sources, &view, &hand, &nothing);
+                assert_eq!(
+                    tapped(&plan(&cost("{1}{W}"), &empty(), &sources).unwrap()),
+                    vec![2, 3],
+                    "{hand:?}, reversed {reverse}"
+                );
+                prioritize(&mut house, &view, &hand, &nothing);
+                let of = |id| house.iter().find(|s| s.id.slot() == id).unwrap().preserve;
+                assert_eq!(of(1), 100, "the house values the Verge by its {{B}}");
+            }
+        }
     }
 
     /// The preference, rather than the correctness: with a choice, the pip is

@@ -7086,6 +7086,18 @@ the hand is. Ranked by the hand alone, Sabertooth Nishoba's one plan tapped
 that Mountain and left a Forest standing (Carbon b6, 12.11.2026). The house
 ranks by its hand alone (`docs/observed-faults.md` entry 78).
 
+The client ranks a spell's sources by the hand **without that spell**
+(`manasources::sources_for_spell`): its own colours are the ones being paid
+now. And it ranks a permanent by **every colour its taps make**
+(`manaplan::prioritize_every_tap`), the colours of the mode one-tap-per-
+permanent keeps aside (`Source::dear`) beside its own. Bleachbone Verge makes
+`{B}`, and `{W}` beside a Plains; read by its `{B}` alone it tied with a
+Plains wherever the hand wanted as much white as black, the tie fell to the
+object order, and the Verge paid Ajani's Pridemate's `{1}` beside two Plains,
+leaving the Eaten Alive in hand without black (report 01a26509,
+`auto_pay_tests`). The house ranks each tap as a source of its own and keeps
+`prioritize`.
+
 An activation's payment goes one step further, because there the paid
 ability is not a guess about later: another permanent whose own ability taps
 it and waits only for mana (`LegalActions::unpaid_abilities`; the second
