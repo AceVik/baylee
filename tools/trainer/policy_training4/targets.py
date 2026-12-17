@@ -255,13 +255,10 @@ class PassQuarantineExceeded(RuntimeError):
 
 
 def _pass_data_error(error):
-    """An error of a batch's data, which quarantines its histories (not the machine's)."""
-    if isinstance(error, getattr(torch, 'OutOfMemoryError', ())):
-        return False
-    if isinstance(error, (ValueError, FloatingPointError, KeyError, IndexError, OSError)):
-        return True
-    return isinstance(error, RuntimeError) and not any(
-        word in str(error) for word in ('CUDA', 'CUBLAS', 'cuDNN', 'NCCL', 'out of memory'))
+    """A failure to read a batch's frames, which quarantines its histories. A refused collation arrives as
+    `D.BatchFailure`; a frozen-probability mismatch, a thinking depth or a non-finite critic value is a
+    mismatch of data and model that must stop the run, and so is every other error."""
+    return isinstance(error, (OSError, EOFError))
 
 
 @torch.no_grad()
@@ -301,9 +298,9 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
     at each segment's start; `recurrent_ppo4` rebuilds it under the current weights and never
     reads it): 9 x d_model floats a segment, 8.8 GB of G1's pre-pass.
 
-    ``max_quarantine_fraction`` above 0: a batch that cannot be collated or whose frames fail a check
-    (a refused frame, a probability beyond the tolerance, a non-finite value) quarantines every
-    history it holds: they leave the selection, are counted in the report (``quarantine``) and the
+    ``max_quarantine_fraction`` above 0: a batch that cannot be collated or read (a refused frame, an
+    unreadable file) quarantines every history it holds; a probability beyond the tolerance, an invalid
+    thinking depth or a non-finite critic value is a mismatch of data and model and stays an error. The quarantined histories leave the selection, are counted in the report (``quarantine``) and the
     pass goes on; more failed batches than that share of the pass raise `PassQuarantineExceeded`.
     """
     from recurrent_ppo4 import preempt
@@ -513,7 +510,7 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                         valid = host['step_valid'].numpy() & alive[:,None]
                         if not np.isfinite(value[valid]).all():
                             raise ValueError('Nonfinite frozen critic value')
-                    except (ValueError, RuntimeError, FloatingPointError, KeyError, IndexError, OSError) as caught:
+                    except (OSError, EOFError) as caught:
                         if not tolerant or not _pass_data_error(caught):
                             raise
                         net.clear_structure()

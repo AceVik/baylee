@@ -249,14 +249,11 @@ def nonfinite_error(error):
 
 def data_error(error):
     """An error of one group's data (a refused or malformed frame, a batch the collation could not
-    write), as opposed to the machine's (out of memory, a CUDA fault) or a bug of every group: those
-    stop the run, and a bug of every group exceeds the quarantine limit within a few groups."""
+    write), as opposed to the machine's (out of memory, a CUDA fault) or a bug: any other error,
+    a RuntimeError included, stops the run."""
     if isinstance(error, getattr(torch, 'OutOfMemoryError', ())):
         return False
-    if isinstance(error, (ValueError, KeyError, IndexError, EOFError, OSError)):
-        return True
-    return isinstance(error, RuntimeError) and not any(
-        word in str(error) for word in ('CUDA', 'CUBLAS', 'cuDNN', 'NCCL', 'out of memory'))
+    return isinstance(error, (ValueError, KeyError, IndexError, EOFError, OSError))
 
 
 def fresh_health():

@@ -255,6 +255,18 @@ class Quarantine(unittest.TestCase):
         with unittest.mock.patch.object(E, 'episode_step', step), self.assertRaisesRegex(RuntimeError, 'CUDA'):
             run()
 
+    def test_an_unknown_runtime_error_is_a_bug_and_stops_the_run(self):
+        net = make_net()
+        run = Run(self, net, CachedEpisodes(net), settings())
+
+        def step(*a, **k):
+            raise RuntimeError('mat1 and mat2 shapes cannot be multiplied')
+
+        self.assertFalse(E.data_error(RuntimeError('anything')))
+        self.assertTrue(E.data_error(OSError('read')) and E.data_error(EOFError()))
+        with unittest.mock.patch.object(E, 'episode_step', step), self.assertRaisesRegex(RuntimeError, 'shapes'):
+            run()
+
     def test_persistent_nonfinite_losses_roll_back_once_then_fail(self):
         net = make_net()
         data = CachedEpisodes(net)
@@ -621,6 +633,23 @@ class DriverResilience(DriverFixture):
         with self.assertRaisesRegex(Exception, 'quarantine limit'):
             self.run_main(self.root / 'quarantine-2', '--max-quarantine-fraction', '.01',
                           patches=[patch.object(D, 'collate_trajectories', collate)])
+
+
+    def test_a_probability_mismatch_stays_a_hard_error_in_the_tolerant_pass(self):
+        from unittest.mock import patch
+        from policy_training4 import targets as T
+        real = T.action_logprob_and_kl
+
+        def shifted(lp, *a, **k):
+            out = real(lp, *a, **k)
+            return out[0] + 1., out[1]
+
+        self.assertTrue(T._pass_data_error(OSError('read')) and T._pass_data_error(EOFError()))
+        self.assertFalse(any(T._pass_data_error(e) for e in (ValueError('Frozen behavior probability mismatch'),
+                                                              RuntimeError('x'), FloatingPointError('x'))))
+        with self.assertRaisesRegex(Exception, 'Frozen behavior probability mismatch'):
+            self.run_main(self.root / 'mismatch', '--max-quarantine-fraction', '.9',
+                          patches=[patch.object(T, 'action_logprob_and_kl', shifted)])
 
 
 class TolerantNativeStream(unittest.TestCase):
