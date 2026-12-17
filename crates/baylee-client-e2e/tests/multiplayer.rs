@@ -57,6 +57,25 @@ fn local_table(teams: &[u8]) {
             client.settled()?.expect_layout_ok()?;
             client.screenshot("room")?;
             client.click(press("Room(StartRoom(0))"))?;
+            if count == 4 {
+                let ready =
+                    client.wait_for("timed table lineup", Duration::from_secs(80), |s| {
+                        s.at("/loading/lineup_seconds")
+                            .as_f64()
+                            .is_some_and(|age| age > 0.)
+                            && s.at("/loading/destination") == "table"
+                            && s.at("/loading/departure").as_f64().is_some()
+                    })?;
+                let start = ready.at("/loading/lineup_since").as_f64();
+                let departure = ready.at("/loading/departure").as_f64();
+                client.screenshot("lineup")?;
+                anyhow::ensure!(
+                    start
+                        .zip(departure)
+                        .is_some_and(|(a, b)| b + 1e-9 >= a + 5.),
+                    "the table departed before five full seconds of reading time"
+                );
+            }
             client.wait_for("opening hand", Duration::from_secs(90), |s| {
                 s.in_duel() && s.at_rest() && s.control("Keep").is_some()
             })?;
@@ -140,10 +159,10 @@ fn loading_lineups() {
                 }))?;
                     client.wait_until("the selected roster", |s| {
                         s.at("/loading/total").as_u64() == Some(seats.len() as u64)
+                            && s.at("/loading/lineup_seconds")
+                                .as_f64()
+                                .is_some_and(|age| age > 0.1)
                     })?;
-                    // This is a deliberately held loading screen, so the normal
-                    // "at rest" predicate can only be used after clearing it.
-                    std::thread::sleep(Duration::from_millis(650));
                     client.screenshot(&format!("loading-{seats}"))?;
                     client
                         .devctl()

@@ -38,7 +38,10 @@ mod native {
         if baseline().revision == 1 && baseline().scenes.contains(scene) {
             return format!("{FIRST}{name}");
         }
-        let suffix = if name.ends_with(".mp4") {
+        let suffix = if Path::new(name)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("mp4"))
+        {
             "mp4"
         } else {
             "avif"

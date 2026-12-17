@@ -1122,10 +1122,11 @@ fn dispatch(
     // the seat is taken: the desk names the opponent by its handle, and an
     // AI by its handle with its badge beside it.
     if let Some((match_id, seat)) = worker.unnamed_match() {
-        worker.asked_opponent = Some(match_id);
-        worker.submit(move |account| {
+        if worker.submit(move |account| {
             Reply::Opponent(match_id, replication::opponent(account, match_id, seat))
-        });
+        }) {
+            worker.asked_opponent = Some(match_id);
+        }
         return;
     }
     if let Some((epoch, format, source)) = worker.selecting {
@@ -1235,13 +1236,17 @@ fn finish(worker: &mut Worker, epoch: u64, reply: Reply) -> Option<RankedPlay> {
                 worker.learn_clock(&request, &queue);
                 worker.observe(queue);
                 worker.delay = POLL;
-                if worker.intent.is_some() || worker.selecting.is_some() {
+                // Start resolving the assigned opponent immediately, so the profile
+                // can load while the gameplay connection is being established.
+                if worker.intent.is_some()
+                    || worker.selecting.is_some()
+                    || worker.unnamed_match().is_some()
+                {
                     worker.next = Some(now);
                 } else if !active {
                     // Idle; while a search moves, `rejoin` joins again from
-                    // the next frame's poll, with no read in between. A
-                    // settled game not yet named asks who it was against.
-                    worker.next = worker.unnamed_match().map(|_| now);
+                    // the next frame's poll, with no read in between.
+                    worker.next = None;
                 } else if let Some(at) = worker.fill_in_at() {
                     // Fill-in happens inside this account's own poll, so
                     // near the time it asks on the second (Central

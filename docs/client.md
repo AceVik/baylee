@@ -5112,6 +5112,24 @@ wait only appears at a table of two or more players.
 A networked table does not start until every seat has drawn it
 (docs/protocol.md §"The curtain"). The client's half:
 
+- **It prepares the lineup behind the cover.** The room, local deck and
+  Ranked handover let the client start layout and load art early. The
+  validated local room (including one-click duels) and a Ranked pairing
+  with both identities can appear before the first engine view. Other
+  provisional seats wait for the authoritative list before reveal. The
+  client gives optional profile, deck and picture reads up to one second
+  after receiving seats. A failure keeps the ordinary fallback. A late
+  reply can update the existing slots without restarting the entrance.
+- **It leaves five seconds to read.** The lineup dissolves in as one group.
+  Five seconds of reading time start after that entrance. For a fresh network
+  game, the client can signal readiness after 3.5 seconds and the server's
+  1.5-second lead covers the rest. Local games, early curtain messages and
+  rescheduled starts share the earliest departure time. The portal flight
+  follows. Errors and cancellation remain available without this wait.
+  If a late network seat sees an open curtain and its own decision clock
+  already running before its first ready, it resumes with a short dissolve
+  instead of replaying the opening.
+
 - **It says so after rendering.** `arrival::prepare` calls `DuelHost::ready`
   after fonts, visible card textures, GPU images/meshes and render pipelines
   are prepared (`Duel::ready_sent`). A fresh `Static` before the table opens
@@ -5562,6 +5580,12 @@ the dedicated `media-v1` branch. The client never uses a server-supplied URL.
 After a failure, later retries run in the background. A stalled request
 can delay the arrival screen by at most twelve seconds. Cached movies work
 offline. The bundled still remains usable on a fresh offline installation.
+
+On the initial handoff to login, the loading mark follows the laid-out
+front-door emblem in logical screen coordinates. The rail and captions
+fade first. Light opens at the sides before the central form is revealed.
+An absent destination mark or reduced motion keeps the loading mark still.
+The transition uses the existing departure time and adds no startup wait.
 
 Desktop uses 3840 × 2160 at 60 fps,
 Android and iOS use 1280 × 720 at 30 fps. The `baylee-avif` decoder fills
@@ -14358,7 +14382,10 @@ milestones while Metal warms up. The login cover carries the same theme
 through gateway and scene preparation, with a shortcut hint. Real events
 advance the indicators. The orchestra waits for the visible window and the
 first submission callback, with a recovery timeout for an occluded drawable.
-Reduced motion skips the animated transition.
+The login reveal starts only once the native cover has stepped aside.
+The orbit opens, the landscape appears from the edges and the logo moves
+to the measured position and size of the login mark. Reduced motion fades
+the stationary logo away before revealing the form.
 
 For a game, the cover appears on the frame that grants a seat. The actual table
 renders beneath it in `DuelPhase::Opening`; required opening art must either
@@ -14370,8 +14397,9 @@ specified in `docs/protocol.md` under “The curtain”.
 
 The original `loading.wesl` draws a suspended brass instrument, etched rings,
 converging particles and three readiness lights. The shared portal accelerates
-into that centre and reveals the already rendered destination. It uses one UI
-material pass and no bitmap, particle entities, extra render targets or blur.
+into that centre and reveals the already rendered destination. The same UI
+material briefly covers the roster during its entrance and exit so every
+slot fades together. This needs no extra render target or blur.
 It stops drawing after entry. Reduced motion keeps the artwork still and uses
 a fade over the same synchronized interval. Text is in the regular EN/DE phrase
 catalogue. A preparation failure offers return to the lobby; Escape works

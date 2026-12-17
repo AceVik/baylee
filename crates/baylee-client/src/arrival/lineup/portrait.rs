@@ -1,6 +1,17 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
+/// Only painted badges have a silhouette to illuminate. The procedural
+/// unranked glow is a white hotspot behind the small fallback glyphs.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn glow_art(art: Option<RankArt>) -> Option<RankArt> {
+    art.filter(|&badge| {
+        ![false, true]
+            .into_iter()
+            .any(|deck| RankArt::badge("unranked", None, deck, None) == Some(badge))
+    })
+}
+
 /// Borderless seasonal Rank Emblem with zero background box/circle and a custom
 /// animated WGSL/WESL silhouette-aware Shadow-Glow underlay (`shaders/rank_glow.wesl`),
 /// sized to match the exact combined height of the adjacent text rows.
@@ -41,7 +52,7 @@ pub(super) fn spawn_borderless_glow_emblem(
     #[cfg(not(target_arch = "wasm32"))]
     {
         let pad = (size * GLOW_PAD_RATIO).round();
-        let glow_target = art.or_else(|| RankArt::badge("unranked", None, false, None));
+        let glow_target = glow_art(art);
         let mut glow_ent = commands.spawn((
             SeatSlot {
                 seat: seat_idx,
@@ -81,7 +92,7 @@ pub(super) fn spawn_borderless_glow_emblem(
             },
             Text::new(fallback_glyph.to_string()),
             icon_tf(fonts, size * 0.44),
-            TextColor(accent.with_alpha(0.62)),
+            TextColor(accent.with_alpha(0.50)),
             if has_art {
                 Visibility::Hidden
             } else {

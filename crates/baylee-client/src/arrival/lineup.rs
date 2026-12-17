@@ -43,6 +43,7 @@ pub(super) struct Lineup;
 
 /// This disc wears the frame of the format being played.
 #[derive(Component)]
+#[cfg_attr(test, derive(Default))]
 pub(crate) struct Portrait {
     seat: usize,
     size: f32,
@@ -164,9 +165,37 @@ struct LayoutKey {
 
 #[derive(Default)]
 pub(super) struct Painted {
+    local_room: Option<GameSummary>,
     layout: Option<LayoutKey>,
     seats: Vec<Seat>,
     deck_art: HashMap<String, Handle<Image>>,
+    rank_art: Vec<Handle<Image>>,
+    staging: Staging,
+}
+
+/// Build and lay out the provisional lobby roster out of sight. Allow bounded
+/// time for optional enrichments only after the actual seats are known.
+#[derive(Default)]
+struct Staging {
+    authoritative: Option<f64>,
+    settled: bool,
+}
+
+impl Staging {
+    fn ready(&mut self, now: f64, known: bool, changed: bool, pending: bool) -> bool {
+        if !known {
+            *self = Self::default();
+            return false;
+        }
+        let start = *self.authoritative.get_or_insert(now);
+        // A missing public profile or unavailable thumbnail cannot block play.
+        if now - start >= 1.0 {
+            return true;
+        }
+        let stable = !changed && !pending;
+        let previous = std::mem::replace(&mut self.settled, stable);
+        previous && stable
+    }
 }
 
 pub(super) fn mount(root: &mut ChildSpawnerCommands) {
@@ -229,7 +258,7 @@ pub(super) type SlotFilter = Without<Lineup>;
 )]
 pub(super) fn sync(
     mut commands: Commands,
-    journey: Res<Journey>,
+    mut journey: ResMut<Journey>,
     duel: Res<Duel>,
     time: Res<Time<Real>>,
     (lobby, settings, fonts, assets, images, scale, edges): (
@@ -251,23 +280,29 @@ pub(super) fn sync(
     mut painted: Local<Painted>,
     teams: Option<Res<crate::hud::hint::seat::TableTeams>>,
     #[cfg(not(target_arch = "wasm32"))] (socket, book, mut deck): ranked::Sources,
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    pictures: Option<Res<crate::portraits::PictureWork>>,
 ) {
     let Ok((root, mut visible)) = roots.single_mut() else {
         return;
     };
-    let progress = journey.progress(time.elapsed_secs_f64());
+    let now = time.elapsed_secs_f64();
+    let progress = journey.progress(now);
     if journey.destination != Destination::Table || progress >= motion::EXIT {
         visible.set_if_neq(Visibility::Hidden);
-        if journey.destination != Destination::Table && painted.layout.is_some() {
+        if journey.destination != Destination::Table
+            && (painted.layout.is_some() || painted.local_room.is_some())
+        {
             commands.entity(root).despawn_children();
-            painted.layout = None;
-            painted.seats.clear();
-            painted.deck_art.clear();
+            *painted = Painted::default();
         }
         return;
     }
     if progress > 0. && painted.layout.is_some() {
         return;
+    }
+    if journey.since.is_none() {
+        journey.since = Some(now);
     }
     let Some(fonts) = fonts else { return };
     if let Some(assets) = assets.as_deref()
@@ -311,31 +346,53 @@ pub(super) fn sync(
     #[cfg(not(all(feature = "dev-control", not(target_arch = "wasm32"))))]
     let preview_seats: Option<Vec<Seat>> = None;
 
+    let previewing = preview_seats.is_some();
+    let mut known = previewing || duel.statics.is_some();
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut details_pending = false;
+    #[cfg(target_arch = "wasm32")]
+    let details_pending = false;
     let mut seats = if let Some(preview) = preview_seats {
         preview
     } else {
         let statics = duel.display_statics();
         let handover = lobby.as_ref().and_then(|lobby| lobby.lobby.table());
-        let room = lobby.as_ref().and_then(|lobby| {
-            let id = handover
-                .map(|hand| hand.game_id.as_str())
-                .or_else(|| statics.map(|statics| statics.game_id.as_str()))?;
-            lobby.lobby.games().iter().find(|room| room.id == id)
+        if handover.is_some_and(|hand| hand.local)
+            && painted.local_room.is_none()
+            && let Some(offline) = lobby.as_ref().and_then(|state| state.offline.as_ref())
+        {
+            painted.local_room = offline.playing_summary(lang);
+        }
+        let local = painted
+            .local_room
+            .as_ref()
+            .filter(|room| handover.is_some_and(|hand| hand.local && hand.game_id == room.id));
+        known |= local.is_some();
+        let room = local.or_else(|| {
+            lobby.as_ref().and_then(|lobby| {
+                let id = handover
+                    .map(|hand| hand.game_id.as_str())
+                    .or_else(|| statics.map(|statics| statics.game_id.as_str()))?;
+                lobby.lobby.games().iter().find(|room| room.id == id)
+            })
         });
 
         #[cfg(not(target_arch = "wasm32"))]
         let enrich = {
             let socket = socket.as_deref().filter(|socket| {
-                statics.is_none_or(|statics| {
-                    uuid::Uuid::parse_str(&statics.game_id)
-                        .is_ok_and(|id| id.into_bytes() == socket.game_id)
-                })
+                statics
+                    .map(|game| &game.game_id)
+                    .or_else(|| handover.map(|hand| &hand.game_id))
+                    .is_none_or(|id| {
+                        uuid::Uuid::parse_str(id).is_ok_and(|id| id.into_bytes() == socket.game_id)
+                    })
             });
             deck.poll(socket, lobby.as_deref(), time.elapsed_secs_f64());
             ranked::Details {
                 socket,
                 book: book.as_deref(),
                 deck: deck.value(),
+                deck_pending: deck.pending(),
                 lobby: lobby.as_deref(),
             }
         };
@@ -350,6 +407,13 @@ pub(super) fn sync(
             #[cfg(not(target_arch = "wasm32"))]
             &enrich,
         );
+        #[cfg(not(target_arch = "wasm32"))]
+        if duel.replay.is_none() {
+            // Ranked is a fixed pair. Both identities must come from this
+            // match before the placeholder pass below can fill empty names.
+            known |= room.is_none() && statics.is_none() && ranked::confirmed_pair(&seats);
+            details_pending = enrich.pending(&seats);
+        }
         if let Some(game) = room {
             let game_id = projected_game_id(game, handover);
             if duel.replay.is_none()
@@ -386,13 +450,20 @@ pub(super) fn sync(
 
     if seats.is_empty() {
         visible.set_if_neq(Visibility::Hidden);
+        // A valid game always supplies a roster. Still allow a spectator
+        // projection with no public seats to show the instrument alone.
+        if known {
+            journey.lineup_since.get_or_insert(now);
+        }
         return;
     }
 
     let changed = painted.seats != seats;
     if changed && let Some(assets) = assets.as_deref() {
         #[cfg(not(target_arch = "wasm32"))]
-        ranked::warm_seat_art(&seats, assets);
+        {
+            painted.rank_art = ranked::warm_seat_art(&seats, assets);
+        }
         painted.deck_art.retain(|path, _| {
             seats
                 .iter()
@@ -424,7 +495,8 @@ pub(super) fn sync(
         viewer: seats.iter().position(|s| s.own),
     };
 
-    if painted.layout.as_ref() != Some(&key) {
+    let relayout = painted.layout.as_ref() != Some(&key);
+    if relayout {
         commands.entity(root).despawn_children();
         let plan = compute_layout(canvas, &seats, inset);
         draw_layout(
@@ -463,6 +535,35 @@ pub(super) fn sync(
         );
     }
 
+    if journey.lineup_since.is_none() {
+        let pending = details_pending
+            || assets.as_deref().is_some_and(|server| {
+                painted
+                    .rank_art
+                    .iter()
+                    .chain(painted.deck_art.values())
+                    .any(|art| {
+                        matches!(server.load_state(art.id()), bevy::asset::LoadState::Loading)
+                    })
+            });
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+        let pending = pending
+            || (duel.replay.is_none()
+                && pictures.is_some_and(|pictures| {
+                    painted
+                        .seats
+                        .iter()
+                        .any(|s| s.ai.is_none() && pictures.lineup_pending(&s.handle))
+                }));
+        if !painted
+            .staging
+            .ready(now, known, changed || relayout, pending)
+        {
+            visible.set_if_neq(Visibility::Hidden);
+            return;
+        }
+        journey.lineup_since = Some(now + motion::INTRO);
+    }
     visible.set_if_neq(Visibility::Inherited);
 }
 
@@ -591,47 +692,8 @@ fn collect_seats(
             .collect()
     } else {
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let ranked_waiting = enrich.waiting_seats(lang);
-            if !ranked_waiting.is_empty() {
-                return ranked_waiting;
-            }
-        }
-        // Stage local / PlayHouse seats on frame 0 before `GameStatic` arrives
-        // so the loading screen opens complete with zero pop-in!
-        if let (Some(hand), Some(lobby)) = (handover, lobby)
-            && hand.local
-        {
-            let mut own_seat = seat(Phrase::You.text(lang), true, false, None, None, lang);
-            if let Some((name, ref fmt, ref art_url)) = fallback_deck {
-                if !name.is_empty() {
-                    name.clone_into(&mut own_seat.deck_name);
-                }
-                if !fmt.is_empty() {
-                    fmt.clone_into(&mut own_seat.format_label);
-                    fmt.clone_into(&mut own_seat.deck_rank);
-                }
-                own_seat.deck_art_path.clone_from(art_url);
-            }
-            let diff_wire = baylee_core::preset::AIProfile::NAMED
-                .get(lobby.play.difficulty)
-                .map_or("steady", |(wire, _)| *wire);
-            let level = baylee_client_core::i18n::ai_name(lang, diff_wire).unwrap_or("AI");
-            let house_label = format!("{level} 1");
-            let mut house_seat = seat(&house_label, false, true, None, None, lang);
-            if let Some((_, ref fmt, _)) = fallback_deck
-                && !fmt.is_empty()
-            {
-                fmt.clone_into(&mut house_seat.format_label);
-                fmt.clone_into(&mut house_seat.deck_rank);
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                enrich.seat(&mut own_seat, None, None, lang);
-                enrich.seat(&mut house_seat, None, None, lang);
-            }
-            return vec![own_seat, house_seat];
-        }
+        return enrich.waiting_seats(lang);
+        #[cfg(target_arch = "wasm32")]
         Vec::new()
     }
 }
@@ -699,12 +761,10 @@ fn display_handle(seat: &Seat) -> &str {
 }
 
 fn player_rank_display(seat: &Seat, lang: Lang) -> &str {
-    if !seat.player_rank.is_empty() {
-        seat.player_rank.as_str()
-    } else if !seat.format_label.is_empty() {
-        seat.format_label.as_str()
+    if seat.player_rank.is_empty() {
+        slots::role(seat, lang).unwrap_or(&seat.format_label)
     } else {
-        Phrase::RankedUnranked.text(lang)
+        seat.player_rank.as_str()
     }
 }
 

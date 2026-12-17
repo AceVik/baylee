@@ -1,6 +1,28 @@
 use super::*;
 
 #[test]
+fn provisional_seats_never_flash_and_late_profiles_get_a_layout_pass() {
+    let mut stage = Staging::default();
+    assert!(!stage.ready(0., false, true, false));
+    assert!(!stage.ready(4., false, false, false));
+    assert!(!stage.ready(5., true, true, true));
+    assert!(!stage.ready(5.2, true, false, true));
+    assert!(!stage.ready(5.3, true, true, false));
+    assert!(!stage.ready(5.4, true, false, false));
+    assert!(stage.ready(5.5, true, false, false));
+}
+
+#[test]
+fn optional_data_has_a_deadline_per_table() {
+    let mut stage = Staging::default();
+    assert!(!stage.ready(0., true, true, true));
+    assert!(!stage.ready(0.999, true, false, true));
+    assert!(stage.ready(1., true, false, true));
+    assert!(!stage.ready(2., false, true, true));
+    assert!(!stage.ready(8., true, true, true));
+}
+
+#[test]
 fn offline_team_names_are_bound_to_the_local_projection_only_for_its_handover() {
     let room = GameSummary {
         id: "offline".into(),

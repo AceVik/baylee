@@ -82,7 +82,18 @@ test lets the house answer normally. It stops before playing a full match.
 `cargo dev e2e loading_lineups` holds the loading screen for ten different
 lineups at laptop and landscape-phone sizes. The digits in each image name
 are the teams in seat order, with zero for an independent player. These are
-synthetic previews. `cargo dev e2e offline_chat` uses a local conversation
+synthetic previews. Wait for a positive `loading.lineup_seconds` before
+capturing the settled roster. The four-seat offline table also checks that
+the scheduled departure is at least five seconds after `loading.lineup_since`.
+
+`cargo dev e2e login_cover_flows_into_the_ready_form` captures the loading
+cover, the handoff and the usable login form. It seeds
+`{"arrival_preview":"login:3"}` then `{"arrival_preview":"login:reveal"}`.
+The latter releases only the fixture override and runs normal readiness
+and the logo handoff. The
+`clear` command skips the transition.
+
+`cargo dev e2e offline_chat` uses a local conversation
 with fictional names and no credentials. `cargo dev e2e seek_and_open_history`
 uses the house-s7 bot recording to exercise replay seek, pause and the game
 log at both viewport sizes.

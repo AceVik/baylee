@@ -341,6 +341,20 @@ impl Offline {
         self.started.take()
     }
 
+    /// The validated room survives handing the preset to its worker. The
+    /// one-click duel skips `ListGames`, so read the room itself in both flows.
+    /// Only this private presentation copy gives AI chairs a player label.
+    pub(crate) fn playing_summary(&self, lang: Lang) -> Option<GameSummary> {
+        let room = self.room.as_ref().filter(|room| room.playing)?;
+        let mut game = self.summary(room, lang);
+        for (at, chair) in game.seats.iter_mut().enumerate() {
+            if let Some(ai) = &chair.ai {
+                chair.player = Some(ai_seat_name(profile(ai), lang, at, room.keyboard));
+            }
+        }
+        Some(game)
+    }
+
     /// Breaks the table up: no room, and nothing waiting to start.
     ///
     /// Offline a table lives exactly as long as the host in this process
@@ -1228,18 +1242,20 @@ pub(super) fn names_at(preset: &GamePreset, lang: Lang, keyboard: usize) -> Vec<
         .iter()
         .enumerate()
         .map(|(at, seat)| match &seat.controller {
-            SeatController::Ai(profile) => {
-                let level = AIProfile::NAMED
-                    .iter()
-                    .find(|(_, known)| known == profile)
-                    .and_then(|(name, _)| baylee_client_core::i18n::ai_name(lang, name))
-                    .unwrap_or("AI");
-                let number = if at < keyboard { at + 1 } else { at };
-                format!("{level} {number}")
-            }
+            SeatController::Ai(profile) => ai_seat_name(*profile, lang, at, keyboard),
             _ => player_name(at, keyboard, lang),
         })
         .collect()
+}
+
+fn ai_seat_name(profile: AIProfile, lang: Lang, at: usize, keyboard: usize) -> String {
+    let level = AIProfile::NAMED
+        .iter()
+        .find(|(_, known)| *known == profile)
+        .and_then(|(name, _)| baylee_client_core::i18n::ai_name(lang, name))
+        .unwrap_or("AI");
+    let number = if at < keyboard { at + 1 } else { at };
+    format!("{level} {number}")
 }
 
 fn player_name(at: usize, keyboard: usize, lang: Lang) -> String {
@@ -1733,6 +1749,24 @@ mod tests {
                 .all(|s| matches!(s.controller, SeatController::Ai(_))),
             "and the rest are the house"
         );
+    }
+
+    #[test]
+    fn loading_roster_matches_the_host_before_its_first_frame() {
+        let mut offline = with_a_room(4);
+        assert!(offline.playing_summary(Lang::De).is_none());
+        offline.ask(LobbyRequest::SetReady {
+            game_id: ROOM.into(),
+            ready: true,
+        });
+        assert_eq!(offline.start(Lang::De), LobbyEvent::Moved);
+        let preset = offline.take_started().unwrap();
+        let room = offline.playing_summary(Lang::De).unwrap();
+        assert_eq!(room.seats.len(), 4);
+        for (chair, name) in room.seats.iter().zip(seat_names(&preset, Lang::De)) {
+            assert_eq!(chair.player.as_ref(), Some(&name));
+            assert!(!chair.deck.is_empty());
+        }
     }
 
     /// The named difficulty a chair was given is the profile it plays at.

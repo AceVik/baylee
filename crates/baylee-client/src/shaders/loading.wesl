@@ -32,7 +32,10 @@ fn login_scene(uv: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
     let aspect = max(p.scene.x, 0.1);
     let t = p.scene.y;
     let q = (uv - vec2<f32>(0.5, 0.41)) * vec2<f32>(aspect, 1.0);
-    let radius = max(0.02, p.login.w);
+    let flight = clamp(p.scene.z, 0.0, 1.0);
+    let motion = 1.0 - p.scene.w;
+    let opening = smoothstep(0.04, 0.79, flight) * motion;
+    let radius = max(0.02, p.login.w) * (1.0 + opening * (0.36 + opening * 0.58));
     let r = length(q);
     let aa = max(fwidth(q.x), 0.00028);
     let gold = vec3<f32>(0.815, 0.565, 0.220);
@@ -65,8 +68,10 @@ fn login_scene(uv: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
         c = mix(c, ink, smoothstep(vale, vale + aa, uv.y) * 0.7);
         c = mix(c, ink, smoothstep(0.67, 1.0, uv.y));
     }
+    let sky_before_orbit = c;
     let normal = q / max(r, 0.0001);
-    let head = dot(normal, vec2<f32>(cos(t * 0.76), sin(t * 0.76)));
+    let phase = t * 0.76 + opening * 1.15;
+    let head = dot(normal, vec2<f32>(cos(phase), sin(phase)));
     let glint = pow(max(0.0, head), 22.0);
     let breath = 0.5 + 0.5 * sin(t * 1.35);
     let arc = r - radius;
@@ -79,9 +84,11 @@ fn login_scene(uv: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
     c += gold * (0.76 * (1.0 - smoothstep(0.008, 0.008 + aa, gem))
         + 0.26 * line(gem - 0.016, aa * 0.28, aa));
     // Two small cut stones, with quiet light behind the moving one.
-    let orbit = radius * vec2<f32>(cos(t * 0.76), sin(t * 0.76));
+    let orbit = radius * vec2<f32>(cos(phase), sin(phase));
     let d = min(length(q - orbit), length(q + orbit));
     c += gold * (exp(-d * 125.0) * 0.23 + (1.0 - smoothstep(0.0022, 0.0022 + aa, d)) * 0.83);
+    let orbit_fade = mix(smoothstep(0.02, 0.34, flight), smoothstep(0.11, 0.56, flight), motion);
+    c = mix(c, sky_before_orbit, orbit_fade);
     let rail_y = uv.y - 0.826;
     if (p.login.z < 0.5 && abs(rail_y) < 0.09 && abs(q.x) < p.login.y * 0.5 + 0.09) {
         let segment = p.login.y / 3.0;
@@ -99,12 +106,23 @@ fn login_scene(uv: vec2<f32>, pixel: vec2<f32>) -> vec4<f32> {
             let active_light = 0.32 + 0.64 * shine;
             let intensity = select(select(0.065, active_light, id == p.state.x), 0.9, id < p.state.x);
             let glow = exp(-dist * 185.0) * 0.115 + exp(-dist * dist * 3700.0) * 0.021;
-            c += gold * intensity * (line(dist, 0.0014, aa) + glow);
+            c += gold * intensity * (line(dist, 0.0014, aa) + glow) * (1.0 - smoothstep(0.0, 0.3, flight));
         }
     }
     let noise = hash(dot(pixel, vec2<f32>(0.067, 0.113))) - 0.5;
     c += noise * 0.0006;
-    return vec4<f32>(c, 1.0 - smoothstep(0.1, 1.0, p.scene.z));
+    // Let daylight in at the sides first. The centre stays opaque until
+    // the moving logo has landed on the actual mark above the login form.
+    let outer = smoothstep(0.16, 0.56, abs(uv.x - 0.5) + 0.22 * abs(uv.y - 0.28));
+    let dawn = smoothstep(0.12, 0.52, flight) * (1.0 - smoothstep(0.52, 0.91, flight)) * motion;
+    let haze = exp(-abs(uv.y - 0.50 + 0.10 * outer) * 7.0);
+    c += dawn * (vec3<f32>(0.016, 0.046, 0.084) + vec3<f32>(0.19, 0.105, 0.036) * haze);
+    let start = mix(0.58, 0.18, outer);
+    let end = mix(1.0, 0.86, outer);
+    // With reduced motion the stationary emblem fades out by 0.34 (login.rs).
+    // The form's logo must never show through it at a different position.
+    let reveal = mix(smoothstep(0.35, 0.98, flight), smoothstep(start, end, flight), motion);
+    return vec4<f32>(c, 1.0 - reveal);
 }
 
 @fragment
@@ -121,8 +139,10 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let screen_r = length(uv);
     let aa = max(fwidth(screen_r), 0.0004);
     let max_r = length(vec2<f32>(0.5 * aspect, 0.56)) + 0.04;
-    let reveal = smoothstep(0.42, 1.0, flight) * max_r;
-    let alpha = select(select(1.0, smoothstep(reveal - 0.03, reveal + 0.02, screen_r), flight > 0.42), 1.0 - flight, still > 0.5);
+    // Begin with the entire aperture outside the picture, then feather
+    // both edges continuously. No one-frame hole at the centre.
+    let reveal = mix(-0.06, max_r + 0.06, smoothstep(0.40, 1.0, flight));
+    let alpha = select(smoothstep(reveal - 0.065, reveal + 0.05, screen_r), 1.0 - smoothstep(0.28, 1.0, flight), still > 0.5);
     if (alpha < 0.002) { return vec4<f32>(0.0); }
     let zoom = 1.0 + pow(flight, 2.7) * 13.0 * (1.0 - still);
     let q = uv / zoom;
@@ -239,5 +259,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     c += light * exp(-abs(screen_r - reveal) * 85.0) * smoothstep(0.42, 0.56, flight) * 0.45;
     // Dither only the original backdrop, never the table being revealed.
     c += (hash(dot(in.position.xy, vec2<f32>(0.067, 0.113))) - 0.5) / 255.0;
-    return vec4<f32>(c, alpha);
+    // Keep a dim impression of the dial on the first frame; no black cut.
+    let lit = mix(vec3<f32>(0.004, 0.008, 0.022) + 0.25 * c, c, p.login.y);
+    return vec4<f32>(lit, alpha * p.login.x);
 }

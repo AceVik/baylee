@@ -2,7 +2,7 @@ use super::{Lang, Phrase, RankArt, SeasonStats, Seat};
 use crate::feltmat::ranked_tier_index;
 use crate::lobby::{
     LobbyState,
-    central::Handle,
+    central::Handle as CentralHandle,
     ranked::{format_name, league_name, native::RankedSocket, rank_name},
     ranked_profile::{Book, Profile},
 };
@@ -11,7 +11,7 @@ use baylee_account::ranked::{
 };
 use baylee_client_core::{aiplayers::AiBadge, lobby::GameSeat};
 use bevy::prelude::*;
-use std::sync::{Arc, Mutex};
+use std::sync::mpsc;
 
 pub(super) type Sources<'w, 's> = (
     Option<Res<'w, RankedSocket>>,
@@ -19,16 +19,14 @@ pub(super) type Sources<'w, 's> = (
     Local<'s, DeckRead>,
 );
 
-struct DeckPreviewReply(Option<DeckPreview>);
-
 /// One optional Central read for the exact local deck. When the Ranked desk
 /// preview is preserved across queue join (`ArrivalDeck.rating`), this settles
 /// immediately with zero network round-trip; otherwise it falls back cleanly
 /// and mutates the reserved deck slot in place without rebuilding the DOM.
 #[derive(Default)]
 pub(in crate::arrival) struct DeckRead {
-    bound: Option<(Id, Handle)>,
-    pending: Option<Arc<Mutex<Option<DeckPreviewReply>>>>,
+    bound: Option<(Id, CentralHandle)>,
+    pending: Option<mpsc::Receiver<Option<DeckPreview>>>,
     rating: Option<DeckPreview>,
     tried: bool,
     retry_at: f64,
@@ -46,7 +44,7 @@ impl DeckRead {
             .zip(
                 lobby
                     .and_then(LobbyState::central_handle)
-                    .filter(Handle::is_active),
+                    .filter(CentralHandle::is_active),
             )
             .map(|((socket, deck), owner)| (socket, deck, owner))
         else {
@@ -65,36 +63,48 @@ impl DeckRead {
         }
         if let Some(rating) = deck.rating {
             self.rating = Some(rating);
+            self.pending = None;
+            self.tried = true;
             return;
         }
-        if let Some(pending) = &self.pending
-            && let Some(DeckPreviewReply(rating)) =
-                pending.try_lock().ok().and_then(|mut slot| slot.take())
-        {
-            self.rating = rating;
-            self.pending = None;
-        }
+        self.collect_reply();
         if self.tried || now < self.retry_at {
             return;
         }
         let format = socket.format;
         let pool = deck.pool.clone();
-        let pending: Arc<Mutex<Option<DeckPreviewReply>>> = Arc::default();
-        let inbox = pending.clone();
+        let (reply, pending) = mpsc::sync_channel(1);
         if owner.submit(move |account| {
             let result = account
                 .preview_ranked_deck(format, pool.to_vec())
                 .ok()
                 .filter(|preview| preview.format == format);
-            if let Ok(mut slot) = inbox.lock() {
-                *slot = Some(DeckPreviewReply(result));
-            }
+            let _ = reply.send(result);
         }) {
             self.pending = Some(pending);
             self.tried = true;
         } else {
             self.retry_at = now + 0.5;
         }
+    }
+
+    // A worker exiting without a reply must settle the optional read too.
+    fn collect_reply(&mut self) {
+        let Some(pending) = &self.pending else {
+            return;
+        };
+        match pending.try_recv() {
+            Ok(rating) => self.rating = rating,
+            Err(mpsc::TryRecvError::Disconnected) => (),
+            Err(mpsc::TryRecvError::Empty) => return,
+        }
+        self.pending = None;
+    }
+
+    pub(super) fn pending(&self) -> bool {
+        // A full Central queue schedules a retry. Keep it inside the same
+        // bounded staging window, even while no receiver has been installed.
+        self.pending.is_some() || (!self.tried && self.retry_at > 0.)
     }
 
     pub(super) fn value(&self) -> Option<DeckPreview> {
@@ -106,10 +116,39 @@ pub(super) struct Details<'a> {
     pub(super) socket: Option<&'a RankedSocket>,
     pub(super) book: Option<&'a Book>,
     pub(super) deck: Option<DeckPreview>,
+    pub(super) deck_pending: bool,
     pub(super) lobby: Option<&'a LobbyState>,
 }
 
+pub(super) fn confirmed_pair(seats: &[Seat]) -> bool {
+    matches!(seats, [a, b] if a.own != b.own)
+        && seats
+            .iter()
+            .all(|seat| seat.is_ranked && !matches!(super::display_handle(seat).trim(), "" | "…"))
+}
+
 impl Details<'_> {
+    /// A valid profile can have no standings. Use the book's read state, never
+    /// a blank rank label, to decide whether more data can arrive before reveal.
+    pub(super) fn pending(&self, seats: &[Seat]) -> bool {
+        let Some(lobby) = self.lobby else {
+            return false;
+        };
+        let ranked = self.socket.is_some();
+        if !ranked && (lobby.lobby.offline() || lobby.lobby.table().is_some_and(|hand| hand.local))
+        {
+            return false;
+        }
+        if ranked && self.deck_pending && self.deck.is_none() && seats.iter().any(|seat| seat.own) {
+            return true;
+        }
+        self.book.is_some_and(|book| {
+            seats
+                .iter()
+                .any(|seat| book.arrival_pending(&seat.handle, ranked && seat.own))
+        })
+    }
+
     pub(super) fn waiting_seats(&self, lang: Lang) -> Vec<Seat> {
         let Some(socket) = self.socket else {
             return Vec::new();
@@ -397,18 +436,13 @@ pub(super) fn badge(rank: Rank, deck: bool) -> Option<RankArt> {
     )
 }
 
-pub(super) fn warm_seat_art(seats: &[Seat], server: &AssetServer) {
-    for seat in seats {
-        if let Some(art) = seat.player_badge {
-            let _ = art.warm(server);
-        }
-        if let Some(art) = seat.player_frame {
-            let _ = art.warm(server);
-        }
-        if let Some(art) = seat.deck_badge {
-            let _ = art.warm(server);
-        }
-    }
+pub(super) fn warm_seat_art(seats: &[Seat], server: &AssetServer) -> Vec<Handle<Image>> {
+    seats
+        .iter()
+        .flat_map(|seat| [seat.player_badge, seat.player_frame, seat.deck_badge])
+        .flatten()
+        .filter_map(|art| art.warm(server))
+        .collect()
 }
 
 #[cfg(feature = "dev-control")]
@@ -668,4 +702,79 @@ pub(super) fn dev_preview_seats(mode: super::super::DevPreviewMode, lang: Lang) 
         .take(usize::from(mode.count()))
         .map(build)
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn queue_backpressure_counts_as_a_pending_preview_until_the_retry_settles() {
+        let mut deck = DeckRead::default();
+        assert!(!deck.pending());
+        deck.retry_at = 0.5;
+        assert!(deck.pending());
+        deck.tried = true;
+        assert!(!deck.pending());
+    }
+
+    #[test]
+    fn an_empty_reply_or_lost_worker_settles_the_optional_preview() {
+        for reply in [false, true] {
+            let (send, receive) = mpsc::sync_channel(1);
+            let mut deck = DeckRead {
+                pending: Some(receive),
+                tried: true,
+                ..DeckRead::default()
+            };
+            deck.collect_reply();
+            assert!(deck.pending());
+            if reply {
+                send.send(None).expect("receiver is alive");
+            }
+            drop(send);
+            deck.collect_reply();
+            assert!(!deck.pending());
+            assert!(deck.value().is_none());
+            assert!(deck.tried);
+        }
+    }
+
+    #[test]
+    fn only_a_local_ranked_seat_waits_for_its_preview() {
+        let socket = RankedSocket {
+            generation: 1,
+            look: None,
+            match_id: *uuid::Uuid::now_v7().as_bytes(),
+            game_id: *uuid::Uuid::now_v7().as_bytes(),
+            protected: true,
+            seat: 0,
+            opponent_ai: None,
+            format: Format::Standard,
+            arrival_deck: Some(crate::lobby::ranked::native::ArrivalDeck {
+                name: "Test".into(),
+                rating: None,
+                pool: std::sync::Arc::default(),
+            }),
+        };
+        let lobby = LobbyState::default();
+        let mut details = Details {
+            socket: Some(&socket),
+            book: None,
+            deck: None,
+            deck_pending: true,
+            lobby: Some(&lobby),
+        };
+        let mut seats = details.waiting_seats(Lang::En);
+        assert!(!confirmed_pair(&seats));
+        seats[0].handle = "First#0001".into();
+        assert!(!confirmed_pair(&seats));
+        seats[1].handle = "Second#0002".into();
+        assert!(confirmed_pair(&seats));
+        assert!(!confirmed_pair(&seats[1..]));
+        assert!(details.pending(&seats));
+        assert!(!details.pending(&seats[1..]));
+        details.deck_pending = false;
+        assert!(!details.pending(&seats));
+    }
 }

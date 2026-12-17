@@ -70,7 +70,13 @@ impl DevPreview {
         names: Vec<String>,
         teams: Vec<String>,
     ) {
-        if spec == "clear" {
+        if spec == "login:reveal" {
+            // Drop only the fixture override. The normal renderer and
+            // readiness checks take the cover through its real departure.
+            if matches!(self.mode, Some(DevPreviewMode::Login { .. })) {
+                *self = Self::default();
+            }
+        } else if spec == "clear" {
             *self = Self::default();
             journey.hold_table_preview(false);
         } else if let Some(mode) = DevPreviewMode::parse(spec) {
@@ -116,6 +122,17 @@ impl DevPreview {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reveal_releases_the_fixture_without_skipping_the_flight() {
+        let mut preview = DevPreview::default();
+        let mut journey = Journey::default();
+        preview.apply(&mut journey, "login:3", vec![], vec![]);
+        preview.apply(&mut journey, "login:reveal", vec![], vec![]);
+        assert!(preview.mode.is_none());
+        assert_eq!(journey.destination, crate::arrival::Destination::Login);
+        assert!(journey.departure.is_none());
+    }
 
     #[test]
     fn login_preview_tracks_only_real_stages_and_clears() {

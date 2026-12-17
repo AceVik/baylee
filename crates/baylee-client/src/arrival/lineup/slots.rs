@@ -1,6 +1,57 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
+/// A casual standing may already include its format, e.g. "Commander · Gold II".
+fn player_shows_format(seat: &Seat, lang: Lang) -> bool {
+    let title = player_rank_display(seat, lang);
+    !seat.format_label.is_empty()
+        && (title == seat.format_label
+            || title
+                .strip_prefix(&seat.format_label)
+                .is_some_and(|suffix| suffix.starts_with(" · ")))
+}
+
+pub(super) fn role(seat: &Seat, lang: Lang) -> Option<&str> {
+    let word = seat
+        .ai
+        .map(baylee_client_core::aiplayers::kind_name)
+        .or(seat.own.then_some(Phrase::You))?
+        .text(lang);
+    (word != display_handle(seat)).then_some(word)
+}
+
+pub(super) fn season_note(seat: &Seat, lang: Lang) -> &str {
+    if seat.player_rank.is_empty() {
+        ""
+    } else {
+        role(seat, lang).unwrap_or_default()
+    }
+}
+
+pub(super) fn deck_rating(seat: &Seat, lang: Lang) -> &str {
+    let rating = deck_rank_display(seat);
+    if rating == seat.format_label && player_shows_format(seat, lang) {
+        if seat.own
+            && !seat.deck_private
+            && seat.deck_name != Phrase::ArrivalDeckUndisclosed.text(lang)
+        {
+            return Phrase::RankedChosenDeck.text(lang);
+        }
+        return "";
+    }
+    rating
+}
+
+pub(super) fn deck_note(seat: &Seat, lang: Lang) -> &str {
+    if !seat.deck_subtitle.is_empty() && seat.deck_subtitle != seat.format_label {
+        return &seat.deck_subtitle;
+    }
+    if deck_rank_display(seat) == seat.format_label || player_shows_format(seat, lang) {
+        return "";
+    }
+    &seat.format_label
+}
+
 pub(super) fn resolved_deck_art(
     seat: &Seat,
     deck_art: &HashMap<String, Handle<Image>>,
@@ -182,8 +233,7 @@ fn update_slot_in_place(
                      wanted: Option<RankArt>,
                      current: Option<RankGlow>,
                      vis: Option<&mut Mut<'_, Visibility>>| {
-        let target = wanted.or_else(|| RankArt::badge("unranked", None, false, None));
-        if let Some(art) = target {
+        if let Some(art) = portrait::glow_art(wanted) {
             let next = RankGlow(art);
             if current != Some(next) {
                 commands.entity(entity).try_insert(next);
@@ -260,13 +310,9 @@ fn update_slot_in_place(
         SlotField::SeasonDraws => set_text(text.as_mut(), pd),
         SlotField::SeasonRate => set_text(text.as_mut(), pr),
         SlotField::SeasonEmpty => {
-            show(!has_season);
-            let fallback = if seat.format_label.is_empty() {
-                "—"
-            } else {
-                seat.format_label.as_str()
-            };
-            set_text(text.as_mut(), fallback);
+            let note = season_note(seat, lang);
+            show(!has_season && !note.is_empty());
+            set_text(text.as_mut(), note);
         }
         SlotField::PlayerBadgeGlow => {
             #[cfg(not(target_arch = "wasm32"))]
@@ -372,7 +418,7 @@ fn update_slot_in_place(
             }
         }
         SlotField::DeckRank => {
-            set_text(text.as_mut(), deck_rank_display(seat));
+            set_text(text.as_mut(), deck_rating(seat, lang));
             if let Some(c) = color.as_mut() {
                 c.set_if_neq(TextColor(deck_acc));
             }
@@ -388,13 +434,9 @@ fn update_slot_in_place(
         SlotField::DeckDraws => set_text(text.as_mut(), dd),
         SlotField::DeckRate => set_text(text.as_mut(), dr),
         SlotField::DeckSubtitle => {
-            show(!has_deck_stats);
-            let sub = if seat.deck_subtitle.is_empty() {
-                seat.format_label.as_str()
-            } else {
-                seat.deck_subtitle.as_str()
-            };
-            set_text(text.as_mut(), sub);
+            let note = deck_note(seat, lang);
+            show(!has_deck_stats && !note.is_empty());
+            set_text(text.as_mut(), note);
         }
         SlotField::DeckBadgeGlow => {
             #[cfg(not(target_arch = "wasm32"))]
@@ -426,4 +468,48 @@ fn update_slot_in_place(
     }
     #[cfg(target_arch = "wasm32")]
     let _ = (commands, entity);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_casual_plate_mentions_the_format_once_and_keeps_real_ratings() {
+        for lang in [Lang::De, Lang::En] {
+            for ai in [false, true] {
+                let name = if ai { "Iris" } else { Phrase::You.text(lang) };
+                let mut s = seat(name, !ai, ai, None, None, lang);
+                s.deck_name = "Allytifact".into();
+                s.format_label = "Commander".into();
+                s.deck_rank.clone_from(&s.format_label);
+                let lines = [
+                    player_rank_display(&s, lang),
+                    season_note(&s, lang),
+                    deck_rating(&s, lang),
+                    deck_note(&s, lang),
+                ];
+                assert_eq!(lines.iter().filter(|&&line| line == "Commander").count(), 1);
+                assert!(!lines.contains(&Phrase::RankedUnranked.text(lang)));
+                s.player_rank = "Commander · Gold II".into();
+                s.deck_rank = "Silver I".into();
+                s.deck_subtitle.clone_from(&s.format_label);
+                assert_eq!(player_rank_display(&s, lang), "Commander · Gold II");
+                assert_eq!(deck_rating(&s, lang), "Silver I");
+                assert!(deck_note(&s, lang).is_empty());
+                s.deck_subtitle = Phrase::ArrivalDeckRating.text(lang).into();
+                assert_eq!(deck_note(&s, lang), Phrase::ArrivalDeckRating.text(lang));
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn glowing_requires_painted_seasonal_art() {
+        assert!(portrait::glow_art(None).is_none());
+        for deck in [false, true] {
+            assert!(portrait::glow_art(RankArt::badge("unranked", None, deck, None)).is_none());
+            assert!(portrait::glow_art(RankArt::badge("gold", Some(2), deck, None)).is_some());
+        }
+    }
 }

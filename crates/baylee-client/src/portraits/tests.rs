@@ -533,6 +533,67 @@ fn pixels(app: &App, image: &Handle<Image>) -> Vec<u8> {
         .expect("the image")
 }
 
+#[test]
+fn a_new_lineup_disc_wakes_both_polls_once() {
+    let mut app = app();
+    app.add_systems(Update, ask_for_keys.before(lay_in));
+    app.update();
+    {
+        let mut work = app.world_mut().resource_mut::<PictureWork>();
+        work.next_look = 5.;
+        work.next_stills = 5.;
+    }
+    let disc = drawn(&mut app, "Mia#00ff");
+    app.world_mut()
+        .entity_mut(disc)
+        .insert((LineupPortrait::default(), InheritedVisibility::HIDDEN));
+    app.update();
+    let work = app.world().resource::<PictureWork>();
+    let due = work.next_look;
+    assert!(due < 5. && work.next_stills < 5.);
+    assert_eq!(work.asked, 0, "a disc never authorises a lookup");
+    app.update();
+    assert!((app.world().resource::<PictureWork>().next_look - due).abs() < f64::EPSILON);
+}
+
+#[test]
+fn hidden_lineup_prepares_only_a_verified_still_and_never_waits_for_motion() {
+    let mut app = app();
+    let key = [0x42; 16];
+    let name = "Mia#00ff";
+    let disc = drawn(&mut app, name);
+    app.world_mut()
+        .entity_mut(disc)
+        .insert((LineupPortrait::default(), InheritedVisibility::HIDDEN));
+    let (courier, jobs) = fetch::Courier::for_test();
+    let origin = "https://pictures.example".to_owned();
+    {
+        let mut work = app.world_mut().resource_mut::<PictureWork>();
+        work.account = Some(1);
+        work.origin = Some(origin.clone());
+        work.courier = Some(courier);
+        wears(&mut work, name, key, true);
+        assert!(work.lineup_pending(name));
+        assert!(!work.lineup_pending("Mallory#00ff"));
+    }
+    app.update();
+    assert_eq!(jobs.try_recv().unwrap(), fetch::Job::Still { origin, key });
+    assert!(app.world().resource::<PictureWork>().lineup_pending(name));
+    deliver(
+        &mut app,
+        fetch::Done::Still {
+            key,
+            rgba: vec![9; (KEPT_SIDE * KEPT_SIDE * 4) as usize],
+        },
+    );
+    for _ in 0..12 {
+        app.update();
+    }
+    assert!(!app.world().resource::<PictureWork>().lineup_pending(name));
+    assert!(matches!(face(&app, disc).1, AvatarFace::Picture(_)));
+    assert!(jobs.try_recv().is_err(), "no animation under the cover");
+}
+
 /// The still arrives and every disc of its account wears it; the moving
 /// picture's frames arrive and play by their own durations; nothing is
 /// written while the frame shown stays the same; under reduced motion, or

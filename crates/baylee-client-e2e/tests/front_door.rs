@@ -4,6 +4,42 @@ use baylee_client_e2e::prelude::*;
 
 #[test]
 #[ignore = "opens a client window: cargo dev e2e"]
+fn login_cover_flows_into_the_ready_form() {
+    e2e::run(|client| {
+        client.settled()?;
+        let stage = |client: &Client, spec: &str| -> Result<()> {
+            let reply = client
+                .devctl()
+                .post("seed", &serde_json::json!({"arrival_preview":spec}))?;
+            ensure!(reply["ok"] != false, "cannot stage {spec}");
+            Ok(())
+        };
+        stage(client, "login:3")?;
+        client.wait_until("the held login cover", |s| {
+            s.at("/loading/destination") == "login"
+                && s.at("/loading/milestone").as_u64() == Some(3)
+                && s.at("/loading/progress").as_f64() == Some(0.)
+        })?;
+        client.screenshot("loading")?;
+        stage(client, "login:reveal")?;
+        client.wait_until("an intermediate frame of the login handoff", |s| {
+            s.at("/loading/destination") == "login"
+                && s.at("/loading/progress")
+                    .as_f64()
+                    .is_some_and(|p| p > 0.2 && p < 1.)
+        })?;
+        client.screenshot("handoff")?;
+        let form = client.wait_until("the uncovered login form", |s| {
+            s.at_rest() && s.control("Front(PlayOffline)").is_some()
+        })?;
+        form.expect_layout_ok()?;
+        client.screenshot("login")?;
+        Ok(())
+    });
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e"]
 fn scenery_toggles_on_login_gateways_and_lobby() {
     e2e::run(|client| {
         let gateways = "Front(WithoutAccount)";

@@ -78,6 +78,20 @@ pub(super) struct Courier {
 }
 
 impl Courier {
+    /// Capture queued jobs without opening the cache or a connection.
+    #[cfg(test)]
+    pub(super) fn for_test() -> (Self, mpsc::Receiver<Job>) {
+        let (send, jobs) = mpsc::sync_channel(QUEUE);
+        let (_, receive) = mpsc::channel();
+        (
+            Self {
+                send,
+                receive: Mutex::new(receive),
+            },
+            jobs,
+        )
+    }
+
     /// Starts the worker, keeping its files in `dir` (none: nothing kept).
     pub(super) fn start(dir: Option<PathBuf>) -> Option<Self> {
         let (send, jobs) = mpsc::sync_channel::<Job>(QUEUE);

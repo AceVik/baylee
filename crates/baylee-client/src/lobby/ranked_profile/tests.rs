@@ -212,6 +212,70 @@ fn reply(book: &mut Book, result: ReadResult) {
 }
 
 #[test]
+fn first_table_reads_skip_the_avatar_poll_without_repeating_settled_reads() {
+    let mut book = Book {
+        next_poll: 2.5,
+        ..Book::default()
+    };
+    let page = Page::default();
+    let account = model::account_key([7; 16]);
+    let seats = || {
+        [
+            "Guest",
+            account.as_str(),
+            "Sam#0012",
+            "Sam#0012",
+            "KI-Haiku-Hoch#0002",
+        ]
+        .into_iter()
+    };
+    assert!(book.arrival_pending("Sam#0012", false));
+    assert!(!book.arrival_pending("Guest", false));
+    assert_eq!(book.priority(&page, seats(), 2.0, false), Some("Sam#0012"));
+    reply(&mut book, Ok(profile()));
+    assert!(
+        !book.arrival_pending("Sam#0012", false),
+        "no placements is a complete answer"
+    );
+    assert_eq!(
+        book.priority(&page, seats(), 2.1, false),
+        Some("KI-Haiku-Hoch#0002")
+    );
+    reply(&mut book, Err(baylee_account::Error::Rejected));
+    assert!(!book.arrival_pending("Sam#0012", false));
+    assert_eq!(
+        book.priority(&page, seats(), 2.2, false),
+        Some("KI-Haiku-Hoch#0002")
+    );
+    book.seed_public("KI-Haiku-Hoch#0002".into(), profile());
+    assert_eq!(book.priority(&page, seats(), 2.3, false), None);
+    assert_eq!(book.priority(&page, seats(), 2.5, false), None);
+    assert_eq!(
+        book.priority(&page, seats(), 2.0 + RETRY, false),
+        Some("Sam#0012")
+    );
+}
+
+#[test]
+fn an_arrival_seat_cannot_bypass_owner_terms_or_ask_twice() {
+    let mut book = Book {
+        mine: Some("Sam#0012".into()),
+        owner_key: Some(model::account_key([7; 16])),
+        next_poll: 2.5,
+        ..Book::default()
+    };
+    let page = Page::default();
+    let seats = || std::iter::once("Sam#0012");
+    assert!(book.arrival_pending("You", true));
+    assert_eq!(book.priority(&page, seats(), 2.1, false), None);
+    assert_eq!(book.priority(&page, seats(), 2.5, true), None);
+    assert_eq!(book.priority(&page, seats(), 2.5, false), Some("Sam#0012"));
+    reply(&mut book, Ok(profile()));
+    assert!(!book.arrival_pending("You", true));
+    assert_eq!(book.priority(&page, seats(), 2.6, false), None);
+}
+
+#[test]
 fn transport_failure_keeps_confirmed_data_but_a_withdrawn_identity_loses_its_frame() {
     let mut book = Book::default();
     reply(&mut book, Ok(profile()));

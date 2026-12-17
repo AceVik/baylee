@@ -206,6 +206,7 @@ fn spawn_player_three_rows(
     let has_elo = !seat.player_elo.is_empty();
     let has_season = seat.season_stats.is_some_and(|st| st.games > 0);
     let stats = seat.season_stats.unwrap_or_default();
+    let note = slots::season_note(seat, lang);
 
     commands
         .spawn((
@@ -374,18 +375,14 @@ fn spawn_player_three_rows(
                         field: SlotField::SeasonEmpty,
                     },
                     Node {
-                        display: if has_season {
+                        display: if has_season || note.is_empty() {
                             Display::None
                         } else {
                             Display::Flex
                         },
                         ..default()
                     },
-                    Text::new(if seat.format_label.is_empty() {
-                        "—"
-                    } else {
-                        seat.format_label.as_str()
-                    }),
+                    Text::new(note),
                     tf(fonts, s.stat_sz),
                     TextColor(palette::MUTED.with_alpha(0.75)),
                     TextLayout::no_wrap(),

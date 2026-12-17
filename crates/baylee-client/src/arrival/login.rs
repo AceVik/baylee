@@ -133,7 +133,39 @@ type Layers<'a> = (
     Option<&'a mut ImageNode>,
     Option<&'a mut BackgroundColor>,
     Option<&'a mut BorderColor>,
+    Option<&'a mut UiTransform>,
 );
+
+fn ease(at: f32, from: f32, to: f32) -> f32 {
+    let t = ((at - from) / (to - from)).clamp(0., 1.);
+    t * t * t * (10. + t * (6. * t - 15.))
+}
+
+/// Travel to the already laid out front-door emblem, including UI and
+/// monitor scale. The logo changes pose, never the surrounding layout.
+fn handoff(
+    size: Vec2,
+    canvas: Vec2,
+    target: Option<(Vec2, f32)>,
+    progress: f32,
+) -> (UiTransform, f32) {
+    let mut pose = UiTransform::from_translation(Val2::percent(-50., -50.));
+    let Some((center, width)) = target.filter(|(center, width)| {
+        center.is_finite()
+            && center.cmpgt(Vec2::ZERO).all()
+            && center.cmplt(canvas).all()
+            && *width > 0.
+            && *width <= canvas.x
+            && size.x > 0.
+    }) else {
+        return (pose, 1. - ease(progress, 0.05, 0.34));
+    };
+    let travel = ease(progress, 0.04, 0.59);
+    let offset = (center - canvas * Vec2::new(0.5, 0.41)) * travel - size * 0.5;
+    pose.translation = Val2::px(offset.x, offset.y);
+    pose.scale = Vec2::splat(1. + (width / size.x - 1.) * travel);
+    (pose, 1. - ease(progress, 0.68, 0.97))
+}
 
 #[allow(clippy::too_many_arguments)] // The login cover's own components, current viewport and locale.
 pub(super) fn update(
@@ -143,6 +175,11 @@ pub(super) fn update(
     fonts: Option<Res<UiFonts>>,
     assets: Res<AssetServer>,
     windows: Query<&Window, With<PrimaryWindow>>,
+    prefs: Option<Res<crate::prefs::Prefs>>,
+    faces: Query<
+        (&ComputedNode, &UiGlobalTransform, &InheritedVisibility),
+        With<crate::lobby::front::door::FrontLogoFace>,
+    >,
     scale: Option<Res<UiScale>>,
     mut layers: Query<Layers>,
     mut captions: Query<(&Caption, &mut Text, &mut TextFont, &mut TextColor)>,
@@ -153,7 +190,12 @@ pub(super) fn update(
     let login = journey.destination == Destination::Login;
     let now = time.elapsed_secs_f64();
     let progress = journey.progress(now);
-    let fade = (1.0 - progress * 2.3).clamp(0.0, 1.0);
+    let still = prefs.is_some_and(|p| p.all().reduce_motion);
+    let fade = 1. - ease(progress, 0., 0.3);
+    let target = faces.single().ok().and_then(|(face, at, visible)| {
+        let inv = face.inverse_scale_factor();
+        (!still && visible.get()).then_some((at.translation * inv, face.size().x * inv))
+    });
     let canvas = windows.single().map_or(Vec2::new(1280.0, 720.0), |w| {
         crate::hud::scale::space(w, scale.as_deref())
     });
@@ -166,7 +208,7 @@ pub(super) fn update(
         && fonts
             .as_ref()
             .is_some_and(|f| assets.is_loaded_with_dependencies(f.text.id()));
-    for (layer, mut node, mut visibility, image, fill, border) in &mut layers {
+    for (layer, mut node, mut visibility, image, fill, border, transform) in &mut layers {
         let show = match layer {
             Layer::Table => !login,
             Layer::Login => login,
@@ -178,8 +220,13 @@ pub(super) fn update(
                     node.height = px(height);
                     node.width = px(height * ASPECT);
                 }
+                let size = Vec2::new(height * ASPECT, height);
+                let (pose, opacity) = handoff(size, canvas, target, progress);
+                if let Some(mut transform) = transform {
+                    transform.set_if_neq(pose);
+                }
                 if let Some(mut logo) = image {
-                    let tint = Color::WHITE.with_alpha(fade);
+                    let tint = Color::WHITE.with_alpha(opacity);
                     if logo.color != tint {
                         logo.color = tint;
                     }
@@ -277,6 +324,24 @@ fn write_captions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn logo_meets_the_real_front_door_before_fading_out() {
+        let screen = Vec2::new(1920., 1080.);
+        let size = Vec2::new(360., 150.);
+        let target = Some((Vec2::new(960., 300.), 504.));
+        let (pose, opacity) = handoff(size, screen, target, 0.62);
+        let (Val::Px(x), Val::Px(y)) = (pose.translation.x, pose.translation.y) else {
+            unreachable!()
+        };
+        assert!((x + 180.).abs() < 0.01 && (y + 217.8).abs() < 0.01);
+        assert!((pose.scale.x - 1.4).abs() < 0.001 && opacity > 0.999);
+        assert!(handoff(size, screen, target, 1.).1 < 0.001);
+        // The reduced-motion shader starts uncovering the form at 0.35.
+        let (quiet, alpha) = handoff(size, screen, None, 0.34);
+        assert_eq!(quiet.scale, Vec2::ONE);
+        assert!(alpha < 0.001);
+    }
 
     #[test]
     fn logo_and_phases_fit_the_smallest_and_largest_views() {

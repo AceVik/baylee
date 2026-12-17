@@ -16,7 +16,8 @@
 //!    stranger budget.
 //! 2. **Bytes.** For every account wearing a picture whose disc is drawn,
 //!    the worker (`fetch`) fetches the still from the picture origin
-//!    ([`picture_origin`]) or the disk cache, and decodes it bounded. A
+//!    ([`picture_origin`]) or the disk cache, and decodes it bounded. Newly
+//!    staged table discs get their stills first, even under the cover. A
 //!    moving picture's sequence is fetched and decoded (in a child process,
 //!    `helper`) only while one of its discs can be seen and motion is
 //!    allowed, once per key; its frames are kept within the memory bound.
@@ -47,6 +48,7 @@ use bevy::image::ImageSampler;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
+use crate::arrival::lineup::Portrait as LineupPortrait;
 use crate::lobby::LobbyState;
 use crate::shellkit::avatar::{Avatar, Portrait, Portraits};
 use crate::social::SocialHost;
@@ -154,6 +156,7 @@ pub(crate) struct PictureWork {
     seen_social: u64,
     seen_presence: u64,
     next_look: f64,
+    next_stills: f64,
     /// The near accounts by tag, each with the handle Central knows it by:
     /// only a disc of exactly that handle wears its picture.
     handles: BTreeMap<u32, String>,
@@ -165,6 +168,29 @@ pub(crate) struct PictureWork {
     /// and no sign-out takes them away.
     #[cfg(feature = "dev-control")]
     seeded: bool,
+}
+
+impl PictureWork {
+    /// A short, optional wait for a verified handle's lookup or still.
+    /// Neither a monogram, a failed request nor animation delays the table.
+    pub(crate) fn lineup_pending(&self, handle: &str) -> bool {
+        let Some(tag) = tag_of(handle) else {
+            return false;
+        };
+        if self.account.is_none() || self.handles.get(&tag).is_none_or(|name| name != handle) {
+            return false;
+        }
+        if let Some(worn) = self.book.worn(tag) {
+            return self.origin.is_some()
+                && self
+                    .pictures
+                    .get(&worn.key)
+                    .is_none_or(|picture| matches!(picture.still, Load::Idle | Load::Asked));
+        }
+        self.lookup
+            .as_ref()
+            .is_some_and(|lookup| lookup.ask.tags.binary_search(&tag).is_ok())
+    }
 }
 
 /// One picture the development harness lays in (`/seed`).
@@ -304,20 +330,31 @@ fn send(handle: &crate::lobby::central::Handle, ask: &Ask) -> Option<Lookup> {
         })
 }
 
+type NewLineupDiscs<'w, 's> = Query<'w, 's, (), (With<Avatar>, Added<LineupPortrait>)>;
+type LineupSources<'w, 's> = (
+    Option<Res<'w, State<crate::DuelPhase>>>,
+    Option<Res<'w, crate::Duel>>,
+    NewLineupDiscs<'w, 's>,
+);
+
 /// Learns which picture each near account wears (module docs, 1).
 fn ask_for_keys(
     time: Res<Time<Real>>,
     lobby: Option<Res<LobbyState>>,
     host: Option<Res<SocialHost>>,
-    table: (
-        Option<Res<State<crate::DuelPhase>>>,
-        Option<Res<crate::Duel>>,
-    ),
+    (phase, duel, staged): LineupSources,
     mut work: ResMut<PictureWork>,
     mut portraits: ResMut<Portraits>,
     mut images: ResMut<Assets<Image>>,
 ) {
     let clock = time.elapsed_secs_f64();
+    let opening = phase.filter(|phase| *phase.get() == crate::DuelPhase::Opening);
+    // A staged disc wakes the usual lookup, never authorises a tag.
+    // Entering Opening may also admit a verified ranked opponent.
+    if !staged.is_empty() || opening.as_ref().is_some_and(DetectChanges::is_changed) {
+        work.next_look = 0.;
+        work.next_stills = 0.;
+    }
     if work.lookup.is_none() && clock < work.next_look {
         return;
     }
@@ -326,8 +363,11 @@ fn ask_for_keys(
     let changes = take_answer(work, now);
     if !changes.is_empty() {
         apply(work, &changes, &mut portraits.reborrow(), &mut images);
+        work.next_stills = 0.;
     }
-    if clock < work.next_look {
+    // During opening, allow a completed near lookup to hand off to
+    // the budgeted ranked lookup without another polling interval.
+    if clock < work.next_look && (opening.is_none() || work.lookup.is_some()) {
         return;
     }
     work.next_look = clock + LOOK_EVERY;
@@ -339,9 +379,7 @@ fn ask_for_keys(
     let mut names = near_handles(own, host.as_deref());
     let near = names.keys().copied().collect();
     let mut strangers = BTreeSet::new();
-    if let (Some(phase), Some(duel)) = table
-        && *phase.get() == crate::DuelPhase::Opening
-    {
+    if let (Some(_), Some(duel)) = (opening, duel) {
         for handle in duel.central_ranked_handles() {
             if let Some(tag) = tag_of(handle)
                 && let std::collections::btree_map::Entry::Vacant(slot) = names.entry(tag)
@@ -562,18 +600,21 @@ fn lay_in(
     time: Res<Time<Real>>,
     prefs: Option<Res<crate::prefs::Prefs>>,
     watch: Option<Res<crate::quality::Watch>>,
-    discs: Query<(&Avatar, &InheritedVisibility)>,
+    staged: Query<(&Avatar, &InheritedVisibility), With<LineupPortrait>>,
+    discs: Query<(&Avatar, &InheritedVisibility), Without<LineupPortrait>>,
     mut work: ResMut<PictureWork>,
     mut portraits: ResMut<Portraits>,
     mut images: ResMut<Assets<Image>>,
-    mut looked: Local<f64>,
 ) {
     let clock = time.elapsed_secs_f64();
     let done = work
         .courier
         .as_ref()
         .map_or_else(Vec::new, fetch::Courier::take);
-    if done.is_empty() && work.forgets.is_empty() && (clock < *looked || work.account.is_none()) {
+    if done.is_empty()
+        && work.forgets.is_empty()
+        && (clock < work.next_stills || work.account.is_none())
+    {
         return;
     }
     let now = crate::social::now_ms();
@@ -582,16 +623,16 @@ fn lay_in(
         arrived(work, job, now, &mut portraits.reborrow(), &mut images);
     }
     forget_files(work);
-    if clock < *looked || work.account.is_none() {
+    if clock < work.next_stills || work.account.is_none() {
         return;
     }
-    *looked = clock + LOOK_EVERY / 2.0;
+    work.next_stills = clock + LOOK_EVERY / 2.0;
     let Some(origin) = work.origin.clone() else {
         return;
     };
     let motion = !reduced(prefs.as_deref()) && !watch.is_some_and(|watch| watch.hidden());
     let mut wanted: Vec<fetch::Job> = Vec::new();
-    for (avatar, visible) in &discs {
+    for (avatar, visible) in staged.iter().chain(&discs) {
         let Some(worn) = worn_by(work, &avatar.handle) else {
             continue;
         };
