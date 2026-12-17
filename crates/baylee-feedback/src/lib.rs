@@ -435,6 +435,7 @@ pub fn app_with(state: Arc<AppState>, ui: ui::Ui) -> Router {
             post(direct::post)
                 .options(direct::preflight)
                 .layer(axum::extract::DefaultBodyLimit::max(direct::MAX_BODY_BYTES))
+                .layer(axum::middleware::from_fn(direct::declared_length))
                 .layer(axum::middleware::map_response(direct::any_origin)),
         )
         .route(

@@ -175,6 +175,21 @@ async fn a_direct_report_is_held_to_its_bounds() {
     service.close().await;
 }
 
+/// A body that says it is far over the route's limit is refused before it
+/// is sent. The service used to read up to the limit first, after it had
+/// told the client to go on, and then close a connection the client was
+/// still writing into: the client met a reset instead of the `413` every
+/// time here, and now and then in the test above (CI run 49941165251).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_body_far_over_the_limit_is_refused_before_it_is_sent() {
+    let service = Service::start("direct_declared", true).await;
+    let mut huge = report(None);
+    huge["client"]["filler"] =
+        serde_json::Value::String("x".repeat(baylee_feedback::direct::MAX_BODY_BYTES * 3));
+    assert_eq!(service.direct("198.51.100.200", &huge).await, 413);
+    service.close().await;
+}
+
 /// One address is held to its allowance, refused requests counted, and
 /// another address is not held to the first one's.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -226,6 +226,35 @@ struct Direct {
     record: Option<ClientRecord>,
 }
 
+/// Refuses a body that says it is over [`MAX_BODY_BYTES`] before any of it
+/// is read, in the plain text `DefaultBodyLimit` answers with.
+///
+/// `DefaultBodyLimit` alone reads up to the limit first. By then hyper has
+/// answered an `Expect: 100-continue`, the client is uploading, and the
+/// refusal races the connection's close: the client met a broken pipe and
+/// never read the `413` (CI run 49941165251). Told here, an honest client
+/// learns it before it sends the body; one whose `Content-Length` lies, or
+/// that sends none, still meets `DefaultBodyLimit`.
+pub(crate) async fn declared_length(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse as _;
+    let declared = request
+        .headers()
+        .get(axum::http::header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok());
+    if declared.is_some_and(|n| n > MAX_BODY_BYTES as u64) {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "Failed to buffer the request body: length limit exceeded",
+        )
+            .into_response();
+    }
+    next.run(request).await
+}
+
 /// Any page may post here: a browser build of the client is served from
 /// its own origin, never this service's. Only on this route, and never
 /// with `Allow-Credentials`: the UI's session cookie is this origin's own
