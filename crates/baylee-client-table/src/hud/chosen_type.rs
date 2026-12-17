@@ -75,8 +75,8 @@ fn words_with(
     // drawn as (CR 707.2), and its own card's where it is no copy.
     if own_types
         && let Some(rules) = object
-        .rules
-        .or(object.card.map(baylee_view::RulesFace::from))
+            .rules
+            .or(object.card.map(baylee_view::RulesFace::from))
         && let Some(face) =
             baylee_cards::by_index(rules.card).and_then(|d| d.faces.get(usize::from(rules.face)))
         && let Some(line) = baylee_client_core::card_face::changed_type_line(object, face.types)
@@ -323,11 +323,7 @@ pub fn sync(
             .ok()
             .map(|window| table::Lens::new(rig, crate::hud::scale::space(window, ui.as_deref())))
     });
-    let changes = duel
-        .view
-        .as_ref()
-        .map(TypeChanges::of)
-        .unwrap_or_default();
+    let changes = duel.view.as_ref().map(TypeChanges::of).unwrap_or_default();
     let wanted = wanted_labels(&duel, &changes, lang, detail);
     for (entity, mark, _, _, _, _, _) in &mut labels {
         if !wanted.iter().any(|(id, _, _)| *id == mark.object) {
@@ -559,7 +555,10 @@ fn wanted_labels(
                 .into_iter()
                 .collect();
             if !own_types && let Some(types) = changes.mark(object.id) {
-                parts.insert(0, Phrase::HudTypeMark.fill(lang, &[&type_words(types, lang)]));
+                parts.insert(
+                    0,
+                    Phrase::HudTypeMark.fill(lang, &[&type_words(types, lang)]),
+                );
             }
             if let Some(protector) = object.battle_protector {
                 let called = super::seatbar::called(
@@ -705,10 +704,7 @@ mod tests {
     use super::*;
 
     fn changes_of(duel: &Duel) -> TypeChanges {
-        duel.view
-            .as_ref()
-            .map(TypeChanges::of)
-            .unwrap_or_default()
+        duel.view.as_ref().map(TypeChanges::of).unwrap_or_default()
     }
 
     #[test]
@@ -757,7 +753,10 @@ mod tests {
         opponent.display_name = "Mira".into();
         statics.seats.push(opponent);
         duel.statics = Some(statics);
-        assert_eq!(wanted_labels(&duel, &changes_of(&duel), Lang::En, false)[0].1, "Mira");
+        assert_eq!(
+            wanted_labels(&duel, &changes_of(&duel), Lang::En, false)[0].1,
+            "Mira"
+        );
     }
 
     /// Report 01a27b3afa14: Vraska, the Silencer returned an opponent's
@@ -845,8 +844,7 @@ mod tests {
         assert_eq!(labels[0].0, id(4));
         assert!(labels[0].1.starts_with("Jetzt: "), "{labels:?}");
         // The notice says the rest once, naming the Lattice.
-        let notices =
-            type_notice::wanted(duel.view.as_ref(), &changes_of(&duel), Lang::De);
+        let notices = type_notice::wanted(duel.view.as_ref(), &changes_of(&duel), Lang::De);
         assert_eq!(
             notices,
             vec!["Jetzt auch Artefakt: alle Permanents · Mycosynth Lattice".to_string()]
@@ -854,8 +852,12 @@ mod tests {
         // Hovered, the Forest says its whole line; held, every card does.
         duel.hovered = Some(id(2));
         let labels = said(&duel, false);
-        assert!(labels.iter().any(|(at, words)| *at == id(2)
-            && words == "Jetzt: Artefakt, Standardland — Wald"), "{labels:?}");
+        assert!(
+            labels
+                .iter()
+                .any(|(at, words)| *at == id(2) && words == "Jetzt: Artefakt, Standardland — Wald"),
+            "{labels:?}"
+        );
         duel.hovered = None;
         assert_eq!(said(&duel, true).len(), 3);
     }
@@ -932,7 +934,10 @@ mod tests {
         };
         let lens = table::Lens::new(rig, size);
         let dial = lens.project(Vec2::ZERO).expect("the dial is in view");
-        assert!(left > dial.x, "beside the dial, to its right: {left} vs {dial}");
+        assert!(
+            left > dial.x,
+            "beside the dial, to its right: {left} vs {dial}"
+        );
         let words = app
             .world_mut()
             .query_filtered::<&Text, With<NoticeWords>>()
@@ -940,11 +945,18 @@ mod tests {
             .expect("its words")
             .0
             .clone();
-        assert_eq!(words, "Now also Artifact: every permanent · Mycosynth Lattice");
+        assert_eq!(
+            words,
+            "Now also Artifact: every permanent · Mycosynth Lattice"
+        );
         let settled = app.world().resource::<Writes>().0;
         app.update();
         app.update();
-        assert_eq!(app.world().resource::<Writes>().0, settled, "rewritten at rest");
+        assert_eq!(
+            app.world().resource::<Writes>().0,
+            settled,
+            "rewritten at rest"
+        );
         // The Lattice gone, the notice goes with it.
         app.world_mut().resource_mut::<Duel>().view = Some(
             ViewBuilder::new(2)

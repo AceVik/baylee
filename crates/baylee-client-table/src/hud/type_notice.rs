@@ -80,7 +80,11 @@ pub fn notice_words(view: &baylee_view::PlayerView, shared: &Shared, lang: Lang)
 
 /// Every notice the table's changes want, in order.
 #[must_use]
-pub fn wanted(view: Option<&baylee_view::PlayerView>, changes: &TypeChanges, lang: Lang) -> Vec<String> {
+pub fn wanted(
+    view: Option<&baylee_view::PlayerView>,
+    changes: &TypeChanges,
+    lang: Lang,
+) -> Vec<String> {
     view.map_or_else(Vec::new, |view| {
         changes
             .shared
@@ -100,7 +104,13 @@ pub fn estimated_size(words: &str) -> Vec2 {
 }
 
 /// Stands a notice up at `at` (hidden where it has no place yet).
-pub fn spawn(commands: &mut Commands, fonts: &UiFonts, index: usize, words: String, at: Option<Vec2>) {
+pub fn spawn(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    index: usize,
+    words: String,
+    at: Option<Vec2>,
+) {
     let mut node = Node {
         position_type: PositionType::Absolute,
         flex_direction: FlexDirection::Row,

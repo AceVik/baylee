@@ -126,10 +126,7 @@ impl TypeChanges {
             if !lost.is_empty() {
                 continue;
             }
-            let groups: Vec<&Shared> = shared
-                .iter()
-                .filter(|s| s.objects.contains(&id))
-                .collect();
+            let groups: Vec<&Shared> = shared.iter().filter(|s| s.objects.contains(&id)).collect();
             let covered = groups
                 .iter()
                 .fold(TypeSet::EMPTY, |all, s| all.union(s.gained));

@@ -767,8 +767,14 @@ fn asking_for_stack_targets_keeps_short_and_long_lists_centred() {
             let band = band_in(Vec2::new(width, 960.0));
             let stack_clear = super::super::stack::STACK_PANEL_W + 24.0;
             for clearance in [0.0, stack_clear] {
-                let (place, _) =
-                    tray_placement(&browser, Some(&question), &view, band, (clearance, None), None);
+                let (place, _) = tray_placement(
+                    &browser,
+                    Some(&question),
+                    &view,
+                    band,
+                    (clearance, None),
+                    None,
+                );
                 assert!((place.left + place.width / 2.0 - width / 2.0).abs() < 0.01);
                 assert!(place.left + place.width <= width - clearance + 0.01);
             }
@@ -807,7 +813,8 @@ fn a_question_s_sheet_steps_aside_from_a_stack_panel_put_anywhere() {
     let band = band_in(Vec2::new(width, 960.0));
     let panel_w = super::super::stack::STACK_PANEL_W;
     let at = |left: f32| Some(Rect::new(left, 0.0, left + panel_w, 400.0));
-    let place = |panel| tray_placement(&browser, Some(&question), &view, band, (0.0, panel), None).0;
+    let place =
+        |panel| tray_placement(&browser, Some(&question), &view, band, (0.0, panel), None).0;
     let centred = place(None);
     let centre = |p: Placement| p.left + p.width / 2.0;
     assert!((centre(centred) - width / 2.0).abs() < 0.01);
@@ -821,7 +828,15 @@ fn a_question_s_sheet_steps_aside_from_a_stack_panel_put_anywhere() {
     let wide = 2560.0;
     let wide_band = band_in(Vec2::new(wide, 960.0));
     let on_wide = |panel| {
-        tray_placement(&browser, Some(&question), &view, wide_band, (0.0, panel), None).0
+        tray_placement(
+            &browser,
+            Some(&question),
+            &view,
+            wide_band,
+            (0.0, panel),
+            None,
+        )
+        .0
     };
     assert_eq!(on_wide(at(12.0)), on_wide(None));
     // There on this window its last pixels lie under the sheet, which steps
@@ -861,7 +876,15 @@ fn a_question_s_sheet_steps_aside_from_a_stack_panel_put_anywhere() {
         Some(&question),
         &view,
         narrow_band,
-        (0.0, Some(Rect::new(640.0 - panel_w / 2.0, 0.0, 640.0 + panel_w / 2.0, 400.0))),
+        (
+            0.0,
+            Some(Rect::new(
+                640.0 - panel_w / 2.0,
+                0.0,
+                640.0 + panel_w / 2.0,
+                400.0,
+            )),
+        ),
         None,
     )
     .0;

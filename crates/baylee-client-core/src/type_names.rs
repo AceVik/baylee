@@ -161,9 +161,11 @@ fn composed_head(source: &str, names: &Names, lang: Lang) -> Option<String> {
         let mut out = Vec::new();
         let mut at = 0;
         while at < types.len() {
-            let (end, name) = (at + 1..=types.len())
-                .rev()
-                .find_map(|end| names.get(types[at..end].join(" ").as_str()).map(|n| (end, *n)))?;
+            let (end, name) = (at + 1..=types.len()).rev().find_map(|end| {
+                names
+                    .get(types[at..end].join(" ").as_str())
+                    .map(|n| (end, *n))
+            })?;
             out.push(name);
             at = end;
         }
@@ -179,7 +181,9 @@ fn composed_head(source: &str, names: &Names, lang: Lang) -> Option<String> {
         let with = (1..=types.len()).rev().find_map(|len| {
             (0..=types.len() - len).rev().find_map(|from| {
                 let key = format!("{lead} {}", types[from..from + len].join(" "));
-                names.get(key.as_str()).map(|name| (from, from + len, *name))
+                names
+                    .get(key.as_str())
+                    .map(|name| (from, from + len, *name))
             })
         });
         if let Some((from, to, name)) = with {
@@ -393,7 +397,14 @@ mod tests {
             for line in heads {
                 let said = type_line(line, lang);
                 assert_ne!(said, line, "{lang:?}");
-                let english = ["Basic", "Artifact", "Snow", "Enchantment", "Legendary", "Forest"];
+                let english = [
+                    "Basic",
+                    "Artifact",
+                    "Snow",
+                    "Enchantment",
+                    "Legendary",
+                    "Forest",
+                ];
                 assert!(
                     !said
                         .split(|c: char| !c.is_alphabetic())

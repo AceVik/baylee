@@ -41,7 +41,10 @@ fn lattice_table(extra: Vec<PublicObject>) -> PlayerView {
     mine.extend(extra);
     ViewBuilder::new(2)
         .with_battlefield(0, mine)
-        .with_battlefield(1, vec![plus(card(10, "Grizzly Bears"), a), card(11, "Sol Ring")])
+        .with_battlefield(
+            1,
+            vec![plus(card(10, "Grizzly Bears"), a), card(11, "Sol Ring")],
+        )
         .build()
 }
 
@@ -141,7 +144,9 @@ fn a_static_on_its_own_host_is_no_source() {
         Filter::AttachedToBySource,
         Filter::CREATURE
     ])));
-    assert!(!own_or_host(&Filter::InZone(baylee_cards_dsl::ZoneRef::Battlefield)));
+    assert!(!own_or_host(&Filter::InZone(
+        baylee_cards_dsl::ZoneRef::Battlefield
+    )));
 }
 
 /// A permanent that lost every ability (Humility, a Turn to Frog) names
@@ -151,10 +156,7 @@ fn a_silenced_permanent_is_no_source() {
     let mut lattice = card(1, "Mycosynth Lattice");
     lattice.status = ObjectStatus::NO_ABILITIES;
     let view = ViewBuilder::new(2)
-        .with_battlefield(
-            0,
-            vec![lattice, plus(card(2, "Forest"), TypeSet::ARTIFACT)],
-        )
+        .with_battlefield(0, vec![lattice, plus(card(2, "Forest"), TypeSet::ARTIFACT)])
         .build();
     let changes = TypeChanges::of(&view);
     assert!(changes.shared.is_empty(), "{changes:?}");

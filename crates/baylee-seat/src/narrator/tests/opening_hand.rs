@@ -17,12 +17,7 @@ fn told(source: Option<AbilityRef>) -> (String, Vec<String>) {
     };
     let request = request(view, pending, LogTail::default());
     let wake = Narrator::new(&request.context).wake(&request, &[], None);
-    let labels = wake
-        .menu
-        .offered()
-        .iter()
-        .map(|o| o.text.clone())
-        .collect();
+    let labels = wake.menu.offered().iter().map(|o| o.text.clone()).collect();
     (wake.text, labels)
 }
 
