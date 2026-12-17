@@ -71,7 +71,9 @@ mod tests {
             else {
                 panic!("missing edge feathering");
             };
-            for row in colors.chunks_exact(5) {
+            let (rows, remainder) = colors.as_chunks::<5>();
+            assert!(remainder.is_empty());
+            for row in rows {
                 assert!(row[0][3].abs() < f32::EPSILON && row[4][3].abs() < f32::EPSILON);
                 assert!(row[2][0] > row[1][0] && row[2][2] > row[1][2]);
                 assert!(row[2][3] >= row[1][3] && row[2][3] <= 1.);
@@ -85,7 +87,9 @@ mod tests {
                 panic!("missing strip");
             };
             let p = |i: u16| Vec3::from_array(vertices[usize::from(i)]);
-            for tri in indices.chunks_exact(3) {
+            let (triangles, remainder) = indices.as_chunks::<3>();
+            assert!(remainder.is_empty());
+            for tri in triangles {
                 let (a, b, c) = (p(tri[0]), p(tri[1]), p(tri[2]));
                 assert!((b - a).cross(c - a).z >= 0.);
             }
