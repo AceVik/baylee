@@ -50,8 +50,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub(crate) mod taps;
-mod targets;
+pub(crate) mod targets;
 use taps::Payment;
+use targets::NamedTargets;
 
 /// The steps of a plan the model wrote, still to run, and what it did.
 #[derive(Clone, Debug)]
@@ -124,7 +125,7 @@ pub(crate) struct Seat {
     pub(crate) last_by_model: bool,
     payment: Payment,
     /// Targets named ahead, and the player whose cast they are for.
-    hint: Option<(Hint, PlayerId)>,
+    targets: NamedTargets,
     /// The steps of the model's plan still to run.
     queue: Option<Queue>,
     /// Lines for the next message, under its header.
@@ -402,7 +403,7 @@ impl Seat {
             turn: 0,
             last_by_model: false,
             payment: Payment::default(),
-            hint: None,
+            targets: NamedTargets::default(),
             queue: None,
             notes: Vec::new(),
             says: VecDeque::new(),
@@ -526,8 +527,10 @@ impl Seat {
         }
         let view = &request.view;
         let player = decision::resource_player(view);
-        self.narrator.note_way(view, resolved.way);
-        self.hint = resolved.hint.clone().map(|hint| (hint, player));
+        if self.payment.paused().is_none() {
+            self.narrator.note_way(view, resolved.way);
+            self.targets = NamedTargets::new(resolved.hint, view);
+        }
         if let Some(stops) = resolved.stops {
             self.stops = Some(stops);
         }
@@ -669,7 +672,7 @@ impl Seat {
     /// where it takes the sentence, else in the notes.
     fn refused(&mut self, reason: &str, action: &PlayerAction, carry: impl FnOnce(&str) -> bool) {
         self.payment = Payment::default();
-        self.hint = None;
+        self.targets = NamedTargets::default();
         if !self.last_by_model {
             if let Some(queue) = &mut self.queue {
                 // The refused answer was the step sent last: the plan
@@ -709,10 +712,13 @@ impl Seat {
             Err(note) => self.notes.push(note),
         }
         if !self.payment.active() && matches!(request.pending, Pending::Priority { .. }) {
-            self.hint = None;
+            self.targets = NamedTargets::default();
         }
-        if let Some(action) = self.follow_hint(request) {
-            return Some((action, "the targets named ahead".to_string()));
+        match self.targets.advance(request) {
+            Ok(Some(action)) => return Some((action, "the targets named ahead".to_string())),
+            Ok(None) => {}
+            Err(_) if self.queue.is_some() => self.stop(&Stop::TargetsNotLegal),
+            Err(note) => self.notes.push(note.to_owned()),
         }
         let queued = self.follow_queue(request);
         // The question is the mind's: say why the option's taps wait for it.
@@ -806,7 +812,7 @@ impl Seat {
                 self.notes.push(ran);
             }
             self.narrator.note_way(view, resolved.way);
-            self.hint = resolved.hint.map(|hint| (hint, decider));
+            self.targets = NamedTargets::new(resolved.hint, view);
             let action = self.payment.start(resolved.act, label.clone(), view);
             return Some((action, label));
         }

@@ -68,6 +68,7 @@ pub(crate) mod tests;
 
 pub(crate) use openai::json_object;
 pub use seatstate::taps::Payment;
+pub use seatstate::targets::NamedTargets;
 pub use secret::{Secret, scrub};
 
 use crate::config::Plan;

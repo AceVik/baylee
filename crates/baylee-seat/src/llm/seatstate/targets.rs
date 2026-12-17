@@ -1,15 +1,43 @@
 //! Targets named by the model ahead of a cast.
-use super::{Pending, PlayerAction, Request, Seat, Stop, TargetPrompt, decision};
+use super::{Hint, Pending, PlayerAction, PlayerId, PlayerView, Request, TargetPrompt, decision};
 
-impl Seat {
+const ILLEGAL: &str = "The targets you named ahead are not legal now: choose them here.";
+
+/// Targets named in a menu answer, bound to the player making the cast.
+#[derive(Default)]
+pub struct NamedTargets {
+    hint: Option<(Hint, PlayerId)>,
+}
+
+impl NamedTargets {
+    /// Record the targets as read against the original menu.
+    #[must_use]
+    pub fn new(hint: Option<Hint>, view: &PlayerView) -> Self {
+        Self {
+            hint: hint.map(|h| (h, decision::resource_player(view))),
+        }
+    }
+
+    /// Whether a target question may still be answered.
+    #[must_use]
+    pub fn active(&self) -> bool {
+        self.hint.is_some()
+    }
+
+    /// Answer only a matching question with targets the engine still offers.
+    ///
+    /// # Errors
+    /// An invalid target drops the hint and returns a note for the next prompt.
     #[allow(clippy::too_many_lines)]
-    pub(super) fn follow_hint(&mut self, request: &Request) -> Option<PlayerAction> {
-        let (hint, player) = self.hint.take()?;
+    pub fn advance(&mut self, request: &Request) -> Result<Option<PlayerAction>, &'static str> {
+        let Some((hint, player)) = self.hint.take() else {
+            return Ok(None);
+        };
         if decision::resource_player(&request.view) != player {
             // Named for the other player's cast: it waits for that one's
             // questions (module docs).
             self.hint = Some((hint, player));
-            return None;
+            return Ok(None);
         }
         if let Pending::ChoosePlayer { options, .. } = &request.pending
             && let Some(note) = &request.note
@@ -24,16 +52,9 @@ impl Seat {
                 && let [chosen] = hint.players.as_slice()
                 && options.contains(chosen)
             {
-                return Some(PlayerAction::ChoosePlayer(*chosen));
+                return Ok(Some(PlayerAction::ChoosePlayer(*chosen)));
             }
-            if self.queue.is_some() {
-                self.stop(&Stop::TargetsNotLegal);
-            } else {
-                self.notes.push(
-                    "The targets you named ahead are not legal now: choose them here.".into(),
-                );
-            }
-            return None;
+            return Err(ILLEGAL);
         }
         let Pending::ChooseTargets {
             options,
@@ -48,15 +69,17 @@ impl Seat {
             if !matches!(request.pending, Pending::Priority { .. }) {
                 self.hint = Some((hint, player));
             }
-            return None;
+            return Ok(None);
         };
-        let targeting = request.view.targeting.as_ref()?;
+        let Some(targeting) = request.view.targeting.as_ref() else {
+            return Ok(None);
+        };
         let card = targeting
             .source
             .rules
             .map(|r| r.card)
             .or_else(|| targeting.source.card.map(|c| c.index));
-        let mut ordered = hint.ordered.clone();
+        let mut ordered = hint.ordered;
         if ordered.is_empty() && (!hint.objects.is_empty() || !hint.players.is_empty()) {
             ordered.extend(
                 hint.objects
@@ -92,16 +115,7 @@ impl Seat {
         } else {
             None
         };
-        let Some(take_count) = take_count else {
-            if self.queue.is_some() {
-                self.stop(&Stop::TargetsNotLegal);
-            } else {
-                self.notes.push(
-                    "The targets you named ahead are not legal now: choose them here.".into(),
-                );
-            }
-            return None;
-        };
+        let take_count = take_count.ok_or(ILLEGAL)?;
         let mut chosen_objects = Vec::new();
         let mut chosen_players = Vec::new();
         for _ in 0..take_count {
@@ -136,10 +150,10 @@ impl Seat {
                 player,
             ));
         }
-        Some(PlayerAction::ChooseTargets {
+        Ok(Some(PlayerAction::ChooseTargets {
             objects: chosen_objects,
             players: chosen_players,
-        })
+        }))
     }
 }
 

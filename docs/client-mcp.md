@@ -140,6 +140,31 @@ Results count automatic actions since the last delivered decision.
 `seat_ready {}` without the field keeps the rail and its stops as they
 are, and `{"priority_rail":false}` turns both off.
 
+### Pay and cast with one answer
+
+Pick the **Cast** option with the sources you want to tap. For example,
+if `a2` offers Lightning Strike with two Mountains and P2 is your target,
+one `seat_submit` covers both taps, the cast and the target.
+
+```json
+{"decision_id":42,"request_id":7,"answer":{"pick":["a2"],"then":{"targets":["P2"]}},"wait_ms":25000}
+```
+
+Use the ids in your own offer. Omit `then` if there is no target or you
+want to choose it later. The same payment handling applies to abilities
+and payment options that list taps. It works with the priority rail off
+as well as on. The table still checks each action on a fresh decision.
+The receipt covers the submitted sequence. Its `next` gives the next
+decision that needs you. A lost reply is safe to retry with the same
+request id and answer, even while the sequence is running.
+
+* `payment_choice` means a source needs your choice, such as which
+  creature to sacrifice. Answer that decision to continue the payment.
+* `payment_interrupted` means the sequence stopped. Check the current
+  state before choosing again. Taps already accepted may have made mana.
+* `choose_targets` means the proposed targets did not fit the actual
+  question. Choose from the options now offered.
+
 ### Choose where you are asked
 
 `seat_stops` is the table's three-way phase toggle for an agent. Call it
@@ -164,9 +189,7 @@ it could not place under `ignored`. Before you set any, the rail stops
 at your `main1`, `blockers` and `main2` and at the other side's
 `attackers`, `blockers` and `end_step`. The rules behind each stop are
 those of `docs/llm-protocol.md` §"Stops". A Ranked seat offers
-`seat_stops` too. If a cast first needs automatic mana
-taps, a receipt with `effect: "mana_step_only"` confirms the first tap.
-Follow the next offer to finish payment and casting.
+`seat_stops` too.
 
 Call `card_lookup {"name":"Forest"}` for text from the built-in catalog.
 The Game Seat tools carry only this seat's authorized observations and use
