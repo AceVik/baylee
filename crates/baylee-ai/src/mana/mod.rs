@@ -56,21 +56,29 @@ use baylee_mana_net::fast::kernel::Kernel;
 pub use baylee_mana_net::model;
 use baylee_mana_net::model::{LoadError, Model, ModelId};
 use baylee_mana_net::net2::{self, Net, Score, Situation};
+use baylee_mana_net::net3;
 use baylee_mana_net::options::{self, Outcome, Prepared};
 use baylee_mana_net::options_fast::Fast;
 use baylee_mana_net::shape2::{
     CANDIDATES, CLASS_FEATURES, CLASSES, CONTEXT, DEMAND_FEATURES, DEMANDS, PAIR_CARDS,
 };
+use baylee_mana_net::shape3::{self, CLASS_FEATURES3, CONTEXT3};
 use baylee_view::PlayerView;
 
-pub use classes::{Class, TapKind, classes, classes_of};
-pub use encode::{Demand, Fields, byte, candidate_input, context, cost_features, offset};
+pub use classes::{
+    Class, TapKind, amounts_after, classes, classes_of, pours, pours_next, static_left,
+};
+pub use encode::{
+    Demand, Fields, byte, candidate_input, candidate_input3, context, cost_features, offset,
+};
 pub use ledger::{
     Counts, INPUT_BYTES, Ledger, Outside, Parted, SAMPLE_MAGIC, SAMPLE_MOST, SAMPLES_KEPT, Sample,
     input_bytes,
 };
 pub use payable::{DemandSpec, Facts, Features, Parts, StaticInput, X_GIVEN, demand, demand_with};
-pub use specs::{card_spec, card_spec_priced, price_at, price_of};
+pub use specs::{
+    SpellRead, card_spec, card_spec_priced, census_spell_spec, price_at, price_of, spell_read,
+};
 
 /// Multisets of taps one search may visit (the labeler's walk keeps 600 nodes
 /// and drops the situation past them).
@@ -184,13 +192,21 @@ pub struct Assessment {
     pub planner: usize,
     /// Multisets of taps the search visited.
     pub visited: usize,
-    /// Whether the static function ran on the reference (a situation past
-    /// the fast engine's sizes).
+    /// Whether a static function ran on the reference (a situation past the
+    /// fast engine's sizes): the one of the candidates, of the price search
+    /// for a spell outside the hand, or of the amount after (a v3 net).
     pub reference: bool,
     /// The abilities whose payability the demands past the cards ask about.
     pub asked: Vec<(ObjectId, u32)>,
+    /// Where the spell is cast from ([`shape3::from`]).
+    pub source: u8,
+    /// What a v3 net read: the class tokens with the amount after, the context
+    /// with the source, the candidates with the pay bits after and the mana
+    /// left. Empty for a v2 net.
+    pub v3: Read3,
     taps: Vec<Taps>,
     outcomes: Vec<Outcome>,
+    outcomes_after: Vec<Outcome>,
     members: Vec<Vec<ObjectId>>,
     class_rows: [[u8; CLASS_FEATURES]; CLASSES],
     demand_rows: [[u8; DEMAND_FEATURES]; DEMANDS],
@@ -214,6 +230,17 @@ impl Assessment {
         }
     }
 
+    /// The situation as a v3 net reads it (empty where the net is a v2 one).
+    #[must_use]
+    pub fn situation3(&self) -> net3::Situation<'_> {
+        net3::Situation {
+            classes: &self.v3.class_rows,
+            demands: &self.demand_rows,
+            context: &self.v3.context,
+            candidates: &self.v3.candidates,
+        }
+    }
+
     /// The permanents of the pick: of each class, as many as it taps, in id
     /// order.
     fn picked(&self) -> BTreeSet<ObjectId> {
@@ -228,6 +255,29 @@ impl Assessment {
     }
 }
 
+/// The inputs of a v3 net beside the v2 ones ([`Assessment::v3`]).
+pub struct Read3 {
+    /// Per class, what one untapped member pours once the spell has resolved.
+    pub after: Vec<u8>,
+    /// The class tokens by row slot.
+    pub class_rows: [[u8; CLASS_FEATURES3]; CLASSES],
+    /// The context.
+    pub context: [u8; CONTEXT3],
+    /// The candidates scored, in the order of [`Assessment::candidates`].
+    pub candidates: Vec<net3::Candidate>,
+}
+
+impl Default for Read3 {
+    fn default() -> Self {
+        Self {
+            after: Vec::new(),
+            class_rows: [[0; CLASS_FEATURES3]; CLASSES],
+            context: [0; CONTEXT3],
+            candidates: Vec::new(),
+        }
+    }
+}
+
 /// The Mana-AI of one seat: the model, its buffers, and the ledger of what
 /// it and the heuristic said.
 pub struct Engine {
@@ -235,6 +285,8 @@ pub struct Engine {
     kernel: Kernel,
     scratch: Scratch,
     fast: Fast,
+    fast_after: Fast,
+    fast_search: Fast,
     work: Assessment,
     frontier: Vec<([u8; CLASSES], u8)>,
     next: Vec<([u8; CLASSES], u8)>,
@@ -262,12 +314,14 @@ impl Engine {
         if let Err(why) = &model {
             log::warn!("mana-ai: no model, the heuristic pays: {why}");
         }
-        let width = model.as_ref().map_or(1, |model| model.packed().width());
+        let width = model.as_ref().map_or(1, Model::width);
         Self {
             model,
             kernel: Kernel::best(),
             scratch: Scratch::new(width),
             fast: Fast::new(),
+            fast_after: Fast::new(),
+            fast_search: Fast::new(),
             work: Assessment::default(),
             frontier: Vec::new(),
             next: Vec::new(),
@@ -383,7 +437,24 @@ impl Engine {
         (tapped == picked && plan.steps.len() == picked.len()).then_some(plan)
     }
 
+    /// Keeps the situation a v2 net and the heuristic parted in, for the
+    /// comparison and for rescoring.
+    ///
+    /// A v3 net keeps NO sample, for now: it scored the v3 inputs
+    /// ([`Assessment::v3`]: class tokens with the amount after, its own context
+    /// and candidates), while a sample holds the v2 ones next to those scores,
+    /// and an outside-hand cast has no card to name. Such a sample could not be
+    /// rescored. Until a v3 sample format exists the disagreement is still
+    /// counted in [`Counts::disagreements`], only no sample is kept for it.
     fn keep_sample(&mut self, question: &Question<'_>, played_net: bool) {
+        if self
+            .model
+            .as_ref()
+            .is_ok_and(|model| model.packed3().is_some())
+        {
+            self.ledger.counts_mut().samples_skipped += 1;
+            return;
+        }
         let Ok(model) = self.model.as_ref().map(Model::id) else {
             return;
         };
@@ -441,15 +512,17 @@ impl Engine {
         if way != CastModeKind::Normal {
             return Err(Outside::NotNormalCast);
         }
-        let hand = view
-            .hand
-            .iter()
-            .find(|hand| hand.id == spell)
+        let v3 = model.packed3().is_some();
+        // A v2 net was never shown a spell from outside the hand; a v3 net is
+        // asked about the command zone, the graveyard and exile as well, with
+        // the source in its context.
+        let read = spell_read(view, legal, spell)
+            .filter(|read| v3 || read.source == shape3::from::HAND)
             .ok_or(Outside::NotFromHand)?;
-        let (price, variable) = price_of(view, legal, hand).ok_or(Outside::NotFromHand)?;
-        if variable {
+        if read.variable {
             return Err(Outside::VariableCost);
         }
+        let price = read.price;
         if price != *cost {
             return Err(Outside::CostDiffers);
         }
@@ -573,47 +646,65 @@ impl Engine {
             })
             .collect();
         let restricted = crate::spend::restricted_sources(view, legal);
-        let spell_spec = specs::card_spec_priced(view, legal, spell).0;
+        // The spell's own demand, as the net was trained on it (a spell outside the
+        // hand has no price in it; see `census_spell_spec`).
+        let spell_spec = specs::census_spell_spec(view, legal, spell);
         let actor = view.decision_player.unwrap_or(view.seat);
-        let parts = Parts::new(
-            &Facts {
-                view,
-                legal,
-                sources: &sources,
-                restricted: &restricted,
-                walk: &walk,
-                prices: &prices,
-                spell: Some(&spell_spec),
-                life: view.seat(actor).map_or(0, |seat| seat.life),
-            },
-            &specs,
-            Features::ALL,
-        );
-        let fits = self
-            .fast
-            .prepare(
-                &parts.classes,
-                &parts.demands,
-                parts.life,
-                parts.splittable,
-                parts.payer,
-            )
-            .is_ok();
-        let mut options = if fits {
-            Options::Fast(&mut self.fast)
-        } else {
-            let mut prepared = Prepared::with_life(&parts.classes, &parts.demands, parts.life);
-            if let Some(payer) = parts.payer {
-                prepared = prepared.paying(payer);
-            }
-            if parts.splittable {
-                prepared = prepared.splittable();
-            }
-            Options::Reference(prepared)
+        let facts = Facts {
+            view,
+            legal,
+            sources: &sources,
+            restricted: &restricted,
+            walk: &walk,
+            prices: &prices,
+            spell: Some(&spell_spec),
+            life: view.seat(actor).map_or(0, |seat| seat.life),
         };
+        let parts = Parts::new(&facts, &specs, Features::ALL);
+        let (fits, mut options) = options_of(&mut self.fast, &parts);
+        // Which payments pay the spell is asked of its real price. For a spell
+        // outside the hand the census's demand is a free one (see
+        // `census_spell_spec`), which any tap covers: those payments are found
+        // with the price, and only read (the pay bits, what they leave) with the
+        // census's demand. A hand spell has one demand for both.
+        let mut fits_search = true;
+        let mut search = (read.source != shape3::from::HAND).then(|| {
+            let priced = specs::priced_spell_spec(&price, spell);
+            let facts = Facts {
+                spell: Some(&priced),
+                ..facts
+            };
+            let parts = Parts::new(&facts, &specs, Features::ALL);
+            let (fits, options) = options_of(&mut self.fast_search, &parts);
+            fits_search = fits;
+            options
+        });
+        // What a payment leaves payable once the spell has resolved: the same
+        // function with every class pouring its amount after (a v3 net).
+        let after: Vec<u8> = if v3 {
+            amounts_after(view, &walk, spell)
+        } else {
+            Vec::new()
+        };
+        let parts_after = v3.then(|| Parts::new_after(&facts, &specs, Features::ALL, Some(&after)));
+        let mut fits_after = true;
+        let mut options_after = parts_after.as_ref().map(|parts| {
+            let (fits, options) = options_of(&mut self.fast_after, parts);
+            fits_after = fits;
+            options
+        });
         // Taps per static class: the walk classes in order, then what floats.
         let mut stat = [0_u16; 64];
         let stat = &mut stat[..parts.classes.len().min(64)];
+        let covers = |search: &mut Option<Options>,
+                      options: &mut Options,
+                      stat: &[u16],
+                      priced: Option<u16>| {
+            search.as_mut().map_or_else(
+                || options.covers(stat, priced),
+                |search| search.covers(stat, priced),
+            )
+        };
         let load = |stat: &mut [u16], used: &[u8; CLASSES]| {
             for (slot, &used) in stat.iter_mut().zip(&used[..n]) {
                 *slot = u16::from(used);
@@ -623,7 +714,9 @@ impl Engine {
         // The payments: the smallest multisets of taps that pay the spell,
         // by size and then by class, as the labeler's walk meets them.
         let work = &mut self.work;
-        work.reference = !fits;
+        // Any of the three static functions past the fast engine counts: the
+        // flag says that some of what the net read came off the reference.
+        work.reference = !(fits && fits_search && fits_after);
         self.found.clear();
         self.frontier.clear();
         self.frontier.push(([0; CLASSES], 0));
@@ -647,7 +740,7 @@ impl Engine {
                         return Err(Outside::SearchCut);
                     }
                     load(stat, &child);
-                    if options.covers(stat, None) {
+                    if covers(&mut search, &mut options, stat, None) {
                         self.found.push(child);
                     } else {
                         self.next.push((child, class as u8));
@@ -684,7 +777,7 @@ impl Engine {
                 continue;
             }
             for priced in fixed..=fixed + open {
-                if options.covers(stat, Some(priced)) {
+                if covers(&mut search, &mut options, stat, Some(priced)) {
                     work.taps.push(Taps {
                         used: *used,
                         priced,
@@ -709,9 +802,13 @@ impl Engine {
             work.taps.truncate(CANDIDATES);
         }
         work.outcomes.clear();
+        work.outcomes_after.clear();
         for taps in &work.taps {
             load(stat, &taps.used);
             work.outcomes.push(options.outcome(stat, taps.priced));
+            if let Some(options) = &mut options_after {
+                work.outcomes_after.push(options.outcome(stat, taps.priced));
+            }
         }
 
         // Only the abilities whose answer differs between the candidates are
@@ -743,8 +840,8 @@ impl Engine {
         demands.push(Demand {
             kind: 1,
             cost: Some(price),
-            mana_value: hand.mana_value,
-            types: hand.types,
+            mana_value: read.mana_value,
+            types: read.types,
             class: None,
             source_kind: 0,
             tap_only: false,
@@ -793,22 +890,29 @@ impl Engine {
             work.demands.push((slot as u8, work.demand_rows[slot]));
         }
         work.context = context(view, format, n, demands.len(), listed);
+        work.source = read.source;
         work.candidates.clear();
+        work.v3.candidates.clear();
         let paired = cards.len().min(PAIR_CARDS);
         for (at, (taps, out)) in work.taps.iter().zip(&work.outcomes).enumerate() {
+            let pay_of = |pay: u64| {
+                let mut bits = 0;
+                let singles = (0..cards.len()).chain(asked.iter().map(|&at| cards.len() + at));
+                for (place, demand) in singles.enumerate() {
+                    if pay >> demand & 1 == 1 && place + 1 < DEMANDS {
+                        bits |= 1 << (place + 1);
+                    }
+                }
+                bits
+            };
             let mut fields = Fields {
                 creatures: out.creatures,
                 power: out.power,
                 life: out.life,
                 permanents: out.permanents,
+                pay: pay_of(out.pay),
                 ..Fields::default()
             };
-            let singles = (0..cards.len()).chain(asked.iter().map(|&at| cards.len() + at));
-            for (place, demand) in singles.enumerate() {
-                if out.pay >> demand & 1 == 1 && place + 1 < DEMANDS {
-                    fields.pay |= 1 << (place + 1);
-                }
-            }
             for a in 0..paired {
                 for b in a + 1..paired {
                     let bit = options::pair_index(a, b);
@@ -822,18 +926,68 @@ impl Engine {
                 at == planner_at,
                 &fields,
             ));
+            if let Some(out_after) = work.outcomes_after.get(at) {
+                let fields_after = Fields {
+                    pay: pay_of(out_after.pay),
+                    ..fields
+                };
+                work.v3.candidates.push(candidate_input3(
+                    &used[..n],
+                    taps.priced,
+                    at == planner_at,
+                    &fields,
+                    &fields_after,
+                    static_left(&walk, &after, &used[..n]),
+                ));
+            }
+        }
+        if v3 {
+            work.v3.class_rows = [[0; CLASS_FEATURES3]; CLASSES];
+            for (slot, (class, &grown)) in walk.iter().zip(&after).enumerate() {
+                work.v3.class_rows[slot] = shape3::class_token(&class.features, grown);
+            }
+            work.v3.context = shape3::context_of(&work.context, read.source);
+            work.v3.after = after;
         }
 
         // The net.
-        let scores = model
-            .packed()
-            .scores(self.kernel, &work.situation(), &mut self.scratch);
+        let scores = if let Some(packed) = model.packed3() {
+            packed.scores(self.kernel, &work.situation3(), &mut self.scratch)
+        } else {
+            let packed = model.packed().ok_or(Outside::NoModel)?;
+            packed.scores(self.kernel, &work.situation(), &mut self.scratch)
+        };
         work.scores.clear();
         work.scores.extend_from_slice(scores);
         work.pick = Net::pick(&work.scores).unwrap_or(planner_at);
         work.planner = planner_at;
         Ok(())
     }
+}
+
+/// The static function over `parts`: on `fast` where they fit its fixed
+/// sizes (the first answer says so), on the reference where they do not.
+fn options_of<'a>(fast: &'a mut Fast, parts: &Parts) -> (bool, Options<'a>) {
+    let fits = fast
+        .prepare(
+            &parts.classes,
+            &parts.demands,
+            parts.life,
+            parts.splittable,
+            parts.payer,
+        )
+        .is_ok();
+    if fits {
+        return (true, Options::Fast(fast));
+    }
+    let mut prepared = Prepared::with_life(&parts.classes, &parts.demands, parts.life);
+    if let Some(payer) = parts.payer {
+        prepared = prepared.paying(payer);
+    }
+    if parts.splittable {
+        prepared = prepared.splittable();
+    }
+    (false, Options::Reference(prepared))
 }
 
 /// What one tap of `id` the way `tap` says costs beyond the tap: the change

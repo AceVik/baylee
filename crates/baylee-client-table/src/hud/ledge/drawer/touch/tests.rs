@@ -63,7 +63,7 @@ fn fitted(duel: &Duel, input: InputClass, size: UVec2) -> (DrawerRevision, f32) 
 
 #[test]
 fn a_touch_sheet_keeps_both_the_card_and_the_action_visible_at_phone_scale() {
-    for duel in [attacking(), targeting()] {
+    for duel in [Box::new(attacking()), Box::new(targeting())] {
         for size in [UVec2::new(844, 390), UVec2::new(640, 360)] {
             phone_controls(&duel, size);
         }

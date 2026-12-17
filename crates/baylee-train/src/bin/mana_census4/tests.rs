@@ -102,7 +102,7 @@ fn sample() -> &'static Path {
 fn census() -> &'static Stats {
     static TOTAL: std::sync::OnceLock<Stats> = std::sync::OnceLock::new();
     TOTAL.get_or_init(|| {
-        let net = baylee_mana_net::net2::Net::from_bytes(baylee_mana_net::model::EMBEDDED)
+        let net = baylee_mana_net::net2::Net::from_bytes(baylee_mana_net::model::FALLBACK_V2)
             .expect("the built-in model reads");
         situation::set_net(net);
         situation::set_runtime(None);
@@ -207,7 +207,7 @@ fn the_rest_of_the_row_holds_its_floors() {
 /// directory is `MANA_CENSUS_RUN` (a directory with `games.jsonl`).
 fn census_of_run(directory: &Path, games: usize) -> Stats {
     use rayon::prelude::*;
-    let net = baylee_mana_net::net2::Net::from_bytes(baylee_mana_net::model::EMBEDDED)
+    let net = baylee_mana_net::net2::Net::from_bytes(baylee_mana_net::model::FALLBACK_V2)
         .expect("the built-in model reads");
     situation::set_net(net);
     situation::set_runtime(None);

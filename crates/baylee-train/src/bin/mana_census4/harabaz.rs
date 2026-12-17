@@ -37,14 +37,20 @@ enum When {
 }
 
 /// Passes (keeping every hand, attacking with nothing) until `ME` has
-/// priority at `when` with an empty stack.
-fn reach(session: &mut Session, when: When) -> (PlayerView, baylee_engine::choice::LegalActions) {
+/// priority at `when` with an empty stack, on a turn after `turn` (the turn
+/// number of the view).
+fn reach_after(
+    session: &mut Session,
+    when: When,
+    turn: u32,
+) -> (PlayerView, baylee_engine::choice::LegalActions) {
     for _ in 0..400 {
         if let Pending::Priority { player, legal, .. } = session.pending()
             && *player == ME
         {
             let (_, view) = session.view_for_with_context(ME).expect("view");
             let here = view.stack.is_empty()
+                && view.turn > turn
                 && match when {
                     When::Main1 => view.active == ME && matches!(view.phase, Phase::FirstMain),
                     When::Main2 => view.active == ME && matches!(view.phase, Phase::SecondMain),
@@ -61,11 +67,67 @@ fn reach(session: &mut Session, when: When) -> (PlayerView, baylee_engine::choic
             Pending::ChooseAttackers { .. } => PlayerAction::DeclareAttackers {
                 attackers: Vec::new(),
             },
+            // Mana Vault's upkeep tax and the like: declined.
+            Pending::YesNo { .. } => PlayerAction::YesNo(false),
+            // A Cavern of Souls on the starting battlefield: the Bears' own type.
+            Pending::ChooseSubtype { .. } => {
+                PlayerAction::ChooseSubtype(baylee_core::generated::subtypes::creature::BEAR)
+            }
             other => panic!("unexpected setup decision {other:?}"),
         };
         session.act(player, action).expect("answer");
     }
     panic!("{when:?} was not reached");
+}
+
+/// Uses the mana ability of each `(name, times)` permanent of `ME`, once on
+/// each of its next `times` turns, so that its counters run down. The table is
+/// left wherever it was: the scene's own `reach` follows, on a later turn.
+fn spend(session: &mut Session, spent: &[(&str, u8)]) -> u32 {
+    let rounds = spent.iter().map(|&(_, times)| times).max().unwrap_or(0);
+    let mut turn = 0;
+    for round in 0..rounds {
+        let (view, legal) = reach_after(session, When::Main1, turn);
+        turn = view.turn;
+        for &(name, times) in spent {
+            if round >= times {
+                continue;
+            }
+            let id = view
+                .battlefield
+                .iter()
+                .find(|o| {
+                    &*o.name == name
+                        && o.controller == ME
+                        && !o.status.contains(baylee_view::ObjectStatus::TAPPED)
+                })
+                .unwrap_or_else(|| panic!("no untapped {name} to spend"))
+                .id;
+            // The permanent's own ability, as the table lists it.
+            let action = if legal.mana_abilities.contains(&id) {
+                PlayerAction::ActivateManaAbility { source: id }
+            } else {
+                let (_, ability_index) = *legal
+                    .abilities
+                    .iter()
+                    .find(|(source, _)| *source == id)
+                    .unwrap_or_else(|| panic!("{name} offers no ability"));
+                PlayerAction::ActivateAbility {
+                    source: id,
+                    ability_index,
+                }
+            };
+            session.act(ME, action).expect("the ability");
+            // Any colour, the first.
+            while let Pending::ChooseColor { options, .. } = session.pending() {
+                let color = options[0];
+                session
+                    .act(ME, PlayerAction::ChooseColor(color))
+                    .expect("colour");
+            }
+        }
+    }
+    turn
 }
 
 /// One scenario: what is in `ME`'s hand and on its board, and when.
@@ -75,6 +137,9 @@ struct Scene {
     board: Vec<&'static str>,
     opponent_board: Vec<&'static str>,
     when: When,
+    /// Mana abilities of these permanents (name, times) are used in earlier
+    /// turns first, to spend counters (Gemstone Mine down to one).
+    spent: &'static [(&'static str, u8)],
     /// The hand card whose payment is read.
     spell: &'static str,
 }
@@ -114,7 +179,8 @@ fn read(scene: &Scene, format: u8) -> Read {
         (&[], &scene.opponent_board),
         None,
     );
-    let (view, legal) = reach(&mut session, scene.when);
+    let after = spend(&mut session, scene.spent);
+    let (view, legal) = reach_after(&mut session, scene.when, after);
     let card = find(&view, scene.spell);
     let names = class_names(&view, &legal);
     let mut lines = vec![format!(
@@ -154,7 +220,7 @@ fn read(scene: &Scene, format: u8) -> Read {
             lines.push(format!("   census: {key} = {value}"));
         }
     }
-    let net = Net::from_bytes(baylee_mana_net::model::EMBEDDED).expect("the built-in model");
+    let net = Net::from_bytes(baylee_mana_net::model::FALLBACK_V2).expect("the built-in model");
     if let Some(row) = &row {
         let scored = net.row_scores(row).expect("scores");
         let pick = net.row_pick(row).map(|(slot, _)| slot);
@@ -223,7 +289,12 @@ fn read(scene: &Scene, format: u8) -> Read {
     }
 
     // The client's own path, as `mana_ai::plan_for` runs it.
-    let mut engine = Engine::embedded();
+    // The shipped net (v3) unless `HARABAZ_ENGINE_NET=v2` asks for the v2 fallback.
+    let mut engine = if std::env::var("HARABAZ_ENGINE_NET").is_ok_and(|net| net == "v2") {
+        Engine::with(baylee_ai::mana::model::Model::fallback_v2())
+    } else {
+        Engine::embedded()
+    };
     let question = Question {
         view: &view,
         legal: &legal,
@@ -349,6 +420,7 @@ fn scenes() -> Vec<Scene> {
                         board,
                         opponent_board: Vec::new(),
                         when,
+                        spent: &[],
                         spell,
                     });
                 }
@@ -368,6 +440,7 @@ fn scenes() -> Vec<Scene> {
                 board,
                 opponent_board: Vec::new(),
                 when: When::Main1,
+        spent: &[],
                 spell,
             });
         }
@@ -385,6 +458,7 @@ fn scenes() -> Vec<Scene> {
             board,
             opponent_board: Vec::new(),
             when: When::OpponentsTurn,
+        spent: &[],
             spell: "Invasion Reinforcements",
         });
     }
@@ -396,6 +470,7 @@ fn scenes() -> Vec<Scene> {
             board,
             opponent_board: Vec::new(),
             when: When::Main1,
+            spent: &[],
             spell,
         };
     out.push(other(
@@ -428,6 +503,69 @@ fn scenes() -> Vec<Scene> {
         vec!["Priest of Titania", "Llanowar Elves", "Forest", "Forest"],
         "Elvish Visionary",
     ));
+    // Sources that do not make mana again next turn.
+    out.push(other(
+        "later: Mana Vault + 2 Forest, cast Grizzly Bears",
+        vec!["Grizzly Bears"],
+        vec!["Mana Vault", "Forest", "Forest"],
+        "Grizzly Bears",
+    ));
+    out.push(other(
+        "later: Lotus Petal + Forest, cast Llanowar Elves",
+        vec!["Llanowar Elves"],
+        vec!["Lotus Petal", "Forest"],
+        "Llanowar Elves",
+    ));
+    out.push(other(
+        "later: Gemstone Mine (3 counters) + Forest, cast Llanowar Elves",
+        vec!["Llanowar Elves"],
+        vec!["Gemstone Mine", "Forest"],
+        "Llanowar Elves",
+    ));
+    // Counters that run out: the mine pays its last counter and is sacrificed
+    // (gone next turn), where a mine with counters left is still there.
+    for (name, board, spent) in [
+        (
+            "later: Gemstone Mine (1 counter) + Forest, cast Llanowar Elves",
+            vec!["Gemstone Mine", "Forest"],
+            &[("Gemstone Mine", 2)][..],
+        ),
+        (
+            "later: Gemstone Mine (2 counters) + Forest, cast Llanowar Elves",
+            vec!["Gemstone Mine", "Forest"],
+            &[("Gemstone Mine", 1)][..],
+        ),
+        (
+            "later: Hickory Woodlot (1 counter) + Forest, cast Llanowar Elves",
+            vec!["Hickory Woodlot", "Forest"],
+            &[("Hickory Woodlot", 1)][..],
+        ),
+        (
+            "later: Calciform Pools (no counter) + Forest, cast Llanowar Elves",
+            vec!["Calciform Pools", "Forest"],
+            &[][..],
+        ),
+    ] {
+        out.push(Scene {
+            name,
+            hand: vec!["Llanowar Elves"],
+            board,
+            opponent_board: Vec::new(),
+            when: When::Main1,
+            spent,
+            spell: "Llanowar Elves",
+        });
+    }
+    // A spell that bounces a land (the Karoo effect): five lands, four pay.
+    out.push(Scene {
+        name: "karoo: Noggle Bridgebreaker, Forest + 2 Mountain + 2 Island",
+        hand: vec!["Noggle Bridgebreaker"],
+        board: vec!["Forest", "Mountain", "Mountain", "Island", "Island"],
+        opponent_board: Vec::new(),
+        when: When::Main1,
+        spent: &[],
+        spell: "Noggle Bridgebreaker",
+    });
     out.push(other(
         "coffers: Cabal Coffers + 3 Swamp, cast Dread Wanderer",
         vec!["Dread Wanderer"],
@@ -560,7 +698,7 @@ fn slice_g1() {
     use baylee_mana_net::shape2::{CLASS_FEATURES, FLAG_PRESENT, OFFSETS, ROW_BYTES};
     use rayon::prelude::*;
     let dirs = std::env::var("HARABAZ_SHARDS").expect("HARABAZ_SHARDS");
-    let net = Net::from_bytes(baylee_mana_net::model::EMBEDDED).expect("model");
+    let net = Net::from_bytes(baylee_mana_net::model::FALLBACK_V2).expect("model");
     // [rows, open, errors, errors that are ties] per slice.
     const SLICES: [&str; 6] = [
         "all",
@@ -699,7 +837,7 @@ fn planner_front() {
     use rayon::prelude::*;
     let dirs = std::env::var("HARABAZ_SHARDS").expect("HARABAZ_SHARDS");
     let bytes = std::env::var("HARABAZ_NET").map_or_else(
-        |_| baylee_mana_net::model::EMBEDDED.to_vec(),
+        |_| baylee_mana_net::model::FALLBACK_V2.to_vec(),
         |path| std::fs::read(path).expect("net"),
     );
     let net = Net::from_bytes(&bytes).expect("model");

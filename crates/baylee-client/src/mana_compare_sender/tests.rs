@@ -521,7 +521,7 @@ fn the_batch_names_its_model_and_mode() {
     harness.rewind(IDLE);
     harness.frame();
     let sent = reply(Some(200));
-    assert!(sent.model.starts_with("bmn2-w64r2-"), "{}", sent.model);
+    assert!(sent.model.starts_with("bmn3-w64r2-"), "{}", sent.model);
     assert!(sent.model.len() <= wire::MAX_MODEL);
     assert_eq!(sent.mode, "net");
     assert_eq!((sent.seat, sent.seats, sent.format), (1, 4, Some(0)));
