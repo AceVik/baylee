@@ -724,6 +724,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # cargo-audit's release binary, which audit-check finds on the PATH
+      # (`findOrInstall`) instead of running `cargo install cargo-audit`.
+      # That build read cargo-audit 0.23.0's published lock, which pins a
+      # yanked serde 1.0.229 and pin-project-lite 0.2.17, and printed four
+      # yanked warnings and a toolchain-override warning on every run (run
+      # 49941165251) about a lock that is not ours. No fallback to a build.
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-audit@0.23.0
+          fallback: none
       - uses: rustsec/audit-check@858dc40f52ca2b8570b7a997c1c4e35c6fc9a432 # main after v2.0.0: "Update to use Node 24 (#48)"
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
