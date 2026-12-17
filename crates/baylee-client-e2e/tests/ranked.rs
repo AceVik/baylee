@@ -51,11 +51,11 @@ impl Drop for PublicLadder {
     }
 }
 
-fn respond(mut stream: TcpStream, result: bool) -> std::io::Result<()> {
+fn read_request(stream: &TcpStream) -> std::io::Result<Value> {
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     let mut body = Vec::new();
     {
-        let mut reader = BufReader::new(&stream).take(65536);
+        let mut reader = BufReader::new(stream).take(65536);
         let mut len = 0;
         loop {
             let mut line = String::new();
@@ -71,7 +71,11 @@ fn respond(mut stream: TcpStream, result: bool) -> std::io::Result<()> {
         body.resize(len, 0);
         reader.read_exact(&mut body)?;
     }
-    let request: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    Ok(serde_json::from_slice(&body).unwrap_or(Value::Null))
+}
+
+fn respond(mut stream: TcpStream, result: bool) -> std::io::Result<()> {
+    let request = read_request(&stream)?;
     let current = json!({"id":vec![1u8;16],"name":"Solstice","starts":1_782_864_000,"ends":null});
     let past =
         json!({"id":vec![2u8;16],"name":"Equinox","starts":1_767_225_600,"ends":1_782_864_000});

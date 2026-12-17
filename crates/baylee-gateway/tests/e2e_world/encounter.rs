@@ -262,7 +262,9 @@ async fn two_humans_share_one_private_practice_duel() {
         tickets.push(token);
     }
     assert_eq!(games[0], games[1]);
-    assert!(tickets[0] != tickets[1]);
+    // Keep bearer values out of the assertion output.
+    let distinct = tickets[0] != tickets[1];
+    assert!(distinct);
     send(
         &mut realm,
         &RealmOut::Watch {
