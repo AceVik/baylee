@@ -154,8 +154,14 @@ impl Lobby {
             if count == 0 || count > 32 - cards.len() {
                 return None;
             }
-            let slot = self.builder().slot_of(&row.name)?;
-            let found = self.builder().card(slot).filter(|c| permanent(c))?;
+            let named = self.builder().named(&row.name);
+            let found = self
+                .builder()
+                .card(named.slot()?)
+                .filter(|c| permanent(c))?;
+            // A line naming its card by a flavor name keeps none of the
+            // flavor print, as a deck row does.
+            row.print = named.keeps(row.print);
             row.note = None;
             row.name.clone_from(&found.english_name);
             row.count = 1;
@@ -241,5 +247,41 @@ mod tests {
                 .preview(&RoomSetup::default(), 4, 16)
                 .is_none()
         );
+    }
+
+    /// A starting permanent typed by its flavor name is the card, without
+    /// the flavor print the line gave; its finish stays. A fixture pool.
+    #[test]
+    fn a_starting_card_named_by_its_flavor_name_drops_the_flavor_print() {
+        let mut lobby = Lobby::default();
+        lobby.builder_mut().set_pool(
+            vec![PoolCard {
+                index: 1,
+                name: "Valakut, the Molten Pinnacle".into(),
+                english_name: "Valakut, the Molten Pinnacle".into(),
+                kinds: vec!["Land".into()],
+                flavor_names: vec!["Volcano of Roku's Island".into()],
+                ..PoolCard::default()
+            }],
+            false,
+        );
+        let Some(StartChange::Add(cards)) =
+            lobby.starting_list("2 Volcano of Roku's Island (TLE) 61 *F*")
+        else {
+            panic!("the line names a pool card");
+        };
+        let expected = baylee_core::deckrow::Row {
+            count: 1,
+            name: "Valakut, the Molten Pinnacle".into(),
+            print: baylee_core::deckrow::PrintChoice {
+                finish: Some(baylee_core::preset::Finish::Foil),
+                ..baylee_core::deckrow::PrintChoice::default()
+            },
+            note: None,
+        }
+        .to_string();
+        let expected = expected.strip_prefix("1 ").expect("one copy");
+        assert_eq!(cards, [expected, expected]);
+        assert!(cards.iter().all(|c| !c.contains("TLE")), "{cards:?}");
     }
 }

@@ -125,3 +125,6 @@ ImportFetching = 公開ファイルを読み込み中…
 ImportFetchFailed = ファイルを利用できません。256 KiB以下の公開UTF-8デッキファイルを使うか、テキストを貼り付けてください。
 ImportFileHint = リスト、説明、または公開GitHubファイルのリンク（.txtなど）を貼り付けてください。
 ImportPrintSummary = 印刷版指定 · { $prints }    フォイル · { $foils }    エッチング · { $etched }
+ImportSharedFlavorName = 複数のカードのフレイバーネーム
+ImportLeftOutShared = 複数のカードのフレイバーネームのため省略：{ $count }
+ImportFlavorRead = フレイバーネームとして読み込み：{ $flavor } → { $name }

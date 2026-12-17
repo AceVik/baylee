@@ -207,6 +207,28 @@ pub struct PoolCard {
     /// language is still a deck list. Filled by the gateway's catalog.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub foreign_names: Vec<String>,
+    /// @description Flavor names a printing of the card carries instead of
+    /// its own (Scryfall's `flavor_name`, as on Universes Beyond and Secret
+    /// Lair prints) that no other card prints and no card is called: a
+    /// search or a pasted deck line that names one reaches this card, which
+    /// is still shown by its own name. Left out when there are none.
+    /// @internal
+    /// A way in, never a way the card is shown: the row keeps its Oracle
+    /// name and the picture of [`Self::scryfall_id`]. The gateway's catalog
+    /// fills it (`Catalog::flavor_names`) and has already dropped every
+    /// flavor name that spells a real card's name, catalog-wide, so an alias
+    /// never takes a name away from the card that owns it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub flavor_names: Vec<String>,
+    /// @description Flavor names this card shares with another card: a
+    /// search offers both, a pasted deck line names neither and is told so.
+    /// Left out when there are none.
+    /// @internal
+    /// Kept apart from [`Self::flavor_names`] because the other card may be
+    /// one the pool lacks, so no client could tell the name is ambiguous
+    /// from the rows alone.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared_flavor_names: Vec<String>,
     /// @description The kinds of mana its printed mana abilities make, as
     /// `WUBRGC` letters: what a deck's colour sources are counted by. Left
     /// out when there are none.
@@ -323,6 +345,8 @@ pub fn row_without_partners(def: &'static CardDef) -> PoolCard {
             .into_iter()
             .collect(),
         foreign_names: Vec::new(),
+        flavor_names: Vec::new(),
+        shared_flavor_names: Vec::new(),
         produces: crate::produces::produces(def),
     }
 }

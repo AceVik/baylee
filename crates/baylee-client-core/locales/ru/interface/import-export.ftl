@@ -134,3 +134,6 @@ ImportFetching = Загрузка публичного файла…
 ImportFetchFailed = Файл недоступен. Используйте публичный файл колоды UTF-8 размером до 256 КиБ или вставьте текст.
 ImportFileHint = Вставьте список, описание или ссылку на публичный файл GitHub (например, .txt).
 ImportPrintSummary = Указано издание · { $prints }    Фольгированные · { $foils }    Травлёные · { $etched }
+ImportSharedFlavorName = Альтернативное название нескольких карт
+ImportLeftOutShared = Пропущено, альтернативное название нескольких карт: { $count }
+ImportFlavorRead = Прочитано как альтернативное название: { $flavor } → { $name }

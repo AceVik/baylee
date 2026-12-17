@@ -14,7 +14,7 @@
 //! writes the review out as a [`Document`] and takes that through the
 //! held-rows path every deck is loaded through.
 
-use super::super::{BuildField, DeckBuilder};
+use super::super::{BuildField, DeckBuilder, Named};
 use super::{Stage, Transfer};
 use crate::cardsearch::{SearchBox, pool_card_matches};
 use crate::textbuf::TextBuffer;
@@ -60,6 +60,30 @@ pub struct ReviewRow {
     /// A pool card whose name is a letter or two away from this unknown
     /// one: "did you mean". Offered, never taken unasked.
     pub guess: Option<usize>,
+    /// What a flavor name had to do with reading this row.
+    pub flavor: Flavor,
+}
+
+/// What a flavor name had to do with a row of the review.
+///
+/// A flavor name only ever leads *in*: a row read through one carries its
+/// card's own name from then on, and not the printing the name was read off
+/// (a Universes Beyond or Secret Lair print;
+/// [`crate::deckbuilder::without_flavor_printing`] says what that does and
+/// does not promise).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Flavor {
+    /// Nothing: the row names its card by a name of its own, or no card.
+    #[default]
+    None,
+    /// The file named the card by this flavor name.
+    Read(String),
+    /// The name is a flavor name more than one card prints, so the row
+    /// names neither.
+    Shared,
+    /// The guess is a near spelling of one of the guessed card's flavor
+    /// names, so taking it reads the row as that name would have been.
+    Guessed,
 }
 
 /// One list of the review, as it is drawn: the rows the filter shows, and
@@ -159,6 +183,7 @@ impl Review {
                     card,
                     slot: None,
                     guess: None,
+                    flavor: Flavor::None,
                 })
                 .collect(),
             ..Self::default()
@@ -328,17 +353,23 @@ impl Review {
         totals
     }
 
-    /// The review as the document that is taken, and the names left out of
-    /// it because the pool does not know them.
+    /// The review as the document that is taken, the names left out of it
+    /// because the pool does not know them, and the flavor names among them
+    /// that more than one card prints.
     ///
     /// Before the pool has arrived nothing is known to be unknown, so every
     /// row is taken and held by name, as a stored deck's rows are.
-    fn document(&self, loaded: bool) -> (Document, Vec<String>) {
+    fn document(&self, loaded: bool) -> (Document, Vec<String>, Vec<String>) {
         let mut left_out = Vec::new();
+        let mut shared = Vec::new();
         let mut cards = Vec::new();
         for row in &self.rows {
             if Self::unknown(row, loaded) && row.card.zone != Zone::Maybe {
-                left_out.push(row.card.name.clone());
+                if row.flavor == Flavor::Shared {
+                    shared.push(row.card.name.clone());
+                } else {
+                    left_out.push(row.card.name.clone());
+                }
             } else {
                 cards.push(row.card.clone());
             }
@@ -352,7 +383,24 @@ impl Review {
                 ..Document::default()
             },
             left_out,
+            shared,
         )
+    }
+
+    /// Every row the file named by a flavor name, as that name and the
+    /// card's own: what the import says it read them as.
+    fn flavor_read(&self, deck: &DeckBuilder) -> Vec<(String, String)> {
+        self.rows
+            .iter()
+            .filter(|row| row.card.zone != Zone::Maybe)
+            .filter_map(|row| {
+                let Flavor::Read(typed) = &row.flavor else {
+                    return None;
+                };
+                let card = row.slot.and_then(|slot| deck.card(slot))?;
+                Some((typed.clone(), card.english_name.clone()))
+            })
+            .collect()
     }
 }
 
@@ -410,6 +458,20 @@ fn distance(a: &[char], b: &[char], most: usize, rows: &mut [Vec<usize>; 3]) -> 
     (last[b.len()] <= most).then_some(last[b.len()])
 }
 
+/// Reads a row as the card its flavor name names: the card's English name,
+/// none of the flavor printing, and the name the file gave kept aside.
+///
+/// The printing goes as a held row's does (`without_flavor_printing`): the
+/// set, number and id are the flavor printing's, and its language, finish
+/// and choices stay.
+fn read_as_flavor(row: &mut ReviewRow, english: &str) {
+    let typed = std::mem::replace(&mut row.card.name, english.to_string());
+    row.card.set = None;
+    row.card.collector_number = None;
+    row.card.scryfall_id = None;
+    row.flavor = Flavor::Read(typed);
+}
+
 /// A name as it is compared: folded by [`crate::prose::sort_key`], with a
 /// typographic apostrophe read as the plain one.
 fn folded(name: &str) -> Vec<char> {
@@ -424,6 +486,9 @@ struct Spelling {
     english: Vec<char>,
     /// The name the pool shows, where it is not the English one.
     shown: Option<Vec<char>>,
+    /// The flavor names only this card prints. Not the shared ones: a near
+    /// spelling of a name two cards print would be a guess at one of them.
+    flavor: Vec<Vec<char>>,
 }
 
 impl DeckBuilder {
@@ -496,16 +561,17 @@ impl DeckBuilder {
         out
     }
 
-    /// Every pool card's names as they are compared: the English one, and
-    /// the shown one where it is another. Folded once for a round of asking,
-    /// because folding the pool again for every unknown name is most of the
-    /// work.
+    /// Every pool card's names as they are compared: the English one, the
+    /// shown one where it is another, and the flavor names only it prints.
+    /// Folded once for a round of asking, because folding the pool again for
+    /// every unknown name is most of the work.
     fn spellings(&self) -> Vec<Spelling> {
         self.pool
             .iter()
             .map(|card| Spelling {
                 english: folded(&card.english_name),
                 shown: (card.name != card.english_name).then(|| folded(&card.name)),
+                flavor: card.flavor_names.iter().map(|name| folded(name)).collect(),
             })
             .collect()
     }
@@ -513,49 +579,102 @@ impl DeckBuilder {
     /// The pool cards nearest a name by spelling, nearest first: at most
     /// `most` of them, none further than `far` edits away.
     fn nearest(&self, spellings: &[Spelling], name: &str, most: usize, far: usize) -> Vec<usize> {
+        self.nearest_read(spellings, name, most, far)
+            .into_iter()
+            .map(|(slot, _)| slot)
+            .collect()
+    }
+
+    /// [`Self::nearest`], and with each card whether it was reached only
+    /// through one of its flavor names: nearer to one of those than to any
+    /// name of its own.
+    fn nearest_read(
+        &self,
+        spellings: &[Spelling],
+        name: &str,
+        most: usize,
+        far: usize,
+    ) -> Vec<(usize, bool)> {
         let wanted = folded(name);
         if wanted.len() < 3 {
             return Vec::new();
         }
+        let nearer = |best: Option<usize>, other: Option<usize>| match (best, other) {
+            (Some(b), Some(o)) => Some(b.min(o)),
+            (b, o) => b.or(o),
+        };
         let mut rows = [Vec::new(), Vec::new(), Vec::new()];
-        let mut found: Vec<(usize, usize)> = Vec::new();
+        let mut found: Vec<(usize, usize, bool)> = Vec::new();
         for (slot, spelling) in spellings.iter().enumerate() {
-            let mut best = distance(&wanted, &spelling.english, far, &mut rows);
-            if let Some(shown) = &spelling.shown
-                && let Some(other) = distance(&wanted, shown, far, &mut rows)
-            {
-                best = Some(best.map_or(other, |b| b.min(other)));
+            let mut own = distance(&wanted, &spelling.english, far, &mut rows);
+            if let Some(shown) = &spelling.shown {
+                own = nearer(own, distance(&wanted, shown, far, &mut rows));
             }
-            if let Some(best) = best {
-                found.push((best, slot));
+            let mut flavor = None;
+            for alias in &spelling.flavor {
+                flavor = nearer(flavor, distance(&wanted, alias, far, &mut rows));
+            }
+            match (own, flavor) {
+                (Some(own), Some(flavor)) if flavor < own => found.push((flavor, slot, true)),
+                (Some(own), _) => found.push((own, slot, false)),
+                (None, Some(flavor)) => found.push((flavor, slot, true)),
+                (None, None) => {}
             }
         }
         found.sort_by(|a, b| {
             a.0.cmp(&b.0)
                 .then_with(|| self.keys[a.1].cmp(&self.keys[b.1]))
         });
-        found.into_iter().take(most).map(|(_, slot)| slot).collect()
+        found
+            .into_iter()
+            .take(most)
+            .map(|(_, slot, flavored)| (slot, flavored))
+            .collect()
     }
 
     /// Asks the pool about every row again: when a deck is read, when the
     /// pool arrives and when it learns names in another language.
+    ///
+    /// A row the file named by a flavor name is read as its card here, once:
+    /// it takes the card's English name and drops the flavor printing
+    /// (`without_flavor_printing`), and [`Flavor::Read`] keeps the name the
+    /// file gave for the import to say. A name more than one card prints as
+    /// a flavor name is read as neither and gets no guess, which could only
+    /// pick one of them.
     pub(in crate::deckbuilder) fn review_resolve(&mut self) {
         self.in_review(|review, deck| {
             let loaded = deck.loaded();
             let mut spellings = None;
             let mut guessed = 0;
             for row in &mut review.rows {
-                row.slot = deck.slot_of(&row.card.name);
+                let named = deck.named(&row.card.name);
+                row.slot = named.slot();
                 row.guess = None;
-                if row.slot.is_none() && loaded && guessed < GUESSES {
+                match named {
+                    Named::Flavor(slot) => {
+                        if let Some(card) = deck.card(slot) {
+                            read_as_flavor(row, &card.english_name);
+                        }
+                    }
+                    Named::Shared => row.flavor = Flavor::Shared,
+                    // A row read through a flavor name carries its card's
+                    // own name from then on, and still says how it was read.
+                    Named::Card(_) if matches!(row.flavor, Flavor::Read(_)) => {}
+                    Named::Card(_) | Named::Unknown => row.flavor = Flavor::None,
+                }
+                if named == Named::Unknown && loaded && guessed < GUESSES {
                     guessed += 1;
                     // A typing mistake: a letter in six, three at most.
                     let far = (folded(&row.card.name).len() / 6).clamp(1, 3);
                     let spellings = spellings.get_or_insert_with(|| deck.spellings());
-                    row.guess = deck
-                        .nearest(spellings, &row.card.name, 1, far)
-                        .first()
-                        .copied();
+                    if let Some(&(slot, flavored)) =
+                        deck.nearest_read(spellings, &row.card.name, 1, far).first()
+                    {
+                        row.guess = Some(slot);
+                        if flavored {
+                            row.flavor = Flavor::Guessed;
+                        }
+                    }
                 }
             }
         });
@@ -829,6 +948,8 @@ impl DeckBuilder {
 
     /// Answers an unknown name with the near spelling the review offered.
     /// The printing the file chose stays: it is the same card, misspelled.
+    /// A near spelling of a flavor name is read as that name is
+    /// ([`Flavor::Read`]), without the flavor printing.
     pub fn import_row_guess(&mut self, at: usize) {
         self.in_review(|review, deck| {
             let Some(row) = review.rows.get_mut(at) else {
@@ -838,7 +959,11 @@ impl DeckBuilder {
             else {
                 return;
             };
-            row.card.name.clone_from(&card.english_name);
+            if row.flavor == Flavor::Guessed {
+                read_as_flavor(row, &card.english_name);
+            } else {
+                row.card.name.clone_from(&card.english_name);
+            }
             row.slot = Some(slot);
             row.guess = None;
             review.edits += 1;
@@ -891,6 +1016,7 @@ impl DeckBuilder {
                         };
                         row.slot = Some(slot);
                         row.guess = None;
+                        row.flavor = Flavor::None;
                         review.edits += 1;
                     }
                     review.search.field.clear();
@@ -924,6 +1050,7 @@ impl DeckBuilder {
                         },
                         slot: Some(slot),
                         guess: None,
+                        flavor: Flavor::None,
                     }),
                 }
                 review.edits += 1;
@@ -1035,11 +1162,13 @@ impl DeckBuilder {
     /// The review as it is taken.
     pub(super) fn review_taken(&self) -> Option<Reviewed> {
         let review = self.import_review()?;
-        let (document, left_out) = review.document(self.loaded());
+        let (document, left_out, shared) = review.document(self.loaded());
         let totals = review.totals(self);
         Some(Reviewed {
             document,
             left_out,
+            shared,
+            flavor_read: review.flavor_read(self),
             merge: review.merge,
             leaderless: totals.commander == 0 && totals.main == 100,
         })
@@ -1052,6 +1181,11 @@ pub(super) struct Reviewed {
     pub document: Document,
     /// The names left out because the pool does not know them.
     pub left_out: Vec<String>,
+    /// The names left out because more than one card prints them as a
+    /// flavor name.
+    pub shared: Vec<String>,
+    /// The rows the file named by a flavor name: that name, and the card's.
+    pub flavor_read: Vec<(String, String)>,
     /// Whether the rows are added to the deck in the builder.
     pub merge: bool,
     /// The list names no commander and its main deck is a Commander deck's

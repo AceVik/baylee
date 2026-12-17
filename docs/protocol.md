@@ -5476,6 +5476,22 @@ client's language and English and no other, so a name in any other language
 goes to `foreign_names`, which a pasted deck line is read against and no search
 is. Both are omitted when empty.
 
+A row whose card has printings under a **flavor name** — Scryfall's
+`flavor_name`, the in-world name a Universes Beyond or Secret Lair print
+carries instead of the card's own (TLE 61 is Valakut, the Molten Pinnacle,
+printed as "Volcano of Roku's Island") — carries it in `flavor_names`, and one
+that another card prints too in `shared_flavor_names`. Both come from the
+catalog (`Catalog::flavor_names`), are omitted when empty, and are only a way
+*in*: a search finds the card by either, a pasted deck line resolves to it
+through `flavor_names` alone and only after every real name has been asked,
+and the row keeps its Oracle name and the registry's own printing; a line
+typed by flavor name takes the card's own name and does not carry the flavor
+print (its set, number and id are dropped). A flavor name
+that folds (`catalog_norm`) to any card's Oracle name is no alias and is not
+sent, so an alias never shadows a real name; sharing is decided over the
+whole catalog, because the other card may be one the pool lacks. A gateway
+with no catalog, and an offline client, have none.
+
 The whole spelling is there **without a catalog**, because it comes off the
 registry rather than out of an ingest — the same reason `POST /decks` takes
 that spelling either way, and the two had drifted apart: the route accepted

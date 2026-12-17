@@ -2008,6 +2008,8 @@ fn shows(query: &Query, object: &PublicObject, shown: &str, surface: Surface<'_>
         name: shown,
         english_name: &object.name,
         alt_names: &[],
+        flavor_names: &[],
+        shared_flavor_names: &[],
         type_line: &line,
         kinds: &[],
         oracle: "",

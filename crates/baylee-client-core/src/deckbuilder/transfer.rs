@@ -22,7 +22,9 @@
 
 mod review;
 
-pub use review::{Asking, CardRead, MOST_COPIES, Review, ReviewRow, Section, Shown, Totals};
+pub use review::{
+    Asking, CardRead, Flavor, MOST_COPIES, Review, ReviewRow, Section, Shown, Totals,
+};
 
 use super::{DeckBuilder, Zone};
 use crate::i18n::{Lang, Phrase};
@@ -213,6 +215,12 @@ pub struct Report {
     /// Names the pool did not know when the deck was taken, which the
     /// player chose to leave out of it.
     pub left_out: Vec<String>,
+    /// Names left out because more than one card prints them as a flavor
+    /// name, so they name neither.
+    pub shared: Vec<String>,
+    /// Rows the file named by a flavor name: that name, and the English
+    /// name of the card it was read as.
+    pub flavor_read: Vec<(String, String)>,
     /// The rows were added to the deck in the builder, not taken as a new
     /// one.
     pub merged: bool,
@@ -567,6 +575,8 @@ impl DeckBuilder {
         let review::Reviewed {
             document,
             left_out,
+            shared,
+            flavor_read,
             merge,
             leaderless,
         } = reviewed;
@@ -597,6 +607,8 @@ impl DeckBuilder {
                 .count(),
             no_commander: !merge && leaderless,
             left_out,
+            shared,
+            flavor_read,
             merged: merge,
         };
         if merge {
@@ -856,6 +868,31 @@ impl DeckBuilder {
                 lines.push(Line::new(Tone::Warn, format!("  {name}")));
             }
             more(lines, report.left_out.len(), lang);
+        }
+        if !report.shared.is_empty() {
+            lines.push(Line::new(
+                Tone::Warn,
+                Phrase::ImportLeftOutShared.fill(lang, &[&report.shared.len().to_string()]),
+            ));
+            for name in report.shared.iter().take(LISTED) {
+                lines.push(Line::new(Tone::Warn, format!("  {name}")));
+            }
+            more(lines, report.shared.len(), lang);
+        }
+        // How a flavor name was read: the one place the name the file gave
+        // stands beside the card's own, so the list that arrives under
+        // other names is not a surprise.
+        for (flavor, name) in report.flavor_read.iter().take(LISTED) {
+            lines.push(Line::new(
+                Tone::Info,
+                Phrase::ImportFlavorRead.fill(lang, &[flavor, name]),
+            ));
+        }
+        if report.flavor_read.len() > LISTED {
+            lines.push(Line::new(
+                Tone::Info,
+                Phrase::AndMore.fill(lang, &[&(report.flavor_read.len() - LISTED).to_string()]),
+            ));
         }
         if !self.loaded() {
             lines.push(Line::new(

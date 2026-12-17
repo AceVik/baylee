@@ -312,6 +312,14 @@ pub struct Facts<'a> {
     /// third: a search answers in the client's language and English
     /// (`crate::cardsearch`).
     pub alt_names: &'a [String],
+    /// Flavor names its printings carry instead of its own, which are in no
+    /// language: a way to find the card, never what it is shown as. Empty
+    /// wherever no catalog said.
+    pub flavor_names: &'a [String],
+    /// Flavor names it shares with another card. A search offers every card
+    /// that prints a name, so these find it too; only a deck row, which has
+    /// to resolve to one card, refuses them.
+    pub shared_flavor_names: &'a [String],
     /// The printed type line, in the player's language.
     pub type_line: &'a str,
     /// The English card types, so `t:creature` answers on a German client.
@@ -591,6 +599,8 @@ fn every_name<'a>(facts: &'a Facts<'a>) -> impl Iterator<Item = &'a str> {
     [facts.name, facts.english_name]
         .into_iter()
         .chain(facts.alt_names.iter().map(String::as_str))
+        .chain(facts.flavor_names.iter().map(String::as_str))
+        .chain(facts.shared_flavor_names.iter().map(String::as_str))
         .filter(|name| !name.is_empty())
 }
 

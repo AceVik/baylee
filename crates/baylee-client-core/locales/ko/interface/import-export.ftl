@@ -125,3 +125,6 @@ ImportFetching = 공개 파일 불러오는 중…
 ImportFetchFailed = 파일을 사용할 수 없습니다. 256 KiB 이하의 공개 UTF-8 Deck 파일을 사용하거나 텍스트를 붙여넣으세요.
 ImportFileHint = 목록, 설명 또는 공개 GitHub 파일 Link (예: .txt)를 붙여넣으세요.
 ImportPrintSummary = 판본 지정 · { $prints }    포일 · { $foils }    에칭 · { $etched }
+ImportSharedFlavorName = 여러 카드의 플레이버 이름
+ImportLeftOutShared = 여러 카드의 플레이버 이름이라 제외됨: { $count }개
+ImportFlavorRead = 플레이버 이름으로 읽음: { $flavor } → { $name }

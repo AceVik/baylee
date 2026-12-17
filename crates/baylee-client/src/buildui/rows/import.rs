@@ -8,7 +8,7 @@
 
 #[allow(clippy::wildcard_imports)] // the builder module's shared vocabulary
 use super::*;
-use baylee_client_core::deckbuilder::transfer::{ImportZone, ReviewRow};
+use baylee_client_core::deckbuilder::transfer::{Flavor, ImportZone, ReviewRow};
 
 /// The near spelling's mark: the wand.
 const GUESS: char = '\u{f0d0}';
@@ -468,8 +468,12 @@ fn unknown(
             Pickable::IGNORE,
         ))
         .id();
+    // A flavor name two cards print is no unknown name: it is too many
+    // cards, and the row says so rather than "not in the pool".
     let under = if waiting {
         Phrase::ImportWaitingForPool
+    } else if row.flavor == Flavor::Shared {
+        Phrase::ImportSharedFlavorName
     } else {
         Phrase::ImportUnknownCard
     };

@@ -128,3 +128,6 @@ ImportFetching = Öffentliche Datei wird geladen …
 ImportFetchFailed = Datei nicht verfügbar. Verwende eine öffentliche UTF-8-Deckdatei bis 256 KiB oder füge den Text ein.
 ImportFileHint = Liste, Beschreibung oder öffentlichen GitHub-Dateilink einfügen (z. B. .txt).
 ImportPrintSummary = Druck angegeben · { $prints }    Foil · { $foils }    Etched · { $etched }
+ImportSharedFlavorName = Flavor-Name mehrerer Karten
+ImportLeftOutShared = Ausgelassen, da Flavor-Name mehrerer Karten: { $count }
+ImportFlavorRead = Als Flavor-Name gelesen: { $flavor } → { $name }

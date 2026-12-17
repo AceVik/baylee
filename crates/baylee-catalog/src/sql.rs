@@ -261,6 +261,47 @@ pub(crate) const POOL_PRINTED_SQL: &str = "\
     FROM cards \
     WHERE oracle_id = ANY(string_to_array($1, ',')::uuid[]) AND set_code <> ''";
 
+/// Every flavor name the named cards are printed under, for
+/// [`Catalog::flavor_names`]: one row per card and name, with whether
+/// another card prints the same one.
+///
+/// A flavor name is the in-world name a Universes Beyond or Secret Lair
+/// printing carries instead of the card's own (`Volcano of Roku's Island` on
+/// TLE 61 is Valakut, the Molten Pinnacle). The deck builder resolves what a
+/// player types through it, so two rules hold here, over the **whole**
+/// catalog and not the cards asked about, because a card the pool lacks is
+/// still a card the name could mean:
+///
+/// - **An alias never shadows a real name.** A flavor name that folds
+///   (`catalog_norm`) to any card's Oracle name, on any face, is no alias at
+///   all and is left out: whoever types it means that card.
+/// - **An alias two cards print names neither.** `shared` says so, folded
+///   the same way, and the client refuses to resolve it rather than pick
+///   one.
+///
+/// Every face counts, as in [`PROJECT_SQL`]: a reversible printing carries a
+/// name on each half. `oracle` folds each distinct Oracle name once (some
+/// forty thousand) rather than each of the half million faces.
+pub(crate) const FLAVOR_NAMES_SQL: &str = "\
+    WITH flavor AS ( \
+      SELECT DISTINCT c.oracle_id, f.flavor_name AS name, catalog_norm(f.flavor_name) AS norm \
+      FROM cards c JOIN card_faces f USING (scryfall_id) \
+      WHERE f.flavor_name IS NOT NULL AND f.flavor_name <> '' \
+    ), \
+    carriers AS ( \
+      SELECT norm, count(DISTINCT oracle_id) > 1 AS shared FROM flavor GROUP BY norm \
+    ), \
+    oracle AS ( \
+      SELECT DISTINCT catalog_norm(name) AS norm \
+      FROM (SELECT DISTINCT name FROM card_faces WHERE name <> '') named \
+    ) \
+    SELECT DISTINCT ON (fl.oracle_id, fl.norm) \
+           fl.oracle_id::text AS oracle_id, fl.name AS name, k.shared AS shared \
+    FROM flavor fl JOIN carriers k USING (norm) \
+    WHERE fl.oracle_id = ANY(string_to_array($1, ',')::uuid[]) \
+      AND NOT EXISTS (SELECT 1 FROM oracle o WHERE o.norm = fl.norm) \
+    ORDER BY fl.oracle_id, fl.norm, fl.name";
+
 /// The sets these cards were printed in, newest first, a tie by code.
 pub(crate) const POOL_SETS_SQL: &str = "\
     SELECT set_code, coalesce(max(set_name), '') AS set_name \

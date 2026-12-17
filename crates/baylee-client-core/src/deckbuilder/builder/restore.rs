@@ -150,7 +150,9 @@ impl DeckBuilder {
                 note,
             } in held
             {
-                match self.slot_of(&name) {
+                let named = self.named(&name);
+                let print = named.keeps(print);
+                match named.slot() {
                     Some(slot) => {
                         let entries = match zone {
                             Zone::Main => &mut self.main,

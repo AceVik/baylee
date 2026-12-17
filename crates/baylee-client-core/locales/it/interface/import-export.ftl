@@ -128,3 +128,6 @@ ImportFetching = Caricamento file pubblico…
 ImportFetchFailed = File non disponibile. Usa un file deck pubblico UTF-8 fino a 256 KiB o incollane il testo.
 ImportFileHint = Incolla una lista, una descrizione o un link a un file GitHub pubblico (es. .txt).
 ImportPrintSummary = Edizione specificata · { $prints }    Foil · { $foils }    Incisa · { $etched }
+ImportSharedFlavorName = Nome alternativo di più carte
+ImportLeftOutShared = Escluse perché nome alternativo di più carte: { $count }
+ImportFlavorRead = Letta come nome alternativo: { $flavor } → { $name }

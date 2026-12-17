@@ -298,7 +298,17 @@ Each row is held as written — printing, language, finish and note — and
 resolved against the pool through the builder's one path (`hold_rows` →
 `resolve_pending`), the same one a loaded deck takes. A name matches a pool
 card's English name, any of its `alt_names` (localised names and Scryfall's
-whole double-faced name), then its English name ignoring case. The report
+whole double-faced name) or `foreign_names`, then its English name ignoring
+case, and last a **flavor name** (`flavor_names`: the in-world name a
+Universes Beyond or Secret Lair print carries, `1 Volcano of Roku's Island
+(TLE) 61` is Valakut, the Molten Pinnacle), exactly or ignoring case. A row
+read through a flavor name takes the card's English name and drops the set,
+number and id it gave, which name the flavor print, so the builder shows the
+card's own name and printing; the report adds "Read as a flavor name:
+Volcano of Roku's Island → Valakut, the Molten Pinnacle". A flavor name more
+than one card prints (`shared_flavor_names`, or two rows carrying it) names
+neither: it is left out like an unknown name and listed apart, "Left out, a
+flavor name of more than one card". The report
 lists rows and copies read, lines skipped, names left out, rows that named
 no printing (the default printing) or no language (the account's), a
 maybeboard the builder does not keep, and a commander that is not a legal

@@ -78,9 +78,9 @@ use schema::{
     take_the_projection_lock, take_the_schema_lock,
 };
 use sql::{
-    BIGRAMS_BODY, CORPUS_SQL, MINE_ROUNDS, NORM_BODY, OFFICIAL_ENTRIES_SQL, OFFICIAL_FORMATS_SQL,
-    POOL_PRINTED_SQL, POOL_SETS_SQL, POOL_VERDICTS_SQL, PROJECT_LOCK, PROJECT_SQL, SCHEMA_LOCK,
-    TEXT_SQL, search_sql,
+    BIGRAMS_BODY, CORPUS_SQL, FLAVOR_NAMES_SQL, MINE_ROUNDS, NORM_BODY, OFFICIAL_ENTRIES_SQL,
+    OFFICIAL_FORMATS_SQL, POOL_PRINTED_SQL, POOL_SETS_SQL, POOL_VERDICTS_SQL, PROJECT_LOCK,
+    PROJECT_SQL, SCHEMA_LOCK, TEXT_SQL, search_sql,
 };
 
 /// One search result, for the deck builder.
@@ -227,6 +227,22 @@ pub struct LocalName {
     pub lang: String,
     /// The name printed on it.
     pub name: String,
+}
+
+/// A flavor name some printing of a card carries instead of its own:
+/// Scryfall's `flavor_name`, the in-world name on a Universes Beyond or
+/// Secret Lair print.
+///
+/// Only ever a way *in*: the deck builder resolves a typed or pasted name
+/// through it to the card, and shows the card's own name and picture.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct FlavorName {
+    /// Which card.
+    pub oracle_id: String,
+    /// The name, as printed.
+    pub name: String,
+    /// Another card prints the same name, so it names neither.
+    pub shared: bool,
 }
 
 /// What the catalog holds for the pool's table (`GET /pool/facts`), by card.
@@ -943,6 +959,37 @@ impl Catalog {
                     oracle_id: row.try_get("", "oracle_id")?,
                     lang: row.try_get("", "lang")?,
                     name: row.try_get("", "name")?,
+                })
+            })
+            .collect()
+    }
+
+    /// Every flavor name the named cards are printed under, once per card,
+    /// without the ones that spell a real card's name (`FLAVOR_NAMES_SQL`
+    /// says why, and why over the whole catalog).
+    ///
+    /// # Errors
+    /// When the query fails.
+    pub async fn flavor_names(&self, oracle_ids: &[String]) -> Result<Vec<FlavorName>> {
+        if oracle_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = self
+            .db
+            .query_all_raw(Statement::from_sql_and_values(
+                DbBackend::Postgres,
+                FLAVOR_NAMES_SQL,
+                [Value::from(oracle_ids.join(","))],
+            ))
+            .await
+            .context("listing flavor names")?;
+
+        rows.into_iter()
+            .map(|row| {
+                Ok(FlavorName {
+                    oracle_id: row.try_get("", "oracle_id")?,
+                    name: row.try_get("", "name")?,
+                    shared: row.try_get("", "shared")?,
                 })
             })
             .collect()

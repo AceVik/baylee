@@ -387,3 +387,14 @@ ImportFetchFailed = File unavailable. Use a public UTF-8 deck file up to 256 KiB
 ImportFileHint = Paste a list, a description or a public GitHub file link (e.g. .txt).
 # Arguments: prints, foils, etched
 ImportPrintSummary = Printing specified · { $prints }    Foil · { $foils }    Etched · { $etched }
+
+# A pasted name more than one card prints as its flavor name (the in-world name on a Universes Beyond or Secret Lair print), which names neither: under its import row.
+ImportSharedFlavorName = A flavor name of more than one card
+
+# Names left out of an imported deck because more than one card prints them as a flavor name. `$count` how many.
+# Arguments: count
+ImportLeftOutShared = Left out, a flavor name of more than one card: { $count }
+
+# A pasted row named its card by a flavor name (the in-world name on a Universes Beyond or Secret Lair print) and was read as the card itself. `$flavor` the name pasted, `$name` the card's own.
+# Arguments: flavor, name
+ImportFlavorRead = Read as a flavor name: { $flavor } → { $name }
