@@ -9,34 +9,77 @@ const SHADOW: u32 = 0x7d_a3_bf;
 const GLASS: u32 = 0x6a_d6_ed;
 
 pub(super) fn fir(draw: &mut Painter, at: Vec3, radius: f32, rng: &mut Scatter) {
-    let size = (radius * rng.range(0.83, 1.14)).min(1.43);
+    let size = (radius * rng.range(0.83, 1.23)).min(1.43);
     let mut tree = garden::Planting::default();
     garden::pine(&mut tree, Vec3::ZERO, size, rng);
     let phase = rng.0 % 97;
     let white = tint(HOAR);
-    // Snow accumulates on the upper side of the windward branches.
-    for j in 0..77 {
-        let t = j as f32 / 77.;
+    // Fresh snow sits on curved spruce boughs. Bare, upturned tips and
+    // shadow below the branch retain depth against the white ground.
+    let windward = radial(phase, 97);
+    let load = rng.range(0.49, 0.94);
+    let spread = rng.range(0.82, 1.18);
+    for j in 0..73 {
+        let t = j as f32 / 73.;
         let v = radial((j * 37 + phase) % 97, 97);
-        let rise = Vec3::Y * (1.69 + t * 4.05);
-        let reach = (1.48 - t * t * 1.23) * rng.range(0.77, 1.16);
-        let droop = rng.range(0.35, 0.52) - t * 0.49;
-        let bend = rise.y * size * 0.013;
-        let mid = white * rng.range(0.67, 1.08);
-        tree.leaf(
-            garden::Print::Pine,
-            rise * size,
-            (v * reach - Vec3::Y * droop) * size,
-            (0.50 - 0.31 * t) * size,
-            [tint(SHADOW), mid, white * 1.24],
-            [bend, bend + 0.048 * size],
+        let base = Vec3::Y * size * (1.23 + t * 4.42);
+        let reach = (1.79 - t * t * 1.47) * rng.range(0.74, 1.15) * spread;
+        let droop = rng.range(0.42, 0.77) - t * 0.72;
+        let tip = base + ((v * reach - Vec3::Y * droop) * size).clamp_length_max(2.85);
+        let elbow = base.lerp(tip, 0.61) + Vec3::Y * size * 0.11;
+        let width = (0.39 - 0.24 * t) * size;
+        let green = tint(0x24_55_4a);
+        let needles = if j % 3 == 0 {
+            garden::Print::Pine
+        } else {
+            garden::Print::Needles
+        };
+        garden::spray(
+            &mut tree,
+            needles,
+            base,
+            tip - base,
+            width,
+            [green * 0.42, green, green * 1.82],
+            rng,
         );
+        if rng.unit() < load + v.dot(windward) * 0.23 {
+            let mid = white * rng.range(0.67, 1.08);
+            let snow = [tint(SHADOW), mid, white * 1.14];
+            // Same travel as the spray carrying this snow.
+            let bend = (base.y - 0.5).max(0.) * 0.014;
+            let flutter = 0.041 + 0.058 * tip.distance(base);
+            tree.leaf(
+                needles,
+                base + Vec3::Y * 0.063,
+                elbow - base,
+                width * 0.84,
+                snow,
+                [bend, bend + flutter * 0.61],
+            );
+            tree.leaf(
+                needles,
+                elbow + Vec3::Y * 0.063,
+                tip - elbow,
+                width * 0.68,
+                snow,
+                [bend + flutter * 0.61, bend + flutter],
+            );
+        }
     }
-    garden::canopy(draw, tree, at, size * 1.76, size * 6.3);
+    for i in 0..14 {
+        let foot = radial(i, 14) * rng.range(0.31, 0.85) * size;
+        tree.nearby(|tree| heather(tree, foot, size * rng.range(0.63, 1.32), rng));
+    }
+    garden::canopy(draw, tree, at, size * 2.19, size * 6.3);
 }
 
 pub(super) fn drift(patch: &mut Patch, at: Vec3, size: f32, rng: &mut Scatter) {
-    let span = Vec3::new(0.54, rng.range(0.12, 0.26), 0.34) * size;
+    let span = Vec3::new(
+        rng.range(0.39, 0.79),
+        rng.range(0.08, 0.26),
+        rng.range(0.26, 0.53),
+    ) * size;
     let dark = rgb(SHADOW);
     for i in 0..7 {
         let rim = |j| at + radial(j, 7) * span;
@@ -46,23 +89,30 @@ pub(super) fn drift(patch: &mut Patch, at: Vec3, size: f32, rng: &mut Scatter) {
         let cap = a.lerp(top, 0.51) + Vec3::Y * span.y * 0.19;
         let lid = b.lerp(top, 0.51) + Vec3::Y * span.y * 0.19;
         let light = rgb(HOAR);
-        patch.tri_coloured(a, b, cap, [dark, dark, light]);
-        patch.tri_coloured(cap, b, lid, [light, dark, light]);
-        patch.tri(cap, lid, top, HOAR);
+        // Snowbanks transition into the bed without the hard facets
+        // of the exposed prisms. The stations share the same normals.
+        let slope = |i| (Vec3::Y + radial(i, 7) * 0.63).normalize();
+        let left = slope(i);
+        let right = slope(i + 1);
+        let outer = left.lerp(Vec3::Y, 0.53).normalize();
+        let inner = right.lerp(Vec3::Y, 0.53).normalize();
+        patch.tri_smooth([a, b, cap], [left, right, outer], [dark, dark, light]);
+        patch.tri_smooth([cap, b, lid], [outer, right, inner], [light, dark, light]);
+        patch.tri_smooth([cap, lid, top], [outer, inner, Vec3::Y], [light; 3]);
     }
 }
 
 pub(super) fn heather(plants: &mut garden::Planting, at: Vec3, size: f32, rng: &mut Scatter) {
     let phase = rng.0 % 29;
     let purple = tint(rng.pick(&[0x91_7c_b8, 0xba_81_8f, 0x4f_8b_a1]));
-    for i in 0..5 {
+    for i in 0..6 {
         let dir = radial(phase + i * 6, 29);
-        let span = (dir * rng.range(0.14, 0.27) + Vec3::Y * rng.range(0.21, 0.48)) * size;
+        let span = (dir * rng.range(0.17, 0.41) + Vec3::Y * rng.range(0.13, 0.39)) * size;
         plants.leaf(
             garden::Print::Fern,
             at,
             span,
-            0.11 * size,
+            0.16 * size,
             [tint(0x24_40_4e), purple, tint(HOAR)],
             [0., 0.063 * size],
         );

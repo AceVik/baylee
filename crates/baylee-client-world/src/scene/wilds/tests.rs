@@ -147,6 +147,51 @@ fn edited_banks_handle_extreme_aspect_ratios_and_no_degenerate_geometry() {
 }
 
 #[test]
+fn neighbouring_trees_share_the_wind_shader_but_have_distinct_crowns() {
+    let discs = [-160, -80, 0, 80, 160].map(|x| Footprint::Disc {
+        center: Point { x, z: -125 },
+        radius: 9,
+    });
+    for zone in [Zone::Meadow, Zone::Fen, Zone::Frost, Zone::Gorge] {
+        let (mut scene, _, meshes) = render(zone, &discs, Point::COMPACT, &[]);
+        let mut trees = scene.query::<(&Cover, &Mesh3d)>();
+        let mut shapes = std::collections::BTreeSet::new();
+        for (_, handle) in trees.iter(&scene) {
+            let mesh = meshes.get(handle.id()).unwrap();
+            let Some(Float32x3(vertices)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+                panic!("missing tree geometry");
+            };
+            let mut min = Vec3::splat(f32::INFINITY);
+            let mut max = -min;
+            for &point in vertices {
+                let p = Vec3::from(point);
+                min = min.min(p);
+                max = max.max(p);
+            }
+            assert!(
+                min.y <= 0.0 && max.y > 2.,
+                "{zone:?} tree detached or undersized"
+            );
+            let span = max - min;
+            // Quotients discard scale so identical trees resized at random
+            // cannot pass as different growth habits.
+            shapes.insert((
+                (span.x / span.y * 20.).round() as i32,
+                (span.z / span.y * 20.).round() as i32,
+            ));
+            let Some(bevy::mesh::VertexAttributeValues::Float32x4(colors)) =
+                mesh.attribute(Mesh::ATTRIBUTE_COLOR)
+            else {
+                panic!("missing wind data");
+            };
+            assert!(colors.iter().any(|c| c[3] > 0.05));
+            assert!(colors.iter().all(|c| (0.0..=0.25).contains(&c[3])));
+        }
+        assert!(shapes.len() >= 3, "{zone:?}: {shapes:?}");
+    }
+}
+
+#[test]
 fn mill_and_hoist_turn_about_fixed_axles_and_pause_for_reduced_motion() {
     let mut app = App::new();
     let mut time = Time::<()>::default();

@@ -12,9 +12,9 @@ use bevy::prelude::*;
 
 use super::{BRONZE, GOLD, IVORY, Painter, Patch, Scatter, geometry::rgb, radial};
 pub(super) use atlas::Print;
-pub(super) use foliage::Planting;
+pub(super) use foliage::{Planting, spray};
 use foliage::{heading, pigment};
-pub(super) use trees::{pine, tree};
+pub(super) use trees::{limb, pine, tree};
 pub(super) use understory::{flowering_bush, shrub, tuft};
 pub(crate) use wind::GardenPlugin;
 pub(super) use wind::{bed, canopy};
@@ -43,7 +43,7 @@ fn trough(patch: &mut Patch, at: Vec3, seed: &mut Scatter) {
     }
 }
 
-fn leaf_litter(patch: &mut Planting, at: Vec3, seed: &mut Scatter) {
+pub(super) fn leaf_litter(patch: &mut Planting, at: Vec3, seed: &mut Scatter) {
     for _ in 0..49 {
         let dir = heading(seed.range(0.0, TAU));
         let p = at + dir * seed.range(0.45, 2.04) + Vec3::Y * seed.range(0.022, 0.032);

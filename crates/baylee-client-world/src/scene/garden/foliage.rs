@@ -168,7 +168,7 @@ impl Planting {
 
 /// Each bough has three curved sprays. The two shorter ones break the
 /// silhouette and leave ragged gaps of light between adjacent branches.
-pub(super) fn spray(
+pub(in crate::scene) fn spray(
     plants: &mut Planting,
     print: Print,
     base: Vec3,
@@ -181,17 +181,25 @@ pub(super) fn spray(
     let above = span.cross(across).normalize_or(Vec3::Y);
     let flex = plants.flex(base.y);
     let flutter = 0.041 + 0.058 * span.length();
+    let twig = matches!(print, Print::Oak | Print::Birch | Print::Copper);
+    let base_tint = if twig {
+        shadow.lerp(body, 0.62)
+    } else {
+        shadow
+    };
+    let width = width * if twig { 0.82 } else { 1. };
+    let sun = if twig { 1.24 } else { 1.47 };
     plants.leaf(
         print,
         base,
         span,
         width * 0.82,
-        [shadow, body * 1.2, light * 1.47],
+        [base_tint, body * 1.24, light * sun],
         [flex, flex + flutter],
     );
     let leading = plants.distant.len();
     for sign in [-1., 1.] {
-        let t = rng.range(0.12, 0.39);
+        let t = rng.range(0.13, 0.46);
         let start = base + t * span + above * (t * width * 0.82 * 0.56);
         let reach = width * rng.range(0.8, 1.33);
         let tip = span * rng.range(0.39, 0.68) + across * (sign * reach)
@@ -201,7 +209,7 @@ pub(super) fn spray(
             start,
             tip,
             width * 0.58,
-            [shadow, body * 1.1, light * rng.range(0.88, 1.36)],
+            [base_tint, body * 1.18, light * rng.range(0.88, 1.47)],
             [flex + flutter * t, flex + flutter],
         );
     }
