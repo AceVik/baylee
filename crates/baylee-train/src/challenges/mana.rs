@@ -93,6 +93,9 @@ impl Identity {
     ///
     /// # Errors
     /// The payment mode or the model differs: certify the challenge again.
+    // TODO(house-generation (a)): called only by tests so far. Production enforcement needs the
+    // identity in the Central `Package` / tower `Prepared` bundle, which waits on the owner's
+    // house-generation decision (a); then check it where a stored challenge is loaded to be hosted.
     pub fn ensure_running(&self) -> Result<()> {
         let running = Self::of(payment());
         ensure!(
