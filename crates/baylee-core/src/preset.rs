@@ -758,7 +758,8 @@ impl AIProfile {
     /// policy code asks for this generation: it names the net, so a change
     /// of the shipped net is a new house identity (`standard-house-36`)
     /// instead of a silent change under an old one. Generation 35 was played
-    /// with the net before P7 and, on main for a day, with P7 itself.
+    /// with the C1 net (`mana-v2.bmn`, `a7385770381a5040`) in 0.4.1-beta.o1
+    /// and with two P7 nets in turn on main after it.
     /// `baylee_ai::mana::house` pins each generation to its net, and its
     /// test fails when the shipped net changes without a new generation.
     pub const MANA_NET_P7: u16 = 36;

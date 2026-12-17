@@ -35,7 +35,9 @@ pub struct HouseNet {
 
 /// Every net the house shipped from [`AIProfile::MANA_NET_P7`] on, oldest
 /// first. **History: never edit a row.** A new net gets a new row and a new
-/// house generation ([`AIProfile::GENERATION`]).
+/// house generation ([`AIProfile::GENERATION`]). The test holds the rows
+/// ordered and the newest one to the embedded net; a row edited in place
+/// would pass it, so that much is this convention and review.
 pub const NETS: &[HouseNet] = &[HouseNet {
     generation: AIProfile::MANA_NET_P7,
     format: 3,
@@ -43,9 +45,14 @@ pub const NETS: &[HouseNet] = &[HouseNet {
 }];
 
 /// The net the house of `generation` pays with, or `None` for a generation
-/// before the nets were pinned ([`AIProfile::MANA_NET_P7`]).
+/// before the nets were pinned ([`AIProfile::MANA_NET_P7`]) or after this
+/// build's ([`AIProfile::GENERATION`]): a newer build may ship another net,
+/// which this one cannot name.
 #[must_use]
 pub fn of_generation(generation: u16) -> Option<HouseNet> {
+    if generation > AIProfile::GENERATION {
+        return None;
+    }
     NETS.iter()
         .rev()
         .find(|net| net.generation <= generation)
@@ -115,8 +122,16 @@ mod tests {
     fn a_label_names_its_generations_net() {
         let p7 = NETS[0];
         assert_eq!(of_label("standard-house-36"), Some(p7));
-        assert_eq!(of_label(&format!("standard-house-{}", u16::MAX)), current());
+        assert_eq!(
+            of_label(&format!("standard-house-{}", AIProfile::GENERATION)),
+            current()
+        );
         assert_eq!(of_label("standard-house-35"), None, "before the pins");
+        assert_eq!(
+            of_label(&format!("standard-house-{}", AIProfile::GENERATION + 1)),
+            None,
+            "a newer build's net is not known here"
+        );
         for other in [
             "tower-house-36",
             "standard-house-",
