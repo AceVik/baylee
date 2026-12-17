@@ -113,3 +113,7 @@ AimNext = 다음 목표 지정
 DeclareNone = 없음
 KeepHand = 유지
 TakeMulligan = Mulligan
+
+LuckOfferAsk = 시작 손: { $card }에 행운 카운터를 하나 놓은 채로 전장에 놓고 게임을 시작할까요? 그렇게 하면 손에서 카드 한 장을 추방합니다.
+LuckOfferYes = 전장에 놓고 한 장 추방
+LuckOfferNo = 손에 둔다

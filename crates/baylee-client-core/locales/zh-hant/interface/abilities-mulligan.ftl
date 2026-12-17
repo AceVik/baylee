@@ -113,3 +113,7 @@ AimNext = 接著選擇目標
 DeclareNone = 無
 KeepHand = 保留
 TakeMulligan = 調度
+
+LuckOfferAsk = 起始手牌：讓{ $card }帶著一個幸運指示物在戰場上開始遊戲？若你如此作，則從你手上放逐一張牌。
+LuckOfferYes = 放進戰場，放逐一張牌
+LuckOfferNo = 留在手上

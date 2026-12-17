@@ -160,6 +160,7 @@ fn question_row(duel: &Duel, lang: Lang, elsewhere: bool) -> Vec<(Says, String)>
         Some(pending @ Pending::YesNo { .. }) => {
             if let Some([first, second]) =
                 baylee_client_core::interaction::cost_choice_labels(pending, lang)
+                    .or_else(|| baylee_client_core::interaction::luck_offer_labels(pending, lang))
             {
                 return vec![
                     (Says::Answer(PromptAction::Yes), first),

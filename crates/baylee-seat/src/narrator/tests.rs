@@ -2438,6 +2438,7 @@ mod llm_triage_027;
 mod log_cap;
 mod mana_bugs_027;
 mod naming;
+mod opening_hand;
 mod owed;
 mod pay_life;
 mod power_surge;

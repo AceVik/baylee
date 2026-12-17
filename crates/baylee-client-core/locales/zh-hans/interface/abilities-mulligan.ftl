@@ -113,3 +113,7 @@ AimNext = 接下来指定目标
 DeclareNone = 无
 KeepHand = 保留
 TakeMulligan = Mulligan
+
+LuckOfferAsk = 起始手牌：让{ $card }带着一个幸运指示物在战场上开始游戏？若你如此作，则从你手上放逐一张牌。
+LuckOfferYes = 放进战场，放逐一张牌
+LuckOfferNo = 留在手上

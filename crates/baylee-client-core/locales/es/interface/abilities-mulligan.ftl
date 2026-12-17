@@ -118,3 +118,7 @@ AimNext = Elegir objetivo después
 DeclareNone = Ninguno
 KeepHand = Conservar
 TakeMulligan = Mulligan
+
+LuckOfferAsk = Mano inicial: ¿empezar la partida con { $card } en el campo de batalla con un contador de suerte? Si lo haces, exilias una carta de tu mano.
+LuckOfferYes = Al campo de batalla, exiliar una carta
+LuckOfferNo = Quedármela en la mano

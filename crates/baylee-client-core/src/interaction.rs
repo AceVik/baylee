@@ -47,6 +47,8 @@ mod block;
 pub use block::BlockRow;
 mod cost_choice;
 pub use cost_choice::{cost_choice_labels, either_cost_branch, nonmana_price};
+mod opening_hand;
+pub use opening_hand::{luck_offer, luck_offer_card, luck_offer_labels, luck_offer_line};
 mod ending;
 pub use ending::{
     Outcome, ending_reason, loss_lines, loss_phrases, outcome, table_losses, verdict,
@@ -335,6 +337,13 @@ pub enum Prompt {
     /// Two known additional costs. The engine's yes and no still select
     /// the first and second branches respectively.
     CostChoice,
+    /// Gemstone Caverns' offer from the opening hand, named by its card
+    /// (report 01a27940): the engine's plain yes-or-no, whose source says
+    /// what yes does and what it costs. Yes and no are still the engine's.
+    LuckOffer {
+        /// The card, in the pool's English.
+        card: &'static str,
+    },
     /// A yes-or-no question.
     YesNo {
         /// What is being decided.
@@ -906,6 +915,11 @@ impl Interaction {
             },
             pending @ Pending::YesNo { .. } if cost_choice::recognised(pending) => {
                 Prompt::CostChoice
+            }
+            pending @ Pending::YesNo { .. } if opening_hand::luck_offer(pending).is_some() => {
+                Prompt::LuckOffer {
+                    card: opening_hand::luck_offer(pending).unwrap_or_default(),
+                }
             }
             Pending::YesNo { prompt, .. } => Prompt::YesNo {
                 question: *prompt,

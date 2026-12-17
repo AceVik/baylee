@@ -369,3 +369,14 @@ KeepHand = Keep
 
 # Mulligan
 TakeMulligan = Mulligan
+
+# Gemstone Caverns' offer from the opening hand (CR 103.6a, report 01a27940):
+# what yes does and what it costs, named by the card
+# Arguments: card
+LuckOfferAsk = Opening hand: begin the game with { $card } on the battlefield with a luck counter on it? If you do, you exile a card from your hand.
+
+# The answer that begins the game with that land on the battlefield
+LuckOfferYes = Onto the battlefield, exile a card
+
+# The answer that keeps that land in the hand
+LuckOfferNo = Keep it in my hand

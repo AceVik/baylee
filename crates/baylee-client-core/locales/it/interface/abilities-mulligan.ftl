@@ -118,3 +118,7 @@ AimNext = Punta il prossimo
 DeclareNone = Nessuno
 KeepHand = Tieni
 TakeMulligan = Mulligan
+
+LuckOfferAsk = Mano iniziale: inizi la partita con { $card } sul campo di battaglia con un segnalino fortuna? Se lo fai, esili una carta dalla tua mano.
+LuckOfferYes = Sul campo di battaglia, esilia una carta
+LuckOfferNo = Tienila in mano
