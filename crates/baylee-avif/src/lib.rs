@@ -37,6 +37,7 @@
 #![deny(unsafe_code)]
 
 mod boxes;
+mod cosmetics;
 #[cfg(not(target_arch = "wasm32"))]
 mod dav1d;
 mod frame;
@@ -44,6 +45,7 @@ mod frame;
 mod player;
 mod sequence;
 
+pub use cosmetics::cosmetic_loop;
 pub use frame::{AlignedPlanes, Frame, Matrix, ROW_ALIGNMENT};
 #[cfg(not(target_arch = "wasm32"))]
 pub use player::Player;
@@ -56,6 +58,8 @@ pub struct Bounds {
     pub max_bytes: usize,
     /// Each side of a frame, in pixels.
     pub max_side: u32,
+    /// Limit on decoded frame area, independent of aspect ratio.
+    pub pixel_limit: u32,
     /// Frames in one track.
     pub max_samples: u32,
     /// One pass through the sequence, in milliseconds.
@@ -72,9 +76,21 @@ impl Bounds {
     pub const PICTURE: Self = Self {
         max_bytes: 512 * 1024,
         max_side: 256,
+        pixel_limit: 256 * 256,
         max_samples: 100,
         max_duration_ms: 10_000,
         exact_side: Some(256),
+    };
+
+    /// A separately provisioned sleeve or playmat. Its carrier and its
+    /// sequence each have to fit under the same transfer ceiling.
+    pub const COSMETIC: Self = Self {
+        max_bytes: 16 * 1024 * 1024,
+        max_side: 2048,
+        pixel_limit: 2_000_000,
+        max_samples: 300,
+        max_duration_ms: 10_000,
+        exact_side: None,
     };
 
     /// A loop the client ships itself: trusted, but held to the size it was
@@ -82,6 +98,7 @@ impl Bounds {
     pub const SHIPPED_LOOP: Self = Self {
         max_bytes: 32 * 1024 * 1024,
         max_side: 3840,
+        pixel_limit: 3840 * 3840,
         max_samples: 2_400,
         max_duration_ms: 30_000,
         exact_side: None,
@@ -90,7 +107,9 @@ impl Bounds {
     /// The most pixels one frame may hold, which the decoder is told.
     #[must_use]
     pub fn max_pixels(&self) -> u32 {
-        self.max_side.saturating_mul(self.max_side)
+        self.max_side
+            .saturating_mul(self.max_side)
+            .min(self.pixel_limit)
     }
 }
 
