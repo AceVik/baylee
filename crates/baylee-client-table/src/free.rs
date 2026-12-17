@@ -6,8 +6,8 @@
 //! module holds the placements in effect at this table ([`FreeTable`]),
 //! lays them over the ring the client seats ([`FreeTable::lay_over`], from
 //! [`crate::rebuild_board`]), and gives the pointer the boards while the
-//! player is **arranging**: an explicit state, entered by the button beside
-//! the arrangement pill or its key (`M`), left by the same, `Esc` or *Done*.
+//! player is **arranging**: an explicit state, entered by the arrangement
+//! menu's last row or its key (`M`), left by the same, `Esc` or *Done*.
 //! While it stands, every board wears a frame — its outline, a square at
 //! each corner, a knob on a stalk off its edge toward the middle — the body
 //! moves, a corner sizes, the knob turns (Shift: 15° steps), a double click
@@ -72,9 +72,13 @@ pub struct FreeTable {
     /// The board last taken (its place counted from mine): the one *Reset
     /// board* puts back, framed in the live gold.
     pub chosen: Option<usize>,
-    /// When and which board the body was last pressed on, for the double
-    /// click that puts it back.
+    /// When and which board was last **clicked** on its body — pressed and
+    /// let go where it was pressed, the board not carried — for the double
+    /// click that puts it back. Timed from that release, so a drag and a
+    /// quick grab after it are never a double click.
     pub pressed: Option<(f32, usize)>,
+    /// Where (HUD units) the board in the hand was pressed.
+    pub grabbed: Option<Vec2>,
 }
 
 impl FreeTable {
@@ -114,6 +118,7 @@ impl FreeTable {
         self.hold = None;
         self.chosen = None;
         self.pressed = None;
+        self.grabbed = None;
     }
 }
 
@@ -144,13 +149,17 @@ pub fn relay(duel: &mut Duel) {
     }
 }
 
-/// The key, the button: arranging on, or off. Only at a free table;
-/// elsewhere nothing happens and `false` says so.
-pub fn toggle(duel: &mut Duel) -> bool {
+/// The key, the menu's row: arranging on, or off. Only at a free table;
+/// elsewhere nothing happens and `false` says so. A board still in the
+/// hand is let go first and kept, as a release keeps it: ending the
+/// arranging mid-drag commits the drag (`Esc` is the way that throws it
+/// away).
+pub fn toggle(duel: &mut Duel, settings: &mut crate::settings::ClientSettings) -> bool {
     if duel.arrangement != baylee_client_core::tableview::Arrangement::Free {
         return false;
     }
     if duel.free.arranging {
+        let_go(duel, settings);
         duel.free.stop();
     } else {
         duel.free.arranging = true;
@@ -180,6 +189,22 @@ pub fn reset_all(duel: &mut Duel, settings: &mut crate::settings::ClientSettings
     duel.free.boards = [None; MAX_SEATS];
     duel.free.hold = None;
     keep(duel, settings);
+}
+
+/// The hand lets go of the board it holds, if it holds one: what it
+/// changed — a place, a turn, a size, or only which board lies on top — is
+/// kept on this device, once.
+pub fn let_go(duel: &mut Duel, settings: &mut crate::settings::ClientSettings) {
+    if duel.free.hold.take().is_none() {
+        return;
+    }
+    duel.free.grabbed = None;
+    let seats = duel.free.seats;
+    if settings.table.free.at(seats) != duel.free.boards {
+        settings.table.free.set(seats, &duel.free.boards);
+        duel.free.boards = settings.table.free.at(seats);
+        settings.save();
+    }
 }
 
 /// Writes the placements to the device and lays them.
@@ -221,7 +246,8 @@ const CORNER: f32 = 12.0;
 const GRAB: f32 = 13.0;
 /// The outline's thickness.
 const LINE: f32 = 2.0;
-/// How long apart two presses on a body may be to put it back.
+/// How long after a click on a body (its release) a second press on the
+/// same body puts the board back.
 const DOUBLE_CLICK: f32 = 0.4;
 
 /// One board's frame as the eye sees it, in the HUD's pixels.
@@ -356,6 +382,94 @@ impl OverTheHud<'_, '_> {
     }
 }
 
+/// Where the pointer reads the table, for [`covered`]: the window, its UI
+/// scale and the rig the table is drawn from.
+#[derive(SystemParam)]
+pub struct Covering<'w, 's> {
+    windows: Query<'w, 's, &'static Window>,
+    ui: Option<Res<'w, UiScale>>,
+    shown: Option<Res<'w, ShownRig>>,
+}
+
+impl Covering<'_, '_> {
+    /// Whether the table card `object`, met by the pointer at `position`
+    /// (logical window pixels, as picking reports it), lies there under a
+    /// board drawn over its own: see [`covered`].
+    #[must_use]
+    pub fn covered(&self, duel: &Duel, position: Vec2, object: baylee_core::ids::ObjectId) -> bool {
+        if duel.free.raises.iter().all(|(_, raise)| *raise <= 0.0) {
+            return false;
+        }
+        let (Ok(window), Some(rig)) = (
+            self.windows.single(),
+            self.shown.as_ref().and_then(|s| s.rig()),
+        ) else {
+            return false;
+        };
+        let scale = self.ui.as_ref().map_or(1.0, |ui| ui.0.max(f32::EPSILON));
+        let lens = Lens::new(rig, crate::hud::scale::space(window, self.ui.as_deref()));
+        covered(duel, &lens, position / scale, object)
+    }
+}
+
+/// Whether the table card `object`, under the pointer at `at` (HUD units),
+/// lies under a board drawn over its own there. A board laid over another
+/// is drawn over the other's cards (`free::RAISE`), and the cards' meshes
+/// are what picking finds — the mats take no press — so without this a
+/// press on the bare felt of the board on top would tap, target or preview
+/// a permanent the player cannot see. The pointer reaches the board on
+/// top, and the card under it answers nothing until that board is moved.
+#[must_use]
+pub fn covered(duel: &Duel, lens: &Lens, at: Vec2, object: baylee_core::ids::ObjectId) -> bool {
+    if duel.arrangement != baylee_client_core::tableview::Arrangement::Free {
+        return false;
+    }
+    let (Some(layout), Some(board)) = (duel.layout.as_ref(), duel.board.as_ref()) else {
+        return false;
+    };
+    let Some(owner) = board_drawing(board, object) else {
+        return false;
+    };
+    let order = free::stacking(layout, &duel.free.boards);
+    let Some(mine) = order.iter().position(|&i| layout.slots[i].player == owner) else {
+        return false;
+    };
+    order[mine + 1..].iter().any(|&i| {
+        let slot = &layout.slots[i];
+        !slot.parked
+            && lens
+                .on_plane(at, TABLE_Y + duel.free.raise_of(slot.player))
+                .is_some_and(|w| free::holds(slot, Vec2::new(w.x, -w.z)))
+    })
+}
+
+/// The seat whose board draws `object`: a card in its rows, or one on a
+/// pile it keeps.
+fn board_drawing(
+    board: &baylee_client_core::board::BoardModel,
+    object: baylee_core::ids::ObjectId,
+) -> Option<PlayerId> {
+    board
+        .pods
+        .iter()
+        .find(|pod| {
+            pod.lanes
+                .iter()
+                .flat_map(|lane| &lane.groups)
+                .flat_map(baylee_client_core::board::CardGroup::with_attached)
+                .any(|group| group.representative == object || group.members.contains(&object))
+                || pod.piles.iter().any(|pile| {
+                    pile.top == Some(object)
+                        || pile
+                            .fan
+                            .iter()
+                            .chain(&pile.rest)
+                            .any(|card| card.object == object)
+                })
+        })
+        .map(|pod| pod.player)
+}
+
 /// The pointer's hands on the boards, while the player is arranging: a
 /// press takes a board by its knob, a corner or its body (the highest
 /// first), every frame it is held carries it, the release keeps it on this
@@ -403,16 +517,19 @@ pub fn hold_the_boards(
         }
         return;
     }
-    // Let go: what the hand changed — a place, a turn, a size, or only
-    // which board lies on top — is kept on this device, once.
-    duel.free.hold = None;
-    let seats = duel.free.seats;
-    if settings.table.free.at(seats) != duel.free.boards {
-        settings.table.free.set(seats, &duel.free.boards);
-        duel.free.boards = settings.table.free.at(seats);
-        settings.save();
-    }
+    // Let go. A body let go where it was pressed is a click, and the first
+    // of a double click is timed from here; a board carried away is not.
+    let clicked = hold.grip == Grip::Move
+        && cursor
+            .zip(duel.free.grabbed)
+            .is_some_and(|(now, at)| now.distance(at) <= CLICK_SLOP);
+    duel.free.pressed = clicked.then_some((time.elapsed_secs(), hold.board));
+    let_go(&mut duel, &mut settings);
 }
+
+/// How far (HUD px) the pointer may stray between a press and its release
+/// and still have clicked rather than dragged.
+const CLICK_SLOP: f32 = 4.0;
 
 /// A press: which board it takes, by what; or the double click that puts a
 /// board back.
@@ -448,7 +565,9 @@ fn take(
         reset_board(duel, settings);
         return;
     }
-    duel.free.pressed = (grip == Grip::Move).then_some((now, board));
+    // The release says whether this press was a click (`hold_the_boards`).
+    duel.free.pressed = None;
+    duel.free.grabbed = Some(cursor);
     free::to_top(&mut duel.free.boards, board);
     let from = duel.free.boards[board].unwrap_or(Placed::UNTOUCHED);
     duel.free.hold = Some(Hold {

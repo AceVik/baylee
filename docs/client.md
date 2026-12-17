@@ -1567,9 +1567,11 @@ every window but a phone's.
   turns it on and off, and the pill stands in the candle's light while it
   is on. Nothing stands beside the pill: a button there pushed the table's
   home 60 px down wherever a seat reached it, or would have stood on a
-  seat; `Esc` (its first rung)
-  and *Done* turn it off, and it ends by itself when the arrangement is no
-  longer the free table or the game ends. While it is on:
+  seat. `M` or the row with a board still in the hand ends the arranging
+  and keeps that drag, as letting go would (`free::let_go`); `Esc` (its
+  first rung) ends it and throws the drag away, the board back where it
+  was; *Done* ends it too, and it ends by itself when the arrangement is
+  no longer the free table or the game ends. While it is on:
   - every board on the felt wears a **frame** (`free::sync_the_frames`,
     `place_the_frames`, from the rig the seats' ink is placed from, written
     only where it changed): its footprint's outline, a square at each
@@ -1584,7 +1586,10 @@ every window but a phone's.
     by the pointer's distance from it; the knob turns it by the pointer's
     bearing round it, and with `Shift` held the board's own facing lands
     on a 15° step (the four square turns are on it). A double click on a
-    body puts that board back;
+    body puts that board back: a click (pressed and let go within 4 px,
+    the board not carried) and a second press on the same body within
+    0.4 s of its release, so a drag and a quick grab after it never are
+    (`a_drag_and_a_quick_grab_after_it_keep_the_board`);
   - the bar over the hand, centred in the zone along the bottom the camera
     never frames the table into, so it covers no seat: *Brett zurücksetzen*
     (the board last taken), *Alle zurücksetzen*, *Fertig*, a reset with
@@ -1601,8 +1606,15 @@ every window but a phone's.
 - **Overlap** is allowed. Where two boards meet, the one taken last lies
   `free::RAISE` (0.25) over the other, its mat and cards and piles with it
   (`table::placement`, `mats`; above a chosen card on a board twice the
-  ring's size), so it is drawn on top and is the board the pointer takes;
-  boards kept apart lie on the felt exactly as the ring lays them
+  ring's size), so it is drawn on top and is the board the pointer takes.
+  Playing, too: a card of the board underneath is drawn under the one on
+  top, and a press, a hover or an aim there reaches neither it nor its
+  preview (`free::covered`, from where picking met the card and the plane
+  each higher board lies at: the mats take no press, so the cards' meshes
+  are what picking finds); the card answers again where its board lies
+  bare (`a_press_on_the_board_on_top_never_reaches_a_card_under_it`,
+  `a_card_under_a_board_laid_over_it_opens_no_preview`). Boards kept
+  apart lie on the felt exactly as the ring lays them
   (`boards_kept_apart_lie_on_the_felt_and_overlapping_ones_stack`). The
   order is each placement's `rank`. A seat's plate keeps clear of other
   seats' places as it always has (`attached::plate_on`); a board laid

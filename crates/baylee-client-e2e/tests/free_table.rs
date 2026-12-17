@@ -8,7 +8,7 @@
 //! started from the menu's last row.
 //!
 //! `cargo dev e2e free_table`; the shots are under `target/e2e/<run>/`, and
-//! copied to `BAYLEE_FREE_SHOTS/<n>-seats[-<width>]/` when that is set.
+//! copied to `BAYLEE_FREE_SHOTS/<n>-seats[-<window>]/` when that is set.
 use baylee_client_e2e::prelude::*;
 use serde_json::Value;
 use std::time::Duration;
@@ -92,6 +92,26 @@ fn defended(screen: &Screen) -> Option<u64> {
         .collect::<String>()
         .parse()
         .ok()
+}
+
+/// The arrangement menu stands whole in the window: below `SHORT_WINDOW`
+/// it leaves its descriptions out, and above it they have to fit.
+fn the_menu_fits(screen: &Screen) -> Result<()> {
+    let panel = screen.at("/arrangement/panel");
+    let n = |k: &str| panel.get(k).and_then(Value::as_f64).unwrap_or_default() as f32;
+    let (top, height) = (n("y"), n("h"));
+    let window = screen.window();
+    ensure!(height > 0.0, "the menu is drawn: {panel}");
+    eprintln!(
+        "the menu: {height:.0} px tall from {top:.0}, in a window {:.0} tall",
+        window.h
+    );
+    ensure!(
+        top + height <= window.h,
+        "the menu runs {:.0} px past the window's bottom",
+        top + height - window.h
+    );
+    Ok(())
 }
 
 /// The placement kept for a board, `(x, y, turn, scale)`, if any.
@@ -199,7 +219,7 @@ fn free_table(seats: usize) {
 fn first_switch(seats: usize, viewport: Viewport) {
     e2e::run_with(launch(seats, viewport), |client| {
         let result = switch_and_arrange_from_the_menu(client, seats);
-        copy_shots(client, &format!("{seats}-seats-{}", viewport.width));
+        copy_shots(client, &format!("{seats}-seats-{}", viewport.name));
         result
     });
 }
@@ -213,6 +233,7 @@ fn switch_and_arrange_from_the_menu(client: &mut Client, seats: usize) -> Result
     client.wait_until("the menu", |s| !s.at("/arrangement/menu").is_null())?;
     client.press("ArrowDown")?;
     client.press("ArrowDown")?;
+    the_menu_fits(&client.settled()?)?;
     client.screenshot("menu-arrange-row")?;
     client.press("Enter")?;
     client.wait_until("the frames", |s| {
@@ -275,6 +296,7 @@ fn switch_to_free(client: &mut Client) -> Result<Screen> {
     client.screenshot("ring")?;
     client.press("P")?;
     client.wait_until("the menu", |s| !s.at("/arrangement/menu").is_null())?;
+    the_menu_fits(&client.settled()?)?;
     client.screenshot("menu")?;
     client.press("Digit9")?;
     // Not `/arrangement/moving`: a flyer's drift never ends, and at eight
@@ -565,4 +587,12 @@ fn free_table_8_seats_at_1708() {
 #[ignore = "opens a client window: cargo dev e2e free_table"]
 fn free_table_duel_at_1024() {
     first_switch(2, Viewport::new("1024x640", 1024, 640));
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e free_table"]
+fn free_table_8_seats_at_1280x860() {
+    // The shortest window the menu keeps its descriptions in, at the seat
+    // count that greys the most rows (each a line longer for its reason).
+    first_switch(8, Viewport::new("1280x860", 1280, 860));
 }

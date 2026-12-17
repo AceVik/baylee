@@ -341,10 +341,16 @@ fn a_board_moves_only_while_arranging_and_is_kept_when_let_go() {
     assert_eq!(app.world().resource::<Duel>().layout, before);
 }
 
-/// A double click on a board's body puts it back where the ring lays it,
-/// and the reset is kept.
-#[test]
-fn a_double_click_puts_a_board_back() {
+/// The clock the hands read, moved on by `ms`.
+fn tick(app: &mut App, ms: u64) {
+    app.world_mut()
+        .resource_mut::<Time<Real>>()
+        .update_with_duration(std::time::Duration::from_millis(ms));
+}
+
+/// Board 1 of a four-seat free table, placed, the boards in the pointer's
+/// hands; where its body is drawn, and the ring under it.
+fn a_board_to_click() -> (App, Vec2, Option<TableLayout>) {
     let placed = Placed::new(Vec2::new(0.05, 0.0), 0.3, 1.2, 1);
     let mut duel = free_duel(4, Some(placed));
     duel.free.arranging = true;
@@ -357,9 +363,20 @@ fn a_double_click_puts_a_board_back() {
         )
         .expect("seen");
     let ring = duel.free.base.clone();
-    let mut app = hands(duel);
+    (hands(duel), at, ring)
+}
+
+/// A double click on a board's body puts it back where the ring lays it,
+/// and the reset is kept: two clicks, the second pressed within
+/// `DOUBLE_CLICK` of the first one's release.
+#[test]
+fn a_double_click_puts_a_board_back() {
+    let (mut app, at, ring) = a_board_to_click();
+    tick(&mut app, 1000);
     press(&mut app, at);
+    tick(&mut app, 90);
     release(&mut app);
+    tick(&mut app, 150);
     press(&mut app, at);
     release(&mut app);
     let duel = app.world().resource::<Duel>();
@@ -368,6 +385,65 @@ fn a_double_click_puts_a_board_back() {
         duel.layout, ring,
         "every board where the ring lays it again"
     );
+    let settings = app.world().resource::<crate::settings::ClientSettings>();
+    assert_eq!(settings.table.free.at(4)[1], None, "and kept so");
+}
+
+/// What is not a double click: a drag and a quick grab of the same board
+/// after it (the review of #615: press, drag, let go at 0.25 s, press again
+/// at 0.35 s put the board back), and two clicks too far apart.
+#[test]
+fn a_drag_and_a_quick_grab_after_it_keep_the_board() {
+    let (mut app, at, _) = a_board_to_click();
+    tick(&mut app, 1000);
+    press(&mut app, at);
+    let away = at + Vec2::new(60.0, 0.0);
+    drag_to(&mut app, away);
+    tick(&mut app, 250);
+    release(&mut app);
+    let dragged = app.world().resource::<Duel>().free.boards[1];
+    assert!(dragged.is_some(), "the drag is kept");
+    tick(&mut app, 100);
+    press(&mut app, away);
+    release(&mut app);
+    let duel = app.world().resource::<Duel>();
+    assert_eq!(
+        duel.free.boards[1], dragged,
+        "a grab after a drag is no reset"
+    );
+    let settings = app.world().resource::<crate::settings::ClientSettings>();
+    assert_eq!(settings.table.free.at(4)[1], dragged);
+
+    // Two clicks half a second apart are two clicks.
+    tick(&mut app, 500);
+    press(&mut app, away);
+    release(&mut app);
+    tick(&mut app, 500);
+    press(&mut app, away);
+    release(&mut app);
+    assert_eq!(app.world().resource::<Duel>().free.boards[1], dragged);
+}
+
+/// `M` while a board is in the hand ends the arranging and keeps the drag,
+/// as letting go would; `Esc` (`stop`) is the way that throws it away.
+#[test]
+fn ending_the_arranging_mid_drag_keeps_the_drag() {
+    let (mut app, at, _) = a_board_to_click();
+    press(&mut app, at);
+    drag_to(&mut app, at + Vec2::new(0.0, -50.0));
+    let dragged = app.world().resource::<Duel>().free.boards[1];
+    assert!(app.world().resource::<Duel>().free.hold.is_some());
+    app.world_mut().resource_scope(
+        |world, mut settings: Mut<crate::settings::ClientSettings>| {
+            let mut duel = world.resource_mut::<Duel>();
+            assert!(toggle(&mut duel, &mut settings));
+        },
+    );
+    let duel = app.world().resource::<Duel>();
+    assert!(!duel.free.arranging && duel.free.hold.is_none());
+    assert_eq!(duel.free.boards[1], dragged);
+    let settings = app.world().resource::<crate::settings::ClientSettings>();
+    assert_eq!(settings.table.free.at(4)[1], dragged, "kept on the device");
 }
 
 /// The table's own presses answer nothing while the boards are arranged —
@@ -646,4 +722,202 @@ fn the_camera_stays_home_while_the_boards_are_arranged() {
     assert_eq!(duel.camera_visit(), None, "not while arranging");
     duel.free.arranging = false;
     assert_eq!(duel.camera_visit(), Some(seat));
+}
+
+/// A two-seat free table whose far board the player laid over mine, on
+/// top: the table, a point of my board it covers and one it leaves bare,
+/// each where the pointer meets it, and the rig it is drawn from.
+fn my_board_under_the_far_one() -> (Duel, Vec2, Vec2, CameraRig) {
+    let mut duel = free_duel(2, None);
+    let base = duel.free.base.clone().expect("free");
+    let (lo, hi) = base.extent().expect("seats");
+    let mine = base.slots[0].footprint_center();
+    let far = base.slots[1].footprint_center();
+    let shift = (mine + Vec2::new(1.5, 2.5) - far) / (hi - lo);
+    duel.free.boards[1] = Some(Placed::new(shift, 0.3, 1.0, 1));
+    relay(&mut duel);
+    let layout = duel.layout.clone().expect("laid");
+    let (me, them) = (layout.slots[0], layout.slots[1]);
+    assert!(free::overlap(&me, &them));
+    assert!(
+        duel.free.raise_of(them.player) > 0.0,
+        "the far board on top"
+    );
+    let (a, b) = free::outline(&me).iter().fold(
+        (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
+        |(a, b), p| (a.min(*p), b.max(*p)),
+    );
+    let mut grid = (0..=24_u8).flat_map(|i| {
+        (0..=24_u8).map(move |j| a + (b - a) * Vec2::new(f32::from(i), f32::from(j)) / 24.0)
+    });
+    let covered = grid
+        .clone()
+        .find(|&p| free::holds(&me, p) && free::holds(&them, p))
+        .expect("the boards meet");
+    let bare = grid
+        .rfind(|&p| free::holds(&me, p) && !free::holds(&them, p))
+        .expect("my board shows somewhere");
+    let rig = CameraRig::home(duel.framed_layout().expect("laid"), Canvas::hud(WINDOW));
+    let lens = Lens::new(rig, WINDOW);
+    let raise = duel.free.raise_of(them.player);
+    let covered = lens
+        .project_world(to_world(covered, TABLE_Y + raise))
+        .expect("seen");
+    let bare = lens.project_world(to_world(bare, TABLE_Y)).expect("seen");
+    (duel, covered, bare, rig)
+}
+
+/// The window and the rig a pointer test reads the table through.
+fn seen_through(app: &mut App, rig: CameraRig) {
+    let mut window = Window::default();
+    window.resolution.set(WINDOW.x, WINDOW.y);
+    app.world_mut().spawn((window, PrimaryWindow));
+    app.insert_resource(ShownRig::standing(rig));
+}
+
+/// One pointer message of kind `what` on `entity`, the pointer at `at`.
+fn aim_at<A: crate::test_pointer::Aim>(app: &mut App, entity: Entity, at: Vec2, what: A)
+where
+    A::Event: bevy::ecs::message::Message,
+{
+    use bevy::camera::NormalizedRenderTarget;
+    use bevy::picking::pointer::Location;
+    use bevy::window::WindowRef;
+    let window = app
+        .world_mut()
+        .query_filtered::<Entity, With<PrimaryWindow>>()
+        .single(app.world())
+        .expect("a window");
+    let target = WindowRef::Entity(window)
+        .normalize(Some(window))
+        .expect("a window is a render target");
+    let location = Location {
+        target: NormalizedRenderTarget::Window(target),
+        position: at,
+    };
+    app.world_mut().write_message(crate::test_pointer::aim(
+        PointerId::Mouse,
+        location,
+        what,
+        entity,
+    ));
+}
+
+/// The pointer meets a card where a board drawn over its own covers it:
+/// that is the board on top, never the card. The rule itself, read on the
+/// plane each board is drawn at.
+#[test]
+fn a_card_under_a_board_laid_over_it_is_covered_there_only() {
+    let (mut duel, covered_at, bare_at, rig) = my_board_under_the_far_one();
+    let lens = Lens::new(rig, WINDOW);
+    assert!(covered(&duel, &lens, covered_at, obj(10)));
+    assert!(!covered(&duel, &lens, bare_at, obj(10)));
+    duel.arrangement = Arrangement::Ring;
+    assert!(
+        !covered(&duel, &lens, covered_at, obj(10)),
+        "only a free table"
+    );
+}
+
+/// A press where the far board covers my Bear neither declares it as an
+/// attacker nor targets it; the same press where my board lies bare does.
+#[test]
+fn a_press_on_the_board_on_top_never_reaches_a_card_under_it() {
+    let (mut duel, covered_at, bare_at, rig) = my_board_under_the_far_one();
+    duel.receive_choice(Pending::ChooseAttackers {
+        alone: Vec::new(),
+        minimum_required: None,
+        player: baylee_core::ids::PlayerId::new(0),
+        attackers: vec![obj(10)],
+        defenders: vec![Defender::Player(baylee_core::ids::PlayerId::new(1))],
+        required: Vec::new(),
+        limits: Vec::new(),
+    });
+    let mut app = crate::input::tests::pointer_app(duel);
+    seen_through(&mut app, rig);
+    let bear = app
+        .world_mut()
+        .spawn(crate::table::CardVisual {
+            object: obj(10),
+            count: 1,
+        })
+        .id();
+    let declared = |app: &App| {
+        app.world()
+            .resource::<Duel>()
+            .interaction
+            .as_ref()
+            .is_some_and(|i| !i.assignments().is_empty())
+    };
+    let press = crate::test_pointer::Click {
+        button: bevy::picking::pointer::PointerButton::Primary,
+        hit: bevy::picking::backend::HitData::new(bear, 0.0, None, None),
+        duration: std::time::Duration::from_millis(10),
+        count: 1,
+    };
+    aim_at(&mut app, bear, covered_at, press.clone());
+    app.update();
+    assert!(!declared(&app), "under the far board: not declared");
+    aim_at(&mut app, bear, bare_at, press);
+    app.update();
+    assert!(declared(&app), "where it lies bare: declared");
+}
+
+/// The pointer coming onto my Bear where the far board covers it opens no
+/// preview; where my board is bare it does, and carried on onto the
+/// covered part, the preview lets go.
+#[test]
+fn a_card_under_a_board_laid_over_it_opens_no_preview() {
+    let (duel, covered_at, bare_at, rig) = my_board_under_the_far_one();
+    let mut app = App::new();
+    app.add_message::<bevy::picking::events::PointerOver>()
+        .add_message::<bevy::picking::events::PointerOut>()
+        .add_message::<bevy::window::CursorMoved>()
+        .insert_resource(duel)
+        .add_systems(Update, crate::input::pointer_hover);
+    seen_through(&mut app, rig);
+    let window = app
+        .world_mut()
+        .query_filtered::<Entity, With<PrimaryWindow>>()
+        .single(app.world())
+        .expect("a window");
+    let bear = app
+        .world_mut()
+        .spawn(crate::table::CardVisual {
+            object: obj(10),
+            count: 1,
+        })
+        .id();
+    let over = |app: &mut App, at: Vec2| {
+        app.world_mut().write_message(bevy::window::CursorMoved {
+            window,
+            position: at,
+            delta: None,
+        });
+        aim_at(
+            app,
+            bear,
+            at,
+            crate::test_pointer::Over {
+                hit: bevy::picking::backend::HitData::new(bear, 0.0, None, None),
+            },
+        );
+        app.update();
+    };
+    let hovered = |app: &App| app.world().resource::<Duel>().hovered;
+    over(&mut app, covered_at);
+    assert_eq!(hovered(&app), None, "under the far board: no preview");
+    over(&mut app, bare_at);
+    assert_eq!(hovered(&app), Some(obj(10)), "where it lies bare");
+    app.world_mut().write_message(bevy::window::CursorMoved {
+        window,
+        position: covered_at,
+        delta: None,
+    });
+    app.update();
+    assert_eq!(
+        hovered(&app),
+        None,
+        "carried under the far board, it lets go"
+    );
 }

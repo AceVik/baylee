@@ -49,7 +49,15 @@ impl ArrangementFrame {
     /// the ring has the free table beside it (§0; the owner, 16.12.2026).
     #[must_use]
     pub fn switchable(&self) -> bool {
-        self.seats >= 2 && Arrangement::offered_at(self.seats, self.class()).len() > 1
+        // Asked every frame at every table: a second offered one is
+        // enough, and nothing is gathered to count them.
+        let frame = self.class();
+        self.seats >= 2
+            && Arrangement::ALL
+                .into_iter()
+                .filter(|a| a.offered(self.seats, frame).is_ok())
+                .nth(1)
+                .is_some()
     }
 }
 
@@ -409,7 +417,7 @@ pub fn keys(
             return true;
         }
         if fired.has(Action::ArrangeBoards) {
-            return crate::free::toggle(duel);
+            return crate::free::toggle(duel, settings);
         }
         // The first rung of `Esc`: the boards go back to play before any
         // answer is taken back.
@@ -449,7 +457,7 @@ pub fn press_row(
 ) {
     if row == ARRANGE_ROW {
         duel.arrangement_menu = None;
-        crate::free::toggle(duel);
+        crate::free::toggle(duel, settings);
         return;
     }
     if row == REMEMBER_ROW {
@@ -657,9 +665,8 @@ fn pill_ground() -> Color {
 }
 
 /// Below this logical height the menu leaves its descriptions out: eight
-/// rows of three lines were 714 px tall at 1708 × 1028, and nine are a
-/// row more.
-const SHORT_WINDOW: f32 = 940.0;
+/// rows of three lines are 714 px tall at 1708 × 1028.
+const SHORT_WINDOW: f32 = 860.0;
 
 /// What the pill and the menu were last drawn from.
 #[derive(Resource, Default, Clone, PartialEq, Debug)]

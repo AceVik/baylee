@@ -81,10 +81,11 @@ pub fn pointer(
     mut duel: ResMut<Duel>,
     mut prefs: ResMut<crate::prefs::Prefs>,
     mut touched: ResMut<crate::touch::Touched>,
-    (keys, outer, arranging): (
+    (keys, outer, arranging, covering): (
         Option<Res<ButtonInput<KeyCode>>>,
         Option<Res<crate::outside::OuterKeys>>,
         crate::free::OverTheHud,
+        crate::free::Covering,
     ),
 ) {
     let whole = shift_held(keys.as_deref());
@@ -100,6 +101,13 @@ pub fn pointer(
             continue;
         }
         let e = click.entity;
+        // A card a board drawn over its own covers where it was pressed is
+        // not the press's: the press is on the board on top (`free::covered`).
+        if find_in_lineage(e, &cards, &parents)
+            .is_some_and(|card| covering.covered(&duel, click.pointer.position, card.object))
+        {
+            continue;
+        }
         if let Some(card) = find_in_lineage(e, &cards, &parents) {
             if duel.tear.is_some() || choices.dragged(click) {
                 continue;
@@ -516,12 +524,13 @@ pub fn pointer_hover(
     piles: Query<&crate::table::PileVisual>,
     parents: Query<&ChildOf>,
     places: Query<&GlobalTransform>,
-    (table_camera, hovers, ui_nodes, ui, group_toggles): (
+    (table_camera, hovers, ui_nodes, ui, group_toggles, covering): (
         TableCamera,
         Option<Res<bevy::picking::hover::HoverMap>>,
         Query<(&ComputedNode, &UiGlobalTransform)>,
         Option<Res<UiScale>>,
         Query<&crate::hud::stack::StackGroupToggle>,
+        crate::free::Covering,
     ),
     mut duel: ResMut<Duel>,
 ) {
@@ -621,8 +630,21 @@ pub fn pointer_hover(
         }
     }
 
-    if moves.read().next().is_some() {
+    let moved_to = moves.read().last().map(|m| m.position);
+    if moved_to.is_some() {
         *grace = 3;
+    }
+    // A table card hovered where it lies bare, the pointer then carried
+    // onto the part a board drawn over it covers: the pointer is on that
+    // board now, and the card lets go (`free::covered`).
+    if let (Some(at), Some(object)) = (moved_to, duel.hovered)
+        && *source == HoverSource::Table
+        && covering.covered(&duel, at, object)
+    {
+        duel.hovered = None;
+        duel.hovered_at = None;
+        *source = HoverSource::Elsewhere;
+        *zone = None;
     }
     // Not an early return, because the last line has to run on every path:
     // a `*last` left behind would make this system read its own write as
@@ -649,7 +671,10 @@ pub fn pointer_hover(
             // later than the card reports its `Over`.
             duel.hovered_pile = None;
             if let Some((card, v)) = lineage_bearer(over.entity, &cards, &parents) {
-                if arranging || matches!(over.pointer.id, PointerId::Touch(_)) {
+                if arranging
+                    || matches!(over.pointer.id, PointerId::Touch(_))
+                    || covering.covered(&duel, at, v.object)
+                {
                     continue;
                 }
                 duel.hovered = Some(v.object);
