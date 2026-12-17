@@ -46,10 +46,14 @@ second mana click, two pump timings, two priority settings and both land choices
 For an offline check of animated sleeve and playmat artwork, set
 `BAYLEE_E2E_COSMETICS` to an absolute directory outside the checkout with
 `Sleeve.webp` and `Spielmatte.webp` (regular WebP files with an embedded
-`BAV1` sequence). Run `cargo dev e2e local_cosmetics`. Without the variable
+`BAV1` sequence). For an explicit still-image framing review, set
+`BAYLEE_E2E_POSTERS_ONLY` and provide ordinary WebP files. That mode captures
+only screenshots and provides no evidence of motion. Run
+`cargo dev e2e local_cosmetics`. Without the fixture directory variable
 the case returns before opening a window. The passive desktop client uses
 the gallery's example identities, then lends the same textures to a local
-puzzle. The test samples changing texture pixels and saves five screenshots,
+puzzle. The test samples changing texture pixels and saves five screenshots
+(Full HD, QHD and portrait, with a sixth at 4K when `BAYLEE_E2E_UHD` is set),
 `sleeve.mp4`, `playmat.mp4` and `table.mp4` in its artifacts directory. A local
 `catalog.json`, if present, supplies titles and expected digests. The native recorder
 also keeps its source frames in the system temporary directory. Keep both

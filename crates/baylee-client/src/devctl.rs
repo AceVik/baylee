@@ -137,8 +137,8 @@ pub(crate) fn window_size() -> Option<(f32, f32)> {
 /// (`"official_only"` by default, `"unavailable"`, `"closed"`, `"rejected"`, `"pending"`) so each
 /// answer of the gateway can be drawn without a server. "appearance" opens
 /// an offline, read-only deck with eight example designs. A passive desktop
-/// with `BAYLEE_E2E_COSMETICS` can use "local_appearance" instead, then
-/// "local_table" after launching its local puzzle.
+/// with `BAYLEE_E2E_COSMETICS` can use `local_appearance` instead, then
+/// `local_table` after launching its local puzzle.
 #[cfg(not(target_arch = "wasm32"))]
 #[allow(clippy::too_many_arguments)] // The fixture uses optional resources from separate plugins.
 fn stage_advent(

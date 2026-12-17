@@ -32,9 +32,10 @@ fn local_cosmetics() {
             "missing {name}"
         );
     }
+    let stills = env::var_os("BAYLEE_E2E_POSTERS_ONLY").is_some();
     let launch = Launch::new()
         .lang("de")
-        .viewport(Viewport::LAPTOP)
+        .viewport(Viewport::FULL_HD)
         .preference("reduce_motion", json!(false))
         .env(SOURCE, directory.to_str().expect("UTF-8 fixture path"));
     e2e::run_with(launch, |client| {
@@ -43,11 +44,15 @@ fn local_cosmetics() {
             s.shows("Wintersonne") && s.shows("Kartenhülle")
         })?;
         photograph(client, "sleeve")?;
-        record(client, "sleeve")?;
+        if !stills {
+            record(client, "sleeve")?;
+        }
         client.click(text("Spielmatte"))?;
         client.settled()?;
         photograph(client, "playmat")?;
-        record(client, "playmat")?;
+        if !stills {
+            record(client, "playmat")?;
+        }
         client.press("Escape")?;
         client.wait_until("gallery closed", |s| !s.shows("Wintersonne"))?;
 
@@ -61,16 +66,23 @@ fn local_cosmetics() {
         })?;
         stage(client, "local_table")?;
         client.settled()?;
-        record(client, "table")?;
+        if !stills {
+            record(client, "table")?;
+        }
         photograph(client, "table")?;
-        client.resize(Viewport::FULL_HD)?;
+        client.resize(Viewport::QHD)?;
         photograph(client, "wide")?;
         client.resize(Viewport {
             name: "portrait-table",
             width: 720,
             height: 960,
         })?;
-        photograph(client, "portrait")
+        photograph(client, "portrait")?;
+        if env::var_os("BAYLEE_E2E_UHD").is_some() {
+            client.resize(Viewport::UHD)?;
+            photograph(client, "uhd")?;
+        }
+        Ok(())
     });
 }
 

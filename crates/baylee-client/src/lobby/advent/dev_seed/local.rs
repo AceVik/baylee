@@ -1,4 +1,4 @@
-//! Preview two locally supplied motion designs under the gallery's synthetic
+//! Preview two locally supplied still or motion designs under the gallery's synthetic
 //! identities. The caller cannot select a file via dev-control.
 use super::{Book, Finish, Item, Kind, PLAYMAT, SLEEVE, Source, dev_reward};
 use crate::event_cosmetics::MatchLooks;
@@ -34,7 +34,8 @@ fn read(directory: &Path, kind: Kind) -> Option<Design> {
         .take(u64::from(MAX_ART_BYTES) + 1)
         .read_to_end(&mut bytes)
         .ok()?;
-    baylee_avif::cosmetic_loop(&bytes)?;
+    // Let the production decoder and playback scheduler choose between
+    // a poster and a loop. The recording test checks actual pixel changes.
     let (width, height) = WebPDecoder::new(Cursor::new(&bytes)).ok()?.dimensions();
     let mut item = dev_reward(
         door,
@@ -114,7 +115,7 @@ impl Book {
             let image = images.get(self.image(item.id)?)?;
             let pixels = image.data.as_deref()?;
             let mut hash = Sha256::new();
-            for block in pixels.chunks_exact(4096) {
+            for block in pixels.as_chunks::<4096>().0 {
                 hash.update(&block[..16]);
             }
             Some(u64::from_le_bytes(hash.finalize()[..8].try_into().ok()?))
