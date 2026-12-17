@@ -35,14 +35,18 @@ const AGAIN: i32 = -libc::EAGAIN;
 pub(crate) fn check_header(obu: &[u8], width: u32, height: u32) -> Result<(), Error> {
     use rav1d::include::dav1d::headers::Dav1dSequenceHeader;
     use std::mem::MaybeUninit;
-    let first = obu.first().ok_or(Error::Truncated("AV1 header"))?;
+    if obu.is_empty() {
+        return Err(Error::Truncated("AV1 header"));
+    }
     let mut output = MaybeUninit::<Dav1dSequenceHeader>::uninit();
-    // SAFETY: rav1d reads the given slice and writes a single sequence
-    // header to its aligned output on success. Neither pointer escapes.
+    // SAFETY: rav1d reads `obu.len()` bytes from the given pointer, which
+    // comes from the whole slice (not its first byte) and so may reach all of
+    // them, and writes a single sequence header to its aligned output on
+    // success. Neither pointer escapes.
     let status = unsafe {
         rav1d::src::lib::dav1d_parse_sequence_header(
             NonNull::new(output.as_mut_ptr()),
-            Some(NonNull::from(first)),
+            Some(NonNull::from(obu).cast::<u8>()),
             obu.len(),
         )
     };
