@@ -4,7 +4,7 @@ use super::{
     narrator,
 };
 use baylee_client_core::manaplan;
-use baylee_core::mana::ManaColor;
+use baylee_core::mana::{ManaColor, ManaPayment};
 use baylee_engine::choice::{ChoicePrompt, LegalActions};
 
 /// Taps still to send, and what they pay for.
@@ -16,6 +16,8 @@ struct Plan {
     label: String,
     /// The step it was chosen in: a plan never runs into another.
     at: (u32, baylee_view::Phase, baylee_view::Step),
+    /// A pass meant to pay one cost cannot settle a different window.
+    owed: Option<ManaPayment>,
     /// The player whose lands it taps (module docs).
     player: PlayerId,
     /// The colour the last tap makes, for the question it may ask.
@@ -84,6 +86,7 @@ impl Payment {
                     then,
                     label,
                     at: (view.turn, view.phase, view.step),
+                    owed: view.owed,
                     player: decision::resource_player(view),
                     color: first.color,
                     second: first.second,
@@ -160,7 +163,7 @@ impl Payment {
                 ));
                 return Ok(None);
             }
-            Pending::Priority { legal, .. } if same => {
+            Pending::Priority { legal, .. } if same && view.owed == plan.owed => {
                 if let Some(step) = plan.steps.front().copied() {
                     let action = narrator::tap(&step);
                     if offered(legal, &action) {
@@ -191,9 +194,7 @@ impl Payment {
         }
         let note = format!(
             "The taps of your option \"{}\" stopped before it was taken: the table asked \
-                 something else first. The mana they made is in your pool and what it was for \
-                 has not happened; take it again, or spend the mana before it empties at the \
-                 end of this step.",
+             something else first. Check your current mana pool and available options.",
             plan.label
         );
         self.plan = None;

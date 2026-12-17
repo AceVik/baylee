@@ -413,6 +413,14 @@ engine does (CR 601.2h, 734.1). The card is not on the stack yet, so the X is
 read back from the price. Until 12 Nov 2026 the window said "pass and leave
 it unpaid (what it was for is lost)" and named neither (Carbon d1, d2).
 
+One pick covers every listed tap and the cast. For example, when
+`a2` offers Lightning Strike tapping two Mountains, the API answer
+`{"ask":"q12","pick":["a2"],"then":{"targets":["P2"]}}` can also name
+its target. The API and [MCP seats](client-mcp.md#pay-and-cast-with-one-answer)
+share the payment and target checks (`llm::Payment`, `llm::NamedTargets`).
+Each tap still has its own engine decision. These decisions do not need
+a new model call. A tap with a real choice can pause payment (below).
+
 A cast the lands pay is listed with the planner's taps first, which keep
 the colours the hand needs most (`manaplan::prioritize`), and with up to three
 other ways to tap for it (`narrator/menu/payment.rs`, `cast_others`): a

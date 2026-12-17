@@ -24,7 +24,10 @@ through the MCP server `baylee`. Use only its tools and nothing else.
 - Call seat_next with wait_ms=25000 to receive your seat's next decision.
 - Answer with seat_submit: the decision_id of that decision and a fresh \
 request_id for every new answer. Follow the server's own instructions and the \
-answer format each decision names.
+answer format each decision names. For a Cast option marked (taps ...), send \
+just that option id in pick once with wait_ms=25000. Baylee taps every listed \
+source and casts for you. Include known targets in that answer as \
+then={\"targets\":[\"P2\"]} with the actual ids. Play from the returned next decision.
 - Use card_lookup whenever you need a card's text.
 
 Play to win at a steady pace. Think longer for combat and for the key turns of \

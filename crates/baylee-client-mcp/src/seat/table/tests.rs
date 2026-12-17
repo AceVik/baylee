@@ -5,6 +5,8 @@ use baylee_seat::WakeFilter;
 use rmcp::{ServiceExt, model::CallToolRequestParams};
 use tokio::time::{sleep, timeout};
 
+mod casting;
+
 fn test_chair(table: &Table, seat: u8, reports: bool) -> (ipc::Id, super::super::Seat) {
     let mut state = table.hub.state();
     state.generation += 1;
@@ -22,12 +24,16 @@ fn test_chair(table: &Table, seat: u8, reports: bool) -> (ipc::Id, super::super:
 }
 
 fn setup() -> baylee_gamehost::Session {
+    baylee_gamehost::Session::new(&preset()).unwrap()
+}
+
+fn preset() -> baylee_core::preset::GamePreset {
     use baylee_core::{
         card_metadata::{DeckChoices, RulesMetadata},
         ids::PrintRef,
         preset::*,
     };
-    let forest = baylee_cards::by_oracle_id("b2c6aa39-2d2a-459c-a555-fb48ba993373")
+    let island = baylee_cards::by_oracle_id("b2c6aa39-2d2a-459c-a555-fb48ba993373")
         .unwrap()
         .index;
     let chair = SeatSpec {
@@ -35,7 +41,7 @@ fn setup() -> baylee_gamehost::Session {
         capabilities: SeatCapabilities::default(),
         deck: vec![
             DeckEntry {
-                card: forest,
+                card: island,
                 print: PrintRef::new(0),
                 rule_print: None,
                 choices: DeckChoices::default()
@@ -50,7 +56,7 @@ fn setup() -> baylee_gamehost::Session {
         emblems: vec![],
         team: None,
     };
-    baylee_gamehost::Session::new(&GamePreset {
+    GamePreset {
         rules: RulesMetadata::default(),
         format: FormatId::Freeform,
         seed: 11,
@@ -62,8 +68,7 @@ fn setup() -> baylee_gamehost::Session {
             finish: Finish::Normal,
         }],
         seats: vec![chair.clone(), chair.clone(), chair.clone(), chair],
-    })
-    .unwrap()
+    }
 }
 
 fn args(value: Value) -> serde_json::Map<String, Value> {
