@@ -98,25 +98,48 @@ impl Frame {
         } else {
             (16.0, 1.0 / 219.0, 1.0 / 224.0)
         };
-        for row in 0..h {
-            let crow = (row / 2) * cw;
-            for col in 0..w {
-                let at = row * w + col;
-                let luma = (f32::from(self.y[at]) - y_off) * y_scale;
-                let cu = (f32::from(self.u[crow + col / 2]) - 128.0) * c_scale;
-                let cv = (f32::from(self.v[crow + col / 2]) - 128.0) * c_scale;
-                let px = &mut out[at * 4..at * 4 + 4];
-                px[0] = to_byte(luma + red_cr * cv);
-                px[1] = to_byte(luma - green_cb * cu - green_cr * cv);
-                px[2] = to_byte(luma + blue_cb * cu);
-                px[3] = self.alpha.as_ref().map_or(255, |alpha| alpha[at]);
+        let pixel = |y: u8, u: u8, v: u8| {
+            let luma = (f32::from(y) - y_off) * y_scale;
+            let cu = (f32::from(u) - 128.0) * c_scale;
+            let cv = (f32::from(v) - 128.0) * c_scale;
+            [
+                to_byte(luma + red_cr * cv),
+                to_byte(luma - green_cb * cu - green_cr * cv),
+                to_byte(luma + blue_cb * cu),
+                255,
+            ]
+        };
+        if w == 0 || h == 0 {
+            return;
+        }
+        let pixels = out.as_chunks_mut::<4>().0;
+        for (row, dst) in pixels.chunks_exact_mut(w).enumerate() {
+            let start = (row / 2) * cw;
+            let u = &self.u[start..start + cw];
+            let v = &self.v[start..start + cw];
+            let (pairs, tail) = self.y[row * w..row * w + w].as_chunks::<2>();
+            let (targets, last) = dst.as_chunks_mut::<2>();
+            // Each pair shares one chroma sample. Fixed-size pairs let LLVM
+            // vectorise the row without per-pixel indexing or alpha branches.
+            for ((&[a, b], pair), (&cb, &cr)) in pairs.iter().zip(targets).zip(u.iter().zip(v)) {
+                pair[0] = pixel(a, cb, cr);
+                pair[1] = pixel(b, cb, cr);
+            }
+            if let [y] = tail {
+                last[0] = pixel(*y, u[pairs.len()], v[pairs.len()]);
+            }
+        }
+        if let Some(alpha) = &self.alpha {
+            for (px, &a) in pixels.iter_mut().zip(&alpha[..w * h]) {
+                px[3] = a;
             }
         }
     }
 }
 
 fn to_byte(x: f32) -> u8 {
-    (x * 255.0).round().clamp(0.0, 255.0) as u8
+    // Float-to-integer casts saturate, including for out-of-gamut samples.
+    (x * 255.0).round() as u8
 }
 
 /// One 8-bit 4:2:0 colour frame laid out in a single contiguous buffer with
@@ -310,6 +333,78 @@ mod tests {
         frame.to_rgba(&mut out);
         let alphas: Vec<u8> = out.chunks(4).map(|p| p[3]).collect();
         assert_eq!(alphas, (0..9).collect::<Vec<u8>>());
+    }
+
+    // Keep the original per-pixel conversion independent of the paired row
+    // traversal, including its rounding, clipping and alpha selection.
+    fn scalar_rgba(frame: &Frame) -> Vec<u8> {
+        let [red_cr, green_cb, green_cr, blue_cb] = frame.matrix.coefficients();
+        let (y_off, y_scale, c_scale) = if frame.full_range {
+            (0.0, 1.0 / 255.0, 1.0 / 255.0)
+        } else {
+            (16.0, 1.0 / 219.0, 1.0 / 224.0)
+        };
+        let byte = |x: f32| (x * 255.0).round().clamp(0.0, 255.0) as u8;
+        let mut out = Vec::new();
+        for row in 0..frame.height {
+            for col in 0..frame.width {
+                let at = (row * frame.width + col) as usize;
+                let chroma = ((row / 2) * frame.chroma_width() + col / 2) as usize;
+                let y = (f32::from(frame.y[at]) - y_off) * y_scale;
+                let u = (f32::from(frame.u[chroma]) - 128.0) * c_scale;
+                let v = (f32::from(frame.v[chroma]) - 128.0) * c_scale;
+                out.extend_from_slice(&[
+                    byte(y + red_cr * v),
+                    byte(y - green_cb * u - green_cr * v),
+                    byte(y + blue_cb * u),
+                    frame.alpha.as_ref().map_or(255, |alpha| alpha[at]),
+                ]);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn paired_rgba_matches_scalar_across_row_tails_and_reused_alpha() {
+        let mut seed = 41_u32;
+        let mut plane = |len: u32| {
+            (0..len)
+                .map(|_| {
+                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    (seed >> 24) as u8
+                })
+                .collect()
+        };
+        let mut out = Vec::new();
+        for width in [0_u32, 1, 2, 3, 7, 15, 16, 17, 127, 128, 129, 256, 257] {
+            for height in [0_u32, 1, 2, 5, 64, 65] {
+                let n = width * height;
+                let c = width.div_ceil(2) * height.div_ceil(2);
+                let mut frame = Frame {
+                    width,
+                    height,
+                    y: plane(n),
+                    u: plane(c),
+                    v: plane(c),
+                    ..Frame::default()
+                };
+                for matrix in [Matrix::Bt601, Matrix::Bt709] {
+                    for full_range in [false, true] {
+                        frame.matrix = matrix;
+                        frame.full_range = full_range;
+                        for alpha in [Some(plane(n)), None] {
+                            frame.alpha = alpha;
+                            frame.to_rgba(&mut out);
+                            assert!(
+                                out == scalar_rgba(&frame),
+                                "{width}×{height} {matrix:?} full={full_range} alpha={}",
+                                frame.alpha.is_some()
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

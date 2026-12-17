@@ -141,13 +141,13 @@ impl Decoder {
     /// Decodes one sample (a temporal unit) into `frame`, writing its planes
     /// in place so a frame kept between calls is reused. An alpha track's
     /// sample is decoded with `luma_only`: its luma is the opacity, and it may
-    /// be monochrome.
+    /// be monochrome. Late frames pass the same checks without copying pixels.
     pub(crate) fn decode(
         &mut self,
         sample: &[u8],
         width: u32,
         height: u32,
-        frame: &mut Frame,
+        frame: Option<&mut Frame>,
         luma_only: bool,
     ) -> Result<(), Error> {
         let guard = self.decode_picture(sample)?;
@@ -192,7 +192,7 @@ fn copy_out(
     picture: &Dav1dPicture,
     width: u32,
     height: u32,
-    frame: &mut Frame,
+    frame: Option<&mut Frame>,
     luma_only: bool,
 ) -> Result<(), Error> {
     let shape = &picture.p;
@@ -211,6 +211,12 @@ fn copy_out(
     }
     let Some(luma) = picture.data[0] else {
         return Err(Error::Decode("a plane is missing"));
+    };
+    let Some(frame) = frame else {
+        if !luma_only && (picture.data[1].is_none() || picture.data[2].is_none()) {
+            return Err(Error::Decode("a plane is missing"));
+        }
+        return Ok(());
     };
     frame.width = width;
     frame.height = height;

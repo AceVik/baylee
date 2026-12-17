@@ -1,5 +1,5 @@
-//! Desktop cosmetic loops. Only the safe AVIF table reader runs in the
-//! client. The decoder runs as a child of this executable and sees only
+//! Desktop cosmetic loops. The client reads safe AVIF tables and converts
+//! bounded planes. The decoder is a child of this executable and sees only
 //! the sequence, never a path, account or credential. The parent decides
 //! the frame size and timing. A failed stream leaves the poster in place.
 
@@ -12,6 +12,9 @@ use std::time::{Duration, Instant};
 use baylee_avif::{Bounds, Sequence};
 use baylee_worker::frame;
 
+mod planes;
+use planes::Layout;
+
 const FLAG: &str = "--cosmetic-frames";
 const NEXT: u8 = 1;
 const MAX_ADVANCE: u8 = 8;
@@ -22,6 +25,26 @@ const DEADLINE: Duration = Duration::from_secs(10);
 pub(crate) struct Frame {
     pub(crate) rgba: Vec<u8>,
     pub(crate) duration: Duration,
+    recycle: mpsc::SyncSender<Vec<u8>>,
+}
+
+impl Drop for Frame {
+    fn drop(&mut self) {
+        // A single spare per stream. The renderer never waits for a
+        // consumer, including during cancellation or device shutdown.
+        let _ = self.recycle.try_send(std::mem::take(&mut self.rgba));
+    }
+}
+
+#[cfg(test)]
+impl Frame {
+    pub(crate) fn synthetic(rgba: Vec<u8>, duration: Duration) -> Self {
+        Self {
+            rgba,
+            duration,
+            recycle: mpsc::sync_channel(0).0,
+        }
+    }
 }
 
 /// Dropping the stream wakes its watchdog, even during a blocked pipe read.
@@ -33,7 +56,7 @@ pub(crate) struct Stream {
 
 impl Stream {
     pub(crate) fn start(webp: Arc<[u8]>, width: u16, height: u16) -> Option<Self> {
-        rgba_len(width.into(), height.into())?;
+        Layout::new(width.into(), height.into(), false)?;
         // A rendezvous holds exactly one ready frame in the sender. Until
         // the UI takes it, the decoder waits for the next command.
         let (send, frames) = mpsc::sync_channel(0);
@@ -59,20 +82,14 @@ impl Stream {
     }
 }
 
-fn rgba_len(width: u32, height: u32) -> Option<usize> {
-    if !Bounds::COSMETIC.contains_frame(width, height) {
-        return None;
-    }
-    usize::try_from(width.checked_mul(height)?.checked_mul(4)?).ok()
-}
-
 struct Plan {
-    bytes: usize,
+    layout: Layout,
     durations: Vec<Duration>,
 }
 
 fn inspect(avif: &[u8], width: u16, height: u16) -> Option<Plan> {
-    let track = Sequence::read(avif, &Bounds::COSMETIC).ok()?.colour;
+    let sequence = Sequence::read(avif, &Bounds::COSMETIC).ok()?;
+    let track = sequence.colour;
     if track.width != u32::from(width)
         || track.height != u32::from(height)
         || track.samples.len() < 2
@@ -80,7 +97,7 @@ fn inspect(avif: &[u8], width: u16, height: u16) -> Option<Plan> {
         return None;
     }
     Some(Plan {
-        bytes: rgba_len(track.width, track.height)?,
+        layout: Layout::new(track.width, track.height, sequence.alpha.is_some())?,
         durations: track
             .samples
             .iter()
@@ -178,14 +195,22 @@ struct Cursor {
 }
 
 impl Cursor {
-    fn advance(&mut self, durations: &[Duration], elapsed: Duration) -> u8 {
+    fn advance(&mut self, durations: &[Duration], elapsed: Duration, work: Duration) -> u8 {
         let next = |i: usize| (i + 1) % durations.len();
         let hold = |i: usize| durations[i].max(MIN_HOLD);
+        // A slow renderer can skip ahead. A saturated decoder cannot:
+        // asking for yet more samples would compound its delay with every
+        // request. Rebase after one frame until a request fits again.
+        let limit = if work >= hold(self.index) {
+            NEXT
+        } else {
+            MAX_ADVANCE
+        };
         self.due = self.due.saturating_add(hold(self.index));
         self.index = next(self.index);
         let mut count = NEXT;
         while elapsed >= self.due {
-            if count == MAX_ADVANCE {
+            if count == limit {
                 self.due = elapsed;
                 break;
             }
@@ -207,21 +232,30 @@ fn pump(
     let mut cursor = Cursor::default();
     let mut start = None;
     let mut count = NEXT;
+    let mut pixels = baylee_avif::Frame::default();
+    let (recycle, spare) = mpsc::sync_channel(1);
     loop {
         let duration = plan.durations[cursor.index];
+        let requested = Instant::now();
         input.write_all(&[count])?;
-        let rgba = frame::read(output, plan.bytes)?;
-        if rgba.len() != plan.bytes {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
+        plan.layout.read(output, &mut pixels)?;
+        let mut rgba = spare.try_recv().unwrap_or_default();
+        pixels.to_rgba(&mut rgba);
+        let work = requested.elapsed();
         if cancel.0.send(Phase::Waiting).is_err()
-            || send.send(Frame { rgba, duration }).is_err()
+            || send
+                .send(Frame {
+                    rgba,
+                    duration,
+                    recycle: recycle.clone(),
+                })
+                .is_err()
             || cancel.0.send(Phase::Reading).is_err()
         {
             break;
         }
         let elapsed = start.get_or_insert_with(Instant::now).elapsed();
-        count = cursor.advance(&plan.durations, elapsed);
+        count = cursor.advance(&plan.durations, elapsed, work);
     }
     Ok(())
 }
@@ -242,28 +276,24 @@ pub fn helper_if_asked() -> bool {
 /// Child only. One length-bounded AVIF, then one command per frame.
 fn serve(input: &mut impl Read, output: &mut impl Write) -> io::Result<()> {
     let bytes = frame::read(input, Bounds::COSMETIC.max_bytes)?;
-    let mut player = baylee_avif::Player::open(Arc::from(bytes), &Bounds::COSMETIC, 1)
+    let mut player = baylee_avif::Player::open_owned(bytes, &Bounds::COSMETIC, 1)
         .map_err(|_| io::ErrorKind::InvalidData)?;
     let track = &player.sequence().colour;
-    let (width, height) = (track.width, track.height);
-    let len = rgba_len(width, height).ok_or(io::ErrorKind::InvalidData)?;
+    let layout = Layout::new(track.width, track.height, player.sequence().alpha.is_some())
+        .ok_or(io::ErrorKind::InvalidData)?;
     let mut decoded = baylee_avif::Frame::default();
-    let mut rgba = Vec::with_capacity(len);
     let mut command = [0];
     while input.read(&mut command)? != 0 {
         if !(NEXT..=MAX_ADVANCE).contains(&command[0]) {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        for _ in 0..command[0] {
-            player
-                .advance(&mut decoded)
-                .map_err(|_| io::ErrorKind::InvalidData)?;
-            if (decoded.width, decoded.height) != (width, height) {
-                return Err(io::ErrorKind::InvalidData.into());
-            }
+        for _ in NEXT..command[0] {
+            player.discard().map_err(|_| io::ErrorKind::InvalidData)?;
         }
-        decoded.to_rgba(&mut rgba);
-        frame::write(output, &rgba, len)?;
+        player
+            .advance(&mut decoded)
+            .map_err(|_| io::ErrorKind::InvalidData)?;
+        layout.write(output, &decoded)?;
     }
     Ok(())
 }

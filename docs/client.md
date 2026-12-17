@@ -3049,15 +3049,22 @@ inventory, the encrypted cache and table sharing. No external URL, second
 download or bundled catalog is needed. Mobile and browser builds use the poster.
 
 On desktop, [the player](../crates/baylee-client/src/lobby/advent/assets/motion.rs)
-updates the original Bevy image handle. It selects visible designs within a
+keeps the poster in the original Bevy image. It selects visible designs within a
 sixteen-stream budget and uploads at most 5.2 million pixels per render.
-Reduced motion and suspension restore
-the poster. Each stream has one ready frame at most. When the display lags,
-the decoder advances up to eight samples per demand and transfers only the
-last, keeping the track near wall-clock speed without a backlog.
+The [render system](../crates/baylee-client/src/lobby/advent/assets/motion/upload.rs)
+takes ownership of the batch and writes directly into matching GPU textures
+after asset preparation. Playback avoids per-frame asset clones and UI
+invalidation. Stopping, reduced motion and suspension restore the poster
+with one asset event. Each stream holds at most one ready frame and one
+spare RGBA buffer. When the display lags, the decoder advances up to eight
+samples per demand and copies only the last. When decoding itself takes
+the whole frame interval, it resumes with a single sample to bound catch-up.
 The [decoder child](../crates/baylee-client/src/cosmetic_frames.rs) receives
 only the sequence on its pipe. Each frame is requested explicitly, has a
-deadline and must fit the poster's exact RGBA byte count. The container is
+deadline and carries tightly packed 8-bit 4:2:0 samples, optional full-size
+alpha and a two-bit colour tag. The parent determines every length from
+the verified track and poster, rejects unknown bits, converts the planes
+on its worker and verifies the exact RGBA byte count before upload. The container is
 limited to 16 MiB, each side to 2048 pixels, the area to two million pixels
 and each pass to 300 frames and ten seconds. A malformed or unavailable
 animation leaves the still usable.
@@ -5509,7 +5516,9 @@ the world and tavern as AVIF sequences. Desktop uses 3840 × 2160 at 60 fps,
 Android and iOS use 1280 × 720 at 30 fps. The `baylee-avif` decoder fills
 a lock-free SPSC ring (eight desktop slots, four phone slots) and uploads
 via reusable staging buffers as three 8-bit planes into three `R8` textures that
-`vista.wesl` turns into colour. A loop plays by the scene's own clock, not by
+`vista.wesl` turns into colour. The first upload seeds the running and
+reference textures from one staging buffer. The ring holds frame zero
+until all six textures are ready. A loop plays by the scene's own clock, not by
 the renderer's frames. Each scene takes eight seconds at 30, 60 or 120 fps
 and decodes nothing under `reduce_motion`, at ambient `Low`, or when the window
 is minimized or occluded. Menus run up to `MENU_ACTIVE_FPS` = 120 (capped to the

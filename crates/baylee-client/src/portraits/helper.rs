@@ -25,7 +25,7 @@
 
 use std::io::{self, Read, Write};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, mpsc};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use baylee_avif::{Bounds, Player, Sequence};
@@ -87,8 +87,7 @@ pub fn helper_if_asked() -> bool {
 pub fn serve(input: &mut impl Read, output: &mut impl Write) -> Result<(), Refused> {
     let bytes =
         baylee_worker::frame::read(input, Bounds::PICTURE.max_bytes).map_err(|_| Refused::File)?;
-    let mut player =
-        Player::open(Arc::from(bytes), &Bounds::PICTURE, 1).map_err(|_| Refused::File)?;
+    let mut player = Player::open_owned(bytes, &Bounds::PICTURE, 1).map_err(|_| Refused::File)?;
     let mut frame = baylee_avif::Frame::default();
     let mut rgba = Vec::with_capacity(FRAME_BYTES);
     for _ in 0..player.frames() {

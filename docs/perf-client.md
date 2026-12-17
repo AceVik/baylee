@@ -22,6 +22,30 @@ wait in this speculative queue. These are policy thresholds, not measured
 frame rates. The optional `render_health` checks are described in
 [`dev/e2e.md`](dev/e2e.md).
 
+## Animated artwork (17 December 2026)
+
+For a 1,800 × 720 opaque mat and a 750 × 1,050 opaque sleeve at 30 Hz,
+the decoder pipe previously carried 250.02 MB/s of RGBA. Tightly packed
+4:2:0 plus one byte for the matrix and range costs 93.76 MB/s, excluding
+the unchanged length prefix. The render world takes the upload batch by
+swapping vectors. This avoids another 250.02 MB/s of CPU image clones at
+full cadence. The final GPU writes still use RGBA.
+
+On M1 Max an isolated optimized conversion of 100 warm synthetic frames
+had median times of 4.55 → 0.98 ms for the mat and 2.74 → 0.60 ms for the
+sleeve. These timings cover colour conversion only. A separate comparison
+alternated the old and new decoder processes on the same two private
+sequences. All 481 consecutive RGBA frames per design matched byte for byte,
+including two wraps. Under concurrent workspace builds, the latency of
+individual pipe reads varied widely. Use the offline `local_cosmetics`
+check in [dev/e2e.md](dev/e2e.md) for the actual client. Its motion probes
+sample only frames written to the render queue.
+
+The two desktop vista loops no longer allocate and upload 49,766,400 bytes
+of initial black planes. Each active loop uses eight aligned frame slots,
+saving one 12,718,080-byte reference copy. Frame zero seeds both texture
+sets from the same slot. The still covers retries until submission succeeds.
+
 ## How it was measured
 
 - **Machine.** M1 Max, 64 GB, macOS. Two displays were used on the day and the

@@ -10,6 +10,7 @@ use crate::{AlignedPlanes, Bounds, Error, Frame, Sequence};
 enum Source {
     Static(&'static [u8]),
     Shared(Arc<[u8]>),
+    Owned(Vec<u8>),
 }
 
 impl Source {
@@ -17,6 +18,7 @@ impl Source {
         match self {
             Self::Static(bytes) => bytes,
             Self::Shared(bytes) => bytes,
+            Self::Owned(bytes) => bytes,
         }
     }
 }
@@ -30,8 +32,7 @@ pub struct Player {
     alpha: Option<Decoder>,
     /// The frame the next call decodes.
     next: usize,
-    /// The alpha track's last frame, whose luma is copied into the colour
-    /// frame's alpha plane.
+    /// Decode the alpha track into the caller's recycled alpha buffer.
     alpha_frame: Frame,
 }
 
@@ -44,6 +45,16 @@ impl Player {
     /// The file is refused by [`Sequence::read`] or a decoder will not open.
     pub fn open(bytes: Arc<[u8]>, bounds: &Bounds, threads: u32) -> Result<Self, Error> {
         Self::open_source(Source::Shared(bytes), bounds, threads)
+    }
+
+    /// Take ownership of a buffer read from a pipe without copying the
+    /// compressed file into a second allocation.
+    ///
+    /// # Errors
+    ///
+    /// The file is refused by [`Sequence::read`] or a decoder will not open.
+    pub fn open_owned(bytes: Vec<u8>, bounds: &Bounds, threads: u32) -> Result<Self, Error> {
+        Self::open_source(Source::Owned(bytes), bounds, threads)
     }
 
     /// Opens a sequence backed by `'static` bytes (`include_bytes!`) without
@@ -102,29 +113,55 @@ impl Player {
     /// The decoder refused a sample or made a frame its track did not
     /// declare. The player is then left at the frame that failed.
     pub fn advance(&mut self, frame: &mut Frame) -> Result<(usize, u32), Error> {
+        self.decode(Some(frame))
+    }
+
+    /// Decode a late sample to advance AV1 references, without copying its
+    /// output planes. The next frame is identical to sequential playback.
+    ///
+    /// # Errors
+    ///
+    /// Invalid samples are refused just as in [`Self::advance`].
+    pub fn discard(&mut self) -> Result<(), Error> {
+        self.decode(None).map(|_| ())
+    }
+
+    fn decode(&mut self, mut frame: Option<&mut Frame>) -> Result<(usize, u32), Error> {
         let index = self.next;
         let raw = self.bytes.as_slice();
         let track = &self.sequence.colour;
         let sample = track.samples[index];
         let bytes = &raw[sample.offset..sample.offset + sample.len];
-        self.colour
-            .decode(bytes, track.width, track.height, frame, false)?;
+        self.colour.decode(
+            bytes,
+            track.width,
+            track.height,
+            frame.as_deref_mut(),
+            false,
+        )?;
         match (&mut self.alpha, &self.sequence.alpha) {
             (Some(decoder), Some(alpha)) => {
                 let a = alpha.samples[index];
                 let bytes = &raw[a.offset..a.offset + a.len];
+                if let Some(output) = frame.as_deref_mut() {
+                    self.alpha_frame.y = output.alpha.take().unwrap_or_default();
+                }
                 decoder.decode(
                     bytes,
                     alpha.width,
                     alpha.height,
-                    &mut self.alpha_frame,
+                    frame.as_ref().map(|_| &mut self.alpha_frame),
                     true,
                 )?;
-                let plane = frame.alpha.get_or_insert_with(Vec::new);
-                plane.clear();
-                plane.extend_from_slice(&self.alpha_frame.y);
+                if let Some(output) = frame {
+                    output.alpha = Some(std::mem::take(&mut self.alpha_frame.y));
+                }
             }
-            _ => frame.alpha = None,
+            _ => {
+                if let Some(output) = frame {
+                    output.alpha = None;
+                }
+            }
         }
         let ms = sample.duration_ms(track.timescale).min(u64::from(u32::MAX)) as u32;
         self.step_index();
