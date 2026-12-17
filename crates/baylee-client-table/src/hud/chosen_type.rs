@@ -893,6 +893,7 @@ mod tests {
     /// The notice stands beside the dial, and a table at rest writes it once:
     /// placed every frame, written only where it moves or its words change.
     #[test]
+    #[allow(clippy::too_many_lines)] // the table, its frames at rest, the notice gone
     fn the_notice_stands_beside_the_dial_and_is_written_once_at_rest() {
         use crate::table::{CameraRig, Canvas, ShownRig};
         use baylee_client_core::layout::TableLayout;
@@ -900,16 +901,11 @@ mod tests {
         use baylee_core::{ids::PlayerId, types::TypeSet};
         #[derive(Resource, Default)]
         struct Writes(usize);
-        fn count(
-            nodes: Query<
-                (),
-                (
-                    Or<(Changed<Node>, Changed<Text>, Changed<Visibility>)>,
-                    Or<(With<TypeNotice>, With<NoticeWords>)>,
-                ),
-            >,
-            mut writes: ResMut<Writes>,
-        ) {
+        type Written = (
+            Or<(Changed<Node>, Changed<Text>, Changed<Visibility>)>,
+            Or<(With<TypeNotice>, With<NoticeWords>)>,
+        );
+        fn count(nodes: Query<(), Written>, mut writes: ResMut<Writes>) {
             writes.0 += nodes.iter().count();
         }
         let mut app = App::new();

@@ -14562,8 +14562,8 @@ chosen").
   standing panel; the hover preview passes over it rather than move it, and a
   notice with no place at all says nothing, so the permanents it spoke for
   say their own lines again (`TypeChanges::unsay`). A permanent whose whole
-  change that is (a type gained with others,
-  none lost) says nothing of it on its own label; where the notice does not
+  change that is (a type gained with others, none lost) says nothing of it
+  on its own label; where the notice does not
   say "every permanent" it wears a short "+Kreatur" instead, so the cards it
   means can be found. The whole line comes back where the player asks about a
   card: on the hovered one, and on every one while the reading key (Cmd/Alt)
