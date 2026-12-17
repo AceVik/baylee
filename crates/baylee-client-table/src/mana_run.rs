@@ -693,7 +693,7 @@ pub fn suspend_mana_for(duel: &Duel, card: ObjectId) -> Option<baylee_client_cor
     let pool = view
         .seat(baylee_client_core::decision::resource_player(view))?
         .mana_pool;
-    manasources::plan_for_activation(cost, &pool, view, legal, card)
+    manasources::plan_for_special(cost, &pool, view, legal, manasources::Paying::Suspend(card))
         .filter(|plan| !plan.steps.is_empty())
 }
 

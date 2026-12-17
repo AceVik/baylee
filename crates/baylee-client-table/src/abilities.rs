@@ -522,7 +522,7 @@ pub fn mana_for(
     if let Some(object) = view.object(source) {
         pool.spending = object.ability_mana_spending;
     }
-    crate::manasources::plan_for_activation(cost, &pool, view, legal, source)
+    crate::manasources::plan_for_activation(cost, &pool, view, legal, source, index)
 }
 
 /// A permanent's **mana** rows become one row per colour, at the head of the

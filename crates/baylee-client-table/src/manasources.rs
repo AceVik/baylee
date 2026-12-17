@@ -17,7 +17,8 @@ use baylee_core::mana::{ManaColor, ManaCost};
 use baylee_engine::choice::{CastModeKind, LegalActions, Spend, cost_part_needs_choice};
 use baylee_view::PlayerView;
 
-use baylee_cards_dsl::{AbilityDef, Cost, CostPart, Effect};
+use baylee_cards_dsl::effect::TargetReq;
+use baylee_cards_dsl::{AbilityDef, Cost, CostPart, Effect, TargetSpec};
 
 /// Every mana source the seat may tap right now.
 ///
@@ -444,6 +445,7 @@ fn plan_spend_own(
 #[allow(clippy::too_many_arguments)] // `plan_spend_own`'s
 fn plan_spend(
     spend: Spend,
+    paying: Paying,
     cost: &ManaCost,
     pool: &baylee_view::ManaPoolView,
     view: &PlayerView,
@@ -454,11 +456,11 @@ fn plan_spend(
     admit: Option<&dyn Fn(baylee_core::ids::ObjectId) -> bool>,
 ) -> Option<baylee_client_core::manaplan::Plan> {
     let Restrained {
-        deaths_matter,
+        waits,
         kept: plain,
         dropped,
         touched,
-    } = restrained(view, spend, plain);
+    } = restrained(view, paying, plain);
     // This client's planner reads `plain` as kept, and a permanent dropped
     // whole stays out of its restricted taps too.
     let admit_whole = |id: baylee_core::ids::ObjectId| {
@@ -492,17 +494,10 @@ fn plan_spend(
         }
     })
     .and_then(|plan| sacrifices_last(view, plan))
-    // A permanent that sacrifices itself (a Treasure, Lotus Petal) asks
-    // nothing and is paid in the window the cast opens, after the cast. A
-    // plan with a tap that asks is tapped before the cast instead, and then
-    // its death's trigger would stand in the way of a spell that waits.
-    .filter(|plan| {
-        !(deaths_matter
-            && plan_asks(Some(view), plan)
-            && plan.steps.iter().any(|step| {
-                tap_parts(view, step.source, step.tap).contains(&CostPart::SacrificeSelf)
-            }))
-    })
+    .filter(|plan| leaves_the_deed_its_fodder(view, paying, plan))
+    // What `restrained` left out cannot ask; this holds the seat's planner,
+    // which reads the board itself, to the same.
+    .filter(|plan| !(waits && plan_asks(Some(view), plan)))
 }
 
 /// The cost parts of the ability `tap` activates on `id`; none for the
@@ -533,17 +528,11 @@ const fn spends_a_hand_card(part: &CostPart) -> bool {
     )
 }
 
-/// Whether a cost part sacrifices another permanent, which asks the player
-/// which: such a tap is made before the cast, never in its window.
-const fn sacrifices_another(part: &CostPart) -> bool {
-    matches!(part, CostPart::Sacrifice(_) | CostPart::SacrificeX(_))
-}
-
 /// What [`restrained`] leaves a payment.
 struct Restrained {
-    /// Whether a death before the cast may set off a trigger that stops it
-    /// (a sorcery-speed spell, a board that may hear a death).
-    deaths_matter: bool,
+    /// Whether the deed waits for an empty stack beside something that may
+    /// hear a tap that asks, so that no such tap may pay for it.
+    waits: bool,
     /// The sources, less what the payment may not spend.
     kept: Vec<Source>,
     /// The permanents left out whole.
@@ -555,46 +544,39 @@ struct Restrained {
 
 /// `plain` less what this payment may not spend:
 ///
-/// - **a discard that would take the spell**: the cards a discard (or an exile
-///   from hand) may take are the hand's other cards, never the spell being
-///   cast (CR 601.2b: it is on the stack before the costs are paid, and a
-///   mana ability activated before the cast cannot discard it either without
-///   losing it). Skirge Familiar with Doom Blade the only card in hand lit
-///   Doom Blade, and the discard could only be Doom Blade. Discards are
-///   counted against the other cards, one each, as sacrifices are against
-///   the permanents (`baylee_ai::policy::cap_shared_sacrifices`); a random
-///   discard, a whole hand or "the last card drawn" may take the spell and is
-///   never planned for it; a discard by a filter this reading does not check
-///   ("discard a land card") is planned only for a payment that is not a
-///   spell in hand, within the hand's size;
-/// - **a sacrifice ahead of a cast that waits for an empty stack**: a creature
-///   sacrificed for mana that sets off a trigger (its own "when this dies",
-///   Blood Artist anywhere on the battlefield) puts that trigger on the stack
-///   before the spell is cast (CR 603.3), and a sorcery-speed spell is then
-///   refused (CR 307.1), with the creature gone and the mana floating. Where
-///   the board may hear a death ([`death_may_trigger`]) no sacrifice of
-///   another permanent pays such a spell. A permanent that sacrifices itself
-///   asks nothing and is paid after the cast, in its window ([`plan_spend`]
-///   refuses it only beside a tap that asks).
-fn restrained(view: &PlayerView, spend: Spend, plain: &[Source]) -> Restrained {
+/// - **a discard that would take the card paid for**: the cards a discard (or
+///   an exile from hand) may take are the hand's other cards, never the spell
+///   being cast (CR 601.2b: it is on the stack before the costs are paid, and
+///   a mana ability activated before the cast cannot discard it either
+///   without losing it), nor the card being suspended or foretold. Skirge
+///   Familiar with Doom Blade the only card in hand lit Doom Blade, and the
+///   discard could only be Doom Blade. Discards are counted against the
+///   other cards, one each, as sacrifices are against the permanents
+///   (`baylee_ai::policy::cap_shared_sacrifices`); a random discard, a whole
+///   hand or "the last card drawn" may take the card and is never planned
+///   for it; a discard by a filter this reading does not check ("discard a
+///   land card") is planned only for a payment whose card is not in hand,
+///   within the hand's size;
+/// - **any tap that asks, ahead of a deed that waits for an empty stack**: a
+///   plan with such a tap is made before the deed ([`plan_asks`]), and what
+///   its taps set off (Blood Artist hearing the Altar's sacrifice, Megrim
+///   the Skirge's discard, Manabarbs the land's tap, City of Brass its own
+///   damage) stands on the stack when the deed is begun, which a sorcery,
+///   a sorcery-speed ability or a suspend then cannot be (CR 307.1, 602.5d,
+///   702.62a), with the mana floating and the creature gone. Which taps set
+///   something off is not read: where anything the view shows could
+///   ([`something_may_trigger`]), none that asks pays such a deed.
+fn restrained(view: &PlayerView, paying: Paying, plain: &[Source]) -> Restrained {
     let hand = baylee_client_core::decision::hand(view);
-    let spell = match spend {
-        Spend::Cast(spell, _) => Some(spell),
-        _ => None,
-    };
-    let spell_in_hand = spell.is_some_and(|spell| hand.iter().any(|card| card.id == spell));
-    let mut spare = hand.len() - usize::from(spell_in_hand);
-    let no_sacrifice = match spend {
-        Spend::Cast(spell, way) => {
-            waits_for_an_empty_stack(view, spell, way) && death_may_trigger(view)
-        }
-        _ => false,
-    };
+    let paid = paying.paid_for();
+    let card_in_hand = hand.iter().any(|card| card.id == paid);
+    let mut spare = hand.len() - usize::from(card_in_hand);
+    let waits = paying.waits_for_an_empty_stack(view) && something_may_trigger(view);
     // Whether the ability `tap` of `id` may be planned, taking the cards its
     // discard spends out of `spare`.
     let allowed = |id: baylee_core::ids::ObjectId, tap: Tap, spare: &mut usize| {
         let parts = tap_parts(view, id, tap);
-        if no_sacrifice && parts.iter().any(sacrifices_another) {
+        if waits && parts.iter().any(cost_part_needs_choice) {
             return false;
         }
         let mut wanted = 0;
@@ -603,11 +585,11 @@ fn restrained(view: &PlayerView, spend: Spend, plain: &[Source]) -> Restrained {
                 CostPart::Discard(baylee_cards_dsl::Filter::Any)
                 | CostPart::ExileFromHand(baylee_cards_dsl::Filter::Any) => wanted += 1,
                 CostPart::Discard(_) | CostPart::ExileFromHand(_) | CostPart::DiscardX(_)
-                    if !spell_in_hand =>
+                    if !card_in_hand =>
                 {
                     wanted += 1;
                 }
-                CostPart::DiscardHand if !spell_in_hand => {}
+                CostPart::DiscardHand if !card_in_hand => {}
                 _ => return false,
             }
         }
@@ -618,7 +600,7 @@ fn restrained(view: &PlayerView, spend: Spend, plain: &[Source]) -> Restrained {
         true
     };
     let mut out = Restrained {
-        deaths_matter: no_sacrifice,
+        waits,
         kept: Vec::with_capacity(plain.len()),
         dropped: Vec::new(),
         touched: Vec::new(),
@@ -648,6 +630,392 @@ fn restrained(view: &PlayerView, spend: Spend, plain: &[Source]) -> Restrained {
         }
     }
     out
+}
+
+/// Whether a tap that asks might set off a triggered ability, as far as the
+/// seat's view shows: anything that prints or grants one where a sacrifice,
+/// a discard or a tap could be heard.
+///
+/// - a permanent on any battlefield, the fodder included, that prints a
+///   triggered ability (Blood Artist, Megrim, Manabarbs, City of Brass, Syr
+///   Vondam), grants one by a static, or has a keyword that triggers on a
+///   death (persist, undying, modular, afterlife, champion);
+/// - any emblem (an object of the command zone that is no card);
+/// - any card in a command zone or a graveyard that prints a triggered
+///   ability (Bridge from Below, a commander's).
+///
+/// What prints no trigger and grants none is read as silent: the activated
+/// abilities, a spell's text, a static, a replacement. A trigger an effect
+/// grants until end of turn is not in the view and is not read (a gap).
+fn something_may_trigger(view: &PlayerView) -> bool {
+    use baylee_cards_dsl::KeywordSet;
+    let deaths = KeywordSet::PERSIST
+        .union(KeywordSet::UNDYING)
+        .union(KeywordSet::MODULAR)
+        .union(KeywordSet::AFTERLIFE)
+        .union(KeywordSet::CHAMPION)
+        .bits();
+    let prints_one = |object: &baylee_view::PublicObject| {
+        printed_abilities(object)
+            .iter()
+            .any(|ability| match ability {
+                AbilityDef::Spell { .. }
+                | AbilityDef::ModalSpell { .. }
+                | AbilityDef::Modal { .. }
+                | AbilityDef::Activated { .. }
+                | AbilityDef::ActivatedConditional { .. }
+                | AbilityDef::ModalActivated { .. }
+                | AbilityDef::Loyalty { .. }
+                | AbilityDef::Replacement { .. }
+                | AbilityDef::Splice { .. }
+                | AbilityDef::Unearth { .. }
+                | AbilityDef::Encore { .. }
+                | AbilityDef::PerExtraTargetCost { .. }
+                | AbilityDef::Suspend { .. } => false,
+                AbilityDef::Static(granted) => grants_a_trigger(&granted.modifier),
+                // Triggered and every other kind: a trigger, or a kind this
+                // reading does not open (the side that withholds).
+                _ => true,
+            })
+    };
+    view.battlefield
+        .iter()
+        .any(|object| object.keywords & deaths != 0 || prints_one(object))
+        || view
+            .command
+            .iter()
+            .flatten()
+            .any(|object| object.card.is_none() || prints_one(object))
+        || view.graveyards.iter().flatten().any(prints_one)
+}
+
+/// Whether a static ability's modifier grants a triggered ability.
+fn grants_a_trigger(modifier: &baylee_cards_dsl::static_ability::Modifier) -> bool {
+    use baylee_cards_dsl::static_ability::Modifier;
+    match modifier {
+        Modifier::GrantTriggered { .. }
+        | Modifier::GrantTriggeredUpToOne { .. }
+        | Modifier::GrantTriggeredDefinition(_) => true,
+        Modifier::GrantStatic { modifier, .. } => grants_a_trigger(modifier),
+        _ => false,
+    }
+}
+
+/// What a payment pays for: the deed the mana goes to, which decides what the
+/// payment may spend ([`restrained`]) and what its sacrifices may take
+/// ([`leaves_the_deed_its_fodder`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Paying {
+    /// Casting a spell the way the engine names.
+    Cast(baylee_core::ids::ObjectId, CastModeKind),
+    /// Activating the ability `index` of a permanent.
+    Ability(baylee_core::ids::ObjectId, u32),
+    /// Suspending a card from the hand (CR 702.62a).
+    Suspend(baylee_core::ids::ObjectId),
+    /// Foretelling a card from the hand (CR 702.143a).
+    Foretell(baylee_core::ids::ObjectId),
+}
+
+impl Paying {
+    /// The card or permanent the mana is for.
+    const fn paid_for(self) -> baylee_core::ids::ObjectId {
+        match self {
+            Self::Cast(id, _) | Self::Ability(id, _) | Self::Suspend(id) | Self::Foretell(id) => id,
+        }
+    }
+
+    /// Whether the deed is done only with the stack empty: a sorcery-speed
+    /// spell (CR 307.1), a sorcery-speed ability (CR 602.5d), a suspend of a
+    /// card that is cast so (CR 702.62a: "any time you could begin to cast
+    /// this card"), and a foretell. A foretell may be made with a trigger on
+    /// the stack (CR 702.143a; `Engine::may_foretell_now`), but is held to
+    /// the empty-stack rule until a scene shows a foretell paid by a tap
+    /// that asks working. Unknown reads as waiting: the side that withholds.
+    fn waits_for_an_empty_stack(self, view: &PlayerView) -> bool {
+        match self {
+            Self::Cast(spell, way) => waits_for_an_empty_stack(view, spell, way),
+            Self::Ability(source, index) => !matches!(
+                ability_at(view, source, index),
+                Some(
+                    AbilityDef::Activated { timing, .. }
+                        | AbilityDef::ActivatedConditional { timing, .. }
+                        | AbilityDef::ModalActivated { timing, .. }
+                ) if !matches!(timing, baylee_cards_dsl::ActivationTiming::SorcerySpeed)
+            ),
+            Self::Suspend(card) => waits_for_an_empty_stack(view, card, CastModeKind::Normal),
+            Self::Foretell(_) => true,
+        }
+    }
+
+    /// The targets the deed must find on announcement (CR 601.2c, 602.2b),
+    /// or `None` where the view cannot list them (a modal spell, a mode it
+    /// does not read). A suspend or a foretell targets nothing.
+    fn targets(self, view: &PlayerView) -> Option<Vec<&'static TargetReq>> {
+        fn required(reqs: [&'static Option<TargetReq>; 3]) -> Vec<&'static TargetReq> {
+            reqs.into_iter()
+                .flatten()
+                .filter(|req| req.min > 0)
+                .collect()
+        }
+        match self {
+            Self::Suspend(_) | Self::Foretell(_) => Some(Vec::new()),
+            Self::Ability(source, index) => match ability_at(view, source, index)? {
+                AbilityDef::Activated {
+                    targets,
+                    second_targets,
+                    third_targets,
+                    ..
+                }
+                | AbilityDef::ActivatedConditional {
+                    targets,
+                    second_targets,
+                    third_targets,
+                    ..
+                } => Some(required([targets, second_targets, third_targets])),
+                _ => None,
+            },
+            Self::Cast(spell, way) => {
+                let card = baylee_client_core::decision::known_cards(view)
+                    .find(|c| c.id == spell)
+                    .map(|c| c.card)
+                    .or_else(|| view.object(spell).and_then(|o| o.card))?;
+                let face = match way {
+                    CastModeKind::Face(face)
+                    | CastModeKind::EscapeGranted { face, .. }
+                    | CastModeKind::LibraryTopLife { face, .. } => face,
+                    _ => usize::from(card.face),
+                };
+                let def = baylee_cards::by_index(card.index)?;
+                let printed = def.faces.get(face)?;
+                let mut out = Vec::new();
+                // A kicker's target is asked for only when kicked; counted
+                // always, the side that withholds.
+                if let Some(req) = printed.kicked_targets.as_ref().filter(|req| req.min > 0) {
+                    out.push(req);
+                }
+                for ability in def.abilities_for_face(face) {
+                    match ability {
+                        AbilityDef::Spell {
+                            targets,
+                            second_targets,
+                            third_targets,
+                            ..
+                        } => out.extend(required([targets, second_targets, third_targets])),
+                        AbilityDef::ModalSpell { .. } | AbilityDef::Modal { .. } => return None,
+                        _ => {}
+                    }
+                }
+                Some(out)
+            }
+        }
+    }
+}
+
+/// Whether the target `req` asks for is still there whatever the
+/// sacrifices take out of `fodder`, as the view can prove it (CR 601.2c: a
+/// deed with too few legal targets cannot be begun).
+///
+/// - A spec a player answers keeps its target: a player is no permanent to
+///   sacrifice (Lightning Bolt beside Phyrexian Altar), unless a static on
+///   the battlefield shields players or permanents from targets
+///   ([`shields_targets`]), which this does not weigh.
+/// - So does a spec for a spell, an ability, a card in a graveyard, the
+///   source itself or each opponent's permanent: a sacrifice takes none of
+///   them (the engine offered the deed, so they are there).
+/// - A spec for a permanent keeps its target where `req.min` permanents
+///   outside `fodder` provably match its filter and carry no hexproof,
+///   shroud or protection keyword: Doom Blade with the opponent's Bears
+///   beside the Altar's own creature; not Giant Growth when the Bears it is
+///   for are the only creature.
+/// - Anything else the view cannot prove, and no sacrifice is made.
+fn keeps_a_target(
+    view: &PlayerView,
+    req: &TargetReq,
+    fodder: &[baylee_core::ids::ObjectId],
+) -> bool {
+    let shield = baylee_cards_dsl::KeywordSet::HEXPROOF
+        .union(baylee_cards_dsl::KeywordSet::SHROUD)
+        .union(baylee_cards_dsl::KeywordSet::PROTECTION_BLACK)
+        .bits();
+    let outside = |filter: &baylee_cards_dsl::Filter,
+                   controlled: Option<baylee_core::ids::PlayerId>| {
+        view.battlefield
+            .iter()
+            .filter(|object| {
+                !fodder.contains(&object.id)
+                    && object.keywords & shield == 0
+                    && controlled.is_none_or(|player| object.controller == player)
+                    && crate::targeting::matches(view, object, filter) == Some(true)
+            })
+            .count()
+            >= usize::from(req.min)
+    };
+    match &req.spec {
+        TargetSpec::AnyTarget
+        | TargetSpec::PlayerOrObject(_)
+        | TargetSpec::OpponentOrObject(_)
+        | TargetSpec::Player(_)
+        | TargetSpec::AnyPlayer
+        | TargetSpec::AnyOpponent
+        | TargetSpec::PlayerWhoAttackedThisTurn
+        | TargetSpec::OpponentWithMoreThanActivePlayer(_)
+        | TargetSpec::OpponentWithMoreThanPlayer(..) => !shields_targets(view),
+        TargetSpec::Spell(_)
+        | TargetSpec::AbilityOnStack(_)
+        | TargetSpec::SpellOrAbility(_)
+        | TargetSpec::CardInGraveyard(..)
+        | TargetSpec::CardInFirstTargetsGraveyard(_)
+        | TargetSpec::CardInPlayersGraveyard(..)
+        | TargetSpec::CardInGraveyardBelowEvent(..)
+        | TargetSpec::CardInGraveyardBelowValue(..)
+        | TargetSpec::ThisObject
+        | TargetSpec::ObjectOfEachOpponent(_) => true,
+        TargetSpec::Object(filter)
+        | TargetSpec::StackOrBattlefield(filter)
+        | TargetSpec::ObjectOrCardInAnyGraveyard(filter) => {
+            !shields_targets(view) && outside(filter, None)
+        }
+        TargetSpec::ObjectControlledBy(filter, player) => {
+            !shields_targets(view) && outside(filter, Some(*player))
+        }
+        TargetSpec::ObjectOfFirstTargetsPlayer(_)
+        | TargetSpec::ObjectOfEventPlayer(_)
+        | TargetSpec::EventObject => false,
+    }
+}
+
+/// Whether a permanent on the battlefield prints a static that keeps a
+/// player or a permanent from being targeted: protection, hexproof, "can't
+/// be the target of". [`keeps_a_target`] does not weigh whom it covers and
+/// proves nothing beside one.
+fn shields_targets(view: &PlayerView) -> bool {
+    use baylee_cards_dsl::static_ability::Modifier;
+    fn shields(modifier: &Modifier) -> bool {
+        match modifier {
+            Modifier::PlayerProtectionFromEverything { .. }
+            | Modifier::PlayerProtectionFrom { .. }
+            | Modifier::PlayerProtectionFromOpponents { .. }
+            | Modifier::PlayerHexproof { .. }
+            | Modifier::PlayerHexproofFrom { .. }
+            | Modifier::ProtectionFrom(_)
+            | Modifier::ProtectionFromExiledWithSourceTypes
+            | Modifier::CantBeTargetedBy(_)
+            | Modifier::CantBeTargetedByWallOnly
+            | Modifier::CantBeTargetedByAbilitiesFrom(_)
+            | Modifier::HexproofFrom(_)
+            | Modifier::HexproofFromOwnColors
+            | Modifier::HexproofFromAbilities => true,
+            Modifier::GrantStatic { modifier, .. } => shields(modifier),
+            _ => false,
+        }
+    }
+    view.battlefield.iter().any(|object| {
+        printed_abilities(object)
+            .iter()
+            .any(|ability| match ability {
+                AbilityDef::Static(granted) => shields(&granted.modifier),
+                _ => false,
+            })
+    })
+}
+
+/// The seat this view is for.
+fn you(view: &PlayerView) -> baylee_core::ids::PlayerId {
+    baylee_client_core::decision::resource_player(view)
+}
+
+/// Whether every sacrifice `plan` makes leaves the deed what it needs:
+///
+/// - never the permanent whose ability is being paid for (Dragon Engine fed
+///   to the Ashnod's Altar that pays for its pump, Walking Ballista to the
+///   one that pays for its counter): each sacrifice must have a permanent of
+///   its own beside it, for all of them at once (a matching, Kuhn's);
+/// - never the deed's last target: every target the deed asks for must be
+///   left whatever the sacrifices take ([`keeps_a_target`], the Giant Growth
+///   meant for the Bears Phyrexian Altar would eat). Where the view cannot
+///   list or prove the deed's targets, no sacrifice is made.
+///
+/// A sacrifice of a count (`SacrificeX`) is not read and keeps no plan.
+fn leaves_the_deed_its_fodder(
+    view: &PlayerView,
+    paying: Paying,
+    plan: &baylee_client_core::manaplan::Plan,
+) -> bool {
+    let mut wants: Vec<Vec<baylee_core::ids::ObjectId>> = Vec::new();
+    let mut fodder: Vec<baylee_core::ids::ObjectId> = Vec::new();
+    for step in &plan.steps {
+        for part in tap_parts(view, step.source, step.tap) {
+            let filter = match part {
+                CostPart::Sacrifice(filter) => *filter,
+                CostPart::SacrificeX(_) => return false,
+                _ => continue,
+            };
+            let may_take: Vec<&baylee_view::PublicObject> = view
+                .battlefield
+                .iter()
+                .filter(|object| {
+                    object.controller == you(view)
+                        && baylee_ai::battlefield_may_match(view, filter, object, step.source)
+                })
+                .collect();
+            fodder.extend(may_take.iter().map(|object| object.id));
+            wants.push(
+                may_take
+                    .iter()
+                    .filter(|object| object.id != paying.paid_for() && object.id != step.source)
+                    .map(|object| object.id)
+                    .collect(),
+            );
+        }
+    }
+    if wants.is_empty() {
+        return true;
+    }
+    let Some(targets) = paying.targets(view) else {
+        return false;
+    };
+    if !targets.iter().all(|req| keeps_a_target(view, req, &fodder)) {
+        return false;
+    }
+    let mut taken: Vec<(baylee_core::ids::ObjectId, usize)> = Vec::new();
+    (0..wants.len()).all(|want| {
+        let mut seen = Vec::new();
+        give(&wants, want, &mut taken, &mut seen)
+    })
+}
+
+/// Kuhn's augmenting path for [`leaves_the_deed_its_fodder`]: a permanent of
+/// its own for the sacrifice `want`, moving earlier answers where needed.
+fn give(
+    wants: &[Vec<baylee_core::ids::ObjectId>],
+    want: usize,
+    taken: &mut Vec<(baylee_core::ids::ObjectId, usize)>,
+    seen: &mut Vec<baylee_core::ids::ObjectId>,
+) -> bool {
+    for &id in &wants[want] {
+        if seen.contains(&id) {
+            continue;
+        }
+        seen.push(id);
+        match taken.iter().position(|&(taken_id, _)| taken_id == id) {
+            None => {
+                taken.push((id, want));
+                return true;
+            }
+            Some(at) => {
+                let holder = taken[at].1;
+                if give(wants, holder, taken, seen) {
+                    // The holder moved on to another permanent; this one is
+                    // `want`'s now.
+                    if let Some(slot) = taken.iter_mut().find(|(t, w)| *t == id && *w == holder) {
+                        slot.1 = want;
+                    }
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 /// Whether `spell`, cast the way `way` says, may be cast only with the
@@ -682,61 +1050,6 @@ fn waits_for_an_empty_stack(
         || def
             .keywords_for_face(face)
             .contains(baylee_cards_dsl::KeywordSet::FLASH))
-}
-
-/// Whether a permanent put into a graveyard from the battlefield may set off
-/// a triggered ability, as far as the view can tell: a permanent on any
-/// side of the battlefield printing a trigger on a death, on leaving the
-/// battlefield, on a sacrifice or on a zone change (Blood Artist, Solemn
-/// Simulacrum), a state trigger, a static granting a triggered ability, or
-/// a keyword that triggers on a death (persist, undying, modular, afterlife,
-/// champion). A trigger an effect granted until end of turn and an emblem's
-/// are not in the view and are not read.
-fn death_may_trigger(view: &PlayerView) -> bool {
-    use baylee_cards_dsl::{KeywordSet, Trigger};
-    let keywords = KeywordSet::PERSIST
-        .union(KeywordSet::UNDYING)
-        .union(KeywordSet::MODULAR)
-        .union(KeywordSet::AFTERLIFE)
-        .union(KeywordSet::CHAMPION)
-        .bits();
-    let hears = |trigger: &Trigger| {
-        matches!(
-            trigger,
-            Trigger::Dies(_)
-                | Trigger::DiesNotSacrificed(_)
-                | Trigger::DiesAfterDamageByThis(_)
-                | Trigger::LeavesBattlefield(_)
-                | Trigger::PhasesOutOrLeavesBattlefield(_)
-                | Trigger::ChangesZoneAll { .. }
-                | Trigger::Sacrificed { .. }
-                | Trigger::LinkedCreatureLeaves
-                | Trigger::Exploited { .. }
-                | Trigger::State(_)
-        )
-    };
-    view.battlefield.iter().any(|object| {
-        object.keywords & keywords != 0
-            || printed_abilities(object)
-                .iter()
-                .any(|ability| match ability {
-                    AbilityDef::Triggered { trigger, .. } => hears(trigger),
-                    AbilityDef::Static(granted) => grants_a_trigger(&granted.modifier),
-                    _ => false,
-                })
-    })
-}
-
-/// Whether a static ability's modifier grants a triggered ability.
-fn grants_a_trigger(modifier: &baylee_cards_dsl::static_ability::Modifier) -> bool {
-    use baylee_cards_dsl::static_ability::Modifier;
-    match modifier {
-        Modifier::GrantTriggered { .. }
-        | Modifier::GrantTriggeredUpToOne { .. }
-        | Modifier::GrantTriggeredDefinition(_) => true,
-        Modifier::GrantStatic { modifier, .. } => grants_a_trigger(modifier),
-        _ => false,
-    }
 }
 
 /// `plan` with each step that sacrifices another permanent after every step
@@ -811,6 +1124,7 @@ pub fn plan_for_spell(
 ) -> Option<baylee_client_core::manaplan::Plan> {
     plan_spend(
         Spend::cast(spell, way),
+        Paying::Cast(spell, way),
         cost,
         pool,
         view,
@@ -840,6 +1154,7 @@ pub fn plan_for_spell_among(
 ) -> Option<baylee_client_core::manaplan::Plan> {
     plan_spend(
         Spend::cast(spell, way),
+        Paying::Cast(spell, way),
         cost,
         pool,
         view,
@@ -865,6 +1180,7 @@ pub fn plan_with_life_for_spell(
 ) -> Option<baylee_client_core::manaplan::Plan> {
     plan_spend(
         Spend::cast(spell, way),
+        Paying::Cast(spell, way),
         cost,
         pool,
         view,
@@ -876,10 +1192,10 @@ pub fn plan_with_life_for_spell(
     )
 }
 
-/// The mana for `source`'s own activation. The source itself stays reserved,
-/// and restricted mana pays only where the engine says it may pay for an
-/// ability of this permanent: never mana "only to cast" a spell (CR 106.6),
-/// and an Ally source's only for an Ally.
+/// The mana for `source`'s own activation of its ability `index`. The source
+/// itself stays reserved, and restricted mana pays only where the engine says
+/// it may pay for an ability of this permanent: never mana "only to cast" a
+/// spell (CR 106.6), and an Ally source's only for an Ally.
 #[must_use]
 pub fn plan_for_activation(
     cost: &ManaCost,
@@ -887,13 +1203,45 @@ pub fn plan_for_activation(
     view: &PlayerView,
     legal: &LegalActions,
     source: baylee_core::ids::ObjectId,
+    index: u32,
 ) -> Option<baylee_client_core::manaplan::Plan> {
+    plan_for_deed(cost, pool, view, legal, Paying::Ability(source, index))
+}
+
+/// The mana a suspend or a foretell of `card` costs, planned as an
+/// activation of the card's is ([`plan_for_activation`]): restricted mana
+/// pays only where the engine says it may pay for the card's own action
+/// (`SpendFor::OtherFrom`, never mana "only to cast" a spell), and the card
+/// is never a discard the payment makes.
+#[must_use]
+pub fn plan_for_special(
+    cost: &ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &LegalActions,
+    paying: Paying,
+) -> Option<baylee_client_core::manaplan::Plan> {
+    debug_assert!(matches!(paying, Paying::Suspend(_) | Paying::Foretell(_)));
+    plan_for_deed(cost, pool, view, legal, paying)
+}
+
+/// [`plan_for_activation`] and [`plan_for_special`]: the mana for a deed of
+/// `paying`'s card or permanent, which stays reserved.
+fn plan_for_deed(
+    cost: &ManaCost,
+    pool: &baylee_view::ManaPoolView,
+    view: &PlayerView,
+    legal: &LegalActions,
+    paying: Paying,
+) -> Option<baylee_client_core::manaplan::Plan> {
+    let source = paying.paid_for();
     let plain: Vec<Source> = sources(view, legal)
         .into_iter()
         .filter(|candidate| candidate.id != source)
         .collect();
     plan_spend(
         Spend::Activate(source),
+        paying,
         cost,
         pool,
         view,
@@ -3033,13 +3381,21 @@ mod tests {
                 &view,
                 &legal,
                 ObjectId::new(20, 0),
+                0,
             )
             .is_none(),
             "spell-only Ally mana does not pay an Ally source's ability"
         );
         assert!(
-            plan_for_activation(&mana_cost("{W}"), &pool, &view, &legal, ObjectId::new(2, 0))
-                .is_none(),
+            plan_for_activation(
+                &mana_cost("{W}"),
+                &pool,
+                &view,
+                &legal,
+                ObjectId::new(2, 0),
+                0
+            )
+            .is_none(),
             "a Mountain is not an Ally source"
         );
     }
