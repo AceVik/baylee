@@ -74,6 +74,34 @@ fn args(value: Value) -> serde_json::Map<String, Value> {
 }
 
 #[test]
+fn seat_submit_accepts_a_voluntary_concession_once_for_the_current_decision() {
+    let game = setup();
+    let seat = PlayerId::new(1);
+    let id = ipc::Id {
+        table: Uuid::now_v7(),
+        seat: seat.get(),
+        generation: 1,
+    };
+    let mut binding = Binding::new(id, Some(ipc::secret().unwrap()), false);
+    binding.statics = Some(Box::new(game.game_static(seat)));
+    let (choice, view) = game.view_for(seat).unwrap();
+    binding.observe(Box::new(view), Some((20, Box::new(choice))));
+    let offer = binding.reply(&Read::default(), None, None).unwrap();
+    let mut submit: Submit = serde_json::from_value(json!({
+        "decision_id": 19, "request_id": 1,
+        "answer": {"concede": "No path to a win or draw remains."}
+    }))
+    .unwrap();
+    assert_eq!(binding.prepare(&submit), Err("stale"));
+    submit.decision_id = offer["decision_id"].as_u64().unwrap();
+    assert!(matches!(
+        binding.prepare(&submit),
+        Ok(Some((_, PlayerAction::Concede)))
+    ));
+    assert_eq!(binding.prepare(&submit), Ok(None));
+}
+
+#[test]
 fn standing_pass_is_opt_in_and_scoped_to_the_current_offer() {
     let game = setup();
     let seat = PlayerId::new(1);

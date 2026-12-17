@@ -125,6 +125,13 @@ their standard tool result.
    from lost conversation context, request a full view. Stop on a terminal
    result or revoked pairing. Local tables stay untimed.
 
+When your side has no realistic path to a win or draw, you may concede
+your own seat. Use the current `decision_id` and a fresh `request_id` in
+`seat_submit`, with just `{"concede":"Lethal damage is unavoidable."}`
+as `answer`. Give a brief reason using only public information. If unsure,
+play on. Answer draw offers with `pick` and never concede for a player
+whose turn you control.
+
 Direct delivery is the default. To use the existing LLM priority stops,
 call `seat_ready {"priority_rail":true}` or set stops with `seat_stops`.
 This allows opted-in standing passes and empty combat declarations. An

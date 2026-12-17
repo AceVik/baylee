@@ -1,8 +1,7 @@
 //! What the model is told once, and the two tools it answers with.
 //!
-//! The system prompt is frozen text: it states the interface (how a
-//! decision arrives, how to answer, what the ids mean), never strategy,
-//! and nothing in it changes during a game, so a provider caches it with
+//! The system prompt explains the interface and the seat's play guidance.
+//! Nothing in it changes during a game, so a provider caches it with
 //! the deck prefix (`llm-seat.md` §5.1). Plans, `until` and `react` are
 //! `docs/llm-protocol.md` §"Plans"; `report` and `lookup` are §"Reports and
 //! lookups" there.
@@ -46,7 +45,7 @@ At the start of a new conversation, the game setup and your deck are repeated, t
 any saved notes. Decide from the current message and the conversation you can see.
 
 HOW TO ANSWER
-Answer every decision with exactly one call of the decide tool, naming the question in ask \
+To play on, call the decide tool once, naming the question in ask \
 (for example ask=\"q12\"). Choose from the QUESTION's list with pick (option ids such as a1 or \
 p, object ids such as #45, player ids such as P2); a question that takes another field says so \
 in its Answer line: attacks, blocks, number, piles or name. Use only ids the current question \
@@ -77,7 +76,13 @@ If the table refuses an answer, the tool result says why: answer the same questi
 When another player offers a draw, answer that question with pick=[\"y\"] to accept or \
 pick=[\"n\"] to reject and play on. Acceptance agrees to end the game in a draw if everyone \
 accepts; it is not a concession or an instruction to draw cards.
-Call concede instead only when you are certain to lose and want the game to end.
+
+CONCEDING
+On your own decision, you may call concede instead of decide if you see no realistic way for \
+you or your team to win or draw. Check responses, blocks and cards you could draw in time. \
+For example, you may concede before unavoidable lethal damage resolves. Low life or a bad \
+board alone is no reason to concede. If unsure, play on. Give the current ask and a short \
+reason using only public information.
 
 PLANS: SEVERAL STEPS IN ONE ANSWER
 When you know what comes next, add plan: the steps that answer the questions after this one, in \
@@ -179,9 +184,9 @@ the decide tool, {\"ask\": \"q12\", \"pick\": [\"a1\"], \"say\": \"...\"} and so
 const DECIDE: &str = "Answer the current decision. Fill ask, and the one field the question \
 asks for: pick, attacks, blocks, number, piles or name.";
 
-/// The `concede` tool's description.
-const CONCEDE: &str = "Concede the game: you lose it at once (CR 104.3a). Only when you are \
-certain to lose.";
+/// The same choice for tool calls and the JSON answer's reason field.
+const CONCEDE: &str = "You may concede your own seat when your side has no realistic path \
+to a win or draw. You lose immediately (CR 104.3a). Give a brief public reason.";
 
 /// The `decide` tool's input schema: the common fields, `report` and
 /// `lookup`.
@@ -363,7 +368,7 @@ pub fn answer_schema(extras: Extras) -> Value {
     let mut schema = decide_schema(extras);
     schema["properties"]["concede"] = json!({
         "type": "string",
-        "description": "Concede instead, with the reason: only when you are certain to lose."
+        "description": CONCEDE
     });
     schema
 }

@@ -145,6 +145,8 @@ struct Answer {
     piles: Option<Vec<Vec<String>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<String>,
+    /// Concede your own seat. Give a brief reason using only public information.
+    /// Omit this field when playing on.
     #[serde(skip_serializing_if = "Option::is_none")]
     concede: Option<String>,
     /// Existing Baylee priority hold boundary. Requires `priority_rail`.
@@ -281,7 +283,12 @@ fn catalog(reports: bool) -> Vec<Tool> {
         ),
         tool::<Submit>(
             "seat_submit",
-            "Answer the open decision and optionally wait for the next one. A spell listed more than once with different taps lets you choose which mana stays up: keep what an instant in your hand needs, or leave mana up as a bluff when that costs you little.",
+            "Answer the open decision and optionally wait for the next one. A spell listed more \
+             than once with different taps lets you choose which mana stays up: keep what an \
+             instant in your hand needs, or leave mana up as a bluff when that costs you little. \
+             On your own decision, you may instead submit answer={\"concede\":\"<brief public reason>\"} \
+             if your side has no realistic path to a win or draw. Check responses, blocks and \
+             draws you can reach in time. If unsure, play on. Answer draw offers with pick.",
             false,
         ),
         tool::<StopsInput>(

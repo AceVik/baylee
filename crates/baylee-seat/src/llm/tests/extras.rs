@@ -16,8 +16,8 @@ use prompt::Extras;
 /// seat's own stops too; 28 Nov 2026: a plan's cast waits for the seat's
 /// own stack, and "you" in a card's text is its controller; 9 Dec 2026: hard
 /// stops, which `until` does not pass, and which mana to leave up, bluffing
-/// included): every edit of
-/// [`prompt::SYSTEM`] is made here too, by
+/// included; 17 Dec 2026: voluntary concessions in lost positions).
+/// Every edit of [`prompt::SYSTEM`] is made here too, by
 /// hand, so that nothing changes it by accident.
 fn before() -> Value {
     serde_json::from_str(include_str!("prompt_before.json")).expect("the frozen prompt")
