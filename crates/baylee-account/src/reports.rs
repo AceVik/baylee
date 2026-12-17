@@ -158,9 +158,45 @@ impl Announced {
     }
 }
 
+/// Transient proof for the official gateway's Bughunter counter. Central
+/// resolves the admission, so the client never supplies an account number.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+pub struct BugHunterAttribution {
+    sid: [u8; 16],
+    request_id: [u8; 16],
+}
+
+impl BugHunterAttribution {
+    /// Only a live Central gateway session's canonical SID and a `UUIDv7`
+    /// retry key. Neither value belongs in a client dump or a log.
+    #[must_use]
+    pub fn new(sid: &str, request_id: [u8; 16]) -> Option<Self> {
+        let sid = id_from_hex(sid)?;
+        (sid != [0; 16] && request_id[6] >> 4 == 7 && request_id[8] >> 6 == 2)
+            .then_some(Self { sid, request_id })
+    }
+}
+
+impl std::fmt::Debug for BugHunterAttribution {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("BugHunterAttribution([REDACTED])")
+    }
+}
+
+impl Drop for BugHunterAttribution {
+    fn drop(&mut self) {
+        use zeroize::Zeroize as _;
+        self.sid.zeroize();
+        self.request_id.zeroize();
+    }
+}
+
 /// A report's metadata, as `POST /v1/reports` takes it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ReportIntake {
+    /// Only for a disclosed bug submission through the official bridge.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bughunter: Option<BugHunterAttribution>,
     /// What the gateway says of itself.
     pub gateway: GatewaySays,
     /// How it came.
@@ -299,6 +335,8 @@ impl ReportIntake {
                     }
         });
         let consistent = (self.channel == Channel::Gateway || self.game_id.is_none())
+            && (self.bughunter.is_none()
+                || (self.channel == Channel::Gateway && self.kind == ReportKind::Bug))
             && (self.crash.is_none() || self.kind == ReportKind::Crash);
         reporter
             && text
@@ -393,6 +431,7 @@ mod tests {
 
     fn intake() -> ReportIntake {
         ReportIntake {
+            bughunter: None,
             gateway: GatewaySays {
                 name: Some("Synthetic gateway".into()),
                 url: Some("https://gateway.example".into()),

@@ -68,7 +68,11 @@ pub(super) fn typing(
         for key in typed.read() {
             if key.state.is_pressed() && key.logical_key == Key::Escape {
                 desk.form.confirming = false;
-            } else if key.state.is_pressed() && key.logical_key == Key::Enter && !elsewhere {
+            } else if key.state.is_pressed()
+                && !key.repeat
+                && key.logical_key == Key::Enter
+                && !elsewhere
+            {
                 desk.send_by_key = Some(DeskPress::ConfirmSend);
             }
         }

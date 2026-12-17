@@ -1072,6 +1072,17 @@ hashes, which stay in the file only.
   was not running stays until the bound needs its room. The pictures are fetched from
   Central's website without a session or cookie, so Central sees the
   device's address ask for those keys.
+  The native client also keeps encrypted copies of event sleeves and
+  playmats the signed-in player was allowed to load in the collection or
+  at a table. They remain in the cache directory's `cosmetics/` across
+  sign-out and client updates, without automatic expiry. The player can
+  remove this directory while the client is closed. Files use an
+  account-derived key and opaque names. They contain only encrypted image
+  bytes, without account details, session credentials or a record of the
+  game. Central and each home gateway have separate cache namespaces. A
+  repeat request offers the image digest to the same service for a fresh
+  permission check. Guest views and the seasonal calendar illustration
+  leave no such files. See [the Advent calendar](client-lobby.md#the-advent-calendar).
 - **Browser:** `localStorage` keys `baylee:client-settings` (a kept guest's
   token included), `baylee:gateway` and one per stored document
   (`baylee:preferences.json`, `baylee:offline-decks.json`,
@@ -1240,8 +1251,22 @@ Kept apart from the table above so the two strands' rows merge cleanly.
   the client's build and a crash's message and place read out of its
   `client` object for Central's list, and that object and the record sent
   as gzip Central stores without unpacking. The pseudonym's key stays the
-  gateway's; Central never holds it, so it cannot tell whose account a
-  report came from. A reported chat message never goes there.
+  gateway's. Ordinary reports carry no account proof. A reported chat
+  message never goes there.
+- **Bughunter submissions** follow the [disclosed account flow](feedback.md#bughunter-account-credit).
+  For a manually submitted bug after the notice, the client can send an
+  independent retry UUID outside the diagnostic dump. The official gateway
+  adds a transient, verified Central session identifier to the intake
+  metadata. This lets Central identify the eligible account while filing
+  and recognize retries. Each submission uses a separate reporter alias
+  to avoid linking older pseudonymous reports. Neither identifier goes into
+  the uploaded client details, game record or triage views. Central keeps
+  a deduplication digest for the submission and a separate account credit
+  for qualifying bugs accepted from 2026-12-31 23:00 UTC. The counter
+  survives triage and report deletion, and is removed with the account.
+  Its visibility follows the profile settings. No existing report, guest,
+  standalone login, delegated chair, direct report, automatic crash or
+  feedback message is attributed through this mechanism.
 - **The feedback web UI (#311)** is for the service's admins, who are
   developers, not players. Its one cookie (`__Host-baylee-feedback`,
   `HttpOnly; Secure; SameSite=Strict`) holds the session token and is sent
@@ -1307,13 +1332,24 @@ report once it has it is theirs to describe.
   the feedback service the settings (`feedback_url`) or the build
   (`BAYLEE_FEEDBACK_PUBLIC_URL`) name, with no credential and the device's
   random id; knowing none, the form says so
-  and nothing is sent, to the gateway, Scryfall or anyone else. Before a
-  direct report goes, and before any report carrying a game's record, the
-  form shows a page listing where it goes and every part it carries, and
-  only its "Send now" sends.
+  and nothing is sent, to the gateway, Scryfall or anyone else. A direct
+  report, an account-linked bug or a report carrying a game's record
+  requires a review listing its destination and the parts it carries.
+  Only "Send now" submits the report.
   A crash report goes to the gateway the client was signed in to when it
   crashed, or, if none, to the live gateway every build knows
   (`gateway_list::PINNED`), and only once signed in there.
+- **Account attribution for bugs:** A native client with an active Central
+  login and a registered session at the official gateway discloses the
+  account link both on the form and on the review page. A confirmed Bug
+  submission includes a random, time-based UUIDv7 (`bughunter_request_id`)
+  outside the diagnostics. The client keeps it in memory through retries
+  of that draft in the same login. The gateway resolves the authenticated
+  account. The report body carries no account ID for this purpose.
+  Central can recognize repeat submissions before the counting period
+  begins on 1 January 2027 at 00:00 Berlin time. Old reports receive no
+  credit. Guest, direct and automatic crash reports, other topics and
+  reports from older clients omit this field.
 - **What, always:** the kind, the text the player wrote, this client's
   version and commit, and the game's id at the gateway when the report is
   written at a networked table. The gateway adds its own record of that

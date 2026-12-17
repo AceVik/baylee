@@ -3363,6 +3363,10 @@ bound.
   nowhere) reads none: the only record it files is one the client wrote of
   a game it hosted itself, checked as a record's shape and marked as the
   client's (`docs/feedback.md` §"To Baylee Central instead").
+  A reviewed manual `POST /reports` bug on the official gateway may include
+  `bughunter_request_id` beside `client`. Only the authenticated gateway
+  can add the live session proof for Central. Both values stay outside the
+  game record. See [account credit and retries](feedback.md#bughunter-account-credit).
 - **It names nobody.** Seats are numbers, and the gateway keeps which account
   sat where beside it (`game_record_seat`), a link that goes with the
   account (`ON DELETE SET NULL`) while the record stays. The seat names a
@@ -4377,9 +4381,10 @@ anything per person:
 - `registered` is every account that is not a guest; `guests.live` every
   guest account (each one a live session leads to, until the next sweep);
   `cap` is `null` for no cap.
-- `online.players` is what `GET /lobby/stats` calls `players_online`: the
-  accounts with a lobby socket open (`in_lobby`) together with those in a
-  chair of a running game (`seated`). `sessions_live` counts sessions that
+- The admin figure `online.players` combines all socket owners
+  (`in_lobby`) with accounts holding a chair of a running game (`seated`).
+  It includes held chairs and per-match ranked aliases that the public
+  `players_online` count excludes. `sessions_live` counts sessions that
   have not lapsed, which is not presence (a guest's lasts 30 days).
 - `games.running`, `local_running`, `waiting` and `seats_awaiting_engine`
   are `/health`'s. `recorded`, `started` and `finished` count game records
@@ -5001,6 +5006,13 @@ deliveries.
   sockets close.
 - **Presence**: the social socket counts the account online
   (`GET /lobby/stats`, the room grace) as a lobby socket does.
+
+Device statements bind both public keys to the current account tag. After
+a tag change, registering the same device with a new verified statement
+updates only its signature. The device keeps its original registration
+time and pending deliveries. The gateway broadcasts `keys_changed` so peers
+can fetch the current statement. A concurrent tag change invalidates the
+registration before it can store a signature for the old tag.
 
 ### Conversations and who is in them
 
@@ -5830,9 +5842,10 @@ concedes for every chair the house holds, which ends the game.
 **Losing the connection** (window or application close, a restart, a crash,
 the network, a lid closed). No departure request is sent, so the gateway waits:
 
-- *Presence* follows the sockets with no grace: `players_online` drops the
-  moment the account's last socket — `/lobby/ws`, or its own chair's seat
-  socket — closes. A chair held for a player is not the player being here.
+- *Presence* follows the sockets with no grace. Unless a seat bridge
+  is playing for the account, `players_online` drops the moment its last
+  lobby, social or player seat socket closes. Holding a disconnected
+  player's chair does not keep the player online.
   A lobby socket is pinged every 20 s and taken for dead after 50 s without
   a word (a pong counts), so a line that vanished without a FIN is found
   too. The client holds the lobby socket on the table screen and in the
@@ -6472,8 +6485,10 @@ notification, and each socket then renders its own page. A subscriber that
 falls behind is not replayed: every frame is the whole page, so the newest one
 is the only one worth having.
 
-Nothing is sent up the socket (the gateway reads it only to notice it
-closing). A change of search or page is a **different
+The client sends no application messages. On an unchanged page the
+gateway sends only WebSocket pings every 20 seconds. A pong resets the
+50-second silence deadline. The deadline also bounds a stalled page
+render or socket write. A change of search or page is a **different
 subscription**, so the client closes it and dials again with the new query;
 that keeps the socket's answer and the HTTP route's answer the same question,
 asked over two transports.
@@ -6495,10 +6510,13 @@ added field, not a new message, so `PROTOCOL_VERSION` does not move.
 Every listing, pushed or asked for, also carries `stats`, the three numbers
 of `GET /lobby/stats` below, so the lobby header needs no second request. A
 pushed page that would be byte-for-byte the one this socket was sent last is
-not sent again. An account's first socket opening or its last closing wakes
-the lobby at once if nothing came or went in the second before; whatever
-comes or goes within that second is told once, at its end, so
-`players_online` may lag about a second.
+not sent again. A change to `stats` alone is enough for a new page.
+An account's first socket opening or its last closing wakes the lobby
+immediately after a quiet second. Further arrivals and departures share
+one wake scheduled for the end of that second. Later changes do not
+postpone it. This adds up to one second of batching before scheduling,
+page rendering and transport. A reader catching up skips queued notices
+and renders the current page once.
 
 ### How busy it is: `GET /lobby/stats` (WG-0)
 
@@ -6508,9 +6526,12 @@ the listing is: the front door shows no counts. Three numbers and nothing
 else — no ids, no names, nothing per table — exact, not rounded, and read
 from memory at the moment of asking.
 
-- `players_online`: distinct accounts that have a socket open — the lobby's
-  (`/lobby/ws`) or their own chair's at a running game — together with those
-  whose seat bridge plays a chair of a running game. A chair held for a
+- `players_online` counts each account once across the lobby
+  (`/lobby/ws`), social and player seat sockets, together with accounts
+  whose seat bridge plays a chair of a running game. As in the activity
+  sent to Central, per-match ranked pseudonyms do not add players. A
+  person in a ranked duel counts via their own account's sockets.
+  `/health` uses the same count. A chair held for a
   player whose connection is gone does not count them
   (§"Leaving, and losing the connection"). Not a count of sessions: a session
   lives twelve hours after its last request, a guest's a month, and neither

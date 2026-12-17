@@ -263,6 +263,9 @@ ReportConfirmPlayerNames =
 # Arguments: gateway
 ReportGoesGateway = Goes to { $gateway } with your session
 
+# Visible on the form and its mandatory review before account-linked bugs are sent.
+ReportAccountBug = Baylee links this bug report to your account. From 1 January 2027 at 00:00 CET, each new bug report counts once.
+
 # Opens the report form.
 ReportOpen = Report a problem
 

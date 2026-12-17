@@ -84,6 +84,7 @@ ReportConfirmPlayerNames =
        *[other] { $count } 個玩家名稱
     }
 ReportGoesGateway = 隨你的工作階段傳送至 { $gateway }
+ReportAccountBug = Baylee 會將這份錯誤回報連結至你的帳號。自柏林時間 2027 年 1 月 1 日 00:00 起，每份新回報只計算一次。
 ReportOpen = 回報問題
 ReportTopic = 類別
 ReportDescription = 說明

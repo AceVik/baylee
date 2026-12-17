@@ -42,11 +42,13 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use base64::Engine as _;
+use baylee_account::reports::BugHunterAttribution;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::{ErrorBody, Shared, err};
 
+mod bughunter;
 mod central;
 pub mod direct;
 
@@ -283,7 +285,7 @@ pub enum ReportKind {
     Other,
 }
 
-/// The request body (frozen: `docs/feedback.md`).
+/// The request body (`docs/feedback.md`).
 ///
 /// @description A bug report, crash report or feedback. It is about one
 /// game of this gateway's (`game_id`), one the client hosted itself
@@ -293,6 +295,11 @@ pub enum ReportKind {
 struct Report {
     /// @description What it is about.
     kind: ReportKind,
+    /// @description Optional lowercase hyphenated `UUIDv7` for one disclosed
+    /// Bughunter submission on the official gateway. Retain on retry.
+    /// Only for a Central account's own bug. Older clients omit it.
+    #[serde(default)]
+    bughunter_request_id: Option<String>,
     /// @description What the player says, at most 20000 characters.
     text: String,
     /// @description The game of this gateway's it is about, at most 128
@@ -544,13 +551,16 @@ impl Reporter<'_> {
 /// game it names when the reporter sat at it (or the client's own record of
 /// a local game); never a name, address or IP. 64 reports an hour per
 /// account, or as many as the operator sets (`BAYLEE_REPORTS_PER_HOUR`);
-/// one that was not taken is not counted.
+/// one that was not taken is not counted. The optional
+/// `bughunter_request_id` asks the official gateway to transmit a verified
+/// session reference to Central for retry detection and account credit.
+/// Credit starts at 2026-12-31T23:00:00Z by Central's first acceptance.
 /// @tag Reports
 /// @security bearer
 /// @insert `SessionRefusals`
 /// @body `$Report`
 /// @return 201: `$ReportReceipt` "The feedback service took it, or Central filed it (its parts follow)"
-/// @return 400: `$ErrorBody` "Not a report: not JSON, an unknown `kind`, no `text` (for Central: none left once what it does not show is taken out), `client` not an object, a `game_id` over 128 characters (for Central: or not printable ASCII), or a `local_record` beside a `game_id` or not base64 of gzip (for Central: or not a game record)"
+/// @return 400: `$ErrorBody` "Not a report: not JSON, an unknown `kind`, an invalid or ineligible `bughunter_request_id`, no `text` (for Central: none left once what it does not show is taken out), `client` not an object, a `game_id` over 128 characters (for Central: or not printable ASCII), or a `local_record` beside a `game_id` or not base64 of gzip (for Central: or not a game record)"
 /// @return 413: `$ErrorBody` "The text is over 20000 characters, `client` over 2 MiB, or the `local_record` over 4 MiB (for Central: or over 32 MiB unpacked); a body over 7.58 MiB is refused before it is read, in plain text"
 /// @return 429: `$ErrorBody` "64 reports in the last hour from this account (or the operator's `BAYLEE_REPORTS_PER_HOUR`)"
 /// @return 500: `$ErrorBody` "The report could not be encoded"
@@ -564,12 +574,19 @@ pub async fn post_report(
     let session = crate::authed_session(&state, &headers).await?;
     let to = destination(&state)?;
     let (report, local) = validate(&body).map_err(|(status, why)| err(status, why))?;
+    let attribution = bughunter::for_report(
+        &session,
+        matches!(&to, To::Central(bridge) if bridge.official()),
+        &report,
+    )
+    .map_err(|why| err(StatusCode::BAD_REQUEST, why))?;
     forward(
         &state,
         to,
         &Reporter::Account(&session.account_id),
         &report,
         local,
+        attribution,
     )
     .await
 }
@@ -631,6 +648,12 @@ pub(crate) async fn post_chair_report(
     crate::routes::seat_socket::authorize_seat_bearer(&state, &id, &headers).await?;
     let to = destination(&state)?;
     let (mut report, local) = validate(&body).map_err(|(status, why)| err(status, why))?;
+    if report.bughunter_request_id.is_some() {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "a chair cannot claim a bug report",
+        ));
+    }
     if local.is_some() {
         return Err(err(
             StatusCode::BAD_REQUEST,
@@ -669,7 +692,7 @@ pub(crate) async fn post_chair_report(
     // its HTTP connection. Only this incarnation can reclaim a failed send.
     tokio::spawn(async move {
         let reporter = Reporter::Delegate { host: &host, seat };
-        let filed = forward(&state, to, &reporter, &report, None).await;
+        let filed = forward(&state, to, &reporter, &report, None, None).await;
         if filed.is_err() {
             let mut lobby = state.lobby.lock();
             if let Ok((game, current)) = crate::chair::by_seat_token(&mut lobby, &id, &headers)
@@ -701,6 +724,7 @@ async fn forward(
     reporter: &Reporter<'_>,
     report: &Report,
     local: Option<central::RecordBytes>,
+    attribution: Option<BugHunterAttribution>,
 ) -> Result<(StatusCode, Json<Created>), (StatusCode, Json<ErrorBody>)> {
     let feedback = &state.feedback;
     let account = reporter.account();
@@ -744,14 +768,21 @@ async fn forward(
             url: feedback.public_url.as_deref(),
             version: baylee_build::short(),
         },
-        reporter: feedback.pseudonym(account),
+        reporter: bughunter::reporter(
+            feedback,
+            account,
+            report
+                .bughunter_request_id
+                .as_deref()
+                .filter(|_| attribution.is_some()),
+        ),
         report,
         game_id,
         record,
     };
     let sent = match to {
         To::Service(url) => to_service(feedback, url, out).await,
-        To::Central(bridge) => to_central(feedback, bridge, slot, out).await,
+        To::Central(bridge) => to_central(feedback, bridge, slot, out, attribution).await,
     };
     let report_id = sent.inspect_err(|_| give_back())?;
     Ok((StatusCode::CREATED, Json(Created { report_id })))
@@ -812,6 +843,7 @@ async fn to_central(
     bridge: std::sync::Arc<crate::central::Bridge>,
     slot: Option<tokio::sync::OwnedSemaphorePermit>,
     out: Outgoing<'_>,
+    attribution: Option<BugHunterAttribution>,
 ) -> Result<String, (StatusCode, Json<ErrorBody>)> {
     use baylee_account::reports::{GatewaySays, said};
     let says = central::Said {
@@ -828,7 +860,7 @@ async fn to_central(
         client: &out.report.client,
         build: None,
     };
-    file_with_central(feedback, bridge, &says, out.record, slot).await
+    file_with_central(feedback, bridge, &says, out.record, slot, attribution).await
 }
 
 /// Files `said` with Central through `bridge`, for either route: a client's
@@ -841,16 +873,22 @@ async fn file_with_central(
     said: &central::Said<'_>,
     record: Option<central::RecordBytes>,
     slot: Option<tokio::sync::OwnedSemaphorePermit>,
+    attribution: Option<BugHunterAttribution>,
 ) -> Result<String, (StatusCode, Json<ErrorBody>)> {
     use baylee_account::reports::RecordOrigin;
     let record = match record {
         Some(r) if r.origin == RecordOrigin::Client => Some(checked(r).await?),
         other => other,
     };
-    let filing = central::prepare(said, record).map_err(|why| err(StatusCode::BAD_REQUEST, why))?;
+    let mut filing =
+        central::prepare(said, record).map_err(|why| err(StatusCode::BAD_REQUEST, why))?;
+    // The verified SID exists only for this metadata POST. In particular it
+    // never passes through the client attachment encoder or the upload task.
+    filing.intake.bughunter = attribution;
     let filer = bridge.clone();
     let (filed, filing) = tokio::task::spawn_blocking(move || {
         let filed = filer.file_report(&filing.intake);
+        filing.intake.bughunter = None;
         (filed, filing)
     })
     .await

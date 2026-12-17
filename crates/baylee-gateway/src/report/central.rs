@@ -147,6 +147,7 @@ pub(super) fn prepare(
     let client = client_part(said.client);
     let record = record.and_then(record_part);
     let intake = ReportIntake {
+        bughunter: None,
         gateway: said.gateway.clone(),
         channel: said.channel,
         reporter: said.reporter.clone(),

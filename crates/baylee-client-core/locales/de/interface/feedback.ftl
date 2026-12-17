@@ -83,6 +83,7 @@ ReportConfirmPlayerNames =
        *[other] { $count } Spielernamen
     }
 ReportGoesGateway = Geht mit deiner Sitzung an { $gateway }
+ReportAccountBug = Baylee ordnet diese Fehlermeldung deinem Konto zu. Ab dem 1. Januar 2027 um 00:00 Uhr MEZ zählt jede neue Fehlermeldung einmal.
 ReportOpen = Problem melden
 ReportTopic = Kategorie
 ReportDescription = Beschreibung

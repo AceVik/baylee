@@ -84,6 +84,7 @@ ReportConfirmPlayerNames =
        *[other] プレイヤー名{ $count }件
     }
 ReportGoesGateway = セッションとともに{ $gateway }へ送信
+ReportAccountBug = Baylee はこの不具合報告をあなたのアカウントに紐付けます。2027年1月1日午前0時（ベルリン時間）から、新しい報告を1件ずつ数えます。
 ReportOpen = 問題を報告
 ReportTopic = カテゴリ
 ReportDescription = 説明

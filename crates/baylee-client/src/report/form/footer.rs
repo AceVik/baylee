@@ -409,7 +409,7 @@ pub(in crate::report) fn sync_footer(
         && desk.form.needs_confirmation(
             &desk.gathered,
             &settings.reports,
-            via(
+            desk.via(
                 &route,
                 settings.report_device.as_deref().unwrap_or_default(),
             ),

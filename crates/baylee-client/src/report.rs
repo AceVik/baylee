@@ -40,6 +40,7 @@ use bevy::prelude::*;
 use crate::lobby::LobbyState;
 use crate::settings::ClientSettings;
 
+mod attribution;
 mod corner;
 mod diagnostics;
 mod field;
@@ -95,6 +96,8 @@ pub struct ReportDesk {
     swallow: bool,
     /// The form's state.
     form: ReportForm,
+    /// Optional gateway envelope for a reviewed bug, outside the dump.
+    attribution: attribution::Attribution,
     /// What the form may attach, collected when it opened.
     gathered: Gathered,
     /// Whether the screenshot is still being taken or encoded.
@@ -916,11 +919,8 @@ fn ask_to_send(
         return;
     }
     let device = settings.report_device.clone().unwrap_or_default();
-    let via = if route.is_direct() {
-        Via::Direct { device: &device }
-    } else {
-        Via::Gateway
-    };
+    desk.start_review();
+    let via = desk.via(&route, &device);
     let gathered = desk.gathered.clone();
     if desk.form.ask_to_send(&gathered, &settings.reports, via) {
         send(desk, holders, settings, answers);
@@ -955,7 +955,10 @@ fn send(
     settings: &mut ClientSettings,
     answers: &Answers,
 ) {
-    if !desk.open || desk.preparing(&settings.reports) {
+    if !desk.open
+        || desk.preparing(&settings.reports)
+        || !desk.accepts_review(attribution::session(holders.lobby.as_deref()))
+    {
         return;
     }
     let keyring = holders.keyring(settings);
@@ -963,15 +966,17 @@ fn send(
     desk.paste = None;
     desk.copied = None;
     desk.reveal_outcome = true;
-    match route(holders.lobby.as_deref(), settings) {
+    let route = route(holders.lobby.as_deref(), settings);
+    match route {
         Route::Gateway(_) => {
             let Some((gateway, token)) = session(holders.lobby.as_deref()) else {
                 return;
             };
             let consent = settings.reports.clone();
-            let Some(json) =
-                desk.form
-                    .prepare(&gathered, &consent, &keyring.secrets(), Via::Gateway)
+            let via = desk.via(&route, "");
+            let Some(json) = desk
+                .form
+                .prepare(&gathered, &consent, &keyring.secrets(), via)
             else {
                 return;
             };
@@ -1043,6 +1048,9 @@ fn answers(answers: Res<Answers>, mut desk: ResMut<ReportDesk>) {
         match answer {
             Answer::Form(status, body) => {
                 desk.form.answered(status, &body);
+                if matches!(desk.form.status, Status::Sent(_)) {
+                    desk.attribution = attribution::Attribution::default();
+                }
                 desk.background_answer = !desk.open;
                 desk.reveal_outcome = true;
             }

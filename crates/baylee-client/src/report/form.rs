@@ -25,7 +25,6 @@ use std::hash::{Hash, Hasher};
 use baylee_client_core::bugreport::refs::{CardRef, RefZone};
 use baylee_client_core::bugreport::{
     Category, CrashConsent, Kind, MAX_TEXT_CHARS, Part, RecordConsent, Route, Status, Suggestion,
-    Via,
 };
 use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::app::Inherited;
@@ -289,6 +288,7 @@ fn signature(
     let mut hash = std::collections::hash_map::DefaultHasher::new();
     desk.form.send_record.hash(&mut hash);
     desk.form.confirming.hash(&mut hash);
+    desk.bug_request().hash(&mut hash);
     desk.gathered.local_record.is_some().hash(&mut hash);
     format!("{route:?}{:?}", settings.report_device).hash(&mut hash);
     desk.open.hash(&mut hash);
@@ -391,6 +391,10 @@ pub(super) fn draw(
         return;
     }
     let route = super::route(lobby.as_deref(), &settings);
+    if desk.open {
+        desk.bypass_change_detection()
+            .refresh_attribution(super::attribution::session(lobby.as_deref()));
+    }
     let window = windows.single().map_or(Vec2::new(1280.0, 800.0), |w| {
         Vec2::new(w.width(), w.height())
     });
@@ -437,6 +441,7 @@ pub(super) fn draw(
     let surface = if desk.asking && !desk.open {
         Some(crash_question(&mut commands, kit, lang))
     } else if desk.open && desk.form.confirming {
+        desk.review_drawn();
         Some(confirmation(
             &mut commands,
             &desk,
@@ -817,6 +822,14 @@ fn form(
         body.push(chip_row(commands, desk, kit, lang, list));
     }
     body.push(report_meta(commands, kit, lang, desk, route));
+    if desk.bug_request().is_some() {
+        body.push(delivery::included(
+            commands,
+            kit,
+            Phrase::ReportAccountBug.text(lang),
+            tokens::ACCENT,
+        ));
+    }
     if desk.form.preview {
         body.push(preview_pane(commands, desk, settings, route, kit, lang));
     }
@@ -1082,7 +1095,7 @@ fn preview_pane(
         .unwrap_or(DEVICE_TO_BE_MADE);
     let full = desk
         .form
-        .preview_text(&desk.gathered, &settings.reports, via(route, device));
+        .preview_text(&desk.gathered, &settings.reports, desk.via(route, device));
     let total = full.chars().count();
     let mut shown: String = full.chars().take(PREVIEW_CHARS).collect();
     if total > PREVIEW_CHARS {
@@ -1125,15 +1138,6 @@ fn preview_pane(
     delivery::wrap(commands, text);
     commands.entity(pane).add_children(&[title, always, text]);
     pane
-}
-
-/// How a report goes by `route`, for the form's own calls.
-fn via<'a>(route: &Route, device: &'a str) -> Via<'a> {
-    if route.is_direct() {
-        Via::Direct { device }
-    } else {
-        Via::Gateway
-    }
 }
 
 /// A direct route's service, as the form names it: its address without
@@ -1207,7 +1211,7 @@ pub(super) fn part_lines(
 ) -> Vec<(String, Color)> {
     let device = settings.report_device.as_deref().unwrap_or_default();
     desk.form
-        .parts(&desk.gathered, &settings.reports, via(route, device))
+        .parts(&desk.gathered, &settings.reports, desk.via(route, device))
         .into_iter()
         .map(|part| match part {
             Part::Text(chars) => (
@@ -1263,7 +1267,16 @@ fn confirmation(
         tokens::INK,
     );
     delivery::wrap(commands, destination);
-    let mut lines = vec![destination, delivery::summary(commands, kit, desk)];
+    let mut lines = vec![destination];
+    if desk.bug_request().is_some() {
+        lines.push(delivery::included(
+            commands,
+            kit,
+            Phrase::ReportAccountBug.text(lang),
+            tokens::ACCENT,
+        ));
+    }
+    lines.push(delivery::summary(commands, kit, desk));
     for (said, colour) in part_lines(desk, settings, route, lang) {
         lines.push(delivery::included(commands, kit, &said, colour));
     }
@@ -1341,6 +1354,62 @@ fn crash_question(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
 
 #[cfg(test)]
 mod send_cap_tests {
+    #[test]
+    fn account_bug_notice_is_on_the_draft_and_review_but_never_on_a_guest_report() {
+        use super::*;
+        let fonts = UiFonts::default();
+        let settings = ClientSettings::default();
+        let kit = kit_for(
+            &fonts,
+            Vec2::new(768., 540.),
+            InputClass::Pointer,
+            Lang::De,
+            1.,
+        );
+        let route = Route::Gateway(baylee_client_core::lobby::gateway_list::PINNED.into());
+        let notice = Phrase::ReportAccountBug.text(Lang::De);
+        for (epoch, kind, expected) in [
+            (Some((2, 3)), Kind::Bug, 1),
+            (Some((2, 3)), Kind::Feedback, 0),
+            (None, Kind::Bug, 0),
+        ] {
+            let mut desk = ReportDesk::default();
+            desk.refresh_attribution(epoch);
+            desk.form.kind = kind;
+            desk.form.paste("Die Karte fehlt.");
+            for review in [false, true] {
+                let mut world = World::new();
+                if review {
+                    confirmation(
+                        &mut world.commands(),
+                        &desk,
+                        &settings,
+                        &route,
+                        kit,
+                        Lang::De,
+                    );
+                } else {
+                    form(
+                        &mut world.commands(),
+                        &desk,
+                        &settings,
+                        &route,
+                        kit,
+                        Lang::De,
+                        false,
+                    );
+                }
+                world.flush();
+                let count = world
+                    .query::<&Text>()
+                    .iter(&world)
+                    .filter(|text| text.0 == notice)
+                    .count();
+                assert_eq!(count, expected, "{kind:?} review={review}");
+            }
+        }
+    }
+
     /// The report's Send cap is in the face its label is set in, on macOS and
     /// elsewhere: it was "⌘↵", neither of which Alegreya Sans has, and stood as
     /// an empty cap beside the word (feedback of 28.10.2026).
