@@ -104,6 +104,16 @@ impl Bounds {
         exact_side: None,
     };
 
+    /// Validate frame geometry without allocating or trusting a wrapping area.
+    #[must_use]
+    pub fn contains_frame(&self, width: u32, height: u32) -> bool {
+        (1..=self.max_side).contains(&width)
+            && (1..=self.max_side).contains(&height)
+            && width
+                .checked_mul(height)
+                .is_some_and(|area| area <= self.max_pixels())
+    }
+
     /// The most pixels one frame may hold, which the decoder is told.
     #[must_use]
     pub fn max_pixels(&self) -> u32 {

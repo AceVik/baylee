@@ -1,10 +1,12 @@
-//! Bounded, immutable, privately scoped render textures. Each cold request
-//! obtains fresh account/seat authorization; scopes never substitute for one another.
+//! Bounded, privately scoped render textures. Each cold request obtains
+//! fresh authorization before two scopes can share their displayed pixels.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub(super) mod motion;
 #[cfg(test)]
 mod tests;
 use super::{
-    AccountHandle, AssetMeta, AssetScope, Book, DecodeCasual, Error, ForgetMatch, LoadReward,
-    LoadScoped,
+    AccountHandle, AssetMeta, AssetScope, Book, COLLECTION_PAGE_SIZE, DecodeCasual, Error,
+    ForgetMatch, Item, LoadReward, LoadScoped, Screen,
 };
 use bevy::prelude::*;
 use std::{
@@ -26,7 +28,7 @@ struct Pending {
     scope: AssetScope,
     meta: AssetMeta,
     cancelled: Arc<AtomicBool>,
-    rx: Mutex<mpsc::Receiver<Result<Image, Error>>>,
+    rx: Mutex<mpsc::Receiver<Result<Decoded, Error>>>,
 }
 impl Drop for Pending {
     fn drop(&mut self) {
@@ -38,12 +40,29 @@ struct Ready {
     meta: AssetMeta,
     image: Handle<Image>,
 }
+struct Decoded {
+    poster: Image,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    carrier: Option<Arc<[u8]>>,
+}
+
+impl Decoded {
+    fn read(bytes: &[u8], meta: AssetMeta) -> Result<Self, Error> {
+        Ok(Self {
+            poster: decode(bytes, meta)?,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            carrier: motion::carrier(bytes, meta),
+        })
+    }
+}
 #[derive(Default)]
 pub(super) struct Library {
     queue: VecDeque<Task>,
     pending: Option<Pending>,
     ready: VecDeque<Ready>,
     errors: VecDeque<(AssetScope, Error)>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    clips: motion::Clips,
 }
 
 impl Library {
@@ -68,6 +87,72 @@ impl Library {
     ) {
         self.ready.push_back(Ready { scope, meta, image });
     }
+    #[cfg(all(
+        feature = "dev-control",
+        not(any(target_os = "android", target_os = "ios"))
+    ))]
+    pub(super) fn insert_from_webp(
+        &mut self,
+        scope: AssetScope,
+        meta: AssetMeta,
+        image: Handle<Image>,
+        bytes: &[u8],
+    ) {
+        let image = self.shared(&meta).unwrap_or(image);
+        if let Some(carrier) = motion::carrier(bytes, meta) {
+            self.clips.add(
+                image.id(),
+                meta,
+                carrier,
+                matches!(scope, AssetScope::Owned { .. }),
+            );
+        }
+        self.ready.push_back(Ready { scope, meta, image });
+    }
+
+    // Called after the new scope's complete authorization and verification.
+    // Finish, framing and seat are material properties, independent of pixels.
+    fn shared(&self, meta: &AssetMeta) -> Option<Handle<Image>> {
+        self.ready
+            .iter()
+            .find(|r| {
+                !matches!(r.scope, AssetScope::Calendar { .. })
+                    && r.meta.digest == meta.digest
+                    && r.meta.width == meta.width
+                    && r.meta.height == meta.height
+                    && r.meta.size == meta.size
+            })
+            .map(|r| r.image.clone())
+    }
+
+    fn publish(
+        &mut self,
+        images: &mut Assets<Image>,
+        scope: AssetScope,
+        meta: AssetMeta,
+        decoded: Decoded,
+    ) {
+        let calendar = matches!(scope, AssetScope::Calendar { .. });
+        let image = if calendar {
+            images.add(decoded.poster)
+        } else {
+            let shared = self.shared(&meta);
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            let shared = shared.or_else(|| self.clips.pinned(images, &meta));
+            shared.unwrap_or_else(|| images.add(decoded.poster))
+        };
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if let Some(carrier) = decoded.carrier {
+            self.clips.add(
+                image.id(),
+                meta,
+                carrier,
+                matches!(scope, AssetScope::Owned { .. }),
+            );
+        }
+        self.ready.retain(|r| r.scope != scope);
+        self.ready.push_back(Ready { scope, meta, image });
+    }
     /// Every picture fetched, with what it is the picture of.
     pub(super) fn ready(&self) -> impl Iterator<Item = (&AssetScope, &AssetMeta, &Handle<Image>)> {
         self.ready.iter().map(|r| (&r.scope, &r.meta, &r.image))
@@ -81,6 +166,38 @@ impl Library {
     pub(super) fn want(&mut self, scope: AssetScope, meta: AssetMeta) {
         self.queue(scope, meta, None);
     }
+
+    /// The six collection tiles rebuild together as images arrive. Keep
+    /// this page warm and one slot free for a newly earned reward. A failed
+    /// tile waits for an explicit item open instead of retrying every frame.
+    fn collection(&mut self, page: &[Item]) {
+        for item in page {
+            let scope = AssetScope::Owned { item: item.id };
+            if self.error(scope).is_none() {
+                self.want(scope, item.asset);
+            }
+        }
+        let capacity = 4.max(page.len() + 1);
+        let mut count = self
+            .ready
+            .iter()
+            .filter(|r| matches!(r.scope, AssetScope::Owned { .. }))
+            .count();
+        if count <= capacity {
+            return;
+        }
+        self.ready.retain(|ready| {
+            let AssetScope::Owned { item } = ready.scope else {
+                return true;
+            };
+            if count <= capacity || page.iter().any(|entry| entry.id == item) {
+                return true;
+            }
+            count -= 1;
+            false
+        });
+    }
+
     fn queue(&mut self, scope: AssetScope, meta: AssetMeta, bytes: Option<Vec<u8>>) {
         if self.image(&scope, &meta).is_some()
             || self
@@ -137,7 +254,7 @@ impl Library {
                     (None, None) => Err(Error::Unavailable),
                 };
                 if !stop.load(Ordering::Acquire) {
-                    let _ = tx.send(bytes.and_then(|bytes| decode(&bytes, meta)));
+                    let _ = tx.send(bytes.and_then(|bytes| Decoded::read(&bytes, meta)));
                 }
             })
             .is_err()
@@ -155,7 +272,7 @@ impl Library {
     }
 }
 
-fn decode(bytes: &[u8], meta: AssetMeta) -> Result<Image, Error> {
+pub(super) fn decode(bytes: &[u8], meta: AssetMeta) -> Result<Image, Error> {
     baylee_account::check_advent_image(&meta, bytes)?;
     let expected = (u32::from(meta.width), u32::from(meta.height));
     let mut source = image::ImageReader::with_format(Cursor::new(bytes), image::ImageFormat::WebP);
@@ -228,31 +345,9 @@ pub(super) fn poll(
         && let Some(p) = book.media.pending.take()
     {
         match result {
-            Ok(image) => {
+            Ok(decoded) => {
                 changed = true;
-                book.media.ready.retain(|r| r.scope != p.scope);
-                book.media.ready.push_back(Ready {
-                    scope: p.scope,
-                    meta: p.meta,
-                    image: images.add(image),
-                });
-                while book
-                    .media
-                    .ready
-                    .iter()
-                    .filter(|r| matches!(r.scope, AssetScope::Owned { .. }))
-                    .count()
-                    > 4
-                {
-                    if let Some(i) = book
-                        .media
-                        .ready
-                        .iter()
-                        .position(|r| matches!(r.scope, AssetScope::Owned { .. }))
-                    {
-                        book.media.ready.remove(i);
-                    }
-                }
+                book.media.publish(&mut images, p.scope, p.meta, decoded);
             }
             Err(error) => book.media.failed(p.scope, error),
         }
@@ -264,6 +359,17 @@ pub(super) fn poll(
             changed = true;
         }
     }
+    if account.as_ref().is_some_and(AccountHandle::is_active) {
+        let page = if book.screen == Screen::Gallery {
+            let start = book.inventory_page.min(book.max_page()) * COLLECTION_PAGE_SIZE;
+            &book.inventory[start..(start + COLLECTION_PAGE_SIZE).min(book.inventory.len())]
+        } else {
+            &[]
+        };
+        book.media.collection(page);
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    book.media.clips.prune(&images, &book.media.ready);
     changed |= book.media.ready.len() != ready_before;
     // A worker that cannot start has already recorded a failure. No reply
     // will arrive later to refresh the inventory or unlock the retry.

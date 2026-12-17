@@ -1077,7 +1077,9 @@ hashes, which stay in the file only.
   at a table. They remain in the cache directory's `cosmetics/` across
   sign-out and client updates, without automatic expiry. The player can
   remove this directory while the client is closed. Files use an
-  account-derived key and opaque names. They contain only encrypted image
+  account-derived key and opaque names. An animated design includes the
+  poster and the loop in the same encrypted file. The local decoder receives
+  the animation over a pipe. These files contain only encrypted image
   bytes, without account details, session credentials or a record of the
   game. Central and each home gateway have separate cache namespaces. A
   repeat request offers the image digest to the same service for a fresh
@@ -1347,8 +1349,11 @@ report once it has it is theirs to describe.
   of that draft in the same login. The gateway resolves the authenticated
   account. The report body carries no account ID for this purpose.
   Central can recognize repeat submissions before the counting period
-  begins on 1 January 2027 at 00:00 Berlin time. Old reports receive no
-  credit. Guest, direct and automatic crash reports, other topics and
+  begins on 1 January 2027 at 00:00 Berlin time. A separate 2026 starting
+  count requires consent and manual confirmation from player information,
+  reports and, where available, screenshots. Central stores the aggregate and
+  release time against the account. No report identifiers enter this import.
+  Guest, direct and automatic crash reports, other topics and
   reports from older clients omit this field.
 - **What, always:** the kind, the text the player wrote, this client's
   version and commit, and the game's id at the gateway when the report is

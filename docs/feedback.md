@@ -76,8 +76,10 @@ submission determines its time. From **1 January 2027, 00:00 Europe/Berlin**
 ID is used before the cutoff too, so a retry across midnight cannot count
 an earlier submission again. Closed, rejected or duplicate triage statuses
 leave the counter unchanged. A new submission about the same issue and a
-technical retry are different operations. Neither historical reports nor
-anonymous submissions receive retroactive credit.
+technical retry are different operations. This path never credits anonymous
+or earlier submissions. Separately, Central can accept a manually confirmed
+2026 starting count per consenting human account. It becomes visible at the
+same cutoff and never changes the reports or links them in the database.
 
 Deploy Central's matching intake and database migration first, then the
 gateway, then the client. A Central release unaware of the proof rejects
