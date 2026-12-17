@@ -52,7 +52,7 @@ card!(
             ),
             mode!(&[Effect::continuous(
                 &EFFECT2,
-                Modifier::AddKeyword(KeywordSet::CANT_BLOCK),
+                Modifier::CantBlock(&Filter::Any),
                 Duration::UntilEndOfTurn
             )])
         ]

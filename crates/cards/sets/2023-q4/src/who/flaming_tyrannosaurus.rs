@@ -34,7 +34,7 @@ card!(
                     amount: Amount::Fixed(3),
                     target: TargetSpec::AnyTarget
                 },
-                Effect::AddCounter {
+                Effect::AddCounterSource {
                     kind: CounterKind::P1P1,
                     amount: Amount::Fixed(1)
                 }

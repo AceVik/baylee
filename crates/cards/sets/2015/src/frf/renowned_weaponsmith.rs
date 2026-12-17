@@ -7,7 +7,10 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static SEARCH1: Filter = Filter::Or(&[
+static SPEND_ABILITY1: Filter =
+    Filter::And(&[Filter::ARTIFACT, Filter::InZone(ZoneRef::Battlefield)]);
+
+static SEARCH2: Filter = Filter::Or(&[
     Filter::Named("Heart-Piercer Bow"),
     Filter::Named("Vial of Dragonfire"),
 ]);
@@ -27,15 +30,17 @@ card!(
         toughness = Some(3),
     ),],
     abilities = &[
-        mana_ability!(&[Effect::mana(ManaColor::Colorless, 2).restricted_for(
-            &Filter::ARTIFACT,
-            SpendRider::None,
-            ManaUse::SpellsOrAbilities
-        )]),
+        mana_ability!(&[Effect::mana(ManaColor::Colorless, 2)
+            .restricted_for(
+                &Filter::ARTIFACT,
+                SpendRider::None,
+                ManaUse::SpellsOrAbilities
+            )
+            .for_abilities_matching(&SPEND_ABILITY1)]),
         activated!(
             cost!("{U}", TapSelf),
             &[Effect::SearchLibrary {
-                filter: &SEARCH1,
+                filter: &SEARCH2,
                 finds: &[Find::HAND],
                 optional: false
             }]

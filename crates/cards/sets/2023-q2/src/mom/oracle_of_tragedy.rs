@@ -36,7 +36,7 @@ card!(
                     }
                 ]),
                 mode!(
-                    &[Effect::ShuffleTargetsIntoOwnersLibraries],
+                    &[Effect::ShuffleTargetsIntoYourLibrary],
                     targets = Some(TargetReq::up_to(
                         TargetSpec::CardInGraveyard(&TARGET1, PlayerRel::You),
                         4
@@ -55,7 +55,7 @@ card!(
                     }
                 ]),
                 mode!(
-                    &[Effect::ShuffleTargetsIntoOwnersLibraries],
+                    &[Effect::ShuffleTargetsIntoYourLibrary],
                     targets = Some(TargetReq::up_to(
                         TargetSpec::CardInGraveyard(&TARGET1, PlayerRel::You),
                         4

@@ -11,7 +11,7 @@ card!(
     oracle_id = "1d34e78e-4fe9-44e1-88d3-a98fd64555a9",
     scryfall_id = "25344729-19a5-496f-8e6f-ce7b69afdc68",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Dread Cacodemon",
         mana_cost = mana!("{7}{B}{B}{B}"),

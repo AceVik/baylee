@@ -10,7 +10,10 @@ use baylee_core::generated::subtypes;
 
 static TARGET1: Filter = Filter::And(&[Filter::CREATURE, Filter::ARTIFACT]);
 
-static COST2: Filter = Filter::And(&[
+static SPEND_ABILITY2: Filter =
+    Filter::And(&[Filter::ARTIFACT, Filter::InZone(ZoneRef::Battlefield)]);
+
+static COST3: Filter = Filter::And(&[
     Filter::CREATURE,
     Filter::HasColor(ColorSet::from_slice(&[Color::Blue])),
     Filter::ControlledByYou,
@@ -50,12 +53,14 @@ card!(
             target = Some(TargetSpec::Object(&TARGET1))
         ),
         mana_ability!(
-            cost!(TapOther(&COST2)),
-            &[Effect::mana(ManaColor::Colorless, 2).restricted_for(
-                &Filter::ARTIFACT,
-                SpendRider::None,
-                ManaUse::SpellsOrAbilities
-            )]
+            cost!(TapOther(&COST3)),
+            &[Effect::mana(ManaColor::Colorless, 2)
+                .restricted_for(
+                    &Filter::ARTIFACT,
+                    SpendRider::None,
+                    ManaUse::SpellsOrAbilities
+                )
+                .for_abilities_matching(&SPEND_ABILITY2)]
         ),
     ],
 );

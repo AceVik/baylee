@@ -15,7 +15,7 @@ static TARGET1: Filter = Filter::And(&[
 ]);
 
 static TRIGGER2: Filter = Filter::Or(&[
-    Filter::And(&[Filter::CREATURE, Filter::ControlledByYou]),
+    Filter::YOUR_CREATURE,
     Filter::And(&[Filter::PLANESWALKER, Filter::ControlledByYou]),
 ]);
 

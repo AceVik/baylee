@@ -42,21 +42,13 @@ card!(
                 step: StepKind::End,
                 whose: PlayerRel::EachPlayer
             },
-            &[
-                Effect::PumpTarget {
-                    power: Amount::Fixed(0),
-                    toughness: Amount::Fixed(0),
-                    keywords: KeywordSet::EMPTY,
-                    duration: Duration::UntilEndOfTurn
-                },
-                Effect::ForEachTarget {
-                    effects: &[Effect::WithSecondTarget(&[
-                        Effect::EventObjectDealsDamageEqualToPower {
-                            target: TargetSpec::AnyTarget
-                        }
-                    ])]
-                }
-            ],
+            &[Effect::ForEachTarget {
+                effects: &[Effect::WithSecondTarget(&[
+                    Effect::EventObjectDealsDamageEqualToPower {
+                        target: TargetSpec::AnyTarget
+                    }
+                ])]
+            }],
             targets = Some(TargetReq::one(TargetSpec::Object(&TARGET1))),
             second_targets = Some(TargetReq::one(TargetSpec::AnyTarget)),
             condition = Some(Condition::AmountAtLeast(

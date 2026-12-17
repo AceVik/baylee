@@ -19,7 +19,7 @@ card!(
     oracle_id = "c15bb7eb-aaaa-4468-9641-8f706d6137e8",
     scryfall_id = "d134385d-b01c-41c7-bb2d-30722b44dc5a",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "History of Benalia",
         mana_cost = mana!("{1}{W}{W}"),

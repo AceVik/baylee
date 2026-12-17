@@ -40,7 +40,7 @@ card!(
                     condition: Condition::IsMonarch(PlayerRel::You),
                     then: &[Effect::continuous(
                         &Filter::CREATURE,
-                        Modifier::AddKeyword(KeywordSet::CANT_BLOCK),
+                        Modifier::CantBlock(&Filter::Any),
                         Duration::UntilEndOfTurn
                     )],
                     otherwise: &[]

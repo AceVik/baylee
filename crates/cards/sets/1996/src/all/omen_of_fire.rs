@@ -8,9 +8,9 @@ use baylee_core::generated::subtypes;
 
 static BOUNCE_ALL1: Filter = Filter::HasSubtype(subtypes::land::ISLAND);
 
-static COUNT2: Filter = Filter::HasColor(ColorSet::from_slice(&[Color::White]));
+static COUNT3: Filter = Filter::HasColor(ColorSet::from_slice(&[Color::White]));
 
-static SAC3: Filter = Filter::Or(&[
+static SAC4: Filter = Filter::Or(&[
     Filter::HasSubtype(subtypes::land::PLAINS),
     Filter::HasColor(ColorSet::from_slice(&[Color::White])),
 ]);
@@ -33,10 +33,10 @@ card!(
         },
         Effect::SacrificeAmountForPlayers {
             who: PlayerRel::EachPlayer,
-            filter: &SAC3,
+            filter: &SAC4,
             amount: Amount::ControlledCount {
                 who: PlayerRel::Recipient,
-                filter: &COUNT2
+                filter: &COUNT3
             }
         }
     ]),],

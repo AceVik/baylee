@@ -26,7 +26,7 @@ card!(
         ),
         activated!(
             cost!("{2}", ExileSelf),
-            &[Effect::ShuffleTargetsIntoOwnersLibraries],
+            &[Effect::ShuffleTargetsIntoYourLibrary],
             targets = Some(TargetReq::up_to(
                 TargetSpec::CardInGraveyard(&Filter::Any, PlayerRel::You),
                 255

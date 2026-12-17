@@ -32,11 +32,7 @@ card!(
                 optional: true
             }],
             then: &[Effect::IfCondition {
-                condition: Condition::AmountCompare {
-                    left: &Amount::RememberedCount,
-                    op: AmountCmp::Equal,
-                    right: &Amount::Fixed(0)
-                },
+                condition: Condition::Not(&Condition::AmountAtLeast(Amount::RememberedCount, 1)),
                 then: &[Effect::CreateToken {
                     token: &generated_tokens::FOOD
                 }],

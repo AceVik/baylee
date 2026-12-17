@@ -25,9 +25,9 @@ card!(
                 cost: &CostPart::Discard(&Filter::Any),
                 effect: &Effect::draw(2)
             },
-            Effect::PlayerMayPayCostThen {
-                player: PlayerRel::You,
-                cost: &CostPart::Sacrifice(&Filter::YOUR_LAND),
+            Effect::SacrificeAndIf {
+                filter: &Filter::YOUR_LAND,
+                check: &Filter::Any,
                 effect: &Effect::draw(2)
             }
         ]

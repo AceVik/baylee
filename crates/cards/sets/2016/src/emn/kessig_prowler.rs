@@ -14,7 +14,7 @@ card!(
     oracle_id = "d2aff0ea-5474-4329-ae6a-80ee4908ee8d",
     scryfall_id = "f89f116a-1e8e-4ae7-be39-552e4954f229",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[
         face!(
             name = "Kessig Prowler",

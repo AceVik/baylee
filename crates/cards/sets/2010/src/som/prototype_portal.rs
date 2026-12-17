@@ -20,7 +20,9 @@ card!(
         triggered!(
             Trigger::ETB,
             &[Effect::MayDo {
-                effects: &[Effect::ExileChosenFromHandWithSource(&Filter::ARTIFACT)]
+                effects: &[Effect::MayDo {
+                    effects: &[Effect::ExileChosenFromHandWithSource(&Filter::ARTIFACT)]
+                }]
             }]
         ),
         activated!(

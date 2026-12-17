@@ -28,16 +28,19 @@ card!(
             Effect::IfCondition {
                 condition: Condition::All(&[
                     Condition::SourceWasCastByYou,
-                    Condition::YourTurn,
                     Condition::Not(&Condition::BeforeStep(StepKind::FirstMain)),
                     Condition::BeforeStep(StepKind::End),
                     Condition::Not(&Condition::DuringCombat)
                 ]),
-                then: &[Effect::PumpTarget {
-                    power: Amount::Fixed(0),
-                    toughness: Amount::Fixed(0),
-                    keywords: KeywordSet::FLYING,
-                    duration: Duration::UntilEndOfTurn
+                then: &[Effect::IfCondition {
+                    condition: Condition::YourTurn,
+                    then: &[Effect::PumpTarget {
+                        power: Amount::Fixed(0),
+                        toughness: Amount::Fixed(0),
+                        keywords: KeywordSet::FLYING,
+                        duration: Duration::UntilEndOfTurn
+                    }],
+                    otherwise: &[]
                 }],
                 otherwise: &[]
             }

@@ -23,7 +23,7 @@ card!(
         toughness = Some(2),
     ),],
     abilities = &[triggered!(
-        Trigger::LeavesGraveyard(&Filter::Any),
+        Trigger::LeavesGraveyard(&Filter::OwnedByYou),
         &[Effect::draw(1)],
         once_per_turn = true,
         condition = Some(Condition::YourTurn)

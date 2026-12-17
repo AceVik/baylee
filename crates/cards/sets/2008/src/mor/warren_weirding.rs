@@ -7,7 +7,10 @@ use crate::generated_tokens;
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static REM_COND1: Filter = Filter::HasSubtype(subtypes::creature::GOBLIN);
+static REM_COND1: Filter = Filter::And(&[
+    Filter::Not(&Filter::IsToken),
+    Filter::HasSubtype(subtypes::creature::GOBLIN),
+]);
 
 card!(
     index = index::WARREN_WEIRDING,
