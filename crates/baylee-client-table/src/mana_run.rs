@@ -552,13 +552,24 @@ pub fn mana_for(duel: &Duel, card: ObjectId) -> Option<baylee_client_core::manap
         baylee_engine::choice::CastModeKind::Normal,
     )
     .or_else(|| {
-        // A hand card whose own cost is out of reach may still be cast as
-        // its other face (an Adventure, CR 716.3), at the price the engine
-        // names for that face.
+        // A hand card whose own cost is out of reach may still be cast
+        // another way, at that way's price: as its other face (an Adventure,
+        // CR 716.3, at the price the engine names for it), for an
+        // alternative cost (spectacle, CR 702.137a: report 01a263cb), as a
+        // mode with a price of its own. The first the chooser lists; a click
+        // arms the way itself (`input::sole_way`), and this is what the
+        // card's hover shows.
         hand_card?;
         castmodes::reachable_modes(view, legal, card)
             .into_iter()
-            .find(|mode| matches!(mode.kind, baylee_engine::choice::CastModeKind::Face(_)))
+            .find(|mode| {
+                !matches!(
+                    mode.kind,
+                    baylee_engine::choice::CastModeKind::Normal
+                        | baylee_engine::choice::CastModeKind::PlayLandFace(_)
+                        | baylee_engine::choice::CastModeKind::Foretell
+                )
+            })
             .map(|mode| mode.plan)
     })
 }

@@ -206,6 +206,23 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
         duel.browser.stop_typing();
         return Answer::Took;
     }
+    // The one way in reach is not the printed cost (`sole_way`): it is
+    // armed as the chooser's row would arm it, remembered for the engine's
+    // question and paid at its own price.
+    if let Some(mode) = sole_way(duel, object) {
+        duel.ability_menu = None;
+        duel.last_error = None;
+        duel.cast_answer = Some((object, mode.kind));
+        arm(
+            duel,
+            object,
+            Deed::Run {
+                plan: mode.plan,
+                then: crate::RunEnd::Cast,
+            },
+        );
+        return Answer::Took;
+    }
     // Reachable before castable: a card is both only when the engine offers
     // it for Phyrexian life alone and lands could pay the mana instead
     // (`reachable` in lib.rs), and then the lands are tapped first so the
@@ -482,6 +499,41 @@ pub(super) fn cast_rows_for(duel: &Duel, object: ObjectId) -> Option<crate::Cast
         suspend_cost,
         pick: 0,
     })
+}
+
+/// The one way a card the lands reach can be cast, where that way is not
+/// its printed cost and the chooser does not name it alone
+/// ([`cast_menu_for`]): an alternative cost (spectacle's `{R}` after an
+/// opponent lost life, CR 702.137a, beside a `{2}{R}` the lands do not pay),
+/// a mode with a price of its own (a Cyclonic Rift with nothing to bounce,
+/// overloaded).
+///
+/// The click armed the printed cost (`mana_for`), found no plan for it and
+/// refused a card it had lit (report 01a263cb: Skewer the Critics, two
+/// Mountains, the engine naming `{2}{R}` and spectacle `{R}`). A card the
+/// engine already casts off the pool keeps its own path, and so does a land
+/// face or a foretell.
+pub(crate) fn sole_way(duel: &Duel, object: ObjectId) -> Option<crate::castmodes::ReachableMode> {
+    if !duel.reachable.contains(&object) {
+        return None;
+    }
+    let menu = cast_rows_for(duel, object)?;
+    if menu.suspend_cost.is_some() {
+        return None;
+    }
+    match menu.modes.as_slice() {
+        [mode]
+            if !matches!(
+                mode.kind,
+                baylee_engine::choice::CastModeKind::Normal
+                    | baylee_engine::choice::CastModeKind::PlayLandFace(_)
+                    | baylee_engine::choice::CastModeKind::Foretell
+            ) =>
+        {
+            Some(mode.clone())
+        }
+        _ => None,
+    }
 }
 
 /// Opens a chooser when there are competing plays or the sole route needs
