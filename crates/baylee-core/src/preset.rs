@@ -752,12 +752,23 @@ impl AIProfile {
     /// offers it, and timed as a flash card is; before it the house cast
     /// such a card in its own main phase or not at all.
     pub const GRANTED_FLASH: u16 = 35;
+    /// The house pays its mana with the Mana-AI's P7 net
+    /// (`baylee-mana-net/models/mana-v3-p7.bmn`, sum `a96ddc40ac4adb46`)
+    /// where its host's `BAYLEE_MANA_PAYMENT` says `net`, the default. No
+    /// policy code asks for this generation: it names the net, so a change
+    /// of the shipped net is a new house identity (`standard-house-36`)
+    /// instead of a silent change under an old one. Generation 35 was played
+    /// with the C1 net (`mana-v2.bmn`, `a7385770381a5040`) in 0.4.1-beta.o1
+    /// and with two P7 nets in turn on main after it.
+    /// `baylee_ai::mana::house` pins each generation to its net, and its
+    /// test fails when the shipped net changes without a new generation.
+    pub const MANA_NET_P7: u16 = 36;
     /// What every level a player is offered plays: the newest generation.
     /// Generations are cumulative, so from [`Self::SOUND_ROOTS`] the named
     /// levels also play the Tower policies 20 to 23, which they skipped while
     /// this was [`Self::CHOSEN_AND_LINKED_FILTERS`]; a Tower contract keeps
     /// the generation it names ([`Self::TOWER_EXPERT`]).
-    pub const GENERATION: u16 = Self::GRANTED_FLASH;
+    pub const GENERATION: u16 = Self::MANA_NET_P7;
 
     /// The widest noise a level plays with from [`Self::NOISE_BAND`]: the
     /// band of every level but `novice` before it.

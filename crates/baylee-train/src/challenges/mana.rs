@@ -93,9 +93,11 @@ impl Identity {
     ///
     /// # Errors
     /// The payment mode or the model differs: certify the challenge again.
-    // TODO(house-generation (a)): called only by tests so far. Production enforcement needs the
-    // identity in the Central `Package` / tower `Prepared` bundle, which waits on the owner's
-    // house-generation decision (a); then check it where a stored challenge is loaded to be hosted.
+    // TODO: called only by tests so far. Production enforcement needs the identity in the
+    // Central `Package` / tower `Prepared` bundle; then check it where a stored challenge is
+    // loaded to be hosted. House generation (a) is decided: from generation 36 the house's
+    // net is pinned to its generation (`baylee_ai::mana::house`), so the sum of the engine a
+    // challenge is hosted on is `house::of_label(&identity.ai)` (`standard-house-{n}`).
     pub fn ensure_running(&self) -> Result<()> {
         let running = Self::of(payment());
         ensure!(

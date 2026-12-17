@@ -1870,6 +1870,14 @@ asks `profile.plays(...)`. The generations so far:
     sorcery window, and timed as a flash card is (§"When an instant is
     cast"). Before it the house cast an Equipment beside Sigarda's Aid in
     its own main phase or not at all.
+36. `MANA_NET_P7`: no policy change. The house pays its mana with the
+    Mana-AI's P7 net (`mana-v3-p7.bmn`, sum `a96ddc40ac4adb46`) where its
+    host's `BAYLEE_MANA_PAYMENT` says `net`, the default. The net is part of
+    how the house plays, so a new net is a new generation:
+    `baylee_ai::mana::house::NETS` pins each generation to its net, and its
+    test fails while the shipped net is not the newest row's. A host set to
+    `heuristic` or `off` still says generation 36; Tower's frozen
+    generations are not covered.
 
 Generations 24 to 31 were built on 12.11.2026 as 18 to 25, on a base whose
 newest generation was 17 (`CARD_SKILL`), and renumbered in the same order
