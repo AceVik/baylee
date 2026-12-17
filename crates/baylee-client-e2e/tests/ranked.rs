@@ -581,7 +581,8 @@ fn ranked_page_searches_and_cancels_beside_the_public_ladder() {
 
 /// No Central URL: the isolated desk answers with a known deck rating.
 /// Inspect the real rendered text before opening the picker, after choosing
-/// another deck and while waiting. No step presses a rating control.
+/// another deck, while waiting and when switching from an estimate to a
+/// recorded deck with the same score. No step presses a rating control.
 #[test]
 #[ignore = "opens a passive client window: cargo dev e2e"]
 fn ranked_keeps_the_selected_deck_and_rating_visible_without_an_extra_click() {
@@ -602,8 +603,8 @@ fn ranked_keeps_the_selected_deck_and_rating_visible_without_an_extra_click() {
         })?;
         capture(client, "ranked-play-tables")?;
         client.click(press("Ranked(Open)"))?;
-        client.wait_until("the first deck already has a rating", |s| {
-            s.shows("Morgenrot") && s.shows("1463 Elo") && s.shows("Gold II")
+        client.wait_until("the first deck already has an estimated rating", |s| {
+            s.shows("Morgenrot") && s.shows("Deck (Schätzung) · 1463 Elo · Gold II")
         })?;
         client.settled()?;
         capture(client, "initial-rating")?;
@@ -632,6 +633,23 @@ fn ranked_keeps_the_selected_deck_and_rating_visible_without_an_extra_click() {
         client.wait_until("the selection survives cancellation", |s| {
             s.control("Ranked(Join)").is_some() && s.shows("Waldwache") && s.shows("1463 Elo")
         })?;
+        // The score alone cannot detect a stale Standard preview.
+        client.click(press("Ranked(Format(Highlander))"))?;
+        let rated = client.wait_until("the saved Highlander deck rating", |s| {
+            s.shows("Sternenmeer")
+                && s.shows("Deck-Wertung · 1463 Elo · Gold II")
+                && s.shows("Diese exakte Deckversion behält ihre gespeicherte Wertung.")
+        })?;
+        rated.expect_not_shown("Deck (Schätzung)")?;
+        rated.expect_not_shown("Waldwache")?;
+        client.settled()?;
+        capture(client, "highlander-recorded")?;
+        client.click(press("Ranked(ToggleDecks)"))?;
+        client.wait_until("the recorded rating in the Highlander picker", |s| {
+            s.shows("Sternenmeer") && s.shows("Gold II · 1463 Elo")
+        })?;
+        client.settled()?;
+        capture(client, "highlander-recorded-picker")?;
         Ok(())
     });
 }

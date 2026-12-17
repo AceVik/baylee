@@ -1,7 +1,7 @@
 //! Match public profiles to the requested full handle or published account ID.
 use crate::rank_art::RankArt;
 use baylee_account::ranked::{
-    Award, Id, League, ProfileTarget, Rank, Response, Season, Standing, Track,
+    Award, Format, Id, League, ProfileTarget, Rank, Response, Season, Standing, Track,
 };
 use baylee_client_core::i18n::Lang;
 
@@ -77,15 +77,37 @@ impl Profile {
         self.best_standing().map(|s| s.rank)
     }
 
+    /// Only a ranked match selects a ladder for the player. A casual deck's
+    /// format can change without changing the rank worn by its owner.
+    pub(crate) fn player_standing(&self, ranked_format: Option<Format>) -> Option<&Standing> {
+        if let Some(format) = ranked_format {
+            return self
+                .formats
+                .iter()
+                .find(|s| s.track == Track::Player && s.format == format);
+        }
+        self.best_standing().or_else(|| {
+            // A published 0/10 is still useful at the table, but an untouched
+            // ladder must never displace a confirmed result in the waiting room.
+            self.formats
+                .iter()
+                .find(|s| s.track == Track::Player && s.rank.league == League::Unranked)
+        })
+    }
+
     pub(super) fn best_standing(&self) -> Option<&Standing> {
         self.formats
             .iter()
-            .filter(|s| s.track == Track::Player && s.career.games > 0)
+            .filter(|s| {
+                s.track == Track::Player
+                    && (s.career.games > 0 || s.games > 0 || s.placement_games > 0)
+            })
             .max_by_key(|s| {
                 (
                     s.rank.league,
-                    std::cmp::Reverse(s.rank.division),
-                    std::cmp::Reverse(s.rank.champion_place),
+                    std::cmp::Reverse(s.rank.division.unwrap_or(u8::MAX)),
+                    std::cmp::Reverse(s.rank.champion_place.unwrap_or(u8::MAX)),
+                    s.placement_games,
                     s.elo,
                 )
             })

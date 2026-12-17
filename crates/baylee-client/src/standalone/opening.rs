@@ -23,7 +23,8 @@ use std::{
 #[derive(Clone, Copy)]
 #[repr(u8)]
 enum Waiting {
-    Drawable,
+    // Zero means the render world has not reported a stage yet.
+    Drawable = 1,
     Material,
     Output,
     Submission,
@@ -63,6 +64,11 @@ impl FirstPaint {
 
     fn ready(&self) -> bool {
         self.0.load(Ordering::Acquire) == Waiting::COMPLETE
+    }
+
+    #[cfg(all(feature = "dev-control", target_os = "macos"))]
+    pub(crate) fn waiting_for_drawable(&self) -> bool {
+        self.0.load(Ordering::Acquire) == Waiting::Drawable as u8
     }
 }
 
@@ -219,7 +225,8 @@ fn reveal(
     }
     #[cfg(target_os = "macos")]
     if let Some(splash) = splash.as_deref_mut() {
-        splash.update(paint.0.load(Ordering::Acquire), still);
+        let stage = paint.0.load(Ordering::Acquire);
+        splash.update(stage.saturating_sub(Waiting::Drawable as u8), still);
     }
     if !paint.ready() {
         let visible_for = time
@@ -254,6 +261,8 @@ mod tests {
         let paint = FirstPaint::default();
         let renderer = paint.clone();
         assert!(!paint.ready());
+        renderer.reached(Waiting::Drawable);
+        assert_eq!(paint.0.load(Ordering::Acquire), 1);
         renderer.reached(Waiting::Output);
         renderer.reached(Waiting::Material);
         assert_eq!(paint.0.load(Ordering::Acquire), Waiting::Output as u8);

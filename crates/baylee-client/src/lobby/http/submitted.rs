@@ -10,7 +10,8 @@ pub(in crate::lobby) mod worn;
 /// Work returned by Central and consumed on the lobby thread, before any
 /// network request is signed or any card data leaves for a gateway.
 pub(in crate::lobby) struct Prepared {
-    epoch: u64,
+    target: worn::Target,
+    key: (Uuid, u64),
     request: LobbyRequest,
     deck: Result<(serde_json::Value, baylee_account::advent::Equipment), Phrase>,
 }
@@ -90,9 +91,14 @@ pub(super) fn resolve(
         fail(state, Phrase::LibraryReadFailed);
         return None;
     };
+    // Capture the chair before the asynchronous read. A host editing a house
+    // chair must not inherit that deck by moving there while the read runs.
+    let Some(target) = worn::Target::new(state, handle.clone(), &request) else {
+        fail(state, Phrase::LibraryReadFailed);
+        return None;
+    };
     let session = handle.clone();
     let mailbox = mailbox.clone();
-    let epoch = state.gateway_epoch;
     let destination = state.gateway.clone();
     if !handle.submit(move |account| {
         let deck = account
@@ -106,7 +112,8 @@ pub(super) fn resolve(
             })
             .map_err(|_| Phrase::LibraryReadFailed);
         let prepared = Prepared {
-            epoch,
+            target,
+            key: (id, revision),
             request,
             deck,
         };
@@ -126,13 +133,13 @@ impl Prepared {
     /// The mailbox already checked the exact Central worker. Recheck the
     /// destination here before signing with its current bearer.
     pub(in crate::lobby) fn send(self, state: &mut LobbyState, mailbox: &Mailbox) {
-        if self.epoch != state.gateway_epoch || !state.has_central_account() {
+        if !self.target.current(state) {
             return;
         }
         let Some(token) = state.lobby.token() else {
             return;
         };
-        if state.submitted_decks_epoch != Some(self.epoch) {
+        if state.submitted_decks_epoch != Some(state.gateway_epoch) {
             fail(state, Phrase::GatewayDeckSubmissionUnavailable);
             return;
         }
@@ -140,11 +147,8 @@ impl Prepared {
             Ok(deck) => deck,
             Err(why) => return fail(state, why),
         };
-        let Some(account) = state.central_handle() else {
-            return;
-        };
-        let selection = worn::Selection::new(account, look, &self.request);
-        let (request, expect) = build_with_deck(
+        let selection = self.target.submitted(self.key, look);
+        let (request, _) = build_with_deck(
             &state.gateway,
             Some(token),
             &state.lang,
@@ -153,7 +157,7 @@ impl Prepared {
         );
         fetch(
             request,
-            selection.map_or(expect, |look| super::Expect::Submitted(Box::new(look))),
+            super::Expect::Submitted(Box::new(selection)),
             state,
             mailbox,
             None,

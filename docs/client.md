@@ -14511,9 +14511,11 @@ credentials stay in their ordinary forms. Before confirmation the client
 resolves the target again, including the table, draft, pending pairing and
 selection identity. Ordinary consent and host decisions still apply.
 
-The MCP companion's command
-or JSON can be copied after pairing begins. Both use the public address
-only and leave approval to the host.
+Pairing opens a per-chair MCP setup sheet with registration commands,
+JSON, a game prompt and the current approval request. The public address
+and executable path come from the live pairing and current client. The
+prompt refers only to the server name. Closing the sheet keeps the grant.
+See [Game Seat setup](client-mcp.md) for all four registration options.
 
 The Seating view selects a destination on the numbered roster. The host
 can select a different source, lock or release an assignment, or exchange
@@ -14534,6 +14536,37 @@ decision clock, free mulligans and the loop rule with its explanation.
 The four template tiles keep their hover hints. The assistant stands above
 the form and marks the fields it filled. Compact frames stack captions
 above their controls and put two tiles in each row.
+
+On wide desktops the draft also previews the seat count and opening
+rules. The waiting room tracks deck choice and readiness by seat. Its
+grid centres incomplete rows and keeps the seats the same size. A change
+of team, occupancy, deck availability or readiness briefly lights the
+edge. The room clock survives a listing refresh, so changing one slot
+does not animate the whole room again. Reduced motion skips the entry
+and pulse.
+
+Waiting-room player tiles and the player plates on the loading screen
+share the [rank engravings](../art/baylee/ranks/README.md) with the
+table. Their corner ornaments, metal, centre gem and light follow the
+player's league, division and Champion podium place. An unplaced or guest
+seat keeps its ordinary rim. Casual games show the strongest published
+player standing across formats. Ranked games use the match's format.
+Deck selection never changes the player's frame. Changes to a public
+profile update its tile in place. The frame uses no extra hit region.
+
+The selected deck has its own frame in the room, picker, ranked desk
+and loading lineup. Only a recorded rating of this exact deck revision
+earns the corresponding league metal and division clasp. Placement,
+unknown and estimated decks use a plain card mount. The best deck in a
+public profile is a separate historical statistic. A public seat name
+and format cannot establish which private deck revision another player
+submitted. Their history never decorates the unknown deck.
+
+On an ordinary table the client's private rating is bound to the local
+seat and a confirmed account deck revision. Reuse a recent rating from
+the same account session when available. Opening the picker sends no
+card information. The owner can request a preview there after reading
+the disclosure about card identities and copy counts.
 
 The three direct-entry fields select their contents on focus. Life takes
 1–999, free mulligans 0–7. The clock accepts seconds, minutes with an

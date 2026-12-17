@@ -279,7 +279,7 @@ pub(super) fn sync(
     portraits: Query<(Entity, &Portrait, &ChildOf, Option<&avatar::Avatar>)>,
     mut painted: Local<Painted>,
     teams: Option<Res<crate::hud::hint::seat::TableTeams>>,
-    #[cfg(not(target_arch = "wasm32"))] (socket, book, mut deck): ranked::Sources,
+    #[cfg(not(target_arch = "wasm32"))] (socket, book, mut deck, rating): ranked::Sources,
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     pictures: Option<Res<crate::portraits::PictureWork>>,
 ) {
@@ -393,6 +393,7 @@ pub(super) fn sync(
                 book: book.as_deref(),
                 deck: deck.value(),
                 deck_pending: deck.pending(),
+                room_rating: rating.as_deref().zip(room.map(|game| game.id.as_str())),
                 lobby: lobby.as_deref(),
             }
         };
@@ -604,15 +605,14 @@ fn collect_seats(
     lang: Lang,
     #[cfg(not(target_arch = "wasm32"))] enrich: &ranked::Details<'_>,
 ) -> Vec<Seat> {
-    let fallback_deck = lobby
-        .and_then(|l| l.lobby.played_deck().or_else(|| l.lobby.next_deck()))
-        .map(|d| {
-            (
-                d.name.as_str(),
-                format_display(&d.format),
-                d.art().map(|a| a.url),
-            )
-        });
+    let fallback_deck = lobby.and_then(|l| l.lobby.played_deck()).map(|d| {
+        (
+            d.name.as_str(),
+            d.format.as_str(),
+            format_display(&d.format),
+            d.art().map(|a| a.url),
+        )
+    });
 
     if let Some(statics) = statics {
         statics
@@ -622,16 +622,22 @@ fn collect_seats(
                 let id = u32::from(identity.player.get());
                 let own =
                     !duel.watching && duel.replay.is_none() && statics.your_seat == identity.player;
+                let listed = room.and_then(|room| listed_seat(room, id));
                 let mut s = seat(
                     &identity.display_name,
                     own,
                     identity.is_ai,
                     identity.team,
-                    room.and_then(|room| listed_seat(room, id)),
+                    listed,
                     lang,
                 );
-                if let Some((name, ref fmt, ref art_url)) = fallback_deck {
-                    if own {
+                if let Some((name, format, ref fmt, ref art_url)) = fallback_deck {
+                    if own
+                        && listed.is_none_or(|chair| {
+                            chair.deck == name
+                                && (chair.format.is_empty() || chair.format == format)
+                        })
+                    {
                         if s.deck_name == Phrase::ArrivalDeckUndisclosed.text(lang)
                             && !name.is_empty()
                         {
@@ -653,13 +659,8 @@ fn collect_seats(
                     }
                 }
                 #[cfg(not(target_arch = "wasm32"))]
-                if duel.replay.is_none() {
-                    enrich.seat(
-                        &mut s,
-                        room.and_then(|room| listed_seat(room, id)),
-                        duel.ai_badge(identity.player),
-                        lang,
-                    );
+                if duel.replay.is_none() && !identity.guest {
+                    enrich.seat(&mut s, listed, duel.ai_badge(identity.player), lang);
                 }
                 s
             })
@@ -675,7 +676,9 @@ fn collect_seats(
                         .as_deref()
                         .or(chair.ai.as_deref())
                         .unwrap_or(""),
-                    handover.is_some_and(|hand| hand.seat == chair.seat),
+                    !duel.watching
+                        && duel.replay.is_none()
+                        && handover.is_some_and(|hand| hand.seat == chair.seat),
                     chair.kind == SeatKind::Ai,
                     chair.team,
                     Some(chair),
@@ -684,7 +687,9 @@ fn collect_seats(
                 #[cfg(not(target_arch = "wasm32"))]
                 let s = {
                     let mut s = s;
-                    enrich.seat(&mut s, Some(chair), None, lang);
+                    if duel.replay.is_none() && !chair.guest {
+                        enrich.seat(&mut s, Some(chair), None, lang);
+                    }
                     s
                 };
                 s
@@ -802,11 +807,14 @@ fn seat_accent(seat: &Seat) -> Color {
 }
 
 fn deck_accent(seat: &Seat) -> Color {
+    #[cfg(target_arch = "wasm32")]
+    let _ = seat;
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(tier) = seat.deck_tier_index {
         return rank_ink(tier);
     }
-    seat_accent(seat)
+    // Unknown, private and estimated decks never inherit the player's metal.
+    Color::srgb(0.70, 0.75, 0.88)
 }
 
 fn seat_gem(seat: &Seat) -> Color {

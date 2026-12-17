@@ -263,38 +263,47 @@ fn long_gateway_labels_yield_to_actions_across_desktop_sizes() {
     }
 }
 
-/// The gateway's status sits beside its name on a single line and stays
-/// entirely readable at the reported viewport; its full name is retained
-/// even while clipped.
+/// A long gateway address remains available and clipped to its own line.
+/// All three status values stay together, clear of the address.
 #[test]
 fn desktop_gateway_stacks_status_and_bounds_the_address() {
     let (mut app, fonts) = layout_app();
     let gateway = format!("https://localhost:21888/{}", "gateway-address/".repeat(16));
     draw(&mut app, &fonts, 1280.0, TextSize::M, Lang::En, &gateway);
     let mut labels = app.world_mut().query::<(Entity, &Text, &ChildOf)>();
-    let (name, parent) = labels
+    let (name, address) = labels
         .iter(app.world())
         .find(|(_, text, _)| text.0 == gateway)
         .map(|(entity, _, parent)| (entity, parent.parent()))
         .expect("the complete gateway address");
-    let (counts, _) = labels
+    let (counts, metrics) = labels
         .iter(app.world())
         .find(|(_, text, _)| text.0 == "2 online")
         .map(|(entity, _, parent)| (entity, parent.parent()))
-        .filter(|(_, p)| *p == parent)
-        .expect("status shares the address row");
-    let row = app.world().get::<Node>(parent).expect("gateway row");
+        .expect("online status");
+    let world = app.world();
+    let parent = world.get::<ChildOf>(address).unwrap().parent();
+    assert_eq!(world.get::<ChildOf>(metrics).unwrap().parent(), parent);
+    let row = world.get::<Node>(parent).expect("gateway row");
     assert_eq!(row.flex_direction, FlexDirection::Row);
+    assert_eq!(row.flex_wrap, FlexWrap::Wrap);
     assert_eq!(row.overflow, Overflow::clip_x());
-    let name_rect = bounds(app.world(), name);
-    let counts_rect = bounds(app.world(), counts);
-    assert!(name_rect.max.x <= counts_rect.min.x + 0.5);
+    assert_eq!(
+        world.get::<Node>(address).unwrap().overflow,
+        Overflow::clip_x()
+    );
+    let name_rect = bounds(world, address);
+    let counts_rect = bounds(world, counts);
+    assert!(name_rect.max.y <= counts_rect.min.y + 0.5);
+    assert!(name_rect.max.x <= bounds(world, parent).max.x + 0.5);
+    assert!(counts_rect.min.x >= bounds(world, parent).min.x - 0.5);
     for (metric, expected) in [(GatewayMetric::Waiting, "0"), (GatewayMetric::Running, "4")] {
-        let (entity, value, _) = labels
+        let (entity, value, group) = labels
             .iter(app.world())
             .find(|(e, _, _)| app.world().get::<GatewayMetric>(*e) == Some(&metric))
             .expect("table and game counters");
         assert_eq!(value.0, expected);
+        assert_eq!(group.parent(), metrics);
         let rect = bounds(app.world(), entity);
         assert!(counts_rect.max.x <= rect.min.x + 0.5);
         assert!(rect.max.x <= bounds(app.world(), parent).max.x + 0.5);
@@ -307,14 +316,93 @@ fn desktop_gateway_stacks_status_and_bounds_the_address() {
         laid.size.x <= bounds(app.world(), parent).width() + 0.5,
         "status stays readable"
     );
-    let address = app
+    let laid_address = app
         .world()
         .get::<bevy::text::TextLayoutInfo>(name)
         .expect("address glyphs");
     assert!(
-        address.size.x > bounds(app.world(), name).width(),
+        laid_address.size.x > name_rect.width(),
         "a long address is actually clipped"
     );
+}
+
+/// Signed-in 1280 × 720 with chat, language, donations and the account
+/// visible left 220 pixels for the name and counters inside the pill.
+#[test]
+fn gateway_reserves_a_full_line_for_the_name_when_counts_grow() {
+    let (mut app, fonts) = layout_app();
+    let kit = Kit {
+        fonts: &fonts,
+        m: ShellMetrics::of(Viewport::desktop(1280., 720.), TextSize::M),
+        language: Lang::De,
+    };
+    let gateway = "Baylee · Testrealm";
+    let mut commands = app.world_mut().commands();
+    let group = activity::wide(
+        &mut commands,
+        kit,
+        &HeaderLook {
+            brand: "Baylee",
+            build: "",
+            nav: &[],
+            active: None,
+            reach: Reach::Up,
+            gateway,
+            counts: Some(LobbyStats {
+                players_online: 127,
+                tables_waiting: 2,
+                games_running: 36,
+            }),
+            unread: 0,
+            handle: Some(HANDLE),
+            return_pill: None,
+            tools: &[],
+        },
+    );
+    let viewport = commands
+        .spawn(Node {
+            width: px_fixed(220.),
+            height: px_fixed(kit.m.header),
+            align_items: AlignItems::Center,
+            ..default()
+        })
+        .add_child(group)
+        .id();
+    app.world_mut().flush();
+    let mut labels = app
+        .world_mut()
+        .query::<(Entity, &Text, &bevy::text::TextLayoutInfo)>();
+    for (width, stacked) in [(220., true), (420., false), (220., true)] {
+        app.world_mut().get_mut::<Node>(viewport).unwrap().width = px_fixed(width);
+        app.update();
+        app.update();
+        let world = app.world();
+        let available = bounds(world, viewport);
+        let mut measure = |value: &str| {
+            let (entity, _, glyphs) = labels
+                .iter(world)
+                .find(|(_, text, _)| text.0 == value)
+                .expect("label");
+            let rect = bounds(world, entity);
+            assert!(!glyphs.glyphs.is_empty());
+            assert!(glyphs.size.x <= rect.width() + 0.5, "{value}: {rect:?}");
+            assert!(
+                available.contains(rect.min) && available.contains(rect.max),
+                "{value}: {rect:?}"
+            );
+            rect
+        };
+        let name = measure(gateway);
+        let online = measure("127 online");
+        assert!(online.max.x <= measure("2").min.x);
+        assert!(measure("2").max.x <= measure("36").min.x);
+        if stacked {
+            assert!(name.max.y <= online.min.y);
+        } else {
+            assert!(name.max.x <= online.min.x);
+            assert!((name.center().y - online.center().y).abs() <= 1.);
+        }
+    }
 }
 
 /// A resize returns space to the gateway without rebuilding or replacing

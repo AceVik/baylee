@@ -108,7 +108,22 @@ fn seat_details_pair_current_ratings_with_the_highest_earned_badge() {
     }));
     assert_eq!(local.decoration().player, model::frame(player));
     assert_eq!(local.decoration().deck, model::deck_frame(active));
-    assert_eq!(record(None).decoration().deck, model::deck_frame(best));
+    assert_eq!(record(None).decoration().deck, None);
+    assert_eq!(
+        record(Some(DeckPreview {
+            format: Format::Standard,
+            source: PreviewSource::Inherited,
+            elo: 1745,
+            edit_loss: 5,
+            rank: active,
+            placement_games: 10,
+            changed_copies: 2,
+            compared_copies: 60,
+        }))
+        .decoration()
+        .deck,
+        None
+    );
     let mut records = table::Records::default();
     records.0[0] = local;
     let mut app = App::new();
@@ -202,6 +217,76 @@ fn frame_uses_the_best_confirmed_player_rank_across_formats() {
         model::next(rank(League::Platinum, Some(2))),
         Some(rank(League::Platinum, Some(1)))
     );
+}
+
+#[test]
+fn casual_table_uses_the_profile_division_and_ranked_uses_only_its_ladder() {
+    let mut profile = profile();
+    let standard = rank(League::Diamond, Some(3));
+    let commander = rank(League::Diamond, Some(1));
+    let mut better = standing(Track::Player, commander, 2090);
+    better.format = Format::Commander;
+    let deck = rank(League::Gold, Some(2));
+    profile.formats = vec![
+        standing(Track::Player, standard, 2110),
+        better,
+        standing(Track::Deck, deck, 1650),
+    ];
+    let decoration =
+        |format| table::Record::from_profile(Some(&profile), format, None).decoration();
+    assert_eq!(profile.best(), Some(commander));
+    assert_eq!(
+        decoration(None).player,
+        profile.best().and_then(model::frame)
+    );
+    assert_eq!(decoration(None).deck, None);
+    assert_eq!(
+        decoration(Some(Format::Standard)).player,
+        model::frame(standard)
+    );
+    assert_eq!(decoration(Some(Format::Highlander)).player, None);
+}
+
+#[test]
+fn champion_place_wins_over_a_higher_elo_without_a_published_position() {
+    let mut profile = profile();
+    let champion = rank(League::Champion, None);
+    let podium = Rank {
+        champion_place: Some(2),
+        ..champion
+    };
+    let mut second = standing(Track::Player, podium, 2480);
+    second.format = Format::Commander;
+    profile.formats = vec![standing(Track::Player, champion, 2500), second];
+    assert_eq!(profile.best(), Some(podium));
+    assert_eq!(profile.player_standing(None).unwrap().rank, podium);
+}
+
+#[test]
+fn placements_remain_visible_without_a_career_total_or_a_completed_ladder() {
+    let mut profile = profile();
+    let mut fresh = standing(Track::Player, rank(League::Unranked, None), 1500);
+    fresh.career = Record::default();
+    fresh.placement_games = 0;
+    profile.formats.push(fresh.clone());
+    assert_eq!(profile.best(), None);
+    assert_eq!(profile.player_standing(None), Some(&fresh));
+    let mut active = fresh.clone();
+    active.format = Format::Commander;
+    active.placement_games = 4;
+    active.elo = 1430;
+    profile.formats.push(active.clone());
+    assert_eq!(profile.best_standing(), Some(&active));
+    assert_eq!(profile.player_standing(None), Some(&active));
+    assert_eq!(
+        profile.player_standing(Some(Format::Standard)),
+        Some(&fresh)
+    );
+    assert_eq!(
+        profile.player_standing(Some(Format::Commander)),
+        Some(&active)
+    );
+    assert_eq!(profile.player_standing(Some(Format::Highlander)), None);
 }
 
 fn reply(book: &mut Book, result: ReadResult) {

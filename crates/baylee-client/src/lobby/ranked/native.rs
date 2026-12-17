@@ -25,6 +25,10 @@ mod preview;
 pub(crate) use preview::{clear_preview, matches_deck, preview};
 pub(crate) mod public;
 mod replication;
+mod room_rating;
+pub(crate) use room_rating::{
+    RoomRating, install_room_rating, request_room_rating, room_rating_status,
+};
 
 enum Reply {
     Frozen(u64, Result<deck::Frozen, deck::FreezeError>),
@@ -104,6 +108,7 @@ pub(crate) struct Worker {
     pub(crate) preview_busy: bool,
     pub(crate) preview_error: Option<Error>,
     preview_jobs: preview::Jobs,
+    room_ratings: room_rating::Session,
     pub(crate) revision: u64,
     pub(crate) played: Option<Id>,
     table: Table,
@@ -192,6 +197,7 @@ impl Default for Worker {
             preview_busy: false,
             preview_error: None,
             preview_jobs: preview::Jobs::default(),
+            room_ratings: room_rating::Session::default(),
             revision: 0,
             played: None,
             table: Table::default(),
@@ -539,6 +545,7 @@ impl Worker {
         if matches!(&queue, QueueState::Finished { .. }) && self.queue != queue {
             // A settlement changes the rating even when the list is unchanged.
             preview::clear(self);
+            self.room_ratings = room_rating::Session::default();
         }
         self.needs_deck = match &queue {
             QueueState::Waiting { .. } => self.frozen.is_none(),
@@ -617,6 +624,7 @@ impl Worker {
             self.preview_busy = false;
             self.preview_error = None;
             self.preview_jobs = preview::Jobs::default();
+            self.room_ratings = room_rating::Session::default();
             self.ticket_ai = None;
             self.switch = None;
             self.skew = 0;

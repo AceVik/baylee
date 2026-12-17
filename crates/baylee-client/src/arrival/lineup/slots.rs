@@ -263,6 +263,12 @@ fn update_slot_in_place(
 
     match field {
         SlotField::CardFrame => {
+            #[cfg(not(target_arch = "wasm32"))]
+            if change.before.player_frame != seat.player_frame {
+                commands
+                    .entity(entity)
+                    .insert(crate::rank_art::table::SeatFrame::Player(seat.player_frame));
+            }
             if let Some(b) = border.as_mut() {
                 b.set_if_neq(BorderColor::all(rim));
             }
@@ -368,6 +374,12 @@ fn update_slot_in_place(
             }
         }
         SlotField::DeckSubPlate => {
+            #[cfg(not(target_arch = "wasm32"))]
+            if change.before.deck_badge != seat.deck_badge {
+                commands
+                    .entity(entity)
+                    .insert(crate::rank_art::table::SeatFrame::deck(seat.deck_badge));
+            }
             if let Some(b) = border.as_mut() {
                 b.set_if_neq(BorderColor::all(deck_rim));
             }

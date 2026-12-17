@@ -92,14 +92,17 @@ pub(super) fn compact(commands: &mut Commands, kit: Kit, look: &HeaderLook) -> E
         .id()
 }
 
-/// A flexible name, then players online and two activity counters. The
-/// popover spells out the same symbols in the same order.
+/// The live values move together onto a second line when the name needs
+/// more space. Both lines fit the header. Clip long addresses on a parent
+/// node: clipping the text node itself doesn't contain its painted glyphs.
 pub(super) fn wide(commands: &mut Commands, kit: Kit, look: &HeaderLook) -> Entity {
     let row = commands
         .spawn((
             Node {
                 align_items: AlignItems::Center,
-                column_gap: kit.m.px(5.),
+                justify_content: JustifyContent::Center,
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: kit.m.px(9.),
                 min_width: px_fixed(0.),
                 overflow: Overflow::clip_x(),
                 ..default()
@@ -108,14 +111,16 @@ pub(super) fn wide(commands: &mut Commands, kit: Kit, look: &HeaderLook) -> Enti
         ))
         .id();
     let name = label(commands, kit, look.gateway, kit.m.small, tokens::INK);
+    let address = line(commands, kit);
     commands
         .entity(name)
         .entry::<Node>()
         .and_modify(|mut node| {
-            node.min_width = px_fixed(0.);
-            node.overflow = Overflow::clip_x();
+            node.flex_shrink = 0.;
         });
-    commands.entity(row).add_child(name);
+    commands.entity(address).add_child(name);
+    let metrics = line(commands, kit);
+    commands.entity(row).add_children(&[address, metrics]);
     if look.reach == Reach::Down {
         let reconnecting = label(
             commands,
@@ -124,7 +129,7 @@ pub(super) fn wide(commands: &mut Commands, kit: Kit, look: &HeaderLook) -> Enti
             kit.m.small,
             tokens::DANGER,
         );
-        commands.entity(row).add_child(reconnecting);
+        commands.entity(metrics).add_child(reconnecting);
         return row;
     }
     for (metric, mark, ink) in [
@@ -143,11 +148,30 @@ pub(super) fn wide(commands: &mut Commands, kit: Kit, look: &HeaderLook) -> Enti
                 tokens::INK
             },
         );
-        commands
-            .entity(image)
-            .entry::<Node>()
-            .and_modify(move |mut n| n.margin.left = kit.m.px(4.));
-        commands.entity(row).add_children(&[image, value]);
+        if metric != GatewayMetric::Online {
+            commands
+                .entity(image)
+                .entry::<Node>()
+                .and_modify(move |mut n| n.margin.left = kit.m.px(4.));
+        }
+        commands.entity(metrics).add_children(&[image, value]);
     }
     row
+}
+
+/// Keep the beginning visible even when the complete server address or
+/// unusually large totals exceed the space available for a whole line.
+fn line(commands: &mut Commands, kit: Kit) -> Entity {
+    commands
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(5.),
+                min_width: px_fixed(0.),
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id()
 }

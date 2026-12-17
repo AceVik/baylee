@@ -1,12 +1,11 @@
-//! The Create-table sheet (§5): one form, read top to bottom (`lobby::form`),
-//! with the primary settings immediately accessible.
-//!
-//! Table identity, access and seats first. Game settings follow in their
-//! own section. The same form edits an open room with a fixed clock.
+//! Table identity, access and seats first, then the starting rules. On a
+//! wide desktop these are parallel columns under the assistant. Editing a
+//! running room keeps its single column and fixed clock.
 
 #[allow(clippy::wildcard_imports)] // the Play screen's own vocabulary
 use super::*;
 mod inputs;
+mod overview;
 use crate::lobby::form::{self, Tone};
 use baylee_client_core::assistant::Filled;
 use baylee_core::preset::LoopPolicy;
@@ -41,6 +40,12 @@ fn template_visuals(template: Template, lang: Lang) -> (char, Color, &'static st
 /// `lobby::form` stacks.
 fn stacked(kit: Kit) -> bool {
     matches!(kit.m.frame, ShellFrame::Phone | ShellFrame::Compact)
+}
+
+fn split(kit: Kit, state: &LobbyState) -> bool {
+    matches!(state.play.sheet, Some((_, false)))
+        && matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast)
+        && !kit.m.touch()
 }
 
 /// What stands on a template's tile: its mark on a disc of its colour over
@@ -232,7 +237,7 @@ fn spectator_toggle(commands: &mut Commands, kit: Kit, state: &LobbyState, on: b
             node.column_gap = kit.m.px(8.);
             node.margin.left = Val::Auto;
         });
-    if kit.m.touch() {
+    if kit.m.touch() || split(kit, state) {
         // Keep the text, eye and switch in one target. Both states reserve
         // the same space so toggling never moves the player count buttons.
         let label = controls::label(commands, kit, tip.text(kit.lang()), kit.m.small, color);
@@ -241,9 +246,15 @@ fn spectator_toggle(commands: &mut Commands, kit: Kit, state: &LobbyState, on: b
             .entity(label)
             .entry::<Node>()
             .and_modify(move |mut n| {
-                n.width = kit.m.px(160.);
+                n.width = if kit.m.touch() { kit.m.px(160.) } else { px(0) };
+                n.flex_grow = 1.;
             });
         commands.entity(hit).insert_children(1, &[label]);
+        if split(kit, state) {
+            commands.entity(hit).entry::<Node>().and_modify(|mut n| {
+                n.width = percent(100);
+            });
+        }
     } else {
         controls::attach_tooltip(commands, hit, kit, tip.text(kit.lang()));
     }
@@ -258,7 +269,13 @@ fn spectator_toggle(commands: &mut Commands, kit: Kit, state: &LobbyState, on: b
     hit
 }
 
-fn loops(commands: &mut Commands, kit: Kit, policy: LoopPolicy, caption: &[Entity]) -> Entity {
+fn loops(
+    commands: &mut Commands,
+    kit: Kit,
+    policy: LoopPolicy,
+    caption: &[Entity],
+    columns: bool,
+) -> Entity {
     let policies = [
         LoopPolicy::Off,
         LoopPolicy::RunOnceThenBreak,
@@ -286,7 +303,7 @@ fn loops(commands: &mut Commands, kit: Kit, policy: LoopPolicy, caption: &[Entit
         Phrase::TableLoopsDrawHint,
     ][at];
     let hint = form::status(commands, kit, Tone::Plain, help.text(kit.lang()));
-    form::row_with(commands, kit, caption, &[choices, hint])
+    overview::row(commands, kit, columns, caption, &[choices, hint])
 }
 
 /// Keep the table and game settings visually separate.
@@ -297,17 +314,18 @@ fn section(commands: &mut Commands, kit: Kit, rows: &[Entity], accent: Color) ->
             Node {
                 width: percent(100),
                 flex_direction: FlexDirection::Column,
-                row_gap: kit.m.px(if compact { 10. } else { 14. }),
-                padding: UiRect::all(kit.m.px(if compact { 12. } else { 17. })),
+                row_gap: kit.m.px(if compact { 10. } else { 12. }),
+                padding: UiRect::all(kit.m.px(if compact { 12. } else { 16. })),
+                min_width: px_fixed(0.),
                 border: UiRect::all(px_fixed(1.)),
-                border_radius: BorderRadius::all(px_fixed(10.)),
+                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
                 flex_shrink: 0.,
                 ..default()
             },
             BackgroundColor(tokens::PANEL.with_alpha(0.82)),
-            BackgroundGradient::from(LinearGradient::to_right(vec![
-                ColorStop::new(accent.with_alpha(0.065), percent(0)),
-                ColorStop::new(Color::NONE, percent(80)),
+            BackgroundGradient::from(LinearGradient::to_bottom(vec![
+                ColorStop::new(accent.with_alpha(0.085), percent(0)),
+                ColorStop::new(Color::NONE, percent(48)),
             ])),
             BorderColor::all(accent.with_alpha(0.28)),
             Pickable::IGNORE,
@@ -333,6 +351,8 @@ pub(super) fn create_sheet(
     let lobby = &state.lobby;
     let lang = lobby.lang();
     let stacked = stacked(kit);
+    let columns = split(kit, state);
+    let (_, accent, description) = template_visuals(draft.template, lang);
     let mut body = Vec::new();
     // A row's caption, with the assistant's mark when its last answer set
     // the row's field.
@@ -362,6 +382,19 @@ pub(super) fn create_sheet(
         }
     }
     let mut group = Vec::new();
+    if !editing {
+        group.push(overview::heading(
+            commands,
+            kit,
+            crate::hud::glyph::CHAIR,
+            Phrase::RoomTitle,
+            tokens::ACCENT,
+        ));
+        if columns {
+            group.push(overview::seats(commands, kit, draft, accent));
+        }
+        group.push(overview::summary(commands, kit, state, draft));
+    }
 
     // ---- Name
     let name_field = text_field(
@@ -381,7 +414,13 @@ pub(super) fn create_sheet(
     );
     orders::field(commands, name_field, &orders::CREATE, "name");
     let caption = marked(commands, Phrase::SheetName.text(lang), Filled::Name);
-    group.push(form::row_with(commands, kit, &caption, &[name_field]));
+    group.push(overview::row(
+        commands,
+        kit,
+        columns,
+        &caption,
+        &[name_field],
+    ));
 
     // ---- Players and spectator access
     let players = if stacked {
@@ -407,21 +446,21 @@ pub(super) fn create_sheet(
     let caption = marked(commands, Phrase::SheetPlayers.text(lang), Filled::Players);
     let player_row = if state.can_play_online() && !editing {
         let watch = spectator_toggle(commands, kit, state, draft.spectators);
-        commands
-            .entity(players)
-            .entry::<Node>()
-            .and_modify(|mut node| {
-                node.flex_grow = 1.;
-                node.min_width = px(0);
-            });
-        if stacked && kit.m.touch() {
-            form::row_with(commands, kit, &caption, &[players, watch])
+        if columns || (stacked && kit.m.touch()) {
+            overview::row(commands, kit, columns, &caption, &[players, watch])
         } else {
+            commands
+                .entity(players)
+                .entry::<Node>()
+                .and_modify(|mut node| {
+                    node.flex_grow = 1.;
+                    node.min_width = px(0);
+                });
             let line = form::beside(commands, kit, &[players, watch]);
             form::row_with(commands, kit, &caption, &[line])
         }
     } else {
-        form::row_with(commands, kit, &caption, &[players])
+        overview::row(commands, kit, columns, &caption, &[players])
     };
     group.push(player_row);
 
@@ -445,17 +484,28 @@ pub(super) fn create_sheet(
             },
         );
         orders::field(commands, password, &orders::CREATE, "password");
-        group.push(form::row(
+        let access = form::caption(commands, kit, Phrase::CreateAccess.text(lang));
+        group.push(overview::row(
             commands,
             kit,
-            Phrase::CreateAccess.text(lang),
+            columns,
+            &[access],
             &[password],
         ));
     }
-    body.push(section(commands, kit, &group, tokens::ACCENT));
+    let identity = section(commands, kit, &group, tokens::ACCENT);
     group.clear();
 
     // Game settings.
+    if !editing {
+        group.push(overview::heading(
+            commands,
+            kit,
+            crate::hud::glyph::GEAR,
+            Phrase::RoomRules,
+            tokens::GOLD,
+        ));
+    }
     let tiles = commands
         .spawn((
             Node {
@@ -477,12 +527,11 @@ pub(super) fn create_sheet(
         commands.entity(tiles).add_child(tile);
     }
     let caption = marked(commands, Phrase::SheetTemplate.text(lang), Filled::Template);
-    let (_, accent, description) = template_visuals(draft.template, lang);
     let mut choices = vec![tiles];
-    if kit.m.touch() {
+    if kit.m.touch() || !editing {
         choices.push(form::status(commands, kit, Tone::Plain, description));
     }
-    group.push(form::row_with(commands, kit, &caption, &choices));
+    group.push(overview::row(commands, kit, columns, &caption, &choices));
 
     group.push(inputs::life(commands, kit, metrics, state, draft));
     if state.can_play_online() && !editing {
@@ -490,8 +539,28 @@ pub(super) fn create_sheet(
     }
     group.push(inputs::mulligans(commands, kit, metrics, state, draft));
     let caption = marked(commands, Phrase::CreateLoops.text(lang), Filled::Loops);
-    group.push(loops(commands, kit, draft.loop_policy, &caption));
-    body.push(section(commands, kit, &group, accent));
+    group.push(loops(commands, kit, draft.loop_policy, &caption, columns));
+    let rules = section(commands, kit, &group, tokens::GOLD);
+    if columns {
+        body.push(
+            commands
+                .spawn((
+                    Node {
+                        display: Display::Grid,
+                        width: percent(100),
+                        grid_template_columns: vec![GridTrack::flex(36.), GridTrack::flex(64.)],
+                        column_gap: kit.m.px(16.),
+                        flex_shrink: 0.,
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .add_children(&[identity, rules])
+                .id(),
+        );
+    } else {
+        body.extend([identity, rules]);
+    }
 
     let cancel = controls::button(
         commands,
@@ -571,7 +640,13 @@ pub(super) fn create_sheet(
         .entry::<Node>()
         .and_modify(move |mut n| {
             if !stacked {
-                n.width = kit.m.px(if kit.m.touch() { 1056. } else { 834. });
+                n.width = kit.m.px(if columns {
+                    1140.
+                } else if kit.m.touch() {
+                    1056.
+                } else {
+                    880.
+                });
             }
         });
     let scrim = surfaces::sheet(commands, surface);

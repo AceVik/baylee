@@ -8,14 +8,26 @@ can use the separate **Client Dev** MCP server with a `dev-control` build.
 ## Set up an agent at an offline table
 
 1. Open a table in **Play offline**. You can give a chair a starting deck or let its agent choose one.
-2. Open an opponent chair's menu and choose **Pair an MCP agent**.
-3. Configure the agent host to run the installed Baylee client binary over
-   stdio with arguments `--mcp-seat PAIRING_ID`. Copy the companion command
-   from the chair or use the ID displayed there. The ID is a reference. Baylee
-   creates the secret in the operating system credential store.
-4. Ask the agent to call `seat_ready` and approve its request in the Baylee
-   room. It can then [set up its seat](#set-up-your-assigned-seat). Repeat with
-   a separate agent session for each chair. Start once each chair is ready.
+2. Select **Set up MCP** on an opponent's tile or choose **Pair an MCP
+   agent** in its **⋯** menu. On small tiles the shortcut reads **MCP**.
+3. In **Set up MCP**, choose your host. **Codex** and **Claude Code** produce
+   a complete registration command for the current client, including its
+   absolute path. Copy it into your terminal in the project directory
+   (PowerShell on Windows). Open a fresh agent session in the same project.
+   For a different host, merge the **JSON** entry into its server list or
+   configure **stdio** with the displayed program and arguments. A stdio
+   companion waits for MCP messages when run by itself.
+4. Copy the game prompt and send it in the agent chat. The agent calls
+   `seat_ready`. Approve the expected instance at the bottom of the sheet.
+   It can then [set up its seat](#set-up-your-assigned-seat). Wait for **Ready**
+   on each chair before starting.
+
+The link on a paired chair reopens the sheet. Escape and × close only the
+instructions. Revoke access from the chair menu to end a pairing. Register
+the new address after pairing again. For example, P2 uses `baylee-p2`.
+Replace its previous entry if the host reports that name already exists.
+The address is a reference. The operating system credential store holds
+the secret. Baylee never launches an agent or edits its configuration.
 
 Use the absolute path to the executable. For example, on Windows it is
 `baylee-client.exe` inside the installation. On macOS use the executable
@@ -48,8 +60,7 @@ rules worker can settle before it processes the generation change.
 1. Sign in and open a casual table. Pick an empty opponent chair or a
    chair assigned to the house. The host can optionally select a starting deck.
 2. Open that chair's **⋯** menu and choose **Pair an MCP agent**.
-3. Use **Copy companion command** and configure the local agent's MCP
-   host as described above. Ask the agent to call `seat_ready`.
+3. Follow the same setup sheet and send its game prompt to the local agent.
 4. Approve the displayed instance in the waiting room. The agent can set its
    deck and profile. Wait for **Ready** on each paired chair, then select **Start**.
 

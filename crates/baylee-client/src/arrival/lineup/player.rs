@@ -68,6 +68,11 @@ pub(super) fn spawn_seat_assembly(
         ))
         .id();
 
+    #[cfg(not(target_arch = "wasm32"))]
+    commands
+        .entity(player_plate)
+        .insert(crate::rank_art::table::SeatFrame::Player(seat.player_frame));
+
     // Inset top metallic accent crown bar (avoids needing Overflow::clip on the
     // outer plate so the right rank emblem's shadow-glow radiates cleanly).
     let top_bar = commands
@@ -170,6 +175,11 @@ pub(super) fn spawn_seat_assembly(
             Pickable::IGNORE,
         ))
         .id();
+
+    #[cfg(not(target_arch = "wasm32"))]
+    commands
+        .entity(deck_plate)
+        .insert(crate::rank_art::table::SeatFrame::deck(seat.deck_badge));
 
     let separator = team_band
         .unwrap_or_else(|| spawn_ornate_separator(commands, seat_idx, accent, seat_gem(seat), s));

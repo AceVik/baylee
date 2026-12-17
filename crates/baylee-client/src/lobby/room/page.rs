@@ -1,7 +1,10 @@
 //! The waiting room page.
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::hud::glyph;
 use crate::lobby::parts;
+
+mod overview;
 
 /// The gesture legend lives in the flexible title gap. It never consumes a
 /// third grid row when teams are created, renamed or removed.
@@ -14,7 +17,7 @@ fn touch_legend(commands: &mut Commands, parent: Entity, kit: Kit, game: &GameSu
     };
     let portrait = parts::glyph_line(commands, kit, '\u{f05a}', gesture.text(lang), tokens::INK);
     commands.entity(parent).add_child(portrait);
-    if game.places.is_some() && matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast) {
+    if game.places.is_some() && kit.m.frame == ShellFrame::Vast {
         let move_seat = parts::glyph_line(
             commands,
             kit,
@@ -57,6 +60,7 @@ pub(in crate::lobby) fn draw(
     let lang = lobby.lang();
     let game = &lobby.games()[index];
     let phone = matches!(kit.m.frame, ShellFrame::Phone | ShellFrame::Compact);
+    let wide = matches!(kit.m.frame, ShellFrame::Wide | ShellFrame::Vast);
     let side = !phone;
     let draft = lobby.room_draft();
     let setup = if game.yours {
@@ -93,7 +97,7 @@ pub(in crate::lobby) fn draw(
 
     // ---- the title row, on a plate of its own
     let edge = kit.m.px(if seat::two_touch_rows(kit, game) {
-        3.
+        2.
     } else {
         8.
     });
@@ -120,20 +124,26 @@ pub(in crate::lobby) fn draw(
         ))
         .id();
     commands.entity(body).add_child(title);
-    let back = if phone {
-        let b = parts::icon_button(commands, kit, '\u{f060}', Press::Room(RoomPress::StepAway));
-        controls::attach_tooltip(commands, b, kit, Phrase::ShellPlay.text(lang));
-        b
-    } else {
-        controls::button(
+    let back = if wide {
+        controls::button_with_icon(
             commands,
             kit,
-            &format!("\u{2039} {}", Phrase::ShellPlay.text(lang)),
+            glyph::ARROW_LEFT,
+            Phrase::ShellPlay.text(lang),
             Weight::Ghost,
             Live::Yes,
             None,
             Press::Room(RoomPress::StepAway),
         )
+    } else {
+        let b = parts::icon_button(
+            commands,
+            kit,
+            glyph::ARROW_LEFT,
+            Press::Room(RoomPress::StepAway),
+        );
+        controls::attach_tooltip(commands, b, kit, Phrase::ShellPlay.text(lang));
+        b
     };
     let name = if game.name.is_empty() {
         Phrase::RoomTitle.text(lang)
@@ -143,12 +153,12 @@ pub(in crate::lobby) fn draw(
     let heading = commands
         .spawn((
             Text::new(name),
-            crate::hud::tf(
+            crate::hud::tf_bold(
                 kit.fonts,
                 if phone {
                     20.0_f32.max(kit.m.text)
                 } else {
-                    kit.m.h1
+                    kit.m.head
                 },
             ),
             TextColor(tokens::INK),
@@ -156,12 +166,20 @@ pub(in crate::lobby) fn draw(
             Node {
                 flex_shrink: 1.0,
                 min_width: px(0),
+                max_width: if wide { percent(24) } else { Val::Auto },
                 overflow: Overflow::clip_x(),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
+    if !kit.m.touch() && !game.name.is_empty() {
+        commands.entity(heading).insert((
+            bevy::picking::hover::PickingInteraction::default(),
+            Pickable::default(),
+        ));
+        controls::attach_tooltip(commands, heading, kit, name);
+    }
     crate::lobby::orders::stop(commands, back, &crate::lobby::orders::ROOM, "back");
     commands.entity(title).add_children(&[back, heading]);
     if !phone {
@@ -185,26 +203,14 @@ pub(in crate::lobby) fn draw(
             commands.entity(title).add_child(b);
         }
     }
-    let gap = crate::lobby::parts::grow(commands);
+    let reason = start_reason(state, game, lang);
+    let gap = parts::grow(commands);
     if kit.m.touch() {
         touch_legend(commands, gap, kit, game);
+    } else if wide {
+        overview::status(commands, gap, kit, game, reason.as_deref());
     }
     commands.entity(title).add_child(gap);
-    let reason = start_reason(state, game, lang);
-    if !phone
-        && !game.yours
-        && let Some(reason) = &reason
-    {
-        let why = commands
-            .spawn((
-                Text::new(reason.clone()),
-                crate::hud::tf_italic(kit.fonts, kit.m.small),
-                TextColor(tokens::MUTED),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(title).add_child(why);
-    }
     if phone {
         let options = parts::icon_button(
             commands,
@@ -232,9 +238,10 @@ pub(in crate::lobby) fn draw(
         }
         b
     } else {
-        controls::button(
+        controls::button_with_icon(
             commands,
             kit,
+            '\u{f2f5}',
             Phrase::Leave.text(lang),
             if game.yours {
                 Weight::Danger
@@ -253,40 +260,54 @@ pub(in crate::lobby) fn draw(
     crate::lobby::orders::stop(commands, leave, &crate::lobby::orders::ROOM, "leave");
     commands.entity(title).add_child(leave);
     if state.can_play_online() && !phone {
-        let invite = controls::button(
-            commands,
-            kit,
-            if state.invite_copied {
-                Phrase::RoomInviteCopied
-            } else {
-                Phrase::RoomCopyInvite
-            }
-            .text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            None,
-            Press::Room(RoomPress::CopyInvite(index)),
-        );
+        let (icon, label) = if state.invite_copied {
+            (glyph::CHECK, Phrase::RoomInviteCopied.text(lang))
+        } else {
+            ('\u{f0c1}', Phrase::RoomCopyInvite.text(lang))
+        };
+        let action = Press::Room(RoomPress::CopyInvite(index));
+        let invite = if wide {
+            controls::button_with_icon(
+                commands,
+                kit,
+                icon,
+                label,
+                Weight::Secondary,
+                Live::Yes,
+                None,
+                action,
+            )
+        } else {
+            let b = parts::icon_button(commands, kit, icon, action);
+            controls::attach_tooltip(commands, b, kit, label);
+            b
+        };
         crate::lobby::orders::stop(commands, invite, &crate::lobby::orders::ROOM, "copy-invite");
         commands.entity(title).add_child(invite);
     }
     if game.yours {
-        let start = controls::button(
-            commands,
-            kit,
-            Phrase::Start.text(lang),
-            Weight::Primary,
-            match &reason {
-                Some(why) => Live::No(why),
-                None => Live::Yes,
-            },
-            (!phone).then_some(if crate::shellkit::keys::mac() {
+        let label = Phrase::Start.text(lang);
+        let live = reason.as_deref().map_or(Live::Yes, Live::No);
+        let action = Press::Room(RoomPress::StartRoom(index));
+        let start = if phone {
+            controls::button(commands, kit, label, Weight::Primary, live, None, action)
+        } else {
+            let keys = if crate::shellkit::keys::mac() {
                 "Cmd+Enter"
             } else {
                 "Ctrl+Enter"
-            }),
-            Press::Room(RoomPress::StartRoom(index)),
-        );
+            };
+            controls::button_with_icon(
+                commands,
+                kit,
+                glyph::PLAY,
+                label,
+                Weight::Primary,
+                live,
+                Some(keys),
+                action,
+            )
+        };
         crate::lobby::orders::stop(commands, start, &crate::lobby::orders::ROOM, "start");
         commands.entity(title).add_child(start);
     }
@@ -369,31 +390,9 @@ pub(in crate::lobby) fn draw(
         );
         commands.entity(rail).add_child(invite);
     }
-    let counters = parts::row(commands, kit, false);
-    let n = game.seats.len();
-    let occupied = game
-        .seats
-        .iter()
-        .filter(|s| s.taken || s.kind == SeatKind::Ai)
-        .count();
-    let decks = game.seats.iter().filter(|s| !s.deck.is_empty()).count();
-    let ready = game.seats.iter().filter(|s| s.ready).count();
-    for (glyph, value, label) in [
-        ('\u{f0c0}', occupied, Phrase::RoomOccupied),
-        ('\u{f5fd}', decks, Phrase::RoomDecks),
-        (crate::hud::glyph::CHECK, ready, Phrase::Ready),
-    ] {
-        parts::stat(
-            commands,
-            counters,
-            kit,
-            glyph,
-            &format!("{value}/{n}"),
-            label.text(lang),
-        );
-    }
-    commands.entity(rail).add_child(counters);
+    overview::counters(commands, rail, kit, game);
     let caption = crate::lobby::parts::caption(commands, kit, Phrase::RoomRules.text(lang));
+    commands.entity(caption).insert(TextColor(tokens::GOLD));
     commands.entity(rail).add_child(caption);
     let chairs = draft.map_or(game.seats.len(), |d| d.chairs);
     let format = client_core::lobby::play::table_format(game).map_or_else(
@@ -420,9 +419,8 @@ pub(in crate::lobby) fn draw(
             client_core::lobby::play::table_clock_label(lang, &lobby.clocks(), clock),
         ));
     }
-    for (glyph, line) in lines {
-        let l = parts::glyph_line(commands, kit, glyph, &line, tokens::INK);
-        commands.entity(rail).add_child(l);
+    for (icon, line) in lines {
+        overview::rule(commands, rail, kit, icon, &line);
     }
     rules::draw(commands, rail, state, kit, index, game);
     if game.yours {

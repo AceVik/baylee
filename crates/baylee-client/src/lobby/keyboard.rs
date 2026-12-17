@@ -524,6 +524,12 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
         }
         return true;
     }
+    if state.mcp_sheet_open() {
+        if escape {
+            super::room::panes::close(state);
+        }
+        return true;
+    }
     if state.chair_sheet.is_some() {
         if escape {
             state.close_chair();

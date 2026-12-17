@@ -1,5 +1,7 @@
 //! Controls for the host of a local MCP chair. Only the public instance
 //! address enters the clipboard. Approval is tied to the displayed request.
+mod guide;
+mod launch;
 pub(super) mod online;
 use super::super::{Press as LobbyPress, menus, parts};
 use super::{
@@ -8,53 +10,28 @@ use super::{
 };
 use baylee_client_mcp::seat::Pairing;
 use bevy::prelude::{Commands, DetectChanges, DetectChangesMut, Entity, Local, Res, ResMut};
+pub(in crate::lobby) use guide::Sheet;
+pub(super) use guide::draw;
+use launch::Format;
 pub(in crate::lobby) use online::Online;
 use uuid::Uuid;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Press {
     Pair(u8),
+    Setup(u8),
+    Choose(Format),
+    Close,
+    CopySelected,
+    CopyPrompt(u8),
     Copy(u8),
     CopyConfig(u8),
     Approve(u8, Uuid),
     Revoke(u8),
 }
 
-/// Use separate argv entries: paths containing spaces and public pairing
-/// addresses never pass through a shell or get interpreted as JSON syntax.
-fn configuration(bin: &str, seat: u8, id: &str) -> String {
-    let name = format!("baylee-p{}", u16::from(seat) + 1);
-    serde_json::json!({"mcpServers":{(name):{"command":bin,"args":["--mcp-seat",id]}}}).to_string()
-}
-
-fn clipboard(press: Press, seat: u8, id: &str) -> String {
-    if matches!(press, Press::CopyConfig(_)) {
-        let exe = std::env::current_exe().ok();
-        let bin = exe
-            .as_deref()
-            .and_then(std::path::Path::to_str)
-            .unwrap_or("baylee-client");
-        configuration(bin, seat, id)
-    } else {
-        format!("baylee-client --mcp-seat {id}")
-    }
-}
-
 fn action(press: Press) -> LobbyPress {
     LobbyPress::Room(RoomPress::Mcp(press))
-}
-
-#[test]
-fn copy_config_contains_only_the_companion_and_public_address() {
-    let bin = "C:\\Games\\Baylee Dev\\client.exe";
-    let id = "quoted\"address";
-    let value: serde_json::Value = serde_json::from_str(&configuration(bin, 2, id)).unwrap();
-    assert_eq!(
-        value,
-        serde_json::json!({"mcpServers":{"baylee-p3":{
-            "command":bin,"args":["--mcp-seat",id]
-        }}})
-    );
 }
 
 pub(super) fn status(pair: &Pairing) -> Phrase {
@@ -81,6 +58,10 @@ pub(super) fn menu(
     if kind == SeatKind::Ai {
         items.push(pair_item(lang, seat));
     } else {
+        items.push(menus::item(
+            Phrase::McpSetupTitle.text(lang),
+            action(Press::Setup(seat)),
+        ));
         items.push(menus::danger(
             Phrase::RoomMcpRevoke.text(lang),
             LobbyPress::Room(RoomPress::SeatKind(index, u32::from(seat), SeatKind::Ai)),
@@ -135,6 +116,17 @@ pub(super) fn controls(
     );
     walk(commands, json);
     commands.entity(row).add_child(json);
+    let prompt = controls::button(
+        commands,
+        kit,
+        Phrase::McpSetupCopyPrompt.text(lang),
+        Weight::Secondary,
+        Live::Yes,
+        None,
+        action(Press::CopyPrompt(seat)),
+    );
+    walk(commands, prompt);
+    commands.entity(row).add_child(prompt);
     commands.entity(guide).add_child(row);
     if let Some(request) = pair.pending_request {
         let label = Phrase::RoomMcpApprove.fill(lang, &[&request.to_string()]);
@@ -150,15 +142,29 @@ pub(super) fn controls(
         walk(commands, approve);
         commands.entity(guide).add_child(approve);
     } else if !pair.approved {
-        let setup = Phrase::RoomMcpSetup.fill(lang, &[&pair.id]);
+        let setup = launch::render(Format::Stdio, seat, &pair.id)
+            .unwrap_or_else(|| Phrase::McpSetupNoPath.text(lang).into());
         let note = parts::line(commands, kit, &setup, kit.m.small, tokens::INK);
         commands.entity(guide).add_child(note);
     }
 }
 
-pub(super) fn handle(press: Press, state: &mut LobbyState, mailbox: &Mailbox) {
+pub(super) fn handle(
+    press: Press,
+    state: &mut LobbyState,
+    mailbox: &Mailbox,
+    scroll: &mut super::Scrolled,
+) {
+    if guide::handle(press, state, scroll) {
+        return;
+    }
     let Some(offline) = state.offline.as_mut() else {
         online::handle(press, state);
+        if let Press::Pair(seat) = press
+            && super::host_game(state).is_some_and(|game| online::card(state, game, seat).is_some())
+        {
+            guide::open(state, seat, scroll);
+        }
         return;
     };
     match press {
@@ -167,12 +173,7 @@ pub(super) fn handle(press: Press, state: &mut LobbyState, mailbox: &Mailbox) {
                 state.lobby.tell(Phrase::RoomMcpPairFailed, &[]);
                 return;
             }
-        }
-        Press::Copy(seat) | Press::CopyConfig(seat) => {
-            if let Some(pair) = offline.mcp().and_then(|t| t.pairing(seat)) {
-                state.clipboard_out = Some(clipboard(press, seat, &pair.id));
-            }
-            return;
+            guide::open(state, seat, scroll);
         }
         Press::Approve(seat, request) => {
             if !offline.mcp().is_some_and(|t| t.approve(seat, request)) {
@@ -184,6 +185,7 @@ pub(super) fn handle(press: Press, state: &mut LobbyState, mailbox: &Mailbox) {
                 table.revoke(seat);
             }
         }
+        _ => return,
     }
     if state.connected {
         return;

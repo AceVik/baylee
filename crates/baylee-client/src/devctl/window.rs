@@ -41,8 +41,28 @@ fn lifted(
     (lift, last)
 }
 
-/// Lifts a passive window above the others only while something is captured
-/// from it, and lets it sink back a moment after. It no longer stays on top
+/// A passive macOS window can be fully covered before the first capture.
+/// Metal then has no drawable, while the harness waits for the login reveal
+/// before requesting a screenshot. Allow time for normal window mapping,
+/// then keep a necessary lift through submission and splash dismissal.
+#[cfg(target_os = "macos")]
+#[derive(Default)]
+struct StartupLift {
+    mapped: Option<std::time::Duration>,
+    active: bool,
+}
+
+#[cfg(target_os = "macos")]
+impl StartupLift {
+    fn needed(&mut self, now: std::time::Duration, waiting: bool) -> bool {
+        let since = *self.mapped.get_or_insert(now);
+        self.active |= waiting && now.saturating_sub(since) >= SETTLE;
+        self.active
+    }
+}
+
+/// Lifts a passive window for captures and, on macOS, a blocked first
+/// presentation. It no longer stays on top
 /// for the whole run (owner, 29.10.2026), but wgpu acquires no drawable for a
 /// window macOS reports occluded, so a covered window would capture nothing
 /// but black: while a screenshot is pending or a recording takes frames, it
@@ -57,20 +77,30 @@ fn lift_while_capturing(
     time: Res<Time<Real>>,
     mut last: Local<Option<std::time::Duration>>,
     mut windows: Query<&mut Window, With<PrimaryWindow>>,
+    #[cfg(target_os = "macos")] (paint, mut startup): (
+        Option<Res<crate::standalone::opening::FirstPaint>>,
+        Local<StartupLift>,
+    ),
 ) {
     let capturing = !shots.is_empty()
         || !control.held_shots.is_empty()
         || recorder.is_some_and(|recorder| recorder.capturing());
     let (lift, seen) = lifted(capturing, *last, time.elapsed());
     *last = seen;
+    let Ok(mut window) = windows.single_mut() else {
+        return;
+    };
+    #[cfg(target_os = "macos")]
+    let lift = lift
+        || (window.visible
+            && paint
+                .is_some_and(|paint| startup.needed(time.elapsed(), paint.waiting_for_drawable())));
     let level = if lift {
         bevy::window::WindowLevel::AlwaysOnTop
     } else {
         bevy::window::WindowLevel::Normal
     };
-    if let Ok(mut window) = windows.single_mut()
-        && window.window_level != level
-    {
+    if window.window_level != level {
         window.window_level = level;
     }
 }
@@ -247,6 +277,20 @@ pub(super) fn monitors_json(monitors: Option<&WinitMonitors>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn only_a_stalled_surface_needs_a_startup_lift() {
+        let mut normal = StartupLift::default();
+        let mut covered = StartupLift::default();
+        let mapped = std::time::Duration::from_secs(3);
+        assert!(!normal.needed(mapped, true));
+        assert!(!normal.needed(mapped + SETTLE, false));
+        assert!(!covered.needed(mapped, true));
+        assert!(covered.needed(mapped + SETTLE, true));
+        // Acquiring one drawable is not enough while pipelines are compiling.
+        assert!(covered.needed(mapped + SETTLE + LIFT_LINGER, false));
+    }
 
     #[test]
     fn a_window_is_lifted_while_capturing_and_sinks_a_moment_after() {

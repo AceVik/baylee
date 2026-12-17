@@ -3210,8 +3210,12 @@ pub(super) fn write_clipboard(
     let Some(text) = state.clipboard_out.take() else {
         return;
     };
-    if let Some(mut clipboard) = clipboard {
-        let _ = clipboard.set_text(text);
+    let written = clipboard.is_some_and(|mut clipboard| clipboard.set_text(text).is_ok());
+    #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+    let _ = written;
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    if let Some(sheet) = state.room_mcp_sheet.as_mut() {
+        sheet.clipboard_result(written);
     }
 }
 

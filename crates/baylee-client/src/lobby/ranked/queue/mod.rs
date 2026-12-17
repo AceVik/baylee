@@ -1260,6 +1260,7 @@ fn search_stage_text(lang: Lang, seconds: u64) -> &'static str {
 fn locked_deck(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) {
     if let Some(deck) = look.deck.as_deref() {
         let card = crate::lobby::deck_picker::locked_card(commands, kit, deck);
+        commands.entity(card).insert(look.preview.frame());
         commands.entity(parent).add_child(card);
         preview::draw(commands, parent, kit, &look.preview);
     }
@@ -1276,8 +1277,9 @@ fn deck_trigger(commands: &mut Commands, parent: Entity, kit: Kit, look: &Look) 
         Press::Ranked(Action::ToggleDecks),
     );
     orders::stop(commands, trigger, &super::ORDER, "deck");
-    commands.entity(trigger).insert(HoverHint(
-        Phrase::PlayChangeDeck.text(kit.lang()).to_owned(),
+    commands.entity(trigger).insert((
+        look.preview.frame(),
+        HoverHint(Phrase::PlayChangeDeck.text(kit.lang()).to_owned()),
     ));
     commands.entity(parent).add_child(trigger);
     preview::draw(commands, parent, kit, &look.preview);

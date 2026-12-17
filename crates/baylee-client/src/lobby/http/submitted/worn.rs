@@ -1,13 +1,14 @@
-//! Confirm a frozen account deck's cosmetics only for its actual ordinary seat.
+//! Bind a frozen deck's look and local cache key only to our ordinary seat.
 use crate::{
     DuelPhase,
     lobby::{Expect, LobbyState, Reply, advent_table::HomeSeat, central, http},
 };
 use baylee_account::advent::{self, Equipment, table};
-use baylee_client_core::lobby::{LobbyEvent, LobbyRequest, Screen, SeatHandover};
+use baylee_client_core::lobby::{LobbyEvent, LobbyRequest, Screen, SeatHandover, SeatKind};
 use bevy::prelude::*;
+use sha2::{Digest, Sha256};
 use std::{
-    sync::{Arc, mpsc},
+    sync::{Arc, Mutex, mpsc},
     time::{Duration, Instant},
 };
 use uuid::Uuid;
@@ -31,34 +32,58 @@ impl Destination {
     }
 }
 
+/// A gateway bearer can renew in place. A new login, even with the same
+/// Central worker and destination, must not inherit an older reply.
 #[derive(Clone)]
-pub(in crate::lobby) struct Selection {
+struct Session {
     account: central::Handle,
-    // None comes exclusively from an authenticated reclaim, never from a deck edit.
-    look: Option<Equipment>,
-    dest: Destination,
+    origin: String,
+    epoch: u64,
+    login: u64,
 }
 
-fn held(state: &LobbyState) -> Option<&SeatHandover> {
-    match state.lobby.screen() {
-        Screen::Seated(h) => Some(h),
-        _ => state.lobby.awaiting(),
+impl Session {
+    fn new(state: &LobbyState, account: central::Handle) -> Self {
+        Self {
+            account,
+            origin: state.gateway.clone(),
+            epoch: state.gateway_epoch,
+            login: state.lobby.session_serial(),
+        }
+    }
+
+    fn current(&self, state: &LobbyState) -> bool {
+        self.epoch == state.gateway_epoch
+            && self.origin == state.gateway
+            && self.login == state.lobby.session_serial()
+            && state.lobby.token().is_some()
+            && state.has_central_account()
+            && self.account.is_active()
+            && state
+                .central
+                .as_ref()
+                .and_then(|c| c.handle.as_ref())
+                .is_some_and(|current| current.same_session(&self.account))
     }
 }
 
-fn same_account(state: &LobbyState, account: &central::Handle) -> bool {
-    account.is_active()
-        && state
-            .central
-            .as_ref()
-            .and_then(|c| c.handle.as_ref())
-            .is_some_and(|current| current.same_session(account))
+#[derive(Clone)]
+pub(super) struct Target {
+    session: Session,
+    dest: Destination,
+    // SetSeat only answers "moved". Remember whether it was our own chair
+    // when clicked, without retaining a second copy of the bearer.
+    own_ticket: Option<[u8; 32]>,
 }
 
-impl Selection {
+fn ticket(h: &SeatHandover) -> [u8; 32] {
+    Sha256::digest(h.seat_token.as_bytes()).into()
+}
+
+impl Target {
     pub(super) fn new(
+        state: &LobbyState,
         account: central::Handle,
-        look: Equipment,
         request: &LobbyRequest,
     ) -> Option<Self> {
         let dest = match request {
@@ -71,13 +96,43 @@ impl Selection {
             }
             _ => return None,
         };
+        let own_ticket = match &dest {
+            Destination::Change(..) => state.lobby.table().filter(|h| dest.accepts(h)).map(ticket),
+            Destination::Create | Destination::Join(..) => None,
+        };
         Some(Self {
-            account,
-            look: Some(look),
+            session: Session::new(state, account),
             dest,
+            own_ticket,
         })
     }
 
+    pub(super) fn current(&self, state: &LobbyState) -> bool {
+        self.session.current(state)
+    }
+
+    pub(super) fn submitted(self, key: (Uuid, u64), look: Equipment) -> Selection {
+        Selection {
+            target: self,
+            submitted: Some(Submitted { key, look }),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Submitted {
+    key: (Uuid, u64),
+    look: Equipment,
+}
+
+#[derive(Clone)]
+pub(in crate::lobby) struct Selection {
+    target: Target,
+    // None is an authenticated reclaim, never a deck edit.
+    submitted: Option<Submitted>,
+}
+
+impl Selection {
     pub(in crate::lobby::http) fn recover(
         state: &LobbyState,
         request: &LobbyRequest,
@@ -87,54 +142,64 @@ impl Selection {
         };
         (state.has_central_account() && state.lobby.token().is_some()).then_some(())?;
         Some(Self {
-            account: state.central_handle()?,
-            look: None,
-            dest: Destination::Join(game_id.clone(), None),
+            target: Target {
+                session: Session::new(state, state.central_handle()?),
+                dest: Destination::Join(game_id.clone(), None),
+                own_ticket: None,
+            },
+            submitted: None,
         })
     }
 
     pub(in crate::lobby) fn expects(&self) -> Expect {
-        match self.dest {
+        match self.target.dest {
             Destination::Change(..) => Expect::Moved,
             _ => Expect::Seat,
         }
     }
 
     pub(in crate::lobby) fn admit(self, state: &mut LobbyState, reply: &Reply) -> bool {
-        if !same_account(state, &self.account) {
+        if !self.target.current(state) {
             return false;
         }
-        let seat = match (&self.dest, reply) {
-            (Destination::Change(..), Reply::Event(LobbyEvent::Moved)) => held(state),
+        let seat = match (&self.target.dest, reply) {
+            (Destination::Change(..), Reply::Event(LobbyEvent::Moved)) => state
+                .lobby
+                .table()
+                .filter(|h| self.target.own_ticket == Some(ticket(h))),
             (Destination::Join(..) | Destination::Create, Reply::Event(LobbyEvent::Seated(h))) => {
                 Some(h)
             }
             _ => None,
         };
-        if let Some(h) = seat.filter(|h| self.dest.accepts(h))
+        if let Some(h) = seat.filter(|h| self.target.dest.accepts(h))
             && let Some((game, chair)) = ordinary(h)
         {
             // A room may hand the same ticket back while its first start is pending.
             // Keep that locally frozen revision until it has actually been presented.
-            if self.look.is_none()
-                && state.casual_worn.as_ref().is_some_and(|old| {
-                    old.game == game
-                        && old.chair == chair
-                        && old.epoch == state.gateway_epoch
-                        && old.origin == state.gateway
-                        && old.account.same_session(&self.account)
-                })
+            if self.submitted.is_none()
+                && let Some(old) = &state.casual_worn
+                && old.game == game
+                && old.chair == chair
+                && old.session.current(state)
             {
+                // A reissued ticket proves the seat, never which private deck
+                // was played. Preserve the running look renewal's Arc identity.
+                if let Ok(mut key) = old.private.lock() {
+                    *key = None;
+                }
                 return true;
             }
             state.casual_worn = Some(Arc::new(Binding {
-                account: self.account,
-                origin: state.gateway.clone(),
-                epoch: state.gateway_epoch,
+                session: self.target.session,
                 game,
                 game_text: h.game_id.clone(),
                 chair,
-                look: self.look,
+                look: self.submitted.map(|deck| deck.look),
+                private: Mutex::new(self.submitted.map(|deck| Confirmed {
+                    key: deck.key,
+                    ticket: ticket(h),
+                })),
             }));
         }
         true
@@ -153,13 +218,58 @@ fn ordinary(h: &SeatHandover) -> Option<(Uuid, u8)> {
 }
 
 pub(in crate::lobby) struct Binding {
-    account: central::Handle,
-    origin: String,
-    epoch: u64,
+    session: Session,
     game: Uuid,
     game_text: String,
     chair: u8,
     look: Option<Equipment>,
+    private: Mutex<Option<Confirmed>>,
+}
+
+/// Lobby-thread cache lookup only. Neither the wire requests nor the
+/// equipment proof contain the deck ID, revision or ticket fingerprint.
+#[derive(Clone, Copy)]
+struct Confirmed {
+    key: (Uuid, u64),
+    ticket: [u8; 32],
+}
+
+/// The immutable private deck key for the accepted selection at this exact
+/// seat. A fresh roster, seat handover or player name alone is not evidence.
+pub(in crate::lobby) fn confirmed_deck(state: &LobbyState) -> Option<(Uuid, u64)> {
+    let binding = state.casual_worn.as_ref()?;
+    let seat = binding.held(state)?;
+    let confirmed = (*binding.private.try_lock().ok()?)?;
+    if confirmed.ticket != ticket(seat) {
+        return None;
+    }
+    // A duel can outlive its lobby snapshot. While waiting, only display
+    // the local result once the authenticated roster confirms our seat.
+    let playing = matches!(state.lobby.screen(), Screen::Seated(_));
+    let roster = state
+        .lobby
+        .games()
+        .iter()
+        .find(|g| g.id == binding.game_text);
+    if let Some(game) = roster.filter(|g| !g.seats.is_empty()) {
+        let mut matching = game.seats.iter().filter(|s| s.you || s.seat == seat.seat);
+        let mine = matching.next()?;
+        if mine.seat != seat.seat
+            || !mine.you
+            || matching.next().is_some()
+            || !mine.taken
+            || mine.guest
+            || mine.kind != SeatKind::Human
+            || mine.deck.is_empty()
+            || mine.delegated_by.is_some()
+            || mine.hosted.is_some()
+        {
+            return None;
+        }
+    } else if !playing {
+        return None;
+    }
+    Some(confirmed.key)
 }
 
 enum Step {
@@ -190,8 +300,17 @@ const RETRY: Duration = Duration::from_secs(30);
 const RENEW: Duration = Duration::from_secs(300);
 
 impl Binding {
+    fn held<'a>(&self, state: &'a LobbyState) -> Option<&'a SeatHandover> {
+        state.lobby.table().filter(|h| {
+            !h.local
+                && h.game_id == self.game_text
+                && h.seat == u32::from(self.chair)
+                && self.session.current(state)
+        })
+    }
+
     fn request(&self, confirmed: bool) -> table::Request {
-        let origin = self.origin.trim_end_matches('/').to_owned();
+        let origin = self.session.origin.trim_end_matches('/').to_owned();
         let game = *self.game.as_bytes();
         let seat = self.chair;
         match self.look.filter(|_| !confirmed) {
@@ -210,8 +329,8 @@ impl Binding {
         let (send, receive) = mpsc::sync_channel(1);
         let lifetime = Arc::new(());
         let still_seated = Arc::downgrade(&lifetime);
-        let session = self.account.clone();
-        if self.account.submit(move |account| {
+        let session = self.session.account.clone();
+        if self.session.account.submit(move |account| {
             if still_seated.upgrade().is_none() || !session.is_active() {
                 return;
             }
@@ -240,7 +359,7 @@ impl Binding {
         let wearing = proof.is_some();
         let url = format!(
             "{}/games/{}/event-look",
-            self.origin.trim_end_matches('/'),
+            self.session.origin.trim_end_matches('/'),
             self.game
         );
         let request = http::bearer(
@@ -267,15 +386,7 @@ pub(in crate::lobby) fn renew(
         renewal.0 = None;
         return;
     };
-    let Some(seat) = held(&state).filter(|h| {
-        !h.local
-            && h.game_id == binding.game_text
-            && h.seat == u32::from(binding.chair)
-            && state.gateway_epoch == binding.epoch
-            && state.gateway == binding.origin
-            && state.has_central_account()
-            && same_account(&state, &binding.account)
-    }) else {
+    let Some(seat) = binding.held(&state) else {
         state.bypass_change_detection().casual_worn = None;
         renewal.0 = None;
         return;
@@ -283,8 +394,8 @@ pub(in crate::lobby) fn renew(
     if !matches!(phase.get(), DuelPhase::Opening | DuelPhase::Playing)
         || !home.is_some_and(|h| {
             h.matches(
-                &binding.origin,
-                binding.epoch,
+                &binding.session.origin,
+                binding.session.epoch,
                 binding.game,
                 &seat.seat_token,
             )
@@ -331,6 +442,13 @@ pub(in crate::lobby) fn renew(
         },
         Step::Ready(_) | Step::Done => return,
     };
+}
+
+#[cfg(test)]
+pub(in crate::lobby) fn bind_for_test(state: &mut LobbyState, id: Uuid, revision: u64) {
+    let seat = state.lobby.table().expect("authenticated seat").seat;
+    let chosen = tests::change(state, seat, (id, revision));
+    assert!(chosen.admit(state, &Reply::Event(LobbyEvent::Moved)));
 }
 
 #[cfg(test)]

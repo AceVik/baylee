@@ -158,6 +158,7 @@ fn ranked_table_standings(
     book: Option<Res<super::ranked_profile::Book>>,
     duel: Option<Res<crate::Duel>>,
     phase: Option<Res<State<crate::DuelPhase>>>,
+    selected: Option<Res<super::ranked::native::RoomRating>>,
 ) {
     use super::ranked_profile::table::{Record, Records};
     let mut next = crate::rank_art::table::Standings::default();
@@ -178,6 +179,9 @@ fn ranked_table_standings(
                 socket.as_deref(),
                 &seat.display_name,
                 seat.player.get(),
+                selected
+                    .as_deref()
+                    .and_then(|r| r.for_game(&statics.game_id, u32::from(seat.player.get()))),
             );
             details.0[at] = record;
             next.0[at] = record.decoration();

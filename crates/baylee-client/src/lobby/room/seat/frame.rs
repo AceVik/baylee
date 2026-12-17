@@ -14,53 +14,94 @@ pub(super) fn card(commands: &mut Commands, parent: Entity, chair: Chair, accent
     } = chair;
     let (gap, padding) = if chair.two_rows {
         (2., 2.)
+    } else if dense(chair) {
+        (3., 5.)
     } else if compact {
-        (4., 6.)
+        (5., 8.)
     } else {
-        (8., 10.)
+        (9., 12.)
     };
     let highlighted = state.room_setup_seat == Some(at) || state.room_deck_seat == Some(seat.seat);
     let edge = if highlighted { tokens::GOLD } else { accent };
+    let rim = edge.with_alpha(if highlighted {
+        0.86
+    } else if seat.you {
+        0.62
+    } else {
+        0.34
+    });
     let card = commands
         .spawn((
             Role::Panel,
             Node {
                 min_width: px_fixed(0.),
+                width: percent(100),
                 flex_grow: 1.,
                 flex_direction: FlexDirection::Column,
                 row_gap: kit.m.px(gap),
-                padding: UiRect::axes(kit.m.px(if compact { 6. } else { 12. }), kit.m.px(padding)),
+                padding: UiRect::axes(kit.m.px(if compact { 7. } else { 12. }), kit.m.px(padding)),
                 border: UiRect::all(px_fixed(1.)),
-                border_radius: BorderRadius::all(kit.m.px(18.)),
+                border_radius: BorderRadius::all(kit.m.px(if compact { 15. } else { 18. })),
                 ..default()
             },
-            BackgroundColor(tokens::PANEL.with_alpha(if seat.open() { 0.76 } else { 0.91 })),
+            BackgroundColor(tokens::PANEL.with_alpha(if seat.open() { 0.78 } else { 0.90 })),
             BackgroundGradient::from(LinearGradient::to_bottom(vec![
                 ColorStop::new(
                     accent.with_alpha(if seat.you {
-                        0.22
+                        0.12
                     } else if seat.team.is_some() {
-                        0.14
+                        0.085
                     } else {
-                        0.06
+                        0.05
                     }),
                     percent(0),
                 ),
-                ColorStop::new(Color::NONE, percent(62)),
-                ColorStop::new(tokens::PANEL.with_alpha(0.3), percent(100)),
+                ColorStop::new(Color::NONE, percent(45)),
+                ColorStop::new(tokens::OPAQUE.with_alpha(0.42), percent(100)),
             ])),
-            BorderColor::all(edge.with_alpha(if highlighted || seat.you { 0.92 } else { 0.42 })),
+            BorderColor::all(rim),
+            motion::Plate {
+                at,
+                edge: rim,
+                status: motion::Status {
+                    open: seat.open(),
+                    ready: seat.ready,
+                    team: seat.team,
+                    deck: !seat.deck.is_empty(),
+                },
+            },
             surfaces::elevation_card(),
             Pickable::IGNORE,
         ))
         .id();
+    // The thin team colour stays in place while the host drags a portrait.
+    commands.entity(card).with_child((
+        Node {
+            position_type: PositionType::Absolute,
+            top: px_fixed(0.),
+            left: percent(14),
+            width: percent(72),
+            height: px_fixed(2.),
+            ..default()
+        },
+        BackgroundGradient::from(LinearGradient::to_right(vec![
+            ColorStop::new(edge.with_alpha(0.), percent(0)),
+            ColorStop::new(edge.with_alpha(0.82), percent(50)),
+            ColorStop::new(edge.with_alpha(0.), percent(100)),
+        ])),
+        Pickable::IGNORE,
+    ));
     commands.entity(parent).add_child(card);
     card
 }
 
+fn dense(chair: Chair) -> bool {
+    chair.state.lobby.games()[chair.index].seats.len() > 4
+}
+
 fn height(chair: Chair) -> Val {
     let m = chair.kit.m;
-    px_fixed((2. * m.hit).max(m.scaled(if chair.compact { 84. } else { 112. })))
+    px_fixed((2. * m.hit).max(m.scaled(if chair.compact { 88. } else { 112. })))
 }
 
 fn rail_width(kit: Kit) -> Val {
@@ -107,6 +148,7 @@ pub(super) fn portrait(commands: &mut Commands, chair: Chair) -> Entity {
         .spawn((
             Node {
                 height: height(chair),
+                width: percent(100),
                 flex_shrink: 0.,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -132,23 +174,30 @@ pub(super) fn affordance(commands: &mut Commands, holder: Entity, kit: Kit, host
         commands.entity(parent).add_child(icon);
     };
     // Both marks belong to the same portrait. Only hosts can also drag.
-    let mut parent = holder;
+    if !host && !kit.m.touch() {
+        return;
+    }
+    let parent = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                bottom: px_fixed(0.),
+                align_self: AlignSelf::Center,
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(7.),
+                border_radius: BorderRadius::MAX,
+                padding: UiRect::axes(kit.m.px(7.), kit.m.px(1.)),
+                border: UiRect::all(px_fixed(1.)),
+                flex_shrink: 0.,
+                ..default()
+            },
+            BackgroundColor(tokens::OPAQUE.with_alpha(0.98)),
+            BorderColor::all(tokens::BORDER),
+            Pickable::IGNORE,
+            ChildOf(holder),
+        ))
+        .id();
     if kit.m.touch() {
-        parent = commands
-            .spawn((
-                Node {
-                    align_items: AlignItems::Center,
-                    column_gap: kit.m.px(7.),
-                    border_radius: BorderRadius::MAX,
-                    padding: UiRect::axes(kit.m.px(8.), kit.m.px(2.)),
-                    flex_shrink: 0.,
-                    ..default()
-                },
-                BackgroundColor(tokens::ACCENT.with_alpha(0.16)),
-                Pickable::IGNORE,
-                ChildOf(holder),
-            ))
-            .id();
         mark(commands, parent, "\u{f05a}");
     }
     if host {
@@ -158,15 +207,23 @@ pub(super) fn affordance(commands: &mut Commands, holder: Entity, kit: Kit, host
 
 pub(super) fn deck_row(commands: &mut Commands, chair: Chair, accent: Color) -> Entity {
     let kit = chair.kit;
-    let line = parts::row(commands, kit, true);
+    let line = parts::row(commands, kit, false);
     let height = kit.m.hit;
-    let gap = kit.m.px(if chair.two_rows { 1. } else { 4. });
+    let gap = kit.m.px(if chair.two_rows {
+        1.
+    } else if dense(chair) {
+        3.
+    } else {
+        7.
+    });
     commands
         .entity(line)
         .insert(BorderColor::all(accent.with_alpha(0.22)))
         .entry::<Node>()
         .and_modify(move |mut n| {
             n.justify_content = JustifyContent::Center;
+            n.width = percent(100);
+            n.flex_shrink = 0.;
             n.border = UiRect::top(px_fixed(1.));
             n.padding = UiRect::top(gap);
             n.min_height = px_fixed(height);

@@ -9,7 +9,7 @@
 //!
 //! - **Wide / Vast:** brand, the build's short form, the nav pills,
 //!   the gateway pill with its name and counts, the bell, the account pill.
-//!   The gateway name yields room to its live counts before any action does.
+//!   The gateway name and counts can share two lines before any action moves.
 //! - **Compact / Narrow:** the same, the online count alone, the account
 //!   pill its handle's first letter, no build (it stays in the popover).
 //! - **Phone** (44 tall): nav words stay; the online count or —
@@ -247,11 +247,10 @@ where
 }
 
 /// The gateway pill on Wide and Vast: the reach dot, the name (or address)
-/// as its own label, the counts in muted ink, the caret. On native desktop
-/// the two labels share a bounded column: a long address clips inside its
-/// pill, leaving the account and navigation their full hit areas. The
-/// gateway popover still carries the complete address and counts.
-#[allow(clippy::too_many_lines)] // single-line gateway pill with dot, name, inline stats, and caret
+/// as its own label, the counts in muted ink, the caret. A second line can
+/// hold the counters, leaving the account and navigation their full hit areas.
+/// The gateway popover still carries the complete address and counts.
+#[allow(clippy::too_many_lines)] // gateway pill with dot, name, inline stats, and caret
 fn gateway_pill(
     commands: &mut Commands,
     kit: Kit,
@@ -346,8 +345,7 @@ fn gateway_pill(
             Pickable::IGNORE,
         ))
         .id();
-    // Let the name shrink before the numbers. Keep the reach mark and
-    // caret pinned even if there is no space left for the name.
+    // Let the inner rows wrap. Keep the reach mark and caret pinned.
     commands
         .entity(face)
         .entry::<Node>()

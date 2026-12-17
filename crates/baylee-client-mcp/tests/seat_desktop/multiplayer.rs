@@ -1,16 +1,12 @@
 //! Play an owned four-seat desktop match to an authoritative result.
-use super::{
-    Invitation, approve_companion, json,
-    online::{Companion, invite, read_invite},
-    open_offline_table,
-};
+use super::{Invitation, dialog, json, online::Companion, open_offline_table};
 use anyhow::Context as _;
 use baylee_client_e2e::prelude::*;
 use std::time::Duration;
 
-async fn ready(client: &mut Client, companion: &Companion, seat: &str, land: &str) -> Result<()> {
+async fn ready(client: &mut Client, companion: &Companion, seat: u8, land: &str) -> Result<()> {
     let (first, approval) = tokio::join!(biased; companion.call("seat_ready", json!({})), async {
-        tokio::task::block_in_place(|| approve_companion(client, Duration::from_secs(30)))
+        tokio::task::block_in_place(|| dialog::approve(client, seat, Duration::from_secs(30)))
     });
     approval?;
     let first = first?;
@@ -28,7 +24,7 @@ async fn ready(client: &mut Client, companion: &Companion, seat: &str, land: &st
     ensure!(selected["status"] == "updated", "{selected}");
     let ready = companion.call("seat_ready", json!({})).await?;
     ensure!(
-        ready["status"] == "ready" && ready["seat"] == seat,
+        ready["status"] == "ready" && ready["seat"] == format!("P{}", seat + 1),
         "{ready}"
     );
     Ok(())
@@ -60,10 +56,10 @@ async fn restart(
         s.control("Room(Mcp(Pair(1)))").is_some()
     })?;
     client.click(press("Room(Mcp(Pair(1)))"))?;
-    let invite = read_invite(client, previous)?;
+    let invite = dialog::read_invite(client, 1, previous)?;
     let companion = Companion::start(&invite).await?;
     let (ready, approval) = tokio::join!(biased; companion.call("seat_ready", json!({})), async {
-        tokio::task::block_in_place(|| approve_companion(client, Duration::from_secs(30)))
+        tokio::task::block_in_place(|| dialog::approve_live(client))
     });
     approval?;
     let ready = ready?;
@@ -82,12 +78,12 @@ async fn play(
 ) -> Result<()> {
     let aliases = ["P2", "P3", "P4"];
     let lands = ["Forest", "Mountain", "Plains"];
-    for (companion, (alias, land)) in companions.iter().zip(aliases.into_iter().zip(lands)) {
-        ready(client, companion, alias, land).await?;
+    for (seat, (companion, land)) in (1..=3).zip(companions.iter().zip(lands)) {
+        ready(client, companion, seat, land).await?;
     }
 
     client.wait_until("all three ready badges in the waiting room", |screen| {
-        screen.texts().filter(|text| *text == "Ready").count() == 3
+        (2..=4).all(|number| screen.shows(&format!("MCP agent · seat {number} · Ready")))
             && screen.control("Room(StartRoom(0))").is_some()
     })?;
     client.settled()?;
@@ -215,9 +211,9 @@ fn offline_four_seats_play_to_a_terminal_result() {
             .setting("reduce_motion", true.into()),
         |client| {
             open_offline_table(client, 4)?;
-            let first = invite(client, 1, &[])?;
-            let second = invite(client, 2, &[&first])?;
-            let third = invite(client, 3, &[&first, &second])?;
+            let first = dialog::invite(client, 1, &[])?;
+            let second = dialog::invite(client, 2, &[&first])?;
+            let third = dialog::invite(client, 3, &[&first, &second])?;
             tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
                 .enable_all()

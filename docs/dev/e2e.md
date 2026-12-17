@@ -98,6 +98,14 @@ with fictional names and no credentials. `cargo dev e2e seek_and_open_history`
 uses the house-s7 bot recording to exercise replay seek, pause and the game
 log at both viewport sizes.
 
+The ignored `seat_desktop` integration tests in `baylee-client-mcp`
+require the desktop client built with `dev-control`. Run
+`german_room_keeps_the_same_pairing_across_sizes` for the setup sheet
+at two widths and `offline_room_pairs_replaces_and_plays_a_real_mcp_chair`
+to check registration examples, revocation, approval and the opening hand.
+The tests inspect displayed commands without executing them or overwriting
+the clipboard. They launch the companion with separate arguments.
+
 `cargo dev e2e all_locales_fit` checks the front door in all eleven
 languages and saves a PNG per language. To repeat a visual comparison,
 set `BAYLEE_E2E_REFERENCE` to an independent directory of reviewed PNGs
@@ -430,4 +438,6 @@ One client at a time is the default (`--jobs`, `BAYLEE_E2E_JOBS`): every
 client is a window and a GPU context, and a test timed out under load
 proves nothing. The window opens on the built-in display on macOS
 (`BAYLEE_E2E_MONITOR`; the launch checks `/monitors` agrees) behind the
-owner's windows, and comes up only while a screenshot is taken.
+owner's windows. A capture raises it temporarily without focusing it. If
+Metal withholds the first drawable behind other windows for 250 ms, the
+passive harness also raises it briefly to finish the startup handover.

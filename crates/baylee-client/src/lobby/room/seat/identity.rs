@@ -4,15 +4,24 @@ use super::*;
 
 fn mcp_identity(
     marker: String,
-    status: &str,
+    status: Phrase,
+    lang: Lang,
     profile: Option<&str>,
 ) -> (String, Option<(String, Color)>) {
-    let (name, subtitle) = if let Some(profile) = profile.filter(|value| !value.is_empty()) {
+    let ready = status == Phrase::Ready;
+    let status = status.text(lang);
+    let profile = profile.filter(|value| !value.is_empty());
+    let (name, subtitle) = if let Some(profile) =
+        profile.or_else(|| ready.then(|| Phrase::RoomLanguageModel.text(lang)))
+    {
         (profile.into(), format!("{marker} · {status}"))
     } else {
         (marker, status.into())
     };
-    (name, Some((subtitle, tokens::MUTED)))
+    (
+        name,
+        Some((subtitle, if ready { tokens::ACCENT } else { tokens::MUTED })),
+    )
 }
 
 /// Keep the distinguishing suffix when players share a long prefix.
@@ -30,6 +39,7 @@ pub(super) fn draw(
     commands: &mut Commands,
     line: Entity,
     header: Entity,
+    card: Entity,
     chair: Chair,
     accent: Color,
     online_status: Option<Phrase>,
@@ -77,7 +87,7 @@ pub(super) fn draw(
             .hosted
             .as_ref()
             .is_some_and(client_core::lobby::hosted::HostedChair::standing);
-    let size = if compact { 62. } else { 88. };
+    let size = if compact { 60. } else { 82. };
     let identity = commands
         .spawn((
             Node {
@@ -98,10 +108,16 @@ pub(super) fn draw(
             Node {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                max_width: percent(100),
-                min_height: kit.m.px(if chair.two_rows { 36. } else { 52. }),
-                flex_shrink: 1.0,
+                justify_content: JustifyContent::FlexStart,
+                width: percent(100),
+                min_height: kit.m.px(if chair.two_rows {
+                    46.
+                } else if compact {
+                    54.
+                } else {
+                    65.
+                }),
+                flex_shrink: 0.,
                 min_width: px(0),
                 overflow: Overflow::clip_x(),
                 ..default()
@@ -126,7 +142,7 @@ pub(super) fn draw(
                 .filter(|_| online_delegate)
                 .and_then(|label| label.split_once(' '))
                 .map(|(_, profile)| profile);
-            mcp_identity(marker, status.text(lang), profile)
+            mcp_identity(marker, status, lang, profile)
         } else if seat.kind == SeatKind::Ai {
             (
                 crate::lobby::ai_name(lang, seat.ai.as_deref().unwrap_or("steady")).to_string(),
@@ -152,7 +168,7 @@ pub(super) fn draw(
                 .as_deref()
                 .and_then(|label| label.strip_prefix(marker.as_str()))
                 .and_then(|suffix| suffix.strip_prefix(' '));
-            mcp_identity(marker, status.text(lang), profile)
+            mcp_identity(marker, status, lang, profile)
         } else if let Some(hosted) = seat.hosted.as_ref().filter(|h| h.standing()) {
             (
                 hosted.label.clone(),
@@ -204,15 +220,45 @@ pub(super) fn draw(
         };
         profile_glyph = Some(glyph);
     }
-    if person.is_none() || seat.guest {
+    let rim = commands
+        .spawn((
+            Node {
+                width: kit.m.px(size + 10.),
+                height: kit.m.px(size + 10.),
+                flex_shrink: 0.,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BorderColor::all(accent.with_alpha(0.52)),
+            BackgroundColor(tokens::OPAQUE.with_alpha(0.72)),
+            BackgroundGradient::from(LinearGradient::to_bottom(vec![
+                ColorStop::new(accent.with_alpha(0.18), percent(0)),
+                ColorStop::new(accent.with_alpha(0.), percent(90)),
+            ])),
+            Pickable::IGNORE,
+            ChildOf(portrait_slot),
+        ))
+        .id();
+    if person.is_none() || seat.guest || cfg!(target_arch = "wasm32") {
         let glyph = if empty {
             '\u{f234}'
-        } else if seat.guest {
+        } else if person.is_some() {
             '\u{f007}'
+        } else if mcp {
+            '\u{f0c1}'
         } else {
             '\u{f544}'
         };
-        let ink = if empty { tokens::MUTED } else { tokens::GOLD };
+        let ink = if empty {
+            tokens::MUTED
+        } else if mcp {
+            tokens::ACCENT
+        } else {
+            tokens::GOLD
+        };
         let ring = commands
             .spawn((
                 Node {
@@ -225,8 +271,8 @@ pub(super) fn draw(
                     border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
                     ..default()
                 },
-                BorderColor::all(ink.with_alpha(0.42)),
-                BackgroundColor(ink.with_alpha(0.08)),
+                BorderColor::all(ink.with_alpha(0.32)),
+                BackgroundColor(ink.with_alpha(0.07)),
                 Pickable::IGNORE,
             ))
             .id();
@@ -239,7 +285,7 @@ pub(super) fn draw(
             ))
             .id();
         commands.entity(ring).add_child(symbol);
-        commands.entity(portrait_slot).add_child(ring);
+        commands.entity(rim).add_child(ring);
     }
     let title = commands
         .spawn((
@@ -253,7 +299,16 @@ pub(super) fn draw(
                     19
                 },
             )),
-            crate::hud::tf_bold(kit.fonts, if compact { kit.m.text } else { kit.m.head }),
+            crate::hud::tf_bold(
+                kit.fonts,
+                if chair.two_rows {
+                    kit.m.small
+                } else if compact {
+                    kit.m.text
+                } else {
+                    kit.m.head
+                },
+            ),
             TextColor(if empty { tokens::MUTED } else { tokens::INK }),
             Node {
                 max_width: percent(100),
@@ -272,17 +327,24 @@ pub(super) fn draw(
         let portrait =
             crate::shellkit::avatar::disc(commands, kit.fonts, handle, kit.m.scaled(size));
         commands.entity(portrait).insert(Pickable::IGNORE);
-        commands.entity(portrait_slot).add_child(portrait);
-        let honours = crate::lobby::ranked_profile::ribbon(commands, kit, handle);
-        commands.entity(honours).insert(Pickable::IGNORE);
-        commands.entity(who).add_child(honours);
+        commands.entity(rim).add_child(portrait);
+        if crate::lobby::ranked_profile::valid_handle(handle) {
+            let honours = crate::lobby::ranked_profile::ribbon(commands, kit, handle, Some(card));
+            commands.entity(honours).insert(Pickable::IGNORE);
+            commands.entity(who).add_child(honours);
+        }
     }
-    if let Some((said, ink)) = under.filter(|_| !seat.host || seat.guest) {
+    if let Some((said, ink)) = under.filter(|_| !seat.host || seat.guest || state.offline.is_some())
+    {
         let l = parts::line(commands, kit, &said, kit.m.small, ink);
+        commands
+            .entity(l)
+            .insert(TextLayout::justify(Justify::Center));
         commands.entity(who).add_child(l);
     }
     commands.entity(identity).add_child(who);
     commands.entity(header).add_child(identity);
+    commands.entity(card).add_child(header);
     let game = &state.lobby.games()[chair.index];
     let side = seat.team.map_or_else(
         || Phrase::RoomTeamFree.text(lang).to_owned(),
@@ -336,4 +398,17 @@ pub(super) fn draw(
         ));
     }
     (empty, name)
+}
+
+#[test]
+fn ready_agents_always_identify_their_individual_seat() {
+    let lang = Lang::En;
+    for profile in [None, Some("Aster")] {
+        let marker = Phrase::RoomMcpSeat.fill(lang, &["2"]);
+        let (title, line) = mcp_identity(marker, Phrase::Ready, lang, profile);
+        assert_eq!(line.unwrap().0, "MCP agent · seat 2 · Ready");
+        if let Some(name) = profile {
+            assert_eq!(title, name);
+        }
+    }
 }

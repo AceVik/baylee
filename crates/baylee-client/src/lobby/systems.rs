@@ -358,6 +358,14 @@ pub(super) fn poll(
                     }
                     let next = state.lobby.apply(event);
                     if state.lobby.awaiting().is_none() {
+                        #[cfg(not(any(
+                            target_arch = "wasm32",
+                            target_os = "android",
+                            target_os = "ios"
+                        )))]
+                        {
+                            state.room_mcp_sheet = None;
+                        }
                         state.place_picker = None;
                         state.room_detail = None;
                         state.room_target = None;

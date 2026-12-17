@@ -319,7 +319,9 @@ pub(super) fn install(app: &mut App) {
         })
         .add_systems(
             PostUpdate,
-            (wear_frames, compact_ranks, ribbon::refresh).before(bevy::ui::UiSystems::Prepare),
+            (wear_frames, compact_ranks, ribbon::refresh)
+                .before(crate::rank_art::Dress)
+                .before(bevy::ui::UiSystems::Prepare),
         );
 }
 

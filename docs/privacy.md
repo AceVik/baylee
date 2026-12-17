@@ -39,6 +39,14 @@ availability uses existing account requests.
 
 Competitive Ranked games publish the participating account's public handle, league, division and seasonal results. Deck leaderboard rows use an opaque ID. Central stores the match and seat identities, confirmed result, rating changes, timestamps and card-identity digests with copy counts for version restoration and edit calculation. Those digests can be compared with the known card catalogue. The assigned host receives the selected playable deck. The private deck library uses Central's client-encrypted account objects. Personal chat keys and account vault keys stay on the client. A ranked account's private queue and rating rows are removed by account-deletion foreign-key cascades.
 
+The owner may also request a private deck rating from their own seat
+at a casual table. The picker explains that this sends card-identity
+digests and quantities from the chosen deck and sideboard to Central.
+Looking at the table or browsing the picker sends no preview request.
+The client can reuse a recent result for that exact account deck and
+revision in memory. The rating and private identifier stay off the
+casual gateway's public seat list.
+
 **AI opponents** (`docs/proposals/ai-players.md`, protocol 3). A ranked search
 says whom it accepts: people only, the local AIs (the house levels and Baylee
 AI) or all AIs (also language models). The client asks before an account's

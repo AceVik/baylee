@@ -1,5 +1,5 @@
 //! Hold a synthetic offline duel open for a real MCP host's smoke run.
-use super::{approve_companion, open_offline_duel, pair};
+use super::{dialog, open_offline_duel};
 use anyhow::Context as _;
 use baylee_client_e2e::prelude::*;
 use std::{fs::OpenOptions, io::Write as _, path::PathBuf, time::Duration};
@@ -22,7 +22,7 @@ fn offline_room_for_an_external_host() {
                 "external host markers already exist"
             );
             open_offline_duel(client)?;
-            let invitation = pair(client)?;
+            let invitation = dialog::invite(client, 1, &[])?;
             OpenOptions::new()
                 .write(true)
                 .create_new(true)
@@ -30,7 +30,7 @@ fn offline_room_for_an_external_host() {
                 .write_all(invitation.0.as_bytes())?;
 
             let limit = Duration::from_secs(90);
-            approve_companion(client, limit)?;
+            dialog::approve(client, 1, limit)?;
             client.wait_for("the host reports an acknowledged seat", limit, |s| {
                 ready.is_file() && s.control("Room(StartRoom(0))").is_some()
             })?;

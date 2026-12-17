@@ -37,8 +37,7 @@ pub(super) fn layer(commands: &mut Commands, root: Entity, kit: Kit) {
 pub(super) struct Painted {
     layer: Entity,
     format: Format,
-    selected: Option<Uuid>,
-    rating: Option<super::api::DeckPreview>,
+    preview: preview::Look,
     page: usize,
     filters: u64,
     query: String,
@@ -70,14 +69,12 @@ pub(super) fn patch(
         scrolled.set(List::DeckPicker, 0.0);
     }
     let format = queue::effective_format(state);
-    let selected = queue::selected(state).map(|(id, _)| id);
-    let rating = preview::look(state).result;
+    let preview = preview::look(state);
     if !changed
         && painted.as_ref().is_some_and(|last| {
             last.layer == layer
                 && last.format == format
-                && last.selected == selected
-                && last.rating == rating
+                && last.preview == preview
                 && last.filters == state.deck_picker.revision
                 && last.page == state.ranked.deck_page
                 && last.query == query
@@ -88,8 +85,7 @@ pub(super) fn patch(
     let look = Painted {
         layer,
         format,
-        selected,
-        rating,
+        preview,
         page: state.ranked.deck_page,
         filters: state.deck_picker.revision,
         query: query.to_owned(),
@@ -196,14 +192,25 @@ fn tile(
     deck: &DeckSummary,
 ) -> Entity {
     let lang = kit.lang();
-    let selected = Some(id) == view.selected;
-    let rank = view.rating.filter(|_| selected).map(|rating| {
-        format!(
+    let selected = Some(id) == view.preview.selected;
+    let mut rank = None;
+    let mut estimate = None;
+    if let Some(rating) = view.preview.result.filter(|_| selected) {
+        let text = format!(
             "{} · {}",
             rank_name(rating.rank, lang),
             Phrase::RankedElo.fill(lang, &[&rating.elo.to_string()])
-        )
-    });
+        );
+        if rating.source == super::api::PreviewSource::Recorded {
+            rank = Some(text);
+        } else {
+            estimate = Some(deck_picker::StatusBadge {
+                icon: None,
+                text: format!("≈ {text}"),
+                color: tokens::MUTED,
+            });
+        }
+    }
     let enabled = !deck.legality.illegal();
     let tile = deck_picker::deck_tile(
         commands,
@@ -216,10 +223,13 @@ fn tile(
             press: Press::Ranked(Action::Deck(id)),
             disabled_hint: (!enabled).then(|| Phrase::DeckPickerNotLegalHere.text(lang).to_owned()),
             rank_badge: rank.as_deref(),
-            extra_badge: None,
+            extra_badge: estimate,
             compact: true,
         },
     );
+    if selected && enabled {
+        commands.entity(tile).insert(view.preview.frame());
+    }
     if enabled {
         orders::item(commands, tile, &orders::PICKER, "tiles", index);
     }

@@ -142,6 +142,19 @@ fn queue(worker: &mut Worker, format: Format, source: deck::Source) {
     ));
 }
 
+/// Both private views rate the very same saved composition on Central's worker.
+pub(super) fn pool(
+    source: deck::Source,
+    account: &mut super::Account,
+    format: Format,
+) -> Result<Vec<PoolEntry>, Error> {
+    let snapshot = source.read(account, format)?;
+    Ok(baylee_cards::ranked::rating_pool(&snapshot.registration)
+        .into_iter()
+        .map(|(card, copies)| PoolEntry { card, copies })
+        .collect())
+}
+
 pub(super) fn poll(worker: &mut Worker, desk_open: bool) {
     if !desk_open && worker.preview_jobs.wanted.is_some() {
         clear(worker);
@@ -168,6 +181,9 @@ pub(super) fn poll(worker: &mut Worker, desk_open: bool) {
                 {
                     worker.preview = Some((query.format, id, value));
                     worker.preview_jobs.shown = Some((id, revision));
+                    worker
+                        .room_ratings
+                        .remember(query.source, value, Instant::now());
                 }
                 Ok(_) => worker.preview_error = Some(Error::Conflict),
                 Err(error) => worker.preview_error = Some(error),
@@ -193,12 +209,7 @@ pub(super) fn poll(worker: &mut Worker, desk_open: bool) {
         let pool = if let Some(pool) = registered {
             Ok(pool.to_vec())
         } else {
-            query.source.read(account, query.format).map(|snapshot| {
-                baylee_cards::ranked::rating_pool(&snapshot.registration)
-                    .into_iter()
-                    .map(|(card, copies)| PoolEntry { card, copies })
-                    .collect()
-            })
+            pool(query.source, account, query.format)
         };
         let result = pool
             .and_then(|pool| account.preview_ranked_deck(query.format, pool))

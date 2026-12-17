@@ -132,14 +132,13 @@ impl Input {
         row
     }
 
-    fn row(
+    fn caption(
         &self,
         commands: &mut Commands,
         kit: Kit,
-        metrics: Metrics,
         state: &LobbyState,
-        presets: Option<Entity>,
-    ) -> Entity {
+        columns: bool,
+    ) -> Vec<Entity> {
         let lang = kit.lang();
         let mut caption = create_assist::caption(
             commands,
@@ -150,27 +149,79 @@ impl Input {
         );
         let detail = match self.field {
             Field::TableTime => Some(Phrase::TablePerDecision.text(lang)),
-            Field::TableLife if kit.m.touch() => Some("1–999"),
-            Field::TableMulligans if kit.m.touch() => Some("0–7"),
+            Field::TableLife if kit.m.touch() || columns => Some("1–999"),
+            Field::TableMulligans if kit.m.touch() || columns => Some("0–7"),
             _ => None,
         };
         if let Some(detail) = detail {
             let unit = controls::label(commands, kit, detail, kit.m.small, tokens::MUTED);
-            form::fit_label(commands, unit, Justify::Left);
-            let column = commands
-                .spawn((
-                    Node {
-                        min_width: px_fixed(0.0),
-                        width: percent(100),
-                        flex_direction: FlexDirection::Column,
-                        ..default()
+            if columns {
+                // Place the clock example on the caption line. A second
+                // line below just the clock changes the pitch of the three
+                // number editors and pushes the last row under the footer.
+                let clock = self.field == Field::TableTime;
+                commands.entity(unit).insert(Node {
+                    flex_shrink: 0.,
+                    margin: if clock {
+                        UiRect::right(Val::Auto)
+                    } else {
+                        default()
                     },
-                    Pickable::IGNORE,
-                ))
-                .add_children(&[caption[0], unit])
-                .id();
-            caption[0] = column;
+                    ..default()
+                });
+                caption.push(unit);
+                if clock {
+                    commands.entity(caption[0]).insert((
+                        Node {
+                            flex_shrink: 0.,
+                            ..default()
+                        },
+                        TextLayout::no_wrap(),
+                    ));
+                    let example = controls::label(
+                        commands,
+                        kit,
+                        self.range.text(lang),
+                        kit.m.small,
+                        tokens::MUTED,
+                    );
+                    commands.entity(example).insert(TextLayout::new(
+                        Justify::Right,
+                        bevy::text::LineBreak::WordBoundary,
+                    ));
+                    caption.push(example);
+                }
+            } else {
+                form::fit_label(commands, unit, Justify::Left);
+                let column = commands
+                    .spawn((
+                        Node {
+                            min_width: px_fixed(0.0),
+                            width: percent(100),
+                            flex_direction: FlexDirection::Column,
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .add_children(&[caption[0], unit])
+                    .id();
+                caption[0] = column;
+            }
         }
+        caption
+    }
+
+    fn row(
+        &self,
+        commands: &mut Commands,
+        kit: Kit,
+        metrics: Metrics,
+        state: &LobbyState,
+        presets: Option<Entity>,
+    ) -> Entity {
+        let lang = kit.lang();
+        let columns = split(kit, state);
+        let caption = self.caption(commands, kit, state, columns);
         let editor = self.editor(commands, kit, metrics, state);
         let mut content = match presets {
             None => vec![editor],
@@ -206,7 +257,7 @@ impl Input {
                 self.range.text(lang),
             ));
         }
-        form::row_with(commands, kit, &caption, &content)
+        overview::row(commands, kit, columns, &caption, &content)
     }
 }
 
@@ -222,6 +273,7 @@ pub(super) fn life(
     let selected = VALUES
         .iter()
         .position(|v| *v == draft.life)
+        .filter(|_| values::valid(state, LIFE.field))
         .unwrap_or(VALUES.len());
     let presets = controls::segmented(
         commands,
@@ -241,7 +293,12 @@ pub(super) fn mulligans(
     draft: &TableDraft,
 ) -> Entity {
     let labels = ["0", "1", "2", "3", "4", "5", "6", "7"];
-    let presets = controls::segmented(commands, kit, &labels, usize::from(draft.mulligans), |at| {
+    let selected = if values::valid(state, MULLIGANS.field) {
+        usize::from(draft.mulligans)
+    } else {
+        labels.len()
+    };
+    let presets = controls::segmented(commands, kit, &labels, selected, |at| {
         Press::Play(PlayPress::MulliganPreset(
             u8::try_from(at).unwrap_or_default(),
         ))
@@ -271,6 +328,7 @@ pub(super) fn clock(
         let selected = choices
             .iter()
             .position(|i| model::ClockChoice::Preset(*i) == draft.clock)
+            .filter(|_| values::valid(state, CLOCK.field))
             .unwrap_or(choices.len());
         controls::segmented(commands, kit, &labels, selected, |at| {
             Press::Play(PlayPress::ClockPreset(choices[at]))
