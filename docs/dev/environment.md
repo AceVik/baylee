@@ -451,6 +451,34 @@ Keys only from the variable a profile names (`key_env`) or the OS credential sto
 The fine-grained token is never a variable: it is read from the login
 keychain (service `baylee-macos-runner`) and handed to each `gh` child alone.
 
+## Server deploy (`baylee-deploy`) and the server package (`baylee-server-package`)
+
+Read from the environment first, then from `/etc/baylee/deploy.env` (root's,
+readable by the deploy user, no secrets; `docs/deploy-hooks.md`):
+
+- `BAYLEE_DEPLOY_FROM`: `source` (default) builds a tag on the server;
+  `release` takes the tag's signed server package, verified against
+  `/etc/baylee/server-release-keys` (`docs/deploy-hooks.md` §"Release
+  packages"). Any other value stops every deploy.
+- `BAYLEE_DEPLOY_KEEP_GAMES=1`: keep running games across a deploy (above,
+  and `docs/deploy-hooks.md` §"Keeping games across a deploy").
+- `BAYLEE_DEPLOY_TOWER_ENGINE`: the Tower cohort's pinned engine (above).
+- `BAYLEE_DEPLOY_ROOM_GRACE` (the environment only, not `deploy.env`):
+  minutes a waiting room alone may hold a deploy (60).
+
+`BAYLEE_DEPLOY_ROOT`, `BAYLEE_DEPLOY_ETC` and, only with them,
+`BAYLEE_DEPLOY_HOOKS_BIN`, `BAYLEE_DEPLOY_TRUSTED_UID`,
+`BAYLEE_DEPLOY_INFO_TRIES` and `BAYLEE_DEPLOY_TOWER_HEALTH` move the deploy
+into a scratch tree for its tests; a server leaves them unset. `CARGO`,
+`RUSTC`, `RUSTUP`, `NPM` and `TRUNK` name the tools a build here uses.
+
+`baylee-server-package` (`docs/releasing.md` §"The server package") reads
+`BAYLEE_SERVER_SIGNING_KEY` in `sign` only: base64 of the 32-byte Ed25519
+seed, the secret of the `server-release` environment, never printed.
+`part` reads `CARGO`, `RUSTC`, `RUSTUP`, `TRUNK` and `NPM` (default: the ones
+on `PATH`); `pack` (and `build`, which runs every part, then `pack`) reads
+`GITHUB_RUN_ID` for the manifest.
+
 ## Builds and the local gate (`baylee-build`, `cargo dev`)
 
 - `BAYLEE_BUILD_STAMP`: `none` builds a debug profile, or the profile `ci-release` (CI's optimized tests, never shipped), without its stamp (commit, branch, build number and date say `unknown` or `0`), so that a commit is no reason to compile `baylee-build` and everything above it again. `cargo dev gate` sets it for its test step (`target/gate`), CI's `test` and `test-release` jobs for theirs; every other release profile (`release`, `dist`, `package-check`) ignores it. Anything else, or unset: the build says what it is.

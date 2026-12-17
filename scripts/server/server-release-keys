@@ -1,0 +1,10 @@
+# The public keys the release pipeline signs server packages with
+# (docs/releasing.md §"The server package"): one base64 Ed25519 public key a
+# line, newest first; `#` lines and blank lines are ignored.
+#
+# The reference copy. A server that deploys release packages
+# (BAYLEE_DEPLOY_FROM=release) trusts only its own root-owned copy,
+# /etc/baylee/server-release-keys; the pipeline's signer refuses a secret
+# whose public half is not listed here. No key yet: until the owner makes one
+# (`baylee-server-package key`), a tag's server package is built and checked
+# but not signed, and no server takes it.

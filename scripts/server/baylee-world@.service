@@ -1,8 +1,9 @@
 # An Adventure zone worker (docs/adventure.md §"On the production server",
 # crates/baylee-world-server/README.md); two instances, baylee-world@1 and
 # baylee-world@2, so either can take the other's zones. Installed once to
-# /etc/systemd/system/; a new binary is installed by hand to
-# /opt/baylee-world/bin, built from the commit the gateway runs.
+# /etc/systemd/system/; baylee-deploy installs each release's
+# binary to /opt/baylee-world/bin and restarts it (docs/deploy-hooks.md
+# §"Release packages").
 #
 # /etc/baylee-world/worker.env (root 0600) holds BAYLEE_WORLD_GATEWAY (the
 # gateway on numeric loopback), BAYLEE_WORLD_TOKEN (the gateway's worker

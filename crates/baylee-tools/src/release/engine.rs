@@ -474,14 +474,19 @@ fn reuse(root: &Path, component: &Component<'_>, bin: &Path) -> Result<()> {
         "-R",
         &repository,
         "--exclude-drafts",
+        // Twice the twelve client releases searched before 0.4.2: each tag now
+        // also has its server package's release (`server/v…`), skipped below.
         "--limit",
-        "12",
+        "24",
         "--json",
         "tagName",
     ]))?)?;
     let directory = tempfile::tempdir()?;
     for release in releases.as_array().context("invalid release list")? {
         let tag = release["tagName"].as_str().context("missing release tag")?;
+        if !tag.starts_with('v') {
+            continue;
+        }
         let mut gh = Command::new("gh");
         let release: serde_json::Value =
             serde_json::from_slice(&capture(gh.current_dir(root).args([

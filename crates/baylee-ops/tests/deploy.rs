@@ -148,6 +148,7 @@ fn machine_stubs(stubs: &Path, feedback_installed: bool, tower: bool) {
         &format!(
             r#"[ "$1 $2" = "show baylee-agent" ] && echo "${{AGENT_ENV_FILES:-}}" && exit 0
 [ "$1 $2" = "cat baylee-tower" ] && exit {}
+[ "$1 $2" = "cat baylee-realm" ] && exit 1
 [ "$1 $2" = "cat baylee-feedback" ] && exit {}; exit 0"#,
             u8::from(!tower),
             u8::from(!feedback_installed)
