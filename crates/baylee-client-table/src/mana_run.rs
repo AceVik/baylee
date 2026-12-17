@@ -330,16 +330,17 @@ pub fn advance_mana_run(duel: &mut Duel) {
 ///
 /// The cast goes out on this seat's priority. Every question after it that
 /// is not the window is the cast's own (its mode, X, targets) and is the
-/// player's to answer: the run waits. When the window opens, the plan is
-/// worked out the way the window's own confirm works it out
-/// ([`Duel::confirm_payment`]), against the pool as it stands, staged, and
-/// sent as one `PlayerAction::PayWindow`: the press that said Pay to the
-/// armed card's draft was the Go, and that draft — corrected or not — was
-/// the staging ([`Confirmed`], [`Duel::take_confirmed`]). A plan the engine refuses
-/// comes back as one sentence with the window and the staging standing,
-/// and a window nothing plans stays open for the player — never passed on
-/// their behalf, which would reverse the cast in silence. A priority that is
-/// not a window means the cast is over: on the stack, or reversed.
+/// player's to answer: the run waits. When the window opens, the press that
+/// said Pay to the armed card's draft is the Go for what that draft lit,
+/// corrected or not ([`Confirmed`], [`Duel::take_confirmed`]), staged and
+/// sent as one `PlayerAction::PayWindow` where it pays the window
+/// ([`Duel::pays_what_was_shown`]). A window that owes more than that gets
+/// its own plan, lit, and stays open for the player's Pay: the Go was never
+/// for taps nobody saw. A plan the engine refuses comes back as one
+/// sentence with the window and the staging standing, and a window nothing
+/// plans stays open for the player — never passed on their behalf, which
+/// would reverse the cast in silence. A priority that is not a window means
+/// the cast is over: on the stack, or reversed.
 fn advance_cast_first(
     duel: &mut Duel,
     phase: CastFirst,
@@ -395,18 +396,32 @@ fn advance_cast_first(
     // The taps the player corrected before the cast are this window's
     // draft: what they chose, then what they saw suggested beside it while
     // the window still owes anything, then the window's own suggestion for
-    // the rest — never a source they struck. What the client suggested
-    // before they touched it is this payment's first suggestion; an
-    // untouched draft keeps the window's own, which is what is paid.
+    // the rest, lit for their Pay — never a source they struck. What the
+    // client suggested before they touched it is this payment's first
+    // suggestion; an untouched draft keeps the armed plan.
     if let Some(carried) = carried.filter(|c| c.edited) {
         duel.take_confirmed(&carried);
         duel.carry_first_suggestion(&carried.first);
     }
-    if !duel.staged_covers() && !duel.stage_owed_plan() {
+    // The press that said Pay paid what was lit then, and nothing else: the
+    // corrected draft, or the armed plan (all of it at the same price, its
+    // first taps at a lower one). A window that owes more than that (an X
+    // announced after the click, a kicker said yes to) gets a new plan, the
+    // taps the player saw and the rest beside them; it is lit and waits for
+    // their Pay. Before, the window planned anew and sent it in the same
+    // breath, so other lands were tapped than the ones the click had lit.
+    if duel.pays_what_was_shown() {
+        if !duel.staged_covers() {
+            duel.stage_owed_plan();
+        }
+        duel.send_payment();
+    } else if duel
+        .owed_plan
+        .as_ref()
+        .is_none_or(baylee_client_core::manaplan::Plan::is_empty)
+    {
         duel.last_error = Some(Refusal::Said(Phrase::CardCostsUnavailable));
-        return true;
     }
-    duel.send_payment();
     true
 }
 

@@ -2140,6 +2140,8 @@ mod mana_hooks_tests;
 #[cfg(test)]
 mod modesheet_tests;
 #[cfg(test)]
+mod paid_as_shown_tests;
+#[cfg(test)]
 mod reach_scenes_tests;
 #[cfg(test)]
 mod reachable_tests;
