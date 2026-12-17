@@ -154,9 +154,7 @@ impl Prepared {
         fetch(
             request,
             selection.map_or(expect, |look| super::Expect::Submitted(Box::new(look))),
-            state.lobby.lang(),
-            true,
-            self.epoch,
+            state,
             mailbox,
             None,
         );

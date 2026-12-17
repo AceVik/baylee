@@ -708,6 +708,13 @@ fn a_session_that_ended_lands_on_the_front_door_with_the_draft_kept() {
     assert_eq!(state.lobby.builder().name(), "Weltenbaum");
 }
 
+fn stats_generation(app: &App) -> u64 {
+    app.world()
+        .resource::<LobbyState>()
+        .lobby
+        .stats_generation()
+}
+
 /// The account pill names `/me`'s handle. The three compact totals and
 /// the labeled details both reflect the same signed-in gateway.
 #[test]
@@ -738,11 +745,14 @@ fn the_pills_read_me_and_the_stats() {
         ));
         box_.push(Reply::Remote(
             epoch,
-            Box::new(Reply::Stats(LobbyStats {
-                players_online: 12,
-                tables_waiting: 3,
-                games_running: 4,
-            })),
+            Box::new(Reply::Stats(
+                stats_generation(&app),
+                LobbyStats {
+                    players_online: 12,
+                    tables_waiting: 3,
+                    games_running: 4,
+                },
+            )),
         ));
     }
     app.update();
@@ -760,11 +770,14 @@ fn the_pills_read_me_and_the_stats() {
         let epoch = app.world().resource::<LobbyState>().gateway_epoch;
         mailbox.0.lock().expect("mailbox").push(Reply::Remote(
             epoch,
-            Box::new(Reply::Stats(LobbyStats {
-                players_online: 12,
-                tables_waiting: 3,
-                games_running: 4,
-            })),
+            Box::new(Reply::Stats(
+                stats_generation(&app),
+                LobbyStats {
+                    players_online: 12,
+                    tables_waiting: 3,
+                    games_running: 4,
+                },
+            )),
         ));
     }
     app.update();
@@ -834,7 +847,7 @@ fn gateway_metrics_update_while_the_header_and_page_stay_mounted() {
                 ..GameListing::default()
             }))
         } else {
-            Reply::Stats(stats)
+            Reply::Stats(stats_generation(&app), stats)
         };
         mailbox
             .0
@@ -851,6 +864,69 @@ fn gateway_metrics_update_while_the_header_and_page_stay_mounted() {
             draws.state, draws.prefs, draws.cast, draws.frame,
         );
     }
+}
+
+#[test]
+fn gateway_details_follow_pushes_in_place_and_ignore_late_http_totals() {
+    let mut app = headless();
+    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_millis(16),
+    ));
+    stocked(&mut app);
+    window(&mut app, 1920., 1080.);
+    let mailbox = app.world().resource::<Mailbox>().clone();
+    let epoch = app.world().resource::<LobbyState>().gateway_epoch;
+    let post = |reply| {
+        mailbox
+            .0
+            .lock()
+            .unwrap()
+            .push(Reply::Remote(epoch, Box::new(reply)));
+    };
+    post(Reply::Event(LobbyEvent::Games(GameListing::default())));
+    for _ in 0..4 {
+        app.update();
+    }
+    press(&mut app, Press::Header(HeaderPress::Gateway));
+    app.update();
+    let hint = app
+        .world_mut()
+        .query::<(Entity, &Text)>()
+        .iter(app.world())
+        .find(|(_, words)| words.0 == Phrase::GatewayStatsPending.text(Lang::En))
+        .expect("waiting for gateway totals")
+        .0;
+    let stale = stats_generation(&app);
+    let totals = |count| LobbyStats {
+        players_online: count,
+        tables_waiting: 14,
+        games_running: 15,
+    };
+    post(Reply::Event(LobbyEvent::Games(GameListing {
+        stats: Some(totals(42)),
+        ..GameListing::default()
+    })));
+    post(Reply::Stats(stale, totals(99)));
+    app.update();
+    assert_eq!(
+        app.world().get::<Text>(hint).expect("panel retained").0,
+        Phrase::GatewayPresenceHint.text(Lang::En)
+    );
+    let drawn = labels(&mut app);
+    for value in ["42 online", "42", "14", "15"] {
+        assert!(drawn.iter().any(|label| label == value), "{drawn:?}");
+    }
+    let issued = stats_generation(&app);
+    post(Reply::Event(LobbyEvent::GatewayLost));
+    post(Reply::Stats(issued, totals(99)));
+    app.update();
+    assert!(app.world().resource::<LobbyState>().lobby.stats().is_none());
+    assert!(presses(&mut app).contains(&Press::Header(HeaderPress::RetryNow)));
+    post(Reply::Stats(stats_generation(&app), totals(23)));
+    app.update();
+    let drawn = labels(&mut app);
+    assert!(drawn.iter().any(|label| label == "23 online"), "{drawn:?}");
+    assert!(!presses(&mut app).contains(&Press::Header(HeaderPress::RetryNow)));
 }
 
 #[test]

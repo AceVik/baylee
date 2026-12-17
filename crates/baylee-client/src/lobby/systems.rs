@@ -10,16 +10,15 @@ use super::*;
 
 // --------------------------------------------------------------- systems
 
-/// The retained header reads either source in place. The open details
-/// panel has explanatory text and additional rows as the first totals
-/// arrive, so it also needs a redraw.
+/// Both the retained header and its details read the totals in place.
+/// Only recovery changes which controls the player can use.
 fn update_stats(
     state: &mut ResMut<LobbyState>,
     totals: baylee_client_core::lobby::strips::LobbyStats,
 ) {
-    if state.bypass_change_detection().lobby.set_stats(totals)
-        && state.header_menu == Some(super::header::HeaderMenu::Gateway)
-    {
+    let recovering = state.lobby.unreachable();
+    state.bypass_change_detection().lobby.set_stats(totals);
+    if recovering {
         state.set_changed();
     }
 }
@@ -475,7 +474,11 @@ pub(super) fn poll(
                         state.lobby.set_me(me);
                     }
                 }
-                Reply::Stats(stats) => update_stats(&mut state, stats),
+                Reply::Stats(generation, stats) => {
+                    if generation == state.lobby.stats_generation() {
+                        update_stats(&mut state, stats);
+                    }
+                }
                 Reply::Terms(reply) => {
                     super::front::terms::receive(
                         reply,
@@ -1342,15 +1345,23 @@ mod tests {
         let tick = app.world().read_change_tick();
         {
             let epoch = app.world().resource::<LobbyState>().gateway_epoch;
+            let generation = app
+                .world()
+                .resource::<LobbyState>()
+                .lobby
+                .stats_generation();
             let mailbox = app.world().resource::<Mailbox>().clone();
             let mut box_ = mailbox.0.lock().expect("mailbox");
             box_.push(Reply::Remote(
                 epoch,
-                Box::new(Reply::Stats(LobbyStats {
-                    players_online: 7,
-                    tables_waiting: 2,
-                    games_running: 3,
-                })),
+                Box::new(Reply::Stats(
+                    generation,
+                    LobbyStats {
+                        players_online: 7,
+                        tables_waiting: 2,
+                        games_running: 3,
+                    },
+                )),
             ));
             box_.push(Reply::Remote(
                 epoch,

@@ -1,5 +1,7 @@
 //! Event cosmetics are scoped to the current participant. Ranked never opens
 //! the host origin, while an ordinary guest uses only the original home seat.
+pub(super) mod cache;
+
 use super::{
     LobbyState,
     advent::{DecodeCasual, ForgetMatch, LoadScoped},
@@ -32,25 +34,12 @@ pub(super) fn load_asset(
     meta: &AssetMeta,
     cancelled: &AtomicBool,
 ) -> Result<Vec<u8>, Error> {
-    meta.validate()?;
-    let (actual, bytes) = baylee_account::sdk::advent::read_asset(scope, None, |request| {
-        if cancelled.load(Ordering::Acquire) {
-            return Err(Error::Conflict);
-        }
-        let response = account.call(move |a| a.advent(request))?;
-        if let advent::Response::Asset { page } = &response
-            && page.asset != *meta
-        {
-            return Err(Error::Conflict);
-        }
-        Ok(response)
-    })?;
-    if cancelled.load(Ordering::Acquire) || !account.is_active() || actual != *meta {
-        return Err(Error::Conflict);
-    }
-    let bytes = bytes.ok_or(Error::Rejected)?;
-    baylee_account::check_advent_image(meta, &bytes)?;
-    Ok(bytes)
+    account.cosmetics.central(
+        scope,
+        meta,
+        || !cancelled.load(Ordering::Acquire) && account.is_active(),
+        |request| account.call(move |a| a.advent(request)),
+    )
 }
 
 #[derive(Resource)]
@@ -277,6 +266,11 @@ impl Bridge {
             Scope::Home(..) => {
                 let Some(home) = home else { return };
                 let http = home.http.clone();
+                let origin = home.origin.clone();
+                let cache = self
+                    .account
+                    .as_ref()
+                    .map_or_default(|a| a.cosmetics.clone());
                 let game = home.game;
                 let token = home.bearer.clone();
                 let active = self.active.clone();
@@ -296,14 +290,24 @@ impl Bridge {
                                         presented: false,
                                     })
                             }
-                            Some(slot @ (seat, kind, asset)) => http
-                                .advent_table_asset(game, &token, seat, kind, &asset, || {
-                                    active.load(Ordering::Acquire)
-                                })
-                                .map(|bytes| Reply::File {
-                                    slot: Box::new(slot),
-                                    bytes,
-                                }),
+                            Some(slot @ (seat, kind, asset)) => {
+                                let current = || active.load(Ordering::Acquire);
+                                cache
+                                    .home(&origin, &asset, current, |cached| {
+                                        http.advent_table_asset_if_changed(
+                                            game,
+                                            &token,
+                                            (seat, kind),
+                                            &asset,
+                                            cached,
+                                            current,
+                                        )
+                                    })
+                                    .map(|bytes| Reply::File {
+                                        slot: Box::new(slot),
+                                        bytes,
+                                    })
+                            }
                         };
                         let _ = send.send(result);
                     })

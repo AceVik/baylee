@@ -277,6 +277,22 @@ stays in the collection after the event closes. The client fetches the
 campaign illustration and earned designs through authorized Central
 requests and keeps decoded images in memory only.
 
+On native clients, signed-in accounts reuse the encoded artwork of earned
+sleeves and playmats and the event designs visible at their tables. The
+[cosmetics cache](../crates/baylee-client/src/lobby/advent_table/cache.rs)
+seals these bytes per account under `cosmetics/` in the user's cache. The
+files survive restarts and client upgrades without an expiry date. Guests
+and the seasonal campaign illustration use memory only.
+
+On a new load the image worker checks the file's authentication, length,
+SHA-256 digest and image dimensions. Central still checks the requested
+inventory item or ranked match slot. At an ordinary table the home gateway
+checks the current seat and equipped slot. Each home gateway has its own
+cache namespace. A confirmed digest saves the image transfer. An absent
+or damaged entry triggers a normal authorized download, and a denied or
+failed check reveals no image. A failed disk write leaves the current
+preview usable. Leaving a table still releases its textures.
+
 The collection and calendar use the same reward sheet. A
 `reward::ShowReward` event names an inventory item and works independently
 of a season. The sheet reserves space while the preview loads. Applying
@@ -482,6 +498,15 @@ signed-in stats fallback update the numbers in place. A dash means no answer
 yet. The popover separates those gateway totals from public seats, open
 tables and games the player can watch on the current list page. It also shows
 the gateway address and both builds. A disconnected gateway offers Retry.
+The native client keeps the feed alive across lobby screens, including the
+deck editor. Without an initial snapshot it requests statistics after two
+seconds, then at ten-second intervals while the feed is unavailable. A live
+snapshot supersedes outstanding HTTP requests. Losing the connection or
+returning from a duel invalidates the old totals. On native builds a silent
+socket is dropped after 45 seconds. The browser does not expose ping frames.
+After a quiet period the gateway sends the first change immediately and
+coalesces further changes for at most a second before transmission. Network
+latency and detection of a dropped connection still affect what is shown.
 Multiplayer leads to the existing table browser and asks for gateway selection
 when one is needed.
 

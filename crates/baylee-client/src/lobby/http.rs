@@ -183,15 +183,7 @@ pub(super) fn dispatch(state: &mut LobbyState, mailbox: &Mailbox, request: Optio
     let (request, expect) = build(&state.gateway, token, &state.lang, request);
     #[cfg(not(target_arch = "wasm32"))]
     let expect = recover.map_or(expect, |selection| Expect::Submitted(Box::new(selection)));
-    fetch(
-        request,
-        expect,
-        state.lobby.lang(),
-        token.is_some(),
-        state.gateway_epoch,
-        mailbox,
-        login,
-    );
+    fetch(request, expect, state, mailbox, login);
 }
 
 /// The HTTP call one lobby request becomes, and what to make of its answer.
@@ -617,12 +609,14 @@ pub(super) fn bearer(mut request: ehttp::Request, token: Option<&str>) -> ehttp:
 fn fetch(
     request: ehttp::Request,
     expect: Expect,
-    lang: Lang,
-    signed: bool,
-    epoch: u64,
+    state: &LobbyState,
     mailbox: &Mailbox,
     mut login: Option<crate::social::vault_access::Login>,
 ) {
+    let lang = state.lobby.lang();
+    let signed = state.lobby.token().is_some();
+    let epoch = state.gateway_epoch;
+    let generation = state.lobby.stats_generation();
     let box_ = Arc::clone(&mailbox.0);
     #[cfg(not(target_arch = "wasm32"))]
     let (expect, submitted) = match expect {
@@ -689,7 +683,7 @@ fn fetch(
                 Phrase::GatewayNoAnswer.fill(lang, &[&err]),
             )),
         };
-        let reply = match reply {
+        let mut reply = match reply {
             Reply::Event(event @ LobbyEvent::Pool { .. }) if pool => {
                 Reply::PoolLanguage(lang, event)
             }
@@ -705,6 +699,17 @@ fn fetch(
             other => other,
         };
         if let Ok(mut box_) = box_.lock() {
+            // HTTP can complete after a newer push. The page must still
+            // resolve the player's request, but its totals use the same
+            // freshness check as a stand-alone /lobby/stats answer.
+            if let Reply::Event(LobbyEvent::Games(listing)) = &mut reply
+                && let Some(stats) = listing.stats.take()
+            {
+                box_.push(Reply::Remote(
+                    epoch,
+                    Box::new(Reply::Stats(generation, stats)),
+                ));
+            }
             if let Some(stale) = stale {
                 box_.push(Reply::Remote(
                     epoch,
@@ -1355,7 +1360,7 @@ pub(super) fn ask_aside<T: serde::de::DeserializeOwned + Send + 'static>(
     token: &str,
     epoch: u64,
     mailbox: &Mailbox,
-    reply: fn(T) -> Reply,
+    reply: impl FnOnce(T) -> Reply + Send + 'static,
 ) {
     let url = format!("{}{path}", gateway.trim_end_matches('/'));
     let request = bearer(
