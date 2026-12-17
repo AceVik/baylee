@@ -7,28 +7,29 @@ pub(super) async fn index() -> Html<&'static str> {
     Html(include_str!("../../../web/world-editor/index.html"))
 }
 
+const JS: &str = "text/javascript; charset=utf-8";
+macro_rules! script {
+    ($name:literal) => {
+        (
+            JS,
+            include_bytes!(concat!("../../../web/world-editor/compiled/", $name)).as_slice(),
+        )
+    };
+}
+macro_rules! icon {
+    ($name:literal) => {
+        (
+            "image/png",
+            include_bytes!(concat!(
+                "../../../crates/baylee-client/assets/world/icons/",
+                $name
+            ))
+            .as_slice(),
+        )
+    };
+}
+
 pub(super) async fn file(Path(name): Path<String>) -> Response {
-    const JS: &str = "text/javascript; charset=utf-8";
-    macro_rules! script {
-        ($name:literal) => {
-            (
-                JS,
-                include_bytes!(concat!("../../../web/world-editor/compiled/", $name)).as_slice(),
-            )
-        };
-    }
-    macro_rules! icon {
-        ($name:literal) => {
-            (
-                "image/png",
-                include_bytes!(concat!(
-                    "../../../crates/baylee-client/assets/world/icons/",
-                    $name
-                ))
-                .as_slice(),
-            )
-        };
-    }
     let (kind, body) = match name.as_str() {
         "complexion.rgba" => {
             // Share the desktop's generated linear texture across all

@@ -58,7 +58,7 @@ pub(crate) struct Paint {
     size: Vec2,
     metrics: ShellMetrics,
     map_ready: bool,
-    waypoint_ready: bool,
+    waypoint_hint: Option<Phrase>,
     portrait: Option<AssetId<Image>>,
     speaker: Option<AssetId<Image>>,
 }
@@ -156,11 +156,11 @@ impl Screen<'_, '_> {
             size: scale::space(window, Some(&self.ui)),
             metrics: ShellMetrics::under(viewport, self.settings.text_size, self.ui.0),
             map_ready: client.phase == Phase::Exploring && self.map_art.is_some(),
-            waypoint_ready: draft.panel == Panel::Map
-                && client
-                    .view
-                    .as_ref()
-                    .is_some_and(|v| !v.me.zone.is_town() && v.can_reach_portal(v.waypoint())),
+            waypoint_hint: client
+                .view
+                .as_deref()
+                .filter(|_| draft.panel == Panel::Map)
+                .map(crate::map::waypoint_hint),
             portrait: self.portrait.as_ref().map(|portrait| portrait.0.id()),
             speaker: self.speaker.as_ref().map(|portrait| portrait.image.id()),
         })
@@ -245,8 +245,7 @@ pub(crate) fn draw(
                     .and_then(|view| view.quest.as_ref())
                     .is_some_and(|quest| quest.id == tracker.0)
             })
-            .map(|(_, pos)| pos.clone())
-            .unwrap_or_default(),
+            .map_or_else(Default::default, |(_, pos)| pos.clone()),
         guild_info: client.guild.as_ref(),
         guild_confirm: draft.guild_confirm,
         root: id,
@@ -291,7 +290,7 @@ pub(crate) fn draw(
             (Phase::Off | Phase::Duel, _) => return,
         }
     }
-    ui.layers(&client, paint, repaint);
+    ui.layers(&client, &paint, repaint);
 }
 
 pub(crate) struct Canvas<'a, 'w, 's> {

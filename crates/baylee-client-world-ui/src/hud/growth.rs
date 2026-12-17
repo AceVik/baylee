@@ -240,6 +240,11 @@ impl Canvas<'_, '_, '_> {
             },
         );
         self.canopy(plot, me, page);
+        self.growth_sidebar(side, me, page);
+    }
+
+    fn growth_sidebar(&mut self, side: Entity, me: &Character, page: Page) {
+        let m = self.kit.m;
         let tabs = self.row(side, 4.);
         self.cmd
             .entity(tabs)

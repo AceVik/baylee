@@ -14,7 +14,7 @@ use crate::{
     shell::Canvas,
 };
 
-fn access(view: &Snapshot) -> Phrase {
+pub(crate) fn waypoint_hint(view: &Snapshot) -> Phrase {
     if view.me.zone.is_town() {
         Phrase::WorldWaypointTown
     } else if view.can_reach_portal(view.waypoint()) {
@@ -47,7 +47,7 @@ impl Canvas<'_, '_, '_> {
         let mut destinations = visited.filter(|&zone| zone != view.me.zone).peekable();
         let any = destinations.peek().is_some() || view.me.portal.is_some();
         let guidance = self.tr(if any {
-            access(view)
+            waypoint_hint(view)
         } else {
             Phrase::WorldWaypointUnlock
         });
