@@ -67,6 +67,7 @@ mod r0_urabrask_s_forge;
 mod r0_urza_s_saga;
 mod r0_warping_wurm;
 mod r0_your_temple_is_under_attack;
+mod r2_arcane_denial;
 
 /// One card's definition below the revision that changed it.
 struct Row {
@@ -78,6 +79,11 @@ struct Row {
 
 /// Every card a revision changed, by card; one row per change.
 static ROWS: &[Row] = &[
+    Row {
+        card: baylee_core::generated::index::ARCANE_DENIAL,
+        fixed_in: 3,
+        old: &r2_arcane_denial::CARD,
+    },
     Row {
         card: baylee_core::generated::index::BALDUVIAN_DEAD,
         fixed_in: 1,
