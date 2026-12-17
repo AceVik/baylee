@@ -239,13 +239,18 @@ pub enum Registered {
     },
     /// This account already has this very device; nothing changed.
     Again,
+    /// The same device signed a fresh statement for its owner's current tag.
+    Refreshed,
+    /// The account's tag changed after the caller checked the statement.
+    TagChanged,
     /// The account has as many devices as it may.
     Full,
     /// The key belongs to another account's device.
     Taken,
 }
 
-/// Registers `new` for `account`, which may have `max` devices; a guest's
+/// Registers `new` after the gateway verified its statement for `signed_tag`.
+/// The account may have `max` devices; a guest's
 /// (`replace`) new device takes the place of its old ones instead of being
 /// refused.
 ///
@@ -255,35 +260,54 @@ pub enum Registered {
 pub async fn register_device(
     db: &DatabaseConnection,
     account: Uuid,
+    signed_tag: i32,
     new: &NewDevice,
     max: usize,
     replace: bool,
 ) -> Result<Registered, DbErr> {
     let tx = db.begin().await?;
-    // The account's row, locked: two registrations at once count each
-    // other.
-    tx.query_one_raw(stmt(
-        &tx,
-        "SELECT id FROM account WHERE id = $1 FOR UPDATE",
-        vec![account.into()],
-    ))
-    .await?;
+    // Serialize the device count and the tag check against a concurrent
+    // profile refresh. A valid proof for the previous tag cannot win a race.
+    let owner = tx
+        .query_one_raw(stmt(
+            &tx,
+            "SELECT tag FROM account WHERE id = $1 FOR UPDATE",
+            vec![account.into()],
+        ))
+        .await?;
+    if owner.map(|r| r.try_get::<i32>("", "tag")).transpose()? != Some(signed_tag) {
+        tx.commit().await?;
+        return Ok(Registered::TagChanged);
+    }
     if let Some(row) = tx
         .query_one_raw(stmt(
             &tx,
-            "SELECT account_id, id FROM social_device WHERE ik = $1 OR id = $2",
+            "SELECT account_id, id, ik, dk, dsig FROM social_device WHERE ik = $1 OR id = $2 FOR UPDATE",
             vec![new.ik.clone().into(), new.id.clone().into()],
         ))
         .await?
     {
-        let owner: Uuid = row.try_get("", "account_id")?;
-        let id: String = row.try_get("", "id")?;
-        tx.commit().await?;
-        return Ok(if owner == account && id == new.id {
+        let result = if row.try_get::<Uuid>("", "account_id")? != account
+            || row.try_get::<String>("", "id")? != new.id
+            || row.try_get::<Vec<u8>>("", "ik")? != new.ik
+            || row.try_get::<Vec<u8>>("", "dk")? != new.dk
+        {
+            Registered::Taken
+        } else if row.try_get::<Vec<u8>>("", "dsig")? == new.dsig {
             Registered::Again
         } else {
-            Registered::Taken
-        });
+            // The tag is signed but is not part of the device id. Keep both
+            // keys, registration time, and all outstanding delivery slots.
+            tx.execute_raw(stmt(
+                &tx,
+                "UPDATE social_device SET dsig = $1 WHERE id = $2 AND account_id = $3",
+                vec![new.dsig.clone().into(), new.id.clone().into(), account.into()],
+            ))
+            .await?;
+            Registered::Refreshed
+        };
+        tx.commit().await?;
+        return Ok(result);
     }
     let existing: Vec<String> = tx
         .query_all_raw(stmt(

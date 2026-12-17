@@ -45,6 +45,9 @@ pub(in crate::social) fn tick(host: &mut SocialHost, now: u64) {
     let Some(bridge) = host.central.as_mut() else {
         return;
     };
+    if bridge.refreshed_profile.is_some() {
+        return;
+    }
     if bridge.ready && bridge.wanted && !bridge.welcomed {
         bridge.welcomed = true;
         let frame = Down::Welcome {
@@ -69,15 +72,23 @@ pub(in crate::social) fn tick(host: &mut SocialHost, now: u64) {
         return;
     }
     if bridge.jobs.is_empty() {
-        if !bridge.ready || !bridge.wanted || now < bridge.next {
+        if !bridge.wanted || now < bridge.next {
             return;
         }
-        bridge.jobs.push_back(Job::Poll {
-            device: bridge.device.clone(),
-            after: bridge.cursor,
-            generation: bridge.generation,
-            metadata: now >= bridge.metadata_at,
-        });
+        if bridge.ready {
+            bridge.jobs.push_back(Job::Poll {
+                device: bridge.device.clone(),
+                after: bridge.cursor,
+                generation: bridge.generation,
+                metadata: now >= bridge.metadata_at,
+            });
+        } else if now >= bridge.metadata_at {
+            // A refused registration must not strand friend requests.
+            // This read uses the account session alone and never opens chat.
+            bridge.jobs.push_back(Job::Contacts {
+                generation: bridge.generation,
+            });
+        }
     } else if bridge.next != u64::MAX && now < bridge.next {
         return;
     }
@@ -110,7 +121,7 @@ fn sync_ws_signals(host: &mut SocialHost, now: u64) {
     if presence_seq != bridge.seen_presence_seq {
         bridge.seen_presence_seq = presence_seq;
         let seen = bridge.handle.seen();
-        if bridge.ready && bridge.welcomed {
+        if bridge.wanted && (bridge.contacts_loaded || bridge.welcomed) {
             let snapshot = bridge.snapshot();
             apply(host, Down::Snapshot(snapshot));
         }
@@ -186,6 +197,17 @@ fn complete(host: &mut SocialHost, job: Job, result: Result<Reply, Error>, now: 
                     bridge.ready = true;
                     bridge.game_registration = Some(registration);
                     http_answer(host, HttpTag::RegisterDevice, 201, &[]);
+                }
+                Reply::ProfileChanged(profile) => {
+                    bridge.refreshed_profile = Some(profile);
+                }
+                Reply::Contacts {
+                    generation,
+                    snapshot,
+                } => {
+                    if generation == bridge.generation && bridge.wanted {
+                        apply_personal_snapshot(host, Some(snapshot), now);
+                    }
                 }
                 Reply::Http {
                     tag,
@@ -285,6 +307,11 @@ fn failed(host: &mut SocialHost, job: Job, error: Error, now: u64) {
         }
         Job::Connect { .. } => {
             http_answer(host, HttpTag::RegisterDevice, worker::status(error), &[]);
+        }
+        Job::Contacts { .. } => {
+            // Keep the last known blocks. A failed account read supplies
+            // neither an empty list nor authority to open the inbox.
+            bridge.metadata_at = now + LIVE_POLL_MS;
         }
         Job::Http { tag, .. } => http_answer(host, tag, worker::status(error), &[]),
         Job::Send { req, sealed, .. } => {

@@ -169,9 +169,21 @@ fn new_device(n: u8) -> NewDevice {
     }
 }
 
+/// Use the tag the gateway would have read before checking the statement.
+async fn register_device(
+    db: &DatabaseConnection,
+    account: Uuid,
+    device: &NewDevice,
+    max: usize,
+    replace: bool,
+) -> Result<Registered, sea_orm::DbErr> {
+    let tag = social::who_by_ids(db, &[account]).await?[0].tag;
+    social::register_device(db, account, tag, device, max, replace).await
+}
+
 /// Registers device `n` for `account` with room for `max`.
 async fn register(sandbox: &Sandbox, account: Uuid, n: u8, max: usize) -> Registered {
-    social::register_device(&sandbox.db, account, &new_device(n), max, false)
+    register_device(&sandbox.db, account, &new_device(n), max, false)
         .await
         .expect("registering a device")
 }
@@ -310,6 +322,60 @@ async fn an_account_is_found_by_tag_by_tags_and_by_id() {
 // Devices.
 // ---------------------------------------------------------------------------
 
+/// A tag change renews just the signed statement, even at the device cap.
+/// A registration verified before the tag changed cannot put the old one back.
+#[tokio::test]
+async fn refreshing_a_tag_bound_device_statement_keeps_both_keys_and_its_slot() {
+    let sandbox = Sandbox::open("social_dev_rebind").await;
+    let account = person(&sandbox, "Alice").await;
+    let previous = social::who_by_ids(&sandbox.db, &[account]).await.unwrap()[0].tag;
+    let old = new_device(1);
+    register(&sandbox, account, 1, 1).await;
+    let mut expected = social::device_by_id(&sandbox.db, &old.id)
+        .await
+        .unwrap()
+        .unwrap();
+    sql(
+        &sandbox,
+        &format!("UPDATE account SET tag = 4919 WHERE id = '{account}'"),
+    )
+    .await;
+    let mut renewed = old.clone();
+    renewed.dsig = vec![40; 64];
+    assert_eq!(
+        register_device(&sandbox.db, account, &renewed, 1, false)
+            .await
+            .unwrap(),
+        Registered::Refreshed
+    );
+    assert_eq!(
+        register_device(&sandbox.db, account, &renewed, 1, false)
+            .await
+            .unwrap(),
+        Registered::Again
+    );
+    assert_eq!(
+        social::register_device(&sandbox.db, account, previous, &old, 1, false)
+            .await
+            .unwrap(),
+        Registered::TagChanged
+    );
+    let mut swapped = old.clone();
+    swapped.dk = vec![41; 32];
+    assert_eq!(
+        register_device(&sandbox.db, account, &swapped, 1, false)
+            .await
+            .unwrap(),
+        Registered::Taken
+    );
+    expected.dsig = renewed.dsig;
+    assert_eq!(
+        social::devices_of(&sandbox.db, &[account]).await.unwrap(),
+        [expected]
+    );
+    sandbox.close().await;
+}
+
 /// A device is added; the same one again changes nothing; its key under
 /// another account is taken; a registered account stops at its maximum.
 #[tokio::test]
@@ -333,7 +399,7 @@ async fn a_device_is_added_once_and_a_registered_account_stops_at_its_maximum() 
     let mut other_id = new_device(1);
     other_id.id = format!("{:016x}", 99);
     assert_eq!(
-        social::register_device(&sandbox.db, a, &other_id, 5, false)
+        register_device(&sandbox.db, a, &other_id, 5, false)
             .await
             .unwrap(),
         Registered::Taken
@@ -341,7 +407,7 @@ async fn a_device_is_added_once_and_a_registered_account_stops_at_its_maximum() 
     let mut other_key = new_device(1);
     other_key.ik = vec![77; 32];
     assert_eq!(
-        social::register_device(&sandbox.db, b, &other_key, 5, false)
+        register_device(&sandbox.db, b, &other_key, 5, false)
             .await
             .unwrap(),
         Registered::Taken,
@@ -381,13 +447,13 @@ async fn a_guests_new_device_replaces_its_old_one() {
     let first = new_device(1);
     let second = new_device(2);
     assert_eq!(
-        social::register_device(&sandbox.db, g, &first, 1, true)
+        register_device(&sandbox.db, g, &first, 1, true)
             .await
             .unwrap(),
         Registered::Added { replaced: vec![] }
     );
     assert_eq!(
-        social::register_device(&sandbox.db, g, &second, 1, true)
+        register_device(&sandbox.db, g, &second, 1, true)
             .await
             .unwrap(),
         Registered::Added {
@@ -399,7 +465,7 @@ async fn a_guests_new_device_replaces_its_old_one() {
     assert_eq!(devices[0].id, second.id);
     // Without `replace` the same situation is a refusal.
     assert_eq!(
-        social::register_device(&sandbox.db, g, &new_device(3), 1, false)
+        register_device(&sandbox.db, g, &new_device(3), 1, false)
             .await
             .unwrap(),
         Registered::Full
@@ -491,27 +557,27 @@ async fn devices_are_read_touched_and_removed_by_their_owner_only() {
     let mut bad_key = new_device(8);
     bad_key.ik = vec![8; 31];
     assert!(
-        social::register_device(&sandbox.db, a, &bad_key, 5, false)
+        register_device(&sandbox.db, a, &bad_key, 5, false)
             .await
             .is_err()
     );
     let mut bad_label = new_device(9);
     bad_label.label = "x".repeat(25);
     assert!(
-        social::register_device(&sandbox.db, a, &bad_label, 5, false)
+        register_device(&sandbox.db, a, &bad_label, 5, false)
             .await
             .is_err()
     );
     bad_label.label = String::new();
     assert!(
-        social::register_device(&sandbox.db, a, &bad_label, 5, false)
+        register_device(&sandbox.db, a, &bad_label, 5, false)
             .await
             .is_err()
     );
     let mut bad_id = new_device(10);
     bad_id.id = "ABCDEF0123456789".to_owned();
     assert!(
-        social::register_device(&sandbox.db, a, &bad_id, 5, false)
+        register_device(&sandbox.db, a, &bad_id, 5, false)
             .await
             .is_err(),
         "ids are lowercase hex"
@@ -519,7 +585,7 @@ async fn devices_are_read_touched_and_removed_by_their_owner_only() {
     let mut longest = new_device(11);
     longest.label = "y".repeat(24);
     assert_eq!(
-        social::register_device(&sandbox.db, a, &longest, 5, false)
+        register_device(&sandbox.db, a, &longest, 5, false)
             .await
             .unwrap(),
         Registered::Added { replaced: vec![] }

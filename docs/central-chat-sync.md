@@ -233,6 +233,18 @@ send. Gateway registration retries independently, and outstanding game sends are
 bounded. Old gateway group deliveries addressed to the current identity can be
 archived read-only using gateway pins, with encrypted publication before ACK.
 
+On a missing tag or a refused or conflicting registration, the account
+worker can read its authenticated Central profile once. A different valid
+tag on that same sign-in reopens chat in the new tag's archive scope. The
+client keeps the old archive separate. A game gateway cannot supply this
+correction. The profile read can be unavailable without recent authentication.
+
+If Central refuses to register a chat device, the native client still reads
+contacts and groups through the authenticated account session. This uses the
+same refresh interval and social push notifications. Friend requests can be
+answered while the encrypted inbox stays closed. A contacts read never registers
+a device, moves an inbox cursor or grants access to message keys.
+
 Only a refused inbox read ends the session. Contacts and groups are read beside
 it, and Central's types refuse a field they do not know, so a newer Central
 answers an older build in a shape it cannot read (group administrators did this

@@ -308,6 +308,32 @@ async fn a_device_is_registered_listed_and_removed() {
 }
 
 #[tokio::test]
+async fn a_tag_change_keeps_friend_requests_and_device_signatures_on_the_same_account() {
+    let gw = spawn_gateway("social_keys_tag_change");
+    let port = gw.port;
+    let before = account(port, "ann");
+    let bob = account(port, "bob");
+    let id = device(port, &before, 1);
+    let added = list_devices(port, &before)[0].added_at;
+    // Tags are hexadecimal. Simulate a profile change between registrations.
+    gw.sql("UPDATE account SET display_name = 'Player', tag = 4919 WHERE username = 'ann'");
+    let (status, body) = http(port, "GET", "/me", Some(&before.session), "");
+    assert_eq!(status, 200, "{body}");
+    let after = from_me(before.session, &body);
+    assert_eq!(after.handle, "Player#1337");
+    assert_eq!(try_register(port, &after, &before.tag, 1).0, 400);
+    assert_eq!(device(port, &after, 1), id);
+    assert_eq!(list_devices(port, &after)[0].added_at, added);
+    befriend(port, &bob, &after);
+    let directory = keys(port, &bob, &[&before.tag, &after.tag]);
+    assert_eq!(directory.len(), 1);
+    assert_eq!(directory[0].tag, "1337");
+    assert_eq!(directory[0].devices.len(), 1);
+    assert_eq!(directory[0].devices[0].id, id);
+    assert_verified(&directory[0]);
+}
+
+#[tokio::test]
 async fn a_device_whose_statement_or_shape_is_wrong_is_refused() {
     let gw = spawn_gateway("social_keys_refused");
     let port = gw.port;

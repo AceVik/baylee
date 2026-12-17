@@ -30,6 +30,8 @@ struct Flight {
 pub(super) struct Bridge {
     handle: Handle,
     pub(super) session: Session,
+    /// A tag change requires a fresh archive scope, never an in-place key swap.
+    refreshed_profile: Option<String>,
     device: String,
     jobs: VecDeque<Job>,
     flight: Option<Flight>,
@@ -76,6 +78,7 @@ impl Bridge {
         Self {
             handle,
             session,
+            refreshed_profile: None,
             device,
             jobs,
             flight: None,
@@ -121,7 +124,8 @@ impl Bridge {
         self.welcomed = false;
         self.generation = self.generation.wrapping_add(1);
         self.cursor = 0;
-        self.jobs.retain(|job| !matches!(job, Job::Poll { .. }));
+        self.jobs
+            .retain(|job| !matches!(job, Job::Poll { .. } | Job::Contacts { .. }));
     }
     fn queue(&mut self, job: Job) -> bool {
         if self.jobs.len() >= 16 {
@@ -222,6 +226,20 @@ impl Bridge {
             _ => None,
         }
     }
+}
+
+/// Consume a correction only for the sign-in that asked for it. Even another
+/// sign-in of the same username has a separate account worker.
+pub(super) fn refreshed_profile(
+    host: &mut SocialHost,
+    current_epoch: impl FnOnce() -> Option<u64>,
+) -> Option<String> {
+    let bridge = host.central.as_mut()?;
+    let profile = bridge.refreshed_profile.take()?;
+    (bridge.wanted
+        && bridge.handle.is_active()
+        && Some(bridge.handle.library_epoch()) == current_epoch())
+    .then_some(profile)
 }
 
 #[cfg(any(test, not(any(target_os = "android", target_os = "ios"))))]
