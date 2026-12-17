@@ -1403,9 +1403,11 @@ version commit and published apart, the package is out once `version`,
 the tag's check and the signature are done, estimated 8 to 10 minutes
 after the tag (the check compiles `cargo tools` as a row's promotion does),
 and the server then stages without building anything beside the games and
-drains them. That needs the owner's setup first (§"The server key,
-once"), and `SERVER_PACKAGES` on in both workflows; until then the server
-builds the tag itself, 2 h 43 min to the drain in 0.4.1.
+drains them. That needed the owner's setup (§"The server key, once",
+done 17.12.2026 for 0.4.2) and `SERVER_PACKAGES` on in both workflows; the
+server itself takes packages only once set to `BAYLEE_DEPLOY_FROM=release`
+(`docs/deploy-hooks.md` §"Release packages"), and until then builds the tag
+itself, 2 h 43 min to the drain in 0.4.1.
 `baylee-deploy stage <tag> --from-source` stays the way to go without it.
 
 ### The server key, once

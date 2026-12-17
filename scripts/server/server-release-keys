@@ -5,6 +5,8 @@
 # The reference copy. A server that deploys release packages
 # (BAYLEE_DEPLOY_FROM=release) trusts only its own root-owned copy,
 # /etc/baylee/server-release-keys; the pipeline's signer refuses a secret
-# whose public half is not listed here. No key yet: until the owner makes one
-# (`baylee-server-package key`), a tag's server package is built and checked
-# but not signed, and no server takes it.
+# whose public half is not listed here.
+#
+# The owner's key, made 17.12.2026 (`baylee-server-package key`); its seed is
+# BAYLEE_SERVER_SIGNING_KEY in the environment server-release.
+jsX4+DJ38w5pu6PoG4W2oj4FxM56KNj/vANGei/rb1g=
