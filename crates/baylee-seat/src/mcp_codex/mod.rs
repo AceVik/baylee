@@ -12,22 +12,30 @@
 //! it when the game is over, and any exit before that hands the seat to the
 //! house.
 
+// All of it is Unix-only (Unix sockets, tmux), the helpers too: on Windows
+// they were built, unused, into the seat bridge, 27 dead-code warnings.
+#[cfg(unix)]
 mod argv;
-mod config;
-mod invitation;
-mod log;
-mod prune;
-mod stamp;
-
 #[cfg(unix)]
 mod cli;
+#[cfg(unix)]
+mod config;
+#[cfg(unix)]
+mod invitation;
+#[cfg(unix)]
+mod log;
 #[cfg(unix)]
 mod pane;
 #[cfg(unix)]
 mod play;
 #[cfg(unix)]
+mod prune;
+#[cfg(unix)]
 mod session;
+#[cfg(unix)]
+mod stamp;
 
+#[cfg(unix)]
 pub(crate) use config::Config;
 
 #[cfg(unix)]
