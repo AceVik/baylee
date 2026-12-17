@@ -14,6 +14,33 @@ use baylee_engine::choice::PlayerAction;
 use super::*;
 use crate::host::{DuelHost, HostMessage};
 
+#[test]
+fn closing_while_sending_releases_a_finished_capture_without_attaching_it() {
+    let mut desk = ReportDesk {
+        opening: 2,
+        shooting: true,
+        ..Default::default()
+    };
+    desk.form.status = Status::Sending;
+    desk.finish_shot(1, None);
+    assert!(
+        desk.shooting,
+        "an older capture cannot unlock the current one"
+    );
+    desk.finish_shot(
+        2,
+        Some(bugreport::Screenshot {
+            width: 1,
+            height: 1,
+            png_base64: "test".into(),
+        }),
+    );
+    assert!(!desk.shooting);
+    assert!(desk.gathered.screenshot.is_none());
+    desk.open = true;
+    assert!(!desk.preparing(&Consent::default()));
+}
+
 pub(super) const SESSION: &str = "5e55105e55105e55105e55105e55105e";
 pub(super) const AWAITED_SEAT: &str = "a3a17ed5ea7a3a17ed5ea7a3a17ed5ea";
 pub(super) const TABLE_SEAT: &str = "7ab1e5ea77ab1e5ea77ab1e5ea77ab1e";

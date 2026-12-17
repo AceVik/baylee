@@ -163,10 +163,26 @@ fn report_review_wait_and_receipt() {
         client.wait_until("report sheet", |s| s.control("Attachments").is_some())?;
         client.type_text(draft)?;
         client.wait_until("report draft", |s| s.state()["report"]["text"] == draft)?;
+        // The review button keeps its position while attachments are
+        // prepared. A stable hit target alone does not mean it is enabled.
+        client.wait_until("attachments prepared", |s| {
+            s.shows("Prüfen") && !s.shows("Anhänge werden vorbereitet")
+        })?;
         client.steady_control("Send")?;
         client.screenshot("bericht")?;
         client.click(press("Send"))?;
-        client.steady_control("ConfirmSend")?;
+        let review = client.steady_control("ConfirmSend")?;
+        ensure!(
+            review.nodes().iter().any(|node| {
+                !node.hidden
+                    && node
+                        .text
+                        .as_deref()
+                        .is_some_and(|s| s.starts_with("Dein Text ("))
+                    && node.lines == 1
+            }),
+            "the report checklist must use the width of the sheet"
+        );
         client.screenshot("pruefen")?;
         client.press("Escape")?;
         client.wait_until("draft retained", |s| {
