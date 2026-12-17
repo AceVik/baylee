@@ -50,9 +50,11 @@ To play on, call the decide tool once, naming the question in ask \
 p, object ids such as #45, player ids such as P2); a question that takes another field says so \
 in its Answer line: attacks, blocks, number, piles or name. Use only ids the current question \
 lists.
-An option that says \"(taps ...)\" taps those sources for you and then casts; you never tap lands \
-yourself. When you cast a spell or activate an ability that will ask for targets, you may add \
-then={\"targets\": [ids]} to name them at once; if they are not legal then, you are asked.
+Pick one Cast option to tap all its listed sources and cast the spell in one reply. If q12 offers \
+\"a2  Cast Lightning Strike #50 {1}{R} (taps Mountain #21, Mountain #22)\", the answer \
+{\"ask\":\"q12\",\"pick\":[\"a2\"],\"then\":{\"targets\":[\"P2\"]}} taps both Mountains and casts it at P2. \
+Never list the taps as separate picks or plan steps. For spells and abilities, then.targets is \
+optional. If you omit targets or they become illegal, you are asked when needed.
 A spell may be listed more than once with different taps: choose the taps that leave up the mana \
 you want. Untapped mana is information your opponents read. Keep up what an instant in your hand \
 needs through their turn (two Islands for Counterspell or Mana Drain); mana left up without one is \
@@ -281,7 +283,7 @@ fn common_schema() -> Value {
             "ask": {"type": "string", "description": "The question id, such as q12."},
             "pick": {
                 "type": "array", "items": {"type": "string"},
-                "description": "Option ids (a1, p, keep, y, m1), object ids (#45) or player ids (P2)."
+                "description": "Option ids (a1, p, keep, y, m1), object ids (#45) or player ids (P2). One Cast option id covers every listed tap and the cast. Use then.targets to aim it."
             },
             "attacks": {
                 "type": "array",

@@ -1,7 +1,7 @@
 //! Taps of the option the seat chose, checked against each new offer.
 use super::{
-    Act, ObjectId, Pending, PlayerAction, PlayerId, PlayerView, Request, Seat, Stop, Table,
-    VecDeque, decision, narrator,
+    Act, ObjectId, Pending, PlayerAction, PlayerId, PlayerView, Request, Table, VecDeque, decision,
+    narrator,
 };
 use baylee_client_core::manaplan;
 use baylee_core::mana::ManaColor;
@@ -9,11 +9,11 @@ use baylee_engine::choice::{ChoicePrompt, LegalActions};
 
 /// Taps still to send, and what they pay for.
 #[derive(Clone, Debug)]
-pub(crate) struct Plan {
+struct Plan {
     steps: VecDeque<manaplan::Step>,
     then: PlayerAction,
     /// The option, in words.
-    pub(super) label: String,
+    label: String,
     /// The step it was chosen in: a plan never runs into another.
     at: (u32, baylee_view::Phase, baylee_view::Step),
     /// The player whose lands it taps (module docs).
@@ -23,25 +23,51 @@ pub(crate) struct Plan {
     /// The colour for that tap's second question, when it asks two.
     second: Option<ManaColor>,
     /// The permanent whose tap went out last, for what its cost asks.
-    tapping: Option<ObjectId>,
+    tapping: ObjectId,
     /// Why the taps wait for the mind: a tap's cost asked a question with a
     /// choice in it (a sacrifice of one of two creatures), told to the mind
     /// with it. The mind's answer to it keeps the taps going.
-    pub(super) paused: Option<String>,
+    paused: Option<String>,
 }
 
-impl Seat {
+/// The payment chosen with one menu option. The seat sends one action at
+/// a time, and advances only after the table accepted the previous action.
+/// Drop the payment on refusal or loss of the seat.
+#[derive(Default)]
+pub struct Payment {
+    plan: Option<Plan>,
+}
+
+impl Payment {
+    /// Whether there are still taps or the action they pay for to send.
+    #[must_use]
+    pub fn active(&self) -> bool {
+        self.plan.is_some()
+    }
+
+    pub(super) fn label(&self) -> Option<&str> {
+        self.plan.as_ref().map(|plan| plan.label.as_str())
+    }
+
+    /// The cost the model must answer before this payment can continue.
+    #[must_use]
+    pub fn paused(&self) -> Option<&str> {
+        self.plan.as_ref()?.paused.as_deref()
+    }
+
     /// The first action of `act`: the action itself, or the first of its
     /// taps, the rest kept to answer the priorities that follow.
-    pub(super) fn start(&mut self, act: Act, label: String, view: &PlayerView) -> PlayerAction {
+    #[must_use]
+    pub fn start(&mut self, act: Act, label: String, view: &PlayerView) -> PlayerAction {
         match act {
             Act::Now(action) => {
                 // The answer to a cost an option's tap asked: the taps go on
-                // after it (`follow_plan`).
-                let resumed = self
-                    .plan
-                    .as_mut()
-                    .is_some_and(|plan| plan.paused.take().is_some());
+                // after it (`advance`).
+                let resumed = matches!(action, PlayerAction::ChooseObjects { .. })
+                    && self
+                        .plan
+                        .as_mut()
+                        .is_some_and(|plan| plan.paused.take().is_some());
                 if !resumed {
                     self.plan = None;
                 }
@@ -49,24 +75,22 @@ impl Seat {
             }
             Act::Taps { steps, then } => {
                 let mut steps: VecDeque<manaplan::Step> = steps.into();
-                let first = steps.pop_front();
+                let Some(first) = steps.pop_front() else {
+                    self.plan = None;
+                    return then;
+                };
                 self.plan = Some(Plan {
                     steps,
-                    then: then.clone(),
+                    then,
                     label,
                     at: (view.turn, view.phase, view.step),
                     player: decision::resource_player(view),
-                    color: first.and_then(|s| s.color),
-                    second: first.and_then(|s| s.second),
-                    tapping: first.map(|s| s.source),
+                    color: first.color,
+                    second: first.second,
+                    tapping: first.source,
                     paused: None,
                 });
-                if let Some(step) = first {
-                    narrator::tap(&step)
-                } else {
-                    self.plan = None;
-                    then
-                }
+                narrator::tap(&first)
             }
         }
     }
@@ -74,19 +98,24 @@ impl Seat {
     /// The answer an option's taps give this question: the next tap, its
     /// colour, the cost a tap asks where it has one answer, and at the end
     /// what the taps were for. A cost a tap asks with a choice in it is the
-    /// mind's, and the taps wait for its answer ([`Plan::paused`]); anything
-    /// else ends them, and the mind is told.
-    pub(super) fn follow_plan(&mut self, request: &Request) -> Option<PlayerAction> {
-        let table = Table::new(&request.view, &request.context);
-        let plan = self.plan.as_mut()?;
+    /// mind's, and the taps wait for its answer ([`Self::paused`]).
+    ///
+    /// # Errors
+    /// An unexpected question or missing action cancels the payment and
+    /// returns an explanation for the next prompt.
+    pub fn advance(&mut self, request: &Request) -> Result<Option<PlayerAction>, String> {
+        let Some(plan) = self.plan.as_mut() else {
+            return Ok(None);
+        };
         let view = &request.view;
         let same = (view.turn, view.phase, view.step) == plan.at
-            && decision::resource_player(view) == plan.player;
+            && decision::resource_player(view) == plan.player
+            && request.pending.asked() == Some(plan.player);
         match &request.pending {
             Pending::ChooseColor { options, .. } if same => match plan.color.take() {
                 Some(color) if options.contains(&color) => {
                     plan.color = plan.second.take();
-                    return Some(PlayerAction::ChooseColor(color));
+                    return Ok(Some(PlayerAction::ChooseColor(color)));
                 }
                 // A colour the plan answered and the table does not offer:
                 // the plan drifted, and the taps end (`manaplan`'s first rule).
@@ -103,7 +132,7 @@ impl Seat {
                 // first is the plan's answer.
                 None => {
                     if let Some(&color) = options.first() {
-                        return Some(PlayerAction::ChooseColor(color));
+                        return Ok(Some(PlayerAction::ChooseColor(color)));
                     }
                 }
             },
@@ -117,20 +146,19 @@ impl Seat {
                 ..
             } if same && pays_a_cost(prompt) => {
                 if options.len() <= usize::from(*min) {
-                    return Some(PlayerAction::ChooseObjects {
+                    return Ok(Some(PlayerAction::ChooseObjects {
                         objects: options.clone(),
-                    });
+                    }));
                 }
-                let tapped = plan
-                    .tapping
-                    .map_or_else(|| "a tap".to_string(), |source| table.named(source));
+                let table = Table::new(view, &request.context);
+                let tapped = table.named(plan.tapping);
                 plan.paused = Some(format!(
                     "The taps of your option \"{}\" are under way: {tapped} asks this as part \
                      of what its tap costs. Answer it; the rest of the taps and what they are \
                      for follow without another question.",
                     plan.label
                 ));
-                return None;
+                return Ok(None);
             }
             Pending::Priority { legal, .. } if same => {
                 if let Some(step) = plan.steps.front().copied() {
@@ -139,13 +167,13 @@ impl Seat {
                         plan.steps.pop_front();
                         plan.color = step.color;
                         plan.second = step.second;
-                        plan.tapping = Some(step.source);
-                        return Some(action);
+                        plan.tapping = step.source;
+                        return Ok(Some(action));
                     }
                 } else if offered(legal, &plan.then) {
                     let then = plan.then.clone();
                     self.plan = None;
-                    return Some(then);
+                    return Ok(Some(then));
                 } else if crate::wake::only_abilities_on_stack(view)
                     // A pass in a payment window settles it (CR 605.3a):
                     // only a plan that pays may pass there, as its `then`.
@@ -156,24 +184,20 @@ impl Seat {
                     // first; the standing orders keep the payment under way
                     // through this pass (`WakeFilter::heard`), so the
                     // windows after it come back here and the cast follows.
-                    return Some(PlayerAction::PassPriority);
+                    return Ok(Some(PlayerAction::PassPriority));
                 }
             }
             _ => {}
         }
-        let plan = self.plan.take()?;
-        if self.queue.is_some() {
-            self.stop(&Stop::TapsStopped);
-        } else {
-            self.notes.push(format!(
-                "The taps of your option \"{}\" stopped before it was taken: the table asked \
+        let note = format!(
+            "The taps of your option \"{}\" stopped before it was taken: the table asked \
                  something else first. The mana they made is in your pool and what it was for \
                  has not happened; take it again, or spend the mana before it empties at the \
                  end of this step.",
-                plan.label
-            ));
-        }
-        None
+            plan.label
+        );
+        self.plan = None;
+        Err(note)
     }
 }
 
