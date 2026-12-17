@@ -85,3 +85,12 @@ ReportConfirmPlayerNames =
     }
 ReportGoesGateway = 使用你的会话发送至 { $gateway }
 ReportOpen = 报告问题
+ReportTopic = 类别
+ReportDescription = 描述
+ReportReview = 核对内容
+ReportRetry = 重试
+ReportDelivered = 报告已发送
+ReportCopyId = 复制报告 ID
+ReportCopyFailed = 无法复制到剪贴板。
+ReportDeliveryFailed = 报告未发送
+ReportSavedDraft = 草稿将保留至本次会话结束。

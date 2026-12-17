@@ -44,11 +44,13 @@ use crate::shellkit::surfaces::{self, SheetFooter, SheetWidth};
 use crate::shellkit::tokens::{self, RADIUS_CONTROL, RADIUS_PILL};
 use crate::shellkit::{Frame, InputClass, Platform, Role, ShellMetrics, TextSize, Viewport};
 
+mod delivery;
 mod footer;
+pub(super) use delivery::background_notice;
 use footer::form_foot;
 #[cfg(test)]
 pub(crate) use footer::send_keys;
-pub(super) use footer::{lock_while_sending, sync_footer, sync_touch_reason};
+pub(super) use footer::{lock_while_sending, sync_footer};
 
 /// The sheet's focus order (`KEYBOARD.md` §7.11, "Report sheet"): the kind,
 /// the text (focused first: the form's one purpose), the disclosure and its
@@ -57,6 +59,7 @@ pub(super) use footer::{lock_while_sending, sync_footer, sync_touch_reason};
 pub(crate) const REPORT: TabOrder = TabOrder {
     name: "report",
     stops: &[
+        "copy-id",
         "kind",
         "text",
         "attachments",
@@ -130,6 +133,8 @@ pub(crate) enum ReportAnchor {
     RecordRow,
     /// The line saying where the report goes.
     Route,
+    /// Delivery in progress, a receipt or a refusal.
+    Delivery,
 }
 
 impl ReportAnchor {
@@ -141,6 +146,7 @@ impl ReportAnchor {
             Self::Attachments => "report_attachments",
             Self::RecordRow => "report_record_row",
             Self::Route => "report_route",
+            Self::Delivery => "report_delivery",
         }
     }
 }
@@ -178,6 +184,8 @@ pub(crate) enum DeskPress {
     Take(usize),
     /// Copy the text and what it would carry, where nothing can be sent.
     CopyText,
+    /// Copy only a confirmed report's receipt number.
+    CopyId,
 }
 
 impl DeskPress {
@@ -286,6 +294,7 @@ fn signature(
     desk.open.hash(&mut hash);
     desk.asking.hash(&mut hash);
     desk.shooting.hash(&mut hash);
+    desk.preparing(&settings.reports).hash(&mut hash);
     desk.gathered.screenshot.is_some().hash(&mut hash);
     for category in Category::ALL {
         desk.gathered.has(category).hash(&mut hash);
@@ -767,7 +776,16 @@ fn form(
     lang: Lang,
     retained: bool,
 ) -> Entity {
-    let mut body = status_lines(commands, desk, kit, lang);
+    let mut body = delivery::banners(commands, desk, kit);
+    let phone = kit.m.frame == Frame::Phone;
+    if !phone {
+        body.push(delivery::section(
+            commands,
+            kit,
+            crate::hud::glyph::TAG,
+            Phrase::ReportTopic,
+        ));
+    }
     let selected = Kind::OFFERED
         .iter()
         .position(|k| *k == desk.form.kind)
@@ -783,6 +801,14 @@ fn form(
             Current(i == selected),
         )
     }));
+    if !phone {
+        body.push(delivery::section(
+            commands,
+            kit,
+            crate::hud::glyph::QUOTE,
+            Phrase::ReportDescription,
+        ));
+    }
     let suggestions = desk.form.suggestions(&desk.gathered.refs);
     body.push(text_box(commands, desk, kit, lang, suggestions.as_ref()));
     if kit.m.touch()
@@ -791,10 +817,10 @@ fn form(
         body.push(chip_row(commands, desk, kit, lang, list));
     }
     body.push(report_meta(commands, kit, lang, desk, route));
-    body.push(attachments(commands, desk, settings, kit, lang));
     if desk.form.preview {
         body.push(preview_pane(commands, desk, settings, route, kit, lang));
     }
+    body.push(attachments(commands, desk, settings, kit, lang));
     let footer = if retained {
         Vec::default()
     } else {
@@ -806,8 +832,7 @@ fn form(
         commands,
         kit,
         SheetWidth::Medium,
-        surfaces::SheetHeader::new(Phrase::ReportButton.text(lang))
-            .icon(crate::hud::glyph::ENVELOPE),
+        surfaces::SheetHeader::new(Phrase::ReportButton.text(lang)).icon(crate::hud::glyph::BUG),
         &body,
         footer,
         (
@@ -974,6 +999,10 @@ fn attachments(
         .entity(head)
         .add_children(&[chevron, name, space, badge]);
     commands.entity(column).add_child(head);
+    if desk.preparing(&settings.reports) {
+        let progress = delivery::preparing(commands, kit);
+        commands.entity(column).add_child(progress);
+    }
     if open {
         let rows = consent_rows(commands, desk, settings, kit, lang);
         commands.entity(column).add_children(&rows);
@@ -1037,49 +1066,6 @@ fn consent_rows(
     rows
 }
 
-/// How sending went, and what a send had to leave out.
-fn status_lines(commands: &mut Commands, desk: &ReportDesk, kit: Kit, lang: Lang) -> Vec<Entity> {
-    let mut lines = Vec::new();
-    if let Some(said) = desk.form.status.text(lang) {
-        let colour = match desk.form.status {
-            Status::Sent(_) => crate::hud::palette::HEAL,
-            Status::Sending | Status::Editing => tokens::MUTED,
-            Status::Failed(_) | Status::Blocked(_) => tokens::DANGER,
-        };
-        lines.push(words(commands, tf(kit.fonts, kit.m.text), said, colour));
-    }
-    let gone = matches!(desk.form.status, Status::Sending | Status::Sent(_));
-    if gone && (desk.form.trimmed.screenshot || desk.form.trimmed.log_lines.is_some()) {
-        lines.push(words(
-            commands,
-            tf(kit.fonts, kit.m.small),
-            Phrase::ReportTrimmed.text(lang),
-            tokens::MUTED,
-        ));
-    }
-    if gone && desk.form.trimmed.record {
-        lines.push(words(
-            commands,
-            tf(kit.fonts, kit.m.small),
-            Phrase::ReportRecordLeftOut.text(lang),
-            tokens::MUTED,
-        ));
-    }
-    if let Some(copied) = desk.copied {
-        lines.push(words(
-            commands,
-            tf(kit.fonts, kit.m.small),
-            if copied {
-                Phrase::ExportCopied.text(lang)
-            } else {
-                Phrase::ReportFailed.text(lang)
-            },
-            tokens::MUTED,
-        ));
-    }
-    lines
-}
-
 /// Exactly what is sent, as the preview shows it: what always goes, in a
 /// sentence, then the body itself.
 fn preview_pane(
@@ -1129,8 +1115,15 @@ fn preview_pane(
         },
         tokens::MUTED,
     );
+    let title = delivery::section(
+        commands,
+        kit,
+        crate::hud::glyph::EYE,
+        Phrase::ReportWhatIsSent,
+    );
     let text = words(commands, tf(kit.fonts, kit.m.small), shown, tokens::INK);
-    commands.entity(pane).add_children(&[always, text]);
+    delivery::wrap(commands, text);
+    commands.entity(pane).add_children(&[title, always, text]);
     pane
 }
 
@@ -1263,14 +1256,16 @@ fn confirmation(
         Route::Direct(url) => service_of(url),
         Route::Nowhere => String::new(),
     };
-    let mut lines = vec![words(
+    let destination = words(
         commands,
         tf_bold(kit.fonts, kit.m.text),
         Phrase::ReportConfirmTo.fill(lang, &[&to]),
         tokens::INK,
-    )];
+    );
+    delivery::wrap(commands, destination);
+    let mut lines = vec![destination, delivery::summary(commands, kit, desk)];
     for (said, colour) in part_lines(desk, settings, route, lang) {
-        lines.push(words(commands, tf(kit.fonts, kit.m.text), said, colour));
+        lines.push(delivery::included(commands, kit, &said, colour));
     }
     let back = controls::button(
         commands,
@@ -1284,9 +1279,10 @@ fn confirmation(
             Stop::new(REPORT_CONFIRM.name, "back"),
         ),
     );
-    let send = controls::button(
+    let send = controls::button_with_icon(
         commands,
         kit,
+        crate::hud::glyph::SEND,
         Phrase::ReportConfirmSend.text(lang),
         Weight::Primary,
         if desk.form.can_send(route.sends()) {
@@ -1294,19 +1290,21 @@ fn confirmation(
         } else {
             Live::No(Phrase::ReportNeedsSession.text(lang))
         },
-        Some("\u{21b5}"),
+        Some("Enter"),
         (
             DeskPress::ConfirmSend,
             Stop::new(REPORT_CONFIRM.name, "send-now"),
         ),
     );
-    surfaces::sheet_box(
+    surfaces::sheet_box_headed(
         commands,
         kit,
         SheetWidth::Medium,
-        Phrase::ReportConfirmTitle.text(lang),
+        surfaces::SheetHeader::new(Phrase::ReportConfirmTitle.text(lang))
+            .icon(crate::hud::glyph::EYE),
         &lines,
         &[back, send],
+        (DeskScroll, Role::Scroll),
     )
 }
 

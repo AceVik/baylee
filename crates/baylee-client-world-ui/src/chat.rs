@@ -15,6 +15,7 @@ use std::collections::VecDeque;
 use baylee_client_core::textbuf::TextBuffer;
 use baylee_client_kit::{controls, scroll};
 use baylee_client_table::{
+    outside::OuterKeys,
     shellkit::{
         KitHolds,
         focus::{Activated, FocusSystems, Remembered},
@@ -324,6 +325,7 @@ struct Controls<'w, 's> {
     codes: Option<Res<'w, ButtonInput<KeyCode>>>,
     clipboard: Option<ResMut<'w, bevy::clipboard::Clipboard>>,
     holds: Res<'w, KitHolds>,
+    outside: Res<'w, OuterKeys>,
     focus: ResMut<'w, InputFocus>,
     ring: Res<'w, InputFocusVisible>,
     remembered: ResMut<'w, Remembered>,
@@ -429,7 +431,7 @@ fn handle(
         chat.observe(&client, view);
     }
     capture.typing = chat.typing;
-    if !visible(&client, &draft) || ui.holds.0 {
+    if !visible(&client, &draft) || ui.holds.0 || ui.outside.report {
         chat.placement.drag = None;
         chat.typing = false;
         chat.paste = None;

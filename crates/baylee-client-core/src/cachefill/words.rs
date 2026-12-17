@@ -58,6 +58,17 @@ pub fn status(lang: Lang, status: Status) -> String {
     phrase.text(lang).to_owned()
 }
 
+/// The live status also accounts for work yielded to visible cards and for
+/// a completed pass which still has holes. Both need an honest explanation.
+#[must_use]
+pub fn progress_status(lang: Lang, progress: &Progress) -> String {
+    match progress.status {
+        Status::Finished if progress.missing != 0 => Phrase::CardFillIncomplete.text(lang).into(),
+        Status::Running if progress.yielding => Phrase::CardFillStatusYielding.text(lang).into(),
+        state => status(lang, state),
+    }
+}
+
 /// How far the round is: "4,210 of 10,754 cards · thumbnails, round 1 of 2",
 /// and what the server turned out not to have. Empty before there is a plan.
 #[must_use]
@@ -124,6 +135,13 @@ pub fn cache(lang: Lang, progress: &Progress) -> String {
     })
 }
 
+/// A provider miss finishes a job but leaves no picture on disk. Keep the
+/// bar, percentage and count in agreement even after the last job finishes.
+#[must_use]
+pub const fn on_disk(progress: &Progress) -> u32 {
+    progress.pictures_done.saturating_sub(progress.missing)
+}
+
 /// How much of the plan is on disk, 0 to 1.
 #[must_use]
 pub fn share(progress: &Progress) -> f32 {
@@ -131,7 +149,7 @@ pub fn share(progress: &Progress) -> f32 {
         return 0.0;
     }
     #[allow(clippy::cast_precision_loss)] // a share of a bar a few hundred pixels wide
-    let share = f64::from(progress.pictures_done) / f64::from(progress.pictures_total);
+    let share = f64::from(on_disk(progress)) / f64::from(progress.pictures_total);
     #[allow(clippy::cast_possible_truncation)]
     {
         share.clamp(0.0, 1.0) as f32
@@ -144,10 +162,11 @@ pub fn percent(progress: &Progress) -> u32 {
     if progress.pictures_total == 0 {
         return 0;
     }
-    if progress.pictures_done >= progress.pictures_total {
+    let present = on_disk(progress);
+    if present >= progress.pictures_total {
         return 100;
     }
-    let share = u64::from(progress.pictures_done) * 100 / u64::from(progress.pictures_total);
+    let share = u64::from(present) * 100 / u64::from(progress.pictures_total);
     u32::try_from(share).unwrap_or(99).min(99)
 }
 
@@ -162,7 +181,7 @@ pub fn percent_text(lang: Lang, progress: &Progress) -> String {
 pub fn hint(lang: Lang, progress: &Progress) -> String {
     Phrase::CardFillIndicator.fill(
         lang,
-        &[&status(lang, progress.status), &cards(lang, progress)],
+        &[&progress_status(lang, progress), &cards(lang, progress)],
     )
 }
 

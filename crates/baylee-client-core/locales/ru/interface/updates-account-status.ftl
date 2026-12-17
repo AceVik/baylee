@@ -13,6 +13,9 @@ UpdateStatStreams =
     }
 UpdateStatResumed = продолжено с { $size }
 UpdateRetrying = Проблема соединения ({ $why }) – повтор через { $secs } с, попытка { $attempt } из { $of }
+UpdateConnecting = Подключение…
+UpdateRetryNow = Переподключение (попытка { $attempt } из { $of })…
+UpdateTransferSpeed = Скорость передачи
 UpdateTookSeconds = { $secs } с
 UpdateTookMinutes = { $mins } мин { $secs } с
 UpdateAgoNow = только что

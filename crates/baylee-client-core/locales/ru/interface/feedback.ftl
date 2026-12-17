@@ -94,3 +94,12 @@ ReportConfirmPlayerNames =
     }
 ReportGoesGateway = Отправляется на { $gateway } с вашим сеансом
 ReportOpen = Сообщить о проблеме
+ReportTopic = Категория
+ReportDescription = Описание
+ReportReview = Проверить
+ReportRetry = Повторить
+ReportDelivered = Отчёт отправлен
+ReportCopyId = Скопировать ID отчёта
+ReportCopyFailed = Не удалось скопировать в буфер обмена.
+ReportDeliveryFailed = Отчёт не отправлен
+ReportSavedDraft = Черновик сохранится до конца сеанса.

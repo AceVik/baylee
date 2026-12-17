@@ -558,11 +558,38 @@ fn store_via(
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    let stored = write(&part, bytes).and_then(|()| std::fs::rename(&part, file));
+    let stored = write(&part, bytes).and_then(|()| {
+        #[cfg(windows)]
+        {
+            retry_windows_rename(|| std::fs::rename(&part, file), std::thread::sleep)
+        }
+        #[cfg(not(windows))]
+        std::fs::rename(&part, file)
+    });
     if stored.is_err() {
         let _ = std::fs::remove_file(&part);
     }
     stored
+}
+
+/// On Windows a reader or virus scanner can briefly deny deletion of the
+/// freshly synced file. Retry only the atomic rename on this worker thread,
+/// without another download. Other errors still stop the fill immediately.
+#[cfg(any(windows, test))]
+fn retry_windows_rename(
+    mut rename: impl FnMut() -> io::Result<()>,
+    mut wait: impl FnMut(Duration),
+) -> io::Result<()> {
+    for delay in [25, 50, 100, 200] {
+        match rename() {
+            // ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+            Err(error) if matches!(error.raw_os_error(), Some(5 | 32 | 33)) => {
+                wait(Duration::from_millis(delay));
+            }
+            result => return result,
+        }
+    }
+    rename()
 }
 
 /// Logs a cache failure once per operation and kind of error, since a
@@ -593,6 +620,35 @@ mod tests {
     use super::*;
     use std::net::TcpListener;
     use std::sync::atomic::AtomicUsize;
+
+    #[test]
+    fn windows_rename_waits_briefly_for_a_lock_but_never_for_a_full_disk() {
+        let mut errors = [32, 33, 5].into_iter();
+        let mut waits = Vec::new();
+        retry_windows_rename(
+            || {
+                errors
+                    .next()
+                    .map_or(Ok(()), |code| Err(io::Error::from_raw_os_error(code)))
+            },
+            |delay| waits.push(delay),
+        )
+        .unwrap();
+        assert_eq!(waits, [25, 50, 100].map(Duration::from_millis));
+        for (code, attempts) in [(32, 5), (112, 1)] {
+            let mut tried = 0;
+            let failed = retry_windows_rename(
+                || {
+                    tried += 1;
+                    Err(io::Error::from_raw_os_error(code))
+                },
+                |_| {},
+            )
+            .unwrap_err();
+            assert_eq!(failed.raw_os_error(), Some(code));
+            assert_eq!(tried, attempts);
+        }
+    }
 
     /// The picture every test server hands out: a real one, one pixel of PNG,
     /// because anything else is not kept ([`picture_fits`]).

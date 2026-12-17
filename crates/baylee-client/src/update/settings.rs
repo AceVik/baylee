@@ -373,6 +373,9 @@ pub(super) fn show_settings(
             }
         }
     }
+    if texts.is_empty() {
+        return;
+    }
     let lang = settings.map_or(Lang::En, |s| Lang::of(&s.lang));
     let checked = notice.checked.map(|then| {
         Phrase::UpdateLastChecked.fill(

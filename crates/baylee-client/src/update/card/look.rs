@@ -57,8 +57,6 @@ pub(super) struct Card<'a> {
     pub(super) place: &'a UpdatePlace,
     pub(super) retrying: Option<Asked>,
     pub(super) progress: Option<&'a Progress>,
-    /// The download's reading under way or, once over, its last.
-    pub(super) reading: Option<&'a Progress>,
     pub(super) speeds: &'a Speeds,
     pub(super) retry: Option<&'a Retrying>,
     pub(super) offered: Option<&'a Offered>,
@@ -154,14 +152,22 @@ impl Look {
                 which: UpdateFold::Notes,
                 label: Phrase::UpdateWhatsNew.text(lang).to_owned(),
                 open: card.folds.notes,
-                lines: words::notes_lines(text),
+                lines: if card.folds.notes {
+                    words::notes_lines(text)
+                } else {
+                    Vec::new()
+                },
             });
         }
         self.folds.push(Fold {
             which: UpdateFold::Details,
             label: Phrase::UpdateDetails.text(lang).to_owned(),
             open: card.folds.details,
-            lines: details(card, lang),
+            lines: if card.folds.details {
+                details(card, lang)
+            } else {
+                Vec::new()
+            },
         });
     }
 
@@ -218,6 +224,9 @@ impl Look {
                     }
                     Fetch::Paused => {
                         look.accent = tokens::GOLD;
+                        // Freeze the history as well as the meter. Hiding
+                        // it would move the entire card on every pause.
+                        look.graph = true;
                         look.actions = vec![
                             Action::new(
                                 Phrase::UpdateResume.text(lang),
@@ -399,7 +408,12 @@ pub(super) fn details(card: &Card, lang: Lang) -> Vec<String> {
     if verified {
         lines.push(Phrase::UpdateDetailVerified.text(lang).to_owned());
     }
-    if let Some(reading) = card.reading
+    lines
+}
+
+pub(super) fn transfer_details(reading: Option<&Progress>, lang: Lang) -> String {
+    let mut lines = Vec::new();
+    if let Some(reading) = reading
         && reading.elapsed_ms > 0
     {
         let unknown = "–".to_owned();
@@ -431,7 +445,7 @@ pub(super) fn details(card: &Card, lang: Lang) -> Vec<String> {
             lines.push(more.join(" · "));
         }
     }
-    lines
+    lines.join("\n")
 }
 
 /// The step indicator's label for `step`.

@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime};
 /// "about 30 s left", "about 3 min left", in steps that hold still.
 #[must_use]
 pub fn left(lang: Lang, secs: u64) -> String {
-    let minutes = (secs + 30) / 60;
+    let minutes = secs.saturating_add(30) / 60;
     match secs {
         0..=5 => Phrase::UpdateLeftMoment.text(lang).to_owned(),
         6..=57 => Phrase::UpdateLeftSeconds.fill(lang, &[&((secs + 2) / 5 * 5).to_string()]),
@@ -78,6 +78,8 @@ pub fn stats(lang: Lang, progress: &Progress) -> String {
     if let Some(peak) = progress.peak {
         parts.push(Phrase::UpdateStatPeak.fill(lang, &[&rate(lang, peak)]));
     }
+    let rates = parts.join(" · ");
+    parts.clear();
     if progress.streams > 1 {
         let count = usize::from(progress.streams);
         parts.push(Phrase::UpdateStatStreams.fill_count(lang, count, &[&count.to_string()]));
@@ -85,17 +87,28 @@ pub fn stats(lang: Lang, progress: &Progress) -> String {
     if progress.reused > 0 {
         parts.push(Phrase::UpdateStatResumed.fill(lang, &[&size(lang, progress.reused)]));
     }
-    parts.join(" · ")
+    let streams = parts.join(" · ");
+    if rates.is_empty() {
+        streams
+    } else if streams.is_empty() {
+        rates
+    } else {
+        format!("{rates}\n{streams}")
+    }
 }
 
 /// "Connection trouble (HTTP 503) – retrying in 2 s, attempt 2 of 6".
 #[must_use]
 pub fn retrying(lang: Lang, retry: &Retrying) -> String {
+    retry_in(lang, retry, retry.wait_secs.max(1))
+}
+
+pub(super) fn retry_in(lang: Lang, retry: &Retrying, seconds: u64) -> String {
     Phrase::UpdateRetrying.fill(
         lang,
         &[
             &retry.why,
-            &retry.wait_secs.max(1).to_string(),
+            &seconds.to_string(),
             &retry.attempt.to_string(),
             &retry.of.to_string(),
         ],
@@ -400,11 +413,11 @@ mod tests {
         p.reused = 40_000_000;
         assert_eq!(
             stats(Lang::En, &p),
-            "avg 3.0 MB/s · peak 4.1 MB/s · 4 connections · resumed at 40 MB"
+            "avg 3.0 MB/s · peak 4.1 MB/s\n4 connections · resumed at 40 MB"
         );
         assert_eq!(
             stats(Lang::De, &p),
-            "Ø 3,0 MB/s · Spitze 4,1 MB/s · 4 Verbindungen · fortgesetzt bei 40 MB"
+            "Ø 3,0 MB/s · Spitze 4,1 MB/s\n4 Verbindungen · fortgesetzt bei 40 MB"
         );
     }
 

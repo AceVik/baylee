@@ -35,6 +35,16 @@ UpdateStatResumed = resumed at { $size }
 # Arguments: why, secs, attempt, of
 UpdateRetrying = Connection trouble ({ $why }) – retrying in { $secs } s, attempt { $attempt } of { $of }
 
+# Waiting for the update download to start or resume.
+UpdateConnecting = Connecting…
+
+# The reconnect countdown is over and an attempt is in progress.
+# Arguments: attempt, of
+UpdateRetryNow = Reconnecting (attempt { $attempt } of { $of })…
+
+# Label for the download speed graph.
+UpdateTransferSpeed = Transfer speed
+
 # Duration under a minute.
 # Arguments: secs
 UpdateTookSeconds = { $secs } s

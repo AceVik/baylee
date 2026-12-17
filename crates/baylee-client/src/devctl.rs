@@ -355,7 +355,9 @@ fn text_step(name: &str) -> Option<crate::shellkit::TextSize> {
 /// language (a code in `Lang::ALL`), in both settings and lobby; `input` pins the
 /// input class (`touch pointer`, `auto` unpins it); `gallery` opens or
 /// closes the kit's gallery; `update` (an object) feeds the update card a
-/// state (`update::native::dev`). Nothing is written to the settings file.
+/// state (`update::native::dev`). In the isolated ranked lobby, `card_fill`
+/// selects a cache reading (`downloading`, `budget` or `off`). Nothing is
+/// written to the settings file.
 fn shell_knobs(
     mut commands: Commands,
     mut control: ResMut<DevControl>,
@@ -425,6 +427,11 @@ fn shell_knobs(
             if field(body, "ranked_lobby") == Some("true") {
                 let populated = visual_fixture::populate(lobby);
                 said.push(format!("\"ranked_lobby\":{populated}"));
+            }
+            if let Some(stage) = field(body, "card_fill")
+                && crate::lobby::card_fill::fixture::Preview::set(&mut commands, lobby, stage)
+            {
+                said.push(format!("\"card_fill\":{}", quoted(stage)));
             }
             if let Some(sample) = field(body, "deck_sample") {
                 let shown = visual_fixture::deck_sample(lobby, sample);

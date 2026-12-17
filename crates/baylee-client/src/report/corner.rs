@@ -27,7 +27,7 @@ pub(crate) const G_CORNER: i32 = 900;
 
 /// A bug, from the shipped `fa-solid-900.ttf` (U+F188, "bug"): the mark for
 /// "report a problem" a player has met elsewhere.
-pub(crate) const BUG: char = '\u{f188}';
+pub(crate) use baylee_client_kit::glyph::BUG;
 
 /// The glyph's size in the square, the burger's.
 const BUG_PT: f32 = 12.0;

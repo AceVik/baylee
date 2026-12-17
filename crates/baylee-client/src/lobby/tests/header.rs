@@ -708,8 +708,8 @@ fn a_session_that_ended_lands_on_the_front_door_with_the_draft_kept() {
     assert_eq!(state.lobby.builder().name(), "Weltenbaum");
 }
 
-/// The account pill names `/me`'s handle; connection statistics belong in
-/// the explicit popover, leaving the primary header compact.
+/// The account pill names `/me`'s handle. The three compact totals and
+/// the labeled details both reflect the same signed-in gateway.
 #[test]
 fn the_pills_read_me_and_the_stats() {
     let mut app = headless();
@@ -722,7 +722,9 @@ fn the_pills_read_me_and_the_stats() {
     }
     window(&mut app, 1920.0, 1080.0);
     app.update();
-    assert!(!labels(&mut app).iter().any(|l| l == "0 waiting"));
+    let pending = labels(&mut app);
+    assert!(pending.iter().any(|l| l == "— online"), "{pending:?}");
+    assert!(!pending.iter().any(|l| l == "0 online"));
     {
         let mailbox = app.world().resource::<Mailbox>().clone();
         let epoch = app.world().resource::<LobbyState>().gateway_epoch;
@@ -749,10 +751,8 @@ fn the_pills_read_me_and_the_stats() {
     // The pill writes the name and, quieter after it, the tag.
     assert!(drawn.iter().any(|l| l == "AceVik"), "{drawn:?}");
     assert!(drawn.iter().any(|l| l == "#0007"), "{drawn:?}");
-    assert!(
-        !drawn.iter().any(|l| l == "3 tables · 12 online"),
-        "{drawn:?}"
-    );
+    assert!(drawn.iter().any(|l| l == "12 online"), "{drawn:?}");
+    assert!(!drawn.iter().any(|l| l == "Connection"));
     // A second, equal answer changes nothing (no rebuild).
     let before = app.world().resource::<UiRebuilds>().total;
     {
@@ -777,9 +777,98 @@ fn the_pills_read_me_and_the_stats() {
     );
     press(&mut app, Press::Header(HeaderPress::Gateway));
     let details = labels(&mut app);
-    for value in ["12", "3", "4"] {
+    for value in [
+        "12",
+        "3",
+        "4",
+        Phrase::GatewayOnlinePlayers.text(Lang::En),
+        Phrase::GatewayWaitingLabel.text(Lang::En),
+        Phrase::GatewayRunningLabel.text(Lang::En),
+        Phrase::GatewayListedTables.text(Lang::En),
+        Phrase::GatewayWatchable.text(Lang::En),
+    ] {
         assert!(details.iter().any(|label| label == value), "{details:?}");
     }
+}
+
+#[test]
+fn gateway_metrics_update_while_the_header_and_page_stay_mounted() {
+    use crate::shellkit::header::GatewayMetric;
+
+    let mut app = headless();
+    stocked(&mut app);
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .apply(LobbyEvent::Games(GameListing::default()));
+    window(&mut app, 1920., 1080.);
+    app.update();
+    app.update();
+    let mut metrics = app.world_mut().query::<(Entity, &GatewayMetric, &Text)>();
+    let mut read = |app: &App| {
+        metrics
+            .iter(app.world())
+            .find(|(_, kind, _)| **kind == GatewayMetric::Online)
+            .map(|(e, _, label)| (e, label.0.clone()))
+            .expect("online metric")
+    };
+    let (before, initial) = read(&app);
+    assert_eq!(initial, "— online");
+    let rebuilds = app.world().resource::<UiRebuilds>().total;
+    for (count, label) in [(0, "0 online"), (1, "1 online"), (2500, "2,500 online")] {
+        let epoch = app.world().resource::<LobbyState>().gateway_epoch;
+        let stats = LobbyStats {
+            players_online: count,
+            ..Default::default()
+        };
+        let reply = if count == 1 {
+            Reply::Event(LobbyEvent::Games(GameListing {
+                stats: Some(stats),
+                ..GameListing::default()
+            }))
+        } else {
+            Reply::Stats(stats)
+        };
+        app.world()
+            .resource::<Mailbox>()
+            .0
+            .lock()
+            .unwrap()
+            .push(Reply::Remote(epoch, Box::new(reply)));
+        app.update();
+        app.update();
+        assert_eq!(read(&app), (before, label.to_owned()));
+        assert_eq!(app.world().resource::<UiRebuilds>().total, rebuilds);
+    }
+}
+
+#[test]
+fn a_narrow_header_shows_the_player_count_and_replaces_it_when_unreachable() {
+    use crate::shellkit::header::GatewayMetric;
+    let mut app = headless();
+    stocked(&mut app);
+    let state = &mut app.world_mut().resource_mut::<LobbyState>().lobby;
+    state.apply(LobbyEvent::Games(GameListing {
+        stats: Some(LobbyStats {
+            players_online: 31,
+            tables_waiting: 2,
+            games_running: 4,
+        }),
+        ..GameListing::default()
+    }));
+    window(&mut app, 920., 720.);
+    app.update();
+    let mut readings = app.world_mut().query::<(&GatewayMetric, &Text)>();
+    let (kind, text) = readings.single(app.world()).expect("one compact statistic");
+    assert_eq!((*kind, text.0.as_str()), (GatewayMetric::Compact, "31"));
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .apply(LobbyEvent::GatewayLost);
+    app.update();
+    assert!(readings.iter(app.world()).next().is_none());
+    press(&mut app, Press::Header(HeaderPress::Gateway));
+    assert!(presses(&mut app).contains(&Press::Header(HeaderPress::RetryNow)));
 }
 
 /// The bell rings for somebody sitting down at the player's table: its count

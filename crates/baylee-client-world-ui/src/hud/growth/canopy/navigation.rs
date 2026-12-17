@@ -189,12 +189,17 @@ pub(crate) struct NavigationInput<'w, 's> {
     windows: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
     wheel: Option<Res<'w, AccumulatedMouseScroll>>,
     mouse: Option<Res<'w, ButtonInput<MouseButton>>>,
+    outside: Option<Res<'w, baylee_client_table::outside::OuterKeys>>,
     time: Res<'w, Time>,
     reduce: Option<Res<'w, ReduceMotion>>,
 }
 
 impl NavigationInput<'_, '_> {
     fn pointer(&self, state: &mut CameraState, frame: &ComputedNode, pose: &UiGlobalTransform) {
+        if self.outside.as_ref().is_some_and(|keys| keys.report) {
+            state.drag = None;
+            return;
+        }
         let Some(at) = self
             .windows
             .single()

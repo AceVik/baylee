@@ -352,6 +352,46 @@ fn guild_chat_keeps_the_audience_private_across_regions_and_leaving() {
 }
 
 #[test]
+fn the_report_owns_text_and_escape_without_sending_or_replaying_a_chat_draft() {
+    use baylee_client_table::outside::OuterKeys;
+    let mut game = app();
+    show(&mut game, UpdateEvent::View(snapshot()));
+    key(&mut game, Key::Enter);
+    key(&mut game, Key::Character("Hallo".into()));
+    assert!(game.world().resource::<Chat>().typing);
+    crate::tests::press(&mut game, "report", 0);
+    assert_eq!(
+        game.world()
+            .resource::<Messages<crate::RequestReport>>()
+            .len(),
+        1
+    );
+    game.world_mut().resource_mut::<OuterKeys>().report = true;
+    for event in [
+        Key::Character("m".into()),
+        Key::Character("e".into()),
+        Key::Enter,
+        Key::Escape,
+    ] {
+        key(&mut game, event);
+        let client = game.world().resource::<WorldClient>();
+        assert!(client.blocked && client.keyboard_blocked);
+        assert!(client.outbox.is_empty());
+        assert!(!game.world().resource::<Chat>().typing);
+    }
+    crate::tests::press(&mut game, "map", 0);
+    game.world_mut().resource_mut::<OuterKeys>().report = false;
+    game.update();
+    let draft = game.world().resource::<Draft>();
+    assert!(draft.menu.is_none());
+    assert_eq!(draft.panel, Panel::None);
+    let client = game.world().resource::<WorldClient>();
+    assert!(!client.blocked && !client.keyboard_blocked && !client.exit);
+    assert!(client.outbox.is_empty());
+    assert_eq!(game.world().resource::<Chat>().draft().text(), "Hallo");
+}
+
+#[test]
 fn the_caret_owns_shortcuts_and_escape_and_sends_only_one_intent() {
     let mut game = app();
     show(&mut game, UpdateEvent::View(snapshot()));

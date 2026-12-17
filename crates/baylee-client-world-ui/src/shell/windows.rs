@@ -67,6 +67,7 @@ fn constrain(origin: Vec2, extent: Vec2, space: Vec2, desired: Vec2) -> Vec2 {
 
 pub(crate) fn position(
     draft: Res<Draft>,
+    outside: Res<baylee_client_table::outside::OuterKeys>,
     scale: Res<UiScale>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mouse: Option<Res<ButtonInput<MouseButton>>>,
@@ -92,7 +93,7 @@ pub(crate) fn position(
     if node.size() != Vec2::ZERO {
         let physical = scale.0 * window.scale_factor();
         let cursor = scale::cursor(window, Some(&scale));
-        if let (Some(mouse), Some(cursor)) = (mouse, cursor) {
+        if let (Some(mouse), Some(cursor)) = (mouse.filter(|_| !outside.report), cursor) {
             let at = cursor * physical;
             if mouse.just_pressed(MouseButton::Left)
                 && bounds

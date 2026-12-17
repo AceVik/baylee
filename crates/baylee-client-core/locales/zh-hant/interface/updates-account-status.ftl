@@ -10,6 +10,9 @@ UpdateStatStreams =
     }
 UpdateStatResumed = 從 { $size } 繼續
 UpdateRetrying = 連線問題（{ $why }）– { $secs } 秒後重試，第 { $attempt } / { $of } 次
+UpdateConnecting = 正在連線…
+UpdateRetryNow = 正在重新連線（第 { $attempt } 次，共 { $of } 次）…
+UpdateTransferSpeed = 傳輸速度
 UpdateTookSeconds = { $secs } 秒
 UpdateTookMinutes = { $mins } 分鐘 { $secs } 秒
 UpdateAgoNow = 剛才

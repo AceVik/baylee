@@ -210,6 +210,39 @@ fn fresh_steering_cancels_a_waypoint_jump_even_on_the_arrival_frame() {
 }
 
 #[test]
+fn report_capture_drains_scroll_and_never_resumes_a_key_typed_in_the_form() {
+    use bevy::input::{mouse::MouseScrollUnit, touch::TouchPhase};
+    let (mut game, window, _) = scene();
+    let height = crate::camera::DEFAULT_HEIGHT;
+    game.world_mut().resource_mut::<Stage>().requested_zoom = height;
+    game.world_mut()
+        .resource_mut::<WorldClient>()
+        .keyboard_blocked = true;
+    game.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyW);
+    let scroll = || MouseWheel {
+        unit: MouseScrollUnit::Line,
+        x: 0.,
+        y: 1.,
+        window,
+        phase: TouchPhase::Moved,
+    };
+    game.world_mut().write_message(scroll());
+    assert_eq!(tick(&mut game), None);
+    {
+        let mut client = game.world_mut().resource_mut::<WorldClient>();
+        client.blocked = false;
+        client.keyboard_blocked = false;
+    }
+    assert_eq!(tick(&mut game), None);
+    assert!((game.world().resource::<Stage>().requested_zoom - height).abs() < f32::EPSILON);
+    game.world_mut().write_message(scroll());
+    assert_eq!(tick(&mut game), None);
+    assert!(game.world().resource::<Stage>().requested_zoom < height);
+}
+
+#[test]
 fn the_scene_stops_on_capture_or_focus_loss_and_never_resumes_a_key_typed_in_chat() {
     let (mut app, window, marker) = scene();
     let stop = Command::Steer(Point::default());

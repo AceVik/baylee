@@ -342,7 +342,7 @@ pub(super) fn draw(commands: &mut Commands, holder: Entity, env: &Env) {
             active: None,
             reach,
             gateway: "",
-            counts: "",
+            counts: None,
             unread: env.state.bell.unread() + env.state.social_unread,
             handle: handle.as_deref(),
             return_pill: None,

@@ -25,6 +25,9 @@ after a change to anything a player sees or presses.
 
 | Filter for `cargo dev e2e` | What it exercises |
 | --- | --- |
+| `report_review_wait` | On a German client, review a report, go back, then submit to a one-use loopback fixture. The test captures the draft, confirmation, wait and receipt. |
+| `gateway_activity_cache` | Open the gateway summary, hover and pin the image-cache readout, then reproduce the budget stop. |
+| `updater_progress_retry` | Check updater control positions, retry and pause with simulated downloads. |
 | `ranked_keeps` | The automatic rating before and after choosing a deck, while searching and after cancellation. The local fixture supplies a known rating and the queue replies. |
 | `ranked_page_searches` | Moving from the player ladder to a Highlander search, changing opponents during the countdown, cancelling on a narrow screen and showing a Commander result. All opponents are fixtures. |
 | `room_team_drag` | Creating, transferring and dissolving two teams by dragging the seat controls. |
@@ -37,6 +40,13 @@ not submit a win. The independent replay check runs with
 second mana click, two pump timings, two priority settings and both land choices.
 
 ## Multiplayer and visual checks
+
+In a passive client with `BAYLEE_E2E_RANKED_FIXTURE=1`, send
+`POST /shell {"ranked_lobby":true,"card_fill":"downloading"}` and wait for
+the 25% indicator. Hover `Header(CardFill)` to see the summary or click
+it for the full panel. Send `{"card_fill":"budget"}` to show a stop at 74%
+or `{"card_fill":"off"}` to remove the sample. These readings belong to
+the isolated Play session. They use no cache workers, network or disk.
 
 `cargo dev e2e table_8_separate` seats eight players offline, drags the
 chairs onto eight sides and starts a real game. The other cases in

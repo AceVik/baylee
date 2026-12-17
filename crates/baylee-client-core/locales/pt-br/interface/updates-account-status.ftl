@@ -11,6 +11,9 @@ UpdateStatStreams =
     }
 UpdateStatResumed = retomado em { $size }
 UpdateRetrying = Problema de conexão ({ $why }) – nova tentativa em { $secs } s, tentativa { $attempt } de { $of }
+UpdateConnecting = Conectando…
+UpdateRetryNow = Reconectando (tentativa { $attempt } de { $of })…
+UpdateTransferSpeed = Taxa de transferência
 UpdateTookSeconds = { $secs } s
 UpdateTookMinutes = { $mins } min { $secs } s
 UpdateAgoNow = agora

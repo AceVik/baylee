@@ -16,7 +16,9 @@ pub(crate) use tracker::Tracker;
 pub(crate) use waypoints::waypoint_hint;
 
 use baylee_client_core::Phrase;
-use baylee_client_kit::{controls, glyph, px_fixed, surfaces::ModalScrim, tokens};
+use baylee_client_kit::{
+    Role, controls, feel::Feel, glyph, px_fixed, surfaces::ModalScrim, tokens,
+};
 use baylee_world_client_core::WorldUiSet;
 use baylee_world_protocol::Snapshot;
 use bevy::{prelude::*, ui::UiSystems};
@@ -110,7 +112,45 @@ impl Canvas<'_, '_, '_> {
         if let Some(cap) = controls::key_cap(self.cmd, self.kit, Panel::Map.shortcut()) {
             self.cmd.entity(foot).add_child(cap);
         }
+        self.report_button(rail);
         self.quest_tracker(rail, view);
+    }
+
+    // Keep this outside the map's own hit area. Opening the report must
+    // never also open the atlas or select a destination.
+    fn report_button(&mut self, rail: Entity) {
+        let m = self.kit.m;
+        let label = self.tr(Phrase::ShellReportProblem);
+        let control = self.node(
+            rail,
+            Node {
+                position_type: PositionType::Absolute,
+                top: px_fixed(0.),
+                left: px_fixed(-m.hit - m.scaled(8.)),
+                width: px_fixed(m.hit),
+                height: px_fixed(m.hit),
+                border: UiRect::all(px_fixed(1.)),
+                border_radius: BorderRadius::MAX,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+        );
+        let fill = tokens::CONTROL.with_alpha(0.9);
+        self.cmd.entity(control).insert((
+            Name::new("Adventure · report"),
+            button("report", Action::Report),
+            Role::Button,
+            Pickable::default(),
+            AccessibleLabel::new(label),
+            controls::FocusTooltip,
+            BackgroundColor(fill),
+            baylee_client_kit::glass::rim(),
+            baylee_client_kit::surfaces::elevation_control(),
+            Feel::tinting_to(fill, fill.mix(&tokens::GOLD, 0.22)),
+        ));
+        self.icon(control, glyph::BUG, m.text, tokens::GOLD);
+        controls::attach_tooltip(self.cmd, control, self.kit, label);
     }
 
     pub(crate) fn map(&mut self, view: &Snapshot) {

@@ -12,6 +12,8 @@ pub(super) struct Entrance {
     open: bool,
     sheet: f32,
     attachments: f32,
+    outcome: Option<std::mem::Discriminant<baylee_client_core::bugreport::Status>>,
+    notice: f32,
 }
 
 impl Entrance {
@@ -44,12 +46,20 @@ pub(super) fn animate(
         }
         return;
     }
+    let dt = time.map_or(1., |t| t.delta_secs());
+    let still = prefs.is_some_and(|p| p.all().reduce_motion);
     phase.advance(
         (desk.open, desk.form.confirming),
         !settings.report_attachments_closed,
-        time.map_or(1., |t| t.delta_secs()),
-        prefs.is_some_and(|p| p.all().reduce_motion),
+        dt,
+        still,
     );
+    let outcome = std::mem::discriminant(&desk.form.status);
+    if phase.outcome != Some(outcome) {
+        phase.outcome = Some(outcome);
+        phase.notice = 0.;
+    }
+    phase.notice = motion::step(phase.notice, 0.24, dt, still);
     let alpha = 1. - (1. - phase.sheet).powi(3);
     for mut shade in &mut shades {
         shade.set_if_neq(BackgroundColor(Color::BLACK.with_alpha(0.82 * alpha)));
@@ -63,6 +73,11 @@ pub(super) fn animate(
             }
             ReportAnchor::Attachments => {
                 pose.translation.y = px(-6. * (1. - phase.attachments).powi(2));
+            }
+            ReportAnchor::Delivery => {
+                let remaining = (1. - phase.notice).powi(3);
+                pose.translation.y = px(-9. * remaining);
+                pose.scale = Vec2::splat(1. - 0.025 * remaining);
             }
             _ => continue,
         }

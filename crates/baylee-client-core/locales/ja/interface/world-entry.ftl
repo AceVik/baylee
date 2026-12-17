@@ -1,5 +1,6 @@
 AdventureEntry = アドベンチャー
-AdventureIntro = ソロまたは最大4人のパーティーで世界を探索しよう。
+AdventurePreAlpha = プレアルファ
+AdventureIntro = 1～4人用のごく初期の試作版です。まだ多くの機能が未実装です。
 AdventureReturn = 冒険の世界に戻る
 AdventureChecking = ローカルのワールドが利用可能か確認中…
 AdventureUnavailable = ローカルゲートウェイでアドベンチャーを利用できません。ワールドサーバーを確認して、もう一度お試しください。

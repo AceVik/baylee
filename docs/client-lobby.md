@@ -182,6 +182,10 @@ reply belongs only to its original gateway and login. Where Play carries the
 Daily and Weekly tasks, the Adventure tile stands below them (owner,
 15.12.2026); `orders::PLAY` follows.
 
+The Adventure button and its gateway shortcut carry a **Pre-alpha** badge.
+When the realm is available, the caption describes the early prototype
+and its party size. Connection checks and retries retain their own messages.
+
 When launched by a local `--world` stack, the desktop debug client's
 gateway picker offers the matching loopback address above the list.
 Adding it uses the usual probe, and entering it is a separate choice.
@@ -459,9 +463,15 @@ these is a rule for a change to them:
   (`native::tick` through `bypass_change_detection`), and the page is drawn
   again only if what it shows has changed (`State::sight`).
 
-The compact Connection control opens connection selection or its diagnostic
-popover; connection details do not occupy the home. Multiplayer leads to the
-existing table browser, asking for gateway selection when one is needed.
+Before gateway selection, Connection opens the picker. Once connected, the
+header shows the gateway's name, players online, waiting tables and running
+games. Narrow screens retain the player count. The live listing and the
+signed-in stats fallback update the numbers in place. A dash means no answer
+yet. The popover separates those gateway totals from public seats, open
+tables and games the player can watch on the current list page. It also shows
+the gateway address and both builds. A disconnected gateway offers Retry.
+Multiplayer leads to the existing table browser and asks for gateway selection
+when one is needed.
 
 Play reserves with a retained UUIDv7, then re-reads the owned attempt and admits
 the player at the official host Central names. An ambiguous reply retries that

@@ -10,6 +10,9 @@ UpdateStatStreams =
     }
 UpdateStatResumed = { $size }から再開
 UpdateRetrying = 接続エラー（{ $why }） – { $secs }秒後に再試行、{ $attempt } / { $of }回目
+UpdateConnecting = 接続中…
+UpdateRetryNow = 再接続中（全{ $of }回中{ $attempt }回目）…
+UpdateTransferSpeed = 転送速度
 UpdateTookSeconds = { $secs }秒
 UpdateTookMinutes = { $mins }分{ $secs }秒
 UpdateAgoNow = たった今

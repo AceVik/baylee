@@ -88,3 +88,12 @@ ReportConfirmPlayerNames =
     }
 ReportGoesGateway = Va a { $gateway } con la tua sessione
 ReportOpen = Segnala un problema
+ReportTopic = Categoria
+ReportDescription = Descrizione
+ReportReview = Verifica
+ReportRetry = Riprova
+ReportDelivered = Report inviato
+ReportCopyId = Copia ID del report
+ReportCopyFailed = Impossibile copiare negli appunti.
+ReportDeliveryFailed = Report non inviato
+ReportSavedDraft = La bozza resta disponibile per questa sessione.

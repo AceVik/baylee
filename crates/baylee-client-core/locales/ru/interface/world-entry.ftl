@@ -1,5 +1,6 @@
 AdventureEntry = Приключение
-AdventureIntro = Исследуйте мир в одиночку или в группе до четырёх игроков.
+AdventurePreAlpha = ПРЕ-АЛЬФА
+AdventureIntro = Ранний прототип для 1–4 игроков. Многих функций пока нет.
 AdventureReturn = Вернуться в мир
 AdventureChecking = Проверяем, готов ли локальный мир…
 AdventureUnavailable = Приключение недоступно на локальном шлюзе. Проверь сервер мира и попробуй снова.

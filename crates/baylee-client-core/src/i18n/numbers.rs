@@ -9,7 +9,9 @@ impl Lang {
         }
     }
 
-    pub(crate) fn grouped(self, value: u64) -> String {
+    /// Format an unsigned count with this language's grouping separator.
+    #[must_use]
+    pub fn grouped(self, value: u64) -> String {
         let separator = match self {
             Self::Fr | Self::Ru => '\u{a0}',
             Self::De | Self::Es | Self::It | Self::PtBr => '.',

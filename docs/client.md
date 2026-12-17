@@ -3320,27 +3320,36 @@ registry, the ones this build does not play yet too (owner, 02.12.2026: the
 builder lists them and a player looks them up; until then it was
 `Coverage::Implemented` only), at the printing a row that picks nothing shows,
 in two rounds. First `small`, front and back, which is what a row and the table
-draw; then `normal`, which is what a preview and the card window draw. And the
-printed back at `normal`. One card measured 13.6 kB `small` and 97 kB `normal`,
-so for about 27 000 cards some 370 MB and 2.6 GB. Inside a round it is the
-basic lands, then the cards this build plays (`Source::playable`), then the
-rest, each in the builder's own list order (`Sort::Name`): the default 2 GB
-`Budget` holds every thumbnail and the large pictures of the playable cards, and
-only `Five` the whole pool. The registry holds no date and no count of decks, so
-"newest" and "most used" are not to be had cheaply.
+draw. Then `normal`, which is what a preview and the card window draw.
+The common printed back is fetched once at `normal`. Each round starts
+with basic lands, then cards this build plays (`Source::playable`), then the
+rest, each in the builder's own list order (`Sort::Name`). Printed tokens
+and emblems follow in both sizes. They use the table's printing IDs, and
+several tokens sharing a printing require only one download per size.
+Pictures of those objects and of reverse faces count in the file total,
+while each card contributes just its front to the round's card count.
+
+The former default of 2 GB could stop a download partway through the
+second round. The percentage counts files while the limit counts bytes.
+At 13.6 kB per thumbnail and 97 kB per preview (one sample), 28 000 fronts
+alone need about 3.1 GB. File sizes vary, and mirror shelves use part of
+the same allowance. The test
+`the_default_covers_the_current_pool_backs_tokens_and_emblems` checks the
+actual compiled pool and reports an estimate without contacting the CDN.
 
 Left out, with the reason. `GET /printings` and `GET /pool` are a gateway's, and
 none of the fill reaches a gateway, so the builder's first opening still waits
 for `/pool` as it did. `GET /catalog/text` is not read by the builder at all,
 which takes its text from `/pool`. A card's other printings are many times as
-many pictures, for a dialog opened now and then. Tokens and deck art bands are
-not in the plan.
+many pictures, for a dialog opened now and then. Those printings and deck
+art bands load on demand. Objects without a known printing keep their
+locally drawn face.
 
 *It goes straight to Scryfall*: `cards.scryfall.io` and `backs.scryfall.io`,
 signed in or not, and so also at the front door. No fill traffic reaches a
 gateway, the fill shows no session, and its URLs are built from ids the client
 holds, so there is no call to `api.scryfall.com` either. That works because the
-name of a cached picture does not depend on the host: `cachefill::plan` builds
+name of a cached picture does not depend on the host: `cachefill::plan_with_extras` builds
 with the functions a draw uses, `artreader::fill_one` is the reader's own
 allowlist, `download`, limits, User-Agent, `key` and `store`, and the mirror's
 path is Scryfall's. Its bytes go to the file and no further: nothing is decoded
@@ -3370,7 +3379,9 @@ player's own line: 1, 2 or 3 by pace, 2 by default. Within it the next picture
 starts when the last is done.
 
 *When a server objects.* `Retry-After`, seconds or a date, keeps the fill away for
-as long as it says, up to an hour. A 429 or 503 that names no time costs it at
+as long as it says, up to an hour. A retry or a settings change can check
+the disk again but must still wait before the next request, even if a reply
+arrives after its plan was replaced. A 429 or 503 that names no time costs it at
 least a minute; other failures wait 2 s, doubling to 5 min, a quarter of that
 stretched per client so a server coming back up is not asked by everybody in one
 second. Eight failures in a row stop the fill with the reason, and a refusal
@@ -3385,12 +3396,14 @@ whenever the reach changes, it lists the cache and plans around what is there
 (an empty file is missing, as the reader says). The listing also clears a
 `.part` over an hour old.
 
-*It never fills the disk.* It stops when the cache reaches the budget (1, 2 or
-5 GB, 2 by default, which holds the pool and what a player looks at) or the
-disk has 2 GB left, read when it plans and every minute, wanted pictures
-included. Those stops are the fill's alone: a draw still downloads and keeps its
-picture, and a cache that cannot be written stops the fill at the first failed
-write and costs a draw nothing, as before.
+*Disk limits.* The background download stops at the device limit (1, 2, 5
+or 10 GB) or when the volume has 2 GB left. A device without a saved limit
+starts at 5 GB. Existing limits remain in force until the player changes
+them. The workers check space when planning and every minute, including
+pictures fetched on demand. A draw can still fetch and keep a picture.
+On Windows the volume lookup handles verbatim drive paths. A temporary
+file lock on the final rename allows four short retries on the worker
+thread, reusing the synced file. A persistent write failure stops the fill.
 
 *What the player sees*: Settings › Network & Gateway, device rows
 (`ClientSettings::card_fill`). The switch, on by default on a desktop, because
@@ -3403,13 +3416,18 @@ reason, a bar, cards done of this round's, bytes, time at work, the current spee
 and the cache's size against its budget (`lobby::card_fill`, written in place
 twice a second, like the update card, and not read during a game); then Pause,
 Resume or Try again, *Empty the cache* (two presses), and the three choices.
-The header shows the download share and keeps the control available when the
-player pauses a download or there is a recoverable stop. Hover shows the current
-round, cached and unavailable pictures, speed with its recent history,
-estimated time remaining, active time, downloaded bytes and cache usage.
-Clicking opens the same readings with Pause, Resume or Try again and a shortcut
-to the network settings. The panel keeps its own UI tree while the readings
-and lobby update.
+The bar and percentage count pictures on disk. A provider miss leaves
+the bar below 100% and the control available in amber for another attempt.
+Hover shows the active round, cached and planned files, pending and missing
+pictures, disk budget, speed with a 24-second history, and estimated time
+remaining. It indicates when a foreground image has priority. The estimate
+disappears if no new picture has arrived for ten seconds. Clicking pins the
+panel and shows active requests, pictures and bytes downloaded during this
+run, elapsed time and free disk space where known. The panel offers Pause,
+Resume, Try again or an explicit increase of a reached budget, and a shortcut
+to the network settings. Increasing the limit checks the cache again and
+resumes with the missing files. The panel keeps its own UI tree while the
+readings and lobby update.
 
 
 Board cards are fetched `small` (146×204); only the focused card is fetched
@@ -5366,14 +5384,17 @@ navigation with its breadcrumb, editable deck name, compact icon actions
 unsaved-draft confirmation and shortcuts still apply. Both headers and the
 seated strip use the same subtly translucent animated surface, with no opaque
 backing behind it. The lobby adds Play · Decks · Replays. The right end
-carries the gateway pill (its reach
-dot, `/info`'s name, and `GET /lobby/stats`'s tables and players, or the
-listing's waiting tables until it answers), the gear that opens Settings, the
+carries the gateway pill with the gateway name, online players, waiting
+tables and running games. The narrow layout keeps the online count. Its
+popover separates gateway totals from seats on the current page. Unknown
+counts stay distinct from zero. The other controls are the settings gear, the
 bell, and the account pill (`GET /me`'s handle; offline, no account: the
 gateway pill's menu is the way back to the gateways). `/me` and the stats
 are side questions off the lobby's one-request chain (`http::ask_aside`,
-dropped by the gateway epoch, a `401` ends the session), the stats every
-20 s on the hub, `/info` every five minutes so an upgrade under a running
+dropped by the gateway epoch, a `401` ends the session). The lobby feed
+includes the three totals with its table page. `GET /lobby/stats` supplies
+the fallback when the feed is down. The client checks `/info` every five
+minutes so an upgrade under a running
 client turns into the "Update required" strip. Only the side behind is
 named (`gateway_info::Warning::behind`): a client newer than its gateway
 is told that its games open once the gateway is updated, never to update
@@ -11854,10 +11875,17 @@ never rebuilds the form. Signed in, a line says where it goes ("Goes to
 exact body. None of this touches the payload: the builder and its tests
 in client-core are unchanged.
 
-The sheet shows the delivery result before the kind selector. Sending and
-receiving a reply each return the sheet to the top once, so a player who
-last reviewed the final attachment can see the receipt or the retry message.
-Editing a draft keeps the scroll position. A refusal keeps the draft intact.
+Category and description have their own headings on larger displays.
+The attachment count stays visible while packing runs. A spinner marks
+preparation and delivery. A direct submission or a local record first
+offers Review with a bounded excerpt and the destination. A status card
+above the category shows the outcome. Both sending and receiving a reply
+return the sheet to the top once. A valid receipt clears the draft and
+offers a button to copy its ID. A refusal or a malformed receipt keeps
+the draft. Closing during delivery keeps the same request locked across
+reopens. A reply received in the background gets a five-second notice
+without the report text, ID or server response. Reopening shows the details.
+Reduced motion leaves both indicators and transitions still.
 
 ### The report sheet on the kit, and its references (window B)
 
@@ -12513,6 +12541,14 @@ thread: no automatic check starts until `Resume` or "Check for updates".
 A client that quits in the middle is a pause: the next start continues the
 download. A download that fails is said as such ("tried again at the next
 check"); the next check, or "Try again", continues it.
+
+The update card keeps its four steps and controls in place across progress
+samples. Only the fill transform animates between samples and reduced motion
+applies immediately. Pausing freezes the speed graph. During a retry the
+wait replaces the previous rate and time estimate. Open details follow
+the transfer. Paused downloads can be discarded, and a failed check on
+resume returns to a recoverable state. A manual check reveals a hidden
+transfer without queuing a duplicate.
 
 **Installing on exit.** The public executable is a permanent launcher; the
 real client is `baylee-runtime`. On exit the updater places the verified

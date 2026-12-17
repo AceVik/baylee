@@ -10,6 +10,20 @@ use super::*;
 
 // --------------------------------------------------------------- systems
 
+/// The retained header reads either source in place. The open details
+/// panel has explanatory text and additional rows as the first totals
+/// arrive, so it also needs a redraw.
+fn update_stats(
+    state: &mut ResMut<LobbyState>,
+    totals: baylee_client_core::lobby::strips::LobbyStats,
+) {
+    if state.bypass_change_detection().lobby.set_stats(totals)
+        && state.header_menu == Some(super::header::HeaderMenu::Gateway)
+    {
+        state.set_changed();
+    }
+}
+
 /// Lends the deck builder's pool to the table while a card is being named: it
 /// is what the name chooser searches in the client's own language. Asked for
 /// then and not before, because most games never name a card. A write only
@@ -252,9 +266,10 @@ pub(super) fn poll(
                             && listing.games == state.lobby.games()
                             && listing.total == state.lobby.total()
                             && listing.offset == state.lobby.offset()
-                            && (listing.stats.is_none()
-                                || listing.stats == state.lobby.stats().copied())
                         {
+                            if let Some(stats) = listing.stats {
+                                update_stats(&mut state, stats);
+                            }
                             continue;
                         }
                         let shows_tables = matches!(state.lobby.screen(), Screen::Table)
@@ -457,15 +472,7 @@ pub(super) fn poll(
                         state.lobby.set_me(me);
                     }
                 }
-                Reply::Stats(stats) => {
-                    if state.lobby.stats() != Some(&stats) {
-                        if state.header_menu == Some(super::header::HeaderMenu::Gateway) {
-                            state.lobby.set_stats(stats);
-                        } else {
-                            state.bypass_change_detection().lobby.set_stats(stats);
-                        }
-                    }
-                }
+                Reply::Stats(stats) => update_stats(&mut state, stats),
                 Reply::Terms(reply) => {
                     super::front::terms::receive(
                         reply,

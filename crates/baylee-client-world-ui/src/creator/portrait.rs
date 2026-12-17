@@ -21,6 +21,7 @@ fn turn(
     client: Option<ResMut<WorldClient>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     holds: Res<KitHolds>,
+    outside: Res<baylee_client_table::outside::OuterKeys>,
 ) {
     let Some(mut client) = client.filter(|c| c.phase == Phase::Editor && !c.deck_builder) else {
         return;
@@ -29,6 +30,7 @@ fn turn(
     // The drag is already routed to this stage by Bevy picking. Requiring
     // keyboard focus would swallow first drags in a passive window on macOS.
     if holds.0
+        || outside.report
         || !matches!(
             drag.button,
             PointerButton::Primary | PointerButton::Secondary

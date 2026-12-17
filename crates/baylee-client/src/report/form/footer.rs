@@ -337,6 +337,7 @@ pub(in crate::report) fn sync_footer(
     let route = crate::report::route(lobby.as_deref(), &settings);
     let reason = send_reason(&desk, &route, &settings.reports, lang);
     let sending = desk.form.status == Status::Sending;
+    let busy = sending || desk.preparing(&settings.reports);
     let window = windows.single().map_or(Vec2::new(1280.0, 800.0), |w| {
         Vec2::new(w.width(), w.height())
     });
@@ -403,10 +404,24 @@ pub(in crate::report) fn sync_footer(
         }
     }
     let send_words = if sending {
-        Phrase::ReportSending.text(lang)
+        Phrase::ReportSending
+    } else if route.sends()
+        && desk.form.needs_confirmation(
+            &desk.gathered,
+            &settings.reports,
+            via(
+                &route,
+                settings.report_device.as_deref().unwrap_or_default(),
+            ),
+        )
+    {
+        Phrase::ReportReview
+    } else if matches!(desk.form.status, Status::Failed(_)) {
+        Phrase::ReportRetry
     } else {
-        Phrase::ReportSend.text(lang)
-    };
+        Phrase::ReportSend
+    }
+    .text(lang);
     for (mut text, mut colour) in &mut words {
         if text.0 != send_words {
             text.0 = send_words.to_string();
@@ -416,7 +431,7 @@ pub(in crate::report) fn sync_footer(
         }
     }
     for (mut shown, mut colour) in &mut icons {
-        shown.set_if_neq(if sending {
+        shown.set_if_neq(if busy {
             Visibility::Hidden
         } else {
             Visibility::Inherited
@@ -426,7 +441,7 @@ pub(in crate::report) fn sync_footer(
         }
     }
     for mut shown in &mut spinners {
-        shown.set_if_neq(if sending {
+        shown.set_if_neq(if busy {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -453,10 +468,6 @@ pub(in crate::report) fn sync_footer(
         }
     }
 }
-
-/// Kept for the report plugin's system tuple; disabled Send reasons now live
-/// in the floating [`Tooltip`] managed by [`sync_footer`].
-pub(in crate::report) fn sync_touch_reason() {}
 
 #[cfg(test)]
 mod tests {

@@ -121,6 +121,7 @@ struct Controls<'w, 's> {
     focus: ResMut<'w, InputFocus>,
     remembered: ResMut<'w, Remembered>,
     holds: Res<'w, KitHolds>,
+    outside: Res<'w, baylee_client_table::outside::OuterKeys>,
 }
 
 fn handle(
@@ -172,7 +173,7 @@ fn handle(
     for event in ui.activated.read() {
         active = Some(event.entity) == field;
     }
-    state.active = active && !ui.holds.0;
+    state.active = active && !ui.holds.0 && !ui.outside.report;
     state.typing = state.active;
     if !state.active {
         state.paste = None;

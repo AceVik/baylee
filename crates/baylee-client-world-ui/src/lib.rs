@@ -30,6 +30,10 @@ use bevy::prelude::*;
 #[derive(Message, Clone, Copy)]
 pub struct ToggleMusic;
 
+/// Open the host's existing feedback sheet, with its normal consent choices.
+#[derive(Message, Clone, Copy)]
+pub struct RequestReport;
+
 /// Render the Advent calendar's relief using the host's shared material.
 #[derive(Component)]
 pub struct AdventureCoin;
@@ -45,12 +49,14 @@ impl Plugin for WorldUiPlugin {
     fn build(&self, app: &mut App) {
         focus::register(app, &[&input::ORDER]);
         trim::install(app);
-        app.init_resource::<input::Draft>()
+        app.init_resource::<baylee_client_table::outside::OuterKeys>()
+            .init_resource::<input::Draft>()
             .init_resource::<icons::ItemArt>()
             .add_plugins(hud::inventory::BagPlugin)
             .add_plugins((chat::WorldChatPlugin, map::MapPlugin, creator::NamePlugin))
             .add_observer(hud::social::secondary)
             .add_message::<ToggleMusic>()
+            .add_message::<RequestReport>()
             .add_systems(
                 PostUpdate,
                 hud::growth::tooltip::populate

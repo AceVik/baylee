@@ -58,16 +58,21 @@ impl Gate {
         self.wanted > 0
     }
 
-    /// Whether a fill request may leave now, with at most `parallel` in flight.
-    pub fn fill_turn(&mut self, now: Duration, parallel: usize) -> Turn {
+    /// Time left for foreground work, including the quiet interval after
+    /// the last wanted picture. The progress display follows the same gate.
+    #[must_use]
+    pub fn foreground_wait(&self, now: Duration) -> Option<Duration> {
         if self.yielding() {
-            return Turn::Wait(QUIET);
+            return Some(QUIET);
         }
-        if let Some(wait) = self
-            .last_wanted
+        self.last_wanted
             .map(|at| (at + QUIET).saturating_sub(now))
             .filter(|wait| !wait.is_zero())
-        {
+    }
+
+    /// Whether a fill request may leave now, with at most `parallel` in flight.
+    pub fn fill_turn(&mut self, now: Duration, parallel: usize) -> Turn {
+        if let Some(wait) = self.foreground_wait(now) {
             return Turn::Wait(wait);
         }
         if self.filling >= parallel.min(FILL_SLOTS) {

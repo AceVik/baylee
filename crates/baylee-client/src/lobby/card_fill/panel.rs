@@ -57,7 +57,12 @@ pub(in crate::lobby) fn stand_panel(
     {
         panel.hover_since.get_or_insert(now);
         panel.hover_until = now + 0.12;
-    } else if !hover_allowed || now >= panel.hover_until {
+    } else if !hover_allowed
+        || now >= panel.hover_until
+        || !matches!(panel.drawn, Some((_, _, _, false)))
+    {
+        // The grace period bridges a rebuilt trigger under the pointer. A
+        // short sweep across the icon must never open the panel after exit.
         panel.hover_since = None;
     }
     let hovered = panel.hover_since.is_some_and(|since| now - since >= 0.22);
@@ -111,7 +116,7 @@ pub(in crate::lobby) struct StorageMeter;
 #[allow(clippy::type_complexity)] // Update all three kinds of chart and action nodes together.
 pub(in crate::lobby) fn update_panel(
     board: Res<FillBoard>,
-    fresh: Query<(), Added<SpeedSample>>,
+    fresh: Query<(), Added<StorageMeter>>,
     mut nodes: Query<
         (
             &mut Node,
@@ -127,7 +132,7 @@ pub(in crate::lobby) fn update_panel(
     }
     let progress = &board.progress;
     let top = board.speeds.iter().copied().max().unwrap_or(0).max(1);
-    let buttons = FillButtons::of(progress.status);
+    let buttons = FillButtons::for_progress(progress);
     for (mut node, action, sample, storage) in &mut nodes {
         if let Some(action) = action {
             let display = if action.0 == buttons {
@@ -190,117 +195,86 @@ fn popover_readout_text(
         .id()
 }
 
-fn metric_line(
-    commands: &mut Commands,
-    kit: Kit,
-    icon_glyph: char,
-    title: &str,
-    readout: Readout,
-) -> Entity {
-    let m = kit.m;
-    let line = commands
+/// One group of readings in the retained sheet. Keep labels and values in
+/// separate nodes so a varying speed never moves the neighbouring tile.
+fn column(commands: &mut Commands, kit: Kit, gap: f32) -> Entity {
+    commands
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(gap),
+                flex_shrink: 0.0,
+                min_width: px(0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id()
+}
+
+fn row(commands: &mut Commands, kit: Kit) -> Entity {
+    commands
         .spawn((
             Node {
                 width: percent(100),
-                min_height: m.px(19.0),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
-                column_gap: m.px(8.0),
+                column_gap: kit.m.px(8.),
+                flex_shrink: 0.,
                 ..default()
             },
             Pickable::IGNORE,
         ))
-        .id();
-    let label_row = commands
+        .id()
+}
+
+fn caption(commands: &mut Commands, kit: Kit, label: Phrase) -> Entity {
+    commands
         .spawn((
-            Node {
-                align_items: AlignItems::Center,
-                column_gap: m.px(5.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let icon = commands
-        .spawn((
-            Text::new(icon_glyph.to_string()),
-            crate::hud::icon_tf(kit.fonts, m.small * 0.90),
-            TextColor(tokens::ACCENT.with_alpha(0.85)),
-            Node {
-                width: m.px(14.0),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let cap = commands
-        .spawn((
-            Text::new(title.to_owned()),
-            crate::hud::tf(kit.fonts, m.small * 0.84),
+            Text::new(label.text(kit.language)),
+            TextLayout::new(Justify::Left, LineBreak::WordOrCharacter),
+            crate::hud::tf(kit.fonts, kit.m.small),
             TextColor(tokens::MUTED),
+            Node {
+                min_width: px(0),
+                ..default()
+            },
             Pickable::IGNORE,
         ))
-        .id();
-    commands.entity(label_row).add_children(&[icon, cap]);
-    let val = popover_readout_text(commands, kit, readout, tokens::INK, m.small * 0.98, true);
-    commands.entity(line).add_children(&[label_row, val]);
+        .id()
+}
+
+fn metric(commands: &mut Commands, kit: Kit, label: Phrase, value: Readout) -> Entity {
+    let line = row(commands, kit);
+    let name = caption(commands, kit, label);
+    let value = popover_readout_text(commands, kit, value, tokens::INK, kit.m.small, true);
+    commands
+        .entity(value)
+        .insert(TextLayout::new(Justify::Right, LineBreak::NoWrap))
+        .entry::<Node>()
+        .and_modify(|mut n| n.flex_shrink = 0.);
+    commands.entity(line).add_children(&[name, value]);
     line
 }
 
-/// Rich dropdown popover opened when clicking the header's cache-warmup indicator.
-#[allow(clippy::too_many_lines)]
-pub(in crate::lobby) fn popover(
-    commands: &mut Commands,
-    lang: Lang,
-    kit: Kit,
-    interactive: bool,
-) -> Entity {
+/// Both views start with the actual disk share. A stop or a pause is shown
+/// here, next to the percentage, even if the steady-state readings are hidden.
+fn headline(commands: &mut Commands, kit: Kit) -> Entity {
     let m = kit.m;
-    let root = commands
+    let line = row(commands, kit);
+    let heading = column(commands, kit, 2.);
+    commands
+        .entity(heading)
+        .entry::<Node>()
+        .and_modify(|mut n| n.flex_shrink = 1.);
+    let title = commands
         .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: m.px(8.0),
-                ..default()
-            },
+            Text::new(Phrase::CardFillPanelTitle.text(kit.language)),
+            crate::hud::tf_bold(kit.fonts, m.text),
+            TextColor(tokens::INK),
             Pickable::IGNORE,
         ))
         .id();
-
-    // Title and live status sit at the top while charts and values change.
-    let head = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Center,
-                column_gap: m.px(8.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let left_col = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: m.px(2.0),
-                flex_shrink: 1.0,
-                min_width: px_fixed(0.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let title = panel_label(
-        commands,
-        kit,
-        Phrase::CardFillPanelTitle.text(lang),
-        tokens::INK,
-        true,
-    );
     let status = popover_readout_text(
         commands,
         kit,
@@ -309,411 +283,369 @@ pub(in crate::lobby) fn popover(
         m.small,
         true,
     );
-    let round_line = popover_readout_text(
-        commands,
-        kit,
-        Readout::RoundShort,
-        tokens::MUTED,
-        m.small * 0.86,
-        false,
-    );
-    commands
-        .entity(left_col)
-        .add_children(&[title, status, round_line]);
-
-    let badge = commands
-        .spawn((
-            Node {
-                padding: UiRect::axes(m.px(8.0), m.px(3.0)),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                ..default()
-            },
-            BackgroundColor(tokens::ACCENT.with_alpha(0.14)),
-            BorderColor::all(tokens::ACCENT.with_alpha(0.42)),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let pct = popover_readout_text(
+    commands.entity(heading).add_children(&[title, status]);
+    let percent = popover_readout_text(
         commands,
         kit,
         Readout::Percent,
         tokens::ACCENT,
-        m.small * 0.94,
+        m.head,
         true,
     );
-    commands.entity(pct).insert((
-        TextLayout::new(Justify::Center, LineBreak::NoWrap),
-        Node {
-            min_width: m.px(40.0),
-            ..default()
-        },
-    ));
-    commands.entity(badge).add_child(pct);
-    commands.entity(head).add_children(&[left_col, badge]);
+    commands
+        .entity(percent)
+        .insert(TextLayout::no_wrap())
+        .entry::<Node>()
+        .and_modify(|mut n| n.flex_shrink = 0.);
+    commands.entity(line).add_children(&[heading, percent]);
+    line
+}
 
-    // Progress bar
-    let track = commands
+fn track(
+    commands: &mut Commands,
+    kit: Kit,
+    color: Color,
+    height: f32,
+    marker: impl Component,
+) -> Entity {
+    let fill = commands
+        .spawn((
+            marker,
+            Node {
+                width: percent(0),
+                height: percent(100),
+                border_radius: BorderRadius::MAX,
+                ..default()
+            },
+            BackgroundColor(color),
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands
         .spawn((
             Node {
-                width: Val::Percent(100.0),
-                height: m.px(7.0),
-                flex_shrink: 0.0,
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
+                height: kit.m.px(height),
+                flex_shrink: 0.,
+                border_radius: BorderRadius::MAX,
                 overflow: Overflow::clip(),
                 ..default()
             },
             BackgroundColor(tokens::TRACK_OFF),
             Pickable::IGNORE,
         ))
-        .id();
-    let filled = commands
-        .spawn((
-            FillBar,
-            Node {
-                width: Val::Percent(0.0),
-                height: Val::Percent(100.0),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                ..default()
-            },
-            BackgroundColor(tokens::ACCENT),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(track).add_child(filled);
-
-    let center = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                flex_direction: if kit.m.frame == crate::shellkit::Frame::Phone {
-                    FlexDirection::Column
-                } else {
-                    FlexDirection::Row
-                },
-                column_gap: m.px(15.0),
-                row_gap: m.px(7.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let facts = commands
-        .spawn((
-            Node {
-                flex_basis: m.px(187.0),
-                flex_grow: 1.0,
-                flex_direction: FlexDirection::Column,
-                row_gap: m.px(2.0),
-                min_width: px(0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let t_cards = metric_line(
-        commands,
-        kit,
-        crate::hud::glyph::LIBRARY,
-        Phrase::CardFillTileCards.text(lang),
-        Readout::CountPair,
-    );
-    let t_speed = metric_line(
-        commands,
-        kit,
-        crate::hud::glyph::ENERGY,
-        Phrase::CardFillTileSpeed.text(lang),
-        Readout::Speed,
-    );
-    let t_done = metric_line(
-        commands,
-        kit,
-        crate::hud::glyph::DOWNLOAD,
-        Phrase::CardFillTileDownloaded.text(lang),
-        Readout::DownloadedSize,
-    );
-    let t_active = metric_line(
-        commands,
-        kit,
-        crate::hud::glyph::CLOCK,
-        Phrase::CardFillTileActive.text(lang),
-        Readout::ActiveTime,
-    );
-    let t_left = metric_line(
-        commands,
-        kit,
-        crate::hud::glyph::CLOCK,
-        Phrase::CardFillTileRemaining.text(lang),
-        Readout::RemainingTime,
-    );
-    let t_missing = metric_line(
-        commands,
-        kit,
-        crate::hud::glyph::ZONES,
-        Phrase::CardFillTileMissing.text(lang),
-        Readout::Missing,
-    );
-    commands
-        .entity(facts)
-        .add_children(&[t_cards, t_speed, t_left, t_done, t_active, t_missing]);
-
-    let chart = speed_chart(commands, kit, lang);
-    let storage = storage(commands, kit);
-    commands.entity(center).add_children(&[chart, facts]);
-    commands
-        .entity(root)
-        .add_children(&[head, track, center, storage]);
-    let footer = if interactive {
-        actions(commands, kit, lang)
-    } else {
-        panel_label(
-            commands,
-            kit,
-            Phrase::CardFillPanelActions.text(lang),
-            tokens::MUTED,
-            false,
-        )
-    };
-    commands.entity(root).add_child(footer);
-    root
-}
-
-fn actions(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
-    let m = kit.m;
-    let actions_row = commands
-        .spawn((
-            Node {
-                width: Val::Percent(100.0),
-                column_gap: m.px(8.0),
-                padding: UiRect::top(m.px(2.0)),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-
-    for (show_for, words, action) in [
-        (FillButtons::Going, Phrase::CardFillPause, FillPress::Pause),
-        (
-            FillButtons::Paused,
-            Phrase::CardFillResume,
-            FillPress::Pause,
-        ),
-        (
-            FillButtons::Stopped,
-            Phrase::CardFillTryAgain,
-            FillPress::TryAgain,
-        ),
-    ] {
-        let pause_btn = controls::button(
-            commands,
-            kit,
-            words.text(lang),
-            Weight::Secondary,
-            controls::Live::Yes,
-            None,
-            Press::Settings(SettingsPress::Fill(action)),
-        );
-        commands
-            .entity(pause_btn)
-            .insert(Action(show_for))
-            .entry::<Node>()
-            .and_modify(move |mut n| {
-                n.flex_grow = 1.0;
-                n.flex_basis = px_fixed(0.0);
-                n.min_height = m.px(32.0);
-                n.display = Display::None;
-            });
-        commands.entity(actions_row).add_child(pause_btn);
-    }
-
-    let settings_btn = controls::button(
-        commands,
-        kit,
-        Phrase::SettingsTitle.text(lang),
-        Weight::Secondary,
-        controls::Live::Yes,
-        None,
-        Press::Settings(SettingsPress::Fill(FillPress::Show)),
-    );
-    commands
-        .entity(settings_btn)
-        .entry::<Node>()
-        .and_modify(move |mut n| {
-            n.flex_grow = 1.0;
-            n.flex_basis = px_fixed(0.0);
-            n.min_height = m.px(32.0);
-        });
-    commands.entity(actions_row).add_child(settings_btn);
-
-    actions_row
-}
-
-fn panel_label(commands: &mut Commands, kit: Kit, text: &str, ink: Color, bold: bool) -> Entity {
-    let font = if bold {
-        crate::hud::tf_bold(kit.fonts, kit.m.text)
-    } else {
-        crate::hud::tf(kit.fonts, kit.m.small)
-    };
-    commands
-        .spawn((Text::new(text), font, TextColor(ink), Pickable::IGNORE))
+        .add_child(fill)
         .id()
 }
 
-fn speed_chart(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
-    let m = kit.m;
-    let area = commands
+fn rates(commands: &mut Commands, kit: Kit) -> Entity {
+    let holder = row(commands, kit);
+    commands
+        .entity(holder)
+        .insert(BackgroundColor(tokens::ACCENT.with_alpha(0.06)))
+        .entry::<Node>()
+        .and_modify(move |mut n| {
+            n.padding = UiRect::axes(kit.m.px(10.), kit.m.px(7.));
+            n.align_items = AlignItems::Start;
+            n.border_radius = BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL));
+        });
+    for (name, value) in [
+        (Phrase::CardFillTileSpeed, Readout::Speed),
+        (Phrase::CardFillTileRemaining, Readout::RemainingTime),
+        (Phrase::CardFillQueued, Readout::Queued),
+    ] {
+        let block = column(commands, kit, 2.);
+        commands.entity(block).entry::<Node>().and_modify(|mut n| {
+            n.flex_basis = px(0);
+            n.flex_grow = 1.;
+        });
+        let name = caption(commands, kit, name);
+        let value = popover_readout_text(commands, kit, value, tokens::INK, kit.m.text, true);
+        commands.entity(block).add_children(&[value, name]);
+        commands.entity(holder).add_child(block);
+    }
+    holder
+}
+
+/// On hover keep the readings compact and non-interactive. A click pins a
+/// larger panel, with work in progress, session totals and recovery actions.
+pub(in crate::lobby) fn popover(
+    commands: &mut Commands,
+    lang: Lang,
+    kit: Kit,
+    interactive: bool,
+) -> Entity {
+    let phone = kit.m.frame == crate::shellkit::Frame::Phone;
+    let root = column(commands, kit, if phone { 4. } else { 9. });
+    let head = headline(commands, kit);
+    let progress = track(commands, kit, tokens::ACCENT, 6., FillBar);
+    let count = metric(commands, kit, Phrase::CardFillTileCards, Readout::CountPair);
+    let round = popover_readout_text(
+        commands,
+        kit,
+        Readout::RoundShort,
+        tokens::MUTED,
+        kit.m.small,
+        false,
+    );
+    let detail = column(commands, kit, 3.);
+    commands.entity(detail).add_children(&[count, round]);
+    let live = rates(commands, kit);
+    commands
+        .entity(root)
+        .add_children(&[head, progress, detail, live]);
+    if !phone {
+        let chart = speed_chart(commands, kit);
+        commands.entity(root).add_child(chart);
+    }
+    if interactive && !phone {
+        let totals = session(commands, kit);
+        commands.entity(root).add_child(totals);
+    }
+    let storage = column(commands, kit, 4.);
+    let missing = metric(commands, kit, Phrase::CardFillTileMissing, Readout::Missing);
+    let cache = popover_readout_text(
+        commands,
+        kit,
+        Readout::Cache,
+        tokens::MUTED,
+        kit.m.small,
+        false,
+    );
+    let used = track(commands, kit, tokens::GOLD, 3., StorageMeter);
+    commands
+        .entity(storage)
+        .add_children(&[missing, cache, used]);
+    if interactive {
+        let free = metric(commands, kit, Phrase::CardFillDiskFree, Readout::DiskFree);
+        commands.entity(storage).add_child(free);
+    }
+    commands.entity(root).add_child(storage);
+    if interactive {
+        // A short window or larger text can make a pinned panel taller
+        // than the viewport. Keep the controls outside the scrolling list.
+        commands
+            .entity(root)
+            .insert((
+                baylee_client_kit::scroll::WheelScrolls,
+                ScrollPosition::default(),
+                Pickable::default(),
+            ))
+            .entry::<Node>()
+            .and_modify(move |mut n| {
+                n.max_height = Val::Vh(if phone { 55. } else { 65. });
+                n.overflow = Overflow::scroll_y();
+            });
+        let frame = column(commands, kit, 5.);
+        let actions = actions(commands, kit, lang);
+        commands.entity(frame).add_children(&[root, actions]);
+        frame
+    } else {
+        let hint = caption(commands, kit, Phrase::CardFillPanelActions);
+        commands.entity(root).add_child(hint);
+        root
+    }
+}
+
+fn session(commands: &mut Commands, kit: Kit) -> Entity {
+    let block = column(commands, kit, 4.);
+    let title = commands
         .spawn((
-            Node {
-                flex_grow: 2.0,
-                flex_basis: px(0),
-                min_width: px(0),
-                flex_direction: FlexDirection::Column,
-                row_gap: m.px(4.0),
-                ..default()
-            },
+            Text::new(Phrase::CardFillRun.text(kit.language)),
+            crate::hud::tf_bold(kit.fonts, kit.m.small),
+            TextColor(tokens::ACCENT),
             Pickable::IGNORE,
         ))
         .id();
-    let label = panel_label(
+    commands.entity(block).add_child(title);
+    for (name, readout) in [
+        (Phrase::CardFillTileDownloaded, Readout::DownloadedSize),
+        (Phrase::CardFillTileActive, Readout::ActiveTime),
+        (Phrase::CardFillInFlight, Readout::InFlight),
+    ] {
+        let line = metric(commands, kit, name, readout);
+        commands.entity(block).add_child(line);
+    }
+    block
+}
+
+fn actions(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
+    let actions = row(commands, kit);
+    commands
+        .entity(actions)
+        .entry::<Node>()
+        .and_modify(|mut node| {
+            node.flex_wrap = FlexWrap::Wrap;
+            node.justify_content = JustifyContent::End;
+        });
+    let states = [
+        FillButtons::Going,
+        FillButtons::Paused,
+        FillButtons::Stopped,
+    ]
+    .into_iter()
+    .chain(Budget::ALL.into_iter().skip(1).map(FillButtons::Raise));
+    for state in states {
+        let Some((label, action)) = state.action(lang) else {
+            continue;
+        };
+        let button = controls::button_compact(
+            commands,
+            kit,
+            None,
+            &label,
+            Weight::Primary,
+            controls::Live::Yes,
+            Press::Settings(SettingsPress::Fill(action)),
+        );
+        commands
+            .entity(button)
+            .insert(Action(state))
+            .entry::<Node>()
+            .and_modify(|mut n| n.display = Display::None);
+        commands.entity(actions).add_child(button);
+    }
+    let settings = controls::button_compact(
         commands,
         kit,
-        Phrase::CardFillSpeedChart.text(lang),
-        tokens::MUTED,
-        false,
+        Some(crate::hud::glyph::GEAR),
+        Phrase::SettingsTitle.text(lang),
+        Weight::Secondary,
+        controls::Live::Yes,
+        Press::Settings(SettingsPress::Fill(FillPress::Show)),
     );
+    commands.entity(actions).add_child(settings);
+    actions
+}
+
+/// Twenty-four samples share one scale. Every column has a fixed horizontal
+/// allocation so changes in speed affect only its height.
+fn speed_chart(commands: &mut Commands, kit: Kit) -> Entity {
+    let area = column(commands, kit, 4.);
+    let legend = row(commands, kit);
+    let title = caption(commands, kit, Phrase::CardFillSpeedChart);
+    let peak = popover_readout_text(
+        commands,
+        kit,
+        Readout::PeakSpeed,
+        tokens::ACCENT,
+        kit.m.small,
+        true,
+    );
+    commands
+        .entity(peak)
+        .insert(TextLayout::no_wrap())
+        .entry::<Node>()
+        .and_modify(|mut n| n.flex_shrink = 0.);
+    commands.entity(legend).add_children(&[title, peak]);
     let bars = commands
         .spawn((
             Node {
-                height: m.px(80.0),
-                padding: UiRect::all(m.px(5.0)),
-                column_gap: px_fixed(2.0),
+                height: kit.m.px(40.),
+                column_gap: kit.m.px(3.),
                 align_items: AlignItems::End,
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
+                flex_shrink: 0.,
                 ..default()
             },
-            BackgroundColor(tokens::TRACK_OFF.with_alpha(0.62)),
-            BorderColor::all(tokens::BORDER),
             Pickable::IGNORE,
         ))
         .id();
-    for level in [25.0, 50.0, 75.0] {
-        let guide = commands
-            .spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: percent(level),
-                    left: m.px(5.0),
-                    right: m.px(5.0),
-                    height: px(1),
-                    ..default()
-                },
-                BackgroundColor(tokens::MUTED.with_alpha(0.16)),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(bars).add_child(guide);
-    }
     for index in 0..SAMPLES {
         let bar = commands
             .spawn((
                 SpeedSample(index),
                 Node {
-                    flex_grow: 1.0,
-                    height: Val::Percent(0.0),
+                    flex_grow: 1.,
+                    flex_basis: px(0),
+                    height: percent(0),
                     min_height: px_fixed(1.0),
-                    border_radius: BorderRadius::top(px_fixed(2.0)),
+                    border_radius: BorderRadius::top(kit.m.px(3.)),
                     ..default()
                 },
                 BackgroundColor(tokens::ACCENT.with_alpha(if index + 1 == SAMPLES {
-                    1.0
+                    1.
                 } else {
-                    0.25 + 0.60 * f32::from(u16::try_from(index).unwrap_or_default()) / 24.0
+                    0.25 + 0.6 * f32::from(u16::try_from(index).unwrap_or_default()) / 24.
                 })),
                 Pickable::IGNORE,
             ))
             .id();
         commands.entity(bars).add_child(bar);
     }
-    let legend = speed_legend(commands, kit, lang);
-    commands.entity(area).add_children(&[label, bars, legend]);
+    commands.entity(area).add_children(&[legend, bars]);
     area
 }
 
-fn speed_legend(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
-    let m = kit.m;
-    let legend = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Center,
-                column_gap: m.px(8.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let start = panel_label(commands, kit, "−24 s", tokens::MUTED, false);
-    let peak = popover_readout_text(
-        commands,
-        kit,
-        Readout::PeakSpeed,
-        tokens::ACCENT,
-        m.small * 0.9,
-        true,
-    );
-    let now = panel_label(
-        commands,
-        kit,
-        Phrase::CardFillChartNow.text(lang),
-        tokens::MUTED,
-        false,
-    );
-    commands.entity(legend).add_children(&[start, peak, now]);
-    legend
-}
+#[cfg(all(
+    test,
+    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+))]
+mod tests {
+    use super::*;
+    use crate::shellkit::{
+        TextSize, Viewport,
+        header::testing::{bounds, layout_app},
+    };
 
-fn storage(commands: &mut Commands, kit: Kit) -> Entity {
-    let m = kit.m;
-    let area = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: m.px(4.0),
+    #[test]
+    fn hover_keeps_long_readings_inside_the_card_at_larger_text_steps() {
+        for (lang, step) in [(Lang::En, TextSize::M), (Lang::De, TextSize::Xl)] {
+            let (mut app, fonts) = layout_app();
+            let mut state = LobbyState::new();
+            state.lobby.set_lang(lang);
+            let board = FillBoard {
+                progress: Progress {
+                    status: Status::Stopped(Stop::CannotWrite),
+                    pictures_done: 46_231,
+                    pictures_total: 62_305,
+                    round: Some(baylee_client_core::cachefill::Round::Large),
+                    rounds: 2,
+                    cached: Some(2_349_000_000),
+                    budget: Budget::Five.bytes(),
+                    ..default()
+                },
+                speeds: [10_000_000; SAMPLES],
                 ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let caption =
-        popover_readout_text(commands, kit, Readout::Cache, tokens::MUTED, m.small, false);
-    let track = commands
-        .spawn((
-            Node {
-                height: m.px(5.0),
-                border_radius: BorderRadius::MAX,
-                ..default()
-            },
-            BackgroundColor(tokens::TRACK_OFF),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let fill = commands
-        .spawn((
-            StorageMeter,
-            Node {
-                width: Val::Percent(0.0),
-                height: Val::Percent(100.0),
-                border_radius: BorderRadius::MAX,
-                ..default()
-            },
-            BackgroundColor(tokens::GOLD),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(track).add_child(fill);
-    commands.entity(area).add_children(&[caption, track]);
-    area
+            };
+            app.insert_resource(state)
+                .insert_resource(board)
+                .add_systems(Update, (show, update_panel));
+            let kit = Kit {
+                fonts: &fonts,
+                m: ShellMetrics::of(Viewport::desktop(1280., 720.), step),
+                language: lang,
+            };
+            let panel = {
+                let mut commands = app.world_mut().commands();
+                let body = popover(&mut commands, lang, kit, false);
+                commands
+                    .spawn(Node {
+                        width: kit.m.px(404.),
+                        padding: UiRect::all(kit.m.px(14.)),
+                        flex_direction: FlexDirection::Column,
+                        ..default()
+                    })
+                    .add_child(body)
+                    .id()
+            };
+            app.world_mut().flush();
+            app.update();
+            app.update();
+            let outer = bounds(app.world(), panel);
+            assert!(
+                outer.height() > 0. && outer.height() + kit.m.header + 12. < 720.,
+                "{outer:?}"
+            );
+            let mut values = app.world_mut().query::<(Entity, &Text)>();
+            for (entity, value) in values.iter(app.world()) {
+                let inner = bounds(app.world(), entity);
+                assert!(
+                    outer.contains(inner.center())
+                        && inner.min.x >= outer.min.x
+                        && inner.max.x <= outer.max.x,
+                    "{lang:?} {}: {inner:?} outside {outer:?}",
+                    value.0
+                );
+            }
+        }
+    }
 }
