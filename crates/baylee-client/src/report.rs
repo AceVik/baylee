@@ -942,7 +942,7 @@ fn send_by_key(
     match press {
         form::DeskPress::Send => ask_to_send(desk, &holders, &mut settings, &answers),
         form::DeskPress::ConfirmSend if desk.form.confirming => {
-            send(desk, &holders, &mut settings, &answers)
+            send(desk, &holders, &mut settings, &answers);
         }
         _ => {}
     }
