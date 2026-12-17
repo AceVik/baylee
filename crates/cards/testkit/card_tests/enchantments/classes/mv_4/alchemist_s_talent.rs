@@ -52,7 +52,12 @@ fn alchemist_s_talent_levels_its_treasures_and_burns_each_opponent_for_treasure_
         .battlefield(0, &[mountain(); 10])
         .hand(
             0,
-            &[alchemist_s_talent(), lightning_bolt(), index::HILL_GIANT],
+            &[
+                alchemist_s_talent(),
+                lightning_bolt(),
+                lightning_bolt(),
+                index::HILL_GIANT,
+            ],
         )
         .start();
     keep_mulligans(&mut engine);
@@ -74,14 +79,14 @@ fn alchemist_s_talent_levels_its_treasures_and_burns_each_opponent_for_treasure_
 
     pass_until(&mut engine, |e| e.state().turn.active != p0);
     reach_their_main_phase(&mut engine, p0);
-    let (spent, kept) = (made[0], made[1]);
+    let (tapped, spent) = (made[0], made[1]);
     assert_eq!(level(&engine), 1);
     assert!(
-        offered(&engine).contains(&(spent, 0)),
+        offered(&engine).contains(&(tapped, 0)),
         "a Treasure's own ability"
     );
     assert!(
-        !offered(&engine).contains(&(spent, granted)),
+        !offered(&engine).contains(&(tapped, granted)),
         "no two-mana ability before level 2"
     );
 
@@ -89,46 +94,31 @@ fn alchemist_s_talent_levels_its_treasures_and_burns_each_opponent_for_treasure_
     // Add two mana of any one color."
     level_up(&mut engine, p0, 0, 2);
     assert_eq!(level(&engine), 2);
-    for treasure in [spent, kept] {
+    for treasure in [tapped, spent] {
         assert!(offered(&engine).contains(&(treasure, 0)));
         assert!(offered(&engine).contains(&(treasure, granted)));
     }
+
+    // At level 2 a spell paid with Treasure mana deals nothing yet: the
+    // damage is level 3's.
+    activate_with_colour(&mut engine, p0, tapped, 0, ManaColor::Red);
+    bolt(&mut engine, p0, p1);
+    assert_eq!(life_of(&engine, p1), 17, "the Bolt alone");
+    assert_eq!(life_of(&engine, p2), 20, "no trigger before level 3");
 
     // Level 3, then a spell paid from lands alone: no Treasure mana, no damage.
     level_up(&mut engine, p0, 2, 5);
     assert_eq!(level(&engine), 3);
     let lands = mountains(&engine, p0, 1);
     tap_mana_where(&mut engine, p0, |id| lands.contains(&id));
-    cast_with_floating(&mut engine, p0, lightning_bolt());
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseTargets {
-                objects: vec![],
-                players: vec![p1],
-            },
-        )
-        .expect("Lightning Bolt targets a player");
-    pass_until(&mut engine, stack_is_empty);
-    assert_eq!(life_of(&engine, p1), 17, "the Bolt alone");
+    bolt(&mut engine, p0, p1);
+    assert_eq!(life_of(&engine, p1), 14, "the Bolt alone");
     assert_eq!(life_of(&engine, p2), 20, "no Treasure mana was spent");
 
-    // The granted ability: the Treasure pays with itself, the mana arrives
+    // The granted ability: the Treasure pays with itself for two mana of the
+    // one colour named (green, which no land here makes), the mana arrives
     // without the stack, and the Class stays.
-    engine
-        .apply(
-            p0,
-            PlayerAction::ActivateAbility {
-                source: spent,
-                ability_index: granted,
-            },
-        )
-        .expect("the granted Treasure ability activates");
-    if let Pending::ChooseColor { player, .. } = engine.pending().clone() {
-        engine
-            .apply(player, PlayerAction::ChooseColor(ManaColor::Red))
-            .expect("red is one colour");
-    }
+    activate_with_colour(&mut engine, p0, spent, granted, ManaColor::Green);
     assert!(stack_is_empty(&engine), "a mana ability uses no stack");
     assert!(
         engine
@@ -136,10 +126,10 @@ fn alchemist_s_talent_levels_its_treasures_and_burns_each_opponent_for_treasure_
             .object(spent)
             .is_none_or(|o| o.zone != Zone::Battlefield)
     );
-    assert_eq!(treasures(&engine, p0), vec![kept]);
+    assert!(treasures(&engine, p0).is_empty());
     assert!(on_battlefield(&engine, p0, alchemist_s_talent()).is_some());
     let pool = &engine.state().players[0].mana_pool;
-    assert_eq!((pool.available(ManaColor::Red), pool.total()), (2, 2));
+    assert_eq!((pool.available(ManaColor::Green), pool.total()), (2, 2));
 
     // Hill Giant (mana value 4) paid with that mana and two Mountains: four
     // damage to each opponent, both of them.
@@ -148,7 +138,48 @@ fn alchemist_s_talent_levels_its_treasures_and_burns_each_opponent_for_treasure_
     cast_with_floating(&mut engine, p0, index::HILL_GIANT);
     pass_until(&mut engine, stack_is_empty);
     assert!(on_battlefield(&engine, p0, index::HILL_GIANT).is_some());
-    assert_eq!(life_of(&engine, p1), 13);
+    assert_eq!(life_of(&engine, p1), 10);
     assert_eq!(life_of(&engine, p2), 16);
     assert_eq!(life_of(&engine, p0), 20, "not the caster");
+}
+
+/// Activates `ability` of the Treasure `source` and names `colour` when asked,
+/// as a Treasure's mana is "of any color": the question must come.
+fn activate_with_colour(
+    engine: &mut Engine<RegistryLookup>,
+    p0: PlayerId,
+    source: ObjectId,
+    ability_index: u32,
+    colour: ManaColor,
+) {
+    engine
+        .apply(
+            p0,
+            PlayerAction::ActivateAbility {
+                source,
+                ability_index,
+            },
+        )
+        .expect("the Treasure ability activates");
+    let Pending::ChooseColor { player, .. } = engine.pending().clone() else {
+        panic!("a Treasure asks for a colour, got {:?}", engine.pending())
+    };
+    engine
+        .apply(player, PlayerAction::ChooseColor(colour))
+        .expect("any colour may be named");
+}
+
+/// Casts a Lightning Bolt off the floating mana at player `at`.
+fn bolt(engine: &mut Engine<RegistryLookup>, p0: PlayerId, at: PlayerId) {
+    cast_with_floating(engine, p0, lightning_bolt());
+    engine
+        .apply(
+            p0,
+            PlayerAction::ChooseTargets {
+                objects: vec![],
+                players: vec![at],
+            },
+        )
+        .expect("Lightning Bolt targets a player");
+    pass_until(engine, stack_is_empty);
 }
