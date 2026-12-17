@@ -300,6 +300,14 @@ mod tests {
             1,
         );
         assert!(with_row(&two_cards, "r2_x", "X", 3).is_err());
+        let last_without_old = MODULE.replace("        old: &r0_d_7_battle_cruiser::CARD,\n", "");
+        assert!(with_row(&last_without_old, "r2_x", "X", 3).is_err());
+        let two_revisions = MODULE.replacen(
+            "        fixed_in: 1,\n",
+            "        fixed_in: 1,\n        fixed_in: 2,\n",
+            1,
+        );
+        assert!(with_row(&two_revisions, "r2_x", "X", 3).is_err());
     }
 
     #[test]

@@ -4356,7 +4356,9 @@ impl Tx<'_> {
         // DelayTriggerRemembered`) drops the remembered player; any other
         // reading of it is refused as before.
         let remembers_active = remembered.as_deref() == Some("TriggeredPlayer")
-            && self.trigger_mode.as_deref() == Some("Phase");
+            && self.trigger_mode.as_deref() == Some("Phase")
+            && p.peek("Execute")
+                .is_some_and(|exec| self.reads_remembered_only_as_controller(exec));
         let saved_active = std::mem::replace(
             &mut self.reflexive_remembers_active_player,
             remembers_active,
@@ -4399,6 +4401,30 @@ impl Tx<'_> {
             "Effect::ReflexiveTrigger {{ when: {when}, once: {once}, condition: {cond}, \
              targets: {targets_expr}, remember: {remember}, effects: &[{effects}] }}"
         ))
+    }
+
+    /// Whether every `DelayTriggerRemembered` in the `Execute$` chain `exec`
+    /// (following `SubAbility$`) is a `ControlledBy DelayTriggerRemembered`
+    /// filter atom: the one reading of a remembered phase player that
+    /// [`Self::immediate_trigger`] can drop the memory for.
+    fn reads_remembered_only_as_controller(&self, exec: &str) -> bool {
+        let mut next = Some(exec.trim().to_string());
+        for _ in 0..8 {
+            let Some(name) = next.take() else {
+                return true;
+            };
+            let Some(body) = self.svars.get(&name) else {
+                return false;
+            };
+            let all = body.matches("DelayTriggerRemembered").count();
+            let as_controller = body.matches("ControlledBy DelayTriggerRemembered").count();
+            if all != as_controller {
+                return false;
+            }
+            next = Params::parse(body)
+                .and_then(|(_, sp)| sp.peek("SubAbility").map(|s| s.trim().to_string()));
+        }
+        false
     }
 
     fn immediate_remembered_when(&mut self, p: &mut Params, chain: &Chain) -> Option<String> {

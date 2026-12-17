@@ -160,6 +160,15 @@ fn the_respellings_read_nothing_beyond_their_old_spelling() {
          SVar:TrigImmediateTrig:AB$ ImmediateTrigger | Cost$ tapXType<2/Creature> | RememberObjects$ TriggeredPlayer | Execute$ TrigLose\n\
          SVar:TrigLose:DB$ LoseLife | Defined$ DelayTriggerRemembered | LifeAmount$ 2"
     ));
+    // A body that also reads the remembered player as a player keeps the
+    // memory, and the trigger is refused as before.
+    assert!(refused(
+        "Name:Diva Proxy\nManaCost:1 R G W\nTypes:Creature Goblin\nPT:3/3\n\
+         T:Mode$ Phase | Phase$ BeginCombat | Execute$ TrigImmediateTrig | TriggerZones$ Battlefield\n\
+         SVar:TrigImmediateTrig:AB$ ImmediateTrigger | Cost$ tapXType<2/Creature> | RememberObjects$ TriggeredPlayer | Execute$ TrigPump\n\
+         SVar:TrigPump:DB$ Pump | ValidTgts$ Creature.ControlledBy DelayTriggerRemembered | NumAtt$ +2 | NumDef$ +2 | SubAbility$ TrigLose\n\
+         SVar:TrigLose:DB$ LoseLife | Defined$ DelayTriggerRemembered | LifeAmount$ 2"
+    ));
 }
 
 /// `ControlledBy ThisTargetedPlayer` reads as `TargetedPlayerCtrl` did.
