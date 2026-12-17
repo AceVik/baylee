@@ -11371,6 +11371,16 @@ components:
           items:
             type: string
           description: "Names the card is printed under in languages that are neither the served one nor English: read when a pasted deck line names the card, and by no search. Omitted when empty."
+        flavor_names:
+          type: array
+          items:
+            type: string
+          description: "Flavor names a printing of the card carries instead of its own (Scryfall's `flavor_name`, as on Universes Beyond and Secret Lair prints) that no other card prints and no card is called: a search or a pasted deck line that names one reaches this card, which is still shown by its own name. Left out when there are none."
+        shared_flavor_names:
+          type: array
+          items:
+            type: string
+          description: "Flavor names this card shares with another card: a search offers both, a pasted deck line names neither and is told so. Left out when there are none."
         produces:
           type: string
           description: "The kinds of mana its printed mana abilities make, as `WUBRGC` letters: what a deck's colour sources are counted by. Left out when there are none."
