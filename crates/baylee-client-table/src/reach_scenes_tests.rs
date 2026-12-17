@@ -681,8 +681,11 @@ fn replayed(scene: &Scene, played: &[PlayerAction]) -> Engine<RegistryLookup> {
         to_their_upkeep(&mut engine);
     }
     for action in played {
+        // A question of the opponent's on the way (the target of its Blood
+        // Artist's trigger) is answered by the opponent.
+        let asked = engine.pending().asked().unwrap_or(ME);
         engine
-            .apply(ME, action.clone())
+            .apply(asked, action.clone())
             .unwrap_or_else(|e| panic!("{action:?} refused on replay: {e:?}"));
     }
     engine
@@ -838,8 +841,10 @@ fn engine_can_cast(scene: &Scene, played: &[PlayerAction], card: ObjectId, depth
             },
             depth,
         ),
+        // Anything else on the way (a trigger's target, whoever's it is) as
+        // the click answers it.
         other => {
-            baylee_engine::choice::timeout_answer(other).is_some_and(|answer| next(answer, depth))
+            answer_on_the_way(other, card, 0, &mut 0).is_some_and(|answer| next(answer, depth))
         }
     }
 }
@@ -973,7 +978,9 @@ fn click_stalls(scene: &Scene, pick: usize, offered: &mut usize) -> Option<Strin
                     format!("{:?}", engine.pending())
                 ));
             };
-            if let Err(e) = engine.apply(ME, answer.clone()) {
+            // The opponent answers its own questions (its trigger's target).
+            let asked = engine.pending().asked().unwrap_or(ME);
+            if let Err(e) = engine.apply(asked, answer.clone()) {
                 return Some(format!("{answer:?} refused: {e:?}"));
             }
         }
@@ -1168,6 +1175,48 @@ fn review_scenes() -> Vec<Scene> {
             false,
         )
         .against(&[BEARS]),
+        s(
+            "altar sacrifice under their blood artist, an instant",
+            "sacrifice",
+            &["Ashnod's Altar", BEARS, "Swamp"],
+            "Doom Blade",
+            false,
+        )
+        .against(&["Blood Artist", BEARS]),
+        s(
+            "altar sacrifices our blood artist, an instant",
+            "sacrifice",
+            &["Ashnod's Altar", "Blood Artist", "Swamp"],
+            "Doom Blade",
+            false,
+        )
+        .against(&[BEARS]),
+        // A permanent that sacrifices itself asks nothing: it is paid in the
+        // window the cast opens, after the cast, so a trigger waits.
+        s(
+            "lotus petal beside solemn pays a creature",
+            "sacrifice",
+            &["Lotus Petal", "Forest", "Solemn Simulacrum"],
+            BEARS,
+            false,
+        ),
+        // 2 again: a land feeds the Signet and the creatures convoke the rest.
+        s(
+            "a land feeds a signet, creatures convoke the rest",
+            "convoke",
+            &[
+                "Forest",
+                "Golgari Signet",
+                BEARS,
+                BEARS,
+                BEARS,
+                BEARS,
+                BEARS,
+            ],
+            "Siege Wurm",
+            false,
+        )
+        .gap("a convoke plan through a converter is not planned (helpers never pay one)"),
     ]
 }
 
