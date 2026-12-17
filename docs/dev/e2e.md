@@ -29,6 +29,8 @@ after a change to anything a player sees or presses.
 | `gateway_activity_cache` | Open the gateway summary, hover and pin the image-cache readout, then reproduce the budget stop. |
 | `updater_progress_retry` | Check updater control positions, retry and pause with simulated downloads. |
 | `ranked_keeps` | The automatic rating before and after choosing a deck, while searching and after cancellation. The local fixture supplies a known rating and the queue replies. |
+| `ranked_updates` | Publish a new leader on the first open ladder. Check it updates without input, a blank interval or a moving header. |
+| `combat_stage` | Declare a flank attack, force a block and photograph the strike in slow motion. Verify damage and the two creatures' destinations. |
 | `ranked_page_searches` | Moving from the player ladder to a Highlander search, changing opponents during the countdown, cancelling on a narrow screen and showing a Commander result. All opponents are fixtures. |
 | `room_team_drag` | Creating, transferring and dissolving two teams by dragging the seat controls. |
 | `room_position` | The host handover, guest controls, seat exchanges, two aligned rows, eight teams and a reversible starting-position preview. |

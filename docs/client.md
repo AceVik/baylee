@@ -236,6 +236,15 @@ left command strip only while its command
 zone is empty. A Tower consumable, emblem or dungeon reserves the same strip
 as a commander; its right-hand piles and the camera's footprint remain fixed.
 
+While choosing blockers, each pick steps forward without reshuffling the
+row under the pointer. On confirmation, the ordinary card glide brings
+blockers opposite their visible attackers. Several blockers fan out around
+one attacker. A creature covering several attackers aims for their centre.
+The formation uses the defending seat's axis and the spare width of its lane.
+Section boundaries, pile footprints and attachment gaps take precedence.
+Scrolling defenders keep their original cells and combat arrows. Attackers
+outside their row window or on a parked mat do not pull blockers sideways.
+
 The entire player summary accepts player targeting, including its life and
 hand cells. Legal targets receive a gold outline and selected players remain
 lit; an invalid target click cannot move the camera. Outside a target choice,
@@ -2561,12 +2570,14 @@ keep attack and block paths readable without hiding card faces.
 
 `client-core::strike::between` reads damage-step edges, using the previous
 battlefield so creatures killed by that damage still participate. A first
-snapshot and repeated snapshots are silent. `combatfx` presents first strike
-as a short gold slash and normal strike as an amber impact with a heavier
-recorded cue. The card's lunge is a temporary offset to its glide goal;
-there is no accumulating transform or rules change. Live impact geometry is
-capped at 48 entities. Reduced motion keeps the cards still and sound continues
-to respect the sound preference.
+snapshot and repeated snapshots are silent. `combatfx` sends a tapered gold
+arc for first strike and an amber one for normal damage. Reciprocal strikes
+pass on opposite sides. The impact ring and sound coincide with the arriving
+tip. The lunge holds the visible combat poses through contact before letting
+the cards glide home or into a pile. The camera stays put.
+Only confirmed hits emit sparks and lifelink can send light back. Each batch
+draws up to 24 strikes within a shared limit of 64 live effects. Reduced
+motion keeps a stationary fading ring. Sound respects the player's preference.
 
 The stack, zone browser and ability menu share the table's dark surface and
 gold accents. The stack's plus/minus button animates a clipped, scrollable body;

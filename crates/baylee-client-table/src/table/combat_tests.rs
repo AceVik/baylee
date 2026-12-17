@@ -82,6 +82,147 @@ fn duel(board: BoardModel, interaction: Option<Interaction>) -> Duel {
     }
 }
 
+/// Attackers 1, 2, … and defenders 101, 102, … all have distinct names.
+fn blocking_table(attackers: u32, defenders: u32, pairs: &[(u32, u32)]) -> Duel {
+    use baylee_client_core::test_support::{ViewBuilder, token};
+    use baylee_view::{AttackerView, BlockerView};
+    let view = ViewBuilder::new(2)
+        .with_battlefield(
+            1,
+            (1..=attackers).map(|id| token(id, 1, &format!("A{id:03}"), 2, 2)),
+        )
+        .with_battlefield(
+            0,
+            (101..=100 + defenders).map(|id| token(id, 0, &format!("B{id:03}"), 2, 2)),
+        )
+        .with_combat(
+            (1..=attackers)
+                .map(|id| AttackerView {
+                    creature: obj(id),
+                    defending: Defender::Player(PlayerId::new(0)),
+                    blocked: pairs.iter().any(|&(_, attacker)| id == attacker),
+                })
+                .collect(),
+            pairs
+                .iter()
+                .map(|&(blocker, attacker)| BlockerView {
+                    blocker: obj(blocker),
+                    attacker: obj(attacker),
+                })
+                .collect(),
+        )
+        .build();
+    let mut duel = Duel::default();
+    duel.receive_view(view);
+    crate::rebuild_board(&mut duel);
+    duel.layout = Some(TableLayout::new(
+        &[PlayerId::new(0), PlayerId::new(1)],
+        1.78,
+        None,
+    ));
+    duel
+}
+
+fn position(cards: &[Placement], id: u32) -> Vec2 {
+    cards
+        .iter()
+        .find(|p| p.object == obj(id))
+        .expect("card on board")
+        .position
+}
+
+#[test]
+fn confirmed_blocks_face_their_attackers_from_either_end_of_the_table() {
+    let mut duel = blocking_table(4, 2, &[(101, 1), (102, 4)]);
+    for seats in [[0, 1], [1, 0]] {
+        duel.layout = Some(TableLayout::new(&seats.map(PlayerId::new), 1.78, None));
+        let cards = placements(&duel);
+        for (defender, attacker) in [(101, 1), (102, 4)] {
+            assert!((position(&cards, defender).x - position(&cards, attacker).x).abs() < 1e-4);
+        }
+        assert!(cards == placements(&duel));
+    }
+}
+
+#[test]
+fn a_rotated_side_mat_aligns_in_its_own_scale_and_direction() {
+    let mut duel = blocking_table(3, 1, &[(101, 1)]);
+    let slots = &mut duel.layout.as_mut().expect("table").slots;
+    for slot in &mut *slots {
+        slot.center = Vec2::new(-slot.center.y, slot.center.x);
+        slot.facing -= std::f32::consts::FRAC_PI_2;
+    }
+    slots[0].scale *= 0.8;
+    slots[0].half_extent *= 0.8;
+    let cards = placements(&duel);
+    assert!((position(&cards, 101).y - position(&cards, 1).y).abs() < 1e-4);
+}
+
+#[test]
+fn drafting_a_block_steps_forward_without_reordering_the_next_pick() {
+    use baylee_engine::choice::BlockOption;
+    let mut duel = blocking_table(3, 2, &[]);
+    let home = placements(&duel);
+    let mut draft = Interaction::new(
+        Pending::ChooseBlockers {
+            demands: Vec::new(),
+            player: PlayerId::new(0),
+            attacker: PlayerId::new(1),
+            blockers: vec![BlockOption {
+                blocker: obj(101),
+                attackers: vec![obj(1)],
+            }],
+            capacity: Vec::new(),
+            obeying: Vec::new(),
+            bounds: Vec::new(),
+        },
+        PlayerId::new(0),
+    );
+    assert!(draft.declare_blocker(obj(101), obj(1)));
+    duel.interaction = Some(draft);
+    let cards = placements(&duel);
+    assert_eq!(position(&cards, 102), position(&home, 102));
+    let step = position(&cards, 101) - position(&home, 101);
+    assert!(step.x.abs() < 1e-4 && (step.y - STAGE_STEP).abs() < 1e-4);
+}
+
+#[test]
+fn several_blockers_straddle_the_same_attacker_in_stable_order() {
+    let cards = placements(&blocking_table(3, 3, &[(101, 1), (103, 1)]));
+    let reversed = placements(&blocking_table(3, 3, &[(103, 1), (101, 1)]));
+    let first = position(&cards, 101).x;
+    let last = position(&cards, 103).x;
+    assert!(last - first > CARD_WIDTH);
+    assert!(((first + last) * 0.5 - position(&cards, 1).x).abs() < 1e-4);
+    for id in 101..=103 {
+        assert_eq!(position(&cards, id), position(&reversed, id));
+    }
+}
+
+#[test]
+fn one_blocker_covering_two_attackers_meets_them_halfway() {
+    let cards = placements(&blocking_table(3, 1, &[(101, 1), (101, 2)]));
+    let middle = (position(&cards, 1).x + position(&cards, 2).x) * 0.5;
+    assert!((position(&cards, 101).x - middle).abs() < 1e-4);
+}
+
+#[test]
+fn parked_attackers_and_scrolling_defenders_keep_the_original_cells() {
+    for count in [1, 80] {
+        let mut duel = blocking_table(3, count, &[(101, 1)]);
+        let home = placements(&blocking_table(3, count, &[]));
+        if count == 1 {
+            duel.layout.as_mut().expect("table").slots[1].parked = true;
+        } else {
+            assert!(home.iter().any(|p| !p.shown), "row must actually scroll");
+        }
+        let cards = placements(&duel);
+        for id in 101..=100 + count {
+            assert!((position(&cards, id).x - position(&home, id).x).abs() < 1e-4);
+        }
+    }
+}
+
 /// The defect `docs/proposals/design.md` §2.2 calls "unreadable": both combat
 /// prompts were fully operable and drew nothing, because the sync loop
 /// asked `selected()` — a list that stays empty in the two combat modes,
