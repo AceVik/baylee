@@ -90,6 +90,17 @@ mod native {
         );
         Ok(())
     }
+    /// hdiutil/Finder services can create housekeeping folders, even with
+    /// -nobrowse. Removes only these known entries on our own mounted image.
+    fn housekeeping(mount: &Path) -> Result<()> {
+        for name in [".Trashes", ".fseventsd", ".Spotlight-V100"] {
+            let path = mount.join(name);
+            if path.exists() {
+                fs::remove_dir_all(path)?;
+            }
+        }
+        Ok(())
+    }
     struct Mount {
         path: PathBuf,
         attached: bool,
@@ -100,11 +111,17 @@ mod native {
             super::detach_with(
                 &mut |step| match step {
                     super::Detach::Sync => command(&mut Command::new("/bin/sync")),
-                    super::Detach::Plain => command(
-                        Command::new("/usr/bin/hdiutil")
-                            .args(["detach", "-quiet"])
-                            .arg(&path),
-                    ),
+                    super::Detach::Plain => {
+                        // What held the mount may have written its folders
+                        // back meanwhile, and the image's root must hold
+                        // nothing else (`release check-installers`).
+                        let _ = housekeeping(&path);
+                        command(
+                            Command::new("/usr/bin/hdiutil")
+                                .args(["detach", "-quiet"])
+                                .arg(&path),
+                        )
+                    }
                     super::Detach::Force => command(
                         Command::new("/usr/bin/hdiutil")
                             .args(["detach", "-force", "-quiet"])
@@ -258,14 +275,7 @@ mod native {
         let store = layout::encode(id)?;
         layout::verify(&store, id)?;
         fs::write(mounted.path.join(".DS_Store"), store)?;
-        // hdiutil/Finder services can create housekeeping folders, even with
-        // -nobrowse. Remove only these known entries on our own mounted image.
-        for name in [".Trashes", ".fseventsd", ".Spotlight-V100"] {
-            let path = mounted.path.join(name);
-            if path.exists() {
-                fs::remove_dir_all(path)?;
-            }
-        }
+        housekeeping(&mounted.path)?;
         mounted.detach()?;
         command(
             Command::new("/usr/bin/hdiutil")
