@@ -670,6 +670,26 @@ pub enum Filter {
     /// later variant, and 15 of 36 ranked records of that day stopped
     /// replaying.
     ManaCostIs(&'static baylee_core::mana::ManaCost),
+    /// A spell at least this many mana of which, spent to cast it, a source
+    /// of this kind produced (CR 106.3: the source of mana is the source of
+    /// the ability that produced it), the kind as that source was when it
+    /// made the mana: Inga and Esika's "if three or more mana from creatures
+    /// was spent to cast it", Mastermind Plum's "if mana from a Treasure was
+    /// spent to cast it". A creature tapped for convoke spends no mana (CR
+    /// 702.51a). Read off the spell's own payment, so only while it is a spell
+    /// it is asked of: a cast trigger's filter, checked as the spell becomes
+    /// cast. Appended to preserve replay identities.
+    ManaFromSpentAtLeast(SpentManaSource, u8),
+}
+
+/// What kind of source produced mana a spell was cast with
+/// ([`Filter::ManaFromSpentAtLeast`]), fixed as the mana is made.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum SpentManaSource {
+    /// A creature (Inga and Esika).
+    Creature,
+    /// A Treasure (Mastermind Plum, Smaug).
+    Treasure,
 }
 
 /// Zone references for filters (engine zones, DSL view).

@@ -211,6 +211,17 @@ impl Tx<'_> {
             }
             return self.deny(format!("cast history `{valid}` compared `{count}`"));
         }
+        // "If three or more mana from creatures was spent to cast it" (Inga
+        // and Esika): what paid for the spell, read as the spell becomes
+        // cast, which is when the intervening "if" is first asked and the
+        // payment can no longer change (CR 603.4, 601.2h).
+        let spent = match p.peek("ValidSA").map(Self::mana_from_spent) {
+            Some(Some(filter)) => {
+                p.take("ValidSA");
+                Some(filter)
+            }
+            _ => None,
+        };
         let valid = if whose.is_empty() {
             valid
         } else {
@@ -224,8 +235,31 @@ impl Tx<'_> {
         // must keep its permanent-card type union (`card_zone = true`) rather
         // than collapsing away as on the battlefield.
         let expr = self.filter_expr_in_zone(&valid, true)?;
+        let expr = match spent {
+            Some(spent) if expr == "Filter::Any" => spent,
+            Some(spent) => format!("Filter::And(&[{expr}, {spent}])"),
+            None => expr,
+        };
         let filter = self.body.filter_static("TRIGGER", &expr);
         Some(format!("Trigger::SpellCast(&{filter})"))
+    }
+
+    /// `ValidSA$ Spell.ManaFrom<kind>[_<n>]`: a spell at least `n` (one when
+    /// unwritten) mana of which a source of that kind produced
+    /// (`Filter::ManaFromSpentAtLeast`). Only a creature or a Treasure; any
+    /// other kind, or another qualifier beside it, is no reading.
+    fn mana_from_spent(sa: &str) -> Option<String> {
+        let rest = sa.trim().strip_prefix("Spell.ManaFrom")?;
+        let (kind, count) = match rest.split_once('_') {
+            Some((kind, count)) => (kind, count.parse::<u8>().ok().filter(|&n| n >= 1)?),
+            None => (rest, 1),
+        };
+        let kind = match kind {
+            "Creature" => "SpentManaSource::Creature",
+            "Treasure" => "SpentManaSource::Treasure",
+            _ => return None,
+        };
+        Some(format!("Filter::ManaFromSpentAtLeast({kind}, {count})"))
     }
 
     /// `T:Mode$ SpellCastOrCopy` — magecraft ("whenever a player casts or
@@ -3961,11 +3995,22 @@ impl Tx<'_> {
         target: Option<&str>,
         chain: &Chain,
     ) -> Option<String> {
-        if p.has("NextTurn") {
-            return self.deny(format!(
-                "a delayed trigger at `Phase {phase}` with `NextTurn$`"
-            ));
-        }
+        // "At the beginning of the next turn's upkeep" (CR 603.7a): the next
+        // upkeep step to begin, whoever's turn it is. It is the next turn's
+        // even when this resolves during an upkeep, which has begun already.
+        let next_turn = match p.take("NextTurn").as_deref() {
+            None | Some("False") => false,
+            Some("True")
+                if phase == "Upkeep" && matches!(p.peek("ValidPlayer"), None | Some("Player")) =>
+            {
+                true
+            }
+            Some(_) => {
+                return self.deny(format!(
+                    "a delayed trigger at `Phase {phase}` with `NextTurn$`"
+                ));
+            }
+        };
         let step = match phase {
             "Upkeep" => "DelayedStep::Upkeep",
             "Draw" => "DelayedStep::Draw",
@@ -3977,7 +4022,7 @@ impl Tx<'_> {
             _ => return self.deny(format!("a delayed trigger at `Phase {phase}`")),
         };
         let whose = match p.take("ValidPlayer").as_deref() {
-            None | Some("Player") if phase == "Upkeep" => {
+            None | Some("Player") if phase == "Upkeep" && !next_turn => {
                 return self.deny(
                     "a delayed trigger at `Phase Upkeep` without `NextTurn$ True`".to_string(),
                 );
@@ -4036,7 +4081,13 @@ impl Tx<'_> {
             p.take("ConditionCompare");
         }
         let cond = self.delayed_optional_condition(p)?;
-        let (effects, targets) = self.parse_delayed_body(p, None, optional)?;
+        let saved_player = std::mem::replace(
+            &mut self.delayed_remembers_player,
+            remember == "TriggerRemember::TargetController",
+        );
+        let body = self.parse_delayed_body(p, None, optional);
+        self.delayed_remembers_player = saved_player;
+        let (effects, targets) = body?;
         if let Some(key) = p.first_key() {
             return self.deny(format!("unclaimed parameter `DelayedTrigger.{key}`"));
         }
@@ -4462,6 +4513,15 @@ impl Tx<'_> {
                 }
             }
             Some(def) if self.is_event_object_defined(def) => Some("TriggerRemember::EventObject"),
+            // The controller of the one spell a `Counter | RememberTargets$`
+            // line remembered: "its controller" (Arcane Denial).
+            Some("RememberedController")
+                if self.counter_remembered_target
+                    && !multi_target
+                    && target.is_some_and(|t| t.starts_with("TargetSpec::Spell(")) =>
+            {
+                Some("TriggerRemember::TargetController")
+            }
             Some(_) => None,
         }
     }

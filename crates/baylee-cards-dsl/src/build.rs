@@ -1243,7 +1243,9 @@ pub mod prelude {
         TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, VariablePayKind,
         VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
-    pub use crate::filter::{Filter, OriginalExpansion, ZoneRef, ZoneRef as ZoneKind};
+    pub use crate::filter::{
+        Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
+    };
     pub use crate::static_ability::{
         AbilityDonorZone, ActivatedAbilityKind, AltCastPrice, AltCastZones, AttackTaxTarget,
         CounterReplaceOp, DamageAmountReplacement, DamageRecipients, DamageRiderScope,

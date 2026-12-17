@@ -193,10 +193,21 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   and a suspended card's owner as its last time counter is removed (CR
 ///   702.62a, "you may play it … if able"), where before the cast began at
 ///   once.
+/// - 3 (17.12.2026): Arcane Denial, a stub below it, plays its printed
+///   rules (its stub stays in `crates/cards/src/legacy` for the training
+///   encoding of earlier revisions). Mindbreak Trap and Inga and Esika join
+///   the pool in the same release, ungated (a new card plays the same at
+///   every revision): a card added to the pool shifts the training
+///   vocabulary of every revision, so converted shards change although
+///   every record replays.
+///   Mana remembers whether a creature made it at every revision (Inga and
+///   Esika's "mana from creatures"); from revision 3 the fact is part of
+///   the mana's provenance hash, below it left out, so no record's hash
+///   moves.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
-pub const RULES_REVISION: u16 = 2;
+pub const RULES_REVISION: u16 = 3;
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference
 const fn is_zero(value: &u16) -> bool {

@@ -18,6 +18,7 @@ mod agony_warp;
 mod alarum;
 mod aleatory;
 mod allay;
+mod arcane_denial;
 mod artifact_mutation;
 mod assassin_s_trophy;
 mod aura_blast;

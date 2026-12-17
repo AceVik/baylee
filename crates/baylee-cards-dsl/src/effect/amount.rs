@@ -762,6 +762,11 @@ pub enum Amount {
     /// Empty and negative results yield zero (CR 107.1b). Scans the battlefield
     /// unless the filter selects other zones. Appended to preserve replay identities.
     GreatestToughnessAmong(&'static Filter),
+    /// Greatest number of spells any single player matching `who` cast this
+    /// turn, countered or not (*Mindbreak Trap*: "if an opponent cast three or
+    /// more spells this turn" — one opponent, not all of them together).
+    /// Appended to preserve replay identities.
+    HighestSpellsCastThisTurn(super::PlayerRel),
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

@@ -1137,6 +1137,11 @@ pub(crate) fn matches_projected_with_choices(
         Filter::CastFromZone(zone) => object_was_cast_from_zone(obj, *zone),
         Filter::CmcAtMost(n) => chars.mana_value() <= *n,
         Filter::ManaCostIs(cost) => chars.mana_cost == **cost,
+        // Off the spell's own payment (CR 601.2h), which it gives up at its
+        // next zone change: what a cast trigger asks as the spell becomes cast.
+        Filter::ManaFromSpentAtLeast(kind, n) => obj.paid.as_ref().is_some_and(|paid| {
+            crate::mana_provenance::paid_mana_from_count(state, paid, *kind) >= u32::from(*n)
+        }),
         // The bound is the announced X on the ability's own source, which is
         // where `cast_wizard` writes it and what `res.x` is read from one
         // layer up. A source that is gone, or that announced nothing, bounds

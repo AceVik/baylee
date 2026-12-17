@@ -114,6 +114,15 @@ impl Tx<'_> {
         } else {
             return false;
         };
+        // "Any number of target spells" (Mindbreak Trap): a maximum counting
+        // the spells on the stack the targets are chosen from.
+        if spec.starts_with("TargetSpec::Spell(")
+            && def
+                .strip_prefix("Count$ValidStack ")
+                .is_some_and(|cv| cv == valid || cv == "Card" || Self::same_valid_atoms(cv, valid))
+        {
+            return true;
+        }
         def == format!("Count$Valid {valid}")
             || def.strip_prefix("Count$Valid ").is_some_and(|cv| {
                 Self::same_valid_atoms(cv, valid)

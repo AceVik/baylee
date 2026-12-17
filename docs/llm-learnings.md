@@ -9220,3 +9220,66 @@ main of 09.12.2026:
   `$CardManaCost` rule now drops `Creature.` where the sentence names the
   type and not "creature"; a test with a noncreature of the type (Firdoch
   Core) is the one that tells.
+
+## 2026-12-17 — Arcane Denial, Mindbreak Trap, Inga and Esika
+
+- **Three cards, seven scripts.** The rules written for them read seven
+  more scripts of the corpus in full (27,614 → 27,621 by
+  `transcode-report`, the same corpus commit): the three, and outside the
+  pool Ertai's Scorn, Mastermind Plum, Smaug, Wicked Worm and Alchemist's
+  Talent. None of the pool's cards moved: `codegen --check` against the
+  corpus lists the same 104 stale files (corpus drift) before and after
+  each rule. Alchemist's Talent's "deals damage … to each opponent" reads
+  as `TargetSpec::Player(PlayerRel::Opponent)`, a reader matter older than
+  these rules; look at it before admitting the card.
+- **A delayed trigger about a countered spell cannot remember the spell.**
+  `TriggerRemember::FirstTarget` finds nothing once a countered copy has
+  ceased to exist (CR 707.10a), and a moved card's controller is its
+  owner's; "its controller" is the controller the targets' look-back holds
+  (`PlayerRel::ControllerOfTarget`), so the new `TargetController` binds
+  that player instead of the object.
+- **"An opponent cast three" is one opponent.** Mindbreak Trap's ruling
+  says so; `Amount::SpellsCastThisTurn(EachOpponent)` sums the opponents
+  and would have unlocked the Trap at a table of four on three single
+  casts. `HighestCardsDrawnThisTurn` was the pattern.
+- **Mana from creatures is a fact of the mana, not of the source later.**
+  Every unit already keeps its producer (`ManaProvenance`), and a source
+  sacrificed to make mana is gone by the time the spell is cast; the fact
+  is captured as the mana is made, like `from_treasure`. Hashing it would
+  have moved the hash of every recorded game in which a creature made
+  mana; it is hashed from rules revision 3 only (`COMPAT(rules_revision
+  3)`), kept and read at every revision, and an engine test holds that the
+  hash ignores it at 0 and 2 and not at 3. 61 of 61 live records replayed
+  exactly (`BAYLEE_REPLAY_DIR`, `tests/replay_dir.rs`).
+- **Completing a held stub raises the rules revision.** Revision 2 had
+  shipped with 0.4.1, so Arcane Denial's stub went to
+  `crates/cards/src/legacy` with `fixed_in` 3 and `RULES_REVISION` became 3.
+- `xtask batch` needs a clean tree: commit the reader and engine first,
+  admit, then write the card test and `--promote-generated`.
+- `replay_exact` reports `Unbuildable` for a record whose loop policy needs
+  loop detection; replay as convert4 does, by the record's `loop_policy`.
+- Played in the client (dev-control, a dealt house duel): Arcane Denial on
+  the house's spell (the house chose two at the next upkeep) and on the
+  player's own (the client asks "Choose a number (0–2)"), Mindbreak Trap
+  for {0} after the house's third spell (the cast menu shows both ways),
+  Inga and Esika's granted ability (a colour question), its draw and its
+  vigilance. Awkward, not wrong: the trigger-order dialog shows Arcane
+  Denial's two delayed triggers as the same card text (only one carries
+  "About" the other player), and the number prompt does not say it counts
+  cards to draw.
+- **Review (Claude Sonnet 5.5, 17.12.2026) — what the author got wrong.**
+  The engine and the reader held; the gaps were in the tests and the
+  words. The card tests played each sentence's main line but not its
+  edges: that a delayed draw comes once, that a target gone before
+  resolution leaves nobody drawing (CR 608.2b), that a spell cast in an
+  upkeep waits for the next turn's, that a countered copy and a spell under
+  another player's control still name their controller, the exact third
+  cast and a cast that has not resolved, and a creature spell countered
+  under its cast trigger. The docs claimed the copy case before a test held
+  it, cited CR 603.7c (an ability that refers to an object) where 603.7a
+  (creating the delayed ability) applies, and said the two new cards "join
+  in the same revision" as if they were gated. The author ran the card
+  tests but not clippy on their crate, and `to_vec` on a borrowed list
+  stopped the gate. And a filter that reads which units paid made the
+  engine's pool order a rules matter (`observed-faults.md` #86), which
+  nobody had to decide before.

@@ -909,6 +909,17 @@ pub(crate) fn amount_with_event_amount(
                     .unwrap_or(0)
             })
         }
+        // One player's casts, not the group's (Mindbreak Trap's ruling); an
+        // opponent who has since left still cast them (CR 800.4a).
+        Amount::HighestSpellsCastThisTurn(who) => {
+            turn_history_seats(*who, state, you, Some(context.source)).map_or(0, |seats| {
+                seats
+                    .iter()
+                    .map(|&p| state.per_turn.spells_cast_by(p))
+                    .max()
+                    .unwrap_or(0)
+            })
+        }
         Amount::TotalManaValueInZone { zone, filter } => {
             total_mana_value_in_zone(filter, *zone, state, you, context)
         }

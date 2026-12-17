@@ -96,7 +96,8 @@ fn reads_amount(value: Amount) -> bool {
             ..
         }
         | Amount::CommanderCasts(who)
-        | Amount::HighestCardsDrawnThisTurn(who) => reads_player(who),
+        | Amount::HighestCardsDrawnThisTurn(who)
+        | Amount::HighestSpellsCastThisTurn(who) => reads_player(who),
         Amount::EnteredThisTurn {
             filter,
             owner_or_ctrl: who,

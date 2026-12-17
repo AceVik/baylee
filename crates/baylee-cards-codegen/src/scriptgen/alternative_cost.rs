@@ -364,6 +364,9 @@ impl Tx<'_> {
         if let Some(cond) = Self::crime_or_opp_damaged_condition(def, compare) {
             return Some(cond);
         }
+        if let Some(cond) = super::player_count::player_count_condition_of(def, compare) {
+            return Some(cond);
+        }
         let bound = count_bound(compare);
         match def {
             "Count$AttackersDeclared" => match bound {

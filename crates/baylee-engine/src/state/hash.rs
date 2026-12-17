@@ -330,7 +330,7 @@ impl GameState {
         hash_unordered(&mut h, restriction_info.iter(), |(id, provenance)| {
             debug_assert_eq!(
                 provenance.digest,
-                provenance_digest(*id, provenance),
+                provenance_digest(*id, provenance, self.rules_revision),
                 "a kept mana provenance was written"
             );
             provenance.digest
@@ -2558,6 +2558,7 @@ fn hash_unordered<T>(
 pub(crate) fn provenance_digest(
     id: u32,
     provenance: &crate::mana_provenance::ManaProvenance,
+    rules_revision: u16,
 ) -> u64 {
     let mut one = Hasher::new();
     id.hash(&mut one);
@@ -2582,6 +2583,15 @@ pub(crate) fn provenance_digest(
     if provenance.from_treasure {
         255_u8.hash(&mut one);
         556_u16.hash(&mut one);
+        true.hash(&mut one);
+    }
+    // COMPAT(rules_revision 3): below it the creature that made the mana is
+    // left out, so the mana of every record from before keeps its hash. The
+    // fact is kept at every revision and read the same; a game below 3 only
+    // hashes without it.
+    if provenance.from_creature && rules_revision >= 3 {
+        254_u8.hash(&mut one);
+        557_u16.hash(&mut one);
         true.hash(&mut one);
     }
     one.finish()
@@ -4025,6 +4035,12 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(613);
             hash_mana_cost(h, cost);
+        }
+        F::ManaFromSpentAtLeast(kind, count) => {
+            h.u8(255);
+            h.u16(614);
+            kind.hash(h);
+            h.u8(*count);
         }
     }
 }

@@ -1682,6 +1682,15 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                 .max()
                 .unwrap_or(0)
         }
+        Amount::HighestSpellsCastThisTurn(who) => {
+            let seats = eval::turn_history_seats(*who, state, you, Some(res.source))
+                .unwrap_or_else(|| players_of(*who, state, you, res).into());
+            seats
+                .into_iter()
+                .map(|p| state.per_turn.spells_cast_by(p))
+                .max()
+                .unwrap_or(0)
+        }
         Amount::TotalManaValueInZone { zone, filter } => {
             let require_card = !matches!(zone, baylee_cards_dsl::ZoneSel::Battlefield);
             let candidates = wave12a::snapshot_zone_candidates(state, res, *zone);
@@ -2158,6 +2167,7 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         | A::ManaExpendedOnSpellsThisTurn(r)
         | A::CommanderCasts(r)
         | A::HighestCardsDrawnThisTurn(r)
+        | A::HighestSpellsCastThisTurn(r)
         | A::DistinctCardTypesCastThisTurn(r)
         | A::DistinctSacrificedCardTypesThisTurn(r)
         | A::EnergyRemovedThisTurn(r) => rel_needs_res(*r),

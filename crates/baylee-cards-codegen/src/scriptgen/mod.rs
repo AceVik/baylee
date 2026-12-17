@@ -68,6 +68,7 @@ mod mana;
 mod meld;
 mod names;
 mod numeric_conditions;
+mod player_count;
 mod prevention;
 mod protection52;
 mod regeneration;
@@ -766,6 +767,15 @@ struct Tx<'a> {
     countered_this_way: bool,
     /// True while reading a chain after `Counter | RememberCounteredCMC$ True`.
     remembered_cmc: bool,
+    /// True while reading a chain after `Counter | RememberTargets$ True` with
+    /// one spell target: what it remembers is that target, so a delayed
+    /// trigger's `RememberObjects$ RememberedController` is the target's
+    /// controller (`TriggerRemember::TargetController`, Arcane Denial).
+    counter_remembered_target: bool,
+    /// True while reading the `Execute$` of a delayed trigger that remembers a
+    /// player (`TriggerRemember::TargetController`): its
+    /// `Defined$ DelayTriggerRemembered` is that player, `PlayerRel::EventPlayer`.
+    delayed_remembers_player: bool,
     /// Active vote option index while lowering a `StoreVoteNum$ True` option chain.
     vote_option_idx: Option<u8>,
     /// True while lowering `Effect | ImprintCards$ Targeted` delayed body or its trailing `Cleanup`.
@@ -967,6 +977,8 @@ impl<'a> Tx<'a> {
             mana_cost: &script.mana_cost,
             countered_this_way: false,
             remembered_cmc: false,
+            counter_remembered_target: false,
+            delayed_remembers_player: false,
             vote_option_idx: None,
             wave30a_allow_clear_imprinted: false,
             is_dies_self_trigger: false,

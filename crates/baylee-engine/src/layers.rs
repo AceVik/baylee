@@ -1068,6 +1068,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::TappedToPayForSourceThisTurn
         | Filter::CastForFlashback
         | Filter::CastForDash
+        | Filter::ManaFromSpentAtLeast(..)
         | Filter::UnCard => false,
     }
 }

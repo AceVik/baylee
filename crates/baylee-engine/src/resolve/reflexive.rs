@@ -216,6 +216,7 @@ pub(super) fn arm_general(
                     | TriggerRemember::EachCreatedToken
                     | TriggerRemember::EachExiledThisWay
                     | TriggerRemember::SacrificedObject
+                    | TriggerRemember::TargetController
             )
         {
             return;

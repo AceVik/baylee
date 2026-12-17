@@ -499,6 +499,8 @@ pub mod in_the_darkness_bind_them;
 pub mod infected_defector;
 #[path = "moc/infernal_sovereign.rs"]
 pub mod infernal_sovereign;
+#[path = "mom/inga_and_esika.rs"]
+pub mod inga_and_esika;
 #[path = "ltr/inherited_envelope.rs"]
 pub mod inherited_envelope;
 #[path = "mom/injector_crocodile.rs"]

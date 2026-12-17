@@ -647,6 +647,8 @@ pub mod might_of_alara;
 pub mod mind_control;
 #[path = "arb/mind_funeral.rs"]
 pub mod mind_funeral;
+#[path = "zen/mindbreak_trap.rs"]
+pub mod mindbreak_trap;
 #[path = "zen/mindless_null.rs"]
 pub mod mindless_null;
 #[path = "zen/mire_blight.rs"]

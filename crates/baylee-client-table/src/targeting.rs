@@ -767,6 +767,7 @@ fn matches_at(
         | Filter::CastFromZone(_)
         | Filter::CastForFlashback
         | Filter::CastForDash
+        | Filter::ManaFromSpentAtLeast(..)
         // Relative to a resolution's reference object, this turn's blocks
         // and damage, or a colour chosen or compared across
         // the board: nothing a target probe from the view can close.

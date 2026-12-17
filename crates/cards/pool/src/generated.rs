@@ -22632,6 +22632,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2025_q2::host_of_the_hereafter::CARD,
     ),
     (
+        "3431ee42-c34a-4972-9488-41b83ba5f943",
+        &baylee_cards_2023_q2::inga_and_esika::CARD,
+    ),
+    (
         "34320ebf-da97-44a4-bbeb-a9da06548289",
         &baylee_cards_2020::blackbloom_rogue::CARD,
     ),
@@ -31414,6 +31418,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "4870ec65-8067-45fb-b7ec-a6eca87c7e77",
         &baylee_cards_2005::ire_of_kaminari::CARD,
+    ),
+    (
+        "48712d36-5c13-4ded-87a4-68106da4a5cd",
+        &baylee_cards_2009::mindbreak_trap::CARD,
     ),
     (
         "487382ea-0050-4a3f-bcf6-0ce41d6f4ebf",
@@ -122613,7 +122621,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2009::marsh_flats::CARD),
     Some(&baylee_cards_2009::merfolk_seastalkers::CARD),
     Some(&baylee_cards_2009::merfolk_wayfinder::CARD),
-    None,
+    Some(&baylee_cards_2009::mindbreak_trap::CARD),
     Some(&baylee_cards_2009::mindless_null::CARD),
     Some(&baylee_cards_2009::mire_blight::CARD),
     Some(&baylee_cards_2009::misty_rainforest::CARD),
@@ -137532,7 +137540,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2023_q2::ichor_shade::CARD),
     Some(&baylee_cards_2023_q2::infected_defector::CARD),
     Some(&baylee_cards_2023_q2::infernal_sovereign::CARD),
-    None,
+    Some(&baylee_cards_2023_q2::inga_and_esika::CARD),
     Some(&baylee_cards_2023_q2::injector_crocodile::CARD),
     Some(&baylee_cards_2023_q2::interdisciplinary_mascot::CARD),
     None,
@@ -146211,7 +146219,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
 ];
 
 /// FNV-1a hash over the registry content.
-pub const POOL_HASH: u64 = 0x8140e0c06c77ba54;
+pub const POOL_HASH: u64 = 0x796ae1d62ccbb82b;
 
 pub fn by_oracle_id(oracle_id: &str) -> Option<&'static CardDef> {
     ALL.binary_search_by(|(id, _)| (*id).cmp(oracle_id))

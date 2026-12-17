@@ -4245,3 +4245,33 @@ check. Those questions get the level's own answer. A reference that no rule
 reads once its card has changed zones (CR 400.7) could be dropped in the
 fork instead; that moves which positions the generation-7 search pin
 searches, so it needs a fork that knows its searcher's generation.
+
+## Found while writing Arcane Denial, Mindbreak Trap and Inga and Esika, 2026-12-17
+
+### 86. Which floating mana of one colour pays is not the player's choice — KNOWN
+
+The player pays the total cost (CR 601.2h), and with mana already floating
+which units of it pay is theirs to choose. The engine spends restricted units
+first and then the ordinary ones in the order they entered the pool
+(`casting/payment.rs`, `debit_tracked_units`), and the payment offer's classes
+(`mana_provenance::ProvenanceClass`) do not tell creature mana or Treasure
+mana apart from a land's of the same colour. Since
+`Filter::ManaFromSpentAtLeast` (Inga and Esika's "if three or more mana from
+creatures was spent") reads which units paid, a player holding one red from a
+Mountain and three from creatures who pays {3}{R} with all four floating gets
+the draw; one holding five who pays four gets it only if the creature units
+came first. Inga and Esika's own mana is restricted to creature spells and so
+is spent first; Llanowar Elves' is not. Mana made for the cast (CR 601.2g),
+the usual case, is spent whole. The fix gives the offer a class per source
+kind where a filter on the stack or the battlefield reads it; it moves which
+units a recorded payment spends, so it belongs to a rules revision.
+
+### 87. Two of Arcane Denial's questions read alike — KNOWN
+
+In the client the trigger-order dialog shows Arcane Denial's two delayed
+triggers with the same card text (only the one with a remembered player
+carries "About …"), and the countered spell's controller is asked "Choose a
+number (0–2)" without being told it counts cards to draw
+(`ChoicePrompt::Choice`). Both answer correctly; a prompt that names the
+draw is the engine's to add, as a new `ChoicePrompt` at the end, and the
+seats read it like `Choice`.

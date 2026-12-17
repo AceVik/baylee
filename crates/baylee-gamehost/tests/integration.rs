@@ -31,6 +31,7 @@ mod house_table;
 mod miracle_records;
 mod question_note;
 mod reference_profile;
+mod replay_dir;
 mod stall_guard;
 mod team_play;
 mod tower_supplies;
