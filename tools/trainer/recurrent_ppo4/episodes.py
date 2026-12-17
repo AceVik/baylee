@@ -222,7 +222,39 @@ def _snapshot(net, optimizer, progress):
                 progress=copy.deepcopy(progress))
 
 
-def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, source, save, initial=None):
+class QuarantineExceeded(RuntimeError):
+    """More groups failed than `--max-quarantine-fraction` allows: the data, not a group, is bad."""
+
+
+class NonfiniteLoss(RuntimeError):
+    """Non-finite losses persisted after the one rollback to the last good checkpoint."""
+
+
+def nonfinite_error(error):
+    """A non-finite loss (`episode_step`) or gradient norm (`clip_grad_norm_` raises RuntimeError)."""
+    return isinstance(error, FloatingPointError) or (isinstance(error, RuntimeError) and 'non-finite' in str(error))
+
+
+def data_error(error):
+    """An error of one group's data (a refused or malformed frame, a batch the collation could not
+    write), as opposed to the machine's (out of memory, a CUDA fault) or a bug of every group: those
+    stop the run, and a bug of every group exceeds the quarantine limit within a few groups."""
+    if isinstance(error, getattr(torch, 'OutOfMemoryError', ())):
+        return False
+    if isinstance(error, (ValueError, KeyError, IndexError, EOFError, OSError)):
+        return True
+    return isinstance(error, RuntimeError) and not any(
+        word in str(error) for word in ('CUDA', 'CUBLAS', 'cuDNN', 'NCCL', 'out of memory'))
+
+
+def fresh_health():
+    """`progress['health']`: the groups quarantined (a data error or a non-finite loss), the current
+    run of consecutive non-finite steps, the rollbacks taken and the steps they undid."""
+    return dict(quarantined=[], nonfinite_streak=0, rollbacks=0, rolled_back=0)
+
+
+def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, source, save, initial=None,
+                  resume=None):
     """The epochs of whole-episode steps, gated every `args.audit_every` steps.
 
     Each step's line carries `update_cosine_trunk` (`TrunkUpdate`), measured from `initial`, the
@@ -232,10 +264,47 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
     uncertified heads' drift against the frozen source (`policy_training4.drift`), exactly as
     `optimization.transactional_update` gates one update. Passed, it keeps the steps since the
     last gate and saves `last.pt`, so a resume starts at a gated state. Failed, it restores the
-    last gated weights, optimizer and RNG, records the rejected steps and stops."""
-    audited = _snapshot(net, optimizer, progress)
-    pending = []
+    last gated weights, optimizer and RNG, records the rejected steps and stops.
+
+    Between gates, every `args.checkpoint_every` steps (0: never) `save(window)` writes the state
+    with its window: the steps since the gate (`pending`), the gated snapshot a failed gate restores
+    (`audited`) and whether the gate is due (`gate_due`: stopped between a window's last step and its
+    gate). `resume` is such a window (None: a gated state): the run then continues at the exact group
+    cursor and gate schedule it stopped at, bit for bit as if it had not stopped.
+
+    A group whose data fails (`data_error`) or whose loss or gradient is non-finite is quarantined:
+    logged with its epoch and group, counted in `progress['health']`, and skipped without a step.
+    More than `args.max_quarantine_fraction` of the run's groups raises `QuarantineExceeded`.
+    `args.nonfinite_patience` consecutive non-finite groups roll the weights, optimizer and RNG back
+    once to the last good checkpoint (the cursor goes on; the undone steps are marked `rolled_back`);
+    if it persists as long again, `NonfiniteLoss`. A stop request (`preempt`) saves the state of the
+    last finished step and re-raises."""
+    from . import preempt
+    every = getattr(args, 'checkpoint_every', 0) or 0
+    patience = max(1, getattr(args, 'nonfinite_patience', 3))
+    fraction = getattr(args, 'max_quarantine_fraction', .005)
+    health = progress.setdefault('health', fresh_health())
+    window = resume or {}
+    audited = window['audited'] if window.get('audited') is not None else _snapshot(net, optimizer, progress)
+    pending = copy.deepcopy(list(window.get('pending', ())))
+    state = dict(gate_due=bool(window.get('gate_due')), saved=None,
+                 good=_snapshot(net, optimizer, progress) if not health['nonfinite_streak'] else audited)
     trunk = TrunkUpdate(net, initial)
+
+    def mark_saved():
+        state['saved'] = (progress['attempts'], progress['epoch'], progress['next_batch'], state['gate_due'],
+                          len(pending))
+
+    def checkpoint():
+        """The state now, exactly resumable: a gated state alone, else with its window."""
+        with preempt.critical():
+            if pending or state['gate_due']:
+                save(dict(pending=copy.deepcopy(pending), audited=audited, gate_due=state['gate_due']))
+            else:
+                save()
+            mark_saved()
+            if not health['nonfinite_streak']:
+                state['good'] = _snapshot(net, optimizer, progress)
 
     def gate():
         drift = Drift(source)
@@ -255,36 +324,16 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
                                      uncertified_drift=report, refused=list(drifted))
         return True, 'accepted', divergence, report
 
-    for epoch in range(progress['epoch'], args.epochs):
-        groups = episode_groups(dataset, args.episode_batch, args.seed, epoch)
-        start = progress['next_batch'] if epoch == progress['epoch'] else 0
-        for group_index in range(start, len(groups)):
-            if progress['attempts'] >= args.max_steps:
-                break
-            failure = None
-            trunk.begin()
-            try:
-                with step_matmul(getattr(args, 'tf32_steps', False)):
-                    record = episode_step(net, optimizer, dataset, groups[group_index], prefixes, device,
-                                          args.batch_size, args.clip_eps, args.beta_kl,
-                                          getattr(args, 'beta_segments', None))
-            except FloatingPointError as error:
-                failure, record = str(error), {}
-            else:
-                record['update_cosine_trunk'] = trunk.cosine()
-            progress['attempts'] += 1
-            progress['epoch'], progress['next_batch'] = epoch, group_index + 1
-            pending.append(dict(epoch=epoch, group=group_index, **record))
-            print('[episode-ppo-step] ' + json.dumps(pending[-1], sort_keys=True), flush=True)
-            closing = progress['attempts'] >= args.max_steps or group_index == len(groups) - 1
-            if failure is None and len(pending) < args.audit_every and not closing:
-                continue
-            if failure is None:
-                kept, reason, divergence, report = gate()
-            else:
-                kept, reason, divergence, report = False, failure, None, None
+    def close_window():
+        """The due gate over the window's steps: kept, or rolled back to the gated state (False: stop)."""
+        nonlocal audited, pending
+        kept, reason, divergence, report = gate()
+        with preempt.critical():
             for entry in pending:
-                entry.update(accepted=kept, reason=reason)
+                if entry.get('quarantined') or entry.get('rolled_back'):
+                    entry.setdefault('accepted', False)
+                else:
+                    entry.update(accepted=kept, reason=reason)
             pending[-1].update(collection_behavior_kl=divergence, uncertified_drift=report)
             if not kept:
                 rejected = pending
@@ -293,22 +342,118 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
                 restore_rng(audited['rng'])
                 net.clear_structure()
                 progress.clear()
-                progress.update(audited['progress'])
+                progress.update(copy.deepcopy(audited['progress']))
                 progress['updates'].extend(rejected)
                 progress['terminal'] = True
+                pending = []
+                state['gate_due'] = False
                 print('[episode-ppo-gate] ' + json.dumps(dict(accepted=False, reason=reason,
                       collection_behavior_kl=divergence, rolled_back_steps=len(rejected)), sort_keys=True), flush=True)
                 save()
-                return
-            progress['accepted'] += len(pending)
+                mark_saved()
+                return False
+            progress['accepted'] += sum(1 for entry in pending if entry['accepted'])
             progress['updates'].extend(pending)
             pending = []
+            state['gate_due'] = False
             print('[episode-ppo-gate] ' + json.dumps(dict(accepted=True, collection_behavior_kl=divergence,
                   attempts=progress['attempts']), sort_keys=True), flush=True)
             save()
+            mark_saved()
             audited = _snapshot(net, optimizer, progress)
-        if progress['attempts'] >= args.max_steps:
-            break
-        progress['epoch'], progress['next_batch'] = epoch + 1, 0
-        save()
-        audited = _snapshot(net, optimizer, progress)
+            state['good'] = audited
+            return True
+
+    def roll_back():
+        """Consecutive non-finite groups: back to the last good checkpoint's weights, optimizer and
+        RNG, once. The cursor goes on; the steps since are marked undone."""
+        good = state['good']
+        if health['rollbacks']:
+            raise NonfiniteLoss(f'{health["nonfinite_streak"]} consecutive non-finite PPO losses after the rollback '
+                                f'to the last good checkpoint (attempt {good["progress"]["attempts"]})')
+        with preempt.critical():
+            net.load_state_dict(good['state'], strict=True)
+            optimizer.load_state_dict(good['optimizer'])
+            restore_rng(good['rng'])
+            net.clear_structure()
+            undone = 0
+            for entry in pending:
+                if entry['attempt'] > good['progress']['attempts'] and not entry.get('quarantined'):
+                    entry['rolled_back'] = True
+                    undone += 1
+            health['rollbacks'] += 1
+            health['rolled_back'] += undone
+            health['nonfinite_streak'] = 0
+            print('[episode-ppo-rollback] ' + json.dumps(dict(to_attempt=good['progress']['attempts'],
+                  undone_steps=undone, attempts=progress['attempts']), sort_keys=True), flush=True)
+        checkpoint()
+
+    try:
+        for epoch in range(progress['epoch'], args.epochs):
+            groups = episode_groups(dataset, args.episode_batch, args.seed, epoch)
+            limit = fraction * len(groups) * args.epochs
+            start = progress['next_batch'] if epoch == progress['epoch'] else 0
+            if state['gate_due'] and not close_window():
+                return
+            for group_index in range(start, len(groups)):
+                if progress['attempts'] >= args.max_steps:
+                    break
+                error = None
+                trunk.begin()
+                try:
+                    with step_matmul(getattr(args, 'tf32_steps', False)):
+                        record = episode_step(net, optimizer, dataset, groups[group_index], prefixes, device,
+                                              args.batch_size, args.clip_eps, args.beta_kl,
+                                              getattr(args, 'beta_segments', None))
+                except Exception as caught:   # `preempt.Preempted` is no Exception: it leaves here
+                    if preempt.requested():
+                        raise preempt.Preempted('stop requested') from caught
+                    if not (nonfinite_error(caught) or data_error(caught)):
+                        raise
+                    error = caught
+                    optimizer.zero_grad(set_to_none=True)
+                    net.clear_structure()
+                    trunk.before = None
+                with preempt.critical():
+                    if error is None:
+                        record['update_cosine_trunk'] = trunk.cosine()
+                        health['nonfinite_streak'] = 0
+                    else:
+                        kind = 'nonfinite' if nonfinite_error(error) else 'data'
+                        record = dict(quarantined=kind, reason=f'{type(error).__name__}: {error}'[:500])
+                        health['quarantined'].append(dict(epoch=epoch, group=group_index, **record))
+                        if kind == 'nonfinite':
+                            health['nonfinite_streak'] += 1
+                    progress['attempts'] += 1
+                    progress['epoch'], progress['next_batch'] = epoch, group_index + 1
+                    pending.append(dict(epoch=epoch, group=group_index, attempt=progress['attempts'], **record))
+                    print('[episode-ppo-step] ' + json.dumps(pending[-1], sort_keys=True), flush=True)
+                    closing = progress['attempts'] >= args.max_steps or group_index == len(groups) - 1
+                    state['gate_due'] = len(pending) >= args.audit_every or closing
+                if len(health['quarantined']) > limit:
+                    raise QuarantineExceeded(
+                        f'{len(health["quarantined"])} of {len(groups) * args.epochs} PPO groups quarantined, above '
+                        f'--max-quarantine-fraction {fraction}: last {health["quarantined"][-1]}')
+                if health['nonfinite_streak'] >= patience:
+                    roll_back()
+                if state['gate_due']:
+                    if not close_window():
+                        return
+                elif every and progress['attempts'] % every == 0:
+                    checkpoint()
+            if progress['attempts'] >= args.max_steps:
+                break
+            with preempt.critical():
+                progress['epoch'], progress['next_batch'] = epoch + 1, 0
+                save()
+                mark_saved()
+                audited = _snapshot(net, optimizer, progress)
+                state['good'] = audited
+    except preempt.Preempted:
+        current = (progress['attempts'], progress['epoch'], progress['next_batch'], state['gate_due'], len(pending))
+        print('[episode-ppo-preempted] ' + json.dumps(dict(attempts=progress['attempts'], epoch=progress['epoch'],
+              next_batch=progress['next_batch'], gate_due=state['gate_due'], pending=len(pending),
+              saved_already=state['saved'] == current), sort_keys=True), flush=True)
+        if state['saved'] != current:
+            checkpoint()   # its section re-raises the request once the file is written
+        raise

@@ -99,6 +99,18 @@ def host_budget():
 
 
 def main() -> None:
+    """`_main`; a stop request (SIGTERM) that reached a safe point exits with `preempt.EXIT_PREEMPTED`
+    after the state of the last finished step is saved."""
+    import sys
+    from . import preempt
+    try:
+        _main()
+    except preempt.Preempted as stop:
+        print(f'[preempted] {stop}: saved; resume with --resume last.pt',flush=True)
+        sys.exit(preempt.EXIT_PREEMPTED)
+
+
+def _main() -> None:
     import os
     from contextlib import ExitStack
     from .checkpoint import load_policy,training_payload,restore_training,native_source_digest,native_verify_admission
@@ -214,9 +226,33 @@ def main() -> None:
                     '--loader-workers (kept selectable for one release)')
     ap.add_argument('--collation-threads',type=int,default=-1,
                     help='With --collation native: threads of the service; -1: the cores less two, at least one')
+    ap.add_argument('--checkpoint-every',type=int,default=10,metavar='N',
+                    help='With --episode-batch: besides each gate and epoch end, write last.pt every N steps with '
+                    'the steps since the gate and the gated state a failed gate restores, so a resume continues at '
+                    'the exact group and gate schedule (0: at gates only). Not part of the experiment contract')
+    ap.add_argument('--keep-checkpoints',type=int,choices=(1,2),default=2,
+                    help='last.pt, and with 2 the one before it as last.prev.pt')
+    ap.add_argument('--max-quarantine-fraction',type=float,default=.005,
+                    help='With --episode-batch: a group whose data fails or whose loss is non-finite is skipped and '
+                    'counted; more than this share of the run\'s groups stops the run with an error')
+    ap.add_argument('--nonfinite-patience',type=int,default=3,
+                    help='With --episode-batch: this many consecutive non-finite groups roll back once to the last good '
+                    'checkpoint; as many again after it stop the run with an error')
+    ap.add_argument('--cache-dir',default='',metavar='DIR',
+                    help='Content-addressed cache of the policy-targets pre-pass and the source readouts '
+                    '(recurrent_ppo4.passcache): DIR/<key>/ is loaded when its key matches and a sample of its '
+                    'histories replays within tolerance, else (re)computed there, in chunks a stopped run resumes')
+    ap.add_argument('--cache-verify-histories',type=int,default=8,
+                    help='Histories replayed to verify a loaded cache or a resumed pass')
+    ap.add_argument('--cache-flush-seconds',type=float,default=300.,
+                    help='A pass writes its finished batches to the cache at least this often')
+    ap.add_argument('--print-cache-key',action='store_true',
+                    help='Print {"key": ...} of the cache this run would read or write and exit (no model is run)')
     ap.add_argument('--seed',type=int,default=31431)
     ap.add_argument('--device',choices=('cpu','cuda'),default='cpu')
     args=ap.parse_args()
+    if args.checkpoint_every<0 or args.nonfinite_patience<1 or not 0<=args.max_quarantine_fraction<1:
+        ap.error('Invalid --checkpoint-every, --nonfinite-patience or --max-quarantine-fraction')
     if (min(args.batch_size,args.unroll,args.epochs,args.max_steps)<1 or args.lr<=0
             or not 0<args.clip_eps<1 or args.target_kl<=0 or args.beta_kl<0 or args.anchor_mix_weight<0
             or (args.new_columns_lr is not None and not args.new_columns_lr>0)):
@@ -266,6 +302,9 @@ def main() -> None:
     if args.critic_gate_report and args.gae_lambda==1:
         ap.error('--critic-gate-report belongs to --gae-lambda below 1')
     resume_saved = None
+    if not args.print_cache_key:
+        from . import preempt
+        preempt.install()
     if args.resume:
         resume_saved = torch.load(Path(args.resume).expanduser(),map_location='cpu',weights_only=False)
         validate_resume_probability(resume_saved)
@@ -451,14 +490,23 @@ def main() -> None:
         elif out.exists():
             raise FileExistsError('Preserving existing full-PPO output; use --resume or a new directory')
         out.mkdir(parents=True,exist_ok=True)
-        def save():
-            atomic_save(training_payload(net,optimizer,source,contract,progress),out/'last.pt')
+        window=None if resume_saved is None else resume_saved.get('episode_window')
+        resume_saved=None   # its tensors are in the net, the optimizer and `window` now
+        def save(window=None):
+            from .checkpoint import publish_checkpoint
+            from . import preempt
+            with preempt.critical():
+                payload=training_payload(net,optimizer,source,contract,progress)
+                if window is not None:
+                    payload['episode_window']=window
+                publish_checkpoint(payload,out,args.keep_checkpoints)
         stopped=bool(progress['terminal'])
         if args.episode_batch and not stopped:
             from .episodes import episode_steps
             # A step's update cosine measures the trunk from the --init weights, a resume included.
             episode_steps(net,optimizer,dataset,prefixes,device,args,progress,source_rows,save,
-                          initial=source['state_dict'])
+                          initial=source['state_dict'],resume=window)
+            window=None
             stopped=True
         for epoch in range(progress['epoch'],args.epochs):
             if stopped:break
@@ -517,6 +565,14 @@ def main() -> None:
         native_verify_admission(Path(args.rollout_data).expanduser(),source_path,Path(args.admission).expanduser())
         save()
         atomic_save(training_payload(net,optimizer,source,contract,progress),out/'net.pt')
+        gates=[update for update in progress['updates'] if 'collection_behavior_kl' in update]
+        from .checkpoint import write_json_atomic
+        # What the kernel reads instead of the log (a resumed VM's log has no earlier gate lines).
+        write_json_atomic(out/'result.json',dict(
+            final_gate=progress['final_gate'],last_gate_accepted=bool(gates and gates[-1].get('accepted')),
+            last_gate=gates[-1] if gates else None,attempts=progress['attempts'],accepted=progress['accepted'],
+            terminal=progress['terminal'],final_collection_behavior_kl=progress['final_collection_behavior_kl'],
+            health=progress.get('health')))
         if args.new_columns_lr is not None:log_new_columns('full-ppo',net,'end')
         print(json.dumps(dict(output=str(out),audit=audit,progress=progress),sort_keys=True),flush=True)
 
