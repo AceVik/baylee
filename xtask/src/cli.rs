@@ -273,6 +273,15 @@ pub(crate) enum Cmd {
         /// Print every script name read in full (sorted).
         #[arg(long)]
         list_read: bool,
+        /// Write what the reader makes of every script it reads in full to
+        /// this file, one card a block in corpus order.
+        ///
+        /// A reader rule is measured by the scripts whose output it moves,
+        /// not only by those it finishes: a dump from the reader before the
+        /// change and one after, diffed, names every card the rule rewrites,
+        /// in the pool or not yet.
+        #[arg(long)]
+        dump: Option<PathBuf>,
     },
     /// Admit fully readable cards and verify their generated sources and tables.
     Batch {

@@ -90,7 +90,7 @@ use tables::{
     ability_lines, check_no_name_is_claimed_twice, render_name_table, render_sides_table,
     render_token_ledger,
 };
-use transcode::{Narrow, pool_additions, transcode_report};
+use transcode::{Listing, Narrow, pool_additions, transcode_report};
 use validate::{PrintingTally, deck_check, validate};
 
 #[allow(clippy::too_many_lines)] // one flat table: a subcommand, its function
@@ -196,6 +196,7 @@ fn main() -> anyhow::Result<()> {
             reason,
             causes,
             list_read,
+            dump,
         } => transcode_report(
             &root,
             &scripts,
@@ -206,7 +207,10 @@ fn main() -> anyhow::Result<()> {
             },
             reason.as_deref(),
             causes,
-            list_read,
+            &Listing {
+                list_read,
+                dump: dump.as_deref(),
+            },
         ),
         Cmd::Batch {
             count,

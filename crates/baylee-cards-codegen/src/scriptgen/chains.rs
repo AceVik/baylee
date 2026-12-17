@@ -11361,13 +11361,7 @@ impl Tx<'_> {
             let valid = raw
                 .strip_prefix("Remembered$Valid ")
                 .or_else(|| raw.strip_prefix("RememberedLKI$Valid "))?;
-            let v = valid.trim();
-            if matches!(v, "Card" | "Permanent") {
-                "&Filter::Any".to_string()
-            } else {
-                let expr = self.filter_expr_in_zone(v, true)?;
-                format!("&{}", self.body.filter_static("MILLED", &expr))
-            }
+            self.this_way_filter_ref(valid, true, "MILLED")?
         };
         let amt = format!("Amount::ThisWay(ThisWay::Milled({filter_ref}))");
         let cond = match cmp.trim() {
@@ -12117,12 +12111,7 @@ impl Tx<'_> {
                 )
             } else {
                 let (variant, card_zone, prefix) = this_way_variant;
-                let filter_ref = if matches!(present.trim(), "Card" | "Permanent") {
-                    "&Filter::Any".to_string()
-                } else {
-                    let expr = self.filter_expr_in_zone(present.trim(), card_zone)?;
-                    format!("&{}", self.body.filter_static(prefix, &expr))
-                };
+                let filter_ref = self.this_way_filter_ref(&present, card_zone, prefix)?;
                 let amt = format!("Amount::ThisWay(ThisWay::{variant}({filter_ref}))");
                 if positive_n == 0 {
                     format!("Condition::Not(&Condition::AmountAtLeast({amt}, 1))")
@@ -12244,13 +12233,7 @@ impl Tx<'_> {
             let valid = def
                 .strip_prefix("Remembered$Valid ")
                 .or_else(|| def.strip_prefix("RememberedLKI$Valid "))?;
-            let v = valid.trim();
-            if matches!(v, "Card" | "Permanent") {
-                "&Filter::Any".to_string()
-            } else {
-                let expr = self.filter_expr_in_zone(v, card_zone)?;
-                format!("&{}", self.body.filter_static(prefix, &expr))
-            }
+            self.this_way_filter_ref(valid, card_zone, prefix)?
         };
         Some(format!("Amount::ThisWay(ThisWay::{variant}({filter_ref}))"))
     }
@@ -12502,7 +12485,7 @@ impl Tx<'_> {
                 .strip_prefix("Remembered$Valid ")
                 .or_else(|| lhs_def.strip_prefix("RememberedLKI$Valid "))?;
             let v = valid.trim();
-            if matches!(v, "Card" | "Permanent") {
+            if Self::valid_is_unrestricted(v, true) {
                 "&Filter::Any".to_string()
             } else if matches!(v, "Card.NamedCard" | "NamedCard") {
                 "&Filter::NamedBySource".to_string()

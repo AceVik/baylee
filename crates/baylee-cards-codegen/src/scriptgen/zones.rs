@@ -159,12 +159,7 @@ impl Tx<'_> {
             let present = np.take("ConditionPresent")?;
             np.take("ConditionDescription");
             let (variant, card_zone, prefix) = this_way_variant;
-            let filter_ref = if matches!(present.trim(), "Card" | "Permanent") {
-                "&Filter::Any".to_string()
-            } else {
-                let expr = self.filter_expr_in_zone(present.trim(), card_zone)?;
-                format!("&{}", self.body.filter_static(prefix, &expr))
-            };
+            let filter_ref = self.this_way_filter_ref(&present, card_zone, prefix)?;
             Some(format!(
                 "Condition::AmountAtLeast(Amount::ThisWay(ThisWay::{variant}({filter_ref})), 1)"
             ))

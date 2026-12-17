@@ -4413,6 +4413,16 @@ pub(crate) fn mandatory_mana_floor(
     face: &FaceDef,
 ) -> baylee_core::mana::ManaCost {
     let mut extra = baylee_core::mana::ManaCost::ZERO;
+    // Most faces have neither, and the client asks this for every card it
+    // lights: the agent below is not built for them.
+    if face.behold_or_pay.is_none()
+        && !face
+            .mandatory_additional_costs
+            .iter()
+            .any(|part| matches!(part, baylee_cards_dsl::CostPart::Either(..)))
+    {
+        return extra;
+    }
     let agent = HeuristicAgent::new(crate::AIProfile::default());
     let me = resource_player(view);
     if let Some(behold) = face.behold_or_pay

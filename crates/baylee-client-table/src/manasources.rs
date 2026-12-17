@@ -46,6 +46,20 @@ pub fn sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
     sources_in(view, legal, true)
 }
 
+/// [`sources`] for paying `spell`: ranked by what the rest of the hand
+/// wants ([`wanted`] without the spell), because the spell's own colours
+/// are the ones being paid now. Counted with them, the Plains paying Ajani's
+/// Pridemate's `{W}` were valued for that `{W}` too, and kept against the
+/// only black source an Eaten Alive beside it needed (report 01a26509).
+#[must_use]
+fn sources_for_spell(
+    view: &PlayerView,
+    legal: &LegalActions,
+    spell: baylee_core::ids::ObjectId,
+) -> Vec<Source> {
+    sources_ranked(view, legal, true, Some(spell))
+}
+
 /// [`sources`], with or without the taps that ask the player something
 /// ([`add_taps_that_ask`]). A payment window is answered in one action and
 /// has no answer for the question such a tap raises, so it is planned
@@ -53,6 +67,16 @@ pub fn sources(view: &PlayerView, legal: &LegalActions) -> Vec<Source> {
 /// sheet): such a tap is sent on its own, as any other activation is.
 #[must_use]
 pub fn sources_in(view: &PlayerView, legal: &LegalActions, asking: bool) -> Vec<Source> {
+    sources_ranked(view, legal, asking, None)
+}
+
+/// [`sources_in`], ranked by every card in hand but `except`.
+fn sources_ranked(
+    view: &PlayerView,
+    legal: &LegalActions,
+    asking: bool,
+    except: Option<baylee_core::ids::ObjectId>,
+) -> Vec<Source> {
     let mut sources = Vec::new();
 
     // The CR 305.6 shortcut. The colours follow from the *projected* subtypes
@@ -127,6 +151,13 @@ pub fn sources_in(view: &PlayerView, legal: &LegalActions, asking: bool) -> Vec<
             source.priced = true;
         }
     }
+    // The taps that cost more than the tap, read before one tap per
+    // permanent folds a second mode into `dear`, which keeps no price.
+    let priced: Vec<(baylee_core::ids::ObjectId, Tap)> = sources
+        .iter()
+        .filter(|source| source.priced)
+        .map(|source| (source.id, source.tap))
+        .collect();
     baylee_client_core::manaplan::keep_one_per_permanent(&mut sources);
     for source in &mut sources {
         if let Some(object) = view.object(source.id) {
@@ -141,18 +172,22 @@ pub fn sources_in(view: &PlayerView, legal: &LegalActions, asking: bool) -> Vec<
             .into_iter()
             .chain(counted_converters(view, legal)),
     );
-    let costs = wanted(view, legal, None);
+    let costs = wanted(view, legal, except);
     for source in &mut sources {
         source.snow = view.object(source.id).is_some_and(|o| {
             o.supertypes
                 .contains(baylee_core::types::SupertypeSet::SNOW)
         });
     }
-    baylee_client_core::manaplan::prioritize(
+    // Every colour a permanent's free taps make: a land whose second colour
+    // is its other tap (Bleachbone Verge's `{W}` beside its `{B}`) is worth
+    // both; a painland's coloured tap, priced, is not counted.
+    baylee_client_core::manaplan::prioritize_every_tap(
         &mut sources,
         view,
         &costs,
         &crate::cardart::taps_beyond_mana,
+        &|id, tap| !priced.contains(&(id, tap)),
     );
     keep_what_restricted_mana_is_for(&mut sources, view, legal);
     baylee_client_core::manaplan::keep_the_larger_price(&mut sources);
@@ -1161,7 +1196,7 @@ pub fn plan_for_spell(
         pool,
         view,
         legal,
-        &sources(view, legal),
+        &sources_for_spell(view, legal, spell),
         None,
         None,
         None,
@@ -1191,7 +1226,7 @@ pub fn plan_for_spell_among(
         pool,
         view,
         legal,
-        &sources(view, legal),
+        &sources_for_spell(view, legal, spell),
         life,
         None,
         Some(admit),
@@ -1217,7 +1252,7 @@ pub fn plan_with_life_for_spell(
         pool,
         view,
         legal,
-        &sources(view, legal),
+        &sources_for_spell(view, legal, spell),
         Some(life),
         None,
         None,

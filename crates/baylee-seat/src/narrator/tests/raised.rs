@@ -479,3 +479,81 @@ fn fanning_the_flames_buyback_bounds_payable_x_and_shows_chosen_x_in_payment_win
         pay_wake.text
     );
 }
+
+/// Report 01a263cb, at the language-model seat: Skewer the Critics beside
+/// two Mountains after Thermo-Alchemist pinged the opponent. The engine names
+/// `{2}{R}` and spectacle `{R}` (CR 702.137a); the lands pay only the second,
+/// and the menu offers it, one Mountain tapped, and answering it casts the
+/// spell for spectacle with the other Mountain untapped.
+#[test]
+fn spectacle_alone_in_reach_is_offered_and_cast() {
+    let (mut session, _, legal) = position(
+        &["Thermo-Alchemist", "Mountain", "Mountain"],
+        &["Skewer the Critics"],
+        &[],
+    );
+    let alchemist = session
+        .observe_view(ME)
+        .battlefield_of(ME)
+        .find(|o| o.name == "Thermo-Alchemist")
+        .expect("the Alchemist")
+        .id;
+    let (_, index) = *legal
+        .abilities
+        .iter()
+        .find(|(id, _)| *id == alchemist)
+        .expect("its ping is offered");
+    session
+        .act_slice(
+            ME,
+            PlayerAction::ActivateAbility {
+                source: alchemist,
+                ability_index: index,
+            },
+            0,
+        )
+        .expect("the ping");
+    for _ in 0..8 {
+        if session.observe_view(ME).stack.is_empty() {
+            break;
+        }
+        let asked = session.pending().asked().expect("someone is asked");
+        session
+            .act_slice(asked, PlayerAction::PassPriority, 0)
+            .expect("a pass");
+    }
+    let request = asked(&session);
+    let skewer = offers(&request, "Skewer the Critics");
+    assert_eq!(skewer.len(), 1, "{:#?}", lines(&request));
+    assert!(skewer[0].contains("{R}"), "{}", skewer[0]);
+    press(&mut session, &request, &skewer[0]);
+    for _ in 0..3 {
+        let question = asked(&session);
+        if !matches!(question.pending, Pending::ChooseTargets { .. }) {
+            break;
+        }
+        session
+            .act_slice(
+                ME,
+                PlayerAction::ChooseTargets {
+                    objects: vec![],
+                    players: vec![THEM],
+                },
+                0,
+            )
+            .expect("the opponent is a target");
+    }
+    let view = session.observe_view(ME);
+    assert!(
+        view.stack.iter().any(|o| o.name == "Skewer the Critics"),
+        "cast for spectacle: {:?}",
+        session.pending()
+    );
+    assert_eq!(
+        view.battlefield_of(ME)
+            .filter(|o| o.name == "Mountain" && o.status.is_tapped())
+            .count(),
+        1,
+        "one Mountain paid it"
+    );
+}
