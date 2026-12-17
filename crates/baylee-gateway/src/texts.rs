@@ -222,10 +222,19 @@ impl TextCache {
         {
             return Ok(Arc::clone(names));
         }
-        let names = Arc::new(Names {
-            local: catalog.names(pool_cards()).await?,
-            flavor: catalog.flavor_names(pool_cards()).await?,
-        });
+        let local = catalog.names(pool_cards()).await?;
+        // Flavor names are a way in and nothing else: a query for them that
+        // fails costs the aliases, never the localized names or the pool's
+        // text. What is built from that is held like anything else here,
+        // until the catalog's stamp moves or the gateway restarts.
+        let flavor = catalog
+            .flavor_names(pool_cards())
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(%e, "flavor name lookup failed; serving the pool without them");
+                Vec::new()
+            });
+        let names = Arc::new(Names { local, flavor });
         *held = Some((version, Arc::clone(&names)));
         Ok(names)
     }
@@ -507,23 +516,8 @@ mod tests {
     async fn a_pool_row_carries_the_flavor_names_its_card_is_printed_under() {
         let sandbox = Sandbox::open("flavor").await;
         let catalog = &sandbox.catalog;
-        let valakut = baylee_cards::pool::rows()
-            .iter()
-            .find(|c| c.english_name == "Valakut, the Molten Pinnacle")
-            .expect("Valakut is in the pool");
-        let printing = |n: u32, oracle: &str, name: &str, flavor: &str| scryfall::Card {
-            id: format!("00000000-0000-4000-8000-{n:012}"),
-            oracle_id: Some(oracle.to_owned()),
-            lang: "en".to_owned(),
-            set: "tst".to_owned(),
-            collector_number: n.to_string(),
-            released_at: Some("2025-11-21".to_owned()),
-            layout: Some("normal".to_owned()),
-            name: name.to_owned(),
-            flavor_name: Some(flavor.to_owned()),
-            type_line: Some("Land".to_owned()),
-            ..scryfall::Card::default()
-        };
+        let valakut = valakut();
+        let printing = flavored;
         let other = "eeeeeeee-0000-4000-8000-0000000000f1";
         catalog
             .upsert(&[
@@ -558,6 +552,90 @@ mod tests {
         );
         assert_eq!(row["name"], "Valakut, the Molten Pinnacle");
         assert_eq!(row["scryfall_id"], valakut.scryfall_id, "our own picture");
+        sandbox.close().await;
+    }
+
+    /// Valakut, a pool card, as the registry names it.
+    fn valakut() -> &'static baylee_cards::pool::PoolCard {
+        baylee_cards::pool::rows()
+            .iter()
+            .find(|c| c.english_name == "Valakut, the Molten Pinnacle")
+            .expect("Valakut is in the pool")
+    }
+
+    /// An English fixture printing that carries a flavor name.
+    fn flavored(n: u32, oracle: &str, name: &str, flavor: &str) -> scryfall::Card {
+        scryfall::Card {
+            id: format!("00000000-0000-4000-8000-{n:012}"),
+            oracle_id: Some(oracle.to_owned()),
+            lang: "en".to_owned(),
+            set: "tst".to_owned(),
+            collector_number: n.to_string(),
+            released_at: Some("2025-11-21".to_owned()),
+            layout: Some("normal".to_owned()),
+            name: name.to_owned(),
+            flavor_name: Some(flavor.to_owned()),
+            type_line: Some("Land".to_owned()),
+            ..scryfall::Card::default()
+        }
+    }
+
+    /// A flavor-name query that fails costs the aliases and nothing else:
+    /// the pool is still served with its text and its localized names. The
+    /// failure is made by taking away the fold only that query uses.
+    #[tokio::test]
+    async fn a_failed_flavor_lookup_costs_only_the_flavor_names() {
+        let sandbox = Sandbox::open("flavorfail").await;
+        let catalog = &sandbox.catalog;
+        let valakut = valakut();
+        catalog
+            .upsert(&[
+                german(1, "2007-07-13", OLD),
+                flavored(
+                    61,
+                    valakut.oracle_id,
+                    &valakut.english_name,
+                    "Volcano of Roku's Island",
+                ),
+            ])
+            .await
+            .expect("seeding");
+        sandbox
+            .admin
+            .execute_unprepared(&format!(
+                "DROP FUNCTION \"{}\".catalog_norm(text)",
+                sandbox.schema
+            ))
+            .await
+            .expect("taking the fold away");
+        assert!(
+            catalog
+                .flavor_names(&[valakut.oracle_id.to_owned()])
+                .await
+                .is_err(),
+            "the premise: the flavor query fails"
+        );
+
+        let cache = TextCache::default();
+        let english = cache.get(catalog, "en").await.expect("the pool is served");
+        let body: serde_json::Value =
+            serde_json::from_slice(&english.pool_json()).expect("the pool is JSON");
+        let row = |oracle: &str| {
+            body["cards"]
+                .as_array()
+                .expect("rows")
+                .iter()
+                .find(|c| c["oracle_id"] == oracle)
+                .cloned()
+                .expect("a pool row")
+        };
+        assert_eq!(body["has_text"], true, "the text came");
+        assert_eq!(
+            row(mind_stone().oracle_id)["foreign_names"],
+            serde_json::json!(["Gedankenstein"]),
+            "the localized names came"
+        );
+        assert!(row(valakut.oracle_id).get("flavor_names").is_none());
         sandbox.close().await;
     }
 }

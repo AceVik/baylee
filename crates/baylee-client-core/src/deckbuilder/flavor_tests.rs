@@ -31,10 +31,14 @@ fn card(index: u32, name: &str) -> PoolCard {
 /// Bolt 1, Jace's Erasure 2, Shadowed Land 3 (a flavor name that spells
 /// Lightning Bolt, which a gateway would never send), Fixture Tower 4 (a
 /// flavor name another card prints too), Fixture Beacon 5 and Fixture Hill 6
-/// (one name the gateway did not call shared, on both).
+/// (one name the gateway did not call shared, on both), Fixture Spark 7 (a
+/// flavor name that spells Lightning Bolt's German name, which the gateway
+/// does not drop). Lightning Bolt is printed in German as Blitzschlag.
 fn pool() -> Vec<PoolCard> {
     let mut valakut = card(10, VALAKUT);
     valakut.flavor_names = vec![VOLCANO.to_string()];
+    let mut bolt = card(11, "Lightning Bolt");
+    bolt.foreign_names = vec!["Blitzschlag".to_string()];
     let mut shadowed = card(13, "Shadowed Land");
     shadowed.flavor_names = vec!["Lightning Bolt".to_string()];
     let mut tower = card(14, "Fixture Tower");
@@ -43,14 +47,17 @@ fn pool() -> Vec<PoolCard> {
     beacon.flavor_names = vec!["Autobot City".to_string()];
     let mut hill = card(16, "Fixture Hill");
     hill.flavor_names = vec!["Autobot City".to_string()];
+    let mut spark = card(17, "Fixture Spark");
+    spark.flavor_names = vec!["Blitzschlag".to_string()];
     vec![
         valakut,
-        card(11, "Lightning Bolt"),
+        bolt,
         card(12, "Jace's Erasure"),
         shadowed,
         tower,
         beacon,
         hill,
+        spark,
     ]
 }
 
@@ -172,6 +179,19 @@ fn a_real_name_wins_over_a_flavor_name() {
     assert_eq!(b.named(VALAKUT), Named::Card(0));
     assert_eq!(b.named(VOLCANO), Named::Flavor(0));
     assert_eq!(b.named("Nowhere Card"), Named::Unknown);
+}
+
+/// A translated name matches only as printed, and a flavor name ignoring
+/// case: so a translated name typed in another case must not fall through
+/// to a flavor name that spells it. It stays what it was before flavor
+/// names existed, a name nobody resolves.
+#[test]
+fn a_translated_name_in_another_case_is_never_read_as_a_flavor_name() {
+    let b = builder();
+    assert_eq!(b.named("Blitzschlag"), Named::Card(1));
+    for typed in ["blitzschlag", "BLITZSCHLAG"] {
+        assert_eq!(b.named(typed), Named::Unknown, "{typed}");
+    }
 }
 
 /// One flavor name on more than one card names neither, whether the gateway

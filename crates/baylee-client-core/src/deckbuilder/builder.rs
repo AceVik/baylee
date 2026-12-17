@@ -418,10 +418,12 @@ impl DeckBuilder {
     /// The fourth is a **flavor name** (`flavor_names`), exactly or ignoring
     /// case like the English name, and it is last so that no real name is
     /// ever shadowed by one: the gateway leaves out every flavor name that
-    /// spells a card's name, and a name that could still reach a card here
-    /// has already done so. A flavor name more than one card prints names
-    /// neither ([`Named::Shared`]), also when the other card is one this
-    /// pool lacks (`shared_flavor_names`).
+    /// spells a card's Oracle name, a name that could still reach a card
+    /// here has already done so, and a translated name typed in another
+    /// case (which does not resolve) is not handed to the flavor tier
+    /// either. A flavor name more than one card prints names neither
+    /// ([`Named::Shared`]), also when the other card is one this pool lacks
+    /// (`shared_flavor_names`).
     #[must_use]
     pub fn named(&self, name: &str) -> Named {
         let name = name.trim();
@@ -446,6 +448,18 @@ impl DeckBuilder {
             return Named::Card(slot);
         }
         let spells = |alias: &String| alias.eq_ignore_ascii_case(name);
+        // A real name in another case is still that card's name, even where
+        // it does not resolve: a flavor name is read only after every real
+        // name has been asked in the same fold it is matched in, so
+        // `blitzschlag` stays Lightning Bolt's misspelling and never becomes
+        // the card whose print says "Blitzschlag".
+        if self
+            .pool
+            .iter()
+            .any(|c| c.alt_names.iter().chain(&c.foreign_names).any(spells))
+        {
+            return Named::Unknown;
+        }
         if self
             .pool
             .iter()

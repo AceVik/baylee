@@ -5484,8 +5484,9 @@ that another card prints too in `shared_flavor_names`. Both come from the
 catalog (`Catalog::flavor_names`), are omitted when empty, and are only a way
 *in*: a search finds the card by either, a pasted deck line resolves to it
 through `flavor_names` alone and only after every real name has been asked,
-and the row keeps its Oracle name and the registry's own printing — neither
-the flavor name nor the flavor print's picture is shown for it. A flavor name
+and the row keeps its Oracle name and the registry's own printing; a line
+typed by flavor name takes the card's own name and does not carry the flavor
+print (its set, number and id are dropped). A flavor name
 that folds (`catalog_norm`) to any card's Oracle name is no alias and is not
 sent, so an alias never shadows a real name; sharing is decided over the
 whole catalog, because the other card may be one the pool lacks. A gateway

@@ -67,9 +67,10 @@ pub struct ReviewRow {
 /// What a flavor name had to do with a row of the review.
 ///
 /// A flavor name only ever leads *in*: a row read through one carries its
-/// card's own name from then on, and none of the printing the name was
-/// read off (a Universes Beyond or Secret Lair print, whose picture the
-/// builder does not show).
+/// card's own name from then on, and not the printing the name was read off
+/// (a Universes Beyond or Secret Lair print;
+/// [`crate::deckbuilder::without_flavor_printing`] says what that does and
+/// does not promise).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Flavor {
     /// Nothing: the row names its card by a name of its own, or no card.

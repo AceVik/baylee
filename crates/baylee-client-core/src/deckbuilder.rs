@@ -313,6 +313,38 @@ impl Named {
             Self::Shared | Self::Unknown => None,
         }
     }
+
+    /// The printing a row that named its card this way keeps: the one it
+    /// gave, or, through a flavor name, that one without the flavor print
+    /// ([`without_flavor_printing`]).
+    #[must_use]
+    pub fn keeps(self, print: PrintChoice) -> PrintChoice {
+        match self {
+            Self::Flavor(_) => without_flavor_printing(print),
+            Self::Card(_) | Self::Shared | Self::Unknown => print,
+        }
+    }
+}
+
+/// A row's printing choice without the printing a flavor name was read off.
+///
+/// A line that names its card by a flavor name names that card and not the
+/// print: the set, number and id it gave are the flavor print's (a
+/// Universes Beyond or Secret Lair print), so the row is not carried as
+/// that print and takes the pool's own printing unless the player picks
+/// another. Its language, finish and choices stay, as wishes about the copy.
+/// What this guarantees is only that: a line typed by flavor name does not
+/// carry the flavor print. The printing picker still offers every printing
+/// the catalog knows, and a line that names the card by its own name with a
+/// Universes Beyond set keeps that set.
+#[must_use]
+pub fn without_flavor_printing(print: PrintChoice) -> PrintChoice {
+    PrintChoice {
+        set: None,
+        collector_number: None,
+        scryfall_id: None,
+        ..print
+    }
 }
 
 /// One printing of a card, as `GET /printings` sends it.
