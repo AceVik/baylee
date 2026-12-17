@@ -454,6 +454,7 @@ fn plan_spend(
     admit: Option<&dyn Fn(baylee_core::ids::ObjectId) -> bool>,
 ) -> Option<baylee_client_core::manaplan::Plan> {
     let Restrained {
+        deaths_matter,
         kept: plain,
         dropped,
         touched,
@@ -491,6 +492,17 @@ fn plan_spend(
         }
     })
     .and_then(|plan| sacrifices_last(view, plan))
+    // A permanent that sacrifices itself (a Treasure, Lotus Petal) asks
+    // nothing and is paid in the window the cast opens, after the cast. A
+    // plan with a tap that asks is tapped before the cast instead, and then
+    // its death's trigger would stand in the way of a spell that waits.
+    .filter(|plan| {
+        !(deaths_matter
+            && plan_asks(Some(view), plan)
+            && plan.steps.iter().any(|step| {
+                tap_parts(view, step.source, step.tap).contains(&CostPart::SacrificeSelf)
+            }))
+    })
 }
 
 /// The cost parts of the ability `tap` activates on `id`; none for the
@@ -521,17 +533,17 @@ const fn spends_a_hand_card(part: &CostPart) -> bool {
     )
 }
 
-/// Whether a cost part puts a permanent into a graveyard: a sacrifice, of
-/// another permanent or of the source itself.
-const fn sacrifices(part: &CostPart) -> bool {
-    matches!(
-        part,
-        CostPart::Sacrifice(_) | CostPart::SacrificeX(_) | CostPart::SacrificeSelf
-    )
+/// Whether a cost part sacrifices another permanent, which asks the player
+/// which: such a tap is made before the cast, never in its window.
+const fn sacrifices_another(part: &CostPart) -> bool {
+    matches!(part, CostPart::Sacrifice(_) | CostPart::SacrificeX(_))
 }
 
 /// What [`restrained`] leaves a payment.
 struct Restrained {
+    /// Whether a death before the cast may set off a trigger that stops it
+    /// (a sorcery-speed spell, a board that may hear a death).
+    deaths_matter: bool,
     /// The sources, less what the payment may not spend.
     kept: Vec<Source>,
     /// The permanents left out whole.
@@ -560,8 +572,10 @@ struct Restrained {
 ///   Blood Artist anywhere on the battlefield) puts that trigger on the stack
 ///   before the spell is cast (CR 603.3), and a sorcery-speed spell is then
 ///   refused (CR 307.1), with the creature gone and the mana floating. Where
-///   the board may hear a death ([`death_may_trigger`]) no sacrifice pays such
-///   a spell.
+///   the board may hear a death ([`death_may_trigger`]) no sacrifice of
+///   another permanent pays such a spell. A permanent that sacrifices itself
+///   asks nothing and is paid after the cast, in its window ([`plan_spend`]
+///   refuses it only beside a tap that asks).
 fn restrained(view: &PlayerView, spend: Spend, plain: &[Source]) -> Restrained {
     let hand = baylee_client_core::decision::hand(view);
     let spell = match spend {
@@ -580,7 +594,7 @@ fn restrained(view: &PlayerView, spend: Spend, plain: &[Source]) -> Restrained {
     // discard spends out of `spare`.
     let allowed = |id: baylee_core::ids::ObjectId, tap: Tap, spare: &mut usize| {
         let parts = tap_parts(view, id, tap);
-        if no_sacrifice && parts.iter().any(sacrifices) {
+        if no_sacrifice && parts.iter().any(sacrifices_another) {
             return false;
         }
         let mut wanted = 0;
@@ -604,6 +618,7 @@ fn restrained(view: &PlayerView, spend: Spend, plain: &[Source]) -> Restrained {
         true
     };
     let mut out = Restrained {
+        deaths_matter: no_sacrifice,
         kept: Vec::with_capacity(plain.len()),
         dropped: Vec::new(),
         touched: Vec::new(),

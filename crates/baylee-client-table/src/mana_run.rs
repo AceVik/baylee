@@ -298,6 +298,14 @@ pub fn advance_mana_run(duel: &mut Duel) {
         // on from the priority that follows the answer.
         Pending::ChooseCards { player, .. } | Pending::ChooseTargets { player, .. }
             if *player == seat && duel.mana_run.as_ref().is_some_and(|r| r.asked) => {}
+        // And what that answer set off: a creature sacrificed for mana dies,
+        // and another player's trigger on its death (their Blood Artist) asks
+        // that player for its target before this seat has priority again.
+        // Not the game moving on: the run goes on from the priority after it.
+        other
+            if !matches!(other, Pending::Priority { .. })
+                && other.asked().is_some_and(|asked| asked != seat)
+                && duel.mana_run.as_ref().is_some_and(|r| r.asked) => {}
         // Mana abilities do not use the stack, so priority never leaves the
         // seat in the middle of a plan. Anything else means the game moved on
         // without us and the plan is void.
