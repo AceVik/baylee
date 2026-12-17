@@ -203,6 +203,15 @@ pub(super) fn run(
     Ok(None)
 }
 
+/// Replays the run on a fresh table and resumes its record.
+///
+/// No Mana-AI is seated, neither for the fresh play (`session`) nor for the
+/// resume, on purpose: the solver plays the planner's payment alone, so a
+/// run is a function of the preset and the actions, and the record it resumes
+/// is its own planner-paid one. A net seated only at the resume would refuse
+/// that record wherever the net pays differently. (A hosted challenge pays
+/// with the net by default; whether the solver should too is an owner
+/// decision, not made here.)
 pub(super) fn verify_fresh(preset: &GamePreset, run: &Run) -> Result<()> {
     let mut fresh = session(preset)?;
     let mut record = Vec::new();
