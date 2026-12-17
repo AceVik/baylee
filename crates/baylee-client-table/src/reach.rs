@@ -284,7 +284,19 @@ pub(super) fn reachable(duel: &Duel) -> std::collections::HashSet<ObjectId> {
                 })
                 // Its timing is the engine's too: `payable` is asked with every
                 // rule but the mana (CR 903.8), so a sorcery-speed commander
-                // is never in it on an opponent's turn.
+                // is never in it on an opponent's turn. But `payable` names a
+                // card for any way it may be cast, and the front is priced
+                // here: where the engine names ways and the ordinary one is
+                // not among them (an adventurer commander on an opponent's
+                // turn, castable only as its instant), the front is no way in,
+                // as for a hand card. The other ways stay unlit from here.
+                .filter(|c| {
+                    let ways = crate::mana_run::named_ways(legal, c.object);
+                    ways.is_empty()
+                        || ways.iter().any(|(kind, _)| {
+                            matches!(kind, baylee_engine::choice::CastModeKind::Normal)
+                        })
+                })
                 .filter(|c| {
                     commander_cost(c).is_some_and(|cost| {
                         affordable(c.object, c.card, cost.with_more_generic(2 * c.casts))
