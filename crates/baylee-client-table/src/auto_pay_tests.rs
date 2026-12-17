@@ -303,3 +303,42 @@ fn an_overload_alone_in_reach_is_armed_at_its_own_price() {
         "seven Islands paid the overload"
     );
 }
+
+/// An alternative cost alone in reach that does more than lower the price
+/// is named before anything is tapped: Mulldrifter beside three Islands is
+/// cast only for its evoke `{2}{U}`, which sacrifices it as it enters, so
+/// the click opens a chooser of one row, as a dash alone does. The row arms
+/// the evoke, remembered as the way. Before, the card was lit and the click
+/// refused it, as Skewer's was.
+#[test]
+fn an_evoke_alone_in_reach_is_named_by_a_chooser_of_one_row() {
+    let engine = table_holding(&["Island"; 3], &[], &["Mulldrifter"]);
+    let mut duel = Duel::default();
+    sync(&mut duel, &engine);
+    let drifter = in_hand(&duel, "Mulldrifter");
+    assert!(duel.reachable.contains(&drifter), "the evoke is in reach");
+    assert_eq!(input::activate_card(&mut duel, drifter), Answer::Took);
+    assert!(duel.armed.is_none(), "nothing is armed unnamed");
+    let kinds: Vec<CastModeKind> = duel
+        .cast_menu
+        .as_ref()
+        .expect("a chooser")
+        .modes
+        .iter()
+        .map(|mode| mode.kind)
+        .collect();
+    assert_eq!(kinds, [CastModeKind::Alternative(0)]);
+    input::take_cast_row(&mut duel, 0);
+    assert_eq!(
+        duel.cast_answer,
+        Some((drifter, CastModeKind::Alternative(0)))
+    );
+    let Some(Armed {
+        deed: Deed::Run { plan, .. },
+        ..
+    }) = &duel.armed
+    else {
+        panic!("the row arms the evoke, got {:?}", duel.armed);
+    };
+    assert_eq!(plan.taps(), 3);
+}

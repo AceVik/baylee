@@ -7412,15 +7412,20 @@ until it was listed (11.11.2026): the creature's `{1}{U}{U}` is out of
 reach, Petty Theft's `{1}{U}` is not. Alone in reach it is a chooser of one
 row, as a kicker is, so the row says which spell the click casts.
 
-An alternative cost or a mode with a price of its own alone in reach is
-armed by the click itself (`input::sole_way`), as its row would arm it: the
-way is remembered in `cast_answer` and paid at its own price. Skewer the
-Critics beside two Mountains after an opponent lost life is named by the
-engine at `{2}{R}` and for spectacle at `{R}`; the click planned the printed
-cost only, found nothing, and refused a card the highlight had lit (report
-01a263cb, `auto_pay_tests`). The hover shows the same way (`mana_for` falls
-back to the first way in reach that is not the printed cost). A card the
-engine already casts off the pool keeps its own path.
+A way alone in reach that only the lands' taps reach and that is not the
+printed cost was lit and then refused: the click planned the printed cost
+only and found nothing (report 01a263cb: Skewer the Critics beside two
+Mountains after an opponent lost life, named by the engine at `{2}{R}` and
+for spectacle at `{R}`). A price the turn lowers and nothing more (spectacle,
+surge, prowl, freerunning: `castmodes::lowered_by_the_turn`) and a mode with
+a price of its own (an overload-only Cyclonic Rift) are armed by the click
+itself (`input::sole_way`), as their row would arm them: the way is
+remembered in `cast_answer` and paid at its own price. Any other alternative
+cost alone in reach (an evoke, which sacrifices the creature; a pitch) is a
+chooser of one row, as a dash is, so the row says what the cast costs
+besides mana. The hover shows the way too (`mana_for` falls back to the
+first way in reach that is not the printed cost). A card the engine already
+casts off the pool keeps its own path (`auto_pay_tests`).
 
 Flash an effect grants by a filter (Sigarda's Aid's "Aura and Equipment
 spells", CR 601.3b) rides on no field of the view, so where the card's own

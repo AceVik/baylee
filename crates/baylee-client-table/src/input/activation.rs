@@ -503,7 +503,7 @@ pub(super) fn cast_rows_for(duel: &Duel, object: ObjectId) -> Option<crate::Cast
 
 /// The one way a card the lands reach can be cast, where that way is not
 /// its printed cost and the chooser does not name it alone
-/// ([`cast_menu_for`]): an alternative cost (spectacle's `{R}` after an
+/// ([`cast_menu_for`]): a price the turn lowers (spectacle's `{R}` after an
 /// opponent lost life, CR 702.137a, beside a `{2}{R}` the lands do not pay),
 /// a mode with a price of its own (a Cyclonic Rift with nothing to bounce,
 /// overloaded).
@@ -568,9 +568,36 @@ pub(crate) fn cast_menu_for(duel: &Duel, object: ObjectId) -> Option<crate::Cast
                     // face, modes and kicker are the answer to the engine's
                     // later question, not an ordinary cast from the hand.
                     | baylee_engine::choice::CastModeKind::LibraryTopLife { .. }
-            )
+            ) || named_before_the_taps(duel, object, m.kind)
         }))
     .then_some(menu)
+}
+
+/// Whether an alternative cost alone in reach of a click that taps lands
+/// first is named by a chooser of one row: every one but a price the turn
+/// lowers and nothing else (spectacle, surge, prowl, the Assassins'
+/// freerunning). An evoke sacrifices the creature, a pitch exiles a card
+/// from the hand: the row says so before anything is tapped, as a dash's
+/// does. A card the engine casts off the pool as it stands keeps its path.
+fn named_before_the_taps(
+    duel: &Duel,
+    object: ObjectId,
+    kind: baylee_engine::choice::CastModeKind,
+) -> bool {
+    let baylee_engine::choice::CastModeKind::Alternative(index) = kind else {
+        return false;
+    };
+    let castable = duel
+        .interaction
+        .as_ref()
+        .and_then(Interaction::legal_actions)
+        .is_some_and(|legal| legal.castable.contains(&object));
+    !castable
+        && duel.reachable.contains(&object)
+        && duel
+            .view
+            .as_ref()
+            .is_some_and(|view| !crate::castmodes::lowered_by_the_turn(view, object, index))
 }
 
 /// Arms a deed. The prompt bar draws what is armed, and the way out of it.
