@@ -1072,7 +1072,8 @@ browser client), on the machine that hosts the games meanwhile. The
 server's side, and how to switch it on or back, is `docs/deploy-hooks.md`
 §"Release packages".
 
-**What is published**, while `SERVER_PACKAGES` in `release.yml` is `on`: a
+**What is published**, while `SERVER_PACKAGES` in `release.yml` is `on` (it is
+`off` until the server key is set up, §"The server key, once"): a
 pre-release of its own, tagged `server/<tag>` at the release's commit,
 never "latest", with three assets:
 
@@ -1223,9 +1224,12 @@ The owner does this once, on their own machine, before the first tag with
    (`docs/deploy-hooks.md` §"Release packages").
 5. The seed backed up offline. A lost seed is replaced, never recovered:
    rotate as below.
-
-Without the secret or with no listed key, a tag still publishes its clients;
-`server-sign` fails and the server package is not published.
+6. `SERVER_PACKAGES: 'on'` in `release.yml`, landed with (or before) the
+   release commit. It is `off` until then, so nothing of this runs: with it
+   `on` and no secret or no listed key, a tag would still publish its
+   clients, but build the server package for nothing and fail in
+   `server-sign`. A dry run with it `on` builds, packs and self-tests the
+   package without any key.
 
 ### Rotating the server key
 

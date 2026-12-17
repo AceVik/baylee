@@ -84,10 +84,14 @@ env:
   # fixes had to go out that evening; Windows' training alone took 2.5 h).
   CLIENT_PROFILES: 'off'
   # `on`: a tag builds, signs and publishes the server package, and a dry run
-  # builds and self-tests it (`server-package`); `off`: neither, and the
-  # production server builds the tag itself where it is set to (`docs/
-  # deploy-hooks.md` §"Release packages"). From 0.4.2 (owner, 16.12.2026).
-  SERVER_PACKAGES: 'on'
+  # builds and self-tests it (`server-build`, `server-package`); `off`:
+  # neither, and the production server builds the tag itself as before
+  # (`docs/deploy-hooks.md` §"Release packages"). For 0.4.2 (owner,
+  # 16.12.2026), but `off` until the owner has made the server key and set
+  # BAYLEE_SERVER_SIGNING_KEY in `server-release` (`docs/releasing.md`
+  # §"The server key, once"): `on` before that, every tag would build the
+  # package and fail to sign it.
+  SERVER_PACKAGES: 'off'
 
 jobs:
   # `version`, `legacy-archives` and `notes` hold no write token and no
