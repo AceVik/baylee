@@ -346,8 +346,8 @@ no leaves the card in exile. Below it the cast begins at once. The revision is f
 only when non-zero.
 Revision 3 completes Arcane Denial, a stub until then: its stub stays in
 `crates/cards/src/legacy` (`fixed_in` 3), so a game and the training
-encoding below revision 3 see the card as before. Mindbreak Trap joins the
-pool in the same revision; a card added to the pool shifts the training
+encoding below revision 3 see the card as before. Mindbreak Trap and Inga and
+Esika join the pool in the same revision; a card added to the pool shifts the training
 vocabulary of every revision (`convert4 --rules-revision`), though every
 record replays as before. Mana remembers whether a creature made it
 (`ManaProvenance::from_creature`, read by Inga and Esika's "if three or
