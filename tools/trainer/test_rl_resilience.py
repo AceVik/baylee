@@ -101,8 +101,9 @@ class ResumeEquivalence(unittest.TestCase):
         full, start = self.reference(args)
         self.assertEqual(full.progress['attempts'], 6)
         windows = [attempts for attempts, window, _ in full.saves if window]
-        # Each epoch is two groups and closes with a gate: steps 1, 3 and 5 stop mid-epoch and mid-window.
-        self.assertEqual(windows, [1, 3, 5])
+        # Each epoch is two groups and closes with a gate: steps 1, 3 and 5 stop mid-epoch and mid-window,
+        # steps 2, 4 and 6 are the windows saved with their gate due, before it runs.
+        self.assertEqual(windows, [1, 2, 3, 4, 5, 6])
         self.assertGreaterEqual(len(full.saves), 8)
         for attempts, window, payload in full.saves:
             with self.subTest(attempts=attempts, window=window):
@@ -168,6 +169,30 @@ class ResumeEquivalence(unittest.TestCase):
                 attempts, _, payload = run.saves[-1]
                 self.assertEqual(attempts, at)   # the stepped weights come with the advanced cursor
                 self.assert_same_run(self.resumed(payload, args, start), full)
+
+    def test_a_due_gate_saves_its_window_first_and_a_resume_with_the_gate_due_reruns_it(self):
+        args = settings(checkpoint_every=0)
+        full, start = self.reference(args)
+        net, data = self.fixture()
+        run = Run(self, net, data, args)
+        run.source, before, real = self.reference_source, [], E.collection_divergence
+
+        def gate(*a, **k):
+            before.append((run.progress['attempts'], run.saves[-1][0], run.saves[-1][1]))
+            return real(*a, **k)
+
+        with unittest.mock.patch.object(E, 'collection_divergence', gate):
+            run()
+        self.assertEqual(len(before), 3)
+        for attempts, saved, window in before:
+            self.assertEqual((attempts, window), (saved, True))
+        due = [payload for _, window, payload in run.saves if window and torch.load(
+            io.BytesIO(payload), weights_only=False)['window']['gate_due']]
+        self.assertEqual(len(due), 3)   # one write per gate, none again for a state saved already
+        for payload in due:
+            again = self.resumed(payload, args, start)
+            self.assertFalse(again.saves[0][1])   # its first save is the gate's gated state
+            self.assert_same_run(again, full)
 
     def test_a_gate_that_fails_after_a_resume_restores_the_gated_state_of_before_the_stop(self):
         args = settings(target_kl=1e-3)

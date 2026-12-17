@@ -281,8 +281,9 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
     Between gates, every `args.checkpoint_every` steps (0: never) `save(window)` writes the state
     with its window: the steps since the gate (`pending`), the gated snapshot a failed gate restores
     (`audited`) and whether the gate is due (`gate_due`: stopped between a window's last step and its
-    gate). `resume` is such a window (None: a gated state): the run then continues at the exact group
-    cursor and gate schedule it stopped at, bit for bit as if it had not stopped.
+    gate; a due gate saves that state first, unless it is saved already). `resume` is such a window
+    (None: a gated state): the run then continues at the exact group cursor and gate schedule it
+    stopped at, bit for bit as if it had not stopped.
 
     A group whose data fails (`data_error`) or whose loss or gradient is non-finite is quarantined:
     logged with its epoch and group, counted in `progress['health']`, and skipped without a step.
@@ -307,6 +308,9 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
         state['saved'] = (progress['attempts'], progress['epoch'], progress['next_batch'], state['gate_due'],
                           len(pending))
 
+    def current():
+        return (progress['attempts'], progress['epoch'], progress['next_batch'], state['gate_due'], len(pending))
+
     def checkpoint():
         """The state now, exactly resumable: a gated state alone, else with its window."""
         with preempt.critical():
@@ -317,6 +321,9 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
             mark_saved()
             if not health['nonfinite_streak']:
                 state['good'] = _snapshot(net, optimizer, progress)
+
+    if state['gate_due']:
+        mark_saved()   # a window resumed with its gate due is the saved state
 
     def gate():
         drift = Drift(source)
@@ -339,6 +346,8 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
     def close_window():
         """The due gate over the window's steps: kept, or rolled back to the gated state (False: stop)."""
         nonlocal audited, pending
+        if state['saved'] != current():
+            checkpoint()   # the audit takes long and a runtime can vanish in it: the window is saved first
         kept, reason, divergence, report = gate()
         with preempt.critical():
             for entry in pending:
@@ -473,10 +482,9 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
                 audited = _snapshot(net, optimizer, progress)
                 state['good'] = audited
     except preempt.Preempted:
-        current = (progress['attempts'], progress['epoch'], progress['next_batch'], state['gate_due'], len(pending))
         print('[episode-ppo-preempted] ' + json.dumps(dict(attempts=progress['attempts'], epoch=progress['epoch'],
               next_batch=progress['next_batch'], gate_due=state['gate_due'], pending=len(pending),
-              saved_already=state['saved'] == current), sort_keys=True), flush=True)
-        if state['saved'] != current:
+              saved_already=state['saved'] == current()), sort_keys=True), flush=True)
+        if state['saved'] != current():
             checkpoint()   # its section re-raises the request once the file is written
         raise
