@@ -177,6 +177,9 @@ impl Build<'_> {
     /// from `PATH`, which a systemd unit's `PATH` may not have, so the
     /// cargo's directory comes first.
     pub fn play(&self, trunk: &str, dist: &Path) -> bool {
+        // trunk runs in the client's directory: a relative `--dist` would land
+        // there, and the page be looked for here.
+        let dist = &self.root.join(dist);
         let cargo_dir = Path::new(self.cargo)
             .parent()
             .map_or_default(Path::to_path_buf);

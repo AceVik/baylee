@@ -189,6 +189,9 @@ fn part(name: &str, out: &Path, commit: &str) -> Run {
         )));
     }
     let (root, [cargo, rustc, rustup]) = builder_here(commit)?;
+    // Steps run in directories of their own (trunk in the client's): a
+    // relative `out` would land beside each of them, not here.
+    let out = &root.join(out);
     let build = Build {
         who: TAG,
         root: &root,

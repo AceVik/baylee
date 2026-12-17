@@ -291,3 +291,87 @@ fn pack_refuses_parts_that_do_not_make_one_package() {
         assert!(said(&packed).contains(what), "{what}: {}", said(&packed));
     }
 }
+
+/// A stand-in program that runs `body` (bash).
+fn stand_in(dir: &Path, name: &str, body: &str) -> std::path::PathBuf {
+    let path = dir.join(name);
+    std::fs::write(&path, format!("#!/usr/bin/env bash\n{body}\n")).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@example.test")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@example.test")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {}", said(&out));
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+/// `part trees <out>` with a relative `out`, as the release workflow gives
+/// it: trunk runs in the client's directory and writes its `--dist` from
+/// there, so a relative path would land under `crates/baylee-client/`; the
+/// part must end up where it was asked for, in the checkout's root.
+#[test]
+fn a_part_lands_where_it_was_asked_for_wherever_its_steps_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("checkout");
+    std::fs::create_dir_all(root.join("crates/baylee-client")).unwrap();
+    std::fs::create_dir_all(root.join("web/feedback")).unwrap();
+    std::fs::write(root.join("crates/baylee-client/index.html"), "<html>").unwrap();
+    std::fs::write(root.join("web/feedback/package.json"), "{}").unwrap();
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    git(&root, &["commit", "-q", "-m", "a checkout"]);
+    let commit = git(&root, &["rev-parse", "HEAD"]);
+    let stubs = dir.path().join("stubs");
+    std::fs::create_dir(&stubs).unwrap();
+    // As the real ones: trunk writes `--dist` relative to where it runs,
+    // npm builds `dist/` in the UI's directory.
+    let trunk = stand_in(
+        &stubs,
+        "trunk",
+        r#"while [ $# -gt 0 ]; do [ "$1" = --dist ] && dist=$2; shift; done
+mkdir -p "$dist/assets" && echo '<html>play' > "$dist/index.html" && echo js > "$dist/assets/boot.js""#,
+    );
+    let npm = stand_in(
+        &stubs,
+        "npm",
+        r#"[ "$1" = run ] && { mkdir -p dist && echo '<html>feedback' > dist/index.html; }; exit 0"#,
+    );
+    let rustc = stand_in(&stubs, "rustc", r#"echo "rustc 1.99.0 (stand-in)""#);
+    let out = Command::new(env!("CARGO_BIN_EXE_baylee-server-package"))
+        .args(["part", "trees", "server-part-trees", "--commit", &commit])
+        .current_dir(&root)
+        .env("TRUNK", &trunk)
+        .env("NPM", &npm)
+        .env("RUSTC", &rustc)
+        .env("CARGO", stubs.join("no-cargo"))
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", said(&out));
+    let part = root.join("server-part-trees");
+    assert_eq!(
+        std::fs::read_to_string(part.join("trees/play/index.html")).unwrap(),
+        "<html>play\n"
+    );
+    assert!(part.join("trees/play/assets/boot.js").is_file());
+    assert!(part.join("trees/feedback-web/index.html").is_file());
+    assert_eq!(
+        std::fs::read_to_string(part.join("commit")).unwrap().trim(),
+        commit
+    );
+    assert!(
+        !root.join("crates/baylee-client/server-part-trees").exists(),
+        "the part landed in the client's directory"
+    );
+}
