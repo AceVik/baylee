@@ -1767,3 +1767,29 @@ fn tokens_localize_names_and_type_lines_in_german_and_emblems_read_as_emblem() {
         "Token Artifact Creature — Soldier"
     );
 }
+
+/// Report 01a280a4: a Forest under a Mycosynth Lattice has a type line no
+/// printing has, built of the engine's English words, and the German
+/// preview read "Basic Artifact Land — Forest". It reads the player's
+/// language now, as the printed line beside it does.
+#[test]
+fn a_changed_type_line_reads_the_player_s_language() {
+    let texts = crate::cardtext::CardTexts::filed_for_its_language(
+        crate::cardtext::fixture::german("Forest", "Wald", None),
+    );
+    let mut forest = crate::registry_printed(40, 0, "Forest");
+    let face = &baylee_cards::by_index(forest.card.expect("printed").index)
+        .expect("in the pool")
+        .faces[0];
+    forest.supertypes = face.supertypes;
+    forest.subtypes = SubtypeSet::EMPTY;
+    for subtype in face.subtypes {
+        forest.subtypes.insert(*subtype);
+    }
+    // Its print's types: the printed line, in German as served.
+    let printed = of_object(&forest, None, &texts);
+    assert_ne!(printed.type_line, "Artefakt, Standardland — Wald");
+    forest.types = forest.types.union(TypeSet::ARTIFACT);
+    let changed = of_object(&forest, None, &texts);
+    assert_eq!(changed.type_line, "Artefakt, Standardland — Wald");
+}

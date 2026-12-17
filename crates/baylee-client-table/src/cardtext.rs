@@ -357,6 +357,16 @@ impl CardTexts {
         texts
     }
 
+    /// [`Self::filed`], read by a player of the entry's own language: what
+    /// a face built from it puts into that language beside the served words.
+    #[cfg(test)]
+    pub fn filed_for_its_language(entry: CardTextEntry) -> Self {
+        let lang = entry.lang.clone();
+        let mut texts = Self::filed(entry);
+        texts.lang = lang;
+        texts
+    }
+
     /// Files entries by the card their `oracle_id` names, and returns how
     /// many were filed.
     ///

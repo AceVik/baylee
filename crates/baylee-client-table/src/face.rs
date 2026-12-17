@@ -174,6 +174,15 @@ pub fn of_object(
         } else if object.keywords == 0 && object.ability_sources.is_empty() {
             face.text_pending = false;
         }
+    } else if printed
+        .map(printed_types)
+        .is_some_and(|types| !types.hold_for(object))
+    {
+        // An effect changed its types, so the face reads the line built of
+        // the engine's English type words, which no printing says: "Basic
+        // Artifact Land — Forest" under a Mycosynth Lattice stood in English
+        // in a German preview (report 01a280a4).
+        face.type_line = baylee_client_core::type_names::type_line(&face.type_line, lang);
     }
     for change in &object.word_changes {
         let kind = if change.basic_land_type {
