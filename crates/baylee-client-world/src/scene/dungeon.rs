@@ -150,8 +150,15 @@ pub(crate) struct Wall(pub(super) Vec2);
 impl Wall {
     /// Clip the sight line against both sides of the footprint. Only the
     /// part between the traveller's feet and the coping can be occluded.
-    pub(super) fn crossed(&self, delta: Vec2, direction: Vec2, rise: f32, height: f32) -> bool {
-        let half = self.0 + Vec2::splat(0.32);
+    pub(super) fn crossed(
+        &self,
+        delta: Vec2,
+        direction: Vec2,
+        rise: f32,
+        height: f32,
+        margin: f32,
+    ) -> bool {
+        let half = self.0 + Vec2::splat(0.32 + margin);
         let mut enter = 0.0_f32;
         let mut leave = height / rise.max(0.01);
         for axis in 0..2 {
@@ -263,14 +270,15 @@ mod tests {
                 camera.normalize(),
                 19.5 / camera.length(),
                 1.96,
+                0.,
             )
         };
         assert!(blocked(-14.0, 1.1));
         assert!(!blocked(0.0, 7.0));
         assert!(!blocked(0.0, -2.0));
         assert!(!blocked(-16.5, 1.1));
-        assert!(wall.crossed(Vec2::Y, Vec2::Y, 1.0, 1.96));
-        assert!(!wall.crossed(Vec2::new(-17.0, 1.0), Vec2::Y, 1.0, 1.96));
+        assert!(wall.crossed(Vec2::Y, Vec2::Y, 1.0, 1.96, 0.));
+        assert!(!wall.crossed(Vec2::new(-17.0, 1.0), Vec2::Y, 1.0, 1.96, 0.));
     }
 
     #[test]

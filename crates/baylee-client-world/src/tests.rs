@@ -188,6 +188,67 @@ fn test_surface(app: &mut App) -> Entity {
 }
 
 #[test]
+fn nameplate_tracks_the_camera_projection_on_the_same_zoom_frame() {
+    use bevy::camera::{CameraUpdateSystems, RenderTargetInfo};
+
+    // Stand in for Bevy's renderer in the headless scene.
+    fn project(mut camera: Query<(&mut Camera, &mut Projection), With<WorldCamera>>) {
+        let (mut camera, mut projection) = camera.single_mut().unwrap();
+        projection.update(800., 600.);
+        camera.computed.clip_from_view = projection.get_clip_from_view();
+        camera.computed.target_info = Some(RenderTargetInfo {
+            physical_size: UVec2::new(800, 600),
+            scale_factor: 1.,
+        });
+    }
+
+    let mut app = scene();
+    let mut town = snapshot(Zone::Town);
+    town.npcs.clear();
+    town.me.at = Point::default();
+    town.actors.push(guest(Point { x: 20, z: 0 }));
+    app.insert_resource(WorldClient {
+        phase: Phase::Exploring,
+        view: Some(Box::new(town)),
+        reduce_motion: true,
+        ..default()
+    })
+    .add_systems(PostUpdate, project.in_set(CameraUpdateSystems));
+    app.update();
+    let world = app.world_mut();
+    let mut nodes = world.query_filtered::<&mut ComputedNode, With<actors::Label>>();
+    let extent = Vec2::new(72., 24.);
+    nodes.single_mut(world).unwrap().size = extent;
+    let mut cameras = world.query_filtered::<(&Camera, &GlobalTransform), With<WorldCamera>>();
+    let mut plates = world.query::<(&actors::Label, &UiTransform, &Visibility)>();
+
+    for zoom in [10., 22.] {
+        app.world_mut().resource_mut::<Stage>().requested_zoom = zoom;
+        app.update();
+        let world = app.world();
+        assert!((world.resource::<Stage>().zoom - zoom).abs() < 1e-5);
+        let (camera, lens) = cameras.single(world).unwrap();
+        let (label, pose, show) = plates.single(world).unwrap();
+        let actor = world.entity(label.0);
+        let at = actor.get::<Transform>().unwrap().translation;
+        let height = actor.get::<avatar::Avatar>().unwrap().label_height();
+        let pixel = camera
+            .world_to_viewport(lens, at + Vec3::Y * height)
+            .unwrap();
+        assert_eq!(*show, Visibility::Visible);
+        let Val2 {
+            x: Val::Px(x),
+            y: Val::Px(y),
+        } = pose.translation
+        else {
+            panic!("expected a pixel anchor");
+        };
+        let anchor = Vec2::new(x + extent.x * 0.5, y + extent.y);
+        assert!(anchor.distance(pixel) < 0.01, "{anchor:?} vs {pixel:?}");
+    }
+}
+
+#[test]
 fn projected_clicks_go_to_the_hud_then_the_inhabitant_or_terrain() {
     use baylee_world_protocol::{Command as Intent, NpcRole, Point};
     use bevy::camera::RenderTargetInfo;

@@ -152,6 +152,44 @@ fn pin(game: &mut App, subject: Subject) -> (Entity, UiTransform) {
 }
 
 #[test]
+fn hunt_pointer_stays_on_one_patrol_until_another_is_clearly_closer() {
+    let mut game = app();
+    let mut view = snapshot();
+    view.me.at = Point::default();
+    view.me.active = Some(21);
+    view.npcs[0].role = NpcRole::Enemy;
+    view.npcs[0].at.x = -220;
+    let mut east = view.npcs[0].clone();
+    east.id = 19;
+    east.at.x = 221;
+    view.npcs.push(east);
+    show(&mut game, Event::View(view.clone()));
+    let [west, east] = [0, 1].map(|i| pin(&mut game, Subject::Inhabitant(i)).0);
+    let visible =
+        |game: &App, id| game.world().get::<Visibility>(id) == Some(&Visibility::Inherited);
+    assert!(visible(&game, west) && !visible(&game, east));
+    for (x, prefer_west) in [(219, true), (211, false), (221, false)] {
+        show(
+            &mut game,
+            Event::Motion {
+                zone: Zone::Town,
+                actors: vec![],
+                npcs: vec![NpcPosition {
+                    id: 19,
+                    at: Point { x, z: 0 },
+                }],
+            },
+        );
+        assert_eq!(visible(&game, west), prefer_west);
+        assert_eq!(visible(&game, east), !prefer_west);
+    }
+    view.npcs.pop();
+    show(&mut game, Event::View(view));
+    let west = pin(&mut game, Subject::Inhabitant(0)).0;
+    assert!(visible(&game, west));
+}
+
+#[test]
 fn illustrated_destination_rows_follow_geography_but_keep_their_server_index() {
     use crate::tests::layout::{bounds, layout};
     for size in [UVec2::new(1280, 720), UVec2::new(1920, 1080)] {

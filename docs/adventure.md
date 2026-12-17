@@ -133,6 +133,13 @@ in the sound settings. The new areas add no quests or spoken lines.
 
 ### Finding your way
 
+Walking uses the gameplay frame limit. Movement keeps the scene active
+even on a long route without fresh input. An idle hero can return to the
+configured rest rate. The deck builder follows normal menu pacing. While
+zooming, nameplates use the same camera projection as the scene. When a
+hunt allows several targets, the minimap keeps the current patrol marked
+until another is at least half a metre closer or the target disappears.
+
 Click an NPC directly or press **E** to interact with the closest available
 target in reach. Select the quest title below the greeting to inspect its
 details and rewards before accepting or handing it in. After a hand-in,

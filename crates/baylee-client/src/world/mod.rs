@@ -50,6 +50,8 @@ fn request_report(
 
 fn install_bridge(app: &mut App) {
     app.init_resource::<WorldClient>()
+        .init_resource::<crate::quality::WorldPosition>()
+        .add_systems(PostUpdate, track_exploration)
         .init_resource::<Visit>()
         .init_resource::<discovery::Discovery>()
         .add_systems(
@@ -96,6 +98,24 @@ fn install_bridge(app: &mut App) {
             PostUpdate,
             (decks::synchronize, send).chain().run_if(visiting),
         );
+}
+
+/// A visit can survive a duel or an open deck builder. Only the visible
+/// world uses exploration pacing, and an unchanged hero can still idle.
+fn track_exploration(
+    destination: Res<State<Destination>>,
+    client: Res<WorldClient>,
+    mut position: ResMut<crate::quality::WorldPosition>,
+) {
+    let at = if *destination.get() == Destination::Adventure && client.phase == Phase::Exploring {
+        client
+            .view
+            .as_ref()
+            .map(|view| (view.me.at.x, view.me.at.z))
+    } else {
+        None
+    };
+    position.set_if_neq(crate::quality::WorldPosition(at));
 }
 
 fn visiting(destination: Res<State<Destination>>) -> bool {
