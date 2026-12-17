@@ -131,9 +131,13 @@ def group_terms(net, dataset, histories, prefixes, device, lanes, clip_eps=.2, b
 
 
 def episode_step(net, optimizer, dataset, histories, prefixes, device, lanes,
-                 clip_eps=.2, beta_kl=.02, beta=None):
+                 clip_eps=.2, beta_kl=.02, beta=None, commit=None):
     """Accumulate one group's PPO gradient over its complete histories and take one step.
-    With `beta` (per segment, see `group_terms`) the anchor weight is the segment's, `beta_kl` is not used."""
+    With `beta` (per segment, see `group_terms`) the anchor weight is the segment's, `beta_kl` is not used.
+    The forward and backward passes are interruptible; the clip, the step and `commit(record)` (the
+    caller's bookkeeping of the step) form one `preempt.critical` section, so a stop request never
+    sees stepped weights with an unadvanced cursor."""
+    from . import preempt
     if beta is not None:
         beta_kl = 1.
     decisions, frames = group_counts(dataset, histories)
@@ -153,10 +157,18 @@ def episode_step(net, optimizer, dataset, histories, prefixes, device, lanes,
             if not bool(torch.isfinite(loss)):
                 raise FloatingPointError('Nonfinite PPO loss')
             loss.backward()
-        norm = torch.nn.utils.clip_grad_norm_(net.parameters(), 1, error_if_nonfinite=True)
-        optimizer.step()
+        with preempt.critical():
+            norm = torch.nn.utils.clip_grad_norm_(net.parameters(), 1, error_if_nonfinite=True)
+            optimizer.step()
+            record = _step_record(decisions, frames, histories, norm, totals, beta_kl)
+            if commit is not None:
+                commit(record)
     finally:
         net.clear_structure()
+    return record
+
+
+def _step_record(decisions, frames, histories, norm, totals, beta_kl):
     per_decision = max(decisions, 1)
     return dict(histories=len(histories), decisions=decisions, frames=frames, grad_norm=float(norm),
                 policy_loss=totals['policy'] / per_decision, value_loss=.5 * totals['value'] / frames,
@@ -399,12 +411,35 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
                 if progress['attempts'] >= args.max_steps:
                     break
                 error = None
+                booked = []
                 trunk.begin()
+
+                def book(record, error=None, epoch=epoch, group_index=group_index):
+                    """The bookkeeping of one group (a step taken or a group quarantined)."""
+                    with preempt.critical():
+                        if error is None:
+                            record['update_cosine_trunk'] = trunk.cosine()
+                            health['nonfinite_streak'] = 0
+                        else:
+                            kind = 'nonfinite' if nonfinite_error(error) else 'data'
+                            record = dict(quarantined=kind, reason=f'{type(error).__name__}: {error}'[:500])
+                            health['quarantined'].append(dict(epoch=epoch, group=group_index, **record))
+                            if kind == 'nonfinite':
+                                health['nonfinite_streak'] += 1
+                        progress['attempts'] += 1
+                        progress['epoch'], progress['next_batch'] = epoch, group_index + 1
+                        pending.append(dict(epoch=epoch, group=group_index, attempt=progress['attempts'], **record))
+                        print('[episode-ppo-step] ' + json.dumps(pending[-1], sort_keys=True), flush=True)
+                        closing = progress['attempts'] >= args.max_steps or group_index == len(groups) - 1
+                        state['gate_due'] = len(pending) >= args.audit_every or closing
+                        booked.append(True)
+
                 try:
                     with step_matmul(getattr(args, 'tf32_steps', False)):
+                        # the step and its bookkeeping are one critical section (`episode_step`)
                         record = episode_step(net, optimizer, dataset, groups[group_index], prefixes, device,
                                               args.batch_size, args.clip_eps, args.beta_kl,
-                                              getattr(args, 'beta_segments', None))
+                                              getattr(args, 'beta_segments', None), commit=book)
                 except Exception as caught:   # `preempt.Preempted` is no Exception: it leaves here
                     if preempt.requested():
                         raise preempt.Preempted('stop requested') from caught
@@ -414,22 +449,10 @@ def episode_steps(net, optimizer, dataset, prefixes, device, args, progress, sou
                     optimizer.zero_grad(set_to_none=True)
                     net.clear_structure()
                     trunk.before = None
-                with preempt.critical():
-                    if error is None:
-                        record['update_cosine_trunk'] = trunk.cosine()
-                        health['nonfinite_streak'] = 0
-                    else:
-                        kind = 'nonfinite' if nonfinite_error(error) else 'data'
-                        record = dict(quarantined=kind, reason=f'{type(error).__name__}: {error}'[:500])
-                        health['quarantined'].append(dict(epoch=epoch, group=group_index, **record))
-                        if kind == 'nonfinite':
-                            health['nonfinite_streak'] += 1
-                    progress['attempts'] += 1
-                    progress['epoch'], progress['next_batch'] = epoch, group_index + 1
-                    pending.append(dict(epoch=epoch, group=group_index, attempt=progress['attempts'], **record))
-                    print('[episode-ppo-step] ' + json.dumps(pending[-1], sort_keys=True), flush=True)
-                    closing = progress['attempts'] >= args.max_steps or group_index == len(groups) - 1
-                    state['gate_due'] = len(pending) >= args.audit_every or closing
+                if error is not None:
+                    book(None, error)
+                elif not booked:
+                    book(record)
                 if len(health['quarantined']) > limit:
                     raise QuarantineExceeded(
                         f'{len(health["quarantined"])} of {len(groups) * args.epochs} PPO groups quarantined, above '

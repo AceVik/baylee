@@ -144,6 +144,31 @@ class ResumeEquivalence(unittest.TestCase):
                     again = self.resumed(payload, args, start)
                     self.assert_same_run(again, full)
 
+    def test_a_stop_request_right_after_the_optimizer_step_does_not_apply_the_group_twice(self):
+        args = settings(checkpoint_every=0)
+        full, start = self.reference(args)
+        for at in (2, 3, 5):
+            with self.subTest(at=at):
+                preempt.reset()
+                net, data = self.fixture()
+                run = Run(self, net, data, args)
+                run.source, calls, real = self.reference_source, [], run.optimizer.step
+
+                def step(*a, **k):
+                    result = real(*a, **k)
+                    calls.append(1)
+                    if len(calls) == at:
+                        preempt.request()
+                    return result
+
+                run.optimizer.step = step
+                with self.assertRaises(preempt.Preempted):
+                    run()
+                preempt.reset()
+                attempts, _, payload = run.saves[-1]
+                self.assertEqual(attempts, at)   # the stepped weights come with the advanced cursor
+                self.assert_same_run(self.resumed(payload, args, start), full)
+
     def test_a_gate_that_fails_after_a_resume_restores_the_gated_state_of_before_the_stop(self):
         args = settings(target_kl=1e-3)
         full, start = self.reference(args)
