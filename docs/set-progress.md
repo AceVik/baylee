@@ -35,7 +35,8 @@ at their old reading), the ability-line table and the script index:
   - 52 take reader rules written since their files were generated.
 - **9 cards are promoted** to `Implemented` (tests existed, rules
   unchanged); Lux Artillery changes only its pinned printing.
-- **20 files change only in source text.**
+- **20 files change only in source text**, and Dodecapod's only in the
+  reason it is held back for.
 - **Kept or held back:** Dodecapod stays a held stub. Seven cards keep
   their older reading, because the review found the current reader
   worse (`docs/generated-held-back.md`): Lazav, Familiar Stranger,

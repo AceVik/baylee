@@ -8,6 +8,10 @@ use baylee_core::generated::index;
 const P0: PlayerId = PlayerId::new(0);
 const P1: PlayerId = PlayerId::new(1);
 
+/// The rules revision from which "can't block" is a rule (`Modifier::CantBlock`)
+/// and no longer the `CANT_BLOCK` keyword (the regeneration of 17.12.2026).
+const RULE_NOT_KEYWORD_FROM: u16 = 3;
+
 // oracle_id = "d0741810-0772-47f3-a709-4739fbf85576"
 fn demoralize() -> CardIndex {
     card_index("d0741810-0772-47f3-a709-4739fbf85576")
@@ -110,7 +114,7 @@ fn demoralize_with_threshold_prevents_all_blocking_this_turn_at(revision: u16) {
     // Below revision 3 the card gave the keyword; from 3 it says "can't
     // block" as a rule (`Modifier::CantBlock`), so no keyword shows. The
     // empty block offer is the sentence either way.
-    if revision < 3 {
+    if revision < RULE_NOT_KEYWORD_FROM {
         assert!(keywords(&engine, bears).contains(KeywordSet::CANT_BLOCK));
     }
     let offer = lk::attack(&mut engine, &[giant]);

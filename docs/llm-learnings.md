@@ -9332,7 +9332,7 @@ main of 09.12.2026:
   3. `pool-dump` before and after the run, hashed per card.
   Every changed card then had one explanation. Of 96 rewritten files, 9
   changed only in coverage, 1 only in its printing, 20 only in source
-  text and 65 in play: 7 counter lines, 2 completed stubs, 2 new stubs,
+  text, 1 (Dodecapod) only in its hold-back reason, and 65 in play: 7 counter lines, 2 completed stubs, 2 new stubs,
   2 upstream fixes and 52 files that predated reader rules. `codegen
   --check` had listed 103 stale files for weeks, and that list was the
   real size of the run.
