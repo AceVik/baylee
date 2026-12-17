@@ -67,6 +67,11 @@ thread_local! {
 /// what it read and picked compares with the census's row. Where the two
 /// differ is the gap between what the net was trained on and what it is
 /// served (`docs`: the walk's prices and payments against the static ones).
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    reason = "One probe of the client's path, read top to bottom"
+)]
 fn runtime_probe(
     view: &PlayerView,
     legal: &LegalActions,
@@ -218,10 +223,7 @@ fn runtime_probe(
                 unpaid.join(", "),
                 legal.castable.iter().map(|&id| nm(id)).collect::<Vec<_>>(),
                 legal.payable.iter().map(|&id| nm(id)).collect::<Vec<_>>(),
-                view.hand
-                    .iter()
-                    .map(|h| h.name.to_string())
-                    .collect::<Vec<_>>()
+                view.hand.iter().map(|h| h.name.clone()).collect::<Vec<_>>()
             );
             diagnose_row(&own, row, &a, &b, same_demands, same_context);
         }
@@ -518,6 +520,10 @@ fn class_flags(class: &mana4::Class) -> String {
 /// engine said there; where the walk says payable and the static input does
 /// not, which kinds of permanent the walk's witness taps. Counters
 /// `diag_...` carry the answers.
+#[allow(
+    clippy::too_many_lines,
+    reason = "One disagreement's diagnosis, every question asked in turn"
+)]
 fn diagnose(
     stats: &mut Stats,
     asked: &Asked,
@@ -551,8 +557,6 @@ fn diagnose(
                 let mut witness: Option<Vec<u16>> = None;
                 let mut tried = 0_usize;
                 'size: for size in 0..=total.min(DEPTH_CAP) {
-                    let mut pick = vec![0_u16; left.len()];
-                    let mut stack: Vec<(usize, usize)> = vec![(0, size)];
                     // Every way of taking `size` permanents out of `left`.
                     fn deal(
                         at: usize,
@@ -573,6 +577,8 @@ fn diagnose(
                         pick[at] = 0;
                         false
                     }
+                    let mut pick = vec![0_u16; left.len()];
+                    let mut stack: Vec<(usize, usize)> = vec![(0, size)];
                     stack.clear();
                     let mut found = false;
                     let mut visit = |pick: &[u16]| {
@@ -707,7 +713,8 @@ fn diagnose(
 /// [`variants`]. Returns the vectors of the reading with every field.
 #[allow(
     clippy::too_many_arguments,
-    reason = "One situation's read-only pieces"
+    clippy::too_many_lines,
+    reason = "One situation's read-only pieces, every reading compared in turn"
 )]
 fn compare_static(
     view: &PlayerView,
@@ -1612,6 +1619,110 @@ pub(super) fn analyse(
     true
 }
 
+/// `MANA_RUNTIME_DIAG=1`: words one situation whose client row is not the
+/// census's: which part differs, and the candidates only one side has.
+fn diagnose_row(
+    own: &[u8],
+    row: &[u8],
+    ours: &[&[u8]],
+    theirs: &[&[u8]],
+    demands: bool,
+    context: bool,
+) {
+    use baylee_mana_net::shape2::{OFFSETS, at};
+    use std::fmt::Write as _;
+    let hex = |bytes: &[u8]| {
+        bytes.iter().fold(String::new(), |mut out, byte| {
+            let _ = write!(out, "{byte:02x}");
+            out
+        })
+    };
+    let mut text = String::from("RUNTIME_DIAG");
+    if !demands {
+        for (slot, (a, b)) in own[OFFSETS[1]..OFFSETS[2]]
+            .chunks(24)
+            .zip(row[OFFSETS[1]..OFFSETS[2]].chunks(24))
+            .enumerate()
+        {
+            if a != b {
+                let _ = write!(
+                    text,
+                    "\n  demand {slot}: client {} census {}",
+                    hex(a),
+                    hex(b)
+                );
+            }
+        }
+    }
+    if !context {
+        let _ = write!(
+            text,
+            "\n  context: client {} census {}",
+            hex(&own[OFFSETS[2]..OFFSETS[3]]),
+            hex(&row[OFFSETS[2]..OFFSETS[3]])
+        );
+    }
+    for (name, side, other) in [("client only", ours, theirs), ("census only", theirs, ours)] {
+        for candidate in side.iter().filter(|candidate| !other.contains(candidate)) {
+            let used = &candidate[..at::TAPS];
+            let used = &used[..used
+                .iter()
+                .rposition(|&byte| byte != 0)
+                .map_or(0, |last| last + 1)];
+            let _ = write!(
+                text,
+                "\n  {name}: used {used:?} taps {} priced {} rest {}",
+                candidate[at::TAPS],
+                candidate[at::PRICED],
+                hex(&candidate[at::FLAGS..baylee_ai::mana::INPUT_BYTES])
+            );
+        }
+    }
+    // One tag line a situation: which parts differ, for counting.
+    let mut tags = Vec::new();
+    if !demands {
+        tags.push("demands".to_owned());
+    }
+    if !context {
+        tags.push("context".to_owned());
+    }
+    let key = |candidate: &[u8]| candidate[..=at::PRICED].to_vec();
+    let only = |side: &[&[u8]], other: &[&[u8]]| {
+        side.iter()
+            .filter(|c| !other.iter().any(|o| key(o) == key(c)))
+            .count()
+    };
+    if only(ours, theirs) > 0 {
+        tags.push(format!("client_only_taps{}", only(ours, theirs)));
+    }
+    if only(theirs, ours) > 0 {
+        tags.push(format!("census_only_taps{}", only(theirs, ours)));
+    }
+    for (name, from, to) in [
+        ("pay", at::FLAGS + 1, at::FLAGS + 3),
+        ("pair", at::FLAGS + 3, at::FLAGS + 7),
+        ("creatures", at::FLAGS + 7, at::FLAGS + 8),
+        ("power", at::FLAGS + 8, at::FLAGS + 9),
+        ("life", at::FLAGS + 9, at::FLAGS + 10),
+        ("permanents", at::FLAGS + 10, at::FLAGS + 11),
+    ] {
+        let differs = ours.iter().any(|c| {
+            theirs
+                .iter()
+                .any(|o| key(o) == key(c) && o[from..to] != c[from..to])
+        });
+        if differs {
+            tags.push(name.to_owned());
+        }
+    }
+    eprintln!("RTAG {}", tags.join(" "));
+    eprintln!(
+        "{text} (client {} census {} candidates)",
+        ours.len(),
+        theirs.len()
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1778,104 +1889,4 @@ mod tests {
         assert_eq!(abilities_asked(&walk, &payments, 1), vec![(karakas, 1)]);
         assert!(node_abilities(&walk).len() >= 2);
     }
-}
-
-/// `MANA_RUNTIME_DIAG=1`: words one situation whose client row is not the
-/// census's: which part differs, and the candidates only one side has.
-fn diagnose_row(
-    own: &[u8],
-    row: &[u8],
-    ours: &[&[u8]],
-    theirs: &[&[u8]],
-    demands: bool,
-    context: bool,
-) {
-    use baylee_mana_net::shape2::{OFFSETS, at};
-    let hex = |bytes: &[u8]| {
-        bytes
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>()
-    };
-    let mut text = String::from("RUNTIME_DIAG");
-    if !demands {
-        for (slot, (a, b)) in own[OFFSETS[1]..OFFSETS[2]]
-            .chunks(24)
-            .zip(row[OFFSETS[1]..OFFSETS[2]].chunks(24))
-            .enumerate()
-        {
-            if a != b {
-                text.push_str(&format!(
-                    "\n  demand {slot}: client {} census {}",
-                    hex(a),
-                    hex(b)
-                ));
-            }
-        }
-    }
-    if !context {
-        text.push_str(&format!(
-            "\n  context: client {} census {}",
-            hex(&own[OFFSETS[2]..OFFSETS[3]]),
-            hex(&row[OFFSETS[2]..OFFSETS[3]])
-        ));
-    }
-    for (name, side, other) in [("client only", ours, theirs), ("census only", theirs, ours)] {
-        for candidate in side.iter().filter(|candidate| !other.contains(candidate)) {
-            let used = &candidate[..at::TAPS];
-            let used = &used[..used
-                .iter()
-                .rposition(|&byte| byte != 0)
-                .map_or(0, |last| last + 1)];
-            text.push_str(&format!(
-                "\n  {name}: used {used:?} taps {} priced {} rest {}",
-                candidate[at::TAPS],
-                candidate[at::PRICED],
-                hex(&candidate[at::FLAGS..baylee_ai::mana::INPUT_BYTES])
-            ));
-        }
-    }
-    // One tag line a situation: which parts differ, for counting.
-    let mut tags = Vec::new();
-    if !demands {
-        tags.push("demands".to_owned());
-    }
-    if !context {
-        tags.push("context".to_owned());
-    }
-    let key = |candidate: &[u8]| candidate[..=at::PRICED].to_vec();
-    let only = |side: &[&[u8]], other: &[&[u8]]| {
-        side.iter()
-            .filter(|c| !other.iter().any(|o| key(o) == key(c)))
-            .count()
-    };
-    if only(ours, theirs) > 0 {
-        tags.push(format!("client_only_taps{}", only(ours, theirs)));
-    }
-    if only(theirs, ours) > 0 {
-        tags.push(format!("census_only_taps{}", only(theirs, ours)));
-    }
-    for (name, from, to) in [
-        ("pay", at::FLAGS + 1, at::FLAGS + 3),
-        ("pair", at::FLAGS + 3, at::FLAGS + 7),
-        ("creatures", at::FLAGS + 7, at::FLAGS + 8),
-        ("power", at::FLAGS + 8, at::FLAGS + 9),
-        ("life", at::FLAGS + 9, at::FLAGS + 10),
-        ("permanents", at::FLAGS + 10, at::FLAGS + 11),
-    ] {
-        let differs = ours.iter().any(|c| {
-            theirs
-                .iter()
-                .any(|o| key(o) == key(c) && o[from..to] != c[from..to])
-        });
-        if differs {
-            tags.push(name.to_owned());
-        }
-    }
-    eprintln!("RTAG {}", tags.join(" "));
-    eprintln!(
-        "{text} (client {} census {} candidates)",
-        ours.len(),
-        theirs.len()
-    );
 }

@@ -107,6 +107,10 @@ pub(super) fn tally(
 /// `all` are the static vectors of the two ends, `singles[i]` the one with
 /// field `i` alone; `walk` is the reference. `class` words the kind of a
 /// component: its part and whether it is a card, ability or pair bit.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "The vectors of every reading, each its own slice"
+)]
 pub(super) fn attribute(
     stats: &mut Stats,
     fields: &[&str],
