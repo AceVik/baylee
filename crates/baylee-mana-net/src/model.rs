@@ -1,13 +1,16 @@
 //! Which weights run: the file built into the binary, or one handed in, each
 //! taken only when its checksum is the one that came with it.
 //!
-//! **Swapping the model needs no code change.** The shipped model is named in
+//! **Swapping the model needs no code change here.** The shipped model is named in
 //! one place, `shipped!`: replace that file and its sidecar (`<file>.sum`;
 //! the bench binary's `sum` subcommand writes it: `mana_bench sum <file>`), or
 //! point the macro at another file. Width and rounds are read from the file;
 //! every buffer is sized from them. What a new file may *not* change without
 //! code is the row ([`crate::shape2`], [`crate::shape3`]): its columns and
-//! scales are the net's inputs.
+//! scales are the net's inputs. What a new file *does* need is a new house
+//! generation: the house pays with this net, so `baylee_ai::mana::house`
+//! pins each generation to its net, and its test fails until the new net
+//! has its row.
 //!
 //! **Two formats.** The magic says which: `BMN2` (the v2 net) and `BMN3` (the
 //! v3 net, [`crate::net3`]); [`Model`] holds either and the engine feeds each

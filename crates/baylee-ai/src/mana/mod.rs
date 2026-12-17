@@ -37,6 +37,7 @@
 
 mod classes;
 mod encode;
+pub mod house;
 mod ledger;
 mod payable;
 mod specs;
