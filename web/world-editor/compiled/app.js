@@ -8,7 +8,7 @@ import { portrait as thumbnail } from "./emblem.js";
 import { planner, planFor } from "./construction.js";
 import { inspector, button, el, revealPanel } from "./fields.js";
 import { localPrompt, promptFor, propose } from "./draft.js";
-import { allNpcs, bytes, captions, decode, destination, encode, equal, History, keys, models, move, nextId, oppositeGate, place, point, position, remove, roles, zones, } from "./world.js";
+import { allNpcs, bytes, captions, decode, destination, encode, equal, History, keys, models, move, nextId, oppositeGate, place, point, position, remove, roles, within, zoneRadius, zones, } from "./world.js";
 const get = (id) => document.getElementById(id);
 const input = (id) => get(id);
 const click = (id, fn) => (get(id).onclick = fn);
@@ -193,7 +193,10 @@ function edit(fn, field) {
 function travel(redo = false) {
     if (map.drag)
         return;
+    const { world, zone } = scene;
     scene = stack.travel(scene, redo);
+    if (zone !== scene.zone || zoneRadius(world, zone) !== zoneRadius(scene.world, scene.zone))
+        map.fit();
     tool = "select";
     render();
     schedule();
@@ -349,6 +352,7 @@ function render() {
     lastField = undefined;
     const region = scene.world[scene.zone];
     document.body.classList.toggle("expanded-world", scene.world.version >= 3);
+    document.body.classList.toggle("highlands", scene.world.version >= 4);
     get("regionBanner").dataset.zone = scene.zone;
     get("regionTitle").textContent = zones[scene.zone];
     get("regionInfo").textContent =
@@ -628,15 +632,16 @@ function keysDown(e) {
         choose("pan");
     const d = scene.selected;
     if (d && e.key.startsWith("Arrow")) {
-        const r = scene.world[scene.zone], at = position(r, d);
+        const r = scene.world[scene.zone], limit = zoneRadius(scene.world, scene.zone), at = position(r, d, limit);
         if (!at)
             return;
         e.preventDefault();
         const step = Number(input("snap").value);
         const x = at.x + (k === "arrowleft" ? -step : k === "arrowright" ? step : 0);
         const z = at.z + (k === "arrowup" ? -step : k === "arrowdown" ? step : 0);
-        if (Math.max(Math.abs(x), Math.abs(z)) <= 240)
-            edit(() => move(r, d, point(x, z)));
+        const target = point(x, z);
+        if (within(target, limit))
+            edit(() => move(r, d, target, limit));
     }
 }
 async function start() {

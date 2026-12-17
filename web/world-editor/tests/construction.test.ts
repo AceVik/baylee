@@ -16,14 +16,29 @@ test("drag a continuous wall in either direction and merge blockers only for one
   trace(p, point(45, 0), point(-45, 0));
   assert.equal(p.yaw, 180);
   assert.equal(p.count, 4);
-  const row = preview(world.town, p);
+  const row = preview(world.town, p, 240);
   assert.equal(row.props.length, 4);
   assert.deepEqual(row.obstacles, [{ Rect: { min: point(-60, -2), max: point(60, 2) } }]);
   p.spacing = 40;
-  assert.equal(preview(world.town, p).obstacles.length, 4);
+  assert.equal(preview(world.town, p, 240).obstacles.length, 4);
   trace(p, point(0, 0), point(0, -80));
   assert.equal(p.yaw, 90);
   assert.equal(p.count, 3);
+});
+
+test("an outer wall can span the expanded terrain without clipping to the old border", () => {
+  const terrain = { ...world, version: 4 };
+  const text = JSON.stringify({ kit: "Wall", x: 410, z: -480, count: 3, spacing: 30, yaw: 0 });
+  const p = { ...readPlan(text, 480), solid: true };
+  assert.throws(() => readPlan(text, 240));
+  assert.throws(() => readPlan(text.replace("410", "481"), 480));
+  assert.throws(() => stage(world, "forest", p), /Anker/);
+  assert.throws(() => stage(terrain, "town", p), /Anker/);
+  assert.throws(() => stage(terrain, "forest", { ...p, count: 4 }), /Anker/);
+  const next = stage(terrain, "forest", p);
+  assert.deepEqual(next.forest.obstacles.at(-1), {
+    Rect: { min: point(395, -480), max: point(480, -478) },
+  });
 });
 
 test("construction expands into ordinary, independent pieces without changing the source", () => {
@@ -46,7 +61,7 @@ test("construction expands into ordinary, independent pieces without changing th
 
 test("external suggestions are single known templates without write paths or collision changes", () => {
   const p = { kit: "Market", x: 0, z: 100, count: 2, yaw: 45, spacing: 55 };
-  assert.deepEqual(readPlan(JSON.stringify(p)), { ...p, solid: false });
+  assert.deepEqual(readPlan(JSON.stringify(p), 240), { ...p, solid: false });
   for (const change of [
     { kit: "__proto__" },
     { kit: "Script" },
@@ -57,6 +72,6 @@ test("external suggestions are single known templates without write paths or col
     { yaw: 360 },
     { profiles: [] },
   ]) {
-    assert.throws(() => readPlan(JSON.stringify({ ...p, ...change })));
+    assert.throws(() => readPlan(JSON.stringify({ ...p, ...change }), 240));
   }
 });

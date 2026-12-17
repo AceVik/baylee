@@ -242,6 +242,34 @@ header {
     justify-content: space-evenly;
   }
 }
+@media (max-width: 2149px) {
+  .highlands #regions {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0 6px;
+    width: min(100%, 930px);
+  }
+  .highlands #regions button {
+    min-height: 0;
+    font-size: 12px;
+    padding: 0 2px;
+  }
+}
+@media (max-width: 1399px) {
+  .highlands {
+    grid-template-rows: 118px minmax(0, 1fr);
+  }
+  .highlands > header {
+    display: grid;
+    grid-template: 54px 62px / 1fr auto;
+    gap: 0;
+  }
+  .highlands #regions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+  }
+}
 main {
   display: grid;
   min-height: 0;
@@ -277,8 +305,7 @@ aside {
 .banner h2 {
   font-size: 26px;
 }
-/* The five paintings share the game's two-column region sheet. Crop
-   the centre of one cell rather than stretching it to fit the sidebar. */
+/* Use one centred cell from the game's two region atlases. */
 .banner:is([data-zone="capital"], [data-zone="harbor"]) h2 {
   font-size: 20px;
   text-wrap: balance;
@@ -288,6 +315,16 @@ aside {
 .banner[data-zone="ridge"] { --landscape: 0% 50%; }
 .banner[data-zone="capital"] { --landscape: 100% 50%; }
 .banner[data-zone="harbor"] { --landscape: 0% 100%; }
+.banner[data-zone="frost"] { --landscape: 0% 0%; }
+.banner[data-zone="gorge"] { --landscape: 100% 0%; }
+.banner[data-zone="bloom"] { --landscape: 0% 100%; }
+.banner[data-zone="summit"] { --landscape: 100% 100%; }
+.banner[data-zone="bloom"] h2 { font-size: 22px; }
+.banner:is([data-zone="frost"], [data-zone="gorge"], [data-zone="bloom"], [data-zone="summit"]) {
+  --atlas: url("/highlands.png");
+  --rows: 200%;
+  --cell: 1;
+}
 .expanded-world .banner:not([data-zone="town"], [data-zone="forest"], [data-zone="dungeon"])::before {
   content: "";
   position: absolute;
@@ -295,10 +332,10 @@ aside {
   inset: 50% auto auto 50%;
   transform: translate(-50%, -50%);
   width: 103%;
-  aspect-ratio: 3 / 2;
+  aspect-ratio: var(--cell, 3 / 2);
   background:
     linear-gradient(0deg, #101d20fa 8%, #101d2080 64%, #15212312),
-    url("/regions.png") var(--landscape) / 200% 300%;
+    var(--atlas, url("/regions.png")) var(--landscape) / 200% var(--rows, 300%);
 }
 #pages {
   height: 44px;
@@ -700,8 +737,15 @@ dialog > * {
 .identity small {
   color: var(--gold);
 }
+.identity > div {
+  min-width: 0;
+  flex: 1;
+  container-type: inline-size;
+}
 .identity h2 {
   margin-top: 3px;
+  font-size: clamp(16px, 9.5cqi, 24px);
+  hyphens: auto;
 }
 .row {
   align-items: end;

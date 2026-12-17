@@ -75,26 +75,38 @@ buildings, market and water help orient the author. The **Objekte** list
 identifies the package's editable placements, blocked areas, spawn and
 gates, even where they overlap. Verify the final appearance in the game.
 
-1. Select a region in the header. Version 3 adds **Goldauen** (levels 1–3),
-   **Schilfbruch** (4–6), **Glutkamm** (7–10) and the two districts of
-   Sternhafen, **Oberstadt** and **Hafenviertel**. Open **Objekte** and
+1. Select a region in the header. The starter routes lead from **Goldauen**
+   (levels 1–3) through **Schilfbruch** (4–6) and **Glutkamm** (7–10) to
+   **Frosthain** (11–15), **Sonnenklamm** (16–20), **Mondblütenhain**
+   (21–25) and **Sturmkrone** (26–30). From there the western road returns
+   to Sternhafen's **Oberstadt**, north of **Hafenviertel**. Open **Objekte** and
    select an exit. **Gegentor öffnen** takes you to the matching gate
    in the neighbouring region. Use the same button to return. The mint
    line shows the crossing from a gate to the region boundary.
    The coordinates in the inspector are integer decimetres, increasing
-   east and south.
+   east and south. In version 4, Flüsterwald and the seven outdoor
+   regions above span 96 m per side (−480 to 480 dm). Sonnenhain, both
+   Sternhafen districts and the dungeon retain 48 m sides (−240 to 240 dm).
+   Existing gates stay in place, while the walkable paths continue out
+   to the new boundaries. Select the crossing point to adjust it separately.
 
    Older projects keep their regions and version, including after saving.
    Version 1 has Sonnenhain and Flüsterwald. Version 2 also has Echogewölbe.
-   The repository's `sonnenhain.json` is this legacy version 2 base. To
-   edit the complete starter use a new project file. The five individual
-   region files are build inputs. Import and export use whole worlds.
+   Version 3 adds Goldauen, Schilfbruch, Glutkamm and both city districts.
+   All three older versions use −240 to 240 dm in every region. The
+   repository's `sonnenhain.json` is the version 2 base. To edit the complete
+   starter use a new project file. The individual regions and `*-outer.json`
+   additions are build inputs. Import and export use whole worlds.
 2. In **Bauen**, choose a model and click the map to place it. Edit the
    angle, position and scale in **Eigenschaften**. Hatched areas represent
    collision. Draw a rectangle or circle, or select **Sperrfläche ableiten**
    for an approximate solid footprint. Trees use a trunk-sized circle.
    Gates with an open arch and roofs leave the passage free. Each blocked
    area moves independently, and rectangular bounds stay axis-aligned.
+   In the wilderness the shapes also define the landscape. For example,
+   moving a rectangle in Frosthain moves a frozen pond. The same shape
+   in Sturmkrone controls a section of wall. Circle centres can use the
+   full map, but the maximum circle radius remains 240 dm everywhere.
    The dungeon also builds its walls and pillars from blocked areas.
 3. In **Figuren**, choose a role, click **+ Setzen**, then click the map.
    Use **DE** and **EN** to edit both translations of authored text.
@@ -366,14 +378,15 @@ The default suite intercepts all web requests, exercises edits and reviews a
 model fixture without accessing a server or writing a world. It checks
 that a dialog can reopen immediately, focus returns to its owner and
 multiple map changes within a frame produce just one paint.
-The map tests cover all eight regions, return gates, header layout at six
-display widths and restoring the expanded world after a legacy import.
+The map tests cover all twelve regions, editing beyond the old boundary,
+return gates, header layout at ten display widths and restoring the
+expanded world after importing versions 3 and 2.
 
 Opt-in browser checks use a separately started binary.
 
 * With a fresh disposable file named `portrait-qa.bayworld` and port
   28798, `npm --prefix web/world-editor exec -- playwright test --project=portrait`
-  edits a face and a harbour resident, rejects a package with a missing
+  edits a face and residents in Frosthain and the harbour, rejects a package with a missing
   district and checks binary save, export, import and reload.
 
 * With a fresh disposable file named `editor-qa.json` and port 28797,

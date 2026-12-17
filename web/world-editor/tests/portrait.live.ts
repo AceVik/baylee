@@ -25,8 +25,10 @@ test("the binary editor retains a sculpted face and harbour edits across export,
   await page.screenshot({path: info.outputPath("portrait.png")});
   await click("wardApply");
   await expect(page.locator("#wardrobe")).toBeHidden();
-  await click("harbor");
   const name = page.getByLabel("Name · DE");
+  await click("frost");
+  await name.fill("Gletscherwacht");
+  await click("harbor");
   const original = await name.inputValue();
   await name.click();
   await expect(name).toBeFocused();
@@ -38,6 +40,8 @@ test("the binary editor retains a sculpted face and harbour edits across export,
   expect((await saved).headers()["content-type"]).toBe("application/cbor");
   const world = decodePacket((await saved).postDataBuffer()!) as Record<string, unknown>;
   expect(world).toHaveProperty("harbor.npcs.0.name.de", "Hafenmeisterin am Weststeg");
+  expect(world).toHaveProperty("frost.npcs.0.name.de", "Gletscherwacht");
+  expect(world).toHaveProperty("summit.exits.0.edge.z", -475);
   await expect(page.locator("#message")).toContainText("Gespeichert");
   await page.locator("#file").setInputFiles({
     name: "unvollstaendig.json", mimeType: "application/json",
@@ -62,6 +66,8 @@ test("the binary editor retains a sculpted face and harbour edits across export,
   await click("harbor");
   await expect(name).toHaveValue("Hafenmeisterin am Weststeg");
   await page.reload();
+  await click("frost");
+  await expect(name).toHaveValue("Gletscherwacht");
   await click("harbor");
   await expect(name).toHaveValue("Hafenmeisterin am Weststeg");
   await click("town");

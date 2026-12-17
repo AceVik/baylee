@@ -1,5 +1,5 @@
-import { captions, center, clamp, coord, destination, equal, footprint, models, move, point, position, } from "./world.js";
-import { landscape } from "./landscape.js";
+import { captions, center, clamp, coord, destination, equal, footprint, models, move, point, position, within, zoneRadius, } from "./world.js";
+import { landscape, landmarks } from "./landscape.js";
 import { Labels } from "./labels.js";
 import { origin } from "./costume.js";
 import { portrait as thumbnail } from "./emblem.js";
@@ -259,16 +259,17 @@ function propView(c, prop, selected, unit) {
 }
 // The basemap illustrates the fixed landscape. All editable geometry is
 // drawn separately from the active pack in decimetres.
-function backdrop(zone) {
+function backdrop(zone, limit) {
     const tile = document.createElement("canvas");
     tile.width = tile.height = 1440;
     const c = tile.getContext("2d");
-    c.scale(3, 3);
-    c.translate(240, 240);
+    const side = limit * 2;
+    c.scale(tile.width / side, tile.height / side);
+    c.translate(limit, limit);
     let seed = 194371;
     const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
     c.fillStyle = zone === "town" ? "#344a39" : zone === "forest" ? "#213e37" : "#3c393a";
-    c.fillRect(-240, -240, 480, 480);
+    c.fillRect(-limit, -limit, side, side);
     if (zone === "dungeon") {
         for (let z = -240; z < 240; z += 12)
             for (let x = -250; x < 240; x += 22) {
@@ -282,8 +283,8 @@ function backdrop(zone) {
         }
     }
     else if (zone === "town" || zone === "forest") {
-        for (let i = 0; i < 1650; i++) {
-            const x = random() * 480 - 240, z = random() * 480 - 240;
+        for (let i = 0; i < 1650 * limit / 240; i++) {
+            const x = random() * side - limit, z = random() * side - limit;
             if (Math.abs(x) < (zone === "town" ? 125 : 67))
                 continue;
             const r = random() * 11 + 3;
@@ -329,23 +330,23 @@ function backdrop(zone) {
             circle(c, 0, 0, 5, "#af8954", "#ead7a8");
         }
         else {
-            for (let z = -240; z < 240; z++) {
+            for (let z = -limit; z < limit; z++) {
                 c.fillStyle = "#6a674b";
                 c.fillRect(-21 + Math.sin(z / 46) * 13, z, 42, 1.2);
             }
         }
     }
     else
-        landscape(c, zone, random);
+        landscape(c, zone, random, limit);
     for (let i = 0; i < 18500; i++) {
         c.fillStyle = random() > 0.4 ? "#081b1d21" : "#f5e1a619";
-        c.fillRect(random() * 480 - 240, random() * 480 - 240, random() * 3 + 0.3, 1.1);
+        c.fillRect(random() * side - limit, random() * side - limit, random() * 3 + 0.3, 1.1);
     }
-    const shade = c.createRadialGradient(0, 0, 66, 0, 0, 315);
+    const shade = c.createRadialGradient(0, 0, limit * .275, 0, 0, limit * 1.3125);
     shade.addColorStop(0, "#00000000");
     shade.addColorStop(1, "#08191ac4");
     c.fillStyle = shade;
-    c.fillRect(-240, -240, 480, 480);
+    c.fillRect(-limit, -limit, side, side);
     return tile;
 }
 export class Atlas {
@@ -375,8 +376,15 @@ export class Atlas {
                 this.scale(e.deltaY > 0 ? 0.85 : 1 / 0.85, this.local(e));
         };
     }
+    get limit() {
+        const { world, zone } = this.controls.scene();
+        return zoneRadius(world, zone);
+    }
+    get compact() {
+        return this.limit > 240 && this.zoom < 1.6;
+    }
     get unit() {
-        return (Math.max(0.1, Math.min(this.canvas.clientWidth - 48, this.canvas.clientHeight - 48) / 480) *
+        return (Math.max(0.1, Math.min(this.canvas.clientWidth - 48, this.canvas.clientHeight - 48) / (this.limit * 2)) *
             this.zoom);
     }
     local(e) {
@@ -388,17 +396,18 @@ export class Atlas {
     }
     snap(p) {
         const step = this.controls.snap();
-        const round = (n) => coord(Math.round(n / step) * step);
+        const round = (n) => coord(Math.round(n / step) * step, this.limit);
         return point(round(p.x), round(p.z));
     }
     fit() {
         this.offset = point(0, 0);
+        this.cursor = point(0, 0);
         this.zoom = 1;
         this.draw();
     }
     scale(factor, at = point(0, 0)) {
         const before = this.world(at);
-        this.zoom = clamp(this.zoom * factor, 0.5, 8);
+        this.zoom = clamp(this.zoom * factor, 0.5, 8 * this.limit / 240);
         this.offset = point(at.x - before.x * this.unit, at.z - before.z * this.unit);
         this.draw();
     }
@@ -422,26 +431,28 @@ export class Atlas {
         if (e.button || tool === "pan")
             this.drag = base;
         else if (tool === "plan") {
-            if (Math.abs(at.x) > 240 || Math.abs(at.z) > 240)
+            if (!within(at, this.limit))
                 return;
             const anchor = this.snap(at);
             this.drag = { ...base, anchor };
             this.trace?.(anchor, anchor);
         }
         else if (tool !== "select") {
-            if (Math.abs(at.x) <= 240 && Math.abs(at.z) <= 240)
+            if (within(at, this.limit))
                 this.controls.add(this.snap(at));
         }
         else {
             const handle = this.hit(at);
             this.controls.select(handle);
-            if (handle)
+            if (handle) {
+                const before = structuredClone(scene);
                 this.drag = {
                     ...base,
                     handle,
-                    before: structuredClone(scene),
-                    origin: position(scene.world[scene.zone], handle),
+                    before,
+                    origin: position(before.world[before.zone], handle, this.limit),
                 };
+            }
         }
         if (this.drag)
             this.canvas.setPointerCapture(e.pointerId);
@@ -456,9 +467,8 @@ export class Atlas {
         if (d?.anchor)
             this.trace?.(d.anchor, this.cursor);
         else if (d && d.handle && d.origin && d.before) {
-            const start = position(d.before.world[d.before.zone], d.handle);
-            const at = this.snap(point(start.x + (p.x - d.x) / this.unit, start.z + (p.z - d.z) / this.unit));
-            move(scene.world[scene.zone], d.handle, at);
+            const at = this.snap(point(d.origin.x + (p.x - d.x) / this.unit, d.origin.z + (p.z - d.z) / this.unit));
+            move(scene.world[scene.zone], d.handle, at, this.limit);
             this.draw();
         }
         else if (d) {
@@ -502,26 +512,34 @@ export class Atlas {
         const scene = this.controls.scene();
         const region = scene.world[scene.zone];
         const unit = this.unit;
-        const near = (a, px) => Math.hypot(a.x - p.x, a.z - p.z) * unit < px;
+        const distance = (a) => Math.hypot(a.x - p.x, a.z - p.z) * unit;
+        // At overview scale a spawn, gate and crossing may be less than ten
+        // pixels apart. Prefer the closest centre, retaining priority on ties.
+        let best = null, nearest = Infinity;
+        const consider = (at, px, handle) => {
+            const d = distance(at);
+            if (d < px && d < nearest) {
+                nearest = d;
+                best = handle;
+            }
+        };
         for (const h of this.handles(region))
-            if (near(position(region, h), 10))
-                return h;
+            consider(position(region, h, this.limit), 10, h);
         const target = scene.selected;
         if (target &&
             target.kind !== "quest" &&
             (target.kind !== "obstacle" || this.controls.layers().solids)) {
-            const center = position(region, target);
-            if (center && near(center, 10))
-                return target;
+            const center = position(region, target, this.limit);
+            if (center)
+                consider(center, 10, target);
         }
-        const actor = region.npcs.findLastIndex((n) => near(n.at, 15));
-        if (actor >= 0)
-            return { kind: "npc", index: actor };
-        if (near(region.spawn, 10))
-            return { kind: "spawn", index: 0 };
-        const gate = region.exits.findIndex((e) => near(e.at, 12));
-        if (gate >= 0)
-            return { kind: "exit", index: gate };
+        const actorRadius = this.compact ? 10 : 15;
+        for (let index = region.npcs.length - 1; index >= 0; index--)
+            consider(region.npcs[index].at, actorRadius, { kind: "npc", index });
+        consider(region.spawn, 10, { kind: "spawn", index: 0 });
+        region.exits.forEach((gate, index) => consider(gate.at, 12, { kind: "exit", index }));
+        if (best)
+            return best;
         const model = region.scenery?.findLastIndex((m) => {
             const { x, z, turn } = footprint(m);
             const dx = p.x - m.at.x, dz = p.z - m.at.z, co = Math.cos(turn), si = Math.sin(turn);
@@ -533,7 +551,7 @@ export class Atlas {
         if (this.controls.layers().solids) {
             const index = region.obstacles.findLastIndex((o) => {
                 if ("Disc" in o)
-                    return near(o.Disc.center, o.Disc.radius * unit);
+                    return distance(o.Disc.center) < o.Disc.radius * unit;
                 const { min, max } = o.Rect;
                 return p.x >= min.x && p.x <= max.x && p.z >= min.z && p.z <= max.z;
             });
@@ -559,7 +577,7 @@ export class Atlas {
         const scene = this.controls.scene(), zone = scene.zone;
         const region = scene.world[zone], selected = scene.selected;
         const layers = this.controls.layers();
-        const unit = this.unit;
+        const unit = this.unit, limit = this.limit;
         this.controls.status(this.cursor, this.zoom);
         const dpi = Math.min(devicePixelRatio, 2);
         const width = canvas.clientWidth, height = canvas.clientHeight;
@@ -575,39 +593,42 @@ export class Atlas {
         c.translate(width / 2 + this.offset.x, height / 2 + this.offset.z);
         c.scale(unit, unit);
         // Keep the last pair of neighbouring maps ready for gate inspection.
-        // Eight 1440² backing stores would otherwise occupy at least 63 MiB.
-        let image = this.backgrounds.get(zone);
+        // Older packs use the same zone IDs with shorter trails and smaller bounds.
+        const key = zone + ":" + limit;
+        let image = this.backgrounds.get(key);
         if (!image) {
             if (this.backgrounds.size === 2) {
                 const [first, canvas] = this.backgrounds.entries().next().value;
                 this.backgrounds.delete(first);
                 canvas.width = canvas.height = 1;
             }
-            this.backgrounds.set(zone, image = backdrop(zone));
+            this.backgrounds.set(key, image = backdrop(zone, limit));
         }
-        else if (this.backgrounds.keys().next().value === zone && this.backgrounds.size > 1) {
-            this.backgrounds.delete(zone);
-            this.backgrounds.set(zone, image);
+        else if (this.backgrounds.keys().next().value === key && this.backgrounds.size > 1) {
+            this.backgrounds.delete(key);
+            this.backgrounds.set(key, image);
         }
-        c.drawImage(image, -240, -240, 480, 480);
+        c.drawImage(image, -limit, -limit, limit * 2, limit * 2);
         if (zone === "forest" && region.exits.some((gate) => destination(gate) === "fen"))
-            line(c, point(10, 65), point(240, 65), "#6a674b", 20);
+            line(c, point(10, 65), point(limit, 65), "#6a674b", 20);
+        landmarks(c, zone, region.obstacles, limit);
         c.strokeStyle = "#b19a67";
         c.lineWidth = 1 / unit;
-        c.strokeRect(-240, -240, 480, 480);
+        c.strokeRect(-limit, -limit, limit * 2, limit * 2);
         c.textAlign = "center";
         c.textBaseline = "middle";
         if (layers.grid) {
-            const step = this.zoom >= 2 ? 10 : 20;
-            for (let t = -240; t <= 240; t += step) {
-                const color = t % 80 === 0 ? "#faefc02e" : "#faefc013";
-                line(c, point(-240, t), point(240, t), color, 1 / unit);
-                line(c, point(t, -240), point(t, 240), color, 1 / unit);
-                if (t % 80 === 0) {
+            const step = unit < .65 ? 40 : unit < 1.6 ? 20 : 10;
+            for (let t = -limit; t <= limit; t += step) {
+                const major = t % (step * 4) === 0;
+                const color = major ? "#faefc02e" : "#faefc013";
+                line(c, point(-limit, t), point(limit, t), color, 1 / unit);
+                line(c, point(t, -limit), point(t, limit), color, 1 / unit);
+                if (major) {
                     c.fillStyle = "#93aca1";
                     c.font = 10 / unit + "px monospace";
-                    c.fillText(String(t), t, -240 - 11 / unit);
-                    c.fillText(String(t), -240 - 15 / unit, t);
+                    c.fillText(String(t), t, -limit - 11 / unit);
+                    c.fillText(String(t), -limit - 15 / unit, t);
                 }
             }
         }
@@ -650,7 +671,7 @@ export class Atlas {
             c.save();
             c.globalAlpha = 0.85;
             for (const prop of props) {
-                if (Math.max(Math.abs(prop.at.x), Math.abs(prop.at.z)) > 240)
+                if (!within(prop.at, limit))
                     continue;
                 propView(c, prop, false, unit);
                 const { x, z, turn } = footprint(prop);
@@ -688,11 +709,12 @@ export class Atlas {
         c.scale(1 / unit, 1 / unit);
         const labels = new Labels();
         const marker = (p, active, color, s) => {
-            labels.reserve(p.x * unit, p.z * unit, 9);
-            c.lineWidth = 1.6;
-            circle(c, p.x * unit, p.z * unit, 9, ink, active ? gold : color);
-            c.fillStyle = color;
-            c.font = "bold 13px system-ui";
+            const r = this.compact ? (s === "✦" ? 5 : 6) : 9;
+            labels.reserve(p.x * unit, p.z * unit, r);
+            c.lineWidth = active ? 2 : 1.3;
+            circle(c, p.x * unit, p.z * unit, r, ink, active ? gold : color);
+            c.fillStyle = active ? gold : color;
+            c.font = this.compact ? "bold 10px system-ui" : "bold 13px system-ui";
             c.fillText(s, p.x * unit, p.z * unit + 0.5);
         };
         region.exits.forEach((e, index) => {
@@ -735,7 +757,7 @@ export class Atlas {
         for (const { n, active } of actors) {
             const x = n.at.x * unit, y = n.at.z * unit;
             const highlighted = active || (quest && [quest.from, quest.to, quest.enemy].includes(n.id));
-            const radius = highlighted ? 16 : 12;
+            const radius = this.compact ? (highlighted ? 12 : 8) : (highlighted ? 16 : 12);
             labels.reserve(x, y, highlighted ? radius + 4 : radius);
             const aggressive = n.role === "Enemy" && n.disposition === "Aggressive";
             const color = aggressive ? coral : n.role === "Enemy" ? gold : n.role === "Merchant" ? "#f1bb70" : "#89cbb4";
@@ -773,7 +795,7 @@ export class Atlas {
                 labels.add(x, y, n.name.de, highlighted ? gold : "#e3eee6", radius + 16, highlighted ? 2 : 0);
         }
         for (const handle of this.handles(region)) {
-            const p = position(region, handle);
+            const p = position(region, handle, limit);
             labels.reserve(p.x * unit, p.z * unit, 6);
             c.lineWidth = 1;
             circle(c, p.x * unit, p.z * unit, 6, gold, ink);
