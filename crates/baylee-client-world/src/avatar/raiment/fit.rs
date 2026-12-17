@@ -30,6 +30,7 @@ pub(super) fn garment(mesh: &mut Sculpt, joint: Joint, gender: Gender) {
     match joint {
         Joint::Body => mesh.reshape(|mut v| {
             let waist = dart(v.y, 0.156, 0.14);
+            #[expect(clippy::approx_constant, reason = "rib height in metres")]
             let ribs = dart(v.y, 0.318, 0.135);
             if fitted {
                 v.x *= 1. - 0.133 * waist - 0.027 * ribs;

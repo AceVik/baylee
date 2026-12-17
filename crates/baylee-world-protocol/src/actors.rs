@@ -196,7 +196,7 @@ impl Gender {
     }
 }
 
-fn is_default<T: PartialEq + Default>(value: &T) -> bool {
+pub(crate) fn is_default<T: PartialEq + Default>(value: &T) -> bool {
     value == &T::default()
 }
 

@@ -243,7 +243,7 @@ pub(in crate::scene) fn pine(patch: &mut Planting, at: Vec3, size: f32, rng: &mu
                             (base + span * 0.39 + Vec3::Y * size * 0.041, size * 0.029),
                             (base + span * 0.76, size * 0.009),
                         ],
-                    )
+                    );
                 });
             }
             let print = if i % 3 == 0 {

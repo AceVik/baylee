@@ -30,7 +30,8 @@ pub struct Rpg {
     /// Learned abilities and the three private focus loadouts.
     pub talents: Talents,
     /// Regions visited by this specific hero, independent of active builds.
-    #[serde(default, skip_serializing_if = "crate::Waypoints::empty")]
+    /// Omit the zero mask to preserve legacy pending encounter receipts.
+    #[serde(default, skip_serializing_if = "crate::actors::is_default")]
     pub waypoints: crate::Waypoints,
 }
 
