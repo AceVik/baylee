@@ -247,12 +247,16 @@ measured worthwhile) and not adopted:
   fresh build directory every job has there (§"The Linux and Windows
   runners").
 
-What is done instead: a release build keeps GitHub caches of its own
-(`desktop-dist-…-release`), so the version commit's `dist` dependencies
-neither take the key every main push's `package-check` restores (a key is
-written once) nor go to waste: the unprofiled rows of the next version
-commit restore them, if GitHub has not evicted them after 7 unused days.
-A profiled row saves none. Training's instrumented build could keep a warm
+What is done instead: an unprofiled release row (Linux and Windows arm, the
+Intel Mac) keeps GitHub caches of its own (`desktop-dist-…-release`), written
+by its renderer leg and read by its engine half, so the version commit's
+`dist` dependencies neither take the key every main push's `package-check`
+restores (a key is written once) nor go to waste: the next version commit's
+rows restore them, if GitHub has not evicted them after 7 unused days. A
+profiled row saves none, and its halves, like every `package` job, read
+main's `package-check` cache, which holds the `cargo tools` and
+`check-client` builds they run (a test holds every key read to a writer).
+Training's instrumented build could keep a warm
 target on its own machine, but its flags reach rustc past cargo, so only
 identical flags, pin list and compiler make that sound, and a train + ship
 coverage run must show it; to measure once a target trains in CI.
@@ -1275,7 +1279,10 @@ of this repository at the tagged commit, every release job green, each
 for the parts, acenb's 22.04 container), takes its package and packer and
 puts the package through the same check against the tag itself before
 `server-sign` sees it: the manifest must name this tag, version and
-commit, and `run` names the CI run that built it.
+commit, and `run` names the CI run that built it. In the version commit's
+run `server-build` and `server-package` may fail without failing the run
+(`continue-on-error`), so a failed server package holds no client release
+back; the tag's `--server` check still wants each of them passed.
 `baylee-server-package build` does the five parts one after the
 other on one machine.
 

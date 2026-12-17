@@ -666,10 +666,17 @@ jobs:
   # `baylee-acenb-jammy`) instead, whose one runner then takes the five
   # parts and the Linux client row one after the other. No secret and no
   # write token reach these jobs.
+  #
+  # A server package that fails holds no client back (#619): these two jobs
+  # may fail without failing the run, whose success is what a tag's client
+  # release needs (`trusted_run`). The tag's `release verify-run --server`
+  # still asks each of them to have passed, so a failed part only means no
+  # server package for that tag: the server waits, or builds it itself.
   server-build:
     name: server-build (${{ matrix.part }})
     needs: changes
     if: needs.changes.outputs.server-package == 'on'
+    continue-on-error: true
     runs-on: ${{ vars.SERVER_RELEASE_RUNNER == 'self-hosted' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && fromJSON('["self-hosted","Linux","X64","baylee-acenb-jammy"]') || 'ubuntu-22.04' }}
     timeout-minutes: 360
     permissions:
@@ -750,6 +757,7 @@ jobs:
   server-package:
     needs: [changes, server-build]
     if: needs.changes.outputs.server-package == 'on'
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:

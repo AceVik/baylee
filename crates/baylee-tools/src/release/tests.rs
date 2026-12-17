@@ -1724,6 +1724,9 @@ fn a_version_commit_trains_beside_the_tests_and_builds_the_server_package() {
             block.contains("if: needs.changes.outputs.server-package == 'on'"),
             "{block}"
         );
+        // A server package that fails holds no client release back: the run
+        // stays green for the tag, and `--server` still wants each passed.
+        assert!(block.contains("continue-on-error: true\n"), "{block}");
         assert!(!block.contains("secrets.") && !block.contains("contents: write"));
     }
     let build = code(jobs, "server-build");
@@ -1968,4 +1971,49 @@ fn after_a_rerun_the_newest_artifact_of_a_name_counts() {
         .clone();
     artifacts.push(twin);
     assert!(verify_as(profiled, &release_jobs(), &artifacts).is_err());
+}
+
+/// Every package cache a leg reads has a writer. An unprofiled release row's
+/// `-release` key is written by its own renderer (or `all`) leg on a version
+/// commit and read by its engine half; a profiled row saves none and reads
+/// main's `package-check` key, as `package` always does, which every main
+/// push writes and which holds the `cargo tools` and `check-client` builds
+/// those legs run. A release key read where none is written would leave the
+/// packing and engine legs of the profiled and away rows cold.
+#[test]
+fn every_package_cache_read_has_a_writer() {
+    let packages = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/client-packages.yml"),
+    )
+    .unwrap();
+    let (build, package) = packages.split_once("\n  package:\n").unwrap();
+    let keys = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter_map(|l| l.trim().strip_prefix("shared-key: "))
+            .map(str::to_owned)
+            .collect()
+    };
+    let saves = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter_map(|l| l.trim().strip_prefix("save-if: "))
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(
+        keys(build),
+        [
+            "desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ runner.environment == 'self-hosted' && '-vm' || '' }}${{ inputs.release && !matrix.profile && '-release' || '' }}"
+        ]
+    );
+    assert_eq!(
+        saves(build),
+        [
+            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HALF != 'engine' && !(inputs.release && matrix.profile) }}"
+        ]
+    );
+    assert_eq!(
+        keys(package),
+        ["desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}"]
+    );
+    assert_eq!(saves(package), ["false"]);
 }

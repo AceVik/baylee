@@ -209,16 +209,19 @@ jobs:
           targets: ${{ matrix.target }}
       # One cache a row, written by the half that holds most of it; the
       # engine half reads it. The VM is not GitHub's image (another macOS,
-      # another SDK), so it keeps a cache of its own. A release build
-      # (`dist`) keeps one of its own too: a key is written once, and a
-      # version commit's `dist` dependencies under the `package-check` key
-      # would leave every main push after it cold. A profiled row builds in a
-      # directory of its own, emptied first (`pgo client ship`), so a cache of
-      # it would hold nothing it reads, and none is saved.
+      # another SDK), so it keeps a cache of its own. An unprofiled release
+      # row (`dist`) keeps one of its own too (`-release`), which its own
+      # renderer writes and its engine half reads: a key is written once, and
+      # a version commit's `dist` dependencies under the `package-check` key
+      # would leave every main push after it cold. A profiled row builds its
+      # renderer in a directory of its own, emptied first (`pgo client
+      # ship`), so it saves nothing, and its halves read main's
+      # `package-check` cache, which still holds `cargo tools` and the
+      # `check-client` build they run.
       - if: env.HALF != 'none'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ runner.environment == 'self-hosted' && '-vm' || '' }}${{ inputs.release && '-release' || '' }}
+          shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ runner.environment == 'self-hosted' && '-vm' || '' }}${{ inputs.release && !matrix.profile && '-release' || '' }}
           cache-on-failure: true
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && env.HALF != 'engine' && !(inputs.release && matrix.profile) }}
       # A release row builds its renderer with the key of the engine it pairs
@@ -551,10 +554,13 @@ jobs:
         with:
           toolchain: stable
           targets: ${{ matrix.target }}
+      # Main's `package-check` cache, which every main push writes on
+      # GitHub's image: `cargo tools` and `check-client`, what this job
+      # compiles. No release build writes a key this job could read.
       - if: env.PACK == 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}${{ inputs.release && '-release' || '' }}
+          shared-key: desktop-dist-${{ matrix.os }}-${{ env.PACKAGE_NAME }}
           save-if: false
       - if: env.PACK == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
