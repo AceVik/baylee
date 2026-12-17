@@ -13,7 +13,9 @@ import {
   oppositeGate,
   place,
   point,
+  position,
   remove,
+  zoneRadius,
 } from "../compiled/world.js";
 import { localPrompt, promptFor, propose } from "../compiled/draft.js";
 
@@ -58,6 +60,7 @@ test("the complete cast participates in ID allocation and editing a district lea
   const scene = { world: decode(JSON.stringify(source)), selected: null, zone: "harbor", page: "actors" };
   assert.deepEqual(available(scene.world),
     ["town", "forest", "dungeon", "meadow", "fen", "ridge", "capital", "harbor"]);
+  for (const zone of available(scene.world)) assert.equal(zoneRadius(scene.world, zone), 240);
   const cast = allNpcs(scene.world);
   const known = new Set(cast.map((n) => n.id));
   assert.equal(known.size, cast.length);
@@ -73,20 +76,47 @@ test("the complete cast participates in ID allocation and editing a district lea
 test("dragging and reshaping retain valid rectangles and the primary gate alias", () => {
   const r = scene().world.town;
   r.obstacles = [{ Rect: { min: point(-20, 10), max: point(10, 30) } }];
-  move(r, { kind: "obstacle", index: 0 }, point(240, -240));
+  move(r, { kind: "obstacle", index: 0 }, point(240, -240), 240);
   assert.deepEqual(r.obstacles[0].Rect, { min: point(210, -240), max: point(240, -220) });
-  move(r, { kind: "obstacle", index: 0, part: "min" }, point(240, -200));
+  move(r, { kind: "obstacle", index: 0, part: "min" }, point(240, -200), 240);
   assert.deepEqual(r.obstacles[0].Rect.min, point(239, -221));
-  move(r, { kind: "exit", index: 0 }, point(-15, -200));
+  move(r, { kind: "exit", index: 0 }, point(-15, -200), 240);
   assert.deepEqual(r.exit, r.exits[0].at);
+});
+
+test("v4 doubles only the outdoor bounds and never stores a derived radius", () => {
+  const { world } = scene();
+  world.version = 4;
+  for (const zone of ["town", "capital", "harbor", "dungeon"]) assert.equal(zoneRadius(world, zone), 240);
+  for (const zone of ["forest", "meadow", "fen", "ridge", "frost", "gorge", "bloom", "summit"])
+    assert.equal(zoneRadius(world, zone), 480);
+  const s = { world, zone: "forest", selected: null, page: "objects" };
+  const r = world.forest;
+  r.obstacles = [];
+  place(s, "rect", point(480, 480));
+  assert.deepEqual(r.obstacles[0].Rect, { min: point(450, 460), max: point(480, 480) });
+  move(r, s.selected, point(-480, -480), 480);
+  assert.deepEqual(r.obstacles[0].Rect, { min: point(-480, -480), max: point(-450, -460) });
+  place(s, "disc", point(315, 450));
+  const handle = { ...s.selected, part: "radius" };
+  assert.deepEqual(position(r, handle, 480), point(327, 450));
+  move(r, handle, point(-480, -480), 480);
+  assert.equal(r.obstacles[1].Disc.radius, 240);
+  assert.deepEqual(position(r, handle, 480), point(75, 450));
+  assert.throws(() => move(r, s.selected, point(481, 0), 480));
+  assert.throws(() => place(s, "Villager", point(0, -481)));
+  assert.throws(() => place({ ...s, zone: "town" }, "Villager", point(0, -241)));
+  assert.ok(!Object.hasOwn(JSON.parse(encode(world)).forest, "radius"));
+  world.version = 3;
+  assert.throws(() => place(s, "Villager", point(241, 0)));
 });
 
 test("kit footprints account for rotation, map edges, openings and tree trunks", () => {
   const house = { model: "House", at: point(10, 10), yaw: 90, scale: 100 };
-  assert.deepEqual(blocker(house), { Rect: { min: point(-15, -20), max: point(35, 40) } });
-  assert.deepEqual(blocker({ ...house, at: point(240, 240) }).Rect.max, point(240, 240));
-  assert.equal(blocker({ ...house, model: "Arch" }), undefined);
-  const tree = blocker({ ...house, model: "Pine", scale: 200 });
+  assert.deepEqual(blocker(house, 240), { Rect: { min: point(-15, -20), max: point(35, 40) } });
+  assert.deepEqual(blocker({ ...house, at: point(240, 240) }, 240).Rect.max, point(240, 240));
+  assert.equal(blocker({ ...house, model: "Arch" }, 240), undefined);
+  const tree = blocker({ ...house, model: "Pine", scale: 200 }, 240);
   assert.deepEqual(tree, { Disc: { center: point(10, 10), radius: 7 } });
   house.at.x = 15;
   assert.equal(tree.Disc.center.x, 10);

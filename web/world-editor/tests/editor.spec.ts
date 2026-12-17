@@ -12,6 +12,7 @@ function offlineAsset(route: Route, path: string) {
     "editor.css": "editor.css",
     "wardrobe.css": "wardrobe.css",
     "regions.png": "../../crates/baylee-client/assets/world/regions.png",
+    "highlands.png": "../../crates/baylee-client/assets/world/highlands.png",
   };
   for (const module of [
     "app", "draft", "fields", "world", "map", "landscape", "labels", "armory", "balance", "construction",
@@ -33,21 +34,40 @@ function offlineAsset(route: Route, path: string) {
   });
 }
 
-test("inspect linked gates, navigate eight districts and undo a legacy import", async ({ page }, info) => {
+test("inspect linked gates, navigate twelve regions and undo legacy imports", async ({ page }, info) => {
   const live = info.project.name === "local";
   const base = live ? "http://127.0.0.1:28797/" : "http://127.0.0.1:28796/";
   const root = resolve("../../crates/baylee-world-engine/content");
   const legacy = await readFile(resolve(root, "sonnenhain.json"));
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  const regions = ["meadow", "fen", "ridge", "capital", "harbor"];
+  const original = ["meadow", "fen", "ridge", "capital", "harbor"];
+  const highlands = ["frost", "gorge", "bloom", "summit"];
+  const regions = [...original, ...highlands];
+  const previous = JSON.parse(legacy.toString());
+  previous.version = 3;
+  for (const zone of original)
+    previous[zone] = JSON.parse(await readFile(resolve(root, zone + ".json"), "utf8"));
+  previous.town.exits.push({ at: { x: 210, z: 10 }, edge: { x: 235, z: 10 }, to: "Meadow" });
+  previous.forest.exits.push({ at: { x: 210, z: 65 }, edge: { x: 235, z: 65 }, to: "Fen" });
   if (!live) {
-    const world = JSON.parse(legacy.toString());
-    world.version = 3;
-    for (const zone of regions)
+    // The local suite exercises the complete Rust-built world. This offline
+    // fixture only needs the new districts and their roads.
+    const world = structuredClone(previous);
+    world.version = 4;
+    for (const zone of highlands)
       world[zone] = JSON.parse(await readFile(resolve(root, zone + ".json"), "utf8"));
-    world.town.exits.push({ at: { x: 210, z: 10 }, edge: { x: 235, z: 10 }, to: "Meadow" });
-    world.forest.exits.push({ at: { x: 210, z: 65 }, edge: { x: 235, z: 65 }, to: "Fen" });
+    for (const zone of ["forest", "meadow", "fen", "ridge"]) {
+      for (const { at, edge } of world[zone].exits) {
+        const axis = at.x === edge.x ? "z" : "x";
+        edge[axis] += Math.sign(edge[axis]) * 240;
+      }
+    }
+    world.ridge.exits.push(
+      { at: { x: 0, z: -450 }, edge: { x: 0, z: -475 }, to: "Frost" },
+      { at: { x: 450, z: 0 }, edge: { x: 475, z: 0 }, to: "Bloom" },
+    );
+    world.capital.exits.push({ at: { x: 210, z: 0 }, edge: { x: 235, z: 0 }, to: "Summit" });
     const source = JSON.stringify(world);
     await page.route("**/*", (route) => {
       const path = new URL(route.request().url()).pathname.slice(1);
@@ -65,8 +85,8 @@ test("inspect linked gates, navigate eight districts and undo a legacy import", 
   await expect(page.locator("#message")).toContainText("Paket gültig");
   await expect(page.locator("#filename")).toContainText("editor-qa.json");
   const tabs = page.locator("#regions button:visible");
-  await expect(tabs).toHaveCount(8);
-  for (const width of [860, 1179, 1180, 1440, 1600, 1280]) {
+  await expect(tabs).toHaveCount(12);
+  for (const width of [860, 1179, 1180, 1399, 1400, 1440, 1600, 2149, 2150, 1280]) {
     await page.setViewportSize({ width, height: 720 });
     const overflow = await page.evaluate(() => {
       const header = document.querySelector("body > header")!;
@@ -81,23 +101,59 @@ test("inspect linked gates, navigate eight districts and undo a legacy import", 
   }
   const pictures = new Set<string>();
   const sheet = page.waitForResponse(base + "regions.png");
+  const highlandSheet = page.waitForResponse(base + "highlands.png");
   for (const zone of regions) {
     const tab = page.locator("#" + zone);
     await tab.click();
     await expect(tab).toHaveAttribute("aria-current", "location");
     await expect(page.locator("#regionTitle")).toHaveText((await tab.getAttribute("aria-label"))!);
     if (zone === "meadow") expect((await sheet).ok()).toBe(true);
+    if (zone === "frost") expect((await highlandSheet).ok()).toBe(true);
     await page.evaluate(() => new Promise(requestAnimationFrame));
     pictures.add(await page.locator("#atlas").evaluate((canvas: HTMLCanvasElement) =>
       canvas.toDataURL("image/jpeg", .5)));
-    await page.screenshot({ path: info.outputPath(zone + ".png") });
+    await page.screenshot({ path: info.outputPath(zone + ".png"), animations: "disabled" });
   }
-  expect(pictures.size).toBe(5);
+  expect(pictures.size).toBe(regions.length);
+  await page.locator("#frost").click();
+  // On a narrow map the spawn and the crossing are each within the hit
+  // radius of the actual gate. The cursor is closest to the gate itself.
+  await page.setViewportSize({ width: 860, height: 720 });
+  const narrow = await page.locator("#atlas").boundingBox();
+  const narrowUnit = (Math.min(narrow!.width, narrow!.height) - 48) / 960;
+  await page.locator("#atlas").click({ position: {
+    x: narrow!.width / 2, y: narrow!.height / 2 + 450 * narrowUnit,
+  } });
+  await expect(page.locator("#details h2")).toContainText("Glutkamm");
+  await page.locator("#oppositeGate").click();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(page.locator("#ridge")).toHaveAttribute("aria-current", "location");
+  const x = page.getByLabel("X · dm", { exact: true }).first();
+  const z = page.getByLabel("Z · dm", { exact: true });
+  await expect(x).toHaveAttribute("max", "480");
+  await expect(z.first()).toHaveValue("-450");
+  await expect(z.last()).toHaveValue("-475");
+  const bounds = await page.locator("#atlas").boundingBox();
+  const unit = (Math.min(bounds!.width, bounds!.height) - 48) / 960;
+  const centerX = bounds!.x + bounds!.width / 2, centerZ = bounds!.y + bounds!.height / 2;
+  await page.mouse.move(centerX, centerZ - 450 * unit);
+  await page.mouse.down();
+  await page.mouse.move(centerX + 360 * unit, centerZ - 420 * unit, { steps: 4 });
+  await page.mouse.up();
+  const moved = Number(await x.inputValue());
+  expect(Math.abs(moved - 360)).toBeLessThan(4);
+  await page.keyboard.press("ArrowRight");
+  await expect(x).toHaveValue(String(moved + 1));
+  await page.locator("#undo").click();
+  await page.locator("#undo").click();
+  await expect(x).toHaveValue("0");
+  await page.locator("#harbor").click();
   await page.locator("#objects").click();
   await page.locator("#catalog .entry").filter({ hasText: "Oberstadt" }).click();
   await page.locator("#oppositeGate").click();
   await expect(page.locator("#capital")).toHaveAttribute("aria-current", "location");
   await expect(page.locator("#details h2")).toContainText("Hafenviertel");
+  await expect(x).toHaveAttribute("max", "240");
   await expect(page.locator("#oppositeGate")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("#harbor")).toHaveAttribute("aria-current", "location");
@@ -114,11 +170,19 @@ test("inspect linked gates, navigate eight districts and undo a legacy import", 
   await page.locator("#check").click();
   await expect(page.locator("#message")).toContainText("Paket gültig");
   await page.locator("#file").setInputFiles({
+    name: "v3.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(previous)),
+  });
+  await expect(tabs).toHaveCount(8);
+  await page.locator("#ridge").click();
+  await expect(x).toHaveAttribute("min", "-240");
+  await page.locator("#file").setInputFiles({
     name: "legacy.json", mimeType: "application/json", buffer: legacy,
   });
   await expect(tabs).toHaveCount(3);
   await page.locator("#undo").click();
   await expect(tabs).toHaveCount(8);
+  await page.locator("#undo").click();
+  await expect(tabs).toHaveCount(12);
   await expect(page.getByLabel("Name · DE")).toHaveValue("Gast am Anleger");
   expect(errors).toEqual([]);
 });
@@ -704,11 +768,23 @@ test("author the three original zones, review an AI diff, save and export", asyn
   await page
     .locator("#proposal")
     .fill(JSON.stringify({ profiles: [{ id: 1, history: text, personality: text }] }));
+  // A debounced validation of the unmodified draft can overlap this one.
+  // Wait for the worker's verdict on this candidate before checking the UI.
+  const checked = page.waitForResponse((response) =>
+    response.url() === url + "api/check" && !!response.request().postData()?.includes('"Ein Brief"'));
   await page.locator("#preview").click();
+  expect((await checked).ok()).toBe(true);
   await expect(page.locator("#apply")).toBeVisible();
   await page.screenshot({ path: info.outputPath("review.png") });
   await page.locator("#apply").click();
+  if (live) {
+    await page.locator("#bloom").click();
+    await page.getByLabel("Name · DE").fill("Hainhüterin");
+  }
+  const written = page.waitForResponse((response) =>
+    response.url() === url + "api/pack" && response.request().method() === "POST");
   await page.locator("#save").click();
+  expect((await written).ok()).toBe(true);
   await expect(page.locator("#message")).toContainText("Gespeichert");
   if (live) {
     const stored = await (await page.request.get(url + "api/pack")).json();
@@ -716,6 +792,11 @@ test("author the three original zones, review an AI diff, save and export", asyn
     source = stored.source;
   }
   const saved = JSON.parse(source);
+  if (live) {
+    expect(saved.version).toBe(4);
+    expect(saved.bloom.npcs[0].name.de).toBe("Hainhüterin");
+    expect(saved.frost.exits[0].edge.z).toBe(475);
+  }
   expect(saved.quests.at(-1).title.de).toBe("Der Ruf des Tals");
   expect(saved.town.npcs[0].name.de).toBe("Mira, die Reisende");
   expect(saved.town.npcs[0].equipped).toContain("Hood");

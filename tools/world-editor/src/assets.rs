@@ -56,6 +56,10 @@ pub(super) async fn file(Path(name): Path<String>) -> Response {
             "image/png",
             include_bytes!("../../../crates/baylee-client/assets/world/regions.png").as_slice(),
         ),
+        "highlands.png" => (
+            "image/png",
+            include_bytes!("../../../crates/baylee-client/assets/world/highlands.png").as_slice(),
+        ),
         "homelands-a.png" => (
             "image/png",
             include_bytes!("../../../crates/baylee-client/assets/world/homelands-a.png").as_slice(),

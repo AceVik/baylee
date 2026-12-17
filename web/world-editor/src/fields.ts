@@ -11,6 +11,7 @@ import {
   models,
   move,
   roles,
+  zoneRadius,
   zones,
 } from "./world.js";
 import type { Item, Loot, Npc, Point, Profile, Quest, Scene, Tool, Words } from "./world.js";
@@ -72,6 +73,7 @@ export function inspector(
 ) {
   const world = scene.world;
   const region = world[scene.zone];
+  const limit = zoneRadius(world, scene.zone);
   const selection = scene.selected;
   root.replaceChildren();
   const heading = (name: string, subtitle: string, image?: Ancestry) => {
@@ -175,8 +177,8 @@ export function inspector(
   };
   const coords = (p: Point, fn: (q: Point) => void = (q: Point) => Object.assign(p, q)) =>
     row(
-      number("X · dm", p.x, (x) => fn({ x, z: p.z }), -240, 240),
-      number("Z · dm", p.z, (z) => fn({ x: p.x, z }), -240, 240),
+      number("X · dm", p.x, (x) => fn({ x, z: p.z }), -limit, limit),
+      number("Z · dm", p.z, (z) => fn({ x: p.x, z }), -limit, limit),
     );
   if (!selection) {
     heading(zones[scene.zone], "Region · 48 × 48 m");
@@ -191,7 +193,7 @@ export function inspector(
     region.exits.forEach((g, index) =>
       root.append(
         hint("Nach " + zones[destination(g)]),
-        coords(g.at, (p) => move(region, { kind: "exit", index }, p)),
+        coords(g.at, (p) => move(region, { kind: "exit", index }, p, limit)),
         ...(world.version === 1 ? [] : [hint("Übergang am Rand"), coords(g.edge)]),
       ),
     );
@@ -506,9 +508,9 @@ export function inspector(
       title("Grundfläche"),
       area,
     );
-    if (blocker(prop)) {
+    if (blocker(prop, limit)) {
       const add = action("+ Sperrfläche ableiten", () => {
-        const index = region.obstacles.push(blocker(prop)!) - 1;
+        const index = region.obstacles.push(blocker(prop, limit)!) - 1;
         scene.selected = { kind: "obstacle", index };
         showSolids();
       });
@@ -546,7 +548,7 @@ export function inspector(
     root.append(
       reverse,
       title("Tor"),
-      coords(gate.at, (p) => move(region, selection, p)),
+      coords(gate.at, (p) => move(region, selection, p, limit)),
       ...(world.version === 1 ? [] : [title("Grenzpunkt"), coords(gate.edge)]),
     );
   }

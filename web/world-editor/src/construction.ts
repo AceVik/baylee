@@ -1,4 +1,4 @@
-import { blocker, bytes, clamp, encode, models, point, zones } from "./world.js";
+import { blocker, bytes, clamp, encode, models, point, within, zoneRadius, zones } from "./world.js";
 import type { Model, Obstacle, Point, Region, Scene, Scenery, World } from "./world.js";
 import { button, el } from "./fields.js";
 
@@ -111,8 +111,8 @@ export function trace(plan: Plan, anchor: Point, end: Point) {
   plan.yaw = (360 + Math.round((-Math.atan2(dz, dx) * 180) / Math.PI)) % 360;
 }
 
-function assemble(props: Scenery[], p: Plan) {
-  const blocks = props.flatMap((prop) => blocker(prop) ?? []);
+function assemble(props: Scenery[], p: Plan, limit: number) {
+  const blocks = props.flatMap((prop) => blocker(prop, limit) ?? []);
   // A continuous straight wall needs a single blocker. Retain gaps on
   // spaced rows and preserve all openings inside composite structures.
   if ((p.kit === "Wall" || p.kit === "Fence") && p.spacing <= 30 && p.yaw % 90 === 0) {
@@ -143,7 +143,7 @@ function contains(block: Obstacle, at: Point) {
   return at.x >= min.x - 3 && at.x <= max.x + 3 && at.z >= min.z - 3 && at.z <= max.z + 3;
 }
 
-export function preview(r: Region, p: Plan): Layout {
+export function preview(r: Region, p: Plan, limit: number): Layout {
   const angle = (-p.yaw * Math.PI) / 180,
     c = Math.cos(angle),
     s = Math.sin(angle);
@@ -159,14 +159,14 @@ export function preview(r: Region, p: Plan): Layout {
   const all = [...(r.scenery ?? []), ...props];
   let error = "",
     advice = "";
-  if (props.some(({ at }) => Math.max(Math.abs(at.x), Math.abs(at.z)) > 240))
+  if (props.some(({ at }) => !within(at, limit)))
     error = "Anker außerhalb der Karte. Reihe kürzen oder verschieben.";
   else if (all.length > 192) error = "Maximal 192 Bauteile pro Region.";
   else if (all.filter((v) => v.model === "Brazier").length > 8)
     error = "Maximal acht Feuerschalen pro Region.";
   else if (all.filter((v) => ["House", "Tree", "Pine", "Stall"].includes(v.model)).length > 40)
     error = "Maximal 40 Häuser, Marktstände und Bäume zusammen.";
-  const obstacles = p.solid && !error ? assemble(props, p) : [];
+  const obstacles = p.solid && !error ? assemble(props, p, limit) : [];
   if (r.obstacles.length + obstacles.length > 32)
     error =
       "Es passen nur noch " +
@@ -197,7 +197,7 @@ export function preview(r: Region, p: Plan): Layout {
 }
 
 export function stage(world: World, zone: Scene["zone"], plan: Plan) {
-  const layout = preview(world[zone], plan);
+  const layout = preview(world[zone], plan, zoneRadius(world, zone));
   if (layout.error) throw Error(layout.error);
   const candidate = structuredClone(world),
     r = candidate[zone];
@@ -208,12 +208,12 @@ export function stage(world: World, zone: Scene["zone"], plan: Plan) {
 
 // External proposals can address only one recipe in the active region.
 // They cannot create collision, write freeform keys or touch other data.
-export function readPlan(text: string): Plan {
+export function readPlan(text: string, limit: number): Plan {
   if (bytes(text) > 4096) throw Error("Vorschlag größer als 4 KiB.");
   const row = JSON.parse(text);
   const limits = {
-    x: [-240, 240],
-    z: [-240, 240],
+    x: [-limit, limit],
+    z: [-limit, limit],
     yaw: [0, 359],
     count: [1, 24],
     spacing: [1, 160],
@@ -234,10 +234,11 @@ export function readPlan(text: string): Plan {
 
 function context(scene: Scene, p: Plan, idea: string) {
   const region = scene.world[scene.zone];
+  const limit = zoneRadius(scene.world, scene.zone);
   const example = { kit: p.kit, x: p.x, z: p.z, count: p.count, spacing: p.spacing, yaw: p.yaw };
   return [
     "Plane eine einzige Baureihe. Antworte nur als JSON wie " + JSON.stringify(example),
-    "Ganzzahlige Dezimeter. Anker x und z jeweils −240 bis 240. Freie Wege, Tore und Figuren schützen.",
+    `Ganzzahlige Dezimeter. Anker x und z jeweils −${limit} bis ${limit}. Freie Wege, Tore und Figuren schützen.`,
     "count 1 bis 24, spacing 1 bis 160, yaw 0 bis 359 Grad. Null zeigt nach Osten, 90 nach Norden.",
     "Vorlagen mit empfohlenem Abstand " +
       JSON.stringify(Object.keys(names).map((k) => [k, names[k as Kit], recipe(k as Kit).step])),
@@ -263,6 +264,7 @@ type Controls = {
 
 export function planner(root: HTMLElement, scene: Scene, p: Plan, actions: Controls) {
   const region = scene.world[scene.zone];
+  const limit = zoneRadius(scene.world, scene.zone);
   root.replaceChildren();
   const title = el("h2", "", "Baureihe");
   const kit = el("select");
@@ -373,7 +375,7 @@ export function planner(root: HTMLElement, scene: Scene, p: Plan, actions: Contr
   }
   function refresh() {
     version++;
-    const draft = preview(region, p);
+    const draft = preview(region, p, limit);
     const invalid = [...fields.values()].some((node) => !node.validity.valid);
     const error = invalid ? "Markierte Zahlen prüfen." : draft.error;
     apply.disabled = !!error;
@@ -422,7 +424,7 @@ export function planner(root: HTMLElement, scene: Scene, p: Plan, actions: Contr
   source.rows = 3;
   const review = button("Vorschau laden", () => {
     try {
-      Object.assign(p, readPlan(source.value));
+      Object.assign(p, readPlan(source.value, limit));
       sync();
       result.className = "";
       result.textContent = "Vorschau geladen. Änderungen oben prüfen.";
@@ -450,7 +452,7 @@ export function planner(root: HTMLElement, scene: Scene, p: Plan, actions: Contr
     el("p", "hint", "Klicken setzt den Start. Ziehen bestimmt Richtung und Länge."),
     wrap("Vorlage", kit),
     row(number("count", "Anzahl", 1, 24), number("spacing", "Abstand · dm", 1, 160)),
-    row(number("x", "Start X · dm", -240, 240), number("z", "Start Z · dm", -240, 240)),
+    row(number("x", "Start X · dm", -limit, limit), number("z", "Start Z · dm", -limit, limit)),
     row(number("yaw", "Winkel · °", 0, 359), spin, reset),
     info,
     collision,
