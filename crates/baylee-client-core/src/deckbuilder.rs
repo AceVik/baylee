@@ -98,11 +98,13 @@ pub enum Coverage {
 impl Coverage {
     /// Whether a deck holding this card plays as printed.
     ///
-    /// `Generated` is not: it claims every sentence, but no test has played
-    /// it, so a deck holding one is still told it may not play as printed.
+    /// `Generated` does: it is rules-complete and admitted to Ranked
+    /// (`docs/banlists-and-formats.md`), only untested. Just `Partial` and
+    /// `Unimplemented` are told they may not play as printed (report
+    /// 01a2638f).
     #[must_use]
     pub fn trustworthy(self) -> bool {
-        self == Self::Implemented
+        matches!(self, Self::Implemented | Self::Generated)
     }
 }
 

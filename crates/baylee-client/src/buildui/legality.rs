@@ -470,14 +470,11 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
         } else {
             tokens::GOLD
         };
-        status_items.push(cell(
-            commands,
-            kit,
-            &problem.message,
-            m.small,
-            color,
-            problem.blocking,
-        ));
+        // Wraps: these sentences name cards, and a one-line cell drew the
+        // names over each other (report 01a2638f).
+        let words = surfaces::prose(commands, kit, &problem.message, true);
+        commands.entity(words).insert(TextColor(color));
+        status_items.push(words);
     }
     for notice in &overview.notices {
         status_items.push(surfaces::prose(commands, kit, notice, false));
