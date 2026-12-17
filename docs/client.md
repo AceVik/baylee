@@ -6881,6 +6881,21 @@ armed deed before a window; another payment starts with an empty draft.
   Only where nothing else pays does a twin come back. An untouched armed
   draft is exactly the plan it was armed with (`compute_owed_plan`), so a
   player who never clicks pays as before.
+- **What Pay lit is what Pay taps** (owner, 17.12.2026). A card the lands
+  reach is cast first and paid in the window its cast opens, and that
+  window planned again and paid at once: the Mana-AI's plan was lit, the
+  heuristic's was tapped (0.4.1, before #614 carried the armed plan in),
+  and on main still wherever the window owed another price than the plan's.
+  The window now pays the corrected draft, or the armed plan (all of it at
+  the same price, its first taps at a lower one), and nothing else unseen
+  (`Duel::pays_what_was_shown`). Where it owes more (an X announced after
+  the click, a kicker said yes to) its plan is the lit taps and the
+  planner's for the rest (`carried_and_the_rest`), lit, and the window
+  waits for the player's Pay (`paid_as_shown_tests`). A price the client
+  read differently from the engine is mended where it is read: a mandatory
+  additional cost with no other branch this seat can pay (Eaten Alive with
+  no creature to sacrifice) is priced in mana by `mana_run::spell_cost`,
+  `reach` and `castmodes`, as the house and the seat already price it.
 - **A mana ability the draft cannot stand for opens the sheet** (report
   01a27b92c254, 15.12.2026). Baldur's Gate's `{2}, {T}: Add X mana of any
   one color` costs mana and makes a number no plan here counts, so the
@@ -7085,6 +7100,20 @@ Thornscape Apprentice's "`{R}`, `{T}`" needs is kept as a scarce colour of
 the hand is. Ranked by the hand alone, Sabertooth Nishoba's one plan tapped
 that Mountain and left a Forest standing (Carbon b6, 12.11.2026). The house
 ranks by its hand alone (`docs/observed-faults.md` entry 78).
+
+The client ranks a spell's sources by the hand **without that spell**
+(`manasources::sources_for_spell`): its own colours are the ones being paid
+now. And it ranks a permanent by **every colour its free taps make**
+(`manaplan::prioritize_every_tap`), the colours of the mode one-tap-per-
+permanent keeps aside (`Source::dear`) beside its own where that mode costs
+nothing beyond the tap. Bleachbone Verge makes `{B}`, and `{W}` beside a
+Plains; read by its `{B}` alone it tied with a Plains wherever the hand
+wanted as much white as black, the tie fell to the object order, and the
+Verge paid Ajani's Pridemate's `{1}` beside two Plains, leaving the Eaten
+Alive in hand without black (report 01a26509, `auto_pay_tests`). A
+painland's coloured tap costs a life and is not counted: Yavimaya Coast
+still pays a generic pip with its `{C}` and the Island stays. The house
+ranks each tap as a source of its own and keeps `prioritize`.
 
 An activation's payment goes one step further, because there the paid
 ability is not a guess about later: another permanent whose own ability taps
@@ -7397,6 +7426,21 @@ Petty Theft. Brazen Borrower beside two Islands was dark
 until it was listed (11.11.2026): the creature's `{1}{U}{U}` is out of
 reach, Petty Theft's `{1}{U}` is not. Alone in reach it is a chooser of one
 row, as a kicker is, so the row says which spell the click casts.
+
+A way alone in reach that only the lands' taps reach and that is not the
+printed cost was lit and then refused: the click planned the printed cost
+only and found nothing (report 01a263cb: Skewer the Critics beside two
+Mountains after an opponent lost life, named by the engine at `{2}{R}` and
+for spectacle at `{R}`). A price the turn lowers and nothing more (spectacle,
+surge, prowl, freerunning: `castmodes::lowered_by_the_turn`) and a mode with
+a price of its own (an overload-only Cyclonic Rift) are armed by the click
+itself (`input::sole_way`), as their row would arm them: the way is
+remembered in `cast_answer` and paid at its own price. Any other alternative
+cost alone in reach (an evoke, which sacrifices the creature; a pitch) is a
+chooser of one row, as a dash is, so the row says what the cast costs
+besides mana. The hover shows the way too (`mana_for` falls back to the
+first way in reach that is not the printed cost). A card the engine already
+casts off the pool keeps its own path (`auto_pay_tests`).
 
 Flash an effect grants by a filter (Sigarda's Aid's "Aura and Equipment
 spells", CR 601.3b) rides on no field of the view, so where the card's own

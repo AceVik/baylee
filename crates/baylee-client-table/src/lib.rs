@@ -2128,6 +2128,8 @@ mod activation_payment_tests;
 #[cfg(test)]
 mod attached_choice_tests;
 #[cfg(test)]
+mod auto_pay_tests;
+#[cfg(test)]
 mod controlled_turn_tests;
 #[cfg(test)]
 mod granted_flash_tests;
@@ -2137,6 +2139,8 @@ mod mana_ai_tests;
 mod mana_hooks_tests;
 #[cfg(test)]
 mod modesheet_tests;
+#[cfg(test)]
+mod paid_as_shown_tests;
 #[cfg(test)]
 mod reach_scenes_tests;
 #[cfg(test)]

@@ -330,16 +330,17 @@ pub fn advance_mana_run(duel: &mut Duel) {
 ///
 /// The cast goes out on this seat's priority. Every question after it that
 /// is not the window is the cast's own (its mode, X, targets) and is the
-/// player's to answer: the run waits. When the window opens, the plan is
-/// worked out the way the window's own confirm works it out
-/// ([`Duel::confirm_payment`]), against the pool as it stands, staged, and
-/// sent as one `PlayerAction::PayWindow`: the press that said Pay to the
-/// armed card's draft was the Go, and that draft — corrected or not — was
-/// the staging ([`Confirmed`], [`Duel::take_confirmed`]). A plan the engine refuses
-/// comes back as one sentence with the window and the staging standing,
-/// and a window nothing plans stays open for the player — never passed on
-/// their behalf, which would reverse the cast in silence. A priority that is
-/// not a window means the cast is over: on the stack, or reversed.
+/// player's to answer: the run waits. When the window opens, the press that
+/// said Pay to the armed card's draft is the Go for what that draft lit,
+/// corrected or not ([`Confirmed`], [`Duel::take_confirmed`]), staged and
+/// sent as one `PlayerAction::PayWindow` where it pays the window
+/// ([`Duel::pays_what_was_shown`]). A window that owes more than that gets
+/// its own plan, lit, and stays open for the player's Pay: the Go was never
+/// for taps nobody saw. A plan the engine refuses comes back as one
+/// sentence with the window and the staging standing, and a window nothing
+/// plans stays open for the player — never passed on their behalf, which
+/// would reverse the cast in silence. A priority that is not a window means
+/// the cast is over: on the stack, or reversed.
 fn advance_cast_first(
     duel: &mut Duel,
     phase: CastFirst,
@@ -395,18 +396,32 @@ fn advance_cast_first(
     // The taps the player corrected before the cast are this window's
     // draft: what they chose, then what they saw suggested beside it while
     // the window still owes anything, then the window's own suggestion for
-    // the rest — never a source they struck. What the client suggested
-    // before they touched it is this payment's first suggestion; an
-    // untouched draft keeps the window's own, which is what is paid.
+    // the rest, lit for their Pay — never a source they struck. What the
+    // client suggested before they touched it is this payment's first
+    // suggestion; an untouched draft keeps the armed plan.
     if let Some(carried) = carried.filter(|c| c.edited) {
         duel.take_confirmed(&carried);
         duel.carry_first_suggestion(&carried.first);
     }
-    if !duel.staged_covers() && !duel.stage_owed_plan() {
+    // The press that said Pay paid what was lit then, and nothing else: the
+    // corrected draft, or the armed plan (all of it at the same price, its
+    // first taps at a lower one). A window that owes more than that (an X
+    // announced after the click, a kicker said yes to) gets a new plan, the
+    // taps the player saw and the rest beside them; it is lit and waits for
+    // their Pay. Before, the window planned anew and sent it in the same
+    // breath, so other lands were tapped than the ones the click had lit.
+    if duel.pays_what_was_shown() {
+        if !duel.staged_covers() {
+            duel.stage_owed_plan();
+        }
+        duel.send_payment();
+    } else if duel
+        .owed_plan
+        .as_ref()
+        .is_none_or(baylee_client_core::manaplan::Plan::is_empty)
+    {
         duel.last_error = Some(Refusal::Said(Phrase::CardCostsUnavailable));
-        return true;
     }
-    duel.send_payment();
     true
 }
 
@@ -552,13 +567,24 @@ pub fn mana_for(duel: &Duel, card: ObjectId) -> Option<baylee_client_core::manap
         baylee_engine::choice::CastModeKind::Normal,
     )
     .or_else(|| {
-        // A hand card whose own cost is out of reach may still be cast as
-        // its other face (an Adventure, CR 716.3), at the price the engine
-        // names for that face.
+        // A hand card whose own cost is out of reach may still be cast
+        // another way, at that way's price: as its other face (an Adventure,
+        // CR 716.3, at the price the engine names for it), for an
+        // alternative cost (spectacle, CR 702.137a: report 01a263cb), as a
+        // mode with a price of its own. The first the chooser lists; a click
+        // arms the way itself (`input::sole_way`), and this is what the
+        // card's hover shows.
         hand_card?;
         castmodes::reachable_modes(view, legal, card)
             .into_iter()
-            .find(|mode| matches!(mode.kind, baylee_engine::choice::CastModeKind::Face(_)))
+            .find(|mode| {
+                !matches!(
+                    mode.kind,
+                    baylee_engine::choice::CastModeKind::Normal
+                        | baylee_engine::choice::CastModeKind::PlayLandFace(_)
+                        | baylee_engine::choice::CastModeKind::Foretell
+                )
+            })
             .map(|mode| mode.plan)
     })
 }
@@ -619,11 +645,16 @@ pub(super) fn spell_cost(
     {
         return Some(cost);
     }
-    let (cost, identity) = if let Some(hand_card) = baylee_client_core::decision::hand(view)
-        .iter()
-        .find(|c| c.id == card)
+    let (cost, identity, before_the_cast) = if let Some(hand_card) =
+        baylee_client_core::decision::hand(view)
+            .iter()
+            .find(|c| c.id == card)
     {
-        (manasources::hand_cost(hand_card)?, Some(hand_card.card))
+        (
+            manasources::hand_cost(hand_card)?,
+            Some(hand_card.card),
+            true,
+        )
     } else if let Some(buried) = view
         .graveyards
         .get(caster.get() as usize)
@@ -641,9 +672,13 @@ pub(super) fn spell_cost(
                 })
                 .flatten()
         })?;
-        (cost, buried.card)
+        (cost, buried.card, false)
     } else if let Some(exiled) = view.exile.iter().flatten().find(|o| o.id == card) {
-        (reach::printed_face(exiled.card?)?.mana_cost, exiled.card)
+        (
+            reach::printed_face(exiled.card?)?.mana_cost,
+            exiled.card,
+            false,
+        )
     } else if let Some(commander) = view
         .seat(caster)?
         .commanders
@@ -653,6 +688,7 @@ pub(super) fn spell_cost(
         (
             commander_cost(commander)?.with_more_generic(2 * commander.casts),
             commander.card,
+            true,
         )
     } else {
         // A spell being cast stands on the stack from its announcement on
@@ -661,7 +697,23 @@ pub(super) fn spell_cost(
         // gave up, and Heliod's Intervention asked for a number from 0 to
         // 4294967295 (QA 06.12.2026, #5).
         let cast = view.stack.iter().find(|o| o.id == card)?;
-        (reach::printed_face(cast.card?)?.mana_cost, cast.card)
+        (reach::printed_face(cast.card?)?.mana_cost, cast.card, false)
+    };
+    // A mandatory additional cost with no other branch this seat can pay
+    // is owed in mana (CR 118.8, 601.2f): Eaten Alive with no creature to
+    // sacrifice costs `{3}{B}` more. The house and the seat priced it so;
+    // the client planned the bare `{B}`, lit the card, and its window then
+    // owed a price nobody had seen.
+    let cost = match identity.filter(|_| before_the_cast) {
+        Some(identity) => {
+            let floor = baylee_ai::spell_mandatory_mana_floor(view, card, identity);
+            if floor == baylee_core::mana::ManaCost::ZERO {
+                cost
+            } else {
+                cost.combine(&floor)
+            }
+        }
+        None => cost,
     };
     Some(baylee_ai::spell_price(
         view,

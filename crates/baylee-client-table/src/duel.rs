@@ -815,30 +815,85 @@ impl Duel {
         }
         self.interaction.as_ref()?.legal_actions()?;
         let (cost, window) = self.payment_inputs()?;
-        self.suggest_around_struck(&cost, &window)
+        self.carried_and_the_rest(&cost, &window)
+            .or_else(|| self.suggest_around_struck(&cost, &window))
     }
 
-    /// The plan a cast-first cast was armed with ([`Self::carried_plan`]) as
-    /// the suggestion of its payment window: while the player has not touched
-    /// the draft, the window is the one that plan was made for (same price)
-    /// and the plan still pays it with every source it names on offer.
-    fn carried_suggestion(&self) -> Option<baylee_client_core::manaplan::Plan> {
+    /// The taps of the plan a cast-first cast was armed with
+    /// ([`Self::carried_plan`]) that its payment window still takes, while
+    /// the player has not touched the draft: those of them on offer, in the
+    /// plan's order, and `None` where one is not.
+    fn carried_taps(
+        &self,
+        window: &baylee_client_core::paystage::WindowMana,
+    ) -> Option<Vec<baylee_client_core::manaplan::Step>> {
         let plan = self.carried_plan.as_ref().filter(|plan| !plan.is_empty())?;
         if self.pay_staged.is_edited() || !matches!(self.draft_owner(), Some(PayFor::Window(_))) {
             return None;
         }
+        plan.steps
+            .iter()
+            .all(|step| window.sources.iter().any(|s| s.id == step.source))
+            .then(|| plan.steps.clone())
+    }
+
+    /// The plan a cast-first cast was armed with as the suggestion of its
+    /// payment window: the taps the player saw lit before saying Pay, as many
+    /// of them as the window owes, where they pay it. The same price is paid
+    /// by the whole plan, a lower one by its first taps that cover it. The
+    /// window pays this and nothing else unseen
+    /// ([`Self::pays_what_was_shown`]).
+    fn carried_suggestion(&self) -> Option<baylee_client_core::manaplan::Plan> {
         let (cost, window) = self.payment_inputs()?;
-        if cost != plan.cost
-            || !plan
-                .steps
-                .iter()
-                .all(|step| window.sources.iter().any(|s| s.id == step.source))
-        {
-            return None;
-        }
+        let taps = self.carried_taps(&window)?;
+        // The shortest run of its first taps that covers the window, each
+        // run staged in one go: a permanent tapped twice (Druids'
+        // Repository, a step a counter) is two steps of one plan, and a
+        // staging extended step by step takes the second for a duplicate.
+        (0..=taps.len()).find_map(|len| {
+            let plan = baylee_client_core::manaplan::Plan {
+                steps: taps[..len].to_vec(),
+                cost,
+            };
+            let mut staged = self.pay_staged.clone();
+            staged.extend(&plan);
+            staged.covers_in(&cost, &window).then_some(plan)
+        })
+    }
+
+    /// Where the window owes more than the armed plan pays (an X announced
+    /// after the click, a kicker said yes to): the taps the player saw, and
+    /// the planner's taps for the rest beside them. Lit, never sent unseen:
+    /// the player's Pay sends it ([`Self::pays_what_was_shown`]).
+    fn carried_and_the_rest(
+        &self,
+        cost: &baylee_core::mana::ManaCost,
+        window: &baylee_client_core::paystage::WindowMana,
+    ) -> Option<baylee_client_core::manaplan::Plan> {
+        let taps = self.carried_taps(window)?;
         let mut staged = self.pay_staged.clone();
-        staged.extend(plan);
-        staged.covers_in(&cost, &window).then(|| plan.clone())
+        let shown = baylee_client_core::manaplan::Plan {
+            steps: taps,
+            cost: *cost,
+        };
+        staged.extend(&shown);
+        let rest = staged.suggest_in(cost, window)?;
+        let mut steps = shown.steps;
+        steps.extend(rest.steps);
+        Some(baylee_client_core::manaplan::Plan { steps, cost: *cost })
+    }
+
+    /// Whether this seat's own window is paid by exactly what the player saw
+    /// before saying Pay: the corrected draft that covers it, or the plan the
+    /// cast was armed with ([`Self::carried_suggestion`]). Anything else is a
+    /// new plan the player has not seen, and waits for their Pay
+    /// (`mana_run::advance_cast_first`).
+    #[must_use]
+    pub fn pays_what_was_shown(&self) -> bool {
+        self.staged_covers()
+            || self
+                .carried_suggestion()
+                .is_some_and(|plan| self.owed_plan.as_ref() == Some(&plan))
     }
 
     /// The suggestion over `window`, reaching first for a **different kind**

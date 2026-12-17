@@ -148,7 +148,17 @@ pub fn reachable_modes(
         return Vec::new();
     };
     let mut out = Vec::new();
+    // A mandatory additional cost with no other branch this seat can pay is
+    // owed in mana by every way the spell is cast (CR 118.8): Eaten Alive
+    // with no creature to sacrifice, as `mana_run::spell_cost` prices it. A
+    // land played has no such cost.
+    let floor = baylee_ai::spell_mandatory_mana_floor(view, card, hand.card);
     let mut offer = |kind, cost: ManaCost| {
+        let cost = if floor == ManaCost::ZERO || matches!(kind, CastModeKind::PlayLandFace(_)) {
+            cost
+        } else {
+            cost.combine(&floor)
+        };
         let cost = baylee_ai::spell_price(view, card, Some(hand.card), legal, kind, cost);
         if let Some(plan) = crate::manasources::plan_with_life_for_spell(
             &cost, &pool, view, legal, card, kind, life,
@@ -327,6 +337,36 @@ fn alternative_mode_open(
             .cast_ways
             .iter()
             .any(|(c, w)| *c == card && w.kind == CastModeKind::Alternative(index))
+}
+
+/// Whether the known card `card`'s alternative cost `index` is a price the
+/// turn lowers and nothing more: mana only, under spectacle (CR 702.137a),
+/// surge (CR 702.117a), prowl (CR 702.76a) or freerunning's condition. Such
+/// a way casts the same spell for less, so a click may arm it unnamed
+/// (`input::sole_way`); an evoke or a pitch it may not.
+#[must_use]
+pub fn lowered_by_the_turn(view: &PlayerView, card: ObjectId, index: usize) -> bool {
+    baylee_client_core::decision::known_cards(view)
+        .find(|c| c.id == card)
+        .and_then(|hand| {
+            let def = baylee_cards::by_index(hand.card.index)?;
+            def.faces
+                .get(usize::from(hand.card.face))
+                .or_else(|| def.faces.first())
+        })
+        .and_then(|face| face.alternative_costs.get(index))
+        .is_some_and(|alt| {
+            alt.cost.parts.is_empty()
+                && matches!(
+                    alt.condition,
+                    AltCondition::If(
+                        baylee_cards_dsl::Condition::OpponentLostLifeThisTurn
+                            | baylee_cards_dsl::Condition::Surge
+                            | baylee_cards_dsl::Condition::Prowl
+                            | baylee_cards_dsl::Condition::DealtCombatDamageToPlayerByAssassinOrCommanderThisTurn
+                    )
+                )
+        })
 }
 
 fn emerge_mode(
