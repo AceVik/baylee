@@ -14549,14 +14549,20 @@ chosen").
   together: a type a visible permanent's static ability adds to more than
   itself or its host (`Modifier::AddType`, the animating modifiers; never
   `Filter::This` or `AttachedToBySource`, never a permanent that lost its
-  abilities) and at least one permanent gained, or, with no such source in
-  sight, a type at least `SHARED_AT` (3) permanents gained. Each such change
+  abilities), counted for a permanent only where that ability's filter
+  provably takes it in as the view shows it (`typechange::reaches`: types,
+  supertypes, subtypes, "you control", "another"; anything else answers
+  nothing and the label stays). A crewed Vehicle beside Living Lands, a
+  one-shot effect whose spell is gone, keep their labels. Each such change
   is one capsule of the client's glass beside the dial, the table's common
   ground (`hud::type_notice`, the layers' mark `glyph::LAYERS`): "Jetzt auch
-  Artefakt: alle Permanents · Mycosynth Lattice", or "… : 3 Permanents ·
+  Artefakt: alle Permanents · Mycosynth Lattice", or "… : 5 Permanents ·
   Living Lands" where it reaches only some. It is placed by
-  `chosen_type::sync` before the labels, clear of every print, preview and
-  label. A permanent whose whole change that is (a type gained with others,
+  `chosen_type::sync` before the labels, clear of every print, label and
+  standing panel; the hover preview passes over it rather than move it, and a
+  notice with no place at all says nothing, so the permanents it spoke for
+  say their own lines again (`TypeChanges::unsay`). A permanent whose whole
+  change that is (a type gained with others,
   none lost) says nothing of it on its own label; where the notice does not
   say "every permanent" it wears a short "+Kreatur" instead, so the cards it
   means can be found. The whole line comes back where the player asks about a

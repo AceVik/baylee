@@ -17,6 +17,10 @@ fn card(slot: u32, name: &str) -> PublicObject {
     o.rules = o.card.map(RulesFace::from);
     o.types = face.types;
     o.supertypes = face.supertypes;
+    o.subtypes = baylee_core::types::SubtypeSet::EMPTY;
+    for subtype in face.subtypes {
+        o.subtypes.insert(*subtype);
+    }
     o
 }
 
@@ -108,30 +112,57 @@ fn a_change_to_some_permanents_marks_each_of_them() {
     assert_eq!(changes.mark(id(4)), None);
 }
 
-/// A lone change with no source in sight is that card's (a crewed Vehicle,
-/// an animated land, report 01a27b3afa14's Vraska): no notice, and its label
-/// stays. Three alike with no source are one change.
+/// With no source in sight a change is the card's own (a crewed Vehicle, an
+/// animated land, a one-shot "lands become creatures" whose spell is gone,
+/// report 01a27b3afa14's Vraska): no notice, and every label stays, however
+/// many alike there are.
 #[test]
-fn without_a_source_a_change_is_shared_only_by_several() {
+fn without_a_source_every_change_stays_the_card_s_own() {
     let c = TypeSet::CREATURE;
-    let one = ViewBuilder::new(2)
-        .with_battlefield(0, vec![plus(card(2, "Forest"), c), card(3, "Forest")])
-        .build();
-    let changes = TypeChanges::of(&one);
-    assert!(changes.shared.is_empty());
-    assert!(!changes.explained(id(2)));
     let many = ViewBuilder::new(2)
         .with_battlefield(
             0,
-            (2..2 + u32::try_from(SHARED_AT).unwrap())
+            (2..6)
                 .map(|slot| plus(card(slot, "Forest"), c))
                 .collect::<Vec<_>>(),
         )
         .build();
     let changes = TypeChanges::of(&many);
+    assert!(changes.shared.is_empty());
+    assert!((2..6).all(|slot| !changes.explained(id(slot))));
+}
+
+/// A source speaks only for what its own filter takes in: a crewed Vehicle
+/// beside Living Lands gained its creature type from its crew, not from the
+/// Forests' enchantment, and keeps its label while the Forests are marked.
+#[test]
+fn a_source_speaks_only_for_what_its_filter_takes_in() {
+    let c = TypeSet::CREATURE;
+    let view = ViewBuilder::new(2)
+        .with_battlefield(
+            0,
+            vec![
+                card(1, "Living Lands"),
+                plus(card(2, "Forest"), c),
+                plus(card(3, "Smuggler's Copter"), c),
+            ],
+        )
+        .build();
+    let changes = TypeChanges::of(&view);
     assert_eq!(changes.shared.len(), 1);
-    assert!(changes.shared[0].sources.is_empty());
-    assert!(changes.shared[0].everyone);
+    assert_eq!(changes.shared[0].objects, vec![id(2)]);
+    assert!(changes.explained(id(2)));
+    assert!(!changes.explained(id(3)), "the Vehicle's change is its own");
+}
+
+/// A notice that found no place says nothing, so the permanents it spoke
+/// for say their own lines again.
+#[test]
+fn an_unsaid_notice_gives_its_permanents_their_lines_back() {
+    let mut changes = TypeChanges::of(&lattice_table(Vec::new()));
+    assert!(changes.explained(id(2)));
+    changes.unsay(0);
+    assert!(!changes.explained(id(2)) && changes.mark(id(2)).is_none());
 }
 
 /// An Aura's or an Equipment's own host, or the source itself, is one card:
@@ -147,6 +178,24 @@ fn a_static_on_its_own_host_is_no_source() {
     assert!(!own_or_host(&Filter::InZone(
         baylee_cards_dsl::ZoneRef::Battlefield
     )));
+    // A filter this reading does not know answers nothing, and nothing it
+    // takes in loses its label; one that asks for what the effect changed
+    // answers no.
+    let forest = plus(card(2, "Forest"), TypeSet::CREATURE);
+    let lands = card(1, "Living Lands");
+    assert_eq!(reaches(&Filter::Enchanted, &forest, &lands), None);
+    assert_eq!(
+        reaches(
+            &Filter::And(&[Filter::Enchanted, Filter::LAND]),
+            &forest,
+            &lands
+        ),
+        None
+    );
+    assert_eq!(
+        reaches(&Filter::LacksType(TypeSet::CREATURE), &forest, &lands),
+        Some(false)
+    );
 }
 
 /// A permanent that lost every ability (Humility, a Turn to Frog) names

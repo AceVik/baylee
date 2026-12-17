@@ -267,6 +267,7 @@ type Geometry<'w, 's> = (
             &'static ComputedNode,
             &'static UiGlobalTransform,
             Option<&'static InheritedVisibility>,
+            Has<super::overlay::PreviewBounds>,
         ),
         BlockingPanel,
     >,
@@ -323,13 +324,7 @@ pub fn sync(
             .ok()
             .map(|window| table::Lens::new(rig, crate::hud::scale::space(window, ui.as_deref())))
     });
-    let changes = duel.view.as_ref().map(TypeChanges::of).unwrap_or_default();
-    let wanted = wanted_labels(&duel, &changes, lang, detail);
-    for (entity, mark, _, _, _, _, _) in &mut labels {
-        if !wanted.iter().any(|(id, _, _)| *id == mark.object) {
-            commands.entity(entity).try_despawn();
-        }
-    }
+    let mut changes = duel.view.as_ref().map(TypeChanges::of).unwrap_or_default();
     let said = type_notice::wanted(duel.view.as_ref(), &changes, lang);
     for (entity, notice, _, _, _, _) in &notices {
         if notice.index >= said.len() {
@@ -353,26 +348,40 @@ pub fn sync(
             })
         })
         .collect();
-    let blocking: Vec<_> = previews
+    // Each panel, and whether it is the hover preview: a notice stands
+    // where the preview passes over it rather than leave its place.
+    let panels: Vec<(Bounds, bool)> = previews
         .iter()
-        .filter(|(node, _, vis)| {
+        .filter(|(node, _, vis, _)| {
             node.size().x > 0.0 && node.size().y > 0.0 && vis.is_none_or(|v| v.get())
         })
-        .map(|(node, pose, _)| {
+        .map(|(node, pose, _, preview)| {
             let scale = node.inverse_scale_factor;
-            bounds(Rect::from_center_size(
-                pose.translation * scale,
-                node.size() * scale,
-            ))
+            (
+                bounds(Rect::from_center_size(
+                    pose.translation * scale,
+                    node.size() * scale,
+                )),
+                preview,
+            )
         })
         .collect();
+    let blocking: Vec<Bounds> = panels.iter().map(|(b, _)| *b).collect();
     let mut occupied: Vec<_> = boxes.iter().map(|(_, r)| bounds(*r)).collect();
-    occupied.extend(blocking.iter().copied());
+    occupied.extend(
+        panels
+            .iter()
+            .filter(|(_, preview)| !preview)
+            .map(|(b, _)| *b),
+    );
     let window = windows
         .single()
         .ok()
         .map(|w| crate::hud::scale::space(w, ui.as_deref()));
-    // The notices first, so that the labels stand clear of them.
+    // The notices first, so that the labels stand clear of them. A notice
+    // with no place anywhere says nothing, so the permanents it would have
+    // spoken for say their own lines again (`TypeChanges::unsay`).
+    let mut unsaid = Vec::new();
     for (index, words) in said.into_iter().enumerate() {
         let mut size = None;
         for (_, mut notice, _, _, children, node) in &mut notices {
@@ -403,6 +412,8 @@ pub fn sync(
                 min: at,
                 max: at + size,
             });
+        } else {
+            unsaid.push(index);
         }
         let visible = if at.is_some() {
             Visibility::Inherited
@@ -432,6 +443,22 @@ pub fn sync(
             type_notice::spawn(&mut commands, &fonts, index, words, at);
         }
     }
+    for index in unsaid {
+        changes.unsay(index);
+    }
+    let wanted = wanted_labels(&duel, &changes, lang, detail);
+    for (entity, mark, _, _, _, _, _) in &mut labels {
+        if !wanted.iter().any(|(id, _, _)| *id == mark.object) {
+            commands.entity(entity).try_despawn();
+        }
+    }
+    // The labels stand clear of the hover preview as well.
+    occupied.extend(
+        panels
+            .iter()
+            .filter(|(_, preview)| *preview)
+            .map(|(b, _)| *b),
+    );
     let slot = usize::from(detail);
     for (id, label, icon_glyph) in wanted {
         let mut size = None;

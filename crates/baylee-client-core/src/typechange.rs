@@ -14,23 +14,22 @@
 //! before, and the one hovered says it too.
 //!
 //! Decided here from the view alone, with the registry for the sources: the
-//! engine sends the projected types and not why. A type counts as gained
-//! together where a visible permanent's static ability adds it to more than
+//! engine sends the projected types and not why. A permanent's gained type
+//! is shared where a visible permanent's static ability adds it to more than
 //! itself or what it is attached to (Mycosynth Lattice, Living Lands,
-//! Opalescence) and at least one permanent gained it, or, with no such
-//! source in sight (a one-shot "lands you control become creatures"), where
-//! at least [`SHARED_AT`] permanents gained it.
+//! Opalescence) and that ability's filter provably takes the permanent in,
+//! read against what the view shows ([`reaches`]). Where that cannot be
+//! shown — a filter this reading does not know, a one-shot effect whose
+//! source is gone, a crewed Vehicle beside a Living Lands — the permanent
+//! keeps its own label: a label too many costs room, a fact missing costs
+//! the game.
 
 use std::collections::BTreeSet;
 
-use baylee_cards_dsl::{AbilityDef, Filter, Modifier};
+use baylee_cards_dsl::{AbilityDef, Filter, Modifier, ZoneRef};
 use baylee_core::ids::ObjectId;
 use baylee_core::types::TypeSet;
 use baylee_view::{PlayerView, PublicObject};
-
-/// How many permanents gaining one card type make it a shared change where
-/// no visible source says so.
-pub const SHARED_AT: usize = 3;
 
 /// The card types a permanent can have and gain (CR 110.4): the order the
 /// notices are counted in.
@@ -79,28 +78,50 @@ impl TypeChanges {
             .iter()
             .filter(|o| !o.status.is_face_down())
             .collect();
-        let deltas: Vec<(ObjectId, TypeSet, TypeSet)> = seen
+        let deltas: Vec<(&PublicObject, TypeSet, TypeSet)> = seen
             .iter()
-            .filter_map(|o| delta(o).map(|(gained, lost)| (o.id, gained, lost)))
+            .filter_map(|o| delta(o).map(|(gained, lost)| (*o, gained, lost)))
             .collect();
         let mut shared: Vec<Shared> = Vec::new();
         for kind in PERMANENT_TYPES {
-            let objects: Vec<ObjectId> = deltas
+            // Each source with the filters its statics adding `kind` reach.
+            let adders: Vec<(&PublicObject, Vec<&'static Filter>)> = seen
                 .iter()
-                .filter(|(_, gained, _)| gained.contains(kind))
-                .map(|(id, _, _)| *id)
+                .map(|o| (*o, filters_adding(o, kind)))
+                .filter(|(_, filters)| !filters.is_empty())
                 .collect();
+            let mut sources: Vec<ObjectId> = Vec::new();
+            let mut objects: Vec<ObjectId> = Vec::new();
+            for (object, gained, _) in &deltas {
+                if !gained.contains(kind) {
+                    continue;
+                }
+                // Only where the source's own filter provably takes this
+                // permanent in: a crewed Vehicle beside Living Lands gained
+                // its creature type from its crew, not from the Forests'.
+                let from: Vec<ObjectId> = adders
+                    .iter()
+                    .filter(|(source, filters)| {
+                        filters
+                            .iter()
+                            .any(|filter| reaches(filter, object, source) == Some(true))
+                    })
+                    .map(|(source, _)| source.id)
+                    .collect();
+                if from.is_empty() {
+                    continue;
+                }
+                objects.push(object.id);
+                for id in from {
+                    if !sources.contains(&id) {
+                        sources.push(id);
+                    }
+                }
+            }
             if objects.is_empty() {
                 continue;
             }
-            let sources: Vec<ObjectId> = seen
-                .iter()
-                .filter(|o| adds_to_others(o, kind))
-                .map(|o| o.id)
-                .collect();
-            if sources.is_empty() && objects.len() < SHARED_AT {
-                continue;
-            }
+            sources.sort_by_key(|id| seen.iter().position(|o| o.id == *id));
             // Two types the same permanents gained from the same sources are
             // one change (Life and Limb's creature and land): one notice.
             if let Some(same) = shared
@@ -120,27 +141,51 @@ impl TypeChanges {
         for group in &mut shared {
             group.everyone = seen.iter().all(|o| o.types.contains(group.gained));
         }
-        let mut explained = BTreeSet::new();
-        let mut marked = BTreeSet::new();
+        let mut changes = Self {
+            shared,
+            explained: BTreeSet::new(),
+            marked: BTreeSet::new(),
+        };
+        changes.explain(
+            deltas
+                .iter()
+                .map(|(o, gained, lost)| (o.id, *gained, *lost)),
+        );
+        changes
+    }
+
+    /// Files as explained each permanent whose whole change is gains its
+    /// groups say, and as marked those a group says of only some.
+    fn explain(&mut self, deltas: impl Iterator<Item = (ObjectId, TypeSet, TypeSet)>) {
         for (id, gained, lost) in deltas {
             if !lost.is_empty() {
                 continue;
             }
-            let groups: Vec<&Shared> = shared.iter().filter(|s| s.objects.contains(&id)).collect();
+            let groups: Vec<&Shared> = self
+                .shared
+                .iter()
+                .filter(|s| s.objects.contains(&id))
+                .collect();
             let covered = groups
                 .iter()
                 .fold(TypeSet::EMPTY, |all, s| all.union(s.gained));
-            if covered.contains(gained) {
-                explained.insert(id);
+            if !groups.is_empty() && covered.contains(gained) {
+                self.explained.insert(id);
                 if groups.iter().any(|s| !s.everyone) {
-                    marked.insert(id);
+                    self.marked.insert(id);
                 }
             }
         }
-        Self {
-            shared,
-            explained,
-            marked,
+    }
+
+    /// The `index`-th notice found no place on the table, so it says
+    /// nothing: every permanent it spoke for says its own line again.
+    pub fn unsay(&mut self, index: usize) {
+        if let Some(group) = self.shared.get(index) {
+            for id in &group.objects {
+                self.explained.remove(id);
+                self.marked.remove(id);
+            }
         }
     }
 
@@ -184,29 +229,79 @@ fn delta(object: &PublicObject) -> Option<(TypeSet, TypeSet)> {
     })
 }
 
-/// Whether `object` has a static ability that adds `kind` to permanents other
-/// than itself and what it is attached to: the source a notice names.
-fn adds_to_others(object: &PublicObject, kind: TypeSet) -> bool {
+/// The filters of `object`'s static abilities that add `kind` to permanents
+/// other than itself and what it is attached to: what a notice's source
+/// reaches. Empty for a permanent that lost its abilities.
+fn filters_adding(object: &PublicObject, kind: TypeSet) -> Vec<&'static Filter> {
     if object.status.has_no_abilities() {
-        return false;
+        return Vec::new();
     }
-    let Some(rules) = object
+    let Some(def) = object
         .rules
         .or(object.card.map(baylee_view::RulesFace::from))
-    else {
-        return false;
-    };
-    let Some(def) = baylee_cards::by_index(rules.card) else {
-        return false;
-    };
-    def.abilities_for_face(usize::from(rules.face))
-        .iter()
-        .any(|ability| match ability {
-            AbilityDef::Static(s) => {
-                added_types(&s.modifier).contains(kind) && !own_or_host(&s.filter)
-            }
-            _ => false,
+        .and_then(|rules| {
+            baylee_cards::by_index(rules.card).map(|def| (def, usize::from(rules.face)))
         })
+    else {
+        return Vec::new();
+    };
+    def.0
+        .abilities_for_face(def.1)
+        .iter()
+        .filter_map(|ability| match ability {
+            AbilityDef::Static(s)
+                if added_types(&s.modifier).contains(kind) && !own_or_host(&s.filter) =>
+            {
+                Some(&s.filter)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether `filter`, written on `source`, takes `object` on the battlefield
+/// in, as far as the view can say: `None` for anything this reading does not
+/// know, which keeps the permanent's own label. Read against the types the
+/// object has now: a filter that asks for what the effect itself changes
+/// ("noncreature artifacts") answers no, and the label stays.
+fn reaches(filter: &Filter, object: &PublicObject, source: &PublicObject) -> Option<bool> {
+    let all = |parts: &[Filter]| {
+        let mut known = true;
+        for part in parts {
+            match reaches(part, object, source) {
+                Some(false) => return Some(false),
+                None => known = false,
+                Some(true) => {}
+            }
+        }
+        known.then_some(true)
+    };
+    let any = |parts: &[Filter]| {
+        let mut known = true;
+        for part in parts {
+            match reaches(part, object, source) {
+                Some(true) => return Some(true),
+                None => known = false,
+                Some(false) => {}
+            }
+        }
+        known.then_some(false)
+    };
+    match filter {
+        Filter::Any | Filter::InZone(ZoneRef::Battlefield) => Some(true),
+        Filter::This => Some(object.id == source.id),
+        Filter::Another => Some(object.id != source.id),
+        Filter::And(parts) => all(parts),
+        Filter::Or(parts) => any(parts),
+        Filter::Not(inner) => reaches(inner, object, source).map(|yes| !yes),
+        Filter::HasType(types) => Some(object.types.intersects(*types)),
+        Filter::LacksType(types) => Some(!object.types.intersects(*types)),
+        Filter::HasSupertype(types) => Some(object.supertypes.contains(*types)),
+        Filter::HasSubtype(subtype) => Some(object.subtypes.contains(*subtype)),
+        // CR 109.5: "you" is the source's controller.
+        Filter::ControlledByYou => Some(object.controller == source.controller),
+        _ => None,
+    }
 }
 
 /// The card types a static ability's modifier adds in layer 4.

@@ -14,7 +14,9 @@
 //! particular to one card keeps its own label as before. What is shared is
 //! decided by `baylee_client_core::typechange`; this draws it, and
 //! `chosen_type::sync` places it, beside the dial and clear of every print,
-//! preview and label, as it places the labels.
+//! label and standing panel, as it places the labels. The hover preview
+//! passes over it rather than move it; a notice with no place at all says
+//! nothing, and its permanents say their own lines again.
 
 use super::{UiFonts, glyph, icon_tf, palette, tf};
 use baylee_client_core::{
