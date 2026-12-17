@@ -3,6 +3,38 @@ use baylee_world_protocol::ReturnPortal;
 use bevy::mesh::VertexAttributeValues::Float32x3;
 
 #[test]
+fn weather_reaches_each_outer_quadrant_with_one_bounded_sprite_batch() {
+    for zone in Zone::ALL {
+        let batch = airborne(zone, zone.radius());
+        assert!(batch.positions.len() < usize::from(u16::MAX));
+        assert_eq!(batch.tones.len(), batch.positions.len());
+        assert!(
+            batch
+                .indices
+                .iter()
+                .all(|&i| usize::from(i) < batch.positions.len())
+        );
+        let snow = batch
+            .tones
+            .iter()
+            .any(|rgba| (0.1..0.16).contains(&rgba[3]));
+        assert_eq!(snow, zone == Zone::Frost);
+        if zone.is_wilderness() {
+            for dx in [-1., 1.] {
+                for dz in [-1., 1.] {
+                    assert!(
+                        batch
+                            .positions
+                            .iter()
+                            .any(|p| p[0] * dx > 34. && p[2] * dz > 34.)
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn each_aperture_faces_the_camera_with_one_bounded_batch_of_sparks() {
     for gold in [true, false] {
         let mesh = opening(gold);

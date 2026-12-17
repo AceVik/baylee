@@ -7,11 +7,22 @@ use bevy::{light::NotShadowCaster, prelude::*};
 use super::{Painter, Patch, ground};
 use crate::scene::{Scatter, geometry::rgb, radial};
 
-pub(super) fn paint(draw: &mut Painter, zone: Zone) {
+pub(super) fn paint(draw: &mut Painter, zone: Zone, expanded: bool) {
     let mut rng = Scatter(0x641a_f18d);
+    let reach = if expanded { 5 } else { 3 };
     for outward in [Vec3::NEG_Z, Vec3::NEG_X, Vec3::X, Vec3::Z] {
         let along = outward.cross(Vec3::Y);
-        for section in -3..3 {
+        // Keep the near rim well below the camera ray at the last
+        // walkable metre, and pull the back rim up to the verge.
+        let foreground = outward == Vec3::Z || outward == Vec3::X;
+        let start = if !expanded {
+            35.
+        } else if foreground {
+            59.
+        } else {
+            53.5
+        };
+        for section in -reach..reach {
             let centre = along * (section as f32 * 20. + 10.);
             let mut art = Patch::default();
             if zone == Zone::Dungeon {
@@ -23,7 +34,7 @@ pub(super) fn paint(draw: &mut Painter, zone: Zone) {
                 let mut planted = false;
                 for row in 0..6 {
                     for i in 0..6 {
-                        let depth = 35. + row as f32 * 4.7 + rng.range(-1.3, 1.3);
+                        let depth = start + row as f32 * 4.7 + rng.range(-1.3, 1.3);
                         let side = i as f32 * 3.32 - 8.3 + rng.range(-1.3, 1.3);
                         let p = centre + outward * depth + along * side;
                         if p.dot(along).abs() > depth
@@ -32,8 +43,11 @@ pub(super) fn paint(draw: &mut Painter, zone: Zone) {
                         {
                             continue;
                         }
-                        let base = p + Vec3::Y * ground::relief(p.xz(), zone);
-                        let size = rng.range(3.9, 7.7) + row as f32 * 0.78;
+                        let base = p + Vec3::Y * ground::relief(p.xz(), zone, expanded);
+                        let mut size = rng.range(3.9, 7.7) + row as f32 * 0.78;
+                        if expanded && foreground && row < 3 {
+                            size *= 0.65;
+                        }
                         if matches!(zone, Zone::Capital | Zone::Harbor) {
                             if row % 2 != 0 || i % 2 != 0 {
                                 continue;
@@ -43,6 +57,14 @@ pub(super) fn paint(draw: &mut Painter, zone: Zone) {
                             } else {
                                 tenement(&mut art, base, size, &mut rng);
                             }
+                        } else if matches!(
+                            zone,
+                            Zone::Frost | Zone::Gorge | Zone::Bloom | Zone::Summit
+                        ) {
+                            if row % 2 != 0 && i % 2 != 0 {
+                                continue;
+                            }
+                            highlands(&mut art, zone, base, size, row, &mut rng);
                         } else if zone == Zone::Ridge {
                             let tip = base
                                 + Vec3::new(rng.range(-2., 2.), size * 1.2, rng.range(-1., 1.));
@@ -62,7 +84,7 @@ pub(super) fn paint(draw: &mut Painter, zone: Zone) {
                         {
                             watchtower(&mut art, base, size);
                         } else {
-                            fir(&mut art, base, size, &mut rng);
+                            fir(&mut art, base, size, false, &mut rng);
                         }
                         planted = true;
                     }
@@ -74,6 +96,85 @@ pub(super) fn paint(draw: &mut Painter, zone: Zone) {
             let sector = draw.detail(art, Vec3::ZERO);
             draw.commands.entity(sector).insert(NotShadowCaster);
         }
+    }
+}
+
+/// Low-poly silhouettes have a buried foot where the coarsest grid crosses
+/// the sampled hillside. No alpha layers or additional materials at range.
+fn highlands(art: &mut Patch, zone: Zone, base: Vec3, h: f32, row: i32, rng: &mut Scatter) {
+    let foot = base - Vec3::Y * 3.;
+    let top = base + Vec3::Y * h;
+    match zone {
+        Zone::Frost if row < 3 => fir(art, base, h, true, rng),
+        Zone::Frost => {
+            let peak = top + Vec3::new(rng.range(-3., 3.), h * 0.46, -1.3);
+            let shelf = base.lerp(peak, rng.range(0.54, 0.79));
+            art.stem(
+                foot,
+                shelf,
+                4.1,
+                1.8,
+                6,
+                rng.pick(&[0x41_55_6f, 0x6a_82_97, 0x4c_6c_87]),
+            );
+            art.stem(shelf, peak, 1.88, 0.14, 6, 0xd1_e7_f1);
+        }
+        Zone::Gorge => {
+            let width = rng.range(1.71, 3.61);
+            let ledge = top - Vec3::Y * rng.range(0.53, 1.74);
+            art.stem(
+                foot,
+                ledge,
+                width * 1.41,
+                width,
+                6,
+                rng.pick(&[0x7d_3e_2c, 0x92_48_37, 0xaf_55_3d]),
+            );
+            art.stem(
+                ledge,
+                top,
+                width * 1.09,
+                width * 0.94,
+                6,
+                rng.pick(&[0xdf_92_5c, 0xcc_75_43]),
+            );
+        }
+        Zone::Bloom => {
+            let leaf = rng.pick(&[0x93_56_99, 0x56_4b_7d, 0x82_57_98, 0xb7_76_ab]);
+            art.stem(foot, top, 0.61, 0.27, 4, 0x2d_22_43);
+            art.bud(
+                top - Vec3::Y * 0.14 * h,
+                Vec3::new(0.44, 0.28, 0.4) * h,
+                leaf,
+            );
+            art.bud(
+                top + Vec3::X * 0.12 * h,
+                Vec3::new(0.28, 0.21, 0.28) * h,
+                0xcf_87_b6,
+            );
+        }
+        Zone::Summit if row > 1 && rng.unit() < 0.19 => {
+            let ledge = top + Vec3::Y * 2.4;
+            art.stem(foot, ledge, 2.35, 1.6, 6, 0x32_37_4d);
+            art.column(ledge, 0.48, 1.94, 6, 0x4e_78_7f);
+            for i in [0, 2, 3, 5] {
+                let spire = ledge + radial(i, 6) * 1.47;
+                let tip = spire + Vec3::Y * rng.range(0.93, 3.86);
+                art.stem(spire, tip, 0.5, 0.11, 4, 0x65_8d_99);
+            }
+        }
+        Zone::Summit => {
+            let spire = top + Vec3::new(rng.range(-3., 0.), 0., 1.);
+            art.stem(
+                foot,
+                spire,
+                3.41,
+                0.61,
+                5,
+                rng.pick(&[0x32_37_4d, 0x2c_38_4b, 0x4c_5c_68]),
+            );
+        }
+        _ => unreachable!(),
     }
 }
 
@@ -109,9 +210,13 @@ fn tenement(art: &mut Patch, base: Vec3, height: f32, rng: &mut Scatter) {
 
 // Each distant fir uses three overlapping irregular whorls. Tint the tips
 // and the shaded undersides independently without adding more materials.
-fn fir(art: &mut Patch, base: Vec3, height: f32, rng: &mut Scatter) {
-    let dark = rgb(0x13_28_2e);
-    let light = rgb(rng.pick(&[0x43_72_61, 0x64_7a_52, 0x3e_65_60, 0x32_59_52]));
+fn fir(art: &mut Patch, base: Vec3, height: f32, frosted: bool, rng: &mut Scatter) {
+    let dark = rgb(if frosted { 0x1a_35_4a } else { 0x13_28_2e });
+    let light = rgb(if frosted {
+        rng.pick(&[0xab_d2_e6, 0xca_e3_e7, 0xa2_bd_c7])
+    } else {
+        rng.pick(&[0x43_72_61, 0x64_7a_52, 0x3e_65_60, 0x32_59_52])
+    });
     let up = Vec3::Y * height;
     art.block(
         base + up * 0.22,

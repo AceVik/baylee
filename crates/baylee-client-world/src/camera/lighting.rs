@@ -20,6 +20,10 @@ pub(super) fn shaft_axis(zone: Zone) -> Vec3 {
         Zone::Ridge => Vec3::new(-9.0, 8.5, -4.4),
         Zone::Capital => Vec3::new(-7.0, 15.5, -12.),
         Zone::Harbor => Vec3::new(-11.0, 9.0, -7.0),
+        Zone::Frost => Vec3::new(7., 9., -14.),
+        Zone::Gorge => Vec3::new(-10., 15., -7.),
+        Zone::Bloom => Vec3::new(-6., 11., -7.),
+        Zone::Summit => Vec3::new(8., 13., -16.),
         Zone::Dungeon => Vec3::new(-7.0, 14.0, -6.5),
     }
 }
@@ -36,6 +40,10 @@ pub(super) fn install(commands: &mut Commands, parent: Entity, camera: Entity, v
         View::Explore(Zone::Ridge, _) => (Color::srgb(1., 0.67, 0.46), 6_800., 365.),
         View::Explore(Zone::Capital, _) => (Color::srgb(1., 0.89, 0.73), 8_350., 530.),
         View::Explore(Zone::Harbor, _) => (Color::srgb(1., 0.73, 0.55), 7_550., 545.),
+        View::Explore(Zone::Frost, _) => (Color::srgb(0.92, 0.96, 1.), 7_100., 610.),
+        View::Explore(Zone::Gorge, _) => (Color::srgb(1., 0.82, 0.59), 10_400., 510.),
+        View::Explore(Zone::Bloom, _) => (Color::srgb(0.75, 0.67, 1.), 4_520., 433.),
+        View::Explore(Zone::Summit, _) => (Color::srgb(0.59, 0.85, 1.), 5_770., 407.),
         View::Create => (Color::srgb(1.0, 0.924, 0.81), 6_200.0, 890.0),
         View::Away => return,
     };

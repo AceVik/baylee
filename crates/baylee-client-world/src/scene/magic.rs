@@ -192,8 +192,8 @@ struct Batch {
 
 const CORNERS: [[f32; 2]; 4] = [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]];
 
-/// Six equally spaced values in the fourth colour channel. The shader
-/// separates them at the half steps, even with packed vertex colours.
+/// The fourth colour channel distinguishes the different sprite animations
+/// in a shared draw. Keep the thresholds in magic.wesl in sync.
 #[derive(Clone, Copy)]
 enum Layer {
     Mote,
@@ -202,6 +202,7 @@ enum Layer {
     Spark,
     Seal,
     Vortex,
+    Snow,
 }
 
 impl Batch {
@@ -209,7 +210,10 @@ impl Batch {
         let first = self.positions.len() as u16;
         self.positions.extend(positions.map(|v| v.to_array()));
         let mut tone = rgb(paint);
-        tone[3] = f32::from(kind as u8) / 5.;
+        tone[3] = match kind {
+            Layer::Snow => 0.125,
+            _ => f32::from(kind as u8) / 5.,
+        };
         self.tones.extend([tone; 4]);
         self.corners.extend(CORNERS);
         self.indices.extend([0, 1, 2, 2, 3, 0].map(|i| first + i));
@@ -258,7 +262,12 @@ fn opening(gold: bool) -> Mesh {
     batch.mesh()
 }
 
-pub(super) fn weather(draw: &mut Painter, zone: Zone) {
+pub(super) fn weather(draw: &mut Painter, zone: Zone, radius: i16) {
+    let mesh = airborne(zone, radius).mesh();
+    spawn(draw.commands, draw.parent, draw.meshes, mesh, false);
+}
+
+fn airborne(zone: Zone, radius: i16) -> Batch {
     let mut batch = Batch::default();
     let mut rng = Scatter(0xebe1_537b);
     let (width, count, palette) = match zone {
@@ -270,20 +279,35 @@ pub(super) fn weather(draw: &mut Painter, zone: Zone) {
         Zone::Ridge => (25., 350, [0xff_83_26, 0xff_cb_6a, 0xe9_55_1c]),
         Zone::Capital => (25., 220, [0xfc_e7_b0, 0x5e_ec_ef, 0x00ff_c264]),
         Zone::Harbor => (25., 165, [0xfb_e0_be, 0xe8_fc_ff, 0x8c_c6_ff]),
+        Zone::Frost => (25., 1050, [0xe3_f6_ff, 0xff_ff_ff, 0xc3_ee_ff]),
+        Zone::Gorge => (25., 240, [0xff_e1_9f, 0xff_d8_92, 0xff_f4_e6]),
+        Zone::Bloom => (25., 535, [0xf8_96_ff, 0xd5_ee_ff, 0x9c_eb_f2]),
+        Zone::Summit => (25., 285, [0x93_d9_ff, 0xca_fa_ff, 0x74_b9_ff]),
+    };
+    let extent = f32::from(radius) * 0.1 + 1.;
+    // Keep density in the new outer districts without spawning entities
+    // per flake. With 4,200 quads even the blizzard fits the u16 mesh.
+    let (width, count) = if radius > Point::COMPACT {
+        (extent, count * 4)
+    } else {
+        (width, count)
     };
     for i in 0..count {
         let at = Vec3::new(
             rng.range(-width, width),
             rng.range(0.22, 3.8),
-            rng.range(-25., 25.),
+            rng.range(-extent, extent),
         );
-        let leaf = i % 4 == 0 && matches!(zone, Zone::Forest | Zone::Town | Zone::Meadow);
-        let paint = if leaf {
-            rng.pick(&[0xc0_71_24, 0xff_ad_32u32, 0xc0_b3_44])
-        } else {
-            rng.pick(&palette)
+        let (paint, layer) = match zone {
+            Zone::Frost if i % 9 != 0 => (rng.pick(&palette), Layer::Snow),
+            Zone::Bloom if i % 3 == 0 => (rng.pick(&[0xff_ae_f0, 0xcd_93_ff]), Layer::Leaf),
+            Zone::Forest | Zone::Town | Zone::Meadow if i % 4 == 0 => (
+                rng.pick(&[0xc0_71_24, 0xff_ad_32u32, 0xc0_b3_44]),
+                Layer::Leaf,
+            ),
+            _ => (rng.pick(&palette), Layer::Mote),
         };
-        batch.push([at; 4], paint, if leaf { Layer::Leaf } else { Layer::Mote });
+        batch.push([at; 4], paint, layer);
     }
     if zone == Zone::Town {
         for impact in shore::impacts() {
@@ -293,7 +317,7 @@ pub(super) fn weather(draw: &mut Painter, zone: Zone) {
             }
         }
     }
-    spawn(draw.commands, draw.parent, draw.meshes, batch.mesh(), false);
+    batch
 }
 
 #[cfg(test)]

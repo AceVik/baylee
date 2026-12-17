@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use baylee_world_client_core::{Phase, WorldClient};
-use baylee_world_protocol::{Exit, Footprint, Prop, Snapshot, Zone};
+use baylee_world_protocol::{Exit, Footprint, Point, Prop, Snapshot, Zone};
 use bevy::{
     asset::RenderAssetUsages,
     image::{CompressedImageFormats, ImageSampler, ImageType},
@@ -13,17 +13,20 @@ use bevy::{
     tasks::{AsyncComputeTaskPool, Task, block_on, futures_lite::future::poll_once},
 };
 
-use super::ink;
+use super::{fog::Discovery, ink};
 
 #[derive(Resource, Default)]
 pub(crate) struct MapArt {
     pages: BTreeMap<Zone, Page>,
     heartlands: Handle<Image>,
     districts: Handle<Image>,
+    highlands: Handle<Image>,
     revision: Option<u64>,
 }
 
 struct Page {
+    radius: i16,
+    discovery: Option<Discovery>,
     props: Vec<Prop>,
     solids: Vec<Footprint>,
     exits: Vec<Exit>,
@@ -33,12 +36,13 @@ struct Page {
 #[derive(Default)]
 pub(super) struct Jobs {
     pages: BTreeMap<Zone, Task<[Image; 2]>>,
-    landscapes: Option<Task<[Option<Image>; 2]>>,
+    landscapes: Option<Task<[Option<Image>; 3]>>,
 }
 
-const SHEETS: [&[u8]; 2] = [
+const SHEETS: [&[u8]; 3] = [
     include_bytes!("../../../baylee-client/assets/world/heartlands.png"),
     include_bytes!("../../../baylee-client/assets/world/regions.png"),
+    include_bytes!("../../../baylee-client/assets/world/highlands.png"),
 ];
 
 fn paintings(bytes: &[u8]) -> Option<Image> {
@@ -67,7 +71,7 @@ impl Jobs {
         if let Some(task) = self.landscapes.as_mut()
             && let Some(backdrops) = block_on(poll_once(task))
         {
-            for (sheet, image) in [&atlas.heartlands, &atlas.districts]
+            for (sheet, image) in [&atlas.heartlands, &atlas.districts, &atlas.highlands]
                 .into_iter()
                 .zip(backdrops)
             {
@@ -101,8 +105,12 @@ impl MapArt {
             Zone::Ridge => (&self.districts, 255., 510.),
             Zone::Capital => (&self.districts, 765., 510.),
             Zone::Harbor => (&self.districts, 255., 850.),
+            Zone::Frost => (&self.highlands, 256., 256.),
+            Zone::Gorge => (&self.highlands, 768., 256.),
+            Zone::Bloom => (&self.highlands, 256., 768.),
+            Zone::Summit => (&self.highlands, 768., 768.),
         };
-        // The three-column grid has nearly 2:1 cards, the single-column
+        // The regional grid has nearly 2:1 cards, the single-column
         // legacy atlas has letterboxes. Crop at the horizon in both.
         let crop = if compact {
             Vec2::new(506., 256.)
@@ -119,22 +127,32 @@ impl MapArt {
         Some(self.pages.get(&zone)?.plates[usize::from(mini)].clone())
     }
 
+    pub(super) fn veil(&self, zone: Zone) -> Option<Handle<Image>> {
+        Some(self.pages.get(&zone)?.discovery.as_ref()?.texture.clone())
+    }
+
     fn request(
         &mut self,
         view: &Snapshot,
-        images: &Assets<Image>,
+        images: &mut Assets<Image>,
         pool: &AsyncComputeTaskPool,
         jobs: &mut Jobs,
     ) {
         let zone = view.me.zone;
+        let radius = view.routes.radius(zone);
         if self.pages.get(&zone).is_some_and(|page| {
-            page.props == view.scenery && page.solids == view.obstacles && page.exits == view.exits
+            page.radius == radius
+                && page.props == view.scenery
+                && page.solids == view.obstacles
+                && page.exits == view.exits
         }) {
             return;
         }
         // Reserve handles before drawing the UI. Completion uploads the
         // images in place without replacing controls or stealing focus.
         let page = Page {
+            radius,
+            discovery: (radius > Point::COMPACT).then(|| Discovery::new(images, &view.me)),
             props: view.scenery.clone(),
             solids: view.obstacles.clone(),
             exits: view.exits.clone(),
@@ -147,7 +165,7 @@ impl MapArt {
         jobs.pages.insert(
             zone,
             pool.spawn(async move {
-                let full = ink::landscape(zone, &solids, &props, &exits);
+                let full = ink::landscape(zone, radius, &solids, &props, &exits);
                 let mini = ink::miniature(&full);
                 [texture(ink::SIZE, full), texture(ink::SIZE / 2, mini)]
             }),
@@ -175,7 +193,7 @@ pub(super) fn prepare(
     mut commands: Commands,
     client: Option<Res<WorldClient>>,
     mut art: Option<ResMut<MapArt>>,
-    images: Option<ResMut<Assets<Image>>>,
+    mut images: Option<ResMut<Assets<Image>>>,
     mut jobs: Local<Jobs>,
 ) {
     let Some(client) = client.filter(|c| c.phase != Phase::Off) else {
@@ -187,6 +205,22 @@ pub(super) fn prepare(
         }
         return;
     };
+    // Motion frames update the hero position without a new HUD revision.
+    // Only the small discovery mask changes. The terrain stays cached.
+    if let Some(view) = client.view.as_deref()
+        && art
+            .as_ref()
+            .and_then(|a| a.pages.get(&view.me.zone))
+            .and_then(|page| page.discovery.as_ref())
+            .is_some_and(|mask| mask.changed(&view.me))
+        && let Some(page) = art
+            .as_deref_mut()
+            .and_then(|a| a.pages.get_mut(&view.me.zone))
+        && let Some(mask) = &mut page.discovery
+        && let Some(images) = images.as_deref_mut()
+    {
+        mask.reveal(&view.me, images);
+    }
     if !jobs.pending()
         && art
             .as_ref()
@@ -204,15 +238,16 @@ pub(super) fn prepare(
     let mut new = MapArt::default();
     let atlas = art.as_deref_mut().unwrap_or(&mut new);
     if atlas.revision.is_none() {
-        // Decode the two shared illustration sheets off the render thread,
+        // Decode the shared illustration sheets off the render thread,
         // alongside the local chart.
         atlas.heartlands = images.reserve_handle();
         atlas.districts = images.reserve_handle();
+        atlas.highlands = images.reserve_handle();
         jobs.landscapes = Some(pool.spawn(async { SHEETS.map(paintings) }));
     }
     if atlas.revision != Some(client.revision) {
         atlas.revision = Some(client.revision);
-        atlas.request(view, &images, pool, &mut jobs);
+        atlas.request(view, &mut images, pool, &mut jobs);
     }
     jobs.upload(atlas, &mut images);
     if art.is_none() {
@@ -227,12 +262,17 @@ fn paintings_cover_each_zone_without_overlap() {
     let art = MapArt {
         heartlands: images.reserve_handle(),
         districts: images.reserve_handle(),
+        highlands: images.reserve_handle(),
         ..default()
     };
-    let mut placed = [Vec::<Rect>::new(), Vec::new()];
+    let mut placed = [Vec::<Rect>::new(), Vec::new(), Vec::new()];
     for zone in Zone::ALL {
         let node = art.postcard(zone, true);
-        let sheet = usize::from(node.image == art.districts);
+        let sheet = if node.image == art.highlands {
+            2
+        } else {
+            usize::from(node.image == art.districts)
+        };
         let rect = node.rect.unwrap();
         assert!(rect.min.cmpge(Vec2::ZERO).all() && rect.max.cmple(size[sheet]).all());
         assert!(
@@ -242,5 +282,5 @@ fn paintings_cover_each_zone_without_overlap() {
         );
         placed[sheet].push(rect);
     }
-    assert_eq!(placed.map(|cards| cards.len()), [3, 5]);
+    assert_eq!(placed.map(|cards| cards.len()), [3, 5, 4]);
 }

@@ -32,6 +32,10 @@ pub(crate) fn zone_name(zone: Zone) -> Phrase {
         Zone::Ridge => Phrase::WorldRidge,
         Zone::Capital => Phrase::WorldCapital,
         Zone::Harbor => Phrase::WorldHarbor,
+        Zone::Frost => Phrase::WorldFrost,
+        Zone::Gorge => Phrase::WorldGorge,
+        Zone::Bloom => Phrase::WorldBloom,
+        Zone::Summit => Phrase::WorldSummit,
     }
 }
 

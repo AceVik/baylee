@@ -195,6 +195,10 @@ impl Canvas<'_, '_, '_> {
             Zone::Capital | Zone::Harbor => (glyph::HOUSE, tokens::GOLD),
             Zone::Forest => (glyph::MOON, tokens::ACCENT),
             Zone::Meadow | Zone::Fen | Zone::Ridge => (glyph::COMPASS, tokens::GAIN),
+            Zone::Frost => (glyph::DIAMOND, Color::srgb(0.65, 0.87, 1.)),
+            Zone::Gorge => (glyph::SUN, Color::srgb(1., 0.71, 0.34)),
+            Zone::Bloom => (glyph::MOON, Color::srgb(0.84, 0.65, 1.)),
+            Zone::Summit => (glyph::ENERGY, Color::srgb(0.46, 0.93, 0.89)),
             Zone::Dungeon => (glyph::SKULL, Color::srgb(0.54, 0.78, 1.)),
         };
         self.icon(row, icon, m.small, ink);

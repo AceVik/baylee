@@ -103,6 +103,10 @@ pub(super) fn install(
         Zone::Ridge => (Color::srgb_u8(131, 72, 65), 63.),
         Zone::Capital => (Color::srgb_u8(142, 149, 161), 76.),
         Zone::Harbor => (Color::srgb_u8(166, 131, 149), 69.),
+        Zone::Frost => (Color::srgb_u8(151, 188, 213), 60.),
+        Zone::Gorge => (Color::srgb_u8(201, 140, 85), 68.),
+        Zone::Bloom => (Color::srgb_u8(99, 69, 149), 56.),
+        Zone::Summit => (Color::srgb_u8(47, 86, 126), 53.),
     };
     commands.entity(camera).insert((
         ColorGrading {
@@ -200,6 +204,32 @@ fn canopy_openings(zone: Zone) -> &'static [(f32, f32, f32, f32)] {
             (17., -13., 5., 12.),
         ],
         Zone::Ridge => &[(-12., 1., 5., 11.), (8., -5., 4., 9.), (0., 13., 5., 10.)],
+        Zone::Frost => &[
+            (-7., 35., 7., 12.),
+            (2., 19., 4., 13.),
+            (22., 2., 6., 10.),
+            (-19., -22., 5., 12.),
+        ],
+        Zone::Gorge => &[
+            (-36., -6., 5., 11.),
+            (-19., 3., 6., 12.),
+            (1., 18., 5., 10.),
+            (20., -23., 6., 14.),
+        ],
+        Zone::Bloom => &[
+            (1., -37., 4., 11.),
+            (8., -18., 5., 12.),
+            (-2., -2., 5., 13.),
+            (-34., 2., 5., 10.),
+            (0., 25., 4., 12.),
+            (23., 17., 4., 10.),
+        ],
+        Zone::Summit => &[
+            (1., -31., 6., 14.),
+            (5., -4., 6., 13.),
+            (-28., 2., 5., 11.),
+            (26., -13., 4., 14.),
+        ],
         Zone::Capital => &[
             (-12., 0., 4., 10.),
             (4., 1., 4., 11.),
@@ -256,8 +286,9 @@ fn shafts(
                 strength: match zone {
                     Zone::Dungeon => 0.19,
                     Zone::Town | Zone::Meadow | Zone::Capital | Zone::Harbor => 0.75,
-                    Zone::Forest | Zone::Fen => 1.32,
-                    Zone::Ridge => 0.45,
+                    Zone::Forest | Zone::Fen | Zone::Bloom => 1.32,
+                    Zone::Ridge | Zone::Gorge => 0.45,
+                    Zone::Frost | Zone::Summit => 0.84,
                 },
             },
             FogVolume {
@@ -268,13 +299,15 @@ fn shafts(
                 scattering_asymmetry: 0.0,
                 light_intensity: match zone {
                     Zone::Town | Zone::Meadow | Zone::Capital | Zone::Harbor => 3.35,
-                    Zone::Forest | Zone::Fen => 4.7,
-                    Zone::Ridge => 3.7,
+                    Zone::Forest | Zone::Fen | Zone::Bloom => 4.7,
+                    Zone::Ridge | Zone::Gorge | Zone::Frost | Zone::Summit => 3.7,
                     Zone::Dungeon => 5.8,
                 },
                 light_tint: match zone {
                     Zone::Dungeon | Zone::Fen => Color::srgb(0.6, 0.9, 1.0),
                     Zone::Ridge => Color::srgb(1., 0.57, 0.34),
+                    Zone::Bloom => Color::srgb(0.86, 0.58, 1.),
+                    Zone::Summit | Zone::Frost => Color::srgb(0.71, 0.87, 1.),
                     _ => Color::srgb(1.0, 0.94, 0.79),
                 },
                 ..default()

@@ -77,13 +77,13 @@ unlock is needed. The main road stays clear of aggressive patrols.
 An opponent off the road may still pursue you if you approach its camp.
 
 ```text
-Echo Vault
-    |
-Whisperwood ---- Reedfen --------- Embercrest
-    |               |                  |
-Sonnenhain ----- Amberfields ----- High Town
-                                       |
-                                     Docks
+Echo Vault                        Frostwood ------ Sunrift
+    |                                 |               |
+Whisperwood ---- Reedfen -------- Embercrest ----- Moonbloom
+    |               |                 |               |
+Sonnenhain ----- Amberfields ---- High Town ------ Stormcrown
+                                      |
+                                    Docks
 ```
 
 | Region | Levels | Places to look for |
@@ -100,11 +100,35 @@ spur through Whisperwood. Walk across each boundary or click a gate.
 The map uses the roads in the active package. It shows the full range of
 opponent levels, even while the strongest challenger is waiting to respawn.
 
-The three wilderness regions add 23 opponents. Their combat XP alone
-can take each starting ancestry to level 10 and the first deck expansion.
+The three wilderness regions offer combat XP through level 10 and
+the first deck expansion. Look beyond the old gates for additional
+opponents and patrols around the mill, flooded ruins and copper hoist.
 Starhaven's two districts offer the same rest, retraining and Auction House
 services as Sonnenhain. The town portal still leads to the original
 fountain, including from either district. It remembers your departure point.
+
+### Through the highlands to level 30
+
+Take the northern road from Embercrest. Keep to the main paths for
+travel, then head into the side valleys for encounters. The eastern
+exit from High Town reaches Stormcrown directly. It is also possible
+to cross from Embercrest to Moonbloom without visiting Sunrift.
+The level ranges on the atlas describe opponents, not entry requirements.
+
+| Region | Levels | Landmark | Next road |
+| --- | --- | --- | --- |
+| Frostwood · Frosthain | 11–15 | Observatory above the frozen lake | East |
+| Sunrift · Sonnenklamm | 16–20 | Palm oases under sandstone arches | South |
+| Moonbloom · Mondblütenhain | 21–25 | Flowering grove and moonlit pools | South |
+| Stormcrown · Sturmkrone | 26–30 | Ruined citadel and lightning spires | West to High Town |
+
+Version 4 doubles each side of the four original outdoor regions and
+adds four more. Each wilderness square spans 96 × 96 metres. The three
+settlements and Echo Vault retain their 48 × 48 metre footprints.
+Gates in the original regions remain at the old coordinates. On foot,
+follow the road beyond the gate to the new region edge. Selecting the
+neighbour in the atlas walks to the gate and crosses from there.
+The new areas add no quests, recordings or music.
 
 ### Finding your way
 
@@ -473,12 +497,12 @@ See the [versioned routes](protocol.md#adventure-relay) and
   The server supplies a curated snapshot and movement deltas. Only local
   asset identifiers are resolved. See the [art register](../art/baylee/world/README.md).
 * **Content.** Cargo combines the [original and eastern regions](../crates/baylee-world-engine/content/)
-  into a version 3 binary `.bayworld` package. The package
-  holds eight regions, 112 inhabitants, 56 patrols, 15 merchants, modular
+  into a version 4 binary `.bayworld` package. The package
+  holds twelve regions, 255 inhabitants, 157 patrols, 27 merchants, modular
   props, enemy drops, bilingual dialogue and the existing 15 ordered quests.
   The original `sonnenhain.json` remains a stand-alone version 2 package.
   Use the embedded starter or export the whole world from the editor for
-  all eight regions. An existing editor file retains its own regions.
+  all twelve regions. Existing v1–3 files retain their regions and bounds.
   Each character remembers the people they have met. The closing chapter
   adds a [personal three-step story](adventure-stories.md). Read
   the [authoring guide](../crates/baylee-world-engine/README.md) to add
@@ -526,7 +550,7 @@ before deploying a pack. Set `BAYLEE_WORLD_CONTENT` to its absolute path
 for all world services at startup. Saving a project leaves the current
 realm alone. A running player can never edit its terrain or payouts.
 
-The client, workers, gateway and coordinator must run world protocol 15
+The client, workers, gateway and coordinator must run world protocol 16
 together. All three Adventure sockets use CBOR. Persistent characters,
 claims and listings use versioned binary records. Legacy JSON records
 remain readable and new writes use binary. Back up the realm before
@@ -674,14 +698,14 @@ a deleted account's characters stay in the realm until an operator runs it.
 
 This is a trusted development installation. Workers share a role secret
 and can influence movement. Admit only known operators. A host with room
-for all eight regions can take over a failed worker's zones at the last accepted
+for all twelve regions can take over a failed worker's zones at the last accepted
 positions. If capacity runs out, that zone pauses. The coordinator,
 gateway and database are still single points of availability. The
 protocol caps each zone at 64 players. Capacity under load is unmeasured.
 There is no federation between independent gateways or subdivision of
 one crowded zone.
 
-The map uses eight fixed region identities with explicit handoffs. Terrain
+The map uses twelve fixed region identities with explicit handoffs. Terrain
 themes and the original settlement are built into the renderer. The editor
 can add modular props and geometry. New mesh types, arbitrary new regions,
 instanced dungeons and direct card swaps require further development.

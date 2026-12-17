@@ -1,7 +1,7 @@
 //! Echo Vault. Chiselled stone, worn inlaid floors, a few cold reflections.
 //! The dark, raised silhouettes use the very same solids as pathfinding.
 
-use super::{BRASS, Brush, Footprint, LIGHT, SIZE, pixel, tint};
+use super::{BRASS, Brush, Footprint, LIGHT, SIZE, tint};
 
 const SHADE: u32 = 0x0d_16_25;
 const SLATE: u32 = 0x29_3b_53;
@@ -139,8 +139,8 @@ impl Brush {
 
     pub(super) fn brazier(&mut self, x: f32, z: f32, scale: f32) {
         let reach = 2.9 * scale;
-        let (cx, cz) = (pixel(x), pixel(z));
-        let radius = pixel(reach) - pixel(0.);
+        let (cx, cz) = (self.pixel(x), self.pixel(z));
+        let radius = self.pixel(reach) - self.pixel(0.);
         for row in (cz - radius).max(0)..(cz + radius).min(SIZE as i32) {
             for col in (cx - radius).max(0)..(cx + radius).min(SIZE as i32) {
                 let d = f32::from((col - cx) as i16).hypot(f32::from((row - cz) as i16));

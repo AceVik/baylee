@@ -1,7 +1,7 @@
 //! Roads and terrain for the three open-air regions. Every patch of
 //! barley, pool, orchard and rock follows a solid on the realm projection.
 
-use super::{BRASS, Brush, Footprint, INK, LIGHT, Site, Zone, tint};
+use super::{BRASS, Brush, Footprint, INK, LIGHT, Point, Site, Zone, tint};
 
 impl Brush {
     pub(super) fn fields(&mut self, zone: Zone, solids: &[Footprint]) {
@@ -10,8 +10,17 @@ impl Brush {
             Zone::Fen => (0x37_60_58, 0x91_ca_8c, 0xb5_98_60),
             _ => (0x51_3a_3a, 0xaa_67_4a, 0xba_80_61),
         };
-        self.block(0., 0., 56., 56., ground);
+        self.block(0., 0., self.metres, self.metres, ground);
         self.heath(ground, grass);
+        if self.metres > 56. {
+            self.roads(zone, road);
+        } else {
+            self.legacy_roads(zone, road);
+        }
+        self.decorate_fields(zone, solids, road);
+    }
+
+    fn legacy_roads(&mut self, zone: Zone, road: u32) {
         for (extent, tone) in [(1.98, 0.45), (1.72, 0.71), (1.36, 1.)] {
             let pigment = tint(road, tone);
             let (lo, hi) = if zone == Zone::Ridge {
@@ -33,6 +42,9 @@ impl Brush {
                 self.pool(0., if zone == Zone::Meadow { -z } else { z }, r, pigment);
             }
         }
+    }
+
+    fn decorate_fields(&mut self, zone: Zone, solids: &[Footprint], road: u32) {
         if zone == Zone::Fen {
             for i in -28..=28_i16 {
                 let tone = tint(road, if i % 3 == 0 { 0.72 } else { 0.84 });
@@ -54,8 +66,12 @@ impl Brush {
                     let z = f32::from(center.z) * 0.1;
                     let size = f32::from(radius).min(30.) * 0.1;
                     match zone {
-                        Zone::Meadow if radius >= 20 => self.windmill(x, z),
-                        Zone::Ridge if radius >= 20 => self.mine(x, z),
+                        Zone::Meadow if radius >= 20 && center.within(Point::COMPACT) => {
+                            self.windmill(x, z);
+                        }
+                        Zone::Ridge if radius >= 20 && center.within(Point::COMPACT) => {
+                            self.mine(x, z);
+                        }
                         Zone::Ridge => self.basalt(x, z, size),
                         _ => self.crown(x, z, (size + 0.58).min(1.9)),
                     }
@@ -117,7 +133,7 @@ impl Brush {
         }
     }
 
-    fn basalt(&mut self, x: f32, z: f32, size: f32) {
+    pub(super) fn basalt(&mut self, x: f32, z: f32, size: f32) {
         for _ in 0..9 {
             let x = x + self.jitter(size * 0.73);
             let z = z + self.jitter(size * 0.73);

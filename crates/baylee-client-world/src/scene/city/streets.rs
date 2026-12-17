@@ -170,7 +170,7 @@ pub(super) fn skyline(draw: &mut Painter, district: District) {
         // A 180° arc is ambiguous. Rotate around the vertical even on the
         // northern wall so its battlements stay above the gallery.
         let rotation = Quat::from_rotation_y(direction.x.atan2(direction.z));
-        let opening = direction.x < 0. && district == District::Heights || direction.z != 0.;
+        let opening = district == District::Heights || direction.z != 0.;
         let centre = direction * 25.55;
         let extent = (along.abs() * 2.71 + direction.abs() * 0.85).xz();
         for index in -4_i32..=4 {

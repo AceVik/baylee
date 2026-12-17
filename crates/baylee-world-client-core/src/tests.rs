@@ -30,19 +30,16 @@ fn private_actions_and_friends_belong_to_one_character() {
     assert!(c.social.is_none() && c.following.is_none() && c.whisper.is_none());
 }
 
-#[test]
-fn owner_switch_drops_queued_commands_and_never_releases_the_previous_speaker() {
-    let mut client = WorldClient::default();
-    let mut view = projection(Zone::Town);
+fn guide(at: Point) -> Npc {
     let words = Words {
         de: "Hallo".into(),
         en: "Hello".into(),
     };
-    view.npcs.push(Npc {
+    Npc {
         id: 8,
         name: words.clone(),
-        dialogue: words.clone(),
-        at: view.me.at,
+        dialogue: words,
+        at,
         voice: None,
         role: NpcRole::Guide,
         disposition: default(),
@@ -50,7 +47,16 @@ fn owner_switch_drops_queued_commands_and_never_releases_the_previous_speaker() 
         costume: default(),
         equipped: vec![],
         offers: vec![],
-    });
+    }
+}
+
+#[test]
+fn owner_switch_drops_queued_commands_and_never_releases_the_previous_speaker() {
+    let mut client = WorldClient::default();
+    let mut view = projection(Zone::Town);
+    let npc = guide(view.me.at);
+    let words = npc.dialogue.clone();
+    view.npcs.push(npc);
     client.apply(Event::View(view.clone()));
     client.apply(Event::Reunion {
         id: 8,
@@ -268,6 +274,37 @@ fn converting_legacy_slots_and_splitting_a_stack_do_not_create_spurious_sales() 
             LogEntry::Gold(3),
         ])
     );
+}
+
+#[test]
+fn legacy_outdoor_motion_is_atomic_even_when_only_one_npc_is_out_of_range() {
+    let mut c = WorldClient::default();
+    let mut view = projection(Zone::Forest);
+    view.npcs.push(guide(view.me.at));
+    let id = view.me.id;
+    let at = view.me.at;
+    let npc = view.npcs[0].id;
+    let moved = Point { x: 67, z: 59 };
+    let outside = Point { x: 480, z: -45 };
+    let motion = || Event::Motion {
+        zone: Zone::Forest,
+        actors: vec![Position { id, at: moved }],
+        npcs: vec![baylee_world_protocol::NpcPosition {
+            id: npc,
+            at: outside,
+        }],
+    };
+    assert!(motion().valid());
+    c.apply(Event::View(view.clone()));
+    c.apply(motion());
+    assert_eq!(c.view.as_ref().unwrap().me.at, at);
+    let mut expanded = view;
+    expanded.routes = baylee_world_protocol::RegionMap::starter();
+    c.apply(Event::View(expanded));
+    c.apply(motion());
+    let active = c.view.unwrap();
+    assert_eq!(active.me.at, moved);
+    assert_eq!(active.npcs[0].at, outside);
 }
 
 #[test]

@@ -2,6 +2,7 @@
 //! the existing Adventure input surface, including tab order and modality.
 
 mod atlas;
+mod fog;
 mod ink;
 mod labels;
 mod markers;
@@ -56,7 +57,7 @@ impl Plugin for MapPlugin {
 impl Canvas<'_, '_, '_> {
     pub(crate) fn minimap(&mut self, view: &Snapshot) {
         let m = self.kit.m;
-        let mut chart = Chart::travelling(m.factor);
+        let mut chart = Chart::travelling(m.factor, view.routes.radius(view.me.zone));
         chart.size = chart.size.min(self.size * Vec2::new(0.30, 0.32));
         let rail = self.node(
             self.root,
@@ -129,9 +130,14 @@ impl Canvas<'_, '_, '_> {
                 ChildOf(self.root),
             ))
             .id();
-        let width = m.scaled(474.).min(self.size.x * 0.38);
+        let wide = regions::columns(view) == 4;
+        let width = if wide {
+            m.scaled(602.).min(self.size.x * 0.47)
+        } else {
+            m.scaled(474.).min(self.size.x * 0.38)
+        };
         let side = (self.size.y * 0.93 - m.pad * 2.)
-            .min(self.size.x * 0.94 - width - m.pad * 3.)
+            .min(self.size.x * (if wide { 0.97 } else { 0.94 }) - width - m.pad * 3.)
             .min(m.scaled(1100.))
             .max(1.);
         let frame = self.glass(
@@ -146,7 +152,11 @@ impl Canvas<'_, '_, '_> {
             .entity(frame)
             .insert(Name::new("Adventure · atlas"));
         self.engrave(frame);
-        self.plot(frame, view, Chart::region(side));
+        self.plot(
+            frame,
+            view,
+            Chart::region(side, view.routes.radius(view.me.zone)),
+        );
         let legend = self.node(
             frame,
             Node {
@@ -256,6 +266,26 @@ impl Canvas<'_, '_, '_> {
         {
             let root = chart.terrain(self.cmd, plot);
             self.cmd.entity(root).insert(ImageNode::new(image));
+            if let Some(mask) = self.map_art.and_then(|art| art.veil(view.me.zone)) {
+                self.cmd.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px_fixed(0.),
+                        top: px_fixed(0.),
+                        width: Val::Percent(100.),
+                        height: Val::Percent(100.),
+                        border_radius: if chart.mini {
+                            BorderRadius::ZERO
+                        } else {
+                            corners
+                        },
+                        ..default()
+                    },
+                    ImageNode::new(mask),
+                    Pickable::IGNORE,
+                    ChildOf(root),
+                ));
+            }
             if !chart.mini {
                 self.cmd
                     .entity(root)

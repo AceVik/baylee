@@ -1,10 +1,14 @@
 use super::*;
 use baylee_world_engine::World as Content;
-use baylee_world_protocol::Point;
 use bevy::mesh::VertexAttributeValues::Float32x3;
 use std::time::Duration;
 
-fn render(zone: Zone, obstacles: &[Footprint]) -> (World, Entity, Assets<Mesh>) {
+fn render(
+    zone: Zone,
+    obstacles: &[Footprint],
+    extent: i16,
+    scenery: &[Prop],
+) -> (World, Entity, Assets<Mesh>) {
     let mut scene = World::new();
     let parent = scene.spawn_empty().id();
     let mut meshes = Assets::default();
@@ -12,7 +16,7 @@ fn render(zone: Zone, obstacles: &[Footprint]) -> (World, Entity, Assets<Mesh>) 
     {
         let mut commands = scene.commands();
         let mut draw = Painter::new(&mut commands, parent, &mut meshes, &mut materials);
-        paint(&mut draw, zone, obstacles);
+        paint(&mut draw, zone, obstacles, extent, scenery);
     }
     scene.flush();
     (scene, parent, meshes)
@@ -41,14 +45,27 @@ fn verify_meshes(meshes: &Assets<Mesh>) -> usize {
 #[test]
 fn the_shipped_frontier_is_bounded_and_each_disc_has_its_own_cover() {
     let contents = Content::builtin().unwrap();
-    for zone in [Zone::Meadow, Zone::Fen, Zone::Ridge] {
+    for zone in [
+        Zone::Meadow,
+        Zone::Fen,
+        Zone::Ridge,
+        Zone::Frost,
+        Zone::Gorge,
+    ] {
         let obstacles = &contents.zone(zone).obstacles;
-        let (mut scene, root, meshes) = render(zone, obstacles);
+        let scenery = &contents.zone(zone).scenery;
+        let (mut scene, root, meshes) = render(zone, obstacles, zone.radius(), scenery);
         let vertices = verify_meshes(&meshes);
-        assert!(vertices < 640_000, "{zone:?} used {vertices} vertices");
+        // Four times the original land area, under twice its geometry
+        // budget even counting the reduced foliage proxies.
+        assert!(vertices < 1_200_000, "{zone:?} used {vertices} vertices");
         let mut covers = scene.query::<(&Cover, &Transform)>();
         for &obstacle in obstacles {
-            if let Footprint::Disc { center, .. } = obstacle {
+            if let Footprint::Disc { center, radius } = obstacle {
+                if supplied_by_kit(zone, center, radius, scenery) {
+                    assert!(!supplied_by_kit(zone, center, radius, &[]));
+                    continue;
+                }
                 assert!(
                     covers.iter(&scene).any(|(cover, pose)| {
                         pose.translation == ground(center) && cover.radius > 0. && cover.height > 0.
@@ -58,8 +75,13 @@ fn the_shipped_frontier_is_bounded_and_each_disc_has_its_own_cover() {
             }
         }
         let mut wheels = scene.query::<&Wheel>();
-        assert_eq!(wheels.iter(&scene).count(), usize::from(zone != Zone::Fen));
-        assert!(scene.entities().count_spawned() < 128);
+        let expected = match zone {
+            Zone::Meadow | Zone::Ridge => 2,
+            Zone::Fen => 0,
+            _ => 1,
+        };
+        assert_eq!(wheels.iter(&scene).count(), expected, "{zone:?}");
+        assert!(scene.entities().count_spawned() < 180);
         scene.despawn(root);
         // Bevy retains the allocated slots after despawn. A fresh world
         // already has an entity for its default query filter resource.
@@ -67,6 +89,31 @@ fn the_shipped_frontier_is_bounded_and_each_disc_has_its_own_cover() {
             scene.entities().count_spawned(),
             World::new().entities().count_spawned()
         );
+    }
+}
+
+#[test]
+fn legacy_districts_keep_the_compact_geometry_budget_and_wheel_count() {
+    let contents = Content::builtin().unwrap();
+    for zone in [Zone::Meadow, Zone::Fen, Zone::Ridge] {
+        let original: Vec<_> = contents
+            .zone(zone)
+            .obstacles
+            .iter()
+            .copied()
+            .filter(|item| {
+                let inside = |p: &Point| p.within(Point::COMPACT);
+                match item {
+                    Footprint::Disc { center, .. } => inside(center),
+                    Footprint::Rect { min, max } => inside(min) && inside(max),
+                }
+            })
+            .collect();
+        let (mut scene, _, meshes) = render(zone, &original, Point::COMPACT, &[]);
+        assert!(verify_meshes(&meshes) < 640_000);
+        assert!(scene.entities().count_spawned() < 128);
+        let mut wheels = scene.query::<&Wheel>();
+        assert_eq!(wheels.iter(&scene).count(), usize::from(zone != Zone::Fen));
     }
 }
 
@@ -86,8 +133,14 @@ fn edited_banks_handle_extreme_aspect_ratios_and_no_degenerate_geometry() {
             radius: 1,
         },
     ];
-    for zone in [Zone::Meadow, Zone::Fen, Zone::Ridge] {
-        let (_, _, meshes) = render(zone, &obstacles);
+    for zone in [
+        Zone::Meadow,
+        Zone::Fen,
+        Zone::Ridge,
+        Zone::Frost,
+        Zone::Gorge,
+    ] {
+        let (_, _, meshes) = render(zone, &obstacles, Point::COMPACT, &[]);
         let vertices = verify_meshes(&meshes);
         assert!(vertices < 280_000, "{zone:?} used {vertices} vertices");
     }
