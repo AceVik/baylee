@@ -151,6 +151,13 @@ fn sources_ranked(
             source.priced = true;
         }
     }
+    // The taps that cost more than the tap, read before one tap per
+    // permanent folds a second mode into `dear`, which keeps no price.
+    let priced: Vec<(baylee_core::ids::ObjectId, Tap)> = sources
+        .iter()
+        .filter(|source| source.priced)
+        .map(|source| (source.id, source.tap))
+        .collect();
     baylee_client_core::manaplan::keep_one_per_permanent(&mut sources);
     for source in &mut sources {
         if let Some(object) = view.object(source.id) {
@@ -172,13 +179,15 @@ fn sources_ranked(
                 .contains(baylee_core::types::SupertypeSet::SNOW)
         });
     }
-    // Every colour a permanent's taps make: a land whose second colour is
-    // its other tap (Bleachbone Verge's `{W}` beside its `{B}`) is worth both.
+    // Every colour a permanent's free taps make: a land whose second colour
+    // is its other tap (Bleachbone Verge's `{W}` beside its `{B}`) is worth
+    // both; a painland's coloured tap, priced, is not counted.
     baylee_client_core::manaplan::prioritize_every_tap(
         &mut sources,
         view,
         &costs,
         &crate::cardart::taps_beyond_mana,
+        &|id, tap| !priced.contains(&(id, tap)),
     );
     keep_what_restricted_mana_is_for(&mut sources, view, legal);
     baylee_client_core::manaplan::keep_the_larger_price(&mut sources);

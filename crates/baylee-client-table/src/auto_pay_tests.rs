@@ -74,6 +74,33 @@ fn the_only_black_source_is_kept_when_a_plains_pays_the_generic() {
     }
 }
 
+/// The same ranking leaves a painland's coloured tap out: it costs a life.
+/// Yavimaya Coast pays the `{1}` of Elvish Visionary with its `{C}`, and the
+/// Island stays for the Opt in hand, whatever the order of the board, as it
+/// did before the Verge's second colour was counted.
+#[test]
+fn a_painland_pays_the_generic_and_the_island_stays() {
+    for board in [
+        &["Forest", "Island", "Yavimaya Coast"][..],
+        &["Yavimaya Coast", "Island", "Forest"][..],
+    ] {
+        let engine = table_holding(board, &[], &["Elvish Visionary", "Opt", "Wild Nacatl"]);
+        let mut duel = Duel {
+            mana_payment: baylee_ai::mana::Payment::Heuristic,
+            ..Duel::default()
+        };
+        sync(&mut duel, &engine);
+        let island = object(&duel, "Island");
+        let visionary = in_hand(&duel, "Elvish Visionary");
+        let plan = crate::mana_for(&duel, visionary).expect("{1}{G} is paid");
+        assert_eq!(plan.taps(), 2, "{board:?}");
+        assert!(
+            plan.steps.iter().all(|step| step.source != island),
+            "{board:?}: the Island was tapped: {plan:?}"
+        );
+    }
+}
+
 /// Report 01a26509, the click: the Heuristic payment of a click on the
 /// Pridemate taps the two Plains, the Pridemate resolves, and the Eaten Alive
 /// beside it is still in reach, its black from the Verge and its creature

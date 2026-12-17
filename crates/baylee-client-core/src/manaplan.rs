@@ -325,8 +325,9 @@ pub fn prioritize(
 }
 
 /// [`prioritize`] as the client ranks: a permanent's colours are every
-/// colour one of its taps makes, its [`Dear`] mode's beside its own, both in
-/// what it is worth and in how many sources make a colour.
+/// colour one of its free taps makes, its [`Dear`] mode's beside its own
+/// where `free` says that tap costs nothing beyond the tap, both in what it
+/// is worth and in how many sources make a colour.
 ///
 /// One tap per permanent keeps a second mode as `dear` even where it costs
 /// nothing: Bleachbone Verge's "`{T}`: Add `{W}`. Activate only if you control
@@ -335,21 +336,23 @@ pub fn prioritize(
 /// white as black, and a tie between them fell to the object order: the
 /// Verge paid the generic `{1}` of Ajani's Pridemate beside two Plains, and
 /// the Eaten Alive in hand was left without black (report 01a26509). Kept, it
-/// pays either. The house ranks each tap as a source of its own
-/// (`policy::offers_claimed`, no `dear` at ranking), so it keeps
-/// [`prioritize`].
+/// pays either. A painland's coloured tap is priced and is not counted: its
+/// colour costs a life, and a basic is kept for it as before. The house
+/// ranks each tap as a source of its own (`policy::offers_claimed`, no
+/// `dear` at ranking), so it keeps [`prioritize`].
 pub fn prioritize_every_tap(
     sources: &mut [Source],
     view: &baylee_view::PlayerView,
     wanted: &[ManaCost],
     beyond_mana: &dyn Fn(baylee_view::RulesFace) -> baylee_cards_dsl::UseBeyondMana,
+    free: &dyn Fn(ObjectId, Tap) -> bool,
 ) {
     rank(sources, view, wanted, beyond_mana, |source, color| {
         source.colors.contains(&color)
             || source
                 .dear
                 .as_ref()
-                .is_some_and(|dear| dear.colors.contains(&color))
+                .is_some_and(|dear| free(source.id, dear.tap) && dear.colors.contains(&color))
     });
 }
 
@@ -2504,7 +2507,7 @@ mod tests {
                     sources.reverse();
                 }
                 let mut house = sources.clone();
-                prioritize_every_tap(&mut sources, &view, &hand, &nothing);
+                prioritize_every_tap(&mut sources, &view, &hand, &nothing, &|_, _| true);
                 assert_eq!(
                     tapped(&plan(&cost("{1}{W}"), &empty(), &sources).unwrap()),
                     vec![2, 3],
@@ -2514,6 +2517,59 @@ mod tests {
                 let of = |id| house.iter().find(|s| s.id.slot() == id).unwrap().preserve;
                 assert_eq!(of(1), 100, "the house values the Verge by its {{B}}");
             }
+        }
+    }
+
+    /// The other side of the same reading: a painland's coloured tap costs a
+    /// life, so it is not counted as the land's colour. Yavimaya Coast beside
+    /// a Forest and an Island pays the `{1}` of Elvish Visionary's `{1}{G}`
+    /// with its free `{C}`, and the Island stays for the Opt in hand, as
+    /// before; counted as free, the Coast would be kept for its green and
+    /// blue at a life each.
+    #[test]
+    fn a_painlands_coloured_tap_is_not_counted_as_its_colour() {
+        use crate::test_support::{ViewBuilder, token};
+        let lands = [(1, "Forest"), (2, "Island"), (3, "Yavimaya Coast")].map(|(id, name)| {
+            let mut land = token(id, 0, name, 0, 0);
+            land.types = baylee_core::types::TypeSet::LAND;
+            land
+        });
+        let view = ViewBuilder::new(2)
+            .with_battlefield(0, lands.into_iter().collect::<Vec<_>>())
+            .build();
+        let coast = || {
+            let mut coast = land(3, ManaColor::Colorless);
+            coast.tap = Tap::Ability(0);
+            coast.dear = Some(Dear {
+                tap: Tap::Ability(1),
+                colors: vec![ManaColor::Green, ManaColor::Blue],
+                amount: 1,
+            });
+            coast
+        };
+        let painful = |id: ObjectId, tap| !(id.slot() == 3 && tap == Tap::Ability(1));
+        let nothing = |_| baylee_cards_dsl::UseBeyondMana::Nothing;
+        let hand = [cost("{U}"), cost("{G}")];
+        for reverse in [false, true] {
+            let ranked = |free: &dyn Fn(ObjectId, Tap) -> bool| {
+                let mut sources =
+                    vec![land(1, ManaColor::Green), land(2, ManaColor::Blue), coast()];
+                if reverse {
+                    sources.reverse();
+                }
+                prioritize_every_tap(&mut sources, &view, &hand, &nothing, free);
+                sources
+            };
+            assert_eq!(
+                tapped(&plan(&cost("{1}{G}"), &empty(), &ranked(&painful)).unwrap()),
+                vec![1, 3],
+                "reversed {reverse}: the Island stays"
+            );
+            assert_eq!(
+                tapped(&plan(&cost("{1}{G}"), &empty(), &ranked(&|_, _| true)).unwrap()),
+                vec![1, 2],
+                "reversed {reverse}: a free second colour would keep the Coast"
+            );
         }
     }
 
