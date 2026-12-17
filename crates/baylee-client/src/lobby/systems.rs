@@ -272,9 +272,12 @@ pub(super) fn poll(
                             }
                             continue;
                         }
+                        // Entering a gateway from Central can leave Hub::Gateways
+                        // selected while the Play screen (and its indexed rows)
+                        // is visible. Keep the same predicate as the screen.
                         let shows_tables = matches!(state.lobby.screen(), Screen::Table)
                             && !state.settings_open()
-                            && matches!(state.hub, Hub::Play | Hub::Tables);
+                            && state.showing_play();
                         if !shows_tables
                             && state.header_menu != Some(super::header::HeaderMenu::Gateway)
                             && !state.lobby.busy()
@@ -1300,6 +1303,13 @@ mod tests {
     fn background_stats_games_and_unchanged_gateway_probes_do_not_churn_echoes_state() {
         let mut app = App::new();
         let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
+        // Without a Central account Hub::Challenges renders the table
+        // browser. Exercise a real hidden feed, as the Tower requires.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            crate::lobby::central::restored_for_test(&mut state, Vec::new());
+            state.gateway_selected = true;
+        }
         state.gateway = "http://127.0.0.1:1".into();
         state
             .probes
@@ -1315,6 +1325,11 @@ mod tests {
         let _ = state.lobby.apply(LobbyEvent::Games(GameListing::default()));
         state.hub = Hub::Challenges;
         state.echoes.opened = true;
+        #[cfg(target_arch = "wasm32")]
+        {
+            state.hub = Hub::Decks;
+        }
+        assert!(!state.showing_play());
 
         app.init_resource::<Mailbox>()
             .init_resource::<crate::prefs::Prefs>()

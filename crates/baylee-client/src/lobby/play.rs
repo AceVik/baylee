@@ -37,6 +37,7 @@ use client_core::lobby::shelf;
 use client_core::lobby::strips::{self, Strip};
 use create::create_sheet;
 use hero::hero;
+pub(super) use tables::TableWindow;
 use tables::tables;
 
 /// What the Play screen remembers between rebuilds that the lobby's model
