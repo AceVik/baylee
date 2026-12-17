@@ -46,6 +46,19 @@ enum Zone {
     Command,
 }
 
+/// What the scene pays for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Deed {
+    /// Casting the card.
+    Cast,
+    /// Suspending the card from the hand (CR 702.62a).
+    Suspend,
+    /// Foretelling the card from the hand (CR 702.143a).
+    Foretell,
+    /// The non-mana ability of the permanent named `card`, in `mine`.
+    Ability,
+}
+
 struct Scene {
     name: &'static str,
     class: &'static str,
@@ -58,6 +71,13 @@ struct Scene {
     /// nothing drawn beside them.
     exact_hand: bool,
     zone: Zone,
+    deed: Deed,
+    /// Cards in seat 0's graveyard.
+    graveyard: &'static [&'static str],
+    /// Seat 0's commander, beside a card under test cast from the hand.
+    commander_beside: Option<&'static str>,
+    /// Seat 0 starts with an emblem.
+    emblem: bool,
     moment: Moment,
     /// What the highlight said before the rebuild.
     old: bool,
@@ -82,6 +102,10 @@ const fn s(
         held: &[],
         exact_hand: false,
         zone: Zone::Hand,
+        deed: Deed::Cast,
+        graveyard: &[],
+        commander_beside: None,
+        emblem: false,
         moment: Moment::Main,
         old,
         gap: None,
@@ -97,6 +121,22 @@ impl Scene {
     const fn holding(mut self, held: &'static [&'static str]) -> Self {
         self.held = held;
         self.exact_hand = true;
+        self
+    }
+    const fn buried(mut self, graveyard: &'static [&'static str]) -> Self {
+        self.graveyard = graveyard;
+        self
+    }
+    const fn led_by(mut self, commander: &'static str) -> Self {
+        self.commander_beside = Some(commander);
+        self
+    }
+    const fn with_emblem(mut self) -> Self {
+        self.emblem = true;
+        self
+    }
+    const fn paying(mut self, deed: Deed) -> Self {
+        self.deed = deed;
         self
     }
     const fn commander(mut self) -> Self {
@@ -669,10 +709,15 @@ fn to_their_upkeep(engine: &mut Engine<RegistryLookup>) {
 /// its answers from the (deterministic) start.
 fn replayed(scene: &Scene, played: &[PlayerAction]) -> Engine<RegistryLookup> {
     let mut hand: Vec<&str> = scene.held.to_vec();
-    if scene.zone == Zone::Hand {
+    if scene.zone == Zone::Hand && scene.deed != Deed::Ability {
         hand.insert(0, scene.card);
     }
-    let mut engine = if scene.zone == Zone::Command || scene.exact_hand {
+    let mut engine = if scene.zone == Zone::Command
+        || scene.exact_hand
+        || scene.emblem
+        || scene.commander_beside.is_some()
+        || !scene.graveyard.is_empty()
+    {
         scene_table(scene, &hand)
     } else {
         table_holding(scene.mine, scene.theirs, &hand)
@@ -713,6 +758,25 @@ fn scene_table(scene: &Scene, hand: &[&str]) -> Engine<RegistryLookup> {
     if scene.zone == Zone::Command {
         preset.format = baylee_core::preset::FormatId::Commander;
         preset.seats[0].commanders = vec![entry(scene.card)];
+    }
+    if let Some(commander) = scene.commander_beside {
+        preset.format = baylee_core::preset::FormatId::Commander;
+        preset.seats[0].commanders = vec![entry(commander)];
+    }
+    if scene.emblem {
+        preset.seats[0].emblems = vec!["boss:test-emblem".to_string()];
+    }
+    if !scene.graveyard.is_empty() {
+        let scenario = preset
+            .house_rules
+            .scenario
+            .get_or_insert_with(Default::default);
+        scenario
+            .starting_graveyards
+            .push(baylee_core::preset::SeatGraveyard {
+                seat: 0,
+                cards: scene.graveyard.iter().map(|name| entry(name)).collect(),
+            });
     }
     if scene.exact_hand {
         preset.house_rules.starting_player = Some(0);
@@ -767,6 +831,13 @@ fn waiting(engine: &Engine<RegistryLookup>, scene: &Scene) -> Option<ObjectId> {
         &[],
     );
     let name = scene.card;
+    if scene.deed == Deed::Ability {
+        return view
+            .battlefield
+            .iter()
+            .find(|o| o.controller == ME && o.name == name)
+            .map(|o| o.id);
+    }
     match scene.zone {
         Zone::Hand => view.hand.iter().find(|c| c.name == name).map(|c| c.id),
         Zone::Command => view
@@ -789,12 +860,6 @@ fn engine_can_cast(scene: &Scene, played: &[PlayerAction], card: ObjectId, depth
     };
     match engine.pending() {
         Pending::Priority { player, legal } if *player == ME => {
-            if legal.castable.contains(&card) {
-                return true;
-            }
-            if depth == 0 {
-                return false;
-            }
             let view = baylee_gamehost::player_view(
                 engine.state(),
                 ME,
@@ -803,6 +868,12 @@ fn engine_can_cast(scene: &Scene, played: &[PlayerAction], card: ObjectId, depth
                 &baylee_gamehost::SeatContext::default(),
                 &[],
             );
+            if offered(scene, &view, legal, card) {
+                return true;
+            }
+            if depth == 0 {
+                return false;
+            }
             let moves: Vec<PlayerAction> = legal
                 .mana_abilities
                 .iter()
@@ -847,6 +918,43 @@ fn engine_can_cast(scene: &Scene, played: &[PlayerAction], card: ObjectId, depth
             answer_on_the_way(other, card, 0, &mut 0).is_some_and(|answer| next(answer, depth))
         }
     }
+}
+
+/// Whether the engine offers the scene's deed with the pool as it stands.
+fn offered(
+    scene: &Scene,
+    view: &baylee_view::PlayerView,
+    legal: &baylee_engine::choice::LegalActions,
+    card: ObjectId,
+) -> bool {
+    match scene.deed {
+        Deed::Cast => legal.castable.contains(&card),
+        Deed::Suspend => legal.suspendable.contains(&card),
+        Deed::Foretell => legal.foretellable.contains(&card),
+        Deed::Ability => legal.abilities.iter().any(|&(source, index)| {
+            source == card && !baylee_ai::is_mana_ability(view, source, index)
+        }),
+    }
+}
+
+/// Whether the client lights the scene's deed: offers it, or offers to make
+/// the mana for it.
+fn lights(duel: &Duel, scene: &Scene, card: ObjectId) -> bool {
+    let (Some(view), Some(legal)) = (
+        duel.view.as_ref(),
+        duel.interaction
+            .as_ref()
+            .and_then(Interaction::legal_actions),
+    ) else {
+        return false;
+    };
+    offered(scene, view, legal, card)
+        || match scene.deed {
+            Deed::Cast => duel.reachable.contains(&card),
+            Deed::Suspend => crate::reach::suspend_reach(duel).contains(&card),
+            Deed::Foretell => crate::foretell_mana_for(duel, card).is_some(),
+            Deed::Ability => crate::reach::ability_reach(duel).contains(&card),
+        }
 }
 
 fn stack_len(engine: &Engine<RegistryLookup>) -> usize {
@@ -1000,13 +1108,10 @@ fn verdict(scene: &Scene) -> (bool, bool, bool) {
     let mut duel = Duel::default();
     sync(&mut duel, &engine);
     let card = scene_card(&engine, scene);
-    let lit = duel.reachable.contains(&card)
-        || duel
-            .interaction
-            .as_ref()
-            .and_then(Interaction::legal_actions)
-            .is_some_and(|legal| legal.castable.contains(&card));
-    let clicked = lit && click_casts(scene);
+    let lit = lights(&duel, scene, card);
+    // The click is driven for a cast; a suspend, a foretell or an ability is
+    // held to the engine's word alone.
+    let clicked = lit && (scene.deed != Deed::Cast || click_casts(scene));
     (lit, engine_can_cast(scene, &[], card, 7), clicked)
 }
 
@@ -1217,6 +1322,115 @@ fn review_scenes() -> Vec<Scene> {
             false,
         )
         .gap("a convoke plan through a converter is not planned (helpers never pay one)"),
+        // A: a plan with a tap that asks runs before the cast, so any trigger
+        // its taps set off stands on the stack and stops a sorcery.
+        s(
+            "city of brass beside an altar, a sorcery",
+            "trigger",
+            &["City of Brass", "Ashnod's Altar", BEARS],
+            "Rampant Growth",
+            false,
+        ),
+        s(
+            "skirge discards under their megrim, a sorcery",
+            "trigger",
+            &["Swamp", "Skirge Familiar"],
+            "Sign in Blood",
+            false,
+        )
+        .against(&["Megrim"])
+        .holding(&["Forest"]),
+        s(
+            "a land and an altar under manabarbs, a creature",
+            "trigger",
+            &["Forest", "Ashnod's Altar", BEARS],
+            BEARS,
+            false,
+        )
+        .against(&["Manabarbs"]),
+        // B: "is put into a graveyard or into exile from the battlefield" on
+        // the fodder itself.
+        s(
+            "altar sacrifices psychomancer, a creature",
+            "trigger",
+            &["Ashnod's Altar", "Psychomancer", "Forest"],
+            BEARS,
+            false,
+        ),
+        // C: what is not a cast is paid for too.
+        s(
+            "skirge would discard the suspended card",
+            "special",
+            &["Swamp", "Swamp", "Swamp", "Skirge Familiar"],
+            "Living End",
+            false,
+        )
+        .holding(&[])
+        .paying(Deed::Suspend),
+        s(
+            "skirge would discard the foretold card",
+            "special",
+            &["Swamp", "Skirge Familiar"],
+            "Doomskar",
+            false,
+        )
+        .holding(&[])
+        .paying(Deed::Foretell),
+        s(
+            "equip paid by an altar under their blood artist",
+            "special",
+            &["Bonesplitter", "Ashnod's Altar", BEARS, BEARS],
+            "Bonesplitter",
+            false,
+        )
+        .against(&["Blood Artist"])
+        .paying(Deed::Ability),
+        // D: a sacrifice takes what the deed needs.
+        s(
+            "phyrexian altar sacrifices the only target",
+            "fodder",
+            &["Phyrexian Altar", BEARS],
+            "Giant Growth",
+            false,
+        ),
+        s(
+            "altar sacrifices the source of the ability",
+            "fodder",
+            &["Ashnod's Altar", "Dragon Engine"],
+            "Dragon Engine",
+            false,
+        )
+        .paying(Deed::Ability),
+        // 1′: a tap that asks pays a sorcery-speed deed only where nothing
+        // the view shows could hear it. Bridge from Below hears the Bears'
+        // death from the graveyard; the emblem and Atraxa's end-step trigger
+        // hear nothing, which the view cannot tell apart from what would.
+        s(
+            "altar sacrifices the bears, bridge from below below",
+            "trigger",
+            &["Ashnod's Altar", BEARS, "Forest"],
+            BEARS,
+            false,
+        )
+        .buried(&["Bridge from Below"]),
+        s(
+            "altar sacrifices the bears beside an emblem",
+            "trigger",
+            &["Ashnod's Altar", BEARS, "Forest"],
+            BEARS,
+            false,
+        )
+        .with_emblem()
+        .gap("an emblem's text is not in the view: any emblem keeps the taps that ask out"),
+        s(
+            "altar sacrifices the bears, a commander with a trigger waits",
+            "trigger",
+            &["Ashnod's Altar", BEARS, "Forest"],
+            BEARS,
+            false,
+        )
+        .led_by("Atraxa, Praetors' Voice")
+        .gap("which trigger hears a tap is not read: any printed trigger keeps the taps that ask out"),
     ]
 }
 
@@ -1379,6 +1593,10 @@ fn a_front_the_lands_pay_is_not_lit_when_only_a_dearer_instant_half_is_castable(
             held: &[],
             exact_hand: false,
             zone: Zone::Hand,
+            deed: Deed::Cast,
+            graveyard: &[],
+            commander_beside: None,
+            emblem: false,
             moment: Moment::TheirUpkeep,
             old: false,
             gap: None,
@@ -1407,7 +1625,9 @@ fn altar_clicked_in_a_window(altar_name: &'static str) -> (Vec<PlayerAction>, bo
     let scene = s(
         "an altar clicked in a payment window",
         "window",
-        Box::leak(vec![altar_name, GRIZZLY, "Forest", "Forest"].into_boxed_slice()),
+        // Mind Stone is the artifact Urza taps; the Bears are what an Altar
+        // sacrifices and Springleaf Drum taps.
+        Box::leak(vec![altar_name, GRIZZLY, "Forest", "Forest", "Mind Stone"].into_boxed_slice()),
         GRIZZLY,
         false,
     );
@@ -1456,7 +1676,12 @@ fn altar_clicked_in_a_window(altar_name: &'static str) -> (Vec<PlayerAction>, bo
 /// step left its question unanswered").
 #[test]
 fn an_altar_clicked_in_a_payment_window_is_sent_on_its_own() {
-    for altar in ["Ashnod's Altar", "Phyrexian Altar"] {
+    for altar in [
+        "Ashnod's Altar",
+        "Phyrexian Altar",
+        "Urza, Lord High Artificer",
+        "Springleaf Drum",
+    ] {
         let (sent, taken, state) = altar_clicked_in_a_window(altar);
         assert!(
             taken
