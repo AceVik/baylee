@@ -49,8 +49,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-mod taps;
-use taps::Plan;
+pub(crate) mod taps;
+use taps::Payment;
 
 /// The steps of a plan the model wrote, still to run, and what it did.
 #[derive(Clone, Debug)]
@@ -121,7 +121,7 @@ pub(crate) struct Seat {
     pub(crate) turn: u32,
     /// Whether the last answer sent was the model's own (not a plan's).
     pub(crate) last_by_model: bool,
-    plan: Option<Plan>,
+    payment: Payment,
     /// Targets named ahead, and the player whose cast they are for.
     hint: Option<(Hint, PlayerId)>,
     /// The steps of the model's plan still to run.
@@ -400,7 +400,7 @@ impl Seat {
             narrator: Narrator::styled(context, style),
             turn: 0,
             last_by_model: false,
-            plan: None,
+            payment: Payment::default(),
             hint: None,
             queue: None,
             notes: Vec::new(),
@@ -540,7 +540,7 @@ impl Seat {
             windows: 0,
             sent: None,
         });
-        self.start(resolved.act, resolved.label, view)
+        self.payment.start(resolved.act, resolved.label, view)
     }
 
     /// The guard against a loop that changes nothing ([`super::position`]),
@@ -667,7 +667,7 @@ impl Seat {
     /// and the hint are dropped, and the model is told, through `carry`
     /// where it takes the sentence, else in the notes.
     fn refused(&mut self, reason: &str, action: &PlayerAction, carry: impl FnOnce(&str) -> bool) {
-        self.plan = None;
+        self.payment = Payment::default();
         self.hint = None;
         if !self.last_by_model {
             if let Some(queue) = &mut self.queue {
@@ -698,14 +698,16 @@ impl Seat {
     /// The answer the taps in flight, the hint or the plan's next step
     /// gives, when one fits.
     fn follow(&mut self, request: &Request) -> Option<(PlayerAction, String)> {
-        if let Some(action) = self.follow_plan(request) {
-            let label = self
-                .plan
-                .as_ref()
-                .map_or_else(|| "the taps' last step".to_string(), |p| p.label.clone());
-            return Some((action, label));
+        match self.payment.advance(request) {
+            Ok(Some(action)) => {
+                let label = self.payment.label().unwrap_or("the taps' last step");
+                return Some((action, label.to_owned()));
+            }
+            Ok(None) => {}
+            Err(_) if self.queue.is_some() => self.stop(&Stop::TapsStopped),
+            Err(note) => self.notes.push(note),
         }
-        if self.plan.is_none() && matches!(request.pending, Pending::Priority { .. }) {
+        if !self.payment.active() && matches!(request.pending, Pending::Priority { .. }) {
             self.hint = None;
         }
         if let Some(action) = self.follow_hint(request) {
@@ -714,9 +716,9 @@ impl Seat {
         let queued = self.follow_queue(request);
         // The question is the mind's: say why the option's taps wait for it.
         if queued.is_none()
-            && let Some(why) = self.plan.as_ref().and_then(|plan| plan.paused.clone())
+            && let Some(why) = self.payment.paused()
         {
-            self.notes.push(why);
+            self.notes.push(why.to_owned());
         }
         queued
     }
@@ -804,7 +806,7 @@ impl Seat {
             }
             self.narrator.note_way(view, resolved.way);
             self.hint = resolved.hint.map(|hint| (hint, decider));
-            let action = self.start(resolved.act, label.clone(), view);
+            let action = self.payment.start(resolved.act, label.clone(), view);
             return Some((action, label));
         }
     }
