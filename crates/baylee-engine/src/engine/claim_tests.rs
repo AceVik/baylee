@@ -362,7 +362,8 @@ const CONDITIONS: &[&str] = &[
     " instead ",
     " until ",
     " up to ",
-    // "Any number" may be zero (CR 107.1c), as "up to" may: "exile any number
+    // "Any number" may be zero (CR 107.1c), as "up to" may, and a spell that
+    // allows zero targets may be cast with none (CR 115.6): "exile any number
     // of target spells" with none chosen does nothing.
     " any number ",
     " for each ",
