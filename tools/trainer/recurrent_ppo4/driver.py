@@ -273,10 +273,6 @@ def _main() -> None:
                     help='Histories replayed to verify a loaded cache or a resumed pass')
     ap.add_argument('--cache-flush-seconds',type=float,default=300.,
                     help='A pass writes its finished batches to the cache at least this often')
-    ap.add_argument('--cache-import',default='',metavar='DIR',
-                    help='A finished pre-pass of the trainer before the cache (MANIFEST.json and the memmaps, raw or '
-                    '.zst, as colab:rl/cache/g1-503c56ac0a/): written into --cache-dir as this run\'s pre-pass when its '
-                    'manifest names this run\'s inputs, then verified like any loaded cache')
     ap.add_argument('--collation-ahead',type=int,default=2,
                     help='With --collation native: batches requested ahead of the one the model reads')
     ap.add_argument('--print-cache-key',action='store_true',
@@ -443,17 +439,6 @@ def _main() -> None:
                 print('[cache] '+json.dumps(dict(key=cache.key,directory=str(cache.directory),
                       targets='complete' if cache.targets.done else f'{len(cache.targets.chunks())} chunks',
                       source='complete' if cache.source.done else f'{len(cache.source.chunks())} chunks'),sort_keys=True),flush=True)
-                if args.cache_import and not cache.targets.done:
-                    from policy_training4.targets import _learner_histories,probability_contract
-                    def scan():
-                        kinds={}
-                        chosen=_learner_histories(dataset,probability_contract(dataset.meta),kinds)
-                        return [list(map(int,h)) for h in chosen],{str(k):v for k,v in kinds.items()}
-                    cache.targets.discard()
-                    started=time.monotonic()
-                    passcache.import_legacy(args.cache_import,cache.targets,dataset,cache.inputs,source_hash,critic_hash,scan,
-                                            Path(args.admission).expanduser())
-                    print(f'[cache] imported {args.cache_import} in {time.monotonic()-started:.1f} s',flush=True)
         targets_kwargs=dict(denominator=args.behavior_denominator,gae_lambda=args.gae_lambda)
         admitted=list(dataset.trajectories)
         verified=None

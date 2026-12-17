@@ -744,53 +744,6 @@ class TolerantNativeStream(unittest.TestCase):
         self.assertEqual(len(started), 3)   # the tolerant stream restarted once; the strict one started its own
 
 
-class LegacyImport(DriverFixture):
-    """The pre-pass memmaps of the trainer before the cache (G1's, `colab:rl/cache/g1-503c56ac0a/`)
-    are imported when their manifest names this run's inputs, verified, and train the same net."""
-
-    def legacy(self, flags='--device cpu --thinking-steps 2 --pilot-class x --unroll 3 --gae-lambda 1.0 --audit-batch-size 2'):
-        import hashlib
-        import json
-        import dataset4 as D
-        from policy_training4.admission import select_learner_histories
-        from policy_training4.targets import prepare_policy_targets
-        from recurrent_ppo4.checkpoint import load_policy
-        from value_calibration4.checkpoint import file_digest
-        legacy = self.root / 'legacy'
-        legacy.mkdir()
-        (self.data / 'collection.json').write_text('{}')
-        saved = torch.load(self.source, weights_only=False)
-        net = load_policy(saved, torch.device('cpu'))
-        dataset = D.TrajectoryDataset4(self.data, unroll_len=3)
-        self.addCleanup(dataset.store.close)
-        select_learner_histories(dataset, self.admission, file_digest(self.source))
-        prepare_policy_targets(net, dataset, 'cpu', batch_size=2, board_chunk=0, thinking_steps=2)
-        self.addCleanup(dataset._policy_targets_directory.cleanup)
-        files = []
-        for name in ('advantages', 'returns', 'behavior_lp', 'actor_mask'):
-            raw = np.asarray(dataset.ppo_cache[name]).tobytes()
-            (legacy / name).write_bytes(raw)
-            files.append(dict(name=name, raw_sha256=hashlib.sha256(raw).hexdigest()))
-        digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
-        (legacy / 'MANIFEST.json').write_text(json.dumps(dict(
-            run='fixture', fit_cmdline='python -u train_rl4.py ' + flags, files=files,
-            inputs=[dict(file='base/net.pt', sha256=file_digest(self.source)),
-                    dict(file='dataset/collection.json', sha256=digest(self.data / 'collection.json')),
-                    dict(file='dataset/meta.json', sha256=digest(self.data / 'meta.json'))])))
-        return legacy
-
-    def test_a_legacy_pre_pass_trains_the_same_net_and_another_runs_is_refused(self):
-        full = self.reference()
-        legacy = self.legacy()
-        cache = self.root / 'cache-legacy'
-        with self.assertRaisesRegex(ValueError, 'pilot-class'):
-            self.run_main(self.root / 'legacy-refused', '--cache-import', str(legacy), cache=cache)
-        (legacy / 'MANIFEST.json').write_text((legacy / 'MANIFEST.json').read_text().replace('--pilot-class x ', ''))
-        self.same(self.run_main(self.root / 'legacy-1', '--cache-import', str(legacy), cache=cache), full)
-        self.assertIn('[cache] imported', self.log)
-        self.assertIn('fitted_normalization', self.log)
-
-
 class KernelCheckpointPush(unittest.TestCase):
     """rl_g1_kernel's pusher and resume against a fake Drive: each new checkpoint goes up once (with the one
     before kept), a recreated VM takes the newest verified one, and does not push it back."""
@@ -939,58 +892,6 @@ class PublishCheckpoint(unittest.TestCase):
         self.assertEqual(record['inode'], (out / 'last.pt').stat().st_ino)
         self.assertEqual(json.loads((out / 'last.json').read_text())['inode'], record['inode'])
         self.assertNotEqual(record['inode'], (out / 'last.prev.pt').stat().st_ino)
-
-
-class LegacyManifest(unittest.TestCase):
-    """The refusal reads G1's real MANIFEST.json layout (colab:rl/cache/g1-503c56ac0a/, fit_cmdline and
-    inputs as written there): every input must match, a missing or different one refuses."""
-    G1 = dict(
-        fit_cmdline='/opt/rlg1venv/bin/python -u train_rl4.py --init /mnt/work/base --rollout-data /mnt/work/dataset '
-                    '--admission /mnt/work/admission.json --out /mnt/work/fit --device cuda --thinking-steps 2 '
-                    '--pilot-class terra-low --batch-size 8 --unroll 32 --epochs 1 --max-steps 100000 --lr 1e-5 '
-                    '--target-kl 0.02 --value-trunk-grad off --gae-lambda 1.0 --episode-batch 32 --audit-every 125 '
-                    '--audit-batch-size 32 --collation native --beta-kl-by-format standard=0.10,highlander=0.02,commander=0.02 '
-                    '--seed 31431 --critic-checkpoint /mnt/work/critic/critic.baked.pt ',
-        inputs=[dict(file='dataset/collection.json'), dict(file='dataset/meta.json'), dict(file='admission.json'),
-                dict(file='train-manifest.json'), dict(file='critic/critic.baked.pt'), dict(file='kit/rl-g1.kit.json'),
-                dict(file='base/meta.json'), dict(file='base/net.pt')])
-
-    def test_g1s_manifest_is_accepted_for_its_inputs_and_refused_for_any_other(self):
-        import copy
-        import hashlib
-        import tempfile
-        from recurrent_ppo4.passcache import legacy_refusal
-        root = Path(tempfile.mkdtemp(prefix='legacy-manifest-'))
-        self.addCleanup(__import__('shutil').rmtree, root, True)
-        (root / 'dataset').mkdir()
-        for name, body in (('dataset/collection.json', b'{"c":1}'), ('dataset/meta.json', b'{"m":1}'), ('admission.json', b'{"a":1}')):
-            (root / name).write_bytes(body)
-        digest = {'dataset/collection.json': hashlib.sha256(b'{"c":1}').hexdigest(),
-                  'dataset/meta.json': hashlib.sha256(b'{"m":1}').hexdigest(),
-                  'admission.json': hashlib.sha256(b'{"a":1}').hexdigest(),
-                  'critic/critic.baked.pt': 'c' * 64, 'base/net.pt': 'b' * 64}
-        manifest = copy.deepcopy(self.G1)
-        for entry in manifest['inputs']:
-            entry['sha256'] = digest.get(entry['file'], '0' * 64)
-        inputs = dict(device='cuda', thinking_steps=2, pilot_class='terra-low', unroll=32, gae_lambda=1.0,
-                      audit_lanes=32, behavior_denominator=None)
-        refuse = lambda m=manifest, **kw: legacy_refusal(m, dict(inputs, **kw.pop('inputs', {})), kw.pop('source', 'b' * 64),
-                                                           kw.pop('critic', 'c' * 64), root / 'dataset', root / 'admission.json')
-        self.assertIsNone(refuse())
-        self.assertEqual(refuse(source='x' * 64), 'another base checkpoint')
-        self.assertEqual(refuse(critic='x' * 64), 'another critic')
-        self.assertIn('--gae-lambda', refuse(inputs=dict(gae_lambda=0.95)))
-        self.assertIn('--unroll', refuse(inputs=dict(unroll=16)))
-        self.assertEqual(refuse(inputs=dict(device='cpu')), 'another device')
-        (root / 'dataset' / 'meta.json').write_bytes(b'{"m":1,"elapsed_secs":2}')      # a reconvert
-        self.assertEqual(refuse(), 'another dataset meta.json')
-        (root / 'dataset' / 'meta.json').write_bytes(b'{"m":1}')
-        (root / 'admission.json').write_bytes(b'{"a":2}')
-        self.assertEqual(refuse(), 'another admission')
-        (root / 'admission.json').write_bytes(b'{"a":1}')
-        missing = copy.deepcopy(manifest)
-        missing['inputs'] = [e for e in missing['inputs'] if e['file'] != 'dataset/collection.json']
-        self.assertEqual(refuse(missing), 'another dataset collection.json')
 
 
 class StopSignal(unittest.TestCase):

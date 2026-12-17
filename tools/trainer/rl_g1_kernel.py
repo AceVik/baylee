@@ -5,7 +5,7 @@
 #
 # Resilience (claude/rl-resilience): a recreated VM takes the converted collection and admission from prep/ (markers/prep.json) instead
 # of records+convert+admit (saved before the fit: its checkpoints are bound to the conversion); the fit's pass cache (recurrent_ppo4.passcache) is pulled from RLG1_CACHE_REMOTE/<key>/ (default
-# colab:rl/cache; the kit's optional "prepass_import" names a legacy pre-pass to import) and pushed as it grows; the fit checkpoints
+# colab:rl/cache) and pushed as it grows; the fit checkpoints
 # every CHECKPOINT_EVERY steps (fit/last.pt + last.json with sha256, fit/last.prev.pt before it); status.json carries fit.log's tail and
 # fit/fit.log.gz the whole log; SIGTERM or the GCP preemption notice stops the fit at its last finished step and pushes what it can.
 # CPU smoke of all of it (mandatory before a paid run), RLG1_TEST keys: "preempt_after_checkpoints": n stops the first run like a
@@ -468,17 +468,11 @@ def cache_key(kit):
 
 
 def pull_cache(kit, key):
-    """This fit's pass cache from Drive, whole or as far as it got; else the kit's legacy pre-pass to import (its small memmaps)."""
+    """This fit's pass cache from Drive, whole or as far as it got."""
     os.makedirs(CACHE, exist_ok=True)
     if key and rc("lsf", f"{CACHE_REMOTE}/{key}/", check=False).stdout.strip():
         t0 = time.time(); rc("copy", f"{CACHE_REMOTE}/{key}", f"{CACHE}/{key}", "--transfers", "8")
-        say(f"pass cache {key} pulled in {time.time() - t0:.0f} s"); return []
-    legacy = kit.get("prepass_import")
-    if not key or not legacy: return []
-    d = f"{W}/prepass-import"
-    for name in ("MANIFEST.json", "advantages.zst", "returns.zst", "behavior_lp.zst", "actor_mask.zst"):
-        if not os.path.exists(f"{d}/{name}"): rc("copyto", f"{legacy}/{name}", f"{d}/{name}")
-    return ["--cache-import", d]
+        say(f"pass cache {key} pulled in {time.time() - t0:.0f} s")
 
 
 def checkpoint_record(path):
@@ -519,10 +513,10 @@ def phase_fit(kit):
         # so only the parent is made, and an FIT without a checkpoint left by an earlier attempt is removed.
         os.makedirs(os.path.dirname(FIT), exist_ok=True)
         if os.path.isdir(FIT) and not os.path.exists(f"{FIT}/last.pt"): shutil.rmtree(FIT)
-    key = cache_key(kit); extra = pull_cache(kit, key)
+    key = cache_key(kit); pull_cache(kit, key)
     status("fit", resume=resume, critic=bool(kit.get("critic")), cache=key)
     with Pusher(key):
-        try: code = run_logged(fit_cmd(kit, resume, extra), f"{W}/fit.log", check=False)
+        try: code = run_logged(fit_cmd(kit, resume), f"{W}/fit.log", check=False)
         except KernelStop:
             status("preempted", phase="fit"); raise
     if code == EXIT_PREEMPTED and HB.get("stopping"): raise KernelStop("fit stopped")

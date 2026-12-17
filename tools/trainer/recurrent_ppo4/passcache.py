@@ -17,10 +17,6 @@ the digest of the trainer code the passes run (`CODE`), torch and the device, an
 changes what the passes compute. A loaded or resumed pass is checked by `verify_targets` and
 `verify_source`: a random sample of whole histories is replayed and compared within tolerance; a
 mismatch or a corrupt chunk discards the cache and the passes are computed again, never trained on.
-
-`import_legacy` converts the memmaps of a finished pre-pass of the trainer before this cache
-(G1 at 503c56ac0a: `colab:rl/cache/g1-503c56ac0a/`, normalized advantages, no report) when its
-manifest's inputs are this run's.
 """
 from __future__ import annotations
 
@@ -323,92 +319,6 @@ def verify_source(net, sub, rows, device, lanes):
     if not np.isfinite(error) or error > READOUT_TOLERANCE:
         raise CacheMismatch(f'cached source readouts differ from their replay by {error:.3g}')
     return dict(decisions=len(mine), max_readout_error=error)
-
-
-# ---- the pre-pass of the trainer before this cache ----------------------------------------------------------------------------------------
-LEGACY_ARRAYS = ('advantages', 'returns', 'behavior_lp', 'actor_mask')
-LEGACY_FLAGS = {'--audit-batch-size': 'audit_lanes', '--unroll': 'unroll', '--gae-lambda': 'gae_lambda',
-                '--pilot-class': 'pilot_class', '--thinking-steps': 'thinking_steps'}
-#: What the legacy driver read where its command named no flag.
-LEGACY_DEFAULTS = {'--pilot-class': ''}
-
-
-def legacy_refusal(manifest, inputs, source_hash, critic_hash, dataset_dir, admission=None):
-    """None when a legacy manifest's inputs are this run's, else why not. The dataset's collection.json
-    and meta.json must be the very files (a reconvert writes another meta.json), and the admission too
-    where the manifest names one."""
-    files = {entry['file']: entry['sha256'] for entry in manifest.get('inputs', ())}
-    if admission is not None and 'admission.json' in files and sha256_file(admission) != files['admission.json']:
-        return 'another admission'
-    if files.get('base/net.pt') != source_hash:
-        return 'another base checkpoint'
-    if critic_hash and files.get('critic/critic.baked.pt') != critic_hash:
-        return 'another critic'
-    for name in ('collection.json', 'meta.json'):
-        wanted = files.get(f'dataset/{name}')
-        if wanted is None or sha256_file(Path(dataset_dir) / name) != wanted:
-            return f'another dataset {name}'
-    words = manifest.get('fit_cmdline', '').split()
-    flags = {words[i]: words[i + 1] for i in range(len(words) - 1) if words[i].startswith('--')}
-    for flag, name in LEGACY_FLAGS.items():
-        value = flags.get(flag, LEGACY_DEFAULTS.get(flag))
-        if value is None:
-            return f'the legacy fit command names no {flag}'
-        if str(type(inputs[name])(value) if inputs[name] is not None else value) != str(inputs[name]):
-            return f'{flag} {value}, this run {inputs[name]}'
-    if inputs['device'] != flags.get('--device', 'cpu'):
-        return 'another device'
-    if inputs['behavior_denominator'] is not None or '--behavior-denominator' in flags:
-        return 'a behavior denominator'
-    return None
-
-
-def import_legacy(legacy_dir, journal: Journal, dataset, inputs, source_hash, critic_hash, kinds_fn, admission=None):
-    """Write the legacy pre-pass of `legacy_dir` (MANIFEST.json and the raw memmaps `<name>`, or their
-    `<name>.zst`) as `journal`'s complete pass: one chunk of every segment's rows, the selection and a
-    report marked `normalized_only` (its advantages are normalized; the mean and spread were never
-    kept). `behavior_h` is not read. Returns the report or raises ValueError (not these inputs)."""
-    legacy_dir = Path(legacy_dir).expanduser()
-    manifest = json.loads((legacy_dir / 'MANIFEST.json').read_text())
-    refusal = legacy_refusal(manifest, inputs, source_hash, critic_hash, dataset.data_dir, admission)
-    if refusal:
-        raise ValueError(f'legacy pre-pass {legacy_dir} is not this run\'s: {refusal}')
-    declared = {entry['name']: entry for entry in manifest['files']}
-    n, u = len(dataset), dataset.unroll_len
-    shapes = dict(advantages=(np.float32, (n, u)), returns=(np.float32, (n, u)), behavior_lp=(np.float32, (n, u)),
-                  actor_mask=(np.bool_, (n, u)))
-    arrays = {}
-    for name in LEGACY_ARRAYS:
-        raw = legacy_dir / name
-        if raw.is_file():
-            data = raw.read_bytes()
-        else:
-            packed = legacy_dir / f'{name}.zst'
-            if sha256_file(packed) != declared[name]['zst_sha256']:
-                raise ValueError(f'{packed}: sha256 differs from MANIFEST.json')
-            data = _zstd(['-d', '-c', str(packed)])
-        if hashlib.sha256(data).hexdigest() != declared[name]['raw_sha256']:
-            raise ValueError(f'legacy {name}: raw sha256 differs from MANIFEST.json')
-        dtype, shape = shapes[name]
-        if len(data) != np.dtype(dtype).itemsize * int(np.prod(shape)):
-            raise ValueError(f'legacy {name}: {len(data)} bytes, this dataset needs {shape} {np.dtype(dtype)}')
-        arrays[name] = np.frombuffer(data, dtype=dtype).reshape(shape)
-    selected, kinds = kinds_fn()
-    write_json(journal.directory / 'selection.json', dict(selected=selected, kinds=kinds))
-    segments = np.asarray(sorted(s for h in selected for s in h), dtype=np.int64)
-    chunk = {'ids': segments, **{name: np.ascontiguousarray(a[segments]) for name, a in arrays.items()}}
-    record = write_chunk(journal.directory, f'c-{0:08d}-{0:08d}', chunk, dict(first=0, end=0, imported=True, carry={}))
-    mask = chunk['actor_mask']
-    report = dict(normalized_only=True, imported_from=str(legacy_dir), imported_manifest_run=manifest.get('run'),
-                  learner_trajectories=len(selected), decisions_checked=int(mask.sum()),
-                  frames=int(sum(len(dataset.segments[s]) for s in segments)), precision='float32',
-                  advantage_mean_before_normalization=None, advantage_std_before_normalization=None,
-                  cache_storage='imported legacy pre-pass memmaps (advantages normalized as the run left them)',
-                  behavior_denominator='executed_policy')
-    # The one chunk is also the final advantages: the legacy memmap holds them normalized.
-    write_json(journal.directory / 'done.json', dict(report=report, chunks=[record], final=record,
-                                                     kept=list(range(len(selected))), batches=None))
-    return report
 
 
 def timing(cache, name, seconds=None):
