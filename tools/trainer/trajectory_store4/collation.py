@@ -149,6 +149,14 @@ def load_batch(descriptor) -> Batch:
     return batch
 
 
+class BatchRefused(ValueError):
+    """The service refused one batch (a malformed or unreadable frame) and serves the next."""
+
+    def __init__(self, batch, error):
+        super().__init__(f"collate batch {batch}: {error}")
+        self.batch = batch
+
+
 class CollationService:
     """One `trajectory_cache4 collate` process over the frame files of `parts`, each a
     `(store, dataset directory)`; a lane names its part.
@@ -218,12 +226,19 @@ class CollationService:
         self.outstanding += 1
 
     def receive(self) -> Batch:
-        """The tensors of the oldest requested batch."""
+        """The tensors of the oldest requested batch. A batch the service refused raises `BatchRefused`
+        (the service goes on with the next); a service that ended raises ValueError."""
         line = self.process.stdout.readline()
         if not line:
             raise self._failure()
         self.outstanding -= 1
-        return load_batch(orjson.loads(line))
+        descriptor = orjson.loads(line)
+        if "error" in descriptor:
+            raise BatchRefused(descriptor["batch"], descriptor["error"])
+        return load_batch(descriptor)
+
+    def alive(self) -> bool:
+        return self.process.poll() is None
 
     def close(self) -> None:
         """Stop the service, at once if it still works on requests, and remove unread batches."""

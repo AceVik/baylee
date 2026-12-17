@@ -1518,11 +1518,14 @@ pub struct Options<'a> {
 }
 
 /// Serve batches: a [`Config`] line, then one [`Request`] line per batch,
-/// each answered by one descriptor line once its file in `out` is complete.
+/// each answered by one descriptor line once its file in `out` is complete,
+/// or by `{"batch": n, "error": "..."}` when a frame of it is refused or
+/// cannot be read (the service goes on with the next request).
 /// Requests are answered in order; the caller sends the next ones ahead.
 ///
 /// # Errors
-/// Malformed input, a refused frame, a failed write: the service stops.
+/// Malformed input or a failed answer: the service stops. In a `discard`
+/// replay a refused frame stops it too.
 pub fn serve(
     out: &Path,
     options: &Options,
@@ -1572,9 +1575,23 @@ pub fn serve(
         }
         let request: Request = serde_json::from_str(&line).context("collation request")?;
         let path: PathBuf = out.join(format!("batch-{:08}.bin", request.batch));
-        let descriptor = collator.collate(&request, &path).inspect_err(|_| {
-            let _ = std::fs::remove_file(&path);
-        })?;
+        let descriptor = match collator.collate(&request, &path) {
+            Ok(descriptor) => descriptor,
+            Err(error) => {
+                let _ = std::fs::remove_file(&path);
+                // A replay measures batches that were served; a refused one ends it.
+                ensure!(!options.discard, "batch {}: {error:#}", request.batch);
+                // One batch's refused or unreadable frames are its answer, not the end of the
+                // service: the trainer quarantines that batch and reads on.
+                serde_json::to_writer(
+                    &mut output,
+                    &json!({"batch": request.batch, "error": format!("{error:#}")}),
+                )?;
+                output.write_all(b"\n")?;
+                output.flush()?;
+                continue;
+            }
+        };
         if options.discard {
             std::fs::remove_file(&path)?;
             totals.batches += 1;

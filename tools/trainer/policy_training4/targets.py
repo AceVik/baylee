@@ -250,9 +250,24 @@ def lambda_advantages(values, final_outcome, gae_lambda):
     return advantage.astype(np.float32)
 
 
+class PassQuarantineExceeded(RuntimeError):
+    """More batches of a pass failed than the quarantine limit allows."""
+
+
+def _pass_data_error(error):
+    """An error of a batch's data, which quarantines its histories (not the machine's)."""
+    if isinstance(error, getattr(torch, 'OutOfMemoryError', ())):
+        return False
+    if isinstance(error, (ValueError, FloatingPointError, KeyError, IndexError, OSError)):
+        return True
+    return isinstance(error, RuntimeError) and not any(
+        word in str(error) for word in ('CUDA', 'CUBLAS', 'cuDNN', 'NCCL', 'out of memory'))
+
+
 @torch.no_grad()
 def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, tolerance=.001,
-                           denominator=None, critic=None, thinking_steps=None, breakdown=None, gae_lambda=1.):
+                           denominator=None, critic=None, thinking_steps=None, breakdown=None, gae_lambda=1.,
+                           journal=None, behavior_memory=True, max_quarantine_fraction=0.):
     """Audit all genuine learner choices before exposing normalized advantages.
 
     Original segment IDs remain stable. Sparse disk arrays bound resident cache
@@ -276,12 +291,29 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
     ``gae_lambda`` below 1 (gamma stays 1; only with a ``critic``) replaces each certified
     decision's advantage `outcome - V` by GAE(1, lambda) over its history's critic values
     (`lambda_advantages`); the returns stay the terminal outcome. At 1 nothing changes.
+
+    ``journal`` (`recurrent_ppo4.passcache.Journal`) keeps the pass on disk: the learner-history
+    scan, the rows of the finished batches with the lanes' memory and the running totals after
+    them (at least every ``journal.flush_seconds``, and on a stop request), and the final
+    advantages and report. A complete journal is loaded instead of the pass, bit for bit; a partial
+    one is resumed at its last batch, bit for bit. ``journal.loaded`` says whether rows came from
+    disk (the caller verifies them). ``behavior_memory`` False leaves out ``behavior_h`` (the memory
+    at each segment's start; `recurrent_ppo4` rebuilds it under the current weights and never
+    reads it): 9 x d_model floats a segment, 8.8 GB of G1's pre-pass.
+
+    ``max_quarantine_fraction`` above 0: a batch that cannot be collated or whose frames fail a check
+    (a refused frame, a probability beyond the tolerance, a non-finite value) quarantines every
+    history it holds: they leave the selection, are counted in the report (``quarantine``) and the
+    pass goes on; more failed batches than that share of the pass raise `PassQuarantineExceeded`.
     """
+    from recurrent_ppo4 import preempt
     if not 0 < gae_lambda <= 1:
         raise ValueError('GAE lambda must be in (0, 1]')
     if gae_lambda < 1 and critic is None:
         raise ValueError('GAE lambda below 1 needs a separately trained critic: the policy\'s own value head '
                          'is not a baseline for bootstrapped advantages')
+    if journal is not None and breakdown is not None:
+        raise ValueError('An advantage breakdown observes the whole pass: it is not journaled')
     from trajectory_store4 import reject_shadow_policy_gradient
     reject_shadow_policy_gradient(dataset.meta)
     denominator = behavior_denominator(dataset.meta, denominator)
@@ -301,7 +333,17 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
         raise ValueError('Frozen target preparation requires FP32 parameters')
     original = dataset.trajectories
     kinds = {}
-    selected = _learner_histories(dataset, contract, kinds)
+    scanned = None if journal is None else journal.directory / 'selection.json'
+    if scanned is not None and scanned.is_file():
+        saved = orjson.loads(scanned.read_bytes())
+        selected = [list(history) for history in saved['selected']]
+        kinds = {int(code): count for code, count in saved['kinds'].items()}
+    else:
+        selected = _learner_histories(dataset, contract, kinds)
+        if scanned is not None:
+            from recurrent_ppo4.passcache import write_json
+            write_json(scanned, dict(selected=[list(map(int, h)) for h in selected],
+                                     kinds={str(code): count for code, count in kinds.items()}))
     if not selected:
         raise ValueError('No genuine stochastic learner trajectories')
     by_kind = decisions_by_kind(kinds)
@@ -313,117 +355,224 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
     n, u, width = len(dataset), dataset.unroll_len, net.cfg.d_model
     arrays = [('advantages', np.float32, (n,u)), ('returns', np.float32,(n,u)),
               ('behavior_lp', np.float32, (n,u)),
-              ('actor_mask',np.bool_,(n,u)), ('behavior_h',np.float32,(n,9,width))]
+              ('actor_mask',np.bool_,(n,u))]
+    if behavior_memory:
+        arrays.append(('behavior_h',np.float32,(n,9,width)))
     if mixture:
         arrays.append(('executed_policy_lp', np.float32, (n,u)))
     bootstrapped = gae_lambda < 1
     frame_values = np.zeros((n,u), dtype=np.float32) if bootstrapped else None
     for name, dtype, shape in arrays:
         cache[name] = np.memmap(Path(temporary.name)/name, mode='w+', dtype=dtype, shape=shape)
+    rows_of = dict(cache, **({'frame_values': frame_values} if bootstrapped else {}))
     batches = list(D.StatefulBatchSampler4(dataset,batch_size,shuffle=False))
+    owner = {segment: number for number, history in enumerate(selected) for segment in history}
+    tolerant = max_quarantine_fraction > 0
     h = memory = None
     own = dict(total=0., squares=0., errors=0., baseline_errors=0.)
     checked = frames = explored = 0
     denominator_column = 'behavior_mixture_logprob' if mixture else 'behavior_logprob'
     max_error = 0.
     minimum_value, maximum_value = float('inf'),float('-inf')
-    net.eval()
-    if critic is not None:
-        critic.eval()
+    quarantined, failed = set(), []
+    start = 0
+    done = None if journal is None else journal.done
     try:
-        net.clear_structure()
-        for batch_index, (_, host) in enumerate(D.collated_batches(dataset, batches)):
+        if journal is not None:
+            from recurrent_ppo4.passcache import read_chunk
+            records = done['chunks'] if done else journal.chunks()
+            for record in records:
+                rows = read_chunk(journal.directory, record)
+                ids = rows['ids']
+                for name, array in rows_of.items():
+                    if name in rows:
+                        array[ids] = rows[name]
+                if not done:
+                    carry = record['carry']
+                    start = record['end']
+                    h = None if 'carry_h' not in rows else torch.from_numpy(rows['carry_h']).to(device)
+                    memory = None if 'carry_memory' not in rows else torch.from_numpy(rows['carry_memory']).to(device)
+                    own = dict(carry['own'])
+                    checked, frames, explored = carry['checked'], carry['frames'], carry['explored']
+                    max_error, minimum_value, maximum_value = carry['max_error'], carry['minimum_value'], carry['maximum_value']
+                    quarantined, failed = set(carry['quarantined']), list(carry['failed'])
+            journal.loaded = bool(records)
+            if done:
+                final = read_chunk(journal.directory, done['final'])
+                cache['advantages'][final['ids']] = final['advantages']
+                for array in cache.values():
+                    array.flush()
+                dataset.trajectories = [selected[number] for number in done['kept']]
+                dataset.ppo_cache = cache
+                dataset._policy_targets_directory = temporary
+                print(f'[policy-targets] loaded from {journal.directory}: {len(batches)} batches', flush=True)
+                return dict(done['report'])
+            if start:
+                print(f'[policy-targets] resumed from {journal.directory} at batch {start}/{len(batches)}', flush=True)
+        net.eval()
+        if critic is not None:
+            critic.eval()
+        state = dict(first=start, ids=[], boundary=None)
+
+        def carry_after(end):
+            return dict(end=end, h=None if h is None else h.detach().cpu().numpy().copy(),
+                        memory=None if memory is None else memory.detach().cpu().numpy().copy(),
+                        scalars=dict(own=dict(own), checked=checked, frames=frames, explored=explored, max_error=max_error,
+                                     minimum_value=minimum_value, maximum_value=maximum_value,
+                                     quarantined=sorted(quarantined), failed=list(failed)),
+                        ids=list(state['ids']))
+
+        def flush(boundary):
+            if journal is None or boundary is None or boundary['end'] <= state['first']:
+                return
+            with preempt.critical():
+                ids = np.asarray(boundary['ids'], dtype=np.int64)
+                rows = {name: np.ascontiguousarray(array[ids]) for name, array in rows_of.items()}
+                rows['ids'] = ids
+                if boundary['h'] is not None:
+                    rows['carry_h'] = boundary['h']
+                if boundary['memory'] is not None:
+                    rows['carry_memory'] = boundary['memory']
+                journal.write(state['first'], boundary['end'], rows, boundary['scalars'])
+                state['first'] = boundary['end']
+                state['ids'] = state['ids'][len(boundary['ids']):]
+
+        def fail(batch_index, ids, reason):
+            if preempt.requested():
+                raise preempt.Preempted('stop requested')
+            failed.append(dict(batch=batch_index, reason=str(reason)[:300]))
+            hit = sorted({owner[idx] for idx in ids if idx >= 0} - quarantined)
+            quarantined.update(hit)
+            print('[policy-targets] quarantined ' + orjson.dumps(dict(batch=batch_index, histories=len(hit),
+                  reason=str(reason)[:300])).decode(), flush=True)
+            if len(failed) > max_quarantine_fraction * len(batches):
+                raise PassQuarantineExceeded(f'{len(failed)} of {len(batches)} pre-pass batches failed, above the '
+                                             f'quarantine limit {max_quarantine_fraction}: last {failed[-1]}')
+
+        try:
             net.clear_structure()
-            net.prepare_structure((host['entity_rules'], host['cand_rules']))
-            ids = host['segment_index'].tolist()
-            b = len(ids)
-            if h is None:
-                h = torch.zeros(b,9,width,device=device)
-            h = torch.where(host['is_new_traj'].to(device)[:,None,None],torch.zeros_like(h),h)
-            entry = h.cpu().numpy()
-            for lane, idx in enumerate(ids):
-                if idx >= 0:
-                    cache['behavior_h'][idx] = entry[lane]
-            boards = encode_boards(net,host,board_chunk,device)
-            if critic is not None:
-                critic.clear_structure()
-                critic.prepare_structure((host['entity_rules'], host['cand_rules']))
-                if memory is None:
-                    memory = torch.zeros(b,9,critic.cfg.d_model,device=device)
-                memory = torch.where(host['is_new_traj'].to(device)[:,None,None],torch.zeros_like(memory),memory)
-                judged_boards = encode_boards(critic,host,board_chunk,device)
-            mask = actor_mask(host, contract)
-            invalid_k = ((host['thinking_steps'] < 1) | (host['thinking_steps'] > 8)) & mask
-            if bool(invalid_k.any()):
-                raise ValueError('Genuine neural decision has invalid recorded thinking depth')
-            if thinking_steps is not None and bool((host['thinking_steps'][mask] != thinking_steps).any()):
-                raise ValueError(f'Full PPO actor thinking depth differs from fixed K{thinking_steps}')
-            values, errors, owned, logprobs = [], [], [], []
-            for t in range(u):
-                decision = host['is_decision'][:,t].to(device)
-                recorded = host['thinking_steps'][:,t].to(device)
-                source = host['source_kind'][:,t].to(device) == 0
-                k = torch.where(decision,torch.where(source & (recorded > 0),recorded,1),0)
-                heads = tuple(bool((mask[:,t] & (host['head'][:,t] == kind)).any()) for kind in range(4))
-                inputs = [host[name][:,t].to(device) for name in M.INPUT_NAMES[:-2]]
-                output = net(*inputs,h,k,policy_heads=heads, encoded_board=None if boards is None else boards[t])
-                valid = host['step_valid'][:,t].to(device)
-                h = torch.where(valid[:,None,None],output[0],h)
-                if critic is not None:
-                    owned.append(output[4].float())
-                    judged = critic(*inputs,memory,k,policy_heads=(False,)*4,
-                                    encoded_board=None if judged_boards is None else judged_boards[t])
-                    memory = torch.where(valid[:,None,None],judged[0],memory)
-                lp,_ = action_logprob_and_kl(output[1].float(),output[2].float(),output[3].float(),
-                                            output[1].float(),output[2].float(),output[3].float(),host,t)
-                errors.append((lp-host['behavior_logprob'][:,t].to(device)).abs())
-                if breakdown is not None:
-                    logprobs.append(lp)
-                values.append((output if critic is None else judged)[4].float())
-            value = torch.stack(values,1).cpu().numpy()
-            error = torch.stack(errors,1).cpu().numpy()
-            keep = mask.numpy()
-            observed = error[keep]
-            if len(observed):
-                if not np.isfinite(observed).all() or float(observed.max()) > tolerance:
-                    raise ValueError(f'Frozen behavior probability mismatch before updates: max_error={observed.max()}')
-                max_error = max(max_error,float(observed.max()))
-                checked += len(observed)
-            valid = host['step_valid'].numpy()
-            if not np.isfinite(value[valid]).all():
-                raise ValueError('Nonfinite frozen critic value')
-            minimum_value=min(minimum_value,float(value[valid].min()))
-            maximum_value=max(maximum_value,float(value[valid].max()))
-            truth = host['outcome'].numpy()
-            if breakdown is not None:
-                breakdown.observe(ids, host, keep, torch.stack(logprobs,1).float().cpu().numpy(), truth-value)
-            if critic is not None:
-                mine = truth - torch.stack(owned,1).cpu().numpy()
-                chosen = mine[keep].astype(np.float64)
-                own['total'] += float(chosen.sum()); own['squares'] += float((chosen*chosen).sum())
-                own['errors'] += float(np.square(mine[valid].astype(np.float64)).sum())
-                own['baseline_errors'] += float(np.square((truth-value)[valid].astype(np.float64)).sum())
-            for lane,idx in enumerate(ids):
-                if idx >= 0:
-                    cache['actor_mask'][idx] = keep[lane]
-                    # Replay certifies the behavior policy; it must not replace
-                    # the sampled policy's recorded PPO denominator/KL anchor.
-                    cache['behavior_lp'][idx] = np.where(keep[lane],host[denominator_column][lane].numpy(),0)
-                    if mixture:
-                        # π stays beside μ: the KL anchor of the sampled policy.
-                        cache['executed_policy_lp'][idx] = np.where(keep[lane],host['behavior_logprob'][lane].numpy(),0)
-                        explored += int((keep[lane] & host['has_behavior_mixture'][lane].numpy()).sum())
-                    cache['returns'][idx] = np.where(valid[lane],truth[lane],0)
-                    cache['advantages'][idx] = np.where(keep[lane],truth[lane]-value[lane],0)
-                    if bootstrapped:
-                        frame_values[idx] = np.where(valid[lane],value[lane],0)
-            frames += int(valid.sum())
-            if batch_index % 100 == 0:
-                print(f'[policy-targets] batches={batch_index+1}/{len(batches)} frames={frames} choices={checked}',flush=True)
+            stream = D.collated_batches(dataset, batches[start:], tolerant=tolerant)
+            for batch_index, (indices, host) in enumerate(stream, start):
+                if isinstance(host, D.BatchFailure):
+                    fail(batch_index, indices, host.reason)
+                else:
+                    ids = host['segment_index'].tolist()
+                    try:
+                        net.clear_structure()
+                        net.prepare_structure((host['entity_rules'], host['cand_rules']))
+                        b = len(ids)
+                        alive = np.array([idx >= 0 and owner.get(idx) not in quarantined for idx in ids])
+                        if h is None:
+                            h = torch.zeros(b,9,width,device=device)
+                        h = torch.where(host['is_new_traj'].to(device)[:,None,None],torch.zeros_like(h),h)
+                        entry = h.cpu().numpy() if behavior_memory else None
+                        boards = encode_boards(net,host,board_chunk,device)
+                        if critic is not None:
+                            critic.clear_structure()
+                            critic.prepare_structure((host['entity_rules'], host['cand_rules']))
+                            if memory is None:
+                                memory = torch.zeros(b,9,critic.cfg.d_model,device=device)
+                            memory = torch.where(host['is_new_traj'].to(device)[:,None,None],torch.zeros_like(memory),memory)
+                            judged_boards = encode_boards(critic,host,board_chunk,device)
+                        mask = actor_mask(host, contract)
+                        invalid_k = ((host['thinking_steps'] < 1) | (host['thinking_steps'] > 8)) & mask
+                        if bool(invalid_k.any()):
+                            raise ValueError('Genuine neural decision has invalid recorded thinking depth')
+                        if thinking_steps is not None and bool((host['thinking_steps'][mask] != thinking_steps).any()):
+                            raise ValueError(f'Full PPO actor thinking depth differs from fixed K{thinking_steps}')
+                        values, errors, owned, logprobs = [], [], [], []
+                        for t in range(u):
+                            decision = host['is_decision'][:,t].to(device)
+                            recorded = host['thinking_steps'][:,t].to(device)
+                            source = host['source_kind'][:,t].to(device) == 0
+                            k = torch.where(decision,torch.where(source & (recorded > 0),recorded,1),0)
+                            heads = tuple(bool((mask[:,t] & (host['head'][:,t] == kind)).any()) for kind in range(4))
+                            inputs = [host[name][:,t].to(device) for name in M.INPUT_NAMES[:-2]]
+                            output = net(*inputs,h,k,policy_heads=heads, encoded_board=None if boards is None else boards[t])
+                            valid = host['step_valid'][:,t].to(device)
+                            h = torch.where(valid[:,None,None],output[0],h)
+                            if critic is not None:
+                                owned.append(output[4].float())
+                                judged = critic(*inputs,memory,k,policy_heads=(False,)*4,
+                                                encoded_board=None if judged_boards is None else judged_boards[t])
+                                memory = torch.where(valid[:,None,None],judged[0],memory)
+                            lp,_ = action_logprob_and_kl(output[1].float(),output[2].float(),output[3].float(),
+                                                        output[1].float(),output[2].float(),output[3].float(),host,t)
+                            errors.append((lp-host['behavior_logprob'][:,t].to(device)).abs())
+                            if breakdown is not None:
+                                logprobs.append(lp)
+                            values.append((output if critic is None else judged)[4].float())
+                        value = torch.stack(values,1).cpu().numpy()
+                        error = torch.stack(errors,1).cpu().numpy()
+                        # A lane of a quarantined history carries no memory worth checking.
+                        keep = mask.numpy() & alive[:,None]
+                        observed = error[keep]
+                        if len(observed):
+                            if not np.isfinite(observed).all() or float(observed.max()) > tolerance:
+                                raise ValueError(f'Frozen behavior probability mismatch before updates: max_error={observed.max()}')
+                        valid = host['step_valid'].numpy() & alive[:,None]
+                        if not np.isfinite(value[valid]).all():
+                            raise ValueError('Nonfinite frozen critic value')
+                    except (ValueError, RuntimeError, FloatingPointError, KeyError, IndexError, OSError) as caught:
+                        if not tolerant or not _pass_data_error(caught):
+                            raise
+                        net.clear_structure()
+                        if critic is not None:
+                            critic.clear_structure()
+                        fail(batch_index, ids, f'{type(caught).__name__}: {caught}')
+                    else:
+                        with preempt.critical():
+                            if len(observed):
+                                max_error = max(max_error,float(observed.max()))
+                                checked += len(observed)
+                            if valid.any():
+                                minimum_value=min(minimum_value,float(value[valid].min()))
+                                maximum_value=max(maximum_value,float(value[valid].max()))
+                            truth = host['outcome'].numpy()
+                            if breakdown is not None:
+                                breakdown.observe(ids, host, keep, torch.stack(logprobs,1).float().cpu().numpy(), truth-value)
+                            if critic is not None:
+                                mine = truth - torch.stack(owned,1).cpu().numpy()
+                                chosen = mine[keep].astype(np.float64)
+                                own['total'] += float(chosen.sum()); own['squares'] += float((chosen*chosen).sum())
+                                own['errors'] += float(np.square(mine[valid].astype(np.float64)).sum())
+                                own['baseline_errors'] += float(np.square((truth-value)[valid].astype(np.float64)).sum())
+                            for lane,idx in enumerate(ids):
+                                if idx >= 0:
+                                    if behavior_memory:
+                                        cache['behavior_h'][idx] = entry[lane]
+                                    cache['actor_mask'][idx] = keep[lane]
+                                    # Replay certifies the behavior policy; it must not replace
+                                    # the sampled policy's recorded PPO denominator/KL anchor.
+                                    cache['behavior_lp'][idx] = np.where(keep[lane],host[denominator_column][lane].numpy(),0)
+                                    if mixture:
+                                        # π stays beside μ: the KL anchor of the sampled policy.
+                                        cache['executed_policy_lp'][idx] = np.where(keep[lane],host['behavior_logprob'][lane].numpy(),0)
+                                        explored += int((keep[lane] & host['has_behavior_mixture'][lane].numpy()).sum())
+                                    cache['returns'][idx] = np.where(valid[lane],truth[lane],0)
+                                    cache['advantages'][idx] = np.where(keep[lane],truth[lane]-value[lane],0)
+                                    if bootstrapped:
+                                        frame_values[idx] = np.where(valid[lane],value[lane],0)
+                                    state['ids'].append(idx)
+                            frames += int(valid.sum())
+                if batch_index % 100 == 0:
+                    print(f'[policy-targets] batches={batch_index+1}/{len(batches)} frames={frames} choices={checked}',flush=True)
+                if journal is not None:
+                    state['boundary'] = carry_after(batch_index + 1)
+                    if journal.due():
+                        flush(state['boundary'])
+            flush(state['boundary'])
+        except preempt.Preempted:
+            flush(state['boundary'])
+            raise
         # Dataset4 already validates complete contiguous terminal trajectories;
         # additionally refuse inconsistent per-frame terminal outcome labels.
+        kept_numbers = [number for number in range(len(selected)) if number not in quarantined]
+        kept = [selected[number] for number in kept_numbers]
+        if not kept:
+            raise ValueError('Every learner history was quarantined')
         if bootstrapped:
-            for tr in selected:
+            for tr in kept:
                 sizes = [len(dataset.segments[idx]) for idx in tr]
                 values_tr = np.concatenate([frame_values[idx,:size] for idx, size in zip(tr, sizes)])
                 outcome_tr = np.concatenate([cache['returns'][idx,:size] for idx, size in zip(tr, sizes)])
@@ -435,7 +584,7 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                     start += size
         total = total2 = 0.
         count = 0
-        for tr in selected:
+        for tr in kept:
             target = None
             for idx in tr:
                 size=len(dataset.segments[idx]);ret=cache['returns'][idx,:size]
@@ -444,18 +593,21 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                     raise ValueError('Inconsistent terminal outcome within learner trajectory')
                 chosen=cache['advantages'][idx][cache['actor_mask'][idx]].astype(np.float64)
                 total+=float(chosen.sum());total2+=float((chosen*chosen).sum());count+=len(chosen)
-        if count != checked or not count:
+        # Decisions counted for a history before a later batch of it failed leave with it.
+        dropped = sum(int(cache['actor_mask'][idx].sum()) for number in quarantined for idx in selected[number])
+        if count != checked - dropped or not count:
             raise ValueError('No audited genuine policy choices')
         mean,std=advantage_spread(total,total2,count)
-        for tr in selected:
+        for tr in kept:
             for idx in tr:
                 mask=cache['actor_mask'][idx]
                 cache['advantages'][idx,mask]=(cache['advantages'][idx,mask]-mean)/std
         for array in cache.values():array.flush()
+        dataset.trajectories=kept
         dataset.ppo_cache=cache
         dataset._policy_targets_directory=temporary
-        return dict(learner_trajectories=len(selected),excluded_teacher_trajectories=len(original)-len(selected),
-                    frames=frames,decisions_checked=checked,max_logprob_error=max_error,tolerance=tolerance,
+        report = dict(learner_trajectories=len(kept),excluded_teacher_trajectories=len(original)-len(selected),
+                    frames=frames,decisions_checked=count,max_logprob_error=max_error,tolerance=tolerance,
                     precision='float32',returns='complete terminal side outcome; gamma=lambda=1' if not bootstrapped
                     else f'terminal side outcome as returns; advantages GAE(gamma=1, lambda={gae_lambda}) over the critic',
                     **({'gae_lambda': gae_lambda} if bootstrapped else {}),
@@ -470,6 +622,18 @@ def prepare_policy_targets(net, dataset, device, batch_size=8, board_chunk=4, to
                         own_value_head=dict(zip(('advantage_mean_before_normalization','advantage_std_before_normalization'),
                                                 advantage_spread(own['total'],own['squares'],count)),
                                             value_loss=.5*own['errors']/frames))))
+        if quarantined or failed:
+            report['quarantine'] = dict(batches=len(failed), histories=len(quarantined), decisions_dropped=dropped,
+                                        failed=failed[:50])
+        if journal is not None:
+            from recurrent_ppo4.passcache import write_chunk, write_json
+            with preempt.critical():
+                ids = np.asarray(sorted(s for tr in kept for s in tr), dtype=np.int64)
+                final = write_chunk(journal.directory, 'final', dict(ids=ids, advantages=np.ascontiguousarray(
+                    cache['advantages'][ids])), dict(final=True))
+                write_json(journal.directory / 'done.json', dict(report=report, chunks=journal.chunks(), final=final,
+                                                                 kept=kept_numbers, batches=len(batches)))
+        return report
     except BaseException:
         dataset.trajectories=original
         cache.clear()

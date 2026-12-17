@@ -637,3 +637,78 @@ fn a_replay_of_a_recording_collates_the_same_batches() -> Result<()> {
     assert!(line.parts[0].source.is_none());
     Ok(())
 }
+
+#[test]
+fn a_refused_batch_is_answered_with_its_error_and_the_service_goes_on() -> Result<()> {
+    let mut store = Store::new()?;
+    let good = store.add(&step(0, 2, 1), |_| {})?;
+    let mut outside = step(0, 2, 1);
+    outside["target"]["single_idx"] = json!(2);
+    let bad = store.add(&outside, |_| {})?;
+    let path = store.root.join("frames.bin");
+    std::fs::write(&path, &store.frames)?;
+    let mut settings = config(vec![good], false);
+    settings.parts = vec![Part {
+        data_dir: store.root.clone(),
+        frames: path,
+        source: None,
+    }];
+    let request = |batch: u64, at: [u64; 2]| json!({"batch": batch, "lanes": [{"index": 0, "new": true, "frames": [at]}]});
+    let input = format!(
+        "{}\n{}\n{}\n{}\n",
+        serde_json::to_string(&settings)?,
+        request(0, good),
+        request(1, bad),
+        request(2, good)
+    );
+    let mut answers = Vec::new();
+    serve(
+        &store.root,
+        &Options {
+            threads: 2,
+            discard: false,
+            record: None,
+        },
+        input.as_bytes(),
+        &mut answers,
+    )?;
+    let lines: Vec<Value> = std::str::from_utf8(&answers)?
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    assert_eq!(lines.len(), 3);
+    assert_eq!(
+        (lines[0]["batch"].as_u64(), lines[0]["frames"].as_u64()),
+        (Some(0), Some(1))
+    );
+    assert_eq!(lines[1]["batch"], 1);
+    let error = lines[1]["error"].as_str().unwrap_or_default();
+    assert!(
+        error.contains("outside the represented candidate set"),
+        "{error}"
+    );
+    assert!(!store.root.join("batch-00000001.bin").exists());
+    assert_eq!(
+        (lines[2]["batch"].as_u64(), lines[2]["frames"].as_u64()),
+        (Some(2), Some(1))
+    );
+    // A replay of the same requests stops at the refused one.
+    let replay = serve(
+        &store.root,
+        &Options {
+            threads: 1,
+            discard: true,
+            record: None,
+        },
+        input.as_bytes(),
+        &mut Vec::new(),
+    );
+    assert!(
+        format!(
+            "{:#}",
+            replay.err().context("a replay served a refused batch")?
+        )
+        .contains("batch 1")
+    );
+    Ok(())
+}

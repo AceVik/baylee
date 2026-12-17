@@ -32,11 +32,15 @@ def stream_collection_probabilities(net, dataset, prefixes, device, batch_size, 
 
 
 def stream_collection_batches(net, dataset, prefixes, device, batch_size, *,
-                              board_chunk=0, phase=None, cpu_execution_hints=False):
+                              board_chunk=0, phase=None, cpu_execution_hints=False, resume=None, carry=None):
     """Same complete-history scheduling, with optional tensor-probe instrumentation.
 
     Chunking merges independent board encodings only. No optimizer grouping or
     history boundary changes. The caller still owns no_grad/cache cleanup.
+
+    `resume` `(batch, hidden)` starts at that batch of the schedule with the lanes' memory after
+    the one before it (a journaled pass, `passcache`); `carry` (a dict) gets `batches` (their count),
+    `next` and `hidden` after each batch yielded.
     """
     if batch_size < 1:
         raise ValueError("Collection audit batch size must be positive")
@@ -49,9 +53,19 @@ def stream_collection_batches(net, dataset, prefixes, device, batch_size, *,
     hidden = None
     previous = None
     batches = list(D.StatefulBatchSampler4(dataset, batch_size, shuffle=False))
+    first = 0
+    if resume is not None:
+        first, hidden = resume
+        if first:
+            hidden = hidden.to(device)
+            previous = [index if index >= 0 else None for index in batches[first - 1]]
+        else:
+            hidden = None
+    if carry is not None:
+        carry['batches'] = len(batches)
     # Encoded ahead by `dataset.collate_workers` loader workers, where set: the same batches.
-    loaded = D.collated_batches(dataset, batches)
-    for indices in batches:
+    loaded = D.collated_batches(dataset, batches[first:])
+    for number, indices in enumerate(batches[first:], first):
         if hidden is None:
             hidden = torch.zeros(len(indices), M.RECURRENT_SLOTS, net.cfg.d_model,
                                  device=device)
@@ -73,4 +87,6 @@ def stream_collection_batches(net, dataset, prefixes, device, batch_size, *,
         outputs, hidden = advance(net, batch, hidden, device,
                                   board_chunk=board_chunk, phase=phase,
                                   cpu_execution_hints=cpu_execution_hints)
+        if carry is not None:
+            carry['next'], carry['hidden'] = number + 1, hidden
         yield indices, batch, outputs

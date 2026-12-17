@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import time
 from pathlib import Path
 
 import torch
@@ -96,6 +97,30 @@ def host_budget():
     available = next((int(line.split()[1]) * 1024 for line in Path('/proc/meminfo').read_text().splitlines()
                       if line.startswith('MemAvailable:')), 0)
     return shm, min(available, memory_limit()[0])
+
+
+def print_cache_key(args,source,source_hash,audit_lanes):
+    """{"key", "inputs"} of this run's pass cache, from the checkpoints' digests and the admitted
+    collection; no model is built (`--print-cache-key`, the kernel's pull before the fit)."""
+    from .checkpoint import native_source_digest
+    from . import passcache
+    from policy_training4.admission import select_learner_histories
+    critic_hash=None
+    if args.critic_checkpoint:
+        critic_path=Path(args.critic_checkpoint).expanduser()
+        if critic_path.is_dir():critic_path=critic_path/'net.pt'
+        critic_hash=native_source_digest(critic_path)
+    why=passcache.cacheable(args)
+    if why:
+        return dict(key=None,why=why)
+    dataset=D4.TrajectoryDataset4(Path(args.rollout_data).expanduser(),split='train',
+                                 encoder_version=source['encoder_version'],unroll_len=args.unroll,max_shards=0)
+    try:
+        select_learner_histories(dataset,args.admission,source_hash)
+        inputs=passcache.cache_inputs(args,dataset,source_hash,critic_hash,audit_lanes)
+    finally:
+        dataset.store.close()
+    return dict(key=passcache.cache_key(inputs),inputs=inputs)
 
 
 def main() -> None:
@@ -246,6 +271,12 @@ def _main() -> None:
                     help='Histories replayed to verify a loaded cache or a resumed pass')
     ap.add_argument('--cache-flush-seconds',type=float,default=300.,
                     help='A pass writes its finished batches to the cache at least this often')
+    ap.add_argument('--cache-import',default='',metavar='DIR',
+                    help='A finished pre-pass of the trainer before the cache (MANIFEST.json and the memmaps, raw or '
+                    '.zst, as colab:rl/cache/g1-503c56ac0a/): written into --cache-dir as this run\'s pre-pass when its '
+                    'manifest names this run\'s inputs, then verified like any loaded cache')
+    ap.add_argument('--collation-ahead',type=int,default=2,
+                    help='With --collation native: batches requested ahead of the one the model reads')
     ap.add_argument('--print-cache-key',action='store_true',
                     help='Print {"key": ...} of the cache this run would read or write and exit (no model is run)')
     ap.add_argument('--seed',type=int,default=31431)
@@ -332,6 +363,9 @@ def _main() -> None:
     if source_path.is_dir():source_path=source_path/'net.pt'
     source_hash=native_source_digest(source_path)
     source=torch.load(source_path,map_location='cpu',weights_only=False)
+    if args.print_cache_key:
+        print(json.dumps(print_cache_key(args,source,source_hash,audit_lanes)),flush=True)
+        return
     net=load_policy(source,device,args.pilot_class)
     # Forward values are unchanged; only the value loss's gradient stops at the head's input.
     net.detach_value_input=args.value_trunk_grad=='off'
@@ -362,6 +396,7 @@ def _main() -> None:
         # service; same batches.
         dataset.collate_workers=workers
         dataset.native_collation=native
+        dataset.native_ahead=args.collation_ahead
         if dataset.structure.digest!=net.rules.digest:
             raise ValueError('Rollout and policy rule catalogs differ')
         from policy_training4.admission import select_learner_histories, check_audit
@@ -394,9 +429,58 @@ def _main() -> None:
                                  args.critic_prefit_lr,args.critic_prefit_batch,args.critic_prefit_stride,args.seed,
                                  fit_data=fit_data)
             fit_data=None
-        audit=prepare_policy_targets(net,dataset,device,batch_size=audit_lanes,board_chunk=0,
-                                     denominator=args.behavior_denominator,critic=critic,thinking_steps=2,gae_lambda=args.gae_lambda,
-                                     breakdown=AdvantageBreakdown(dataset) if args.advantage_breakdown else None)
+        from . import passcache
+        cache=None
+        if args.cache_dir:
+            why=passcache.cacheable(args)
+            if why:
+                print(f'[cache] off: {why}',flush=True)
+            else:
+                cache=passcache.PassCache(args.cache_dir,passcache.cache_inputs(args,dataset,source_hash,critic_hash,audit_lanes),
+                                          args.cache_flush_seconds)
+                print('[cache] '+json.dumps(dict(key=cache.key,directory=str(cache.directory),
+                      targets='complete' if cache.targets.done else f'{len(cache.targets.chunks())} chunks',
+                      source='complete' if cache.source.done else f'{len(cache.source.chunks())} chunks'),sort_keys=True),flush=True)
+                if args.cache_import and not cache.targets.done:
+                    from policy_training4.targets import _learner_histories,probability_contract
+                    def scan():
+                        kinds={}
+                        chosen=_learner_histories(dataset,probability_contract(dataset.meta),kinds)
+                        return [list(map(int,h)) for h in chosen],{str(k):v for k,v in kinds.items()}
+                    cache.targets.discard()
+                    started=time.monotonic()
+                    passcache.import_legacy(args.cache_import,cache.targets,dataset,cache.inputs,source_hash,critic_hash,scan)
+                    print(f'[cache] imported {args.cache_import} in {time.monotonic()-started:.1f} s',flush=True)
+        targets_kwargs=dict(denominator=args.behavior_denominator,gae_lambda=args.gae_lambda)
+        admitted=list(dataset.trajectories)
+        verified=None
+        for attempt in (0,1):
+            started=time.monotonic()
+            try:
+                audit=prepare_policy_targets(net,dataset,device,batch_size=audit_lanes,board_chunk=0,critic=critic,thinking_steps=2,
+                                             breakdown=AdvantageBreakdown(dataset) if args.advantage_breakdown else None,
+                                             journal=None if cache is None else cache.targets,behavior_memory=False,
+                                             max_quarantine_fraction=args.max_quarantine_fraction,**targets_kwargs)
+                seconds=time.monotonic()-started
+                if cache is not None and cache.targets.loaded:
+                    sample=passcache.sample_histories(dataset,args.cache_verify_histories)
+                    verified,report=passcache.verify_targets(net,critic,dataset,audit,device,audit_lanes,sample,**targets_kwargs)
+                    resources.callback(verified._policy_targets_directory.cleanup)
+                    print('[cache] targets verified '+json.dumps(dict(report,load_seconds=round(seconds,1),
+                          verify_seconds=round(time.monotonic()-started-seconds,1),
+                          compute_seconds=passcache.timing(cache,'targets')),sort_keys=True),flush=True)
+                elif cache is not None:
+                    passcache.timing(cache,'targets',seconds)
+                    print(f'[cache] targets computed in {seconds:.1f} s',flush=True)
+                break
+            except passcache.CacheMismatch as error:
+                if attempt or cache is None:
+                    raise
+                if hasattr(dataset,'ppo_cache'):
+                    dataset._policy_targets_directory.cleanup()
+                    del dataset.ppo_cache,dataset._policy_targets_directory
+                dataset.trajectories=admitted
+                cache.reject(error)
         resources.callback(dataset._policy_targets_directory.cleanup)
         check_audit(admission,audit)
         critic=None  # its values are in the target cache
@@ -422,7 +506,31 @@ def _main() -> None:
             print('[beta-kl-by-format] '+json.dumps(dict(beta=beta_by_format,histories=format_histories),sort_keys=True),flush=True)
         # The frozen source at the decisions without a probability (attackers, blockers, numbers,
         # payments, aliased menus): every update is measured against it.
-        source_rows=source_readouts(net,dataset,prefixes,device,audit_lanes)
+        for attempt in (0,1):
+            started=time.monotonic()
+            source_rows=source_readouts(net,dataset,prefixes,device,audit_lanes,journal=None if cache is None else cache.source)
+            seconds=time.monotonic()-started
+            if cache is None:
+                break
+            if not cache.source.loaded:
+                passcache.timing(cache,'source',seconds)
+                print(f'[cache] source readouts computed in {seconds:.1f} s',flush=True)
+                break
+            try:
+                if verified is None:
+                    # The targets were computed here: the sample reads them as they are.
+                    verified=passcache.sub_dataset(dataset,passcache.sample_histories(dataset,args.cache_verify_histories))
+                    verified.ppo_cache=dataset.ppo_cache
+                report=passcache.verify_source(net,verified,source_rows.rows,device,audit_lanes)
+                print('[cache] source verified '+json.dumps(dict(report,load_seconds=round(seconds,1),
+                      verify_seconds=round(time.monotonic()-started-seconds,1),
+                      compute_seconds=passcache.timing(cache,'source')),sort_keys=True),flush=True)
+                break
+            except passcache.CacheMismatch as error:
+                if attempt:
+                    raise
+                print('[cache] '+json.dumps(dict(source_rejected=str(error)[:400])),flush=True)
+                cache.source.discard()
         segments=[idx for tr in dataset.trajectories for idx in tr]
         anchor_dataset=anchor_prefixes=None
         if args.anchor_data and args.anchor_mix_weight:

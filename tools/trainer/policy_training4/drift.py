@@ -62,6 +62,8 @@ class SourceReadouts:
 
     def __init__(self):
         self.rows = {}
+        #: The keys in the order observed (a journaled pass writes each batch's).
+        self.order = []
 
     def observe(self, indices, batch, t, outputs):
         for kind, rows in outside(batch, t).items():
@@ -77,6 +79,7 @@ class SourceReadouts:
                 if key in self.rows:
                     raise ValueError('An uncertified decision was recorded twice')
                 self.rows[key] = values[lane, :int(widths[lane])].clone()
+                self.order.append(key)
 
 
 class Drift:
