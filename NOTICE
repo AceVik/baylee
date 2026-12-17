@@ -207,7 +207,7 @@ background and the ability icon sheets (16 December 2026), and the
 Adventure HUD's painted action atlas, gold wing, hammered-steel plaque and
 portrait setting (actions.png, wing.png, plaque.png, bezel.png under
 crates/baylee-client/assets/world/; original text prompts, the latter two
-with the wing as style reference; docs/adventure.md).
+with the wing as style reference; art/baylee/world/hud.md).
 Higgsfield generated the three regional map sheets from original text
 prompts and the first sheet (17 December 2026). See art/baylee/world/starhaven.md.
 Nine further instrumental region scores were generated with ElevenLabs

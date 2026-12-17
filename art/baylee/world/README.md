@@ -4,6 +4,8 @@ The [regional landscapes](starhaven.md) supply twelve illustrations
 for the regional map and the editor. Their buildings, landmarks and
 plantings are procedural meshes.
 
+The [Adventure HUD](hud.md) has four original ImageGen pictures: the action
+atlas, the gold wing, the steel plaque and the portrait setting.
 The [talent tree](talents.md) has three original paintings, including two
 icon sheets. The client draws all paths, rings and highlights separately.
 The [homeland paintings](homelands.md) supply eight scenes shared with
