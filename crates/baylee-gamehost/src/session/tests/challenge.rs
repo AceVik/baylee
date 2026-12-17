@@ -345,3 +345,41 @@ fn a_challenge_paid_by_the_net_resumes_only_with_the_net_seated_first() {
         Some(baylee_ai::mana::Counts::default())
     );
 }
+
+/// Foresight cannot change a challenge's house answer, so a challenge played
+/// with it on resumes on a table that has it off, which is how the host
+/// resumes (`set_foresight` runs after the replay): the frozen opponent has
+/// no foresight tier (`challenge::valid`), and a resume recomputes its answers
+/// through `house_answer`, which no search reaches.
+#[test]
+fn a_challenge_played_with_foresight_on_resumes_with_it_off() {
+    let preset = setup();
+    let play = |foresight: bool| {
+        let mut session = recorded(&preset);
+        session.set_foresight(foresight);
+        session.set_foresight_host(crate::session::foresight::HostForesight::default());
+        let human = PlayerId::new(0);
+        let mut record = Vec::new();
+        for _ in 0..256 {
+            session.pump_at_most(32);
+            record.extend(session.take_record());
+            if matches!(session.pending(), Pending::GameOver(_)) {
+                break;
+            }
+            if session.table().view_for(human).is_none() {
+                continue;
+            }
+            let action = session.house_action(human).unwrap();
+            session.act_slice(human, action, 0).unwrap();
+            record.extend(session.take_record());
+        }
+        assert!(matches!(session.pending(), Pending::GameOver(_)));
+        assert_eq!(session.foresight_stats().searched, 0, "nothing searched");
+        (record, session.snapshot_hash())
+    };
+    let (with, hash) = play(true);
+    let (without, _) = play(false);
+    assert_eq!(house_inputs(&with), house_inputs(&without));
+    let resumed = Session::resume_recorded(&with).expect("resumes with foresight off");
+    assert_eq!(resumed.snapshot_hash(), hash);
+}
