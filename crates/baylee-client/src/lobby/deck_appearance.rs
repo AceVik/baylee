@@ -32,7 +32,7 @@ pub(crate) const ORDER: TabOrder = TabOrder {
     name: "deck-appearance",
     stops: &[
         "close", "sleeve", "mat", "banner", "position", "zoom", "default", "format", "sort",
-        "item", "previous", "next", "back", "apply", "retry",
+        "item", "previous", "next", "undo", "back", "apply", "retry",
     ],
     modal: true,
 };
@@ -64,6 +64,8 @@ enum Action {
     Shift(i8, i8),
     Zoom,
     Select(Option<Id>),
+    Undo,
+    GallerySort(bool),
     Apply,
     Retry,
     RetryImage,
@@ -93,11 +95,90 @@ pub(crate) struct Page {
     pending: Option<Mutex<Receiver<Result<Reply, Error>>>>,
     problem: Option<Error>,
     list_index: usize,
+    // None follows the selected design across sorting and inventory refresh.
+    gallery_index: Option<usize>,
+    by_name: bool,
+    drafts: Vec<(Kind, Option<Id>)>,
+    banner_draft: Option<(banner::Framing, Option<Id>)>,
     saved: bool,
     escape_held: bool,
 }
 
 impl Page {
+    #[cfg(feature = "dev-control")]
+    pub(crate) fn dev_gallery(&mut self) {
+        let id = Uuid::now_v7();
+        let look = baylee_account::advent::Equipment {
+            sleeve: Some([2; 16]),
+            playmat: Some([3; 16]),
+        };
+        *self = Self {
+            origin: Some(Origin::Editor(id)),
+            reading: Some(id),
+            kind: Some(Kind::Sleeve),
+            selected: look.sleeve,
+            deck: Some(Deck {
+                id,
+                name: "Wintersonne".into(),
+                look,
+            }),
+            ..Self::default()
+        };
+    }
+
+    #[cfg(feature = "dev-control")]
+    fn fixture(&self, book: &Book) -> bool {
+        self.owner.is_none() && self.editing() && book.dev_prize(2).is_some()
+    }
+
+    fn authorized(&self, book: &Book) -> bool {
+        #[cfg(feature = "dev-control")]
+        if self.fixture(book) {
+            return true;
+        }
+        self.owner
+            .as_ref()
+            .is_some_and(|owner| book.belongs_to(owner))
+    }
+
+    fn remember(&mut self) {
+        if let Some(frame) = self.framing {
+            self.banner_draft = Some((frame, self.selected));
+        } else if let Some(kind) = self.kind {
+            self.drafts.retain(|(k, _)| *k != kind);
+            if self
+                .deck
+                .as_ref()
+                .is_some_and(|deck| worker::slot(deck.look, kind) != self.selected)
+            {
+                self.drafts.push((kind, self.selected));
+            }
+        }
+    }
+
+    fn undo(&mut self) {
+        if self.framing.is_some() {
+            self.reset_banner();
+        } else if let (Some(deck), Some(kind)) = (&self.deck, self.kind) {
+            self.selected = worker::slot(deck.look, kind);
+        }
+        self.saved = false;
+        self.gallery_index = None;
+    }
+
+    fn switch(&mut self, kind: Kind) {
+        self.remember();
+        self.framing = None;
+        self.kind = Some(kind);
+        self.gallery_index = None;
+        self.saved = false;
+        self.problem = None;
+        self.selected = self.drafts.iter().find(|(k, _)| *k == kind).map_or_else(
+            || self.deck.as_ref().and_then(|d| worker::slot(d.look, kind)),
+            |(_, id)| *id,
+        );
+    }
+
     fn editing(&self) -> bool {
         matches!(self.origin, Some(Origin::Editor(_) | Origin::Shelf(_)))
     }
@@ -120,7 +201,10 @@ impl Page {
         self.reading = Some(id);
         self.deck = None;
         if self.editing() {
-            self.list_index = 0;
+            self.gallery_index = None;
+            self.drafts.clear();
+            self.banner_draft = None;
+            self.framing = None;
         }
         self.request(Job::Read(id));
     }
@@ -188,7 +272,17 @@ impl Page {
 pub(crate) fn install(app: &mut App) {
     app.init_resource::<Page>()
         .add_message::<EquipReward>()
-        .add_systems(Update, (open, act, poll, draw::render).chain())
+        .add_systems(
+            Update,
+            (
+                open,
+                act,
+                poll,
+                draw::render,
+                draw::fill.before(crate::event_cosmetics::PaintPreviews),
+            )
+                .chain(),
+        )
         .add_systems(PostUpdate, banner::paint.after(bevy::ui::UiSystems::Layout));
 }
 
@@ -225,6 +319,10 @@ fn open(
         if page.origin.is_some() {
             *page = Page::default();
         }
+        return;
+    }
+    #[cfg(feature = "dev-control")]
+    if page.fixture(&book) && lobby.central_handle().is_none() {
         return;
     }
     if let Some(Origin::Editor(id)) = page.origin
@@ -351,12 +449,11 @@ fn act(
             *page = Page::default();
             return;
         }
-        if page.pending.is_some()
-            || page
-                .owner
-                .as_ref()
-                .is_none_or(|owner| !book.belongs_to(owner))
-        {
+        if page.pending.is_some() || !page.authorized(&book) {
+            continue;
+        }
+        #[cfg(feature = "dev-control")]
+        if page.fixture(&book) && matches!(action, Action::Apply | Action::Retry) {
             continue;
         }
         match action {
@@ -365,22 +462,32 @@ fn act(
             {
                 page.navigate(action);
             }
-            Action::Banner if page.editing() => page.begin_banner(&prefs, &mut images),
+            Action::Banner if page.editing() && page.framing.is_none() => {
+                page.remember();
+                if let Some((frame, selected)) = page.banner_draft.take() {
+                    page.framing = Some(frame);
+                    page.selected = selected;
+                    page.saved = false;
+                } else {
+                    page.begin_banner(&prefs, &mut images);
+                }
+                page.gallery_index = None;
+            }
+            Action::GallerySort(by_name) if page.editing() && by_name != page.by_name => {
+                page.by_name = by_name;
+                page.gallery_index = None;
+            }
+            Action::Undo if page.editing() => page.undo(),
             Action::Shift(x, y) => page.shift(x, y),
             Action::Zoom => page.zoom(),
-            Action::Slot(kind) if page.editing() => {
-                page.framing = None;
-                page.kind = Some(kind);
-                page.list_index = 0;
-                page.saved = false;
-                page.problem = None;
-                page.selected = page.deck.as_ref().and_then(|d| worker::slot(d.look, kind));
-                if let Some(id) = page.selected {
-                    images.write(LoadReward(id));
-                }
+            Action::Slot(kind)
+                if page.editing() && (page.kind != Some(kind) || page.framing.is_some()) =>
+            {
+                page.switch(kind);
             }
             Action::Select(selected)
                 if page.editing()
+                    && selected != page.selected
                     && selected.is_none_or(|id| {
                         book.inventory().iter().any(|r| {
                             r.id == id && (page.framing.is_some() || Some(r.kind) == page.kind)
@@ -390,11 +497,8 @@ fn act(
                 page.saved = false;
                 page.problem = None;
                 page.selected = selected;
-                if let Some(id) = selected {
-                    images.write(LoadReward(id));
-                }
             }
-            Action::Page(n) => page.list_index = n,
+            Action::Page(n) if page.editing() => page.gallery_index = Some(n),
             Action::Retry => {
                 refresh.write(RefreshInventory);
                 if page.framing.is_some() && page.problem == Some(Error::Conflict) {

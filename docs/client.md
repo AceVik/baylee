@@ -5989,6 +5989,12 @@ gaining a single character.
 and playmat for each saved private deck through the builder header. From an
 earned reward, *Apply to a deck* opens the same sheet with that design selected.
 Previewing a design leaves the deck untouched until the player applies it.
+The gallery opens on the equipped design and sorts by date or localized name.
+A green check marks the equipped design, an eye marks a different preview.
+Switching between sleeves, mats and the private banner remembers each draft
+until the sheet closes. Undo restores the active slot, including banner framing.
+Applying only commits the active slot. Four thumbnails and the large preview
+reserve their space before loading. Arrival of an image fills its existing node.
 *Standard design* clears just the selected slot. The account worker verifies
 ownership and updates the encrypted deck revision, preserving edits to cards
 or the other slot. A conflicting change to that same slot asks the player to

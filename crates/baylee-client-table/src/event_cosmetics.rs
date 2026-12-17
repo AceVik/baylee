@@ -12,7 +12,7 @@ mod inlay;
 mod preview;
 #[cfg(test)]
 mod tests;
-pub use preview::CosmeticPreview;
+pub use preview::{CosmeticPreview, PaintPreviews};
 
 /// The baked image and the authored, UV-locked surface finish (0, 1, or 2).
 #[derive(Clone, PartialEq)]
