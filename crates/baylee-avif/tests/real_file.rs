@@ -69,6 +69,17 @@ fn every_frame_decodes_at_its_tracks_size_and_the_second_pass_matches_the_first(
 }
 
 #[test]
+fn frame_area_can_be_limited_independently_of_the_sides() {
+    let bounds = Bounds {
+        pixel_limit: 256 * 256 - 1,
+        ..Bounds::COSMETIC
+    };
+    assert_eq!(bounds.max_pixels(), 65_535);
+    assert!(Sequence::read(OPAQUE, &bounds).is_err());
+    assert!(Player::open(Arc::from(OPAQUE), &bounds, 1).is_err());
+}
+
+#[test]
 fn the_picture_bounds_refuse_a_shipped_loops_size() {
     // A 256-pixel file read under a bound of another exact side is refused
     // before any decoding.

@@ -243,7 +243,14 @@ fn track(trak: &[u8], file_len: usize, bounds: &Bounds) -> Result<Read, Error> {
     let minf = children(needed(&mdia, b"minf", "no media information")?.body)?;
     let stbl = children(needed(&minf, b"stbl", "no sample table")?.body)?;
     let (width, height) = sample_entry(needed(&stbl, b"stsd", "no sample description")?.body)?;
-    if width == 0 || height == 0 || width > bounds.max_side || height > bounds.max_side {
+    if width == 0
+        || height == 0
+        || width > bounds.max_side
+        || height > bounds.max_side
+        || width
+            .checked_mul(height)
+            .is_none_or(|pixels| pixels > bounds.max_pixels())
+    {
         return Err(Error::OutOfBounds("frame size"));
     }
     if bounds
