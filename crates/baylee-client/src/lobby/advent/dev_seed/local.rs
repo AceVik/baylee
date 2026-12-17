@@ -112,13 +112,8 @@ impl Book {
         }
         let frame = |door| {
             let item = self.dev_prize(door)?;
-            let image = images.get(self.image(item.id)?)?;
-            let pixels = image.data.as_deref()?;
-            let mut hash = Sha256::new();
-            for block in pixels.as_chunks::<4096>().0 {
-                hash.update(&block[..16]);
-            }
-            Some(u64::from_le_bytes(hash.finalize()[..8].try_into().ok()?))
+            let id = self.image(item.id)?.id();
+            Some(self.media.local_frame(id, images.get(id)?.data.as_deref()?))
         };
         Some([frame(SLEEVE.0)?, frame(PLAYMAT.0)?])
     }
@@ -146,12 +141,14 @@ impl Book {
             bytes,
         } in designs
         {
+            let handle = images.add(poster);
             self.media.insert_from_webp(
                 AssetScope::Owned { item: item.id },
                 item.asset,
-                images.add(poster),
+                handle.clone(),
                 &bytes,
             );
+            self.media.probe_uploads(handle.id());
             self.inventory.push(item);
         }
         self.inventory_loaded = true;

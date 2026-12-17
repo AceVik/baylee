@@ -69,6 +69,23 @@ fn every_frame_decodes_at_its_tracks_size_and_the_second_pass_matches_the_first(
 }
 
 #[test]
+fn discarded_samples_keep_every_reference_across_a_pass_boundary() {
+    let mut reference = Player::open_static(OPAQUE, &Bounds::PICTURE, 1).unwrap();
+    let mut fast = Player::open_owned(OPAQUE.to_vec(), &Bounds::PICTURE, 1).unwrap();
+    let mut expected = Frame::default();
+    let mut actual = Frame::default();
+    for advance in 1..=8 {
+        for _ in 1..advance {
+            fast.discard().unwrap();
+            reference.advance(&mut expected).unwrap();
+        }
+        assert_eq!(fast.next_index(), reference.next_index());
+        assert_eq!(fast.advance(&mut actual), reference.advance(&mut expected));
+        assert_eq!(actual, expected, "after advancing {advance} samples");
+    }
+}
+
+#[test]
 fn frame_area_can_be_limited_independently_of_the_sides() {
     let bounds = Bounds {
         pixel_limit: 256 * 256 - 1,

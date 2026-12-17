@@ -99,26 +99,59 @@ fn a_gallery_can_pin_evicted_art_but_a_departed_table_cannot() {
 #[test]
 fn frame_changes_preserve_the_image_and_restore_the_exact_poster_on_stop() {
     let (meta, bytes) = tagged();
-    let mut images = Assets::<Image>::default();
-    let handle = images.add(Decoded::read(&bytes, meta).unwrap().poster);
-    let data = |images: &Assets<Image>| images.get(&handle).unwrap().data.clone().unwrap();
-    let poster = data(&images);
-    let frame = |value, len| Frame {
-        rgba: vec![value; len],
-        duration: Duration::ZERO,
-    };
-    let mut screen = Screen::new(handle.id());
-    assert!(screen.show(&mut images, Duration::ZERO, frame(1, poster.len())));
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Image>();
+    let handle = app
+        .world_mut()
+        .resource_mut::<Assets<Image>>()
+        .add(Decoded::read(&bytes, meta).unwrap().poster);
+    app.update();
+    let mut clips = Clips::default();
+    clips.add(handle.id(), meta, bytes.into(), true);
+    let mut screen = Screen::new(&clips.0[0]);
+    let mut uploads = Uploads::default();
+    let images = app.world().resource::<Assets<Image>>();
+    let poster = images.get(&handle).unwrap().data.clone();
+    let frame = |value, len| Frame::synthetic(vec![value; len], Duration::ZERO);
+    assert!(screen.show(images, &mut uploads, Duration::ZERO, frame(1, 24)));
     assert_eq!(screen.next, Some(MIN_FRAME));
-    assert_eq!(data(&images), vec![1; poster.len()]);
-    assert!(screen.show(&mut images, Duration::from_secs(8), frame(2, poster.len())));
+    assert_eq!(images.get(&handle).unwrap().data, poster);
+    assert!(!uploads.room_for(FRAME_PIXELS));
+    assert!(uploads.room_for(FRAME_PIXELS - 6));
+    assert!(!screen.show(images, &mut uploads, Duration::from_secs(2), frame(1, 24)));
+    uploads.clear();
+    assert!(screen.show(images, &mut uploads, Duration::from_secs(8), frame(2, 24)));
     assert_eq!(screen.next, Some(Duration::from_secs(8) + MIN_FRAME));
-    assert!(!screen.show(&mut images, Duration::from_secs(10), frame(3, 5)));
-    assert_eq!(data(&images), vec![2; poster.len()]);
-    screen.restore(&mut images);
-    assert_eq!(data(&images), poster);
-    assert!(screen.poster.is_none());
-    assert_eq!(images.len(), 1);
+    uploads.clear();
+    assert!(!screen.show(images, &mut uploads, Duration::from_secs(10), frame(3, 5)));
+    assert!(uploads.room_for(FRAME_PIXELS));
+    let mut reader = app
+        .world()
+        .resource::<Messages<AssetEvent<Image>>>()
+        .get_cursor();
+    let mut modifications = |app: &App| {
+        reader
+            .read(app.world().resource::<Messages<AssetEvent<Image>>>())
+            .filter(|event| matches!(event, AssetEvent::Modified { id } if *id == handle.id()))
+            .count()
+    };
+    app.update();
+    assert_eq!(modifications(&app), 0);
+    for _ in 0..2 {
+        screen.restore(&mut app.world_mut().resource_mut::<Assets<Image>>());
+    }
+    app.update();
+    assert_eq!(modifications(&app), 1);
+    assert_eq!(
+        app.world()
+            .resource::<Assets<Image>>()
+            .get(&handle)
+            .unwrap()
+            .data,
+        poster
+    );
+    assert!(screen.next.is_none());
 }
 
 #[test]

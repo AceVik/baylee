@@ -1,7 +1,10 @@
 //! One decoder and one texture per distinct visible cosmetic. The worker
 //! supplies at most one frame ahead. The renderer never waits for a frame.
+#[cfg(feature = "dev-control")]
+mod probe;
 #[cfg(test)]
 mod tests;
+mod upload;
 
 use super::{AssetMeta, Book};
 use crate::{
@@ -12,7 +15,6 @@ use crate::{
 use baylee_avif::Bounds;
 use bevy::{
     prelude::*,
-    render::render_resource::TextureFormat,
     ui::CalculatedClip,
     window::{AppLifecycle, PrimaryWindow},
 };
@@ -21,6 +23,7 @@ use std::{
     sync::{Arc, mpsc::TryRecvError},
     time::Duration,
 };
+use upload::{Target, Uploads};
 
 const SOURCE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_SOURCES: usize = 24;
@@ -50,6 +53,8 @@ struct Clip {
     meta: AssetMeta,
     webp: Arc<[u8]>,
     owned: bool,
+    #[cfg(feature = "dev-control")]
+    probe: Option<probe::Probe>,
 }
 
 impl Clip {
@@ -87,6 +92,8 @@ impl Clips {
             meta,
             webp,
             owned,
+            #[cfg(feature = "dev-control")]
+            probe: None,
         });
     }
 
@@ -111,40 +118,32 @@ impl Clips {
     }
 }
 
-/// A playing texture retains only its original poster, never a decoded clip.
-/// Swapping the data preserves the image, its descriptor and all material handles.
+/// The main-world image always contains its poster. Only the GPU texture's
+/// pixels change during playback, with no asset events or layout work.
 struct Screen {
-    id: AssetId<Image>,
-    poster: Option<Vec<u8>>,
+    target: Target,
     next: Option<Duration>,
 }
 
 impl Screen {
-    fn new(id: AssetId<Image>) -> Self {
+    fn new(clip: &Clip) -> Self {
         Self {
-            id,
-            poster: None,
+            target: Target::new(clip),
             next: None,
         }
     }
 
-    fn show(&mut self, images: &mut Assets<Image>, now: Duration, frame: Frame) -> bool {
-        let Some(mut image) = images.get_mut(self.id) else {
-            return false;
-        };
-        if image.texture_descriptor.format != TextureFormat::Rgba8UnormSrgb
-            || image
-                .data
-                .as_ref()
-                .is_none_or(|data| data.len() != frame.rgba.len())
-        {
-            return false;
-        }
-        let previous = image.data.replace(frame.rgba);
-        if self.poster.is_none() {
-            self.poster = previous;
-        }
+    fn show(
+        &mut self,
+        images: &Assets<Image>,
+        uploads: &mut Uploads,
+        now: Duration,
+        frame: Frame,
+    ) -> bool {
         let hold = frame.duration.clamp(MIN_FRAME, Duration::from_secs(10));
+        if !uploads.push(images, &self.target, frame) {
+            return false;
+        }
         // Preserve the track's timing through ordinary refresh jitter. After a
         // stall resume here instead of draining a burst of late frames.
         let due = self
@@ -156,12 +155,9 @@ impl Screen {
     }
 
     fn restore(&mut self, images: &mut Assets<Image>) {
-        if let Some(poster) = self.poster.take()
-            && let Some(mut image) = images.get_mut(self.id)
-        {
-            image.data = Some(poster);
+        if self.next.take().is_some() {
+            self.target.restore(images);
         }
-        self.next = None;
     }
 }
 
@@ -171,12 +167,12 @@ struct Playing {
 }
 
 impl Playing {
-    fn advance(&mut self, images: &mut Assets<Image>, now: Duration) -> bool {
+    fn advance(&mut self, images: &Assets<Image>, uploads: &mut Uploads, now: Duration) -> bool {
         if self.screen.next.is_some_and(|due| now < due) {
             return true;
         }
         match self.stream.try_recv() {
-            Ok(frame) => self.screen.show(images, now, frame),
+            Ok(frame) => self.screen.show(images, uploads, now, frame),
             Err(TryRecvError::Empty) => true,
             Err(TryRecvError::Disconnected) => false,
         }
@@ -236,26 +232,23 @@ impl Playback {
         });
     }
 
-    fn tick(&mut self, clips: &Clips, images: &mut Assets<Image>, now: Duration) {
+    fn tick(
+        &mut self,
+        clips: &Clips,
+        images: &mut Assets<Image>,
+        uploads: &mut Uploads,
+        now: Duration,
+    ) {
         self.select(clips, now);
         // Retain every active texture between uploads. A crowded table shares
         // bandwidth across successive renders instead of reverting to stills.
         if self.playing.len() > 1 {
             self.playing.rotate_left(1);
         }
-        let mut remaining = FRAME_PIXELS;
         self.playing.retain_mut(|p| {
-            let id = p.screen.id;
+            let id = p.screen.target.id;
             if let Some(&(i, _)) = self.wanted.iter().find(|&&(i, _)| clips.0[i].id == id) {
-                let cost = clips.0[i].pixels();
-                if cost > remaining || p.screen.next.is_some_and(|due| now < due) {
-                    return true;
-                }
-                let previous = p.screen.next;
-                if p.advance(images, now) {
-                    if p.screen.next != previous {
-                        remaining -= cost;
-                    }
+                if !uploads.room_for(clips.0[i].pixels()) || p.advance(images, uploads, now) {
                     return true;
                 }
                 self.failed.push(id);
@@ -268,7 +261,8 @@ impl Playback {
         }
         for &(i, _) in &self.wanted {
             let clip = &clips.0[i];
-            if self.failed.contains(&clip.id) || self.playing.iter().any(|p| p.screen.id == clip.id)
+            if self.failed.contains(&clip.id)
+                || self.playing.iter().any(|p| p.screen.target.id == clip.id)
             {
                 continue;
             }
@@ -277,7 +271,7 @@ impl Playback {
                 Stream::start(clip.webp.clone(), clip.meta.width, clip.meta.height)
             {
                 self.playing.push(Playing {
-                    screen: Screen::new(clip.id),
+                    screen: Screen::new(clip),
                     stream,
                 });
             } else {
@@ -323,6 +317,14 @@ fn demand(
                 wanted.push((i, 100_000));
             }
         }
+        // A table often wears every loop in the catalogue. When all fit,
+        // no UI thumbnail can add a design or change who gets a turn.
+        if wanted.len() == clips.0.len()
+            && wanted.len() <= MAX_STREAMS
+            && clips.0.iter().map(Clip::pixels).sum::<u32>() <= RESIDENT_PIXELS
+        {
+            return;
+        }
     }
     for (preview, image, visible, node, transform, clip) in surfaces {
         if !visible.get() {
@@ -364,8 +366,11 @@ fn play(
     worn: Option<Res<Worn>>,
     surfaces: Surfaces,
     images: Option<ResMut<Assets<Image>>>,
+    mut uploads: ResMut<Uploads>,
     mut playback: Local<Playback>,
 ) {
+    let uploads = uploads.bypass_change_detection();
+    uploads.clear();
     for state in lifecycle.read() {
         playback.suspended = !matches!(state, AppLifecycle::Running);
     }
@@ -383,7 +388,9 @@ fn play(
         // graphics presets or background shader quality.
         || prefs.is_some_and(|p| p.all().reduce_motion)
     {
-        playback.stop(&mut images);
+        if !playback.playing.is_empty() {
+            playback.stop(&mut images);
+        }
         return;
     }
     let bounds = window.map(|w| Rect::from_corners(Vec2::ZERO, w.physical_size().as_vec2()));
@@ -394,14 +401,23 @@ fn play(
         &surfaces,
         bounds,
     );
-    playback.tick(clips, &mut images, time.elapsed());
+    playback.tick(
+        clips,
+        images.bypass_change_detection(),
+        uploads,
+        time.elapsed(),
+    );
 }
 
 pub(in crate::lobby::advent) fn install(app: &mut App) {
+    if !upload::install(app) {
+        return;
+    }
     app.add_message::<AppLifecycle>().add_systems(
         PostUpdate,
         play.after(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate)
             .after(bevy::ui::UiSystems::PostLayout)
+            .before(bevy::asset::AssetEventSystems)
             .run_if(resource_exists::<Time<Real>>),
     );
 }

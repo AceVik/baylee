@@ -100,9 +100,17 @@ fn cosmetic_frames_repeat_on_demand_and_exit_at_eof() {
     let result = child.wait_with_output().unwrap();
     assert!(result.status.success());
     let mut frames = result.stdout.as_slice();
-    let bytes = 256 * 256 * 4;
+    // The parent infers all plane sizes from the validated track. The
+    // first byte carries only the matrix and range.
+    let bytes = 1 + 256 * 256 + 2 * 128 * 128;
     let first = frame::read(&mut frames, bytes).unwrap();
     assert_eq!(first.len(), bytes);
+    assert!(first[0] <= 3);
+    let mut player =
+        baylee_avif::Player::open_static(MOVING, &baylee_avif::Bounds::COSMETIC, 1).unwrap();
+    let mut decoded = baylee_avif::Frame::default();
+    player.advance(&mut decoded).unwrap();
+    assert_eq!(&first[1..], [decoded.y, decoded.u, decoded.v].concat());
     assert_ne!(frame::read(&mut frames, bytes).unwrap(), first);
     for _ in 2..6 {
         assert_eq!(frame::read(&mut frames, bytes).unwrap().len(), bytes);

@@ -4,11 +4,66 @@ use super::*;
 const MOVING: &[u8] = include_bytes!("../../tests/data/picture-moving.avif");
 
 #[test]
+fn odd_plane_edges_alpha_and_colour_tags_survive_the_pipe_exactly() {
+    use baylee_avif::{Frame as Pixels, Matrix};
+    let mut received = Pixels::default();
+    for alpha in [true, false] {
+        let layout = Layout::new(3, 5, alpha).unwrap();
+        for matrix in [Matrix::Bt601, Matrix::Bt709] {
+            for full_range in [false, true] {
+                let expected = Pixels {
+                    width: 3,
+                    height: 5,
+                    matrix,
+                    full_range,
+                    y: (0..15).collect(),
+                    u: (100..106).collect(),
+                    v: (151..157).collect(),
+                    alpha: alpha.then(|| (230..245).collect()),
+                };
+                let mut wire = Vec::new();
+                layout.write(&mut wire, &expected).unwrap();
+                assert_eq!(wire.len(), 5 + 15 + 2 * 6 + usize::from(alpha) * 15);
+                for cut in 0..wire.len() {
+                    assert!(layout.read(&mut &wire[..cut], &mut received).is_err());
+                }
+                let other = Layout::new(3, 5, !alpha).unwrap();
+                assert!(other.write(&mut Vec::new(), &expected).is_err());
+                assert!(other.read(&mut wire.as_slice(), &mut received).is_err());
+                let mut reader = wire.as_slice();
+                layout.read(&mut reader, &mut received).unwrap();
+                assert!(reader.is_empty());
+                assert_eq!(received, expected);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_finished_upload_returns_at_most_one_buffer_and_never_waits() {
+    let (recycle, spare) = mpsc::sync_channel(1);
+    let frame = || Frame {
+        rgba: vec![7; 256],
+        duration: MIN_HOLD,
+        recycle: recycle.clone(),
+    };
+    let first = frame();
+    let pixels = first.rgba.as_ptr();
+    drop(first);
+    drop(frame());
+    let reused = spare.try_recv().unwrap();
+    assert_eq!(reused.as_ptr(), pixels);
+    assert!(matches!(spare.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    drop(spare);
+    drop(frame());
+}
+
+#[test]
 fn parent_accepts_only_the_posters_geometry_and_owns_the_clock() {
     fn resource_safe<T: Send + Sync>() {}
     resource_safe::<Stream>();
     let plan = inspect(MOVING, 256, 256).unwrap();
-    assert_eq!(plan.bytes, 256 * 256 * 4);
+    assert_eq!(plan.layout, Layout::new(256, 256, false).unwrap());
     assert_eq!(
         plan.durations,
         [100, 200, 300, 400, 500, 100].map(Duration::from_millis)
@@ -16,11 +71,11 @@ fn parent_accepts_only_the_posters_geometry_and_owns_the_clock() {
     assert!(inspect(MOVING, 128, 512).is_none());
     assert!(inspect(MOVING, 257, 256).is_none());
     assert!(inspect(b"broken", 256, 256).is_none());
-    assert_eq!(rgba_len(2000, 1000), Some(8_000_000));
-    assert!(rgba_len(2001, 1000).is_none());
-    assert!(rgba_len(2049, 1).is_none());
-    assert!(rgba_len(1, 0).is_none());
-    assert!(rgba_len(u32::MAX, u32::MAX).is_none());
+    assert!(Layout::new(2000, 1000, true).is_some());
+    assert!(Layout::new(2001, 1000, false).is_none());
+    assert!(Layout::new(2049, 1, false).is_none());
+    assert!(Layout::new(1, 0, false).is_none());
+    assert!(Layout::new(u32::MAX, u32::MAX, false).is_none());
 }
 
 #[test]
@@ -41,14 +96,35 @@ fn child_outputs_nothing_without_demand_and_rejects_bad_commands_or_input() {
 fn variable_duration_playback_skips_late_frames_without_unbounded_catchup() {
     let timing = [100, 200, 300].map(Duration::from_millis);
     let mut cursor = Cursor::default();
-    assert_eq!(cursor.advance(&timing, Duration::ZERO), 1);
+    assert_eq!(cursor.advance(&timing, Duration::ZERO, Duration::ZERO), 1);
     assert_eq!(cursor.index, 1);
-    assert_eq!(cursor.advance(&timing, Duration::from_millis(330)), 2);
+    assert_eq!(
+        cursor.advance(&timing, Duration::from_millis(330), Duration::ZERO),
+        2
+    );
     assert_eq!(cursor.index, 0);
     assert_eq!(cursor.due, Duration::from_millis(600));
     let after_stall = Duration::from_secs(30);
-    assert_eq!(cursor.advance(&timing, after_stall), MAX_ADVANCE);
-    assert_eq!(cursor.advance(&timing, after_stall), 1);
+    assert_eq!(
+        cursor.advance(&timing, after_stall, Duration::ZERO),
+        MAX_ADVANCE
+    );
+    assert_eq!(cursor.advance(&timing, after_stall, Duration::ZERO), 1);
+}
+
+#[test]
+fn a_saturated_decoder_does_not_accumulate_extra_work() {
+    let timing = [MIN_HOLD; 6];
+    let mut cursor = Cursor::default();
+    let mut now = Duration::ZERO;
+    for i in 1..=12 {
+        now += 3 * MIN_HOLD;
+        assert_eq!(cursor.advance(&timing, now, 3 * MIN_HOLD), NEXT);
+        assert_eq!(cursor.index, i % timing.len());
+        assert_eq!(cursor.due, now);
+    }
+    // When only the consumer is late, catch-up is useful again.
+    assert_eq!(cursor.advance(&timing, now + 2 * MIN_HOLD, MIN_HOLD / 2), 3);
 }
 
 #[test]
@@ -60,24 +136,43 @@ fn skipping_reference_frames_keeps_the_same_decoded_pixels() {
         let mut output = Vec::new();
         serve(&mut input.as_slice(), &mut output).unwrap();
         let mut reader = output.as_slice();
+        let layout = Layout::new(256, 256, false).unwrap();
+        let mut pixels = baylee_avif::Frame::default();
         let mut last = Vec::new();
         for _ in commands {
-            last = frame::read(&mut reader, 256 * 256 * 4).unwrap();
+            layout.read(&mut reader, &mut pixels).unwrap();
         }
+        pixels.to_rgba(&mut last);
         assert!(reader.is_empty());
         last
     }
     let direct = decode(&[NEXT; 8]);
-    assert!(direct == decode(&[3, 5]));
+    let skipped = decode(&[3, 5]);
+    assert_eq!(direct.len(), 256 * 256 * 4);
+    assert_eq!(direct.len(), skipped.len());
+    let pairs = direct
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(skipped.as_chunks::<4>().0);
+    for (i, (a, b)) in pairs.enumerate() {
+        assert_eq!(a, b, "pixel {i}");
+    }
 }
 
 #[test]
 fn the_parent_refuses_short_long_and_truncated_frames() {
     let plan = Plan {
-        bytes: 4,
+        layout: Layout::new(1, 1, false).unwrap(),
         durations: vec![Duration::from_millis(100)],
     };
-    for data in [&[0, 0, 0, 3, 0, 0, 0][..], &[0, 0, 0, 5], &[0, 0, 0, 4, 0]] {
+    for data in [
+        &[0, 0, 0, 3, 0, 0, 0][..],
+        &[0, 0, 0, 5, 0, 0, 0, 0, 0],
+        &[0, 0, 0, 4, 0],
+        &[0, 0, 0, 4, 4, 1, 2, 3],
+        &[255, 255, 255, 255, 0],
+    ] {
         let (send, received) = mpsc::sync_channel(1);
         let (signal, _events) = mpsc::channel();
         let mut output = data;
@@ -116,13 +211,14 @@ fn a_waiting_frame_stops_decoding_until_it_is_consumed_or_dropped() {
     };
     let worker = thread::spawn(move || {
         let plan = Plan {
-            bytes: 4,
+            layout: Layout::new(1, 1, false).unwrap(),
             durations: vec![Duration::from_millis(50)],
         };
         let mut commands = Vec::new();
         let mut output = Vec::new();
         for id in 1..=3 {
-            frame::write(&mut output, &[id; 4], 4).unwrap();
+            // Full-range neutral chroma gives exactly this grey.
+            frame::write(&mut output, &[2, id, 128, 128], 4).unwrap();
         }
         pump(
             &mut commands,
@@ -143,7 +239,7 @@ fn a_waiting_frame_stops_decoding_until_it_is_consumed_or_dropped() {
             Err(error) => panic!("missing first frame: {error}"),
         }
     };
-    assert_eq!(first.rgba, [1; 4]);
+    assert_eq!(first.rgba, [1, 1, 1, 255]);
     assert_eq!(first.duration, Duration::from_millis(50));
     assert!(matches!(events.recv_timeout(DEADLINE), Ok(Phase::Reading)));
     assert!(matches!(events.recv_timeout(DEADLINE), Ok(Phase::Waiting)));
